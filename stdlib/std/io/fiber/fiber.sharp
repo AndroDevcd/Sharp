@@ -10,17 +10,17 @@ class fiber { // Thread 1mb fiber 6kb <starting size>
    private fiber() {}
 
    name : string = "";
-   id : _int64 = -1;
-   excuse main : (object[])(int_ref);
-   exit_val : _int64 = 0;
+   id : long = -1;
+   excuse main : (object[])(int);
+   exit_val : long = 0;
    bound_thread : thread?;
 
-   fiber(name : string, main : (object[])(int_ref)) {
+   fiber(name : string, main : (object[])(int)) {
       self->name = name;
       self->main = main;
    }
 
-   fiber(name : string, t: thread, main : (object[])(int_ref)) {
+   fiber(name : string, t: thread, main : (object[])(int)) {
       self->name = name;
       self->main = main;
       self->bound_thread = t;
@@ -102,7 +102,7 @@ class fiber { // Thread 1mb fiber 6kb <starting size>
       try {
          // (started without arguments: the function is written to take an array, so it is handed an empty
          //  one - which on this VM is the same null reference it was handed before)
-         fib.exit_val = fib.main(args ?: new object[0]).value;
+         fib.exit_val = fib.main(args ?: new object[0]);
       } catch(t: throwable) {
          fib.id = -1;
          fib.exit_val = 300;

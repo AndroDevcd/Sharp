@@ -13,7 +13,7 @@ mod std;
  * An item is written by its kind, decided for each instance while the program
  * is compiled (`if(t is ...)`):
  *
- *      a number or bool        its value: 7, 2.5, true (an _int8 is a number here, not a character)
+ *      a number or bool        its value: 7, 2.5, true (an char is a number here, not a character)
  *      an object               its to_string(); `null` when it is null or has no text
  *      an array                `an array`
  *      a function              `a function`
@@ -28,7 +28,7 @@ class item_text<t> {
     static def of_items(items: t[]?, whole: object) : string {
         out := new string_builder();
         out.append("[");
-        for(i : _int64 = 0; i < sizeof(items); i++) {
+        for(i : long = 0; i < sizeof(items); i++) {
             if(i > 0) { out.append(", "); }
             write(out, items[i], whole, "(this Collection)");
         }
@@ -42,11 +42,11 @@ class item_text<t> {
      * collection that holds itself is not written for ever.
      */
     static def write(out: string_builder, item: t, whole: object, itself: string) {
-        if(t is _int8 || t is _uint8) {
-            number : _int64 = item;              // ("" + an _int8 would be a character)
+        if(t is char || t is uchar) {
+            number : long = item;              // ("" + an char would be a character)
             out.append("" + number);
-        } else if(t is _int64 || t is _int32 || t is _int16 || t is _uint64 || t is _uint32 || t is _uint16
-                  || t is decimal || t is bool) {
+        } else if(t is long || t is int || t is short || t is ulong || t is uint || t is ushort
+                  || t is double || t is bool) {
             out.append("" + item);
         } else if(t is object) {
             held : object? = item as object?;
@@ -76,7 +76,7 @@ class map_text<k, v> {
     static def of_entries(entries: list<map_entry<k, v> >, whole: object) : string {
         out := new string_builder();
         out.append("{");
-        for(i : _int64 = 0; i < entries.size(); i++) {
+        for(i : long = 0; i < entries.size(); i++) {
             if(i > 0) { out.append(", "); }
             entry := entries.at(i);
             write_entry(out, entry.key, entry.value, whole);

@@ -48,17 +48,17 @@ import (
  */
 
 /** is this call written like one of the two built-ins? */
-def is_stand_in_call(name: string, type_arguments: list<resolved_type>?, arguments: list<call_argument>) : _int64 {
+def is_stand_in_call(name: string, type_arguments: list<resolved_type>?, arguments: list<call_argument>) : long {
     if(type_arguments == null || type_arguments!!.size() != 1) { return 0; }
     if(name == SUBJECT_WORD) { return 1; }
     return name == MOCK_WORD && arguments.size() == 0;
 }
 
 /** the class written for `mock<T>()` or `subject<T>()` of `declared`; null when none was */
-def written_stand_in_of(declared: sharp_class, is_subject: _int64) : sharp_class? {
+def written_stand_in_of(declared: sharp_class, is_subject: long) : sharp_class? {
     wanted : string = is_subject == 1 ? subject_class_name(declared) : mock_class_name(declared);
     classes := declared.module.classes;
-    for(i : _int64 = 0; i < classes.size(); i++) {
+    for(i : long = 0; i < classes.size(); i++) {
         if(classes.at(i).owner == null && classes.at(i).name == wanted) { return classes.at(i); }
     }
     return null;
@@ -66,8 +66,8 @@ def written_stand_in_of(declared: sharp_class, is_subject: _int64) : sharp_class
 
 /** `mock<T>()` / `subject<T>(arguments)` at `node`, with T resolved */
 def call_stand_in_maker(context: analysis_context, name: string, type: resolved_type, arguments: list<call_argument>,
-                        node: _int64, name_node: _int64) : bound_expression {
-    is_subject : _int64 = name == SUBJECT_WORD;
+                        node: long, name_node: long) : bound_expression {
+    is_subject : long = name == SUBJECT_WORD;
     if(type.kind == RT_ERROR) { return failed_call(context, node, null, arguments); }
 
     named : sharp_class? = null;
@@ -95,7 +95,7 @@ def call_stand_in_maker(context: analysis_context, name: string, type: resolved_
 
     made : sharp_class = holder!!;
     if(holder!!.type_parameters.size() > 0) {
-        type_node : _int64 = only_type_argument(context.tree, name_node);
+        type_node : long = only_type_argument(context.tree, name_node);
         if(named!!.type_arguments == null || type_node < 0) { return failed_call(context, node, null, arguments); }
         instance := instantiate(context.prog, holder!!, named!!.type_arguments!!, written_type_at(context, type_node),
                                 context.environment, context.session.problems);

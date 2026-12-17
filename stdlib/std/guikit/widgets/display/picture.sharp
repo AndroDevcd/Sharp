@@ -11,9 +11,9 @@ import (
 )
 
 /** how a picture is fitted into its box when the two are not the same shape (picture.fit) */
-const FIT_STRETCH : _int64 = 0;     // pulled to the box's shape, whatever that does to it
-const FIT_INSIDE  : _int64 = 1;     // all of it shown, as large as fits, in the middle: bars at two sides
-const FIT_CROP    : _int64 = 2;     // the box filled, as much of the picture as fits, its middle kept
+const FIT_STRETCH : long = 0;     // pulled to the box's shape, whatever that does to it
+const FIT_INSIDE  : long = 1;     // all of it shown, as large as fits, in the middle: bars at two sides
+const FIT_CROP    : long = 2;     // the box filled, as much of the picture as fits, its middle kept
 
 /**
  * picture - an image on the screen: from a file, or from a link. Made with image(...).
@@ -68,11 +68,11 @@ stable class picture base widget : behavior {
     private path : string = "";             // a file, or a link
     private loaded : image?;
     private loaded_from : string = "";      // the file `loaded` was read from - or could not be read from
-    private solid : _int32 = 255;
-    private fitted : _int64 = FIT_STRETCH;
+    private solid : int = 255;
+    private fitted : long = FIT_STRETCH;
     private meanwhile : string = "";        // the file shown while a link is being fetched
     private instead : string = "";          // the file shown when the picture cannot be had
-    private fade_time : decimal = 0;        // seconds a picture from a link takes to come in
+    private fade_time : double = 0;        // seconds a picture from a link takes to come in
     private kept_in : string = "";          // the cache folder of this picture alone ("": the one all pictures share)
 
     picture(file: string) {
@@ -81,13 +81,13 @@ stable class picture base widget : behavior {
     }
 
     /** how solid it is: 0 (invisible) .. 255 (solid) */
-    def opacity(amount: _int32) : picture {
+    def opacity(amount: int) : picture {
         solid = amount;
         return self;
     }
 
     /** how it sits in a box of another shape: FIT_STRETCH, FIT_INSIDE or FIT_CROP */
-    def fit(how: _int64) : picture {
+    def fit(how: long) : picture {
         fitted = how;
         return self;
     }
@@ -111,7 +111,7 @@ stable class picture base widget : behavior {
     }
 
     /** a picture from a link comes in over this many seconds once it is there (one read from the cache is there at once) */
-    def fade_in(seconds: decimal) : picture {
+    def fade_in(seconds: double) : picture {
         fade_time = seconds;
         return self;
     }
@@ -153,7 +153,7 @@ stable class picture base widget : behavior {
 
     override def kind() : string { return "picture"; }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
         from : image? = source();
         if(from == null) {
             me.content_w = 0;
@@ -173,20 +173,20 @@ stable class picture base widget : behavior {
             return;
         }
         shown : image = from!!;
-        x : decimal = me.inner_x();
-        y : decimal = me.inner_y();
-        w : decimal = me.inner_w();
-        h : decimal = me.inner_h();
+        x : double = me.inner_x();
+        y : double = me.inner_y();
+        w : double = me.inner_w();
+        h : double = me.inner_h();
         if(w <= 0 || h <= 0 || shown.width <= 0 || shown.height <= 0) {
             return;
         }
 
         // how solid: its own, and - a picture from a link that has just arrived - how far it has come in
-        amount : decimal = solid / 255.0;
+        amount : double = solid / 255.0;
         if(fade_time > 0 && remote_pictures.is_link(path) && ui_host.current != null) {
             from_link : remote_picture = remote_pictures.of(path, kept_in);
             if(from_link.state == REMOTE_READY) {
-                there : decimal = (ui_host.current!!.now - from_link.ready_at) / fade_time;
+                there : double = (ui_host.current!!.now - from_link.ready_at) / fade_time;
                 if(there < 1) {
                     if(there < 0) { there = 0; }
                     amount = amount * there;
@@ -194,21 +194,21 @@ stable class picture base widget : behavior {
                 }
             }
         }
-        before : decimal = p.fade(amount);
+        before : double = p.fade(amount);
 
         if(fitted == FIT_INSIDE) {
             // all of it, as large as fits, in the middle of the box
-            by : decimal = w / shown.width;
+            by : double = w / shown.width;
             if(h / shown.height < by) { by = h / shown.height; }
-            wide : decimal = shown.width * by;
-            tall : decimal = shown.height * by;
+            wide : double = shown.width * by;
+            tall : double = shown.height * by;
             p.image(shown, x + (w - wide) / 2, y + (h - tall) / 2, wide, tall);
         } else if(fitted == FIT_CROP) {
             // the box filled: the middle part of the picture that has the box's shape
-            by : decimal = w / shown.width;
+            by : double = w / shown.width;
             if(h / shown.height > by) { by = h / shown.height; }
-            part_w : decimal = w / by;
-            part_h : decimal = h / by;
+            part_w : double = w / by;
+            part_h : double = h / by;
             p.image(shown, (shown.width - part_w) / 2, (shown.height - part_h) / 2, part_w, part_h, x, y, w, h);
         } else {
             p.image(shown, x, y, w, h);
@@ -218,17 +218,17 @@ stable class picture base widget : behavior {
 }
 
 // what has become of a picture from a link (remote_picture.state)
-const REMOTE_LOADING : _int64 = 0;
-const REMOTE_READY   : _int64 = 1;      // it is in the cache folder: `file`
-const REMOTE_FAILED  : _int64 = 2;
+const REMOTE_LOADING : long = 0;
+const REMOTE_READY   : long = 1;      // it is in the cache folder: `file`
+const REMOTE_FAILED  : long = 2;
 
 /** one link, and the file it was fetched into */
 stable class remote_picture {
     link : string = "";
     folder : string = "";           // the cache folder it is kept in
     file : string = "";             // where it is kept in that folder
-    state : _int64 = REMOTE_LOADING;
-    ready_at : decimal = 0 - 1000;  // the host's clock when it arrived (long ago: it was in the cache already)
+    state : long = REMOTE_LOADING;
+    ready_at : double = 0 - 1000;  // the host's clock when it arrived (long ago: it was in the cache already)
 }
 
 /**
@@ -273,8 +273,8 @@ stable class remote_pictures {
         if(into == "") {
             into = cache_folder();
         }
-        count : _int64 = known.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = known.size();
+        for(i : long = 0; i < count; i++) {
             if(known.at(i).link == link && known.at(i).folder == into) { return known.at(i); }
         }
         made := new remote_picture();

@@ -36,14 +36,14 @@ import (
  * so a mutate block that adds what the class already has is caught here too.
  */
 def check_duplicates(prog: sharp_program, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+    for(i : long = 0; i < prog.module_list.size(); i++) {
         module := prog.module_list.at(i);
         where : string = "module `" + module.name + "`";
         if(sizeof(module.name.data) == 0) { where = "this module"; }
         check_scope(prog, module.declared, where, problems);
     }
 
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) {
+    for(i : long = 0; i < prog.all_classes.size(); i++) {
         declared := prog.all_classes.at(i);
         check_scope(prog, declared.members!!, "`" + declared.qualified_name() + "`", problems);
         check_init_blocks(declared, problems);
@@ -51,15 +51,15 @@ def check_duplicates(prog: sharp_program, problems: list<diagnostic>) {
 }
 
 def check_scope(prog: sharp_program, names: scope, where: string, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < names.ordered.size(); i++) {
+    for(i : long = 0; i < names.ordered.size(); i++) {
         declared := names.ordered.at(i);
 
         // everything with this name is looked at together, when the first of them comes by
         same_name : list<sharp_declaration> = names.find(declared.name)!!;
         if(same_name.size() < 2 || same_name.at(0) != declared) { continue; }
 
-        for(second : _int64 = 1; second < same_name.size(); second++) {
-            for(first : _int64 = 0; first < second; first++) {
+        for(second : long = 1; second < same_name.size(); second++) {
+            for(first : long = 0; first < second; first++) {
                 if(report_if_same(prog, same_name.at(first), same_name.at(second), where, problems)) {
                     break;      // one message for the second is enough
                 }
@@ -69,13 +69,13 @@ def check_scope(prog: sharp_program, names: scope, where: string, problems: list
 }
 
 /** a field, a global variable or an enum value: the things that hold a value under a name */
-def holds_a_value(kind: _int64) : _int64 {
+def holds_a_value(kind: long) : long {
     return kind == D_FIELD || kind == D_ENUM_VALUE;
 }
 
 /** report `second` when it cannot be told apart from `first`; 1 when it was reported */
 def report_if_same(prog: sharp_program, first: sharp_declaration, second: sharp_declaration, where: string,
-                   problems: list<diagnostic>) : _int64 {
+                   problems: list<diagnostic>) : long {
     if(holds_a_value(first.kind) && holds_a_value(second.kind)) {
         problems.add(error_at_node("E0330", "`" + second.name + "` is declared twice in " + where, second.unit, second.node)
             .with_label("a second " + declaration_kind_name(second.kind) + " with this name")
@@ -134,7 +134,7 @@ def report_if_same(prog: sharp_program, first: sharp_declaration, second: sharp_
  * E0333: two `init(x)` conversion blocks of one class with the same
  * parameter types.
  *
- *      class c { init(x: _int64) { } init(y: _int64) { } }
+ *      class c { init(x: long) { } init(y: long) { } }
  *
  * An `init(x)` block is how a value becomes an object of the class without
  * `new` (`v : c = 5;`, 7.5.4). It is never called by name, so it is not in
@@ -148,10 +148,10 @@ def report_if_same(prog: sharp_program, first: sharp_declaration, second: sharp_
  */
 def check_init_blocks(declared: sharp_class, problems: list<diagnostic>) {
     blocks := declared.init_blocks;
-    for(second : _int64 = 1; second < blocks.size(); second++) {
+    for(second : long = 1; second < blocks.size(); second++) {
         b := blocks.at(second);
         if(b.parameters.size() == 0) { continue; }
-        for(first : _int64 = 0; first < second; first++) {
+        for(first : long = 0; first < second; first++) {
             a := blocks.at(first);
             if(a.parameters.size() == 0 || a.declared_twice == 1 || !same_parameters(a, b, null, 0)) { continue; }
             b.declared_twice = 1;

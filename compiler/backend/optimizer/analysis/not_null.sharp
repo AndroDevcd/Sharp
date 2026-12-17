@@ -12,7 +12,7 @@ import (
  *
  *   - it was given a new object (`new_object`; NOT a new array or a text:
  *     on this VM an array without elements is the null reference, so `""`
- *     and `new _int8[0]` are null), or
+ *     and `new char[0]` are null), or
  *   - the program used it in a way that raises for null and came through: a
  *     field read or written through it, an element read or written, a
  *     virtual call made on it, or
@@ -45,46 +45,46 @@ import (
  *      the same four sources.
  */
 class not_null_facts {
-    valid : _int64 = 0;
+    valid : long = 0;
     graph : flow_graph;
-    width : _int64 = 0;                 // words per set
-    slots : _int64 = 0;                 // slots the sets have room for (slots made later: nothing is known of them)
-    out_falling : _int64[];             // per block: what is known where it falls into the next block
-    out_jumping : _int64[];             // per block: what is known where its last instruction jumps
+    width : long = 0;                 // words per set
+    slots : long = 0;                 // slots the sets have room for (slots made later: nothing is known of them)
+    out_falling : long[];             // per block: what is known where it falls into the next block
+    out_jumping : long[];             // per block: what is known where its last instruction jumps
 
     not_null_facts(graph: flow_graph) {
         self->graph = graph;
-        out_falling = new _int64[1];
-        out_jumping = new _int64[1];
+        out_falling = new long[1];
+        out_jumping = new long[1];
     }
 
     /** `into` becomes what is known where block `b` begins */
-    def load_before_block(b: _int64, into: slot_set) {
-        first : _int64 = graph.first_predecessor[b];
-        last : _int64 = graph.first_predecessor[b + 1];
+    def load_before_block(b: long, into: slot_set) {
+        first : long = graph.first_predecessor[b];
+        last : long = graph.first_predecessor[b + 1];
         into.clear();
         if(valid == 0 || b == 0 || first == last) { return; }
-        for(w : _int64 = 0; w < width; w++) { into.words[w] = 0 - 1; }
-        for(k : _int64 = first; k < last; k++) {
-            from : _int64 = graph.predecessors[k];
+        for(w : long = 0; w < width; w++) { into.words[w] = 0 - 1; }
+        for(k : long = first; k < last; k++) {
+            from : long = graph.predecessors[k];
             // (a block whose jump goes to the block it would fall into anyway: both edges arrive)
             if(graph.falls_to[from] == b) {
-                for(w : _int64 = 0; w < width; w++) { into.words[w] = into.words[w] & out_falling[from * width + w]; }
+                for(w : long = 0; w < width; w++) { into.words[w] = into.words[w] & out_falling[from * width + w]; }
             }
             if(graph.jumps_to[from] == b) {
-                for(w : _int64 = 0; w < width; w++) { into.words[w] = into.words[w] & out_jumping[from * width + w]; }
+                for(w : long = 0; w < width; w++) { into.words[w] = into.words[w] & out_jumping[from * width + w]; }
             }
             // (from a jump table: it tests nothing about null, so what is known is the same on every way out)
             if(graph.falls_to[from] != b && graph.jumps_to[from] != b) {
-                for(w : _int64 = 0; w < width; w++) { into.words[w] = into.words[w] & out_falling[from * width + w]; }
+                for(w : long = 0; w < width; w++) { into.words[w] = into.words[w] & out_falling[from * width + w]; }
             }
         }
     }
 
     /** instruction `i` runs: `known` (just before it) becomes what is known just after it */
-    def step(i: _int64, known: slot_set) {
+    def step(i: long, known: slot_set) {
         made := graph.code.instructions.at(i);
-        kind : _int64 = made.kind;
+        kind : long = made.kind;
         // what it proves about a slot it uses, by not raising
         if((kind == IR_GET_FIELD || kind == IR_SET_FIELD || kind == IR_GET_ELEMENT || kind == IR_SET_ELEMENT) && made.first >= 0) {
             note(known, made.first);
@@ -94,11 +94,11 @@ class not_null_facts {
             note(known, made.arguments!!.at(0));
         }
         // what it writes
-        written : _int64 = slot_written(made);
+        written : long = slot_written(made);
         if(written < 0 || written >= slots) { return; }
         if(kind == IR_NEW_OBJECT) {
             // (NOT `new_array` and `text`: an array of no elements IS null on this VM - `""` and
-            //  `new _int8[0]` give a null reference, and the library tests for exactly that)
+            //  `new char[0]` give a null reference, and the library tests for exactly that)
             known.add(written);
         } else if(kind == IR_COPY && made.first >= 0 && made.first < slots && known.has(made.first)) {
             known.add(written);
@@ -107,12 +107,12 @@ class not_null_facts {
         }
     }
 
-    def note(known: slot_set, slot: _int64) {
+    def note(known: slot_set, slot: long) {
         if(slot >= 0 && slot < slots) { known.add(slot); }
     }
 
     /** is `slot` known not to be null where block `b` begins? */
-    def before_block(b: _int64, slot: _int64) : _int64 {
+    def before_block(b: long, slot: long) : long {
         if(valid == 0 || slot < 0 || slot >= slots) { return 0; }
         known := new slot_set(slots);
         load_before_block(b, known);
@@ -125,36 +125,36 @@ def find_not_null(graph: flow_graph) : not_null_facts {
     facts := new not_null_facts(graph);
     code := graph.code;
     if(code.tries.size() > 0 || graph.blocks == 0) { return facts; }
-    blocks : _int64 = graph.blocks;
+    blocks : long = graph.blocks;
     facts.slots = code.slot_count();
     walking := new slot_set(facts.slots);
     facts.width = walking.width();
-    width : _int64 = facts.width;
-    facts.out_falling = new _int64[blocks * width + 1];
-    facts.out_jumping = new _int64[blocks * width + 1];
-    for(i : _int64 = 0; i < blocks * width; i++) {
+    width : long = facts.width;
+    facts.out_falling = new long[blocks * width + 1];
+    facts.out_jumping = new long[blocks * width + 1];
+    for(i : long = 0; i < blocks * width; i++) {
         facts.out_falling[i] = 0 - 1;           // every bit: "everything is known" until a way in says otherwise
         facts.out_jumping[i] = 0 - 1;
     }
     facts.valid = 1;
 
     // per block: the slot its closing test proves not null, and on which of the two ways out
-    tested := new _int64[blocks + 1];           // the slot, -1 none
-    when_jumping := new _int64[blocks + 1];     // 1: known where the jump is taken; 0: where it is not
-    for(b : _int64 = 0; b < blocks; b++) { tested[b] = slot_tested_by(graph, b, when_jumping); }
+    tested := new long[blocks + 1];           // the slot, -1 none
+    when_jumping := new long[blocks + 1];     // 1: known where the jump is taken; 0: where it is not
+    for(b : long = 0; b < blocks; b++) { tested[b] = slot_tested_by(graph, b, when_jumping); }
 
-    changed : _int64 = 1;
+    changed : long = 1;
     while(changed == 1) {
         changed = 0;
-        for(b : _int64 = 0; b < blocks; b++) {
+        for(b : long = 0; b < blocks; b++) {
             facts.load_before_block(b, walking);
-            for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) { facts.step(i, walking); }
-            for(w : _int64 = 0; w < width; w++) {
-                falling : _int64 = walking.words[w];
-                jumping : _int64 = walking.words[w];
+            for(i : long = graph.starts[b]; i < graph.ends[b]; i++) { facts.step(i, walking); }
+            for(w : long = 0; w < width; w++) {
+                falling : long = walking.words[w];
+                jumping : long = walking.words[w];
                 if(tested[b] >= 0 && tested[b] / 64 == w) {
-                    one : _int64 = 1;
-                    bit : _int64 = one << (tested[b] % 64);
+                    one : long = 1;
+                    bit : long = one << (tested[b] % 64);
                     if(when_jumping[b] == 1) { jumping = jumping | bit; }
                     else { falling = falling | bit; }
                 }
@@ -176,15 +176,15 @@ def find_not_null(graph: flow_graph) : not_null_facts {
  * and in `when_jumping[b]` on which way out it is known not to be null.
  * -1: the block ends in no such test.
  */
-def slot_tested_by(graph: flow_graph, b: _int64, when_jumping: _int64[]) : _int64 {
+def slot_tested_by(graph: flow_graph, b: long, when_jumping: long[]) : long {
     code := graph.code;
     if(graph.ends[b] - graph.starts[b] < 2) { return 0 - 1; }
     last := code.instructions.at(graph.ends[b] - 1);
     if(last.kind != IR_JUMP_IF && last.kind != IR_JUMP_UNLESS) { return 0 - 1; }
     // `jump_if` jumps when the slot is 1 - "is null" - so the slot is not null where it does NOT jump
-    not_null_when_jumping : _int64 = last.kind == IR_JUMP_UNLESS;
-    wanted : _int64 = last.first;               // the slot whose last write is looked for
-    for(i : _int64 = graph.ends[b] - 2; i >= graph.starts[b]; i--) {
+    not_null_when_jumping : long = last.kind == IR_JUMP_UNLESS;
+    wanted : long = last.first;               // the slot whose last write is looked for
+    for(i : long = graph.ends[b] - 2; i >= graph.starts[b]; i--) {
         made := code.instructions.at(i);
         if(slot_written(made) != wanted) { continue; }
         if(made.kind == IR_NOT && made.detail == 0 && made.first >= 0) {
@@ -193,7 +193,7 @@ def slot_tested_by(graph: flow_graph, b: _int64, when_jumping: _int64[]) : _int6
             continue;
         }
         if(made.kind != IR_IS_NULL || made.first < 0 || made.first >= code.slot_count()) { return 0 - 1; }
-        for(j : _int64 = i; j < graph.ends[b] - 1; j++) {
+        for(j : long = i; j < graph.ends[b] - 1; j++) {
             if(slot_written(code.instructions.at(j)) == made.first) { return 0 - 1; }
         }
         when_jumping[b] = not_null_when_jumping;

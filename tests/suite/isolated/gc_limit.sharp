@@ -17,13 +17,13 @@ import ( std.testing, std.io, std.system, platform )
  *      too large       an allocation that could never fit throws, takes nothing, and can be
  *                      tried as often as the program likes
  */
-kept : _int8[]?;                // the last piece of garbage made: the optimizer may not drop a `new` nobody keeps
-hook_runs : _int64 = 0;         // how often the out of memory hook ran
+kept : char[]?;                // the last piece of garbage made: the optimizer may not drop a `new` nobody keeps
+hook_runs : long = 0;         // how often the out of memory hook ran
 
 /** make `megabytes` of objects nobody refers to afterwards */
-def make_garbage(megabytes: _int64) {
-    for(i : _int64 = 0; i < megabytes * 16; i++) {
-        piece := new _int8[64 * 1024];
+def make_garbage(megabytes: long) {
+    for(i : long = 0; i < megabytes * 16; i++) {
+        piece := new char[64 * 1024];
         piece[0] = 1;
         kept = piece;
     }
@@ -33,7 +33,7 @@ def make_garbage(megabytes: _int64) {
 /** a megabyte that stays in use */
 class held_piece {
     // (made in fill_memory, not here: a piece is counted as held only once it has its megabyte)
-    data : _int8[]?;
+    data : char[]?;
 }
 
 /** fill memory with megabyte pieces that all stay in use, until `new` throws; the pieces */
@@ -42,7 +42,7 @@ def fill_memory() : list<held_piece> {
     try {
         while(true) {
             piece := new held_piece();
-            piece.data = new _int8[1024 * 1024];
+            piece.data = new char[1024 * 1024];
             held.add(piece);
         }
     } catch(none_left: out_of_memory_exception) { }
@@ -63,9 +63,9 @@ def be_the_child(what: string) {
     } else if(what == "watchful") {
         // manual mode, collecting whenever memory is half full
         gc.set_mode(gc_mode.manual);
-        before : _int64 = gc.collections();     // (what ran while the program started)
-        by_hand : _int64 = 0;
-        for(i : _int64 = 0; i < 400; i++) {
+        before : long = gc.collections();     // (what ran while the program started)
+        by_hand : long = 0;
+        for(i : long = 0; i < 400; i++) {
             make_garbage(1);
             if(gc.pressure() > 0.5) { gc.collect_young(); by_hand++; }
         }
@@ -74,8 +74,8 @@ def be_the_child(what: string) {
     } else if(what == "caught") {
         // manual mode, never collecting - but the exception is caught, three times over
         gc.set_mode(gc_mode.manual);
-        caught : _int64 = 0;
-        for(round : _int64 = 0; round < 3; round++) {
+        caught : long = 0;
+        for(round : long = 0; round < 3; round++) {
             try {
                 make_garbage(400);
             } catch(none_left: out_of_memory_exception) {
@@ -92,7 +92,7 @@ def be_the_child(what: string) {
     } else if(what == "stubborn") {
         // catches every out of memory and frees nothing: this must end, not go round for ever
         gc.set_mode(gc_mode.manual);
-        caught : _int64 = 0;
+        caught : long = 0;
         while(true) {
             try {
                 make_garbage(400);
@@ -104,8 +104,8 @@ def be_the_child(what: string) {
         // manual mode, never collecting - the hook does it
         gc.set_mode(gc_mode.manual);
         gc.on_out_of_memory({ -> hook_runs++; gc.collect(); });
-        thrown : _int64 = 0;
-        before : _int64 = gc.collections();
+        thrown : long = 0;
+        before : long = gc.collections();
         try {
             make_garbage(400);
         } catch(none_left: out_of_memory_exception) {
@@ -117,8 +117,8 @@ def be_the_child(what: string) {
         // the hook frees nothing, and everything is in use: the hook runs first, then the exception
         gc.on_out_of_memory({ -> hook_runs++; });
         held := fill_memory();
-        runs_then : _int64 = hook_runs;
-        pieces : _int64 = held.size();
+        runs_then : long = hook_runs;
+        pieces : long = held.size();
         held.clear();
         gc.collect();
         println("the hook ran " + runs_then + " time(s), then it was thrown with " + pieces + " MB held");
@@ -130,10 +130,10 @@ def be_the_child(what: string) {
         gc.collect();
     } else if(what == "large") {
         // 2 GB in one piece: out of memory, five times, and each takes nothing
-        thrown : _int64 = 0;
-        for(round : _int64 = 0; round < 5; round++) {
+        thrown : long = 0;
+        for(round : long = 0; round < 5; round++) {
             try {
-                huge := new _int8[2000 * 1024 * 1024];
+                huge := new char[2000 * 1024 * 1024];
                 kept = huge;
             } catch(none_left: out_of_memory_exception) {
                 thrown++;
@@ -145,16 +145,16 @@ def be_the_child(what: string) {
         // lengths whose bytes do not fit an address on a 32-bit machine (4 GB + a few bytes: they
         // once wrapped round to a few bytes there, and the array wrote over its neighbours), and
         // lengths the header cannot say: refused before anything is made, on every machine
-        neighbour := new _int32[1];
+        neighbour := new int[1];
         neighbour[0] = 11;
-        too_much : _int64 = 0;
-        too_long : _int64 = 0;
-        try { kept_ints := new _int32[1073741825]; kept_ints[6] = 888; } catch(none_left: out_of_memory_exception) { too_much++; }
-        try { kept_longs := new _int64[536870913]; kept_longs[6] = 888; } catch(none_left: out_of_memory_exception) { too_much++; }
+        too_much : long = 0;
+        too_long : long = 0;
+        try { kept_ints := new int[1073741825]; kept_ints[6] = 888; } catch(none_left: out_of_memory_exception) { too_much++; }
+        try { kept_longs := new long[536870913]; kept_longs[6] = 888; } catch(none_left: out_of_memory_exception) { too_much++; }
         try { kept_objects := new object[1073741825]; kept_objects[6] = neighbour; } catch(none_left: out_of_memory_exception) { too_much++; }
-        try { kept_grown := resized(new _int32[4], 1073741825); kept_grown[6] = 888; } catch(none_left: out_of_memory_exception) { too_much++; }
-        try { kept_bytes := new _int8[4294967296]; kept_bytes[6] = 1; } catch(too: invalid_operation_exception) { too_long++; }
-        try { kept_grown := resized(new _int8[4], 4294967297); kept_grown[6] = 1; } catch(too: invalid_operation_exception) { too_long++; }
+        try { kept_grown := resized(new int[4], 1073741825); kept_grown[6] = 888; } catch(none_left: out_of_memory_exception) { too_much++; }
+        try { kept_bytes := new char[4294967296]; kept_bytes[6] = 1; } catch(too: invalid_operation_exception) { too_long++; }
+        try { kept_grown := resized(new char[4], 4294967297); kept_grown[6] = 1; } catch(too: invalid_operation_exception) { too_long++; }
         make_garbage(100);
         println("too much " + too_much + " times, too long " + too_long + " times, the neighbour holds " + neighbour[0]);
     } else if(what == "threads") {
@@ -162,17 +162,17 @@ def be_the_child(what: string) {
         gc.set_mode(gc_mode.manual);
         gc.on_out_of_memory({ -> hook_runs++; gc.collect(); });
         workers := new thread[4];
-        for(i : _int64 = 0; i < 4; i++) { workers[i] = new thread("eater " + i, eat); }
-        for(i : _int64 = 0; i < 4; i++) { workers[i].start(); }
-        for(i : _int64 = 0; i < 4; i++) { workers[i].join(); }
+        for(i : long = 0; i < 4; i++) { workers[i] = new thread("eater " + i, eat); }
+        for(i : long = 0; i < 4; i++) { workers[i].start(); }
+        for(i : long = 0; i < 4; i++) { workers[i].join(); }
         if(hook_runs >= 5) { println("four threads made 800 MB in 64, the hook collected"); }
         else { println("hook runs " + hook_runs); }
     }
 }
 
-def eat(args: object[]) : int_ref {
-    for(i : _int64 = 0; i < 200 * 16; i++) {
-        piece := new _int8[64 * 1024];
+def eat(args: object[]) : int {
+    for(i : long = 0; i < 200 * 16; i++) {
+        piece := new char[64 * 1024];
         piece[0] = 1;
     }
     return 0;
@@ -182,7 +182,7 @@ def eat(args: object[]) : int_ref {
 def child_said(what: string) : string {
     child := subprocess.run(program_folder() + "/isolated_gc_limit_child", { what }, { "-mem", "64mb" }, true);
     said := child.read_all_text();
-    ended : _int64 = child.wait();
+    ended : long = child.wait();
     child.close();
     if(ended == 0) { return said + "\nended well"; }
     return said + "\nended badly";

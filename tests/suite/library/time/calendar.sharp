@@ -15,19 +15,19 @@ def text(d: date): string {
     return d.to_string()!!;
 }
 
-def nth(year: decimal, month_number: decimal, weekday: day_of_week, n: decimal): string {
+def nth(year: double, month_number: double, weekday: day_of_week, n: double): string {
     return calendar.nth_weekday_of_month(year, month_number, weekday, n).to_string()!!;
 }
 
-def easter(year: decimal): string {
+def easter(year: double): string {
     return calendar.easter(year).to_string()!!;
 }
 
-def orthodox(year: decimal): string {
+def orthodox(year: double): string {
     return calendar.orthodox_easter(year).to_string()!!;
 }
 
-def on(y: decimal, m: decimal, d: decimal): date {
+def on(y: double, m: double, d: double): date {
     return date.of(y, m, d);
 }
 
@@ -43,7 +43,7 @@ tests "suite.library.time.calendar" {
 
     // February 2024 started on a Thursday and had 29 days
     tests "february_2024" {
-        grid : decimal[];
+        grid : double[];
         before_each { grid = calendar.month_grid(2024, 2, day_of_week.monday); }
 
         test "the grid has 6 rows of 7" { expect(sizeof(grid)).should_be(42); }
@@ -61,7 +61,7 @@ tests "suite.library.time.calendar" {
 
     // the same month with weeks starting on Sunday
     tests "february_2024_sunday_first" {
-        grid : decimal[];
+        grid : double[];
         before_each { grid = calendar.month_grid(2024, 2, day_of_week.sunday); }
 
         test "the cells" {
@@ -74,7 +74,7 @@ tests "suite.library.time.calendar" {
 
     // November 2026 starts on a Sunday: with Monday first it needs six rows
     tests "november_2026" {
-        grid : decimal[];
+        grid : double[];
         before_each { grid = calendar.month_grid(2026, 11, day_of_week.monday); }
 
         test "the cells" {
@@ -87,7 +87,7 @@ tests "suite.library.time.calendar" {
 
     // February 2021 started on a Monday: exactly four rows
     tests "february_2021" {
-        grid : decimal[];
+        grid : double[];
         before_each { grid = calendar.month_grid(2021, 2, day_of_week.monday); }
 
         test "the 1st in the first cell" { expect(grid[0]).should_be(1); }
@@ -96,9 +96,9 @@ tests "suite.library.time.calendar" {
     }
 
     test "a 31 day month fills 31 cells" {
-        grid : decimal[] = calendar.month_grid(2023, 10, day_of_week.saturday);
-        filled : decimal = 0;
-        for(i : decimal = 0; i < 42; i++) {
+        grid : double[] = calendar.month_grid(2023, 10, day_of_week.saturday);
+        filled : double = 0;
+        for(i : double = 0; i < 42; i++) {
             if(grid[i] != 0) {
                 filled++;
             }
@@ -185,8 +185,8 @@ tests "suite.library.time.calendar" {
         expect(easter(1583)).named("Easter 1583").should_be("1583-04-10");
     }
     test "Easter is always a Sunday (1900-2199)" {
-        not_sunday : decimal = 0;
-        for(year : decimal = 1900; year <= 2199; year++) {
+        not_sunday : double = 0;
+        for(year : double = 1900; year <= 2199; year++) {
             if(calendar.easter(year).day_of_week() != day_of_week.sunday) {
                 not_sunday++;
             }
@@ -194,8 +194,8 @@ tests "suite.library.time.calendar" {
         expect(not_sunday).should_be(0);
     }
     test "Easter is always 22 March .. 25 April" {
-        out_of_window : decimal = 0;
-        for(year : decimal = 1900; year <= 2199; year++) {
+        out_of_window : double = 0;
+        for(year : double = 1900; year <= 2199; year++) {
             day : date = calendar.easter(year);
             if(day < date.of(year, 3, 22) || day > date.of(year, 4, 25)) {
                 out_of_window++;
@@ -215,8 +215,8 @@ tests "suite.library.time.calendar" {
         expect(orthodox(1999)).named("Orthodox Easter 1999").should_be("1999-04-11");
     }
     test "Orthodox Easter is always a Sunday (1900-2199)" {
-        not_sunday : decimal = 0;
-        for(year : decimal = 1900; year <= 2199; year++) {
+        not_sunday : double = 0;
+        for(year : double = 1900; year <= 2199; year++) {
             if(calendar.orthodox_easter(year).day_of_week() != day_of_week.sunday) {
                 not_sunday++;
             }

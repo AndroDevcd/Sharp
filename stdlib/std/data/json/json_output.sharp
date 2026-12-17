@@ -31,11 +31,11 @@ class json_output {
     /* 1 right after begin_array: the next item is the first and gets no comma in front */
     private fresh : bool = false;
     /* where the digits of a whole number are put together, last digit first */
-    private digits : _int8[];
+    private digits : char[];
 
     json_output() {
         buf = new char_buffer(256);
-        digits = new _int8[20];
+        digits = new char[20];
     }
 
     /** text put in as it is: `{`, `,"name":`, `}` */
@@ -45,14 +45,14 @@ class json_output {
 
     /** a text value: in double quotes, with everything escaped that has to be (as json_writer does) */
     def text(value: string) {
-        data : _int8[]? = value.data;
-        n : _int64 = sizeof(data);
+        data : char[]? = value.data;
+        n : long = sizeof(data);
         buf.append_char('"');
 
         // the pieces between characters that need an escape are copied whole - most text is one piece
-        from : _int64 = 0;
-        for(i : _int64 = 0; i < n; i++) {
-            ch : _int64 = data!![i];
+        from : long = 0;
+        for(i : long = 0; i < n; i++) {
+            ch : long = data!![i];
             if(ch >= 32 && ch != '"' && ch != 92 && ch != 127) { continue; }
             if(ch < 0) { continue; }                // a byte of a character outside ASCII: as it is
             if(i > from) { buf.append_range(data!!, from, i); }
@@ -81,10 +81,10 @@ class json_output {
      * A number, the short way ("3", "0.1", "2.5").
      * Throws json_exception for a number JSON cannot express (infinity, not-a-number).
      */
-    def number(value: decimal) {
+    def number(value: double) {
         // a whole number (most are): its digits, straight into the buffer
         if(value > -1000000000000000 && value < 1000000000000000) {
-            whole : _int64 = value;
+            whole : long = value;
             if(whole == value) {
                 if(whole < 0) {
                     buf.append_char('-');
@@ -94,7 +94,7 @@ class json_output {
                     buf.append_char('0' + whole);
                     return;
                 }
-                at : _int64 = 20;
+                at : long = 20;
                 while(whole > 0) {
                     at--;
                     digits[at] = '0' + (whole % 10);
@@ -159,7 +159,7 @@ class json_output {
     }
 
     /** how many characters are written so far */
-    def length() : _int64 {
+    def length() : long {
         return buf.length();
     }
 

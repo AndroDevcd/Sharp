@@ -12,7 +12,7 @@ import (
  *
  * USAGE
  *     group := new wait_group();
- *     for(i : _int64 = 0; i < 8; i++) {
+ *     for(i : long = 0; i < 8; i++) {
  *         group.go({ -> work(); });             // add(1), start a coroutine, done() when it ends - also when it throws
  *     }
  *     group.wait();                             // returns when all eight are over
@@ -50,7 +50,7 @@ import (
 class wait_group {
 
     private lk : object = lock_stripes.next();
-    private count : _int64 = 0;
+    private count : long = 0;
     private waiters : wait_queue = new wait_queue();
 
     wait_group() {}
@@ -60,9 +60,9 @@ class wait_group {
      * wakes every waiter.
      * @throws illegal_state_exception when the counter would go below zero
      */
-    def add(n: _int64) {
+    def add(n: long) {
         chain : waiter? = null;
-        bad : _int64 = 0;
+        bad : long = 0;
         lock(lk) {
             if(count + n < 0) {
                 bad = 1;
@@ -90,7 +90,7 @@ class wait_group {
      */
     def release_one() : bool {
         chain : waiter? = null;
-        went : _int64 = 0;
+        went : long = 0;
         lock(lk) {
             if(count > 0) {
                 count--;
@@ -135,7 +135,7 @@ class wait_group {
      * wait() with a time limit (a negative number: none).
      * @return true when the counter is zero, false when the time ran out
      */
-    def wait_for(ms: decimal) : bool {
+    def wait_for(ms: double) : bool {
         ensure_active();
 
         w : waiter? = null;
@@ -149,7 +149,7 @@ class wait_group {
             return true;
         }
 
-        outcome : _int64 = sync_support.wait_on(w!!, waiters, lk, ms);
+        outcome : long = sync_support.wait_on(w!!, waiters, lk, ms);
         if(outcome == 1) {
             return true;
         }
@@ -160,8 +160,8 @@ class wait_group {
     }
 
     /** the counter now */
-    def get_count() : _int64 {
-        seen : _int64 = 0;
+    def get_count() : long {
+        seen : long = 0;
         lock(lk) {
             seen = count;
         }
@@ -178,7 +178,7 @@ class count_down_latch {
      * @param count how many count_down() calls open the latch
      * @throws illegal_argument_exception for a negative count
      */
-    count_down_latch(count: _int64) {
+    count_down_latch(count: long) {
         if(count < 0) {
             throw new illegal_argument_exception("a latch cannot start with a negative count");
         }
@@ -196,12 +196,12 @@ class count_down_latch {
     }
 
     /** wait() with a time limit; true when the latch is open */
-    def wait_for(ms: decimal) : bool {
+    def wait_for(ms: double) : bool {
         return group.wait_for(ms);
     }
 
     /** how many count_down() calls are still needed */
-    def get_count() : _int64 {
+    def get_count() : long {
         return group.get_count();
     }
 }

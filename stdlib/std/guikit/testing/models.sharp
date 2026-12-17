@@ -101,7 +101,7 @@ import (
 def run_work() {
     while(true) {
         // what was handed back to the main thread so far (it may start more work)
-        handed_back : _int64 = main_queue.run_waiting();
+        handed_back : long = main_queue.run_waiting();
         // the piece of work that was given first: started now, and waited for (std.testing)
         if(!held_dispatcher.run_next()) {
             if(handed_back == 0) { break; }
@@ -118,7 +118,7 @@ def run_work() {
  */
 stable class state_watch<t> {
     private seen : t[] = new t[8];
-    private count : _int64 = 0;
+    private count : long = 0;
 
     state_watch(of: state<t>) {
         note(of.value);
@@ -128,7 +128,7 @@ stable class state_watch<t> {
     private def note(value: t) {
         if(count == sizeof(seen)) {
             more := new t[count * 2];
-            for(i : _int64 = 0; i < count; i++) { more[i] = seen[i]; }
+            for(i : long = 0; i < count; i++) { more[i] = seen[i]; }
             seen = more;
         }
         seen[count] = value;
@@ -136,12 +136,12 @@ stable class state_watch<t> {
     }
 
     /** how many values there were, the first one included */
-    def size() : _int64 {
+    def size() : long {
         return count;
     }
 
     /** the n-th of them, from 0 */
-    def at(n: _int64) : t {
+    def at(n: long) : t {
         return seen[n];
     }
 
@@ -152,7 +152,7 @@ stable class state_watch<t> {
 
     private def said() : string {
         words : string = "";
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             if(i > 0) { words = words + ", "; }
             words = words + seen[i];
         }
@@ -161,12 +161,12 @@ stable class state_watch<t> {
 
     private def check(wanted: t[]) : state_watch<t> {
         same : bool = sizeof(wanted) == count;
-        for(i : _int64 = 0; same && i < count; i++) {
+        for(i : long = 0; same && i < count; i++) {
             if(seen[i] != wanted[i]) { same = false; }
         }
         if(!same) {
             expected : string = "";
-            for(i : _int64 = 0; i < sizeof(wanted); i++) {
+            for(i : long = 0; i < sizeof(wanted); i++) {
                 if(i > 0) { expected = expected + ", "; }
                 expected = expected + wanted[i];
             }

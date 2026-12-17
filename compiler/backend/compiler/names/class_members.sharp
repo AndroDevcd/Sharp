@@ -80,7 +80,7 @@ def recall(kept: remembered_name, found: lookup_result) {
 /** the search itself: the class, then the classes above it, then what only its interfaces have */
 def search_class_member(prog: sharp_program, declared: sharp_class, name: string, found: lookup_result) {
     current : sharp_class? = declared;
-    for(depth : _int64 = 0; current != null && depth < 256; depth++) {
+    for(depth : long = 0; current != null && depth < 256; depth++) {
         owner : sharp_class = current!!;
         ensure_members(prog, owner);
         same_name := owner.members!!.find(name);
@@ -107,10 +107,10 @@ def interface_function_names(prog: sharp_program, declared: sharp_class) : hash_
     names := new hash_map<string, sharp_function>();
     visited := new list<sharp_class>();
     current : sharp_class? = declared;
-    for(depth : _int64 = 0; current != null && depth < 256; depth++) {
+    for(depth : long = 0; current != null && depth < 256; depth++) {
         resolve_bases(prog, current!!);
         if(current!!.is_interface()) { add_interface_names(prog, current!!, names, visited); }
-        for(i : _int64 = 0; i < current!!.interfaces.size(); i++) {
+        for(i : long = 0; i < current!!.interfaces.size(); i++) {
             add_interface_names(prog, current!!.interfaces.at(i), names, visited);
         }
         current = current!!.base_class;
@@ -124,11 +124,11 @@ def add_interface_names(prog: sharp_program, from: sharp_class, names: hash_map<
     visited.add(from);
     ensure_members(prog, from);
     resolve_bases(prog, from);
-    for(i : _int64 = 0; i < from.functions.size(); i++) {
+    for(i : long = 0; i < from.functions.size(); i++) {
         names.put(from.functions.at(i).name, from.functions.at(i));
     }
     if(from.base_class != null && from.base_class!!.is_interface()) { add_interface_names(prog, from.base_class!!, names, visited); }
-    for(i : _int64 = 0; i < from.interfaces.size(); i++) { add_interface_names(prog, from.interfaces.at(i), names, visited); }
+    for(i : long = 0; i < from.interfaces.size(); i++) { add_interface_names(prog, from.interfaces.at(i), names, visited); }
 }
 
 /**
@@ -138,11 +138,11 @@ def add_interface_names(prog: sharp_program, from: sharp_class, names: hash_map<
  * name (a constructor, an init block).
  */
 def classify_members(prog: sharp_program, asked: sharp_class, owner: sharp_class, same_name: list<sharp_declaration>,
-                     name: string, found: lookup_result) : _int64 {
-    has_function : _int64 = 0;
-    for(i : _int64 = 0; i < same_name.size(); i++) {
+                     name: string, found: lookup_result) : long {
+    has_function : long = 0;
+    for(i : long = 0; i < same_name.size(); i++) {
         candidate := same_name.at(i);
-        kind : _int64 = candidate.kind;
+        kind : long = candidate.kind;
         if(kind == D_FIELD) {
             found.kind = FOUND_FIELD;
             found.field = candidate as sharp_field;

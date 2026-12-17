@@ -92,15 +92,15 @@ import (
 class waiter {
 
     /** not claimed yet: the owner fiber is (or is about to be) asleep */
-    static const WAITING : _int64 = 0;
+    static const WAITING : long = 0;
     /** the event happened: the resource was handed over, the job finished, ... */
-    static const RESUMED : _int64 = 1;
+    static const RESUMED : long = 1;
     /** the job of the waiting coroutine was cancelled */
-    static const CANCELLED : _int64 = 2;
+    static const CANCELLED : long = 2;
     /** park_for() ran out of time */
-    static const TIMED_OUT : _int64 = 3;
+    static const TIMED_OUT : long = 3;
     /** the resource was closed or shut down while the fiber waited */
-    static const CLOSED : _int64 = 4;
+    static const CLOSED : long = 4;
 
     /** the fiber that waits (the one that created this waiter) */
     fib : fiber?;
@@ -108,20 +108,20 @@ class waiter {
     guard : object?;
 
     /** WAITING, RESUMED, CANCELLED, TIMED_OUT or CLOSED */
-    state : _int64 = 0;
+    state : long = 0;
     /** 1 as soon as `state` is not WAITING any more. This is the field the sleep sequence reads. */
-    wake : _int64 = 0;
+    wake : long = 0;
     /** 1 when the owner fiber claimed the waiter itself (abandon / timeout): nobody will call unpark() */
-    self_claimed : _int64 = 0;
+    self_claimed : long = 0;
     /** owner -> waker: "I have seen `wake`, stop trying to unsuspend me" */
-    done : _int64 = 0;
+    done : long = 0;
     /** waker -> owner: "unpark() is finished, I will not touch your fiber again" */
-    unparked : _int64 = 0;
+    unparked : long = 0;
 
     /** a value passed between the two sides (channel element, result, ...) */
     item : object?;
     /** a number the resource may use for its own purpose (permits wanted, reader or writer, ...) */
-    tag : _int64 = 0;
+    tag : long = 0;
 
     /**
      * 1 when the owner is the first fiber of a thread other than the main
@@ -136,7 +136,7 @@ class waiter {
      * in the function a thread was created with. With the runtime fixed the id
      * is no longer 0 and this mode switches itself off.
      */
-    polling : _int64 = 0;
+    polling : long = 0;
 
     /** links of the wait_queue this waiter is in (null when it is in none) */
     next : waiter?;
@@ -187,7 +187,7 @@ class waiter {
      *         or resumed by somebody else): the caller must look for another
      *         waiter and must NOT call unpark().
      */
-    def resume(new_state: _int64) : bool {
+    def resume(new_state: long) : bool {
         if(state != 0) {
             return false;
         }
@@ -201,7 +201,7 @@ class waiter {
      * resume() that also hands a value to the waiting fiber (it reads `item`
      * after park() returns). Same rules as resume().
      */
-    def resume_with(new_state: _int64, value: object?) : bool {
+    def resume_with(new_state: long, value: object?) : bool {
         if(state != 0) {
             return false;
         }
@@ -222,7 +222,7 @@ class waiter {
      *         the owner must still call park() to finish the handshake and
      *         then act on `state`.
      */
-    def abandon(new_state: _int64) : bool {
+    def abandon(new_state: long) : bool {
         if(state != 0) {
             return false;
         }
@@ -261,7 +261,7 @@ class waiter {
         }
 
         for( ;; ) {
-            id : _int64 = owner.id;
+            id : long = owner.id;
 
             // 0 = the fiber was suspended (it is on a ready queue now), or it does not exist any more
             if(unsuspend_raw(id) == 0) {
@@ -275,7 +275,7 @@ class waiter {
 
             // 1 = running, 2 = suspended: it is on its way to the sleep call, try again.
             // anything else: the fiber is dead or was never started, nobody is left to wake.
-            st : _int64 = state_raw(id);
+            st : long = state_raw(id);
             if(st != 1 && st != 2) {
                 break;
             }
@@ -305,7 +305,7 @@ class waiter {
         owner := fib!!;
 
         if(polling != 0) {
-            nap : _int64 = 1;
+            nap : long = 1;
             while(wake == 0) {
                 sleep_raw(nap);
                 if(nap < 8) {
@@ -334,12 +334,12 @@ class waiter {
      * @param ms how long to wait at most. 0 or less: do not sleep at all, time
      *           out at once unless the waiter was claimed already.
      */
-    def park_for(ms: decimal) {
+    def park_for(ms: double) {
         owner := fib!!;
-        deadline : decimal = now_millis() + ms;
-        nap : decimal = 1;
+        deadline : double = now_millis() + ms;
+        nap : double = 1;
         // (the first round: the clock was read a line ago - all of `ms` is left)
-        remaining : decimal = ms;
+        remaining : double = ms;
 
         while(wake == 0) {
             if(remaining <= 0) {

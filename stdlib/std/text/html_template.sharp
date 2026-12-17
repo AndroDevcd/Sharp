@@ -49,39 +49,39 @@ import ( std.io )
  */
 class html_template {
     // the places a placeholder can be (the codes of `kinds`)
-    private static const IN_TEXT : _int64 = 1;
-    private static const IN_COMMENT : _int64 = 2;
-    private static const IN_ATTRIBUTE : _int64 = 3;
-    private static const IN_URL_START : _int64 = 4;
-    private static const IN_URL_PATH : _int64 = 5;
-    private static const IN_URL_QUERY : _int64 = 6;
-    private static const IN_CSS_EXPRESSION : _int64 = 7;
-    private static const IN_CSS_STRING : _int64 = 8;
-    private static const IN_JS_EXPRESSION : _int64 = 9;
-    private static const IN_JS_STRING : _int64 = 10;
-    private static const IN_JS_COMMENT : _int64 = 11;
-    private static const IN_CSS_COMMENT : _int64 = 12;
+    private static const IN_TEXT : long = 1;
+    private static const IN_COMMENT : long = 2;
+    private static const IN_ATTRIBUTE : long = 3;
+    private static const IN_URL_START : long = 4;
+    private static const IN_URL_PATH : long = 5;
+    private static const IN_URL_QUERY : long = 6;
+    private static const IN_CSS_EXPRESSION : long = 7;
+    private static const IN_CSS_STRING : long = 8;
+    private static const IN_JS_EXPRESSION : long = 9;
+    private static const IN_JS_STRING : long = 10;
+    private static const IN_JS_COMMENT : long = 11;
+    private static const IN_CSS_COMMENT : long = 12;
 
     // the kinds of a value
-    private static const TEXT_VALUE : _int64 = 0;
-    private static const NUMBER_VALUE : _int64 = 1;
-    private static const HTML_VALUE : _int64 = 2;
-    private static const JSON_VALUE : _int64 = 3;
-    private static const BOOL_VALUE : _int64 = 4;
+    private static const TEXT_VALUE : long = 0;
+    private static const NUMBER_VALUE : long = 1;
+    private static const HTML_VALUE : long = 2;
+    private static const JSON_VALUE : long = 3;
+    private static const BOOL_VALUE : long = 4;
 
     private source_text : string;
     private inner : template;
 
     // one entry for each placeholder in the template, in order
     private occurrence_names : list<string> = new list<string>();
-    private occurrence_places : list<_int64> = new list<_int64>();
+    private occurrence_places : list<long> = new list<long>();
     // 0 double quotes, 1 single quotes, 2 no quotes, 3 not in an attribute
-    private occurrence_quotes : list<_int64> = new list<_int64>();
-    private occurrence_lines : list<_int64> = new list<_int64>();
+    private occurrence_quotes : list<long> = new list<long>();
+    private occurrence_lines : list<long> = new list<long>();
 
     private value_names : list<string> = new list<string>();
     private value_texts : list<string> = new list<string>();
-    private value_kinds : list<_int64> = new list<_int64>();
+    private value_kinds : list<long> = new list<long>();
     private strict : bool = false;
 
     /**
@@ -96,18 +96,18 @@ class html_template {
 
     // ---------------------------------------------------------------------------------------- reading the template
 
-    private static def is_name_char(c: _int64) : bool {
+    private static def is_name_char(c: long) : bool {
         return (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c == 95 || c == 46 || c == 45;
     }
 
     /** the end (index after the "}") of the placeholder that begins at `at`, or -1 when the "{" at `at` is no placeholder; the name goes to found[0] */
-    private static def placeholder_end(data: _int8[], at: _int64, found: string[]) : _int64 {
-        n : _int64 = sizeof(data);
-        i : _int64 = at + 1;
+    private static def placeholder_end(data: char[], at: long, found: string[]) : long {
+        n : long = sizeof(data);
+        i : long = at + 1;
         while(i < n && data[i] == 32) { i++; }
-        from : _int64 = i;
+        from : long = i;
         while(i < n && is_name_char(data[i])) { i++; }
-        upto : _int64 = i;
+        upto : long = i;
         while(i < n && data[i] == 32) { i++; }
         if(upto == from || i >= n || data[i] != 125) { return 0 - 1; }
         found[0] = new string(data, from, upto);
@@ -126,25 +126,25 @@ class html_template {
      */
     private def analyse(source: string) : string {
         data := utf8.bytes_of(source);
-        n : _int64 = sizeof(data);
+        n : long = sizeof(data);
         out := new string_builder("");
         // the reader's state
         // 0 text, 1 tag name, 2 in a tag, 3 attribute name, 4 after attribute name, 5 before value, 6 double quoted value, 7 single quoted value,
         // 8 unquoted value, 9 comment, 10 script content, 11 style content, 12 bogus comment (<! and <?)
-        state : _int64 = 0;
+        state : long = 0;
         tag_name := new string_builder("");
         attribute := new string_builder("");
         closing : bool = false;
         scan := new html_scanner();
-        url_part : _int64 = 0;
+        url_part : long = 0;
         value_started : bool = false;
-        line : _int64 = 1;
-        i : _int64 = 0;
-        copied : _int64 = 0;
+        line : long = 1;
+        i : long = 0;
+        copied : long = 0;
         found := new string[1];
         in_raw : bool = false;
         while(i < n) {
-            c : _int64 = data[i] & 255;
+            c : long = data[i] & 255;
             if(c == 10) { line++; }
             // placeholders and the escaped braces
             if(c == 123 && i + 1 < n && data[i + 1] == 123) {
@@ -152,9 +152,9 @@ class html_template {
             } else if(c == 125 && i + 1 < n && data[i + 1] == 125) {
                 i += 2;
             } else if(c == 123 && placeholder_end(data, i, found) >= 0) {
-                end : _int64 = placeholder_end(data, i, found);
-                place : _int64 = 0;
-                quotes : _int64 = 3;
+                end : long = placeholder_end(data, i, found);
+                place : long = 0;
+                quotes : long = 3;
                 attribute_name := io_strings.to_lower(attribute.build());
                 in_value : bool = state == 5 || state == 6 || state == 7 || state == 8;
                 if(in_value) {
@@ -202,7 +202,7 @@ class html_template {
                 // one character of the template itself
                 if(state == 0) {
                     if(c == 60 && i + 1 < n) {
-                        d : _int64 = data[i + 1];
+                        d : long = data[i + 1];
                         if((d >= 97 && d <= 122) || (d >= 65 && d <= 90)) {
                             state = 1;
                             closing = false;
@@ -285,7 +285,7 @@ class html_template {
                         feed_attribute(scan, attribute.build(), c);
                     }
                 } else if(state == 6 || state == 7 || state == 8) {
-                    quote : _int64 = 34;
+                    quote : long = 34;
                     if(state == 7) { quote = 39; }
                     if(state != 8 && c == quote) {
                         state = 2;
@@ -329,19 +329,19 @@ class html_template {
         return out.build();
     }
 
-    private static def fail(name: string, line: _int64, where: string) {
+    private static def fail(name: string, line: long, where: string) {
         throw new illegal_argument_exception("html_template: the placeholder {" + name + "} at line " + line + " is " + where + ", where no escaping can make a value safe");
     }
 
     /** one character of an attribute value goes to the scanner of the language the attribute holds (JavaScript for on..., CSS for style) */
-    private static def feed_attribute(scan: html_scanner, attribute: string, c: _int64) {
+    private static def feed_attribute(scan: html_scanner, attribute: string, c: long) {
         name := io_strings.to_lower(attribute);
         if(name.starts_with("on")) { scan.feed_js(c); }
         if(name == "style") { scan.feed_css(c); }
     }
 
     /** where the reader goes after a tag ends */
-    private static def end_of_tag(name: string, closing: bool) : _int64 {
+    private static def end_of_tag(name: string, closing: bool) : long {
         lowered := io_strings.to_lower(name);
         if(!closing && lowered == "script") { return 10; }
         if(!closing && lowered == "style") { return 11; }
@@ -349,7 +349,7 @@ class html_template {
     }
 
     /** the part of a URL after the character `c` (0 start, 1 path, 2 query or fragment) */
-    private static def url_part_after(part: _int64, c: _int64) : _int64 {
+    private static def url_part_after(part: long, c: long) : long {
         if(part == 2) { return 2; }
         if(c == 63 || c == 35) { return 2; }
         return 1;
@@ -357,14 +357,14 @@ class html_template {
 
     // ---------------------------------------------------------------------------------------- values
 
-    private def index_of_value(name: string) : _int64 {
-        for(i : _int64 = 0; i < value_names.size(); i++) {
+    private def index_of_value(name: string) : long {
+        for(i : long = 0; i < value_names.size(); i++) {
             if(value_names.at(i) == name) { return i; }
         }
         return 0 - 1;
     }
 
-    private def store(name: string, text: string, kind: _int64) : html_template {
+    private def store(name: string, text: string, kind: long) : html_template {
         if(sizeof(utf8.bytes_of(name)) == 0) { throw new illegal_argument_exception("html_template: a value needs a name"); }
         at := index_of_value(name);
         if(at < 0) {
@@ -384,12 +384,12 @@ class html_template {
     }
 
     /** gives `name` a whole number (written without decimals); in a script it stays a number, elsewhere it is text */
-    def put_int(name: string, value: decimal) : html_template {
+    def put_int(name: string, value: double) : html_template {
         return store(name, number_format.integer(value), 1);
     }
 
     /** gives `name` a number written with exactly `decimals` decimals */
-    def put_number(name: string, value: decimal, decimals: int_ref) : html_template {
+    def put_number(name: string, value: double, decimals: int_ref) : html_template {
         return store(name, number_format.fixed(value, decimals), 1);
     }
 
@@ -426,13 +426,13 @@ class html_template {
     /** the places the placeholders were found in, one line each: "name: in an attribute, double quoted (line 3)" - to see how a template was read */
     def contexts() : list<string> {
         out := new list<string>();
-        for(i : _int64 = 0; i < occurrence_names.size(); i++) {
+        for(i : long = 0; i < occurrence_names.size(); i++) {
             out.add(occurrence_names.at(i) + ": " + describe(occurrence_places.at(i), occurrence_quotes.at(i)) + " (line " + occurrence_lines.at(i) + ")");
         }
         return out;
     }
 
-    private static def describe(place: _int64, quotes: _int64) : string {
+    private static def describe(place: long, quotes: long) : string {
         names := new string[] { "", "between tags", "in a comment", "in an attribute", "at the start of a URL", "in the path of a URL", "in the query of a URL",
             "in a CSS expression", "in a CSS string", "in a JavaScript expression", "in a JavaScript string", "in a JavaScript comment", "in a CSS comment" };
         how := "";
@@ -443,21 +443,21 @@ class html_template {
     }
 
     /** the number of placeholders in the template */
-    def placeholder_count() : _int64 {
+    def placeholder_count() : long {
         return occurrence_names.size();
     }
 
     private static def css_expression(text: string) : string {
         data := utf8.bytes_of(text);
-        for(i : _int64 = 0; i < sizeof(data); i++) {
-            c : _int64 = data[i] & 255;
+        for(i : long = 0; i < sizeof(data); i++) {
+            c : long = data[i] & 255;
             ok : bool = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 32 || c == 35 || c == 46 || c == 44 || c == 37 || c == 95 || c == 45;
             if(!ok) { return "unsafe_value"; }
         }
         return text;
     }
 
-    private static def javascript_expression(text: string, kind: _int64) : string {
+    private static def javascript_expression(text: string, kind: long) : string {
         if(kind == 1 && io_strings.is_number(text)) { return text; }
         if(kind == 4) { return text; }
         if(kind == 3) {
@@ -469,7 +469,7 @@ class html_template {
     }
 
     /** the value as it is written at a place of the kind `place` */
-    private static def escaped_for(place: _int64, quotes: _int64, text: string, kind: _int64) : string {
+    private static def escaped_for(place: long, quotes: long, text: string, kind: long) : string {
         if(place == 1) {
             if(kind == 2) { return text; }
             return html.escape_text(text);
@@ -493,7 +493,7 @@ class html_template {
      * Throws illegal_state_exception for a placeholder without a value when set_strict(true) was called.
      */
     def render() : string {
-        for(i : _int64 = 0; i < occurrence_names.size(); i++) {
+        for(i : long = 0; i < occurrence_names.size(); i++) {
             name := occurrence_names.at(i);
             at := index_of_value(name);
             value : string = "";
@@ -511,7 +511,7 @@ class html_template {
     static def render(source: string, names: string[], values: string[]) : string {
         page := new html_template(source);
         if(sizeof(names) != sizeof(values)) { throw new illegal_argument_exception("html_template.render: there must be as many values as names"); }
-        for(i : _int64 = 0; i < sizeof(names); i++) { page.put(names[i], values[i]); }
+        for(i : long = 0; i < sizeof(names); i++) { page.put(names[i], values[i]); }
         return page.render();
     }
 }
@@ -519,9 +519,9 @@ class html_template {
 /** the state of the reading of JavaScript and CSS text inside a page: are we in a string, a comment? (one character at a time) */
 class html_scanner {
     /** JavaScript: 0 expression, 1 single quoted string, 2 double quoted string, 3 line comment, 4 block comment, 5 template literal */
-    js : _int64 = 0;
+    js : long = 0;
     /** CSS: 0 normal, 1 single quoted string, 2 double quoted string, 3 comment */
-    css : _int64 = 0;
+    css : long = 0;
     private escaped : bool = false;
     private slash : bool = false;
     private star : bool = false;
@@ -535,7 +535,7 @@ class html_scanner {
     }
 
     /** one character (a byte) of JavaScript */
-    def feed_js(c: _int64) {
+    def feed_js(c: long) {
         if(js == 1 || js == 2) {
             if(escaped) { escaped = false; }
             else if(c == 92) { escaped = true; }
@@ -563,7 +563,7 @@ class html_scanner {
     }
 
     /** one character (a byte) of CSS */
-    def feed_css(c: _int64) {
+    def feed_css(c: long) {
         if(css == 1 || css == 2) {
             if(escaped) { escaped = false; }
             else if(c == 92) { escaped = true; }

@@ -30,20 +30,20 @@ import ( std.io, std )
  */
 class trace_context {
     /** 0x01: the caller decided to record this trace */
-    static const SAMPLED : _int64 = 1;
+    static const SAMPLED : long = 1;
     /** 0x02: the trace id was generated at random (level 2) */
-    static const RANDOM_TRACE_ID : _int64 = 2;
+    static const RANDOM_TRACE_ID : long = 2;
 
     version : string = "00";
     trace_id : string = "";
     span_id : string = "";
-    flags : _int64 = 0;
+    flags : long = 0;
     /** the `tracestate` header that came with it ("" when none, or when it was invalid) */
     state : trace_state = new trace_state();
     /** true when this context came off the wire from another service (a `remote` parent) */
     remote : bool = false;
 
-    trace_context(trace_id: string, span_id: string, flags: _int64) {
+    trace_context(trace_id: string, span_id: string, flags: long) {
         self->trace_id = trace_id;
         self->span_id = span_id;
         self->flags = flags;
@@ -68,26 +68,26 @@ class trace_context {
         return new trace_context(trace_ids.trace_id(), trace_ids.span_id(), (sampled ? SAMPLED : 0) | RANDOM_TRACE_ID);
     }
 
-    private static def is_lower_hex(text: string, from: _int64, to: _int64) : bool {
-        for(i : _int64 = from; i < to; i++) {
-            c : _int64 = text.data!![i] & 0xff;
+    private static def is_lower_hex(text: string, from: long, to: long) : bool {
+        for(i : long = from; i < to; i++) {
+            c : long = text.data!![i] & 0xff;
             if(!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) { return false; }
         }
         return true;
     }
 
     /** the number the lower case hex digits from..to-1 write */
-    private static def hex_value(text: string, from: _int64, to: _int64) : _int64 {
-        value : _int64 = 0;
-        for(i : _int64 = from; i < to; i++) {
-            c : _int64 = text.data!![i] & 0xff;
+    private static def hex_value(text: string, from: long, to: long) : long {
+        value : long = 0;
+        for(i : long = from; i < to; i++) {
+            c : long = text.data!![i] & 0xff;
             value = value * 16 + (c <= '9' ? c - '0' : c - 'a' + 10);
         }
         return value;
     }
 
-    private static def all_zero(text: string, from: _int64, to: _int64) : bool {
-        for(i : _int64 = from; i < to; i++) {
+    private static def all_zero(text: string, from: long, to: long) : bool {
+        for(i : long = from; i < to; i++) {
             if(text.data!![i] != '0') { return false; }
         }
         return true;
@@ -97,7 +97,7 @@ class trace_context {
     static def problem(header: string?) : string? {
         if(header == null) { return "there is no header"; }
         text : string = header!!;
-        n : _int64 = sizeof(text.data);
+        n : long = sizeof(text.data);
         if(n < 55) { return "shorter than 55 characters"; }
         if(text.data!![2] != '-' || text.data!![35] != '-' || text.data!![52] != '-') { return "the fields are not separated by '-' at 2, 35 and 52"; }
         if(!is_lower_hex(text, 0, 2)) { return "the version is not two lower case hex digits"; }
@@ -159,51 +159,51 @@ class trace_state {
     private values : list<string> = new list<string>();
 
     /** the most entries a tracestate has */
-    static const MOST : _int64 = 32;
+    static const MOST : long = 32;
 
-    def size() : _int64 { return keys.size(); }
-    def key_at(index: _int64) : string { return keys.at(index); }
-    def value_at(index: _int64) : string { return values.at(index); }
+    def size() : long { return keys.size(); }
+    def key_at(index: long) : string { return keys.at(index); }
+    def value_at(index: long) : string { return values.at(index); }
 
     /** the value of `key`; null when there is no such entry */
     def value(key: string) : string? {
-        for(i : _int64 = 0; i < keys.size(); i++) {
+        for(i : long = 0; i < keys.size(); i++) {
             if(keys.at(i) == key) { return values.at(i); }
         }
         return null;
     }
 
-    private static def key_char(c: _int64) : bool {
+    private static def key_char(c: long) : bool {
         return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '*' || c == '/';
     }
 
     /** is `key` a valid tracestate key? */
     static def is_valid_key(key: string) : bool {
-        n : _int64 = sizeof(key.data);
+        n : long = sizeof(key.data);
         if(n == 0 || n > 256) { return false; }
-        at : _int64 = io_strings.index_of(key, '@') as _int64;
+        at : long = io_strings.index_of(key, '@') as long;
         if(at < 0) {
             if(!(key.data!![0] >= 'a' && key.data!![0] <= 'z')) { return false; }
-            for(i : _int64 = 0; i < n; i++) { if(!key_char(key.data!![i] & 0xff)) { return false; } }
+            for(i : long = 0; i < n; i++) { if(!key_char(key.data!![i] & 0xff)) { return false; } }
             return true;
         }
-        tenant : _int64 = at;
-        system : _int64 = n - at - 1;
+        tenant : long = at;
+        system : long = n - at - 1;
         if(tenant < 1 || tenant > 241 || system < 1 || system > 14) { return false; }
-        first : _int64 = key.data!![0] & 0xff;
+        first : long = key.data!![0] & 0xff;
         if(!((first >= 'a' && first <= 'z') || (first >= '0' && first <= '9'))) { return false; }
         if(!(key.data!![at + 1] >= 'a' && key.data!![at + 1] <= 'z')) { return false; }
-        for(i : _int64 = 0; i < at; i++) { if(!key_char(key.data!![i] & 0xff)) { return false; } }
-        for(i : _int64 = at + 1; i < n; i++) { if(!key_char(key.data!![i] & 0xff)) { return false; } }
+        for(i : long = 0; i < at; i++) { if(!key_char(key.data!![i] & 0xff)) { return false; } }
+        for(i : long = at + 1; i < n; i++) { if(!key_char(key.data!![i] & 0xff)) { return false; } }
         return true;
     }
 
     /** is `value` a valid tracestate value? */
     static def is_valid_value(value: string) : bool {
-        n : _int64 = sizeof(value.data);
+        n : long = sizeof(value.data);
         if(n > 256) { return false; }
-        for(i : _int64 = 0; i < n; i++) {
-            c : _int64 = value.data!![i] & 0xff;
+        for(i : long = 0; i < n; i++) {
+            c : long = value.data!![i] & 0xff;
             if(c < 32 || c > 126 || c == ',' || c == '=') { return false; }
         }
         if(n > 0 && value.data!![n - 1] == ' ') { return false; }
@@ -215,10 +215,10 @@ class trace_state {
         made := new trace_state();
         if(header == null) { return made; }
         members := io_strings.split(header!!, ',');
-        for(i : _int64 = 0; i < members.size(); i++) {
+        for(i : long = 0; i < members.size(); i++) {
             member : string = trim_blank(members.at(i));
             if(sizeof(member.data) == 0) { continue; }
-            equals : _int64 = io_strings.index_of(member, '=') as _int64;
+            equals : long = io_strings.index_of(member, '=') as long;
             if(equals < 1) { return null; }
             key : string = member.substring(0, equals);
             value : string = member.substring(equals + 1, member.size());
@@ -233,8 +233,8 @@ class trace_state {
 
     /** spaces and tabs off both ends (the optional white space around a member) */
     private static def trim_blank(text: string) : string {
-        from : _int64 = 0;
-        to : _int64 = sizeof(text.data);
+        from : long = 0;
+        to : long = sizeof(text.data);
         while(from < to && (text.data!![from] == ' ' || text.data!![from] == 9)) { from++; }
         while(to > from && (text.data!![to - 1] == ' ' || text.data!![to - 1] == 9)) { to--; }
         return text.substring(from, to);
@@ -247,7 +247,7 @@ class trace_state {
         made := new trace_state();
         made.keys.add(key);
         made.values.add(value);
-        for(i : _int64 = 0; i < keys.size() && made.size() < MOST; i++) {
+        for(i : long = 0; i < keys.size() && made.size() < MOST; i++) {
             if(keys.at(i) != key) { made.keys.add(keys.at(i)); made.values.add(values.at(i)); }
         }
         return made;
@@ -256,7 +256,7 @@ class trace_state {
     /** a copy without `key` */
     def without(key: string) : trace_state {
         made := new trace_state();
-        for(i : _int64 = 0; i < keys.size(); i++) {
+        for(i : long = 0; i < keys.size(); i++) {
             if(keys.at(i) != key) { made.keys.add(keys.at(i)); made.values.add(values.at(i)); }
         }
         return made;
@@ -265,7 +265,7 @@ class trace_state {
     /** `key=value,key=value`: the header's text ("" for an empty state) */
     def to_header() : string {
         out := new char_buffer();
-        for(i : _int64 = 0; i < keys.size(); i++) {
+        for(i : long = 0; i < keys.size(); i++) {
             if(i > 0) { out.append(","); }
             out.append(keys.at(i)).append("=").append(values.at(i));
         }

@@ -106,17 +106,17 @@ def resolve_members(prog: sharp_program, problems: list<diagnostic>) {
     // ---- the types of everything declared. Blueprints first get theirs
     // checked like everything else; generic instances appear on
     // prog.generic_instances as their names are met.
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) {
+    for(i : long = 0; i < prog.all_classes.size(); i++) {
         ensure_members(prog, prog.all_classes.at(i));
     }
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+    for(i : long = 0; i < prog.module_list.size(); i++) {
         resolve_global_types(prog, prog.module_list.at(i), problems);
     }
     attach_instance_extensions(prog, problems);
 
     // ---- real base classes and override families of the written classes,
     // then everything again for the instances - until no new one appears
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) {
+    for(i : long = 0; i < prog.all_classes.size(); i++) {
         link_families(prog, prog.all_classes.at(i));
     }
     complete_generic_instances(prog);

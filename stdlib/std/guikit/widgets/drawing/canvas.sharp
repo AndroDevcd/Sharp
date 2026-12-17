@@ -10,18 +10,18 @@ import (
  * held.
  */
 stable class frame {
-    width : decimal = 0;            // the size of the canvas, in pixels
-    height : decimal = 0;
-    time : decimal = 0;             // seconds since the window opened
-    step : decimal = 0;             // seconds since the previous frame: move things by speed * step
-    mouse_x : decimal = 0;          // the mouse, measured from the canvas's top-left corner
-    mouse_y : decimal = 0;
-    mouse_down : _int64 = 0;        // 1 while the left button is held
-    moved_x : decimal = 0;          // how far the mouse moved since the previous frame, across and down:
-    moved_y : decimal = 0;          // it goes on counting when the window keeps the mouse (gui.keep_mouse)
+    width : double = 0;            // the size of the canvas, in pixels
+    height : double = 0;
+    time : double = 0;             // seconds since the window opened
+    step : double = 0;             // seconds since the previous frame: move things by speed * step
+    mouse_x : double = 0;          // the mouse, measured from the canvas's top-left corner
+    mouse_y : double = 0;
+    mouse_down : long = 0;        // 1 while the left button is held
+    moved_x : double = 0;          // how far the mouse moved since the previous frame, across and down:
+    moved_y : double = 0;          // it goes on counting when the window keeps the mouse (gui.keep_mouse)
 
     /** is this key held down right now? f.key_down(KEY_LEFT), f.key_down('a') */
-    def key_down(key: _int64) : _int64 {
+    def key_down(key: long) : long {
         if(ui_host.current == null) { return 0; }
         return ui_host.current!!.key_held(key);
     }
@@ -56,7 +56,7 @@ stable class frame {
  */
 stable class canvas base widget : behavior {
     private draw : (painter, frame)();
-    private quiet : _int64 = 0;                 // 1: do not ask for a frame every frame
+    private quiet : long = 0;                 // 1: do not ask for a frame every frame
     private info : frame = new frame();
 
     canvas(drawing: (painter, frame)()) {
@@ -72,7 +72,7 @@ stable class canvas base widget : behavior {
 
     override def kind() : string { return "canvas"; }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
         // no size of its own: give it one with a modifier: .fill(), .grow(1), .size(w, h) ...
         me.content_w = 0;
         me.content_h = 0;
@@ -83,8 +83,8 @@ stable class canvas base widget : behavior {
 
     override def paint(p: painter) {
         host := ui_host.current!!;
-        left : decimal = me.inner_x();
-        top : decimal = me.inner_y();
+        left : double = me.inner_x();
+        top : double = me.inner_y();
 
         info.width = me.inner_w();
         info.height = me.inner_h();
@@ -98,8 +98,8 @@ stable class canvas base widget : behavior {
 
         // the drawing function gets a painter whose (0, 0) is the canvas's corner,
         // cut off at the canvas's edges; both are put back afterwards
-        was_x : decimal = p.origin_x();
-        was_y : decimal = p.origin_y();
+        was_x : double = p.origin_x();
+        was_y : double = p.origin_y();
         p.clip(left, top, info.width, info.height);
         p.move_origin(left, top);
         draw(p, info);

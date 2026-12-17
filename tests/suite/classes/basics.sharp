@@ -10,33 +10,33 @@ import ( std.testing )
 
 /* fields with and without an initial value, no constructor written */
 class defaults {
-    plain : decimal;                    // no initial value: starts at 0
-    with_value : decimal = 7;
-    fraction : decimal = 2.5;
-    negative : decimal = 0 - 3;
-    from_expression : decimal = 6 * 7;
+    plain : double;                    // no initial value: starts at 0
+    with_value : double = 7;
+    fraction : double = 2.5;
+    negative : double = 0 - 3;
+    from_expression : double = 6 * 7;
     text : string = "start";
     other : defaults?;              // no initial value: starts as null (`?` = may be null,
                                     // and is then read with `!!.`)
-    numbers : decimal[]?;               // no initial value: starts as null
+    numbers : double[]?;               // no initial value: starts as null
 }
 
 /* several constructors, chosen by the arguments */
 class point {
-    x : decimal = 0;
-    y : decimal = 0;
+    x : double = 0;
+    y : double = 0;
 
     point() {
         x = 1;
         y = 1;
     }
 
-    point(both: decimal) {
+    point(both: double) {
         x = both;
         y = both;
     }
 
-    point(px: decimal, py: decimal) {
+    point(px: double, py: double) {
         x = px;
         y = py;
     }
@@ -46,28 +46,28 @@ class point {
         y = other.y;
     }
 
-    def sum(): decimal {
+    def sum(): double {
         return x + y;
     }
 
     /* a method that changes the object it is called on */
-    def move_by(dx: decimal, dy: decimal) {
+    def move_by(dx: double, dy: double) {
         x += dx;
         y += dy;
     }
 
-    def scale(factor: decimal) {
+    def scale(factor: double) {
         x = x * factor;
         y = y * factor;
     }
 
     /* a method that calls other methods of the same object */
-    def sum_after_move(dx: decimal, dy: decimal): decimal {
+    def sum_after_move(dx: double, dy: double): double {
         move_by(dx, dy);
         return sum();
     }
 
-    def equals_point(other: point): decimal {
+    def equals_point(other: point): double {
         return x == other.x && y == other.y;
     }
 
@@ -77,7 +77,7 @@ class point {
     }
 
     /* a method that returns the object it was called on, so calls can be chained */
-    def moved(dx: decimal, dy: decimal): point {
+    def moved(dx: double, dy: double): point {
         move_by(dx, dy);
         return self;
     }
@@ -85,22 +85,22 @@ class point {
 
 /* `self` tells a field from a parameter with the same name */
 class account {
-    balance : decimal = 0;
+    balance : double = 0;
     owner : string = "";
-    deposits : decimal = 0;
+    deposits : double = 0;
 
-    account(owner: string, balance: decimal) {
+    account(owner: string, balance: double) {
         self->owner = owner;
         self->balance = balance;
     }
 
-    def deposit(amount: decimal) {
+    def deposit(amount: double) {
         self->balance = self->balance + amount;
         deposits++;
     }
 
     /* returns 1 and takes the money if there is enough, otherwise 0 */
-    def withdraw(amount: decimal): decimal {
+    def withdraw(amount: double): double {
         if(amount > balance) {
             return 0;
         }
@@ -108,7 +108,7 @@ class account {
         return 1;
     }
 
-    def transfer_to(other: account, amount: decimal): decimal {
+    def transfer_to(other: account, amount: double): double {
         if(withdraw(amount)) {
             other.deposit(amount);
             return 1;
@@ -123,11 +123,11 @@ class account {
 
 /* a constructor can do work, not only copy its arguments */
 class range {
-    low : decimal = 0;
-    high : decimal = 0;
-    length : decimal = 0;
+    low : double = 0;
+    high : double = 0;
+    length : double = 0;
 
-    range(a: decimal, b: decimal) {
+    range(a: double, b: double) {
         if(a < b) {
             low = a;
             high = b;
@@ -138,7 +138,7 @@ class range {
         length = high - low;
     }
 
-    def contains(n: decimal): decimal {
+    def contains(n: double): double {
         return n >= low && n <= high;
     }
 }
@@ -153,30 +153,30 @@ class line {
         to = b;
     }
 
-    def width(): decimal {
+    def width(): double {
         return to.x - from.x;
     }
 }
 
 class stack {
-    items : decimal[];
-    count : decimal = 0;
+    items : double[];
+    count : double = 0;
 
-    stack(capacity: decimal) {
-        items = new decimal[capacity];
+    stack(capacity: double) {
+        items = new double[capacity];
     }
 
-    def push(n: decimal) {
+    def push(n: double) {
         items[count] = n;
         count++;
     }
 
-    def pop(): decimal {
+    def pop(): double {
         count--;
         return items[count];
     }
 
-    def top(): decimal {
+    def top(): double {
         return items[count - 1];
     }
 }
@@ -186,15 +186,15 @@ class empty_class {
 }
 
 class counter {
-    count : decimal = 0;
+    count : double = 0;
 
-    def next(): decimal {
+    def next(): double {
         count++;
         return count;
     }
 }
 
-def sum_of(p: point): decimal {
+def sum_of(p: point): double {
     return p.x + p.y;
 }
 
@@ -203,7 +203,7 @@ def reset(p: point) {
     p.y = 0;
 }
 
-def make_point(n: decimal): point {
+def make_point(n: double): point {
     return new point(n, n * 2);
 }
 
@@ -257,7 +257,7 @@ tests "suite.classes.basics" {
     }
     test "an array field" {
         d := new defaults();
-        d.numbers = new decimal[] { 5, 6 };
+        d.numbers = new double[] { 5, 6 };
         expect(d.numbers[1]).should_be(6);
     }
     test "+= on a field" {
@@ -287,7 +287,7 @@ tests "suite.classes.basics" {
         expect(p.y).named("y").should_be(1);
     }
     test "constructor with one number" {
-        five : decimal = 5;
+        five : double = 5;
         p := new point(five);
         expect(p.x).named("x").should_be(5);
         expect(p.y).named("y").should_be(5);
@@ -401,9 +401,9 @@ tests "suite.classes.basics" {
     // ---- many objects in an array
     test "many objects in an array, each with its own count" {
         counters : counter[] = new counter[5];
-        for(i : decimal = 0; i < 5; i++) {
+        for(i : double = 0; i < 5; i++) {
             counters[i] = new counter();
-            for(j : decimal = 0; j < i * 2; j++) {
+            for(j : double = 0; j < i * 2; j++) {
                 counters[i].next();
             }
         }

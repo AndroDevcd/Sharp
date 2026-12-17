@@ -12,20 +12,20 @@ import ( std.io )
  * then on the worker stops at it over and over, and main, a few instructions
  * from its end, reaches the end while the worker is held.
  */
-ticks : _int64 = 0;
+ticks : long = 0;
 
-def tick(count: _int64) : _int64 {
+def tick(count: long) : long {
     ticks = ticks + 1;
     return count + 1;
 }
 
-def worker(args: object[]) : int_ref {
-    count : _int64 = 0;
+def worker(args: object[]) : int {
+    count : long = 0;
     while(true) {
         count = tick(count);
         // some work between two stops: main runs only while the worker does, and what is left
         // of it (the wait below, the program's own winding up) has to fit into these stretches
-        for(busy : _int64 = 0; busy < 100000; busy++) { }
+        for(busy : long = 0; busy < 100000; busy++) { }
     }
     return 0;
 }

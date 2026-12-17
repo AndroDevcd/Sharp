@@ -155,14 +155,14 @@ import ( std.di, std.reflect, std.io.coroutines, std.system, platform )
  */
 stable class test_run {
     private static group_name : string = "";        // the open group, with the groups around it: "shop.basket"
-    private static inside_group : _int64 = 0;
-    private static inside_test : _int64 = 0;
+    private static inside_group : long = 0;
+    private static inside_test : long = 0;
     private static levels : list<test_group> = new list<test_group>();     // the open groups, the outermost first
-    private static quiet : _int64 = 0;              // 1: say nothing about a test that passed (-only-failures)
+    private static quiet : long = 0;              // 1: say nothing about a test that passed (-only-failures)
 
-    private static passed : _int64 = 0;
-    private static failed : _int64 = 0;
-    private static skipped : _int64 = 0;
+    private static passed : long = 0;
+    private static failed : long = 0;
+    private static skipped : long = 0;
     private static failures : list<string> = new list<string>();        // "group > test" of every test that failed
     private static notes : list<string> = new list<string>();           // what the running test said about itself (note)
     private static running : string = "";                               // the name of the running test, for an editor
@@ -180,35 +180,35 @@ stable class test_run {
     private static running_info : test_info? = null;
 
     // flaky tests (`@flaky test "..." { }`, flaky.sharp)
-    private static flaky_failed : _int64 = 0;                           // those that failed: said, and no failure of the run
+    private static flaky_failed : long = 0;                           // those that failed: said, and no failure of the run
     private static flaky_names : list<string> = new list<string>();     // "group > test" of each of them
 
     // timing (SHARP_TEST_TIMES=1, -test-times [n]): how many of the slowest tests to print at the end; 0: no report
-    private static times_wanted : _int64 = 0;
+    private static times_wanted : long = 0;
     private static time_names : list<string> = new list<string>();      // "group > test" of every test that ran ...
-    private static time_millis : list<_int64> = new list<_int64>();     // ... and how long it took (same position)
+    private static time_millis : list<long> = new list<long>();     // ... and how long it took (same position)
 
     // fast mode (SHARP_TEST_FAST=1, -test-fast): a test or group with `@slow` is left out and counted
-    private static fast : _int64 = 0;
-    private static slow_skipped : _int64 = 0;
+    private static fast : long = 0;
+    private static slow_skipped : long = 0;
 
     // -test-only: what to run ("group", "group.inner", or "group > test"); empty: everything
     private static only : list<string> = new list<string>();
-    private static only_read : _int64 = 0;
+    private static only_read : long = 0;
     private static only_met : list<string> = new list<string>();        // those of `only` that a group or test answered to ...
     private static only_met_by : list<string> = new list<string>();     // ... and the full name of the group that did (same position)
 
     // reporting for an editor (the argument -ide-tests): 0 not looked yet, 1 yes, 2 no
-    private static for_editor : _int64 = 0;
+    private static for_editor : long = 0;
     private static place_file : string = "";        // what find_place found last
     private static place_line : string = "";
 
     // colours, for a person reading on a console: 0 not looked yet, 1 yes, 2 no
-    private static in_colour : _int64 = 0;
-    private static const green : _int64 = 32;
-    private static const red : _int64 = 31;
-    private static const yellow : _int64 = 33;
-    private static const magenta : _int64 = 35;     // a flaky test: its own colour, so that it is seen as the lines go by
+    private static in_colour : long = 0;
+    private static const green : long = 32;
+    private static const red : long = 31;
+    private static const yellow : long = 33;
+    private static const magenta : long = 35;     // a flaky test: its own colour, so that it is seen as the lines go by
 
     // ------------------------------------------------------------ groups
 
@@ -255,7 +255,7 @@ stable class test_run {
      * names it, and the line): what a `tests "name" { }` declaration becomes.
      * The place then comes from the compiler instead of a stack trace.
      */
-    static def group(name: string, file: string, line: _int64, body: ()()) {
+    static def group(name: string, file: string, line: long, body: ()()) {
         open(name, file, line);
         lines(body);
         close();
@@ -277,12 +277,12 @@ stable class test_run {
      * run: it would run against a parent that never finished setting up, and
      * the parent's failure (or skip) already stands for it.
      */
-    static def open(name: string, file: string, line: _int64) {
+    static def open(name: string, file: string, line: long) {
         open_level(name, file, line);
     }
 
     /** see `open`. `line` below 0: the place is found from a stack trace (a group a library's word makes: `group(name, body)`) */
-    private static def open_level(name: string, file: string, line: _int64) {
+    private static def open_level(name: string, file: string, line: long) {
         // its annotations (`annotated`): taken first, so that a group that is refused leaves none for the next
         group_notes : list<annotation> = next_notes;
         next_notes = new list<annotation>();
@@ -301,7 +301,7 @@ stable class test_run {
         // 0: not run - a second group that answers to a name (the summary says so), or one inside such a
         // group, or one opened after its parent's lines were cut short (a throw or skip_test): what the
         // parent was setting up is not there, and its failure or skip already stands for the rest of it
-        wanted : _int64 = 0;
+        wanted : long = 0;
         if(levels.size() == 0 || (levels.last().wanted != 0 && levels.last().lines_ended == 0)) { wanted = group_wanted(full); }
 
         level := new test_group();
@@ -318,7 +318,7 @@ stable class test_run {
             if(group_slow != null) {
                 level.wanted = 0;
                 wanted = 0;
-                how_many : _int64 = declared_tests(level.info!!);
+                how_many : long = declared_tests(level.info!!);
                 if(how_many < 1) { how_many = 1; }
                 slow_skipped = slow_skipped + how_many;
                 why_group : string = "skipped (slow)";
@@ -358,12 +358,12 @@ stable class test_run {
      * inside a group only from the group it ends in (ui.login, not ui).
      */
     private static def may_hold_a_named(full: string) : bool {
-        for(i : _int64 = 0; i < only.size(); i++) {
+        for(i : long = 0; i < only.size(); i++) {
             named : string = only.at(i);
             its_group : string = group_of_name(named);
             if(test_of_name(named).size() > 0 && fits(full, its_group)) { return true; }
-            for(at : _int64 = 0; at < its_group.size(); at++) {
-                if(its_group.at(at).value == '.' && fits(full, part(its_group, 0, at))) { return true; }
+            for(at : long = 0; at < its_group.size(); at++) {
+                if(its_group.at(at) == '.' && fits(full, part(its_group, 0, at))) { return true; }
             }
         }
         return false;
@@ -417,7 +417,7 @@ stable class test_run {
         level := levels.last();
         if(level.wanted != 0 && after_all_due(level)) {
             try {
-                for(i : _int64 = 0; i < level.after_all.size(); i++) {
+                for(i : long = 0; i < level.after_all.size(); i++) {
                     level.after_all.at(i).run();
                 }
             } catch(broke: throwable) {
@@ -454,7 +454,7 @@ stable class test_run {
      * lines, its before_all, its after_all: a failure listed as
      * "<group> > <what>", said where the group's tests are said.
      */
-    private static def group_failed(depth: _int64, what: string, problem: string) {
+    private static def group_failed(depth: long, what: string, problem: string) {
         full : string = levels.at(depth).full;
         failed = failed + 1;
         failures.add(full + " > " + what);
@@ -491,13 +491,13 @@ stable class test_run {
      * failure: every test under the group is skipped with its words.
      */
     private static def run_due_before_alls() {
-        for(i : _int64 = 0; i < levels.size(); i++) {
+        for(i : long = 0; i < levels.size(); i++) {
             level := levels.at(i);
             if(level.before_all_state >= 2) { return; }     // failed or skipped: the groups inside it are not set up
             if(level.before_all_state == 1 || level.before_all.size() == 0) { continue; }
             level.before_all_state = 1;
             try {
-                for(s : _int64 = 0; s < level.before_all.size(); s++) {
+                for(s : long = 0; s < level.before_all.size(); s++) {
                     level.before_all.at(s).run();
                 }
             } catch(left: test_skipped) {
@@ -515,7 +515,7 @@ stable class test_run {
 
     /** why nothing more under the open groups can run: "before_all of <group> failed", the words of its skip_test, or "" */
     private static def why_blocked() : string {
-        for(i : _int64 = 0; i < levels.size(); i++) {
+        for(i : long = 0; i < levels.size(); i++) {
             if(levels.at(i).before_all_state == 2) { return "before_all of " + levels.at(i).full + " failed"; }
             if(levels.at(i).before_all_state == 3) { return levels.at(i).before_all_skip; }
         }
@@ -539,8 +539,8 @@ stable class test_run {
     }
 
     /** the same, for the `count` outermost open groups only */
-    private static def announce_groups_to(count: _int64) {
-        for(i : _int64 = 0; i < count; i++) {
+    private static def announce_groups_to(count: long) {
+        for(i : long = 0; i < count; i++) {
             level := levels.at(i);
             if(level.announced == 1) { continue; }
             level.announced = 1;
@@ -553,7 +553,7 @@ stable class test_run {
         }
     }
 
-    private static def is_name_sign(c: _int64) : bool {
+    private static def is_name_sign(c: long) : bool {
         if(c >= 'a' && c <= 'z') { return true; }
         if(c >= 'A' && c <= 'Z') { return true; }
         if(c >= '0' && c <= '9') { return true; }
@@ -563,8 +563,8 @@ stable class test_run {
     /** is this one word of letters, digits and _ ? */
     private static def is_group_name(name: string) : bool {
         if(name.size() == 0) { return false; }
-        for(i : _int64 = 0; i < name.size(); i++) {
-            if(!is_name_sign(name.at(i).value)) { return false; }
+        for(i : long = 0; i < name.size(); i++) {
+            if(!is_name_sign(name.at(i))) { return false; }
         }
         return true;
     }
@@ -572,9 +572,9 @@ stable class test_run {
     /** the nearest name that is allowed: "a view model, with no window" -> "a_view_model_with_no_window" */
     private static def as_group_name(name: string) : string {
         fixed : string = "";
-        gap : _int64 = 0;
-        for(i : _int64 = 0; i < name.size(); i++) {
-            if(is_name_sign(name.at(i).value)) {
+        gap : long = 0;
+        for(i : long = 0; i < name.size(); i++) {
+            if(is_name_sign(name.at(i))) {
                 if(gap == 1 && fixed.size() > 0) { fixed = fixed + "_"; }
                 gap = 0;
                 fixed = fixed + part(name, i, i + 1);
@@ -587,9 +587,9 @@ stable class test_run {
     }
 
     /** the room in front of a line that belongs to a group `depth` groups deep (none for the outermost) */
-    private static def moved_in(depth: _int64) : string {
+    private static def moved_in(depth: long) : string {
         room : string = "";
-        for(i : _int64 = 0; i < depth; i++) { room = room + "  "; }
+        for(i : long = 0; i < depth; i++) { room = room + "  "; }
         return room;
     }
 
@@ -718,7 +718,7 @@ stable class test_run {
      * The same test, told where it is written (`file` as a failure's trace
      * names it, and the line): what a `test "name" { }` declaration becomes.
      */
-    static def one(name: string, file: string, line: _int64, body: ()()) {
+    static def one(name: string, file: string, line: long, body: ()()) {
         run_test(name, file, line, body);
     }
 
@@ -765,7 +765,7 @@ stable class test_run {
         return levels.last().info!!;
     }
 
-    private static def remember_group(name: string, full: string, file: string, line: _int64, notes: list<annotation>) : group_info {
+    private static def remember_group(name: string, full: string, file: string, line: long, notes: list<annotation>) : group_info {
         made := new group_info(name, full, file, line, notes);
         known_groups.put(full, made);
         known_in_order.add(made);
@@ -778,13 +778,13 @@ stable class test_run {
      * file's group of loose tests), with the annotations handed over just
      * before it (`annotated`). `full` is its full name: "shop.basket".
      */
-    static def declared_group(full: string, file: string, line: _int64) {
+    static def declared_group(full: string, file: string, line: long) {
         notes : list<annotation> = next_notes;
         next_notes = new list<annotation>();
         if(known_groups.at(full) != null) { return; }
         name : string = full;
-        for(i : _int64 = full.size() - 1; i >= 0; i--) {
-            if(full.at(i).value == '.') {
+        for(i : long = full.size() - 1; i >= 0; i--) {
+            if(full.at(i) == '.') {
                 name = part(full, i + 1, full.size());
                 break;
             }
@@ -793,7 +793,7 @@ stable class test_run {
     }
 
     /** a test there is, of the group `group` (its full name): said like `declared_group`, for every test whose name is written out */
-    static def declared_test(group: string, name: string, file: string, line: _int64) {
+    static def declared_test(group: string, name: string, file: string, line: long) {
         notes : list<annotation> = next_notes;
         next_notes = new list<annotation>();
         holder : group_info? = known_groups.at(group);
@@ -814,7 +814,7 @@ stable class test_run {
     static def groups_inside(full: string) : list<group_info> {
         found := new list<group_info>();
         start : string = full + ".";
-        for(i : _int64 = 0; i < known_in_order.size(); i++) {
+        for(i : long = 0; i < known_in_order.size(); i++) {
             inner : string = known_in_order.at(i).full_name();
             if(inner.size() <= start.size() || part(inner, 0, start.size()) != start) { continue; }
             if(index_of(part(inner, start.size(), inner.size()), ".") >= 0) { continue; }       // deeper than directly inside
@@ -835,9 +835,9 @@ stable class test_run {
      * is no flaky test. The nearest `flaky` decides: the test's own, then the
      * group it is in, then the groups around that.
      */
-    private static def flaky_retries(info: test_info) : _int64 {
+    private static def flaky_retries(info: test_info) : long {
         how_flaky : flaky? = info.find<flaky>();
-        for(g : _int64 = levels.size() - 1; how_flaky == null && g >= 0; g--) {
+        for(g : long = levels.size() - 1; how_flaky == null && g >= 0; g--) {
             if(levels.at(g).info != null) { how_flaky = levels.at(g).info!!.find<flaky>(); }
         }
         if(how_flaky == null) { return 0 - 1; }
@@ -848,12 +848,12 @@ stable class test_run {
     /** a failure in one line: its first, or - for an exception nobody expected - its last (the class and what it said) */
     private static def in_short(problem: string) : string {
         if(index_of(problem, UNHANDLED) == 0) {
-            last_from : _int64 = problem.size();
-            while(last_from > 0 && problem.at(last_from - 1).value != 10) { last_from = last_from - 1; }
+            last_from : long = problem.size();
+            while(last_from > 0 && problem.at(last_from - 1) != 10) { last_from = last_from - 1; }
             return part(problem, last_from, problem.size());
         }
-        first_end : _int64 = 0;
-        while(first_end < problem.size() && problem.at(first_end).value != 10) { first_end = first_end + 1; }
+        first_end : long = 0;
+        while(first_end < problem.size() && problem.at(first_end) != 10) { first_end = first_end + 1; }
         return part(problem, 0, first_end);
     }
 
@@ -871,7 +871,7 @@ stable class test_run {
      * before_each and after_each around it, as a test of its own - and its
      * failure in the end is said, not counted.
      */
-    private static def run_test(name: string, file: string, line: _int64, body: ()()) {
+    private static def run_test(name: string, file: string, line: long, body: ()()) {
         // its annotations (`annotated`): taken first, so that a test that is not run leaves none for the next
         test_notes : list<annotation> = next_notes;
         next_notes = new list<annotation>();
@@ -924,29 +924,29 @@ stable class test_run {
             return;
         }
 
-        names : hash_map<string, _int64> = levels.last().test_names;
+        names : hash_map<string, long> = levels.last().test_names;
         second : bool = names.contains_key(name);
         if(!second) { names.put(name, 1); }
-        for(g : _int64 = 0; g < levels.size(); g++) {
+        for(g : long = 0; g < levels.size(); g++) {
             levels.at(g).tests_ran = levels.at(g).tests_ran + 1;
         }
 
         inside_test = 1;
         program_exit.ends_the_test = 1;          // exit() ends this test, not the run (std, program_exit)
-        test_began : _int64 = 0;
+        test_began : long = 0;
         if(times_wanted > 0) { test_began = real_millis(); }
         notes.clear();
         running = name;
         running_info = info;
         // -1: an ordinary test; from 0 on a flaky one, tried that many more times. Asked again after
         // every try: the test, or a before_each, may have put `flaky` on while it ran (annotate)
-        retries : _int64 = flaky_retries(info);
-        tries : _int64 = 1;
+        retries : long = flaky_retries(info);
+        tries : long = 1;
         if(retries > 0) { tries = retries + 1; }
-        tried : _int64 = 0;
+        tried : long = 0;
         problem : string = "";
-        went_wrong : _int64 = 0;
-        began : _int64 = 0;
+        went_wrong : long = 0;
+        began : long = 0;
         if(to_editor()) {
             tell_editor("testStarted name='" + escaped(name) + "'" + place);
             began = real_millis();
@@ -954,7 +954,7 @@ stable class test_run {
 
         // the groups' preparation (the outermost group's first), the test itself, the groups'
         // clean-up (the innermost first): the clean-up runs whatever happened before it
-        left_out : _int64 = 0;
+        left_out : long = 0;
         why_left_out : string = "";
         if(second) {
             went_wrong = 1;
@@ -970,9 +970,9 @@ stable class test_run {
                 lock(end_steps) { steps_closed = false; }   // the test takes steps for its end from here on
                 coroutine_exceptions.hold();            // a coroutine that dies while the test runs fails the test (below)
                 try {
-                    for(g : _int64 = 0; g < levels.size(); g++) {
+                    for(g : long = 0; g < levels.size(); g++) {
                         before : list<test_step> = levels.at(g).before;
-                        for(i : _int64 = 0; i < before.size(); i++) {
+                        for(i : long = 0; i < before.size(); i++) {
                             before.at(i).run();
                         }
                     }
@@ -989,9 +989,9 @@ stable class test_run {
                 }
                 wrong_so_far = problem;
                 try {
-                    for(g : _int64 = levels.size() - 1; g >= 0; g--) {
+                    for(g : long = levels.size() - 1; g >= 0; g--) {
                         after : list<test_step> = levels.at(g).after;
-                        for(i : _int64 = 0; i < after.size(); i++) {
+                        for(i : long = 0; i < after.size(); i++) {
                             after.at(i).run();
                         }
                     }
@@ -1154,12 +1154,12 @@ stable class test_run {
 
     /** the notes of the test that just ended, under its line (a note of several lines keeps them) */
     private static def print_notes(room: string) {
-        for(i : _int64 = 0; i < notes.size(); i++) {
+        for(i : long = 0; i < notes.size(); i++) {
             words : string = notes.at(i);
-            start : _int64 = 0;
+            start : long = 0;
             first : bool = true;
-            for(at : _int64 = 0; at <= words.size(); at++) {
-                if(at < words.size() && words.at(at).value != 10) { continue; }
+            for(at : long = 0; at <= words.size(); at++) {
+                if(at < words.size() && words.at(at) != 10) { continue; }
                 if(first) { println(room + "          - " + part(words, start, at)); }
                 else { println(room + "            " + part(words, start, at)); }
                 first = false;
@@ -1178,7 +1178,7 @@ stable class test_run {
         if(only_read == 1) { return; }
         only_read = 1;
         given : string[] = program_arguments();
-        for(i : _int64 = 0; i < sizeof(given); i++) {
+        for(i : long = 0; i < sizeof(given); i++) {
             if(given[i] == "-test-only" && i + 1 < sizeof(given)) { only.add(given[i + 1]); }
             if(given[i] == "-only-failures") { quiet = 1; }
             if(given[i] == "-test-fast") { fast = 1; }
@@ -1198,11 +1198,11 @@ stable class test_run {
     }
 
     /** a text of digits as a number; 0 for anything else */
-    private static def number_of(text: string) : _int64 {
+    private static def number_of(text: string) : long {
         if(text.size() == 0) { return 0; }
-        found : _int64 = 0;
-        for(i : _int64 = 0; i < text.size(); i++) {
-            c : _int64 = text.at(i).value;
+        found : long = 0;
+        for(i : long = 0; i < text.size(); i++) {
+            c : long = text.at(i);
             if(c < 48 || c > 57) { return 0; }
             found = found * 10 + (c - 48);
         }
@@ -1212,7 +1212,7 @@ stable class test_run {
     /** the reason the test (or a group around it) is `@slow`, "slow" alone when it gives none; null when it is no slow test */
     private static def why_slow(info: test_info) : string? {
         note : slow? = info.find<slow>();
-        for(g : _int64 = levels.size() - 1; note == null && g >= 0; g--) {
+        for(g : long = levels.size() - 1; note == null && g >= 0; g--) {
             if(levels.at(g).info != null) { note = levels.at(g).info!!.find<slow>(); }
         }
         if(note == null) { return null; }
@@ -1221,10 +1221,10 @@ stable class test_run {
     }
 
     /** how many tests a group declares, the groups inside it too (at least 1: the group itself was left out) */
-    private static def declared_tests(group: group_info) : _int64 {
-        total : _int64 = group.tests().size();
+    private static def declared_tests(group: group_info) : long {
+        total : long = group.tests().size();
         inner : list<group_info> = group.groups();
-        for(i : _int64 = 0; i < inner.size(); i++) { total = total + declared_tests(inner.at(i)); }
+        for(i : long = 0; i < inner.size(); i++) { total = total + declared_tests(inner.at(i)); }
         return total;
     }
 
@@ -1233,11 +1233,11 @@ stable class test_run {
         if(times_wanted == 0) { return; }
         println("");
         println("the " + times_wanted + " slowest tests (seconds, full name):");
-        taken : list<_int64> = new list<_int64>();
-        shown : _int64 = 0;
+        taken : list<long> = new list<long>();
+        shown : long = 0;
         while(shown < times_wanted && shown < time_names.size()) {
-            best : _int64 = 0 - 1;
-            for(i : _int64 = 0; i < time_names.size(); i++) {
+            best : long = 0 - 1;
+            for(i : long = 0; i < time_names.size(); i++) {
                 if(taken_has(taken, i)) { continue; }
                 if(best < 0 || time_millis.at(i) > time_millis.at(best)) { best = i; }
             }
@@ -1247,23 +1247,23 @@ stable class test_run {
             shown = shown + 1;
         }
         // the groups, by their first two (suite.library) and first three (suite.library.net) names
-        total_millis : list<_int64> = new list<_int64>();
+        total_millis : list<long> = new list<long>();
         keys : list<string> = new list<string>();
-        all_millis : _int64 = 0;
-        for(i : _int64 = 0; i < time_names.size(); i++) {
+        all_millis : long = 0;
+        for(i : long = 0; i < time_names.size(); i++) {
             named : string = time_names.at(i);
             all_millis = all_millis + time_millis.at(i);
             // the test's group is what stands before " > "; the test counts for the group's first two and first three names
-            group_end : _int64 = index_of(named, " > ");
+            group_end : long = index_of(named, " > ");
             if(group_end < 0) { continue; }
-            dots : _int64 = 0;
-            for(c : _int64 = 0; c <= group_end; c++) {
-                if(c < group_end && named.at(c).value != '.') { continue; }
+            dots : long = 0;
+            for(c : long = 0; c <= group_end; c++) {
+                if(c < group_end && named.at(c) != '.') { continue; }
                 dots = dots + 1;
                 if(dots != 2 && dots != 3) { continue; }
                 prefix : string = part(named, 0, c);
-                found : _int64 = 0 - 1;
-                for(k : _int64 = 0; k < keys.size(); k++) { if(keys.at(k) == prefix) { found = k; break; } }
+                found : long = 0 - 1;
+                for(k : long = 0; k < keys.size(); k++) { if(keys.at(k) == prefix) { found = k; break; } }
                 if(found < 0) { keys.add(prefix); total_millis.add(time_millis.at(i)); }
                 else { total_millis.put(found, total_millis.at(found) + time_millis.at(i)); }
             }
@@ -1271,10 +1271,10 @@ stable class test_run {
         println("");
         println("all tests together: " + seconds_text(all_millis) + " s");
         println("time per group (seconds, the time of the tests in it, the groups inside included):");
-        done : list<_int64> = new list<_int64>();
-        for(shown_groups : _int64 = 0; shown_groups < 300 && shown_groups < keys.size(); shown_groups++) {
-            best : _int64 = 0 - 1;
-            for(i : _int64 = 0; i < keys.size(); i++) {
+        done : list<long> = new list<long>();
+        for(shown_groups : long = 0; shown_groups < 300 && shown_groups < keys.size(); shown_groups++) {
+            best : long = 0 - 1;
+            for(i : long = 0; i < keys.size(); i++) {
                 if(taken_has(done, i)) { continue; }
                 if(best < 0 || total_millis.at(i) > total_millis.at(best)) { best = i; }
             }
@@ -1285,15 +1285,15 @@ stable class test_run {
         println("");
     }
 
-    private static def taken_has(taken: list<_int64>, index: _int64) : bool {
-        for(i : _int64 = 0; i < taken.size(); i++) { if(taken.at(i) == index) { return true; } }
+    private static def taken_has(taken: list<long>, index: long) : bool {
+        for(i : long = 0; i < taken.size(); i++) { if(taken.at(i) == index) { return true; } }
         return false;
     }
 
     /** milliseconds as "  12.345" */
-    private static def seconds_text(millis: _int64) : string {
+    private static def seconds_text(millis: long) : string {
         if(millis < 0) { millis = 0; }
-        rest : _int64 = millis % 1000;
+        rest : long = millis % 1000;
         tail : string = "" + rest;
         while(tail.size() < 3) { tail = "0" + tail; }
         whole : string = "" + (millis / 1000);
@@ -1303,14 +1303,14 @@ stable class test_run {
 
     /** the group of a `-test-only` name: all of it, or what stands before " > " (a group's name holds no " > ") */
     private static def group_of_name(named: string) : string {
-        arrow : _int64 = index_of(named, " > ");
+        arrow : long = index_of(named, " > ");
         if(arrow < 0) { return named; }
         return part(named, 0, arrow);
     }
 
     /** the test of a `-test-only` name: what stands after " > "; "" when it names a group */
     private static def test_of_name(named: string) : string {
-        arrow : _int64 = index_of(named, " > ");
+        arrow : long = index_of(named, " > ");
         if(arrow < 0) { return ""; }
         return part(named, arrow + 3, named.size());
     }
@@ -1344,14 +1344,14 @@ stable class test_run {
      *        alone is meant (`a` with the groups a and x.a), and this one is
      *        only looked into
      */
-    private static def group_wanted(full: string) : _int64 {
+    private static def group_wanted(full: string) : long {
         read_arguments();
         if(only.size() == 0) { return 1; }
 
-        wanted : _int64 = 2;
+        wanted : long = 2;
         if(levels.size() > 0 && levels.last().wanted == 1) { wanted = 1; }     // inside a group that runs
-        second : _int64 = 0;
-        for(i : _int64 = 0; i < only.size(); i++) {
+        second : long = 0;
+        for(i : long = 0; i < only.size(); i++) {
             named : string = only.at(i);
             if(test_of_name(named).size() > 0) { continue; }            // one test: said when the test is met
             if(!fits(full, named)) { continue; }
@@ -1376,7 +1376,7 @@ stable class test_run {
         if(only.size() == 0) { return true; }
 
         wanted : bool = levels.last().wanted == 1;                      // its group, or a group around it, was named
-        for(i : _int64 = 0; i < only.size(); i++) {
+        for(i : long = 0; i < only.size(); i++) {
             named : string = only.at(i);
             named_test : string = test_of_name(named);
             if(named_test.size() > 0 && named_test == test && fits(full, group_of_name(named))) {
@@ -1388,7 +1388,7 @@ stable class test_run {
 
     /** did the group `full` answer to this -test-only name? */
     private static def met_by(named: string, full: string) : bool {
-        for(i : _int64 = 0; i < only_met.size(); i++) {
+        for(i : long = 0; i < only_met.size(); i++) {
             if(only_met.at(i) == named && only_met_by.at(i) == full) { return true; }
         }
         return false;
@@ -1396,7 +1396,7 @@ stable class test_run {
 
     /** does the group `full` lie inside a group that answered to this -test-only name? */
     private static def inside_one_that_met(named: string, full: string) : bool {
-        for(i : _int64 = 0; i < only_met.size(); i++) {
+        for(i : long = 0; i < only_met.size(); i++) {
             if(only_met.at(i) != named) { continue; }
             around : string = only_met_by.at(i) + ".";
             if(full.size() > around.size() && part(full, 0, around.size()) == around) { return true; }
@@ -1411,7 +1411,7 @@ stable class test_run {
      */
     private static def met(named: string, full: string) : bool {
         first : bool = true;
-        for(i : _int64 = 0; i < only_met.size(); i++) {
+        for(i : long = 0; i < only_met.size(); i++) {
             if(only_met.at(i) != named) { continue; }
             if(only_met_by.at(i) == full) { return first; }
             first = false;
@@ -1424,9 +1424,9 @@ stable class test_run {
     /** the -test-only names no group or test answered to, one a line ("" when each found its own) */
     private static def names_not_met() : string {
         missing : string = "";
-        for(i : _int64 = 0; i < only.size(); i++) {
-            found : _int64 = 0;
-            for(j : _int64 = 0; j < only_met.size(); j++) {
+        for(i : long = 0; i < only.size(); i++) {
+            found : long = 0;
+            for(j : long = 0; j < only_met.size(); j++) {
                 if(only_met.at(j) == only.at(i)) { found = 1; }
             }
             if(found == 0) { missing = missing + only.at(i) + "\n"; }
@@ -1441,11 +1441,11 @@ stable class test_run {
      */
     private static def names_met_by_several() : string {
         several : string = "";
-        for(i : _int64 = 0; i < only.size(); i++) {
+        for(i : long = 0; i < only.size(); i++) {
             if(met_by(only.at(i), only.at(i))) { continue; }
             groups : string = "";
-            count : _int64 = 0;
-            for(j : _int64 = 0; j < only_met.size(); j++) {
+            count : long = 0;
+            for(j : long = 0; j < only_met.size(); j++) {
                 if(only_met.at(j) != only.at(i)) { continue; }
                 if(count > 0) { groups = groups + ", "; }
                 groups = groups + only_met_by.at(j);
@@ -1464,9 +1464,9 @@ stable class test_run {
      */
     private static def names_met_too_early() : string {
         early : string = "";
-        for(i : _int64 = 0; i < only.size(); i++) {
+        for(i : long = 0; i < only.size(); i++) {
             if(!met_by(only.at(i), only.at(i))) { continue; }
-            for(j : _int64 = 0; j < only_met.size(); j++) {
+            for(j : long = 0; j < only_met.size(); j++) {
                 if(only_met.at(j) != only.at(i)) { continue; }
                 if(only_met_by.at(j) != only.at(i)) { early = early + only.at(i) + ": " + only_met_by.at(j) + "\n"; }
                 break;                              // (the first that answered: the one that ran)
@@ -1476,7 +1476,7 @@ stable class test_run {
     }
 
     /** the real time in milliseconds: how long a test took is real time, whatever a test did to the clock (test_time()) */
-    private static def real_millis() : _int64 {
+    private static def real_millis() : long {
         return new time_hal().nanos() / 1000000;
     }
 
@@ -1485,7 +1485,7 @@ stable class test_run {
         if(for_editor == 0) {
             for_editor = 2;
             given : string[] = program_arguments();
-            for(i : _int64 = 0; i < sizeof(given); i++) {
+            for(i : long = 0; i < sizeof(given); i++) {
                 if(given[i] == "-ide-tests") { for_editor = 1; }
             }
         }
@@ -1498,10 +1498,10 @@ stable class test_run {
      * goes to a file, to another program (a script that reads the lines) or to
      * an editor: colour codes there are noise.
      */
-    private static def painted(words: string, colour: _int64) : string {
+    private static def painted(words: string, colour: long) : string {
         if(in_colour == 0) {
             in_colour = 2;
-            shows : _int64 = terminal_shows_colour();
+            shows : long = terminal_shows_colour();
             if(shows != 0 && !to_editor()) { in_colour = 1; }
         }
         if(in_colour == 2) { return words; }
@@ -1530,8 +1530,8 @@ stable class test_run {
      */
     private static def escaped(words: string) : string {
         result := new string_builder();
-        for(i : _int64 = 0; i < words.size(); i++) {
-            sign : _int64 = words.at(i).value;
+        for(i : long = 0; i < words.size(); i++) {
+            sign : long = words.at(i);
             if(sign == 10) { result.append("|n"); }
             else if(sign == 13) { result.append("|r"); }
             else {
@@ -1562,7 +1562,7 @@ stable class test_run {
     }
 
     /** the same, for a place the caller knows: no stack trace is needed */
-    private static def location_hint(file: string, line: _int64) : string {
+    private static def location_hint(file: string, line: long) : string {
         return " locationHint='sharp://" + escaped(file) + ":" + line + "'";
     }
 
@@ -1575,19 +1575,19 @@ stable class test_run {
      * exception's class and what it said.)
      */
     private static def failure_for_editor(problem: string) : string {
-        first_end : _int64 = 0;
-        while(first_end < problem.size() && problem.at(first_end).value != 10) { first_end = first_end + 1; }
+        first_end : long = 0;
+        while(first_end < problem.size() && problem.at(first_end) != 10) { first_end = first_end + 1; }
         first : string = part(problem, 0, first_end);
         said : string = first;
         if(index_of(problem, UNHANDLED) == 0) {
-            last_from : _int64 = problem.size();
-            while(last_from > 0 && problem.at(last_from - 1).value != 10) { last_from = last_from - 1; }
+            last_from : long = problem.size();
+            while(last_from > 0 && problem.at(last_from - 1) != 10) { last_from = last_from - 1; }
             said = part(problem, last_from, problem.size());
         }
         text : string = " message='" + escaped(said) + "' details='" + escaped(problem) + "'";
         if(first_end < problem.size() && index_of(first, "expected ") == 0) {
-            second_end : _int64 = first_end + 1;
-            while(second_end < problem.size() && problem.at(second_end).value != 10) { second_end = second_end + 1; }
+            second_end : long = first_end + 1;
+            while(second_end < problem.size() && problem.at(second_end) != 10) { second_end = second_end + 1; }
             second : string = part(problem, first_end + 1, second_end);
             if(index_of(second, "but was  ") == 0) {
                 text = text + " type='comparisonFailure' expected='" + escaped(part(first, 9, first.size()))
@@ -1658,17 +1658,17 @@ stable class test_run {
         trail : string? = thrown.stack_trace;
         if(trail == null) { return ""; }
         text : string = trail!!;
-        length : _int64 = text.size();
-        while(length > 0 && (text.at(length - 1).value == 10 || text.at(length - 1).value == 13)) { length = length - 1; }
+        length : long = text.size();
+        while(length > 0 && (text.at(length - 1) == 10 || text.at(length - 1) == 13)) { length = length - 1; }
         if(length == 0) { return ""; }
 
         // where each call starts, and whether it is one of this framework's
         starts := new list<long_ref>();
         framework := new list<bool>();
         runs_tests := new list<bool>();         // a call in THIS file: what runs the groups and the tests
-        start : _int64 = 0;
-        for(i : _int64 = 0; i <= length; i++) {
-            if(i == length || text.at(i).value == 10) {
+        start : long = 0;
+        for(i : long = 0; i <= length; i++) {
+            if(i == length || text.at(i) == 10) {
                 step : string = part(text, start, i);
                 if(holds(step, "Source \"")) {
                     ours : bool = holds(step, "/std/testing/") || holds(step, "\\std\\testing\\");
@@ -1684,16 +1684,16 @@ stable class test_run {
         // the end first: the last call that is not the framework's. Then the front: what ran the
         // test is the last call in this file BEFORE that one (a call in this file after it is where
         // the exception was thrown - a `test` written inside a test - and belongs to the end)
-        last : _int64 = starts.size() - 1;
+        last : long = starts.size() - 1;
         while(last >= 0 && framework.at(last)) { last = last - 1; }
-        first : _int64 = last;
+        first : long = last;
         while(first > 0 && !runs_tests.at(first - 1)) { first = first - 1; }
         if(last < 0) {
             first = 0;
             last = starts.size() - 1;
         }
-        from : _int64 = starts.at(first).value;
-        to : _int64 = length;
+        from : long = starts.at(first).value;
+        to : long = length;
         if(last + 1 < starts.size()) { to = starts.at(last + 1).value - 1; }
         return "\n" + part(text, from, to);
     }
@@ -1733,10 +1733,10 @@ stable class test_run {
         text : string = trail!!;
         found : string = "";
 
-        start : _int64 = 0;
-        length : _int64 = text.size();
-        for(i : _int64 = 0; i <= length; i++) {
-            if(i == length || text.at(i).value == 10) {
+        start : long = 0;
+        length : long = text.size();
+        for(i : long = 0; i <= length; i++) {
+            if(i == length || text.at(i) == 10) {
                 step : string = part(text, start, i);
                 // (not the library's own files, and not a class the compiler wrote for mock<...>())
                 // (a Windows path may be written with either slash)
@@ -1753,30 +1753,30 @@ stable class test_run {
         }
 
         // the step reads:  Source "<file>", line <n>, in <function> ...
-        from : _int64 = index_of(found, "Source \"") + 8;
-        to : _int64 = from;
-        while(to < found.size() && found.at(to).value != 34) { to = to + 1; }      // up to the closing quote
+        from : long = index_of(found, "Source \"") + 8;
+        to : long = from;
+        while(to < found.size() && found.at(to) != 34) { to = to + 1; }      // up to the closing quote
         place_file = part(found, from, to);
 
-        line_at : _int64 = index_of(found, ", line ");
+        line_at : long = index_of(found, ", line ");
         if(line_at < 0) {
             return true;
         }
-        number_from : _int64 = line_at + 7;
-        number_to : _int64 = number_from;
-        while(number_to < found.size() && found.at(number_to).value >= 48 && found.at(number_to).value <= 57) { number_to = number_to + 1; }
+        number_from : long = line_at + 7;
+        number_to : long = number_from;
+        while(number_to < found.size() && found.at(number_to) >= 48 && found.at(number_to) <= 57) { number_to = number_to + 1; }
         place_line = part(found, number_from, number_to);
         return true;
     }
 
     /** where `piece` first appears in `words`, or -1 */
-    private static def index_of(words: string, piece: string) : _int64 {
-        length : _int64 = words.size();
-        wide : _int64 = piece.size();
-        for(at : _int64 = 0; at + wide <= length; at++) {
-            same : _int64 = 1;
-            for(i : _int64 = 0; i < wide && same == 1; i++) {
-                if(words.at(at + i).value != piece.at(i).value) { same = 0; }
+    private static def index_of(words: string, piece: string) : long {
+        length : long = words.size();
+        wide : long = piece.size();
+        for(at : long = 0; at + wide <= length; at++) {
+            same : long = 1;
+            for(i : long = 0; i < wide && same == 1; i++) {
+                if(words.at(at + i) != piece.at(i)) { same = 0; }
             }
             if(same == 1) { return at; }
         }
@@ -1790,10 +1790,10 @@ stable class test_run {
 
     /** print several lines, each moved in under the test's name */
     private static def print_indented(words: string) {
-        start : _int64 = 0;
-        length : _int64 = words.size();
-        for(i : _int64 = 0; i < length; i++) {
-            if(words.at(i).value == 10) {
+        start : long = 0;
+        length : long = words.size();
+        for(i : long = 0; i < length; i++) {
+            if(words.at(i) == 10) {
                 println("        " + part(words, start, i));
                 start = i + 1;
             }
@@ -1803,7 +1803,7 @@ stable class test_run {
         }
     }
 
-    private static def part(words: string, from: _int64, to: _int64) : string {
+    private static def part(words: string, from: long, to: long) : string {
         if(to <= from) { return ""; }
         return words.substring(from, to);
     }
@@ -1834,8 +1834,8 @@ stable class test_run {
      * said apart, so that the count of failed tests is never more than the tests run.)
      */
     static def finish(name: string) {
-        wrong : _int64 = summary();
-        total : _int64 = count();
+        wrong : long = summary();
+        total : long = count();
         if(wrong > 0) {
             said : string = "" + failed + " of " + total + " tests failed";
             if(failed == 0) { said = "" + total + " tests run, none failed"; }
@@ -1849,7 +1849,7 @@ stable class test_run {
     }
 
     /** how many tests ran so far, passed and failed together */
-    static def count() : _int64 {
+    static def count() : long {
         return passed + failed;
     }
 
@@ -1866,21 +1866,21 @@ stable class test_run {
     }
 
     /** how many flaky tests failed so far: each was said, and none fails the run */
-    static def flaky_count() : _int64 {
+    static def flaky_count() : long {
         return flaky_failed;
     }
 
     /** how many tests were skipped so far (skip_test) */
-    static def skipped_count() : _int64 {
+    static def skipped_count() : long {
         return skipped;
     }
 
     /** print the summary (for `finish`). Gives how many tests failed (and -test-only names that fit nothing). */
-    private static def summary() : _int64 {
+    private static def summary() : long {
         read_arguments();                          // (when no group ever asked)
         println("");
         missing : string = names_not_met();
-        wrong_names : _int64 = 0;
+        wrong_names : long = 0;
         if(missing.size() > 0) {
             // a misspelled name must not pass with nothing run: it counts as a failure
             wrong_names = 1;
@@ -1915,14 +1915,14 @@ stable class test_run {
         print_times();
         if(flaky_failed > 0) {
             println("flaky tests that failed (not counted as failures):");
-            for(i : _int64 = 0; i < flaky_names.size(); i++) {
+            for(i : long = 0; i < flaky_names.size(); i++) {
                 println("  " + flaky_names.at(i));
             }
             println("");
         }
         if(failed > 0) {
             println("failed:");
-            for(i : _int64 = 0; i < failures.size(); i++) {
+            for(i : long = 0; i < failures.size(); i++) {
                 println("  " + failures.at(i));
             }
             println("");
@@ -1944,19 +1944,19 @@ local stable class test_group {
     after : list<test_step> = new list<test_step>();
     before_all : list<test_step> = new list<test_step>();
     after_all : list<test_step> = new list<test_step>();
-    before_all_state : _int64 = 0;  // 0 not run yet, 1 ran, 2 threw, 3 skip_test (nothing under the group runs after 2 or 3)
+    before_all_state : long = 0;  // 0 not run yet, 1 ran, 2 threw, 3 skip_test (nothing under the group runs after 2 or 3)
     before_all_skip : string = "";  // the words of that skip_test
-    lines_ended : _int64 = 0;       // 1: its lines were cut short (a throw or skip_test): no group opened after that under it runs
-    lines_done : _int64 = 0;        // 1: its lines have run (to the end or cut short)
-    after_parent_lines : _int64 = 0;    // 1: opened after the lines of the group around it were done (a group of another file)
-    tests_ran : _int64 = 0;         // tests under it (in groups inside it too) that were run
-    test_names : hash_map<string, _int64> = new hash_map<string, _int64>();    // the names of its own tests that ran
+    lines_ended : long = 0;       // 1: its lines were cut short (a throw or skip_test): no group opened after that under it runs
+    lines_done : long = 0;        // 1: its lines have run (to the end or cut short)
+    after_parent_lines : long = 0;    // 1: opened after the lines of the group around it were done (a group of another file)
+    tests_ran : long = 0;         // tests under it (in groups inside it too) that were run
+    test_names : hash_map<string, long> = new hash_map<string, long>();    // the names of its own tests that ran
     name : string = "";             // its own name, without the groups around it
     info : group_info? = null;      // what current_group() gives: its place and its annotations
     full : string = "";             // its full name, with the groups around it: "shop.basket"
     place : string = "";            // for an editor: where it is written (` locationHint='...'`), taken when it started
-    announced : _int64 = 0;         // 1: it was said that the group started (0: only looked into so far, -test-only)
-    wanted : _int64 = 1;            // 1: all of it runs; 2: only looked into for what -test-only named (group_wanted)
+    announced : long = 0;         // 1: it was said that the group started (0: only looked into so far, -test-only)
+    wanted : long = 1;            // 1: all of it runs; 2: only looked into for what -test-only named (group_wanted)
 }
 
 /** a block of before_each / after_each, wrapped so it can be kept in a list */
@@ -2021,12 +2021,12 @@ def note(what: string, value: string) {
     test_run.add_note(what + ": " + value);
 }
 
-def note(what: string, value: decimal) {
+def note(what: string, value: double) {
     test_run.add_note(what + ": " + value);
 }
 
 /** (a whole number is shown whole, however large) */
-def note(what: string, value: _int64) {
+def note(what: string, value: long) {
     test_run.add_note(what + ": " + value);
 }
 
@@ -2083,8 +2083,8 @@ def fail_test(why: string) {
  *      expect_throws<illegal_state_exception>() { basket.take(); };
  */
 def expect_throws<e>(body: ()()) {
-    threw : _int64 = 0;
-    wrong_kind : _int64 = 0;
+    threw : long = 0;
+    wrong_kind : long = 0;
     said : string = "";
     try {
         body();

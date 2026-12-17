@@ -31,8 +31,8 @@ import sys
 R = random.Random(int(sys.argv[1]))
 NO_TRY = os.environ.get("NO_TRY") == "1"
 
-INTS = ["v0", "v1", "v2", "v3"]                                     # the _int64 locals of a function
-NARROW = [("n0", "_int8"), ("n1", "_uint16"), ("n2", "_int32"), ("n3", "_uint8")]
+INTS = ["v0", "v1", "v2", "v3"]                                     # the long locals of a function
+NARROW = [("n0", "char"), ("n1", "ushort"), ("n2", "int"), ("n3", "uchar")]
 DECS = ["d0", "d1"]                                                 # its decimal locals
 LITS = [0, 1, 2, 3, 5, 7, 10, 63, 64, 100, 255, 256, 1000, 65535, 65536, 2147483647, 2147483646, 123456789]
 COMPARISONS = [">", ">=", "==", "!="]
@@ -85,7 +85,7 @@ def int_expr(depth, counters):
     if c < 0.93:
         return "h%d(%s, %s)" % (R.randrange(helpers_callable), a, b)
     if c < 0.97:
-        return "((%s) as %s)" % (a, R.choice(["_int8", "_int16", "_int32", "_uint8", "_uint16", "_uint32"]))
+        return "((%s) as %s)" % (a, R.choice(["char", "short", "int", "uchar", "ushort", "uint"]))
     return "(%s %s %s)" % (dec_expr(1, counters), R.choice(COMPARISONS), dec_expr(1, counters))
 
 
@@ -143,13 +143,13 @@ def statement(depth, counters, in_loop, indent):
         return ["%s%s = %s;" % (pad, target, dec_expr(2, counters)),
                 "%sif(%s > 1e6 || %s < 0 - 1e6) { %s = 0.25; }" % (pad, target, target, target)]
     if c < 0.50:                                # a decimal cut to a whole number
-        return ["%s%s = (%s) as _int64;" % (pad, R.choice(INTS), dec_expr(2, counters))]
+        return ["%s%s = (%s) as long;" % (pad, R.choice(INTS), dec_expr(2, counters))]
     if c < 0.58:                                # the objects
         c2 = R.random()
         if c2 < 0.3:
             return ["%so.v = %s;" % (pad, int_expr(2, counters))]
         if c2 < 0.5:
-            return ["%so.s = (%s) as _int16;" % (pad, int_expr(2, counters))]
+            return ["%so.s = (%s) as short;" % (pad, int_expr(2, counters))]
         if c2 < 0.6:
             return ["%so.d = %s;" % (pad, R.choice(DECS))]
         if c2 < 0.8:
@@ -173,12 +173,12 @@ def statement(depth, counters, in_loop, indent):
         shape = R.random()
         inside = counters + [counter]
         if shape < 0.6:
-            lines = ["%sfor(%s : _int64 = 0; %s < %d; %s++) {" % (pad, counter, counter, bound, counter)]
+            lines = ["%sfor(%s : long = 0; %s < %d; %s++) {" % (pad, counter, counter, bound, counter)]
         elif shape < 0.8:
-            lines = ["%sfor(%s : _int64 = %d; %s > 0 && %s; %s--) {"
+            lines = ["%sfor(%s : long = %d; %s > 0 && %s; %s--) {"
                      % (pad, counter, bound, counter, condition(1, counters), counter)]
         else:
-            lines = ["%s%s : _int64 = 0;" % (pad, counter), "%swhile(%s < %d) {" % (pad, counter, bound),
+            lines = ["%s%s : long = 0;" % (pad, counter), "%swhile(%s < %d) {" % (pad, counter, bound),
                      "%s    %s++;" % (pad, counter)]
         lines += statements(R.randint(1, 4), depth - 1, inside, True, indent + 1)
         if R.random() < 0.4:
@@ -211,7 +211,7 @@ def helper(number):
     """a small function of two numbers: what the inliner copies into its callers"""
     global in_helper, helpers_callable
     if number == 0:
-        return "def h0(a: _int64, b: _int64) : _int64 { return a + b; }"
+        return "def h0(a: long, b: long) : long { return a + b; }"
     in_helper = True
     helpers_callable = number
     shape = R.random()
@@ -221,20 +221,20 @@ def helper(number):
         body = "if%s { return %s; } return %s;" % (condition(1, []), int_expr(1, []), int_expr(2, []))
     else:
         # a local set on one path only: it must be 0 on the other, in every copy of the body
-        body = "t : _int64; if%s { t = %s; } a = a + t; return a ^ %s;" % (condition(1, []), int_expr(1, []), int_expr(1, []))
+        body = "t : long; if%s { t = %s; } a = a + t; return a ^ %s;" % (condition(1, []), int_expr(1, []), int_expr(1, []))
     in_helper = False
     helpers_callable = HELPERS
-    return "def h%d(a: _int64, b: _int64) : _int64 { %s }" % (number, body)
+    return "def h%d(a: long, b: long) : long { %s }" % (number, body)
 
 
 def function(number):
-    lines = ["def f%d(p0: _int64, p1: _int64, p2: decimal) : _int64 {" % number]
+    lines = ["def f%d(p0: long, p1: long, p2: double) : long {" % number]
     for name in INTS:
-        lines.append("    %s : _int64 = %s;" % (name, R.choice(["0", "1", "p0", "p1", str(R.choice(LITS))])))
+        lines.append("    %s : long = %s;" % (name, R.choice(["0", "1", "p0", "p1", str(R.choice(LITS))])))
     for name, kind in NARROW:
         lines.append("    %s : %s = 0;" % (name, kind))
     for name in DECS:
-        lines.append("    %s : decimal = %s;" % (name, R.choice(["0", "0.5", "p2"])))
+        lines.append("    %s : double = %s;" % (name, R.choice(["0", "0.5", "p2"])))
     lines += ["    o := new box();", "    q := new box();", "    shared := keeper.shared;", "    table := keeper.table;"]
     lines += statements(R.randint(6, 12), 3, [], False, 1)
     # everything the function worked on is printed: a wrong value anywhere shows
@@ -247,10 +247,10 @@ def function(number):
 
 
 out = ["mod main;", "",
-       "class box { v : _int64; d : decimal; n : box?; s : _int16; }",
-       "class keeper { static shared : box = new box(); static table : _int64[] = new _int64[6]; }", "",
-       "def thrower(a: _int64) : _int64 { if(a % 3 == 1) { throw new exception(\"thrown\"); } return a + 1; }",
-       "def sometimes(a: _int64) : _int64 { if((a & 5) == 4) { return thrower(a); } return a * 2; }"]
+       "class box { v : long; d : double; n : box?; s : short; }",
+       "class keeper { static shared : box = new box(); static table : long[] = new long[6]; }", "",
+       "def thrower(a: long) : long { if(a % 3 == 1) { throw new exception(\"thrown\"); } return a + 1; }",
+       "def sometimes(a: long) : long { if((a & 5) == 4) { return thrower(a); } return a * 2; }"]
 for number in range(HELPERS):
     out.append(helper(number))
 out.append("")
@@ -258,7 +258,7 @@ FUNCTIONS = 3
 for number in range(FUNCTIONS):
     out += function(number)
 out.append("def main() {")
-out.append("    for(i : _int64 = 0; i < 6; i++) { keeper.table[i] = i * 7 + 1; }")
+out.append("    for(i : long = 0; i < 6; i++) { keeper.table[i] = i * 7 + 1; }")
 for number in range(FUNCTIONS):
     for _ in range(4):
         out.append("    try { show(f%d(%d, %d, %s)); } catch(e%d: exception) { show(0 - 424242); }"

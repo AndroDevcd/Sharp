@@ -12,7 +12,7 @@ import ( std.math )
  * content, replays.
  *
  *     rng := new seeded_random(42);
- *     roll : _int64 = rng.next_int(1, 6);         // a die: 1 .. 6
+ *     roll : long = rng.next_int(1, 6);         // a die: 1 .. 6
  *     chance : decimal = rng.next_double();       // 0 <= chance < 1
  *     rng.shuffle(cards);
  *
@@ -32,16 +32,16 @@ import ( std.math )
  */
 class seeded_random {
     /** 2^32 as a decimal: next_double() divides by it and must keep the fraction */
-    private static const WORD : decimal = 4294967296;       // 2^32
-    private static const MASK : _int64 = 4294967295;        // 2^32 - 1
+    private static const WORD : double = 4294967296;       // 2^32
+    private static const MASK : long = 4294967295;        // 2^32 - 1
 
     /** used instead of a seed that reduces to 0, which xorshift cannot leave */
-    private static const ZERO_SEED_REPLACEMENT : _int64 = 2463534242;
+    private static const ZERO_SEED_REPLACEMENT : long = 2463534242;
 
-    private state : _int64 = 1;
+    private state : long = 1;
 
     /** a second gaussian value is produced with every first one and kept here */
-    private spare_gaussian : decimal = 0;
+    private spare_gaussian : double = 0;
     private has_spare_gaussian : bool = false;
 
     /** a generator with the fixed seed 1 (so it, too, is reproducible) */
@@ -50,7 +50,7 @@ class seeded_random {
     }
 
     /** a generator started from `seed_value` (see seed()) */
-    seeded_random(seed_value: decimal) {
+    seeded_random(seed_value: double) {
         seed(seed_value);
     }
 
@@ -60,35 +60,35 @@ class seeded_random {
      * modulo 2^32; a result of 0 is replaced by a fixed non-zero constant.
      * Throws illegal_argument_exception for NaN or an infinite seed.
      */
-    def seed(seed_value: decimal) {
+    def seed(seed_value: double) {
         if((seed_value - seed_value) != 0)
             throw new illegal_argument_exception("seeded_random: the seed must be a finite number");
 
-        whole : decimal = seed_value;
+        whole : double = seed_value;
         if(whole < 0) whole = 0 - whole;
         // drop the fraction, then reduce modulo 2^32 without the % operator
         // (which is limited to 63 bits)
         whole = whole - math_fraction(whole);
         whole = whole - math_floor(whole / WORD) * WORD;
 
-        state = whole as _int64;
+        state = whole as long;
         if(state == 0) state = ZERO_SEED_REPLACEMENT;
         has_spare_gaussian = false;
     }
 
     /** floor for a non-negative number below 2^63 */
-    private static def math_floor(v: decimal): decimal {
-        return v as _int64;
+    private static def math_floor(v: double): double {
+        return v as long;
     }
 
     /** the fractional part of a non-negative number (0 for numbers too large to have one) */
-    private static def math_fraction(v: decimal): decimal {
+    private static def math_fraction(v: double): double {
         if(v >= 9007199254740992) return 0;
-        return v - (v as _int64);
+        return v - (v as long);
     }
 
     /** the current internal state: pass it to seed() later to continue from this exact point */
-    def get_state(): _int64 {
+    def get_state(): long {
         return state;
     }
 
@@ -96,8 +96,8 @@ class seeded_random {
      * The next raw value: a whole number in 1 .. 4294967295 (one xorshift32
      * step). All other functions are built on this one.
      */
-    def next_u32(): _int64 {
-        x : _int64 = state;
+    def next_u32(): long {
+        x : long = state;
         x = x ^ ((x << 13) & MASK);
         x = x ^ (x >> 17);
         x = x ^ ((x << 5) & MASK);
@@ -106,9 +106,9 @@ class seeded_random {
     }
 
     /** a number in 0 <= result < 1, evenly spread: next_u32() / 2^32 */
-    def next_double(): decimal {
+    def next_double(): double {
         // WORD is a decimal: the division keeps its fraction (two whole numbers would divide to 0)
-        raw : decimal = next_u32();
+        raw : double = next_u32();
         return raw / WORD;
     }
 
@@ -116,7 +116,7 @@ class seeded_random {
      * A number in low <= result < high.
      * Throws illegal_argument_exception when low > high.
      */
-    def next_double(low: decimal, high: decimal): decimal {
+    def next_double(low: double, high: double): double {
         if(low > high)
             throw new illegal_argument_exception("seeded_random: low is greater than high");
         return low + next_double() * (high - low);
@@ -127,10 +127,10 @@ class seeded_random {
      * something with `bound` elements.
      * Throws illegal_argument_exception when bound is < 1 or above 2^32.
      */
-    def next_int(bound: _int64): _int64 {
+    def next_int(bound: long): long {
         if(bound < 1 || bound > 4294967296)
             throw new illegal_argument_exception("seeded_random: the bound must be in 1 .. 4294967296");
-        return (next_double() * bound) as _int64;
+        return (next_double() * bound) as long;
     }
 
     /**
@@ -139,7 +139,7 @@ class seeded_random {
      * Throws illegal_argument_exception when low > high or the range holds
      * more than 2^32 numbers.
      */
-    def next_int(low: _int64, high: _int64): _int64 {
+    def next_int(low: long, high: long): long {
         if(low > high)
             throw new illegal_argument_exception("seeded_random: low is greater than high");
         return low + next_int(high - low + 1);
@@ -154,7 +154,7 @@ class seeded_random {
      * true with the given probability (0 = never, 1 = always).
      * Throws illegal_argument_exception when probability is outside 0 .. 1.
      */
-    def next_bool(probability: decimal): bool {
+    def next_bool(probability: double): bool {
         if(probability < 0 || probability > 1 || probability != probability)
             throw new illegal_argument_exception("seeded_random: a probability must be in 0 .. 1");
         return next_double() < probability;
@@ -169,22 +169,22 @@ class seeded_random {
      * with 0 < s < 1); then u * f and v * f with f = sqrt(-2 log(s) / s) are
      * two independent normal values. The second one is kept for the next call.
      */
-    def next_gaussian(): decimal {
+    def next_gaussian(): double {
         if(has_spare_gaussian) {
             has_spare_gaussian = false;
             return spare_gaussian;
         }
 
-        u : decimal = 0;
-        v : decimal = 0;
-        s : decimal = 0;
+        u : double = 0;
+        v : double = 0;
+        s : double = 0;
         do {
             u = next_double() * 2 - 1;
             v = next_double() * 2 - 1;
             s = u * u + v * v;
         } while(s >= 1 || s == 0);
 
-        factor : decimal = sqrt(0 - 2 * log(s) / s);
+        factor : double = sqrt(0 - 2 * log(s) / s);
         spare_gaussian = v * factor;
         has_spare_gaussian = true;
         return u * factor;
@@ -195,7 +195,7 @@ class seeded_random {
      * deviation: mean + deviation * next_gaussian().
      * Throws illegal_argument_exception when deviation is negative.
      */
-    def next_gaussian(mean: decimal, deviation: decimal): decimal {
+    def next_gaussian(mean: double, deviation: double): double {
         if(deviation < 0)
             throw new illegal_argument_exception("seeded_random: the standard deviation cannot be negative");
         return mean + deviation * next_gaussian();
@@ -205,7 +205,7 @@ class seeded_random {
      * One of the numbers of the array, each with equal chance.
      * Throws illegal_argument_exception when the array is empty.
      */
-    def pick(values: decimal[]): decimal {
+    def pick(values: double[]): double {
         if(sizeof(values) == 0)
             throw new illegal_argument_exception("seeded_random: cannot pick from an empty array");
         return values[next_int(sizeof(values))];
@@ -239,10 +239,10 @@ class seeded_random {
      * element with a randomly chosen one at or before it. Every one of the
      * n! orders is equally likely (as far as the generator allows).
      */
-    def shuffle(values: decimal[]) {
-        for(i : _int64 = sizeof(values) - 1; i > 0; i--) {
-            j : _int64 = next_int(i + 1);
-            held : decimal = values[i];
+    def shuffle(values: double[]) {
+        for(i : long = sizeof(values) - 1; i > 0; i--) {
+            j : long = next_int(i + 1);
+            held : double = values[i];
             values[i] = values[j];
             values[j] = held;
         }
@@ -250,8 +250,8 @@ class seeded_random {
 
     /** put the objects of the array (strings, your own classes ...) into a random order, in place (Fisher-Yates) */
     def shuffle_objects(values: object[]) {
-        for(i : _int64 = sizeof(values) - 1; i > 0; i--) {
-            j : _int64 = next_int(i + 1);
+        for(i : long = sizeof(values) - 1; i > 0; i--) {
+            j : long = next_int(i + 1);
             held := values[i];
             values[i] = values[j];
             values[j] = held;
@@ -263,18 +263,18 @@ class seeded_random {
      * indexes, usable to visit ANY collection in random order.
      * Throws illegal_argument_exception when count is negative.
      */
-    def permutation(count: _int64): _int64[] {
+    def permutation(count: long): long[] {
         if(count < 0)
             throw new illegal_argument_exception("seeded_random: the count cannot be negative");
 
-        result := new _int64[count];
-        for(i : _int64 = 0; i < count; i++) {
+        result := new long[count];
+        for(i : long = 0; i < count; i++) {
             result[i] = i;
         }
         // the same Fisher-Yates walk as shuffle(), on the whole numbers
-        for(i : _int64 = count - 1; i > 0; i--) {
-            j : _int64 = next_int(i + 1);
-            held : _int64 = result[i];
+        for(i : long = count - 1; i > 0; i--) {
+            j : long = next_int(i + 1);
+            held : long = result[i];
             result[i] = result[j];
             result[j] = held;
         }
@@ -286,7 +286,7 @@ class seeded_random {
      * digits 0-9.
      * Throws illegal_argument_exception when length is negative.
      */
-    def next_string(length: _int64): string {
+    def next_string(length: long): string {
         return next_string(length, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789");
     }
 
@@ -296,17 +296,17 @@ class seeded_random {
      * Throws illegal_argument_exception when length is negative or the
      * alphabet is empty.
      */
-    def next_string(length: _int64, alphabet: string): string {
+    def next_string(length: long, alphabet: string): string {
         if(length < 0)
             throw new illegal_argument_exception("seeded_random: the length cannot be negative");
-        choices : _int64 = alphabet.size();
+        choices : long = alphabet.size();
         if(choices == 0)
             throw new illegal_argument_exception("seeded_random: the alphabet is empty");
         if(length == 0) return "";
 
-        text := new _int8[length];
-        for(i : _int64 = 0; i < length; i++) {
-            text[i] = alphabet.at(next_int(choices)).value;
+        text := new char[length];
+        for(i : long = 0; i < length; i++) {
+            text[i] = alphabet.at(next_int(choices));
         }
         return new string(text);
     }

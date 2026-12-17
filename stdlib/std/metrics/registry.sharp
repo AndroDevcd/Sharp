@@ -93,12 +93,12 @@ class registry {
         metric_rules.check_metric_name(family.name());
         names := sample_names(family);
         lock(guard) {
-            for(i : _int64 = 0; i < names.size(); i++) {
+            for(i : long = 0; i < names.size(); i++) {
                 if(taken.contains_key(names.at(i))) {
                     throw new metrics_exception("the name `" + names.at(i) + "` is taken in this registry (by `" + owner_of(names.at(i)) + "`)");
                 }
             }
-            for(i : _int64 = 0; i < names.size(); i++) { taken.put(names.at(i), true); }
+            for(i : long = 0; i < names.size(); i++) { taken.put(names.at(i), true); }
             all.add(family);
             by_name.put(family.name(), family);
         }
@@ -107,7 +107,7 @@ class registry {
 
     /** (under guard) which family's reading uses `sample_name` */
     private def owner_of(sample_name: string) : string {
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             known := sample_names(all.at(i));
             if(known.contains(sample_name)) { return all.at(i).name(); }
         }
@@ -140,7 +140,7 @@ class registry {
     def families() : list<metric_family> {
         copy := new list<metric_family>();
         lock(guard) { copy.add_all(all); }
-        copy.sort({ a: metric_family, b: metric_family -> (decimal) return io_strings.compare(a.name(), b.name()); });
+        copy.sort({ a: metric_family, b: metric_family -> (double) return io_strings.compare(a.name(), b.name()); });
         return copy;
     }
 
@@ -163,7 +163,7 @@ class registry {
         return histogram(name, help, histogram.latency());
     }
 
-    def histogram(name: string, help: string, buckets: decimal[]) : histogram {
+    def histogram(name: string, help: string, buckets: double[]) : histogram {
         made := new histogram(name, help, buckets);
         register(made);
         return made;
@@ -171,10 +171,10 @@ class registry {
 
     /** a summary of the quantiles 0.5, 0.9 and 0.99 */
     def summary(name: string, help: string) : summary {
-        return summary(name, help, new decimal[] { 0.5, 0.9, 0.99 });
+        return summary(name, help, new double[] { 0.5, 0.9, 0.99 });
     }
 
-    def summary(name: string, help: string, quantiles: decimal[]) : summary {
+    def summary(name: string, help: string, quantiles: double[]) : summary {
         made := new summary(name, help, quantiles);
         register(made);
         return made;
@@ -196,25 +196,25 @@ class registry {
         return histogram_vec(name, help, label_names, histogram.latency());
     }
 
-    def histogram_vec(name: string, help: string, label_names: string[], buckets: decimal[]) : histogram_vec {
+    def histogram_vec(name: string, help: string, label_names: string[], buckets: double[]) : histogram_vec {
         made := new histogram_vec(name, help, label_names, buckets);
         register(made);
         return made;
     }
 
-    def summary_vec(name: string, help: string, label_names: string[], quantiles: decimal[]) : summary_vec {
+    def summary_vec(name: string, help: string, label_names: string[], quantiles: double[]) : summary_vec {
         made := new summary_vec(name, help, label_names, quantiles);
         register(made);
         return made;
     }
 
     /** a gauge that is `read` when scraped */
-    def gauge_func(name: string, help: string, read: ()(decimal)) {
+    def gauge_func(name: string, help: string, read: ()(double)) {
         custom(name, help, "gauge", { into: list<metric_sample> -> into.add(new metric_sample("", read())); });
     }
 
     /** a counter that is `read` when scraped (the number must only go up) */
-    def counter_func(name: string, help: string, read: ()(decimal)) {
+    def counter_func(name: string, help: string, read: ()(double)) {
         custom(name, help, "counter", { into: list<metric_sample> -> into.add(new metric_sample("", read())); });
     }
 
@@ -248,13 +248,13 @@ class registry {
 
     private def report_dropped(into: list<metric_sample>) {
         foreach(family in families()) {
-            lost : _int64 = dropped_of(family);
+            lost : long = dropped_of(family);
             if(lost >= 0) { into.add(new metric_sample("", lost).label("metric", family.name())); }
         }
     }
 
     /** how many readings a labelled family sent to the overflow series; -1 for a family without labels */
-    private static def dropped_of(family: metric_family) : _int64 {
+    private static def dropped_of(family: metric_family) : long {
         if(family is counter_vec) { return (family as counter_vec).series().dropped(); }
         if(family is gauge_vec) { return (family as gauge_vec).series().dropped(); }
         if(family is histogram_vec) { return (family as histogram_vec).series().dropped(); }
@@ -283,16 +283,16 @@ class metrics {
     static def counter(name: string, help: string) : counter { return registry.shared().counter(name, help); }
     static def gauge(name: string, help: string) : gauge { return registry.shared().gauge(name, help); }
     static def histogram(name: string, help: string) : histogram { return registry.shared().histogram(name, help); }
-    static def histogram(name: string, help: string, buckets: decimal[]) : histogram { return registry.shared().histogram(name, help, buckets); }
+    static def histogram(name: string, help: string, buckets: double[]) : histogram { return registry.shared().histogram(name, help, buckets); }
     static def summary(name: string, help: string) : summary { return registry.shared().summary(name, help); }
-    static def summary(name: string, help: string, quantiles: decimal[]) : summary { return registry.shared().summary(name, help, quantiles); }
+    static def summary(name: string, help: string, quantiles: double[]) : summary { return registry.shared().summary(name, help, quantiles); }
     static def counter_vec(name: string, help: string, label_names: string[]) : counter_vec { return registry.shared().counter_vec(name, help, label_names); }
     static def gauge_vec(name: string, help: string, label_names: string[]) : gauge_vec { return registry.shared().gauge_vec(name, help, label_names); }
     static def histogram_vec(name: string, help: string, label_names: string[]) : histogram_vec { return registry.shared().histogram_vec(name, help, label_names); }
-    static def histogram_vec(name: string, help: string, label_names: string[], buckets: decimal[]) : histogram_vec {
+    static def histogram_vec(name: string, help: string, label_names: string[], buckets: double[]) : histogram_vec {
         return registry.shared().histogram_vec(name, help, label_names, buckets);
     }
-    static def summary_vec(name: string, help: string, label_names: string[], quantiles: decimal[]) : summary_vec {
+    static def summary_vec(name: string, help: string, label_names: string[], quantiles: double[]) : summary_vec {
         return registry.shared().summary_vec(name, help, label_names, quantiles);
     }
 }

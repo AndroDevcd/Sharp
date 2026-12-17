@@ -39,25 +39,25 @@ class booking {
 @json
 class mapped {
     homes : hash_map<string, place> = new hash_map<string, place>();
-    counts : dictionary<string, _int64> = new dictionary<string, _int64>();
+    counts : dictionary<string, long> = new dictionary<string, long>();
     by_colour : hash_map<colour, list<string>> = new hash_map<colour, list<string>>();
-    by_number : hash_map<_int64, string?> = new hash_map<_int64, string?>();
+    by_number : hash_map<long, string?> = new hash_map<long, string?>();
     maybe : dictionary<string, place>? = null;
 }
 
 @json
 class nested {
-    grid : list<list<_int64>> = new list<list<_int64>>();
+    grid : list<list<long>> = new list<list<long>>();
     maybe : list<string?> = new list<string?>();
     colours : list<colour> = new list<colour>();
     days : list<date> = new list<date>();
-    rooms : list<hash_map<string, _int64>> = new list<hash_map<string, _int64>>();
+    rooms : list<hash_map<string, long>> = new list<hash_map<string, long>>();
 }
 
 @json
 class page<t> {
     items : list<t> = new list<t>();
-    total : _int64 = 0;
+    total : long = 0;
     first : t? = null;
     notes : hash_map<string, t> = new hash_map<string, t>();
 }
@@ -81,8 +81,8 @@ class ruled {
     @min_length(1) @max_length(3) @pattern("#[0-9]+") tags : list<string> = new list<string>();
     @min_length(1) homes : hash_map<string, place> = new hash_map<string, place>();
     @required who : place? = null;
-    small : _int8 = 0;
-    ratio : decimal = 0;
+    small : char = 0;
+    ratio : double = 0;
 }
 
 @json
@@ -207,16 +207,16 @@ tests "suite.library.data.json_deep" {
     // ---------------------------------------------------------------- inside each other
     test "lists in lists, null items, enums and dates in a list, maps in a list" {
         some := new nested();
-        row := new list<_int64>();
+        row := new list<long>();
         row.add(1);
         row.add(2);
         some.grid.add(row);
-        some.grid.add(new list<_int64>());
+        some.grid.add(new list<long>());
         some.maybe.add("x");
         some.maybe.add(null);
         some.colours.add(colour.green);
         some.days.add(date.of(2026, 12, 7));
-        room := new hash_map<string, _int64>();
+        room := new hash_map<string, long>();
         room.put("beds", 2);
         some.rooms.add(room);
         text := some.to_json();
@@ -281,7 +281,7 @@ tests "suite.library.data.json_deep" {
         out.end_array();
         from := new json_reader(out.build());
         from.begin_array();
-        count : _int64 = 0;
+        count : long = 0;
         while(from.next_item()) { count += page<string>.read_json(from).items.size(); }
         from.finish();
         expect(count).should_be(2);

@@ -63,7 +63,7 @@ class InheritanceLinksTest {
         val name = markAt("    def name() : string;", "name")!!
         assertEquals("Implemented in wall_clock, broken_clock", name.tooltip)
         assertEquals(listOf("override def name() : string { return \"wall\"; }", "override def name() : string { return \"broken\"; }"), linesOf(name))
-        val now = markAt("    def now_ms() : _int64;", "now_ms")!!
+        val now = markAt("    def now_ms() : long;", "now_ms")!!
         assertEquals("Implemented in wall_clock", now.tooltip)
         assertEquals(1, now.targets.size)
     }
@@ -83,10 +83,10 @@ class InheritanceLinksTest {
         assertEquals("Based on by square, circle", shape.tooltip)
         assertTrue(!shape.implements)
         // `area` has no body in `shape`: `circle` implements it; `label` has one and nothing overrides it
-        val area = markAt("    def area() : decimal;", "area")!!
+        val area = markAt("    def area() : double;", "area")!!
         assertEquals("Implemented in circle", area.tooltip)
         assertNull(markAt("    def label() : string { return \"shape\"; }", "label"))
-        assertEquals("Implements shape.area", markAt("    override def area() : decimal { return 3; }", "area")!!.tooltip)
+        assertEquals("Implements shape.area", markAt("    override def area() : double { return 3; }", "area")!!.tooltip)
     }
 
     @Test
@@ -98,7 +98,7 @@ class InheritanceLinksTest {
     fun whatHasNothingAboveOrBelowHasNoMark() {
         val marks = InheritanceLinks.marks(parts.view())
         assertNull(markAt("class engine {", "engine", marks))
-        assertNull(markAt("    def age() : _int64 { return time.now_ms(); }", "age", marks))
+        assertNull(markAt("    def age() : long { return time.now_ms(); }", "age", marks))
         assertNull("a constructor takes no part", markAt("    engine(time: clock) { self->time = time; }", "engine", marks))
         assertEquals(emptyList<ClassInfo>(), InheritanceLinks.classesBelow(parts.index, classNamed("wall_clock")))
         assertEquals(listOf("clock"), InheritanceLinks.classesAbove(parts.index, classNamed("wall_clock")).map { it.name }.filter { it == "clock" })

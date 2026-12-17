@@ -14,8 +14,8 @@ import ( std.testing, std.io )
 base_dir : string = "/tmp/sharp_suite_io_streams";
 
 /** counts the characters of a reader through the interface only */
-def count_chars(input: text_reader): decimal {
-    count : decimal = 0;
+def count_chars(input: text_reader): double {
+    count : double = 0;
     while(input.read_char() >= 0) {
         count++;
     }
@@ -104,7 +104,7 @@ tests "suite.library.io.streams" {
             expect(r.read_line()!!).named("last line without end").should_be("gh");
         }
         test "at the end" {
-            for(i : decimal = 0; i < 4; i++) { r.read_line(); }
+            for(i : double = 0; i < 4; i++) { r.read_line(); }
             expect_true(io_strings.is_null(r.read_line()));
             expect(r.read_char()).named("read_char at end").should_be(0 - 1);
             expect(r.peek_char()).named("peek_char at end").should_be(0 - 1);
@@ -177,8 +177,8 @@ tests "suite.library.io.streams" {
     }
 
     test "string reader: chars are 0..255, and char 255 is not the end" {
-        high := new _int8[2];
-        high[0] = (200) as _int8; high[1] = (255) as _int8;
+        high := new char[2];
+        high[0] = (200) as char; high[1] = (255) as char;
         bytes := new string_text_reader(new string(high));
         expect(bytes.read_char()).should_be(200);
         expect(bytes.read_char()).should_be(255);
@@ -246,8 +246,8 @@ tests "suite.library.io.streams" {
 
         test "numbers separated by any white space" {
             numbers := new buffered_reader(new string_text_reader("1 2\n3\t4   5\n"));
-            total : decimal = 0;
-            words : decimal = 0;
+            total : double = 0;
+            words : double = 0;
             while(numbers.skip_whitespace() && numbers.has_more()) {
                 total += io_strings.parse_int(numbers.read_word());
                 words++;
@@ -258,7 +258,7 @@ tests "suite.library.io.streams" {
 
         test "many pushed back characters" {
             many := new buffered_reader(new string_text_reader(""));
-            for(i : decimal = 0; i < 100; i++) {
+            for(i : double = 0; i < 100; i++) {
                 many.unread('a' + (i % 26));
             }
             expect(many.read_char()).named("first of 100 unread").should_be('a' + (99 % 26));
@@ -423,7 +423,7 @@ tests "suite.library.io.streams" {
             by_name.close();
         }
         test "foreach over a file" {
-            lines : decimal = 0;
+            lines : double = 0;
             src3 := new file_reader(target);
             foreach(line in src3) {
                 lines++;
@@ -515,7 +515,7 @@ tests "suite.library.io.streams" {
     test "100 lines through two writers" {
         target := new file(base_dir + "/buffered.txt");
         fw := new buffered_writer(new file_writer(target), 64);
-        for(i : decimal = 0; i < 100; i++) {
+        for(i : double = 0; i < 100; i++) {
             fw.write_int(i);
             fw.new_line();
         }

@@ -17,16 +17,16 @@ import ( std, std.io )
  * member named ...".
  */
 
-interface priced { def price() : decimal; }
+interface priced { def price() : double; }
 class freebie : priced { name : string = "free"; }                      // E0341: price() is not defined
-class account { balance : decimal = 0; account(b: decimal) { balance = b; } }
-class measurer : sized { override def size_of(item: _int64) : _int64 { return 1; } }    // E0342 only (not also E0341)
-interface sized { def size_of(item: string) : _int64; }
+class account { balance : double = 0; account(b: double) { balance = b; } }
+class measurer : sized { override def size_of(item: long) : long { return 1; } }    // E0342 only (not also E0341)
+interface sized { def size_of(item: string) : long; }
 
 def misspelt_field() { a := new account(1.0); a.balanse = 2.0; }      // E0402
 def wrong_argument() { a := new account("ten"); }                       // E0506
 def wrong_type() { counts := new hash_mapp<string, int_ref>(); }            // E0301 (and nothing more for this line)
-def no_return() : _int64 { }                                            // E0605
+def no_return() : long { }                                            // E0605
 
 class twin { }
 class twin { def only() { } }                                           // E0302

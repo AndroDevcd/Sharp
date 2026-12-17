@@ -31,9 +31,9 @@ class pipe {
     private was_taken := new semaphore(0);
 
     // guarded by lock(self)
-    private pending : _int8[]? = null;
-    private at : _int64 = 0;
-    private end : _int64 = 0;
+    private pending : char[]? = null;
+    private at : long = 0;
+    private end : long = 0;
     private writer_done : bool = false;
     private reader_done : bool = false;
     private writer_problem : string? = null;
@@ -80,7 +80,7 @@ class pipe {
 
     // ================================================================ used by the two ends
 
-    def pipe_write(from: _int8[], offset: _int64, count: _int64) {
+    def pipe_write(from: char[], offset: long, count: long) {
         streams.check_range(from, offset, count);
         if(count == 0) { return; }
         write_gate.acquire();
@@ -124,11 +124,11 @@ class pipe {
         }
     }
 
-    def pipe_read(into: _int8[], offset: _int64, count: _int64) : _int64 {
+    def pipe_read(into: char[], offset: long, count: long) : long {
         streams.check_range(into, offset, count);
         if(count == 0) { return 0; }
         while(true) {
-            got : _int64 = 0;
+            got : long = 0;
             problem : string? = null;
             ended : bool = false;
             wake_writer : bool = false;
@@ -188,7 +188,7 @@ class pipe_reader : byte_reader {
 
     pipe_reader(owner: pipe) { self->owner = owner; }
 
-    override def read(into: _int8[], offset: _int64, count: _int64) : _int64 {
+    override def read(into: char[], offset: long, count: long) : long {
         return owner.pipe_read(into, offset, count);
     }
 
@@ -201,7 +201,7 @@ class pipe_writer : byte_writer {
 
     pipe_writer(owner: pipe) { self->owner = owner; }
 
-    override def write(from: _int8[], offset: _int64, count: _int64) {
+    override def write(from: char[], offset: long, count: long) {
         owner.pipe_write(from, offset, count);
     }
 

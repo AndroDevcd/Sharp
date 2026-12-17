@@ -73,8 +73,8 @@ stable class reconciler {
             return;
         }
 
-        count : _int64 = fresh.kid_count();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = fresh.kid_count();
+        for(i : long = 0; i < count; i++) {
             kid : view = fresh.kids.at(i);
             settle(kid, partner_of(kid, i, matched));
         }
@@ -97,14 +97,14 @@ stable class reconciler {
             }
             part.left();
         }
-        count : _int64 = old.kid_count();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = old.kid_count();
+        for(i : long = 0; i < count; i++) {
             retire(old.kids.at(i));
         }
     }
 
     /** may `fresh` take over from `before`? The same kind of widget, and the same key. */
-    private static def same_slot(fresh: view, before: view) : _int64 {
+    private static def same_slot(fresh: view, before: view) : long {
         if(fresh.how.kind() == before.how.kind() && fresh.key == before.key) { return 1; }
         return 0;
     }
@@ -114,15 +114,15 @@ stable class reconciler {
      * same key when the new child has one, otherwise the old sibling at the
      * same position.
      */
-    private static def partner_of(kid: view, position: _int64, old_parent: view?) : view? {
+    private static def partner_of(kid: view, position: long, old_parent: view?) : view? {
         if(old_parent == null) {
             return null;
         }
         before : view = old_parent!!;
-        count : _int64 = before.kid_count();
+        count : long = before.kid_count();
 
         if(kid.key != "") {
-            for(i : _int64 = 0; i < count; i++) {
+            for(i : long = 0; i < count; i++) {
                 if(before.kids.at(i).key == kid.key) {
                     return before.kids.at(i);
                 }

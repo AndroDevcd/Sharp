@@ -32,7 +32,7 @@ class soak_screen base composable {
 
     run : soak_run;
     /** the clock the stale rule uses: milliseconds since 1970; 0 is the real one (a test sets it) */
-    fixed_now : _int64 = 0;
+    fixed_now : long = 0;
     private status_words : string = "";
 
     soak_screen(folder: string) {
@@ -50,13 +50,13 @@ class soak_screen base composable {
         };
     }
 
-    def now() : _int64 {
+    def now() : long {
         if(fixed_now > 0) { return fixed_now; }
-        return system_clock.instance.millis() as _int64;
+        return system_clock.instance.millis() as long;
     }
 
     /** the milliseconds the chosen range shows (0: all) */
-    def range_ms() : _int64 {
+    def range_ms() : long {
         if(shown.value == 0) { return 15 * 60 * 1000; }
         if(shown.value == 1) { return 60 * 60 * 1000; }
         if(shown.value == 2) { return 6 * 60 * 60 * 1000; }
@@ -64,7 +64,7 @@ class soak_screen base composable {
     }
 
     override def build() : element {
-        numbers : _int64 = tick.value;      // read: this screen is built again at every look at the files
+        numbers : long = tick.value;      // read: this screen is built again at every look at the files
         return lazy_column(modifier().fill().tag("page")) {
             item { header(); };
             item { range_row(); };
@@ -77,8 +77,8 @@ class soak_screen base composable {
     // ================================================================ the top
 
     def header() {
-        status : _int64 = run.status(now());
-        newest : _int64 = run.newest_t();
+        status : long = run.status(now());
+        newest : long = run.newest_t();
         light := run.latest_load();
         machine := run.latest_server();
         column(modifier().fill_width().padding(16, 12)) {
@@ -98,7 +98,7 @@ class soak_screen base composable {
             if(light != null) {
                 l := light!!;
                 row(modifier().fill_width()) {
-                    stat("elapsed", duration_text(l.elapsed as _int64), "elapsed");
+                    stat("elapsed", duration_text(l.elapsed as long), "elapsed");
                     stat("phase", l.phase, "phase");
                     stat("rate / target", chart_text.number(l.rate) + " / " + chart_text.number(l.target), "rate");
                     stat("sent", chart_text.number(l.sent), "sent");
@@ -114,7 +114,7 @@ class soak_screen base composable {
             if(machine != null) {
                 m := machine!!;
                 row(modifier().fill_width()) {
-                    stat("server up", duration_text(m.up as _int64), "server_up");
+                    stat("server up", duration_text(m.up as long), "server_up");
                     stat("memory", chart_text.number(m.memory_mb) + " MB (" + chart_text.number(m.pressure * 100) + "%)", "memory");
                     stat("requests", chart_text.number(m.requests), "requests");
                     stat("server errors", chart_text.number(m.errors), "server_errors", m.errors > 0 ? inks.red() : inks.green());
@@ -128,7 +128,7 @@ class soak_screen base composable {
         }.gap(8);
     }
 
-    static def status_colour(status: _int64) : color {
+    static def status_colour(status: long) : color {
         if(status == run_status.RUNNING) { return rgb(46, 150, 80); }
         if(status == run_status.STALE) { return rgb(200, 50, 45); }
         return rgb(110, 125, 135);
@@ -153,7 +153,7 @@ class soak_screen base composable {
         names := l.actions.keys();
         if(names.size() == 0) { return; }
         said : string = "";
-        for(i : _int64 = 0; i < names.size(); i++) {
+        for(i : long = 0; i < names.size(); i++) {
             said = said + (i > 0 ? "    " : "") + names.at(i) + " " + chart_text.number(l.actions.at_or_default(names.at(i), 0));
         }
         text("last window: " + said, modifier().tag("actions")).dim().size(12);
@@ -177,7 +177,7 @@ class soak_screen base composable {
             return;
         }
         places := run.timeline_for(range_ms());
-        origin : _int64 = run.first_t();
+        origin : long = run.first_t();
         exact := places.names(origin, places.count);    // a word for every place: the chart picks the ones that fit
         grid(2, modifier().fill_width().padding(16, 4)) {
             throughput(places, exact);
@@ -225,10 +225,10 @@ class soak_screen base composable {
                 line("target", aim).color(inks.amber()).thickness(1).dashed();
                 line("server counted", served).color(inks.teal()).thickness(1);
                 x_axis(exact);
-                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v); };
+                y_axis().ticks(4).format { v: double -> return chart_text.number(v); };
                 grid_lines().dashed();
                 legend().bottom().sign(LEGEND_LINE);
-                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+                marker().guide(GUIDE_LINE).title { i: long -> return "at " + exact[i]; };
             };
         };
     }
@@ -257,11 +257,11 @@ class soak_screen base composable {
                     line("server p99", server_p99).color(inks.blue()).thickness(1).dashed();
                 }
                 x_axis(exact);
-                y_axis().ticks(5).format { v: decimal -> return chart_text.number(pow(10, v)) + " ms"; };
+                y_axis().ticks(5).format { v: double -> return chart_text.number(pow(10, v)) + " ms"; };
                 grid_lines().dashed();
                 legend().bottom().sign(LEGEND_LINE);
-                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; }
-                        .format { v: decimal -> return chart_text.number(pow(10, v)) + " ms"; };
+                marker().guide(GUIDE_LINE).title { i: long -> return "at " + exact[i]; }
+                        .format { v: double -> return chart_text.number(pow(10, v)) + " ms"; };
             };
         };
     }
@@ -283,10 +283,10 @@ class soak_screen base composable {
                 bars("wrong answers", wrong).color(inks.violet());
                 line("server errors", refused).color(inks.teal()).thickness(1);
                 x_axis(exact);
-                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v); };
+                y_axis().ticks(4).format { v: double -> return chart_text.number(v); };
                 grid_lines().dashed();
                 legend().bottom().sign(LEGEND_SQUARE);
-                marker().title { i: _int64 -> return "at " + exact[i]; };
+                marker().title { i: long -> return "at " + exact[i]; };
             }.stacked();
         };
     }
@@ -302,10 +302,10 @@ class soak_screen base composable {
                 line("objects", used).color(inks.blue()).thickness(2);
                 line("process (rss)", held).color(inks.violet()).thickness(1);
                 x_axis(exact);
-                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v) + " MB"; };
+                y_axis().ticks(4).format { v: double -> return chart_text.number(v) + " MB"; };
                 grid_lines().dashed();
                 legend().bottom().sign(LEGEND_LINE);
-                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+                marker().guide(GUIDE_LINE).title { i: long -> return "at " + exact[i]; };
             };
         };
     }
@@ -327,10 +327,10 @@ class soak_screen base composable {
                 line("last pause", last).color(inks.amber()).thickness(1);
                 line("longest ever (all time)", longest).color(inks.grey()).thickness(1).dashed();
                 x_axis(exact);
-                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v) + " ms"; };
+                y_axis().ticks(4).format { v: double -> return chart_text.number(v) + " ms"; };
                 grid_lines().dashed();
                 legend().bottom().sign(LEGEND_LINE);
-                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+                marker().guide(GUIDE_LINE).title { i: long -> return "at " + exact[i]; };
             };
         };
     }
@@ -352,10 +352,10 @@ class soak_screen base composable {
                 line("young", young).color(inks.green()).thickness(1);
                 line("full", full).color(inks.red()).thickness(2);
                 x_axis(exact);
-                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v); };
+                y_axis().ticks(4).format { v: double -> return chart_text.number(v); };
                 grid_lines().dashed();
                 legend().bottom().sign(LEGEND_LINE);
-                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+                marker().guide(GUIDE_LINE).title { i: long -> return "at " + exact[i]; };
             };
         };
     }
@@ -371,10 +371,10 @@ class soak_screen base composable {
                 line("threads", alive).color(inks.blue()).thickness(2);
                 line("open files", files).color(inks.orange()).thickness(1);
                 x_axis(exact);
-                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v); };
+                y_axis().ticks(4).format { v: double -> return chart_text.number(v); };
                 grid_lines().dashed();
                 legend().bottom().sign(LEGEND_LINE);
-                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+                marker().guide(GUIDE_LINE).title { i: long -> return "at " + exact[i]; };
             };
         };
     }
@@ -388,9 +388,9 @@ class soak_screen base composable {
             chart(chart_box("cpu")) {
                 line("server", busy).color(inks.violet()).thickness(2).fill_below();
                 x_axis(exact);
-                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v) + " %"; };
+                y_axis().ticks(4).format { v: double -> return chart_text.number(v) + " %"; };
                 grid_lines().dashed();
-                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+                marker().guide(GUIDE_LINE).title { i: long -> return "at " + exact[i]; };
             };
         };
     }
@@ -406,10 +406,10 @@ class soak_screen base composable {
                 line("users", users).color(inks.blue()).thickness(2);
                 line("sessions", sessions).color(inks.green()).thickness(2);
                 x_axis(exact);
-                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v); };
+                y_axis().ticks(4).format { v: double -> return chart_text.number(v); };
                 grid_lines().dashed();
                 legend().bottom().sign(LEGEND_LINE);
-                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+                marker().guide(GUIDE_LINE).title { i: long -> return "at " + exact[i]; };
             };
         };
     }
@@ -429,10 +429,10 @@ class soak_screen base composable {
                 line("likes", likes).color(inks.red()).thickness(1);
                 line("follows", follows).color(inks.green()).thickness(1);
                 x_axis(exact);
-                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v); };
+                y_axis().ticks(4).format { v: double -> return chart_text.number(v); };
                 grid_lines().dashed();
                 legend().bottom().sign(LEGEND_LINE);
-                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+                marker().guide(GUIDE_LINE).title { i: long -> return "at " + exact[i]; };
             };
         };
     }
@@ -446,9 +446,9 @@ class soak_screen base composable {
             chart(chart_box("behind")) {
                 line("behind", late).color(inks.orange()).thickness(2).fill_below();
                 x_axis(exact);
-                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v) + " ms"; };
+                y_axis().ticks(4).format { v: double -> return chart_text.number(v) + " ms"; };
                 grid_lines().dashed();
-                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+                marker().guide(GUIDE_LINE).title { i: long -> return "at " + exact[i]; };
             };
         };
     }
@@ -464,10 +464,10 @@ class soak_screen base composable {
                 bars("4xx (the caller's fault)", client).color(inks.amber());
                 bars("5xx (the server's fault)", refused).color(inks.red());
                 x_axis(exact);
-                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v); };
+                y_axis().ticks(4).format { v: double -> return chart_text.number(v); };
                 grid_lines().dashed();
                 legend().bottom().sign(LEGEND_SQUARE);
-                marker().title { i: _int64 -> return "at " + exact[i]; };
+                marker().title { i: long -> return "at " + exact[i]; };
             }.stacked();
         };
     }
@@ -489,10 +489,10 @@ class soak_screen base composable {
                 line("generator objects", used).color(inks.teal()).thickness(2);
                 line("generator process (rss)", held).color(inks.grey()).thickness(1);
                 x_axis(exact);
-                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v) + " MB"; };
+                y_axis().ticks(4).format { v: double -> return chart_text.number(v) + " MB"; };
                 grid_lines().dashed();
                 legend().bottom().sign(LEGEND_LINE);
-                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+                marker().guide(GUIDE_LINE).title { i: long -> return "at " + exact[i]; };
             };
         };
     }
@@ -506,9 +506,9 @@ class soak_screen base composable {
             chart(chart_box("own_cpu")) {
                 line("generator", busy).color(inks.teal()).thickness(2).fill_below();
                 x_axis(exact);
-                y_axis().ticks(4).format { v: decimal -> return chart_text.number(v) + " %"; };
+                y_axis().ticks(4).format { v: double -> return chart_text.number(v) + " %"; };
                 grid_lines().dashed();
-                marker().guide(GUIDE_LINE).title { i: _int64 -> return "at " + exact[i]; };
+                marker().guide(GUIDE_LINE).title { i: long -> return "at " + exact[i]; };
             };
         };
     }
@@ -529,7 +529,7 @@ class soak_screen base composable {
                 text("p50 ms", modifier().width(110)).dim().size(12);
                 text("p99 ms", modifier().width(110)).dim().size(12);
             };
-            for(i : _int64 = 0; i < rows.size(); i++) {
+            for(i : long = 0; i < rows.size(); i++) {
                 one := rows.at(i);
                 row(modifier().fill_width().padding(4, 2).tag("action_" + one.name)) {
                     text(one.name, modifier().width(220));
@@ -544,16 +544,16 @@ class soak_screen base composable {
     // ================================================================ the events
 
     def events_card() {
-        count : _int64 = run.events.size();
+        count : long = run.events.size();
         if(count > 200) { count = 200; }
-        origin : _int64 = run.first_t();
+        origin : long = run.first_t();
         card(modifier().fill_width().padding(12).margin(16, 6).tag("events_card")) {
             text(count == 0 ? "Events" : "Events (newest first)").bold();
             if(count == 0) {
                 text("nothing happened that is worth a line", modifier().tag("no_events")).dim();
             } else {
                 lazy_column(modifier().fill_width().height(260).tag("events")) {
-                    items(count) { i: _int64 ->
+                    items(count) { i: long ->
                         one := run.events.at(run.events.size() - 1 - i);
                         row(modifier().fill_width().padding(4, 3).tag("event_" + i)) {
                             text(one.kind, modifier().padding(8, 2).background(event_colour(one.kind)).corner(6)).size(12).bold().color(rgb(255, 255, 255));

@@ -85,10 +85,10 @@ def settle_request(context: analysis_context, request: component_request, missin
     search := search_definitions(session, request);
     // a definition that might answer is being analysed, or has no type yet only because a
     // request of its own is waiting: this request waits too, and is decided with the others
-    waits : _int64 = search.in_progress.size() > 0 || (search.unknown_by_waiting.size() > 0 && search.broken == 0);
+    waits : long = search.in_progress.size() > 0 || (search.unknown_by_waiting.size() > 0 && search.broken == 0);
     if(search.found == null && search.no_such_component == 0 && waits == 1) {
         waiting := new list<type_definition>();
-        for(i : _int64 = 0; i < session.definitions_in_progress.size(); i++) { waiting.add(session.definitions_in_progress.at(i)); }
+        for(i : long = 0; i < session.definitions_in_progress.size(); i++) { waiting.add(session.definitions_in_progress.at(i)); }
         request.waiting_on = waiting;
         session.unsettled_requests.add(request);
         return null;
@@ -101,7 +101,7 @@ def settle_request(context: analysis_context, request: component_request, missin
  * definition: its requests are carried out when the lambda is called, not
  * when the definition's object is made.
  */
-def asked_inside_a_lambda(context: analysis_context) : _int64 {
+def asked_inside_a_lambda(context: analysis_context) : long {
     if(context.definition == null || context.function == null) { return 0; }
     return context.function!!.is_lambda;
 }
@@ -148,7 +148,7 @@ def settle_waiting_requests(session: analysis_session) {
     waiting : list<component_request> = session.unsettled_requests;
     analysed_again := new list<type_definition>();
     // a definition analysed again can add requests of its own: the list may grow while it is read
-    for(i : _int64 = 0; i < waiting.size(); i++) {
+    for(i : long = 0; i < waiting.size(); i++) {
         request := waiting.at(i);
         file := session.prog.file_of(request.unit);
         if(file == null) { continue; }
@@ -194,12 +194,12 @@ def path_of_needs(start: type_definition, goal: type_definition) : list<type_def
 }
 
 /** one step of `path_of_needs`: 1 when `goal` was reached from `at` (the path is then complete) */
-def walk_needs(at: type_definition, goal: type_definition, path: list<type_definition>, entered: list<type_definition>) : _int64 {
+def walk_needs(at: type_definition, goal: type_definition, path: list<type_definition>, entered: list<type_definition>) : long {
     if(entered.contains(at)) { return 0; }
     entered.add(at);
     path.add(at);
     if(at == goal) { return 1; }
-    for(i : _int64 = 0; i < at.needs.size(); i++) {
+    for(i : long = 0; i < at.needs.size(); i++) {
         if(walk_needs(at.needs.at(i), goal, path, entered) == 1) { return 1; }
     }
     path.pop_last();

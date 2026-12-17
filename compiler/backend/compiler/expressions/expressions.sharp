@@ -74,8 +74,8 @@ import (
  *                (`{ 1, 2 }` given to a decimal[] is an array of decimals).
  *                Null: nothing is expected.
  */
-def analyse_expression(context: analysis_context, node: _int64, wanted: resolved_type?) : bound_expression {
-    kind : _int64 = context.tree.kinds!![node];
+def analyse_expression(context: analysis_context, node: long, wanted: resolved_type?) : bound_expression {
+    kind : long = context.tree.kinds!![node];
     context.session.counters.expressions++;
     if(node == context.ready_node) {
         // a link of a long chain, already analysed (analyse_chain_from_front)
@@ -125,7 +125,7 @@ def analyse_expression(context: analysis_context, node: _int64, wanted: resolved
  * itself the front of another link. There the open `?.`s are closed
  * (primary/members/safe_navigation.sharp).
  */
-def analyse_chain_link(context: analysis_context, node: _int64, wanted: resolved_type?) : bound_expression {
+def analyse_chain_link(context: analysis_context, node: long, wanted: resolved_type?) : bound_expression {
     if(continues_in_parent(context, node)) { return analyse_link(context, node, wanted); }
 
     around := context.navigation;
@@ -148,16 +148,16 @@ def analyse_chain_link(context: analysis_context, node: _int64, wanted: resolved
  * arithmetic.sharp). The order of the work, and so of the messages, is the
  * same as the recursion's.
  */
-def analyse_chain_from_front(context: analysis_context, node: _int64, wanted: resolved_type?) : bound_expression {
-    depth : _int64 = 0;
-    for(front : _int64 = front_link_of(context, node); front >= 0; front = front_link_of(context, front)) { depth++; }
+def analyse_chain_from_front(context: analysis_context, node: long, wanted: resolved_type?) : bound_expression {
+    depth : long = 0;
+    for(front : long = front_link_of(context, node); front >= 0; front = front_link_of(context, front)) { depth++; }
     if(depth == 0) { return analyse_link(context, node, wanted); }
 
-    links := new _int64[depth + 1];         // links[0] is `node`, links[depth] the first link of the chain
+    links := new long[depth + 1];         // links[0] is `node`, links[depth] the first link of the chain
     links[0] = node;
-    for(i : _int64 = 1; i <= depth; i++) { links[i] = front_link_of(context, links[i - 1]); }
+    for(i : long = 1; i <= depth; i++) { links[i] = front_link_of(context, links[i - 1]); }
 
-    for(i : _int64 = depth; i >= 1; i--) {
+    for(i : long = depth; i >= 1; i--) {
         value := analyse_link(context, links[i], null);     // (a receiver is analysed with nothing expected)
         context.ready_node = links[i];
         context.ready_value = value;
@@ -174,13 +174,13 @@ def analyse_chain_from_front(context: analysis_context, node: _int64, wanted: re
  * `g(x)(y)` -> `g(x)`. -1 when that is not a link (a name, `new t()`, a
  * literal: the start of the chain).
  */
-def front_link_of(context: analysis_context, node: _int64) : _int64 {
+def front_link_of(context: analysis_context, node: long) : long {
     tree : syntax_tree = context.tree;
-    kind : _int64 = tree.kinds!![node];
-    front : _int64 = tree.first_child!![node];
+    kind : long = tree.kinds!![node];
+    front : long = tree.first_child!![node];
     if(front < 0) { return 0 - 1; }
     if(kind == N_CALL) {
-        callee_kind : _int64 = tree.kinds!![front];
+        callee_kind : long = tree.kinds!![front];
         if(callee_kind == N_IDENTIFIER || callee_kind == N_MODULE_NAME) { return 0 - 1; }
         if(callee_kind == N_MEMBER) {
             // a.f(x): the callee `a.f` is part of this link; its object is the receiver
@@ -194,35 +194,35 @@ def front_link_of(context: analysis_context, node: _int64) : _int64 {
 }
 
 /** a node that is a link of a chain: `a.b`, `a[i]`, `a(...)` */
-def is_link_kind(kind: _int64) : _int64 {
+def is_link_kind(kind: long) : long {
     return kind == N_MEMBER || kind == N_INDEX || kind == N_CALL;
 }
 
 /** one link of a chain, by kind */
-def analyse_link(context: analysis_context, node: _int64, wanted: resolved_type?) : bound_expression {
-    kind : _int64 = context.tree.kinds!![node];
+def analyse_link(context: analysis_context, node: long, wanted: resolved_type?) : bound_expression {
+    kind : long = context.tree.kinds!![node];
     if(kind == N_MEMBER) { return analyse_member(context, node, 0); }
     if(kind == N_INDEX) { return analyse_index(context, node); }
     return analyse_call(context, node);
 }
 
 /** is this node the front of a longer chain: the `a.b` of `a.b.c`, of `a.b[i]`, of `a.b(...)`? */
-def continues_in_parent(context: analysis_context, node: _int64) : _int64 {
-    parent : _int64 = context.tree.parents!![node];
+def continues_in_parent(context: analysis_context, node: long) : long {
+    parent : long = context.tree.parents!![node];
     if(parent < 0) { return 0; }
-    kind : _int64 = context.tree.kinds!![parent];
+    kind : long = context.tree.kinds!![parent];
     if(kind != N_MEMBER && kind != N_INDEX && kind != N_CALL) { return 0; }
     return context.tree.first_child!![parent] == node;
 }
 
 /**
  * Something that is not an expression stands where one is expected. The
- * parser lets a type through in a few places (`_int8;` as a statement); any
+ * parser lets a type through in a few places (`char;` as a statement); any
  * other kind here means this stage has no rule for a node the parser makes -
  * an internal error that must be visible, never silent.
  */
-def report_not_an_expression(context: analysis_context, node: _int64) : bound_expression {
-    kind : _int64 = context.tree.kinds!![node];
+def report_not_an_expression(context: analysis_context, node: long) : bound_expression {
+    kind : long = context.tree.kinds!![node];
     if(kind == N_TYPE || kind == N_NATIVE_TYPE || kind == N_FUNCTION_TYPE || kind == N_TYPE_NAME) {
         d := problem_over(context, "E0404", "a type stands where a value is needed", node);
         d.with_label("this names a type");
@@ -238,7 +238,7 @@ def report_not_an_expression(context: analysis_context, node: _int64) : bound_ex
 }
 
 /** is the operator at `node` a `++` or `--`? (those are assignments, the others `-x` and `!x` are not) */
-def is_step(context: analysis_context, node: _int64) : _int64 {
-    operation : _int64 = token_kind_at(context, node);
+def is_step(context: analysis_context, node: long) : long {
+    operation : long = token_kind_at(context, node);
     return operation == P_INC || operation == P_DEC;
 }

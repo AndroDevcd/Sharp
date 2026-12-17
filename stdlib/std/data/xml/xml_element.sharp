@@ -70,8 +70,8 @@ class xml_element {
             return;
         }
         kept := new list<string>();
-        total : _int64 = pieces.size();
-        for(i : _int64 = 0; i < total; i++) {
+        total : long = pieces.size();
+        for(i : long = 0; i < total; i++) {
             if(!is_blank(pieces.at(i))) {
                 kept.add(pieces.at(i));
             }
@@ -80,9 +80,9 @@ class xml_element {
     }
 
     private static def is_blank(piece: string) : bool {
-        n : _int64 = sizeof(piece.data);
-        for(i : _int64 = 0; i < n; i++) {
-            ch : _int64 = piece.data[i];
+        n : long = sizeof(piece.data);
+        for(i : long = 0; i < n; i++) {
+            ch : long = piece.data[i];
             if(ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r') {
                 return false;
             }
@@ -99,7 +99,7 @@ class xml_element {
 
     /** the part of the name before the colon, or null when there is none */
     def prefix() : string? {
-        colon : _int64 = colon_at();
+        colon : long = colon_at();
         if(colon < 0) {
             return null;
         }
@@ -108,16 +108,16 @@ class xml_element {
 
     /** the part of the name after the colon; all of it when there is none */
     def local_name() : string {
-        colon : _int64 = colon_at();
+        colon : long = colon_at();
         if(colon < 0) {
             return element_name;
         }
         return io_strings.slice_from(element_name, colon + 1);
     }
 
-    private def colon_at() : _int64 {
-        n : _int64 = sizeof(element_name.data);
-        for(i : _int64 = 0; i < n; i++) {
+    private def colon_at() : long {
+        n : long = sizeof(element_name.data);
+        for(i : long = 0; i < n; i++) {
             if(element_name.data[i] == ':') {
                 return i;
             }
@@ -129,8 +129,8 @@ class xml_element {
 
     /** the value of the attribute `key`, or null when the element has none of that name (the case matters) */
     def attribute(key: string) : string? {
-        total : _int64 = attribute_keys.size();
-        for(i : _int64 = 0; i < total; i++) {
+        total : long = attribute_keys.size();
+        for(i : long = 0; i < total; i++) {
             if(io_strings.equals(attribute_keys.at(i), key)) {
                 return attribute_values.at(i);
             }
@@ -151,7 +151,7 @@ class xml_element {
      * The attribute `key` as a number, or `fallback` when there is none.
      * Throws number_format_exception when the attribute is there but is not a number.
      */
-    def number_attribute(key: string, fallback: decimal) : decimal {
+    def number_attribute(key: string, fallback: double) : double {
         found := attribute(key);
         if(io_strings.is_null(found)) {
             return fallback;
@@ -167,8 +167,8 @@ class xml_element {
     /** the names of the attributes, in the order they were written */
     def attribute_names() : list<string> {
         names := new list<string>();
-        total : _int64 = attribute_keys.size();
-        for(i : _int64 = 0; i < total; i++) {
+        total : long = attribute_keys.size();
+        for(i : long = 0; i < total; i++) {
             names.add(attribute_keys.at(i));
         }
         return names;
@@ -178,7 +178,7 @@ class xml_element {
 
     /** the text written directly inside the element (see the top of this class); "" when there is none */
     def text() : string {
-        total : _int64 = pieces.size();
+        total : long = pieces.size();
         if(total == 0) {
             return "";
         }
@@ -186,7 +186,7 @@ class xml_element {
             return pieces.at(0);
         }
         buf := new char_buffer(64);
-        for(i : _int64 = 0; i < total; i++) {
+        for(i : long = 0; i < total; i++) {
             buf.append(pieces.at(i));
         }
         return buf.build();
@@ -200,12 +200,12 @@ class xml_element {
     }
 
     private def gather_text(buf: char_buffer) {
-        total : _int64 = pieces.size();
-        for(i : _int64 = 0; i < total; i++) {
+        total : long = pieces.size();
+        for(i : long = 0; i < total; i++) {
             buf.append(pieces.at(i));
         }
-        count : _int64 = child_elements.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = child_elements.size();
+        for(i : long = 0; i < count; i++) {
             child_elements.at(i).gather_text(buf);
         }
     }
@@ -218,22 +218,22 @@ class xml_element {
     /** the elements directly inside this one, in the order they were written (a list of its own: change it as you like) */
     def children() : list<xml_element> {
         result := new list<xml_element>();
-        total : _int64 = child_elements.size();
-        for(i : _int64 = 0; i < total; i++) {
+        total : long = child_elements.size();
+        for(i : long = 0; i < total; i++) {
             result.add(child_elements.at(i));
         }
         return result;
     }
 
     /** how many elements are directly inside this one */
-    def child_count() : _int64 {
+    def child_count() : long {
         return child_elements.size();
     }
 
     /** the first child element called `child_name`, or null when there is none */
     def child(child_name: string) : xml_element? {
-        total : _int64 = child_elements.size();
-        for(i : _int64 = 0; i < total; i++) {
+        total : long = child_elements.size();
+        for(i : long = 0; i < total; i++) {
             if(io_strings.equals(child_elements.at(i).element_name, child_name)) {
                 return child_elements.at(i);
             }
@@ -244,8 +244,8 @@ class xml_element {
     /** every child element called `child_name`, in order */
     def children_named(child_name: string) : list<xml_element> {
         result := new list<xml_element>();
-        total : _int64 = child_elements.size();
-        for(i : _int64 = 0; i < total; i++) {
+        total : long = child_elements.size();
+        for(i : long = 0; i < total; i++) {
             if(io_strings.equals(child_elements.at(i).element_name, child_name)) {
                 result.add(child_elements.at(i));
             }
@@ -265,8 +265,8 @@ class xml_element {
     def find(path: string) : xml_element? {
         steps := io_strings.split(path, '/');
         here : xml_element = self;
-        total : _int64 = steps.size();
-        for(i : _int64 = 0; i < total; i++) {
+        total : long = steps.size();
+        for(i : long = 0; i < total; i++) {
             next := here.child(steps.at(i));
             if(next == null) {
                 return null;
@@ -281,13 +281,13 @@ class xml_element {
         steps := io_strings.split(path, '/');
         level := new list<xml_element>();
         level.add(self);
-        total : _int64 = steps.size();
-        for(i : _int64 = 0; i < total; i++) {
+        total : long = steps.size();
+        for(i : long = 0; i < total; i++) {
             following := new list<xml_element>();
-            count : _int64 = level.size();
-            for(k : _int64 = 0; k < count; k++) {
+            count : long = level.size();
+            for(k : long = 0; k < count; k++) {
                 found := level.at(k).children_named(steps.at(i));
-                for(m : _int64 = 0; m < found.size(); m++) {
+                for(m : long = 0; m < found.size(); m++) {
                     following.add(found.at(m));
                 }
             }
@@ -306,7 +306,7 @@ class xml_element {
     }
 
     /** this element as XML text with `spaces` spaces of indentation to a level (0: all on one line) */
-    def to_xml(spaces: _int64) : string {
+    def to_xml(spaces: long) : string {
         writer := new xml_writer();
         writer.set_indent(spaces);
         write_to(writer);
@@ -319,16 +319,16 @@ class xml_element {
      */
     def write_to(writer: xml_writer) {
         writer.start(element_name);
-        total : _int64 = attribute_keys.size();
-        for(i : _int64 = 0; i < total; i++) {
+        total : long = attribute_keys.size();
+        for(i : long = 0; i < total; i++) {
             writer.attribute(attribute_keys.at(i), attribute_values.at(i));
         }
         own : string = text();
         if(sizeof(own.data) > 0) {
             writer.text(own);
         }
-        count : _int64 = child_elements.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = child_elements.size();
+        for(i : long = 0; i < count; i++) {
             child_elements.at(i).write_to(writer);
         }
         writer.end();

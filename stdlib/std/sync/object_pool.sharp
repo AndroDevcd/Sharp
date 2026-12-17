@@ -58,18 +58,18 @@ class object_pool<t> {
     private reset : (t)()?;
     private idle : deque<t> = new deque<t>();
     private waiters : wait_queue = new wait_queue();
-    private max_idle : _int64 = 0;
+    private max_idle : long = 0;
     /** 0 = unbounded */
-    private limit : _int64 = 0;
+    private limit : long = 0;
     /** bounded pools: objects that exist (idle + out) or are being made */
-    private alive : _int64 = 0;
-    private made : _int64 = 0;
+    private alive : long = 0;
+    private made : long = 0;
 
     /**
      * @param maker  makes a new object
      * @param max_idle how many unused objects are kept; 0 keeps none
      */
-    object_pool(maker: ()(t), max_idle: _int64) {
+    object_pool(maker: ()(t), max_idle: long) {
         if(max_idle < 0) {
             throw new illegal_argument_exception("max_idle cannot be negative");
         }
@@ -77,14 +77,14 @@ class object_pool<t> {
         self->max_idle = max_idle;
     }
 
-    private object_pool(maker: ()(t), max_idle: _int64, limit: _int64) {
+    private object_pool(maker: ()(t), max_idle: long, limit: long) {
         self->maker = maker;
         self->max_idle = max_idle;
         self->limit = limit;
     }
 
     /** a pool with at most `size` objects (take() waits when all are out) */
-    static def bounded(maker: ()(t), size: _int64) : object_pool<t> {
+    static def bounded(maker: ()(t), size: long) : object_pool<t> {
         if(size < 1) {
             throw new illegal_argument_exception("a bounded pool needs a size of at least 1");
         }
@@ -111,7 +111,7 @@ class object_pool<t> {
      * take() that waits at most `ms` milliseconds (negative: for ever).
      * Null when the time ran out (only a bounded pool waits).
      */
-    def take_for(ms: decimal) : t? {
+    def take_for(ms: double) : t? {
         if(limit > 0) {
             ensure_active();
         }
@@ -144,7 +144,7 @@ class object_pool<t> {
             return null;
         }
 
-        outcome : _int64 = sync_support.wait_on(w!!, waiters, lk, ms);
+        outcome : long = sync_support.wait_on(w!!, waiters, lk, ms);
         if(outcome == 1) {
             if(w!!.item == null) {
                 // a slot was freed by discard(): this taker makes the new object
@@ -205,7 +205,7 @@ class object_pool<t> {
         }
 
         next : waiter? = null;
-        bad : _int64 = 0;
+        bad : long = 0;
         lock(lk) {
             next = waiters.pop_waiting_with(1, item as object?);
             if(next == null) {
@@ -256,8 +256,8 @@ class object_pool<t> {
     }
 
     /** number of unused objects kept ready */
-    def idle_count() : _int64 {
-        seen : _int64 = 0;
+    def idle_count() : long {
+        seen : long = 0;
         lock(lk) {
             seen = idle.size();
         }
@@ -265,8 +265,8 @@ class object_pool<t> {
     }
 
     /** how many objects the maker has made in all */
-    def created_count() : _int64 {
-        seen : _int64 = 0;
+    def created_count() : long {
+        seen : long = 0;
         lock(lk) {
             seen = made;
         }
@@ -274,8 +274,8 @@ class object_pool<t> {
     }
 
     /** bounded pools: how many objects exist (idle or out) */
-    def alive_count() : _int64 {
-        seen : _int64 = 0;
+    def alive_count() : long {
+        seen : long = 0;
         lock(lk) {
             seen = alive;
         }
@@ -283,8 +283,8 @@ class object_pool<t> {
     }
 
     /** number of fibers waiting for an object */
-    def waiting_count() : _int64 {
-        seen : _int64 = 0;
+    def waiting_count() : long {
+        seen : long = 0;
         lock(lk) {
             seen = waiters.size();
         }

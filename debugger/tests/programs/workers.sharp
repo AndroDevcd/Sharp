@@ -7,28 +7,28 @@ import ( std.io, std.io.coroutines )
  * `fibers`. The pool is pinned to 4 workers (each has an idle fiber the listing counts), so the tests see 30 fibers on
  * every machine. LINE NUMBERS ARE IN THE TESTS: sdb_tests.sharp names lines 13, 26, 37 and 40 - do not shift them.
  */
-counter : _int64 = 0; napping : atomic_int = new atomic_int();     // (napping: the sleepers that started; main waits for all 25)
+counter : long = 0; napping : atomic_int = new atomic_int();     // (napping: the sleepers that started; main waits for all 25)
 
-def work(n: _int64) : _int64 {
-    doubled : _int64 = n * 2;
+def work(n: long) : long {
+    doubled : long = n * 2;
     return doubled;
 }
 
-def worker(args: object[]) : int_ref {
+def worker(args: object[]) : int {
     thread.sleep(100);      // main is inside join() by the time the first breakpoint stops this thread
-    for(round : _int64 = 0; round < 3; round++) {
+    for(round : long = 0; round < 3; round++) {
         counter += work(round);
     }
     return 0;
 }
 
-def nap(time: _int64) { napping.increment();
+def nap(time: long) { napping.increment();
     delay(time);
 }
 
 def main() {
     dispatchers.set_parallelism(4); sleepers := new list<job>();
-    for(i : _int64 = 0; i < 25; i++) {
+    for(i : long = 0; i < 25; i++) {
         sleepers.add(launch({ -> nap(60000); }));     // (longer than the test's typing on any machine: every sleeper is still asleep at line 40)
     }
 
@@ -38,6 +38,6 @@ def main() {
 
     while(napping.read() < 25) { yield(); }     // (every sleeper inside nap at line 40, however slow the machine: one yield was not always enough)
     println("counter " + counter);
-    for(i : _int64 = 0; i < sleepers.size(); i++) { sleepers.at(i).join(); }
+    for(i : long = 0; i < sleepers.size(); i++) { sleepers.at(i).join(); }
     println("all awake");
 }

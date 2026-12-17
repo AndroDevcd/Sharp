@@ -27,7 +27,7 @@ tests "suite.library.math.big_integer" {
             expect(text_of(big_integer.of(9007199254740992))).named("of(2^53)").should_be("9007199254740992");
         }
         test "of(-(2^53 - 1))" {
-            safe : decimal = 9007199254740991;          // (a large literal could not follow a minus sign once: fixed, see literals.sharp)
+            safe : double = 9007199254740991;          // (a large literal could not follow a minus sign once: fixed, see literals.sharp)
             expect(text_of(big_integer.of(0 - safe))).should_be("-9007199254740991");
         }
         test "zero()" { expect(text_of(big_integer.zero())).should_be("0"); }
@@ -270,7 +270,7 @@ tests "suite.library.math.big_integer" {
 
         test "to_var" { expect(b.to_var()).should_be(987654321); }
         test "to_var negative" {
-            safe : decimal = 9007199254740991;
+            safe : double = 9007199254740991;
             expect(big("-9007199254740991").to_var()).should_be(0 - safe);
         }
         // 1.2345678901234568 * 10^29, checked after scaling down by 10^15 twice

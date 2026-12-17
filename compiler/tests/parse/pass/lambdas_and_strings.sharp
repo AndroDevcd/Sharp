@@ -1,19 +1,19 @@
 mod tests.lambdas_and_strings;
 
 def run(block: ()()) { block(); }
-def apply(f: (decimal)(decimal), x: decimal) : decimal { return f(x); }
+def apply(f: (double)(double), x: double) : double { return f(x); }
 
 def lambdas(items: list<int_ref>) {
     // ---- written out
-    add := { a: decimal, b: decimal -> (decimal) return a + b; };
+    add := { a: double, b: double -> (double) return a + b; };
     untyped := { a, b -> a + b };
     no_parameters := { -> run({ -> }); };
-    returns_nothing := { x: decimal -> (nil) println("" + x); };
-    paren_body := { x: decimal -> (x + 1).to_string() };
+    returns_nothing := { x: double -> (nil) println("" + x); };
+    paren_body := { x: double -> (x + 1).to_string() };
 
     // ---- passed to calls
     run({ -> println("in"); });
-    apply({ x: decimal -> (decimal) return x * 2; }, 4);
+    apply({ x: double -> (double) return x * 2; }, 4);
 
     // ---- trailing
     run { println("trailing"); }
@@ -24,11 +24,11 @@ def lambdas(items: list<int_ref>) {
     // ---- function values
     f := run;
     f({ -> });
-    table := new (decimal)(decimal)[2];
+    table := new (double)(double)[2];
     table[0](4);
 }
 
-def strings(name: string, count: decimal) {
+def strings(name: string, count: double) {
     // ---- plain
     a := "";
     b := "plain text";
@@ -43,7 +43,7 @@ def strings(name: string, count: decimal) {
     i := "${count}";
     j := "a ${ "inner ${count} text" + name } b";
     k := "call ${name.size()} and index ${name[0]}";
-    l := "lambda ${ apply({ x: decimal -> (decimal) return x; }, 1) } done";
+    l := "lambda ${ apply({ x: double -> (double) return x; }, 1) } done";
     m := "$name.size";
     n := "size of the whole text".size() + "n=$count".size();
 

@@ -29,7 +29,7 @@ localized context_attrs : list<attr>?;
  * Go analogue: the values of a context.Context that a slog handler reads. Java: SLF4J's MDC.
  */
 class log_context {
-    private static counter : _int64 = 0;
+    private static counter : long = 0;
     private static prefix : string = "";
     private static guard := new list<string>();
 
@@ -58,8 +58,8 @@ class log_context {
     static def with_attrs(items: attr[], work: ()()) {
         before : list<attr>? = context_attrs;
         merged := new list<attr>();
-        if(before != null) { for(i : _int64 = 0; i < before!!.size(); i++) { merged.add(before!!.at(i)); } }
-        for(i : _int64 = 0; i < sizeof(items); i++) { merged.add(items[i]); }
+        if(before != null) { for(i : long = 0; i < before!!.size(); i++) { merged.add(before!!.at(i)); } }
+        for(i : long = 0; i < sizeof(items); i++) { merged.add(items[i]); }
         context_attrs = merged;
         try {
             work();
@@ -80,7 +80,7 @@ class log_context {
         if(id == null && more == null) { return null; }
         out := new list<attr>();
         if(id != null) { out.add(attr.text("request_id", id!!)); }
-        if(more != null) { for(i : _int64 = 0; i < more!!.size(); i++) { out.add(more!!.at(i)); } }
+        if(more != null) { for(i : long = 0; i < more!!.size(); i++) { out.add(more!!.at(i)); } }
         return out;
     }
 
@@ -89,12 +89,12 @@ class log_context {
      * in the process, cheap (no random call per id), and unguessable only in its prefix: do not use it as a secret.
      */
     static def new_request_id() : string {
-        number : _int64 = 0;
+        number : long = 0;
         lock(guard) {
             if(sizeof(prefix.data) == 0) {
-                raw : _int8[] = secure_random.bytes(4);
+                raw : char[] = secure_random.bytes(4);
                 made : string = "";
-                for(i : _int64 = 0; i < 4; i++) { made = made + io_strings.int_to_hex(raw[i] & 255, 2); }
+                for(i : long = 0; i < 4; i++) { made = made + io_strings.int_to_hex(raw[i] & 255, 2); }
                 prefix = made;
             }
             counter++;

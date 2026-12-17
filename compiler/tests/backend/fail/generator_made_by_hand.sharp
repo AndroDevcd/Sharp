@@ -11,14 +11,14 @@ annotation counted
 
 class counter base generator<counted> {
     override def write(target: declared, code: generated_code) {
-        code.add(`mutate ${target.name} { def fields() : _int64 { return ${target.fields.size()}; } }`);
+        code.add(`mutate ${target.name} { def fields() : long { return ${target.fields.size()}; } }`);
     }
 }
 
 @counted
-class pair { a : _int64 = 0; b : _int64 = 0; }
+class pair { a : long = 0; b : long = 0; }
 
-def start() : _int64 {
+def start() : long {
     by_hand := new counter();                           // E0719
     return 0;
 }

@@ -74,7 +74,7 @@ class SharpBuiltInWordsTest {
     @Test
     fun aTestingWordThatIsNotCalledIsAPlainName() {
         assertEquals(listOf("IDENTIFIER[test]", "OPERATOR[=]", "INTEGER[1]"), kinds("test = 1"))
-        assertEquals("IDENTIFIER[given]", kinds("given : _int64").first())
+        assertEquals("IDENTIFIER[given]", kinds("given : long").first())
     }
 
     @Test
@@ -100,11 +100,11 @@ class SharpBuiltInWordsTest {
             listOf("LPAREN[(]", "C_TYPE[pointer]", "COMMA[,]", "C_TYPE[pointer]", "RPAREN[)]", "LPAREN[(]", "C_TYPE[c_int]", "RPAREN[)]"),
             kinds("(pointer, pointer)(c_int)"),
         )
-        assertEquals("C_TYPE[pointer]", kinds("alias _int64 as pointer").last())
+        assertEquals("C_TYPE[pointer]", kinds("alias long as pointer").last())
         // a variable of that name stays a plain name
         assertEquals(listOf("IDENTIFIER[pointer]", "OPERATOR[=]", "INTEGER[1]"), kinds("pointer = 1"))
         assertEquals("IDENTIFIER[pointer]", kinds("free(pointer)")[2])
-        assertEquals("IDENTIFIER[pointer]", kinds("pointer : _int64").first())
+        assertEquals("IDENTIFIER[pointer]", kinds("pointer : long").first())
     }
 
     @Test

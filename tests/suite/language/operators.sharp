@@ -9,10 +9,10 @@ import ( std.testing )
  */
 
 class vector {
-    x : decimal = 0;
-    y : decimal = 0;
+    x : double = 0;
+    y : double = 0;
 
-    vector(px: decimal, py: decimal) {
+    vector(px: double, py: double) {
         x = px;
         y = py;
     }
@@ -27,46 +27,46 @@ class vector {
     }
 
     /* the same operator twice, told apart by the type on the right */
-    def operator*(factor: decimal): vector {
+    def operator*(factor: double): vector {
         return new vector(x * factor, y * factor);
     }
 
     /* vector * vector is the dot product: a native number */
-    def operator*(other: vector): decimal {
+    def operator*(other: vector): double {
         return x * other.x + y * other.y;
     }
 
-    def operator/(divisor: decimal): vector {
+    def operator/(divisor: double): vector {
         return new vector(x / divisor, y / divisor);
     }
 
-    def operator%(divisor: decimal): vector {
+    def operator%(divisor: double): vector {
         return new vector(x % divisor, y % divisor);
     }
 
     // ---- comparisons that give a native number (1 or 0)
-    def operator==(other: vector): decimal {
+    def operator==(other: vector): double {
         return x == other.x && y == other.y;
     }
 
-    def operator!=(other: vector): decimal {
+    def operator!=(other: vector): double {
         return x != other.x || y != other.y;
     }
 
     /* ordered by x + y */
-    def operator<(other: vector): decimal {
+    def operator<(other: vector): double {
         return x + y < other.x + other.y;
     }
 
-    def operator>(other: vector): decimal {
+    def operator>(other: vector): double {
         return x + y > other.x + other.y;
     }
 
-    def operator<=(other: vector): decimal {
+    def operator<=(other: vector): double {
         return x + y <= other.x + other.y;
     }
 
-    def operator>=(other: vector): decimal {
+    def operator>=(other: vector): double {
         return x + y >= other.x + other.y;
     }
 
@@ -81,18 +81,18 @@ class vector {
         y -= other.y;
     }
 
-    def operator*=(factor: decimal) {
+    def operator*=(factor: double) {
         x *= factor;
         y *= factor;
     }
 
-    def operator/=(divisor: decimal) {
+    def operator/=(divisor: double) {
         x /= divisor;
         y /= divisor;
     }
 
     // ---- index: [0] is x, anything else is y
-    def operator[](index: decimal): decimal {
+    def operator[](index: double): double {
         if(index == 0) {
             return x;
         }
@@ -102,17 +102,17 @@ class vector {
 
 /* operators whose right side is a native number, and that give native numbers back */
 class money {
-    cents : decimal = 0;
+    cents : double = 0;
 
-    money(c: decimal) {
+    money(c: double) {
         cents = c;
     }
 
-    def operator+(more: decimal): decimal {
+    def operator+(more: double): double {
         return cents + more;
     }
 
-    def operator-(less: decimal): decimal {
+    def operator-(less: double): double {
         return cents - less;
     }
 
@@ -120,42 +120,42 @@ class money {
         return new money(cents + other.cents);
     }
 
-    def operator==(amount: decimal): decimal {
+    def operator==(amount: double): double {
         return cents == amount;
     }
 
-    def operator==(other: money): decimal {
+    def operator==(other: money): double {
         return cents == other.cents;
     }
 
-    def operator<(amount: decimal): decimal {
+    def operator<(amount: double): double {
         return cents < amount;
     }
 
-    def operator>(amount: decimal): decimal {
+    def operator>(amount: double): double {
         return cents > amount;
     }
 }
 
 /* [] with other kinds of index and result */
 class table {
-    cells : decimal[];
-    reads : decimal = 0;
+    cells : double[];
+    reads : double = 0;
 
-    table(size: decimal) {
-        cells = new decimal[size];
-        for(i : decimal = 0; i < size; i++) {
+    table(size: double) {
+        cells = new double[size];
+        for(i : double = 0; i < size; i++) {
             cells[i] = i * 10;
         }
     }
 
     /* counts how often it is used, to show that [] really runs this method */
-    def operator[](index: decimal): decimal {
+    def operator[](index: double): double {
         reads++;
         return cells[index];
     }
 
-    def operator[](key: string): decimal {
+    def operator[](key: string): double {
         return key.size();
     }
 }
@@ -171,7 +171,7 @@ class shelf {
     }
 
     /* [] that gives an object */
-    def operator[](index: decimal): vector {
+    def operator[](index: double): vector {
         return books[index];
     }
 }
@@ -179,7 +179,7 @@ class shelf {
 /* a class that builds a string with + */
 class sentence {
     text : string = "";
-    words : decimal = 0;
+    words : double = 0;
 
     def operator+(word: string): sentence {
         result := new sentence();
@@ -241,7 +241,7 @@ tests "suite.language.operators" {
     }
     test "vector * vector gives a number" { expect(a * b).should_be(50); }
     test "vector * a var variable" {
-        factor : decimal = 3;
+        factor : double = 3;
         expect((a * factor).y).should_be(6);
     }
     test "vector / number" {
@@ -356,7 +356,7 @@ tests "suite.language.operators" {
     }
     test "+= ten times in a loop" {
         c := new vector(45.5, 91);
-        for(i : decimal = 0; i < 10; i++) {
+        for(i : double = 0; i < 10; i++) {
             c += a;
         }
         expect(c.x).named("x").should_be(55.5);
@@ -367,7 +367,7 @@ tests "suite.language.operators" {
     test "vector[0]" { expect(a[0]).should_be(1); }
     test "vector[1]" { expect(a[1]).should_be(2); }
     test "vector[variable]" {
-        index : decimal = 1;
+        index : double = 1;
         expect(b[index]).should_be(20);
     }
     test "[] on a computed vector" { expect((a + b)[0]).should_be(11); }
@@ -377,27 +377,27 @@ tests "suite.language.operators" {
     //  table, see functions/fixes.sharp, so the index is a decimal variable)
     test "table[0]" {
         t := new table(5);
-        zero : decimal = 0;
+        zero : double = 0;
         expect(t[zero]).should_be(0);
     }
     test "table[3]" {
         t := new table(5);
-        three_ : decimal = 3;
+        three_ : double = 3;
         expect(t[three_]).should_be(30);
     }
     test "table[4]" {
         t := new table(5);
-        four : decimal = 4;
+        four : double = 4;
         expect(t[four]).should_be(40);
     }
     test "every [] ran the method" {
         t := new table(5);
-        zero : decimal = 0;
-        three_ : decimal = 3;
-        four : decimal = 4;
-        first : decimal = t[zero];
-        second : decimal = t[three_];
-        third : decimal = t[four];
+        zero : double = 0;
+        three_ : double = 3;
+        four : double = 4;
+        first : double = t[zero];
+        second : double = t[three_];
+        third : double = t[four];
         expect(t.reads).should_be(3);
     }
     test "[] with a string index, which does not run the number version" {
@@ -421,9 +421,9 @@ tests "suite.language.operators" {
     // ---- a right side that is a native number
     tests "money" {
         m : money;
-        fifty : decimal;
-        amount : decimal;
-        limit : decimal;
+        fifty : double;
+        amount : double;
+        limit : double;
         before_each {
             m = new money(250);
             fifty = 50;

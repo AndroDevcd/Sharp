@@ -56,36 +56,36 @@ import (
 stable class animated : state_cell {
     private static running : list<animated> = new list<animated>();
 
-    private shown : state<decimal>;         // the current value; reading it signs the reader up
-    private from : decimal = 0;             // where the current glide started
-    private to : decimal = 0;               // where it is heading
-    private started : decimal = 0 - 1;      // the host time the glide started; -1: starts on the next turn
-    private seconds : decimal = 0;          // how long the glide takes
-    private active : _int64 = 0;            // 1 while on the way (and in `running`)
+    private shown : state<double>;         // the current value; reading it signs the reader up
+    private from : double = 0;             // where the current glide started
+    private to : double = 0;               // where it is heading
+    private started : double = 0 - 1;      // the host time the glide started; -1: starts on the next turn
+    private seconds : double = 0;          // how long the glide takes
+    private active : long = 0;            // 1 while on the way (and in `running`)
 
-    animated(first: decimal) {
-        shown = new state<decimal>(first);
+    animated(first: double) {
+        shown = new state<double>(first);
         from = first;
         to = first;
     }
 
     /** where it is now. Read while building, it rebuilds the reader as it moves. */
-    value : decimal;
+    value : double;
         get { return shown.value; }
         set next -> { jump(next); }
 
     /** where it is heading - or resting, when it is not moving */
-    def target() : decimal {
+    def target() : double {
         return to;
     }
 
     /** 1 while it is on its way */
-    def moving() : _int64 {
+    def moving() : long {
         return active;
     }
 
     /** glide to `goal` over `duration` seconds, starting from wherever it is now */
-    def go(goal: decimal, duration: decimal) {
+    def go(goal: double, duration: double) {
         if(duration <= 0) {
             jump(goal);
             return;
@@ -104,7 +104,7 @@ stable class animated : state_cell {
     }
 
     /** be at `goal` at once, with no glide */
-    def jump(goal: decimal) {
+    def jump(goal: double) {
         from = goal;
         to = goal;
         active = 0;                         // step_all drops it from the list
@@ -116,27 +116,27 @@ stable class animated : state_cell {
      * `now`. Returns 1 while any of them is still moving (the host then asks
      * for another frame). Called once per turn of the host's loop.
      */
-    static def step_all(now: decimal) : _int64 {
-        still : _int64 = 0;
+    static def step_all(now: double) : long {
+        still : long = 0;
         // by index, re-reading the size: a rebuild caused here may start more animations
-        for(i : _int64 = 0; i < running.size(); i++) {
+        for(i : long = 0; i < running.size(); i++) {
             a : animated = running.at(i);
             if(a.active == 0) { continue; }
             if(a.started < 0) { a.started = now; }
 
-            done : decimal = (now - a.started) / a.seconds;
+            done : double = (now - a.started) / a.seconds;
             if(done >= 1) {
                 a.active = 0;
                 a.shown.value = a.to;
             } else {
                 // ease out: 1 - (1 - t) cubed
-                left : decimal = 1 - done;
-                eased : decimal = 1 - left * left * left;
+                left : double = 1 - done;
+                eased : double = 1 - left * left * left;
                 a.shown.value = a.from + (a.to - a.from) * eased;
                 still = 1;
             }
         }
-        for(i : _int64 = running.size() - 1; i >= 0; i--) {
+        for(i : long = running.size() - 1; i >= 0; i--) {
             if(running.at(i).active == 0) { running.remove_at(i); }
         }
         return still;

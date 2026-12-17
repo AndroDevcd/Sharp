@@ -10,7 +10,7 @@ import ( std.testing, std.collections )
 /** "1,2,3" for a list of ints */
 def join(items: list<int_ref>) : string {
     text := "";
-    for(i : decimal = 0; i < items.size(); i++) {
+    for(i : double = 0; i < items.size(); i++) {
         if(i > 0) text = text + ",";
         text = text + items.at(i);
     }
@@ -20,7 +20,7 @@ def join(items: list<int_ref>) : string {
 /** "a,b,c" for a list of strings */
 def join_words(items: list<string>) : string {
     text := "";
-    for(i : decimal = 0; i < items.size(); i++) {
+    for(i : double = 0; i < items.size(); i++) {
         if(i > 0) text = text + ",";
         text = text + items.at(i);
     }
@@ -29,13 +29,13 @@ def join_words(items: list<string>) : string {
 
 /** a key type whose hash is the same for every object: everything lands in one bucket */
 class clash {
-    id : decimal;
-    clash(id: decimal) { self->id = id; }
-    override def hash_code() : _int64 { return 7; }
+    id : double;
+    clash(id: double) { self->id = id; }
+    override def hash_code() : long { return 7; }
 }
 
 /** the next number of a pseudo random run, the same every time */
-def next_seed(seed: decimal) : decimal { return (seed * 7919 + 104729) % 1000003; }
+def next_seed(seed: double) : double { return (seed * 7919 + 104729) % 1000003; }
 
 tests "suite.library.collections.hash" {
     tests "linked_hash_map" {
@@ -107,7 +107,7 @@ tests "suite.library.collections.hash" {
             // looping: foreach, entries(), iterator(), key_iterator()
             test "map foreach" {
                 text := "";
-                total : decimal = 0;
+                total : double = 0;
                 foreach(entry in m) {
                     text = text + entry.key + ";";
                     total += entry.value.value;
@@ -123,7 +123,7 @@ tests "suite.library.collections.hash" {
             }
             test "map iterator" {
                 it := m.iterator();
-                seen : decimal = 0;
+                seen : double = 0;
                 while(it.has_next()) { seen = seen * 100 + it.next().value.value; }
                 expect(seen).should_be(11020304);
             }
@@ -195,7 +195,7 @@ tests "suite.library.collections.hash" {
         squares : linked_hash_map<int_ref, int_ref>;
         before_each {
             squares = new linked_hash_map<int_ref, int_ref>();
-            for(i : decimal = 0 - 5; i <= 5; i++) squares.put(i, i * i);
+            for(i : double = 0 - 5; i <= 5; i++) squares.put(i, i * i);
         }
 
         test "map<int> size" { expect(squares.size()).should_be(11); }
@@ -244,12 +244,12 @@ tests "suite.library.collections.hash" {
         big : linked_hash_map<int_ref, int_ref>;
         before_each {
             big = new linked_hash_map<int_ref, int_ref>();
-            for(i : decimal = 0; i < 5000; i++) big.put(i * 7, i);
+            for(i : double = 0; i < 5000; i++) big.put(i * 7, i);
         }
 
         test "map big size" { expect(big.size()).should_be(5000); }
         test "map big every key found" {
-            for(i : decimal = 0; i < 5000; i++) {
+            for(i : double = 0; i < 5000; i++) {
                 value := big.at(i * 7);
                 expect_not_null(value);
                 expect(value!!.value).named("key " + (i * 7)).should_be(i);
@@ -261,13 +261,13 @@ tests "suite.library.collections.hash" {
 
         // remove every second key, then the order of the rest must be untouched
         tests "halved" {
-            before_each { for(i : decimal = 0; i < 5000; i += 2) big.remove(i * 7); }
+            before_each { for(i : double = 0; i < 5000; i += 2) big.remove(i * 7); }
 
             test "map big size after removes" { expect(big.size()).should_be(2500); }
             test "map big removed key" { expect_null(big.at(14)); }
             test "map big kept key" { expect(big.at(21)!!.value).should_be(3); }
             test "map big order after removes, and the walk reaches all of them" {
-                expected_value : decimal = 1;
+                expected_value : double = 1;
                 foreach(entry in big) {
                     expect(entry.value.value).named("the entry after " + (expected_value - 2)).should_be(expected_value);
                     expected_value += 2;
@@ -306,13 +306,13 @@ tests "suite.library.collections.hash" {
             test "set keeps insertion order" { expect(join(s.to_list())).should_be("3,1,2"); }
             test "set to_array" { expect(s.to_array()[0].value).should_be(3); }
             test "set foreach" {
-                digits : decimal = 0;
+                digits : double = 0;
                 foreach(x in s) { digits = digits * 10 + x.value; }
                 expect(digits).should_be(312);
             }
             test "set iterator" {
                 it := s.iterator();
-                digits : decimal = 0;
+                digits : double = 0;
                 while(it.has_next()) digits = digits * 10 + it.next().value;
                 expect(digits).should_be(312);
             }
@@ -402,17 +402,17 @@ tests "suite.library.collections.hash" {
 
     // scale: 6000 adds of pseudo random numbers below 1000, checked against a plain array of flags
     tests "big_set" {
-        seen : decimal[];               // the reference: 1 for every number that was added
-        distinct : decimal;
+        seen : double[];               // the reference: 1 for every number that was added
+        distinct : double;
         big : hash_set<int_ref>;
         before_each {
-            seen = new decimal[1000];
+            seen = new double[1000];
             distinct = 0;
             big = new hash_set<int_ref>();
-            seed : decimal = 4711;
-            for(i : decimal = 0; i < 6000; i++) {
+            seed : double = 4711;
+            for(i : double = 0; i < 6000; i++) {
                 seed = next_seed(seed);
-                value : decimal = seed % 1000;
+                value : double = seed % 1000;
                 if(seen[value] == 0) { seen[value] = 1; distinct++; }
                 big.add(value);
             }
@@ -420,11 +420,11 @@ tests "suite.library.collections.hash" {
 
         test "set big add agrees with the reference" {
             again := new hash_set<int_ref>();
-            flags := new decimal[1000];
-            seed : decimal = 4711;
-            for(i : decimal = 0; i < 6000; i++) {
+            flags := new double[1000];
+            seed : double = 4711;
+            for(i : double = 0; i < 6000; i++) {
                 seed = next_seed(seed);
-                value : decimal = seed % 1000;
+                value : double = seed % 1000;
                 was_new : bool = false;
                 if(flags[value] == 0) { flags[value] = 1; was_new = true; }
                 expect(again.add(value) == was_new, "add " + i + " (" + value + ")");
@@ -432,17 +432,17 @@ tests "suite.library.collections.hash" {
         }
         test "set big size" { expect(big.size()).should_be(distinct); }
         test "set big contains agrees with the reference" {
-            for(value : decimal = 0; value < 1000; value++) {
+            for(value : double = 0; value < 1000; value++) {
                 expect(big.contains(value) == (seen[value] != 0), "contains " + value);
             }
         }
         test "set big after removes: size, and contains agrees with the reference" {
-            for(value : decimal = 0; value < 1000; value += 3) {
+            for(value : double = 0; value < 1000; value += 3) {
                 big.remove(value);
                 if(seen[value]) { seen[value] = 0; distinct--; }
             }
             expect(big.size()).named("size after removes").should_be(distinct);
-            for(value : decimal = 0; value < 1000; value++) {
+            for(value : double = 0; value < 1000; value++) {
                 expect(big.contains(value) == (seen[value] != 0), "contains " + value + " after removes");
             }
         }

@@ -8,28 +8,28 @@ import ( std.io, std.json, std.ipc )
 @json
 class picture {
     path : string = "";
-    width : _int64 = 0;
+    width : long = 0;
 }
 
 @ipc
 interface thumbnailer {
-    def make(path: string, width: _int64) : picture;     // ask and wait
+    def make(path: string, width: long) : picture;     // ask and wait
     @oneway def forget(path: string);                    // send and carry on
-    def progress(path: string) : ipc_flow<_int64>;       // many answers
+    def progress(path: string) : ipc_flow<long>;       // many answers
 }
 
 @ipc_service
 class thumbnails : thumbnailer {
-    override def make(path: string, width: _int64) : picture {
+    override def make(path: string, width: long) : picture {
         made := new picture();
         made.path = path;
         made.width = width;
         return made;
     }
     override def forget(path: string) { }
-    override def progress(path: string) : ipc_flow<_int64> {
-        return new ipc_flow<_int64>({ out ->
-            for(i : _int64 = 1; i <= 100; i++) {
+    override def progress(path: string) : ipc_flow<long> {
+        return new ipc_flow<long>({ out ->
+            for(i : long = 1; i <= 100; i++) {
                 if(!out.emit(i)) { return; }             // false: the caller wants no more
             }
         });
@@ -88,7 +88,7 @@ A host and a client find each other by a name: the interface's name, or `@ipc("n
 
 ## What can be sent
 
-Text, `_int64` and the smaller numbers, `decimal`, `bool`, enums, classes with `@json`, and lists
+Text, `long` and the smaller numbers, `double`, `bool`, enums, classes with `@json`, and lists
 of those. Any of them may be `?` (but not the items of a list, and a list holds no lists). A function may give nothing, and `ipc_flow<t>` gives many.
 Anything else is a compile error. One message is at most 16 MB.
 

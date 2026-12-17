@@ -36,16 +36,16 @@ import ( std.io )
  */
 class url_codec {
     /** true for the characters that never need encoding: A-Z a-z 0-9 - . _ ~ */
-    private static def is_unreserved(ch: _int64) : bool {
+    private static def is_unreserved(ch: long) : bool {
         return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')
             || ch == '-' || ch == '.' || ch == '_' || ch == '~';
     }
 
     private static def encode_with(text: string, keep_slash: bool, plus_for_space: bool) : string {
-        n : _int64 = sizeof(text.data);
+        n : long = sizeof(text.data);
         buf := new char_buffer(n * 3 + 1);
-        for(i : _int64 = 0; i < n; i++) {
-            ch : _int64 = text.data[i] & 0xff;
+        for(i : long = 0; i < n; i++) {
+            ch : long = text.data[i] & 0xff;
             if(is_unreserved(ch) || (keep_slash && ch == '/')) {
                 buf.append_char(ch);
             } else if(plus_for_space && ch == ' ') {
@@ -82,14 +82,14 @@ class url_codec {
     }
 
     private static def decode_with(text: string, plus_is_space: bool) : string {
-        n : _int64 = sizeof(text.data);
+        n : long = sizeof(text.data);
         buf := new char_buffer(n + 1);
-        i : _int64 = 0;
+        i : long = 0;
         while(i < n) {
-            ch : _int64 = text.data[i];
+            ch : long = text.data[i];
             if(ch == '%') {
-                high : _int64 = 0 - 1;
-                low : _int64 = 0 - 1;
+                high : long = 0 - 1;
+                low : long = 0 - 1;
                 if(i + 2 < n) {
                     high = character.digit_value(text.data[i + 1], 16);
                     low = character.digit_value(text.data[i + 2], 16);
@@ -145,8 +145,8 @@ class url_codec {
                 + " keys but " + io_strings.int_to_string(values.size()) + " values");
         }
         buf := new char_buffer(128);
-        total : _int64 = keys.size();
-        for(i : _int64 = 0; i < total; i++) {
+        total : long = keys.size();
+        for(i : long = 0; i < total; i++) {
             if(i > 0) {
                 buf.append_char('&');
             }
@@ -168,28 +168,28 @@ class url_codec {
      * pairs added.
      * Throws parse_exception for a malformed %XX.
      */
-    static def parse_query(query: string, keys: list<string>, values: list<string>) : _int64 {
-        n : _int64 = sizeof(query.data);
-        start : _int64 = 0;
+    static def parse_query(query: string, keys: list<string>, values: list<string>) : long {
+        n : long = sizeof(query.data);
+        start : long = 0;
         // (a `?` after the first `=` or `&` is part of a value - "next=/a?b=1" - not where a query begins)
-        mark : _int64 = io_strings.index_of(query, '?', 0);
-        first_equals : _int64 = io_strings.index_of(query, '=', 0);
-        first_and : _int64 = io_strings.index_of(query, '&', 0);
+        mark : long = io_strings.index_of(query, '?', 0);
+        first_equals : long = io_strings.index_of(query, '=', 0);
+        first_and : long = io_strings.index_of(query, '&', 0);
         if(mark >= 0 && (first_equals < 0 || mark < first_equals) && (first_and < 0 || mark < first_and)) {
             start = mark + 1;
         }
-        end : _int64 = io_strings.index_of(query, '#', start);
+        end : long = io_strings.index_of(query, '#', start);
         if(end < 0) {
             end = n;
         }
 
-        added : _int64 = 0;
-        piece_start : _int64 = start;
-        for(i : _int64 = start; i <= end; i++) {
+        added : long = 0;
+        piece_start : long = start;
+        for(i : long = start; i <= end; i++) {
             if(i == end || query.data[i] == '&' || query.data[i] == ';') {
                 if(i > piece_start) {
-                    eq_at : _int64 = 0 - 1;
-                    for(k : _int64 = piece_start; k < i; k++) {
+                    eq_at : long = 0 - 1;
+                    for(k : long = piece_start; k < i; k++) {
                         if(query.data[k] == '=') {
                             eq_at = k;
                             break;
@@ -218,8 +218,8 @@ class url_codec {
     static def query_value(query: string, key: string) : string? {
         keys := new list<string>();
         values := new list<string>();
-        total : _int64 = parse_query(query, keys, values);
-        for(i : _int64 = 0; i < total; i++) {
+        total : long = parse_query(query, keys, values);
+        for(i : long = 0; i < total; i++) {
             if(io_strings.equals(keys.at(i), key)) {
                 return values.at(i);
             }

@@ -706,15 +706,15 @@ static string quoted_text(sharp_object *characters) {
 /** the name of a number array's element type */
 static const char* number_type_name(int type) {
     switch(type) {
-        case type_int8: return "_int8";
-        case type_int16: return "_int16";
-        case type_int32: return "_int32";
-        case type_int64: return "_int64";
-        case type_uint8: return "_uint8";
-        case type_uint16: return "_uint16";
-        case type_uint32: return "_uint32";
-        case type_uint64: return "_uint64";
-        default: return "decimal";
+        case type_int8: return "char";
+        case type_int16: return "short";
+        case type_int32: return "int";
+        case type_int64: return "long";
+        case type_uint8: return "uchar";
+        case type_uint16: return "ushort";
+        case type_uint32: return "uint";
+        case type_uint64: return "ulong";
+        default: return "double";
     }
 }
 
@@ -844,7 +844,7 @@ bool has_parts(const held_value &value) {
 
 string kind_of(const held_value &value) {
     switch(value.kind) {
-        case VALUE_DECIMAL:  return "decimal";
+        case VALUE_DECIMAL:  return "double";
         case VALUE_BOOL:     return "bool";
         case VALUE_INTEGER:
         case VALUE_UNSIGNED: return number_type_name(value.type);

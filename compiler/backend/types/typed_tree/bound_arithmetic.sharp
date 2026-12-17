@@ -35,10 +35,10 @@ import (
  *      operation steps (`set_numeric_operation`, type_binary_operation in
  *      binary_expression.cpp).
  */
-const OPERANDS_INTEGER   : _int64 = 1;
-const OPERANDS_DECIMAL   : _int64 = 2;
-const OPERANDS_REFERENCE : _int64 = 3;
-const OPERANDS_NULL_TEST : _int64 = 4;
+const OPERANDS_INTEGER   : long = 1;
+const OPERANDS_DECIMAL   : long = 2;
+const OPERANDS_REFERENCE : long = 3;
+const OPERANDS_NULL_TEST : long = 4;
 
 /**
  * `left <operation> right` done by the VM. Both sides are already what the
@@ -46,13 +46,13 @@ const OPERANDS_NULL_TEST : _int64 = 4;
  * of kind CONV_UNBOX), or references for `==` / `!=`.
  */
 class bound_binary base bound_expression {
-    operation : _int64;             // the token kind: P_PLUS, P_EQEQ ...
+    operation : long;             // the token kind: P_PLUS, P_EQEQ ...
     left : bound_expression;
     right : bound_expression;
-    operands : _int64;              // OPERANDS_...
+    operands : long;              // OPERANDS_...
 
-    bound_binary(unit: source_unit, node: _int64, operation: _int64, left: bound_expression, right: bound_expression,
-                 operands: _int64, type: resolved_type) -> base(BX_BINARY, unit, node, type) {
+    bound_binary(unit: source_unit, node: long, operation: long, left: bound_expression, right: bound_expression,
+                 operands: long, type: resolved_type) -> base(BX_BINARY, unit, node, type) {
         self->operation = operation;
         self->left = left;
         self->right = right;
@@ -62,11 +62,11 @@ class bound_binary base bound_expression {
 
 /** `left && right`, `left || right`: 1 or 0; `right` is evaluated only when `left` does not decide */
 class bound_logical base bound_expression {
-    is_or : _int64;
+    is_or : long;
     left : bound_expression;        // a number: 0 is false
     right : bound_expression;
 
-    bound_logical(unit: source_unit, node: _int64, is_or: _int64, left: bound_expression, right: bound_expression,
+    bound_logical(unit: source_unit, node: long, is_or: long, left: bound_expression, right: bound_expression,
                   type: resolved_type) -> base(BX_LOGICAL, unit, node, type) {
         self->is_or = is_or;
         self->left = left;
@@ -74,13 +74,13 @@ class bound_logical base bound_expression {
     }
 }
 
-/** `-operand` or `!operand` on a number. `!` gives 1 or 0 (an _int8) */
+/** `-operand` or `!operand` on a number. `!` gives 1 or 0 (an char) */
 class bound_unary base bound_expression {
-    operation : _int64;             // P_MINUS or P_NOT
+    operation : long;             // P_MINUS or P_NOT
     operand : bound_expression;
-    operands : _int64;              // OPERANDS_INTEGER or OPERANDS_DECIMAL
+    operands : long;              // OPERANDS_INTEGER or OPERANDS_DECIMAL
 
-    bound_unary(unit: source_unit, node: _int64, operation: _int64, operand: bound_expression, operands: _int64,
+    bound_unary(unit: source_unit, node: long, operation: long, operand: bound_expression, operands: long,
                 type: resolved_type) -> base(BX_UNARY, unit, node, type) {
         self->operation = operation;
         self->operand = operand;
@@ -103,13 +103,13 @@ class bound_unary base bound_expression {
  */
 class bound_increment base bound_expression {
     target : bound_expression;
-    is_decrement : _int64;
-    is_postfix : _int64;
+    is_decrement : long;
+    is_postfix : long;
     getter : sharp_function?;
     setter : sharp_function?;
 
-    bound_increment(unit: source_unit, node: _int64, target: bound_expression, is_decrement: _int64,
-                    is_postfix: _int64) -> base(BX_INCREMENT, unit, node, target.type) {
+    bound_increment(unit: source_unit, node: long, target: bound_expression, is_decrement: long,
+                    is_postfix: long) -> base(BX_INCREMENT, unit, node, target.type) {
         self->target = target;
         self->is_decrement = is_decrement;
         self->is_postfix = is_postfix;
@@ -127,7 +127,7 @@ class bound_increment base bound_expression {
  * arithmetic operator (P_PLUS for `+=`), `value` is the right side as a plain
  * number, `operands` says how the arithmetic is done (as for bound_binary),
  * and `store` is the conversion of the result back to the target's type
- * (`small += 1` with `small : _int8` cuts the sum to 8 bits).
+ * (`small += 1` with `small : char` cuts the sum to 8 bits).
  *
  * `getter` / `setter`: as in bound_increment, for a compound assignment to a
  * property. (A plain `=` to a property with a setter is a bound_call of the
@@ -136,13 +136,13 @@ class bound_increment base bound_expression {
 class bound_assign base bound_expression {
     target : bound_expression;
     value : bound_expression;
-    operation : _int64 = 0;         // 0 for `=`; else P_PLUS, P_MINUS ... the arithmetic of `+=`, `-=` ...
-    operands : _int64 = 0;          // compound only: OPERANDS_INTEGER / OPERANDS_DECIMAL
+    operation : long = 0;         // 0 for `=`; else P_PLUS, P_MINUS ... the arithmetic of `+=`, `-=` ...
+    operands : long = 0;          // compound only: OPERANDS_INTEGER / OPERANDS_DECIMAL
     store : conversion?;            // compound only: the result back to the target's type
     getter : sharp_function?;
     setter : sharp_function?;
 
-    bound_assign(unit: source_unit, node: _int64, target: bound_expression, value: bound_expression)
+    bound_assign(unit: source_unit, node: long, target: bound_expression, value: bound_expression)
             -> base(BX_ASSIGN, unit, node, target.type) {
         self->target = target;
         self->value = value;

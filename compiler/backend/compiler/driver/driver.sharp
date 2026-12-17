@@ -72,7 +72,7 @@ def analyse_bodies(prog: sharp_program, problems: list<diagnostic>) : analysis_s
     session := new analysis_session(prog, problems);
 
     // what the program writes: globals, and every class that is not a blueprint
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+    for(i : long = 0; i < prog.module_list.size(); i++) {
         analyse_module(session, prog.module_list.at(i));
     }
     // the tests written as declarations, in a build that collects them: checked across files,
@@ -96,9 +96,9 @@ def analyse_bodies(prog: sharp_program, problems: list<diagnostic>) : analysis_s
  * the instances of generic functions from `next_function` on, and every
  * instance these bodies name in turn, until a round adds none.
  */
-def analyse_work_list(session: analysis_session, next_instance: _int64, next_function: _int64) {
+def analyse_work_list(session: analysis_session, next_instance: long, next_function: long) {
     prog : sharp_program = session.prog;
-    progressed : _int64 = 1;
+    progressed : long = 1;
     while(progressed == 1) {
         progressed = 0;
         complete_generic_instances(prog);       // members, override families, per-instance checks of the new ones

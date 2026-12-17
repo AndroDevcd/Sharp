@@ -9,11 +9,11 @@ import (
  */
 class native_answer {
     /** the number the VM answered (what it says is described at each call) */
-    answer : _int64;
+    answer : long;
     /** the object it made; null for none */
     made : object?;
 
-    native_answer(answer: _int64, made: object?) {
+    native_answer(answer: long, made: object?) {
         self->answer = answer;
         self->made = made;
     }
@@ -29,13 +29,13 @@ class native_answer {
  */
 class native_door {
     /** `which` 1 SHA-256, 2 SHA-1, 3 MD5: `blocks` blocks of 64 bytes of `data` from `first`, stirred into `state`; 1 when it was done */
-    static def stir_blocks(state: _int64[], data: _int8[], which: _int64, first: _int64, blocks: _int64) : _int64 {
-        numbers : _int64[] = state;
-        bytes : _int8[] = data;
-        kind : _int64 = which;
-        from : _int64 = first;
-        many : _int64 = blocks;
-        answer : _int64 = 0;
+    static def stir_blocks(state: long[], data: char[], which: long, first: long, blocks: long) : long {
+        numbers : long[] = state;
+        bytes : char[] = data;
+        kind : long = which;
+        from : long = first;
+        many : long = blocks;
+        answer : long = 0;
         asm {
             pushl [numbers]
             pushl [bytes]
@@ -49,11 +49,11 @@ class native_door {
     }
 
     /** `which` 10: CRC-32 of `data` (32 bits, and more above them) */
-    static def crc32(data: _int8[], so_far: _int64) : _int64 {
-        bytes : _int8[] = data;
-        which : _int64 = 10;
-        before : _int64 = so_far;
-        answer : _int64 = 0;
+    static def crc32(data: char[], so_far: long) : long {
+        bytes : char[] = data;
+        which : long = 10;
+        before : long = so_far;
+        answer : long = 0;
         asm {
             pushl [bytes]
             loadl ebx, [which]
@@ -68,13 +68,13 @@ class native_door {
      * `which` 20 compresses (`number` the level), 21 decompresses (`number` where the stream begins): the answer is the
      * bytes of the stream taken (21; -1 when it is damaged), `made` the result (null: no bytes)
      */
-    static def deflate(work: _int64, data: _int8[], number: _int64) : native_answer {
-        bytes : _int8[] = data;
-        which : _int64 = work;
-        first : _int64 = number;
-        likely : _int64 = 0;
+    static def deflate(work: long, data: char[], number: long) : native_answer {
+        bytes : char[] = data;
+        which : long = work;
+        first : long = number;
+        likely : long = 0;
         made : object? = null;
-        answer : _int64 = 0;
+        answer : long = 0;
         asm {
             pushl [bytes]
             loadl ebx, [which]
@@ -89,10 +89,10 @@ class native_door {
     }
 
     /** `which` 50: `into` is filled with the operating system's random bytes; 1 when it was done, -1 when the system gave none */
-    static def random_bytes(into: _int8[]) : _int64 {
-        bytes : _int8[] = into;
-        which : _int64 = 50;
-        answer : _int64 = 0;
+    static def random_bytes(into: char[]) : long {
+        bytes : char[] = into;
+        which : long = 50;
+        answer : long = 0;
         asm {
             pushl [bytes]
             loadl ebx, [which]
@@ -104,14 +104,14 @@ class native_door {
 
     /**
      * `which` 60 adds, 61 subtracts, 62 multiplies the magnitudes `first` and `second` of std.math#big_integer (limbs of
-     * 9 decimal digits, least significant first): the result is a new _int64[] without leading zero limbs
+     * 9 decimal digits, least significant first): the result is a new long[] without leading zero limbs
      */
-    static def big_calculate(work: _int64, first: _int64[], second: _int64[]) : _int64[] {
-        left : _int64[] = first;
-        right : _int64[] = second;
-        which : _int64 = work;
+    static def big_calculate(work: long, first: long[], second: long[]) : long[] {
+        left : long[] = first;
+        right : long[] = second;
+        which : long = work;
         made : object? = null;
-        answer : _int64 = 0;
+        answer : long = 0;
         asm {
             pushl [left]
             pushl [right]
@@ -121,17 +121,17 @@ class native_door {
             movl [made]
             popObj
         }
-        return made as _int64[];
+        return made as long[];
     }
 
     /** `which` 63: `first` divided by `second` (not zero): the quotient is in the first place of the answer, the remainder in the second */
-    static def big_divide(first: _int64[], second: _int64[]) : object[] {
-        left : _int64[] = first;
-        right : _int64[] = second;
-        which : _int64 = 63;
+    static def big_divide(first: long[], second: long[]) : object[] {
+        left : long[] = first;
+        right : long[] = second;
+        which : long = 63;
         quotient : object? = null;
         rest : object? = null;
-        answer : _int64 = 0;
+        answer : long = 0;
         asm {
             pushl [left]
             pushl [right]
@@ -150,11 +150,11 @@ class native_door {
     }
 
     /** `which` 32: how many groups the library counts in the pattern, the whole match as one; -1 when it does not read it */
-    static def regex_groups(pattern: string, ignore_case: _int64) : _int64 {
+    static def regex_groups(pattern: string, ignore_case: long) : long {
         text : string = pattern;
-        which : _int64 = 32;
-        either : _int64 = ignore_case;
-        answer : _int64 = 0;
+        which : long = 32;
+        either : long = ignore_case;
+        answer : long = 0;
         why : object? = null;
         asm {
             pushl [text]
@@ -173,13 +173,13 @@ class native_door {
      * case is put aside and whether the pattern must fit all of the text (runtime native_library.cpp): the answer is
      * how many matches (-1: not done here, -2: given up), `made` the places of the groups of all of them (a decimal[])
      */
-    static def regex_search(pattern: string, characters: _int8[]?, begin: _int64, how: _int64) : native_answer {
+    static def regex_search(pattern: string, characters: char[]?, begin: long, how: long) : native_answer {
         text : string = pattern;
-        chars : _int8[]? = characters;
-        which : _int64 = 33;
-        from : _int64 = begin;
-        wanted : _int64 = how;
-        answer : _int64 = 0;
+        chars : char[]? = characters;
+        which : long = 33;
+        from : long = begin;
+        wanted : long = how;
+        answer : long = 0;
         given : object? = null;
         asm {
             pushl [text]
@@ -196,12 +196,12 @@ class native_door {
     }
 
     /** `which` 41: a json_value document as text: the answer is 1 when the VM wrote it, `made` is the text (a string) */
-    static def json_write_document(document: object, spaces: _int64, plain: _int64) : native_answer {
+    static def json_write_document(document: object, spaces: long, plain: long) : native_answer {
         value : object = document;
-        which : _int64 = 41;
-        indent : _int64 = spaces;
-        ascii : _int64 = plain;
-        answer : _int64 = 0;
+        which : long = 41;
+        indent : long = spaces;
+        ascii : long = plain;
+        answer : long = 0;
         given : object? = null;
         asm {
             pushl [value]
@@ -217,12 +217,12 @@ class native_door {
     }
 
     /** `which` 42: JSON text read into json_values by the VM (`sample` is a json_value, for its class): the answer is 1 when it did, `made` the document */
-    static def json_read_document(sample: object, text: string, deepest: _int64) : native_answer {
+    static def json_read_document(sample: object, text: string, deepest: long) : native_answer {
         like : object = sample;
         document : string = text;
-        which : _int64 = 42;
-        limit : _int64 = deepest;
-        answer : _int64 = 0;
+        which : long = 42;
+        limit : long = deepest;
+        answer : long = 0;
         given : object? = null;
         asm {
             pushl [like]
@@ -241,7 +241,7 @@ class native_door {
     static def json_write_object(value: object, plan: object) : object? {
         written : object = value;
         planned : object = plan;
-        which : _int64 = 43;
+        which : long = 43;
         given : object? = null;
         asm {
             pushl [written]
@@ -258,7 +258,7 @@ class native_door {
     static def json_write_list(value: object, plan: object) : object? {
         written : object = value;
         planned : object = plan;
-        which : _int64 = 46;
+        which : long = 46;
         given : object? = null;
         asm {
             pushl [written]
@@ -272,12 +272,12 @@ class native_door {
     }
 
     /** `which` 44: one step of reading JSON text into an object by the plan; what it needs next (0: done, -1: not read here) */
-    static def json_read_step(text: string, state: decimal[], objects: object[]) : _int64 {
+    static def json_read_step(text: string, state: double[], objects: object[]) : long {
         source : string = text;
-        at : decimal[] = state;
+        at : double[] = state;
         held : object[] = objects;
-        which : _int64 = 44;
-        needed : _int64 = 0 - 1;
+        which : long = 44;
+        needed : long = 0 - 1;
         asm {
             pushl [source]
             pushl [at]

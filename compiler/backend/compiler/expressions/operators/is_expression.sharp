@@ -19,22 +19,22 @@ import (
  *
  *      if(shape is circle) { ... }
  *
- * The result is a number, 1 or 0 (an `_int8`). Any value may be tested
+ * The result is a number, 1 or 0 (an `char`). Any value may be tested
  * against any type, also one that may be null. When the answer is certain
  * while compiling - the value's class IS the tested class or one below it,
  * and the value cannot be null - the node carries the constant 1; otherwise
  * the VM looks at the object when the program runs.
  *
  * A plain NUMBER tested against a number type is always 1: `count is
- * decimal` is 1 for an `_int64` count too. That is what the C++ compiler
+ * decimal` is 1 for an `long` count too. That is what the C++ compiler
  * makes of it (a number converts to every number type, so its test is
- * "certain"; probed: `n is decimal`, `b is _int64` with `b : _int8` all give
+ * "certain"; probed: `n is double`, `b is long` with `b : char` all give
  * 1), and the library relies on it (`number<T>.parse` asks `number is
  * decimal`). No instruction could test it anyway: a number in a register
  * carries no type.
  *
  * A plain number is never an object and an object never a plain number, so
- * `count is string`, `count is object` and `thing is _int64` are the
+ * `count is string`, `count is object` and `thing is long` are the
  * constant 0 (probed: 0 in the C++-built program too).
  *
  * `x is object` and `x is object[]` ask only "is there an object": `object`
@@ -48,20 +48,20 @@ import (
  *      a_dog is animal         1       the class itself or one above it; the value cannot be null
  *      count is decimal        1       number against number type
  *      count is string         0       number against anything else
- *      thing is _int64         0       an object against a plain number type
+ *      thing is long         0       an object against a plain number type
  *      a_dog is object         1       any value that cannot be null, against `object` / `object[]`
  *
  *      C++ comparison: primary/is_expression.cpp.
  */
-def analyse_is(context: analysis_context, node: _int64) : bound_expression {
+def analyse_is(context: analysis_context, node: long) : bound_expression {
     tree : syntax_tree = context.tree;
-    value_node : _int64 = tree.first_child!![node];
-    type_node : _int64 = tree.child_of_kind(node, N_TYPE);
+    value_node : long = tree.first_child!![node];
+    type_node : long = tree.child_of_kind(node, N_TYPE);
     types : type_table = context.session.types;
     if(value_node < 0 || type_node < 0) { return new bound_error(context.unit, node, types.error_type); }
 
     // `t is type` with `t` a type parameter: known in each instance (type_parameter_tests.sharp)
-    decided : _int64 = type_parameter_test(context, node);
+    decided : long = type_parameter_test(context, node);
     if(decided == TYPE_TEST_HOLDS || decided == TYPE_TEST_FAILS) {
         return new bound_literal(context.unit, node, types.bool_type, integer_constant(decided), LIT_BOOL);
     }
@@ -101,7 +101,7 @@ def analyse_is(context: analysis_context, node: _int64) : bound_expression {
 }
 
 /** a value of this type always holds an object: not `t?`, not `null`, and not `object`, which may hold null without the `?` */
-def cannot_be_null(type: resolved_type) : _int64 {
+def cannot_be_null(type: resolved_type) : long {
     if(type.kind == RT_ERROR || type.kind == RT_NULL || type.kind == RT_NIL || type.kind == RT_OBJECT) { return 0; }
     return type.is_nullable == 0;
 }

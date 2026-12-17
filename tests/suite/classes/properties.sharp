@@ -16,15 +16,15 @@ import ( std.testing )
 
 /* getters that compute their value from another field */
 class thermometer {
-    celsius : decimal = 20;
+    celsius : double = 20;
 
-    fahrenheit : decimal = 0;
+    fahrenheit : double = 0;
         get { return celsius * 9 / 5 + 32; }
 
-    kelvin : decimal = 0;
+    kelvin : double = 0;
         get { return celsius + 273; }
 
-    is_freezing : decimal = 0;
+    is_freezing : double = 0;
         get {
             if(celsius <= 0) {
                 return 1;
@@ -33,7 +33,7 @@ class thermometer {
         }
 
     /* a getter that uses another getter */
-    fahrenheit_doubled : decimal = 0;
+    fahrenheit_doubled : double = 0;
         get { return fahrenheit * 2; }
 
     /* a method of the class reading a property */
@@ -44,38 +44,38 @@ class thermometer {
         return "not freezing";
     }
 
-    def kelvin_plus(extra: decimal): decimal {
+    def kelvin_plus(extra: double): double {
         return kelvin + extra;
     }
 }
 
 /* a getter that changes what is stored, and counts how often it runs */
 class counted {
-    value : decimal = 5;
+    value : double = 5;
         get {
             reads = reads + 1;
             return value * 2;
         }
 
-    reads : decimal = 0;
+    reads : double = 0;
 
-    def read_inside(): decimal {
+    def read_inside(): double {
         return value;
     }
 
-    def read_inside_with_self(): decimal {
+    def read_inside_with_self(): double {
         return self->value;
     }
 
     /* no setter: an assignment stores the value as it is */
-    def store(v: decimal) {
+    def store(v: double) {
         value = v;
     }
 }
 
 /* a setter that checks the value, and counts how often it runs */
 class account {
-    balance : decimal = 10;
+    balance : double = 10;
         set amount -> {
             if(amount < 0) {
                 balance = 0;
@@ -85,9 +85,9 @@ class account {
             changes = changes + 1;
         }
 
-    changes : decimal = 0;
+    changes : double = 0;
 
-    def deposit(amount: decimal) {
+    def deposit(amount: double) {
         balance = balance + amount;
     }
 
@@ -102,12 +102,12 @@ class account {
 
 /* a setter that stores something other than what it was given */
 class scaled {
-    percent : decimal = 0;
+    percent : double = 0;
         set fraction -> { percent = fraction * 100; }
 
-    last_given : decimal = 0;
+    last_given : double = 0;
 
-    doubled : decimal = 1;
+    doubled : double = 1;
         set v -> {
             last_given = v;
             doubled = v * 2;
@@ -133,48 +133,48 @@ class badge {
 
 /* a private setter: only the class itself may assign, and its setter still runs */
 class id_card {
-    number : decimal = 0;
+    number : double = 0;
         private set v -> {
             number = v;
             assigned = assigned + 1;
         }
 
-    assigned : decimal = 0;
+    assigned : double = 0;
 
-    id_card(n: decimal) {
+    id_card(n: double) {
         number = n;
     }
 
-    def renumber(n: decimal) {
+    def renumber(n: double) {
         number = n;
     }
 }
 
 /* a setter that keeps a second field in step, and a getter over an array */
 class series {
-    items : decimal[]?;
+    items : double[]?;
         set new_items -> {
             items = new_items;
             count = sizeof(new_items);
         }
 
-    count : decimal = 0;
+    count : double = 0;
 
-    total : decimal = 0;
+    total : double = 0;
         get {
-            sum : decimal = 0;
-            for(i : decimal = 0; i < count; i++) {
+            sum : double = 0;
+            for(i : double = 0; i < count; i++) {
                 sum += items[i];
             }
             return sum;
         }
 }
 
-def fahrenheit_of(t: thermometer): decimal {
+def fahrenheit_of(t: thermometer): double {
     return t.fahrenheit;
 }
 
-def thermometer_at(celsius: decimal): thermometer {
+def thermometer_at(celsius: double): thermometer {
     t := new thermometer();
     t.celsius = celsius;
     return t;
@@ -211,7 +211,7 @@ tests "suite.classes.properties" {
     }
     test "a value read earlier does not change afterwards, the property does" {
         t := thermometer_at(10);
-        copied : decimal = t.kelvin;
+        copied : double = t.kelvin;
         t.celsius = 50;
         expect(copied).named("the value read earlier").should_be(283);
         expect(t.kelvin).named("the property").should_be(323);
@@ -288,7 +288,7 @@ tests "suite.classes.properties" {
     }
     test "an expression is worked out before the setter gets it" {
         a := new account();
-        amount : decimal = 40;
+        amount : double = 40;
         a.balance = amount * 2 + 1;
         expect(a.balance).should_be(81);
     }
@@ -297,10 +297,10 @@ tests "suite.classes.properties" {
         a.balance = 250;
         a.balance = 0 - 30;
         a.balance = 75.5;
-        amount : decimal = 40;
+        amount : double = 40;
         a.balance = amount * 2 + 1;
         expect(a.changes).named("after four assignments").should_be(4);
-        read : decimal = a.balance;
+        read : double = a.balance;
         expect(a.changes).named("after a read").should_be(4);
     }
 
@@ -384,14 +384,14 @@ tests "suite.classes.properties" {
     }
     test "the setter kept the count in step and the getter adds up the array" {
         list := new series();
-        list.items = new decimal[] { 4, 8, 15, 16, 23, 42 };
+        list.items = new double[] { 4, 8, 15, 16, 23, 42 };
         expect(list.count).named("count").should_be(6);
         expect(list.total).named("total").should_be(108);
     }
     test "a second assignment" {
         list := new series();
-        list.items = new decimal[] { 4, 8, 15, 16, 23, 42 };
-        list.items = new decimal[] { 1, 2 };
+        list.items = new double[] { 4, 8, 15, 16, 23, 42 };
+        list.items = new double[] { 1, 2 };
         expect(list.count).named("count").should_be(2);
         expect(list.total).named("total").should_be(3);
     }

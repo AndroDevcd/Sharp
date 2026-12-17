@@ -13,30 +13,30 @@ mod main;
 
 /*
  * Arrays (doc/codegen.md 6.7): new arrays of numbers and of objects, array
- * literals, reading and writing elements (an _int8 element holds 200 as -56),
+ * literals, reading and writing elements (an char element holds 200 as -56),
  * sizeof, and foreach - which runs no round for a null array (probed, Q4).
  */
 def main() {
-    numbers := new _int64[4];
-    for(i : _int64 = 0; i < sizeof(numbers); i++) {
+    numbers := new long[4];
+    for(i : long = 0; i < sizeof(numbers); i++) {
         numbers[i] = i * i;
     }
-    sum : _int64 = 0;
+    sum : long = 0;
     foreach(n in numbers) {
         sum += n;
     }
     show(sum);
     show(sizeof(numbers));
 
-    bytes := new _int8[2];
-    bytes[0] = 200 as _int8;
+    bytes := new char[2];
+    bytes[0] = 200 as char;
     show(bytes[0]);
 
-    listed := new _int64[] { 7, 8, 9 };
+    listed := new long[] { 7, 8, 9 };
     show(listed[2]);
     show(sizeof(listed));
 
-    halves := new decimal[2];
+    halves := new double[2];
     halves[1] = 1.5;
     show_decimal(halves[1] + halves[0]);
 
@@ -44,13 +44,13 @@ def main() {
     words[0] = "a";
     show(sizeof(words));
 
-    nothing : _int64[]? = null;
+    nothing : long[]? = null;
     show(sizeof(nothing));
     foreach(x in nothing) {
         show(99);
     }
 
-    counts := new _int64[3];
+    counts := new long[3];
     counts[1] += 5;
     counts[1]++;
     counts[1] += counts[1] - 1;

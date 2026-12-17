@@ -49,28 +49,28 @@ import (
  *      and LLVM's EarlyCSE / GVN do this job (on SSA form, where "the same
  *      slots" is "the same values" and no sets are needed).
  */
-def eliminate_common_subexpressions(analyses: function_analyses) : _int64 {
+def eliminate_common_subexpressions(analyses: function_analyses) : long {
     code := analyses.code;
     if(code.tries.size() > 0) { return 0; }
-    total : _int64 = code.instructions.size();
+    total : long = code.instructions.size();
     table := new expression_table(code, 2);
     if(table.count == 0) { return 0; }
     graph := analyses.graph();
-    blocks : _int64 = graph.blocks;
+    blocks : long = graph.blocks;
 
     // ---- 2. what is available where each block ends (`out`), starting from "everything"
     walking := new slot_set(table.count);
-    width : _int64 = walking.width();
-    out := new _int64[blocks * width + 1];
-    for(e : _int64 = 0; e < table.count; e++) { walking.add(e); }
-    for(b : _int64 = 0; b < blocks; b++) { walking.store(out, b * width); }
-    changed : _int64 = 1;
+    width : long = walking.width();
+    out := new long[blocks * width + 1];
+    for(e : long = 0; e < table.count; e++) { walking.add(e); }
+    for(b : long = 0; b < blocks; b++) { walking.store(out, b * width); }
+    changed : long = 1;
     before := new slot_set(table.count);
     while(changed == 1) {
         changed = 0;
-        for(b : _int64 = 0; b < blocks; b++) {
+        for(b : long = 0; b < blocks; b++) {
             available_into(graph, out, width, b, walking);
-            for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) { table.step(i, walking); }
+            for(i : long = graph.starts[b]; i < graph.ends[b]; i++) { table.step(i, walking); }
             before.load(out, b * width);
             if(!same_set(before, walking)) {
                 walking.store(out, b * width);
@@ -80,14 +80,14 @@ def eliminate_common_subexpressions(analyses: function_analyses) : _int64 {
     }
 
     // ---- 3. the redundant computations, and the expressions that have one
-    redundant := new _int64[total + 1];
-    slot_of := new _int64[table.count + 1];         // per expression: its own slot, -1 when none is redundant
-    for(e : _int64 = 0; e < table.count; e++) { slot_of[e] = 0 - 1; }
-    found : _int64 = 0;
-    for(b : _int64 = 0; b < blocks; b++) {
+    redundant := new long[total + 1];
+    slot_of := new long[table.count + 1];         // per expression: its own slot, -1 when none is redundant
+    for(e : long = 0; e < table.count; e++) { slot_of[e] = 0 - 1; }
+    found : long = 0;
+    for(b : long = 0; b < blocks; b++) {
         available_into(graph, out, width, b, walking);
-        for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
-            e : _int64 = table.of[i];
+        for(i : long = graph.starts[b]; i < graph.ends[b]; i++) {
+            e : long = table.of[i];
             if(e >= 0 && walking.has(e)) {
                 redundant[i] = 1;
                 found++;
@@ -102,14 +102,14 @@ def eliminate_common_subexpressions(analyses: function_analyses) : _int64 {
     if(found == 0) { return 0; }
 
     made_list := new list<ir_instruction>();
-    for(i : _int64 = 0; i < total; i++) {
+    for(i : long = 0; i < total; i++) {
         made := code.instructions.at(i);
-        e : _int64 = table.of[i];
+        e : long = table.of[i];
         if(e < 0 || slot_of[e] < 0) {
             made_list.add(made);
             continue;
         }
-        goes_to : _int64 = made.target;
+        goes_to : long = made.target;
         if(redundant[i] == 0) {
             made.target = slot_of[e];
             made_list.add(made);
@@ -130,23 +130,23 @@ def eliminate_common_subexpressions(analyses: function_analyses) : _int64 {
  * at the end of EVERY block that leads into it. Nothing, for the first block
  * of the function and for a block nothing leads into.
  */
-def available_into(graph: flow_graph, out: _int64[], width: _int64, b: _int64, into: slot_set) {
-    first : _int64 = graph.first_predecessor[b];
-    last : _int64 = graph.first_predecessor[b + 1];
+def available_into(graph: flow_graph, out: long[], width: long, b: long, into: slot_set) {
+    first : long = graph.first_predecessor[b];
+    last : long = graph.first_predecessor[b + 1];
     if(b == 0 || first == last) {
         into.clear();
         return;
     }
     into.load(out, graph.predecessors[first] * width);
-    for(k : _int64 = first + 1; k < last; k++) {
-        row : _int64 = graph.predecessors[k] * width;
-        for(w : _int64 = 0; w < width; w++) { into.words[w] = into.words[w] & out[row + w]; }
+    for(k : long = first + 1; k < last; k++) {
+        row : long = graph.predecessors[k] * width;
+        for(w : long = 0; w < width; w++) { into.words[w] = into.words[w] & out[row + w]; }
     }
 }
 
 /** do the two sets hold the same? */
-def same_set(a: slot_set, b: slot_set) : _int64 {
-    for(w : _int64 = 0; w < sizeof(a.words); w++) {
+def same_set(a: slot_set, b: slot_set) : long {
+    for(w : long = 0; w < sizeof(a.words); w++) {
         if(a.words[w] != b.words[w]) { return 0; }
     }
     return 1;

@@ -217,7 +217,7 @@ class SharpFormatterTest {
         component {
             single { replaceable<clock>() { return system_clock(); } }
         }
-        def box(v: _int64) : modifier {
+        def box(v: long) : modifier {
             if(v == 1) { return wide; }
             screen<to_flight>()   { flight_screen(nav); };
             vbutton("UP", { -> buttons.up(); });
@@ -229,7 +229,7 @@ class SharpFormatterTest {
     @Test
     fun aOneLineBlockWithSeveralStatementsIsOpened() = check(
         """
-        def has_ctrl() : bool { hold : _int64 = modifiers / 2; return (hold % 2) == 1; }
+        def has_ctrl() : bool { hold : long = modifiers / 2; return (hold % 2) == 1; }
         def f() {
             if(found < least) { least = found; best = i; }
             run({ p: path -> p.to(0, 1); p.to(1, 1); });
@@ -239,7 +239,7 @@ class SharpFormatterTest {
         """,
         """
         def has_ctrl() : bool {
-            hold : _int64 = modifiers / 2;
+            hold : long = modifiers / 2;
             return (hold % 2) == 1;
         }
         def f() {
@@ -277,7 +277,7 @@ class SharpFormatterTest {
     @Test
     fun theResultTypeOfALambdaStaysWithItsArrow() = same(
         """
-        order.sort({ a: int, b: int -> (decimal)
+        order.sort({ a: int, b: int -> (double)
             return a.value - b.value;
         });
         """,
@@ -326,7 +326,7 @@ class SharpFormatterTest {
     fun linesThatGoOn() = same(
         """
         class fixed : clock {
-            fixed(now: _int64)
+            fixed(now: long)
                 -> base(now) {
                 ready = 1;
             }
@@ -350,8 +350,8 @@ class SharpFormatterTest {
     @Test
     fun argumentsOverSeveralLinesStandBetweenTheBrackets() = check(
         """
-        def long_function(first: _int64,
-                          second: _int64) : _int64 {
+        def long_function(first: long,
+                          second: long) : long {
             draw_line(x1, y1,
                       x2, y2);
             if(a
@@ -361,9 +361,9 @@ class SharpFormatterTest {
         """,
         """
         def long_function(
-            first: _int64,
-            second: _int64
-        ) : _int64 {
+            first: long,
+            second: long
+        ) : long {
             draw_line(
                 x1, y1,
                 x2, y2

@@ -16,19 +16,19 @@ mod std.math;
  */
 class circle {
     /** x of the centre */
-    x : decimal = 0;
+    x : double = 0;
 
     /** y of the centre */
-    y : decimal = 0;
+    y : double = 0;
 
     /** distance from the centre to the border; never negative */
-    radius : decimal = 0;
+    radius : double = 0;
 
     /**
      * The circle around (x, y) with the given radius.
      * Throws illegal_argument_exception when radius is negative.
      */
-    circle(x: decimal, y: decimal, radius: decimal) {
+    circle(x: double, y: double, radius: double) {
         if(radius < 0)
             throw new illegal_argument_exception("circle: the radius cannot be negative");
         self->x = x;
@@ -40,7 +40,7 @@ class circle {
      * The circle around `center` with the given radius.
      * Throws illegal_argument_exception when radius is negative.
      */
-    circle(center: vector2, radius: decimal) {
+    circle(center: vector2, radius: double) {
         if(radius < 0)
             throw new illegal_argument_exception("circle: the radius cannot be negative");
         x = center.x;
@@ -61,24 +61,24 @@ class circle {
     }
 
     /** 2 * radius */
-    def diameter(): decimal {
+    def diameter(): double {
         return 2 * radius;
     }
 
     /** pi * radius^2 */
-    def area(): decimal {
+    def area(): double {
         return PI_VALUE * radius * radius;
     }
 
     /** the length of the border: 2 * pi * radius */
-    def circumference(): decimal {
+    def circumference(): double {
         return TAU * radius;
     }
 
     /** true when the point (px, py) is inside the circle or on its border: distance^2 <= radius^2 */
-    def contains(px: decimal, py: decimal): bool {
-        dx : decimal = px - x;
-        dy : decimal = py - y;
+    def contains(px: double, py: double): bool {
+        dx : double = px - x;
+        dy : double = py - y;
         return dx * dx + dy * dy <= radius * radius;
     }
 
@@ -101,9 +101,9 @@ class circle {
      * squared distance, so no square root is taken.
      */
     def intersects(other: circle): bool {
-        dx : decimal = other.x - x;
-        dy : decimal = other.y - y;
-        reach : decimal = radius + other.radius;
+        dx : double = other.x - x;
+        dy : double = other.y - y;
+        reach : double = radius + other.radius;
         return dx * dx + dy * dy <= reach * reach;
     }
 
@@ -113,13 +113,13 @@ class circle {
      * centre clamped to the rectangle) and test whether it is inside the circle.
      */
     def intersects(box: rect): bool {
-        nearest_x : decimal = clamp(x, box.x, box.x + box.width);
-        nearest_y : decimal = clamp(y, box.y, box.y + box.height);
+        nearest_x : double = clamp(x, box.x, box.x + box.width);
+        nearest_y : double = clamp(y, box.y, box.y + box.height);
         return contains(nearest_x, nearest_y);
     }
 
     /** the distance from the centre to the point (px, py) */
-    def distance_to(px: decimal, py: decimal): decimal {
+    def distance_to(px: double, py: double): double {
         return hypot(px - x, py - y);
     }
 
@@ -129,12 +129,12 @@ class circle {
     }
 
     /** the point on the border in direction `radians` from the centre (0 = +x, counter clockwise) */
-    def point_at(radians: decimal): vector2 {
+    def point_at(radians: double): vector2 {
         return new vector2(x + radius * cos(radians), y + radius * sin(radians));
     }
 
     /** the same circle moved by (dx, dy) */
-    def translated(dx: decimal, dy: decimal): circle {
+    def translated(dx: double, dy: double): circle {
         return new circle(x + dx, y + dy, radius);
     }
 
@@ -142,7 +142,7 @@ class circle {
      * The same circle with its radius multiplied by `factor`.
      * Throws illegal_argument_exception when factor is negative.
      */
-    def scaled(factor: decimal): circle {
+    def scaled(factor: double): circle {
         return new circle(x, y, radius * factor);
     }
 
@@ -162,7 +162,7 @@ class circle {
     }
 
     /** a hash code built from centre and radius (equal circles have equal hashes) */
-    override def hash_code() : _int64 {
+    override def hash_code() : long {
         return ((x * 31 + y) * 31 + radius) % 2147483647;
     }
 }

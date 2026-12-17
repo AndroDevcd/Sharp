@@ -111,15 +111,15 @@ class process_generator base generator<child_process> {
                 private calls : $pool_name?;
                 private pretend : std.ipc#process_group?;           // test_processes(): the children are objects in this process
                 private pretend_objects : list<$whole> = new list<$whole>();
-                private next_one : _int64 = 0;
+                private next_one : long = 0;
                 private running : bool = true;
 
-                $handle_name(count: _int64) {
+                $handle_name(count: long) {
                     procs := std.di#replacements.find<std.ipc#mock_processes>();
                     if(procs != null) {
                         if(count < 1) { count = 1; }
                         pretend = procs!!.start_group(count);
-                        for(i : _int64 = 0; i < count; i++) { pretend_objects.add(new $whole()); }
+                        for(i : long = 0; i < count; i++) { pretend_objects.add(new $whole()); }
                         return;
                     }
                     calls = new $pool_name(count, ${generated_code.literal(target.full_name + "_process_service")});
@@ -129,7 +129,7 @@ class process_generator base generator<child_process> {
                 private def here() : $whole {
                     group := pretend!!;
                     if(!running) { throw new std.ipc#ipc_unreachable("the processes of ${target.name} were stopped"); }
-                    at : _int64 = next_one % group.ids.size();
+                    at : long = next_one % group.ids.size();
                     next_one++;
                     if(group.fresh.at(at)) {
                         pretend_objects.put(at, new $whole());
@@ -154,24 +154,24 @@ class process_generator base generator<child_process> {
                 def is_running() : bool { return running; }
 
                 /** the process id of each child (in a test: the ids test_processes() gave them) */
-                def process_ids() : list<_int64> {
+                def process_ids() : list<long> {
                     if(pretend != null) {
-                        made := new list<_int64>();
-                        for(i : _int64 = 0; i < pretend!!.ids.size(); i++) { made.add(pretend!!.ids.at(i)); }
+                        made := new list<long>();
+                        for(i : long = 0; i < pretend!!.ids.size(); i++) { made.add(pretend!!.ids.at(i)); }
                         return made;
                     }
                     return calls!!.process_ids();
                 }
 
                 /** the process id of the child (of the first one of a pool) */
-                def process_id() : _int64 { return process_ids().at(0); }
+                def process_id() : long { return process_ids().at(0); }
             }
 
             mutate $whole {
                 /** one child process that runs a \`${target.name}\` and answers calls (std.ipc#process) */
                 static def start() : $handle_name { return new $handle_name(1); }
                 /** \`count\` children (0: one for every processor); a call goes to one that is free */
-                static def pool(count: _int64) : $handle_name { return new $handle_name(count); }
+                static def pool(count: long) : $handle_name { return new $handle_name(count); }
 
                 // (in a child started to serve this class, the service takes the place of \`main\`: offered from this
                 //  class, which the program uses - the hidden service class is only named as a type, and might not be set up)
@@ -200,7 +200,7 @@ class process_generator base generator<child_process> {
         gives_code : bool = !run.gives_nothing();
         if(gives_code) {
             result : string = run.result!!.plain_source();
-            if(run.result!!.is_nullable || (result != "_int8" && result != "_int16" && result != "_int32" && result != "_int64")) {
+            if(run.result!!.is_nullable || (result != "char" && result != "short" && result != "int" && result != "long")) {
                 code.error(target, where + " gives back a `" + run.result!!.source + "`: a job's @entry returns nothing or a whole number (its exit code)");
                 return;
             }
@@ -215,7 +215,7 @@ class process_generator base generator<child_process> {
         sent := new list<string>();
         read := new list<string>();
         names := new list<string>();
-        place : _int64 = 0;
+        place : long = 0;
         foreach(parameter in run.parameters) {
             if(!parameter.type.is_known || !sendable.accepts(parameter.type)) {
                 code.error_at(target, parameter, run, "is a `" + parameter.type.source + "`: " + sendable.allowed());
@@ -242,13 +242,13 @@ class process_generator base generator<child_process> {
                     ${u}out.begin_array();
                     ${generated_code.lines(sent)}
                     ${u}out.end_array();
-                    return std.ipc#processes.launch_job(${generated_code.literal(whole)}, ${u}out.build(), { -> (_int64) $here_body });
+                    return std.ipc#processes.launch_job(${generated_code.literal(whole)}, ${u}out.build(), { -> (long) $here_body });
                 }
 
                 // (in a child started for this job, the job takes the place of \`main\`. A \`static init\` block runs
                 //  whenever the class is set up; a static field no code names would not be kept, nor its value run)
                 static init {
-                    std.ipc#processes.offer_job(${generated_code.literal(whole)}, { ${u}args: std.data#json_reader -> (_int64)
+                    std.ipc#processes.offer_job(${generated_code.literal(whole)}, { ${u}args: std.data#json_reader -> (long)
                         ${u}args.begin_array();
                         ${generated_code.lines(read)}
                         $child_body

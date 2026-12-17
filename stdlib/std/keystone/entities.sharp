@@ -18,7 +18,7 @@ class entity_reader {
     }
 
     private static def read_class(subject: declared, code: generated_code, as_result: bool) : entity_model? {
-        problems : _int64 = 0;
+        problems : long = 0;
         if(subject.kind != "class") {
             code.error(subject, "an entity must be a class: `" + subject.name + "` is " + (subject.kind == "interface" ? "an interface" : "an enum"));
             return null;
@@ -81,11 +81,11 @@ class entity_reader {
             code.error(subject, "an entity must have at least one field with `@primary_key`: `" + subject.name + "` has none");
             problems++;
         } else {
-            places := new list<_int64>();
-            for(i : _int64 = 0; i < keyed.size(); i++) {
-                place : _int64 = keyed.at(i).place;
+            places := new list<long>();
+            for(i : long = 0; i < keyed.size(); i++) {
+                place : long = keyed.at(i).place;
                 if(keyed.size() == 1) { place = 1; }
-                for(k : _int64 = 0; k < places.size(); k++) {
+                for(k : long = 0; k < places.size(); k++) {
                     if(places.at(k) == place) {
                         code.error(subject, "two fields of `" + subject.name + "` are at place " + place + " of the primary key: give each `@primary_key(place: n)` its own place");
                         problems++;
@@ -104,7 +104,7 @@ class entity_reader {
                         code.error(subject, "`auto: true` is for a primary key of one field; the key of `" + subject.name + "` has " + keyed.size());
                         problems++;
                     } else if(keyed_columns.at(i).kind != "int") {
-                        code.error(subject, "if a primary key is `auto: true` its type must be a whole number (`_int64`): `" + keyed_columns.at(i).field_name + "` is `" + shown_type(keyed_columns.at(i).type) + "`");
+                        code.error(subject, "if a primary key is `auto: true` its type must be a whole number (`long`): `" + keyed_columns.at(i).field_name + "` is `" + shown_type(keyed_columns.at(i).type) + "`");
                         problems++;
                     } else {
                         column!!.auto = true;
@@ -133,8 +133,8 @@ class entity_reader {
                 model.table.add(new index_shape(name, wanted.unique).on(made!!.column_name));
                 continue;
             }
-            at : _int64 = 0 - 1;
-            for(i : _int64 = 0; i < group_names.size(); i++) { if(group_names.at(i) == wanted.group) { at = i; } }
+            at : long = 0 - 1;
+            for(i : long = 0; i < group_names.size(); i++) { if(group_names.at(i) == wanted.group) { at = i; } }
             if(at < 0) {
                 name : string = wanted.name;
                 group_names.add(wanted.group);
@@ -149,13 +149,13 @@ class entity_reader {
             }
             group_indices.at(at).on(made!!.column_name);
         }
-        for(i : _int64 = 0; i < group_indices.size(); i++) {
+        for(i : long = 0; i < group_indices.size(); i++) {
             shape := group_indices.at(i);
             if(shape.name == "") { shape.name = "index_" + table_name + "_" + io_strings.join(shape.columns, "_"); }
             model.table.add(shape);
         }
-        for(i : _int64 = 0; i < model.table.indices.size(); i++) {
-            for(k : _int64 = i + 1; k < model.table.indices.size(); k++) {
+        for(i : long = 0; i < model.table.indices.size(); i++) {
+            for(k : long = i + 1; k < model.table.indices.size(); k++) {
                 if(model.table.indices.at(i).name == model.table.indices.at(k).name) {
                     code.error(subject, "there are several indices named `" + model.table.indices.at(i).name + "` in `" + subject.name + "`: give them `name:`s that differ");
                     problems++;
@@ -200,8 +200,8 @@ class entity_reader {
      * they hold, with `path` in front of the field (`home.street`) and `prefix` in front of the column (`home_street`).
      * `owner` is where mistakes are said. Returns the number of mistakes.
      */
-    private static def collect_columns(owner: declared, fields_of: declared, path: string, prefix: string, model: entity_model, code: generated_code, as_result: bool, depth: _int64) : _int64 {
-        problems : _int64 = 0;
+    private static def collect_columns(owner: declared, fields_of: declared, path: string, prefix: string, model: entity_model, code: generated_code, as_result: bool, depth: long) : long {
+        problems : long = 0;
         foreach(field in fields_of.fields) {
             if(field.is_static || field.is_const || field.has<ignore>()) { continue; }
             if(field.has<relation>() || field.has<relation_via>()) {
@@ -225,7 +225,7 @@ class entity_reader {
             kind : string = column_kinds.of(field.type);
             if(kind == "") {
                 code.error(owner, "cannot figure out how to save the field `" + field.name + "` (`" + shown_type(field.type) + "`) into the database. "
-                                  + "A column holds a number, text, `bool`, an enum, bytes (`_int8[]`) or a date or time of std.time. Use `@ignore` to leave it out.");
+                                  + "A column holds a number, text, `bool`, an enum, bytes (`char[]`) or a date or time of std.time. Use `@ignore` to leave it out.");
                 problems++;
                 continue;
             }
@@ -265,7 +265,7 @@ class entity_reader {
     }
 
     /** `@embedded(of: address) home : address`: the columns of `address` are columns of this table */
-    private static def collect_embedded(owner: declared, field: declared_field, path: string, prefix: string, model: entity_model, code: generated_code, as_result: bool, depth: _int64) : _int64 {
+    private static def collect_embedded(owner: declared, field: declared_field, path: string, prefix: string, model: entity_model, code: generated_code, as_result: bool, depth: long) : long {
         written := field.find<embedded>()!!;
         inner : declared? = field.class_of<embedded>("of");
         if(inner == null || inner!!.kind != "class") {
@@ -297,7 +297,7 @@ class entity_reader {
     }
 
     /** a field filled by a query of its own: `@relation` / `@relation_via` */
-    private static def record_relation(owner: declared, field: declared_field, model: entity_model, code: generated_code) : _int64 {
+    private static def record_relation(owner: declared, field: declared_field, model: entity_model, code: generated_code) : long {
         if(field.has<relation>() && field.has<relation_via>()) {
             code.error(owner, "the field `" + field.name + "` has both `@relation` and `@relation_via`: one");
             return 1;
@@ -351,8 +351,8 @@ class entity_reader {
         // the module of each name is left off: `std#list<shop#order>?` -> `list<order>?`
         shown := new string_builder();
         pending := new string_builder();
-        for(i : _int64 = 0; i < text.size(); i++) {
-            ch : _int64 = text.at(i).value;
+        for(i : long = 0; i < text.size(); i++) {
+            ch : long = text.at(i);
             if(ch == '#') { pending = new string_builder(); continue; }
             if(ch == '<' || ch == '>' || ch == '?' || ch == ',' || ch == ' ' || ch == '[' || ch == ']') {
                 shown.append(pending.build());

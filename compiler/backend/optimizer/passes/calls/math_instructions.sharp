@@ -39,15 +39,15 @@ import (
  *
  *      C++ comparison: none (the C++ compiler has no such instructions).
  */
-def use_math_instructions(layout: program_layout, chosen: list<function_layout>) : _int64 {
-    known : _int64 = layout.functions.size();
-    which_of := new _int64[known + 1];              // per function address: its math number + 1, 0 for none
+def use_math_instructions(layout: program_layout, chosen: list<function_layout>) : long {
+    known : long = layout.functions.size();
+    which_of := new long[known + 1];              // per function address: its math number + 1, 0 for none
     prefix := "std.math#__srt_global.";
-    any : _int64 = 0;
-    for(f : _int64 = 0; f < known; f++) {
+    any : long = 0;
+    for(f : long = 0; f < known; f++) {
         function := layout.functions.at(f);
         if(function.is_static == 0 || !function.full_name.starts_with(prefix)) { continue; }
-        for(which : _int64 = 0; which <= MATH_LAST; which++) {
+        for(which : long = 0; which <= MATH_LAST; which++) {
             if(function.name == math_name(which) && function.parameter_count() == 1 + math_takes_two(which)) {
                 which_of[f] = which + 1;
                 any = 1;
@@ -56,19 +56,19 @@ def use_math_instructions(layout: program_layout, chosen: list<function_layout>)
     }
     if(any == 0) { return 0; }
 
-    changed : _int64 = 0;
-    for(i : _int64 = 0; i < chosen.size(); i++) {
+    changed : long = 0;
+    for(i : long = 0; i < chosen.size(); i++) {
         code : ir_function = chosen.at(i).ir!!;
-        for(at : _int64 = 0; at < code.instructions.size(); at++) {
+        for(at : long = 0; at < code.instructions.size(); at++) {
             made := code.instructions.at(at);
             if(made.kind != IR_CALL || made.number != CALL_HOW_DIRECT || made.declaration == null || made.arguments == null) { continue; }
-            address : _int64 = made.declaration!!.address;
+            address : long = made.declaration!!.address;
             if(address < 0 || address >= known || which_of[address] == 0) { continue; }
-            which : _int64 = which_of[address] - 1;
-            two : _int64 = math_takes_two(which);
+            which : long = which_of[address] - 1;
+            two : long = math_takes_two(which);
             if(made.target < 0 || made.arguments!!.count != 1 + two) { continue; }
-            from : _int64 = made.arguments!!.at(0);
-            other : _int64 = 0 - 1;
+            from : long = made.arguments!!.at(0);
+            other : long = 0 - 1;
             if(two == 1) { other = made.arguments!!.at(1); }
             if(code.slot_kinds.at(from) != SLOT_DEC || code.slot_kinds.at(made.target) != SLOT_DEC) { continue; }
             if(other >= 0 && code.slot_kinds.at(other) != SLOT_DEC) { continue; }

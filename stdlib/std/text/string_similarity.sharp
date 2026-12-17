@@ -23,8 +23,8 @@ mod std.text;
  */
 class string_similarity {
 
-    private static def min3(a: decimal, b: decimal, c: decimal): decimal {
-        m : decimal = a;
+    private static def min3(a: double, b: double, c: double): double {
+        m : double = a;
         if(b < m) m = b;
         if(c < m) m = c;
         return m;
@@ -36,26 +36,26 @@ class string_similarity {
      * levenshtein("kitten", "sitting") is 3. Equal strings give 0; the
      * distance to "" is the length of the other string.
      */
-    static def levenshtein(a: string, b: string): decimal {
+    static def levenshtein(a: string, b: string): double {
         x := a.data;
         y := b.data;
-        n : decimal = sizeof(x);
-        m : decimal = sizeof(y);
+        n : double = sizeof(x);
+        m : double = sizeof(y);
         if(n == 0) return m;
         if(m == 0) return n;
 
         // previous[j] = distance between the first i-1 characters of a and the first j of b
-        previous := new decimal[m + 1];
-        current := new decimal[m + 1];
-        for(j : decimal = 0; j <= m; j++) {
+        previous := new double[m + 1];
+        current := new double[m + 1];
+        for(j : double = 0; j <= m; j++) {
             previous[j] = j;
         }
 
-        for(i : decimal = 1; i <= n; i++) {
+        for(i : double = 1; i <= n; i++) {
             current[0] = i;
-            ca : decimal = x[i - 1];
-            for(j : decimal = 1; j <= m; j++) {
-                cost : decimal = ca == y[j - 1] ? 0 : 1;
+            ca : double = x[i - 1];
+            for(j : double = 1; j <= m; j++) {
+                cost : double = ca == y[j - 1] ? 0 : 1;
                 current[j] = min3(previous[j] + 1,          // delete from a
                                   current[j - 1] + 1,       // insert into a
                                   previous[j - 1] + cost);  // replace (or keep)
@@ -72,29 +72,29 @@ class string_similarity {
      * edit instead of two (the "optimal string alignment" distance): the
      * typical typing mistake. damerau_levenshtein("form", "from") is 1.
      */
-    static def damerau_levenshtein(a: string, b: string): decimal {
+    static def damerau_levenshtein(a: string, b: string): double {
         x := a.data;
         y := b.data;
-        n : decimal = sizeof(x);
-        m : decimal = sizeof(y);
+        n : double = sizeof(x);
+        m : double = sizeof(y);
         if(n == 0) return m;
         if(m == 0) return n;
 
         // three rows: two back (for the swap), previous and current
-        older := new decimal[m + 1];
-        previous := new decimal[m + 1];
-        current := new decimal[m + 1];
-        for(j : decimal = 0; j <= m; j++) {
+        older := new double[m + 1];
+        previous := new double[m + 1];
+        current := new double[m + 1];
+        for(j : double = 0; j <= m; j++) {
             previous[j] = j;
         }
 
-        for(i : decimal = 1; i <= n; i++) {
+        for(i : double = 1; i <= n; i++) {
             current[0] = i;
-            for(j : decimal = 1; j <= m; j++) {
-                cost : decimal = x[i - 1] == y[j - 1] ? 0 : 1;
-                best : decimal = min3(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost);
+            for(j : double = 1; j <= m; j++) {
+                cost : double = x[i - 1] == y[j - 1] ? 0 : 1;
+                best : double = min3(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost);
                 if(i > 1 && j > 1 && x[i - 1] == y[j - 2] && x[i - 2] == y[j - 1]) {
-                    swapped : decimal = older[j - 2] + 1;
+                    swapped : double = older[j - 2] + 1;
                     if(swapped < best) best = swapped;
                 }
                 current[j] = best;
@@ -112,14 +112,14 @@ class string_similarity {
      * different character. hamming("karolin", "kathrin") is 3.
      * Throws illegal_argument_exception if the strings do not have the same length.
      */
-    static def hamming(a: string, b: string): decimal {
-        n : decimal = sizeof(a.data);
+    static def hamming(a: string, b: string): double {
+        n : double = sizeof(a.data);
         if(n != sizeof(b.data))
             throw new illegal_argument_exception("hamming: the strings must have the same length ("
                 + number_format.integer(n) + " and " + number_format.integer(sizeof(b.data)) + ")");
 
-        different : decimal = 0;
-        for(i : decimal = 0; i < n; i++) {
+        different : double = 0;
+        for(i : double = 0; i < n; i++) {
             if(a.data[i] != b.data[i]) different++;
         }
         return different;
@@ -130,20 +130,20 @@ class string_similarity {
      * (equal): 1 - levenshtein / length of the longer string.
      * similarity("kitten", "sitting") is about 0.571. Two empty strings give 1.
      */
-    static def similarity(a: string, b: string): decimal {
-        n : decimal = sizeof(a.data);
-        m : decimal = sizeof(b.data);
-        longest : decimal = n > m ? n : m;
+    static def similarity(a: string, b: string): double {
+        n : double = sizeof(a.data);
+        m : double = sizeof(b.data);
+        longest : double = n > m ? n : m;
         if(longest == 0) return 1;
         return 1 - levenshtein(a, b) / longest;
     }
 
     /** The number of characters both strings start with: common_prefix_length("interstellar", "internet") is 5. */
-    static def common_prefix_length(a: string, b: string): decimal {
-        n : decimal = sizeof(a.data);
-        m : decimal = sizeof(b.data);
-        shared : decimal = n < m ? n : m;
-        i : decimal = 0;
+    static def common_prefix_length(a: string, b: string): double {
+        n : double = sizeof(a.data);
+        m : double = sizeof(b.data);
+        shared : double = n < m ? n : m;
+        i : double = 0;
         while(i < shared && a.data[i] == b.data[i]) {
             i++;
         }
@@ -151,11 +151,11 @@ class string_similarity {
     }
 
     /** The number of characters both strings end with: common_suffix_length("walking", "talking") is 6. */
-    static def common_suffix_length(a: string, b: string): decimal {
-        n : decimal = sizeof(a.data);
-        m : decimal = sizeof(b.data);
-        shared : decimal = n < m ? n : m;
-        i : decimal = 0;
+    static def common_suffix_length(a: string, b: string): double {
+        n : double = sizeof(a.data);
+        m : double = sizeof(b.data);
+        shared : double = n < m ? n : m;
+        i : double = 0;
         while(i < shared && a.data[n - 1 - i] == b.data[m - 1 - i]) {
             i++;
         }
@@ -177,13 +177,13 @@ class string_similarity {
      * "flight"] it is "fl". An empty array gives ""; one string gives that string.
      */
     static def common_prefix_of(items: string[]): string {
-        count : decimal = sizeof(items);
+        count : double = sizeof(items);
         if(count == 0) return new string();
 
         first := items[0];
-        length : decimal = sizeof(first.data);
-        for(i : decimal = 1; i < count; i++) {
-            shared : decimal = common_prefix_length(first, items[i]);
+        length : double = sizeof(first.data);
+        for(i : double = 1; i < count; i++) {
+            shared : double = common_prefix_length(first, items[i]);
             if(shared < length) length = shared;
         }
         return first.take(length);
@@ -198,19 +198,19 @@ class string_similarity {
     static def longest_common_substring(a: string, b: string): string {
         x := a.data;
         y := b.data;
-        n : decimal = sizeof(x);
-        m : decimal = sizeof(y);
+        n : double = sizeof(x);
+        m : double = sizeof(y);
         if(n == 0 || m == 0) return new string();
 
         // previous[j] = length of the common run that ends at a[i-2] and b[j-1]
-        previous := new decimal[m + 1];
-        current := new decimal[m + 1];
-        best : decimal = 0;
-        best_end : decimal = 0;             // position in a just after the best run
-        for(i : decimal = 1; i <= n; i++) {
-            for(j : decimal = 1; j <= m; j++) {
+        previous := new double[m + 1];
+        current := new double[m + 1];
+        best : double = 0;
+        best_end : double = 0;             // position in a just after the best run
+        for(i : double = 1; i <= n; i++) {
+            for(j : double = 1; j <= m; j++) {
                 if(x[i - 1] == y[j - 1]) {
-                    run : decimal = previous[j - 1] + 1;
+                    run : double = previous[j - 1] + 1;
                     current[j] = run;
                     if(run > best) {
                         best = run;
@@ -233,17 +233,17 @@ class string_similarity {
      * appear in both strings in the same order, not necessarily next to each
      * other. lcs_length("AGGTAB", "GXTXAYB") is 4 ("GTAB").
      */
-    static def lcs_length(a: string, b: string): decimal {
+    static def lcs_length(a: string, b: string): double {
         x := a.data;
         y := b.data;
-        n : decimal = sizeof(x);
-        m : decimal = sizeof(y);
+        n : double = sizeof(x);
+        m : double = sizeof(y);
         if(n == 0 || m == 0) return 0;
 
-        previous := new decimal[m + 1];
-        current := new decimal[m + 1];
-        for(i : decimal = 1; i <= n; i++) {
-            for(j : decimal = 1; j <= m; j++) {
+        previous := new double[m + 1];
+        current := new double[m + 1];
+        for(i : double = 1; i <= n; i++) {
+            for(j : double = 1; j <= m; j++) {
                 if(x[i - 1] == y[j - 1]) {
                     current[j] = previous[j - 1] + 1;
                 } else {
@@ -263,28 +263,28 @@ class string_similarity {
      * how many of those are out of order. jaro("MARTHA", "MARHTA") is about
      * 0.944. Two empty strings give 1; one empty string gives 0.
      */
-    static def jaro(a: string, b: string): decimal {
+    static def jaro(a: string, b: string): double {
         x := a.data;
         y := b.data;
-        n : decimal = sizeof(x);
-        m : decimal = sizeof(y);
+        n : double = sizeof(x);
+        m : double = sizeof(y);
         if(n == 0 && m == 0) return 1;
         if(n == 0 || m == 0) return 0;
 
         // characters count as matching only if they are at most `window` positions apart
-        longest : decimal = n > m ? n : m;
-        window : decimal = (longest - longest % 2) / 2 - 1;
+        longest : double = n > m ? n : m;
+        window : double = (longest - longest % 2) / 2 - 1;
         if(window < 0) window = 0;
 
-        matched_a := new decimal[n];
-        matched_b := new decimal[m];
-        matches : decimal = 0;
-        for(i : decimal = 0; i < n; i++) {
-            low : decimal = i - window;
+        matched_a := new double[n];
+        matched_b := new double[m];
+        matches : double = 0;
+        for(i : double = 0; i < n; i++) {
+            low : double = i - window;
             if(low < 0) low = 0;
-            high : decimal = i + window + 1;
+            high : double = i + window + 1;
             if(high > m) high = m;
-            for(j : decimal = low; j < high; j++) {
+            for(j : double = low; j < high; j++) {
                 if(!matched_b[j] && x[i] == y[j]) {
                     matched_a[i] = 1;
                     matched_b[j] = 1;
@@ -296,9 +296,9 @@ class string_similarity {
         if(matches == 0) return 0;
 
         // matched characters that are not in the same order count as half a transposition each
-        out_of_order : decimal = 0;
-        k : decimal = 0;
-        for(i : decimal = 0; i < n; i++) {
+        out_of_order : double = 0;
+        k : double = 0;
+        for(i : double = 0; i < n; i++) {
             if(matched_a[i]) {
                 while(!matched_b[k]) {
                     k++;
@@ -307,7 +307,7 @@ class string_similarity {
                 k++;
             }
         }
-        transpositions : decimal = out_of_order / 2;
+        transpositions : double = out_of_order / 2;
         return (matches / n + matches / m + (matches - transpositions) / matches) / 3;
     }
 
@@ -316,9 +316,9 @@ class string_similarity {
      * same (up to 4 characters), which suits names and words.
      * jaro_winkler("MARTHA", "MARHTA") is about 0.961.
      */
-    static def jaro_winkler(a: string, b: string): decimal {
-        base_score : decimal = jaro(a, b);
-        prefix : decimal = common_prefix_length(a, b);
+    static def jaro_winkler(a: string, b: string): double {
+        base_score : double = jaro(a, b);
+        prefix : double = common_prefix_length(a, b);
         if(prefix > 4) prefix = 4;
         return base_score + prefix * 0.1 * (1 - base_score);
     }

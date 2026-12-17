@@ -23,15 +23,15 @@ import (
  * (Compose: Slider. Android: SeekBar. HTML: input type=range.)
  */
 stable class slider base widget : behavior, pointer_target, key_target, has_value {
-    private bound : state<decimal>;
-    private low : decimal = 0;
-    private high : decimal = 1;
-    private snap : _int64 = 0;              // 1: only whole numbers
+    private bound : state<double>;
+    private low : double = 0;
+    private high : double = 1;
+    private snap : long = 0;              // 1: only whole numbers
 
-    private static const KNOB : decimal = 9;        // radius
-    private static const TRACK : decimal = 4;       // thickness
+    private static const KNOB : double = 9;        // radius
+    private static const TRACK : double = 4;       // thickness
 
-    slider(value: state<decimal>, from: decimal, to: decimal) {
+    slider(value: state<double>, from: double, to: double) {
         attach(self);
         bound = value;
         low = from;
@@ -46,13 +46,13 @@ stable class slider base widget : behavior, pointer_target, key_target, has_valu
     }
 
     /** the value as a fraction of the track: 0 at the left end, 1 at the right */
-    private def fraction() : decimal {
+    private def fraction() : double {
         if(high == low) { return 0; }
         return num.between((bound.value - low) / (high - low), 0, 1);
     }
 
-    private def set_value(wanted: decimal) {
-        next : decimal = num.between(wanted, low, high);
+    private def set_value(wanted: double) {
+        next : double = num.between(wanted, low, high);
         if(snap == 1) { next = num.nearest(next); }
         if(next != bound.value) {
             bound.value = next;
@@ -62,9 +62,9 @@ stable class slider base widget : behavior, pointer_target, key_target, has_valu
     override def kind() : string { return "slider"; }
 
     /** the number it stands at (asked by UI tests: behavior.sharp, WHAT A WIDGET TELLS ABOUT ITSELF) */
-    override def value_shown() : decimal { return bound.value; }
+    override def value_shown() : double { return bound.value; }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
         me.content_w = 120;
         me.content_h = KNOB * 2 + 4;
     }
@@ -72,18 +72,18 @@ stable class slider base widget : behavior, pointer_target, key_target, has_valu
     override def arrange() {
     }
 
-    override def pointer(what: _int64, x: decimal, y: decimal) {
+    override def pointer(what: long, x: double, y: double) {
         if(what == POINTER_RELEASE) {
             return;
         }
         // the track runs from one knob-radius in to one knob-radius before the end
-        track_start : decimal = me.inner_x() + KNOB;
-        track_long : decimal = num.larger(1, me.inner_w() - KNOB * 2);
+        track_start : double = me.inner_x() + KNOB;
+        track_long : double = num.larger(1, me.inner_w() - KNOB * 2);
         set_value(low + (x - track_start) / track_long * (high - low));
     }
 
-    override def key(e: event) : _int64 {
-        step : decimal = (high - low) / 20;
+    override def key(e: event) : long {
+        step : double = (high - low) / 20;
         if(snap == 1) { step = num.larger(1, num.nearest(step)); }
         if(e.key == KEY_LEFT) { set_value(bound.value - step); return 1; }
         if(e.key == KEY_RIGHT) { set_value(bound.value + step); return 1; }
@@ -95,10 +95,10 @@ stable class slider base widget : behavior, pointer_target, key_target, has_valu
 
     override def paint(p: painter) {
         t : theme = ui_host.current!!.look;
-        track_start : decimal = me.inner_x() + KNOB;
-        track_long : decimal = num.larger(1, me.inner_w() - KNOB * 2);
-        middle : decimal = me.inner_y() + me.inner_h() / 2;
-        at : decimal = track_start + track_long * fraction();
+        track_start : double = me.inner_x() + KNOB;
+        track_long : double = num.larger(1, me.inner_w() - KNOB * 2);
+        middle : double = me.inner_y() + me.inner_h() / 2;
+        at : double = track_start + track_long * fraction();
 
         accent : color = t.primary;
         if(me.enabled == 0) { accent = t.text_dim; }
@@ -106,7 +106,7 @@ stable class slider base widget : behavior, pointer_target, key_target, has_valu
         p.rect(track_start, middle - TRACK / 2, track_long, TRACK, TRACK / 2, t.surface_high);
         p.rect(track_start, middle - TRACK / 2, at - track_start, TRACK, TRACK / 2, accent);
 
-        size : decimal = KNOB;
+        size : double = KNOB;
         if(me.pressed == 1 || me.hovered == 1) { size = KNOB + 1.5; }
         p.circle(at, middle, size, accent);
         p.circle(at, middle, size - 4, t.on_primary);

@@ -40,23 +40,23 @@ import (
  */
 
 /** a diagnostic that marks the token of one tree node */
-def problem_at(context: analysis_context, code: string, message: string, node: _int64) : diagnostic {
+def problem_at(context: analysis_context, code: string, message: string, node: long) : diagnostic {
     p : parse_state = context.state;
-    token : _int64 = context.tree.tokens!![node];
+    token : long = context.tree.tokens!![node];
     return new_error(code, message, context.unit.file, p.source, p.table, p.start_of(token), p.end_of(token));
 }
 
 /** a diagnostic that marks a whole expression: from its first token to its last */
-def problem_over(context: analysis_context, code: string, message: string, node: _int64) : diagnostic {
+def problem_over(context: analysis_context, code: string, message: string, node: long) : diagnostic {
     p : parse_state = context.state;
     return new_error(code, message, context.unit.file, p.source, p.table,
                      p.start_of(first_token_of(context.tree, node)), p.end_of(last_token_of(context.tree, node)));
 }
 
 /** the first token of everything below a node (for `a + b` the token of `a`, not the `+`) */
-def first_token_of(tree: syntax_tree, node: _int64) : _int64 {
-    first : _int64 = tree.tokens!![node];
-    current : _int64 = tree.first_child!![node];
+def first_token_of(tree: syntax_tree, node: long) : long {
+    first : long = tree.tokens!![node];
+    current : long = tree.first_child!![node];
     while(current >= 0) {
         if(tree.tokens!![current] < first) { first = tree.tokens!![current]; }
         current = tree.first_child!![current];
@@ -65,9 +65,9 @@ def first_token_of(tree: syntax_tree, node: _int64) : _int64 {
 }
 
 /** the last token of everything below a node */
-def last_token_of(tree: syntax_tree, node: _int64) : _int64 {
-    last : _int64 = tree.tokens!![node];
-    current : _int64 = tree.last_child!![node];
+def last_token_of(tree: syntax_tree, node: long) : long {
+    last : long = tree.tokens!![node];
+    current : long = tree.last_child!![node];
     while(current >= 0) {
         if(tree.tokens!![current] > last) { last = tree.tokens!![current]; }
         current = tree.last_child!![current];
@@ -84,7 +84,7 @@ def place_of_declaration(declared: sharp_declaration, label: string) : related_p
  * Hand a problem over. Returns 1 when it was new, 0 when the same problem
  * (code and place) was reported before and this one was dropped.
  */
-def report(context: analysis_context, d: diagnostic) : _int64 {
+def report(context: analysis_context, d: diagnostic) : long {
     session : analysis_session = context.session;
     key := d.code + "@" + d.from + "@" + d.file;
     if(session.reported.at(key) != null) { return 0; }
@@ -127,7 +127,7 @@ def withdraw_earlier(context: analysis_context, code: string, d: diagnostic) {
 }
 
 /** has a problem with this code been reported at this node already? (saves building a long message twice) */
-def already_reported(context: analysis_context, code: string, node: _int64) : _int64 {
+def already_reported(context: analysis_context, code: string, node: long) : long {
     p : parse_state = context.state;
     key := code + "@" + p.start_of(context.tree.tokens!![node]) + "@" + context.unit.file;
     return context.session.reported.at(key) != null;
@@ -143,7 +143,7 @@ def already_reported(context: analysis_context, code: string, node: _int64) : _i
  * first (at about 130 `if`s in the compiler the C++ compiler built) and the
  * same message is given.
  */
-const ANALYSIS_NESTING_LIMIT : _int64 = 150;
+const ANALYSIS_NESTING_LIMIT : long = 150;
 
 /**
  * E0992: a body nests deeper than a pass over it can follow on the VM's

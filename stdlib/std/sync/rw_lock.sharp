@@ -58,7 +58,7 @@ class rw_lock {
 
     private lk : object = lock_stripes.next();
     /** readers inside right now */
-    private readers : _int64 = 0;
+    private readers : long = 0;
     /** true while a writer is inside */
     private writing : bool = false;
     private waiting_readers : wait_queue = new wait_queue();
@@ -120,7 +120,7 @@ class rw_lock {
      * acquire_read() that gives up after `ms` milliseconds (negative: never).
      * @return true when the caller holds a read lock now
      */
-    def acquire_read_for(ms: decimal) : bool {
+    def acquire_read_for(ms: double) : bool {
         ensure_active();
 
         w : waiter? = null;
@@ -136,7 +136,7 @@ class rw_lock {
             return true;
         }
 
-        outcome : _int64 = await_waiter(w!!, ms);
+        outcome : long = await_waiter(w!!, ms);
         if(outcome == 1) {
             return true;
         }
@@ -156,7 +156,7 @@ class rw_lock {
 
     /** Take a read lock if that is possible right now. Never suspends. */
     def try_acquire_read() : bool {
-        got : _int64 = 0;
+        got : long = 0;
         lock(lk) {
             if(!writing && waiting_writers.is_empty()) {
                 readers++;
@@ -172,7 +172,7 @@ class rw_lock {
      */
     def release_read() {
         chain : waiter? = null;
-        bad : _int64 = 0;
+        bad : long = 0;
         lock(lk) {
             if(readers == 0) {
                 bad = 1;
@@ -205,7 +205,7 @@ class rw_lock {
      * acquire_write() that gives up after `ms` milliseconds (negative: never).
      * @return true when the caller holds the write lock now
      */
-    def acquire_write_for(ms: decimal) : bool {
+    def acquire_write_for(ms: double) : bool {
         ensure_active();
 
         w : waiter? = null;
@@ -221,7 +221,7 @@ class rw_lock {
             return true;
         }
 
-        outcome : _int64 = await_waiter(w!!, ms);
+        outcome : long = await_waiter(w!!, ms);
         if(outcome == 1) {
             return true;
         }
@@ -241,7 +241,7 @@ class rw_lock {
 
     /** Take the write lock if that is possible right now. Never suspends. */
     def try_acquire_write() : bool {
-        got : _int64 = 0;
+        got : long = 0;
         lock(lk) {
             if(!writing && readers == 0 && waiting_writers.is_empty()) {
                 writing = true;
@@ -258,7 +258,7 @@ class rw_lock {
      */
     def release_write() {
         chain : waiter? = null;
-        bad : _int64 = 0;
+        bad : long = 0;
         lock(lk) {
             if(!writing) {
                 bad = 1;
@@ -283,7 +283,7 @@ class rw_lock {
      */
     def downgrade() {
         chain : waiter? = null;
-        bad : _int64 = 0;
+        bad : long = 0;
         lock(lk) {
             if(!writing) {
                 bad = 1;
@@ -353,8 +353,8 @@ class rw_lock {
     // ------------------------------------------------------------------------------
 
     /** number of readers inside right now */
-    def reader_count() : _int64 {
-        seen : _int64 = 0;
+    def reader_count() : long {
+        seen : long = 0;
         lock(lk) {
             seen = readers;
         }
@@ -371,8 +371,8 @@ class rw_lock {
     }
 
     /** number of fibers waiting (readers and writers) */
-    def waiting_count() : _int64 {
-        seen : _int64 = 0;
+    def waiting_count() : long {
+        seen : long = 0;
         lock(lk) {
             seen = waiting_readers.size() + waiting_writers.size();
         }

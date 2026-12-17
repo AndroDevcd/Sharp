@@ -11,17 +11,17 @@ enum colour { red, green }
 interface speaker { def speak(); }
 
 class author {
-    @named("author_id") id : _int64 = 0;
-    @links_to(book) latest : _int64 = 0;
+    @named("author_id") id : long = 0;
+    @links_to(book) latest : long = 0;
     name : string = "";
 }
 
 class book {
-    id : _int64 = 0;
-    @links_to(author) writer : _int64 = 0;
-    @links_to(book) sequel : _int64 = 0;
-    @links_to(colour) cover : _int64 = 0;
-    @links_to(speaker) reader : _int64 = 0;
+    id : long = 0;
+    @links_to(author) writer : long = 0;
+    @links_to(book) sequel : long = 0;
+    @links_to(colour) cover : long = 0;
+    @links_to(speaker) reader : long = 0;
     title : string = "";
 }
 
@@ -45,15 +45,15 @@ tests "suite.library.generate.classes" {
         told : string = library.describe_schema();
         expect(told).should_be(
             "class suite.library.generate.classes#author (3 fields, 0 functions)\n"
-            + "  id : _int64 as author_id\n"
-            + "  latest : _int64 -> suite.library.generate.classes#book [id writer sequel cover reader title ]\n"
+            + "  id : long as author_id\n"
+            + "  latest : long -> suite.library.generate.classes#book [id writer sequel cover reader title ]\n"
             + "  name : std#string\n"
             + "class suite.library.generate.classes#book (6 fields, 0 functions)\n"
-            + "  id : _int64\n"
-            + "  writer : _int64 -> suite.library.generate.classes#author [id latest name ]\n"
-            + "  sequel : _int64 -> suite.library.generate.classes#book [id writer sequel cover reader title ]\n"
-            + "  cover : _int64 -> suite.library.generate.classes#colour []\n"
-            + "  reader : _int64 -> suite.library.generate.classes#speaker []\n"
+            + "  id : long\n"
+            + "  writer : long -> suite.library.generate.classes#author [id latest name ]\n"
+            + "  sequel : long -> suite.library.generate.classes#book [id writer sequel cover reader title ]\n"
+            + "  cover : long -> suite.library.generate.classes#colour []\n"
+            + "  reader : long -> suite.library.generate.classes#speaker []\n"
             + "  title : std#string\n"
             + "no such value: true\n");
     }

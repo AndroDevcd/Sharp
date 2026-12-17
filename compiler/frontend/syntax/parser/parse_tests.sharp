@@ -61,36 +61,36 @@ import (
 // ---------------------------------------------------------------------------
 
 /** `test` / `tests`: the two words that start a declaration in front of a string */
-def is_test_word(text: string) : _int64 {
+def is_test_word(text: string) : long {
     return text == "test" || text == "tests";
 }
 
 /** the four words of a group's set-up and clean-up */
-def is_test_hook_word(text: string) : _int64 {
+def is_test_hook_word(text: string) : long {
     return text == "before_all" || text == "before_each" || text == "after_each" || text == "after_all";
 }
 
 /** does `tests "..."` or `test "..."` start `ahead` tokens from here? (the kinds first: the text is read only when a string follows a name) */
-def test_declaration_at(p: parse_state, ahead: _int64) : _int64 {
+def test_declaration_at(p: parse_state, ahead: long) : long {
     if(p.peek(ahead) != T_IDENTIFIER) { return 0; }
-    next : _int64 = p.peek(ahead + 1);
+    next : long = p.peek(ahead + 1);
     if(next != T_STRING && next != T_STRING_BEGIN) { return 0; }
     return is_test_word(token_text(p.source, p.table, p.position + ahead));
 }
 
 /** does `tests "..."` or `test "..."` start here? */
-def test_declaration_follows(p: parse_state) : _int64 {
+def test_declaration_follows(p: parse_state) : long {
     return test_declaration_at(p, 0);
 }
 
 /** `before_each {` and the other set-up words here */
-def test_hook_word_follows(p: parse_state) : _int64 {
+def test_hook_word_follows(p: parse_state) : long {
     if(!p.at(T_IDENTIFIER) || p.peek(1) != P_LBRACE) { return 0; }
     return is_test_hook_word(p.current_text());
 }
 
 /** `before_each {` and the other set-up words `ahead` tokens from here */
-def test_hook_word_at(p: parse_state, ahead: _int64) : _int64 {
+def test_hook_word_at(p: parse_state, ahead: long) : long {
     if(p.peek(ahead) != T_IDENTIFIER || p.peek(ahead + 1) != P_LBRACE) { return 0; }
     return is_test_hook_word(token_text(p.source, p.table, p.position + ahead));
 }
@@ -101,7 +101,7 @@ def test_hook_word_at(p: parse_state, ahead: _int64) : _int64 {
  *
  * @return 1 when one was read
  */
-def parse_test_statement(p: parse_state, parent: _int64) : _int64 {
+def parse_test_statement(p: parse_state, parent: long) : long {
     if(p.at(T_IDENTIFIER)) {
         if(test_declaration_follows(p)) {
             parse_test_declaration(p, parent);
@@ -116,13 +116,13 @@ def parse_test_statement(p: parse_state, parent: _int64) : _int64 {
 
     // `public test "x" { }`, `static before_each { }` in test code: the modifiers are reported, the
     // declaration read as it is (set-up only inside test code, as above: outside it the words are names)
-    ahead : _int64 = 0;
+    ahead : long = 0;
     while(is_modifier(p.peek(ahead))) { ahead++; }
     if(ahead == 0) { return 0; }
-    is_declaration : _int64 = test_declaration_at(p, ahead);
+    is_declaration : long = test_declaration_at(p, ahead);
     if(is_declaration == 0 && (p.test_depth == 0 || test_hook_word_at(p, ahead) == 0)) { return 0; }
 
-    modifiers : _int64 = parse_modifiers(p);
+    modifiers : long = parse_modifiers(p);
     report_modifiers_on_test(p, modifiers);
     if(is_declaration) {
         parse_test_declaration(p, parent);
@@ -140,18 +140,18 @@ def parse_test_statement(p: parse_state, parent: _int64) : _int64 {
  * tests_decl / test_decl (the current token is the word). The node is at the name, so that every
  * message about the declaration and the tree printed by -parsetree show the name.
  */
-def parse_test_declaration(p: parse_state, parent: _int64) {
-    is_group : _int64 = p.current_text() == "tests";
+def parse_test_declaration(p: parse_state, parent: long) {
+    is_group : long = p.current_text() == "tests";
     p.advance();                                    // tests / test
 
-    kind : _int64 = N_TEST;
+    kind : long = N_TEST;
     what : string = "test";
     if(is_group) {
         kind = N_TESTS;
         what = "group";
     }
-    declaration : _int64 = p.child(parent, kind);
-    arguments : _int64 = p.child(declaration, N_ARGUMENTS);
+    declaration : long = p.child(parent, kind);
+    arguments : long = p.child(declaration, N_ARGUMENTS);
     if(p.at(T_STRING)) {
         check_literal(p);                           // a bad escape in the name, as in any string
         p.child(arguments, N_LITERAL);
@@ -166,8 +166,8 @@ def parse_test_declaration(p: parse_state, parent: _int64) {
 }
 
 /** hook_decl:  before_each { ... }   (the current token is the word) */
-def parse_test_hook(p: parse_state, parent: _int64) {
-    hook : _int64 = p.child(parent, N_TEST_HOOK);
+def parse_test_hook(p: parse_state, parent: long) {
+    hook : long = p.child(parent, N_TEST_HOOK);
     word := p.current_text();
     p.advance();
     parse_test_body(p, hook, "`" + word + "` block");
@@ -180,16 +180,16 @@ def parse_test_hook(p: parse_state, parent: _int64) {
  * empty N_PARAMETERS and an N_BLOCK - never parameters, never an implied `it`, so a body that
  * uses a variable called `it` reads the one around it.
  */
-def parse_test_body(p: parse_state, declaration: _int64, what: string) {
+def parse_test_body(p: parse_state, declaration: long, what: string) {
     if(!p.at(P_LBRACE)) {
         p.expect(P_LBRACE, "`{` and the body of the " + what);
         return;
     }
-    opener : _int64 = p.position;
-    lambda : _int64 = p.child(declaration, N_LAMBDA);
+    opener : long = p.position;
+    lambda : long = p.child(declaration, N_LAMBDA);
     p.advance();
     p.child(lambda, N_PARAMETERS);
-    body : _int64 = p.child(lambda, N_BLOCK);
+    body : long = p.child(lambda, N_BLOCK);
 
     p.test_depth++;
     parse_statements_until_brace(p, body);
@@ -202,10 +202,10 @@ def parse_test_body(p: parse_state, declaration: _int64, what: string) {
  * after the `}`, for both places a declaration is read: at the top of a file a lone `;` would
  * otherwise be skipped without a word, and in a block it would become an empty statement.
  */
-def refuse_semicolon_after(p: parse_state, declaration: _int64) {
+def refuse_semicolon_after(p: parse_state, declaration: long) {
     if(!p.at(P_SEMICOLON) || p.position == 0 || p.kinds[p.position - 1] != P_RBRACE) { return; }
 
-    kind : _int64 = p.tree.kinds!![declaration];
+    kind : long = p.tree.kinds!![declaration];
     message : string = "no `;` after a test's `}`";
     form : string = "`test \"...\" { }`";
     if(kind == N_TESTS) {
@@ -217,7 +217,7 @@ def refuse_semicolon_after(p: parse_state, declaration: _int64) {
         form = "`" + word + " { }`";
     }
 
-    semicolon : _int64 = p.position;
+    semicolon : long = p.position;
     p.report_at(semicolon, "E0119", message, p.start_of(semicolon), p.end_of(semicolon))
      .with_label("nothing ends here")
      .with_note(form + " is a declaration, like a class: it does not end with `;`")
@@ -228,9 +228,9 @@ def refuse_semicolon_after(p: parse_state, declaration: _int64) {
 }
 
 /** E0122: `public test "x" { }` (the modifiers are read, the current token is the word) */
-def report_modifiers_on_test(p: parse_state, modifiers: _int64) {
-    first : _int64 = p.tree.tokens!![p.tree.first_child!![modifiers]];
-    last : _int64 = p.position - 1;
+def report_modifiers_on_test(p: parse_state, modifiers: long) {
+    first : long = p.tree.tokens!![p.tree.first_child!![modifiers]];
+    last : long = p.position - 1;
     written := new string(p.source, p.start_of(first), p.end_of(last));
     p.report_at(first, "E0122", "a test declaration takes no modifiers: `" + written + "`", p.start_of(first), p.end_of(last))
      .with_label("not allowed in front of `" + p.current_text() + "`")
@@ -245,9 +245,9 @@ def report_modifiers_on_test(p: parse_state, modifiers: _int64) {
 
 /** the first declaration of a name in one block, for E0118 */
 class first_test_declaration {
-    node : _int64;
+    node : long;
 
-    first_test_declaration(node: _int64) {
+    first_test_declaration(node: long) {
         self->node = node;
     }
 }
@@ -260,8 +260,8 @@ class first_test_declaration {
  */
 def check_test_declarations(p: parse_state) {
     first_named := new hash_map<string, first_test_declaration>();
-    for(i : _int64 = 0; i < p.test_declaration_count; i++) {
-        node : _int64 = p.test_declarations!![i];
+    for(i : long = 0; i < p.test_declaration_count; i++) {
+        node : long = p.test_declarations!![i];
         if(check_test_declaration(p, node) == 1) {
             check_repeated_name(p, node, first_named);
         }
@@ -272,12 +272,12 @@ def check_test_declarations(p: parse_state) {
  * One declaration: is it where it may stand, and is its name one it may have?
  * @return 1 when it is fine and its name takes part in the check for names given twice
  */
-def check_test_declaration(p: parse_state, node: _int64) : _int64 {
+def check_test_declaration(p: parse_state, node: long) : long {
     tree : syntax_tree = p.tree;
-    kind : _int64 = tree.kinds!![node];
-    parent : _int64 = tree.parents!![node];
-    at_top : _int64 = parent >= 0 && tree.kinds!![parent] == N_FILE;
-    group : _int64 = group_holding(tree, parent, 0);
+    kind : long = tree.kinds!![node];
+    parent : long = tree.parents!![node];
+    at_top : long = parent >= 0 && tree.kinds!![parent] == N_FILE;
+    group : long = group_holding(tree, parent, 0);
 
     if(kind == N_TEST_HOOK) {
         if(group >= 0) { return 1; }
@@ -294,15 +294,15 @@ def check_test_declaration(p: parse_state, node: _int64) : _int64 {
     }
 
     // a test
-    looped : _int64 = 0 - 1;
+    looped : long = 0 - 1;
     if(at_top == 0 && group < 0) { looped = group_holding(tree, parent, 1); }
     if(at_top == 0 && group < 0 && looped < 0) {
         report_misplaced_declaration(p, node);
         return 0;
     }
-    name : _int64 = name_node_of(tree, node);
+    name : long = name_node_of(tree, node);
     if(name < 0) { return 0; }
-    computed : _int64 = tree.kinds!![name] == N_STRING_TEMPLATE;
+    computed : long = tree.kinds!![name] == N_STRING_TEMPLATE;
     if(looped >= 0 && computed == 0) {
         report_same_name_every_pass(p, node);
         return 0;
@@ -317,7 +317,7 @@ def check_test_declaration(p: parse_state, node: _int64) : _int64 {
 }
 
 /** is this a loop whose body may hold a test? */
-def is_test_loop(kind: _int64) : _int64 {
+def is_test_loop(kind: long) : long {
     return kind == N_FOR || kind == N_FOREACH || kind == N_WHILE;
 }
 
@@ -328,11 +328,11 @@ def is_test_loop(kind: _int64) : _int64 {
  *      tests "g" { test "t" { } }                  directly: the parent is the N_BLOCK of g's N_LAMBDA
  *      tests "g" { for(...) { test "$i" { } } }    through a loop
  */
-def group_holding(tree: syntax_tree, at: _int64, through_loops: _int64) : _int64 {
-    loops : _int64 = 0;
+def group_holding(tree: syntax_tree, at: long, through_loops: long) : long {
+    loops : long = 0;
     for( ;; ) {
         if(at < 0) { return 0 - 1; }
-        kind : _int64 = tree.kinds!![at];
+        kind : long = tree.kinds!![at];
         if(is_test_loop(kind)) {
             // a body without braces: `for(...) test "$i" { }`
             if(through_loops == 0) { return 0 - 1; }
@@ -342,7 +342,7 @@ def group_holding(tree: syntax_tree, at: _int64, through_loops: _int64) : _int64
         }
         if(kind != N_BLOCK) { return 0 - 1; }
 
-        up : _int64 = tree.parents!![at];
+        up : long = tree.parents!![at];
         if(up < 0) { return 0 - 1; }
         if(is_test_loop(tree.kinds!![up])) {
             if(through_loops == 0) { return 0 - 1; }
@@ -351,7 +351,7 @@ def group_holding(tree: syntax_tree, at: _int64, through_loops: _int64) : _int64
             continue;
         }
         if(tree.kinds!![up] != N_LAMBDA) { return 0 - 1; }
-        owner : _int64 = tree.parents!![up];
+        owner : long = tree.parents!![up];
         if(owner < 0 || tree.kinds!![owner] != N_TESTS) { return 0 - 1; }
         if(through_loops == 1 && loops == 0) { return 0 - 1; }
         return owner;
@@ -364,10 +364,10 @@ def group_holding(tree: syntax_tree, at: _int64, through_loops: _int64) : _int64
  * lambda, test ... above it. A test may stand in loops (inside a group), so for a test the loops
  * on the way are passed by and what holds them is named.
  */
-def enclosing_construct(tree: syntax_tree, node: _int64, through_loops: _int64) : _int64 {
-    at : _int64 = tree.parents!![node];
+def enclosing_construct(tree: syntax_tree, node: long, through_loops: long) : long {
+    at : long = tree.parents!![node];
     while(at >= 0) {
-        kind : _int64 = tree.kinds!![at];
+        kind : long = tree.kinds!![at];
         if(kind == N_IF || kind == N_WHEN || kind == N_TRY || kind == N_WITH || kind == N_LOCK || kind == N_DO_WHILE
            || kind == N_FUNCTION || kind == N_CONSTRUCTOR || kind == N_INIT || kind == N_GETTER || kind == N_SETTER
            || kind == N_MEMBERS || kind == N_LAMBDA || kind == N_FILE) {
@@ -382,10 +382,10 @@ def enclosing_construct(tree: syntax_tree, node: _int64, through_loops: _int64) 
 }
 
 /** "a function", "an `if`", "the test \"adds one\"" ...: what `at` (from enclosing_construct) is */
-def construct_words(p: parse_state, at: _int64) : string {
+def construct_words(p: parse_state, at: long) : string {
     if(at < 0) { return "this place"; }
     tree : syntax_tree = p.tree;
-    kind : _int64 = tree.kinds!![at];
+    kind : long = tree.kinds!![at];
     if(kind == N_IF) { return "an `if`"; }
     if(kind == N_WHEN) { return "a `when`"; }
     if(kind == N_TRY) { return "a `try`"; }
@@ -401,14 +401,14 @@ def construct_words(p: parse_state, at: _int64) : string {
     if(kind == N_BLOCK) { return "a block of its own"; }
     if(kind == N_FILE) { return "the top of the file"; }
     if(kind == N_MEMBERS) {
-        owner : _int64 = tree.parents!![at];
+        owner : long = tree.parents!![at];
         if(owner >= 0 && tree.kinds!![owner] == N_INTERFACE) { return "an interface"; }
         if(owner >= 0 && tree.kinds!![owner] == N_MUTATE) { return "a `mutate` block"; }
         if(owner >= 0 && tree.kinds!![owner] == N_ENUM) { return "an enum"; }
         return "a class";
     }
     if(kind == N_LAMBDA) {
-        owner : _int64 = tree.parents!![at];
+        owner : long = tree.parents!![at];
         if(owner >= 0 && tree.kinds!![owner] == N_TEST) { return "the test \"" + written_name(p, owner) + "\""; }
         if(owner >= 0 && tree.kinds!![owner] == N_TESTS) { return "the group \"" + written_name(p, owner) + "\""; }
         if(owner >= 0 && tree.kinds!![owner] == N_TEST_HOOK) {
@@ -420,7 +420,7 @@ def construct_words(p: parse_state, at: _int64) : string {
 }
 
 /** the label of a misplaced declaration: "declared here, inside `def check_prices()`" */
-def declared_inside(p: parse_state, at: _int64) : string {
+def declared_inside(p: parse_state, at: long) : string {
     if(at >= 0 && p.tree.kinds!![at] == N_FUNCTION) {
         name := function_written_name(p, at);
         if(name == "") { return "declared here, inside a function"; }
@@ -434,14 +434,14 @@ def declared_inside(p: parse_state, at: _int64) : string {
  * The node's own token is not enough: for an operator it is the word `operator`, and an extension
  * also needs the type it extends. Empty when the name could not be read (a syntax error).
  */
-def function_written_name(p: parse_state, function: _int64) : string {
+def function_written_name(p: parse_state, function: long) : string {
     tree := p.tree;
-    name_token : _int64 = tree.tokens!![function];
-    first : _int64 = name_token;
-    last : _int64 = name_token;
-    child : _int64 = tree.first_child!![function];
+    name_token : long = tree.tokens!![function];
+    first : long = name_token;
+    last : long = name_token;
+    child : long = tree.first_child!![function];
     while(child >= 0) {
-        kind : _int64 = tree.kinds!![child];
+        kind : long = tree.kinds!![child];
         if(kind == N_TYPE_NAME && child == extension_owner_of(tree, function)) {
             first = tree.tokens!![child];
         } else if(kind == N_OPERATOR_NAME) {
@@ -456,22 +456,22 @@ def function_written_name(p: parse_state, function: _int64) : string {
 }
 
 /** the N_TYPE_NAME of an extension function's owner: the first child after the modifiers, if it is one */
-def extension_owner_of(tree: syntax_tree, function: _int64) : _int64 {
-    child : _int64 = tree.first_child!![function];
+def extension_owner_of(tree: syntax_tree, function: long) : long {
+    child : long = tree.first_child!![function];
     if(child >= 0 && tree.kinds!![child] == N_MODIFIERS) { child = tree.next_sibling!![child]; }
     if(child >= 0 && tree.kinds!![child] == N_TYPE_NAME) { return child; }
     return -1;
 }
 
 /** is `at` the body of a test (an N_LAMBDA of an N_TEST)? */
-def is_body_of_test(tree: syntax_tree, at: _int64) : _int64 {
+def is_body_of_test(tree: syntax_tree, at: long) : long {
     if(at < 0 || tree.kinds!![at] != N_LAMBDA) { return 0; }
-    owner : _int64 = tree.parents!![at];
+    owner : long = tree.parents!![at];
     return owner >= 0 && tree.kinds!![owner] == N_TEST;
 }
 
 /** is `at` an `if` or a `when`: a place that chooses whether what is in it runs? */
-def is_choice(tree: syntax_tree, at: _int64) : _int64 {
+def is_choice(tree: syntax_tree, at: long) : long {
     return at >= 0 && (tree.kinds!![at] == N_IF || tree.kinds!![at] == N_WHEN);
 }
 
@@ -479,7 +479,7 @@ def is_choice(tree: syntax_tree, at: _int64) : _int64 {
  * Report a mistake of a declaration, found after the file was read. Each declaration has its own
  * message, whatever was said last, and nothing is skipped afterwards: the file was read already.
  */
-def report_test_mistake(p: parse_state, token: _int64, code: string, message: string, from: _int64, to: _int64) : diagnostic {
+def report_test_mistake(p: parse_state, token: long, code: string, message: string, from: long, to: long) : diagnostic {
     p.last_error_token = 0 - 1;
     d := p.report_at(token, code, message, from, to);
     p.recovering = 0;
@@ -487,13 +487,13 @@ def report_test_mistake(p: parse_state, token: _int64, code: string, message: st
 }
 
 /** E0104 / E0105: a `tests` or a `test` where it cannot stand */
-def report_misplaced_declaration(p: parse_state, node: _int64) {
+def report_misplaced_declaration(p: parse_state, node: long) {
     tree : syntax_tree = p.tree;
-    is_group : _int64 = tree.kinds!![node] == N_TESTS;
-    at : _int64 = enclosing_construct(tree, node, is_group == 0);
-    word : _int64 = tree.tokens!![node] - 1;
-    from : _int64 = p.start_of(word);
-    to : _int64 = name_end(p, node);
+    is_group : long = tree.kinds!![node] == N_TESTS;
+    at : long = enclosing_construct(tree, node, is_group == 0);
+    word : long = tree.tokens!![node] - 1;
+    from : long = p.start_of(word);
+    to : long = name_end(p, node);
     name := written_name(p, node);
 
     if(is_group) {
@@ -536,18 +536,18 @@ def report_misplaced_declaration(p: parse_state, node: _int64) {
 }
 
 /** `if` or `when` */
-def chooser_word(tree: syntax_tree, at: _int64) : string {
+def chooser_word(tree: syntax_tree, at: long) : string {
     if(tree.kinds!![at] == N_WHEN) { return "when"; }
     return "if";
 }
 
 /** E0106: set-up anywhere but directly in a group */
-def report_misplaced_hook(p: parse_state, hook: _int64, at_top: _int64) {
+def report_misplaced_hook(p: parse_state, hook: long, at_top: long) {
     tree : syntax_tree = p.tree;
-    word_token : _int64 = tree.tokens!![hook];
+    word_token : long = tree.tokens!![hook];
     word := token_text(p.source, p.table, word_token);
-    from : _int64 = p.start_of(word_token);
-    to : _int64 = p.end_of(word_token);
+    from : long = p.start_of(word_token);
+    to : long = p.end_of(word_token);
 
     if(at_top) {
         report_test_mistake(p, word_token, "E0106", "`" + word + "` cannot stand at the top of a file", from, to)
@@ -557,7 +557,7 @@ def report_misplaced_hook(p: parse_state, hook: _int64, at_top: _int64) {
         return;
     }
 
-    at : _int64 = enclosing_construct(tree, hook, 0);
+    at : long = enclosing_construct(tree, hook, 0);
     if(is_body_of_test(tree, at)) {
         report_test_mistake(p, word_token, "E0106", "`" + word + "` belongs directly in a `tests` group", from, to)
          .with_label("written inside " + construct_words(p, at))
@@ -572,8 +572,8 @@ def report_misplaced_hook(p: parse_state, hook: _int64, at_top: _int64) {
 }
 
 /** E0117: `test "adds one"` in a loop - every pass would make a test of that name */
-def report_same_name_every_pass(p: parse_state, test: _int64) {
-    name_token : _int64 = p.tree.tokens!![test];
+def report_same_name_every_pass(p: parse_state, test: long) {
+    name_token : long = p.tree.tokens!![test];
     variable := loop_variable_of(p, test);
     example : string = "$${...}";
     if(variable != "") { example = "$$" + variable; }
@@ -585,8 +585,8 @@ def report_same_name_every_pass(p: parse_state, test: _int64) {
 }
 
 /** E0117: `test "adds $n"` where no loop makes it */
-def report_computed_name_outside_loop(p: parse_state, test: _int64) {
-    name_token : _int64 = p.tree.tokens!![test];
+def report_computed_name_outside_loop(p: parse_state, test: long) {
+    name_token : long = p.tree.tokens!![test];
     report_test_mistake(p, name_token, "E0117", "a test's name holds `" + first_value_written(p, test) + "`, but the test is not in a loop",
                         p.start_of(name_token), name_end(p, test))
      .with_label("worked out while the program runs")
@@ -595,17 +595,17 @@ def report_computed_name_outside_loop(p: parse_state, test: _int64) {
 }
 
 /** the name of the variable of the loop nearest above `node` ("" when it has none: a `while`) */
-def loop_variable_of(p: parse_state, node: _int64) : string {
+def loop_variable_of(p: parse_state, node: long) : string {
     tree : syntax_tree = p.tree;
-    at : _int64 = tree.parents!![node];
+    at : long = tree.parents!![node];
     while(at >= 0 && !is_test_loop(tree.kinds!![at])) { at = tree.parents!![at]; }
     if(at < 0) { return ""; }
     if(tree.kinds!![at] == N_FOREACH) {
-        item : _int64 = tree.child_of_kind(at, N_PARAMETER);
+        item : long = tree.child_of_kind(at, N_PARAMETER);
         if(item >= 0) { return token_text(p.source, p.table, tree.tokens!![item]); }
     } else if(tree.kinds!![at] == N_FOR) {
-        first : _int64 = tree.child_of_kind(at, N_FOR_INIT);
-        variable : _int64 = 0 - 1;
+        first : long = tree.child_of_kind(at, N_FOR_INIT);
+        variable : long = 0 - 1;
         if(first >= 0) { variable = tree.child_of_kind(first, N_VARIABLE); }
         if(variable >= 0) { return token_text(p.source, p.table, tree.tokens!![variable]); }
     }
@@ -613,14 +613,14 @@ def loop_variable_of(p: parse_state, node: _int64) : string {
 }
 
 /** `$n` or `${a + b}`: the first value worked into a test's name, as written */
-def first_value_written(p: parse_state, test: _int64) : string {
+def first_value_written(p: parse_state, test: long) : string {
     tree : syntax_tree = p.tree;
-    template : _int64 = name_node_of(tree, test);
-    first_piece : _int64 = tree.first_child!![template];
-    value : _int64 = tree.next_sibling!![first_piece];
+    template : long = name_node_of(tree, test);
+    first_piece : long = tree.first_child!![template];
+    value : long = tree.next_sibling!![first_piece];
     if(value < 0) { return "$$"; }
-    next_piece : _int64 = tree.next_sibling!![value];
-    from : _int64 = p.end_of(tree.tokens!![first_piece]);
+    next_piece : long = tree.next_sibling!![value];
+    from : long = p.end_of(tree.tokens!![first_piece]);
     if(next_piece < 0) { return "$$"; }
     written := new string(p.source, from, p.start_of(tree.tokens!![next_piece]));
     if(written.starts_with("$$")) { return written; }
@@ -632,17 +632,17 @@ def first_value_written(p: parse_state, test: _int64) : string {
 // ---------------------------------------------------------------------------
 
 /** the N_LITERAL or N_STRING_TEMPLATE of a declaration's name; -1 when it has none */
-def name_node_of(tree: syntax_tree, declaration: _int64) : _int64 {
-    arguments : _int64 = tree.first_child!![declaration];
+def name_node_of(tree: syntax_tree, declaration: long) : long {
+    arguments : long = tree.first_child!![declaration];
     if(arguments < 0 || tree.kinds!![arguments] != N_ARGUMENTS) { return 0 - 1; }
     return tree.first_child!![arguments];
 }
 
 /** one past the last character of a declaration's name (the word of a set-up block) */
-def name_end(p: parse_state, declaration: _int64) : _int64 {
+def name_end(p: parse_state, declaration: long) : long {
     tree : syntax_tree = p.tree;
     if(tree.kinds!![declaration] == N_TEST_HOOK) { return p.end_of(tree.tokens!![declaration]); }
-    name : _int64 = name_node_of(tree, declaration);
+    name : long = name_node_of(tree, declaration);
     if(name >= 0 && tree.kinds!![name] == N_STRING_TEMPLATE && tree.last_child!![name] >= 0) {
         return p.end_of(tree.tokens!![tree.last_child!![name]]);
     }
@@ -650,20 +650,20 @@ def name_end(p: parse_state, declaration: _int64) : _int64 {
 }
 
 /** a declaration's name as a message shows it: the text it stands for, or a computed one as written */
-def written_name(p: parse_state, declaration: _int64) : string {
+def written_name(p: parse_state, declaration: long) : string {
     tree : syntax_tree = p.tree;
-    name : _int64 = name_node_of(tree, declaration);
+    name : long = name_node_of(tree, declaration);
     if(name < 0) { return ""; }
     if(tree.kinds!![name] == N_LITERAL) { return string_value(p, tree.tokens!![name]); }
-    from : _int64 = p.start_of(tree.tokens!![declaration]) + 1;      // after the opening quote
-    to : _int64 = name_end(p, declaration) - 1;                       // before the closing one
+    from : long = p.start_of(tree.tokens!![declaration]) + 1;      // after the opening quote
+    to : long = name_end(p, declaration) - 1;                       // before the closing one
     if(to <= from) { return ""; }
     return new string(p.source, from, to);
 }
 
 /** the full name of a group: its parents' names and its own, joined by dots */
-def group_full_name(p: parse_state, group: _int64) : string {
-    holder : _int64 = group_holding(p.tree, p.tree.parents!![group], 0);
+def group_full_name(p: parse_state, group: long) : string {
+    holder : long = group_holding(p.tree, p.tree.parents!![group], 0);
     if(holder >= 0) { return group_full_name(p, holder) + "." + written_name(p, group); }
     return written_name(p, group);
 }
@@ -673,11 +673,11 @@ def group_full_name(p: parse_state, group: _int64) : string {
  * cannot be in a group's name made `_` (`sign-up.sharp` -> sign_up).
  */
 def default_group_name(file: string) : string {
-    chars : _int8[]? = file.data;
+    chars : char[]? = file.data;
     if(chars == null) { return "group"; }
-    from : _int64 = 0;
-    to : _int64 = sizeof(chars!!);
-    for(i : _int64 = 0; i < to; i++) {
+    from : long = 0;
+    to : long = sizeof(chars!!);
+    for(i : long = 0; i < to; i++) {
         if(chars!![i] == '/' || chars!![i] == '\\') { from = i + 1; }
     }
     if(to - from > 6 && new string(chars!!, to - 6, to) == ".sharp") { to -= 6; }
@@ -686,7 +686,7 @@ def default_group_name(file: string) : string {
 }
 
 /** may this character be in a group's name? letters, digits and _ */
-def is_group_name_sign(c: _int64) : _int64 {
+def is_group_name_sign(c: long) : long {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
 }
 
@@ -695,14 +695,14 @@ def is_group_name_sign(c: _int64) : _int64 {
  * test_run.as_group_name, so the help shows what the library would have said.
  */
 def as_group_name(name: string) : string {
-    chars : _int8[]? = name.data;
+    chars : char[]? = name.data;
     if(chars == null) { return "group"; }
-    size : _int64 = sizeof(chars!!);
-    fixed := new _int8[size * 2 + 1];
-    count : _int64 = 0;
-    gap : _int64 = 0;
-    for(i : _int64 = 0; i < size; i++) {
-        c : _int64 = chars!![i];
+    size : long = sizeof(chars!!);
+    fixed := new char[size * 2 + 1];
+    count : long = 0;
+    gap : long = 0;
+    for(i : long = 0; i < size; i++) {
+        c : long = chars!![i];
         if(is_group_name_sign(c)) {
             if(gap == 1 && count > 0) {
                 fixed[count] = '_';
@@ -721,12 +721,12 @@ def as_group_name(name: string) : string {
 
 /** a dotted name made of names of one word: each part through as_group_name, empty parts dropped */
 def as_dotted_group_name(name: string) : string {
-    chars : _int8[]? = name.data;
+    chars : char[]? = name.data;
     if(chars == null) { return "group"; }
-    size : _int64 = sizeof(chars!!);
+    size : long = sizeof(chars!!);
     fixed : string = "";
-    start : _int64 = 0;
-    for(i : _int64 = 0; i <= size; i++) {
+    start : long = 0;
+    for(i : long = 0; i <= size; i++) {
         if(i == size || chars!![i] == '.') {
             if(i > start) {
                 part := as_group_name(new string(chars!!, start, i));
@@ -747,13 +747,13 @@ def as_dotted_group_name(name: string) : string {
  * @param holder  the group it is declared in, or -1 at the top of a file
  * @return 1 when the name is fine
  */
-def check_group_name(p: parse_state, group: _int64, holder: _int64) : _int64 {
+def check_group_name(p: parse_state, group: long, holder: long) : long {
     tree : syntax_tree = p.tree;
-    name_token : _int64 = tree.tokens!![group];
-    name : _int64 = name_node_of(tree, group);
+    name_token : long = tree.tokens!![group];
+    name : long = name_node_of(tree, group);
     if(name < 0) { return 0; }
-    from : _int64 = p.start_of(name_token);
-    to : _int64 = name_end(p, group);
+    from : long = p.start_of(name_token);
+    to : long = name_end(p, group);
     group_note : string = "group names are what `-test-only` takes, joined by dots; letters, digits and _ only";
 
     if(tree.kinds!![name] == N_STRING_TEMPLATE) {
@@ -765,8 +765,8 @@ def check_group_name(p: parse_state, group: _int64, holder: _int64) : _int64 {
     }
 
     value := string_value(p, name_token);
-    chars : _int8[]? = value.data;
-    size : _int64 = 0;
+    chars : char[]? = value.data;
+    size : long = 0;
     if(chars != null) { size = sizeof(chars!!); }
     if(size == 0) {
         report_test_mistake(p, name_token, "E0107", "a group's name cannot be empty", from, to)
@@ -776,13 +776,13 @@ def check_group_name(p: parse_state, group: _int64, holder: _int64) : _int64 {
         return 0;
     }
 
-    has_bad_sign : _int64 = 0;
-    bad_sign : _int64 = 0;
-    empty_part : _int64 = 0;
-    part_length : _int64 = 0;
-    dots : _int64 = 0;
-    for(i : _int64 = 0; i < size; i++) {
-        c : _int64 = chars!![i];
+    has_bad_sign : long = 0;
+    bad_sign : long = 0;
+    empty_part : long = 0;
+    part_length : long = 0;
+    dots : long = 0;
+    for(i : long = 0; i < size; i++) {
+        c : long = chars!![i];
         if(c == '.') {
             if(part_length == 0) { empty_part = 1; }
             part_length = 0;
@@ -798,7 +798,7 @@ def check_group_name(p: parse_state, group: _int64, holder: _int64) : _int64 {
     if(part_length == 0) { empty_part = 1; }
 
     if(has_bad_sign) {
-        what : string = "`" + new string(bad_sign as _int8) + "` is not allowed in a group's name";
+        what : string = "`" + new string(bad_sign as char) + "` is not allowed in a group's name";
         if(bad_sign == ' ') { what = "a space is not allowed in a group's name"; }
         else if(bad_sign < 0) { what = "a letter outside a-z and A-Z is not allowed in a group's name"; }
         else if(bad_sign < 32) { what = "an invisible sign is not allowed in a group's name"; }
@@ -831,7 +831,7 @@ def check_group_name(p: parse_state, group: _int64, holder: _int64) : _int64 {
     if(dots > 0 && holder >= 0) {
         holder_name := written_name(p, holder);
         last : string = value;
-        for(i : _int64 = size - 1; i >= 0; i--) {
+        for(i : long = size - 1; i >= 0; i--) {
             if(chars!![i] == '.') {
                 last = new string(chars!!, i + 1, size);
                 break;
@@ -854,18 +854,18 @@ def check_group_name(p: parse_state, group: _int64, holder: _int64) : _int64 {
  *
  * @return 1 when the name is fine
  */
-def check_test_name(p: parse_state, test: _int64) : _int64 {
+def check_test_name(p: parse_state, test: long) : long {
     tree : syntax_tree = p.tree;
-    name_token : _int64 = tree.tokens!![test];
-    name : _int64 = name_node_of(tree, test);
+    name_token : long = tree.tokens!![test];
+    name : long = name_node_of(tree, test);
     if(name < 0) { return 0; }
-    from : _int64 = p.start_of(name_token);
-    to : _int64 = name_end(p, test);
+    from : long = p.start_of(name_token);
+    to : long = name_end(p, test);
 
     // the written text: the whole name, or the pieces of a computed one
     first_text : string = "";
     last_text : string = "";
-    line_breaker : _int64 = 0 - 1;
+    line_breaker : long = 0 - 1;
     if(tree.kinds!![name] == N_LITERAL) {
         first_text = string_value(p, name_token);
         last_text = first_text;
@@ -886,7 +886,7 @@ def check_test_name(p: parse_state, test: _int64) : _int64 {
             return 0;
         }
     } else {
-        piece : _int64 = tree.first_child!![name];
+        piece : long = tree.first_child!![name];
         first_text = string_value(p, tree.tokens!![piece]);
         while(piece >= 0) {
             if(tree.kinds!![piece] == N_LITERAL) {
@@ -916,8 +916,8 @@ def check_test_name(p: parse_state, test: _int64) : _int64 {
          .with_note("the listing would not show it, and `-test-only` would need it typed exactly");
         if(tree.kinds!![name] == N_LITERAL) {
             // the text between the quotes, as written, without the spaces at its ends
-            inner_from : _int64 = from + 1;
-            inner_to : _int64 = to - 1;
+            inner_from : long = from + 1;
+            inner_to : long = to - 1;
             while(inner_from < inner_to && p.source[inner_from] == ' ') { inner_from++; }
             while(inner_to > inner_from && p.source[inner_to - 1] == ' ') { inner_to--; }
             trimmed : string = "";
@@ -933,21 +933,21 @@ def check_test_name(p: parse_state, test: _int64) : _int64 {
 }
 
 /** is `text` (not empty) nothing but spaces? */
-def only_spaces(text: string) : _int64 {
-    chars : _int8[]? = text.data;
+def only_spaces(text: string) : long {
+    chars : char[]? = text.data;
     if(chars == null) { return 0; }
-    for(i : _int64 = 0; i < sizeof(chars!!); i++) {
+    for(i : long = 0; i < sizeof(chars!!); i++) {
         if(chars!![i] != ' ') { return 0; }
     }
     return 1;
 }
 
 /** the first character below 32 in `text` (a line break, a tab ...); -1 when there is none */
-def first_control_sign(text: string) : _int64 {
-    chars : _int8[]? = text.data;
+def first_control_sign(text: string) : long {
+    chars : char[]? = text.data;
     if(chars == null) { return 0 - 1; }
-    for(i : _int64 = 0; i < sizeof(chars!!); i++) {
-        c : _int64 = chars!![i];
+    for(i : long = 0; i < sizeof(chars!!); i++) {
+        c : long = chars!![i];
         if(c >= 0 && c < 32) { return c; }
     }
     return 0 - 1;
@@ -958,11 +958,11 @@ def first_control_sign(text: string) : _int64 {
  * count as one group), or two of one set-up word. Groups at the top of files are compared across
  * the whole build, by the backend.
  */
-def check_repeated_name(p: parse_state, node: _int64, first_named: hash_map<string, first_test_declaration>) {
+def check_repeated_name(p: parse_state, node: long, first_named: hash_map<string, first_test_declaration>) {
     tree : syntax_tree = p.tree;
-    kind : _int64 = tree.kinds!![node];
-    container : _int64 = tree.parents!![node];
-    at_top : _int64 = container >= 0 && tree.kinds!![container] == N_FILE;
+    kind : long = tree.kinds!![node];
+    container : long = tree.parents!![node];
+    at_top : long = container >= 0 && tree.kinds!![container] == N_FILE;
     if(kind == N_TESTS && at_top) { return; }
 
     name : string = "";
@@ -977,14 +977,14 @@ def check_repeated_name(p: parse_state, node: _int64, first_named: hash_map<stri
 
     group_words : string = "the file's group \"" + default_group_name(p.file) + "\"";
     if(!at_top) {
-        group : _int64 = group_holding(tree, container, 0);
+        group : long = group_holding(tree, container, 0);
         if(group >= 0) { group_words = "\"" + group_full_name(p, group) + "\""; }
     }
 
-    token : _int64 = tree.tokens!![node];
-    first_token : _int64 = tree.tokens!![earlier!!.node];
-    from : _int64 = p.start_of(token);
-    to : _int64 = name_end(p, node);
+    token : long = tree.tokens!![node];
+    first_token : long = tree.tokens!![earlier!!.node];
+    from : long = p.start_of(token);
+    to : long = name_end(p, node);
     if(kind == N_TEST_HOOK) {
         report_test_mistake(p, token, "E0118", "a second `" + name + "` in " + group_words, from, to)
          .with_label("a group has one `" + name + "`")

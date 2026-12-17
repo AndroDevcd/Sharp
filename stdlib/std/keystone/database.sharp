@@ -20,7 +20,7 @@ import ( std, std.io, std.data, std.di )
  *
  *      @dao
  *      class user_dao base keystone_dao {
- *          @update def change(person: user) : _int64;
+ *          @update def change(person: user) : long;
  *          def rename_both(a: user, b: user) {
  *              database().transaction { change(a); change(b); };
  *          }
@@ -60,7 +60,7 @@ class keystone_database {
     /** every watch of every database of this program, by the file it is on: a write through one handle wakes the watches of another handle on the same file */
     private static everywhere : list<scoped_watch> = new list<scoped_watch>();
     private static everywhere_guard : object = new _object_();
-    private depth : _int64 = 0;                              // transactions inside transactions: a flow waits until the outermost has committed
+    private depth : long = 0;                              // transactions inside transactions: a flow waits until the outermost has committed
     private pending : list<string> = new list<string>();     // the tables written to inside it
 
     /** which engine the program's databases go through: the real one, or a test's (test_keystone(), std.testing) */
@@ -113,7 +113,7 @@ class keystone_database {
             depth--;
             if(depth == 0 && pending.size() > 0) {
                 changed = new string[pending.size()];
-                for(i : _int64 = 0; i < pending.size(); i++) { changed[i] = pending.at(i); }
+                for(i : long = 0; i < pending.size(); i++) { changed[i] = pending.at(i); }
                 pending.clear();
             }
         }
@@ -160,9 +160,9 @@ class keystone_database {
     /** (written code's) these tables were written to: the watches of observable queries that read one run again - when the transaction they are in has committed */
     def tables_changed(names: string[]) {
         if(depth > 0) {
-            for(i : _int64 = 0; i < sizeof(names); i++) {
+            for(i : long = 0; i < sizeof(names); i++) {
                 known : bool = false;
-                for(k : _int64 = 0; k < pending.size(); k++) { if(pending.at(k) == names[i]) { known = true; } }
+                for(k : long = 0; k < pending.size(); k++) { if(pending.at(k) == names[i]) { known = true; } }
                 if(!known) { pending.add(names[i]); }
             }
             return;
@@ -188,15 +188,15 @@ class keystone_database {
         mine : string = scope();
         lock(everywhere_guard) {
             kept := new list<scoped_watch>();
-            for(i : _int64 = 0; i < everywhere.size(); i++) {
+            for(i : long = 0; i < everywhere.size(); i++) {
                 if(everywhere.at(i).watching.is_active()) { kept.add(everywhere.at(i)); }
             }
             everywhere = kept;
-            for(i : _int64 = 0; i < everywhere.size(); i++) {
+            for(i : long = 0; i < everywhere.size(); i++) {
                 if(everywhere.at(i).scope == mine) { found.add(everywhere.at(i).watching); }
             }
         }
-        for(i : _int64 = 0; i < found.size(); i++) {
+        for(i : long = 0; i < found.size(); i++) {
             if(found.at(i).wants(changed)) { found.at(i).run(); }
         }
     }
@@ -205,7 +205,7 @@ class keystone_database {
     def close() {
         lock(self) {
             if(link == null) { return; }
-            for(i : _int64 = 0; i < watches.size(); i++) { watches.at(i).stop(); }
+            for(i : long = 0; i < watches.size(); i++) { watches.at(i).stop(); }
             watches = new list<flow_watch>();
             used!!.release(where, link!!);
             link = null;

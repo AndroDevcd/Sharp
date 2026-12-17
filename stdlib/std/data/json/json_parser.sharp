@@ -34,7 +34,7 @@ import (std.io, platform.kernel)/**
  * Not thread safe.
  */
 class json_parser {
-    private max_depth : _int64 = 1000;
+    private max_depth : long = 1000;
 
     /* the three words of JSON, made once (a literal where it is used is a new string every time) */
     protected static const word_true : string = "true";
@@ -42,9 +42,9 @@ class json_parser {
     protected static const word_null : string = "null";
 
     /* the text being parsed and the place in it (protected, as the pieces below: json_reader reads with them) */
-    protected chars : _int8[]?;
-    protected count : _int64 = 0;
-    protected pos : _int64 = 0;
+    protected chars : char[]?;
+    protected count : long = 0;
+    protected pos : long = 0;
 
     /*
     * Instead of a function that calls itself for every nested value, the
@@ -54,7 +54,7 @@ class json_parser {
     */
     private open_values : json_value[]?;
     private open_names : string[]?;
-    private depth : _int64 = 0;
+    private depth : long = 0;
 
     /*
     * The member names this parse has made, found by a hash of their
@@ -65,8 +65,8 @@ class json_parser {
     * that finds its few places taken is simply made again.
     */
     private seen_names : string[]?;
-    private static const name_slots : _int64 = 64;
-    private static const longest_shared_name : _int64 = 32;
+    private static const name_slots : long = 64;
+    private static const longest_shared_name : long = 32;
 
     /** parse `text` with the default settings. Throws json_exception when it is not valid JSON. */
     static def parse(text: string) : json_value {
@@ -98,7 +98,7 @@ class json_parser {
      * this parser.
      * Throws illegal_argument_exception when depth is negative.
      */
-    def set_max_depth(depth: _int64) : json_parser {
+    def set_max_depth(depth: long) : json_parser {
         if(depth < 0) {
             throw new illegal_argument_exception("set_max_depth: the depth cannot be negative");
         }
@@ -107,7 +107,7 @@ class json_parser {
     }
 
     /** the nesting depth this parser allows */
-    def get_max_depth() : _int64 {
+    def get_max_depth() : long {
         return max_depth;
     }
 
@@ -142,7 +142,7 @@ class json_parser {
             if(pos >= count) {
                 fail("expected a value but the text ends");
             }
-            ch : _int64 = chars[pos];
+            ch : long = chars[pos];
             value : json_value? = null;
 
             if(ch == '{' || ch == '[') {
@@ -264,7 +264,7 @@ class json_parser {
         if(depth >= sizeof(open_values)) {
             more_values := new json_value[depth * 2];
             more_names := new string[depth * 2];
-            for(i : _int64 = 0; i < depth; i++) {
+            for(i : long = 0; i < depth; i++) {
                 more_values[i] = open_values[i];
                 more_names[i] = open_names[i];
             }
@@ -282,7 +282,7 @@ class json_parser {
     /** step over the four white space characters JSON allows */
     protected def skip_space() {
         while(pos < count) {
-            ch : _int64 = chars[pos];
+            ch : long = chars[pos];
             if(ch != ' ' && ch != '\n' && ch != '\r' && ch != '\t') {
                 return;
             }
@@ -316,10 +316,10 @@ class json_parser {
      * again (see seen_names).
      */
     private def read_name() : string {
-        first : _int64 = pos + 1;
-        limit : _int64 = first + longest_shared_name;
-        scan : _int64 = first;
-        hash : _int64 = 7;
+        first : long = pos + 1;
+        limit : long = first + longest_shared_name;
+        scan : long = first;
+        hash : long = 7;
         while(scan < count && scan < limit && chars[scan] != '"' && chars[scan] != 92 && (chars[scan] & 0xff) >= 32) {
             hash = (hash * 31 + (chars[scan] & 0xff)) & 0xffffff;
             scan++;
@@ -328,13 +328,13 @@ class json_parser {
             return read_string(); // long, with an escape, empty or malformed: the general way
         }
 
-        length : _int64 = scan - first;
+        length : long = scan - first;
         pos = scan + 1;
         if(seen_names == null) {
             seen_names = new string[name_slots];
         }
-        slot : _int64 = hash & (name_slots - 1);
-        for(tries : _int64 = 0; tries < 4; tries++) {
+        slot : long = hash & (name_slots - 1);
+        for(tries : long = 0; tries < 4; tries++) {
             known := seen_names[slot];
             if(io_strings.is_null(known)) {
                 name := new string(chars!!, first, scan);
@@ -343,7 +343,7 @@ class json_parser {
             }
             if(sizeof(known.data) == length) {
                 same : bool = true;
-                for(i : _int64 = 0; i < length; i++) {
+                for(i : long = 0; i < length; i++) {
                     if(known.data[i] != chars[first + i]) {
                         same = false;
                         break;
@@ -360,8 +360,8 @@ class json_parser {
 
     /** read the literal `word` (true, false, null) at the current place */
     protected def read_word(word: string) {
-        n : _int64 = sizeof(word.data);
-        for(i : _int64 = 0; i < n; i++) {
+        n : long = sizeof(word.data);
+        for(i : long = 0; i < n; i++) {
             if(pos + i >= count || chars[pos + i] != word.data[i]) {
                 fail("expected a value (did you mean " + word + "?)");
             }
@@ -383,8 +383,8 @@ class json_parser {
      * (1.5 is 15 / 10; 2.5e3 is 25 * 100.) The others - more digits, larger
      * exponents, -0 - are handed to the runtime's strtod as before.
      */
-    protected def read_number() : decimal {
-        start : _int64 = pos;
+    protected def read_number() : double {
+        start : long = pos;
         negative : bool = false;
         if(chars[pos] == '-') {
             negative = true;
@@ -392,9 +392,9 @@ class json_parser {
         }
 
         /* the digits as a whole number, as long as they fit; how many of them are behind the point */
-        digits : _int64 = 0;
+        digits : long = 0;
         fits : bool = true;
-        behind_point : _int64 = 0;
+        behind_point : long = 0;
 
         // the whole part: a single 0, or digits that do not start with 0
         if(pos >= count || (chars[pos] < '0' || chars[pos] > '9')) {
@@ -434,7 +434,7 @@ class json_parser {
         }
 
         // the exponent
-        exponent : _int64 = 0;
+        exponent : long = 0;
         if(pos < count && (chars[pos] == 'e' || chars[pos] == 'E')) {
             pos++;
             exponent_negative : bool = false;
@@ -456,15 +456,15 @@ class json_parser {
             }
         }
 
-        power : _int64 = exponent - behind_point;
+        power : long = exponent - behind_point;
         if(fits && (digits != 0 || !negative) && power >= 0 - 22 && power <= 22) {
-            result : decimal = digits;
-            scale : decimal = 1;
-            steps : _int64 = power;
+            result : double = digits;
+            scale : double = 1;
+            steps : long = power;
             if(steps < 0) {
                 steps = 0 - steps;
             }
-            for(i : _int64 = 0; i < steps; i++) {
+            for(i : long = 0; i < steps; i++) {
                 scale = scale * 10;
             }
             if(power < 0) {
@@ -478,23 +478,23 @@ class json_parser {
             return result;
         }
 
-        text := new _int8[pos - start];
+        text := new char[pos - start];
         memcopy(chars!!, text, 0, start, pos);
         return chars_to_decimal(text);
     }
 
     /** read a string in double quotes at the current place and return its content with the escapes resolved */
     protected def read_string() : string {
-        opening : _int64 = pos;
+        opening : long = pos;
         pos++; // the opening quote
 
         // most strings have no escapes: find the end first and copy in one piece
-        scan : _int64 = pos;
+        scan : long = pos;
         while(scan < count && chars[scan] != '"' && chars[scan] != 92 && (chars[scan] & 0xff) >= 32) {
             scan++;
         }
         if(scan < count && chars[scan] == '"') {
-            first : _int64 = pos;
+            first : long = pos;
             pos = scan + 1;
             if(scan > first) {
                 return new string(chars!!, first, scan);
@@ -508,7 +508,7 @@ class json_parser {
                 pos = opening;
                 fail("the string that starts here is never closed");
             }
-            ch : _int64 = chars[pos] & 0xff;
+            ch : long = chars[pos] & 0xff;
             if(ch == '"') {
                 pos++;
                 break;
@@ -527,7 +527,7 @@ class json_parser {
             if(pos + 1 >= count) {
                 fail("the text ends in the middle of an escape");
             }
-            escape : _int64 = chars[pos + 1];
+            escape : long = chars[pos + 1];
             if(escape == '"') { buf.append_char('"'); pos += 2; }
             else if(escape == 92) { buf.append_char(92); pos += 2; }
             else if(escape == '/') { buf.append_char('/'); pos += 2; }
@@ -537,7 +537,7 @@ class json_parser {
             else if(escape == 'r') { buf.append_char(13); pos += 2; }
             else if(escape == 't') { buf.append_char(9); pos += 2; }
             else if(escape == 'u') {
-                code : _int64 = read_hex4(pos + 2);
+                code : long = read_hex4(pos + 2);
                 if(code >= 0xDC00 && code <= 0xDFFF) {
                     fail("a low surrogate escape without the high surrogate in front of it");
                 }
@@ -546,7 +546,7 @@ class json_parser {
                     if(pos + 7 >= count || chars[pos + 6] != 92 || chars[pos + 7] != 'u') {
                         fail("a high surrogate escape must be followed by a low surrogate escape");
                     }
-                    low : _int64 = read_hex4(pos + 8);
+                    low : long = read_hex4(pos + 8);
                     if(low < 0xDC00 || low > 0xDFFF) {
                         fail("a high surrogate escape must be followed by a low surrogate escape");
                     }
@@ -565,13 +565,13 @@ class json_parser {
     }
 
     /** the value of the four hexadecimal digits at index `at` */
-    private def read_hex4(at: _int64) : _int64 {
+    private def read_hex4(at: long) : long {
         if(at + 4 > count) {
             fail("expected four hexadecimal digits after \\u but the text ends");
         }
-        code : _int64 = 0;
-        for(i : _int64 = 0; i < 4; i++) {
-            digit : _int64 = character.digit_value(chars[at + i], 16);
+        code : long = 0;
+        for(i : long = 0; i < 4; i++) {
+            digit : long = character.digit_value(chars[at + i], 16);
             if(digit < 0) {
                 pos = at + i;
                 fail("expected a hexadecimal digit after \\u but found " + describe(chars[at + i]));
@@ -582,7 +582,7 @@ class json_parser {
     }
 
     /** append the character with the given Unicode number as UTF-8 bytes */
-    private static def append_utf8(buf: char_buffer, code: _int64) {
+    private static def append_utf8(buf: char_buffer, code: long) {
         if(code < 0x80) {
             buf.append_char(code);
         } else if(code < 0x800) {
@@ -605,8 +605,8 @@ class json_parser {
     /* ------------------------------------------------------------------ */
 
     /** a character for an error message: 'x', or its code when it cannot be printed */
-    protected static def describe(ch: _int64) : string {
-        code : _int64 = ch & 0xff;
+    protected static def describe(ch: long) : string {
+        code : long = ch & 0xff;
         if(code < 32 || code > 126) {
             return "the character with code " + io_strings.int_to_string(code);
         }
@@ -616,9 +616,9 @@ class json_parser {
     /** throw a json_exception for the current place */
     protected def fail(what: string) {
         // work out line and column of `pos`
-        line : _int64 = 1;
-        column : _int64 = 1;
-        for(i : _int64 = 0; i < pos && i < count; i++) {
+        line : long = 1;
+        column : long = 1;
+        for(i : long = 0; i < pos && i < count; i++) {
             if(chars[i] == '\n') {
                 line++;
                 column = 1;
@@ -627,7 +627,7 @@ class json_parser {
             }
         }
         message := what + " at line " + io_strings.int_to_string(line) + ", column " + io_strings.int_to_string(column);
-        at : _int64 = pos;
+        at : long = pos;
         chars = null;
         open_values = null;
         open_names = null;

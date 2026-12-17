@@ -48,11 +48,13 @@ import (
  *      compiler's globals (`user_main_method`, `genesis_method`,
  *      `compressedCompilationClasses`, the `used` flags).
  */
-const MAIN_NONE           : _int64 = 0 - 1; // no `main` in the program
-const MAIN_ARGS_INT       : _int64 = 0;     // def main(args: string[]) : int       (the C++ compiler's main_method_sig 0)
-const MAIN_ARGS           : _int64 = 1;     // def main(args: string[])             (1)
-const MAIN_NO_ARGS        : _int64 = 2;     // def main()                           (2)
-const MAIN_NO_ARGS_INT    : _int64 = 3;     // def main() : int                     (3)
+const MAIN_NONE           : long = 0 - 1; // no `main` in the program
+const MAIN_ARGS_INT       : long = 0;     // def main(args: string[]) : int       (the C++ compiler's main_method_sig 0)
+const MAIN_ARGS           : long = 1;     // def main(args: string[])             (1)
+const MAIN_NO_ARGS        : long = 2;     // def main()                           (2)
+const MAIN_NO_ARGS_INT    : long = 3;     // def main() : int_ref                 (3)
+const MAIN_ARGS_PLAIN     : long = 4;     // def main(args: string[]) : int       (the result a plain number)
+const MAIN_NO_ARGS_PLAIN  : long = 5;     // def main() : int
 
 /**
  * ANALYSIS THAT WAS LEFT FOR LATER
@@ -78,10 +80,10 @@ interface late_analysis {
 class analysed_program {
     prog : sharp_program;
     late : late_analysis?;                  // set when bodies were left for later; null in a build that analysed everything
-    usage_stamp : _int64 = 0;               // the last stamp the use collector was given (usage/usage.sharp): each owner gets its own
+    usage_stamp : long = 0;               // the last stamp the use collector was given (usage/usage.sharp): each owner gets its own
 
     main_function : sharp_function?;        // the entry point; null when there is none
-    main_form : _int64 = MAIN_NONE;         // MAIN_...: which of the four forms it has
+    main_form : long = MAIN_NONE;         // MAIN_...: which of the four forms it has
     startup_function : sharp_function?;     // platform.kernel#platform.srt_init: the VM starts here and it calls main
     annotation_init : sharp_function?;      // platform.kernel#platform.annotation_init: filled in by the generator too (the program's annotations)
     annotation_needs : list<sharp_declaration>?;    // what the objects of the program's annotations use (usage/usage.sharp): kept with annotation_init
@@ -97,14 +99,14 @@ class analysed_program {
     reached_functions : list<sharp_function>;   // what the program can come to from main and the start-up code
     reached_classes : list<sharp_class>;
     reached_fields : list<sharp_field>;         // fields and globals
-    reached_for_runtime : _int64 = 0;           // how many of `required_classes` nothing in the program led to
+    reached_for_runtime : long = 0;           // how many of `required_classes` nothing in the program led to
 
     // per source file: 1 a test file, 0 not (finalizer/layout/kept.sharp, is_test_file - asked once per file)
     test_file_answers : name_table<numbered_answer> = new name_table<numbered_answer>();
-    test_files_settled : _int64 = 0;        // 1: test_file_answers holds every file of the program (all are settled together)
+    test_files_settled : long = 0;        // 1: test_file_answers holds every file of the program (all are settled together)
 
-    errors : _int64 = 0;                    // errors of the whole build AFTER the warning switches (-werror makes
-    warnings : _int64 = 0;                  // warnings errors, -w drops them): code generation runs only when errors is 0
+    errors : long = 0;                    // errors of the whole build AFTER the warning switches (-werror makes
+    warnings : long = 0;                  // warnings errors, -w drops them): code generation runs only when errors is 0
 
     analysed_program(prog: sharp_program) {
         self->prog = prog;
@@ -121,18 +123,20 @@ class analysed_program {
 
 /** a number kept in a name_table (which holds objects): one answer per name */
 class numbered_answer {
-    value : _int64;
+    value : long;
 
-    numbered_answer(value: _int64) {
+    numbered_answer(value: long) {
         self->value = value;
     }
 }
 
 /** the words for a MAIN_ form, as -analysis prints it */
-def main_form_text(form: _int64) : string {
-    if(form == MAIN_ARGS_INT) { return "main(args: string[]) : int"; }
+def main_form_text(form: long) : string {
+    if(form == MAIN_ARGS_INT) { return "main(args: string[]) : int_ref"; }
     if(form == MAIN_ARGS) { return "main(args: string[])"; }
     if(form == MAIN_NO_ARGS) { return "main()"; }
-    if(form == MAIN_NO_ARGS_INT) { return "main() : int"; }
+    if(form == MAIN_NO_ARGS_INT) { return "main() : int_ref"; }
+    if(form == MAIN_ARGS_PLAIN) { return "main(args: string[]) : int"; }
+    if(form == MAIN_NO_ARGS_PLAIN) { return "main() : int"; }
     return "none";
 }

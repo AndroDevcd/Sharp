@@ -54,7 +54,7 @@ class process {
     }
 
     private command_line : string;
-    private code : decimal = 0;
+    private code : double = 0;
     private out_text : string = "";
     private err_text : string = "";
 
@@ -95,7 +95,7 @@ class process {
         return run_internal(command, "", 0, 1);
     }
 
-    private static def run_internal(command: string, input: string, has_input: decimal, merged: decimal) : process {
+    private static def run_internal(command: string, input: string, has_input: double, merged: double) : process {
         result := new process(command);
         answer : program_result = get<program_runner>().run(command, input, has_input != 0, merged != 0);
         result.code = answer.code;
@@ -109,7 +109,7 @@ class process {
      * input coming from the keyboard), wait for it, and return its exit
      * code.
      */
-    static def execute(command: string) : decimal {
+    static def execute(command: string) : double {
         return get<program_runner>().execute(command);
     }
 
@@ -123,7 +123,7 @@ class process {
     }
 
     /** the exit code of the command: 0 for success */
-    def exit_code() : decimal {
+    def exit_code() : double {
         return code;
     }
 
@@ -183,7 +183,7 @@ class process {
     }
 
     /** the number the system knows THIS program by (what subprocess.id() is, seen from the program that started it) */
-    static def id() : _int64 {
+    static def id() : long {
         if(build.is_windows()) { return GetCurrentProcessId(); }
         return getpid();
     }
@@ -202,7 +202,7 @@ class process {
 
 /** what a command gave when it had run to its end */
 class program_result {
-    code : decimal = 0;
+    code : double = 0;
     output : string = "";
     errors : string = "";
 }
@@ -218,7 +218,7 @@ interface program_runner {
     def run(command: string, input: string, has_input: bool, merged: bool) : program_result;
 
     /** run `command` with the console as its input and output; its exit code */
-    def execute(command: string) : decimal;
+    def execute(command: string) : double;
 
     /** can a program be started that is talked to WHILE it runs (subprocess)? */
     def starts_live_programs() : bool;
@@ -285,7 +285,7 @@ class process_hal : program_runner {
         return result;
     }
 
-    override def execute(command: string) : decimal {
+    override def execute(command: string) : double {
         status := sys(command);
         return decode_status(status.value);
     }
@@ -293,7 +293,7 @@ class process_hal : program_runner {
     override def starts_live_programs() : bool { return true; }
 
     /** what sys() returns, turned into the exit code of the command */
-    private static def decode_status(status: decimal) : decimal {
+    private static def decode_status(status: double) : double {
         if(build.is_windows()) {
             return status; // cmd.exe hands the exit code through as it is
         }
@@ -301,7 +301,7 @@ class process_hal : program_runner {
             return status; // the shell could not be started
         }
         // unix "wait status": the low 7 bits are the signal that ended the command, the next 8 the exit code
-        signal : decimal = status & 0x7f;
+        signal : double = status & 0x7f;
         if(signal != 0) {
             return 128 + signal;
         }
@@ -376,14 +376,14 @@ class mock_process_hal : program_runner {
 
     /** what the command was handed as its input the last time it ran (run_with_input); "" when none */
     def input_of(command: string) : string {
-        for(i : _int64 = commands.size() - 1; i >= 0; i--) {
+        for(i : long = commands.size() - 1; i >= 0; i--) {
             if(commands.at(i) == command) { return inputs.at(i); }
         }
         return "";
     }
 
     private def script_for(command: string) : mock_program {
-        for(i : _int64 = scripts.size() - 1; i >= 0; i--) {
+        for(i : long = scripts.size() - 1; i >= 0; i--) {
             if(scripts.at(i).fits(command)) { return scripts.at(i); }
         }
         if(other != null) { return other!!; }
@@ -403,7 +403,7 @@ class mock_process_hal : program_runner {
         return result;
     }
 
-    override def execute(command: string) : decimal {
+    override def execute(command: string) : double {
         commands.add(command);
         inputs.add("");
         return script_for(command).code;
@@ -418,7 +418,7 @@ class mock_program {
     by_its_start : bool;
     out : string = "";
     err : string = "";
-    code : decimal = 0;
+    code : double = 0;
 
     mock_program(command: string, by_its_start: bool) {
         self->command = command;
@@ -432,7 +432,7 @@ class mock_program {
     def prints_error(text: string) : self { err = text; return self; }
 
     /** the exit code it ends with (0 when this is not said) */
-    def exits(exit_code: decimal) : self { code = exit_code; return self; }
+    def exits(exit_code: double) : self { code = exit_code; return self; }
 
     /** is `asked` the command line this one stands for? */
     def fits(asked: string) : bool {

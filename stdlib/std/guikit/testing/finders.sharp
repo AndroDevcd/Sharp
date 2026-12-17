@@ -61,29 +61,29 @@ import (
  */
 
 // what one step of a question does (query_step.how)
-const STEP_TAG       : _int64 = 0;      // find: the widgets with this tag
-const STEP_TEXT      : _int64 = 1;      // find: the widgets that show these words
-const STEP_KIND      : _int64 = 2;      // find: the widgets of a class
-const STEP_ROOT      : _int64 = 3;      // the whole screen
-const STEP_KIDS      : _int64 = 4;      // the widgets right inside those found so far
-const STEP_PARENT    : _int64 = 5;      // the widgets those found so far are in
-const STEP_ONLY_TAG  : _int64 = 6;      // of those found so far, the ones with this tag
-const STEP_ONLY_TEXT : _int64 = 7;      // ... that show these words
-const STEP_ONLY_KIND : _int64 = 8;      // ... of a class
-const STEP_PICK      : _int64 = 9;      // one of those found so far
-const STEP_ONLY_STATE : _int64 = 10;    // ... that are on, off, enabled, disabled or in sight (query_step.what says which)
+const STEP_TAG       : long = 0;      // find: the widgets with this tag
+const STEP_TEXT      : long = 1;      // find: the widgets that show these words
+const STEP_KIND      : long = 2;      // find: the widgets of a class
+const STEP_ROOT      : long = 3;      // the whole screen
+const STEP_KIDS      : long = 4;      // the widgets right inside those found so far
+const STEP_PARENT    : long = 5;      // the widgets those found so far are in
+const STEP_ONLY_TAG  : long = 6;      // of those found so far, the ones with this tag
+const STEP_ONLY_TEXT : long = 7;      // ... that show these words
+const STEP_ONLY_KIND : long = 8;      // ... of a class
+const STEP_PICK      : long = 9;      // one of those found so far
+const STEP_ONLY_STATE : long = 10;    // ... that are on, off, enabled, disabled or in sight (query_step.what says which)
 
-const THE_ONLY : _int64 = 0 - 1;        // query_step.place: there must be exactly one
-const THE_LAST : _int64 = 0 - 2;
+const THE_ONLY : long = 0 - 1;        // query_step.place: there must be exactly one
+const THE_LAST : long = 0 - 2;
 
 /** one step of a question: what to find, or what to keep of what was found */
 stable class query_step {
-    how : _int64 = STEP_TAG;
+    how : long = STEP_TAG;
     what : string = "";             // the tag, or the words
     fits : (view)(bool)?;           // STEP_KIND, STEP_ONLY_KIND: is this view's widget of the class?
-    place : _int64 = THE_ONLY;      // STEP_PICK: which one
+    place : long = THE_ONLY;      // STEP_PICK: which one
 
-    query_step(kind: _int64, words: string) {
+    query_step(kind: long, words: string) {
         how = kind;
         what = words;
     }
@@ -131,7 +131,7 @@ stable class ui_query {
     }
 
     /** ... the step that picks one of what was found */
-    def picked(which: _int64) : ui_query {
+    def picked(which: long) : ui_query {
         pick := new query_step(STEP_PICK, "");
         pick.place = which;
         return and_then(pick);
@@ -140,8 +140,8 @@ stable class ui_query {
     /** the question in words, for the messages: "the words "Delete" inside the tag `row_3`" */
     def asked() : string {
         said : string = "";
-        count : _int64 = steps.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = steps.size();
+        for(i : long = 0; i < count; i++) {
             step : query_step = steps.at(i);
             if(step.how == STEP_ROOT) {
                 said = "the screen";
@@ -175,11 +175,11 @@ stable class ui_query {
         if(h.root() == null) {
             return now;
         }
-        count : _int64 = steps.size();
-        for(s : _int64 = 0; s < count; s++) {
+        count : long = steps.size();
+        for(s : long = 0; s < count; s++) {
             step : query_step = steps.at(s);
             next := new list<view>();
-            found_so_far : _int64 = now.size();
+            found_so_far : long = now.size();
 
             if(step.how == STEP_ROOT) {
                 next.add(h.root()!!);
@@ -188,29 +188,29 @@ stable class ui_query {
                     gather(h.root()!!, step, next);
                 } else {
                     // INSIDE each of those found so far (not the widget itself)
-                    for(i : _int64 = 0; i < found_so_far; i++) {
-                        kids : _int64 = now.at(i).kid_count();
-                        for(k : _int64 = 0; k < kids; k++) {
+                    for(i : long = 0; i < found_so_far; i++) {
+                        kids : long = now.at(i).kid_count();
+                        for(k : long = 0; k < kids; k++) {
                             gather(now.at(i).kids.at(k), step, next);
                         }
                     }
                 }
             } else if(step.how == STEP_KIDS) {
-                for(i : _int64 = 0; i < found_so_far; i++) {
-                    kids : _int64 = now.at(i).kid_count();
-                    for(k : _int64 = 0; k < kids; k++) {
+                for(i : long = 0; i < found_so_far; i++) {
+                    kids : long = now.at(i).kid_count();
+                    for(k : long = 0; k < kids; k++) {
                         if(now.at(i).kids.at(k).shown == 1) { add_once(next, now.at(i).kids.at(k)); }
                     }
                 }
             } else if(step.how == STEP_PARENT) {
-                for(i : _int64 = 0; i < found_so_far; i++) {
+                for(i : long = 0; i < found_so_far; i++) {
                     if(now.at(i).parent != null) { add_once(next, now.at(i).parent!!); }
                 }
             } else if(step.how == STEP_PICK) {
                 if(step.place == THE_ONLY) {
                     if(found_so_far > 1) {
                         before := new ui_query();
-                        for(i : _int64 = 0; i < s; i++) { before.steps.add(steps.at(i)); }
+                        for(i : long = 0; i < s; i++) { before.steps.add(steps.at(i)); }
                         test_screen.fail(word, "" + found_so_far + " widgets fit " + before.asked() + ", and one was meant. "
                                 + "Give each a tag of its own, or say which: .at(n), .first(), .last()");
                     }
@@ -221,7 +221,7 @@ stable class ui_query {
                     next.add(now.at(step.place));
                 }
             } else {
-                for(i : _int64 = 0; i < found_so_far; i++) {
+                for(i : long = 0; i < found_so_far; i++) {
                     if(step.takes(now.at(i))) { next.add(now.at(i)); }
                 }
             }
@@ -238,15 +238,15 @@ stable class ui_query {
         if(step.takes(from)) {
             add_once(into, from);
         }
-        count : _int64 = from.kid_count();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = from.kid_count();
+        for(i : long = 0; i < count; i++) {
             gather(from.kids.at(i), step, into);
         }
     }
 
     private def add_once(into: list<view>, v: view) {
-        count : _int64 = into.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = into.size();
+        for(i : long = 0; i < count; i++) {
             if(into.at(i) == v) { return; }
         }
         into.add(v);
@@ -256,9 +256,9 @@ stable class ui_query {
 /** one widget of the screen: a question, and which of its answers is meant */
 stable class ui_node {
     asks : ui_query;
-    place : _int64 = THE_ONLY;      // a number from 0, THE_ONLY or THE_LAST
+    place : long = THE_ONLY;      // a number from 0, THE_ONLY or THE_LAST
 
-    ui_node(question: ui_query, which: _int64) {
+    ui_node(question: ui_query, which: long) {
         asks = question;
         place = which;
     }
@@ -348,12 +348,12 @@ stable class ui_nodes {
     }
 
     /** how many there are right now */
-    def count() : _int64 {
+    def count() : long {
         return asks.run("count()").size();
     }
 
     /** one of them, counted from 0 in the order they are on the screen */
-    def at(n: _int64) : ui_node {
+    def at(n: long) : ui_node {
         return new ui_node(asks, n);
     }
 
@@ -407,8 +407,8 @@ stable class ui_nodes {
     }
 
     /** there must be exactly this many */
-    def should_have_count(wanted: _int64) : ui_nodes {
-        there : _int64 = count();
+    def should_have_count(wanted: long) : ui_nodes {
+        there : long = count();
         if(there != wanted) {
             test_screen.fail("should_have_count(" + wanted + ")", "" + there + " widgets fit " + asks.asked() + ", not " + wanted);
         }
@@ -420,7 +420,7 @@ stable class ui_nodes {
  * The step that finds, or keeps, the widgets of the class t. It carries the
  * class's name, for the messages ("2 widgets fit the kind `button`").
  */
-def kind_step<t>(how: _int64) : query_step {
+def kind_step<t>(how: long) : query_step {
     name : string = "";
     try {
         name = reflect.of<t>().name;
@@ -433,7 +433,7 @@ def kind_step<t>(how: _int64) : query_step {
 }
 
 /** a question of one step, asked of the whole screen */
-def asking(how: _int64, what: string) : ui_query {
+def asking(how: long, what: string) : ui_query {
     return new ui_query().and_then(new query_step(how, what));
 }
 

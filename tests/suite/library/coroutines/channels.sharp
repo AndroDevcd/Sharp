@@ -26,12 +26,12 @@ import (
 class link {
     input : channel<int_ref>?;
     output : channel<int_ref>?;
-    count : decimal = 0;
-    first : decimal = 0;
+    count : double = 0;
+    first : double = 0;
 }
 
 class flag {
-    value : decimal = 0;
+    value : double = 0;
 }
 
 received_total := new atomic_int();
@@ -39,11 +39,11 @@ received_count := new atomic_int();
 out_of_order := new atomic_int();
 never_reached := new atomic_int();
 closed_seen := new atomic_int();
-warmed_up : decimal = 0;          // warm_up() runs once in the program, before the first test of this file
+warmed_up : double = 0;          // warm_up() runs once in the program, before the first test of this file
 
 def send_range(l: link) {
     out := l.output!!;
-    for(i : decimal = 0; i < l.count; i++) {
+    for(i : double = 0; i < l.count; i++) {
         out.send(l.first + i);
     }
 }
@@ -61,7 +61,7 @@ def drain(l: link) {
 /** receives everything and counts elements that are not exactly previous + 1 */
 def drain_in_order(l: link) {
     source := l.input!!;
-    expected : decimal = l.first;
+    expected : double = l.first;
     for( ;; ) {
         n := source.receive_or_null();
         if(n == null) { break; }
@@ -103,7 +103,7 @@ def warm_up() {
     if(warmed_up == 1) { return; }
     warmed_up = 1;
     run_blocking({ ->
-        for(i : decimal = 0; i < 30; i++) {
+        for(i : double = 0; i < 30; i++) {
             w := deferred { delay(1); return 10; };
             w.await();
             k := launch({ -> yield(); delay(1); });
@@ -117,7 +117,7 @@ def warm_up() {
 
     // the channel itself, without any coroutine
     ch := new channel<int_ref>(4);
-    for(i : decimal = 0; i < 30; i++) {
+    for(i : double = 0; i < 30; i++) {
         ch.send(i);
         ch.try_send(i);
         ch.receive();
@@ -167,7 +167,7 @@ tests "suite.library.coroutines.channels" {
 
         test "rendezvous: the elements of one sender arrive in order, and it finished after its last one was taken" {
             r := new channel<int_ref>();
-            got := new decimal[5];
+            got := new double[5];
             producer : job? = null;
             run_blocking({ ->
                 l := new link();
@@ -176,7 +176,7 @@ tests "suite.library.coroutines.channels" {
                 l.first = 10;
                 p := launch(l) { s -> send_range(s); };
                 producer = p;
-                for(i : decimal = 0; i < 5; i++) { got[i] = r.receive().value; }
+                for(i : double = 0; i < 5; i++) { got[i] = r.receive().value; }
                 p.join();
             });
             expect(got[0]).named("rendezvous 1").should_be(10);
@@ -190,8 +190,8 @@ tests "suite.library.coroutines.channels" {
         // a sender that waits does not finish before a receiver comes
         test "a rendezvous sender waits until try_receive takes its element" {
             r := new channel<int_ref>();
-            still_waiting : decimal = 0;
-            taken : decimal = 0;
+            still_waiting : double = 0;
+            taken : double = 0;
             sender : job? = null;
             run_blocking({ ->
                 l := new link();
@@ -214,14 +214,14 @@ tests "suite.library.coroutines.channels" {
         // ---- unlimited
         test "an unlimited channel takes 1000 elements without waiting, and gives them all back" {
             u := new channel<int_ref>(channels.UNLIMITED);
-            sent : decimal = 0;
-            for(i : decimal = 0; i < 1000; i++) {
+            sent : double = 0;
+            for(i : double = 0; i < 1000; i++) {
                 if(u.try_send(i)) { sent++; }
             }
             expect(sent).named("taken without waiting").should_be(1000);
             expect(u.size()).named("unlimited size").should_be(1000);
-            sum : decimal = 0;
-            for(i : decimal = 0; i < 1000; i++) { sum += u.receive().value; }
+            sum : double = 0;
+            for(i : double = 0; i < 1000; i++) { sum += u.receive().value; }
             expect(sum).named("unlimited sum").should_be(499500);
         }
 
@@ -295,8 +295,8 @@ tests "suite.library.coroutines.channels" {
         // a sender that is waiting when close() is called still delivers
         test "the element of a sender waiting at close survives, then the channel is finished" {
             late := new channel<int_ref>();
-            got : decimal = 0;
-            finished : decimal = 0;
+            got : double = 0;
+            finished : double = 0;
             run_blocking({ ->
                 l := new link();
                 l.output = late;
@@ -369,8 +369,8 @@ tests "suite.library.coroutines.channels" {
             delay(5);
             sender.cancel_and_join();
 
-            first : decimal = 0;
-            second : decimal = 0;
+            first : double = 0;
+            second : double = 0;
             run_blocking({ ->
                 l := new link();
                 l.output = ch;
@@ -410,7 +410,7 @@ tests "suite.library.coroutines.channels" {
     tests "iteration" {
         test "for_each visited every element" {
             ch := new channel<int_ref>(channels.UNLIMITED);
-            for(i : decimal = 1; i <= 10; i++) { ch.send(i); }
+            for(i : double = 1; i <= 10; i++) { ch.send(i); }
             ch.close();
             total := new flag();
             ch.for_each({ n: int_ref -> total.value = total.value + n.value; });
@@ -419,7 +419,7 @@ tests "suite.library.coroutines.channels" {
 
         test "to_list gives every element in order" {
             other := new channel<int_ref>(channels.UNLIMITED);
-            for(i : decimal = 1; i <= 4; i++) { other.send(i * i); }
+            for(i : double = 1; i <= 4; i++) { other.send(i * i); }
             other.close();
             items := other.to_list();
             expect(items.size()).named("to_list size").should_be(4);
@@ -456,14 +456,14 @@ tests "suite.library.coroutines.channels" {
 
     tests "produce" {
         test "produce sends its elements in order, and closes its channel at the end" {
-            got := new decimal[5];
-            at_end : decimal = 0;
-            closed : decimal = 0;
+            got := new double[5];
+            at_end : double = 0;
+            closed : double = 0;
             run_blocking({ ->
                 squares := produce<int_ref>.start({ out: send_channel<int_ref> ->
-                    for(i : decimal = 1; i <= 5; i++) { out.send(i * i); }
+                    for(i : double = 1; i <= 5; i++) { out.send(i * i); }
                 });
-                for(i : decimal = 0; i < 5; i++) { got[i] = squares.receive().value; }
+                for(i : double = 0; i < 5; i++) { got[i] = squares.receive().value; }
                 if(squares.receive_or_null() == null) { at_end = 1; }
                 if(squares.is_closed_for_receive()) { closed = 1; }
             });
@@ -485,7 +485,7 @@ tests "suite.library.coroutines.channels" {
             run_blocking({ ->
                 source := produce<int_ref>.start(8, seed, { out: send_channel<int_ref>, s: object ->
                     l := s as link;
-                    for(i : decimal = 0; i < l.count; i++) { out.send(l.first + i); }
+                    for(i : double = 0; i < l.count; i++) { out.send(l.first + i); }
                 });
                 source.for_each({ n: int_ref -> sum.value = sum.value + n.value; });
             });
@@ -497,7 +497,7 @@ tests "suite.library.coroutines.channels" {
             taken := new flag();
             run_blocking({ ->
                 endless := produce<int_ref>.start({ out: send_channel<int_ref> ->
-                    for(i : decimal = 0; ; i++) { out.send(i); }
+                    for(i : double = 0; ; i++) { out.send(i); }
                 });
                 taken.value = endless.receive().value + endless.receive().value + endless.receive().value;
                 endless.cancel();
@@ -554,12 +554,12 @@ tests "suite.library.coroutines.channels" {
             coroutine_scope({ ->
                 consumers := new job[4];
                 producers := new job[4];
-                for(i : decimal = 0; i < 4; i++) {
+                for(i : double = 0; i < 4; i++) {
                     c := new link();
                     c.input = shared;
                     consumers[i] = launch_on(dispatchers.default_pool(), c) { s -> drain(s); };
                 }
-                for(i : decimal = 0; i < 4; i++) {
+                for(i : double = 0; i < 4; i++) {
                     p := new link();
                     p.output = shared;
                     p.count = 5000;
@@ -612,8 +612,8 @@ tests "suite.library.coroutines.channels" {
                         x.output!!.send(n!!.value + 1);
                     }
                 };
-                value : decimal = 0;
-                for(i : decimal = 0; i < 2000; i++) {
+                value : double = 0;
+                for(i : double = 0; i < 2000; i++) {
                     ping.send(value);
                     value = pong.receive().value;
                 }

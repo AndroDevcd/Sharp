@@ -42,25 +42,25 @@ import (
  *      turns a push followed by a pop into a move; the C++ generator keeps
  *      values on the operand stack where this one keeps them in slots.
  */
-def mark_hand_offs(analyses: function_analyses) : _int64 {
+def mark_hand_offs(analyses: function_analyses) : long {
     code := analyses.code;
-    total : _int64 = code.instructions.size();
-    for(i : _int64 = 0; i < total; i++) { code.instructions.at(i).handed_on = 0; }
+    total : long = code.instructions.size();
+    for(i : long = 0; i < total; i++) { code.instructions.at(i).handed_on = 0; }
     graph := analyses.graph();
     live := analyses.live();
-    marked : _int64 = 0;
-    for(b : _int64 = 0; b < graph.block_count(); b++) {
+    marked : long = 0;
+    for(b : long = 0; b < graph.block_count(); b++) {
         walking := live.out_of(b);
         into_handlers := live.live_into_handlers(b);
-        start : _int64 = graph.starts[b];
-        for(j : _int64 = graph.ends[b] - 1; j > start; j--) {
+        start : long = graph.starts[b];
+        for(j : long = graph.ends[b] - 1; j > start; j--) {
             next := code.instructions.at(j);
             if(next.kind != IR_LINE) {
                 // `walking` is what is live after j: may the instruction before it hand its value on to j?
-                i : _int64 = j - 1;
+                i : long = j - 1;
                 while(i > start && code.instructions.at(i).kind == IR_LINE) { i--; }
                 before := code.instructions.at(i);
-                value : _int64 = slot_written(before);
+                value : long = slot_written(before);
                 if(value >= 0 && code.slot_kinds.at(value) != SLOT_REF && times_read(next, value) == 1
                    && (!walking.has(value) || slot_written(next) == value)
                    && !(into_handlers != null && may_raise(next) && into_handlers!!.has(value))) {
@@ -83,11 +83,11 @@ def mark_hand_offs(analyses: function_analyses) : _int64 {
  * comparison turned round (`a < b` is `b > a`; for decimals too, also with
  * NaN: both are false).
  */
-def put_first(made: ir_instruction, value: _int64) {
+def put_first(made: ir_instruction, value: long) {
     if(made.second != value || made.first == value) { return; }
-    kind : _int64 = made.kind;
+    kind : long = made.kind;
     if(kind == IR_INT_BINARY || kind == IR_DECIMAL_BINARY) {
-        operation : _int64 = made.number;
+        operation : long = made.number;
         if(operation != ARITH_ADD && operation != ARITH_MUL && operation != ARITH_AND && operation != ARITH_OR
            && operation != ARITH_XOR) {
             return;
@@ -102,7 +102,7 @@ def put_first(made: ir_instruction, value: _int64) {
 }
 
 /** the comparison that asks the same with its two operands swapped (CMP_...) */
-def turned_round(operation: _int64) : _int64 {
+def turned_round(operation: long) : long {
     if(operation == CMP_LT) { return CMP_GT; }
     if(operation == CMP_GT) { return CMP_LT; }
     if(operation == CMP_LE) { return CMP_GE; }

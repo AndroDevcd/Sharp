@@ -22,13 +22,13 @@ import (
  *      sizeof("abc")       3
  *      sizeof(thing)       how many fields the object has
  *
- * The result is an `_int32`. A plain number and `null` have no size (E0413).
+ * The result is an `int`. A plain number and `null` have no size (E0413).
  *
  *      C++ comparison: primary/sizeof_expression.cpp.
  */
-def analyse_sizeof(context: analysis_context, node: _int64) : bound_expression {
+def analyse_sizeof(context: analysis_context, node: long) : bound_expression {
     types : type_table = context.session.types;
-    value_node : _int64 = context.tree.first_child!![node];
+    value_node : long = context.tree.first_child!![node];
     if(value_node < 0) { return new bound_error(context.unit, node, types.error_type); }
 
     value := analyse_value(context, value_node, null);
@@ -38,7 +38,7 @@ def analyse_sizeof(context: analysis_context, node: _int64) : bound_expression {
         else { d.with_label("a plain number has no size"); }
         d.with_note("`sizeof` gives the number of items of an array, or of fields of an object");
         if(value.type.is_number()) {
-            d.with_help("a number is always one value; if you want how many BYTES it takes, that is fixed by its type (`_int64`: 8)");
+            d.with_help("a number is always one value; if you want how many BYTES it takes, that is fixed by its type (`long`: 8)");
         }
         report(context, d);
         return new bound_error(context.unit, node, types.error_type);

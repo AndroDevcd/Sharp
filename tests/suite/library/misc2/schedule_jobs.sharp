@@ -8,11 +8,11 @@ import ( std.testing, std.schedule, std.time, std.io )
  */
 
 class tally {
-    ran : _int64 = 0;
+    ran : long = 0;
     log := new list<string>();
     def hit() { lock(self) { ran++; } }
-    def count() : _int64 {
-        n : _int64 = 0;
+    def count() : long {
+        n : long = 0;
         lock(self) { n = ran; }
         return n;
     }
@@ -28,7 +28,7 @@ class bench {
         jobs = new scheduler().use_clock(clock).use_runner(new inline_runner());
     }
 
-    def advance(ms: _int64) : _int64 {
+    def advance(ms: long) : long {
         clock.advance_millis(ms);
         return jobs.run_due();
     }
@@ -249,7 +249,7 @@ tests "suite.library.misc2.schedule_jobs" {
             b := new bench();
             holder := new job_holder();
             holder.job = b.jobs.fixed_rate("self", 100, { -> b.count.hit(); if(b.count.count() == 3) { holder.job!!.cancel(); } });
-            for(i : _int64 = 0; i < 10; i++) { b.advance(100); }
+            for(i : long = 0; i < 10; i++) { b.advance(100); }
             expect(b.count.count()).should_be(3);
         }
         test "cancelling a queued tick drops it" {
@@ -305,7 +305,7 @@ tests "suite.library.misc2.schedule_jobs" {
         }
         test "a fixed zone converts both ways" {
             zone := new fixed_zone(zone_offset.of_hours(1));
-            moment : _int64 = instant.parse("2026-06-01T12:00:00Z").to_epoch_milli() as _int64;
+            moment : long = instant.parse("2026-06-01T12:00:00Z").to_epoch_milli() as long;
             wall := zone.to_local(moment);
             expect(wall.hour()).should_be(13);
             expect(zone.to_epoch_ms(wall)).should_be(moment);

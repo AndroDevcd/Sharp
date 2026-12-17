@@ -52,7 +52,7 @@ class cors {
     private header_list := new list<string>();
     private any_header : bool = false;
     private exposed : string = "";
-    private max_age_seconds : _int64 = 600;
+    private max_age_seconds : long = 600;
 
     cors() {
         method_list.add("GET"); method_list.add("HEAD"); method_list.add("POST");
@@ -64,14 +64,14 @@ class cors {
         lowered : string = io_strings.to_lower(io_strings.trim(pattern));
         if(lowered == "*") { throw new illegal_argument_exception("cors: write allow_any_origin() for *"); }
         if(lowered != "null") {
-            marker : _int64 = io_strings.index_of_text(lowered, "://", 0) as _int64;
+            marker : long = io_strings.index_of_text(lowered, "://", 0) as long;
             if(marker < 1) { throw new illegal_argument_exception("cors: `" + pattern + "` is not an origin like https://example.com"); }
             rest : string = io_strings.slice_from(lowered, marker + 3);
             if(io_strings.contains(rest, "/") || io_strings.contains(rest, "?") || io_strings.contains(rest, "#") || io_strings.contains(rest, " ") || sizeof(rest.data) == 0) {
                 throw new illegal_argument_exception("cors: `" + pattern + "` is not an origin: no path, query or spaces");
             }
-            stars : _int64 = 0;
-            for(i : _int64 = 0; i < sizeof(rest.data); i++) { if(rest.data!![i] == '*') { stars++; } }
+            stars : long = 0;
+            for(i : long = 0; i < sizeof(rest.data); i++) { if(rest.data!![i] == '*') { stars++; } }
             if(stars > 1 || (stars == 1 && !io_strings.starts_with(rest, "*."))) { throw new illegal_argument_exception("cors: a * in an origin is only allowed at the start of the host, as `*.`"); }
         }
         origin_patterns.add(lowered);
@@ -97,7 +97,7 @@ class cors {
         mail_mime.check_value(list_text, "the method list");
         method_list.clear();
         items := io_strings.split(list_text, ',');
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             item : string = io_strings.to_upper(io_strings.trim(items.at(i)));
             if(sizeof(item.data) > 0) { method_list.add(item); }
         }
@@ -111,7 +111,7 @@ class cors {
         header_list.clear();
         any_header = false;
         items := io_strings.split(list_text, ',');
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             item : string = io_strings.trim(items.at(i));
             if(item == "*") { any_header = true; }
             else if(sizeof(item.data) > 0) { header_list.add(io_strings.to_lower(item)); }
@@ -129,7 +129,7 @@ class cors {
     }
 
     /** seconds a browser may keep the answer to a preflight (600) */
-    def max_age(seconds: _int64) : self { max_age_seconds = seconds < 0 ? 0 : seconds; return self; }
+    def max_age(seconds: long) : self { max_age_seconds = seconds < 0 ? 0 : seconds; return self; }
 
     // ================================================================ the origin
 
@@ -138,26 +138,26 @@ class cors {
         if(sizeof(origin.data) == 0 || sizeof(origin.data) > 300) { return false; }
         lowered : string = io_strings.to_lower(origin);
         if(lowered == "null") {
-            for(i : _int64 = 0; i < origin_patterns.size(); i++) { if(origin_patterns.at(i) == "null") { return true; } }
+            for(i : long = 0; i < origin_patterns.size(); i++) { if(origin_patterns.at(i) == "null") { return true; } }
             return false;
         }
-        marker : _int64 = io_strings.index_of_text(lowered, "://", 0) as _int64;
+        marker : long = io_strings.index_of_text(lowered, "://", 0) as long;
         if(marker < 1) { return false; }
         scheme : string = io_strings.slice(lowered, 0, marker);
         rest : string = io_strings.slice_from(lowered, marker + 3);
         if(sizeof(rest.data) == 0 || io_strings.contains(rest, "/") || io_strings.contains(rest, " ") || io_strings.contains(rest, "?") || io_strings.contains(rest, "#") || io_strings.contains(rest, "@")) { return false; }
         if(scheme != "http" && scheme != "https") { return false; }
         if(any_origin) { return true; }
-        for(i : _int64 = 0; i < origin_patterns.size(); i++) {
+        for(i : long = 0; i < origin_patterns.size(); i++) {
             pattern : string = origin_patterns.at(i);
             if(pattern == lowered) { return true; }
-            at : _int64 = io_strings.index_of_text(pattern, "://*.", 0) as _int64;
+            at : long = io_strings.index_of_text(pattern, "://*.", 0) as long;
             if(at > 0 && io_strings.slice(pattern, 0, at) == scheme) {
                 suffix : string = io_strings.slice_from(pattern, at + 4);                // ".example.com" or ".example.com:8443"
-                host_end : _int64 = io_strings.index_of(suffix, ':') as _int64;
+                host_end : long = io_strings.index_of(suffix, ':') as long;
                 wanted_host : string = host_end < 0 ? suffix : io_strings.slice(suffix, 0, host_end);
                 wanted_port : string = host_end < 0 ? "" : io_strings.slice_from(suffix, host_end);
-                colon : _int64 = io_strings.index_of(rest, ':') as _int64;
+                colon : long = io_strings.index_of(rest, ':') as long;
                 host : string = colon < 0 ? rest : io_strings.slice(rest, 0, colon);
                 port : string = colon < 0 ? "" : io_strings.slice_from(rest, colon);
                 if(port == wanted_port && sizeof(host.data) > sizeof(wanted_host.data) && io_strings.ends_with(host, wanted_host)) { return true; }
@@ -169,19 +169,19 @@ class cors {
     private static def add_vary(call: http_exchange, names: string) {
         existing : list<string> = call.answered_headers().all("Vary");
         merged := new list<string>();
-        for(i : _int64 = 0; i < existing.size(); i++) {
+        for(i : long = 0; i < existing.size(); i++) {
             parts := io_strings.split(existing.at(i), ',');
-            for(k : _int64 = 0; k < parts.size(); k++) {
+            for(k : long = 0; k < parts.size(); k++) {
                 word : string = io_strings.trim(parts.at(k));
                 if(word == "*") { return; }
                 if(sizeof(word.data) > 0) { merged.add(word); }
             }
         }
         wanted := io_strings.split(names, ',');
-        for(i : _int64 = 0; i < wanted.size(); i++) {
+        for(i : long = 0; i < wanted.size(); i++) {
             word : string = io_strings.trim(wanted.at(i));
             found : bool = false;
-            for(k : _int64 = 0; k < merged.size(); k++) { if(io_strings.equals_ignore_case(merged.at(k), word)) { found = true; } }
+            for(k : long = 0; k < merged.size(); k++) { if(io_strings.equals_ignore_case(merged.at(k), word)) { found = true; } }
             if(!found) { merged.add(word); }
         }
         call.header("Vary", io_strings.join(merged, ", "));
@@ -204,7 +204,7 @@ class cors {
 
     private static def header_listed(wanted: string, allowed: list<string>) : bool {
         if(wanted == "accept" || wanted == "accept-language" || wanted == "content-language") { return true; }
-        for(i : _int64 = 0; i < allowed.size(); i++) { if(allowed.at(i) == wanted) { return true; } }
+        for(i : long = 0; i < allowed.size(); i++) { if(allowed.at(i) == wanted) { return true; } }
         return false;
     }
 
@@ -219,14 +219,14 @@ class cors {
         if(!origin_allowed(origin!!)) { call.bytes("cors: this origin is not allowed".data, "text/plain; charset=utf-8"); return; }
         method : string = io_strings.to_upper(io_strings.trim(asked!!));
         known : bool = false;
-        for(i : _int64 = 0; i < method_list.size(); i++) { if(method_list.at(i) == method) { known = true; } }
+        for(i : long = 0; i < method_list.size(); i++) { if(method_list.at(i) == method) { known = true; } }
         if(!known) { call.bytes("cors: this method is not allowed".data, "text/plain; charset=utf-8"); return; }
         requested : string? = call.header("Access-Control-Request-Headers");
         echo : string = "";
         if(requested != null && sizeof(io_strings.trim(requested!!).data) > 0) {
             items := io_strings.split(requested!!, ',');
             names := new list<string>();
-            for(i : _int64 = 0; i < items.size(); i++) {
+            for(i : long = 0; i < items.size(); i++) {
                 item : string = io_strings.to_lower(io_strings.trim(items.at(i)));
                 if(sizeof(item.data) == 0) { continue; }
                 if(!any_header && !header_listed(item, header_list)) { call.bytes(("cors: the header " + item + " is not allowed").data, "text/plain; charset=utf-8"); return; }
@@ -242,7 +242,7 @@ class cors {
         if(sizeof(echo.data) > 0) { call.header("Access-Control-Allow-Headers", echo); }
         else if(sizeof(headers_text.data) > 0) { call.header("Access-Control-Allow-Headers", headers_text); }
         call.header("Access-Control-Max-Age", "" + max_age_seconds);
-        call.bytes(new _int8[0], "text/plain");
+        call.bytes(new char[0], "text/plain");
         call.answered_headers().remove("Content-Type");
     }
 

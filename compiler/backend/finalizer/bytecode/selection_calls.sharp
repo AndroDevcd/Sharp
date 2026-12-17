@@ -31,8 +31,8 @@ import (
  */
 def select_call(out: code_emitter, made: ir_instruction, context: selection_context) {
     arguments : number_list = made.arguments!!;
-    for(i : _int64 = 0; i < arguments.count; i++) {
-        slot : _int64 = arguments.at(i);
+    for(i : long = 0; i < arguments.count; i++) {
+        slot : long = arguments.at(i);
         if(context.is_reference(slot)) { out.class_d(OP_PUSHL, slot); }
         else { out.class_d(OP_IPUSHL, slot); }
     }
@@ -64,8 +64,8 @@ def select_call(out: code_emitter, made: ir_instruction, context: selection_cont
 def select_call_value(out: code_emitter, made: ir_instruction, context: selection_context) {
     out.class_d(OP_PUSHL, made.first);
     arguments : number_list = made.arguments!!;
-    for(i : _int64 = 0; i < arguments.count; i++) {
-        slot : _int64 = arguments.at(i);
+    for(i : long = 0; i < arguments.count; i++) {
+        slot : long = arguments.at(i);
         if(context.is_reference(slot)) { out.class_d(OP_PUSHL, slot); }
         else { out.class_d(OP_IPUSHL, slot); }
     }
@@ -80,8 +80,8 @@ def select_call_value(out: code_emitter, made: ir_instruction, context: selectio
 /** one asm instruction, its label operands turned into pcs */
 def select_asm(out: code_emitter, made: ir_instruction) {
     values := new number_list();
-    for(i : _int64 = 0; i < made.arguments!!.count; i++) {
-        value : _int64 = made.arguments!!.at(i);
+    for(i : long = 0; i < made.arguments!!.count; i++) {
+        value : long = made.arguments!!.at(i);
         if(made.label_operands!!.at(i) == 1) { value = out.label_pc(value); }
         values.add(value);
     }

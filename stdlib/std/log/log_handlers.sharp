@@ -24,7 +24,7 @@ import ( std.io, std.io.console )
  */
 interface log_handler {
     /** true when a record of `level` would be written (a logger asks before it builds the record) */
-    def enabled(level: _int64) : bool;
+    def enabled(level: long) : bool;
 
     /** write (or queue, or drop) the record */
     def handle(record: log_record);
@@ -47,7 +47,7 @@ interface log_handler {
  */
 class text_handler : log_handler {
     private sink : text_writer;
-    private least : _int64 = 0;
+    private least : long = 0;
     private format := new format_options();
 
     text_handler(sink: text_writer) {
@@ -55,12 +55,12 @@ class text_handler : log_handler {
     }
 
     /** write records of `level` and above (log_level.info, the default) */
-    def set_level(level: _int64) : self { least = level; return self; }
+    def set_level(level: long) : self { least = level; return self; }
 
     /** how lines look (time, keys, stack traces, the size of values) */
     def options() : format_options { return format; }
 
-    override def enabled(level: _int64) : bool { return level >= least; }
+    override def enabled(level: long) : bool { return level >= least; }
 
     override def handle(record: log_record) {
         line : string = log_format.text_line(record, format);
@@ -81,7 +81,7 @@ class text_handler : log_handler {
  */
 class json_handler : log_handler {
     private sink : text_writer;
-    private least : _int64 = 0;
+    private least : long = 0;
     private format := new format_options();
 
     json_handler(sink: text_writer) {
@@ -89,12 +89,12 @@ class json_handler : log_handler {
     }
 
     /** write records of `level` and above (log_level.info, the default) */
-    def set_level(level: _int64) : self { least = level; return self; }
+    def set_level(level: long) : self { least = level; return self; }
 
     /** how lines look (time, keys, stack traces, the size of values) */
     def options() : format_options { return format; }
 
-    override def enabled(level: _int64) : bool { return level >= least; }
+    override def enabled(level: long) : bool { return level >= least; }
 
     override def handle(record: log_record) {
         line : string = log_format.json_line(record, format);
@@ -121,7 +121,7 @@ class json_handler : log_handler {
  */
 class console_handler : log_handler {
     private sink : text_writer;
-    private least : _int64 = 0;
+    private least : long = 0;
     private paint : bool = true;
     private format := new format_options();
 
@@ -137,14 +137,14 @@ class console_handler : log_handler {
         paint = ansi.is_enabled();
     }
 
-    def set_level(level: _int64) : self { least = level; return self; }
+    def set_level(level: long) : self { least = level; return self; }
 
     /** codes for colours (true) or none at all (false) */
     def colors(on: bool) : self { paint = on; return self; }
 
     def options() : format_options { return format; }
 
-    override def enabled(level: _int64) : bool { return level >= least; }
+    override def enabled(level: long) : bool { return level >= least; }
 
     override def handle(record: log_record) {
         buf := new char_buffer(160);
@@ -171,7 +171,7 @@ class console_handler : log_handler {
         lock(sink) { sink.write_line(line); }
     }
 
-    private static def color_of(level: _int64) : _int64 {
+    private static def color_of(level: long) : long {
         if(level >= log_level.error) { return ansi.red; }
         if(level >= log_level.warn) { return ansi.yellow; }
         if(level >= log_level.info) { return ansi.green; }
@@ -202,10 +202,10 @@ class multi_handler : log_handler {
         return self;
     }
 
-    def count() : _int64 { return targets.size(); }
+    def count() : long { return targets.size(); }
 
-    override def enabled(level: _int64) : bool {
-        for(i : _int64 = 0; i < targets.size(); i++) {
+    override def enabled(level: long) : bool {
+        for(i : long = 0; i < targets.size(); i++) {
             if(targets.at(i).enabled(level)) { return true; }
         }
         return false;
@@ -213,7 +213,7 @@ class multi_handler : log_handler {
 
     override def handle(record: log_record) {
         problem : throwable? = null;
-        for(i : _int64 = 0; i < targets.size(); i++) {
+        for(i : long = 0; i < targets.size(); i++) {
             target := targets.at(i);
             if(!target.enabled(record.level)) { continue; }
             try {
@@ -226,10 +226,10 @@ class multi_handler : log_handler {
     }
 
     override def flush() {
-        for(i : _int64 = 0; i < targets.size(); i++) { targets.at(i).flush(); }
+        for(i : long = 0; i < targets.size(); i++) { targets.at(i).flush(); }
     }
 
     override def close() {
-        for(i : _int64 = 0; i < targets.size(); i++) { targets.at(i).close(); }
+        for(i : long = 0; i < targets.size(); i++) { targets.at(i).close(); }
     }
 }

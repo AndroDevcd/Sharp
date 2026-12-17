@@ -17,18 +17,18 @@ class options {
     /*
      * Activate aggressive error reporting for the compiler.
      */
-    static aggressive_errors : decimal = false;
+    static aggressive_errors : double = false;
 
     /*
      * Only compile all the files
      */
-    static compile : decimal = false;
+    static compile : double = false;
 
     /*
      * Output file to write to
      */
     static out : string = "out";
-    static out_given : decimal = false;             // -o was on the command line (settings.json's "output" then says so when it differs)
+    static out_given : double = false;             // -o was on the command line (settings.json's "output" then says so when it differs)
 
     /*
      * --new-project <folder>: the project to create ("" when not asked for)
@@ -58,28 +58,28 @@ class options {
     /*
      * Disable warnings
      */
-    static warnings : decimal = true;
+    static warnings : double = true;
 
     /*
      * Enable file caching
      */
-    static file_caching : decimal = true;
+    static file_caching : double = true;
 
     /** -timings: print how long every stage of the compiler took */
-    static show_timings : decimal = false;
-    static show_declarations : decimal = false;
-    static show_analysis : decimal = false;         // -analysis: print the typed tree of the last file given
+    static show_timings : double = false;
+    static show_declarations : double = false;
+    static show_analysis : double = false;         // -analysis: print the typed tree of the last file given
     // the file -analysis and -ir show: the last source file of the PROGRAM (named on the command
     // line, or of the project) - set before the library files are added, which come after it
     static inspected_file : string = "";
-    static show_analysis_stats : decimal = false;   // -analysis-stats: what was analysed, what is still pending
+    static show_analysis_stats : double = false;   // -analysis-stats: what was analysed, what is still pending
     // -annotated <module#name>: print every declaration that has this annotation - written there, under an
     // alias, or carried by another one (backend/written/annotated: what a generator is given)
     static show_annotated : string = "";
     // -nogenerators: the program's generators (classes that extend std.generate#generator<t>) are not run.
     // The compiler says this to itself when it builds the program AROUND them
     // (backend/written/generators/library_generators.sharp); nobody else has a reason to.
-    static run_generators : decimal = true;
+    static run_generators : double = true;
     // -main-module <module>: the program starts at the `main` of this module; any other `main` is an
     // ordinary function. Also the compiler's own, for the program around generators.
     static main_module : string = "";
@@ -90,7 +90,7 @@ class options {
     /*
      * Execute source code after successful compilation
      */
-    static run_source : decimal = false;
+    static run_source : double = false;
     // -args "<text>": what the program gets on its command line when sharpc runs it (-run, -coverage):
     // the text goes onto the command as it is, so it may hold several arguments
     static program_arguments : string = "";
@@ -98,7 +98,7 @@ class options {
     /*
      * -watch: build, then build again whenever a file of the program changes (watch.sharp)
      */
-    static watch : decimal = false;
+    static watch : double = false;
 
     /*
      * Optimize code
@@ -113,45 +113,45 @@ class options {
     /*
      * Set code to be debuggable (flag only used in manifest creation)
      */
-    static debug : decimal = true;
+    static debug : double = true;
 
     /*
      * Strip debugging info (if-applicable)
      */
-    static strip : decimal = false;
+    static strip : double = false;
 
     /*
      * Flush compiler cache and start from scratch (only used in project mode)
      */
-    static clean_build : decimal = false;
+    static clean_build : double = false;
 
     /*
      * Enable warnings as errors
      */
-    static werrors : decimal = false;
+    static werrors : double = false;
 
     /*
      * Also report the warnings that are off by default (-wextra): unused locals and
      * private members, fields nothing gives a value
      */
-    static extra_warnings : decimal = false;
+    static extra_warnings : double = false;
 
     /*
      * Also show the warnings located in the standard library (-wlib); without it they
      * are counted in one line
      */
-    static library_warnings : decimal = false;
+    static library_warnings : double = false;
 
     /*
      * Enable green mode for less overall power consumption
      * When compiling source code
      */
-    static green_mode : decimal = false;
+    static green_mode : double = false;
 
     /*
      * Easter egg to enable magic mode
      */
-    static magic : decimal = false;
+    static magic : double = false;
 
     /*
      * Easter egg to enable debug mode
@@ -159,12 +159,12 @@ class options {
      * Allows you to see a little information
      * on what the compiler is doing
      */
-    static debug_mode : decimal = false;
+    static debug_mode : double = false;
 
     /*
      * Maximum errors the compiler will allow
      */
-    static max_errors : decimal = 1000;
+    static max_errors : double = 1000;
 
     /*
      * Machine platform target to run on
@@ -175,28 +175,28 @@ class options {
 
     /** the source files, in the order they were given */
     static source_files := new list<string>();
-    static lexer_stats_only : decimal = false;    // -lexstats: tokenize, print what was found, stop
-    static parser_stats_only : decimal = false;   // -parsestats: parse, print what was found, stop
-    static parser_tree_only : decimal = false;    // -parsetree: print the syntax tree of each file, stop
+    static lexer_stats_only : double = false;    // -lexstats: tokenize, print what was found, stop
+    static parser_stats_only : double = false;   // -parsestats: parse, print what was found, stop
+    static parser_tree_only : double = false;    // -parsetree: print the syntax tree of each file, stop
 
     // ---- what code generation is asked for (backend/finalizer, doc/codegen.md 8.2)
 
     /** -target <n> was given; else the manifest says 2 (`alpha`), as the C++ compiler writes */
-    static target_given : decimal = false;
+    static target_given : double = false;
     /**
      * -dbg / -debug: the executable carries its source text (stack traces print
      * the lines); -R / -release takes it out again. Off unless asked for.
      */
-    static debug_file : decimal = false;
-    static keep_everything : decimal = false;     // -eager: keep every analysed function and class, reached or not
+    static debug_file : double = false;
+    static keep_everything : double = false;     // -eager: keep every analysed function and class, reached or not
     // -coverage: build the program, run it, and say which lines of its OWN files ran (project.sharp,
     // run_program: the run is `sdb -coverage`, the debugger counting instead of stopping). Every function
     // of the program's own files is kept, reached or not: code no test comes to must be in the
     // executable to be counted as not run (backend/finalizer/layout/kept.sharp)
-    static coverage : decimal = false;
+    static coverage : double = false;
     static coverage_minimum : string = "";        // -coverage-min <percent>: the run fails under it ("80", "80%"); "": no minimum
     static coverage_folder : string = "";         // -coverage-out <folder>: where the report goes; "": coverage (a project: build/coverage)
-    static coverage_build : decimal = false;      // -coverage-build: the build of -coverage without the run (an editor starts sdb itself)
+    static coverage_build : double = false;      // -coverage-build: the build of -coverage without the run (an editor starts sdb itself)
     // -profile: the program is built to measure itself and writes what it found when it ends (also when it is
     // asked to stop). It runs as it always does, compiled by the JIT (backend/finalizer/layout/profiled.sharp)
     //
@@ -207,21 +207,21 @@ class options {
     //
     // `profile`: one of them is asked for. `profile_time`: functions are timed; `profile_all`: every function, not
     // only the marked ones; `profile_locks`: the locks are watched.
-    static profile : decimal = false;
-    static profile_time : decimal = false;
-    static profile_all : decimal = false;
-    static profile_locks : decimal = false;
+    static profile : double = false;
+    static profile_time : double = false;
+    static profile_all : double = false;
+    static profile_locks : double = false;
     // the bodies of the standard library are analysed only when the program needs them
     // (backend/compiler/driver/left_for_later.sharp); -nolazylib / -nlzb: all of them, as in a full check
-    static library_on_demand : decimal = true;
-    static write_bytecode_file : decimal = false; // --bytecode: write <output>.bytecode, the file as text
-    static show_ir : decimal = false;             // -ir: print the IR of the functions of the last file given
-    static obfuscate_names : decimal = false;     // -obf: rename what the `obfuscate` blocks do not keep
+    static library_on_demand : double = true;
+    static write_bytecode_file : double = false; // --bytecode: write <output>.bytecode, the file as text
+    static show_ir : double = false;             // -ir: print the IR of the functions of the last file given
+    static obfuscate_names : double = false;     // -obf: rename what the `obfuscate` blocks do not keep
 
     // ---- the optimizer (backend/optimizer): as in the C++ compiler ONE switch. -O (or -O1,
     // -O2, -O3, which mean the same) turns every optimization on, -O0 off again.
-    static optimize : decimal = false;                      // -O
-    static optimizer_report_wanted : decimal = false;       // -Oreport
+    static optimize : double = false;                      // -O
+    static optimizer_report_wanted : double = false;       // -Oreport
     static left_out_optimizations := new list<string>();    // -n<name>
     static optimizer_trace : string = "";                   // -Otrace <function>
 
@@ -229,7 +229,7 @@ class options {
      * -sni <folder> was given: the C++ files of the program's `native` functions
      * (the Sharp Native Interface) are written there with every compile.
      */
-    static sni_folder_given : decimal = false;
+    static sni_folder_given : double = false;
 
     /**
      * THE C++ OF A PROJECT (native_build.sharp). `-cxx <compiler>` names the C++ compiler for
@@ -270,7 +270,7 @@ class options {
     static settings_packages := new list<string>();        // "packages": pairs of address and version, as written
     static packages_in_use := new list<package_use>();     // every package the build uses, found from the lock
     /** kind is "package" and this is not a tests build: the build checks and compiles, and writes no executable */
-    static package_build : decimal = false;
+    static package_build : double = false;
 
     /**
      * -cache <folder>: where the build cache is kept; "" = inside the project
@@ -284,7 +284,7 @@ class options {
      * installed one of that number is added to the sources when it is there
      * ("target_api" in settings.json; main.sharp, add_library_files).
      */
-    static library_version : string = "0.7.10";
+    static library_version : string = "0.7.11";
 
     /*
      * List of user defined library paths
@@ -319,7 +319,7 @@ class options {
      *                    project whose folder is there ("" otherwise). A `main` in it is never an
      *                    entry point (W1046), and its files are test code for coverage.
      */
-    static tests : decimal = false;
+    static tests : double = false;
     static tests_folder_name : string = "tests";
     static tests_dir : string = "";
     // -test-only <which>: with -tests -run, the part of the tests to run (a group, or "group > test")
@@ -473,21 +473,22 @@ supported_versions := new string[] {
     "0.7.7",
     "0.7.8",
     "0.7.9",
-    "0.7.10"
+    "0.7.10",
+    "0.7.11"
 };
 
 // WARNING SWITCHES
-const __w_general := 0;
-const __w_access := 1;
-const __w_ambig := 2;
-const __w_decl := 3;
-const __w_main := 4;
-const __w_cast := 5;
-const __w_init := 6;
-const __w_null := 7;
-const __w_dep := 8;
+const __w_general : int = 0;
+const __w_access : int = 1;
+const __w_ambig : int = 2;
+const __w_decl : int = 3;
+const __w_main : int = 4;
+const __w_cast : int = 5;
+const __w_init : int = 6;
+const __w_null : int = 7;
+const __w_dep : int = 8;
 
-warning_options := new decimal[]
+warning_options := new double[]
 {
     true,    // general warnings
     true,    // waccess

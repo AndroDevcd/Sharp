@@ -49,7 +49,7 @@ def find_cast(session: analysis_session, from: resolved_type, to: resolved_type)
     if(from.kind == RT_NIL) { return refused(from, to, WHY_NO_VALUE); }
     if(to.kind == RT_NIL || to.kind == RT_NULL || (to.kind == RT_FUNCTION && to.is_array == 0)) { return refused(from, to, WHY_NOT_CASTABLE); }
 
-    // a number that may be null (`_int64?`): `as` does what a plain use does and no more - a number
+    // a number that may be null (`long?`): `as` does what a plain use does and no more - a number
     // is given to it, `null` is, and it is cast to nothing else (not to `object`: what carries the
     // number is not the program's to hold)
     if(from.is_nullable_number() || to.is_nullable_number()) {
@@ -74,7 +74,7 @@ def find_cast(session: analysis_session, from: resolved_type, to: resolved_type)
         // The way back is refused: nothing at run time can test that an object is an array of
         // values of ONE function type, so `o as fn[]` (also `o as T[]` in an instance where T is
         // a function type) is E0412, as in the C++ compiler ("cast expression of type
-        // `*(decimal)(decimal)[]` not allowed")
+        // `*(double)(double)[]` not allowed")
         if(to.kind == RT_OBJECT && (to.is_array == 0 || from.is_array == 1)) { return accepted(CONV_TO_OBJECT, from, to, 3); }
         return refused(from, to, WHY_NOT_CASTABLE);
     }

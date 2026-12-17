@@ -9,11 +9,11 @@ import ( std.testing, std.math )
 
 /** the 3 x 3 matrices of the determinant and inverse tests */
 def singular_3x3() : matrix {
-    return new matrix(3, 3, new decimal[] { 2, 0, 1, 1, 3, 2, 1, 1, 1 });      // 2(3-2) - 0 + 1(1-3) = 0
+    return new matrix(3, 3, new double[] { 2, 0, 1, 1, 3, 2, 1, 1, 1 });      // 2(3-2) - 0 + 1(1-3) = 0
 }
 
 def regular_3x3() : matrix {
-    return new matrix(3, 3, new decimal[] { 6, 1, 1, 4, 0 - 2, 5, 2, 8, 7 });
+    return new matrix(3, 3, new double[] { 6, 1, 1, 4, 0 - 2, 5, 2, 8, 7 });
 }
 
 tests "suite.library.math.linear" {
@@ -260,9 +260,9 @@ tests "suite.library.math.linear" {
         a : matrix;         // 2 x 2
         b : matrix;
         before_each {
-            m = new matrix(2, 3, new decimal[] { 1, 2, 3, 4, 5, 6 });
-            a = new matrix(2, 2, new decimal[] { 1, 2, 3, 4 });
-            b = new matrix(2, 2, new decimal[] { 5, 6, 7, 8 });
+            m = new matrix(2, 3, new double[] { 1, 2, 3, 4, 5, 6 });
+            a = new matrix(2, 2, new double[] { 1, 2, 3, 4 });
+            b = new matrix(2, 2, new double[] { 5, 6, 7, 8 });
         }
 
         test "rows, columns and at" {
@@ -304,7 +304,7 @@ tests "suite.library.math.linear" {
             expect(id.at(0, 1) + id.at(2, 0)).should_be(0);
         }
         test "diagonal" {
-            diag := matrix.diagonal(new decimal[] { 2, 3 });
+            diag := matrix.diagonal(new double[] { 2, 3 });
             expect(diag.at(0, 0) * 10 + diag.at(1, 1)).named("the diagonal").should_be(23);
             expect(diag.at(0, 1)).named("diagonal off cells").should_be(0);
         }
@@ -353,7 +353,7 @@ tests "suite.library.math.linear" {
         }
         test "the comparisons" {
             expect((a * matrix.identity(2) == a), "a * identity == a");
-            expect((a == new matrix(2, 2, new decimal[] { 1, 2, 3, 4 })), "==");
+            expect((a == new matrix(2, 2, new double[] { 1, 2, 3, 4 })), "==");
             expect((a != b), "!=");
             expect(!((a == m)), "== with another size");
             expect(a.same_size(b), "same_size");
@@ -361,7 +361,7 @@ tests "suite.library.math.linear" {
         }
 
         test "multiply_vector" {
-            vector := m.multiply_vector(new decimal[] { 1, 0, 2 });
+            vector := m.multiply_vector(new double[] { 1, 0, 2 });
             expect(vector[0]).named("[0]").should_be(7);
             expect(vector[1]).named("[1]").should_be(16);
         }
@@ -372,11 +372,11 @@ tests "suite.library.math.linear" {
             expect(singular_3x3().determinant()).named("determinant 3 x 3").should_be_near(0, 0.000000000001);
             expect(regular_3x3().determinant()).named("determinant 3 x 3 (b)").should_be_near(0 - 306, 0.000000001);
             expect(matrix.identity(4).determinant()).named("determinant of identity").should_be(1);
-            expect(new matrix(2, 2, new decimal[] { 0, 1, 1, 0 }).determinant()).named("determinant needing a row swap").should_be(0 - 1);
+            expect(new matrix(2, 2, new double[] { 0, 1, 1, 0 }).determinant()).named("determinant needing a row swap").should_be(0 - 1);
         }
 
         test "inverse" {
-            e := new matrix(2, 2, new decimal[] { 4, 7, 2, 6 });
+            e := new matrix(2, 2, new double[] { 4, 7, 2, 6 });
             inv := e.inverse();
             expect(inv.at(0, 0)).named("(0, 0)").should_be_near(0.6, 0.000000000001);
             expect(inv.at(0, 1)).named("(0, 1)").should_be_near(0 - 0.7, 0.000000000001);
@@ -384,7 +384,7 @@ tests "suite.library.math.linear" {
             expect(inv.at(1, 1)).named("(1, 1)").should_be_near(0.4, 0.000000000001);
         }
         test "m * inverse is the identity" {
-            e := new matrix(2, 2, new decimal[] { 4, 7, 2, 6 });
+            e := new matrix(2, 2, new double[] { 4, 7, 2, 6 });
             expect_true((e * e.inverse()).approx_equals(matrix.identity(2), 0.000000000001));
         }
         test "3 x 3 inverse" {
@@ -395,13 +395,13 @@ tests "suite.library.math.linear" {
 
         // 2x + y = 5, x + 3y = 10  ->  x = 1, y = 3
         test "solve" {
-            solution := new matrix(2, 2, new decimal[] { 2, 1, 1, 3 }).solve(new decimal[] { 5, 10 });
+            solution := new matrix(2, 2, new double[] { 2, 1, 1, 3 }).solve(new double[] { 5, 10 });
             expect(solution[0]).named("x").should_be_near(1, 0.000000000001);
             expect(solution[1]).named("y").should_be_near(3, 0.000000000001);
         }
 
         test "power gives Fibonacci numbers" {
-            fib := new matrix(2, 2, new decimal[] { 1, 1, 1, 0 }).power(10);     // { F11, F10, F10, F9 }
+            fib := new matrix(2, 2, new double[] { 1, 1, 1, 0 }).power(10);     // { F11, F10, F10, F9 }
             expect(fib.at(0, 0)).named("F11").should_be(89);
             expect(fib.at(0, 1)).named("F10").should_be(55);
             expect(fib.at(1, 1)).named("F9").should_be(34);
@@ -416,14 +416,14 @@ tests "suite.library.math.linear" {
 
         test "wrong sizes throw illegal_argument_exception" {
             expect_throws<illegal_argument_exception>() { new matrix(0, 2); };
-            expect_throws<illegal_argument_exception>() { new matrix(2, 2, new decimal[] { 1, 2, 3 }); };
+            expect_throws<illegal_argument_exception>() { new matrix(2, 2, new double[] { 1, 2, 3 }); };
             expect_throws<illegal_argument_exception>() { a + m; };
             expect_throws<illegal_argument_exception>() { a - m; };
             expect_throws<illegal_argument_exception>() { m * m; };
             expect_throws<illegal_argument_exception>() { m.determinant(); };
             expect_throws<illegal_argument_exception>() { m.inverse(); };
             expect_throws<illegal_argument_exception>() { m.trace(); };
-            expect_throws<illegal_argument_exception>() { m.multiply_vector(new decimal[] { 1, 2 }); };
+            expect_throws<illegal_argument_exception>() { m.multiply_vector(new double[] { 1, 2 }); };
             expect_throws<illegal_argument_exception>() { a.power(0 - 1); };
         }
 

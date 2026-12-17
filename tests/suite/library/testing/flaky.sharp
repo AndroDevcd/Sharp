@@ -14,22 +14,22 @@ import ( std.io, std.testing, std.reflect, std.system, platform, suite.helpers )
  * suite.isolated.testing_flaky, whose flaky tests fail on purpose.
  */
 annotation slow on test
-annotation issue(number: _int64, who: string = "nobody") on test
+annotation issue(number: long, who: string = "nobody") on test
 annotation anywhere(text: string)
 annotation for_fields on field
 @slow @flaky(1)
 annotation slow_and_flaky on test
 
 random := new seeded_random();
-set_ups : _int64 = 0;               // how often the group's before_each ran
-tried_twice : _int64 = 0;
-carried_tries : _int64 = 0;
-marked_tries : _int64 = 0;
+set_ups : long = 0;               // how often the group's before_each ran
+tried_twice : long = 0;
+carried_tries : long = 0;
+marked_tries : long = 0;
 
 /** the child, with these arguments: what it printed, and how it ended */
 class flaky_child {
     said : string = "";
-    code : _int64 = 0;
+    code : long = 0;
 }
 
 def flaky_child_run(arguments: string[]) : flaky_child {
@@ -42,9 +42,9 @@ def flaky_child_run(arguments: string[]) : flaky_child {
 }
 
 /** how many times `piece` stands in `words` */
-def times_in(words: string, piece: string) : _int64 {
-    count : _int64 = 0;
-    for(at : _int64 = 0; at + piece.size() <= words.size(); at++) {
+def times_in(words: string, piece: string) : long {
+    count : long = 0;
+    for(at : long = 0; at + piece.size() <= words.size(); at++) {
         if(words.substring(at, at + piece.size()) == piece) { count++; }
     }
     return count;
@@ -118,7 +118,7 @@ tests "suite.library.testing.flaky" {
         expect(current_test().find<flaky>()!!.retries).should_be(0);
     }
 
-    for(i : _int64 = 1; i <= 2; i++) {
+    for(i : long = 1; i <= 2; i++) {
         @issue(100)
         test "a test made in a loop has them on every pass: $i" {
             expect(current_test().find<issue>()!!.number).should_be(100);
@@ -286,7 +286,7 @@ tests "suite.library.testing.flaky" {
             expect(found.line).should_be(current_test().line);
         }
 
-        for(i : _int64 = 1; i <= 2; i++) {
+        for(i : long = 1; i <= 2; i++) {
             test "made in a loop $i" { expect(true); }
         }
         test "a test made in a loop is known once it was reached" {

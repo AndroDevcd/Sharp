@@ -50,9 +50,9 @@ import ( std.c, std.io, std.di, platform )
  */
 class subprocess {
     extern "unix:c" {
-        static def pipe(ends: _int32[]) : c_int;
-        static def read(from: c_int, into: _int8[], count: c_size) : c_ssize;
-        static def write(to: c_int, data: _int8[], count: c_size) : c_ssize;
+        static def pipe(ends: int[]) : c_int;
+        static def read(from: c_int, into: char[], count: c_size) : c_ssize;
+        static def write(to: c_int, data: char[], count: c_size) : c_ssize;
         static def close(end: c_int) : c_int;
         static def fcntl(end: c_int, command: c_int, ..., value: c_int) : c_int;
         static def signal(number: c_int, handler: pointer) : pointer;
@@ -61,42 +61,42 @@ class subprocess {
         static def posix_spawn_file_actions_adddup2(actions: pointer, from: c_int, to: c_int) : c_int;
         static def posix_spawn_file_actions_addclose(actions: pointer, end: c_int) : c_int;
         static def posix_spawn_file_actions_destroy(actions: pointer) : c_int;
-        static def posix_spawn(id: _int32[], path: string, actions: pointer, attributes: pointer, arguments: pointer, environment: pointer) : c_int;
-        static def waitpid(id: c_int, status: _int32[], options: c_int) : c_int;
+        static def posix_spawn(id: int[], path: string, actions: pointer, attributes: pointer, arguments: pointer, environment: pointer) : c_int;
+        static def waitpid(id: c_int, status: int[], options: c_int) : c_int;
         static def kill(id: c_int, number: c_int) : c_int;
         static def strerror(code: c_int) : string;
     }
 
     extern "windows:kernel32" {
-        static def CreatePipe(read_end: _int64[], write_end: _int64[], attributes: pointer, size: c_uint) : c_int;
+        static def CreatePipe(read_end: long[], write_end: long[], attributes: pointer, size: c_uint) : c_int;
         static def SetHandleInformation(handle: pointer, mask: c_uint, flags: c_uint) : c_int;
-        static def CreateProcessA(program: pointer, command: _int8[], process_attributes: pointer, thread_attributes: pointer,
+        static def CreateProcessA(program: pointer, command: char[], process_attributes: pointer, thread_attributes: pointer,
                                   inherit: c_int, flags: c_uint, environment: pointer, folder: pointer, startup: pointer, made: pointer) : c_int;
-        static def ReadFile(handle: pointer, into: _int8[], count: c_uint, got: _int32[], overlapped: pointer) : c_int;
-        static def WriteFile(handle: pointer, data: _int8[], count: c_uint, wrote: _int32[], overlapped: pointer) : c_int;
+        static def ReadFile(handle: pointer, into: char[], count: c_uint, got: int[], overlapped: pointer) : c_int;
+        static def WriteFile(handle: pointer, data: char[], count: c_uint, wrote: int[], overlapped: pointer) : c_int;
         static def CloseHandle(handle: pointer) : c_int;
         static def WaitForSingleObject(handle: pointer, milliseconds: c_uint) : c_uint;
-        static def GetExitCodeProcess(handle: pointer, code: _int32[]) : c_int;
+        static def GetExitCodeProcess(handle: pointer, code: int[]) : c_int;
         static def TerminateProcess(handle: pointer, code: c_uint) : c_int;
         static def GetLastError() : c_uint;
     }
 
-    private static const NONE : _int64 = 0 - 1;
+    private static const NONE : long = 0 - 1;
     private static prepared : bool = false;
 
     private command_line : string = "";
-    private process_id : _int64 = 0;
-    private process_handle : _int64 = 0;        // Windows: the handle of the process
-    private input : _int64 = NONE;              // this program's ends of the three streams (NONE: closed)
-    private output : _int64 = NONE;
-    private errors : _int64 = NONE;
+    private process_id : long = 0;
+    private process_handle : long = 0;        // Windows: the handle of the process
+    private input : long = NONE;              // this program's ends of the three streams (NONE: closed)
+    private output : long = NONE;
+    private errors : long = NONE;
     private merged : bool = false;
     private direct : bool = false;              // started by its file and arguments: no shell stays in between
     private own_line : string = "";             // Windows, started by its file: the command line for the program itself
     private ended : bool = false;
-    private code : _int64 = 0 - 1;
-    private chunk := new _int8[8192];
-    private one := new _int8[1];
+    private code : long = 0 - 1;
+    private chunk := new char[8192];
+    private one := new char[1];
 
     private subprocess(command: string) {
         command_line = command;
@@ -151,7 +151,7 @@ class subprocess {
     static def start_program(program: string, arguments: string[], merge_errors: bool) : subprocess {
         line := new char_buffer(128);
         line.append(process.quote(program));
-        for(i : _int64 = 0; i < sizeof(arguments); i++) {
+        for(i : long = 0; i < sizeof(arguments); i++) {
             line.append_char(' ').append(process.quote(arguments[i]));
         }
         if(!build.is_windows()) { return begin(line.build(), "", merge_errors, true); }
@@ -160,7 +160,7 @@ class subprocess {
         // the line for the program, by the rules programs cut it up with, beside the one for cmd.exe
         own := new char_buffer(128);
         own.append(process.quote(program));
-        for(i : _int64 = 0; i < sizeof(arguments); i++) {
+        for(i : long = 0; i < sizeof(arguments); i++) {
             own.append_char(' ');
             append_windows_argument(own, arguments[i]);
         }
@@ -177,10 +177,10 @@ class subprocess {
      * other sign stay as they are: no shell reads this line.
      */
     private static def append_windows_argument(line: char_buffer, argument: string) {
-        n : _int64 = sizeof(argument.data);
+        n : long = sizeof(argument.data);
         wrapped : bool = n == 0;
-        for(i : _int64 = 0; i < n && !wrapped; i++) {
-            c : _int64 = argument.data[i];
+        for(i : long = 0; i < n && !wrapped; i++) {
+            c : long = argument.data[i];
             wrapped = c == ' ' || c == '"' || (c >= 9 && c <= 11);      // (9 to 11: tab, new line, vertical tab)
         }
         if(!wrapped) {
@@ -188,16 +188,16 @@ class subprocess {
             return;
         }
         line.append_char('"');
-        back_slashes : _int64 = 0;
-        for(i : _int64 = 0; i < n; i++) {
-            c : _int64 = argument.data[i];
+        back_slashes : long = 0;
+        for(i : long = 0; i < n; i++) {
+            c : long = argument.data[i];
             if(c == '"') {
-                for(j : _int64 = 0; j <= back_slashes; j++) { line.append_char(92); }
+                for(j : long = 0; j <= back_slashes; j++) { line.append_char(92); }
             }
             back_slashes = c == 92 ? back_slashes + 1 : 0;
             line.append_char(c);
         }
-        for(j : _int64 = 0; j < back_slashes; j++) { line.append_char(92); }
+        for(j : long = 0; j < back_slashes; j++) { line.append_char(92); }
         line.append_char('"');
     }
 
@@ -233,9 +233,9 @@ class subprocess {
 
     static def run(program: string, arguments: string[], vm_options: string[], merge_errors: bool) : subprocess {
         all := new string[sizeof(vm_options) + 1 + sizeof(arguments)];
-        for(i : _int64 = 0; i < sizeof(vm_options); i++) { all[i] = vm_options[i]; }
+        for(i : long = 0; i < sizeof(vm_options); i++) { all[i] = vm_options[i]; }
         all[sizeof(vm_options)] = program;
-        for(i : _int64 = 0; i < sizeof(arguments); i++) { all[sizeof(vm_options) + 1 + i] = arguments[i]; }
+        for(i : long = 0; i < sizeof(arguments); i++) { all[sizeof(vm_options) + 1 + i] = arguments[i]; }
         return start_program(runtime_path(), all, merge_errors);
     }
 
@@ -246,9 +246,9 @@ class subprocess {
             prepared = true;
             signal(13, 1);          // writing to a program that has gone is an error of that write, not the end of THIS program
         }
-        to_child := new _int32[2];          // [0] is read from, [1] written to
-        from_child := new _int32[2];
-        errors_from_child := new _int32[2];
+        to_child := new int[2];          // [0] is read from, [1] written to
+        from_child := new int[2];
+        errors_from_child := new int[2];
         if(pipe(to_child) != 0 || pipe(from_child) != 0 || (!merged && pipe(errors_from_child) != 0)) {
             throw new io_exception("subprocess: the system has no pipes left for: " + command_line);
         }
@@ -269,7 +269,7 @@ class subprocess {
         if(!merged) { posix_spawn_file_actions_addclose(actions.address(), errors_from_child[1]); }
 
         // /bin/sh -c "command": the three texts, and the list of their addresses with a 0 at its end
-        size : _int64 = c_memory.pointer_size();
+        size : long = c_memory.pointer_size();
         // (a program started by its file: `exec` makes the shell BECOME it, so the id is the program's)
         shell_text : string = direct ? "exec " + command_line : command_line;
         texts := new c_memory(sizeof(shell_text.data) + 32);
@@ -286,8 +286,8 @@ class subprocess {
         holder : pointer = dlsym(0, "environ");
         if(holder != 0) { environment = c_memory.view(holder, size).pointer_at(0); }
 
-        id := new _int32[1];
-        result : _int64 = posix_spawn(id, "/bin/sh", actions.address(), 0, list.address(), environment);
+        id := new int[1];
+        result : long = posix_spawn(id, "/bin/sh", actions.address(), 0, list.address(), environment);
         posix_spawn_file_actions_destroy(actions.address());
         actions.release();
         texts.release();
@@ -312,12 +312,12 @@ class subprocess {
         // a pipe's ends may be handed on to the new program ...
         attributes := new c_memory(24);                 // SECURITY_ATTRIBUTES: its size, no descriptor, "hand on": yes
         attributes.put_int32(0, 24).put_int32(16, 1);
-        child_in := new _int64[1];
-        our_in := new _int64[1];
-        our_out := new _int64[1];
-        child_out := new _int64[1];
-        our_errors := new _int64[1];
-        child_errors := new _int64[1];
+        child_in := new long[1];
+        our_in := new long[1];
+        our_out := new long[1];
+        child_out := new long[1];
+        our_errors := new long[1];
+        child_errors := new long[1];
         made_pipes : bool = CreatePipe(child_in, our_in, attributes.address(), 0) != 0
                          && CreatePipe(our_out, child_out, attributes.address(), 0) != 0;
         if(made_pipes && !merged) { made_pipes = CreatePipe(our_errors, child_errors, attributes.address(), 0) != 0; }
@@ -348,7 +348,7 @@ class subprocess {
             line.append("cmd.exe /s /c ").append_char('"').append(command_line).append_char('"');
             started = CreateProcessA(0, writable_text(line.build()), 0, 0, 1, 0x08000000, 0, 0, startup.address(), made.address()) != 0;   // 0x08000000: no console window of its own
         }
-        problem : _int64 = started ? 0 : GetLastError();
+        problem : long = started ? 0 : GetLastError();
         if(started) {
             process_handle = made.int64_at(0);
             CloseHandle(made.int64_at(8));              // (its first thread: not needed)
@@ -372,9 +372,9 @@ class subprocess {
     }
 
     /** the bytes of `text` with a 0 at their end, in an array the system may write into (CreateProcess asks for that) */
-    private static def writable_text(text: string) : _int8[] {
-        writable := new _int8[sizeof(text.data) + 1];
-        for(i : _int64 = 0; i < sizeof(text.data); i++) { writable[i] = text.data!![i]; }
+    private static def writable_text(text: string) : char[] {
+        writable := new char[sizeof(text.data) + 1];
+        for(i : long = 0; i < sizeof(text.data); i++) { writable[i] = text.data!![i]; }
         return writable;
     }
 
@@ -391,7 +391,7 @@ class subprocess {
      * run by the shell, which may start several programs for it.
      * process.id() is THIS program's.
      */
-    def id() : _int64 {
+    def id() : long {
         return process_id;
     }
 
@@ -401,15 +401,15 @@ class subprocess {
      * Write all of `data` to the program's input.
      * Throws io_exception when the input is closed or the program is gone.
      */
-    def write(data: _int8[]) : subprocess {
+    def write(data: char[]) : subprocess {
         if(input == NONE) { throw new io_exception("subprocess: the program's input is closed: " + command_line); }
-        count : _int64 = sizeof(data);
-        sent : _int64 = 0;
-        wrote := new _int32[1];
+        count : long = sizeof(data);
+        sent : long = 0;
+        wrote := new int[1];
         while(sent < count) {
-            rest : _int8[] = data;
+            rest : char[] = data;
             if(sent > 0) { rest = copy(data, sent, count)!!; }
-            took : _int64 = 0;
+            took : long = 0;
             if(build.is_windows()) {
                 if(WriteFile(input, rest, count - sent, wrote, 0) == 0) { took = 0 - 1; }
                 else { took = wrote[0]; }
@@ -437,29 +437,29 @@ class subprocess {
 
     // ------------------------------------------------------------------ its output
 
-    private def read_from(stream: _int64, into: _int8[], most: _int64) : _int64 {
+    private def read_from(stream: long, into: char[], most: long) : long {
         if(stream == NONE || most < 1) { return 0; }
         if(build.is_windows()) {
-            got := new _int32[1];
+            got := new int[1];
             while(true) {
                 if(ReadFile(stream, into, most, got, 0) == 0) { return 0; }     // the program closed that end (or is gone)
                 // (a program that writes "nothing" - Windows programs do - is read as 0 bytes: that is not the end)
                 if(got[0] > 0) { return got[0]; }
             }
         }
-        got : _int64 = read(stream, into, most);
+        got : long = read(stream, into, most);
         if(got < 0) { return 0; }
         return got;
     }
 
-    private def bytes_from(stream: _int64, most: _int64) : _int8[] {
+    private def bytes_from(stream: long, most: long) : char[] {
         if(most > sizeof(chunk)) { most = sizeof(chunk); }
-        got : _int64 = read_from(stream, chunk, most);
-        if(got == 0) { return new _int8[0]; }
+        got : long = read_from(stream, chunk, most);
+        if(got == 0) { return new char[0]; }
         return copy(chunk, 0, got)!!;
     }
 
-    private def all_from(stream: _int64) : string {
+    private def all_from(stream: long) : string {
         whole := new byte_buffer();
         while(true) {
             part := bytes_from(stream, sizeof(chunk));
@@ -476,12 +476,12 @@ class subprocess {
      * byte, at most `most`. An EMPTY array: it has closed its output (it
      * ended, usually) and everything it printed has been read.
      */
-    def read(most: _int64) : _int8[] {
+    def read(most: long) : char[] {
         return bytes_from(output, most);
     }
 
     /** read as read() does, as a text */
-    def read_text(most: _int64) : string {
+    def read_text(most: long) : string {
         bytes := read(most);
         if(sizeof(bytes) == 0) { return ""; }
         return new string(bytes, 0, sizeof(bytes));
@@ -516,7 +516,7 @@ class subprocess {
     }
 
     /** as read(), of the program's error output (always empty when it was started merged) */
-    def read_error(most: _int64) : _int8[] {
+    def read_error(most: long) : char[] {
         return bytes_from(errors, most);
     }
 
@@ -528,8 +528,8 @@ class subprocess {
     // ------------------------------------------------------------------ its life
 
     /** what the system says a finished program's status is, as an exit code (a signal: 128 + its number) */
-    private static def decode(status: _int64) : _int64 {
-        number : _int64 = status & 0x7f;
+    private static def decode(status: long) : long {
+        number : long = status & 0x7f;
         if(number != 0) { return 128 + number; }
         return (status >> 8) & 0xff;
     }
@@ -542,7 +542,7 @@ class subprocess {
             ended_on_windows();
             return true;
         }
-        status := new _int32[1];
+        status := new int[1];
         if(waitpid(process_id, status, 1) == process_id) {      // 1: do not wait
             ended = true;
             code = decode(status[0]);
@@ -551,7 +551,7 @@ class subprocess {
     }
 
     private def ended_on_windows() {
-        result := new _int32[1];
+        result := new int[1];
         GetExitCodeProcess(process_handle, result);
         ended = true;
         code = result[0] & 0xFFFFFFFF;
@@ -567,14 +567,14 @@ class subprocess {
      * success by convention; on Linux a program ended by a signal has 128 +
      * the signal's number, as the shell says it).
      */
-    def wait() : _int64 {
+    def wait() : long {
         if(ended) { return code; }
         if(build.is_windows()) {
             WaitForSingleObject(process_handle, 0xFFFFFFFF);
             ended_on_windows();
             return code;
         }
-        status := new _int32[1];
+        status := new int[1];
         while(!ended) {
             if(waitpid(process_id, status, 0) == process_id) {
                 ended = true;
@@ -588,14 +588,14 @@ class subprocess {
     }
 
     /** wait at most that long; true when the program has ended by then */
-    def wait_for(milliseconds: _int64) : bool {
+    def wait_for(milliseconds: long) : bool {
         if(ended) { return true; }
         if(build.is_windows()) {
             if(WaitForSingleObject(process_handle, milliseconds) != 0) { return false; }
             ended_on_windows();
             return true;
         }
-        waited : _int64 = 0;
+        waited : long = 0;
         while(!look()) {
             if(waited >= milliseconds) { return false; }
             thread.sleep_real(10);
@@ -608,7 +608,7 @@ class subprocess {
      * The exit code of a program that has ended.
      * Throws illegal_state_exception while it still runs: wait() first.
      */
-    def exit_code() : _int64 {
+    def exit_code() : long {
         if(!look()) { throw new illegal_state_exception("subprocess: the program is still running: " + command_line); }
         return code;
     }
@@ -623,7 +623,7 @@ class subprocess {
         else { kill(process_id, 9); }
     }
 
-    private def close_end(end: _int64) {
+    private def close_end(end: long) {
         if(build.is_windows()) { CloseHandle(end); }
         else { close(end); }
     }

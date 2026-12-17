@@ -38,24 +38,24 @@ const LEVEL_FULL : string = "full";
  * @param started_ms  the clock when the writing began (`written_in_ms`)
  */
 def write_manifest(folder: string, run: string, level: string, files: ide_files, prog: sharp_program?,
-                   shown: list<diagnostic>, started_ms: _int64) {
+                   shown: list<diagnostic>, started_ms: long) {
     w := new json_writer();
     w.begin_object();
     w.key(KEY_FORMAT);  w.number(1);
     w.key(KEY_RUN);  w.text(run);
     w.key(KEY_LEVEL);  w.text(level);
 
-    errors : _int64 = 0;
-    warnings : _int64 = 0;
+    errors : long = 0;
+    warnings : long = 0;
     // the counts are of what diagnostics.json holds: it stops at MOST_DIAGNOSTICS entries
-    for(i : _int64 = 0; i < shown.size() && i < MOST_DIAGNOSTICS; i++) {
+    for(i : long = 0; i < shown.size() && i < MOST_DIAGNOSTICS; i++) {
         if(shown.at(i).severity == SEVERITY_WARNING) { warnings++; } else { errors++; }
     }
     w.key(KEY_ERRORS);  w.number(errors);
     w.key(KEY_WARNINGS);  w.number(warnings);
     // (the clock is the system's time of day, which the system may set back while the files are
     //  being written - WSL does when the machine is busy: a time taken is never less than nothing)
-    written_in : _int64 = clock_ms() - started_ms;
+    written_in : long = clock_ms() - started_ms;
     if(written_in < 0) { written_in = 0; }
     w.key(KEY_WRITTEN_IN_MS);  w.number(written_in);
 
@@ -69,7 +69,7 @@ def write_manifest(folder: string, run: string, level: string, files: ide_files,
     w.key(KEY_PACKAGES);
     w.begin_array();
     if(prog != null) {
-        for(i : _int64 = 0; i < prog!!.packages.size(); i++) {
+        for(i : long = 0; i < prog!!.packages.size(); i++) {
             used := prog!!.packages.at(i);
             w.line();
             w.begin_object();
@@ -85,7 +85,7 @@ def write_manifest(folder: string, run: string, level: string, files: ide_files,
 
     w.key(KEY_FILES);
     w.begin_array();
-    for(i : _int64 = 0; i < files.count(); i++) {
+    for(i : long = 0; i < files.count(); i++) {
         w.line();
         write_file_entry(w, files.at(i), prog);
     }

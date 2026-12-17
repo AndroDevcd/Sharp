@@ -46,19 +46,19 @@ import (
  */
 
 /** one entry; a second one starting at the same place is dropped (the instances of a generic class share their text) */
-def add_request(bodies: file_bodies, token: _int64, kind: _int64, definition: _int64) {
+def add_request(bodies: file_bodies, token: long, kind: long, definition: long) {
     if(token < 0) { return; }
     table := bodies.file.unit.parsed!!.table;
-    from_byte : _int64 = table.starts!![token];
-    for(i : _int64 = 0; i < bodies.request_count; i++) {
+    from_byte : long = table.starts!![token];
+    for(i : long = 0; i < bodies.request_count; i++) {
         if(bodies.request_data[i * 4] == from_byte) { return; }
     }
     if(bodies.request_count * 4 + 4 > sizeof(bodies.request_data)) {
-        bigger := new _int32[sizeof(bodies.request_data) * 2];
+        bigger := new int[sizeof(bodies.request_data) * 2];
         memcopy(bodies.request_data, bigger, 0, 0, bodies.request_count * 4);
         bodies.request_data = bigger;
     }
-    at : _int64 = bodies.request_count * 4;
+    at : long = bodies.request_count * 4;
     bodies.request_data[at] = from_byte;
     bodies.request_data[at + 1] = table.ends!![token];
     bodies.request_data[at + 2] = kind;
@@ -67,9 +67,9 @@ def add_request(bodies: file_bodies, token: _int64, kind: _int64, definition: _i
 }
 
 /** the number of a definition in `definitions`; -1 for none */
-def number_of_definition(walker: use_walker, definition: type_definition?) : _int64 {
+def number_of_definition(walker: use_walker, definition: type_definition?) : long {
     if(definition == null) { return 0 - 1; }
-    for(i : _int64 = 0; i < walker.definitions.size(); i++) {
+    for(i : long = 0; i < walker.definitions.size(); i++) {
         if(walker.definitions.at(i) == definition!!) { return i; }
     }
     return 0 - 1;
@@ -96,20 +96,20 @@ def add_statement_request(walker: use_walker, bodies: file_bodies, statement: bo
     declared := statement as bound_local_declaration;
     if(declared.is_injected == 0) { return; }
     tree := statement.unit.parsed!!.tree;
-    word : _int64 = tree.child_of_kind(statement.node, N_INJECT);
+    word : long = tree.child_of_kind(statement.node, N_INJECT);
     if(word < 0) { return; }
     add_request(bodies, tree.tokens!![word], 1, number_of_definition(walker, declared.injected_from));
 }
 
 /** every injected field and global of the program, each into the table of its own file */
 def add_field_requests(prog: sharp_program, walker: use_walker) {
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) { add_requests_of_fields(walker, prog.module_list.at(i).fields); }
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) { add_requests_of_fields(walker, prog.all_classes.at(i).fields); }
-    for(i : _int64 = 0; i < prog.generic_instances.size(); i++) { add_requests_of_fields(walker, prog.generic_instances.at(i).fields); }
+    for(i : long = 0; i < prog.module_list.size(); i++) { add_requests_of_fields(walker, prog.module_list.at(i).fields); }
+    for(i : long = 0; i < prog.all_classes.size(); i++) { add_requests_of_fields(walker, prog.all_classes.at(i).fields); }
+    for(i : long = 0; i < prog.generic_instances.size(); i++) { add_requests_of_fields(walker, prog.generic_instances.at(i).fields); }
 }
 
 private def add_requests_of_fields(walker: use_walker, fields: list<sharp_field>) {
-    for(i : _int64 = 0; i < fields.size(); i++) {
+    for(i : long = 0; i < fields.size(); i++) {
         field := fields.at(i);
         if(field.inject_node < 0) { continue; }
         bodies := walker.job.slot_of(field.unit);
@@ -131,7 +131,7 @@ private def type_provided_by(call: bound_call) : resolved_type? {
 
 /** the definition a `provide` of that type replaces: the one without a name that provides exactly it; null when none does */
 private def definition_providing(walker: use_walker, wanted: resolved_type) : type_definition? {
-    for(i : _int64 = 0; i < walker.definitions.size(); i++) {
+    for(i : long = 0; i < walker.definitions.size(); i++) {
         definition := walker.definitions.at(i);
         if(definition.name != null || definition.provides == null) { continue; }
         if(same_resolved_type(definition.provides!!, wanted)) { return definition; }

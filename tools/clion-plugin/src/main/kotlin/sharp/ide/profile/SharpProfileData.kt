@@ -20,7 +20,7 @@ package sharp.ide.profile
 import java.util.Locale
 
 class ProfileRow(
-    /** As the VM names it: `app#fib`, `std#list<_int64>.add`; a name in quotes for what is no function. */
+    /** As the VM names it: `app#fib`, `std#list<long>.add`; a name in quotes for what is no function. */
     val name: String,
     /** Nanoseconds spent in it, without the timed functions it called. */
     val ownNanos: Double,

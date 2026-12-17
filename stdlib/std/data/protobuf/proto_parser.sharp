@@ -36,15 +36,15 @@ import ( std.io, std.data )
  * A parser object is used for one text.
  */
 class proto_parser {
-    private s : _int8[] = new _int8[0];
-    private n : _int64 = 0;
-    private pos : _int64 = 0;
+    private s : char[] = new char[0];
+    private n : long = 0;
+    private pos : long = 0;
     private syntax : string = "proto2";
     private package_name : string = "";
     private imports : list<string> = new list<string>();
     private messages : list<proto_message_def> = new list<proto_message_def>();
     private enums : list<proto_enum_def> = new list<proto_enum_def>();
-    private depth : _int64 = 0;
+    private depth : long = 0;
 
     /** a parser */
     proto_parser() {
@@ -111,7 +111,7 @@ class proto_parser {
     /* small pieces                                                        */
     /* ------------------------------------------------------------------ */
 
-    private def fail(what: string, at: _int64) {
+    private def fail(what: string, at: long) {
         line := format_text.line_of(s, n, at);
         column := format_text.column_of(s, n, at);
         throw new proto_exception("protobuf: " + what + " at line " + io_strings.int_to_string(line) + ", column " + io_strings.int_to_string(column), at);
@@ -120,7 +120,7 @@ class proto_parser {
     /** past white space and comments */
     private def skip_space() {
         while(pos < n) {
-            c : _int64 = s[pos];
+            c : long = s[pos];
             if(c == ' ' || c == '\t' || c == '\n' || c == '\r') {
                 pos++;
             } else if(c == '/' && pos + 1 < n && s[pos + 1] == '/') {
@@ -128,7 +128,7 @@ class proto_parser {
                     pos++;
                 }
             } else if(c == '/' && pos + 1 < n && s[pos + 1] == '*') {
-                start : _int64 = pos;
+                start : long = pos;
                 pos += 2;
                 while(pos + 1 < n && !(s[pos] == '*' && s[pos + 1] == '/')) {
                     pos++;
@@ -143,18 +143,18 @@ class proto_parser {
         }
     }
 
-    private static def is_letter(c: _int64) : bool {
+    private static def is_letter(c: long) : bool {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
     }
 
-    private static def is_digit(c: _int64) : bool {
+    private static def is_digit(c: long) : bool {
         return c >= '0' && c <= '9';
     }
 
     /** a name, possibly with dots (`pkg.Outer.Inner`, `.pkg.Outer`) */
     private def identifier() : string {
         skip_space();
-        start : _int64 = pos;
+        start : long = pos;
         if(pos < n && s[pos] == '.') {
             pos++;
         }
@@ -170,11 +170,11 @@ class proto_parser {
     /** true when the word `word` comes next (as a whole word) */
     private def peek_word(word: string) : bool {
         skip_space();
-        size : _int64 = sizeof(word.data!!);
+        size : long = sizeof(word.data!!);
         if(pos + size > n) {
             return false;
         }
-        for(i : _int64 = 0; i < size; i++) {
+        for(i : long = 0; i < size; i++) {
             if(s[pos + i] != word.data!![i]) {
                 return false;
             }
@@ -182,7 +182,7 @@ class proto_parser {
         return pos + size == n || !(is_letter(s[pos + size]) || is_digit(s[pos + size]));
     }
 
-    private def expect_symbol(c: _int64) {
+    private def expect_symbol(c: long) {
         skip_space();
         if(pos >= n || s[pos] != c) {
             fail("expected '" + io_strings.from_char(c) + "', found " + format_text.describe(pos < n ? s[pos] : 0 - 1), pos);
@@ -191,7 +191,7 @@ class proto_parser {
     }
 
     /** true (and past it) when the symbol `c` comes next */
-    private def accept_symbol(c: _int64) : bool {
+    private def accept_symbol(c: long) : bool {
         skip_space();
         if(pos < n && s[pos] == c) {
             pos++;
@@ -202,24 +202,24 @@ class proto_parser {
 
     private def string_literal() : string {
         skip_space();
-        start : _int64 = pos;
+        start : long = pos;
         if(pos >= n || (s[pos] != '"' && s[pos] != 39)) {
             fail("expected a string in quotes, found " + format_text.describe(pos < n ? s[pos] : 0 - 1), pos);
         }
-        quote : _int64 = s[pos];
+        quote : long = s[pos];
         pos++;
         buf := new char_buffer(32);
         while(true) {
             if(pos >= n || s[pos] == '\n') {
                 fail("the string opened here is never closed", start);
             }
-            c : _int64 = s[pos];
+            c : long = s[pos];
             if(c == quote) {
                 pos++;
                 break;
             }
             if(c == 92 && pos + 1 < n) {
-                e : _int64 = s[pos + 1];
+                e : long = s[pos + 1];
                 if(e == 'n') { buf.append_char(10); }
                 else if(e == 't') { buf.append_char(9); }
                 else if(e == 'r') { buf.append_char(13); }
@@ -234,9 +234,9 @@ class proto_parser {
     }
 
     /** a whole number: decimal, 0x hexadecimal or 0 octal */
-    private def integer() : _int64 {
+    private def integer() : long {
         skip_space();
-        start : _int64 = pos;
+        start : long = pos;
         negative : bool = false;
         if(pos < n && s[pos] == '-') {
             negative = true;
@@ -245,10 +245,10 @@ class proto_parser {
         if(pos >= n || !is_digit(s[pos])) {
             fail("expected a number, found " + format_text.describe(pos < n ? s[pos] : 0 - 1), start);
         }
-        value : _int64 = 0;
+        value : long = 0;
         if(s[pos] == '0' && pos + 1 < n && (s[pos + 1] == 'x' || s[pos + 1] == 'X')) {
             pos += 2;
-            digits : _int64 = 0;
+            digits : long = 0;
             while(pos < n && format_text.hex_value(s[pos]) >= 0) {
                 value = value * 16 + format_text.hex_value(s[pos]);
                 pos++;
@@ -288,7 +288,7 @@ class proto_parser {
             if(pos >= n) {
                 fail("the statement is never ended with ';'", pos);
             }
-            c : _int64 = s[pos];
+            c : long = s[pos];
             if(c == ';') {
                 pos++;
                 return;
@@ -315,13 +315,13 @@ class proto_parser {
         if(pos >= n) {
             fail("expected '{'", pos);
         }
-        nest : _int64 = 0;
+        nest : long = 0;
         while(pos < n) {
             skip_space();
             if(pos >= n) {
                 break;
             }
-            c : _int64 = s[pos];
+            c : long = s[pos];
             if(c == '"' || c == 39) {
                 string_literal();
                 continue;
@@ -379,7 +379,7 @@ class proto_parser {
                 pos++;
                 continue;
             }
-            at : _int64 = pos;
+            at : long = pos;
             word := identifier();
             if(word == "message") {
                 result.messages.add(message_body(result.full_name));
@@ -404,15 +404,15 @@ class proto_parser {
         return result;
     }
 
-    private def peek_symbol(c: _int64) : bool {
+    private def peek_symbol(c: long) : bool {
         skip_space();
         return pos < n && s[pos] == c;
     }
 
     private def check_message(message: proto_message_def) {
-        for(i : _int64 = 0; i < message.fields.size(); i++) {
+        for(i : long = 0; i < message.fields.size(); i++) {
             first := message.fields.at(i);
-            for(k : _int64 = i + 1; k < message.fields.size(); k++) {
+            for(k : long = i + 1; k < message.fields.size(); k++) {
                 second := message.fields.at(k);
                 if(first.number == second.number) {
                     fail("the fields " + first.name + " and " + second.name + " of " + message.name + " both have the number " + io_strings.int_to_string(first.number), pos);
@@ -421,12 +421,12 @@ class proto_parser {
                     fail("the field " + first.name + " is in " + message.name + " twice", pos);
                 }
             }
-            for(k : _int64 = 0; k < message.reserved_numbers.size(); k++) {
+            for(k : long = 0; k < message.reserved_numbers.size(); k++) {
                 if(message.reserved_numbers.at(k) == first.number) {
                     fail("the field " + first.name + " of " + message.name + " uses the reserved number " + io_strings.int_to_string(first.number), pos);
                 }
             }
-            for(k : _int64 = 0; k < message.reserved_names.size(); k++) {
+            for(k : long = 0; k < message.reserved_names.size(); k++) {
                 if(message.reserved_names.at(k) == first.name) {
                     fail("the field " + first.name + " of " + message.name + " uses a reserved name", pos);
                 }
@@ -446,7 +446,7 @@ class proto_parser {
         } else {
             while(true) {
                 first := integer();
-                last : _int64 = first;
+                last : long = first;
                 if(peek_word("to")) {
                     identifier();
                     if(peek_word("max")) {
@@ -484,7 +484,7 @@ class proto_parser {
                 pos++;
                 continue;
             }
-            at : _int64 = pos;
+            at : long = pos;
             word := identifier();
             if(word == "option") {
                 skip_statement();
@@ -495,8 +495,8 @@ class proto_parser {
     }
 
     /** one field; `first` is the word that was read: a label or the type */
-    private def field(message: proto_message_def, first: string, group_name: string, at: _int64) {
-        label : _int64 = proto_field_def.singular;
+    private def field(message: proto_message_def, first: string, group_name: string, at: long) {
+        label : long = proto_field_def.singular;
         type_name : string = first;
         if(first == "optional") {
             label = proto_field_def.optional;
@@ -525,7 +525,7 @@ class proto_parser {
         message.fields.add(made);
     }
 
-    private def check_number(number: _int64, field_name: string, at: _int64) {
+    private def check_number(number: long, field_name: string, at: long) {
         if(number < 1 || number > 536870911) {
             fail("the field " + field_name + " has the number " + io_strings.int_to_string(number) + ": field numbers are 1 to 536870911", at);
         }
@@ -568,7 +568,7 @@ class proto_parser {
         expect_symbol(']');
     }
 
-    private def map_field(message: proto_message_def, at: _int64) {
+    private def map_field(message: proto_message_def, at: long) {
         expect_symbol('<');
         key := identifier();
         expect_symbol(',');
@@ -611,7 +611,7 @@ class proto_parser {
                 pos++;
                 continue;
             }
-            at : _int64 = pos;
+            at : long = pos;
             word := identifier();
             if(word == "option" || word == "reserved") {
                 skip_statement();

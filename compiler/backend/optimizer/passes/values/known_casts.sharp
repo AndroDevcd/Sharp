@@ -31,12 +31,12 @@ import (
  *      C++ comparison: the C++ optimizer has no such pass. HotSpot and LLVM drop a type check
  *      whose answer the allocation already gives the same way.
  */
-def eliminate_known_casts(analyses: function_analyses) : _int64 {
+def eliminate_known_casts(analyses: function_analyses) : long {
     code := analyses.code;
     if(code.tries.size() > 0) { return 0; }
-    total : _int64 = code.instructions.size();
-    any : _int64 = 0;
-    for(i : _int64 = 0; i < total && any == 0; i++) {
+    total : long = code.instructions.size();
+    any : long = 0;
+    for(i : long = 0; i < total && any == 0; i++) {
         made := code.instructions.at(i);
         if(made.kind == IR_CAST && made.detail == 0) { any = 1; }
     }
@@ -44,13 +44,13 @@ def eliminate_known_casts(analyses: function_analyses) : _int64 {
     graph := analyses.graph();
     removed := new number_list();
     found := new number_list();
-    for(i : _int64 = 0; i < total; i++) {
+    for(i : long = 0; i < total; i++) {
         made := code.instructions.at(i);
         if(made.kind != IR_CAST || made.detail != 0 || made.first < 0) { continue; }
         found.count = 0;
         if(!reaching_definitions(code, graph, i, made.first, found) || found.count == 0) { continue; }
-        known : _int64 = 1;
-        for(f : _int64 = 0; f < found.count && known == 1; f++) {
+        known : long = 1;
+        for(f : long = 0; f < found.count && known == 1; f++) {
             if(found.at(f) < 0) { known = 0; continue; }
             made_by := code.instructions.at(found.at(f));
             if(made_by.kind != IR_NEW_OBJECT || made_by.declaration == null || !class_is_under(made_by.declaration!!, made.number)) { known = 0; }
@@ -64,10 +64,10 @@ def eliminate_known_casts(analyses: function_analyses) : _int64 {
 }
 
 /** is `made` the class at `address`, or a class under it (its base, the base of that ...)? */
-def class_is_under(made: sharp_declaration, address: _int64) : bool {
+def class_is_under(made: sharp_declaration, address: long) : bool {
     if(made.kind != D_CLASS) { return false; }
     current : sharp_class? = made as sharp_class;
-    for(depth : _int64 = 0; current != null && depth < 64; depth++) {
+    for(depth : long = 0; current != null && depth < 64; depth++) {
         if(current!!.address == address) { return true; }
         current = current!!.base_class;
     }

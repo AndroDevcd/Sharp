@@ -22,43 +22,43 @@ class comparators {
      * because capital letters have smaller codes; "ab" < "abc").
      */
     static def strings(): comparator<string> {
-        return new comparator<string>({ a: string, b: string -> (decimal) return comparator<string>.compare_text(a, b); });
+        return new comparator<string>({ a: string, b: string -> (double) return comparator<string>.compare_text(a, b); });
     }
 
     /** strings compared after turning A-Z into a-z, so "apple" and "Apple" are equal and "apple" < "Zebra" */
     static def strings_ignore_case(): comparator<string> {
-        return new comparator<string>({ a: string, b: string -> (decimal)
+        return new comparator<string>({ a: string, b: string -> (double)
             return comparator<string>.compare_text(a.to_lower(), b.to_lower());
         });
     }
 
     /** strings by their length, shortest first (equal lengths compare as equal) */
     static def string_length(): comparator<string> {
-        return comparator<string>.by_key({ s: string -> (decimal) return s.size(); });
+        return comparator<string>.by_key({ s: string -> (double) return s.size(); });
     }
 
     /** int objects, smallest first */
     static def ints(): comparator<int_ref> {
-        return comparator<int_ref>.by_key({ n: int_ref -> (decimal) return n.value; });
+        return comparator<int_ref>.by_key({ n: int_ref -> (double) return n.value; });
     }
 
     /** long objects, smallest first */
     static def longs(): comparator<long_ref> {
-        return comparator<long_ref>.by_key({ n: long_ref -> (decimal) return n.value; });
+        return comparator<long_ref>.by_key({ n: long_ref -> (double) return n.value; });
     }
 
     /** double objects, smallest first */
     static def doubles(): comparator<double_ref> {
-        return comparator<double_ref>.by_key({ n: double_ref -> (decimal) return n.value; });
+        return comparator<double_ref>.by_key({ n: double_ref -> (double) return n.value; });
     }
 
     /** char objects by character code */
     static def chars(): comparator<char_ref> {
-        return comparator<char_ref>.by_key({ c: char_ref -> (decimal) return c.value; });
+        return comparator<char_ref>.by_key({ c: char_ref -> (double) return c.value; });
     }
 
     /** bool objects: false before true */
     static def bools(): comparator<bool_ref> {
-        return comparator<bool_ref>.by_key({ b: bool_ref -> (decimal) return b.to_var(); });
+        return comparator<bool_ref>.by_key({ b: bool_ref -> (double) return b.to_var(); });
     }
 }

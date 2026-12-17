@@ -25,7 +25,7 @@ class tasks_model base view_model {
     tasks := state_list<string>();
     busy := gui.state(0);
     note := gui.state("");
-    cleared : _int64 = 0;
+    cleared : long = 0;
 
     tasks_model() {
         when_cleared { cleared = 1; };
@@ -69,7 +69,7 @@ class tasks_screen base composable {
         return column(modifier().fill()) {
             text(model.busy.value == 1 ? "Loading" : "Ready", modifier().tag("status"));
             button("Load", modifier().tag("load")) { model.load(); };
-            for(i : _int64 = 0; i < model.tasks.size(); i++) {
+            for(i : long = 0; i < model.tasks.size(); i++) {
                 text(model.tasks.at(i), modifier().tag("task_" + i));
             }
         };

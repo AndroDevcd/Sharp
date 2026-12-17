@@ -9,7 +9,7 @@ import (
 /**
  * A CONVERSION: how a value of one type becomes a value of another
  *
- *      total : decimal = count;        count is an _int64: CONV_NUMERIC
+ *      total : decimal = count;        count is an long: CONV_NUMERIC
  *      a : animal = new dog();         CONV_UPCAST
  *      name : string = "text";         CONV_CONSTRUCT (new string("text"))
  *      d : dog = an_animal;            CONV_DOWNCAST, tested when the program runs
@@ -28,62 +28,62 @@ import (
  *      match_constructor, indirect_match ...) and the code generator works
  *      out again what to emit.
  */
-const CONV_BOX          : _int64 = 12;  // a plain number to a number that may be null (`_int64` to `_int64?`): an object
+const CONV_BOX          : long = 12;  // a plain number to a number that may be null (`long` to `long?`): an object
                                         // of the library is made to carry it (std nullable_whole / nullable_decimal)
-const CONV_NONE         : _int64 = 0;   // does not convert
-const CONV_IDENTITY     : _int64 = 1;   // the same type: nothing to do
-const CONV_NUMERIC      : _int64 = 2;   // number to number: widen, cut down, whole <-> decimal
-const CONV_NULL         : _int64 = 3;   // `null` to a type that may hold null
-const CONV_TO_NULLABLE  : _int64 = 4;   // t to t?
-const CONV_UPCAST       : _int64 = 5;   // to a base class or an interface the class has
-const CONV_TO_OBJECT    : _int64 = 6;   // to the built-in `object`
-const CONV_DOWNCAST     : _int64 = 7;   // to a class below: tested at run time
-const CONV_UNBOX        : _int64 = 8;   // an `int_ref` object to its number
-const CONV_CONSTRUCT    : _int64 = 9;   // through a one-parameter constructor or init(x) of the target class
-const CONV_ERROR        : _int64 = 10;  // one side was already reported as wrong: anything goes
-const CONV_RESULT_IGNORED : _int64 = 11; // a function value passed as an ARGUMENT whose parameters fit and whose result
+const CONV_NONE         : long = 0;   // does not convert
+const CONV_IDENTITY     : long = 1;   // the same type: nothing to do
+const CONV_NUMERIC      : long = 2;   // number to number: widen, cut down, whole <-> decimal
+const CONV_NULL         : long = 3;   // `null` to a type that may hold null
+const CONV_TO_NULLABLE  : long = 4;   // t to t?
+const CONV_UPCAST       : long = 5;   // to a base class or an interface the class has
+const CONV_TO_OBJECT    : long = 6;   // to the built-in `object`
+const CONV_DOWNCAST     : long = 7;   // to a class below: tested at run time
+const CONV_UNBOX        : long = 8;   // an `int_ref` object to its number
+const CONV_CONSTRUCT    : long = 9;   // through a one-parameter constructor or init(x) of the target class
+const CONV_ERROR        : long = 10;  // one side was already reported as wrong: anything goes
+const CONV_RESULT_IGNORED : long = 11; // a function value passed as an ARGUMENT whose parameters fit and whose result
                                         // is another type that is safe to read as the one wanted (a class below it,
                                         // or nothing is wanted): nothing changes at run time. An unsafe one is E0810
-const CONV_CHARACTERS   : _int64 = 13;  // a string read as the _int8[] of its characters (`text.data`): nothing is
+const CONV_CHARACTERS   : long = 13;  // a string read as the char[] of its characters (`text.data`): nothing is
                                         // done - a string IS its characters, one object (std/string.sharp)
 
 // ---- why a value does not convert (for CONV_NONE)
-const WHY_UNRELATED        : _int64 = 1;    // the two types have nothing to do with each other
-const WHY_NULLABLE         : _int64 = 2;    // only the `?` is in the way
-const WHY_NULL             : _int64 = 3;    // `null` given to something that cannot hold null
-const WHY_ARRAY            : _int64 = 4;    // an array against something that is not one
-const WHY_NO_VALUE         : _int64 = 5;    // the expression has no value at all
-const WHY_NUMBER_TO_OBJECT : _int64 = 6;    // a plain number where an object is wanted
-const WHY_OBJECT_TO_NUMBER : _int64 = 7;    // an object where a plain number is wanted
-const WHY_NEEDS_CAST       : _int64 = 8;    // possible, but only when written with `as`
-const WHY_FUNCTION_SHAPE   : _int64 = 9;    // two function types that differ
-const WHY_NOT_CASTABLE     : _int64 = 10;   // `as` to or from something that cannot be cast at all
-const WHY_NUMBER_TO_BOOL   : _int64 = 11;   // a number where a `bool` is wanted: write the test (`n != 0`)
+const WHY_UNRELATED        : long = 1;    // the two types have nothing to do with each other
+const WHY_NULLABLE         : long = 2;    // only the `?` is in the way
+const WHY_NULL             : long = 3;    // `null` given to something that cannot hold null
+const WHY_ARRAY            : long = 4;    // an array against something that is not one
+const WHY_NO_VALUE         : long = 5;    // the expression has no value at all
+const WHY_NUMBER_TO_OBJECT : long = 6;    // a plain number where an object is wanted
+const WHY_OBJECT_TO_NUMBER : long = 7;    // an object where a plain number is wanted
+const WHY_NEEDS_CAST       : long = 8;    // possible, but only when written with `as`
+const WHY_FUNCTION_SHAPE   : long = 9;    // two function types that differ
+const WHY_NOT_CASTABLE     : long = 10;   // `as` to or from something that cannot be cast at all
+const WHY_NUMBER_TO_BOOL   : long = 11;   // a number where a `bool` is wanted: write the test (`n != 0`)
 
 class conversion {
-    kind : _int64;                  // CONV_...
+    kind : long;                  // CONV_...
     from : resolved_type;
     to : resolved_type;
-    rank : _int64 = 0;              // how good it is, for choosing between overloads: lower is better
-    checked : _int64 = 0;           // 1: the VM has to test at run time (a downcast)
+    rank : long = 0;              // how good it is, for choosing between overloads: lower is better
+    checked : long = 0;           // 1: the VM has to test at run time (a downcast)
     function : sharp_function?;     // CONV_CONSTRUCT: the constructor or init(x); null while several fit (the calls stage picks)
     field : sharp_field?;           // CONV_UNBOX, CONV_BOX: the `value` field of the class that holds the number
     inner : conversion?;            // CONV_CONSTRUCT, CONV_BOX: what is done to the value before it is handed on
-    problem : _int64 = 0;           // WHY_..., for CONV_NONE
-    only_nullable_in_the_way : _int64 = 0;   // CONV_NONE: everything fits but the value may be null
+    problem : long = 0;           // WHY_..., for CONV_NONE
+    only_nullable_in_the_way : long = 0;   // CONV_NONE: everything fits but the value may be null
 
-    conversion(kind: _int64, from: resolved_type, to: resolved_type) {
+    conversion(kind: long, from: resolved_type, to: resolved_type) {
         self->kind = kind;
         self->from = from;
         self->to = to;
     }
 
     /** is there a way from `from` to `to` at all? */
-    def converts() : _int64 { return kind != CONV_NONE; }
+    def converts() : long { return kind != CONV_NONE; }
 }
 
 /** "numeric", "upcast" ... for the -analysis option */
-def conversion_kind_name(kind: _int64) : string {
+def conversion_kind_name(kind: long) : string {
     if(kind == CONV_IDENTITY) { return "identity"; }
     if(kind == CONV_NUMERIC) { return "number"; }
     if(kind == CONV_NULL) { return "null"; }

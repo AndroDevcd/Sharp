@@ -4,23 +4,23 @@ import ( std.testing, std.io, std.data, std.crypto )
 
 /** std.crypto: ECDSA and ECDH on P-256, P-384 and P-521: RFC 6979 vectors, keys and signatures made by Python's cryptography package, malformed signatures and points. */
 
-def from_hex(text: string) : _int8[] {
-    if(text.size() == 0) { return new _int8[0]; }
+def from_hex(text: string) : char[] {
+    if(text.size() == 0) { return new char[0]; }
     return hex.decode_bytes(text)!!;
 }
 
-def to_hex(data: _int8[]?) : string { return hex.encode_bytes(data); }
+def to_hex(data: char[]?) : string { return hex.encode_bytes(data); }
 
 /** the bytes (i * 7 + 3) & 255 for i below `count` */
-def pattern(count: _int64) : _int8[] {
-    made := new _int8[count];
-    for(i : _int64 = 0; i < count; i++) { made[i] = (i * 7 + 3) & 0xFF; }
+def pattern(count: long) : char[] {
+    made := new char[count];
+    for(i : long = 0; i < count; i++) { made[i] = (i * 7 + 3) & 0xFF; }
     return made;
 }
 
-def flipped(data: _int8[], at: _int64) : _int8[] {
-    copy := new _int8[sizeof(data)];
-    for(i : _int64 = 0; i < sizeof(data); i++) { copy[i] = data[i]; }
+def flipped(data: char[], at: long) : char[] {
+    copy := new char[sizeof(data)];
+    for(i : long = 0; i < sizeof(data); i++) { copy[i] = data[i]; }
     copy[at] = copy[at] ^ 0x01;
     return copy;
 }
@@ -43,7 +43,7 @@ tests "suite.library.crypto2.ec" {
         expect_true(pub.verify("message 0 for P-256".data, from_hex("3045022100b1f3962ed907ed6b4aa39f4c159e466c98c7b4ed8a56083e054ccce67dda73e202202920ab6574ef7cc733a0f5b533d7b47bba8be51ecd2bae75df32ef315be8fc9a")));
         expect_true(pub.verify_raw(hash_kind.SHA256, "message 0 for P-256".data, from_hex("b1f3962ed907ed6b4aa39f4c159e466c98c7b4ed8a56083e054ccce67dda73e22920ab6574ef7cc733a0f5b533d7b47bba8be51ecd2bae75df32ef315be8fc9a")));
         expect_false(pub.verify("message 0 for P-256 ".data, from_hex("3045022100b1f3962ed907ed6b4aa39f4c159e466c98c7b4ed8a56083e054ccce67dda73e202202920ab6574ef7cc733a0f5b533d7b47bba8be51ecd2bae75df32ef315be8fc9a")));
-        mine : _int8[] = key.sign("message 0 for P-256".data);
+        mine : char[] = key.sign("message 0 for P-256".data);
         expect_true(pub.verify("message 0 for P-256".data, mine));
         expect(to_hex(key.sign("message 0 for P-256".data))).should_be(to_hex(mine));
         expect_true(pub.verify_raw(hash_kind.SHA256, "message 0 for P-256".data, key.sign_raw(hash_kind.SHA256, "message 0 for P-256".data)));
@@ -69,7 +69,7 @@ tests "suite.library.crypto2.ec" {
         expect_true(pub.verify("message 1 for P-256".data, from_hex("3044022070ec4ee214156dcfa39b0017f4c7d27937975747e40223a565a5ee43922cd892022062287baf404189af8875798692f283d0c926b24f18bbcd9469530016c5f750dc")));
         expect_true(pub.verify_raw(hash_kind.SHA256, "message 1 for P-256".data, from_hex("70ec4ee214156dcfa39b0017f4c7d27937975747e40223a565a5ee43922cd89262287baf404189af8875798692f283d0c926b24f18bbcd9469530016c5f750dc")));
         expect_false(pub.verify("message 1 for P-256 ".data, from_hex("3044022070ec4ee214156dcfa39b0017f4c7d27937975747e40223a565a5ee43922cd892022062287baf404189af8875798692f283d0c926b24f18bbcd9469530016c5f750dc")));
-        mine : _int8[] = key.sign("message 1 for P-256".data);
+        mine : char[] = key.sign("message 1 for P-256".data);
         expect_true(pub.verify("message 1 for P-256".data, mine));
         expect(to_hex(key.sign("message 1 for P-256".data))).should_be(to_hex(mine));
         expect_true(pub.verify_raw(hash_kind.SHA256, "message 1 for P-256".data, key.sign_raw(hash_kind.SHA256, "message 1 for P-256".data)));
@@ -93,21 +93,21 @@ tests "suite.library.crypto2.ec" {
     }
     test "ecdsa p-256: malformed and forged signatures are refused" {
         pub : ec_public_key = ec_public_key.from_point(ec_curve.P256, from_hex("047e6ce94ec5fb63783be3f8e0f714a1ba6770ff5b276665b8ddf2c653c1dd88036d5c9caf0274bdb109b49617ea0937534859ae9c72d2589e4e994f2d40acf2d6"));
-        good : _int8[] = from_hex("304402204fe419c87320be71841f0f6793b71693b6d6c5d6c6d3de5f877060c36ad2eed50220159c1baf3f9a75868dce75e67e48b52d8829843c04c9c18184c1715659077871");
-        raw : _int8[] = from_hex("4fe419c87320be71841f0f6793b71693b6d6c5d6c6d3de5f877060c36ad2eed5159c1baf3f9a75868dce75e67e48b52d8829843c04c9c18184c1715659077871");
+        good : char[] = from_hex("304402204fe419c87320be71841f0f6793b71693b6d6c5d6c6d3de5f877060c36ad2eed50220159c1baf3f9a75868dce75e67e48b52d8829843c04c9c18184c1715659077871");
+        raw : char[] = from_hex("4fe419c87320be71841f0f6793b71693b6d6c5d6c6d3de5f877060c36ad2eed5159c1baf3f9a75868dce75e67e48b52d8829843c04c9c18184c1715659077871");
         expect_true(pub.verify("attack me".data, good));
         expect_true(pub.verify_raw(hash_kind.SHA256, "attack me".data, raw));
-        accepted : _int64 = 0;
-        for(i : _int64 = 0; i < sizeof(raw); i++) { if(pub.verify_raw(hash_kind.SHA256, "attack me".data, flipped(raw, i))) { accepted++; } }
-        for(i : _int64 = 0; i < sizeof(good); i++) { if(pub.verify("attack me".data, flipped(good, i))) { accepted++; } }
+        accepted : long = 0;
+        for(i : long = 0; i < sizeof(raw); i++) { if(pub.verify_raw(hash_kind.SHA256, "attack me".data, flipped(raw, i))) { accepted++; } }
+        for(i : long = 0; i < sizeof(good); i++) { if(pub.verify("attack me".data, flipped(good, i))) { accepted++; } }
         expect(accepted).should_be(0);
         expect_false(pub.verify("attack me".data, from_hex("304402204fe419c87320be71841f0f6793b71693b6d6c5d6c6d3de5f877060c36ad2eed50220159c1baf3f9a75868dce75e67e48b52d8829843c04c9c18184c171565907787100")));
-        expect_false(pub.verify("attack me".data, new _int8[0]));
+        expect_false(pub.verify("attack me".data, new char[0]));
         expect_false(pub.verify("attack me".data, null));
         expect_false(pub.verify("attack me".data, from_hex("3000")));
         expect_false(pub.verify("attack me".data, from_hex("30060201000201")));
-        expect_false(pub.verify_raw(hash_kind.SHA256, "attack me".data, new _int8[32]));
-        expect_false(pub.verify_raw(hash_kind.SHA256, "attack me".data, new _int8[65]));
+        expect_false(pub.verify_raw(hash_kind.SHA256, "attack me".data, new char[32]));
+        expect_false(pub.verify_raw(hash_kind.SHA256, "attack me".data, new char[65]));
         expect_false(pub.verify_raw(hash_kind.SHA256, "attack me".data, null));
     }
     test "ecdsa p-256: r or s equal to zero or to the group order or above it are refused" {
@@ -134,12 +134,12 @@ tests "suite.library.crypto2.ec" {
         expect_false(pub.verify(null, from_hex("304402204fe419c87320be71841f0f6793b71693b6d6c5d6c6d3de5f877060c36ad2eed50220159c1baf3f9a75868dce75e67e48b52d8829843c04c9c18184c1715659077871")));
     }
     test "ecdsa p-256: generated keys sign and verify, with every hash, in both signature forms" {
-        for(i : _int64 = 0; i < 5; i++) {
+        for(i : long = 0; i < 5; i++) {
             key : ec_private_key = ec_private_key.generate(ec_curve.P256);
-            for(kind : _int64 = 1; kind <= 5; kind++) {
-                der_sig : _int8[] = key.sign_ecdsa(kind, pattern(i * 50));
+            for(kind : long = 1; kind <= 5; kind++) {
+                der_sig : char[] = key.sign_ecdsa(kind, pattern(i * 50));
                 expect_true(key.ec_public().verify_ecdsa(kind, pattern(i * 50), der_sig));
-                raw_sig : _int8[] = ecdsa_signature.to_raw(ec_curve.P256, der_sig)!!;
+                raw_sig : char[] = ecdsa_signature.to_raw(ec_curve.P256, der_sig)!!;
                 expect(sizeof(raw_sig)).should_be(2 * ec_curve.field_size(ec_curve.P256));
                 expect_true(key.ec_public().verify_raw(kind, pattern(i * 50), raw_sig));
                 expect(to_hex(ecdsa_signature.to_der(ec_curve.P256, raw_sig))).should_be(to_hex(der_sig));
@@ -148,7 +148,7 @@ tests "suite.library.crypto2.ec" {
         }
     }
     test "ecdh p-256: generated pairs agree, a key of another curve is refused" {
-        for(i : _int64 = 0; i < 5; i++) {
+        for(i : long = 0; i < 5; i++) {
             a : ec_private_key = ec_private_key.generate(ec_curve.P256);
             b : ec_private_key = ec_private_key.generate(ec_curve.P256);
             expect(to_hex(a.agree(b.ec_public()))).should_be(to_hex(b.agree(a.ec_public())));
@@ -166,7 +166,7 @@ tests "suite.library.crypto2.ec" {
         expect_true(pub.verify("message 0 for P-384".data, from_hex("30650230600f114f0cfae84efceab1e1c4f916b6036c6e4a9b8d668c8bb837efd2f2fbcca55fbfdb17df9ccab00209f8598dd873023100f26d4403398e1dc7ce599fa7e46c057b5c0a851ae1224cfae336ef499d23971c5f9002077bd01bb9f974a0cc6dc6d8e1")));
         expect_true(pub.verify_raw(hash_kind.SHA384, "message 0 for P-384".data, from_hex("600f114f0cfae84efceab1e1c4f916b6036c6e4a9b8d668c8bb837efd2f2fbcca55fbfdb17df9ccab00209f8598dd873f26d4403398e1dc7ce599fa7e46c057b5c0a851ae1224cfae336ef499d23971c5f9002077bd01bb9f974a0cc6dc6d8e1")));
         expect_false(pub.verify("message 0 for P-384 ".data, from_hex("30650230600f114f0cfae84efceab1e1c4f916b6036c6e4a9b8d668c8bb837efd2f2fbcca55fbfdb17df9ccab00209f8598dd873023100f26d4403398e1dc7ce599fa7e46c057b5c0a851ae1224cfae336ef499d23971c5f9002077bd01bb9f974a0cc6dc6d8e1")));
-        mine : _int8[] = key.sign("message 0 for P-384".data);
+        mine : char[] = key.sign("message 0 for P-384".data);
         expect_true(pub.verify("message 0 for P-384".data, mine));
         expect(to_hex(key.sign("message 0 for P-384".data))).should_be(to_hex(mine));
         expect_true(pub.verify_raw(hash_kind.SHA384, "message 0 for P-384".data, key.sign_raw(hash_kind.SHA384, "message 0 for P-384".data)));
@@ -192,7 +192,7 @@ tests "suite.library.crypto2.ec" {
         expect_true(pub.verify("message 1 for P-384".data, from_hex("3066023100a40eab85a4b0352eec3992cddd88a4944cb4ed24e6301b5c7423db99f6f9b89fad1db0585024ad80cca3958501b0481b023100e06ac13fdd43802a12b532f8dab9ec0adbf7faf27880b35bc5e2ed6ab16626d50b5807571ca1d24700dfd37c35a9b75c")));
         expect_true(pub.verify_raw(hash_kind.SHA384, "message 1 for P-384".data, from_hex("a40eab85a4b0352eec3992cddd88a4944cb4ed24e6301b5c7423db99f6f9b89fad1db0585024ad80cca3958501b0481be06ac13fdd43802a12b532f8dab9ec0adbf7faf27880b35bc5e2ed6ab16626d50b5807571ca1d24700dfd37c35a9b75c")));
         expect_false(pub.verify("message 1 for P-384 ".data, from_hex("3066023100a40eab85a4b0352eec3992cddd88a4944cb4ed24e6301b5c7423db99f6f9b89fad1db0585024ad80cca3958501b0481b023100e06ac13fdd43802a12b532f8dab9ec0adbf7faf27880b35bc5e2ed6ab16626d50b5807571ca1d24700dfd37c35a9b75c")));
-        mine : _int8[] = key.sign("message 1 for P-384".data);
+        mine : char[] = key.sign("message 1 for P-384".data);
         expect_true(pub.verify("message 1 for P-384".data, mine));
         expect(to_hex(key.sign("message 1 for P-384".data))).should_be(to_hex(mine));
         expect_true(pub.verify_raw(hash_kind.SHA384, "message 1 for P-384".data, key.sign_raw(hash_kind.SHA384, "message 1 for P-384".data)));
@@ -216,21 +216,21 @@ tests "suite.library.crypto2.ec" {
     }
     test "ecdsa p-384: malformed and forged signatures are refused" {
         pub : ec_public_key = ec_public_key.from_point(ec_curve.P384, from_hex("045d322f976621f0849804329a02ff967bc6014cbb285b4f97abc291d6a33076b4b138be6e4525d587a136e4b3c9ea23286837522073dba47dfbdf1f320150316b90640760017fd0b82d81133eb9f4e4d4d488f379d9b0121301314639b3562cac"));
-        good : _int8[] = from_hex("3064023045cea9b19d17c5c786da950674dd9e24da4814fafa7b5416cdafc39d5aa0d50075c973a440607901c9343a97d075c2be02305a36fe57611deb4f89ae620f5004196cfbe012a54483d23d593265a4e85e854af0a6b02b9b1c2f5bc32b167ec52d6988");
-        raw : _int8[] = from_hex("45cea9b19d17c5c786da950674dd9e24da4814fafa7b5416cdafc39d5aa0d50075c973a440607901c9343a97d075c2be5a36fe57611deb4f89ae620f5004196cfbe012a54483d23d593265a4e85e854af0a6b02b9b1c2f5bc32b167ec52d6988");
+        good : char[] = from_hex("3064023045cea9b19d17c5c786da950674dd9e24da4814fafa7b5416cdafc39d5aa0d50075c973a440607901c9343a97d075c2be02305a36fe57611deb4f89ae620f5004196cfbe012a54483d23d593265a4e85e854af0a6b02b9b1c2f5bc32b167ec52d6988");
+        raw : char[] = from_hex("45cea9b19d17c5c786da950674dd9e24da4814fafa7b5416cdafc39d5aa0d50075c973a440607901c9343a97d075c2be5a36fe57611deb4f89ae620f5004196cfbe012a54483d23d593265a4e85e854af0a6b02b9b1c2f5bc32b167ec52d6988");
         expect_true(pub.verify("attack me".data, good));
         expect_true(pub.verify_raw(hash_kind.SHA384, "attack me".data, raw));
-        accepted : _int64 = 0;
-        for(i : _int64 = 0; i < sizeof(raw); i++) { if(pub.verify_raw(hash_kind.SHA384, "attack me".data, flipped(raw, i))) { accepted++; } }
-        for(i : _int64 = 0; i < sizeof(good); i++) { if(pub.verify("attack me".data, flipped(good, i))) { accepted++; } }
+        accepted : long = 0;
+        for(i : long = 0; i < sizeof(raw); i++) { if(pub.verify_raw(hash_kind.SHA384, "attack me".data, flipped(raw, i))) { accepted++; } }
+        for(i : long = 0; i < sizeof(good); i++) { if(pub.verify("attack me".data, flipped(good, i))) { accepted++; } }
         expect(accepted).should_be(0);
         expect_false(pub.verify("attack me".data, from_hex("3064023045cea9b19d17c5c786da950674dd9e24da4814fafa7b5416cdafc39d5aa0d50075c973a440607901c9343a97d075c2be02305a36fe57611deb4f89ae620f5004196cfbe012a54483d23d593265a4e85e854af0a6b02b9b1c2f5bc32b167ec52d698800")));
-        expect_false(pub.verify("attack me".data, new _int8[0]));
+        expect_false(pub.verify("attack me".data, new char[0]));
         expect_false(pub.verify("attack me".data, null));
         expect_false(pub.verify("attack me".data, from_hex("3000")));
         expect_false(pub.verify("attack me".data, from_hex("30060201000201")));
-        expect_false(pub.verify_raw(hash_kind.SHA384, "attack me".data, new _int8[48]));
-        expect_false(pub.verify_raw(hash_kind.SHA384, "attack me".data, new _int8[97]));
+        expect_false(pub.verify_raw(hash_kind.SHA384, "attack me".data, new char[48]));
+        expect_false(pub.verify_raw(hash_kind.SHA384, "attack me".data, new char[97]));
         expect_false(pub.verify_raw(hash_kind.SHA384, "attack me".data, null));
     }
     test "ecdsa p-384: r or s equal to zero or to the group order or above it are refused" {
@@ -257,12 +257,12 @@ tests "suite.library.crypto2.ec" {
         expect_false(pub.verify(null, from_hex("3064023045cea9b19d17c5c786da950674dd9e24da4814fafa7b5416cdafc39d5aa0d50075c973a440607901c9343a97d075c2be02305a36fe57611deb4f89ae620f5004196cfbe012a54483d23d593265a4e85e854af0a6b02b9b1c2f5bc32b167ec52d6988")));
     }
     test "ecdsa p-384: generated keys sign and verify, with every hash, in both signature forms" {
-        for(i : _int64 = 0; i < 5; i++) {
+        for(i : long = 0; i < 5; i++) {
             key : ec_private_key = ec_private_key.generate(ec_curve.P384);
-            for(kind : _int64 = 1; kind <= 5; kind++) {
-                der_sig : _int8[] = key.sign_ecdsa(kind, pattern(i * 50));
+            for(kind : long = 1; kind <= 5; kind++) {
+                der_sig : char[] = key.sign_ecdsa(kind, pattern(i * 50));
                 expect_true(key.ec_public().verify_ecdsa(kind, pattern(i * 50), der_sig));
-                raw_sig : _int8[] = ecdsa_signature.to_raw(ec_curve.P384, der_sig)!!;
+                raw_sig : char[] = ecdsa_signature.to_raw(ec_curve.P384, der_sig)!!;
                 expect(sizeof(raw_sig)).should_be(2 * ec_curve.field_size(ec_curve.P384));
                 expect_true(key.ec_public().verify_raw(kind, pattern(i * 50), raw_sig));
                 expect(to_hex(ecdsa_signature.to_der(ec_curve.P384, raw_sig))).should_be(to_hex(der_sig));
@@ -271,7 +271,7 @@ tests "suite.library.crypto2.ec" {
         }
     }
     test "ecdh p-384: generated pairs agree, a key of another curve is refused" {
-        for(i : _int64 = 0; i < 5; i++) {
+        for(i : long = 0; i < 5; i++) {
             a : ec_private_key = ec_private_key.generate(ec_curve.P384);
             b : ec_private_key = ec_private_key.generate(ec_curve.P384);
             expect(to_hex(a.agree(b.ec_public()))).should_be(to_hex(b.agree(a.ec_public())));
@@ -289,7 +289,7 @@ tests "suite.library.crypto2.ec" {
         expect_true(pub.verify("message 0 for P-521".data, from_hex("30818702420174246078236bd8a031e1b5a2782ecabbef26b63a6006219ceed0ef1b9cf0041c227bcd978a5f1476e89ddaf86978be8f850dd113eea5ef426fe7f2a2423768a6300241335fc8a309f82c4b8cc7e3bf5764398a606b2e1ab00a07d2d658e4c7c939f01c48ab7466b6639dd8970bc3b01f16600757c6218ad686feecedd049cc88cea61ae3")));
         expect_true(pub.verify_raw(hash_kind.SHA512, "message 0 for P-521".data, from_hex("0174246078236bd8a031e1b5a2782ecabbef26b63a6006219ceed0ef1b9cf0041c227bcd978a5f1476e89ddaf86978be8f850dd113eea5ef426fe7f2a2423768a63000335fc8a309f82c4b8cc7e3bf5764398a606b2e1ab00a07d2d658e4c7c939f01c48ab7466b6639dd8970bc3b01f16600757c6218ad686feecedd049cc88cea61ae3")));
         expect_false(pub.verify("message 0 for P-521 ".data, from_hex("30818702420174246078236bd8a031e1b5a2782ecabbef26b63a6006219ceed0ef1b9cf0041c227bcd978a5f1476e89ddaf86978be8f850dd113eea5ef426fe7f2a2423768a6300241335fc8a309f82c4b8cc7e3bf5764398a606b2e1ab00a07d2d658e4c7c939f01c48ab7466b6639dd8970bc3b01f16600757c6218ad686feecedd049cc88cea61ae3")));
-        mine : _int8[] = key.sign("message 0 for P-521".data);
+        mine : char[] = key.sign("message 0 for P-521".data);
         expect_true(pub.verify("message 0 for P-521".data, mine));
         expect(to_hex(key.sign("message 0 for P-521".data))).should_be(to_hex(mine));
         expect_true(pub.verify_raw(hash_kind.SHA512, "message 0 for P-521".data, key.sign_raw(hash_kind.SHA512, "message 0 for P-521".data)));
@@ -315,7 +315,7 @@ tests "suite.library.crypto2.ec" {
         expect_true(pub.verify("message 1 for P-521".data, from_hex("3081880242019f95c78237eed3dd103be4f37a8a710ed7490d48834f9ca633f461900d7f11b6494ef0ba156ab82a7f7004880763537ee5c556415eaee8d2b355e97be0f6f95ce9024200fe6d412df569f9591587ca21011ff3820bb65a5fb520ed536a40285ef72efd1f1c45b8bb4c22431f039cd989ac6cb6cd994ff462aa11cdc3d5e21beb17f38cbd54")));
         expect_true(pub.verify_raw(hash_kind.SHA512, "message 1 for P-521".data, from_hex("019f95c78237eed3dd103be4f37a8a710ed7490d48834f9ca633f461900d7f11b6494ef0ba156ab82a7f7004880763537ee5c556415eaee8d2b355e97be0f6f95ce900fe6d412df569f9591587ca21011ff3820bb65a5fb520ed536a40285ef72efd1f1c45b8bb4c22431f039cd989ac6cb6cd994ff462aa11cdc3d5e21beb17f38cbd54")));
         expect_false(pub.verify("message 1 for P-521 ".data, from_hex("3081880242019f95c78237eed3dd103be4f37a8a710ed7490d48834f9ca633f461900d7f11b6494ef0ba156ab82a7f7004880763537ee5c556415eaee8d2b355e97be0f6f95ce9024200fe6d412df569f9591587ca21011ff3820bb65a5fb520ed536a40285ef72efd1f1c45b8bb4c22431f039cd989ac6cb6cd994ff462aa11cdc3d5e21beb17f38cbd54")));
-        mine : _int8[] = key.sign("message 1 for P-521".data);
+        mine : char[] = key.sign("message 1 for P-521".data);
         expect_true(pub.verify("message 1 for P-521".data, mine));
         expect(to_hex(key.sign("message 1 for P-521".data))).should_be(to_hex(mine));
         expect_true(pub.verify_raw(hash_kind.SHA512, "message 1 for P-521".data, key.sign_raw(hash_kind.SHA512, "message 1 for P-521".data)));
@@ -339,21 +339,21 @@ tests "suite.library.crypto2.ec" {
     }
     test "ecdsa p-521: malformed and forged signatures are refused" {
         pub : ec_public_key = ec_public_key.from_point(ec_curve.P521, from_hex("040168cde69f9bde4fd2c0b4b20219d0a8fd61fb4b44224bf60be41dc18b7983915ca7e1294082a292c262277d73a50bfd633293ce7ac05043eec62670a4782fdb94af00d7941aac7015fda11089a0a26ed9e8c9cb55b94b3235ec9ab36c66a438899f69d8ad0fca0c8128e181d3d5a1a9969ba8fd422b460e9d50dba1821960f3dbc82a44"));
-        good : _int8[] = from_hex("308187024201da58f85f6904374ab25618f37383a1b7e9b4f66acf6700130f6b97f273e5361b21942870f9d4d3902eebb6bf4f466a0fa7f22d1e1c47f96329d1a53d692769f58e02413051a2b90ebb26c33951e52cb4b58ddc0fca77014c1f33ad5a17fd734ecc37e9fdf418dc9b925d3f41472a60f48d350a5b5541e4aeb7f7d07db8bf8af86f4f04b1");
-        raw : _int8[] = from_hex("01da58f85f6904374ab25618f37383a1b7e9b4f66acf6700130f6b97f273e5361b21942870f9d4d3902eebb6bf4f466a0fa7f22d1e1c47f96329d1a53d692769f58e003051a2b90ebb26c33951e52cb4b58ddc0fca77014c1f33ad5a17fd734ecc37e9fdf418dc9b925d3f41472a60f48d350a5b5541e4aeb7f7d07db8bf8af86f4f04b1");
+        good : char[] = from_hex("308187024201da58f85f6904374ab25618f37383a1b7e9b4f66acf6700130f6b97f273e5361b21942870f9d4d3902eebb6bf4f466a0fa7f22d1e1c47f96329d1a53d692769f58e02413051a2b90ebb26c33951e52cb4b58ddc0fca77014c1f33ad5a17fd734ecc37e9fdf418dc9b925d3f41472a60f48d350a5b5541e4aeb7f7d07db8bf8af86f4f04b1");
+        raw : char[] = from_hex("01da58f85f6904374ab25618f37383a1b7e9b4f66acf6700130f6b97f273e5361b21942870f9d4d3902eebb6bf4f466a0fa7f22d1e1c47f96329d1a53d692769f58e003051a2b90ebb26c33951e52cb4b58ddc0fca77014c1f33ad5a17fd734ecc37e9fdf418dc9b925d3f41472a60f48d350a5b5541e4aeb7f7d07db8bf8af86f4f04b1");
         expect_true(pub.verify("attack me".data, good));
         expect_true(pub.verify_raw(hash_kind.SHA512, "attack me".data, raw));
-        accepted : _int64 = 0;
-        for(i : _int64 = 0; i < sizeof(raw); i++) { if(pub.verify_raw(hash_kind.SHA512, "attack me".data, flipped(raw, i))) { accepted++; } }
-        for(i : _int64 = 0; i < sizeof(good); i++) { if(pub.verify("attack me".data, flipped(good, i))) { accepted++; } }
+        accepted : long = 0;
+        for(i : long = 0; i < sizeof(raw); i++) { if(pub.verify_raw(hash_kind.SHA512, "attack me".data, flipped(raw, i))) { accepted++; } }
+        for(i : long = 0; i < sizeof(good); i++) { if(pub.verify("attack me".data, flipped(good, i))) { accepted++; } }
         expect(accepted).should_be(0);
         expect_false(pub.verify("attack me".data, from_hex("308187024201da58f85f6904374ab25618f37383a1b7e9b4f66acf6700130f6b97f273e5361b21942870f9d4d3902eebb6bf4f466a0fa7f22d1e1c47f96329d1a53d692769f58e02413051a2b90ebb26c33951e52cb4b58ddc0fca77014c1f33ad5a17fd734ecc37e9fdf418dc9b925d3f41472a60f48d350a5b5541e4aeb7f7d07db8bf8af86f4f04b100")));
-        expect_false(pub.verify("attack me".data, new _int8[0]));
+        expect_false(pub.verify("attack me".data, new char[0]));
         expect_false(pub.verify("attack me".data, null));
         expect_false(pub.verify("attack me".data, from_hex("3000")));
         expect_false(pub.verify("attack me".data, from_hex("30060201000201")));
-        expect_false(pub.verify_raw(hash_kind.SHA512, "attack me".data, new _int8[66]));
-        expect_false(pub.verify_raw(hash_kind.SHA512, "attack me".data, new _int8[133]));
+        expect_false(pub.verify_raw(hash_kind.SHA512, "attack me".data, new char[66]));
+        expect_false(pub.verify_raw(hash_kind.SHA512, "attack me".data, new char[133]));
         expect_false(pub.verify_raw(hash_kind.SHA512, "attack me".data, null));
     }
     test "ecdsa p-521: r or s equal to zero or to the group order or above it are refused" {
@@ -380,12 +380,12 @@ tests "suite.library.crypto2.ec" {
         expect_false(pub.verify(null, from_hex("308187024201da58f85f6904374ab25618f37383a1b7e9b4f66acf6700130f6b97f273e5361b21942870f9d4d3902eebb6bf4f466a0fa7f22d1e1c47f96329d1a53d692769f58e02413051a2b90ebb26c33951e52cb4b58ddc0fca77014c1f33ad5a17fd734ecc37e9fdf418dc9b925d3f41472a60f48d350a5b5541e4aeb7f7d07db8bf8af86f4f04b1")));
     }
     test "ecdsa p-521: generated keys sign and verify, with every hash, in both signature forms" {
-        for(i : _int64 = 0; i < 5; i++) {
+        for(i : long = 0; i < 5; i++) {
             key : ec_private_key = ec_private_key.generate(ec_curve.P521);
-            for(kind : _int64 = 1; kind <= 5; kind++) {
-                der_sig : _int8[] = key.sign_ecdsa(kind, pattern(i * 50));
+            for(kind : long = 1; kind <= 5; kind++) {
+                der_sig : char[] = key.sign_ecdsa(kind, pattern(i * 50));
                 expect_true(key.ec_public().verify_ecdsa(kind, pattern(i * 50), der_sig));
-                raw_sig : _int8[] = ecdsa_signature.to_raw(ec_curve.P521, der_sig)!!;
+                raw_sig : char[] = ecdsa_signature.to_raw(ec_curve.P521, der_sig)!!;
                 expect(sizeof(raw_sig)).should_be(2 * ec_curve.field_size(ec_curve.P521));
                 expect_true(key.ec_public().verify_raw(kind, pattern(i * 50), raw_sig));
                 expect(to_hex(ecdsa_signature.to_der(ec_curve.P521, raw_sig))).should_be(to_hex(der_sig));
@@ -394,7 +394,7 @@ tests "suite.library.crypto2.ec" {
         }
     }
     test "ecdh p-521: generated pairs agree, a key of another curve is refused" {
-        for(i : _int64 = 0; i < 5; i++) {
+        for(i : long = 0; i < 5; i++) {
             a : ec_private_key = ec_private_key.generate(ec_curve.P521);
             b : ec_private_key = ec_private_key.generate(ec_curve.P521);
             expect(to_hex(a.agree(b.ec_public()))).should_be(to_hex(b.agree(a.ec_public())));
@@ -404,7 +404,7 @@ tests "suite.library.crypto2.ec" {
     }
     test "ec: bad private numbers are refused" {
         expect_throws<crypto_exception>() { ec_private_key.from_scalar(ec_curve.P256, from_hex("0000000000000000000000000000000000000000000000000000000000000000")); };
-        expect_throws<crypto_exception>() { ec_private_key.from_scalar(ec_curve.P256, new _int8[33]); };
+        expect_throws<crypto_exception>() { ec_private_key.from_scalar(ec_curve.P256, new char[33]); };
         expect_throws<crypto_exception>() { ec_private_key.from_scalar(ec_curve.P256, null); };
     }
     test "ec: curves by name and number" {
@@ -418,11 +418,11 @@ tests "suite.library.crypto2.ec" {
         expect_throws<crypto_exception>() { ec_curve.name_of(9); };
     }
     test "ec: the DER and raw forms of a signature change into each other, and bad ones are refused" {
-        raw : _int8[] = pattern(64);
+        raw : char[] = pattern(64);
         raw[0] = 1;
-        der_form : _int8[] = ecdsa_signature.to_der(ec_curve.P256, raw);
+        der_form : char[] = ecdsa_signature.to_der(ec_curve.P256, raw);
         expect(to_hex(ecdsa_signature.to_raw(ec_curve.P256, der_form)!!)).should_be(to_hex(raw));
-        small : _int8[] = ecdsa_signature.to_raw(ec_curve.P256, from_hex("3006020101020102"))!!;
+        small : char[] = ecdsa_signature.to_raw(ec_curve.P256, from_hex("3006020101020102"))!!;
         expect(sizeof(small)).should_be(64);
         expect(small[31]).should_be(1);
         expect(small[63]).should_be(2);
@@ -431,6 +431,6 @@ tests "suite.library.crypto2.ec" {
         expect(ecdsa_signature.to_raw(ec_curve.P256, from_hex("30070200020101020102"))).should_be(null);
         expect(ecdsa_signature.to_raw(ec_curve.P256, from_hex("3006020181020102"))).should_be(null);
         expect(ecdsa_signature.to_raw(ec_curve.P256, null)).should_be(null);
-        expect_throws<crypto_exception>() { ecdsa_signature.to_der(ec_curve.P256, new _int8[63]); };
+        expect_throws<crypto_exception>() { ecdsa_signature.to_der(ec_curve.P256, new char[63]); };
     }
 }

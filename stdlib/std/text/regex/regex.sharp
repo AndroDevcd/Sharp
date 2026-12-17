@@ -71,76 +71,76 @@ import (std.io, platform.kernel)/**
  */
 class regex {
     // ---- the program: one instruction is ops[i] with the arguments arg_a[i], arg_b[i]
-    private static const op_char : decimal = 0;     // the character arg_a must be next
-    private static const op_any : decimal = 1;      // any character but '\n'
-    private static const op_set : decimal = 2;      // a character of the set number arg_a
-    private static const op_split : decimal = 3;    // try from arg_a first; if that fails, from arg_b
-    private static const op_jump : decimal = 4;     // continue at arg_a
-    private static const op_save : decimal = 5;     // store the text position in capture slot arg_a
-    private static const op_bol : decimal = 6;      // must be at the start of the text
-    private static const op_eol : decimal = 7;      // must be at the end of the text
-    private static const op_wordb : decimal = 8;    // must be at a word boundary
-    private static const op_nwordb : decimal = 9;   // must not be at a word boundary
-    private static const op_match : decimal = 10;   // success
+    private static const op_char : double = 0;     // the character arg_a must be next
+    private static const op_any : double = 1;      // any character but '\n'
+    private static const op_set : double = 2;      // a character of the set number arg_a
+    private static const op_split : double = 3;    // try from arg_a first; if that fails, from arg_b
+    private static const op_jump : double = 4;     // continue at arg_a
+    private static const op_save : double = 5;     // store the text position in capture slot arg_a
+    private static const op_bol : double = 6;      // must be at the start of the text
+    private static const op_eol : double = 7;      // must be at the end of the text
+    private static const op_wordb : double = 8;    // must be at a word boundary
+    private static const op_nwordb : double = 9;   // must not be at a word boundary
+    private static const op_match : double = 10;   // success
 
     // ---- the pattern as a tree, built by the parser and then turned into the program
-    private static const n_char : decimal = 0;      // a = the character
-    private static const n_any : decimal = 1;
-    private static const n_set : decimal = 2;       // a = set number
-    private static const n_bol : decimal = 3;
-    private static const n_eol : decimal = 4;
-    private static const n_wordb : decimal = 5;
-    private static const n_nwordb : decimal = 6;
-    private static const n_cat : decimal = 7;       // a = first child; children are chained by node_next
-    private static const n_alt : decimal = 8;       // a = first alternative; chained by node_next
-    private static const n_group : decimal = 9;     // a = child, b = group number or -1 (not capturing)
-    private static const n_repeat : decimal = 10;   // a = child, b = min, c = max (-1 = no limit), d = 1 greedy / 0 lazy
-    private static const n_empty : decimal = 11;    // matches the empty text
+    private static const n_char : double = 0;      // a = the character
+    private static const n_any : double = 1;
+    private static const n_set : double = 2;       // a = set number
+    private static const n_bol : double = 3;
+    private static const n_eol : double = 4;
+    private static const n_wordb : double = 5;
+    private static const n_nwordb : double = 6;
+    private static const n_cat : double = 7;       // a = first child; children are chained by node_next
+    private static const n_alt : double = 8;       // a = first alternative; chained by node_next
+    private static const n_group : double = 9;     // a = child, b = group number or -1 (not capturing)
+    private static const n_repeat : double = 10;   // a = child, b = min, c = max (-1 = no limit), d = 1 greedy / 0 lazy
+    private static const n_empty : double = 11;    // matches the empty text
 
     /* limits that keep a hostile or mistyped pattern from using unbounded time and memory */
-    private static const max_nesting : decimal = 30;
-    private static const max_repeat : decimal = 1000;
-    private static const max_program : decimal = 50000;
+    private static const max_nesting : double = 30;
+    private static const max_repeat : double = 1000;
+    private static const max_program : double = 50000;
 
     private source : string = "";
-    private ignore_case : decimal = 0;
+    private ignore_case : double = 0;
 
     /* parser state */
-    private pat : _int8[]? = null;      // the pattern characters
-    private pat_len : decimal = 0;
-    private pos : decimal = 0;              // next pattern character to read
-    private nesting : decimal = 0;          // how many groups are open
+    private pat : char[]? = null;      // the pattern characters
+    private pat_len : double = 0;
+    private pos : double = 0;              // next pattern character to read
+    private nesting : double = 0;          // how many groups are open
 
     /* the tree */
-    private node_kind : decimal[]? = null;
-    private node_a : decimal[]? = null;
-    private node_b : decimal[]? = null;
-    private node_c : decimal[]? = null;
-    private node_d : decimal[]? = null;
-    private node_next : decimal[]? = null;
-    private nodes : decimal = 0;
+    private node_kind : double[]? = null;
+    private node_a : double[]? = null;
+    private node_b : double[]? = null;
+    private node_c : double[]? = null;
+    private node_d : double[]? = null;
+    private node_next : double[]? = null;
+    private nodes : double = 0;
 
     /* the sets: set number s owns sets[s * 256 .. s * 256 + 255]; entry [character code + 128] is 1 for a member */
-    private sets : _int8[]? = null;
-    private set_count : decimal = 0;
+    private sets : char[]? = null;
+    private set_count : double = 0;
 
     /* the program */
-    private ops : decimal[]? = null;
-    private arg_a : decimal[]? = null;
-    private arg_b : decimal[]? = null;
-    private prog_len : decimal = 0;
+    private ops : double[]? = null;
+    private arg_a : double[]? = null;
+    private arg_b : double[]? = null;
+    private prog_len : double = 0;
 
     /* number of groups including group 0 (the whole match) */
-    private group_total : decimal = 1;
+    private group_total : double = 1;
 
     /* capture slots of the search that is running / has just succeeded: 2 per group */
-    private caps : decimal[]? = null;
+    private caps : double[]? = null;
 
     /* the backtrack stack: entry i is (stack_kind[i], stack_a[i], stack_b[i]) */
-    private stack_kind : decimal[]? = null;     // 0 = continue at pc stack_a, text position stack_b; 1 = put stack_b back into capture slot stack_a
-    private stack_a : decimal[]? = null;
-    private stack_b : decimal[]? = null;
-    private stack_top : decimal = 0;
+    private stack_kind : double[]? = null;     // 0 = continue at pc stack_a, text position stack_b; 1 = put stack_b back into capture slot stack_a
+    private stack_a : double[]? = null;
+    private stack_b : double[]? = null;
+    private stack_top : double = 0;
 
     /*
      * Which (text position, program step) pairs the current search has
@@ -148,9 +148,9 @@ class regex {
      * position * prog_len + step. touched_low / touched_high remember which
      * numbers were written so that only those are cleared for the next search.
      */
-    private visited : decimal[]? = null;
-    private touched_low : decimal = 0;
-    private touched_high : decimal = -1;
+    private visited : double[]? = null;
+    private touched_low : double = 0;
+    private touched_high : double = -1;
 
 
     /**
@@ -190,22 +190,22 @@ class regex {
      * what this class says is wrong with it.
      */
     private def make_ready() {
-        groups : _int64 = library_groups();
+        groups : long = library_groups();
         try {
             compile();
         } catch(problem: parse_exception) {
             if(groups < 1) { throw problem; }
             library_only = true;
             group_total = groups;
-            caps = new decimal[group_total * 2];
+            caps = new double[group_total * 2];
         }
         by_library = groups == group_total;
     }
 
     /** how many groups the library counts in the pattern (the whole match is one); -1: it is not there, or does not read it */
-    private def library_groups(): _int64 {
+    private def library_groups(): long {
         if(!native_library.is_used()) { return 0 - 1; }
-        return native_door.regex_groups(source, ignore_case as _int64);
+        return native_door.regex_groups(source, ignore_case as long);
     }
 
     /**
@@ -215,15 +215,15 @@ class regex {
      * `all_found` says how many matches; -1 there: the library does not do
      * this pattern, or gave the search up, and it is done here.
      */
-    private def library_search(t: _int8[]?, n: decimal, from: decimal, whole: _int64, limit: _int64): decimal[]? {
+    private def library_search(t: char[]?, n: double, from: double, whole: long, limit: long): double[]? {
         all_found = 0 - 1;
         if(!by_library || !native_library.is_used()) {
             if(library_only) { throw new illegal_state_exception("regex \"" + source + "\" is searched by the VM's native library, which is switched off"); }
             return null;
         }
-        how : _int64 = limit + (ignore_case as _int64) * 1000000000 + whole * 2000000000;
-        searched : native_answer = native_door.regex_search(source, t, from as _int64, how);
-        answer : _int64 = searched.answer;
+        how : long = limit + (ignore_case as long) * 1000000000 + whole * 2000000000;
+        searched : native_answer = native_door.regex_search(source, t, from as long, how);
+        answer : long = searched.answer;
         given : object? = searched.made;
         if(answer < 0) {
             if(library_only) { throw new illegal_state_exception("regex \"" + source + "\": the search took more steps than are allowed"); }
@@ -231,13 +231,13 @@ class regex {
         }
         all_found = answer;
         if(given == null) { return null; }
-        return given as decimal[];
+        return given as double[];
     }
 
     // ================================================================== translating the pattern
 
     /** The exception for a mistake at pattern position `at`. */
-    private def bad_pattern(problem: string, at: decimal): parse_exception {
+    private def bad_pattern(problem: string, at: double): parse_exception {
         return new parse_exception("regex \"" + source + "\": " + problem + " at position " + number_format.integer(at));
     }
 
@@ -245,18 +245,18 @@ class regex {
         pat = source.data;
         pat_len = sizeof(pat);
 
-        room : decimal = pat_len * 2 + 8;
-        node_kind = new decimal[room];
-        node_a = new decimal[room];
-        node_b = new decimal[room];
-        node_c = new decimal[room];
-        node_d = new decimal[room];
-        node_next = new decimal[room];
-        ops = new decimal[room];
-        arg_a = new decimal[room];
-        arg_b = new decimal[room];
+        room : double = pat_len * 2 + 8;
+        node_kind = new double[room];
+        node_a = new double[room];
+        node_b = new double[room];
+        node_c = new double[room];
+        node_d = new double[room];
+        node_next = new double[room];
+        ops = new double[room];
+        arg_a = new double[room];
+        arg_b = new double[room];
 
-        root : decimal = parse_alternatives();
+        root : double = parse_alternatives();
         if(pos < pat_len) throw bad_pattern("')' without a matching '('", pos);
 
         // the whole match is group 0
@@ -265,10 +265,10 @@ class regex {
         emit(op_save, 1, 0);
         emit(op_match, 0, 0);
 
-        caps = new decimal[group_total * 2];
-        stack_kind = new decimal[64];
-        stack_a = new decimal[64];
-        stack_b = new decimal[64];
+        caps = new double[group_total * 2];
+        stack_kind = new double[64];
+        stack_a = new double[64];
+        stack_b = new double[64];
 
         // the tree and the parser state are not needed any more
         node_kind = null;
@@ -281,9 +281,9 @@ class regex {
     }
 
     /** Adds a tree node and returns its number. */
-    private def new_node(kind: decimal, a: decimal, b: decimal, c: decimal, d: decimal): decimal {
+    private def new_node(kind: double, a: double, b: double, c: double, d: double): double {
         if(nodes >= sizeof(node_kind)) {
-            bigger : decimal = sizeof(node_kind) * 2;
+            bigger : double = sizeof(node_kind) * 2;
             node_kind = resized(node_kind!!, bigger);
             node_a = resized(node_a!!, bigger);
             node_b = resized(node_b!!, bigger);
@@ -302,15 +302,15 @@ class regex {
     }
 
     /** alternatives := sequence { '|' sequence } */
-    private def parse_alternatives(): decimal {
-        first : decimal = parse_sequence();
+    private def parse_alternatives(): double {
+        first : double = parse_sequence();
         if(pos >= pat_len || pat[pos] != '|') return first;
 
-        alt : decimal = new_node(n_alt, first, 0, 0, 0);
-        last : decimal = first;
+        alt : double = new_node(n_alt, first, 0, 0, 0);
+        last : double = first;
         while(pos < pat_len && pat[pos] == '|') {
             pos++;
-            another : decimal = parse_sequence();
+            another : double = parse_sequence();
             node_next[last] = another;
             last = another;
         }
@@ -318,12 +318,12 @@ class regex {
     }
 
     /** sequence := { repeated } - everything up to a '|', a ')' or the end */
-    private def parse_sequence(): decimal {
-        first : decimal = -1;
-        last : decimal = -1;
-        count : decimal = 0;
+    private def parse_sequence(): double {
+        first : double = -1;
+        last : double = -1;
+        count : double = 0;
         while(pos < pat_len && pat[pos] != '|' && pat[pos] != ')') {
-            item : decimal = parse_repeated();
+            item : double = parse_repeated();
             if(first < 0) first = item;
             else node_next[last] = item;
             last = item;
@@ -335,21 +335,21 @@ class regex {
     }
 
     /** repeated := atom { quantifier } */
-    private def parse_repeated(): decimal {
-        atom_at : decimal = pos;
-        item : decimal = parse_atom();
+    private def parse_repeated(): double {
+        atom_at : double = pos;
+        item : double = parse_atom();
 
         while(pos < pat_len) {
-            c : decimal = pat[pos];
-            low : decimal = 0;
-            high : decimal = 0;
+            c : double = pat[pos];
+            low : double = 0;
+            high : double = 0;
             if(c == '*') { low = 0; high = -1; pos++; }
             else if(c == '+') { low = 1; high = -1; pos++; }
             else if(c == '?') { low = 0; high = 1; pos++; }
             else if(c == '{') {
                 // {m}  {m,}  {m,n} - anything else is an ordinary '{'
-                i : decimal = pos + 1;
-                digits : decimal = 0;
+                i : double = pos + 1;
+                digits : double = 0;
                 low = 0;
                 while(i < pat_len && pat[i] >= '0' && pat[i] <= '9' && digits < 6) {
                     low = low * 10 + (pat[i] - '0');
@@ -361,8 +361,8 @@ class regex {
                 if(i < pat_len && pat[i] == ',') {
                     i++;
                     high = -1;
-                    more : decimal = 0;
-                    upper : decimal = 0;
+                    more : double = 0;
+                    upper : double = 0;
                     while(i < pat_len && pat[i] >= '0' && pat[i] <= '9' && more < 6) {
                         upper = upper * 10 + (pat[i] - '0');
                         i++;
@@ -380,7 +380,7 @@ class regex {
                 break;
             }
 
-            greedy : decimal = 1;
+            greedy : double = 1;
             if(pos < pat_len && pat[pos] == '?') {
                 greedy = 0;
                 pos++;
@@ -391,13 +391,13 @@ class regex {
     }
 
     /** atom := a single character, a set, an escape, an anchor or a group */
-    private def parse_atom(): decimal {
-        at : decimal = pos;
-        c : decimal = pat[pos];
+    private def parse_atom(): double {
+        at : double = pos;
+        c : double = pat[pos];
 
         if(c == '(') {
             pos++;
-            number : decimal = -1;
+            number : double = -1;
             if(pos + 1 < pat_len && pat[pos] == '?' && pat[pos + 1] == ':') {
                 pos += 2;
             } else if(pos < pat_len && pat[pos] == '?') {
@@ -409,7 +409,7 @@ class regex {
 
             nesting++;
             if(nesting > max_nesting) throw bad_pattern("groups nested more than 30 deep", at);
-            inner : decimal = parse_alternatives();
+            inner : double = parse_alternatives();
             nesting--;
 
             if(pos >= pat_len || pat[pos] != ')') throw bad_pattern("'(' without a matching ')'", at);
@@ -428,7 +428,7 @@ class regex {
     }
 
     /** `c` in lower case if case is ignored and it is a capital letter, otherwise `c`. */
-    private def fold(c: decimal): decimal {
+    private def fold(c: double): double {
         if(ignore_case && c >= 'A' && c <= 'Z') return c + 32;
         return c;
     }
@@ -438,10 +438,10 @@ class regex {
      * character and returns it, moving past it; returns -1000 without moving
      * if the escape is not a single character (\d, \b ...).
      */
-    private def escape_char(): decimal {
+    private def escape_char(): double {
         if(pos + 1 >= pat_len) throw bad_pattern("'\\' at the end with nothing to escape", pos);
-        e : decimal = pat[pos + 1];
-        result : decimal = -1000;
+        e : double = pat[pos + 1];
+        result : double = -1000;
         if(e == 'n') result = '\n';
         else if(e == 't') result = '\t';
         else if(e == 'r') result = '\r';
@@ -451,7 +451,7 @@ class regex {
         else if(e == 'x') {
             if(pos + 3 >= pat_len || character.digit_value(pat[pos + 2], 16) < 0 || character.digit_value(pat[pos + 3], 16) < 0)
                 throw bad_pattern("\\x must be followed by two hexadecimal digits", pos);
-            code : decimal = character.digit_value(pat[pos + 2], 16) * 16 + character.digit_value(pat[pos + 3], 16);
+            code : double = character.digit_value(pat[pos + 2], 16) * 16 + character.digit_value(pat[pos + 3], 16);
             if(code > 127) code = code - 256;       // characters are signed bytes
             pos += 4;
             return code;
@@ -463,30 +463,30 @@ class regex {
     }
 
     /** Reads an escape outside of a set. */
-    private def parse_escape(): decimal {
-        at : decimal = pos;
-        literal : decimal = escape_char();
+    private def parse_escape(): double {
+        at : double = pos;
+        literal : double = escape_char();
         if(literal != -1000) return new_node(n_char, fold(literal), 0, 0, 0);
 
-        e : decimal = pat[pos + 1];
+        e : double = pat[pos + 1];
         if(e == 'b') { pos += 2; return new_node(n_wordb, 0, 0, 0, 0); }
         if(e == 'B') { pos += 2; return new_node(n_nwordb, 0, 0, 0, 0); }
         if(e == 'd' || e == 'D' || e == 'w' || e == 'W' || e == 's' || e == 'S') {
             pos += 2;
-            s : decimal = new_set();
+            s : double = new_set();
             add_class(s, e);
             return new_node(n_set, s, 0, 0, 0);
         }
         if(e >= '1' && e <= '9') throw bad_pattern("back-references (\\1 ...) are not supported", at);
-        throw bad_pattern("unknown escape '\\" + new string(e as _int8) + "'", at);
+        throw bad_pattern("unknown escape '\\" + new string(e as char) + "'", at);
     }
 
     /** Makes a new, empty set and returns its number. */
-    private def new_set(): decimal {
-        needed : decimal = (set_count + 1) * 256;
-        bigger := new _int8[needed];                   // (new entries are 0)
+    private def new_set(): double {
+        needed : double = (set_count + 1) * 256;
+        bigger := new char[needed];                   // (new entries are 0)
         if(sets != null) {
-            for(i : decimal = 0; i < sizeof(sets); i++) {
+            for(i : double = 0; i < sizeof(sets); i++) {
                 bigger[i] = sets[i];
             }
         }
@@ -496,19 +496,19 @@ class regex {
     }
 
     /** Adds the characters low..high to set `s`. */
-    private def add_range(s: decimal, low: decimal, high: decimal) {
-        base_at : decimal = s * 256 + 128;
-        for(c : decimal = low; c <= high; c++) {
+    private def add_range(s: double, low: double, high: double) {
+        base_at : double = s * 256 + 128;
+        for(c : double = low; c <= high; c++) {
             sets[base_at + c] = 1;
         }
     }
 
     /** Adds the class of the escape letter `e` (d D w W s S) to set `s`. */
-    private def add_class(s: decimal, e: decimal) {
-        base_at : decimal = s * 256 + 128;
-        negated : decimal = e == 'D' || e == 'W' || e == 'S';
-        for(c : decimal = -128; c <= 127; c++) {
-            member : decimal = 0;
+    private def add_class(s: double, e: double) {
+        base_at : double = s * 256 + 128;
+        negated : double = e == 'D' || e == 'W' || e == 'S';
+        for(c : double = -128; c <= 127; c++) {
+            member : double = 0;
             if(e == 'd' || e == 'D') member = c >= '0' && c <= '9';
             else if(e == 'w' || e == 'W') member = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
             else member = c == ' ' || (c >= 9 && c <= 13);
@@ -519,31 +519,31 @@ class regex {
     }
 
     /** Reads a set "[...]"; `pos` is at the '['. */
-    private def parse_set(): decimal {
-        open : decimal = pos;
+    private def parse_set(): double {
+        open : double = pos;
         pos++;
-        negated : decimal = 0;
+        negated : double = 0;
         if(pos < pat_len && pat[pos] == '^') {
             negated = 1;
             pos++;
         }
 
-        s : decimal = new_set();
-        first_member : decimal = pos;           // a ']' here is a member, not the end
-        closed : decimal = 0;
+        s : double = new_set();
+        first_member : double = pos;           // a ']' here is a member, not the end
+        closed : double = 0;
         while(pos < pat_len) {
-            c : decimal = pat[pos];
+            c : double = pat[pos];
             if(c == ']' && pos > first_member) {
                 closed = 1;
                 pos++;
                 break;
             }
 
-            low : decimal = c;
+            low : double = c;
             if(c == '\\') {
-                literal : decimal = escape_char();
+                literal : double = escape_char();
                 if(literal == -1000) {
-                    e : decimal = pat[pos + 1];
+                    e : double = pat[pos + 1];
                     if(e == 'd' || e == 'D' || e == 'w' || e == 'W' || e == 's' || e == 'S') {
                         add_class(s, e);
                         pos += 2;
@@ -553,7 +553,7 @@ class regex {
                         literal = 8;
                         pos += 2;
                     } else {
-                        throw bad_pattern("unknown escape '\\" + new string(e as _int8) + "' in a set", pos);
+                        throw bad_pattern("unknown escape '\\" + new string(e as char) + "' in a set", pos);
                     }
                 }
                 low = literal;
@@ -562,7 +562,7 @@ class regex {
             }
 
             // "a-z": a range, unless the '-' is the last member ("[a-]")
-            high : decimal = low;
+            high : double = low;
             if(pos + 1 < pat_len && pat[pos] == '-' && pat[pos + 1] != ']') {
                 pos++;
                 high = pat[pos];
@@ -578,10 +578,10 @@ class regex {
         }
         if(!closed) throw bad_pattern("'[' without a matching ']'", open);
 
-        base_at : decimal = s * 256 + 128;
+        base_at : double = s * 256 + 128;
         if(ignore_case) {
             // a letter in the set brings its other case along
-            for(c : decimal = 'a'; c <= 'z'; c++) {
+            for(c : double = 'a'; c <= 'z'; c++) {
                 if(sets[base_at + c] || sets[base_at + c - 32]) {
                     sets[base_at + c] = 1;
                     sets[base_at + c - 32] = 1;
@@ -589,7 +589,7 @@ class regex {
             }
         }
         if(negated) {
-            for(c : decimal = -128; c <= 127; c++) {
+            for(c : double = -128; c <= 127; c++) {
                 sets[base_at + c] = !sets[base_at + c];
             }
         }
@@ -599,11 +599,11 @@ class regex {
     // ================================================================== tree -> program
 
     /** Appends an instruction and returns its position. */
-    private def emit(op: decimal, a: decimal, b: decimal): decimal {
+    private def emit(op: double, a: double, b: double): double {
         if(prog_len >= max_program)
             throw new parse_exception("regex \"" + source + "\": the pattern is too large (repeat counts multiply)");
         if(prog_len >= sizeof(ops)) {
-            bigger : decimal = sizeof(ops) * 2;
+            bigger : double = sizeof(ops) * 2;
             ops = resized(ops!!, bigger);
             arg_a = resized(arg_a!!, bigger);
             arg_b = resized(arg_b!!, bigger);
@@ -619,8 +619,8 @@ class regex {
      * Appends the instructions for tree node `node`. Recursion here is only
      * as deep as groups are nested in the pattern (at most max_nesting).
      */
-    private def emit_node(node: decimal) {
-        kind : decimal = node_kind[node];
+    private def emit_node(node: double) {
+        kind : double = node_kind[node];
 
         if(kind == n_char) { emit(op_char, node_a[node], 0); }
         else if(kind == n_any) { emit(op_any, 0, 0); }
@@ -630,7 +630,7 @@ class regex {
         else if(kind == n_wordb) { emit(op_wordb, 0, 0); }
         else if(kind == n_nwordb) { emit(op_nwordb, 0, 0); }
         else if(kind == n_cat) {
-            child : decimal = node_a[node];
+            child : double = node_a[node];
             while(child >= 0) {
                 emit_node(child);
                 child = node_next[child];
@@ -642,19 +642,19 @@ class regex {
             //  L2: split L3, L4 ...
             //      last alternative
             // END:
-            count : decimal = 0;
-            child : decimal = node_a[node];
+            count : double = 0;
+            child : double = node_a[node];
             while(child >= 0) {
                 count++;
                 child = node_next[child];
             }
-            jumps := new decimal[count];
-            used : decimal = 0;
+            jumps := new double[count];
+            used : double = 0;
             child = node_a[node];
             while(child >= 0) {
-                following : decimal = node_next[child];
+                following : double = node_next[child];
                 if(following >= 0) {
-                    split : decimal = emit(op_split, 0, 0);
+                    split : double = emit(op_split, 0, 0);
                     arg_a[split] = prog_len;
                     emit_node(child);
                     jumps[used++] = emit(op_jump, 0, 0);
@@ -664,45 +664,45 @@ class regex {
                 }
                 child = following;
             }
-            for(i : decimal = 0; i < used; i++) {
+            for(i : double = 0; i < used; i++) {
                 arg_a[jumps[i]] = prog_len;
             }
         }
         else if(kind == n_group) {
-            number : decimal = node_b[node];
+            number : double = node_b[node];
             if(number >= 0) emit(op_save, number * 2, 0);
             emit_node(node_a[node]);
             if(number >= 0) emit(op_save, number * 2 + 1, 0);
         }
         else if(kind == n_repeat) {
-            child : decimal = node_a[node];
-            low : decimal = node_b[node];
-            high : decimal = node_c[node];
-            greedy : decimal = node_d[node];
+            child : double = node_a[node];
+            low : double = node_b[node];
+            high : double = node_c[node];
+            greedy : double = node_d[node];
 
             // the required copies
-            for(i : decimal = 0; i < low; i++) {
+            for(i : double = 0; i < low; i++) {
                 emit_node(child);
             }
             if(high < 0) {
                 //  L: split BODY, OUT      (lazy: split OUT, BODY)
                 //  BODY: child ; jump L
                 //  OUT:
-                loop_at : decimal = emit(op_split, 0, 0);
+                loop_at : double = emit(op_split, 0, 0);
                 emit_node(child);
                 emit(op_jump, loop_at, 0);
                 if(greedy) { arg_a[loop_at] = loop_at + 1; arg_b[loop_at] = prog_len; }
                 else { arg_a[loop_at] = prog_len; arg_b[loop_at] = loop_at + 1; }
             } else if(high > low) {
                 // each optional copy: split BODY, END ; BODY: child
-                optional : decimal = high - low;
-                splits := new decimal[optional];
-                for(i : decimal = 0; i < optional; i++) {
+                optional : double = high - low;
+                splits := new double[optional];
+                for(i : double = 0; i < optional; i++) {
                     splits[i] = emit(op_split, 0, 0);
                     emit_node(child);
                 }
-                for(i : decimal = 0; i < optional; i++) {
-                    at : decimal = splits[i];
+                for(i : double = 0; i < optional; i++) {
+                    at : double = splits[i];
                     if(greedy) { arg_a[at] = at + 1; arg_b[at] = prog_len; }
                     else { arg_a[at] = prog_len; arg_b[at] = at + 1; }
                 }
@@ -714,23 +714,23 @@ class regex {
     // ================================================================== running the program
 
     /** true if `c` is a word character: a letter, a digit or '_'. */
-    private static def is_word(c: decimal): bool {
+    private static def is_word(c: double): bool {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
     }
 
     /** true if there is a word boundary between text positions at - 1 and at. */
-    private static def at_boundary(t: _int8[]?, n: decimal, at: decimal): bool {
-        before : decimal = 0;
-        after : decimal = 0;
+    private static def at_boundary(t: char[]?, n: double, at: double): bool {
+        before : double = 0;
+        after : double = 0;
         if(at > 0) before = is_word(t[at - 1]);
         if(at < n) after = is_word(t[at]);
         return before != after;
     }
 
     /** Pushes an entry on the backtrack stack, growing it if needed. */
-    private def push(kind: decimal, a: decimal, b: decimal) {
+    private def push(kind: double, a: double, b: double) {
         if(stack_top >= sizeof(stack_kind)) {
-            bigger : decimal = sizeof(stack_kind) * 2;
+            bigger : double = sizeof(stack_kind) * 2;
             stack_kind = resized(stack_kind!!, bigger);
             stack_a = resized(stack_a!!, bigger);
             stack_b = resized(stack_b!!, bigger);
@@ -742,13 +742,13 @@ class regex {
     }
 
     /** Gets the "already tried" memory ready for a search in a text of `n` characters. */
-    private def prepare(n: decimal) {
-        pairs : decimal = (n + 1) * prog_len;
-        needed : decimal = (pairs - pairs % 30) / 30 + 1;
+    private def prepare(n: double) {
+        pairs : double = (n + 1) * prog_len;
+        needed : double = (pairs - pairs % 30) / 30 + 1;
         if(visited == null || sizeof(visited) < needed) {
-            visited = new decimal[needed];                  // (starts as all zeros)
+            visited = new double[needed];                  // (starts as all zeros)
         } else {
-            for(i : decimal = touched_low; i <= touched_high; i++) {
+            for(i : double = touched_low; i <= touched_high; i++) {
                 visited[i] = 0;
             }
         }
@@ -764,24 +764,24 @@ class regex {
      * search share the "already tried" memory, which is what makes a search
      * over all start positions cost no more than one pass.
      */
-    private def run(t: _int8[]?, n: decimal, start: decimal, whole: decimal): bool {
-        slots : decimal = group_total * 2;
-        for(i : decimal = 0; i < slots; i++) {
+    private def run(t: char[]?, n: double, start: double, whole: double): bool {
+        slots : double = group_total * 2;
+        for(i : double = 0; i < slots; i++) {
             caps[i] = -1;
         }
         stack_top = 0;
-        pc : decimal = 0;
-        sp : decimal = start;
+        pc : double = 0;
+        sp : double = start;
 
         while(true) {
-            failed : decimal = 0;
+            failed : double = 0;
 
             // has this step been tried at this text position before? Then it failed there.
-            pair : decimal = sp * prog_len + pc;
-            bit : decimal = pair % 30;
-            word : decimal = (pair - bit) / 30;
-            mask : decimal = 1 << bit;
-            seen : decimal = visited[word];
+            pair : double = sp * prog_len + pc;
+            bit : double = pair % 30;
+            word : double = (pair - bit) / 30;
+            mask : double = 1 << bit;
+            seen : double = visited[word];
             if((seen & mask) != 0) {
                 failed = 1;
             } else {
@@ -789,7 +789,7 @@ class regex {
                 if(word < touched_low) touched_low = word;
                 if(word > touched_high) touched_high = word;
 
-                op : decimal = ops[pc];
+                op : double = ops[pc];
                 if(op == op_char) {
                     if(sp < n && fold(t[sp]) == arg_a[pc]) { pc++; sp++; }
                     else failed = 1;
@@ -805,7 +805,7 @@ class regex {
                 } else if(op == op_jump) {
                     pc = arg_a[pc];
                 } else if(op == op_save) {
-                    slot : decimal = arg_a[pc];
+                    slot : double = arg_a[pc];
                     push(1, slot, caps[slot]);
                     caps[slot] = sp;
                     pc++;
@@ -830,7 +830,7 @@ class regex {
 
             if(failed) {
                 // go back to the most recent untried alternative, undoing captures on the way
-                resumed : decimal = 0;
+                resumed : double = 0;
                 while(stack_top > 0 && !resumed) {
                     stack_top--;
                     if(stack_kind[stack_top] == 1) {
@@ -853,11 +853,11 @@ class regex {
      * `caps`; 0: not found; -1: the library did not do it, and the search is
      * done here.
      */
-    private def search_natively(t: _int8[]?, n: decimal, from: decimal, whole: _int64): _int64 {
-        by_it : decimal[]? = library_search(t, n, from, whole, 1);
+    private def search_natively(t: char[]?, n: double, from: double, whole: long): long {
+        by_it : double[]? = library_search(t, n, from, whole, 1);
         if(all_found >= 0) {
             if(all_found == 0) { return 0; }
-            for(k : _int64 = 0; k < group_total * 2; k++) { caps[k] = by_it[k]; }
+            for(k : long = 0; k < group_total * 2; k++) { caps[k] = by_it[k]; }
             return 1;
         }
         return 0 - 1;
@@ -870,9 +870,9 @@ class regex {
      * none), and `all_found` says how many matches there are; -1 there: the
      * library did not do it, and the caller searches match by match.
      */
-    private all_found : _int64 = 0;
+    private all_found : long = 0;
 
-    private def all_natively(t: _int8[]?, n: decimal, from: decimal, limit: _int64): decimal[]? {
+    private def all_natively(t: char[]?, n: double, from: double, limit: long): double[]? {
         return library_search(t, n, from, 0, limit);
     }
 
@@ -880,11 +880,11 @@ class regex {
      * Looks for the leftmost match that starts at `from` or later. Returns 1
      * with the positions in `caps`, or 0.
      */
-    private def search(t: _int8[]?, n: decimal, from: decimal): bool {
-        natively : _int64 = search_natively(t, n, from, 0);
+    private def search(t: char[]?, n: double, from: double): bool {
+        natively : long = search_natively(t, n, from, 0);
         if(natively >= 0) { return natively == 1; }
         prepare(n);
-        for(start : decimal = from; start <= n; start++) {
+        for(start : double = from; start <= n; start++) {
             if(run(t, n, start, 0)) return true;
         }
         return false;
@@ -898,7 +898,7 @@ class regex {
     }
 
     /** How many capturing groups "( ... )" the pattern has (group 0, the whole match, is not counted). */
-    def group_count(): decimal {
+    def group_count(): double {
         return group_total - 1;
     }
 
@@ -907,8 +907,8 @@ class regex {
      * (new regex("\\d+").matches("123") is 1, matches("123a") is 0).
      */
     def matches(text: string): bool {
-        n : decimal = sizeof(text.data);
-        natively : _int64 = search_natively(text.data, n, 0, 1);
+        n : double = sizeof(text.data);
+        natively : long = search_natively(text.data, n, 0, 1);
         if(natively >= 0) { return natively == 1; }
         prepare(n);
         return run(text.data, n, 0, 1);
@@ -920,7 +920,7 @@ class regex {
     }
 
     /** Position of the first match in the text, or -1 if there is none. */
-    def index_of(text: string): decimal {
+    def index_of(text: string): double {
         if(!search(text.data, sizeof(text.data), 0)) return -1;
         return caps[0];
     }
@@ -936,7 +936,7 @@ class regex {
      * Throws out_of_bounds_exception if start is negative or beyond the end of the text.
      */
     def find(text: string, start: int_ref): regex_match? {
-        n : decimal = sizeof(text.data);
+        n : double = sizeof(text.data);
         if(start.value < 0 || start.value > n)
             throw new out_of_bounds_exception("find: start $start is outside of a text of " + number_format.integer(n) + " characters");
         if(!search(text.data, n, start.value)) return null;
@@ -949,19 +949,19 @@ class regex {
      * by one character, so a pattern that can match "" terminates.
      */
     def find_all(text: string): regex_match[] {
-        n : decimal = sizeof(text.data);
-        places : decimal[]? = all_natively(text.data, n, 0, 0);
+        n : double = sizeof(text.data);
+        places : double[]? = all_natively(text.data, n, 0, 0);
         if(all_found >= 0) {
             matches := new regex_match[all_found];
-            slots : _int64 = (group_total * 2) as _int64;
-            for(m : _int64 = 0; m < all_found; m++) {
-                for(k : _int64 = 0; k < slots; k++) { caps[k] = places[m * slots + k]; }
+            slots : long = (group_total * 2) as long;
+            for(m : long = 0; m < all_found; m++) {
+                for(k : long = 0; k < slots; k++) { caps[k] = places[m * slots + k]; }
                 matches[m] = new regex_match(text, caps!!, group_total);
             }
             return matches;
         }
         found := new list<regex_match>();
-        from : decimal = 0;
+        from : double = 0;
         while(from <= n && search(text.data, n, from)) {
             found.add(new regex_match(text, caps!!, group_total));
             if(caps[1] > caps[0]) from = caps[1];
@@ -972,12 +972,12 @@ class regex {
     }
 
     /** How many (non-overlapping) matches the text has. */
-    def count(text: string): decimal {
-        n : decimal = sizeof(text.data);
+    def count(text: string): double {
+        n : double = sizeof(text.data);
         all_natively(text.data, n, 0, 0);
         if(all_found >= 0) { return all_found; }
-        total : decimal = 0;
-        from : decimal = 0;
+        total : double = 0;
+        from : double = 0;
         while(from <= n && search(text.data, n, from)) {
             total++;
             if(caps[1] > caps[0]) from = caps[1];
@@ -991,20 +991,20 @@ class regex {
      * from the current match: \0 .. \9 (or $0 .. $9) give the text of that
      * group, \\ a backslash and \$ a dollar sign.
      */
-    private def append_replacement(out: char_buffer, t: _int8[]?, replacement: string) {
+    private def append_replacement(out: char_buffer, t: char[]?, replacement: string) {
         r := replacement.data;
-        m : decimal = sizeof(r);
-        i : decimal = 0;
+        m : double = sizeof(r);
+        i : double = 0;
         while(i < m) {
-            c : decimal = r[i];
+            c : double = r[i];
             if((c == '\\' || c == '$') && i + 1 < m && r[i + 1] >= '0' && r[i + 1] <= '9') {
-                group : decimal = r[i + 1] - '0';
+                group : double = r[i + 1] - '0';
                 if(group >= group_total)
                     throw new illegal_argument_exception("replacement refers to group " + number_format.integer(group)
                         + " but the pattern has " + number_format.integer(group_total - 1) + " groups");
-                from : decimal = caps[group * 2];
-                to : decimal = caps[group * 2 + 1];
-                for(k : decimal = from; k < to; k++) {
+                from : double = caps[group * 2];
+                to : double = caps[group * 2 + 1];
+                for(k : double = from; k < to; k++) {
                     if(from >= 0) out.append_char(t[k]);
                 }
                 i += 2;
@@ -1019,31 +1019,31 @@ class regex {
     }
 
     /** The work behind replace_all and replace_first: at most `limit` replacements (0 = all). */
-    private def replace(text: string, replacement: string, limit: decimal): string {
+    private def replace(text: string, replacement: string, limit: double): string {
         t := text.data;
-        n : decimal = sizeof(t);
+        n : double = sizeof(t);
         out := new char_buffer();
-        places : decimal[]? = all_natively(t, n, 0, limit as _int64);
+        places : double[]? = all_natively(t, n, 0, limit as long);
         if(all_found >= 0) {
-            slots : _int64 = (group_total * 2) as _int64;
-            taken : _int64 = 0;             // the text before this position is already in `out`
-            for(m : _int64 = 0; m < all_found; m++) {
-                for(k : _int64 = 0; k < slots; k++) { caps[k] = places[m * slots + k]; }
-                begins : _int64 = caps[0] as _int64;
+            slots : long = (group_total * 2) as long;
+            taken : long = 0;             // the text before this position is already in `out`
+            for(m : long = 0; m < all_found; m++) {
+                for(k : long = 0; k < slots; k++) { caps[k] = places[m * slots + k]; }
+                begins : long = caps[0] as long;
                 if(begins > taken) { out.append_range(t!!, taken, begins); }
                 append_replacement(out, t, replacement);
-                taken = caps[1] as _int64;
+                taken = caps[1] as long;
             }
-            if(taken < n) { out.append_range(t!!, taken, n as _int64); }
+            if(taken < n) { out.append_range(t!!, taken, n as long); }
             return out.build();
         }
-        copied : decimal = 0;               // the text before this position is already in `out`
-        from : decimal = 0;
-        done : decimal = 0;
+        copied : double = 0;               // the text before this position is already in `out`
+        from : double = 0;
+        done : double = 0;
         while(from <= n && (limit == 0 || done < limit) && search(t, n, from)) {
-            match_start : decimal = caps[0];
-            match_end : decimal = caps[1];
-            for(k : decimal = copied; k < match_start; k++) {
+            match_start : double = caps[0];
+            match_end : double = caps[1];
+            for(k : double = copied; k < match_start; k++) {
                 out.append_char(t[k]);
             }
             append_replacement(out, t, replacement);
@@ -1052,7 +1052,7 @@ class regex {
             if(match_end > match_start) from = match_end;
             else from = match_end + 1;
         }
-        for(k : decimal = copied; k < n; k++) {
+        for(k : double = copied; k < n; k++) {
             out.append_char(t[k]);
         }
         return out.build();
@@ -1095,13 +1095,13 @@ class regex {
     def split(text: string, limit: int_ref): string[] {
         if(limit.value < 0) throw new illegal_argument_exception("split: the limit cannot be negative: $limit");
         t := text.data;
-        n : decimal = sizeof(t);
+        n : double = sizeof(t);
         parts := new list<string>();
-        piece_start : decimal = 0;
-        from : decimal = 0;
+        piece_start : double = 0;
+        from : double = 0;
         while(from <= n && (limit.value == 0 || parts.size() < limit.value - 1) && search(t, n, from)) {
-            match_start : decimal = caps[0];
-            match_end : decimal = caps[1];
+            match_start : double = caps[0];
+            match_end : double = caps[1];
             if(match_end == match_start) {
                 // an empty match: it only separates when it is strictly inside the text
                 if(match_start > 0 && match_start < n && match_start > piece_start) {
@@ -1138,10 +1138,10 @@ class regex {
      */
     static def escape(text: string): string {
         d := text.data;
-        n : decimal = sizeof(d);
+        n : double = sizeof(d);
         out := new char_buffer();
-        for(i : decimal = 0; i < n; i++) {
-            c : decimal = d[i];
+        for(i : double = 0; i < n; i++) {
+            c : double = d[i];
             if(c == '\\' || c == '.' || c == '*' || c == '+' || c == '?' || c == '(' || c == ')' || c == '['
                 || c == ']' || c == '{' || c == '}' || c == '|' || c == '^' || c == '$') {
                 out.append_char('\\');

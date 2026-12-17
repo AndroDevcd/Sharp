@@ -29,7 +29,7 @@ tests "suite.library.guikit.charts" {
     }
 
     test "every curve starts at 0 and ends at 1" {
-        for(curve : _int64 = EASE_LINEAR; curve <= EASE_BOUNCE; curve++) {
+        for(curve : long = EASE_LINEAR; curve <= EASE_BOUNCE; curve++) {
             expect(easing.at(curve, 0)).should_be(0);
             expect(easing.at(curve, 1)).should_be(1);
             expect(easing.at(curve, 0 - 3)).should_be(0);
@@ -76,7 +76,7 @@ tests "suite.library.guikit.charts" {
         expect(pen.overall(0.25)).should_be(0.25);
     }
     test "a curve of the program's own" {
-        squared := motion.grow().over(2).ease { t: decimal -> return t * t; };
+        squared := motion.grow().over(2).ease { t: double -> return t * t; };
         expect(squared.progress(1, 0, 1)).should_be(0.25);
         expect(squared.progress(2, 0, 1)).should_be(1);
     }
@@ -105,7 +105,7 @@ tests "suite.library.guikit.charts" {
         expect(m.y).should_be(80);
     }
     test "a motion of the program's own changes the mark it is handed" {
-        own := motion.custom { m: mark, t: decimal ->
+        own := motion.custom { m: mark, t: double ->
             m.grow(t);
             m.opacity = t;
         };
@@ -131,7 +131,7 @@ tests "suite.library.guikit.charts" {
     }
 
     test "a series keeps its own copy of the numbers" {
-        numbers : decimal[] = new decimal[] { 3, 5, 8 };
+        numbers : double[] = new double[] { 3, 5, 8 };
         series := new bar_series("Sales", numbers);
         numbers[1] = 500;
         expect(series.count).should_be(3);
@@ -149,7 +149,7 @@ tests "suite.library.guikit.charts" {
         expect(series.is_bars()).should_be(0);
     }
     test "between where a number stood and where it is going" {
-        series := new bar_series("", new decimal[] { 10, 20 });
+        series := new bar_series("", new double[] { 10, 20 });
         series.start[0] = 0;
         series.start[1] = 40;
         expect(series.value_at(0, 0)).should_be(0);
@@ -158,17 +158,17 @@ tests "suite.library.guikit.charts" {
         expect(series.value_at(1, 0.25)).should_be(35);
     }
     test "the same numbers, and not" {
-        first := new bar_series("", new decimal[] { 1, 2, 3 });
-        second := new line_series("", new decimal[] { 1, 2, 3 });
-        third := new bar_series("", new decimal[] { 1, 2, 4 });
-        fourth := new bar_series("", new decimal[] { 1, 2 });
+        first := new bar_series("", new double[] { 1, 2, 3 });
+        second := new line_series("", new double[] { 1, 2, 3 });
+        third := new bar_series("", new double[] { 1, 2, 4 });
+        fourth := new bar_series("", new double[] { 1, 2 });
         expect(first.same_numbers(second)).should_be(1);
         expect(first.same_numbers(third)).should_be(0);
         expect(first.same_numbers(fourth)).should_be(0);
     }
 
     test "a chart is made from its block" {
-        sales : decimal[] = new decimal[] { 4, 8, 15 };
+        sales : double[] = new double[] { 4, 8, 15 };
         made := chart {
             bars("Sales", sales).corner(6).gradient(rgb(1, 2, 3), rgb(4, 5, 6));
             line(sales).curved().dots(3).fill_below();
@@ -247,8 +247,8 @@ tests "suite.library.guikit.charts" {
     }
     test "a marker's own functions are kept and can be called" {
         pointer := new chart_marker()
-            .title { i: _int64 -> return "Week " + (i + 1); }
-            .format { v: decimal -> return chart_text.number(v) + " km"; }
+            .title { i: long -> return "Week " + (i + 1); }
+            .format { v: double -> return chart_text.number(v) + " km"; }
             .tip { h: chart_hover, tip: chart_tip -> tip.line(h.name + " #" + h.index); };
         expect(pointer.heading!!(2)).should_be("Week 3");
         expect(pointer.writer!!(1500)).should_be("1,500 km");
@@ -261,9 +261,9 @@ tests "suite.library.guikit.charts" {
     }
 
     test "the parts of a chart can hold widgets: each becomes a child of the chart" {
-        labels_built : _int64 = 0;
+        labels_built : long = 0;
         made := chart {
-            bars("Sales", new decimal[] { 1, 2, 3 }) { text("" + it.value); };
+            bars("Sales", new double[] { 1, 2, 3 }) { text("" + it.value); };
             x_axis { labels_built = labels_built + 1; text(it.words); };
             y_axis { text(it.words); }.ticks(2);                               // 0, 2, 4
             legend { text(it.name); chip("#" + it.index); };
@@ -283,7 +283,7 @@ tests "suite.library.guikit.charts" {
     }
     test "a chart whose parts have no block has no children" {
         made := chart {
-            bars(new decimal[] { 1, 2 }).value_labels();
+            bars(new double[] { 1, 2 }).value_labels();
             x_axis();
             y_axis();
             legend();
@@ -294,7 +294,7 @@ tests "suite.library.guikit.charts" {
     test "a widget made in a label's block does not land in the container around the chart" {
         around := column {
             chart {
-                line(new decimal[] { 1, 2 });
+                line(new double[] { 1, 2 });
                 x_axis { text(it.words); };
             };
             text("after");
@@ -306,8 +306,8 @@ tests "suite.library.guikit.charts" {
         values : string = "";
         entries : string = "";
         made := chart {
-            bars("Sales", new decimal[] { 4, 8 }) { values = values + it.index + "=" + it.value + ";"; };
-            line("Aim", new decimal[] { 5, 5 });
+            bars("Sales", new double[] { 4, 8 }) { values = values + it.index + "=" + it.value + ";"; };
+            line("Aim", new double[] { 5, 5 });
             x_axis(new string[] { "Mon", "Tue" }) { seen = seen + it.index + ":" + it.words + " "; };
             legend { entries = entries + it.index + ":" + it.name + " "; };
         };
@@ -317,7 +317,7 @@ tests "suite.library.guikit.charts" {
     }
     test "any widget can be written in a chart: it is the chart's child, with the place its modifier says" {
         made := chart {
-            bars(new decimal[] { 1, 2, 3 });
+            bars(new double[] { 1, 2, 3 });
             chip("here", modifier().at(2, 3));
             text("level", modifier().at_value(2));
             text("top", modifier().at_place(1.5));
@@ -345,7 +345,7 @@ tests "suite.library.guikit.charts" {
     }
     test "widgets written in the chart come before the widgets its parts build" {
         made := chart {
-            bars(new decimal[] { 1, 2 });
+            bars(new double[] { 1, 2 });
             x_axis { text(it.words); };
             text("note", modifier().at(0, 1));
         };
@@ -355,23 +355,23 @@ tests "suite.library.guikit.charts" {
     }
     test "a chart takes a state to keep at the place under the mouse" {
         pointed := gui.state(0 - 1);
-        made := chart { bars(new decimal[] { 1, 2 }); }.hover(pointed);
+        made := chart { bars(new double[] { 1, 2 }); }.hover(pointed);
         expect(made.kind()).should_be("chart");
         expect(pointed.value).should_be(0 - 1);
     }
 
     test "the words of a chart only work inside one" {
-        expect_throws<illegal_state_exception>() { bars(new decimal[] { 1 }); };
-        expect_throws<illegal_state_exception>() { line(new decimal[] { 1 }); };
+        expect_throws<illegal_state_exception>() { bars(new double[] { 1 }); };
+        expect_throws<illegal_state_exception>() { line(new double[] { 1 }); };
         expect_throws<illegal_state_exception>() { x_axis(); };
         expect_throws<illegal_state_exception>() { marker(); };
     }
     test "a chart inside a chart's block: each gets its own" {
         outer := chart {
-            bars(new decimal[] { 1, 2 });
-            inner := chart { line(new decimal[] { 3, 4 }); };
+            bars(new double[] { 1, 2 });
+            inner := chart { line(new double[] { 3, 4 }); };
             expect_not_null(chart.open);
-            line(new decimal[] { 5, 6 });
+            line(new double[] { 5, 6 });
         };
         expect_null(chart.open);
     }

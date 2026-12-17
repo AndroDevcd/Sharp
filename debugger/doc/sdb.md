@@ -56,9 +56,9 @@ sdb, so sdb and the compiler that built the program must be of the same release.
 
 ```
 ┌ output ────────────────────────────────────┐┌ long_run.sharp ─ app#spin ───────────────────────┐
-│ spinning                                   ││      9  def spin(turns: _int64) : _int64 {       │
-│                                            ││     10      total : _int64 = 0;                  │
-│                                            ││     11      for(i : _int64 = 0; i < turns; i++) {│
+│ spinning                                   ││      9  def spin(turns: long) : long {       │
+│                                            ││     10      total : long = 0;                  │
+│                                            ││     11      for(i : long = 0; i < turns; i++) {│
 │                                            ││ →   12          total += i % 7;                  │
 │                                            ││     13      }                                    │
 ├ sdb ───────────────────────────────────────┤│ ●   14      return total;                        │
@@ -107,7 +107,7 @@ breakpoint 1 at app#fill  notebook.sharp:35
 (sdb) continue
 loading notes...
 breakpoint 1: app#fill  notebook.sharp:35   (thread 0, fiber 0)
-->    35      added : _int64 = 0;
+->    35      added : long = 0;
 ```
 
 ## The commands
@@ -179,7 +179,7 @@ name = "milk\tand bread"                               a text
 nothing = null
 corner = app#point                                     an object: its fields follow, one a line
   x = 3
-numbers = _int64[4] [10, 20, 30, 40]                   an array: its first 15 elements, then ...
+numbers = long[4] [10, 20, 30, 40]                   an array: its first 15 elements, then ...
 notes = std#list<std#string> (2) ["milk", "bread"]     a list, the same
 ```
 

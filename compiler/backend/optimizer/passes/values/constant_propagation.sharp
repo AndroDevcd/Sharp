@@ -48,47 +48,47 @@ import (
  *      C++ comparison: passes/pass_constant_propagation.cpp, over the VM's registers.
  */
 
-const NOT_SEEN : _int64 = 0;
-const KNOWN    : _int64 = 1;
-const VARYING  : _int64 = 2;
+const NOT_SEEN : long = 0;
+const KNOWN    : long = 1;
+const VARYING  : long = 2;
 
 /** a function's tables would be larger than this: it is left as it is (time and memory) */
-const CONSTANT_TABLE_LIMIT : _int64 = 4000000;
+const CONSTANT_TABLE_LIMIT : long = 4000000;
 /** the states of all blocks are computed at most this many times over (see propagate_constants) */
-const MAX_SWEEPS : _int64 = 200;
+const MAX_SWEEPS : long = 200;
 
 /** what is known of the followed slots at one point */
 class constant_state {
-    index : _int64[];               // per slot of the function: its place among the followed slots, -1 when not followed
-    kinds : _int64[];               // per followed slot: NOT_SEEN, KNOWN, VARYING
-    wholes : _int64[];
-    reals : decimal[];
-    decimal_slot : _int64[];        // per followed slot: 1 when it holds a decimal
-    math : _int64 = 0;              // 1: a math function of known numbers is worked out too (math_folding.sharp)
+    index : long[];               // per slot of the function: its place among the followed slots, -1 when not followed
+    kinds : long[];               // per followed slot: NOT_SEEN, KNOWN, VARYING
+    wholes : long[];
+    reals : double[];
+    decimal_slot : long[];        // per followed slot: 1 when it holds a decimal
+    math : long = 0;              // 1: a math function of known numbers is worked out too (math_folding.sharp)
 
-    constant_state(index: _int64[], followed: _int64) {
+    constant_state(index: long[], followed: long) {
         self->index = index;
-        kinds = new _int64[followed + 1];
-        wholes = new _int64[followed + 1];
-        reals = new decimal[followed + 1];
-        decimal_slot = new _int64[followed + 1];
+        kinds = new long[followed + 1];
+        wholes = new long[followed + 1];
+        reals = new double[followed + 1];
+        decimal_slot = new long[followed + 1];
     }
 
     /** is the value of `slot` known here? */
-    def knows(slot: _int64) : _int64 {
+    def knows(slot: long) : long {
         if(slot < 0 || slot >= sizeof(index)) { return 0; }
-        place : _int64 = index[slot];
+        place : long = index[slot];
         return place >= 0 && kinds[place] == KNOWN;
     }
 
-    def whole_of(slot: _int64) : _int64 { return wholes[index[slot]]; }
+    def whole_of(slot: long) : long { return wholes[index[slot]]; }
 
-    def real_of(slot: _int64) : decimal { return reals[index[slot]]; }
+    def real_of(slot: long) : double { return reals[index[slot]]; }
 
     /** after an instruction wrote `slot`: what `value` says (known, or varying) */
-    def written(slot: _int64, value: folded) {
+    def written(slot: long, value: folded) {
         if(slot < 0) { return; }
-        place : _int64 = index[slot];
+        place : long = index[slot];
         if(place < 0) { return; }
         // only the half the slot holds is kept, the other is 0: the same state always compares the same
         wholes[place] = 0;
@@ -104,41 +104,41 @@ class constant_state {
 
 /** the work of one run of the pass over a function */
 class constant_tables {
-    followed : _int64;              // how many slots are carried between blocks (the header)
-    carried : _int64[];             // per carried slot: its place in the state
-    blocks : _int64;
-    in_kinds : _int64[];            // [block * followed + k]: carried slot k at the start of the block
-    in_wholes : _int64[];
-    in_reals : decimal[];
-    out_kinds : _int64[];
-    out_wholes : _int64[];
-    out_reals : decimal[];
+    followed : long;              // how many slots are carried between blocks (the header)
+    carried : long[];             // per carried slot: its place in the state
+    blocks : long;
+    in_kinds : long[];            // [block * followed + k]: carried slot k at the start of the block
+    in_wholes : long[];
+    in_reals : double[];
+    out_kinds : long[];
+    out_wholes : long[];
+    out_reals : double[];
 
-    constant_tables(blocks: _int64, followed: _int64, carried: _int64[]) {
+    constant_tables(blocks: long, followed: long, carried: long[]) {
         self->blocks = blocks;
         self->followed = followed;
         self->carried = carried;
-        size : _int64 = blocks * followed + 1;
-        in_kinds = new _int64[size];
-        in_wholes = new _int64[size];
-        in_reals = new decimal[size];
-        out_kinds = new _int64[size];
-        out_wholes = new _int64[size];
-        out_reals = new decimal[size];
+        size : long = blocks * followed + 1;
+        in_kinds = new long[size];
+        in_wholes = new long[size];
+        in_reals = new double[size];
+        out_kinds = new long[size];
+        out_wholes = new long[size];
+        out_reals = new double[size];
     }
 }
 
 /** what is known of a function's slots, block by block: the first half of the pass, for whoever else asks (loop_fragments.sharp) */
 class constant_facts {
     graph : flow_graph;
-    blocks : _int64 = 0;
-    index : _int64[];               // per slot: its place among the followed slots, -1 when not followed
-    carried_count : _int64 = 0;
+    blocks : long = 0;
+    index : long[];               // per slot: its place among the followed slots, -1 when not followed
+    carried_count : long = 0;
     state : constant_state;
     tables : constant_tables;
-    reached : _int64[];
+    reached : long[];
 
-    constant_facts(graph: flow_graph, index: _int64[], state: constant_state, tables: constant_tables, reached: _int64[]) {
+    constant_facts(graph: flow_graph, index: long[], state: constant_state, tables: constant_tables, reached: long[]) {
         self->graph = graph;
         self->index = index;
         self->state = state;
@@ -150,14 +150,14 @@ class constant_facts {
 }
 
 /** run the pass on a function; the number of instructions it changed or removed (`immediates`: 0 when -nimmediates) */
-def propagate_constants(analyses: function_analyses, immediates: _int64, calls: known_calls?) : _int64 {
+def propagate_constants(analyses: function_analyses, immediates: long, calls: known_calls?) : long {
     known := find_constant_facts(analyses, calls != null);
     if(known == null) { return 0; }
     code := analyses.code;
     graph := known!!.graph;
-    blocks : _int64 = known!!.blocks;
+    blocks : long = known!!.blocks;
     index := known!!.index;
-    carried_count : _int64 = known!!.carried_count;
+    carried_count : long = known!!.carried_count;
     state := known!!.state;
     tables := known!!.tables;
     reached := known!!.reached;
@@ -166,14 +166,14 @@ def propagate_constants(analyses: function_analyses, immediates: _int64, calls: 
     facts := label_facts_of(code);
     plan := new thread_plan(code);
     removed := new number_list();
-    changes : _int64 = 0;
-    for(b : _int64 = 0; b < blocks; b++) {
+    changes : long = 0;
+    for(b : long = 0; b < blocks; b++) {
         if(reached[b] == 0) { continue; }
         load_state(state, tables, tables.in_kinds, tables.in_wholes, tables.in_reals, b * carried_count);
-        for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
+        for(i : long = graph.starts[b]; i < graph.ends[b]; i++) {
             made := code.instructions.at(i);
-            was_math : _int64 = made.kind == IR_MATH;
-            outcome : _int64 = rewrite(code, facts, made, i, state, value, immediates);
+            was_math : long = made.kind == IR_MATH;
+            outcome : long = rewrite(code, facts, made, i, state, value, immediates);
             if(was_math == 1 && outcome == 1 && calls != null) { calls!!.math_folded(); }
             // a call with every argument known: whoever knows what it gives is asked (known_calls.sharp)
             if(outcome == 0 && calls != null && made.kind == IR_CALL) { outcome = call_becomes_its_result(code, made, state, value, calls!!); }
@@ -181,7 +181,7 @@ def propagate_constants(analyses: function_analyses, immediates: _int64, calls: 
             if(outcome > 0) { changes++; }
             // a jump into a test whose answer is known here goes past it (branch_threading.sharp)
             if(outcome != 2 && thread_jump(code, facts, made, state, plan) == 1) { changes++; }
-            written : _int64 = slot_written(made);
+            written : long = slot_written(made);
             if(outcome != 2 && written >= 0 && index[written] >= 0) {
                 evaluate(made, state, value);
                 state.written(written, value);
@@ -197,14 +197,14 @@ def propagate_constants(analyses: function_analyses, immediates: _int64, calls: 
  * The states at the start and the end of every block of the function (null: nothing is followed,
  * or the function is too large for the tables). `math`: math functions of known numbers count as known.
  */
-def find_constant_facts(analyses: function_analyses, math: _int64) : constant_facts? {
+def find_constant_facts(analyses: function_analyses, math: long) : constant_facts? {
     code := analyses.code;
-    slots : _int64 = code.slot_count();
-    index := new _int64[slots + 1];
-    followed : _int64 = 0;
-    for(s : _int64 = 0; s <= slots; s++) { index[s] = 0 - 1; }
-    total : _int64 = code.instructions.size();
-    for(i : _int64 = 0; i < total; i++) {
+    slots : long = code.slot_count();
+    index := new long[slots + 1];
+    followed : long = 0;
+    for(s : long = 0; s <= slots; s++) { index[s] = 0 - 1; }
+    total : long = code.instructions.size();
+    for(i : long = 0; i < total; i++) {
         made := code.instructions.at(i);
         if((made.kind == IR_INT_CONSTANT || made.kind == IR_DECIMAL_CONSTANT) && made.target >= 0 && index[made.target] < 0) {
             index[made.target] = followed;
@@ -213,11 +213,11 @@ def find_constant_facts(analyses: function_analyses, math: _int64) : constant_fa
     }
     if(followed == 0) { return null; }
     graph := analyses.graph();
-    blocks : _int64 = graph.block_count();
+    blocks : long = graph.block_count();
     exposed := read_before_written(graph);
-    carried := new _int64[followed + 1];
-    carried_count : _int64 = 0;
-    for(s : _int64 = 0; s < slots; s++) {
+    carried := new long[followed + 1];
+    carried_count : long = 0;
+    for(s : long = 0; s < slots; s++) {
         if(index[s] >= 0 && exposed[s] == 1) {
             carried[carried_count] = index[s];
             carried_count++;
@@ -227,7 +227,7 @@ def find_constant_facts(analyses: function_analyses, math: _int64) : constant_fa
 
     state := new constant_state(index, followed);
     state.math = math;
-    for(s : _int64 = 0; s < slots; s++) {
+    for(s : long = 0; s < slots; s++) {
         if(index[s] >= 0) { state.decimal_slot[index[s]] = code.slot_kinds.at(s) == SLOT_DEC; }
     }
     tables := new constant_tables(blocks, carried_count, carried);
@@ -236,8 +236,8 @@ def find_constant_facts(analyses: function_analyses, math: _int64) : constant_fa
 
     // ---- the states at the start and the end of every block, until nothing changes
     // (nothing to carry: every block starts knowing nothing, and one walk is enough)
-    changed : _int64 = carried_count > 0;
-    sweeps : _int64 = 0;
+    changed : long = carried_count > 0;
+    sweeps : long = 0;
     while(changed == 1) {
         // A slot's state at a block's start only ever goes not-seen -> known -> varying, so the
         // sweeps end on their own after a few. The limit is a guard: should a function ever keep
@@ -245,13 +245,13 @@ def find_constant_facts(analyses: function_analyses, math: _int64) : constant_fa
         sweeps++;
         if(sweeps > MAX_SWEEPS) { return null; }
         changed = 0;
-        for(b : _int64 = 0; b < blocks; b++) {
+        for(b : long = 0; b < blocks; b++) {
             if(reached[b] == 0) { continue; }
             state_at_block_start(graph, tables, reached, b, state);
             save_state(state, tables, tables.in_kinds, tables.in_wholes, tables.in_reals, b * carried_count);
-            for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
+            for(i : long = graph.starts[b]; i < graph.ends[b]; i++) {
                 made := code.instructions.at(i);
-                written : _int64 = slot_written(made);
+                written : long = slot_written(made);
                 if(written >= 0 && index[written] >= 0) {
                     evaluate(made, state, value);
                     state.written(written, value);
@@ -268,22 +268,22 @@ def find_constant_facts(analyses: function_analyses, math: _int64) : constant_fa
  * function and at a handler; otherwise the meet of what its predecessors
  * that can run leave.
  */
-def state_at_block_start(graph: flow_graph, tables: constant_tables, reached: _int64[], b: _int64, state: constant_state) {
+def state_at_block_start(graph: flow_graph, tables: constant_tables, reached: long[], b: long, state: constant_state) {
     // a slot that is not carried is written in this block before it is read: what the state says of
     // it (left from another block) is never looked at, so it is not set
-    followed : _int64 = tables.followed;
+    followed : long = tables.followed;
     if(b == 0 || graph.is_handler[b] == 1) {
-        for(k : _int64 = 0; k < followed; k++) { state.kinds[tables.carried[k]] = VARYING; }
+        for(k : long = 0; k < followed; k++) { state.kinds[tables.carried[k]] = VARYING; }
         return;
     }
-    for(k : _int64 = 0; k < followed; k++) { state.kinds[tables.carried[k]] = NOT_SEEN; }
-    for(i : _int64 = graph.first_predecessor[b]; i < graph.first_predecessor[b + 1]; i++) {
-        from : _int64 = graph.predecessors[i];
+    for(k : long = 0; k < followed; k++) { state.kinds[tables.carried[k]] = NOT_SEEN; }
+    for(i : long = graph.first_predecessor[b]; i < graph.first_predecessor[b + 1]; i++) {
+        from : long = graph.predecessors[i];
         if(reached[from] == 0) { continue; }
-        offset : _int64 = from * followed;
-        for(k : _int64 = 0; k < followed; k++) {
-            p : _int64 = tables.carried[k];
-            theirs : _int64 = tables.out_kinds[offset + k];
+        offset : long = from * followed;
+        for(k : long = 0; k < followed; k++) {
+            p : long = tables.carried[k];
+            theirs : long = tables.out_kinds[offset + k];
             if(theirs == NOT_SEEN || state.kinds[p] == VARYING) { continue; }
             if(state.kinds[p] == NOT_SEEN) {
                 state.kinds[p] = theirs;
@@ -297,17 +297,17 @@ def state_at_block_start(graph: flow_graph, tables: constant_tables, reached: _i
 }
 
 /** does followed slot `p` (known) hold exactly this value? */
-def same_value(state: constant_state, p: _int64, whole: _int64, real: decimal) : _int64 {
+def same_value(state: constant_state, p: long, whole: long, real: double) : long {
     if(state.decimal_slot[p] == 1) { return state.reals[p] == real; }
     return state.wholes[p] == whole;
 }
 
 /** the carried slots of the state into a table at `offset`; 1 when that changed the table */
-def save_state(state: constant_state, tables: constant_tables, kinds: _int64[], wholes: _int64[], reals: decimal[], offset: _int64) : _int64 {
-    changed : _int64 = 0;
-    for(k : _int64 = 0; k < tables.followed; k++) {
-        p : _int64 = tables.carried[k];
-        kind : _int64 = state.kinds[p];
+def save_state(state: constant_state, tables: constant_tables, kinds: long[], wholes: long[], reals: double[], offset: long) : long {
+    changed : long = 0;
+    for(k : long = 0; k < tables.followed; k++) {
+        p : long = tables.carried[k];
+        kind : long = state.kinds[p];
         if(kinds[offset + k] != kind
            || (kind == KNOWN && (wholes[offset + k] != state.wholes[p] || reals[offset + k] != state.reals[p]))) {
             changed = 1;
@@ -320,9 +320,9 @@ def save_state(state: constant_state, tables: constant_tables, kinds: _int64[], 
 }
 
 /** the state from a table at `offset`: the carried slots as they were (the others are written before they are read) */
-def load_state(state: constant_state, tables: constant_tables, kinds: _int64[], wholes: _int64[], reals: decimal[], offset: _int64) {
-    for(k : _int64 = 0; k < tables.followed; k++) {
-        p : _int64 = tables.carried[k];
+def load_state(state: constant_state, tables: constant_tables, kinds: long[], wholes: long[], reals: double[], offset: long) {
+    for(k : long = 0; k < tables.followed; k++) {
+        p : long = tables.carried[k];
         state.kinds[p] = kinds[offset + k];
         state.wholes[p] = wholes[offset + k];
         state.reals[p] = reals[offset + k];
@@ -334,7 +334,7 @@ def load_state(state: constant_state, tables: constant_tables, kinds: _int64[], 
  * instructions that do nothing but compute (folding.sharp) can be known.
  */
 def evaluate(made: ir_instruction, state: constant_state, out: folded) {
-    kind : _int64 = made.kind;
+    kind : long = made.kind;
     if(kind == IR_INT_CONSTANT) { out.set_whole(made.number); return; }
     if(kind == IR_DECIMAL_CONSTANT) { out.set_real(made.real); return; }
     if(kind == IR_COPY) {
@@ -356,7 +356,7 @@ def evaluate(made: ir_instruction, state: constant_state, out: folded) {
     if(kind == IR_NEGATE || kind == IR_NOT) {
         if(!state.knows(made.first)) { out.unknown(); return; }
         if(made.detail == 1) {
-            real : decimal = state.real_of(made.first);
+            real : double = state.real_of(made.first);
             if(kind == IR_NOT) {
                 if(real == 0) { out.set_whole(1); } else { out.set_whole(0); }
                 return;
@@ -366,7 +366,7 @@ def evaluate(made: ir_instruction, state: constant_state, out: folded) {
             out.set_real(0 - real);
             return;
         }
-        whole : _int64 = state.whole_of(made.first);
+        whole : long = state.whole_of(made.first);
         if(kind == IR_NOT) {
             if(whole == 0) { out.set_whole(1); } else { out.set_whole(0); }
             return;
@@ -376,7 +376,7 @@ def evaluate(made: ir_instruction, state: constant_state, out: folded) {
     }
     if(kind == IR_MATH) {
         if(state.math == 0 || !state.knows(made.first)) { out.unknown(); return; }
-        other : decimal = 0;
+        other : double = 0;
         if(made.second >= 0) {
             if(!state.knows(made.second)) { out.unknown(); return; }
             other = state.real_of(made.second);
@@ -404,12 +404,12 @@ def evaluate(made: ir_instruction, state: constant_state, out: folded) {
  * The rewrite of one instruction with what is known before it: 0 nothing
  * changed, 1 it was changed in place, 2 it is to be removed.
  */
-def rewrite(code: ir_function, facts: label_facts, made: ir_instruction, index: _int64, state: constant_state, value: folded,
-            immediates: _int64) : _int64 {
-    kind : _int64 = made.kind;
+def rewrite(code: ir_function, facts: label_facts, made: ir_instruction, index: long, state: constant_state, value: folded,
+            immediates: long) : long {
+    kind : long = made.kind;
     if(kind == IR_JUMP_IF || kind == IR_JUMP_UNLESS) {
         if(!state.knows(made.first)) { return 0; }
-        taken : _int64 = state.whole_of(made.first) != 0;
+        taken : long = state.whole_of(made.first) != 0;
         if(kind == IR_JUMP_UNLESS) { taken = !taken; }
         if(taken) {
             made.kind = IR_JUMP;
@@ -438,17 +438,17 @@ def rewrite(code: ir_function, facts: label_facts, made: ir_instruction, index: 
  * number someone reads: when `calls` knows what it gives, the call becomes that number (1; else
  * 0 and nothing is changed).
  */
-def call_becomes_its_result(code: ir_function, made: ir_instruction, state: constant_state, value: folded, calls: known_calls) : _int64 {
+def call_becomes_its_result(code: ir_function, made: ir_instruction, state: constant_state, value: folded, calls: known_calls) : long {
     if(made.number != CALL_HOW_DIRECT || made.declaration == null || made.arguments == null) { return 0; }
     if(made.target < 0) { return 0; }
-    result_kind : _int64 = code.slot_kinds.at(made.target);
+    result_kind : long = code.slot_kinds.at(made.target);
     if(result_kind != SLOT_INT && result_kind != SLOT_DEC) { return 0; }
     given : number_list = made.arguments!!;
-    wholes := new _int64[given.count + 1];
-    reals := new decimal[given.count + 1];
-    decimals := new _int8[given.count + 1];
-    for(a : _int64 = 0; a < given.count; a++) {
-        slot : _int64 = given.at(a);
+    wholes := new long[given.count + 1];
+    reals := new double[given.count + 1];
+    decimals := new char[given.count + 1];
+    for(a : long = 0; a < given.count; a++) {
+        slot : long = given.at(a);
         if(!state.knows(slot)) { return 0; }
         if(state.decimal_slot[state.index[slot]] == 1) {
             reals[a] = state.real_of(slot);

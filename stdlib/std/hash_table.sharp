@@ -13,7 +13,7 @@ mod std;
 *     hits.contains_key("about");     // false
 *     hits.remove("home");
 *
-* The value may be a plain number (`hash_table<string, _int64>`), stored as
+* The value may be a plain number (`hash_table<string, long>`), stored as
 * it is; see hash_map.
 *
 * Each single call is atomic; a SEQUENCE of calls is not ("if it is not in
@@ -38,7 +38,7 @@ class hash_table<k, v> {
     }
 
     /** See hash_map.set_threshold. */
-    def set_threshold(threshold: decimal) {
+    def set_threshold(threshold: double) {
         lock(self) { map.set_threshold(threshold); }
     }
 
@@ -68,7 +68,7 @@ class hash_table<k, v> {
     }
 
     /** The number of entries. */
-    public def size() : _int64 {
+    public def size() : long {
         lock(self) { return map.size(); }
     }
 

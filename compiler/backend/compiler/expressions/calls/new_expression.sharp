@@ -49,9 +49,9 @@ import (
  */
 
 /** `new t(args)` */
-def analyse_new(context: analysis_context, node: _int64) : bound_expression {
+def analyse_new(context: analysis_context, node: long) : bound_expression {
     tree : syntax_tree = context.tree;
-    type_node : _int64 = tree.child_of_kind(node, N_TYPE);
+    type_node : long = tree.child_of_kind(node, N_TYPE);
     arguments := arguments_of(context, node);
     if(type_node < 0) { return failed_call(context, node, null, arguments); }
     made := resolve_type_at(context, type_node);
@@ -64,8 +64,8 @@ def analyse_new(context: analysis_context, node: _int64) : bound_expression {
  * @param name_node    where the class is named, for messages
  * @param without_new  1: written `point(1, 2)`
  */
-def construct(context: analysis_context, type: resolved_type, arguments: list<call_argument>, node: _int64,
-              name_node: _int64, without_new: _int64) : bound_expression {
+def construct(context: analysis_context, type: resolved_type, arguments: list<call_argument>, node: long,
+              name_node: long, without_new: long) : bound_expression {
     if(type.kind == RT_ERROR || type.is_open_type == 1) { return failed_call(context, node, null, arguments); }
     if(!can_be_made(context, type, name_node)) { return failed_call(context, node, null, arguments); }
 
@@ -100,7 +100,7 @@ def construct(context: analysis_context, type: resolved_type, arguments: list<ca
 
     chosen : call_candidate = result.best!!;
     converted := new list<bound_expression>();
-    for(i : _int64 = 0; i < arguments.size(); i++) {
+    for(i : long = 0; i < arguments.size(); i++) {
         argument := arguments.at(i);
         converted.add(argument_for(context, argument, chosen.conversions.at(i), chosen.function.parameters.at(i).value_type,
                                    i, chosen.function.name));
@@ -127,7 +127,7 @@ def inherited_constructor_help(context: analysis_context, made: sharp_class, arg
 
     parameters := new string_builder("");
     names := new string_builder("");
-    for(i : _int64 = 0; i < fitting!!.function.parameters.size(); i++) {
+    for(i : long = 0; i < fitting!!.function.parameters.size(); i++) {
         parameter := fitting!!.function.parameters.at(i);
         if(i > 0) { parameters.append(", "); names.append(", "); }
         parameters.append(parameter.name + ": ");
@@ -140,7 +140,7 @@ def inherited_constructor_help(context: analysis_context, made: sharp_class, arg
 }
 
 /** E0507 for what cannot have an object made with `new` */
-def can_be_made(context: analysis_context, type: resolved_type, node: _int64) : _int64 {
+def can_be_made(context: analysis_context, type: resolved_type, node: long) : long {
     why := "";
     if(type.is_array == 1) {
         why = "an array is made with `new " + type.element_type().to_text() + "[size]`";
@@ -185,7 +185,7 @@ def can_be_made(context: analysis_context, type: resolved_type, node: _int64) : 
  * 0.5.16 it was the warning W1033.) An interface is E0507 already. The answer
  * is kept on the class: it is asked once per class, not once per `new`.
  */
-def warn_if_promises_unkept(context: analysis_context, made: sharp_class, node: _int64) {
+def warn_if_promises_unkept(context: analysis_context, made: sharp_class, node: long) {
     if(made.promise_checked == 0) {
         made.promise_checked = 1;
         made.unkept_promise = first_unkept_promise(context, made);
@@ -211,14 +211,14 @@ def warn_if_promises_unkept(context: analysis_context, made: sharp_class, node: 
 /** the first function without a body that `made` or a class above it declares and nothing on the way down defines */
 def first_unkept_promise(context: analysis_context, made: sharp_class) : sharp_function? {
     current : sharp_class? = made;
-    for(depth : _int64 = 0; current != null && depth < 64; depth++) {
+    for(depth : long = 0; current != null && depth < 64; depth++) {
         functions := current!!.functions;
-        for(i : _int64 = 0; i < functions.size(); i++) {
+        for(i : long = 0; i < functions.size(); i++) {
             function := functions.at(i);
             if(function.has_body() || function.has(FLAG_NATIVE) || function.is_generic() || function.extends != null) { continue; }
             if(function.kind != D_FUNCTION) { continue; }
             visible := find_member(context.prog, made, function.name).functions;
-            for(j : _int64 = 0; j < visible.size(); j++) {
+            for(j : long = 0; j < visible.size(); j++) {
                 if(visible.at(j) == function) { return function; }
             }
         }

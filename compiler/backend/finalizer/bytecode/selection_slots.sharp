@@ -37,13 +37,13 @@ import (
  */
 
 /** can these three operands of a slot form be written (each 0 .. 127)? */
-def slots_in_reach(a: _int64, b: _int64, c: _int64) : _int64 {
+def slots_in_reach(a: long, b: long, c: long) : long {
     return a >= 0 && a <= 127 && b >= 0 && b <= 127 && c >= 0 && c <= 127;
 }
 
 /** the slot form of an arithmetic instruction; -1 when the VM has none for it */
-def slot_form_of_binary(made: ir_instruction) : _int64 {
-    operation : _int64 = made.number;
+def slot_form_of_binary(made: ir_instruction) : long {
+    operation : long = made.number;
     if(made.kind == IR_INT_BINARY) {
         if(operation == ARITH_ADD) { return OP_ADD_S; }
         if(operation == ARITH_SUB) { return OP_ADD_S + 1; }
@@ -73,12 +73,12 @@ def slot_form_of_binary(made: ir_instruction) : _int64 {
  * very next instruction, and by nothing after it - so the result slot need
  * not be written at all.
  */
-def compare_and_jump(out: code_emitter, ir: ir_function, index: _int64) : _int64 {
+def compare_and_jump(out: code_emitter, ir: ir_function, index: long) : long {
     compared := ir.instructions.at(index);
-    next : _int64 = jump_joined_by(ir, index);
+    next : long = jump_joined_by(ir, index);
     if(next < 0) { return 0 - 1; }
     jump := ir.instructions.at(next);
-    sense : _int64 = 1;
+    sense : long = 1;
     if(jump.kind == IR_JUMP_UNLESS) { sense = 0; }
     if(compared.kind == IR_IS_NULL) {
         // `if(x == null)`: the null test and the jump on it
@@ -86,7 +86,7 @@ def compare_and_jump(out: code_emitter, ir: ir_function, index: _int64) : _int64
         out.raw(out.label_pc(jump.number));
         return next;
     }
-    opcode : _int64 = OP_JLT_S + (compared.number - CMP_LT);
+    opcode : long = OP_JLT_S + (compared.number - CMP_LT);
     if(compared.kind == IR_DECIMAL_COMPARE) { opcode = OP_DJLT_S + (compared.number - CMP_LT); }
     // (the `line` marks between the two are still to come in the caller's walk: nothing is lost)
     out.class_b(opcode, compared.first, compared.second, sense);
@@ -100,11 +100,11 @@ def compare_and_jump(out: code_emitter, ir: ir_function, index: _int64) : _int64
  * comparison that joins its jump reads its operands from their slots, so the
  * instruction before it must not keep one of them in a register only.)
  */
-def jump_joined_by(ir: ir_function, index: _int64) : _int64 {
+def jump_joined_by(ir: ir_function, index: long) : long {
     compared := ir.instructions.at(index);
     if(compared.handed_on != 1) { return 0 - 1; }
     if(compared.kind != IR_INT_COMPARE && compared.kind != IR_DECIMAL_COMPARE && compared.kind != IR_IS_NULL) { return 0 - 1; }
-    next : _int64 = index + 1;
+    next : long = index + 1;
     while(next < ir.instructions.size() && ir.instructions.at(next).kind == IR_LINE) { next++; }
     if(next >= ir.instructions.size()) { return 0 - 1; }
     jump := ir.instructions.at(next);
@@ -131,11 +131,11 @@ def jump_joined_by(ir: ir_function, index: _int64) : _int64 {
  * handed on to the comparison (read by it alone: register_hand_off.sharp),
  * and the comparison must join its jump (`jump_joined_by`).
  */
-def compare_joined_by_constant(ir: ir_function, index: _int64) : _int64 {
+def compare_joined_by_constant(ir: ir_function, index: long) : long {
     constant := ir.instructions.at(index);
     if(constant.handed_on != 1) { return 0 - 1; }
     if(!small_whole_constant(constant)) { return 0 - 1; }
-    next : _int64 = index + 1;
+    next : long = index + 1;
     while(next < ir.instructions.size() && ir.instructions.at(next).kind == IR_LINE) { next++; }
     if(next >= ir.instructions.size()) { return 0 - 1; }
     compared := ir.instructions.at(next);
@@ -149,11 +149,11 @@ def compare_joined_by_constant(ir: ir_function, index: _int64) : _int64 {
 }
 
 /** is it a whole number of -127 .. 127 (what fits an operand of a slot form)? */
-def small_whole_constant(constant: ir_instruction) : _int64 {
+def small_whole_constant(constant: ir_instruction) : long {
     if(constant.kind == IR_INT_CONSTANT) { return constant.number >= 0 - 127 && constant.number <= 127; }
-    value : decimal = constant.real;
+    value : double = constant.real;
     if(!(value >= 0 - 127 && value <= 127)) { return 0; }
-    whole : _int64 = value as _int64;
+    whole : long = value as long;
     if(whole != value) { return 0; }
     if(whole == 0 && is_negative_zero(value)) { return 0; }
     return 1;
@@ -164,15 +164,15 @@ def small_whole_constant(constant: ir_instruction) : _int64 {
  * `compare_index` and its jump; returns the index of the jump. `k < x` asks
  * the same as `x > k`, so a constant on the left turns the comparison round.
  */
-def constant_compare_and_jump(out: code_emitter, ir: ir_function, index: _int64, compare_index: _int64) : _int64 {
+def constant_compare_and_jump(out: code_emitter, ir: ir_function, index: long, compare_index: long) : long {
     constant := ir.instructions.at(index);
     compared := ir.instructions.at(compare_index);
-    jump_index : _int64 = jump_joined_by(ir, compare_index);
+    jump_index : long = jump_joined_by(ir, compare_index);
     jump := ir.instructions.at(jump_index);
-    value : _int64 = constant.number;
-    if(constant.kind == IR_DECIMAL_CONSTANT) { value = constant.real as _int64; }
-    operation : _int64 = compared.number;
-    other : _int64 = compared.first;
+    value : long = constant.number;
+    if(constant.kind == IR_DECIMAL_CONSTANT) { value = constant.real as long; }
+    operation : long = compared.number;
+    other : long = compared.first;
     if(compared.first == constant.target) {
         other = compared.second;
         if(operation == CMP_LT) { operation = CMP_GT; }
@@ -180,9 +180,9 @@ def constant_compare_and_jump(out: code_emitter, ir: ir_function, index: _int64,
         else if(operation == CMP_LE) { operation = CMP_GE; }
         else if(operation == CMP_GE) { operation = CMP_LE; }
     }
-    opcode : _int64 = OP_JLT_K + (operation - CMP_LT);
+    opcode : long = OP_JLT_K + (operation - CMP_LT);
     if(compared.kind == IR_DECIMAL_COMPARE) { opcode = OP_DJLT_K + (operation - CMP_LT); }
-    sense : _int64 = 1;
+    sense : long = 1;
     if(jump.kind == IR_JUMP_UNLESS) { sense = 0; }
     out.class_b(opcode, other, value, sense);
     out.raw(out.label_pc(jump.number));

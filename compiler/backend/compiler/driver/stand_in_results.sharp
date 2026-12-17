@@ -66,13 +66,13 @@ import (
 const STAND_IN_ANSWERS : string = "mock_inferred";
 
 /** is `function` a stand-in's function written with its answers side by side? */
-def holds_stand_in_answers(context: analysis_context, function: sharp_function) : _int64 {
+def holds_stand_in_answers(context: analysis_context, function: sharp_function) : long {
     if(function.owner == null || function.expression < 0) { return 0; }
     if(function.unit.stands_in_for_class == 0) { return 0; }
     tree : syntax_tree = context.tree;
-    node : _int64 = function.expression;
+    node : long = function.expression;
     if(tree.kinds!![node] != N_CALL) { return 0; }
-    callee : _int64 = tree.first_child!![node];
+    callee : long = tree.first_child!![node];
     return callee >= 0 && source_text_of(context, callee) == STAND_IN_ANSWERS;
 }
 
@@ -80,8 +80,8 @@ def holds_stand_in_answers(context: analysis_context, function: sharp_function) 
 def stood_in_for(function: sharp_function) : sharp_function? {
     if(function.overrides != null) { return function.overrides; }
     above : sharp_class? = function.owner!!.base_class;
-    for(depth : _int64 = 0; above != null && depth < 64; depth++) {
-        for(i : _int64 = 0; i < above!!.functions.size(); i++) {
+    for(depth : long = 0; above != null && depth < 64; depth++) {
+        for(i : long = 0; i < above!!.functions.size(); i++) {
             candidate := above!!.functions.at(i);
             if(candidate.kind == D_FUNCTION && candidate.name == function.name && same_resolved_parameters(candidate, function)) {
                 return candidate;
@@ -93,12 +93,12 @@ def stood_in_for(function: sharp_function) : sharp_function? {
 }
 
 /** the answer number `wanted` among the ones written: its tree node (-1 when it is not there) */
-def stand_in_answer(context: analysis_context, function: sharp_function, wanted: _int64) : _int64 {
+def stand_in_answer(context: analysis_context, function: sharp_function, wanted: long) : long {
     tree : syntax_tree = context.tree;
-    arguments : _int64 = tree.child_of_kind(function.expression, N_ARGUMENTS);
+    arguments : long = tree.child_of_kind(function.expression, N_ARGUMENTS);
     if(arguments < 0) { return 0 - 1; }
-    node : _int64 = tree.first_child!![arguments];
-    for(i : _int64 = 0; i < wanted && node >= 0; i++) { node = tree.next_sibling!![node]; }
+    node : long = tree.first_child!![arguments];
+    for(i : long = 0; i < wanted && node >= 0; i++) { node = tree.next_sibling!![node]; }
     return node;
 }
 
@@ -108,7 +108,7 @@ def stand_in_answer(context: analysis_context, function: sharp_function, wanted:
  */
 def analyse_stand_in_result(context: analysis_context, function: sharp_function) : bound_statement {
     session : analysis_session = context.session;
-    node : _int64 = function.expression;
+    node : long = function.expression;
 
     result : resolved_type = session.types.error_type;
     real : sharp_function? = stood_in_for(function);
@@ -124,7 +124,7 @@ def analyse_stand_in_result(context: analysis_context, function: sharp_function)
     }
 
     if(result.kind == RT_NIL) {
-        answer : _int64 = stand_in_answer(context, function, 0);
+        answer : long = stand_in_answer(context, function, 0);
         return new bound_expression_statement(context.unit, answer, analyse_expression(context, answer, null));
     }
     purpose : string = "the result of `" + function.name + "`";
@@ -141,7 +141,7 @@ def analyse_stand_in_result(context: analysis_context, function: sharp_function)
     if(result.kind == RT_CLASS && result.is_array == 0 && result.is_nullable == 0 && result.class_of!!.module.name == "std") {
         // `def total() := count * 2;` is a `long_ref`: the number object is made from the number the mock answers with
         classes : list<string> = number_classes();
-        for(k : _int64 = 0; k < classes.size(); k++) {
+        for(k : long = 0; k < classes.size(); k++) {
             if(classes.at(k) == result.class_of!!.name) {
                 return new bound_return(context.unit, node, analyse_converted(context, stand_in_answer(context, function, 5 + k), result, purpose));
             }
@@ -149,7 +149,7 @@ def analyse_stand_in_result(context: analysis_context, function: sharp_function)
     }
 
     // an object: what the mock holds is an `object`, cast to the type - tested when the program runs
-    answer : _int64 = stand_in_answer(context, function, 4);
+    answer : long = stand_in_answer(context, function, 4);
     if(result.can_be_null()) { answer = stand_in_answer(context, function, 0); }
     value := as_value(context, analyse_expression(context, answer, null));
     how := find_cast(session, value.type, result);

@@ -25,11 +25,11 @@ import (
 stable class checkbox base widget : behavior, shows_words, on_or_off {
     private words : string = "";
     private caption : view?;                // the caption built from widgets (the block form); null: the words are painted
-    private bound : state<_int64>;
+    private bound : state<long>;
 
-    private static const BOX : decimal = 20;
+    private static const BOX : double = 20;
 
-    checkbox(caption: string, value: state<_int64>) {
+    checkbox(caption: string, value: state<long>) {
         attach(self);
         words = caption;
         bound = value;
@@ -42,7 +42,7 @@ stable class checkbox base widget : behavior, shows_words, on_or_off {
     }
 
     /** the caption built from the widgets `caption_of` makes, instead of words */
-    checkbox(value: state<_int64>, caption_of: ()()) {
+    checkbox(value: state<long>, caption_of: ()()) {
         attach(self);
         bound = value;
         me.on_click = { -> flip(); };
@@ -57,7 +57,7 @@ stable class checkbox base widget : behavior, shows_words, on_or_off {
     /** is it ticked? */
     override def is_on() : bool { return bound.value != 0; }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
         host := ui_host.current!!;
         if(caption != null) {
             box : view = caption!!;
@@ -83,8 +83,8 @@ stable class checkbox base widget : behavior, shows_words, on_or_off {
         t : theme = host.look;
         f : font = host.font_of(t.text_size);
 
-        left : decimal = me.inner_x();
-        top : decimal = me.inner_y() + (me.inner_h() - BOX) / 2;
+        left : double = me.inner_x();
+        top : double = me.inner_y() + (me.inner_h() - BOX) / 2;
 
         if(bound.value != 0) {
             fill : color = t.primary;

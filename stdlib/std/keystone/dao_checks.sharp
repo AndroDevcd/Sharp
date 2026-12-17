@@ -15,13 +15,13 @@ import ( std, std.io, std.data, std.generate )
  */
 class dao_checks {
     /** the number of mistakes found (each reported) */
-    static def check(target: declared, schema: schema_shape, models: list<entity_model>, daos: list<dao_model>, code: generated_code) : _int64 {
-        problems : _int64 = 0;
+    static def check(target: declared, schema: schema_shape, models: list<entity_model>, daos: list<dao_model>, code: generated_code) : long {
+        problems : long = 0;
         checker : sqlite? = null;
         try {
             checker = sqlite.memory();
             statements := schema.create_statements();
-            for(i : _int64 = 0; i < statements.size(); i++) { checker!!.run(statements.at(i)); }
+            for(i : long = 0; i < statements.size(); i++) { checker!!.run(statements.at(i)); }
         } catch(unavailable: sql_exception) {
             code.warning(target, "Keystone cannot create an SQLite connection to check the queries, so they are NOT checked: " + unavailable.get_message());
             checker = null;
@@ -51,7 +51,7 @@ class dao_checks {
         return problems;
     }
 
-    private static def check_query(owner: dao_model, item: dao_function, checker: sqlite, code: generated_code) : _int64 {
+    private static def check_query(owner: dao_model, item: dao_function, checker: sqlite, code: generated_code) : long {
         function := item.function;
         parsed := item.query!!;
         marks : string = parsed.with_marks();
@@ -63,8 +63,8 @@ class dao_checks {
             return 1;
         }
         keystone_text.plan_tables(checker, marks, { statement ->
-            count : _int64 = sizeof(statement.parameter_names());
-            for(i : _int64 = 0; i < count; i++) { statement.with_null(); }
+            count : long = sizeof(statement.parameter_names());
+            for(i : long = 0; i < count; i++) { statement.with_null(); }
         }, item.tables_read, item.tables_written);
         if(item.observable && item.tables_read.size() == 0) {
             code.error(owner.dao, "`" + function.name + "`: a flow needs a query that reads at least one table to watch, and `" + parsed.sql + "` reads none");
@@ -72,7 +72,7 @@ class dao_checks {
         }
         if(parsed.kind != "select") { return 0; }
         names := new list<string>();
-        for(i : _int64 = 0; i < sizeof(columns); i++) { names.add(columns[i]); }
+        for(i : long = 0; i < sizeof(columns); i++) { names.add(columns[i]); }
         if(item.result_kind == "scalar" || item.result_kind == "scalars") {
             if(names.size() != 1) {
                 code.error(owner.dao, "`" + function.name + "` gives " + (item.result_kind == "scalar" ? "one value" : "a list of values") + ", so its query returns one column: it returns "
@@ -99,8 +99,8 @@ class dao_checks {
             code.warning(owner.dao, "`" + function.name + "`: the query returns some columns (" + io_strings.join(unused, ", ") + ") which are not used by `" + row.entity.name
                                     + "`. Name only the columns it needs (`select id, name from ...`), or give the class fields for them. Columns returned by the query: " + io_strings.join(names, ", "));
         }
-        for(i : _int64 = 0; i < names.size(); i++) {
-            for(k : _int64 = i + 1; k < names.size(); k++) {
+        for(i : long = 0; i < names.size(); i++) {
+            for(k : long = i + 1; k < names.size(); k++) {
                 if(names.at(i) == names.at(k) && row.column_named(names.at(i)) != null) {
                     code.warning(owner.dao, "`" + function.name + "`: the column `" + names.at(i) + "` is in the query result twice (a join of two tables with a `" + names.at(i) + "` each?): "
                                             + "which one fills `" + row.entity.name + "` is not defined. Give one of them another name with `as`.");
@@ -112,7 +112,7 @@ class dao_checks {
 
     private static def first_line(message: string?) : string {
         shown : string = message ?: "";
-        end : _int64 = io_strings.index_of(shown, '\n');
+        end : long = io_strings.index_of(shown, '\n');
         if(end < 0) { return shown; }
         return io_strings.slice(shown, 0, end);
     }

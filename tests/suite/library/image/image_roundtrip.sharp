@@ -7,19 +7,19 @@ import ( std.testing, std.image, std.io )
  * few colours and close for many.
  */
 
-def gradient(w: _int64, h: _int64) : image {
+def gradient(w: long, h: long) : image {
     pic := new image(w, h);
-    for(y : _int64 = 0; y < h; y++) {
-        for(x : _int64 = 0; x < w; x++) {
+    for(y : long = 0; y < h; y++) {
+        for(x : long = 0; x < w; x++) {
             pic.put(x, y, image.rgba((x * 255) / (w - 1), (y * 255) / (h - 1), ((x + y) * 255) / (w + h - 2), 255));
         }
     }
     return pic;
 }
 
-def close(a: image, b: image, tolerance: _int64) : bool {
+def close(a: image, b: image, tolerance: long) : bool {
     if(a.width != b.width || a.height != b.height) { return false; }
-    for(i : _int64 = 0; i < sizeof(a.pixels); i++) {
+    for(i : long = 0; i < sizeof(a.pixels); i++) {
         d := (a.pixels[i] & 0xff) - (b.pixels[i] & 0xff);
         if(d < 0) { d = 0 - d; }
         if(d > tolerance) { return false; }

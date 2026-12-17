@@ -33,11 +33,11 @@ class other : named { override def name() : string { return "other"; } }
 class box<t> base shape { }
 
 /** a comparison the compiler does not look through: a ladder of these is tried rung by rung */
-def same(a: _int64, b: _int64) : bool { return a == b; }
+def same(a: long, b: long) : bool { return a == b; }
 
 // ---------------------------------------------------------------- numbers
 
-def close_together(n: _int64) : _int64 {
+def close_together(n: long) : long {
     when(n) {
         0 -> { return 100; }
         1 -> { return 101; }
@@ -50,7 +50,7 @@ def close_together(n: _int64) : _int64 {
     }
 }
 
-def close_together_slowly(n: _int64) : _int64 {
+def close_together_slowly(n: long) : long {
     if(same(n, 0)) { return 100; }
     else if(same(n, 1)) { return 101; }
     else if(same(n, 2) || same(n, 3)) { return 123; }
@@ -60,7 +60,7 @@ def close_together_slowly(n: _int64) : _int64 {
     return 0;
 }
 
-def far_apart(n: _int64) : _int64 {
+def far_apart(n: long) : long {
     when(n) {
         200 -> { return 1; }
         301, 302 -> { return 2; }
@@ -75,7 +75,7 @@ def far_apart(n: _int64) : _int64 {
     }
 }
 
-def far_apart_slowly(n: _int64) : _int64 {
+def far_apart_slowly(n: long) : long {
     if(same(n, 200)) { return 1; }
     else if(same(n, 301) || same(n, 302)) { return 2; }
     else if(same(n, 404)) { return 3; }
@@ -88,20 +88,20 @@ def far_apart_slowly(n: _int64) : _int64 {
     return 0;
 }
 
-def no_else(n: _int8) : _int64 {
-    seen : _int64 = 7;
+def no_else(n: char) : long {
+    seen : long = 7;
     when(n) {
         1 -> seen = 10;
         2 -> seen = 20;
         3 -> seen = 30;
         4 -> seen = 40;
         5 -> seen = 50;
-        300 -> seen = 99;               // no _int8 is 300
+        300 -> seen = 99;               // no char is 300
     }
     return seen;
 }
 
-def letters(c: _int64) : _int64 {
+def letters(c: long) : long {
     when(c) {
         'a', 'e', 'i', 'o', 'u' -> { return 1; }
         'y' -> { return 2; }
@@ -110,7 +110,7 @@ def letters(c: _int64) : _int64 {
     }
 }
 
-def letters_slowly(c: _int64) : _int64 {
+def letters_slowly(c: long) : long {
     if(same(c, 'a') || same(c, 'e') || same(c, 'i') || same(c, 'o') || same(c, 'u')) { return 1; }
     else if(same(c, 'y')) { return 2; }
     else if(same(c, ' ') || same(c, '.') || same(c, ',')) { return 3; }
@@ -118,9 +118,9 @@ def letters_slowly(c: _int64) : _int64 {
 }
 
 /** clauses that go on with the loop, leave it, or leave the function */
-def in_a_loop(limit: _int64) : _int64 {
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < limit; i++) {
+def in_a_loop(limit: long) : long {
+    total : long = 0;
+    for(i : long = 0; i < limit; i++) {
         when(i % 8) {
             0 -> { continue; }
             1 -> { total += 1; }
@@ -135,10 +135,10 @@ def in_a_loop(limit: _int64) : _int64 {
     return total;
 }
 
-def in_a_loop_slowly(limit: _int64) : _int64 {
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < limit; i++) {
-        at : _int64 = i % 8;
+def in_a_loop_slowly(limit: long) : long {
+    total : long = 0;
+    for(i : long = 0; i < limit; i++) {
+        at : long = i % 8;
         if(same(at, 0)) { continue; }
         else if(same(at, 1)) { total += 1; }
         else if(same(at, 2)) { total += 20; continue; }
@@ -151,8 +151,8 @@ def in_a_loop_slowly(limit: _int64) : _int64 {
     return total;
 }
 
-def inside_a_try(n: _int64) : _int64 {
-    answer : _int64 = 0;
+def inside_a_try(n: long) : long {
+    answer : long = 0;
     try {
         when(n) {
             1 -> { answer = 1; }
@@ -195,7 +195,7 @@ def of_fixed(p: fixed) : string {
     return "none";
 }
 
-def of_numbered_late(p: numbered_late) : _int64 {
+def of_numbered_late(p: numbered_late) : long {
     when(p) {
         numbered_late.sixth -> { return 6; }
         numbered_late.fifth -> { return 5; }
@@ -209,7 +209,7 @@ def of_numbered_late(p: numbered_late) : _int64 {
 
 // ---------------------------------------------------------------- texts
 
-def of_word(word: string) : _int64 {
+def of_word(word: string) : long {
     when(word) {
         "get" -> { return 1; }
         "put", "post" -> { return 2; }
@@ -227,7 +227,7 @@ def joined(first: string, rest: string) : string { return first + rest; }
 
 // ---------------------------------------------------------------- ladders
 
-def ladder(n: _int64) : _int64 {
+def ladder(n: long) : long {
     if(n == 3) { return 30; }
     else if(n == 1 || n == 2) { return 12; }
     else if(n == 100) { return 100; }
@@ -238,7 +238,7 @@ def ladder(n: _int64) : _int64 {
     return 0 - 1;
 }
 
-def ladder_that_changes_its_variable(n: _int64) : _int64 {
+def ladder_that_changes_its_variable(n: long) : long {
     if(n == 1) { n = 2; }
     else if(n == 2) { n = 3; }
     else if(n == 3) { n = 4; }
@@ -248,8 +248,8 @@ def ladder_that_changes_its_variable(n: _int64) : _int64 {
     return n;
 }
 
-def ladder_of_a_captured_variable(n: _int64) : _int64 {
-    asked := { -> (_int64) return n; };
+def ladder_of_a_captured_variable(n: long) : long {
+    asked := { -> (long) return n; };
     if(n == 1) { return 10 + asked(); }
     else if(n == 2) { return 20 + asked(); }
     else if(n == 3) { return 30 + asked(); }
@@ -258,7 +258,7 @@ def ladder_of_a_captured_variable(n: _int64) : _int64 {
     return asked();
 }
 
-def ladder_enum(p: plain) : _int64 {
+def ladder_enum(p: plain) : long {
     if(p == plain.a) { return 1; }
     else if(p == plain.b || p == plain.c) { return 2; }
     else if(p == plain.d) { return 4; }
@@ -267,7 +267,7 @@ def ladder_enum(p: plain) : _int64 {
     return 0;
 }
 
-def ladder_text(w: string) : _int64 {
+def ladder_text(w: string) : long {
     if(w == "get") { return 1; }
     else if(w == "put" || w == "post") { return 2; }
     else if(w == "delete") { return 3; }
@@ -290,7 +290,7 @@ def of_shape(s: object?) : string {
     else { return "none"; }
 }
 
-def of_shape_when(s: shape) : _int64 {
+def of_shape_when(s: shape) : long {
     when {
         s is circle -> { return 1; }
         s is square -> { return 2; }
@@ -303,8 +303,8 @@ def of_shape_when(s: shape) : _int64 {
 
 // ---------------------------------------------------------------- tables of numbers
 
-def days_in(month: _int64) : _int64 {
-    days : _int8 = 0;
+def days_in(month: long) : long {
+    days : char = 0;
     when(month) {
         1 -> { days = 31; }
         2 -> { days = 28; }
@@ -312,14 +312,14 @@ def days_in(month: _int64) : _int64 {
         4, 6, 9, 11 -> { days = 30; }
         5, 7, 8 -> { days = 31; }
         10 -> { days = 31; }
-        12 -> { days = 300; }               // (cut to an _int8: 44)
+        12 -> { days = 300; }               // (cut to an char: 44)
         else -> { days = 0 - 1; }
     }
     return days;
 }
 
-def weight(p: plain) : _int64 {
-    w : _int64 = 5;
+def weight(p: plain) : long {
+    w : long = 5;
     when(p) {
         plain.a -> { w = 8000000; }
         plain.b -> { w = 0 - 8000000; }
@@ -331,7 +331,7 @@ def weight(p: plain) : _int64 {
     return w;
 }
 
-def into_itself(n: _int64) : _int64 {
+def into_itself(n: long) : long {
     when(n) {
         1 -> { n = 50; }
         2 -> { n = 40; }
@@ -345,8 +345,8 @@ def into_itself(n: _int64) : _int64 {
 
 tests "suite.control.looked_up_choices" {
     test "numbers close together: every value, the ones between, and far outside" {
-        for(round : _int64 = 0; round < 400; round++) {
-            for(n : _int64 = 0 - 12; n < 24; n++) { expect(close_together(n)).should_be(close_together_slowly(n)); }
+        for(round : long = 0; round < 400; round++) {
+            for(n : long = 0 - 12; n < 24; n++) { expect(close_together(n)).should_be(close_together_slowly(n)); }
         }
         expect(close_together(2)).should_be(123);
         expect(close_together(4)).should_be(0);
@@ -355,19 +355,19 @@ tests "suite.control.looked_up_choices" {
         expect(close_together(9223372036854775807)).should_be(0);
     }
     test "numbers far apart, some beyond 32 bits" {
-        inputs := new _int64[] { 200, 301, 302, 404, 0 - 5, 0, 1000000, 70000, 80000, 90000, 5000000000, 0 - 5000000000,
+        inputs := new long[] { 200, 301, 302, 404, 0 - 5, 0, 1000000, 70000, 80000, 90000, 5000000000, 0 - 5000000000,
                                  201, 199, 303, 405, 0 - 6, 1, 999999, 70001, 4999999999, 0 - 4999999999, 705032704, 64, 4294967496 };
-        for(round : _int64 = 0; round < 600; round++) {
-            for(i : _int64 = 0; i < sizeof(inputs); i++) { expect(far_apart(inputs[i])).should_be(far_apart_slowly(inputs[i])); }
+        for(round : long = 0; round < 600; round++) {
+            for(i : long = 0; i < sizeof(inputs); i++) { expect(far_apart(inputs[i])).should_be(far_apart_slowly(inputs[i])); }
         }
-        for(n : _int64 = 0 - 3000; n < 3000; n++) { expect(far_apart(n)).should_be(far_apart_slowly(n)); }
+        for(n : long = 0 - 3000; n < 3000; n++) { expect(far_apart(n)).should_be(far_apart_slowly(n)); }
     }
     test "a subject of a narrow type, a `when` without an `else`, characters" {
         expect(no_else(3)).should_be(30);
         expect(no_else(6)).should_be(7);
-        expect(no_else(44)).should_be(7);                           // (300 cut to an _int8 is 44: still not the value 300)
+        expect(no_else(44)).should_be(7);                           // (300 cut to an char is 44: still not the value 300)
         expect(no_else(0 - 128)).should_be(7);
-        for(c : _int64 = 0; c < 256; c++) { expect(letters(c)).should_be(letters_slowly(c)); }
+        for(c : long = 0; c < 256; c++) { expect(letters(c)).should_be(letters_slowly(c)); }
         expect(letters('u') * 100 + letters('y') * 10 + letters(',')).should_be(123);
     }
     test "clauses that continue, break and return, in a loop the machine-code compiler takes over" {
@@ -383,7 +383,7 @@ tests "suite.control.looked_up_choices" {
         expect(inside_a_try(7)).should_be(100);
     }
     test "the values of an enum: plain, with numbers of their own, numbered late" {
-        for(round : _int64 = 0; round < 3000; round++) {
+        for(round : long = 0; round < 3000; round++) {
             expect(of_plain(plain.a) + of_plain(plain.b) + of_plain(plain.c) + of_plain(plain.d) + of_plain(plain.e) + of_plain(plain.f)
                    + of_plain(plain.g)).should_be("abcdcde?g");
         }
@@ -396,9 +396,9 @@ tests "suite.control.looked_up_choices" {
     test "texts: the literal's own object, and the same text made while the program runs" {
         words := new string[] { "get", "put", "post", "delete", "", "héllo wörld", "a longer text, with spaces and CAPITALS 123", "Get",
                                 "ge", "gett", "GET", "x" };
-        wanted := new _int64[] { 1, 2, 2, 3, 4, 5, 6, 7, 0, 0, 0, 0 };
-        for(round : _int64 = 0; round < 800; round++) {
-            for(i : _int64 = 0; i < sizeof(words); i++) {
+        wanted := new long[] { 1, 2, 2, 3, 4, 5, 6, 7, 0, 0, 0, 0 };
+        for(round : long = 0; round < 800; round++) {
+            for(i : long = 0; i < sizeof(words); i++) {
                 expect(of_word(words[i])).should_be(wanted[i]);
                 expect(of_word(joined(words[i], ""))).should_be(wanted[i]);
             }
@@ -407,10 +407,10 @@ tests "suite.control.looked_up_choices" {
         expect(of_word(joined("delet", "e "))).should_be(0);
     }
     test "ladders of `if`: numbers, where the ladder stops fitting, a variable changed in a rung, a captured one" {
-        inputs := new _int64[] { 3, 1, 2, 100, 7, 0 - 4, 5000, 9, 8, 0 };
-        wanted := new _int64[] { 30, 12, 12, 100, 7, 4, 1000, 9, 0 - 1, 0 - 1 };
-        for(round : _int64 = 0; round < 2000; round++) {
-            for(i : _int64 = 0; i < sizeof(inputs); i++) { expect(ladder(inputs[i])).should_be(wanted[i]); }
+        inputs := new long[] { 3, 1, 2, 100, 7, 0 - 4, 5000, 9, 8, 0 };
+        wanted := new long[] { 30, 12, 12, 100, 7, 4, 1000, 9, 0 - 1, 0 - 1 };
+        for(round : long = 0; round < 2000; round++) {
+            for(i : long = 0; i < sizeof(inputs); i++) { expect(ladder(inputs[i])).should_be(wanted[i]); }
         }
         expect(ladder_that_changes_its_variable(1) * 100000 + ladder_that_changes_its_variable(2) * 10000 + ladder_that_changes_its_variable(3) * 1000
                + ladder_that_changes_its_variable(4) * 100 + ladder_that_changes_its_variable(5) * 10 + ladder_that_changes_its_variable(6)).should_be(234510);
@@ -419,19 +419,19 @@ tests "suite.control.looked_up_choices" {
         expect(ladder_of_a_captured_variable(9)).should_be(9);
     }
     test "ladders of `if`: the values of an enum, texts" {
-        for(round : _int64 = 0; round < 3000; round++) {
+        for(round : long = 0; round < 3000; round++) {
             expect(ladder_enum(plain.a) * 1000000 + ladder_enum(plain.b) * 100000 + ladder_enum(plain.c) * 10000 + ladder_enum(plain.d) * 1000
                    + ladder_enum(plain.e) * 100 + ladder_enum(plain.f) * 10 + ladder_enum(plain.g)).should_be(1224507);
         }
         words := new string[] { "get", "put", "post", "delete", "", "Get", "ge", "gett" };
-        wanted := new _int64[] { 1, 2, 2, 3, 4, 7, 0, 0 };
-        for(round : _int64 = 0; round < 800; round++) {
-            for(i : _int64 = 0; i < sizeof(words); i++) { expect(ladder_text(joined(words[i], ""))).should_be(wanted[i]); }
+        wanted := new long[] { 1, 2, 2, 3, 4, 7, 0, 0 };
+        for(round : long = 0; round < 800; round++) {
+            for(i : long = 0; i < sizeof(words); i++) { expect(ladder_text(joined(words[i], ""))).should_be(wanted[i]); }
         }
     }
     test "a chain of `is`: classes below a class, an interface, the order of the tests, null, an array, a text" {
-        numbers := new _int64[2];
-        for(round : _int64 = 0; round < 2000; round++) {
+        numbers := new long[2];
+        for(round : long = 0; round < 2000; round++) {
             expect(of_shape(new ring())).should_be("ring");
             expect(of_shape(new circle())).should_be("circle");
             expect(of_shape(new tile())).should_be("tile");
@@ -448,15 +448,15 @@ tests "suite.control.looked_up_choices" {
         expect(of_shape(numbers)).should_be("none");
     }
     test "a `when` without a subject that asks `is` in every clause" {
-        for(round : _int64 = 0; round < 3000; round++) {
+        for(round : long = 0; round < 3000; round++) {
             expect(of_shape_when(new ring()) * 100000 + of_shape_when(new circle()) * 10000 + of_shape_when(new tile()) * 1000
                    + of_shape_when(new dot()) * 100 + of_shape_when(new line()) * 10 + of_shape_when(new shape())).should_be(112340);
         }
     }
     test "clauses that only give a number: the months, an enum, the subject's own variable" {
-        wanted := new _int64[] { 0 - 1, 0 - 1, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 44, 0 - 1, 0 - 1 };
-        for(round : _int64 = 0; round < 3000; round++) {
-            for(month : _int64 = 0 - 1; month < 15; month++) { expect(days_in(month)).should_be(wanted[month + 1]); }
+        wanted := new long[] { 0 - 1, 0 - 1, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 44, 0 - 1, 0 - 1 };
+        for(round : long = 0; round < 3000; round++) {
+            for(month : long = 0 - 1; month < 15; month++) { expect(days_in(month)).should_be(wanted[month + 1]); }
         }
         expect(days_in(4294967298)).should_be(0 - 1);               // (2^32 + 2: not February)
         expect(weight(plain.a)).should_be(8000000);

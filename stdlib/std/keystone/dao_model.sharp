@@ -20,7 +20,7 @@ class parsed_query {
     /** the text with a `?` in place of every name: what SQLite is asked to read for the check */
     def with_marks() : string {
         text := new string_builder();
-        for(i : _int64 = 0; i < pieces.size(); i++) {
+        for(i : long = 0; i < pieces.size(); i++) {
             text.append(pieces.at(i));
             if(i < names.size()) { text.append("?"); }
         }
@@ -52,22 +52,22 @@ class parsed_query {
         piece := new string_builder();
         after_end : bool = false;               // something that is not blank came after a `;`
         ended : bool = false;                   // a `;` has been seen
-        i : _int64 = 0;
-        size : _int64 = sql.size();
+        i : long = 0;
+        size : long = sql.size();
         while(i < size) {
-            ch : _int64 = sql.at(i).value;
-            next : _int64 = 0;
-            if(i + 1 < size) { next = sql.at(i + 1).value; }
+            ch : long = sql.at(i);
+            next : long = 0;
+            if(i + 1 < size) { next = sql.at(i + 1); }
             if(ch == '\'' || ch == '"' || ch == '`') {
                 // a string or a quoted name: up to its end (a doubled quote stays inside)
                 piece.append_char(ch);
                 i++;
                 closed : bool = false;
                 while(i < size && !closed) {
-                    inner : _int64 = sql.at(i).value;
+                    inner : long = sql.at(i);
                     piece.append_char(inner);
                     if(inner == ch) {
-                        if(i + 1 < size && sql.at(i + 1).value == ch) { i++; piece.append_char(ch); }
+                        if(i + 1 < size && sql.at(i + 1) == ch) { i++; piece.append_char(ch); }
                         else { closed = true; }
                     }
                     i++;
@@ -76,20 +76,20 @@ class parsed_query {
                 continue;
             }
             if(ch == '-' && next == '-') {
-                while(i < size && sql.at(i).value != '\n') { piece.append_char(sql.at(i).value); i++; }
+                while(i < size && sql.at(i) != '\n') { piece.append_char(sql.at(i)); i++; }
                 continue;
             }
             if(ch == '/' && next == '*') {
                 piece.append("/*");
                 i = i + 2;
-                while(i < size && !(sql.at(i).value == '*' && i + 1 < size && sql.at(i + 1).value == '/')) { piece.append_char(sql.at(i).value); i++; }
+                while(i < size && !(sql.at(i) == '*' && i + 1 < size && sql.at(i + 1) == '/')) { piece.append_char(sql.at(i)); i++; }
                 if(i < size) { piece.append("*/"); i = i + 2; }
                 continue;
             }
             if(ch == ':' && is_name_start(next)) {
-                start : _int64 = i + 1;
+                start : long = i + 1;
                 i++;
-                while(i < size && is_name_part(sql.at(i).value)) { i++; }
+                while(i < size && is_name_part(sql.at(i))) { i++; }
                 made.names.add(sql.substring(start, i));
                 made.pieces.add(piece.build());
                 piece = new string_builder();
@@ -114,16 +114,16 @@ class parsed_query {
         return made;
     }
 
-    private static def digits_at(text: string, from: _int64) : string {
-        end : _int64 = from;
-        while(end < text.size() && is_digit(text.at(end).value)) { end++; }
+    private static def digits_at(text: string, from: long) : string {
+        end : long = from;
+        while(end < text.size() && is_digit(text.at(end))) { end++; }
         return text.substring(from, end);
     }
 
-    private static def is_digit(ch: _int64) : bool { return ch >= '0' && ch <= '9'; }
-    private static def is_name_start(ch: _int64) : bool { return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_'; }
-    private static def is_name_part(ch: _int64) : bool { return is_name_start(ch) || is_digit(ch); }
-    private static def is_blank(ch: _int64) : bool { return ch == ' ' || ch == '\n' || ch == '\r' || ch == '\t'; }
+    private static def is_digit(ch: long) : bool { return ch >= '0' && ch <= '9'; }
+    private static def is_name_start(ch: long) : bool { return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_'; }
+    private static def is_name_part(ch: long) : bool { return is_name_start(ch) || is_digit(ch); }
+    private static def is_blank(ch: long) : bool { return ch == ' ' || ch == '\n' || ch == '\r' || ch == '\t'; }
 
     /** the first word of the statement, which says what it does */
     private static def kind_of(sql: string) : string {
@@ -140,11 +140,11 @@ class parsed_query {
         shown : string = io_strings.trim(sql);
         while(true) {
             if(io_strings.starts_with(shown, "--")) {
-                end : _int64 = io_strings.index_of(shown, '\n');
+                end : long = io_strings.index_of(shown, '\n');
                 if(end < 0) { return ""; }
                 shown = io_strings.trim(io_strings.slice_from(shown, end + 1));
             } else if(io_strings.starts_with(shown, "/*")) {
-                end : _int64 = io_strings.index_of_text(shown, "*/", 0);
+                end : long = io_strings.index_of_text(shown, "*/", 0);
                 if(end < 0) { return ""; }
                 shown = io_strings.trim(io_strings.slice_from(shown, end + 2));
             } else {

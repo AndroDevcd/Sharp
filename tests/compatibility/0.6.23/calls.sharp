@@ -18,42 +18,42 @@ mod main;
  * evaluation - the right operand of `+` runs first, the arguments of a call
  * left to right - the old value of a local handed over when a later argument
  * changes it (`pair(i, i = 5)`), and an argument narrowed to its parameter's
- * type (300 given to an _int8 is 44, probed: Q3).
+ * type (300 given to an char is 44, probed: Q3).
  */
-def twice(n: _int64) : _int64 {
+def twice(n: long) : long {
     return n * 2;
 }
 
-def fib(n: _int64) : _int64 {
+def fib(n: long) : long {
     if(n < 2) { return n; }
     return fib(n - 1) + fib(n - 2);
 }
 
-def say(n: _int64) : _int64 {
+def say(n: long) : long {
     show(n);
     return n;
 }
 
-def pair(a: _int64, b: _int64) {
+def pair(a: long, b: long) {
     show(a * 10 + b);
 }
 
-def tiny(x: _int8) : _int64 {
+def tiny(x: char) : long {
     return x;
 }
 
-def seven() : _int64 = 7;
+def seven() : long = 7;
 
 def main() {
     show(twice(21));
     show(fib(15));
-    r : _int64 = say(1) + say(2);
+    r : long = say(1) + say(2);
     show(r);
     pair(say(3), say(4));
-    i : _int64 = 1;
+    i : long = 1;
     pair(i, i = 5);
-    big : _int64 = 300;
-    show(tiny(big as _int8));
+    big : long = 300;
+    show(tiny(big as char));
     show(seven());
 }
 
@@ -72,7 +72,7 @@ def main() {
  */
 
 /** a whole number, then a line end */
-def show(n: _int64) {
+def show(n: long) {
     asm {
         loadl ebx, [n]
         put ebx
@@ -82,7 +82,7 @@ def show(n: _int64) {
 }
 
 /** a decimal, then a line end */
-def show_decimal(d: decimal) {
+def show_decimal(d: double) {
     asm {
         loadl ebx, [d]
         dput ebx

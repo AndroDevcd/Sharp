@@ -11,7 +11,7 @@ import ( std.c, std.io, std.reflect, platform )
  *      db.sql("insert into users (name, age) values (?, ?)").with("ann").with(31).run();
  *      id := db.last_id();
  *
- *      class user { id : _int64 = 0; name : string = ""; age : _int64 = 0; admin : bool = false; }
+ *      class user { id : long = 0; name : string = ""; age : long = 0; admin : bool = false; }
  *
  *      adults := db.sql("select * from users where age >= ?").with(18).all<user>();    // list<user>
  *      ann := db.sql("select * from users where id = ?").with(id).first<user>();       // user? (null: no such row)
@@ -54,15 +54,15 @@ class sql_exception base exception {
 /** SQLite's C functions */
 class sqlite_library {
     extern "sqlite3" {
-        static def sqlite3_open_v2(file: string, database: _int64[], flags: c_int, system: pointer) : c_int;
+        static def sqlite3_open_v2(file: string, database: long[], flags: c_int, system: pointer) : c_int;
         static def sqlite3_close_v2(database: pointer) : c_int;
         static def sqlite3_errmsg(database: pointer) : string;
         static def sqlite3_busy_timeout(database: pointer, milliseconds: c_int) : c_int;
-        static def sqlite3_prepare_v2(database: pointer, sql: _int8[], bytes: c_int, statement: _int64[], rest: _int64[]) : c_int;
+        static def sqlite3_prepare_v2(database: pointer, sql: char[], bytes: c_int, statement: long[], rest: long[]) : c_int;
         static def sqlite3_finalize(statement: pointer) : c_int;
         static def sqlite3_step(statement: pointer) : c_int;
-        static def sqlite3_bind_text(statement: pointer, place: c_int, text: _int8[], bytes: c_int, keep: pointer) : c_int;
-        static def sqlite3_bind_blob(statement: pointer, place: c_int, data: _int8[], bytes: c_int, keep: pointer) : c_int;
+        static def sqlite3_bind_text(statement: pointer, place: c_int, text: char[], bytes: c_int, keep: pointer) : c_int;
+        static def sqlite3_bind_blob(statement: pointer, place: c_int, data: char[], bytes: c_int, keep: pointer) : c_int;
         static def sqlite3_bind_double(statement: pointer, place: c_int, value: c_double) : c_int;
         static def sqlite3_bind_int64(statement: pointer, place: c_int, value: c_longlong) : c_int;
         static def sqlite3_bind_null(statement: pointer, place: c_int) : c_int;
@@ -91,7 +91,7 @@ class sqlite_library {
         found = true;
         if(build.is_windows()) { c_library("sqlite3", "winsqlite3"); return; }
         names := new string[] { "libsqlite3.so.0", "libsqlite3.so", "libsqlite3.dylib" };
-        for(i : _int64 = 0; i < sizeof(names); i++) {
+        for(i : long = 0; i < sizeof(names); i++) {
             if(dlopen(names[i], 2) != 0) { c_library("sqlite3", names[i]); return; }
         }
         throw new sql_exception("this system has no SQLite library (libsqlite3.so.0): install it (Debian and Ubuntu: apt install libsqlite3-0)");
@@ -101,7 +101,7 @@ class sqlite_library {
 class sqlite {
     private handle : pointer = 0;
     private where : string = "";
-    private depth : _int64 = 0;             // transactions inside transactions
+    private depth : long = 0;             // transactions inside transactions
     private recorded : list<string>? = null;
     private failure : string? = null;
     private failing_reads : bool = false;
@@ -114,9 +114,9 @@ class sqlite {
     /** open the database in that file; it is made when it is not there */
     static def open(path: string) : sqlite {
         sqlite_library.find();
-        place := new _int64[1];
+        place := new long[1];
         // 6: read and write, and create the file
-        status : _int64 = sqlite_library.sqlite3_open_v2(path, place, 6, 0);
+        status : long = sqlite_library.sqlite3_open_v2(path, place, 6, 0);
         if(status != 0) {
             said : string = "error " + status;
             if(place[0] != 0) {
@@ -199,7 +199,7 @@ class sqlite {
         line : string = io_strings.trim(text);
         if(values != null && values!!.size() > 0) {
             shown := new list<string>();
-            for(i : _int64 = 0; i < values!!.size(); i++) { shown.add(values!!.at(i).shown()); }
+            for(i : long = 0; i < values!!.size(); i++) { shown.add(values!!.at(i).shown()); }
             line = line + "  [" + io_strings.join(shown, ", ") + "]";
         }
         recorded!!.add(line);
@@ -220,16 +220,16 @@ class sqlite {
      * "delete from log". Several statements separated by `;` are run one
      * after the other. Returns how many rows the last one changed.
      */
-    def run(text: string) : _int64 {
+    def run(text: string) : long {
         lock(self) {
             check_failure(text);
             note(text, null);
-            rest : _int8[]? = text.data;
+            rest : char[]? = text.data;
             while(sizeof(rest) > 0) {
-                place := new _int64[1];
-                after := new _int64[1];
+                place := new long[1];
+                after := new long[1];
                 start : pointer = 0;
-                status : _int64 = sqlite_library.sqlite3_prepare_v2(system_handle(), rest!!, sizeof(rest), place, after);
+                status : long = sqlite_library.sqlite3_prepare_v2(system_handle(), rest!!, sizeof(rest), place, after);
                 if(status != 0) { throw new sql_exception(last_error() + "\n    in: " + text); }
                 if(place[0] == 0) { break; }                    // only spaces or a comment were left
                 status = sqlite_library.sqlite3_step(place[0]);
@@ -247,10 +247,10 @@ class sqlite {
     }
 
     /** what follows the first statement of `text`: after its `;` (one inside quotes does not count) */
-    private static def after_statement(text: _int8[]) : _int8[]? {
-        quote : _int64 = 0;
-        for(i : _int64 = 0; i < sizeof(text); i++) {
-            ch : _int64 = text[i];
+    private static def after_statement(text: char[]) : char[]? {
+        quote : long = 0;
+        for(i : long = 0; i < sizeof(text); i++) {
+            ch : long = text[i];
             if(quote != 0) {
                 if(ch == quote) { quote = 0; }
             } else if(ch == '\'' || ch == '"' || ch == '`') {
@@ -264,12 +264,12 @@ class sqlite {
     }
 
     /** the id SQLite gave the row that was inserted last (its "integer primary key") */
-    def last_id() : _int64 {
+    def last_id() : long {
         return sqlite_library.sqlite3_last_insert_rowid(system_handle());
     }
 
     /** how many rows the last insert, update or delete changed */
-    def changed() : _int64 {
+    def changed() : long {
         return sqlite_library.sqlite3_changes(system_handle());
     }
 
@@ -324,14 +324,14 @@ class sql_statement {
     }
 
     def with(value: string) : sql_statement { values.add(sql_value.of_text(value)); return self; }
-    def with(value: decimal) : sql_statement { values.add(sql_value.of_number(value)); return self; }
+    def with(value: double) : sql_statement { values.add(sql_value.of_number(value)); return self; }
     /** a whole number as it is, to the last digit (a decimal keeps 15 or so) */
-    def with(value: _int64) : sql_statement { values.add(sql_value.of_whole(value)); return self; }
+    def with(value: long) : sql_statement { values.add(sql_value.of_whole(value)); return self; }
     def with(value: bool) : sql_statement {
         if(value) { values.add(sql_value.of_whole(1)); } else { values.add(sql_value.of_whole(0)); }
         return self;
     }
-    def with_bytes(value: _int8[]?) : sql_statement { values.add(sql_value.of_bytes(value)); return self; }
+    def with_bytes(value: char[]?) : sql_statement { values.add(sql_value.of_bytes(value)); return self; }
     def with_null() : sql_statement { values.add(new sql_value()); return self; }
     /** a value made by sql_value (for code that holds the values of a statement before it has one) */
     def with_value(value: sql_value) : sql_statement { values.add(value); return self; }
@@ -341,23 +341,23 @@ class sql_statement {
         handle : pointer = database.system_handle();
         database.check_failure(asked);
         database.note(asked, values);
-        place := new _int64[1];
-        after := new _int64[1];
-        source : _int8[] = asked.data ?: new _int8[1];
-        status : _int64 = sqlite_library.sqlite3_prepare_v2(handle, source, sizeof(asked.data), place, after);
+        place := new long[1];
+        after := new long[1];
+        source : char[] = asked.data ?: new char[1];
+        status : long = sqlite_library.sqlite3_prepare_v2(handle, source, sizeof(asked.data), place, after);
         if(status != 0 || place[0] == 0) { throw new sql_exception(database.last_error() + "\n    in: " + asked); }
         statement : pointer = place[0];
-        wanted : _int64 = sqlite_library.sqlite3_bind_parameter_count(statement);
+        wanted : long = sqlite_library.sqlite3_bind_parameter_count(statement);
         if(wanted != values.size()) {
             sqlite_library.sqlite3_finalize(statement);
             throw new sql_exception("the statement has " + wanted + " `?` and was given " + values.size() + " value(s)\n    in: " + asked);
         }
-        empty := new _int8[1];
-        for(i : _int64 = 0; i < values.size(); i++) {
+        empty := new char[1];
+        for(i : long = 0; i < values.size(); i++) {
             value := values.at(i);
             // -1 (every bit set): SQLite makes its own copy of the bytes. Nothing at all (an empty text) is given as
             // `empty` with the length 0: a zero-length array reaches C as a null pointer, which SQLite takes for NULL.
-            given : _int8[] = empty;
+            given : char[] = empty;
             if(sizeof(value.bytes) > 0) { given = value.bytes!!; }
             if(value.kind == sql_value.TEXT) { status = sqlite_library.sqlite3_bind_text(statement, i + 1, given, sizeof(value.bytes), 0 - 1); }
             else if(value.kind == sql_value.BYTES) { status = sqlite_library.sqlite3_bind_blob(statement, i + 1, given, sizeof(value.bytes), 0 - 1); }
@@ -375,25 +375,25 @@ class sql_statement {
 
     /** the names of the result's columns */
     private static def names_of(statement: pointer) : string[] {
-        count : _int64 = sqlite_library.sqlite3_column_count(statement);
+        count : long = sqlite_library.sqlite3_column_count(statement);
         names := new string[count];
-        for(i : _int64 = 0; i < count; i++) { names[i] = sqlite_library.sqlite3_column_name(statement, i); }
+        for(i : long = 0; i < count; i++) { names[i] = sqlite_library.sqlite3_column_name(statement, i); }
         return names;
     }
 
     /** the row the statement stands on */
     private static def row_of(statement: pointer, names: string[]) : sql_row {
-        count : _int64 = sizeof(names);
+        count : long = sizeof(names);
         cells := new sql_value[count];
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             cell := new sql_value();
-            kind : _int64 = sqlite_library.sqlite3_column_type(statement, i);
+            kind : long = sqlite_library.sqlite3_column_type(statement, i);
             if(kind == 1) { cell.kind = sql_value.WHOLE; cell.whole = sqlite_library.sqlite3_column_int64(statement, i); cell.number = cell.whole; }
             else if(kind == 2) { cell.kind = sql_value.NUMBER; cell.number = sqlite_library.sqlite3_column_double(statement, i); }
             else if(kind == 3 || kind == 4) {
                 if(kind == 3) { cell.kind = sql_value.TEXT; } else { cell.kind = sql_value.BYTES; }
                 from : pointer = sqlite_library.sqlite3_column_blob(statement, i);
-                size : _int64 = sqlite_library.sqlite3_column_bytes(statement, i);
+                size : long = sqlite_library.sqlite3_column_bytes(statement, i);
                 if(from != 0 && size > 0) { cell.bytes = c_memory.view(from, size).bytes_at(0, size); }
             }
             cells[i] = cell;
@@ -403,7 +403,7 @@ class sql_statement {
 
     /** step to the next row: true when there is one */
     private def step(statement: pointer) : bool {
-        status : _int64 = sqlite_library.sqlite3_step(statement);
+        status : long = sqlite_library.sqlite3_step(statement);
         if(status == 100) { return true; }
         if(status == 101) { return false; }
         said : string = database.last_error();
@@ -428,9 +428,9 @@ class sql_statement {
     def parameter_names() : string[] {
         lock(database) {
             statement : pointer = prepared_for_inspection();
-            count : _int64 = sqlite_library.sqlite3_bind_parameter_count(statement);
+            count : long = sqlite_library.sqlite3_bind_parameter_count(statement);
             names := new string[count];
-            for(i : _int64 = 0; i < count; i++) {
+            for(i : long = 0; i < count; i++) {
                 found : string? = sqlite_library.sqlite3_bind_parameter_name(statement, i + 1);
                 if(found != null) { names[i] = found!!; } else { names[i] = ""; }
             }
@@ -441,15 +441,15 @@ class sql_statement {
 
     /** the statement made ready, nothing bound (it is not run) */
     private def prepared_for_inspection() : pointer {
-        place := new _int64[1];
-        after := new _int64[1];
-        source : _int8[] = asked.data ?: new _int8[1];
-        status : _int64 = sqlite_library.sqlite3_prepare_v2(database.system_handle(), source, sizeof(asked.data), place, after);
+        place := new long[1];
+        after := new long[1];
+        source : char[] = asked.data ?: new char[1];
+        status : long = sqlite_library.sqlite3_prepare_v2(database.system_handle(), source, sizeof(asked.data), place, after);
         if(status != 0 || place[0] == 0) { throw new sql_exception(database.last_error() + "\n    in: " + asked); }
         return place[0];
     }
 
-    def run() : _int64 {
+    def run() : long {
         lock(database) {
             statement : pointer = prepared();
             while(step(statement)) { }
@@ -500,7 +500,7 @@ class sql_statement {
         reflects<t>();
         found := new list<t>();
         table : list<sql_row> = rows();
-        for(i : _int64 = 0; i < table.size(); i++) {
+        for(i : long = 0; i < table.size(); i++) {
             made := new t();
             json_objects.fill_top(made, table.at(i).to_json());
             found.add(made);
@@ -517,7 +517,7 @@ class sql_statement {
         return made;
     }
 
-    def number() : decimal {
+    def number() : double {
         row : sql_row? = first_row();
         if(row == null || row!!.size() == 0) { return 0; }
         return row!!.number_at(0);
@@ -532,16 +532,16 @@ class sql_statement {
 
 /** one value going into a statement or coming out of a row */
 class sql_value {
-    static const NOTHING : _int64 = 0;
-    static const WHOLE : _int64 = 1;
-    static const NUMBER : _int64 = 2;
-    static const TEXT : _int64 = 3;
-    static const BYTES : _int64 = 4;
+    static const NOTHING : long = 0;
+    static const WHOLE : long = 1;
+    static const NUMBER : long = 2;
+    static const TEXT : long = 3;
+    static const BYTES : long = 4;
 
-    kind : _int64 = 0;
-    number : decimal = 0;
-    whole : _int64 = 0;                 // exact, when kind is WHOLE (number holds it as a decimal too)
-    bytes : _int8[]?;
+    kind : long = 0;
+    number : double = 0;
+    whole : long = 0;                 // exact, when kind is WHOLE (number holds it as a decimal too)
+    bytes : char[]?;
 
     static def of_text(value: string) : sql_value {
         made := new sql_value();
@@ -550,9 +550,9 @@ class sql_value {
         return made;
     }
 
-    static def of_number(value: decimal) : sql_value {
+    static def of_number(value: double) : sql_value {
         made := new sql_value();
-        whole : _int64 = value as _int64;
+        whole : long = value as long;
         if(whole == value) { made.kind = WHOLE; made.whole = whole; } else { made.kind = NUMBER; }
         made.number = value;
         return made;
@@ -562,12 +562,12 @@ class sql_value {
     def shown() : string {
         if(kind == WHOLE) { return "" + whole; }
         if(kind == NUMBER) { return io_strings.number_to_string(number); }
-        if(kind == TEXT) { return "'" + new string(bytes ?: new _int8[0], 0, sizeof(bytes)) + "'"; }
+        if(kind == TEXT) { return "'" + new string(bytes ?: new char[0], 0, sizeof(bytes)) + "'"; }
         if(kind == BYTES) { return "<" + sizeof(bytes) + " bytes>"; }
         return "null";
     }
 
-    static def of_whole(value: _int64) : sql_value {
+    static def of_whole(value: long) : sql_value {
         made := new sql_value();
         made.kind = WHOLE;
         made.whole = value;
@@ -575,7 +575,7 @@ class sql_value {
         return made;
     }
 
-    static def of_bytes(value: _int8[]?) : sql_value {
+    static def of_bytes(value: char[]?) : sql_value {
         made := new sql_value();
         made.kind = BYTES;
         made.bytes = value;
@@ -602,39 +602,39 @@ class sql_row {
         self->cells = cells;
     }
 
-    def size() : _int64 { return sizeof(names); }
-    def name_at(index: _int64) : string { return names[index]; }
+    def size() : long { return sizeof(names); }
+    def name_at(index: long) : string { return names[index]; }
 
     def has(name: string) : bool {
-        for(i : _int64 = 0; i < sizeof(names); i++) {
+        for(i : long = 0; i < sizeof(names); i++) {
             if(io_strings.equals_ignore_case(names[i], name)) { return true; }
         }
         return false;
     }
 
-    private def find(name: string) : _int64 {
-        for(i : _int64 = 0; i < sizeof(names); i++) {
+    private def find(name: string) : long {
+        for(i : long = 0; i < sizeof(names); i++) {
             if(io_strings.equals_ignore_case(names[i], name)) { return i; }
         }
         throw new sql_exception("the result has no column `" + name + "`");
     }
 
-    private def cell(index: _int64) : sql_value {
+    private def cell(index: long) : sql_value {
         if(index < 0 || index >= sizeof(names)) { throw new sql_exception("the result has " + sizeof(names) + " column(s): there is no column " + index); }
         return cells[index];
     }
 
     def is_null(name: string) : bool { return cells[find(name)].kind == sql_value.NOTHING; }
-    def is_null_at(index: _int64) : bool { return cell(index).kind == sql_value.NOTHING; }
+    def is_null_at(index: long) : bool { return cell(index).kind == sql_value.NOTHING; }
     def text(name: string) : string { return text_at(find(name)); }
-    def number(name: string) : decimal { return number_at(find(name)); }
+    def number(name: string) : double { return number_at(find(name)); }
     /** a whole number, exact to the last digit (what `number` gives is a decimal) */
-    def whole(name: string) : _int64 { return whole_at(find(name)); }
+    def whole(name: string) : long { return whole_at(find(name)); }
     def flag(name: string) : bool { return number_at(find(name)) != 0; }
-    def bytes(name: string) : _int8[]? { return cells[find(name)].bytes; }
-    def bytes_at(index: _int64) : _int8[]? { return cell(index).bytes; }
+    def bytes(name: string) : char[]? { return cells[find(name)].bytes; }
+    def bytes_at(index: long) : char[]? { return cell(index).bytes; }
 
-    def text_at(index: _int64) : string {
+    def text_at(index: long) : string {
         value := cell(index);
         if(value.kind == sql_value.TEXT || value.kind == sql_value.BYTES) {
             if(sizeof(value.bytes) == 0) { return ""; }
@@ -645,18 +645,18 @@ class sql_row {
         return "";
     }
 
-    def whole_at(index: _int64) : _int64 {
+    def whole_at(index: long) : long {
         value := cell(index);
         if(value.kind == sql_value.WHOLE) { return value.whole; }
-        if(value.kind == sql_value.NUMBER) { return value.number as _int64; }
+        if(value.kind == sql_value.NUMBER) { return value.number as long; }
         if(value.kind == sql_value.TEXT && sizeof(value.bytes) > 0) {
             text : string = io_strings.trim(new string(value.bytes!!, 0, sizeof(value.bytes)));
-            if(io_strings.is_number(text)) { return io_strings.parse_number(text) as _int64; }
+            if(io_strings.is_number(text)) { return io_strings.parse_number(text) as long; }
         }
         return 0;
     }
 
-    def number_at(index: _int64) : decimal {
+    def number_at(index: long) : double {
         value := cell(index);
         if(value.kind == sql_value.WHOLE || value.kind == sql_value.NUMBER) { return value.number; }
         if(value.kind == sql_value.TEXT && sizeof(value.bytes) > 0) {
@@ -669,7 +669,7 @@ class sql_row {
     /** the row as a json object: a member per column */
     def to_json() : json_value {
         made := json_value.new_object();
-        for(i : _int64 = 0; i < sizeof(names); i++) {
+        for(i : long = 0; i < sizeof(names); i++) {
             value := cells[i];
             if(value.kind == sql_value.WHOLE || value.kind == sql_value.NUMBER) { made.put_number(names[i], value.number); }   // (a json number is a decimal)
             else if(value.kind == sql_value.TEXT) { made.put_string(names[i], text_at(i)); }

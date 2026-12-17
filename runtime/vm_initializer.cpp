@@ -20,14 +20,6 @@
 #include "memory/lock_watch.h"
 #include "../debugger/hooks.h"        // what the debugger build (sdb) adds; empty in the plain VM
 
-/** a number class of the library (the box): std#<name>_ref, or std#<name> in a program built before the rename */
-static sharp_class *number_class(const char *name) {
-    string named = string("std#") + name + "_ref";
-    sharp_class *found = locate_class(named.c_str());
-    if(found != nullptr) return found;
-    return locate_class((string("std#") + name).c_str());
-}
-
 int initialize_virtual_machine()
 {
     console_output_start();     // before anything is printed (console_helper.h)
@@ -64,16 +56,16 @@ int initialize_virtual_machine()
     vm.incompatible_class_except = locate_class("std#incompatible_class_exception");
     vm.object_import_error = locate_class("std#object_import_error");
     vm.string_class = locate_class("std#string");
-    vm.int_class = number_class("int");
-    vm.char_class = number_class("char");
-    vm.short_class = number_class("short");
-    vm.byte_class = number_class("byte");
-    vm.uint_class = number_class("uint");
-    vm.uchar_class = number_class("uchar");
-    vm.ushort_class = number_class("ushort");
-    vm.long_class = number_class("long");
-    vm.ulong_class = number_class("ulong");
-    vm.double_class = number_class("double");      // (reflection hands a decimal field out in one)
+    vm.int_class = locate_class("std#int_ref");
+    vm.char_class = locate_class("std#char_ref");
+    vm.short_class = locate_class("std#short_ref");
+    vm.byte_class = locate_class("std#byte_ref");
+    vm.uint_class = locate_class("std#uint_ref");
+    vm.uchar_class = locate_class("std#uchar_ref");
+    vm.ushort_class = locate_class("std#ushort_ref");
+    vm.long_class = locate_class("std#long_ref");
+    vm.ulong_class = locate_class("std#ulong_ref");
+    vm.double_class = locate_class("std#double_ref");      // (reflection hands a decimal field out in one)
     vm.stack_sate = locate_class("platform.kernel#stack_state");
     vm.thread_class = locate_class("std.io#thread");
     vm.exception_class = locate_class("std#exception");

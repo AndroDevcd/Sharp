@@ -9,7 +9,7 @@ import ( std, std.io, std.data, std.di, std.system, platform, platform.kernel )
  *
  *      @child_process
  *      class adder {
- *          def add(a: _int64, b: _int64) : _int64 { return a + b; }
+ *          def add(a: long, b: long) : long { return a + b; }
  *      }
  *
  *      worker := adder.start();                // one child process
@@ -29,7 +29,7 @@ import ( std, std.io, std.data, std.di, std.system, platform, platform.kernel )
  *      @child_process(job: true)
  *      class checker {
  *          @entry
- *          def run(file: string) : _int64 {
+ *          def run(file: string) : long {
  *              if(!fs_utils.exists(file)) { return 2; }
  *              return 0;
  *          }
@@ -62,9 +62,9 @@ class process_job {
     private program : subprocess?;
     private printing : thread?;
     private error_file : string = "";
-    private code : _int64 = 0 - 1;
+    private code : long = 0 - 1;
     private said : string = "";
-    private id : _int64 = 0;
+    private id : long = 0;
 
     /** (a real child) */
     process_job(program: subprocess, error_file: string) {
@@ -76,14 +76,14 @@ class process_job {
     }
 
     /** (a job a test ran in place: test_processes()) */
-    process_job(id: _int64, code: _int64, said: string) {
+    process_job(id: long, code: long, said: string) {
         self->id = id;
         self->code = code;
         self->said = said;
     }
 
     /** wait until the child has ended: its exit code (1 when its entry threw: error() says what). Never throws. */
-    def await() : _int64 {
+    def await() : long {
         if(program != null && code < 0) {
             code = program!!.wait();
             if(printing != null) { printing!!.join(); }
@@ -113,9 +113,9 @@ class process_job {
     def error() : string { return said; }
 
     /** the child's process id */
-    def process_id() : _int64 { return id; }
+    def process_id() : long { return id; }
 
-    static def copy_output(args: object[]) : int_ref {
+    static def copy_output(args: object[]) : int {
         program := args[0] as subprocess;
         try {
             while(true) {
@@ -130,13 +130,13 @@ class process_job {
 
 /** (for the code @child_process writes) starting job processes, and a child becoming the job it was started for */
 class processes {
-    private static launched_jobs : _int64 = 0;
+    private static launched_jobs : long = 0;
 
     /**
      * Start this program again as the job `class_name` with its arguments (json); `in_test` runs the job here
      * instead when a test put test_processes() in place.
      */
-    static def launch_job(class_name: string, args: string, in_test: ()(_int64)) : process_job {
+    static def launch_job(class_name: string, args: string, in_test: ()(long)) : process_job {
         pretend := replacements.find<mock_processes>();
         if(pretend != null) { return pretend!!.run_job(class_name, in_test); }
         // a child started for a job this program did not take up runs `main` instead: it must not start the job
@@ -163,13 +163,13 @@ class processes {
      * Static setup of a job class: in a child started for it, the job takes the place of `main` - it runs and
      * the child ends with its code. True when this process is that child.
      */
-    static def offer_job(class_name: string, run: (json_reader)(_int64)) : bool {
+    static def offer_job(class_name: string, run: (json_reader)(long)) : bool {
         told : string = new environment_hal().value("SHARP_PROCESS_JOB") ?: "";
         if(sizeof(told.data) == 0) { return false; }
-        first : _int64 = io_strings.index_of(told, '|') as _int64;
+        first : long = io_strings.index_of(told, '|') as long;
         if(first < 0 || io_strings.slice(told, 0, first) != class_name) { return false; }
         rest : string = io_strings.slice_from(told, first + 1);
-        second : _int64 = io_strings.index_of(rest, '|') as _int64;
+        second : long = io_strings.index_of(rest, '|') as long;
         if(second < 0) { return false; }
         error_file : string = io_strings.slice(rest, 0, second);
         args : string = io_strings.slice_from(rest, second + 1);
@@ -177,10 +177,10 @@ class processes {
         return true;
     }
 
-    private static def work(run: (json_reader)(_int64), args: string, error_file: string) {
+    private static def work(run: (json_reader)(long), args: string, error_file: string) {
         // (programs the job starts are not this job)
         new environment_hal().remove("SHARP_PROCESS_JOB");
-        code : _int64 = 0;
+        code : long = 0;
         try {
             code = run(new json_reader(args));
         } catch(problem: throwable) {
@@ -207,36 +207,36 @@ class processes {
  *      expect(procs.launched("checker")).should_be(1);
  */
 class mock_processes {
-    private next : _int64 = 10000;
-    private given : list<_int64> = new list<_int64>();
+    private next : long = 10000;
+    private given : list<long> = new list<long>();
     private groups : list<process_group> = new list<process_group>();
     private jobs : list<string> = new list<string>();
     private guard : object = new _object_();
 
     /** the service processes started so far (a pool of 3 is 3) */
-    def started() : _int64 {
-        count : _int64 = 0;
+    def started() : long {
+        count : long = 0;
         lock(guard) {
-            for(i : _int64 = 0; i < groups.size(); i++) { count = count + groups.at(i).made; }
+            for(i : long = 0; i < groups.size(); i++) { count = count + groups.at(i).made; }
         }
         return count;
     }
 
     /** the ids of the service processes that are running, in the order they were started */
-    def ids() : list<_int64> {
-        made := new list<_int64>();
+    def ids() : list<long> {
+        made := new list<long>();
         lock(guard) {
-            for(i : _int64 = 0; i < groups.size(); i++) {
+            for(i : long = 0; i < groups.size(); i++) {
                 group := groups.at(i);
                 if(!group.stopped) {
-                    for(j : _int64 = 0; j < group.ids.size(); j++) { made.add(group.ids.at(j)); }
+                    for(j : long = 0; j < group.ids.size(); j++) { made.add(group.ids.at(j)); }
                 }
             }
         }
         // in order (a child that took a crashed one's place is newer than the ones after it)
-        sorted := new list<_int64>();
-        for(i : _int64 = 0; i < made.size(); i++) {
-            at : _int64 = 0;
+        sorted := new list<long>();
+        for(i : long = 0; i < made.size(); i++) {
+            at : long = 0;
             while(at < sorted.size() && sorted.at(at) < made.at(i)) { at++; }
             sorted.insert(at, made.at(i));
         }
@@ -244,11 +244,11 @@ class mock_processes {
     }
 
     /** as if the child `id` died: a new one, with the next id, takes its place */
-    def crash(id: _int64) {
+    def crash(id: long) {
         lock(guard) {
-            for(i : _int64 = 0; i < groups.size(); i++) {
+            for(i : long = 0; i < groups.size(); i++) {
                 group := groups.at(i);
-                at : _int64 = group.ids.index_of(id);
+                at : long = group.ids.index_of(id);
                 if(at >= 0) {
                     group.ids.put(at, next_free());
                     group.fresh.put(at, true);
@@ -267,7 +267,7 @@ class mock_processes {
      *      procs := test_processes().next_id(30000);
      *      adder.pool(3);                  // 30000, 30001, 30002
      */
-    def next_id(id: _int64) : self {
+    def next_id(id: long) : self {
         taken : bool = false;
         lock(guard) {
             taken = given.contains(id);
@@ -278,24 +278,24 @@ class mock_processes {
     }
 
     /** (test_ipc) the next id: the two stand-ins count together, and never give one twice */
-    def take_id() : _int64 {
+    def take_id() : long {
         lock(guard) { return next_free(); }
     }
 
     // (with the guard held)
-    private def next_free() : _int64 {
+    private def next_free() : long {
         while(given.contains(next)) { next++; }
-        id : _int64 = next;
+        id : long = next;
         given.add(id);
         next++;
         return id;
     }
 
     /** how many jobs of the class (its name, or its full name) were launched */
-    def launched(class_name: string) : _int64 {
-        count : _int64 = 0;
+    def launched(class_name: string) : long {
+        count : long = 0;
         lock(guard) {
-            for(i : _int64 = 0; i < jobs.size(); i++) {
+            for(i : long = 0; i < jobs.size(); i++) {
                 one : string = jobs.at(i);
                 if(one == class_name || one.ends_with("#" + class_name) || one.ends_with("." + class_name)) { count++; }
             }
@@ -304,10 +304,10 @@ class mock_processes {
     }
 
     /** (for the code @child_process writes) `count` pretend children of a service class */
-    def start_group(count: _int64) : process_group {
+    def start_group(count: long) : process_group {
         made := new process_group();
         lock(guard) {
-            for(i : _int64 = 0; i < count; i++) {
+            for(i : long = 0; i < count; i++) {
                 made.ids.add(next_free());
                 made.fresh.add(false);
             }
@@ -318,8 +318,8 @@ class mock_processes {
     }
 
     /** (for the code @child_process writes) a job run in the test: its code, or 1 and the message when it threw */
-    def run_job(class_name: string, run: ()(_int64)) : process_job {
-        id : _int64 = 0;
+    def run_job(class_name: string, run: ()(long)) : process_job {
+        id : long = 0;
         lock(guard) {
             jobs.add(class_name);
             id = next_free();
@@ -334,8 +334,8 @@ class mock_processes {
 
 /** (between mock_processes and the code @child_process writes) the pretend children of one start() or pool(n) */
 class process_group {
-    ids : list<_int64> = new list<_int64>();
+    ids : list<long> = new list<long>();
     fresh : list<bool> = new list<bool>();      // a child (re)started: its object is made anew before its next call
-    made : _int64 = 0;
+    made : long = 0;
     stopped : bool = false;
 }

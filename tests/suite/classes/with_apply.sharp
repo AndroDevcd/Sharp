@@ -17,17 +17,17 @@ import ( std.testing )
  */
 class car {
     vin : string = "";
-    wheels : decimal = 4;
-    honked : decimal = 0;
+    wheels : double = 4;
+    honked : double = 0;
 
     def describe() : string { return vin + ":" + wheels; }
     def honk() { honked = honked + 1; }
-    def add_wheels(more: decimal) : car { wheels = wheels + more; return self; }
+    def add_wheels(more: double) : car { wheels = wheels + more; return self; }
 }
 
 class garage {
     cars := new list<car>();
-    doors : decimal = 1;
+    doors : double = 1;
 
     def find(vin: string) : car? {
         foreach(c in cars) { if(c.vin == vin) { return c; } }
@@ -45,12 +45,12 @@ class garage {
     def self_of_apply() : car { return new car(); }
 }
 
-def wheels_of(c: car?) : decimal {
+def wheels_of(c: car?) : double {
     if(c == null) { return 0 - 1; }
     return c!!.wheels;
 }
 
-def first_with(cars: list<car>, wanted: decimal) : string {
+def first_with(cars: list<car>, wanted: double) : string {
     foreach(c in cars) {
         with(c) as found {
             if(found.wheels == wanted) { return found.vin; }        // leaves first_with
@@ -59,7 +59,7 @@ def first_with(cars: list<car>, wanted: decimal) : string {
     return "none";
 }
 
-def both_return(c: car?) : decimal {
+def both_return(c: car?) : double {
     with(c) as there { return 1; } else { return 2; }               // every way returns: nothing is missing after it
 }
 
@@ -91,20 +91,20 @@ tests "suite.classes.with_apply" {
     // ---- with: the block when there is a value, the else when there is none
     test "with: the block ran, and the value was changed through its name" {
         place := filled_garage();
-        ran : decimal = 0;
+        ran : double = 0;
         with(place.find("ABCD")) as c { c.wheels = 8; ran = 1; } else { ran = 2; }
         expect(ran).named("which block ran").should_be(1);
         expect(place.find("ABCD")!!.wheels).named("the value").should_be(8);
     }
     test "with: the else ran" {
         place := filled_garage();
-        ran : decimal = 0;
+        ran : double = 0;
         with(place.find("NOPE")) as c { ran = 3; } else { ran = 4; }
         expect(ran).should_be(4);
     }
     test "with, no else, no value: nothing ran" {
         place := filled_garage();
-        ran : decimal = 4;
+        ran : double = 4;
         with(place.find("NOPE")) as c { ran = 5; }
         expect(ran).should_be(4);
     }
@@ -112,14 +112,14 @@ tests "suite.classes.with_apply" {
     // ---- as a value
     test "with as a value: the value, and its block ran" {
         place := filled_garage();
-        ran : decimal = 0;
+        ran : double = 0;
         found := with(place.find("TRUCK")) as c { c.honk(); } else { ran = 6; };
         expect(found == null ? 0 : 1).named("the value").should_be(1);
         expect(found!!.honked).named("its block ran").should_be(1);
     }
     test "with as a value: null when there was none, and its else ran" {
         place := filled_garage();
-        ran : decimal = 0;
+        ran : double = 0;
         gone := with(place.find("GONE")) as c { c.honk(); } else { ran = 7; };
         expect(gone == null ? 1 : 0).named("the value is null").should_be(1);
         expect(ran).named("its else ran").should_be(7);
@@ -141,14 +141,14 @@ tests "suite.classes.with_apply" {
     // ---- apply on a value that may be null; a function of the object by its bare name
     test "apply: a function of the object, and a field read and written" {
         place := filled_garage();
-        ran : decimal = 0;
+        ran : double = 0;
         apply(place.find("TRUCK")) { honk(); wheels = wheels + 2; } else { ran = 8; }
         expect(place.find("TRUCK")!!.honked).named("the function ran").should_be(1);
         expect(place.find("TRUCK")!!.wheels).named("the field").should_be(8);
     }
     test "apply: the else ran" {
         place := filled_garage();
-        ran : decimal = 0;
+        ran : double = 0;
         apply(place.find("GONE")) { honk(); } else { ran = 9; }
         expect(ran).should_be(9);
     }
@@ -160,7 +160,7 @@ tests "suite.classes.with_apply" {
     // ---- names inside apply: a local wins, then the object, then the class around
     test "a local wins over the object's field" {
         audi := apply(new car()) { vin = "ABCD"; };
-        wheels : decimal = 99;
+        wheels : double = 99;
         apply(audi) { vin = "L" + wheels; }
         expect(audi.vin).should_be("L99");
     }
@@ -182,7 +182,7 @@ tests "suite.classes.with_apply" {
     test "break from inside a block leaves the loop" {
         place := filled_garage();
         place.cars.add(new car());
-        rounds : decimal = 0;
+        rounds : double = 0;
         foreach(c in place.cars) {
             with(c) as each {
                 rounds = rounds + 1;
@@ -193,8 +193,8 @@ tests "suite.classes.with_apply" {
     }
     test "continue from inside a block" {
         audi := new car();
-        kept : decimal = 0;
-        for(i : decimal = 0; i < 5; i++) {
+        kept : double = 0;
+        for(i : double = 0; i < 5; i++) {
             apply(audi) {
                 if(i == 1 || i == 3) { continue; }
                 kept = kept + 1;
@@ -221,7 +221,7 @@ tests "suite.classes.with_apply" {
     test "a lambda in a with block" {
         audi := apply(new car()) { vin = "L99"; wheels = 5; };
         with(audi) as a {
-            later := { -> (decimal) return a.wheels + 1; };
+            later := { -> (double) return a.wheels + 1; };
             expect(later()).should_be(6);
         }
     }
@@ -235,7 +235,7 @@ tests "suite.classes.with_apply" {
         audi := place.find("ABCD")!!;
         audi.vin = "L99";
         audi.wheels = 5;
-        total : decimal = 0;
+        total : double = 0;
         with(place.find("TRUCK")) as outer {
             apply(outer) {
                 with(place.find("L99")) as inner { total = honked * 100 + inner.wheels; }
@@ -244,20 +244,20 @@ tests "suite.classes.with_apply" {
         expect(total).should_be(205);
     }
     test "with on a number: its value is an int object, and its block ran" {
-        total : decimal = 0;
-        n := with(5) as five { total = five.value * 2; };
-        expect(n.value).named("the value").should_be(5);
+        total : double = 0;
+        n := with(5) as five { total = five * 2; };
+        expect(n).named("the value").should_be(5);
         expect(total).named("its block").should_be(10);
     }
     test "with on a string" {
-        total : decimal = 0;
+        total : double = 0;
         words := with("text") as t { total = t.size(); };
         expect(total).named("its block").should_be(4);
         expect(words).named("its value").should_be("text");
     }
 }
 
-seen : decimal = 0;
-def note(n: decimal) : decimal { seen = seen * 10 + n; return n; }
-def note_car(n: decimal) : car { seen = seen * 10 + n; return new car(); }
-def order_of(a: decimal, c: car, b: decimal) : decimal { return seen; }
+seen : double = 0;
+def note(n: double) : double { seen = seen * 10 + n; return n; }
+def note_car(n: double) : car { seen = seen * 10 + n; return new car(); }
+def order_of(a: double, c: car, b: double) : double { return seen; }

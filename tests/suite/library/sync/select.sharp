@@ -33,17 +33,17 @@ class state {
 }
 
 class item {
-    n : _int64 = 0;
-    item(n: _int64) { self->n = n; }
+    n : long = 0;
+    item(n: long) { self->n = n; }
 }
 
-warmed_up : decimal = 0;
+warmed_up : double = 0;
 
 def warm_up() {
     if(warmed_up == 1) { return; }
     warmed_up = 1;
     run_blocking({ ->
-        for(i : decimal = 0; i < 20; i++) {
+        for(i : double = 0; i < 20; i++) {
             w := deferred { delay(1); return 10; };
             w.await();
             k := launch({ -> yield(); delay(1); });
@@ -61,9 +61,9 @@ def spawn(g: wait_group, block: ()()) {
 }
 
 /** send 1..count into `c` (each as an item), then count the sender as finished */
-def produce(g: wait_group, c: select_channel<item>, from: _int64, count: _int64) {
+def produce(g: wait_group, c: select_channel<item>, from: long, count: long) {
     spawn(g, { ->
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             c.send(new item(from + i));
         }
     });
@@ -82,7 +82,7 @@ def consume_both(g: wait_group, s: state, a: select_channel<item>, b: select_cha
     });
 }
 
-def send_later(g: wait_group, c: select_channel<item>, ms: decimal, n: _int64) {
+def send_later(g: wait_group, c: select_channel<item>, ms: double, n: long) {
     spawn(g, { -> delay(ms); c.send(new item(n)); });
 }
 
@@ -94,8 +94,8 @@ tests "suite.library.sync.select" {
     tests "select_channel" {
         test "elements come out in the order they went in" {
             c := new select_channel<item>(10);
-            for(i : _int64 = 0; i < 10; i++) { c.send(new item(i)); }
-            for(i : _int64 = 0; i < 10; i++) { expect(c.receive().n).should_be(i); }
+            for(i : long = 0; i < 10; i++) { c.send(new item(i)); }
+            for(i : long = 0; i < 10; i++) { expect(c.receive().n).should_be(i); }
         }
 
         test "capacity: try_send stops when the buffer is full, send_for runs out of time" {
@@ -112,7 +112,7 @@ tests "suite.library.sync.select" {
         test "a negative capacity other than UNLIMITED is refused, UNLIMITED never blocks" {
             expect_throws<illegal_argument_exception>() { new select_channel<item>(0 - 5); };
             c := new select_channel<item>(select_channel<item>.UNLIMITED);
-            for(i : _int64 = 0; i < 5000; i++) { c.send(new item(i)); }
+            for(i : long = 0; i < 5000; i++) { c.send(new item(i)); }
             expect(c.size()).should_be(5000);
         }
 
@@ -128,7 +128,7 @@ tests "suite.library.sync.select" {
             c := new select_channel<item>();
             s := new state();
             run_blocking({ ->
-                launch({ -> for(i : _int64 = 1; i <= 10; i++) { c.send(new item(i)); } c.close(); });
+                launch({ -> for(i : long = 1; i <= 10; i++) { c.send(new item(i)); } c.close(); });
                 launch({ -> c.for_each({ x: item -> s.sum.add(x.n); }); });
             });
             expect(s.sum.read()).should_be(55);
@@ -195,7 +195,7 @@ tests "suite.library.sync.select" {
 
         test "to_list collects until close" {
             c := new select_channel<item>(20);
-            for(i : _int64 = 0; i < 20; i++) { c.send(new item(i)); }
+            for(i : long = 0; i < 20; i++) { c.send(new item(i)); }
             c.close();
             expect(c.to_list().size()).should_be(20);
         }
@@ -205,8 +205,8 @@ tests "suite.library.sync.select" {
             g := new wait_group();
             s := new state();
             producers := new wait_group();
-            for(p : _int64 = 0; p < 4; p++) { produce(producers, c, p * 1000, 500); }
-            for(k : _int64 = 0; k < 4; k++) {
+            for(p : long = 0; p < 4; p++) { produce(producers, c, p * 1000, 500); }
+            for(k : long = 0; k < 4; k++) {
                 spawn(g, { -> c.for_each({ x: item -> s.sum.add(x.n); s.count.increment(); }); });
             }
             expect_true(producers.wait_for(60000));
@@ -221,15 +221,15 @@ tests "suite.library.sync.select" {
             c := new select_channel<item>();
             s := new state();
             threads := new thread[6];
-            for(p : decimal = 0; p < 3; p++) {
-                threads[p] = new thread("producer", { args: object[] -> (int_ref)
-                    for(i : _int64 = 1; i <= 200; i++) { c.send(new item(i)); }
+            for(p : double = 0; p < 3; p++) {
+                threads[p] = new thread("producer", { args: object[] -> (int)
+                    for(i : long = 1; i <= 200; i++) { c.send(new item(i)); }
                     return 0;
                 });
             }
-            for(k : decimal = 3; k < 6; k++) {
-                threads[k] = new thread("consumer", { args: object[] -> (int_ref)
-                    for(i : _int64 = 0; i < 200; i++) {
+            for(k : double = 3; k < 6; k++) {
+                threads[k] = new thread("consumer", { args: object[] -> (int)
+                    for(i : long = 0; i < 200; i++) {
                         x := c.receive();
                         s.sum.add(x.n);
                         s.count.increment();
@@ -237,8 +237,8 @@ tests "suite.library.sync.select" {
                     return 0;
                 });
             }
-            for(i : decimal = 0; i < 6; i++) { threads[i].start(); }
-            for(i : decimal = 0; i < 6; i++) { threads[i].join(); }
+            for(i : double = 0; i < 6; i++) { threads[i].start(); }
+            for(i : double = 0; i < 6; i++) { threads[i].join(); }
             expect(s.count.read()).should_be(600);
             expect(s.sum.read()).should_be(3 * 20100);
         }
@@ -283,7 +283,7 @@ tests "suite.library.sync.select" {
                 .receive(d, { x: item? -> s.second.increment(); d.send(x!!); });
             c.send(new item(1));
             d.send(new item(2));
-            for(i : decimal = 0; i < 600; i++) { sel.run(); }
+            for(i : double = 0; i < 600; i++) { sel.run(); }
             expect(s.first.read() + s.second.read()).should_be(600);
             expect_true(s.first.read() > 200);
             expect_true(s.second.read() > 200);
@@ -299,7 +299,7 @@ tests "suite.library.sync.select" {
                 .receive(a, { x: item? -> s.first.increment(); a.send(x!!); })
                 .receive(b, { x: item? -> s.second.increment(); b.send(x!!); })
                 .receive(c, { x: item? -> s.which.increment(); c.send(x!!); });
-            for(i : decimal = 0; i < 900; i++) { sel.run(); }
+            for(i : double = 0; i < 900; i++) { sel.run(); }
             expect_true(s.first.read() > 200);
             expect_true(s.second.read() > 200);
             expect_true(s.which.read() > 200);
@@ -398,7 +398,7 @@ tests "suite.library.sync.select" {
 
         test "two selects that can only meet through the send and the receive on one channel do meet (50 rounds)" {
             s := new state();
-            for(round : decimal = 0; round < 50; round++) {
+            for(round : double = 0; round < 50; round++) {
                 c := new select_channel<item>();
                 g := new wait_group();
                 meeting_pair(g, c, s);
@@ -571,8 +571,8 @@ tests "suite.library.sync.select" {
             b := new select_channel<item>();
             s := new state();
             g := new wait_group();
-            for(w : decimal = 0; w < 3; w++) { selecting_sender(g, a, b); }
-            for(w : decimal = 0; w < 3; w++) { selecting_receiver(g, s, a, b); }
+            for(w : double = 0; w < 3; w++) { selecting_sender(g, a, b); }
+            for(w : double = 0; w < 3; w++) { selecting_receiver(g, s, a, b); }
             expect_true(g.wait_for(60000));
             expect(s.count.read()).should_be(900);
             expect(s.sum.read()).should_be(3 * 300);
@@ -583,32 +583,32 @@ tests "suite.library.sync.select" {
             b := new select_channel<item>(2);
             s := new state();
             threads := new thread[4];
-            for(p : decimal = 0; p < 2; p++) {
-                threads[p] = new thread("sender", { args: object[] -> (int_ref)
-                    for(i : _int64 = 0; i < 200; i++) {
+            for(p : double = 0; p < 2; p++) {
+                threads[p] = new thread("sender", { args: object[] -> (int)
+                    for(i : long = 0; i < 200; i++) {
                         new selector().send(a, new item(1), { -> }).send(b, new item(1), { -> }).run();
                     }
                     return 0;
                 });
             }
-            for(k : decimal = 2; k < 4; k++) {
-                threads[k] = new thread("receiver", { args: object[] -> (int_ref)
+            for(k : double = 2; k < 4; k++) {
+                threads[k] = new thread("receiver", { args: object[] -> (int)
                     sel := new selector()
                         .receive(a, { x: item? -> s.sum.add(x!!.n); s.count.increment(); })
                         .receive(b, { x: item? -> s.sum.add(x!!.n); s.count.increment(); });
-                    for(i : _int64 = 0; i < 200; i++) { sel.run(); }
+                    for(i : long = 0; i < 200; i++) { sel.run(); }
                     return 0;
                 });
             }
-            for(i : decimal = 0; i < 4; i++) { threads[i].start(); }
-            for(i : decimal = 0; i < 4; i++) { threads[i].join(); }
+            for(i : double = 0; i < 4; i++) { threads[i].start(); }
+            for(i : double = 0; i < 4; i++) { threads[i].join(); }
             expect(s.count.read()).should_be(400);
             expect(s.sum.read()).should_be(400);
         }
 
         test "timeouts racing deliveries: nothing is lost or taken twice (400 rounds)" {
             s := new state();
-            for(round : decimal = 0; round < 400; round++) {
+            for(round : double = 0; round < 400; round++) {
                 c := new select_channel<item>(1);
                 g := new wait_group();
                 racing_sender(g, c, round % 4);
@@ -627,7 +627,7 @@ tests "suite.library.sync.select" {
 
         test "event versus channel: whichever fires, the element is never lost (300 rounds)" {
             s := new state();
-            for(round : decimal = 0; round < 300; round++) {
+            for(round : double = 0; round < 300; round++) {
                 c := new select_channel<item>(1);
                 e := new event();
                 g := new wait_group();
@@ -647,7 +647,7 @@ tests "suite.library.sync.select" {
             s := new state();
             c := new select_channel<item>();
             run_blocking({ ->
-                for(round : decimal = 0; round < 200; round++) {
+                for(round : double = 0; round < 200; round++) {
                     doomed := launch({ -> new selector().receive(c, { x: item? -> s.sum.add(x!!.n); }).run(); });
                     yield();
                     launch({ -> c.try_send(new item(1)); });
@@ -669,7 +669,7 @@ def meeting_pair(g: wait_group, c: select_channel<item>, s: state) {
 def selecting_sender(g: wait_group, a: select_channel<item>, b: select_channel<item>) {
     spawn(g, { ->
         sel := new selector().send(a, new item(1), { -> }).send(b, new item(1), { -> });
-        for(i : _int64 = 0; i < 300; i++) { sel.run(); }
+        for(i : long = 0; i < 300; i++) { sel.run(); }
     });
 }
 
@@ -678,12 +678,12 @@ def selecting_receiver(g: wait_group, s: state, a: select_channel<item>, b: sele
         sel := new selector()
             .receive(a, { x: item? -> s.sum.add(x!!.n); s.count.increment(); })
             .receive(b, { x: item? -> s.sum.add(x!!.n); s.count.increment(); });
-        for(i : _int64 = 0; i < 300; i++) { sel.run(); }
+        for(i : long = 0; i < 300; i++) { sel.run(); }
     });
 }
 
 /** sends one element after about `ms` milliseconds (0: at once) */
-def racing_sender(g: wait_group, c: select_channel<item>, ms: decimal) {
+def racing_sender(g: wait_group, c: select_channel<item>, ms: double) {
     spawn(g, { -> if(ms > 0) { delay(ms); } c.try_send(new item(1)); });
 }
 

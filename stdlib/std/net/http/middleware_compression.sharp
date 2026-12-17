@@ -35,8 +35,8 @@ import ( std.io, std.compress )
  *      Go: gziphandler / chi's middleware.Compress. Java: Spring Boot's server.compression. Node: the compression package.
  */
 class response_compression {
-    private least : _int64 = 860;
-    private most : _int64 = 8 * 1024 * 1024;
+    private least : long = 860;
+    private most : long = 8 * 1024 * 1024;
     private extra_types := new list<string>();
     private skipped_types := new list<string>();
     private skipped_paths := new list<string>();
@@ -47,9 +47,9 @@ class response_compression {
     static def defaults() : response_compression { return new response_compression(); }
 
     /** bodies smaller than this are not compressed */
-    def minimum(bytes: _int64) : self { least = bytes < 0 ? 0 : bytes; return self; }
+    def minimum(bytes: long) : self { least = bytes < 0 ? 0 : bytes; return self; }
     /** bodies larger than this are not compressed */
-    def maximum(bytes: _int64) : self { most = bytes; return self; }
+    def maximum(bytes: long) : self { most = bytes; return self; }
     /** a media type (without parameters, "type/subtype") that is compressed too */
     def also_compress(type: string) : self { extra_types.add(io_strings.to_lower(type)); return self; }
     /** a media type that is never compressed */
@@ -73,18 +73,18 @@ class response_compression {
     // ================================================================ negotiating
 
     /** the q-value (0 to 1000) the header gives `coding`; -1 when it names neither it nor `*` */
-    private static def quality_of(header: string, coding: string) : _int64 {
+    private static def quality_of(header: string, coding: string) : long {
         items := io_strings.split(header, ',');
-        star : _int64 = 0 - 1;
-        found : _int64 = 0 - 1;
-        for(i : _int64 = 0; i < items.size(); i++) {
+        star : long = 0 - 1;
+        found : long = 0 - 1;
+        for(i : long = 0; i < items.size(); i++) {
             item : string = io_strings.trim(items.at(i));
-            semicolon : _int64 = io_strings.index_of(item, ';') as _int64;
+            semicolon : long = io_strings.index_of(item, ';') as long;
             name : string = io_strings.to_lower(io_strings.trim(semicolon < 0 ? item : io_strings.slice(item, 0, semicolon)));
-            q : _int64 = 1000;
+            q : long = 1000;
             if(semicolon >= 0) {
                 params := io_strings.split(io_strings.slice_from(item, semicolon + 1), ';');
-                for(k : _int64 = 0; k < params.size(); k++) {
+                for(k : long = 0; k < params.size(); k++) {
                     param : string = io_strings.to_lower(io_strings.trim(params.at(k)));
                     if(io_strings.starts_with(param, "q=")) { q = parse_q(io_strings.slice_from(param, 2)); }
                 }
@@ -97,17 +97,17 @@ class response_compression {
     }
 
     /** "0.5" -> 500, "1" -> 1000, "0.001" -> 1; anything that is no q-value is 0 */
-    private static def parse_q(text: string) : _int64 {
-        n : _int64 = sizeof(text.data);
+    private static def parse_q(text: string) : long {
+        n : long = sizeof(text.data);
         if(n == 0 || n > 5) { return 0; }
-        whole : _int64 = text.data!![0] - '0';
+        whole : long = text.data!![0] - '0';
         if(whole < 0 || whole > 1) { return 0; }
-        value : _int64 = whole * 1000;
+        value : long = whole * 1000;
         if(n == 1) { return value; }
         if(text.data!![1] != '.') { return 0; }
-        scale : _int64 = 100;
-        for(i : _int64 = 2; i < n; i++) {
-            digit : _int64 = text.data!![i] - '0';
+        scale : long = 100;
+        for(i : long = 2; i < n; i++) {
+            digit : long = text.data!![i] - '0';
             if(digit < 0 || digit > 9) { return 0; }
             value = value + digit * scale;
             scale = scale / 10;
@@ -117,10 +117,10 @@ class response_compression {
 
     /** "gzip", "deflate" or "" (nothing): what a client with this Accept-Encoding header should get from this configuration */
     def choose(accept: string) : string {
-        gzip_q : _int64 = use_gzip ? quality_of(accept, "gzip") : 0 - 1;
-        deflate_q : _int64 = use_deflate ? quality_of(accept, "deflate") : 0 - 1;
-        identity_q : _int64 = quality_of(accept, "identity");
-        best : _int64 = gzip_q >= deflate_q ? gzip_q : deflate_q;
+        gzip_q : long = use_gzip ? quality_of(accept, "gzip") : 0 - 1;
+        deflate_q : long = use_deflate ? quality_of(accept, "deflate") : 0 - 1;
+        identity_q : long = quality_of(accept, "identity");
+        best : long = gzip_q >= deflate_q ? gzip_q : deflate_q;
         if(best <= 0) { return ""; }
         if(identity_q > best) { return ""; }
         return gzip_q >= deflate_q ? "gzip" : "deflate";
@@ -129,16 +129,16 @@ class response_compression {
     // ================================================================ what shrinks
 
     private static def base_type(content_type: string) : string {
-        semicolon : _int64 = io_strings.index_of(content_type, ';') as _int64;
+        semicolon : long = io_strings.index_of(content_type, ';') as long;
         return io_strings.to_lower(io_strings.trim(semicolon < 0 ? content_type : io_strings.slice(content_type, 0, semicolon)));
     }
 
     /** is a body of this Content-Type one that compresses (see the top of this class)? */
     def compressible(content_type: string) : bool {
         type : string = base_type(content_type);
-        for(i : _int64 = 0; i < skipped_types.size(); i++) { if(skipped_types.at(i) == type) { return false; } }
+        for(i : long = 0; i < skipped_types.size(); i++) { if(skipped_types.at(i) == type) { return false; } }
         if(type == "text/event-stream") { return false; }
-        for(i : _int64 = 0; i < extra_types.size(); i++) { if(extra_types.at(i) == type) { return true; } }
+        for(i : long = 0; i < extra_types.size(); i++) { if(extra_types.at(i) == type) { return true; } }
         if(io_strings.starts_with(type, "text/")) { return true; }
         if(type == "application/json" || type == "application/javascript" || type == "application/xml" || type == "application/wasm"
             || type == "application/xhtml+xml" || type == "application/x-ndjson" || type == "application/yaml" || type == "image/svg+xml"
@@ -152,9 +152,9 @@ class response_compression {
         existing : list<string> = call.answered_headers().all("Vary");
         if(existing.size() == 0) { call.header("Vary", "Accept-Encoding"); return; }
         merged := new list<string>();
-        for(i : _int64 = 0; i < existing.size(); i++) {
+        for(i : long = 0; i < existing.size(); i++) {
             parts := io_strings.split(existing.at(i), ',');
-            for(k : _int64 = 0; k < parts.size(); k++) {
+            for(k : long = 0; k < parts.size(); k++) {
                 word : string = io_strings.trim(parts.at(k));
                 if(word == "*" || io_strings.equals_ignore_case(word, "Accept-Encoding")) { return; }
                 if(sizeof(word.data) > 0) { merged.add(word); }
@@ -167,20 +167,20 @@ class response_compression {
     /** compress the answer of `call` when the rules at the top of this class say so (the after hook) */
     def apply(call: http_exchange) {
         if(!call.is_answered()) { return; }
-        status : _int64 = call.answered_status();
+        status : long = call.answered_status();
         if(status < 200 || status > 299 || status == 204 || status == 206) { return; }
         headers : http_headers = call.answered_headers();
-        body : _int8[] = call.answered_body();
+        body : char[] = call.answered_body();
         if(sizeof(body) < least || sizeof(body) > most) { return; }
         if(headers.has("Content-Encoding")) { return; }
         if(io_strings.contains(io_strings.to_lower(headers.find_or("Cache-Control", "")), "no-transform")) { return; }
         if(!compressible(headers.find_or("Content-Type", ""))) { return; }
         where : string = call.path();
-        for(i : _int64 = 0; i < skipped_paths.size(); i++) { if(io_strings.starts_with(where, skipped_paths.at(i))) { return; } }
+        for(i : long = 0; i < skipped_paths.size(); i++) { if(io_strings.starts_with(where, skipped_paths.at(i))) { return; } }
         add_vary(call);
         kind : string = choose(call.header("Accept-Encoding") ?: "");
         if(sizeof(kind.data) == 0) { return; }
-        packed : _int8[] = kind == "gzip" ? gzip.compress(body) : zlib.compress(body);
+        packed : char[] = kind == "gzip" ? gzip.compress(body) : zlib.compress(body);
         if(sizeof(packed) >= sizeof(body)) { return; }
         headers.put("Content-Encoding", kind);
         headers.remove("Content-Length");

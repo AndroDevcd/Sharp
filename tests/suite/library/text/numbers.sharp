@@ -17,7 +17,7 @@ import ( std.testing, std.text )
 
 tests "suite.library.text.numbers" {
     empty : string;
-    big : decimal;          // (a variable: `0 - 12345678901` used to be folded to -2147483648 as well)
+    big : double;          // (a variable: `0 - 12345678901` used to be folded to -2147483648 as well)
     // texts to call the string functions on
     n123 : string;
     bad : string;
@@ -80,7 +80,7 @@ tests "suite.library.text.numbers" {
     test "parse_int_or_null of a number, and the value" {
         maybe := number_parser.parse_int_or_null("123");
         expect_not_null(maybe);
-        expect(maybe!!.value).should_be(123);
+        expect(maybe!!).should_be(123);
     }
     test "parse_int_or_null with a radix" { expect_null(number_parser.parse_int_or_null("12", 2)); }
     test "parse_int_or: good text" { expect(number_parser.parse_int_or("5", 9)).should_be(5); }
@@ -135,7 +135,7 @@ tests "suite.library.text.numbers" {
         expect(!(number_parser.is_double("1.5x")), "is_double with trailing text");
     }
     test "parse_double_or_null of text" { expect_null(number_parser.parse_double_or_null("x")); }
-    test "parse_double_or_null of a number" { expect(number_parser.parse_double_or_null("2.5")!!.value).should_be(2.5); }
+    test "parse_double_or_null of a number" { expect(number_parser.parse_double_or_null("2.5")!!).should_be(2.5); }
     test "parse_double_or: bad text" { expect(number_parser.parse_double_or("?", 1.5)).should_be(1.5); }
     test "parse_bool true" { expect(number_parser.parse_bool("true")); }
     test "parse_bool false" { expect_false(number_parser.parse_bool("false")); }
@@ -149,7 +149,7 @@ tests "suite.library.text.numbers" {
     test "to_int with a radix" { expect(n123.to_int(8)).should_be(83); }
     test "to_int_or" { expect(bad.to_int_or(7)).should_be(7); }
     test "to_int_or_null" { expect_null(bad.to_int_or_null()); }
-    test "to_int_or_null of a number" { expect(n123.to_int_or_null()!!.value).should_be(123); }
+    test "to_int_or_null of a number" { expect(n123.to_int_or_null()!!).should_be(123); }
     test "to_long" { expect(n123.to_long()).should_be(123); }
     test "to_long_or" { expect(bad.to_long_or(0 - 1)).should_be(0 - 1); }
     test "to_long_or_null" { expect_null(empty.to_long_or_null()); }

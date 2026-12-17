@@ -66,17 +66,17 @@ stable class replacements {
     /** take every stand-in away again (std.testing does this after each test) */
     static def clear() {
         lock(guard) {
-            for(i : _int64 = 0; i < places.size(); i++) {
+            for(i : long = 0; i < places.size(); i++) {
                 places.at(i).drop_stand_in();
             }
         }
     }
 
     /** how many stand-ins are in place */
-    static def count() : _int64 {
-        count : _int64 = 0;
+    static def count() : long {
+        count : long = 0;
         lock(guard) {
-            for(i : _int64 = 0; i < places.size(); i++) {
+            for(i : long = 0; i < places.size(); i++) {
                 if(places.at(i).has_stand_in()) { count = count + 1; }
             }
         }
@@ -99,7 +99,7 @@ stable class replacements {
     }
 
     /** the real object that the replaceable single of t numbered `definition` made earlier, or null */
-    static def kept_one<t>(definition: _int64) : t? {
+    static def kept_one<t>(definition: long) : t? {
         // (without the lock for the first single of t that made its object - nearly always the only one)
         known := replacement_of<t>.only;
         if(known != null) {
@@ -113,7 +113,7 @@ stable class replacements {
         return found;
     }
 
-    static def keep<t>(definition: _int64, real: t) {
+    static def keep<t>(definition: long, real: t) {
         lock(guard) {
             place<t>().keep_real(definition, real);
         }
@@ -122,7 +122,7 @@ stable class replacements {
     /** forget the real objects too: the next request of a replaceable single makes a fresh one (a test that wants a clean start) */
     static def forget_kept() {
         lock(guard) {
-            for(i : _int64 = 0; i < places.size(); i++) {
+            for(i : long = 0; i < places.size(); i++) {
                 places.at(i).drop_real();
             }
         }
@@ -162,29 +162,29 @@ stable class replacement_of<t> : replacement {
     static only : replacement_of<t>?;
 
     stand_in : t?;
-    private definitions : list<_int64> = new list<_int64>();    // the singles of t that made their object ...
+    private definitions : list<long> = new list<long>();    // the singles of t that made their object ...
     private reals : list<t> = new list<t>();                    // ... and the object of each, in the same order
     // the first of them once more, to be read without the lock (replacements.kept_one): the number
     // is written before the object, so whoever sees the object sees its number
-    private first_definition : _int64 = 0;
+    private first_definition : long = 0;
     private first_real : t?;
 
     /** the object of the first single of t that made one, when `definition` is that single; null otherwise (no lock needed) */
-    def first_real_of(definition: _int64) : t? {
+    def first_real_of(definition: long) : t? {
         first := first_real;
         if(first != null && first_definition == definition) { return first; }
         return null;
     }
 
     /** the object the single numbered `definition` made; null when it made none yet */
-    def real_of(definition: _int64) : t? {
-        for(i : _int64 = 0; i < definitions.size(); i++) {
+    def real_of(definition: long) : t? {
+        for(i : long = 0; i < definitions.size(); i++) {
             if(definitions.at(i) == definition) { return reals.at(i); }
         }
         return null;
     }
 
-    def keep_real(definition: _int64, real: t) {
+    def keep_real(definition: long, real: t) {
         definitions.add(definition);
         reals.add(real);
         if(first_real == null) {
@@ -227,7 +227,7 @@ def replaceable_in_single<t>(make: ()(t)) : t {
  * which then wins. `definition` is the number the compiler gave this
  * definition: every single keeps its own object, also two of one type.
  */
-def replaceable_in_single<t>(make: ()(t), definition: _int64) : t {
+def replaceable_in_single<t>(make: ()(t), definition: long) : t {
     stand_in : t? = replacements.find<t>();
     if(stand_in != null) {
         return stand_in!!;

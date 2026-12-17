@@ -27,7 +27,7 @@ class github base http_service {
     def user(name: string) : user { return GET<user>("/users/{name}") { path("name", name); }; }
     def find(name: string) : user? { return GET_or_null<user>("/users/{name}") { path("name", name); }; }
     def add(name: string) : user { return POST<user>("/users") { json("name", name); }; }
-    def search(words: string, page: _int64) : list<user> { return GET<list<user> >("/search") { query("q", words); query("page", page); }; }
+    def search(words: string, page: long) : list<user> { return GET<list<user> >("/search") { query("q", words); query("page", page); }; }
 }
 
 def a_user(login: string, name: string) : user {
@@ -89,7 +89,7 @@ tests "suite.library.testing.network" {
         }
         test "a status that is not 2xx throws in a service, as on the network" {
             hub.POST("/users") { it.respond.status(401).text("wrong password"); };
-            status : decimal = 0;
+            status : double = 0;
             try { new github().add("ann"); } catch(failed: http_status_exception) { status = failed.status; }
             expect(status).should_be(401);
         }

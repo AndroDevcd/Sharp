@@ -15,7 +15,7 @@ root : string = "watcher_case";
 
 def kinds(changes: list<file_change>) : string {
     text := new char_buffer();
-    for(i : _int64 = 0; i < changes.size(); i++) {
+    for(i : long = 0; i < changes.size(); i++) {
         if(i > 0) { text.append(", "); }
         text.append(changes.at(i).to_string()!!);
     }
@@ -93,18 +93,18 @@ tests "suite.library.io.folder_watcher" {
     }
     test "wait: nothing changed, and it gives up after its time, not before" {
         watch.every(20);
-        started : _int64 = utc_mills().value;
+        started : long = utc_mills();
         quiet := watch.wait(120);
-        took : _int64 = utc_mills().value - started;
+        took : long = utc_mills() - started;
         expect(kinds(quiet)).should_be("");
         expect_true(took >= 100);
     }
     test "wait: returns with the change, long before its time is up" {
         watch.every(20);
         new file(root + "/i.txt").write_text("9");
-        started : _int64 = utc_mills().value;
+        started : long = utc_mills();
         soon := watch.wait(5000);
-        took : _int64 = utc_mills().value - started;
+        took : long = utc_mills() - started;
         expect(kinds(soon)).should_be("added watcher_case/i.txt");
         expect_true(took < 4500);
     }

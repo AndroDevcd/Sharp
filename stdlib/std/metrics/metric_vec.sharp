@@ -33,15 +33,15 @@ class series_entry<t base object> {
 class series_set<t base object> {
     private names : list<string>;
     private make : ()(t);
-    private cap : _int64 = 2000;
+    private cap : long = 2000;
     private throws : bool = false;
     private table := new hash_map<string, series_entry<t> >();         // (under guard) every series
     private view : atomic_ref<hash_map<string, series_entry<t> > > = new atomic_ref<hash_map<string, series_entry<t> > >(new hash_map<string, series_entry<t> >());
-    private published : _int64 = 0;                                     // how many the view had when it was published
+    private published : long = 0;                                     // how many the view had when it was published
     private guard : object = new _object_();
     private overflowed : atomic_int = new atomic_int(0);
     private has_overflow : bool = false;
-    private separator : string = new string(new _int8[] { 31 });
+    private separator : string = new string(new char[] { 31 });
 
     series_set(names: list<string>, make: ()(t)) {
         self->names = names;
@@ -51,21 +51,21 @@ class series_set<t base object> {
     def label_names() : list<string> { return names; }
 
     /** how many series there can be (see above); a number below 1 throws */
-    def set_max_series(most: _int64) {
+    def set_max_series(most: long) {
         if(most < 1) { throw new metrics_exception("max_series is at least 1, not " + most); }
         cap = most;
     }
 
-    def max_series() : _int64 { return cap; }
+    def max_series() : long { return cap; }
 
     def set_throw_on_overflow(on: bool) { throws = on; }
 
     /** how many readings went to the "overflow" series because the cap was reached */
-    def dropped() : _int64 { return overflowed.read(); }
+    def dropped() : long { return overflowed.read(); }
 
     /** how many series there are (the "overflow" one included) */
-    def size() : _int64 {
-        count : _int64 = 0;
+    def size() : long {
+        count : long = 0;
         lock(guard) { count = table.size(); }
         return count;
     }
@@ -73,7 +73,7 @@ class series_set<t base object> {
     private def key_of(values: list<string>) : string {
         if(values.size() == 1) { return values.at(0); }
         out := new char_buffer();
-        for(i : _int64 = 0; i < values.size(); i++) {
+        for(i : long = 0; i < values.size(); i++) {
             if(i > 0) { out.append(separator); }
             out.append(values.at(i));
         }
@@ -144,7 +144,7 @@ class series_set<t base object> {
             found := table.at(key);
             if(found != null) { result = found!!.item; }
             else {
-                used : _int64 = table.size() - (has_overflow ? 1 : 0);
+                used : long = table.size() - (has_overflow ? 1 : 0);
                 if(used >= cap) {
                     if(throws) {
                         throw new metrics_exception("more than " + cap + " series for one metric (labels " + io_strings.join(names, ",") + "): the label values `"
@@ -163,7 +163,7 @@ class series_set<t base object> {
     /** (under guard) the shared series that takes what does not fit */
     private def overflow_series() : t {
         stand_in := new list<string>();
-        for(i : _int64 = 0; i < names.size(); i++) { stand_in.add("overflow"); }
+        for(i : long = 0; i < names.size(); i++) { stand_in.add("overflow"); }
         key : string = key_of(stand_in);
         found := table.at(key);
         if(found != null) { return found!!.item; }
@@ -176,7 +176,7 @@ class series_set<t base object> {
         build := make;
         item : t = build();
         copy := new list<string>();
-        for(i : _int64 = 0; i < values.size(); i++) { copy.add(values.at(i)); }
+        for(i : long = 0; i < values.size(); i++) { copy.add(values.at(i)); }
         table.put(key, new series_entry<t>(key, copy, item));
         // publish the view again when the table grew by an eighth (or is small): reads then find the series without the lock
         if(table.size() - published >= 1 + published / 8) {
@@ -194,7 +194,7 @@ class series_set<t base object> {
         lock(guard) {
             foreach(one in table.values()) { all.add(one); }
         }
-        all.sort({ a: series_entry<t>, b: series_entry<t> -> (decimal) return io_strings.compare(a.key, b.key); });
+        all.sort({ a: series_entry<t>, b: series_entry<t> -> (double) return io_strings.compare(a.key, b.key); });
         return all;
     }
 }
@@ -240,7 +240,7 @@ class counter_vec : metric_family {
     override def collect(into: list<metric_sample>) {
         foreach(one in children.entries()) {
             reading := new metric_sample("", one.item.value());
-            for(i : _int64 = 0; i < one.label_values.size(); i++) { reading.label(children.label_names().at(i), one.label_values.at(i)); }
+            for(i : long = 0; i < one.label_values.size(); i++) { reading.label(children.label_names().at(i), one.label_values.at(i)); }
             into.add(reading);
         }
     }
@@ -276,7 +276,7 @@ class gauge_vec : metric_family {
     override def collect(into: list<metric_sample>) {
         foreach(one in children.entries()) {
             reading := new metric_sample("", one.item.value());
-            for(i : _int64 = 0; i < one.label_values.size(); i++) { reading.label(children.label_names().at(i), one.label_values.at(i)); }
+            for(i : long = 0; i < one.label_values.size(); i++) { reading.label(children.label_names().at(i), one.label_values.at(i)); }
             into.add(reading);
         }
     }
@@ -288,7 +288,7 @@ class histogram_vec : metric_family {
     private metric_help : string;
     private children : series_set<histogram>;
 
-    histogram_vec(name: string, help: string, label_names: string[], buckets: decimal[]) {
+    histogram_vec(name: string, help: string, label_names: string[], buckets: double[]) {
         metric_rules.check_metric_name(name);
         names := metric_rules.names_of(label_names);
         metric_rules.check_label_names(names, "le");
@@ -323,7 +323,7 @@ class summary_vec : metric_family {
     private metric_help : string;
     private children : series_set<summary>;
 
-    summary_vec(name: string, help: string, label_names: string[], quantiles: decimal[]) {
+    summary_vec(name: string, help: string, label_names: string[], quantiles: double[]) {
         metric_rules.check_metric_name(name);
         names := metric_rules.names_of(label_names);
         metric_rules.check_label_names(names, "quantile");

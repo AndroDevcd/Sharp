@@ -34,12 +34,12 @@ import (
  *
  *      C++ comparison: compiler/expressions/assign_expression.cpp.
  */
-def analyse_assign(context: analysis_context, node: _int64) : bound_expression {
+def analyse_assign(context: analysis_context, node: long) : bound_expression {
     tree : syntax_tree = context.tree;
-    target_node : _int64 = tree.first_child!![node];
-    value_node : _int64 = tree.next_sibling!![target_node];
+    target_node : long = tree.first_child!![node];
+    value_node : long = tree.next_sibling!![target_node];
     target := target_at(context, target_node);
-    operation : _int64 = token_kind_at(context, node);
+    operation : long = token_kind_at(context, node);
     if(operation == P_ASSIGN) { return plain_assignment(context, node, target, value_node); }
     return compound_assignment(context, node, target, value_node, arithmetic_of(operation));
 }

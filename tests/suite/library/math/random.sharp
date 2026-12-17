@@ -12,7 +12,7 @@ import ( std.testing )
 /** "w0" .. "w9" */
 def numbered_words() : string[] {
     words := new string[10];
-    for(i : decimal = 0; i < 10; i++) {
+    for(i : double = 0; i < 10; i++) {
         number : int_ref = i;
         prefix : string = "w";
         words[i] = prefix + number;
@@ -55,13 +55,13 @@ tests "suite.library.math.random" {
         test "two generators with one seed agree for 50 values" {
             a := new seeded_random(2024);
             b := new seeded_random(2024);
-            for(i : decimal = 0; i < 50; i++) {
+            for(i : double = 0; i < 50; i++) {
                 expect(a.next_u32()).named("value " + (i + 1)).should_be(b.next_u32());
             }
         }
         test "seed() restarts the sequence" {
             a := new seeded_random(2024);
-            for(i : decimal = 0; i < 50; i++) { a.next_u32(); }
+            for(i : double = 0; i < 50; i++) { a.next_u32(); }
             a.seed(42);
             expect(a.next_u32()).should_be(11355432);
         }
@@ -70,8 +70,8 @@ tests "suite.library.math.random" {
             a := new seeded_random(2024);
             a.seed(1);
             a.next_u32();
-            saved : decimal = a.get_state();
-            following : decimal = a.next_u32();
+            saved : double = a.get_state();
+            following : double = a.next_u32();
             resumed := new seeded_random(saved);
             expect(resumed.next_u32()).should_be(following);
         }
@@ -95,8 +95,8 @@ tests "suite.library.math.random" {
         // ten die rolls from seed 42: 1 4 1 6 6 3 6 4 5 2
         test "ten die rolls" {
             rng := new seeded_random(42);
-            rolls : decimal = 0;
-            for(i : decimal = 0; i < 10; i++) {
+            rolls : double = 0;
+            for(i : double = 0; i < 10; i++) {
                 rolls = rolls * 10 + rng.next_int(1, 6);
             }
             expect(rolls).should_be(1416636452);
@@ -105,8 +105,8 @@ tests "suite.library.math.random" {
         // ten digits from seed 42: 0 6 1 8 8 3 8 5 7 2
         test "ten digits" {
             rng := new seeded_random(42);
-            digits : decimal = 0;
-            for(i : decimal = 0; i < 10; i++) {
+            digits : double = 0;
+            for(i : double = 0; i < 10; i++) {
                 digits = digits * 10 + rng.next_int(10);
             }
             expect(digits).should_be(618838572);
@@ -117,9 +117,9 @@ tests "suite.library.math.random" {
         // eight coin flips from seed 9: T T T F F T F F
         test "eight coin flips" {
             rng := new seeded_random(9);
-            flips : decimal = 0;
-            for(i : decimal = 0; i < 8; i++) {
-                flips = flips * 2 + (rng.next_bool() as _int32);
+            flips : double = 0;
+            for(i : double = 0; i < 8; i++) {
+                flips = flips * 2 + (rng.next_bool() as int);
             }
             expect(flips).should_be(228);          // 11100100
         }
@@ -144,16 +144,16 @@ tests "suite.library.math.random" {
         // shuffling 0 .. 9 with seed 42 gives 7 2 4 3 1 6 8 9 5 0
         test "permutation(10)" {
             order := new seeded_random(42).permutation(10);
-            shuffled : decimal = 0;
-            for(i : decimal = 0; i < 10; i++) {
+            shuffled : double = 0;
+            for(i : double = 0; i < 10; i++) {
                 shuffled = shuffled * 10 + order[i];
             }
             expect(shuffled).should_be(7243168950);
         }
 
         test "shuffle" {
-            cards := new decimal[10];
-            for(i : decimal = 0; i < 10; i++) { cards[i] = i; }
+            cards := new double[10];
+            for(i : double = 0; i < 10; i++) { cards[i] = i; }
             new seeded_random(42).shuffle(cards);
             expect(cards[0]).named("first").should_be(7);
             expect(cards[9]).named("last").should_be(0);
@@ -169,7 +169,7 @@ tests "suite.library.math.random" {
 
         test "pick" {
             rng := new seeded_random(42);
-            tens := new decimal[] { 0, 10, 20, 30, 40, 50, 60, 70, 80, 90 };
+            tens := new double[] { 0, 10, 20, 30, 40, 50, 60, 70, 80, 90 };
             expect(rng.pick(tens)).named("pick 1").should_be(0);
             expect(rng.pick(tens)).named("pick 2").should_be(60);
             expect(rng.pick(tens)).named("pick 3").should_be(10);
@@ -197,11 +197,11 @@ tests "suite.library.math.random" {
         before_each { rng = new seeded_random(123456); }
 
         test "2000 die rolls are whole numbers in 1 .. 6, and every face appears" {
-            lowest : decimal = 6;
-            highest : decimal = 1;
-            for(i : decimal = 0; i < 2000; i++) {
-                roll : decimal = rng.next_int(1, 6);
-                expect_true(roll >= 1 && roll <= 6 && roll == (roll as _int64));
+            lowest : double = 6;
+            highest : double = 1;
+            for(i : double = 0; i < 2000; i++) {
+                roll : double = rng.next_int(1, 6);
+                expect_true(roll >= 1 && roll <= 6 && roll == (roll as long));
                 if(roll < lowest) lowest = roll;
                 if(roll > highest) highest = roll;
             }
@@ -210,9 +210,9 @@ tests "suite.library.math.random" {
         }
 
         test "2000 doubles are in 0 <= d < 1, their mean about one half" {
-            total : decimal = 0;
-            for(i : decimal = 0; i < 2000; i++) {
-                d : decimal = rng.next_double();
+            total : double = 0;
+            for(i : double = 0; i < 2000; i++) {
+                d : double = rng.next_double();
                 expect(d).named("double " + i).should_be_at_least(0);
                 expect(d).named("double " + i).should_be_below(1);
                 total += d;
@@ -221,10 +221,10 @@ tests "suite.library.math.random" {
         }
 
         test "gaussians have mean about 0 and variance about 1" {
-            total : decimal = 0;
-            squares : decimal = 0;
-            for(i : decimal = 0; i < 4000; i++) {
-                g : decimal = rng.next_gaussian();
+            total : double = 0;
+            squares : double = 0;
+            for(i : double = 0; i < 4000; i++) {
+                g : double = rng.next_gaussian();
                 total += g;
                 squares += g * g;
             }
@@ -234,13 +234,13 @@ tests "suite.library.math.random" {
 
         // a shuffle keeps every element exactly once
         test "a shuffled deck still has every card once, and most cards moved" {
-            deck := new decimal[52];
-            for(i : decimal = 0; i < 52; i++) { deck[i] = i; }
+            deck := new double[52];
+            for(i : double = 0; i < 52; i++) { deck[i] = i; }
             rng.shuffle(deck);
-            seen := new decimal[52];
-            for(i : decimal = 0; i < 52; i++) { seen[deck[i]] = seen[deck[i]] + 1; }
-            moved : decimal = 0;
-            for(i : decimal = 0; i < 52; i++) {
+            seen := new double[52];
+            for(i : double = 0; i < 52; i++) { seen[deck[i]] = seen[deck[i]] + 1; }
+            moved : double = 0;
+            for(i : double = 0; i < 52; i++) {
                 expect(seen[i]).named("times card " + i + " is in the deck").should_be(1);
                 if(deck[i] != i) moved++;
             }
@@ -255,58 +255,58 @@ tests "suite.library.math.random" {
             expect_throws<illegal_argument_exception>() { rng.next_double(2, 1); };
             expect_throws<illegal_argument_exception>() { rng.next_bool(1.5); };
             expect_throws<illegal_argument_exception>() { rng.next_gaussian(0, 0 - 1); };
-            expect_throws<illegal_argument_exception>() { rng.pick(new decimal[0]); };
+            expect_throws<illegal_argument_exception>() { rng.pick(new double[0]); };
             expect_throws<illegal_argument_exception>() { rng.pick_object(new string[0]); };
             expect_throws<illegal_argument_exception>() { rng.pick(new list<string>()); };
             expect_throws<illegal_argument_exception>() { rng.permutation(0 - 1); };
             expect_throws<illegal_argument_exception>() { rng.next_string(0 - 1); };
             expect_throws<illegal_argument_exception>() { rng.next_string(3, ""); };
-            expect_throws<illegal_argument_exception>() { nan : decimal = 0; nan = nan / nan; rng.seed(nan); };
+            expect_throws<illegal_argument_exception>() { nan : double = 0; nan = nan / nan; rng.seed(nan); };
         }
     }
 
     /* the functions on the runtime's generator: only what is true for every outcome */
     tests "runtime_generator" {
         test "rand_unit is in 0 <= u < 1" {
-            for(i : decimal = 0; i < 500; i++) {
-                u : decimal = rand_unit();
+            for(i : double = 0; i < 500; i++) {
+                u : double = rand_unit();
                 expect_true(u >= 0 && u < 1);
             }
         }
 
         test "rand_range(1, 6) gives whole numbers in 1 .. 6" {
-            for(i : decimal = 0; i < 500; i++) {
-                roll : decimal = rand_range(1, 6);
-                expect_true(roll >= 1 && roll <= 6 && roll == (roll as _int64));
+            for(i : double = 0; i < 500; i++) {
+                roll : double = rand_range(1, 6);
+                expect_true(roll >= 1 && roll <= 6 && roll == (roll as long));
             }
         }
         test "rand_range with one choice" { expect(rand_range(4, 4)).should_be(4); }
         test "rand_range with negative bounds" { expect(rand_range(0 - 3, 0 - 3)).should_be(0 - 3); }
 
         test "rand_index(7) is in 0 .. 6" {
-            for(i : decimal = 0; i < 500; i++) {
-                index : decimal = rand_index(7);
-                expect_true(index >= 0 && index <= 6 && index == (index as _int64));
+            for(i : double = 0; i < 500; i++) {
+                index : double = rand_index(7);
+                expect_true(index >= 0 && index <= 6 && index == (index as long));
             }
         }
         test "rand_index(1)" { expect(rand_index(1)).should_be(0); }
 
         test "rand_bool is 0 or 1" {
-            flip : decimal = rand_bool();
+            flip : double = rand_bool();
             expect_true(flip == 0 || flip == 1);
         }
         test "rand_bool(0) is never true" { expect_false(rand_bool(0)); }
         test "rand_bool(1) is always true" { expect_true(rand_bool(1)); }
 
         test "rand_gaussian is a finite number" {
-            g : decimal = rand_gaussian();
+            g : double = rand_gaussian();
             expect_true((g - g) == 0);
         }
         test "rand_gaussian with deviation 0 is the mean" { expect(rand_gaussian(5, 0)).should_be(5); }
 
         test "rand_pick returns an element" {
-            tens := new decimal[] { 10, 20, 30 };
-            picked : decimal = rand_pick(tens);
+            tens := new double[] { 10, 20, 30 };
+            picked : double = rand_pick(tens);
             expect_true(picked == 10 || picked == 20 || picked == 30);
         }
         test "rand_pick from a list of one" {
@@ -321,17 +321,17 @@ tests "suite.library.math.random" {
         }
 
         test "rand_shuffle keeps every element, and so the sum" {
-            deck := new decimal[20];
-            for(i : decimal = 0; i < 20; i++) { deck[i] = i; }
+            deck := new double[20];
+            for(i : double = 0; i < 20; i++) { deck[i] = i; }
             rand_shuffle(deck);
-            sum : decimal = 0;
-            seen := new decimal[20];
-            for(i : decimal = 0; i < 20; i++) {
+            sum : double = 0;
+            seen := new double[20];
+            for(i : double = 0; i < 20; i++) {
                 sum += deck[i];
                 seen[deck[i]] = 1;
             }
-            present : decimal = 0;
-            for(i : decimal = 0; i < 20; i++) { present += seen[i]; }
+            present : double = 0;
+            for(i : double = 0; i < 20; i++) { present += seen[i]; }
             expect(sum).named("the sum").should_be(190);
             expect(present).named("elements present").should_be(20);
         }
@@ -349,8 +349,8 @@ tests "suite.library.math.random" {
 
         test "rand_permutation holds 0 .. 9" {
             order := rand_permutation(10);
-            sum : decimal = 0;
-            for(i : decimal = 0; i < 10; i++) { sum += order[i]; }
+            sum : double = 0;
+            for(i : double = 0; i < 10; i++) { sum += order[i]; }
             expect(sum).should_be(45);
         }
         test "rand_permutation(0)" { expect(sizeof(rand_permutation(0))).should_be(0); }
@@ -358,8 +358,8 @@ tests "suite.library.math.random" {
         test "rand_string length" { expect(rand_string(24).size()).should_be(24); }
         test "rand_string is alphanumeric" {
             token := rand_string(24);
-            for(i : decimal = 0; i < 24; i++) {
-                expect_true(character.is_letter_or_digit(token.at(i).value));
+            for(i : double = 0; i < 24; i++) {
+                expect_true(character.is_letter_or_digit(token.at(i)));
             }
         }
         test "rand_string with one possible character" { expect(rand_string(5, "x")).should_be("xxxxx"); }
@@ -367,15 +367,15 @@ tests "suite.library.math.random" {
 
         // the functions that were already in std/random.sharp still work
         test "rand()" {
-            r : decimal = rand().value;
+            r : double = rand();
             expect_true(r >= 0 && r <= 1);
         }
         test "rand_int(3, 9)" {
-            n : decimal = rand_int(3, 9).value;
+            n : double = rand_int(3, 9);
             expect_true(n >= 3 && n <= 9);
         }
         test "rand_double(2, 4)" {
-            x : decimal = rand_double(2, 4).value;
+            x : double = rand_double(2, 4);
             expect_true(x >= 2 && x <= 4);
         }
         test "set_seed" { set_seed(7); }
@@ -385,7 +385,7 @@ tests "suite.library.math.random" {
             expect_throws<illegal_argument_exception>() { rand_index(0); };
             expect_throws<illegal_argument_exception>() { rand_bool(2); };
             expect_throws<illegal_argument_exception>() { rand_gaussian(0, 0 - 1); };
-            expect_throws<illegal_argument_exception>() { rand_pick(new decimal[0]); };
+            expect_throws<illegal_argument_exception>() { rand_pick(new double[0]); };
             expect_throws<illegal_argument_exception>() { rand_pick(new list<string>()); };
             expect_throws<illegal_argument_exception>() { rand_pick_object(new string[0]); };
             expect_throws<illegal_argument_exception>() { rand_permutation(0 - 1); };

@@ -233,7 +233,7 @@ decided; it is the list to choose from.
 | M1 | escape analysis | find objects that never leave the function that made them | high (enables M2, M3, M5) | **built** (15 Nov 2026) |
 | M2 | scalar replacement | such an object is never created; its fields become locals | high | **built** (15 Nov 2026) |
 | M3 | stack allocation | such an object lives on the stack | medium | needs VM |
-| M4 | unboxed generics | `list<_int64>` stores numbers, not number objects | high | needs VM (object layout) |
+| M4 | unboxed generics | `list<long>` stores numbers, not number objects | high | needs VM (object layout) |
 | M5 | closure elimination | a lambda called only where it is written needs no closure object | high | **built** (15 Nov 2026) |
 | M6 | allocation sinking | move an allocation into the one branch that needs it | low | candidate |
 | M7 | redundant load elimination | the same field read twice with no write between: read once | medium | candidate |

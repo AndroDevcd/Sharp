@@ -16,7 +16,7 @@ mod main;
  * Properties (doc/codegen.md 6.4, "storage places"): a read runs the getter,
  * `=` runs the setter, `+=` and `++` / `--` run the getter and then the
  * setter, on the object evaluated once; a property with only a setter; the
- * value cut to an `_int8` property's type before its setter gets it.
+ * value cut to an `char` property's type before its setter gets it.
  *
  * (Not here, because the C++ compiler fails on them - see codegen.md 13.2:
  * `x++` / `++x` of a property used as a VALUE, `++` of a static property, and
@@ -24,13 +24,13 @@ mod main;
  * `made().width += 3`, where the C++-built program calls made() twice.)
  */
 class box {
-    width : _int64 = 10;
+    width : long = 10;
         get { return width + 1; }
         set v -> { width = v * 2; }
-    small : _int8 = 1;
+    small : char = 1;
         set v -> { small = v; }
-    reads : _int64 = 0;
-    counted : _int64 = 5;
+    reads : long = 0;
+    counted : long = 5;
         get {
             reads++;
             return counted;

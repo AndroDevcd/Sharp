@@ -17,9 +17,9 @@ import ( std.testing, std.collections, std.math, std.time, std.util )
 
 /** a key that writes its own hash_code() and `==` */
 class plate {
-    number : _int64;
-    plate(number: _int64) { self->number = number; }
-    override def hash_code() : _int64 { return number % 10; }
+    number : long;
+    plate(number: long) { self->number = number; }
+    override def hash_code() : long { return number % 10; }
     def operator==(other: plate) : bool { return number == other.number; }
 }
 
@@ -149,7 +149,7 @@ tests "suite.library.basics.hash_codes" {
             expect(seen.size()).should_be(2);
         }
         test "... linked_hash_map" {
-            plates := new linked_hash_map<plate, _int64>();
+            plates := new linked_hash_map<plate, long>();
             plates.update(new plate(5), 0) { old -> old + 1 };
             plates.update(new plate(5), 0) { old -> old + 1 };
             expect(plates.at_or_default(new plate(5), 0)).should_be(2);
@@ -164,7 +164,7 @@ tests "suite.library.basics.hash_codes" {
             a := new token("a");
             b := new token("b");
             expect(a.hash_code()).should_be(1);
-            tokens := new hash_map<token, _int64>();
+            tokens := new hash_map<token, long>();
             tokens.put(a, 1);
             tokens.put(b, 2);
             expect(tokens.at_or_default(a, 0)).should_be(1);

@@ -27,7 +27,7 @@ import (
 /** static_init<C>(): the static part of a class (or the globals of a module), once */
 def generate_static_init(g: generator) {
     owner := g.made.owner;
-    for(i : _int64 = 0; i < owner.static_entries.size(); i++) {
+    for(i : long = 0; i < owner.static_entries.size(); i++) {
         entry := owner.static_entries.at(i);
         if(entry.kind == D_INIT) {
             g.add_locals(entry as sharp_function);
@@ -36,8 +36,8 @@ def generate_static_init(g: generator) {
         }
     }
 
-    done : _int64 = g.b.temp(SLOT_INT);
-    go_on : _int64 = g.b.new_label();
+    done : long = g.b.temp(SLOT_INT);
+    go_on : long = g.b.new_label();
     g.b.get_static(done, owner.address, owner.static_flag!!);
     g.b.jump_unless(done, go_on);
     g.b.emit(IR_RETURN);
@@ -46,7 +46,7 @@ def generate_static_init(g: generator) {
     g.b.set_static(owner.address, owner.static_flag!!, done, NARROW_I8);
     g.b.release(done);
 
-    for(i : _int64 = 0; i < owner.static_entries.size(); i++) {
+    for(i : long = 0; i < owner.static_entries.size(); i++) {
         entry := owner.static_entries.at(i);
         if(entry.kind == D_INIT) {
             block := entry as sharp_function;
@@ -60,7 +60,7 @@ def generate_static_init(g: generator) {
         }
         if(entry.kind != D_FIELD) { continue; }
         field := entry as sharp_field;
-        value : _int64 = field_start_value(g, field);
+        value : long = field_start_value(g, field);
         if(value < 0) { continue; }
         g.b.set_static(owner.address, field, value, narrowing_of(field.value_type));
         g.b.release(value);
@@ -82,20 +82,20 @@ def generate_enum_value(g: generator, owner: class_layout, value: sharp_enum_val
         g.stop("the value of an enum (the constructor of std#_enum_ is missing)", value.unit, value.node);
     }
     g.line_of_node(value.unit, value.node);
-    made : _int64 = g.b.temp(SLOT_REF);
+    made : long = g.b.temp(SLOT_REF);
     g.b.new_object(made, constructor!!.owner!!);
-    name : _int64 = g.b.temp(SLOT_REF);
+    name : long = g.b.temp(SLOT_REF);
     text := g.b.emit(IR_TEXT);
     text.target = name;
     text.number = g.layout.strings.number_of(value.name);
-    number : _int64 = 0 - 1;
+    number : long = 0 - 1;
     if(value.constant != null) {
         number = g.b.temp(SLOT_INT);
-        whole : _int64 = value.constant!!.integer;
-        if(value.constant!!.kind == CONST_DECIMAL) { whole = value.constant!!.number as _int64; }
+        whole : long = value.constant!!.integer;
+        if(value.constant!!.kind == CONST_DECIMAL) { whole = value.constant!!.number as long; }
         g.b.int_constant(number, whole);
     } else if(value.bound_value != null) {
-        worked_out : _int64 = value_of(g, value.bound_value!!);
+        worked_out : long = value_of(g, value.bound_value!!);
         if(g.b.kind_of(worked_out) == SLOT_INT) { number = worked_out; }
         else {
             number = g.b.temp(SLOT_INT);
@@ -118,14 +118,14 @@ def generate_enum_value(g: generator, owner: class_layout, value: sharp_enum_val
 }
 
 /** for an enum value without a number: the smallest number no value of its enum fixes, counting the earlier ones */
-def unused_enum_number(an_enum: sharp_class, value: sharp_enum_value) : _int64 {
+def unused_enum_number(an_enum: sharp_class, value: sharp_enum_value) : long {
     taken := new number_list();
-    for(i : _int64 = 0; i < an_enum.enum_values.size(); i++) {
+    for(i : long = 0; i < an_enum.enum_values.size(); i++) {
         other := an_enum.enum_values.at(i);
         if(other.constant != null && other.constant!!.kind == CONST_INTEGER) { taken.add(other.constant!!.integer); }
     }
-    candidate : _int64 = 0;
-    for(i : _int64 = 0; i < an_enum.enum_values.size(); i++) {
+    candidate : long = 0;
+    for(i : long = 0; i < an_enum.enum_values.size(); i++) {
         other := an_enum.enum_values.at(i);
         if(other.constant != null) { continue; }
         while(contains_number(taken, candidate)) { candidate++; }
@@ -136,20 +136,20 @@ def unused_enum_number(an_enum: sharp_class, value: sharp_enum_value) : _int64 {
 }
 
 /** is `wanted` one of the numbers of the list? */
-def contains_number(numbers: number_list, wanted: _int64) : _int64 {
-    for(i : _int64 = 0; i < numbers.count; i++) {
+def contains_number(numbers: number_list, wanted: long) : long {
+    for(i : long = 0; i < numbers.count; i++) {
         if(numbers.at(i) == wanted) { return 1; }
     }
     return 0;
 }
 
 /** call static_init<C> of every class that has one, in the initialisation order: the enums (1) or all the others (0) */
-def call_static_parts(g: generator, enums: _int64) {
+def call_static_parts(g: generator, enums: long) {
     order := g.layout.initialization_order;
-    for(i : _int64 = 0; i < order.size(); i++) {
+    for(i : long = 0; i < order.size(); i++) {
         made := order.at(i);
         if(made.static_init == null) { continue; }
-        is_enum : _int64 = made.of.is_enum();
+        is_enum : long = made.of.is_enum();
         if(is_enum == enums) { g.b.call(0 - 1, made.static_init!!.of, new number_list(), CALL_HOW_DIRECT); }
     }
 }

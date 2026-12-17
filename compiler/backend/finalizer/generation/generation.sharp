@@ -24,7 +24,7 @@ import (
  * IR of backend/finalizer/ir: each expression's value is put into a slot,
  * each statement becomes instructions and labels.
  *
- *      def twice(n: _int64) : _int64 { return n * 2; }
+ *      def twice(n: long) : long { return n * 2; }
  *
  *          bound_return                    int_constant %1, 2
  *            bound_binary *       ->       int_binary mul %2, %0, %1
@@ -81,16 +81,16 @@ class generator {
     loops : list<bound_statement>;          // the loops around the current statement, innermost last
     break_labels : number_list;
     continue_labels : number_list;
-    self_slot : _int64 = 0 - 1;             // 0 for a function that has an object
+    self_slot : long = 0 - 1;             // 0 for a function that has an object
     navigations : list<bound_safe_navigation>;  // the `?.` being generated, innermost last ...
     receiver_slots : number_list;           // ... and the slot holding each one's receiver (null_safety)
     finally_tries : list<try_exits>;        // the `try`s with a finally whose block or handlers are being generated,
                                             // innermost last, with the ways out asked of them (statements/exits.sharp)
-    return_slot : _int64 = 0 - 1;           // where a `return v;` that passes a finally keeps v (made on first use)
+    return_slot : long = 0 - 1;           // where a `return v;` that passes a finally keeps v (made on first use)
     // closure records (generation/closures, codegen.md 6.12):
     records : list<closure_record>;         // the records this frame holds itself (its function's, an init block's,
     record_slots : number_list;             // a field value's), and the slot of each
-    record_parameter : _int64 = 0 - 1;      // a lambda's hidden last parameter: the record it was handed
+    record_parameter : long = 0 - 1;      // a lambda's hidden last parameter: the record it was handed
     handed : closure_record?;               // ... and which record that is
 
     generator(layout: program_layout, made: function_layout, b: ir_builder) {
@@ -108,7 +108,7 @@ class generator {
     }
 
     /** the hidden slot of the value a `return` carries through finally blocks (codegen.md 6.11), made on first use */
-    def return_slot_for(unit: source_unit, node: _int64) : _int64 {
+    def return_slot_for(unit: source_unit, node: long) : long {
         if(return_slot < 0) {
             if(made.of.result_type == null) { stop("a `return` with a value in a function without a result", unit, node); }
             return_slot = b.temp(slot_kind_of(made.of.result_type!!));
@@ -117,12 +117,12 @@ class generator {
     }
 
     /** stop the function: this node has no lowering yet */
-    def stop(what: string, unit: source_unit, node: _int64) {
+    def stop(what: string, unit: source_unit, node: long) {
         throw new not_generated(what, unit, node);
     }
 
     /** the source line of a node starts here */
-    def line_of_node(unit: source_unit, node: _int64) {
+    def line_of_node(unit: source_unit, node: long) {
         p := unit.parsed;
         if(p == null || node < 0 || node >= p!!.tree.count) { return; }
         b.line(line_of_token(p!!, p!!.tree.tokens!![node]));
@@ -134,16 +134,16 @@ class generator {
      * after the written ones), the other locals, and the slot of the
      * function's own closure record when lambdas capture from it.
      */
-    def lay_out_frame(function: sharp_function, has_self: _int64) {
+    def lay_out_frame(function: sharp_function, has_self: long) {
         if(has_self == 1) { self_slot = b.fixed_slot(SLOT_REF); }
         if(function.locals == null) {
             add_record_parameter(function);
         } else {
             locals : list<local_variable> = function.locals!!;
-            parameters : _int64 = function.parameters.size();
-            for(i : _int64 = 0; i < locals.size() && i < parameters; i++) { add_local(locals.at(i)); }
+            parameters : long = function.parameters.size();
+            for(i : long = 0; i < locals.size() && i < parameters; i++) { add_local(locals.at(i)); }
             add_record_parameter(function);
-            for(i : _int64 = parameters; i < locals.size(); i++) { add_local(locals.at(i)); }
+            for(i : long = parameters; i < locals.size(); i++) { add_local(locals.at(i)); }
         }
         add_own_record(function.closure);
         made.record_parameter_slot = record_parameter;
@@ -154,7 +154,7 @@ class generator {
     /** the records of a function's loops that hold something: each a fixed slot, made anew every pass */
     def add_loop_records(function: sharp_function) {
         if(function.loop_records == null) { return; }
-        for(i : _int64 = 0; i < function.loop_records!!.size(); i++) {
+        for(i : long = 0; i < function.loop_records!!.size(); i++) {
             record := function.loop_records!!.at(i);
             if(!record.is_used()) { continue; }
             add_own_record(record);
@@ -181,7 +181,7 @@ class generator {
     def add_locals(function: sharp_function) {
         if(function.locals == null) { return; }
         locals : list<local_variable> = function.locals!!;
-        for(i : _int64 = 0; i < locals.size(); i++) { add_local(locals.at(i)); }
+        for(i : long = 0; i < locals.size(); i++) { add_local(locals.at(i)); }
     }
 
     /**
@@ -196,7 +196,7 @@ class generator {
     }
 
     /** the slot of a local that lives in the frame; stops when the local is not one this frame has */
-    def slot_of(variable: local_variable, unit: source_unit, node: _int64) : _int64 {
+    def slot_of(variable: local_variable, unit: source_unit, node: long) : long {
         if(variable.is_captured == 1) { stop("a captured variable where only a frame slot will do", unit, node); }
         if(variable.is_localized == 1) { stop("a `localized` variable where only a frame slot will do", unit, node); }
         if(variable.slot < 0) { stop("a variable of another function", unit, node); }
@@ -204,21 +204,21 @@ class generator {
     }
 
     /** a new slot for a value of this type */
-    def temp_for(type: resolved_type) : _int64 {
+    def temp_for(type: resolved_type) : long {
         return b.temp(slot_kind_of(type));
     }
 }
 
 /** the kind of slot a value of this type lives in */
-def slot_kind_of(type: resolved_type) : _int64 {
-    // (a number that may be null, `_int64?`, is carried as a reference)
+def slot_kind_of(type: resolved_type) : long {
+    // (a number that may be null, `long?`, is carried as a reference)
     if(type.is_array == 0 && type.is_nullable == 0 && type.kind == RT_INTEGER) { return SLOT_INT; }
     if(type.is_array == 0 && type.is_nullable == 0 && type.kind == RT_DECIMAL) { return SLOT_DEC; }
     return SLOT_REF;
 }
 
 /** how a store into a place of this type narrows an integer (NARROW_...; codegen.md 4.3) */
-def narrowing_of(type: resolved_type?) : _int64 {
+def narrowing_of(type: resolved_type?) : long {
     if(type == null) { return NARROW_NONE; }
     found : resolved_type = type!!;
     if(found.is_array == 1 || found.kind != RT_INTEGER || found.bits >= 64) { return NARROW_NONE; }
@@ -306,11 +306,11 @@ def generate_body(g: generator, function: sharp_function) {
 class not_generated base exception {
     what : string;              // "string template", "try statement" ...
     unit : source_unit;
-    node : _int64;
-    is_too_deep : _int64 = 0;   // 1: not a missing lowering - the function's body nests deeper than the
+    node : long;
+    is_too_deep : long = 0;   // 1: not a missing lowering - the function's body nests deeper than the
                                 // generator's walk can follow on the VM's stack (E0978); `node` is the function
 
-    not_generated(what: string, unit: source_unit, node: _int64) -> base("not generated yet: " + what) {
+    not_generated(what: string, unit: source_unit, node: long) -> base("not generated yet: " + what) {
         self->what = what;
         self->unit = unit;
         self->node = node;
@@ -319,19 +319,19 @@ class not_generated base exception {
     /** "/path/file.sharp:20" */
     def place() : string {
         p := unit.parsed!!;
-        line : _int64 = 0;
+        line : long = 0;
         if(node >= 0 && node < p.tree.count) { line = line_of_token(p, p.tree.tokens!![node]); }
         return unit.file + ":" + line;
     }
 }
 
 /** the source line of a token */
-def line_of_token(p: parse_state, token: _int64) : _int64 {
+def line_of_token(p: parse_state, token: long) : long {
     return line_of(p.table, p.start_of(token));
 }
 
 /** what a kind of expression is called in a "not generated yet" line */
-def expression_kind_text(kind: _int64) : string {
+def expression_kind_text(kind: long) : string {
     if(kind == BX_ERROR) { return "an expression with an error"; }
     if(kind == BX_PENDING) { return "an argument that was never bound"; }
     if(kind == BX_TYPE_NAME) { return "a type name used as a value"; }
@@ -341,6 +341,6 @@ def expression_kind_text(kind: _int64) : string {
 }
 
 /** what a kind of statement is called in a "not generated yet" line */
-def statement_kind_text(kind: _int64) : string {
+def statement_kind_text(kind: long) : string {
     return statement_kind_name(kind) + " statement";
 }

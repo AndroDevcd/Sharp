@@ -8,29 +8,29 @@ import ( std.testing, std.io )
  */
 
 /** a function with a bug: two bytes 0x42 0x43 together */
-def bug_ab(bytes: _int8[]) {
-    for(i : _int64 = 0; i + 1 < sizeof(bytes); i++) {
+def bug_ab(bytes: char[]) {
+    for(i : long = 0; i + 1 < sizeof(bytes); i++) {
         if(bytes[i] == 66 && bytes[i + 1] == 67) { throw new illegal_state_exception("found AB"); }
     }
 }
 
 /** a function with a bug: any input longer than 10 bytes */
-def bug_long(bytes: _int8[]) {
+def bug_long(bytes: char[]) {
     if(sizeof(bytes) > 10) { throw new illegal_state_exception("too long"); }
 }
 
-def fine(bytes: _int8[]) { }
+def fine(bytes: char[]) { }
 
 class record_keeper {
     inputs := new list<string>();
-    longest : _int64 = 0;
-    runs : _int64 = 0;
+    longest : long = 0;
+    runs : long = 0;
 }
 
 class hand_clock : bench_clock {
-    now : _int64 = 0;
-    override def nanos() : _int64 { return now; }
-    def advance(by: _int64) { now = now + by; }
+    now : long = 0;
+    override def nanos() : long { return now; }
+    def advance(by: long) { now = now + by; }
 }
 
 tests "suite.library.misc2.fuzzing" {
@@ -69,7 +69,7 @@ tests "suite.library.misc2.fuzzing" {
             expect(result.failures.at(0).problem).should_contain("fuzz_failure_exception");
         }
         test "a failed expect inside is a failure too" {
-            result := fuzzer.on_bytes("expect", { b: _int8[] -> expect(sizeof(b) < 5); }).seed(1).iterations(500).run();
+            result := fuzzer.on_bytes("expect", { b: char[] -> expect(sizeof(b) < 5); }).seed(1).iterations(500).run();
             expect_false(result.passed());
             expect(sizeof(result.failures.at(0).shrunk)).should_be(5);
         }
@@ -87,18 +87,18 @@ tests "suite.library.misc2.fuzzing" {
 
     tests "allowed_failures" {
         test "an exception the function accepts is not a failure" {
-            result := fuzzer.on_bytes("refuses", { b: _int8[] -> throw new illegal_argument_exception("bad input"); })
+            result := fuzzer.on_bytes("refuses", { b: char[] -> throw new illegal_argument_exception("bad input"); })
                 .allow({ e: throwable -> e is illegal_argument_exception }).iterations(200).run();
             expect_true(result.passed());
         }
         test "another exception is still a failure" {
-            result := fuzzer.on_bytes("other", { b: _int8[] -> throw new io_exception("disk"); })
+            result := fuzzer.on_bytes("other", { b: char[] -> throw new io_exception("disk"); })
                 .allow({ e: throwable -> e is illegal_argument_exception }).iterations(200).run();
             expect_false(result.passed());
             expect(result.runs).should_be(1);
         }
         test "shrinking keeps the class: a different exception is not the same bug" {
-            result := fuzzer.on_bytes("two kinds", { b: _int8[] ->
+            result := fuzzer.on_bytes("two kinds", { b: char[] ->
                 if(sizeof(b) > 20) { throw new illegal_state_exception("long"); }
                 if(sizeof(b) > 5) { throw new io_exception("medium"); }
             }).seed(9).iterations(3000).run();
@@ -113,20 +113,20 @@ tests "suite.library.misc2.fuzzing" {
         test "the same seed makes the same inputs" {
             first := new record_keeper();
             second := new record_keeper();
-            fuzzer.on_bytes("a", { b: _int8[] -> first.inputs.add(fuzzer.hex(b)); }).seed(42).iterations(300).run();
-            fuzzer.on_bytes("a", { b: _int8[] -> second.inputs.add(fuzzer.hex(b)); }).seed(42).iterations(300).run();
+            fuzzer.on_bytes("a", { b: char[] -> first.inputs.add(fuzzer.hex(b)); }).seed(42).iterations(300).run();
+            fuzzer.on_bytes("a", { b: char[] -> second.inputs.add(fuzzer.hex(b)); }).seed(42).iterations(300).run();
             expect(first.inputs.size()).should_be(300);
             same := true;
-            for(i : _int64 = 0; i < 300; i++) { if(first.inputs.at(i) != second.inputs.at(i)) { same = false; } }
+            for(i : long = 0; i < 300; i++) { if(first.inputs.at(i) != second.inputs.at(i)) { same = false; } }
             expect_true(same);
         }
         test "another seed makes other inputs" {
             first := new record_keeper();
             second := new record_keeper();
-            fuzzer.on_bytes("a", { b: _int8[] -> first.inputs.add(fuzzer.hex(b)); }).seed(1).iterations(100).run();
-            fuzzer.on_bytes("a", { b: _int8[] -> second.inputs.add(fuzzer.hex(b)); }).seed(2).iterations(100).run();
-            different : _int64 = 0;
-            for(i : _int64 = 0; i < 100; i++) { if(first.inputs.at(i) != second.inputs.at(i)) { different++; } }
+            fuzzer.on_bytes("a", { b: char[] -> first.inputs.add(fuzzer.hex(b)); }).seed(1).iterations(100).run();
+            fuzzer.on_bytes("a", { b: char[] -> second.inputs.add(fuzzer.hex(b)); }).seed(2).iterations(100).run();
+            different : long = 0;
+            for(i : long = 0; i < 100; i++) { if(first.inputs.at(i) != second.inputs.at(i)) { different++; } }
             expect_true(different > 80);
         }
         test "the failure found is the same on every run" {
@@ -137,7 +137,7 @@ tests "suite.library.misc2.fuzzing" {
         }
         test "inputs are varied: many lengths, and none beyond the limits" {
             keeper := new record_keeper();
-            fuzzer.on_bytes("sizes", { b: _int8[] -> keeper.runs++; if(sizeof(b) > keeper.longest) { keeper.longest = sizeof(b); } })
+            fuzzer.on_bytes("sizes", { b: char[] -> keeper.runs++; if(sizeof(b) > keeper.longest) { keeper.longest = sizeof(b); } })
                 .seed(11).iterations(2000).max_size(64).run();
             expect(keeper.runs).should_be(2000);
             expect_true(keeper.longest > 30);
@@ -169,7 +169,7 @@ tests "suite.library.misc2.fuzzing" {
             store := new memory_fs();
             store.write_file("seed-1.bin", fuzzer.from_hex("00ff"));
             keeper := new record_keeper();
-            fuzzer.on_bytes("hand", { b: _int8[] -> keeper.inputs.add(fuzzer.hex(b)); }).iterations(0).corpus(store).run();
+            fuzzer.on_bytes("hand", { b: char[] -> keeper.inputs.add(fuzzer.hex(b)); }).iterations(0).corpus(store).run();
             expect(keeper.inputs.size()).should_be(1);
             expect(keeper.inputs.at(0)).should_be("00ff");
             expect(store.list("").size()).should_be(1);
@@ -202,13 +202,13 @@ tests "suite.library.misc2.fuzzing" {
     tests "limits" {
         test "a time budget stops the run" {
             clock := new hand_clock();
-            result := fuzzer.on_bytes("budget", { b: _int8[] -> clock.advance(1000000); }).clock(clock).iterations(1000000).budget_ms(50).run();
+            result := fuzzer.on_bytes("budget", { b: char[] -> clock.advance(1000000); }).clock(clock).iterations(1000000).budget_ms(50).run();
             expect_true(result.runs >= 49);
             expect_true(result.runs <= 52);
         }
         test "a call that takes too long is a failure" {
             clock := new hand_clock();
-            result := fuzzer.on_bytes("slow", { b: _int8[] -> if(sizeof(b) > 3) { clock.advance(500000000); } }).clock(clock)
+            result := fuzzer.on_bytes("slow", { b: char[] -> if(sizeof(b) > 3) { clock.advance(500000000); } }).clock(clock)
                 .seed(1).iterations(500).max_call_ms(100).run();
             expect_false(result.passed());
             expect(result.failures.at(0).problem).should_be("too_slow");
@@ -221,7 +221,7 @@ tests "suite.library.misc2.fuzzing" {
         }
         test "shrinking is limited by its steps" {
             counter := new record_keeper();
-            result := fuzzer.on_bytes("steps", { b: _int8[] -> counter.runs++; if(sizeof(b) > 10) { throw new illegal_state_exception("x"); } })
+            result := fuzzer.on_bytes("steps", { b: char[] -> counter.runs++; if(sizeof(b) > 10) { throw new illegal_state_exception("x"); } })
                 .seed(1).iterations(100).shrink_steps(5).run();
             expect_false(result.passed());
             expect_true(counter.runs < 100);
@@ -243,7 +243,7 @@ tests "suite.library.misc2.fuzzing" {
     tests "reading_typed_values" {
         test "ints stay in their range" {
             ok := true;
-            for(seed : _int64 = 0; seed < 200; seed++) {
+            for(seed : long = 0; seed < 200; seed++) {
                 data := new fuzz_data(fuzzer.from_hex("ff00ff00ff00ff00ff00ff00" + (seed % 256 < 16 ? "0" : "") + "0a"));
                 v := data.consume_int(0 - 5, 5);
                 if(v < 0 - 5 || v > 5) { ok = false; }
@@ -251,7 +251,7 @@ tests "suite.library.misc2.fuzzing" {
             expect_true(ok);
         }
         test "an exhausted reader gives zeros and the low end" {
-            data := new fuzz_data(new _int8[0]);
+            data := new fuzz_data(new char[0]);
             expect(data.consume_byte()).should_be(0);
             expect(data.consume_int(10, 20)).should_be(10);
             expect_false(data.consume_bool());
@@ -275,7 +275,7 @@ tests "suite.library.misc2.fuzzing" {
             text := data.consume_text(8);
             expect_true(text.size() <= 8);
             ok := true;
-            for(i : _int64 = 0; i < text.size(); i++) { if(text.at(i).value < 32 || text.at(i).value > 126) { ok = false; } }
+            for(i : long = 0; i < text.size(); i++) { if(text.at(i) < 32 || text.at(i) > 126) { ok = false; } }
             expect_true(ok);
         }
         test "rest takes what is left" {

@@ -18,7 +18,7 @@ import (
  */
 stable class chip base widget : behavior, shows_words, on_or_off {
     private words : string = "";
-    private chosen : _int64 = 0;
+    private chosen : long = 0;
 
     chip(caption: string) {
         attach(self);
@@ -32,7 +32,7 @@ stable class chip base widget : behavior, shows_words, on_or_off {
     }
 
     /** drawn filled in the app's colour while `on` is not 0 */
-    def selected(on: _int64) : chip {
+    def selected(on: long) : chip {
         chosen = on;
         return self;
     }
@@ -44,7 +44,7 @@ stable class chip base widget : behavior, shows_words, on_or_off {
     /** is it the chosen one? */
     override def is_on() : bool { return chosen != 0; }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
         host := ui_host.current!!;
         f : font = host.font_of(host.look.small_size);
         me.content_w = f.width_of(words) + 22;
@@ -81,7 +81,7 @@ stable class chip base widget : behavior, shows_words, on_or_off {
 stable class badge base widget : behavior, shows_words {
     private words : string = "";
 
-    badge(count: _int64) {
+    badge(count: long) {
         attach(self);
         words = "" + count;
         if(count > 99) { words = "99+"; }
@@ -93,7 +93,7 @@ stable class badge base widget : behavior, shows_words {
     /** the words it shows (asked by UI tests: behavior.sharp, WHAT A WIDGET TELLS ABOUT ITSELF) */
     override def words_shown() : string { return words; }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
         host := ui_host.current!!;
         f : font = host.font_of(host.look.small_size, 1);
         me.content_h = f.line_height + 4;

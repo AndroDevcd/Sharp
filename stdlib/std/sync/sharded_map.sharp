@@ -51,7 +51,7 @@ import (
 class sharded_map<k, v> {
 
     private shards : map_shard<k, v>[];
-    private count : _int64 = 16;
+    private count : long = 16;
 
     /** a map with 16 shards */
     sharded_map() {
@@ -59,23 +59,23 @@ class sharded_map<k, v> {
     }
 
     /** @param shard_count how many independent shards (more means less contention, a little more memory); at least 1 */
-    sharded_map(shard_count: _int64) {
+    sharded_map(shard_count: long) {
         if(shard_count < 1) {
             throw new illegal_argument_exception("a sharded_map needs at least one shard");
         }
         make_shards(shard_count);
     }
 
-    private def make_shards(n: _int64) {
+    private def make_shards(n: long) {
         count = n;
         shards = new map_shard<k, v>[n];
-        for(i : _int64 = 0; i < n; i++) {
+        for(i : long = 0; i < n; i++) {
             shards[i] = new map_shard<k, v>();
         }
     }
 
     private def shard_of(key: k) : map_shard<k, v> {
-        h : _int64 = key.hash_code();
+        h : long = key.hash_code();
         if(h < 0) {
             h = 0 - h;
         }
@@ -208,9 +208,9 @@ class sharded_map<k, v> {
     }
 
     /** number of entries (see the top of the file for what that means while others change the map) */
-    def size() : _int64 {
-        total : _int64 = 0;
-        for(i : _int64 = 0; i < count; i++) {
+    def size() : long {
+        total : long = 0;
+        for(i : long = 0; i < count; i++) {
             part := shards[i];
             lk := part.lk;
             lock(lk) {
@@ -226,7 +226,7 @@ class sharded_map<k, v> {
 
     /** remove everything, shard by shard */
     def clear() {
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             part := shards[i];
             lk := part.lk;
             lock(lk) {
@@ -238,7 +238,7 @@ class sharded_map<k, v> {
     /** a copy of the entries, shard by shard (no lock is held while you use it) */
     def entries() : list<map_entry<k, v> > {
         result := new list<map_entry<k, v> >();
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             part := shards[i];
             lk := part.lk;
             piece : list<map_entry<k, v> >? = null;
@@ -254,7 +254,7 @@ class sharded_map<k, v> {
     def keys() : list<k> {
         result := new list<k>();
         all := entries();
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             result.add(all.at(i).key);
         }
         return result;
@@ -263,7 +263,7 @@ class sharded_map<k, v> {
     /** call `action(key, value)` for every entry of a copy taken shard by shard; no lock is held while it runs */
     def for_each(action: (k, v)()) {
         all := entries();
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             e := all.at(i);
             action(e.key, e.value);
         }

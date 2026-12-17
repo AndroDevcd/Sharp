@@ -32,16 +32,16 @@ import ( std.io, std.system )
  */
 class rotating_writer : text_writer {
     private path : string;
-    private most : _int64 = 0;
-    private keep_numbered : _int64 = 0;
+    private most : long = 0;
+    private keep_numbered : long = 0;
     private by_day : bool = false;
-    private keep_dated : _int64 = 0;
+    private keep_dated : long = 0;
     private each_line : bool = true;
-    private source : ()(_int64)? = null;
+    private source : ()(long)? = null;
 
     private stream : file_stream? = null;
-    private size : _int64 = 0;
-    private day : _int64 = 0;
+    private size : long = 0;
+    private day : long = 0;
     private closed : bool = false;
 
     /** a rotating file at `path` (folders must exist); no rotation until by_size or daily is called */
@@ -50,7 +50,7 @@ class rotating_writer : text_writer {
     }
 
     /** start a new file when a line would take this one past `most_bytes`; keep `keep` full files */
-    def by_size(most_bytes: _int64, keep: _int64) : self {
+    def by_size(most_bytes: long, keep: long) : self {
         if(most_bytes < 1) { throw new illegal_argument_exception("log: a rotating file needs room for at least one byte"); }
         if(keep < 0) { throw new illegal_argument_exception("log: the number of old files to keep cannot be negative"); }
         most = most_bytes;
@@ -59,7 +59,7 @@ class rotating_writer : text_writer {
     }
 
     /** start a new file every day (UTC); keep the `keep_days` newest dated files (0: all) */
-    def daily(keep_days: _int64) : self {
+    def daily(keep_days: long) : self {
         if(keep_days < 0) { throw new illegal_argument_exception("log: the number of days to keep cannot be negative"); }
         by_day = true;
         keep_dated = keep_days;
@@ -73,26 +73,26 @@ class rotating_writer : text_writer {
     }
 
     /** take the time from `now` (milliseconds since 1970) - for tests */
-    def clock(now: ()(_int64)) : self {
+    def clock(now: ()(long)) : self {
         source = now;
         return self;
     }
 
-    private def now() : _int64 {
+    private def now() : long {
         if(source != null) {
             read := source!!;
             return read();
         }
-        return nano_time().value / 1000000;
+        return nano_time() / 1000000;
     }
 
-    private static def day_of(mills: _int64) : _int64 {
+    private static def day_of(mills: long) : long {
         if(mills < 0) { return 0 - ((86400000 - 1 - mills) / 86400000); }
         return mills / 86400000;
     }
 
     /** the name of a day: "2026-12-10" */
-    static def date_name(day_number: _int64) : string {
+    static def date_name(day_number: long) : string {
         return logger.format_time(day_number * 86400000).substring(0, 10);
     }
 
@@ -102,7 +102,7 @@ class rotating_writer : text_writer {
         put(text, false);
     }
 
-    override def write_char(ch: _int64) {
+    override def write_char(ch: long) {
         put(io_strings.from_char(ch), false);
     }
 
@@ -113,8 +113,8 @@ class rotating_writer : text_writer {
     private def put(text: string, line_end: bool) {
         lock(self) {
             if(closed) { throw new io_exception("log: the file " + path + " was closed"); }
-            moment : _int64 = now();
-            extra : _int64 = sizeof(text.data);
+            moment : long = now();
+            extra : long = sizeof(text.data);
             if(line_end) { extra++; }
             if(stream == null) { open_file(moment); }
             if(by_day && size > 0 && day_of(moment) != day) { roll_day(moment); }
@@ -127,7 +127,7 @@ class rotating_writer : text_writer {
         }
     }
 
-    private def open_file(moment: _int64) {
+    private def open_file(moment: long) {
         opened := file_stream.open(path, "a");
         stream = opened;
         found := new file(path);
@@ -141,11 +141,11 @@ class rotating_writer : text_writer {
     }
 
     /** app.log -> app.log.DATE; the dated files beyond the newest `keep_dated` are deleted; a new app.log */
-    private def roll_day(moment: _int64) {
+    private def roll_day(moment: long) {
         close_stream();
         stem : string = path + "." + date_name(day);
         target : string = stem;
-        number : _int64 = 1;
+        number : long = 1;
         while(new file(target).exists()) {
             target = stem + "-" + number;
             number++;
@@ -165,13 +165,13 @@ class rotating_writer : text_writer {
         } else {
             oldest := new file(path + "." + keep_numbered);
             if(oldest.exists()) { oldest.remove(); }
-            for(number : _int64 = keep_numbered - 1; number >= 1; number--) {
+            for(number : long = keep_numbered - 1; number >= 1; number--) {
                 older := new file(path + "." + number);
                 if(older.exists()) { file_natives.rename(older.path, path + "." + (number + 1)); }
             }
             file_natives.rename(path, path + ".1");
         }
-        moment : _int64 = now();
+        moment : long = now();
         open_file(moment);
         size = new file(path).size();
     }
@@ -186,22 +186,22 @@ class rotating_writer : text_writer {
         prefix : string = whole.name() + ".";
         found := new list<string>();
         names : list<string> = new file(folder).list_names();
-        for(i : _int64 = 0; i < names.size(); i++) {
+        for(i : long = 0; i < names.size(); i++) {
             name : string = names.at(i);
             if(io_strings.starts_with(name, prefix) && is_dated(name, sizeof(prefix.data))) { found.add(name); }
         }
         io_strings.sort(found);
-        excess : _int64 = found.size() - keep_dated;
-        for(i : _int64 = 0; i < excess; i++) {
+        excess : long = found.size() - keep_dated;
+        for(i : long = 0; i < excess; i++) {
             new file(folder + "/" + found.at(i)).remove();
         }
     }
 
     /** true when `name` has "dddd-dd-dd" at `from` (and maybe "-n" after it) */
-    private static def is_dated(name: string, from: _int64) : bool {
+    private static def is_dated(name: string, from: long) : bool {
         if(sizeof(name.data) < from + 10) { return false; }
-        for(i : _int64 = 0; i < 10; i++) {
-            c : _int64 = name.data[from + i];
+        for(i : long = 0; i < 10; i++) {
+            c : long = name.data[from + i];
             if(i == 4 || i == 7) { if(c != '-') { return false; } }
             else if(c < '0' || c > '9') { return false; }
         }

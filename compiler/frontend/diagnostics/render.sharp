@@ -37,15 +37,15 @@ def render(d: diagnostic) : string {
     out.append("[" + d.code + "]: " + d.message + "\n");
 
     // how wide the line numbers are
-    width : _int64 = digits_of(line_of(d.table, d.from));
-    for(r : _int64 = 0; r < d.related.size(); r++) {
+    width : long = digits_of(line_of(d.table, d.from));
+    for(r : long = 0; r < d.related.size(); r++) {
         place := d.related.at(r);
-        w : _int64 = digits_of(line_of(place.table, place.from));
+        w : long = digits_of(line_of(place.table, place.from));
         if(w > width) { width = w; }
     }
 
     render_place(out, " -->", d.file, d.source, d.table, d.from, d.to, d.label, '^', width);
-    for(r : _int64 = 0; r < d.related.size(); r++) {
+    for(r : long = 0; r < d.related.size(); r++) {
         place := d.related.at(r);
         render_place(out, " :::", place.file, place.source, place.table, place.from, place.to, place.label, '-', width);
     }
@@ -54,11 +54,11 @@ def render(d: diagnostic) : string {
         pad(out, width + 1);
         out.append("|\n");
     }
-    for(n : _int64 = 0; n < d.notes.size(); n++) {
+    for(n : long = 0; n < d.notes.size(); n++) {
         pad(out, width + 1);
         out.append("= note: " + d.notes.at(n) + "\n");
     }
-    for(h : _int64 = 0; h < d.helps.size(); h++) {
+    for(h : long = 0; h < d.helps.size(); h++) {
         pad(out, width + 1);
         out.append("= help: " + d.helps.at(h) + "\n");
     }
@@ -70,14 +70,14 @@ def render(d: diagnostic) : string {
  * One place: the "--> file:line:column" line, the source line, and the
  * markers under the characters from..to with the label after them.
  */
-def render_place(out: string_builder, arrow: string, file: string, source: _int8[], table: token_table,
-                 from: _int64, to: _int64, label: string, marker: _int64, width: _int64) {
-    size : _int64 = sizeof(source);
+def render_place(out: string_builder, arrow: string, file: string, source: char[], table: token_table,
+                 from: long, to: long, label: string, marker: long, width: long) {
+    size : long = sizeof(source);
     if(from > size) { from = size; }
     if(to < from) { to = from; }
 
-    line : _int64 = line_of(table, from);
-    column : _int64 = column_of(table, from);
+    line : long = line_of(table, from);
+    column : long = column_of(table, from);
 
     pad(out, width - 1);
     out.append(arrow + " " + file + ":" + line + ":" + column + "\n");
@@ -85,9 +85,9 @@ def render_place(out: string_builder, arrow: string, file: string, source: _int8
     out.append("|\n");
 
     // the source line: from its first character up to the line break
-    lines : _int32[] = table.line_starts!!;
-    line_from : _int64 = lines[line - 1];
-    line_to : _int64 = size;
+    lines : int[] = table.line_starts!!;
+    line_from : long = lines[line - 1];
+    line_to : long = size;
     if(line < table.line_count) { line_to = lines[line]; }
     while(line_to > line_from && (source[line_to - 1] == '\n' || source[line_to - 1] == '\r')) {
         line_to--;
@@ -96,23 +96,23 @@ def render_place(out: string_builder, arrow: string, file: string, source: _int8
     number : string = "" + line;
     pad(out, width - sizeof(number.data));
     out.append(number + " | ");
-    for(i : _int64 = line_from; i < line_to; i++) {
-        c : _int64 = source[i];
+    for(i : long = line_from; i < line_to; i++) {
+        c : long = source[i];
         if(c == '\t') { c = ' '; }          // one column per character, so the markers line up
         out.append(c);
     }
     out.append("\n");
 
     // the markers: at least one, and never past the end of the line
-    marked_to : _int64 = to;
+    marked_to : long = to;
     if(marked_to > line_to) { marked_to = line_to; }
-    count : _int64 = marked_to - from;
+    count : long = marked_to - from;
     if(count < 1) { count = 1; }
 
     pad(out, width + 1);
     out.append("| ");
     pad(out, column - 1);
-    for(i : _int64 = 0; i < count; i++) {
+    for(i : long = 0; i < count; i++) {
         out.append(marker);
     }
     if(sizeof(label.data) > 0) {
@@ -121,14 +121,14 @@ def render_place(out: string_builder, arrow: string, file: string, source: _int8
     out.append("\n");
 }
 
-def pad(out: string_builder, spaces: _int64) {
-    for(i : _int64 = 0; i < spaces; i++) {
+def pad(out: string_builder, spaces: long) {
+    for(i : long = 0; i < spaces; i++) {
         out.append(" ");
     }
 }
 
-def digits_of(number: _int64) : _int64 {
-    digits : _int64 = 1;
+def digits_of(number: long) : long {
+    digits : long = 1;
     while(number >= 10) {
         number = number / 10;
         digits++;
@@ -137,18 +137,18 @@ def digits_of(number: _int64) : _int64 {
 }
 
 /** how many of the diagnostics are errors (the others are warnings) */
-def count_errors(found: list<diagnostic>) : decimal {
-    errors : decimal = 0;
-    for(i : _int64 = 0; i < found.size(); i++) {
+def count_errors(found: list<diagnostic>) : double {
+    errors : double = 0;
+    for(i : long = 0; i < found.size(); i++) {
         if(found.at(i).severity == SEVERITY_ERROR) { errors++; }
     }
     return errors;
 }
 
 /** print every diagnostic of a list; returns how many were errors */
-def print_diagnostics(found: list<diagnostic>) : decimal {
-    errors : decimal = 0;
-    for(i : _int64 = 0; i < found.size(); i++) {
+def print_diagnostics(found: list<diagnostic>) : double {
+    errors : double = 0;
+    for(i : long = 0; i < found.size(); i++) {
         d := found.at(i);
         if(d.severity == SEVERITY_ERROR) { errors++; }
         print(render(d));

@@ -76,28 +76,28 @@ import (
 /** the answers for the whole program, worked out once and asked for every call */
 class virtual_targets {
     layout : program_layout;
-    only_body : _int64[];           // per family root address: -1 not asked, -2 more than one body (or none), else the body's address
+    only_body : long[];           // per family root address: -1 not asked, -2 more than one body (or none), else the body's address
 
     virtual_targets(layout: program_layout) {
         self->layout = layout;
-        only_body = new _int64[layout.functions.size() + 1];
-        for(i : _int64 = 0; i < sizeof(only_body); i++) { only_body[i] = 0 - 1; }
+        only_body = new long[layout.functions.size() + 1];
+        for(i : long = 0; i < sizeof(only_body); i++) { only_body[i] = 0 - 1; }
     }
 
     /** case 1: the one kept body of the family whose root has this address, or -1 */
-    def the_only_body(root_address: _int64) : _int64 {
+    def the_only_body(root_address: long) : long {
         if(root_address < 0 || root_address >= sizeof(only_body) - 1) { return 0 - 1; }
         if(only_body[root_address] == 0 - 1) { only_body[root_address] = find_only_body(root_address); }
         if(only_body[root_address] < 0) { return 0 - 1; }
         return only_body[root_address];
     }
 
-    def find_only_body(root_address: _int64) : _int64 {
+    def find_only_body(root_address: long) : long {
         // every function of the executable that answers for this family: the root itself when it
         // has code, and each kept body that names the root as its delegate
-        found : _int64 = 0 - 2;
-        count : _int64 = layout.functions.size();
-        for(f : _int64 = 0; f < count; f++) {
+        found : long = 0 - 2;
+        count : long = layout.functions.size();
+        for(f : long = 0; f < count; f++) {
             made := layout.functions.at(f);
             if(f != root_address && made.delegate_address != root_address) { continue; }
             if(made.kind == FUNCTION_DELEGATE) { continue; }        // no body (the root, or a promise repeated): it never runs
@@ -109,12 +109,12 @@ class virtual_targets {
     }
 
     /** case 2: the body an object of exactly this class runs for the family, or -1 */
-    def body_in_class(class_address: _int64, root_address: _int64) : _int64 {
+    def body_in_class(class_address: long, root_address: long) : long {
         if(class_address < 0 || class_address >= layout.classes.size()) { return 0 - 1; }
         at : class_layout? = layout.classes.at(class_address);
-        for(depth : _int64 = 0; at != null && depth < 64; depth++) {
+        for(depth : long = 0; at != null && depth < 64; depth++) {
             // (the VM searches the same way: the class, then each class above; in a class, the last method first)
-            for(m : _int64 = at!!.methods.size() - 1; m >= 0; m--) {
+            for(m : long = at!!.methods.size() - 1; m >= 0; m--) {
                 made := at!!.methods.at(m);
                 if(made.address != root_address && made.delegate_address != root_address) { continue; }
                 if(made.kind == FUNCTION_DELEGATE || made.kind == FUNCTION_NATIVE || made.ir == null) { return 0 - 1; }
@@ -127,11 +127,11 @@ class virtual_targets {
 }
 
 /** every virtual call of the function whose one body can be worked out becomes a direct call: how many */
-def devirtualize_calls(analyses: function_analyses, targets: virtual_targets) : _int64 {
+def devirtualize_calls(analyses: function_analyses, targets: virtual_targets) : long {
     code := analyses.code;
-    total : _int64 = code.instructions.size();
-    any : _int64 = 0;
-    for(i : _int64 = 0; i < total && any == 0; i++) {
+    total : long = code.instructions.size();
+    any : long = 0;
+    for(i : long = 0; i < total && any == 0; i++) {
         at := code.instructions.at(i);
         if(at.kind == IR_CALL && at.number == CALL_HOW_VIRTUAL) { any = 1; }
     }
@@ -142,21 +142,21 @@ def devirtualize_calls(analyses: function_analyses, targets: virtual_targets) : 
     graph := analyses.graph();
     not_null := find_not_null(graph);
     known := new slot_set(code.slot_count());
-    body_of := new _int64[total + 1];           // per instruction: the body its call goes to, -1 none
-    guarded := new _int64[total + 1];           // 1: the object may be null there
+    body_of := new long[total + 1];           // per instruction: the body its call goes to, -1 none
+    guarded := new long[total + 1];           // 1: the object may be null there
     found := new number_list();
-    done : _int64 = 0;
-    guards : _int64 = 0;
-    for(b : _int64 = 0; b < graph.blocks; b++) {
+    done : long = 0;
+    guards : long = 0;
+    for(b : long = 0; b < graph.blocks; b++) {
         not_null.load_before_block(b, known);
-        for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
+        for(i : long = graph.starts[b]; i < graph.ends[b]; i++) {
             call := code.instructions.at(i);
             body_of[i] = 0 - 1;
             if(call.kind == IR_CALL && call.number == CALL_HOW_VIRTUAL && call.detail >= 0
                && call.arguments != null && call.arguments!!.count > 0) {
-                receiver : _int64 = call.arguments!!.at(0);
-                body : _int64 = targets.the_only_body(call.detail);
-                fresh : _int64 = 0;
+                receiver : long = call.arguments!!.at(0);
+                body : long = targets.the_only_body(call.detail);
+                fresh : long = 0;
                 if(body < 0 && code.tries.size() == 0) {
                     // case 2: every object the slot can hold here was made in this function, all of one class
                     body = body_for_fresh_object(code, graph, targets, i, receiver, call.detail, found);
@@ -178,14 +178,14 @@ def devirtualize_calls(analyses: function_analyses, targets: virtual_targets) : 
 
     // ---- the calls rewritten
     if(guards == 0) {
-        for(i : _int64 = 0; i < total; i++) {
+        for(i : long = 0; i < total; i++) {
             if(body_of[i] >= 0) { make_direct(code.instructions.at(i), targets, body_of[i]); }
         }
         // (only how a call reaches its function changed: no slot, no block - the analyses stand)
         return done;
     }
     made_list := new list<ir_instruction>();
-    for(i : _int64 = 0; i < total; i++) {
+    for(i : long = 0; i < total; i++) {
         call := code.instructions.at(i);
         if(body_of[i] < 0) {
             made_list.add(call);
@@ -197,10 +197,10 @@ def devirtualize_calls(analyses: function_analyses, targets: virtual_targets) : 
             continue;
         }
         // is_null %t, %object ; jump_if %t, SLOW ; call body ; jump DONE ; SLOW: the virtual call ; DONE:
-        answer : _int64 = code.slot_kinds.count;
+        answer : long = code.slot_kinds.count;
         code.slot_kinds.add(SLOT_INT);
-        slow : _int64 = code.label_count;
-        after : _int64 = code.label_count + 1;
+        slow : long = code.label_count;
+        after : long = code.label_count + 1;
         code.label_count = code.label_count + 2;
         test := new ir_instruction(IR_IS_NULL);
         test.target = answer;
@@ -226,12 +226,12 @@ def devirtualize_calls(analyses: function_analyses, targets: virtual_targets) : 
 }
 
 /** case 2: the body for the family `root_address` when `slot`, as instruction `at` reads it, can only hold new objects of one class; else -1 */
-def body_for_fresh_object(code: ir_function, graph: flow_graph, targets: virtual_targets, at: _int64, slot: _int64,
-                          root_address: _int64, found: number_list) : _int64 {
+def body_for_fresh_object(code: ir_function, graph: flow_graph, targets: virtual_targets, at: long, slot: long,
+                          root_address: long, found: number_list) : long {
     found.count = 0;
     if(!reaching_definitions(code, graph, at, slot, found) || found.count == 0) { return 0 - 1; }
-    made_class : _int64 = 0 - 1;
-    for(d : _int64 = 0; d < found.count; d++) {
+    made_class : long = 0 - 1;
+    for(d : long = 0; d < found.count; d++) {
         made := code.instructions.at(found.at(d));
         if(made.kind != IR_NEW_OBJECT || made.declaration == null) { return 0 - 1; }
         if(made_class >= 0 && made.declaration!!.address != made_class) { return 0 - 1; }
@@ -241,14 +241,14 @@ def body_for_fresh_object(code: ir_function, graph: flow_graph, targets: virtual
 }
 
 /** the call goes straight to the function with this address */
-def make_direct(call: ir_instruction, targets: virtual_targets, body: _int64) {
+def make_direct(call: ir_instruction, targets: virtual_targets, body: long) {
     call.declaration = targets.layout.functions.at(body).of;
     call.number = CALL_HOW_DIRECT;
     call.detail = 0 - 1;
 }
 
 /** `label:` */
-def label_instruction(label: _int64) : ir_instruction {
+def label_instruction(label: long) : ir_instruction {
     made := new ir_instruction(IR_LABEL);
     made.number = label;
     return made;

@@ -7,17 +7,17 @@ class atomic_histogram {
     counts : atomic_int[] = new atomic_int[time_histogram.BUCKETS];
 
     atomic_histogram() {
-        for(i : _int64 = 0; i < time_histogram.BUCKETS; i++) { counts[i] = new atomic_int(); }
+        for(i : long = 0; i < time_histogram.BUCKETS; i++) { counts[i] = new atomic_int(); }
     }
 
-    def add(micros: _int64) {
+    def add(micros: long) {
         counts[time_histogram.bucket_of(micros)].increment();
     }
 
     /** the counts at this moment, as an ordinary time_histogram (the difference of two of them is a window) */
     def snapshot() : time_histogram {
         made := new time_histogram();
-        for(i : _int64 = 0; i < time_histogram.BUCKETS; i++) { made.counts[i] = counts[i].read(); }
+        for(i : long = 0; i < time_histogram.BUCKETS; i++) { made.counts[i] = counts[i].read(); }
         return made;
     }
 }
@@ -31,9 +31,9 @@ class atomic_histogram {
 class gc_watch {
     static guard : string = "soak gc watch";
     static started : bool = false;
-    static seen : _int64 = 0;
-    static worst : decimal = 0;
-    static slow : _int64 = 0;
+    static seen : long = 0;
+    static worst : double = 0;
+    static slow : long = 0;
 
     static def start() {
         lock(guard) {
@@ -44,7 +44,7 @@ class gc_watch {
         watcher.start();
     }
 
-    static def watch(args: object[]) : int_ref {
+    static def watch(args: object[]) : int {
         while(true) {
             thread.sleep(50);
             now := gc.stats();
@@ -60,17 +60,17 @@ class gc_watch {
     }
 
     /** milliseconds; starts the next window */
-    static def take_worst() : decimal {
+    static def take_worst() : double {
         lock(guard) {
-            answer : decimal = worst;
+            answer : double = worst;
             worst = 0;
             return answer;
         }
     }
 
-    static def take_slow() : _int64 {
+    static def take_slow() : long {
         lock(guard) {
-            answer : _int64 = slow;
+            answer : long = slow;
             slow = 0;
             return answer;
         }

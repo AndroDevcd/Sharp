@@ -78,13 +78,13 @@ class char_sets {
      * Throws illegal_argument_exception if last is before first.
      */
     static def range(first: char_ref, last: char_ref): string {
-        from : decimal = first.value;
-        to : decimal = last.value;
+        from : double = first.value;
+        to : double = last.value;
         if(to < from)
             throw new illegal_argument_exception("range: the last character comes before the first");
 
-        buffer := new _int8[to - from + 1];
-        for(c : decimal = from; c <= to; c++) {
+        buffer := new char[to - from + 1];
+        for(c : double = from; c <= to; c++) {
             buffer[c - from] = c;
         }
         return new string(buffer);
@@ -108,12 +108,12 @@ class char_sets {
 
     /** Appends the characters of `text` that `out` does not hold yet. */
     private static def append_new(out: char_buffer, text: string) {
-        n : decimal = sizeof(text.data);
-        for(i : decimal = 0; i < n; i++) {
-            c : decimal = text.data[i];
-            known : decimal = 0;
-            have : decimal = out.length();
-            for(k : decimal = 0; k < have; k++) {
+        n : double = sizeof(text.data);
+        for(i : double = 0; i < n; i++) {
+            c : double = text.data[i];
+            known : double = 0;
+            have : double = out.length();
+            for(k : double = 0; k < have; k++) {
                 if(out.char_at(k) == c) {
                     known = 1;
                     break;
@@ -148,7 +148,7 @@ class char_sets {
     }
 
     /** How many characters of `text` are in `set_chars` (count_in("a1b22", digits()) is 3). */
-    static def count_in(text: string, set_chars: string): decimal {
+    static def count_in(text: string, set_chars: string): double {
         return sizeof(text.retain_chars(set_chars).data);
     }
 }

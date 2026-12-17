@@ -39,7 +39,7 @@ import (
  * @param through_type  1: written `point.z` (through the class name); 0: through a value
  * @param also          one more note for the message; "" for none (`hidden_class_note`)
  */
-def report_no_member(context: analysis_context, owner: sharp_class, name: string, node: _int64, through_type: _int64, also: string) {
+def report_no_member(context: analysis_context, owner: sharp_class, name: string, node: long, through_type: long, also: string) {
     if(already_reported(context, "E0402", node)) { return; }
     if(members_are_uncertain(owner)) { return; }
     // `base->f()` in a class whose base was not found: `base` is only `_object_` for want of the real one
@@ -82,7 +82,7 @@ def hidden_class_note(context: analysis_context, value: bound_expression) : stri
     if(field.owner == null) { return ""; }
     same := field.module.declared.find_type(field.name);
     if(same == null || same == field.owner!!.written) { return ""; }
-    kind : _int64 = same!!.kind;
+    kind : long = same!!.kind;
     if(kind != D_CLASS && kind != D_INTERFACE && kind != D_ENUM) { return ""; }
     return "`" + field.name + "` here is the field of `" + field.owner!!.written.name + "`; the " + declaration_kind_name(kind)
            + " `" + field.name + "` is written `" + field.module.name + "#" + field.name + "` inside `" + field.owner!!.written.name + "`";
@@ -94,9 +94,9 @@ def hidden_class_note(context: analysis_context, value: bound_expression) : stri
  * base class or interface that was not found (sharp_class.members_uncertain):
  * the member may well be in the part of the class the compiler could not see.
  */
-def members_are_uncertain(owner: sharp_class) : _int64 {
+def members_are_uncertain(owner: sharp_class) : long {
     up : sharp_class? = owner;
-    for(depth : _int64 = 0; up != null && depth < 256; depth++) {
+    for(depth : long = 0; up != null && depth < 256; depth++) {
         if(up!!.members_uncertain == 1 || up!!.written.members_uncertain == 1) { return 1; }
         up = up!!.base_class;
     }
@@ -108,7 +108,7 @@ def members_are_uncertain(owner: sharp_class) : _int64 {
  * root class every class has, `_object_`, which is rarely what was meant.
  * Says so, and how to give the class the base it was written for.
  */
-def add_base_without_base_class(context: analysis_context, d: diagnostic, owner: sharp_class, node: _int64) {
+def add_base_without_base_class(context: analysis_context, d: diagnostic, owner: sharp_class, node: long) {
     if(!is_asked_of_base(context, node) || context.class_of == null) { return; }
     tree : syntax_tree = context.tree;
     user : sharp_class = context.class_of!!;
@@ -119,11 +119,11 @@ def add_base_without_base_class(context: analysis_context, d: diagnostic, owner:
 }
 
 /** is the member name at `node` written after `base`: `base->f`, `base.f`? */
-def is_asked_of_base(context: analysis_context, node: _int64) : _int64 {
+def is_asked_of_base(context: analysis_context, node: long) : long {
     tree : syntax_tree = context.tree;
-    parent : _int64 = tree.parents!![node];
+    parent : long = tree.parents!![node];
     if(parent < 0 || tree.kinds!![parent] != N_MEMBER) { return 0; }
-    receiver : _int64 = tree.first_child!![parent];
+    receiver : long = tree.first_child!![parent];
     return receiver >= 0 && tree.kinds!![receiver] == N_BASE_VALUE;
 }
 
@@ -132,7 +132,7 @@ def is_asked_of_base(context: analysis_context, node: _int64) : _int64 {
  * is the CONSTRUCTOR, which runs once, when the object is made; it is not a
  * function of the finished object. (C++: "cannot explicitly call constructor".)
  */
-def report_constructor_as_member(context: analysis_context, owner: sharp_class, node: _int64) {
+def report_constructor_as_member(context: analysis_context, owner: sharp_class, node: long) {
     name := owner.written.name;
     d := problem_at(context, "E0508", "`" + name + "` is the constructor of `" + name + "`: it cannot be used on an object", node);
     d.with_label("a constructor runs once, when the object is made");
@@ -148,9 +148,9 @@ def report_constructor_as_member(context: analysis_context, owner: sharp_class, 
  *
  * @param only_static  1: only what can be reached through the class name
  */
-def what_it_has(owner: sharp_class, only_static: _int64, wanted: string) : string {
+def what_it_has(owner: sharp_class, only_static: long, wanted: string) : string {
     text := new string_builder("`" + shortened(owner.name, 40) + "` has: ");
-    shown : _int64 = 0;
+    shown : long = 0;
     seen := new hash_map<string, string>();
     ordered := owner.members!!.ordered;
     // `to_decimal` with nothing close: the members that start the same way (`to_double`,
@@ -159,23 +159,23 @@ def what_it_has(owner: sharp_class, only_static: _int64, wanted: string) : strin
     prefix := written_prefix(wanted);
     listed := new list<sharp_declaration>();
     distances := new list<int_ref>();
-    for(round : _int64 = 0; round < 2; round++) {
-        first_of_round : _int64 = listed.size();
-        for(i : _int64 = 0; i < ordered.size(); i++) {
+    for(round : long = 0; round < 2; round++) {
+        first_of_round : long = listed.size();
+        for(i : long = 0; i < ordered.size(); i++) {
             member := ordered.at(i);
             if(!can_be_named(member.kind) || seen.at(member.name) != null) { continue; }
             if(only_static == 1 && (member.kind == D_FIELD || member.kind == D_FUNCTION) && !member.has(FLAG_STATIC)) { continue; }
             if(round == 0 && (sizeof(prefix.data) == 0 || !member.name.starts_with(prefix))) { continue; }
             seen.put(member.name, member.name);
-            distance : _int64 = 0;
+            distance : long = 0;
             if(round == 0) { distance = name_distance(wanted, member.name, 64); }
-            place : _int64 = listed.size();
+            place : long = listed.size();
             while(place > first_of_round && distances.at(place - 1).value > distance) { place--; }
             listed.insert(place, member);
             distances.insert(place, new int_ref(distance));
         }
     }
-    for(i : _int64 = 0; i < listed.size(); i++) {
+    for(i : long = 0; i < listed.size(); i++) {
         member := listed.at(i);
         if(shown == 8) { text.append(", ..."); break; }
         if(shown > 0) { text.append(", "); }
@@ -196,9 +196,9 @@ def what_it_has(owner: sharp_class, only_static: _int64, wanted: string) : strin
  * first three letters of a name without one. "" for a name too short.
  */
 def written_prefix(name: string) : string {
-    chars : _int8[]? = name.data;
-    length : _int64 = sizeof(chars);
-    for(i : _int64 = 1; i < length - 1 && i < 6; i++) {
+    chars : char[]? = name.data;
+    length : long = sizeof(chars);
+    for(i : long = 1; i < length - 1 && i < 6; i++) {
         if(chars!![i] == '_') { return new string(chars!!, 0, i + 1); }
     }
     if(length < 4) { return ""; }
@@ -206,14 +206,14 @@ def written_prefix(name: string) : string {
 }
 
 /** E0403: `module#name` where the module declares no such name */
-def report_not_in_module(context: analysis_context, module: sharp_module, name: string, node: _int64) {
+def report_not_in_module(context: analysis_context, module: sharp_module, name: string, node: long) {
     d := problem_at(context, "E0403", "module `" + module.name + "` declares nothing named `" + name + "`", node);
     d.with_label("not in `" + module.name + "`");
     known := new list<string>();
     add_declared_names(module.declared, known);
     close := closest_names(name, known, 3);
     suggest_names(d, close);
-    for(i : _int64 = 0; i < context.prog.module_list.size(); i++) {
+    for(i : long = 0; i < context.prog.module_list.size(); i++) {
         other := context.prog.module_list.at(i);
         if(other != module && other.declared.find(name) != null) {
             d.with_help("`" + name + "` is declared in module `" + other.name + "`: write `" + other.name + "#" + name + "`");

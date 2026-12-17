@@ -35,36 +35,36 @@ import ( std.io, platform.kernel )
  */
 class unicode {
     // the general categories, the numbers category() gives (the order of utf8proc)
-    static const unassigned : _int64 = 0;
-    static const uppercase_letter : _int64 = 1;
-    static const lowercase_letter : _int64 = 2;
-    static const titlecase_letter : _int64 = 3;
-    static const modifier_letter : _int64 = 4;
-    static const other_letter : _int64 = 5;
-    static const nonspacing_mark : _int64 = 6;
-    static const spacing_mark : _int64 = 7;
-    static const enclosing_mark : _int64 = 8;
-    static const decimal_digit : _int64 = 9;
-    static const letter_number : _int64 = 10;
-    static const other_number : _int64 = 11;
-    static const connector_punctuation : _int64 = 12;
-    static const dash_punctuation : _int64 = 13;
-    static const open_punctuation : _int64 = 14;
-    static const close_punctuation : _int64 = 15;
-    static const initial_punctuation : _int64 = 16;
-    static const final_punctuation : _int64 = 17;
-    static const other_punctuation : _int64 = 18;
-    static const math_symbol : _int64 = 19;
-    static const currency_symbol : _int64 = 20;
-    static const modifier_symbol : _int64 = 21;
-    static const other_symbol : _int64 = 22;
-    static const space_separator : _int64 = 23;
-    static const line_separator : _int64 = 24;
-    static const paragraph_separator : _int64 = 25;
-    static const control : _int64 = 26;
-    static const format : _int64 = 27;
-    static const surrogate : _int64 = 28;
-    static const private_use : _int64 = 29;
+    static const unassigned : long = 0;
+    static const uppercase_letter : long = 1;
+    static const lowercase_letter : long = 2;
+    static const titlecase_letter : long = 3;
+    static const modifier_letter : long = 4;
+    static const other_letter : long = 5;
+    static const nonspacing_mark : long = 6;
+    static const spacing_mark : long = 7;
+    static const enclosing_mark : long = 8;
+    static const decimal_digit : long = 9;
+    static const letter_number : long = 10;
+    static const other_number : long = 11;
+    static const connector_punctuation : long = 12;
+    static const dash_punctuation : long = 13;
+    static const open_punctuation : long = 14;
+    static const close_punctuation : long = 15;
+    static const initial_punctuation : long = 16;
+    static const final_punctuation : long = 17;
+    static const other_punctuation : long = 18;
+    static const math_symbol : long = 19;
+    static const currency_symbol : long = 20;
+    static const modifier_symbol : long = 21;
+    static const other_symbol : long = 22;
+    static const space_separator : long = 23;
+    static const line_separator : long = 24;
+    static const paragraph_separator : long = 25;
+    static const control : long = 26;
+    static const format : long = 27;
+    static const surrogate : long = 28;
+    static const private_use : long = 29;
 
     /** the first one is Unknown; the names are the Unicode ones ("Latin", "Cyrillic", "Han") */
     private static category_names : string[] = new string[] {
@@ -87,14 +87,14 @@ class unicode {
     }
 
     /** the properties of `point` packed in one number: see area_text.cpp (category, width, grapheme class, combining class ...) */
-    static def packed(point: _int64) : _int64 {
+    static def packed(point: long) : long {
         if(point < 0 || point > 1114111) { return 0; }
         require();
         return text_door.of_point(254, point, 0);
     }
 
     /** the general category of `point`: a number, compare with unicode.uppercase_letter and the others (0, "unassigned", for what is none) */
-    static def category(point: _int64) : _int64 {
+    static def category(point: long) : long {
         if(point >= 0 && point < 128) {
             if(point >= 65 && point <= 90) { return 1; }
             if(point >= 97 && point <= 122) { return 2; }
@@ -105,72 +105,72 @@ class unicode {
     }
 
     /** the general category of `point` as the two letters of the standard: "Lu", "Ll", "Nd", "Zs", "Cn" ... */
-    static def category_name(point: _int64) : string {
+    static def category_name(point: long) : string {
         return category_names[category(point)];
     }
 
     /** true when the category of `point` is the number `kind` */
-    static def has_category(point: _int64, kind: _int64) : bool {
+    static def has_category(point: long, kind: long) : bool {
         return category(point) == kind;
     }
 
     /** true when `point` is a letter (Lu, Ll, Lt, Lm, Lo) */
-    static def is_letter(point: _int64) : bool {
+    static def is_letter(point: long) : bool {
         c := category(point);
         return c >= 1 && c <= 5;
     }
 
     /** true when `point` is an uppercase letter (Lu) */
-    static def is_upper(point: _int64) : bool {
+    static def is_upper(point: long) : bool {
         return category(point) == 1;
     }
 
     /** true when `point` is a lowercase letter (Ll) */
-    static def is_lower(point: _int64) : bool {
+    static def is_lower(point: long) : bool {
         return category(point) == 2;
     }
 
     /** true when `point` is a titlecase letter (Lt: "ǅ") */
-    static def is_title(point: _int64) : bool {
+    static def is_title(point: long) : bool {
         return category(point) == 3;
     }
 
     /** true when `point` is a mark that goes on another character (Mn, Mc, Me): accents, vowel signs */
-    static def is_mark(point: _int64) : bool {
+    static def is_mark(point: long) : bool {
         c := category(point);
         return c >= 6 && c <= 8;
     }
 
     /** true when `point` is a decimal digit (Nd) of any script: "٤" and "४" are, "½" and "Ⅳ" are not */
-    static def is_digit(point: _int64) : bool {
+    static def is_digit(point: long) : bool {
         return category(point) == 9;
     }
 
     /** true when `point` is a number of any kind (Nd, Nl, No): digits, roman numerals, fractions, superscripts */
-    static def is_number(point: _int64) : bool {
+    static def is_number(point: long) : bool {
         c := category(point);
         return c >= 9 && c <= 11;
     }
 
     /** true when `point` is a letter or a decimal digit */
-    static def is_alphanumeric(point: _int64) : bool {
+    static def is_alphanumeric(point: long) : bool {
         return is_letter(point) || is_digit(point);
     }
 
     /** true when `point` is punctuation (Pc Pd Ps Pe Pi Pf Po) */
-    static def is_punctuation(point: _int64) : bool {
+    static def is_punctuation(point: long) : bool {
         c := category(point);
         return c >= 12 && c <= 18;
     }
 
     /** true when `point` is a symbol (Sm Sc Sk So): "+", "$", "^", "©", emoji */
-    static def is_symbol(point: _int64) : bool {
+    static def is_symbol(point: long) : bool {
         c := category(point);
         return c >= 19 && c <= 22;
     }
 
     /** true when `point` is white space: Zs, Zl, Zp and TAB, LF, VT, FF, CR, NEL (U+0085); U+200B (zero width space) is not */
-    static def is_space(point: _int64) : bool {
+    static def is_space(point: long) : bool {
         if(point == 32 || (point >= 9 && point <= 13)) { return true; }
         if(point < 128) { return false; }
         if(point == 133) { return true; }
@@ -179,33 +179,33 @@ class unicode {
     }
 
     /** true when `point` is a control character (Cc: U+0000 to U+001F, U+007F to U+009F) */
-    static def is_control(point: _int64) : bool {
+    static def is_control(point: long) : bool {
         return category(point) == 26;
     }
 
     /** true when `point` is a format character (Cf: zero width joiner, soft hyphen, the direction marks) */
-    static def is_format(point: _int64) : bool {
+    static def is_format(point: long) : bool {
         return category(point) == 27;
     }
 
     /** true when `point` has a character assigned in this version of Unicode (private use and surrogates count as assigned) */
-    static def is_assigned(point: _int64) : bool {
+    static def is_assigned(point: long) : bool {
         return category(point) != 0;
     }
 
     /** the combining class of `point`: 0 for a character that does not combine, 230 for an accent above, ... (Unicode's "ccc") */
-    static def combining_class(point: _int64) : _int64 {
+    static def combining_class(point: long) : long {
         if(point >= 0 && point < 768) { return 0; }
         return (packed(point) >> 16) & 255;
     }
 
     /** true for the "default ignorable" characters (soft hyphen, zero width joiner and non-joiner, variation selectors ...) */
-    static def is_default_ignorable(point: _int64) : bool {
+    static def is_default_ignorable(point: long) : bool {
         return ((packed(point) >> 24) & 1) == 1;
     }
 
     /** true for the characters whose picture is mirrored in right to left text: ( ) < > [ ] { } and more */
-    static def is_mirrored(point: _int64) : bool {
+    static def is_mirrored(point: long) : bool {
         return ((packed(point) >> 25) & 1) == 1;
     }
 
@@ -214,35 +214,35 @@ class unicode {
      * 2 (wide: Chinese, Japanese and Korean characters, full-width forms, most emoji). From the East Asian Width property
      * of the standard, so "ambiguous" characters (Greek, box drawing ...) are 1 - see is_ambiguous_width.
      */
-    static def width(point: _int64) : _int64 {
+    static def width(point: long) : long {
         if(point >= 32 && point < 127) { return 1; }
         return (packed(point) >> 5) & 3;
     }
 
     /** true when the East Asian Width of `point` is "ambiguous": 1 column in most places, 2 in East Asian terminals */
-    static def is_ambiguous_width(point: _int64) : bool {
+    static def is_ambiguous_width(point: long) : bool {
         return ((packed(point) >> 7) & 1) == 1;
     }
 
     /** the script of `point` by its Unicode name: "Latin", "Greek", "Han", "Hiragana", "Common" (punctuation, digits), "Inherited" (marks), "Unknown" */
-    static def script(point: _int64) : string {
+    static def script(point: long) : string {
         if(point < 0 || point > 1114111) { return "Unknown"; }
         require();
         return script_name(script_id(point));
     }
 
     /** the number of the script of `point` in the Unicode list (0 is Unknown): for a fast comparison; names: script_name */
-    static def script_id(point: _int64) : _int64 {
+    static def script_id(point: long) : long {
         if(point < 0 || point > 1114111) { return 0; }
         require();
-        points := new _int64[] { point };
+        points := new long[] { point };
         done : native_answer = text_door.from_points(259, points, 2);
-        found := done.made as _int64[];
+        found := done.made as long[];
         return found[0];
     }
 
     /** the name of the script with the number `id` ("Unknown" for 0 and for a number that is none) */
-    static def script_name(id: _int64) : string {
+    static def script_name(id: long) : string {
         require();
         done : native_answer = text_door.script_name(id);
         if(done.made == null) { return "Unknown"; }
@@ -250,12 +250,12 @@ class unicode {
     }
 
     /** true when `point` is in the script `name` ("Latin", "Han" ...) */
-    static def is_script(point: _int64, name: string) : bool {
+    static def is_script(point: long, name: string) : bool {
         return script(point) == name;
     }
 
     /** true when `point` has a numeric value of any kind: digits, "½", "Ⅻ", "三", "②" ... */
-    static def has_numeric_value(point: _int64) : bool {
+    static def has_numeric_value(point: long) : bool {
         if(point < 0 || point > 1114111) { return false; }
         if(point >= 48 && point <= 57) { return true; }
         require();
@@ -263,7 +263,7 @@ class unicode {
     }
 
     /** the numerator of the numeric value of `point` ("½" has 1, "三" has 3), 0 when it has none */
-    static def numeric_numerator(point: _int64) : _int64 {
+    static def numeric_numerator(point: long) : long {
         if(point >= 48 && point <= 57) { return point - 48; }
         if(point < 0 || point > 1114111) { return 0; }
         require();
@@ -271,7 +271,7 @@ class unicode {
     }
 
     /** the denominator of the numeric value of `point` ("½" has 2; whole numbers 1), 0 when it has none */
-    static def numeric_denominator(point: _int64) : _int64 {
+    static def numeric_denominator(point: long) : long {
         if(point >= 48 && point <= 57) { return 1; }
         if(point < 0 || point > 1114111) { return 0; }
         require();
@@ -279,21 +279,21 @@ class unicode {
     }
 
     /** the numeric value of `point` as a number (0.5 for "½", 1000 for "千"), or 0 when it has none: ask has_numeric_value first */
-    static def numeric_value(point: _int64) : decimal {
+    static def numeric_value(point: long) : double {
         d := numeric_denominator(point);
         if(d == 0) { return 0; }
         return numeric_numerator(point) / (d * 1.0);
     }
 
     /** the value of `point` when it is a decimal digit (Nd) of any script, 0 to 9, else -1 */
-    static def digit_value(point: _int64) : _int64 {
+    static def digit_value(point: long) : long {
         if(point >= 48 && point <= 57) { return point - 48; }
         if(!is_digit(point)) { return 0 - 1; }
         return numeric_numerator(point);
     }
 
     /** the simple uppercase mapping of `point` (one code point to one); the same code point when there is none ("ß" has no simple one) */
-    static def to_upper(point: _int64) : _int64 {
+    static def to_upper(point: long) : long {
         if(point >= 97 && point <= 122) { return point - 32; }
         if(point >= 0 && point < 128) { return point; }
         if(point < 0 || point > 1114111) { return point; }
@@ -302,7 +302,7 @@ class unicode {
     }
 
     /** the simple lowercase mapping of `point` */
-    static def to_lower(point: _int64) : _int64 {
+    static def to_lower(point: long) : long {
         if(point >= 65 && point <= 90) { return point + 32; }
         if(point >= 0 && point < 128) { return point; }
         if(point < 0 || point > 1114111) { return point; }
@@ -311,7 +311,7 @@ class unicode {
     }
 
     /** the simple titlecase mapping of `point` (what goes first in a capitalized word: "ǆ" gives "ǅ", not "Ǆ") */
-    static def to_title(point: _int64) : _int64 {
+    static def to_title(point: long) : long {
         if(point >= 97 && point <= 122) { return point - 32; }
         if(point >= 0 && point < 128) { return point; }
         if(point < 0 || point > 1114111) { return point; }
@@ -320,7 +320,7 @@ class unicode {
     }
 
     /** true when `point` is a Unicode scalar value: 0 to 0x10FFFF, not a surrogate */
-    static def is_scalar_value(point: _int64) : bool {
+    static def is_scalar_value(point: long) : bool {
         return utf8.is_scalar_value(point);
     }
 }

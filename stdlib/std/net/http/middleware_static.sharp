@@ -5,7 +5,7 @@ import ( std.io, std.c, std.system )
 /** is a path a symbolic link (unix) or a reparse point such as a junction or symlink (Windows)? the one question static_files asks the system that file does not answer */
 class path_links {
     extern "unix:c" {
-        static def readlink(target: string, into: _int8[], count: c_size) : c_ssize;
+        static def readlink(target: string, into: char[], count: c_size) : c_ssize;
     }
     extern "windows:kernel32" {
         static def GetFileAttributesA(target: string) : c_uint;
@@ -14,10 +14,10 @@ class path_links {
     /** true when `target` itself (not what it leads to) is a link; false for anything else, and for a path that does not exist */
     static def is_link(target: string) : bool {
         if(platform_info.is_windows()) {
-            found : _int64 = path_links.GetFileAttributesA(target);
+            found : long = path_links.GetFileAttributesA(target);
             return found != 4294967295 && found != 0 - 1 && (found & 0x400) != 0;
         }
-        buffer := new _int8[8];
+        buffer := new char[8];
         return path_links.readlink(target, buffer, 8) >= 0;
     }
 }
@@ -69,7 +69,7 @@ class static_files {
     private links : bool = false;
     private sniff_guard : bool = true;
     /** the largest file served (bytes) */
-    most_size : _int64 = 32 * 1024 * 1024;
+    most_size : long = 32 * 1024 * 1024;
 
     private static const devices : string = "|CON|PRN|AUX|NUL|COM1|COM2|COM3|COM4|COM5|COM6|COM7|COM8|COM9|LPT1|LPT2|LPT3|LPT4|LPT5|LPT6|LPT7|LPT8|LPT9|";
 
@@ -116,7 +116,7 @@ class static_files {
 
     /** the media type of a file name, by its ending (a longer list than http_types.of_name's) */
     static def type_of(name: string) : string {
-        dot : _int64 = io_strings.last_index_of(name, '.') as _int64;
+        dot : long = io_strings.last_index_of(name, '.') as long;
         if(dot < 0) { return "application/octet-stream"; }
         ending : string = io_strings.to_lower(io_strings.slice_from(name, dot + 1));
         if(ending == "avif") { return "image/avif"; }
@@ -144,15 +144,15 @@ class static_files {
 
     /** the decoded segments of the part of the path after the prefix; null when the path is refused (400 is said by the caller through `bad_encoding`) */
     private def segments_of(rest: string) : list<string>? {
-        n : _int64 = sizeof(rest.data);
+        n : long = sizeof(rest.data);
         decoded := new byte_buffer(n + 1);
-        i : _int64 = 0;
+        i : long = 0;
         while(i < n) {
-            ch : _int64 = rest.data!![i];
+            ch : long = rest.data!![i];
             if(ch == '%') {
                 if(i + 2 >= n) { return null; }
-                high : _int64 = character.digit_value(rest.data!![i + 1], 16);
-                low : _int64 = character.digit_value(rest.data!![i + 2], 16);
+                high : long = character.digit_value(rest.data!![i + 1], 16);
+                low : long = character.digit_value(rest.data!![i + 2], 16);
                 if(high < 0 || low < 0) { return null; }
                 decoded.put_int8(high * 16 + low);
                 i = i + 3;
@@ -161,11 +161,11 @@ class static_files {
                 i++;
             }
         }
-        bytes : _int8[] = decoded.to_array() ?: new _int8[0];
+        bytes : char[] = decoded.to_array() ?: new char[0];
         made := new list<string>();
         current := new char_buffer();
-        for(k : _int64 = 0; k <= sizeof(bytes); k++) {
-            ch : _int64 = k < sizeof(bytes) ? (bytes[k] & 0xFF) : '/';
+        for(k : long = 0; k <= sizeof(bytes); k++) {
+            ch : long = k < sizeof(bytes) ? (bytes[k] & 0xFF) : '/';
             if(ch == '/' || ch == '\\') {
                 if(current.length() > 0) { made.add(current.build()); }
                 current.clear();
@@ -178,27 +178,27 @@ class static_files {
 
     /** false for a segment that must not be served (see the top of this class) */
     private def segment_ok(segment: string) : bool {
-        n : _int64 = sizeof(segment.data);
+        n : long = sizeof(segment.data);
         if(n == 0) { return true; }
         if(segment == ".") { return true; }
         if(segment == "..") { return false; }
-        for(i : _int64 = 0; i < n; i++) {
-            ch : _int64 = segment.data!![i];
+        for(i : long = 0; i < n; i++) {
+            ch : long = segment.data!![i];
             if(ch < 32 || ch == 127 || ch == ':' || ch == '<' || ch == '>' || ch == '"' || ch == '|' || ch == '?' || ch == '*') { return false; }
         }
-        last : _int64 = segment.data!![n - 1];
+        last : long = segment.data!![n - 1];
         if(last == '.' || last == ' ') { return false; }
         dotted : bool = true;
-        for(i : _int64 = 0; i < n; i++) { if(segment.data!![i] != '.') { dotted = false; } }
+        for(i : long = 0; i < n; i++) { if(segment.data!![i] != '.') { dotted = false; } }
         if(dotted) { return false; }
         if(!show_hidden && segment.data!![0] == '.') { return false; }
-        dot : _int64 = io_strings.index_of(segment, '.') as _int64;
+        dot : long = io_strings.index_of(segment, '.') as long;
         stem : string = io_strings.to_upper(dot < 0 ? segment : io_strings.slice(segment, 0, dot));
         if(io_strings.contains(devices, "|" + stem + "|")) { return false; }
         return true;
     }
 
-    private static def refuse(call: http_exchange, status: _int64, text: string) {
+    private static def refuse(call: http_exchange, status: long, text: string) {
         call.status(status).text(text);
     }
 
@@ -216,13 +216,13 @@ class static_files {
         parts : list<string>? = segments_of(rest);
         if(parts == null) { refuse(call, 400, "bad percent-encoding in the path"); return; }
         clean := new list<string>();
-        for(i : _int64 = 0; i < parts!!.size(); i++) {
+        for(i : long = 0; i < parts!!.size(); i++) {
             if(!segment_ok(parts!!.at(i))) { refuse(call, 404, "not found"); return; }
             if(parts!!.at(i) != ".") { clean.add(parts!!.at(i)); }
         }
         whole : char_buffer = new char_buffer();
         whole.append(folder);
-        for(i : _int64 = 0; i < clean.size(); i++) {
+        for(i : long = 0; i < clean.size(); i++) {
             if(!links) {
                 // a link anywhere below the folder is refused
                 if(path_links.is_link(whole.build() + "/" + clean.at(i))) { refuse(call, 404, "not found"); return; }
@@ -235,7 +235,7 @@ class static_files {
         if(found.is_directory()) {
             if(!io_strings.ends_with(asked, "/")) {
                 call.status(301).header("Location", asked + "/");
-                call.bytes(new _int8[0], "text/plain");
+                call.bytes(new char[0], "text/plain");
                 return;
             }
             if(sizeof(index_name.data) == 0) { refuse(call, 404, "not found"); return; }
@@ -248,14 +248,14 @@ class static_files {
 
     // ================================================================ one file
 
-    private static def hex_of(value: _int64) : string {
+    private static def hex_of(value: long) : string {
         digits : string = "0123456789abcdef";
         if(value <= 0) { return "0"; }
         text := new char_buffer();
-        shift : _int64 = 60;
+        shift : long = 60;
         started : bool = false;
         while(shift >= 0) {
-            digit : _int64 = (value >> shift) & 0xF;
+            digit : long = (value >> shift) & 0xF;
             if(digit != 0 || started) { text.append_char(digits.data!![digit]); started = true; }
             shift = shift - 4;
         }
@@ -265,7 +265,7 @@ class static_files {
     /** the ETags of an If-None-Match / If-Range list: do any of them match `tag` (a strong tag)? `weak`: weak comparison (W/ is ignored) */
     static def etag_matches(header: string, tag: string, weak: bool) : bool {
         items := io_strings.split(header, ',');
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             item : string = io_strings.trim(items.at(i));
             if(item == "*") { return weak; }
             is_weak : bool = io_strings.starts_with(item, "W/");
@@ -277,9 +277,9 @@ class static_files {
     }
 
     private def serve(call: http_exchange, found: file) {
-        size : _int64 = found.size();
+        size : long = found.size();
         if(size > most_size) { refuse(call, 403, "this file is too large to be served from memory"); return; }
-        modified : _int64 = found.last_modified();           // seconds since 1970
+        modified : long = found.last_modified();           // seconds since 1970
         tag : string = "\"" + hex_of(modified) + "-" + hex_of(size) + "\"";
         stamp : string = net_dates.http(modified);
         call.header("ETag", tag).header("Last-Modified", stamp).header("Accept-Ranges", "bytes");
@@ -294,7 +294,7 @@ class static_files {
         } else {
             since : string? = call.header("If-Modified-Since");
             if(since != null) {
-                at : _int64 = net_dates.parse_http(since!!);
+                at : long = net_dates.parse_http(since!!);
                 if(at >= 0 && modified <= at) { not_modified(call); return; }
             }
         }
@@ -317,23 +317,23 @@ class static_files {
                         refuse(call, 416, "more than one range is not served");
                         return;
                     }
-                    first : _int64 = 0 - 2;           // -2: the range is no range; -1: the suffix form
-                    last : _int64 = 0 - 2;
-                    dash : _int64 = io_strings.index_of(wanted, '-') as _int64;
+                    first : long = 0 - 2;           // -2: the range is no range; -1: the suffix form
+                    last : long = 0 - 2;
+                    dash : long = io_strings.index_of(wanted, '-') as long;
                     if(dash >= 0) {
                         left : string = io_strings.trim(io_strings.slice(wanted, 0, dash));
                         right : string = io_strings.trim(io_strings.slice_from(wanted, dash + 1));
-                        if(sizeof(left.data) == 0 && sizeof(right.data) > 0 && is_digits(right)) { first = 0 - 1; last = io_strings.parse_int(right) as _int64; }
-                        else if(sizeof(left.data) > 0 && is_digits(left) && sizeof(right.data) == 0) { first = io_strings.parse_int(left) as _int64; last = 0 - 1; }
+                        if(sizeof(left.data) == 0 && sizeof(right.data) > 0 && is_digits(right)) { first = 0 - 1; last = io_strings.parse_int(right) as long; }
+                        else if(sizeof(left.data) > 0 && is_digits(left) && sizeof(right.data) == 0) { first = io_strings.parse_int(left) as long; last = 0 - 1; }
                         else if(sizeof(left.data) > 0 && is_digits(left) && sizeof(right.data) > 0 && is_digits(right)) {
-                            first = io_strings.parse_int(left) as _int64;
-                            last = io_strings.parse_int(right) as _int64;
+                            first = io_strings.parse_int(left) as long;
+                            last = io_strings.parse_int(right) as long;
                             if(last < first) { first = 0 - 2; }
                         }
                     }
                     if(first != 0 - 2) {
-                        from : _int64 = 0;
-                        to : _int64 = size - 1;
+                        from : long = 0;
+                        to : long = size - 1;
                         if(first == 0 - 1) {
                             if(last == 0) { call.header("Content-Range", "bytes */" + size); refuse(call, 416, "range not satisfiable"); return; }
                             from = size - last < 0 ? 0 : size - last;
@@ -342,9 +342,9 @@ class static_files {
                             if(last >= 0 && last < to) { to = last; }
                         }
                         if(size == 0 || from >= size) { call.header("Content-Range", "bytes */" + size); refuse(call, 416, "range not satisfiable"); return; }
-                        whole : _int8[] = found.read_bytes() ?: new _int8[0];
-                        piece := new _int8[to - from + 1];
-                        for(i : _int64 = 0; i < sizeof(piece); i++) { piece[i] = whole[from + i]; }
+                        whole : char[] = found.read_bytes() ?: new char[0];
+                        piece := new char[to - from + 1];
+                        for(i : long = 0; i < sizeof(piece); i++) { piece[i] = whole[from + i]; }
                         call.status(206).header("Content-Range", "bytes " + from + "-" + to + "/" + size);
                         call.bytes(piece, type);
                         return;
@@ -352,18 +352,18 @@ class static_files {
                 }
             }
         }
-        call.bytes(found.read_bytes() ?: new _int8[0], type);
+        call.bytes(found.read_bytes() ?: new char[0], type);
     }
 
     private static def is_digits(text: string) : bool {
         if(sizeof(text.data) > 18) { return false; }
-        for(i : _int64 = 0; i < sizeof(text.data); i++) { if(text.data!![i] < '0' || text.data!![i] > '9') { return false; } }
+        for(i : long = 0; i < sizeof(text.data); i++) { if(text.data!![i] < '0' || text.data!![i] > '9') { return false; } }
         return true;
     }
 
     private static def not_modified(call: http_exchange) {
         call.status(304);
-        call.bytes(new _int8[0], "text/plain");
+        call.bytes(new char[0], "text/plain");
         call.answered_headers().remove("Content-Type");
     }
 }

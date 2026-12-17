@@ -10,7 +10,7 @@ import ( platform, std.data, std.compress, std.generate )
  *      @embed("logo.png")
  *      class logo { }
  *
- *      logo.bytes()            the file's bytes (_int8[], a new array each time)
+ *      logo.bytes()            the file's bytes (char[], a new array each time)
  *      logo.text()             ... as text
  *      logo.size()             its size in bytes - known without unpacking
  *
@@ -51,17 +51,17 @@ annotation embed_dir(path: string, match: string = "") on class
 /** what is the same at compile time and at run time: the stored forms */
 class embedded_files {
     /** a plain text file at least this much smaller when compressed (percent) is stored compressed */
-    private static const worth_compressing : _int64 = 80;
+    private static const worth_compressing : long = 80;
 
     /** the stored mode of a file's bytes, and the text that holds them: ["z", "...."] */
-    static def encode(bytes: _int8[]) : list<string> {
+    static def encode(bytes: char[]) : list<string> {
         result := new list<string>();
         if(sizeof(bytes) == 0) {
             result.add("t");
             result.add("");
             return result;
         }
-        packed : _int8[] = deflate.compress(bytes);
+        packed : char[] = deflate.compress(bytes);
         packed_text : string = base64.encode_bytes(packed);
         plain : bool = is_plain_text(bytes);
         if(plain) {
@@ -86,9 +86,9 @@ class embedded_files {
     }
 
     /** true when every byte is printable ASCII, a tab, a line feed or a carriage return */
-    static def is_plain_text(bytes: _int8[]) : bool {
-        for(i : _int64 = 0; i < sizeof(bytes); i++) {
-            b : _int64 = bytes[i];
+    static def is_plain_text(bytes: char[]) : bool {
+        for(i : long = 0; i < sizeof(bytes); i++) {
+            b : long = bytes[i];
             if(b < 0) { return false; }
             if(b < 32 && b != 9 && b != 10 && b != 13) { return false; }
             if(b == 127) { return false; }
@@ -97,8 +97,8 @@ class embedded_files {
     }
 
     /** the bytes of a stored file; `size` is what they should come to (a damaged text throws illegal_state_exception) */
-    static def decode(payload: string, mode: string, size: _int64) : _int8[] {
-        result : _int8[] = new _int8[0];
+    static def decode(payload: string, mode: string, size: long) : char[] {
+        result : char[] = new char[0];
         if(size == 0) { return result; }
         if(mode == "t") {
             result = payload.data!!;
@@ -113,7 +113,7 @@ class embedded_files {
             throw new illegal_state_exception("embedded file has " + sizeof(result) + " bytes, not " + size);
         }
         if(mode == "t") {
-            copy := new _int8[size];
+            copy := new char[size];
             memcopy(result, copy, 0, 0, size);
             return copy;
         }
@@ -121,7 +121,7 @@ class embedded_files {
     }
 
     /** a stored file as a file system's lazily loaded content */
-    static def content(payload: string, mode: string, size: _int64) : fs_content {
+    static def content(payload: string, mode: string, size: long) : fs_content {
         return new embedded_content(payload, mode, size);
     }
 }
@@ -130,15 +130,15 @@ class embedded_files {
 class embedded_content : fs_content {
     private payload : string;
     private mode : string;
-    private size : _int64;
+    private size : long;
 
-    embedded_content(payload: string, mode: string, size: _int64) {
+    embedded_content(payload: string, mode: string, size: long) {
         self->payload = payload;
         self->mode = mode;
         self->size = size;
     }
 
-    override def load() : _int8[] { return embedded_files.decode(payload, mode, size); }
+    override def load() : char[] { return embedded_files.decode(payload, mode, size); }
 }
 
 /**
@@ -156,17 +156,17 @@ class embedded_fs : fs {
      */
     static def of(index: string, payloads: string[]) : embedded_fs {
         tree := new memory_fs();
-        line_start : _int64 = 0;
-        number : _int64 = 0;
-        for(i : _int64 = 0; i <= index.size(); i++) {
-            if(i < index.size() && index.at(i).value != 10) { continue; }
+        line_start : long = 0;
+        number : long = 0;
+        for(i : long = 0; i <= index.size(); i++) {
+            if(i < index.size() && index.at(i) != 10) { continue; }
             line : string = index.substring(line_start, i);
             line_start = i + 1;
             if(line == "") { continue; }
-            first : _int64 = line.index_of("\t");
-            second : _int64 = line.last_index_of("\t");
+            first : long = line.index_of("\t");
+            second : long = line.last_index_of("\t");
             path : string = line.substring(0, first);
-            size : _int64 = io_strings.parse_int(line.substring(first + 1, second));
+            size : long = io_strings.parse_int(line.substring(first + 1, second));
             mode : string = line.substring(second + 1, line.size());
             tree.add_lazy(path, size, embedded_files.content(payloads[number], mode, size));
             number++;
@@ -177,7 +177,7 @@ class embedded_fs : fs {
 
     override def stat(path: string) : fs_entry? { return tree.stat(path); }
     override def list(dir: string) : list<fs_entry> { return tree.list(dir); }
-    override def read_file(path: string) : _int8[] { return tree.read_file(path); }
+    override def read_file(path: string) : char[] { return tree.read_file(path); }
     override def open(path: string) : byte_reader { return tree.open(path); }
 }
 
@@ -197,11 +197,11 @@ class embed_generator base generator<embed> {
             code.error(target, "@embed: `" + settings!!.path + "` is larger than 64 MB");
             return;
         }
-        bytes : _int8[] = on_disk.read_bytes()!!;
+        bytes : char[] = on_disk.read_bytes()!!;
         stored := embedded_files.encode(bytes);
         code.add_to(target, "std.io#embed_generator", `
             /** the bytes of ${embed_files.say(settings!!.path)} (a new array each time) */
-            static def bytes() : _int8[] {
+            static def bytes() : char[] {
                 return std.io#embedded_files.decode(${generated_code.literal(stored.at(1))}, ${generated_code.literal(stored.at(0))}, ${sizeof(bytes)});
             }
             /** the file as text */
@@ -209,7 +209,7 @@ class embed_generator base generator<embed> {
                 return new std#string(bytes());
             }
             /** the file's size in bytes */
-            static def size() : _int64 {
+            static def size() : long {
                 return ${sizeof(bytes)};
             }
         `);
@@ -237,8 +237,8 @@ class embed_dir_generator base generator<embed_dir> {
         }
         index := new string_builder("");
         items := new string_builder("");
-        total : _int64 = 0;
-        for(i : _int64 = 0; i < paths.size(); i++) {
+        total : long = 0;
+        for(i : long = 0; i < paths.size(); i++) {
             name : string = paths.at(i);
             if(!embed_files.good_name(name)) {
                 code.error(target, "@embed_dir: the file name `" + name + "` has a tab, a line end or a character outside ASCII");
@@ -249,7 +249,7 @@ class embed_dir_generator base generator<embed_dir> {
                 code.error(target, "@embed_dir: `" + name + "` is larger than 64 MB");
                 return;
             }
-            bytes : _int8[] = full.read_bytes()!!;
+            bytes : char[] = full.read_bytes()!!;
             stored := embedded_files.encode(bytes);
             total = total + stored.at(1).size();
             if(i > 0) { index.append("\n"); items.append(",\n"); }
@@ -277,7 +277,7 @@ class embed_dir_generator base generator<embed_dir> {
 class embed_files {
     /** where a path of an annotation is: as it is when absolute, else next to the source file that has the annotation */
     static def resolve(target: declared, given: string) : string {
-        if(given.starts_with("/") || (given.size() > 1 && given.at(1).value == 58)) { return given; }
+        if(given.starts_with("/") || (given.size() > 1 && given.at(1) == 58)) { return given; }
         return path.parent(target.file) + "/" + given;
     }
 
@@ -287,8 +287,8 @@ class embed_files {
 
     /** names that can go in the index text: ASCII without a tab or a line end */
     static def good_name(name: string) : bool {
-        for(i : _int64 = 0; i < name.size(); i++) {
-            c : _int64 = name.at(i).value;
+        for(i : long = 0; i < name.size(); i++) {
+            c : long = name.at(i);
             if(c < 32 || c > 126) { return false; }
         }
         return true;

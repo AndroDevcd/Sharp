@@ -43,35 +43,35 @@ class run_summary {
 
     // ================================================================ small helpers
 
-    private static def number(value: decimal, places: _int64) : string {
-        scale : decimal = 1;
-        for(i : _int64 = 0; i < places; i++) { scale = scale * 10; }
-        shown : decimal = (value * scale + (value < 0 ? 0 - 0.5 : 0.5)) as _int64;
+    private static def number(value: double, places: long) : string {
+        scale : double = 1;
+        for(i : long = 0; i < places; i++) { scale = scale * 10; }
+        shown : double = (value * scale + (value < 0 ? 0 - 0.5 : 0.5)) as long;
         shown = shown / scale;
         return "" + shown;
     }
 
-    private static def median(values: list<decimal>) : decimal {
+    private static def median(values: list<double>) : double {
         if(values.size() == 0) { return 0; }
-        sorted := new list<decimal>();
-        for(i : _int64 = 0; i < values.size(); i++) { sorted.add(values.at(i)); }
-        sorted.sort({ a: decimal, b: decimal -> return a - b; });
+        sorted := new list<double>();
+        for(i : long = 0; i < values.size(); i++) { sorted.add(values.at(i)); }
+        sorted.sort({ a: double, b: double -> return a - b; });
         return sorted.at(sorted.size() / 2);
     }
 
-    private static def biggest(values: list<decimal>) : decimal {
-        best : decimal = 0;
-        for(i : _int64 = 0; i < values.size(); i++) { if(i == 0 || values.at(i) > best) { best = values.at(i); } }
+    private static def biggest(values: list<double>) : double {
+        best : double = 0;
+        for(i : long = 0; i < values.size(); i++) { if(i == 0 || values.at(i) > best) { best = values.at(i); } }
         return best;
     }
 
-    private static def part(values: list<decimal>, first_index: _int64, end_index: _int64) : list<decimal> {
-        found := new list<decimal>();
-        for(i : _int64 = first_index; i < end_index && i < values.size(); i++) { found.add(values.at(i)); }
+    private static def part(values: list<double>, first_index: long, end_index: long) : list<double> {
+        found := new list<double>();
+        for(i : long = first_index; i < end_index && i < values.size(); i++) { found.add(values.at(i)); }
         return found;
     }
 
-    private static def hours(seconds: _int64) : string {
+    private static def hours(seconds: long) : string {
         return number(seconds / 3600.0, 2) + " h";
     }
 
@@ -79,7 +79,7 @@ class run_summary {
         return "| " + name + " | " + value + " |\n";
     }
 
-    private static def when_text(millis: _int64) : string {
+    private static def when_text(millis: long) : string {
         return "" + millis;
     }
 
@@ -109,13 +109,13 @@ class run_summary {
         text = text + row("timeouts", "" + last.timeouts);
         text = text + row("WRONG answers (disagreed with the load generator's record)", "" + last.wrong);
         if(last.elapsed > 0) { text = text + row("average rate", number(last.sent / (last.elapsed * 1.0), 0) + " requests a second"); }
-        p50 := new list<decimal>();
-        p99 := new list<decimal>();
-        p999 := new list<decimal>();
-        top := new list<decimal>();
-        short_windows : _int64 = 0;
-        steady : _int64 = 0;
-        for(i : _int64 = 0; i < load.size(); i++) {
+        p50 := new list<double>();
+        p99 := new list<double>();
+        p999 := new list<double>();
+        top := new list<double>();
+        short_windows : long = 0;
+        steady : long = 0;
+        for(i : long = 0; i < load.size(); i++) {
             one := load.at(i);
             if(one.phase == "done") { continue; }
             if(one.rate > 0 || one.phase != "quiet") { p50.add(one.p50); p99.add(one.p99); p999.add(one.p999); top.add(one.max); }
@@ -130,10 +130,10 @@ class run_summary {
         text = text + row("latency p99.9 (median / worst window)", number(median(p999), 3) + " / " + number(biggest(p999), 3) + " ms");
         text = text + row("slowest request in any window", number(biggest(top), 3) + " ms");
         text = text + "\nThe five windows with the worst p99:\n\n| at (s into the run) | phase | p99 ms | p99.9 ms | max ms | rate |\n|---|---|---|---|---|---|\n";
-        used := new list<_int64>();
-        for(rank : _int64 = 0; rank < 5; rank++) {
-            best : _int64 = 0 - 1;
-            for(i : _int64 = 0; i < load.size(); i++) {
+        used := new list<long>();
+        for(rank : long = 0; rank < 5; rank++) {
+            best : long = 0 - 1;
+            for(i : long = 0; i < load.size(); i++) {
                 if(used.contains(i) || load.at(i).phase == "done") { continue; }
                 if(best < 0 || load.at(i).p99 > load.at(best).p99) { best = i; }
             }
@@ -151,9 +151,9 @@ class run_summary {
         last := server.at(server.size() - 1);
         text = text + row("requests counted", "" + last.requests);
         text = text + row("answers of 500 or more", "" + last.errors);
-        srv50 := new list<decimal>();
-        srv99 := new list<decimal>();
-        for(i : _int64 = 0; i < server.size(); i++) { srv50.add(server.at(i).srv_p50); srv99.add(server.at(i).srv_p99); }
+        srv50 := new list<double>();
+        srv99 := new list<double>();
+        for(i : long = 0; i < server.size(); i++) { srv50.add(server.at(i).srv_p50); srv99.add(server.at(i).srv_p99); }
         text = text + row("handler time p50 (median of the windows)", number(median(srv50), 3) + " ms");
         text = text + row("handler time p99 (median / worst window)", number(median(srv99), 3) + " / " + number(biggest(srv99), 3) + " ms");
         text = text + row("answers by status", describe(last));
@@ -171,9 +171,9 @@ class run_summary {
     private static def about_memory(server: list<server_sample>) : string {
         text : string = "## Memory (does it settle?)\n\n| | at the start | at the end | most | change |\n|---|---|---|---|---|\n";
         if(server.size() < 4) { return text + "\n(not enough lines yet)\n\n"; }
-        objects := new list<decimal>();
-        rss := new list<decimal>();
-        for(i : _int64 = 0; i < server.size(); i++) { objects.add(server.at(i).memory_mb); rss.add(server.at(i).rss_mb); }
+        objects := new list<double>();
+        rss := new list<double>();
+        for(i : long = 0; i < server.size(); i++) { objects.add(server.at(i).memory_mb); rss.add(server.at(i).rss_mb); }
         text = text + memory_row("objects in use (MB, median of the first / last tenth)", objects);
         text = text + memory_row("process working set (MB)", rss);
         last := server.at(server.size() - 1);
@@ -181,13 +181,13 @@ class run_summary {
         return text;
     }
 
-    private static def memory_row(name: string, values: list<decimal>) : string {
-        tenth : _int64 = values.size() / 10;
+    private static def memory_row(name: string, values: list<double>) : string {
+        tenth : long = values.size() / 10;
         if(tenth < 1) { tenth = 1; }
-        start : decimal = median(part(values, 0, tenth));
-        end : decimal = median(part(values, values.size() - tenth, values.size()));
+        start : double = median(part(values, 0, tenth));
+        end : double = median(part(values, values.size() - tenth, values.size()));
         if(end < 0 || start < 0) { return "| " + name + " | unknown | unknown | | |\n"; }
-        change : decimal = end - start;
+        change : double = end - start;
         return "| " + name + " | " + number(start, 1) + " | " + number(end, 1) + " | " + number(biggest(values), 1) + " | " + (change >= 0 ? "+" : "") + number(change, 1) + " MB |\n";
     }
 
@@ -195,15 +195,15 @@ class run_summary {
         text : string = "## The collector\n\n| | server | load generator |\n|---|---|---|\n";
         if(server.size() == 0) { return text + "\n"; }
         last := server.at(server.size() - 1);
-        worst : decimal = 0;
-        slow : _int64 = 0;
-        for(i : _int64 = 0; i < server.size(); i++) {
+        worst : double = 0;
+        slow : long = 0;
+        for(i : long = 0; i < server.size(); i++) {
             if(server.at(i).gc_window_max_ms > worst) { worst = server.at(i).gc_window_max_ms; }
             slow += server.at(i).gc_slow_pauses;
         }
-        own_worst : decimal = 0;
-        own_longest : decimal = 0;
-        for(i : _int64 = 0; i < load.size(); i++) {
+        own_worst : double = 0;
+        own_longest : double = 0;
+        for(i : long = 0; i < load.size(); i++) {
             if(load.at(i).own_gc_window_max_ms > own_worst) { own_worst = load.at(i).own_gc_window_max_ms; }
             if(load.at(i).own_gc_longest_ms > own_longest) { own_longest = load.at(i).own_gc_longest_ms; }
         }
@@ -220,11 +220,11 @@ class run_summary {
         if(server.size() > 0) {
             last := server.at(server.size() - 1);
             if(last.up > 0 && last.cpu_s >= 0) { text = text + row("server CPU, average", number(last.cpu_s * 100.0 / last.up, 1) + " % of one core"); }
-            low : _int64 = 1000000;
-            high : _int64 = 0 - 1;
-            low_files : _int64 = 1000000;
-            high_files : _int64 = 0 - 1;
-            for(i : _int64 = 0; i < server.size(); i++) {
+            low : long = 1000000;
+            high : long = 0 - 1;
+            low_files : long = 1000000;
+            high_files : long = 0 - 1;
+            for(i : long = 0; i < server.size(); i++) {
                 one := server.at(i);
                 if(one.threads >= 0) { if(one.threads < low) { low = one.threads; } if(one.threads > high) { high = one.threads; } }
                 if(one.open_files >= 0) { if(one.open_files < low_files) { low_files = one.open_files; } if(one.open_files > high_files) { high_files = one.open_files; } }
@@ -242,15 +242,15 @@ class run_summary {
 
     private static def about_events(events: list<run_event>) : string {
         text : string = "## Events\n\n";
-        errors : _int64 = 0;
-        wrongs : _int64 = 0;
-        for(i : _int64 = 0; i < events.size(); i++) {
+        errors : long = 0;
+        wrongs : long = 0;
+        for(i : long = 0; i < events.size(); i++) {
             if(events.at(i).kind == "error") { errors++; }
             if(events.at(i).kind == "wrong") { wrongs++; }
         }
         text = text + "" + events.size() + " events written: " + errors + " errors, " + wrongs + " wrong answers (only the first 300 and then one in a hundred are written).\n\n";
-        shown : _int64 = 0;
-        for(i : _int64 = 0; i < events.size() && shown < 12; i++) {
+        shown : long = 0;
+        for(i : long = 0; i < events.size() && shown < 12; i++) {
             if(events.at(i).kind == "info") { continue; }
             text = text + "- [" + events.at(i).kind + "] " + events.at(i).text + "\n";
             shown++;
@@ -265,15 +265,15 @@ class run_summary {
         text = text + verdict(last.wrong == 0, "no wrong answers", "" + last.wrong + " wrong answers");
         text = text + verdict(last.failed == 0 && last.timeouts == 0, "no failed requests and no timeouts", "" + last.failed + " failed, " + last.timeouts + " timeouts");
         text = text + verdict(server.at(server.size() - 1).errors == 0, "the server answered nothing with 500 or more", "" + server.at(server.size() - 1).errors + " answers of 500 or more");
-        objects := new list<decimal>();
-        for(i : _int64 = 0; i < server.size(); i++) { objects.add(server.at(i).memory_mb); }
-        tenth : _int64 = objects.size() / 10;
+        objects := new list<double>();
+        for(i : long = 0; i < server.size(); i++) { objects.add(server.at(i).memory_mb); }
+        tenth : long = objects.size() / 10;
         if(tenth < 1) { tenth = 1; }
-        start : decimal = median(part(objects, objects.size() / 5, objects.size() / 5 + tenth));       // after the first fifth (warm-up)
-        end : decimal = median(part(objects, objects.size() - tenth, objects.size()));
+        start : double = median(part(objects, objects.size() / 5, objects.size() / 5 + tenth));       // after the first fifth (warm-up)
+        end : double = median(part(objects, objects.size() - tenth, objects.size()));
         text = text + verdict(end <= start * 1.10 + 2, "object memory did not grow after warm-up (" + number(start, 1) + " -> " + number(end, 1) + " MB)", "object memory grew after warm-up: " + number(start, 1) + " -> " + number(end, 1) + " MB");
-        worst99 : decimal = 0;
-        for(i : _int64 = 0; i < load.size(); i++) { if(load.at(i).phase != "done" && load.at(i).p99 > worst99) { worst99 = load.at(i).p99; } }
+        worst99 : double = 0;
+        for(i : long = 0; i < load.size(); i++) { if(load.at(i).phase != "done" && load.at(i).p99 > worst99) { worst99 = load.at(i).p99; } }
         text = text + verdict(worst99 < 50, "no window had a p99 over 50 ms", "a window had a p99 of " + number(worst99, 1) + " ms");
         text = text + verdict(last.phase == "done", "the run ended cleanly", "the run did not end cleanly (no last line with phase done)");
         return text;

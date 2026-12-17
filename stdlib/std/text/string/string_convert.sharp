@@ -8,7 +8,7 @@ import ( std.io )
  * Each conversion comes in three flavours, as in Kotlin:
  *
  *     "42".to_int()             the number; throws number_format_exception if it is not one
- *     "42".to_int_or_null()     an `int_ref` object, or null if it is not a number
+ *     "42".to_int_or_null()     the number (an `int?`), or null if it is not one
  *     "42".to_int_or(0)         the number, or the given fallback
  *
  * The rules for what is accepted (no surrounding spaces, the ranges of int
@@ -22,7 +22,7 @@ mutate string {
      * Throws number_format_exception if the string is not an optional sign
      * followed by digits, or is outside of -2147483648 .. 2147483647.
      */
-    def to_int(): decimal {
+    def to_int(): double {
         return number_parser.parse_int(self);
     }
 
@@ -31,17 +31,17 @@ mutate string {
      * ("ff".to_int(16) is 255).
      * Throws number_format_exception, or illegal_argument_exception for a bad radix.
      */
-    def to_int(radix: int_ref): decimal {
+    def to_int(radix: int_ref): double {
         return number_parser.parse_int(self, radix);
     }
 
     /** to_int() that returns null instead of throwing. */
-    def to_int_or_null(): int_ref? {
+    def to_int_or_null(): int? {
         return number_parser.parse_int_or_null(self);
     }
 
     /** to_int() that returns `fallback` instead of throwing. */
-    def to_int_or(fallback: int_ref): decimal {
+    def to_int_or(fallback: int_ref): double {
         return number_parser.parse_int_or(self, fallback);
     }
 
@@ -49,17 +49,17 @@ mutate string {
      * Like to_int(), with the larger range -9007199254740991 .. 9007199254740991.
      * Throws number_format_exception if the string is not such a number.
      */
-    def to_long(): decimal {
+    def to_long(): double {
         return number_parser.parse_long(self);
     }
 
     /** to_long() that returns null instead of throwing. */
-    def to_long_or_null(): long_ref? {
+    def to_long_or_null(): long? {
         return number_parser.parse_long_or_null(self);
     }
 
     /** to_long() that returns `fallback` instead of throwing. */
-    def to_long_or(fallback: long_ref): decimal {
+    def to_long_or(fallback: long_ref): double {
         return number_parser.parse_long_or(self, fallback);
     }
 
@@ -67,17 +67,17 @@ mutate string {
      * The decimal number written in this string ("3.25", "-0.5", "1e3", "7").
      * Throws number_format_exception if the string is not a decimal number.
      */
-    def to_double(): decimal {
+    def to_double(): double {
         return number_parser.parse_double(self);
     }
 
     /** to_double() that returns null instead of throwing. */
-    def to_double_or_null(): double_ref? {
+    def to_double_or_null(): double? {
         return number_parser.parse_double_or_null(self);
     }
 
     /** to_double() that returns `fallback` instead of throwing. */
-    def to_double_or(fallback: double_ref): decimal {
+    def to_double_or(fallback: double_ref): double {
         return number_parser.parse_double_or(self, fallback);
     }
 
@@ -90,12 +90,12 @@ mutate string {
     }
 
     /** to_bool() that returns null instead of throwing. */
-    def to_bool_or_null(): bool_ref? {
+    def to_bool_or_null(): bool? {
         return number_parser.parse_bool_or_null(self);
     }
 
     /** to_bool() that returns `fallback` instead of throwing. */
-    def to_bool_or(fallback: bool): decimal {
+    def to_bool_or(fallback: bool): double {
         return number_parser.parse_bool_or(self, fallback);
     }
 

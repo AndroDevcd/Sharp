@@ -35,12 +35,12 @@ import (
  */
 stable class month_grid base widget : behavior, pointer_target, stateful {
     private bound : state<date>;
-    private shown_year : _int64 = 0 - 1;        // the month on the page; -1: not decided yet (the month of the date)
-    private shown_month : _int64 = 0 - 1;
+    private shown_year : long = 0 - 1;        // the month on the page; -1: not decided yet (the month of the date)
+    private shown_month : long = 0 - 1;
 
-    private static const HEAD : decimal = 44;       // the height of the row with the month's name and the arrows
-    private static const DAYS : decimal = 26;       // the height of the row with the weekday names
-    private static const CELL : decimal = 38;       // the height of one week
+    private static const HEAD : double = 44;       // the height of the row with the month's name and the arrows
+    private static const DAYS : double = 26;       // the height of the row with the weekday names
+    private static const CELL : double = 38;       // the height of one week
 
     month_grid(value: state<date>) {
         attach(self);
@@ -59,14 +59,14 @@ stable class month_grid base widget : behavior, pointer_target, stateful {
     }
 
     /** show the month before (-1) or after (1) the one on the page */
-    private def step_month(by: _int64) {
+    private def step_month(by: long) {
         settle();
         shown_month = shown_month + by;
         if(shown_month < 1) { shown_month = 12; shown_year = shown_year - 1; }
         if(shown_month > 12) { shown_month = 1; shown_year = shown_year + 1; }
     }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
         me.content_w = 7 * 40;
         me.content_h = HEAD + DAYS + 6 * CELL;      // six weeks: enough for every month, so the page never changes height
     }
@@ -75,7 +75,7 @@ stable class month_grid base widget : behavior, pointer_target, stateful {
     }
 
     /** how many empty cells come before day 1: 0 when the month starts on a Monday */
-    private def lead_in() : _int64 {
+    private def lead_in() : long {
         first : date = date.of(shown_year, shown_month, 1);
         return first.day_of_week().value() - 1;
     }
@@ -83,22 +83,22 @@ stable class month_grid base widget : behavior, pointer_target, stateful {
     // ------------------------------------------------------------ the mouse
 
     /** the day of the shown month under a window point, or 0 when the point is not on a day */
-    private def day_at(x: decimal, y: decimal) : _int64 {
-        top : decimal = me.y + HEAD + DAYS;
+    private def day_at(x: double, y: double) : long {
+        top : double = me.y + HEAD + DAYS;
         if(x < me.x || x >= me.x + me.w || y < top || y >= top + 6 * CELL) {
             return 0;
         }
-        across : _int64 = num.whole_int((x - me.x) / (me.w / 7));
-        down : _int64 = num.whole_int((y - top) / CELL);
-        day : _int64 = down * 7 + across - lead_in() + 1;
-        length : _int64 = date.days_in_month(shown_year, shown_month);
+        across : long = num.whole_int((x - me.x) / (me.w / 7));
+        down : long = num.whole_int((y - top) / CELL);
+        day : long = down * 7 + across - lead_in() + 1;
+        length : long = date.days_in_month(shown_year, shown_month);
         if(day < 1 || day > length) {
             return 0;
         }
         return day;
     }
 
-    override def pointer(what: _int64, x: decimal, y: decimal) {
+    override def pointer(what: long, x: double, y: double) {
         if(what != POINTER_RELEASE || me.contains(x, y) == 0) {
             return;
         }
@@ -112,7 +112,7 @@ stable class month_grid base widget : behavior, pointer_target, stateful {
             return;
         }
 
-        day : _int64 = day_at(x, y);
+        day : long = day_at(x, y);
         if(day > 0) {
             bound.value = date.of(shown_year, shown_month, day);
         }
@@ -121,7 +121,7 @@ stable class month_grid base widget : behavior, pointer_target, stateful {
     // ------------------------------------------------------------ painting
 
     /** an arrow head pointing left (way -1) or right (way 1), centred on (cx, cy) */
-    private static def arrow(p: painter, cx: decimal, cy: decimal, way: _int64, ink: color) {
+    private static def arrow(p: painter, cx: double, cy: double, way: long, ink: color) {
         p.line(cx - 3 * way, cy - 6, cx + 3 * way, cy, 2, ink);
         p.line(cx + 3 * way, cy, cx - 3 * way, cy + 6, 2, ink);
     }
@@ -133,8 +133,8 @@ stable class month_grid base widget : behavior, pointer_target, stateful {
 
         chosen : date = bound.peek();
         today : date = date.today();
-        cell_w : decimal = me.w / 7;
-        over : _int64 = 0;
+        cell_w : double = me.w / 7;
+        over : long = 0;
         if(me.hovered == 1) { over = day_at(host.mouse_x, host.mouse_y); }
 
         // ---- the top row: the month and year, an arrow at each end
@@ -151,25 +151,25 @@ stable class month_grid base widget : behavior, pointer_target, stateful {
 
         // ---- the weekday names
         small : font = host.font_of(t.small_size);
-        for(i : _int64 = 0; i < 7; i++) {
+        for(i : long = 0; i < 7; i++) {
             name : string = txt.slice(day_of_week.of(i + 1).short_name(), 0, 2);
             p.text(name, me.x + cell_w * i + (cell_w - small.width_of(name)) / 2, me.y + HEAD + (DAYS - small.line_height) / 2, small, t.text_dim);
         }
 
         // ---- the days
         f : font = host.font_of(t.text_size);
-        top : decimal = me.y + HEAD + DAYS;
-        lead : _int64 = lead_in();
-        length : _int64 = date.days_in_month(shown_year, shown_month);
+        top : double = me.y + HEAD + DAYS;
+        lead : long = lead_in();
+        length : long = date.days_in_month(shown_year, shown_month);
 
-        for(day : _int64 = 1; day <= length; day++) {
-            place : _int64 = lead + day - 1;
-            cx : decimal = me.x + cell_w * (place % 7) + cell_w / 2;
-            cy : decimal = top + CELL * (place / 7) + CELL / 2;
+        for(day : long = 1; day <= length; day++) {
+            place : long = lead + day - 1;
+            cx : double = me.x + cell_w * (place % 7) + cell_w / 2;
+            cy : double = top + CELL * (place / 7) + CELL / 2;
 
-            is_chosen : _int64 = 0;
+            is_chosen : long = 0;
             if(chosen.year() == shown_year && chosen.month_value() == shown_month && chosen.day() == day) { is_chosen = 1; }
-            is_today : _int64 = 0;
+            is_today : long = 0;
             if(today.year() == shown_year && today.month_value() == shown_month && today.day() == day) { is_today = 1; }
 
             ink : color = t.text;

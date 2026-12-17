@@ -28,10 +28,10 @@ import (
  *      C++ comparison: `resolve_normal_item` with a module in front, in
  *      dependency.cpp.
  */
-def analyse_module_name(context: analysis_context, node: _int64, is_called: _int64) : bound_expression {
+def analyse_module_name(context: analysis_context, node: long, is_called: long) : bound_expression {
     tree : syntax_tree = context.tree;
-    path : _int64 = tree.child_of_kind(node, N_MODULE_PATH);
-    name_node : _int64 = tree.child_of_kind(node, N_IDENTIFIER);
+    path : long = tree.child_of_kind(node, N_MODULE_PATH);
+    name_node : long = tree.child_of_kind(node, N_IDENTIFIER);
     error_type : resolved_type = context.session.types.error_type;
     if(path < 0 || name_node < 0) { return new bound_error(context.unit, node, error_type); }
 
@@ -42,7 +42,7 @@ def analyse_module_name(context: analysis_context, node: _int64, is_called: _int
     group := context.file.import_group_named(module_name);
     if(group != null) {
         // the modules of the group, in the order they were written
-        for(i : _int64 = 0; i < group!!.modules.size() && found.kind == FOUND_NOTHING; i++) {
+        for(i : long = 0; i < group!!.modules.size() && found.kind == FOUND_NOTHING; i++) {
             find_in_module(group!!.modules.at(i), name, found);
         }
         if(found.kind == FOUND_NOTHING) {
@@ -68,7 +68,7 @@ def analyse_module_name(context: analysis_context, node: _int64, is_called: _int
 }
 
 /** E0303: the part before `#` is not a module of the program */
-def report_unknown_module(context: analysis_context, module_name: string, path: _int64) {
+def report_unknown_module(context: analysis_context, module_name: string, path: long) {
     d := problem_over(context, "E0303", "there is no module named `" + module_name + "`", path);
     d.with_label("not a module of this program");
     close := closest_names(module_name, module_and_group_names(context.prog, context.file), 3);

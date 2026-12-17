@@ -12,9 +12,9 @@ import ( std.testing )
 
 class city {
     name : string = "";
-    population : decimal = 0;
+    population : double = 0;
 
-    city(city_name: string, people: decimal) {
+    city(city_name: string, people: double) {
         name = city_name;
         population = people;
     }
@@ -152,8 +152,8 @@ tests "suite.library.basics.maps_hash_table" {
     // ================= many entries
     test "500 puts: every key was new" {
         squares := new hash_table<int_ref, int_ref>();
-        new_keys : decimal = 0;
-        for(i : decimal = 0; i < 500; i++) {
+        new_keys : double = 0;
+        for(i : double = 0; i < 500; i++) {
             if(squares.put(i, i * i)) new_keys++;
         }
         expect(new_keys).should_be(500);
@@ -163,7 +163,7 @@ tests "suite.library.basics.maps_hash_table" {
         squares : hash_table<int_ref, int_ref>;
         before_each {
             squares = new hash_table<int_ref, int_ref>();
-            for(i : decimal = 0; i < 500; i++) {
+            for(i : double = 0; i < 500; i++) {
                 squares.put(i, i * i);
             }
         }
@@ -173,8 +173,8 @@ tests "suite.library.basics.maps_hash_table" {
         test "500 puts: at(321)" { expect(squares.at(321)!!.value).should_be(103041); }
         test "500 puts: at(499)" { expect(squares.at(499)!!.value).should_be(249001); }
         test "500 puts: the sum of all values" {
-            sum : decimal = 0;
-            for(i : decimal = 0; i < 500; i++) {
+            sum : double = 0;
+            for(i : double = 0; i < 500; i++) {
                 sum += squares.at(i)!!.value;
             }
             expect(sum).should_be(41541750);
@@ -182,8 +182,8 @@ tests "suite.library.basics.maps_hash_table" {
 
         // remove every second key
         test "250 removes: all found their key, 250 entries are left" {
-            removed : decimal = 0;
-            for(i : decimal = 0; i < 500; i += 2) {
+            removed : double = 0;
+            for(i : double = 0; i < 500; i += 2) {
                 if(squares.remove(i)) removed++;
             }
             expect(removed).named("removes that found their key").should_be(250);
@@ -206,14 +206,14 @@ tests "suite.library.basics.maps_hash_table" {
         test "keys(): one per entry" { expect(small.keys().size()).should_be(3); }
         test "values(): one per entry" { expect(small.values().size()).should_be(3); }
         test "values(): 1 + 2 + 3" {
-            total : decimal = 0;
+            total : double = 0;
             foreach(v in small.values()) {
                 total += v.value;
             }
             expect(total).should_be(6);
         }
         test "keys(): every key is one that was put" {
-            found : decimal = 0;
+            found : double = 0;
             foreach(k in small.keys()) {
                 if(k == "a" || k == "b" || k == "c") found++;
             }

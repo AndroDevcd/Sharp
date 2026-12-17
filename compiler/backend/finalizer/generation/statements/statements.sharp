@@ -48,10 +48,10 @@ import (
 
 /** the code of one statement: a `line` mark, then what its kind becomes */
 def generate_statement(g: generator, statement: bound_statement) {
-    kind : _int64 = statement.kind;
+    kind : long = statement.kind;
     if(kind == BS_BLOCK) {
         statements := (statement as bound_block).statements;
-        for(i : _int64 = 0; i < statements.size(); i++) { generate_statement(g, statements.at(i)); }
+        for(i : long = 0; i < statements.size(); i++) { generate_statement(g, statements.at(i)); }
         return;
     }
     if(kind == BS_EMPTY) { return; }
@@ -75,7 +75,7 @@ def generate_statement(g: generator, statement: bound_statement) {
 def generate_expression_statement(g: generator, statement: bound_expression_statement) {
     e := statement.expression;
     if(statement.is_result == 1 && g.made.returns_value()) {
-        value : _int64 = value_of(g, e);
+        value : long = value_of(g, e);
         returned := g.b.emit(IR_RETURN_VALUE);
         returned.first = value;
         returned.number = narrowing_of(g.made.of.result_type);
@@ -104,20 +104,20 @@ def generate_local_declaration(g: generator, declaration: bound_local_declaratio
     if(declaration.is_injected == 1) {
         // `inject x : t;` - the value a component definition gives (setup/components.sharp)
         if(declaration.injected_from == null) { g.stop("an injected local that no definition gives", declaration.unit, declaration.node); }
-        given : _int64 = component_value(g, declaration.injected_from!!, declaration.unit, declaration.node);
+        given : long = component_value(g, declaration.injected_from!!, declaration.unit, declaration.node);
         store_local(g, variable, given, declaration.unit, declaration.node);
         g.b.release(given);
         return;
     }
     if(declaration.value != null) {
-        value : _int64 = value_of(g, declaration.value!!);
+        value : long = value_of(g, declaration.value!!);
         store_local(g, variable, value, declaration.unit, declaration.node);
         g.b.release(value);
         return;
     }
     // a captured or `localized` local is not a slot of the frame: its start value is made in a slot
     // of its own and stored where it lives (generation/closures)
-    slot : _int64 = 0 - 1;
+    slot : long = 0 - 1;
     if(lives_in_frame(variable) == 1) { slot = g.slot_of(variable, declaration.unit, declaration.node); }
     else { slot = g.temp_for(variable.type); }
     if(declaration.default_constructor != null) {
@@ -143,8 +143,8 @@ def generate_local_declaration(g: generator, declaration: bound_local_declaratio
 }
 
 /** the start value of a slot: 0, 0.0 or null by its kind */
-def start_value(g: generator, slot: _int64) {
-    kind : _int64 = g.b.kind_of(slot);
+def start_value(g: generator, slot: long) {
+    kind : long = g.b.kind_of(slot);
     if(kind == SLOT_INT) { g.b.int_constant(slot, 0); }
     else if(kind == SLOT_DEC) { g.b.decimal_constant(slot, 0, null); }
     else { g.b.null_constant(slot); }
@@ -173,7 +173,7 @@ def generate_return(g: generator, statement: bound_return) {
     }
     if(statement.leaves.size() > 0) {
         if(statement.value != null) {
-            value : _int64 = value_of(g, statement.value!!);
+            value : long = value_of(g, statement.value!!);
             g.b.copy(g.return_slot_for(statement.unit, statement.node), value, NARROW_NONE);
             g.b.release(value);
         }
@@ -184,7 +184,7 @@ def generate_return(g: generator, statement: bound_return) {
         g.b.emit(IR_RETURN);
         return;
     }
-    value : _int64 = value_of(g, statement.value!!);
+    value : long = value_of(g, statement.value!!);
     returned := g.b.emit(IR_RETURN_VALUE);
     returned.first = value;
     returned.number = narrowing_of(g.made.of.result_type);

@@ -83,7 +83,7 @@ def provides_of(session: analysis_session, definition: type_definition) : resolv
 }
 
 /** does the definition provide a type a request can ask for (analysed, not reported as wrong, with a value)? */
-def provides_a_type(definition: type_definition) : _int64 {
+def provides_a_type(definition: type_definition) : long {
     if(definition.provides == null) { return 0; }
     return definition.provides!!.kind != RT_ERROR && definition.provides!!.kind != RT_NIL;
 }
@@ -107,7 +107,7 @@ def analyse_definition(session: analysis_session, definition: type_definition) {
     context.definition = definition;
 
     session.definitions_in_progress.add(definition);
-    waiting_before : _int64 = session.unsettled_requests.size();
+    waiting_before : long = session.unsettled_requests.size();
     found := analyse_expression(context, definition.value_node, null);
     if(found.type.kind == RT_NIL || found.type.kind == RT_NULL) {
         report_no_value_to_provide(context, definition, found);
@@ -121,7 +121,7 @@ def analyse_definition(session: analysis_session, definition: type_definition) {
         keep_in_library(session, definition);
     }
     session.definitions_in_progress.pop_last();
-    left_waiting : _int64 = session.unsettled_requests.size() > waiting_before;
+    left_waiting : long = session.unsettled_requests.size() > waiting_before;
     if(left_waiting == 1 && session.definitions_in_progress.size() > 0) {
         put_back(session, definition, waiting_before);
         return;
@@ -168,7 +168,7 @@ def keep_in_library(session: analysis_session, definition: type_definition) {
     if(written == null || call.function.type_arguments == null) { return; }
     if(written!!.name != "replaceable" || written!!.owner != null || written!!.module.name != "std.di") { return; }
     functions := written!!.module.functions;
-    for(i : _int64 = 0; i < functions.size(); i++) {
+    for(i : long = 0; i < functions.size(); i++) {
         keeping := functions.at(i);
         if(keeping.name != "replaceable_in_single" || keeping.type_parameters.size() != written!!.type_parameters.size()) { continue; }
         if(keeping.parameters.size() != call.arguments!!.size() + 1) { continue; }
@@ -186,7 +186,7 @@ def keep_in_library(session: analysis_session, definition: type_definition) {
  * requests it (and the definitions analysed inside it) left waiting, and
  * count it as in progress until the outermost analysis is over.
  */
-def put_back(session: analysis_session, definition: type_definition, waiting_before: _int64) {
+def put_back(session: analysis_session, definition: type_definition, waiting_before: long) {
     while(session.unsettled_requests.size() > waiting_before) { session.unsettled_requests.pop_last(); }
     definition.value = null;
     definition.provides = null;
@@ -216,8 +216,8 @@ def forget_lambdas_of(session: analysis_session, definition: type_definition) {
 
 /** take every function of `listed` out of `functions` (read from the end: the newest are last) */
 def remove_listed(functions: list<sharp_function>, listed: list<sharp_function>) {
-    left : _int64 = listed.size();
-    for(i : _int64 = functions.size() - 1; i >= 0 && left > 0; i--) {
+    left : long = listed.size();
+    for(i : long = functions.size() - 1; i >= 0 && left > 0; i--) {
         if(listed.contains(functions.at(i))) {
             functions.remove_at(i);
             left--;
@@ -228,7 +228,7 @@ def remove_listed(functions: list<sharp_function>, listed: list<sharp_function>)
 /** the outermost definition is done: the definitions put back may be analysed again */
 def make_put_back_ready(session: analysis_session) {
     put_back_list : list<type_definition> = session.put_back_definitions;
-    for(i : _int64 = 0; i < put_back_list.size(); i++) { put_back_list.at(i).put_back = 0; }
+    for(i : long = 0; i < put_back_list.size(); i++) { put_back_list.at(i).put_back = 0; }
     put_back_list.clear();
 }
 

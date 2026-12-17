@@ -40,14 +40,14 @@ import ( std.io, std.data, std.crypto )
 class x509_builder {
     private subject_name : x509_name? = null;
     private subject_key : public_key? = null;
-    private serial_bytes : _int8[]? = null;
-    private starts : _int64 = 0;
-    private ends : _int64 = 0;
+    private serial_bytes : char[]? = null;
+    private starts : long = 0;
+    private ends : long = 0;
     private has_validity : bool = false;
     private is_ca_flag : bool = false;
     private has_basic : bool = false;
-    private path_limit : _int64 = 0 - 1;
-    private usage_bits : _int64 = 0;
+    private path_limit : long = 0 - 1;
+    private usage_bits : long = 0;
     private has_usage : bool = false;
     private usages : list<string> = new list<string>();
     private names : list<general_name> = new list<general_name>();
@@ -55,7 +55,7 @@ class x509_builder {
     private excluded : list<general_name> = new list<general_name>();
     private extra : list<x509_extension> = new list<x509_extension>();
     private with_key_id : bool = true;
-    private hash_choice : _int64 = 0;
+    private hash_choice : long = 0;
     private pss : bool = false;
 
     x509_builder() {}
@@ -78,19 +78,19 @@ class x509_builder {
     }
 
     /** a serial number: up to 20 bytes, big endian; the top bit is cleared so that it is positive */
-    def serial(bytes: _int8[]) : self {
+    def serial(bytes: char[]) : self {
         if(sizeof(bytes) < 1 || sizeof(bytes) > 20) { throw new certificate_exception("malformed", "a serial number is 1 to 20 bytes"); }
         serial_bytes = native_crypto.copy_of(bytes);
         return self;
     }
 
     /** a small serial number */
-    def serial(number: _int64) : self {
-        return serial(new _int8[] { (number >> 24) & 0x7F, (number >> 16) & 0xFF, (number >> 8) & 0xFF, number & 0xFF });
+    def serial(number: long) : self {
+        return serial(new char[] { (number >> 24) & 0x7F, (number >> 16) & 0xFF, (number >> 8) & 0xFF, number & 0xFF });
     }
 
     /** valid from `first` to `last`, both seconds since 1970 */
-    def valid(first: _int64, last: _int64) : self {
+    def valid(first: long, last: long) : self {
         starts = first;
         ends = last;
         has_validity = true;
@@ -98,7 +98,7 @@ class x509_builder {
     }
 
     /** valid from `first` (seconds since 1970) for this many days */
-    def valid_for_days(first: _int64, days: _int64) : self {
+    def valid_for_days(first: long, days: long) : self {
         starts = first;
         ends = first + days * 86400;
         has_validity = true;
@@ -106,7 +106,7 @@ class x509_builder {
     }
 
     /** a CA certificate (basicConstraints cA, key usage keyCertSign and cRLSign); `path_length` is how many CA certificates may follow it, -1 for no limit */
-    def ca(path_length: _int64) : self {
+    def ca(path_length: long) : self {
         is_ca_flag = true;
         has_basic = true;
         path_limit = path_length;
@@ -125,7 +125,7 @@ class x509_builder {
     }
 
     /** the key usage bits (x509_certificate.DIGITAL_SIGNATURE | ...) */
-    def key_usage(bits: _int64) : self {
+    def key_usage(bits: long) : self {
         usage_bits = bits;
         has_usage = true;
         return self;
@@ -168,7 +168,7 @@ class x509_builder {
     def exclude(name: general_name) : self { excluded.add(name); return self; }
 
     /** an extension written as it is (`value` is the DER inside the OCTET STRING) */
-    def extension(oid: string, critical: bool, value: _int8[]) : self {
+    def extension(oid: string, critical: bool, value: char[]) : self {
         extra.add(new x509_extension(oid, critical, value));
         return self;
     }
@@ -180,7 +180,7 @@ class x509_builder {
     }
 
     /** the hash of RSA signatures (hash_kind.SHA256 by default) */
-    def hash(kind: _int64) : self {
+    def hash(kind: long) : self {
         hash_choice = kind;
         return self;
     }
@@ -213,18 +213,18 @@ class x509_builder {
     def sign(issuer: x509_certificate, issuer_key: private_key) : x509_certificate {
         if(subject_key == null) { throw new certificate_exception("malformed", "the certificate has no public key"); }
         if(subject_name == null) { throw new certificate_exception("malformed", "the certificate has no subject"); }
-        authority : _int8[]? = issuer.subject_key_id();
+        authority : char[]? = issuer.subject_key_id();
         if(authority == null) { authority = subject_key_id_of(issuer.public_key()); }
         return make(issuer.subject(), authority, issuer_key);
     }
 
-    private def make(issuer_name: x509_name, authority: _int8[]?, signing_key: private_key) : x509_certificate {
+    private def make(issuer_name: x509_name, authority: char[]?, signing_key: private_key) : x509_certificate {
         if(!has_validity) { throw new certificate_exception("malformed", "the certificate has no validity (valid or valid_for_days)"); }
         if(ends < starts) { throw new certificate_exception("malformed", "the certificate ends before it starts"); }
         key : public_key = subject_key!!;
         exts := new list<x509_extension>();
         if(has_basic) {
-            body : _int8[] = new _int8[0];
+            body : char[] = new char[0];
             if(is_ca_flag) {
                 body = asn1.boolean(true);
                 if(path_limit >= 0) { body = native_crypto.join(body, der.integer(path_limit)); }
@@ -233,13 +233,13 @@ class x509_builder {
         }
         if(has_usage && usage_bits != 0) { exts.add(new x509_extension(x509_certificate.EXT_KEY_USAGE, true, key_usage_der(usage_bits))); }
         if(usages.size() > 0) {
-            body := new list<_int64>();
-            for(i : _int64 = 0; i < usages.size(); i++) { append(body, der.oid(usages.at(i))); }
+            body := new list<long>();
+            for(i : long = 0; i < usages.size(); i++) { append(body, der.oid(usages.at(i))); }
             exts.add(new x509_extension(x509_certificate.EXT_EXTENDED_KEY_USAGE, false, der.sequence(pki_util.array_of(body))));
         }
         if(names.size() > 0) {
-            body := new list<_int64>();
-            for(i : _int64 = 0; i < names.size(); i++) { append(body, names.at(i).to_der()); }
+            body := new list<long>();
+            for(i : long = 0; i < names.size(); i++) { append(body, names.at(i).to_der()); }
             // a certificate with an empty subject must flag its alternative names critical (RFC 5280 4.2.1.6)
             exts.add(new x509_extension(x509_certificate.EXT_SUBJECT_ALT_NAME, subject_name!!.is_empty(), der.sequence(pki_util.array_of(body))));
         }
@@ -250,16 +250,16 @@ class x509_builder {
             }
         }
         if(permitted.size() > 0 || excluded.size() > 0) {
-            body := new list<_int64>();
+            body := new list<long>();
             if(permitted.size() > 0) { append(body, der.element(0xA0, subtrees(permitted))); }
             if(excluded.size() > 0) { append(body, der.element(0xA1, subtrees(excluded))); }
             exts.add(new x509_extension(x509_certificate.EXT_NAME_CONSTRAINTS, true, der.sequence(pki_util.array_of(body))));
         }
-        for(i : _int64 = 0; i < extra.size(); i++) { exts.add(new x509_extension(extra.at(i).oid, extra.at(i).critical, extra.at(i).value)); }
+        for(i : long = 0; i < extra.size(); i++) { exts.add(new x509_extension(extra.at(i).oid, extra.at(i).critical, extra.at(i).value)); }
 
-        algorithm : _int8[] = signature_algorithm(signing_key);
-        serial_value : _int8[] = serial_bytes ?: random_serial();
-        body := new list<_int64>();
+        algorithm : char[] = signature_algorithm(signing_key);
+        serial_value : char[] = serial_bytes ?: random_serial();
+        body := new list<long>();
         append(body, der.context(0, true, der.integer(2)));
         append(body, der.integer_bytes(serial_value));
         append(body, algorithm);
@@ -268,53 +268,53 @@ class x509_builder {
         append(body, subject_name!!.to_der());
         append(body, key.to_der());
         if(exts.size() > 0) {
-            all := new list<_int64>();
-            for(i : _int64 = 0; i < exts.size(); i++) { append(all, extension_der(exts.at(i).oid, exts.at(i).critical, exts.at(i).value)); }
+            all := new list<long>();
+            for(i : long = 0; i < exts.size(); i++) { append(all, extension_der(exts.at(i).oid, exts.at(i).critical, exts.at(i).value)); }
             append(body, der.context(3, true, der.sequence(pki_util.array_of(all))));
         }
-        tbs : _int8[] = der.sequence(pki_util.array_of(body));
-        signature : _int8[] = sign_bytes(signing_key, tbs);
-        whole : _int8[] = der.sequence(native_crypto.join3(tbs, algorithm, der.bit_string(signature)));
+        tbs : char[] = der.sequence(pki_util.array_of(body));
+        signature : char[] = sign_bytes(signing_key, tbs);
+        whole : char[] = der.sequence(native_crypto.join3(tbs, algorithm, der.bit_string(signature)));
         return x509_certificate.parse_der(whole);
     }
 
-    private static def append(out: list<_int64>, bytes: _int8[]) {
-        for(i : _int64 = 0; i < sizeof(bytes); i++) { out.add(bytes[i] & 0xFF); }
+    private static def append(out: list<long>, bytes: char[]) {
+        for(i : long = 0; i < sizeof(bytes); i++) { out.add(bytes[i] & 0xFF); }
     }
 
-    private static def extension_der(oid: string, critical: bool, value: _int8[]) : _int8[] {
-        body : _int8[] = der.oid(oid);
+    private static def extension_der(oid: string, critical: bool, value: char[]) : char[] {
+        body : char[] = der.oid(oid);
         if(critical) { body = native_crypto.join(body, asn1.boolean(true)); }
         return der.sequence(native_crypto.join(body, der.octet_string(value)));
     }
 
-    private static def subtrees(items: list<general_name>) : _int8[] {
-        out := new list<_int64>();
-        for(i : _int64 = 0; i < items.size(); i++) { append(out, der.sequence(items.at(i).to_der())); }
+    private static def subtrees(items: list<general_name>) : char[] {
+        out := new list<long>();
+        for(i : long = 0; i < items.size(); i++) { append(out, der.sequence(items.at(i).to_der())); }
         return pki_util.array_of(out);
     }
 
     /** the BIT STRING of a key usage mask, in the shortest form (trailing zero bits dropped) */
-    static def key_usage_der(bits: _int64) : _int8[] {
-        highest : _int64 = 0;
-        for(i : _int64 = 0; i < 9; i++) { if((bits & (1 << i)) != 0) { highest = i; } }
-        count : _int64 = highest / 8 + 1;
-        bytes := new _int8[count];
-        for(i : _int64 = 0; i < 9; i++) {
+    static def key_usage_der(bits: long) : char[] {
+        highest : long = 0;
+        for(i : long = 0; i < 9; i++) { if((bits & (1 << i)) != 0) { highest = i; } }
+        count : long = highest / 8 + 1;
+        bytes := new char[count];
+        for(i : long = 0; i < 9; i++) {
             if((bits & (1 << i)) != 0) { bytes[i / 8] = (bytes[i / 8] & 0xFF) | (0x80 >> (i % 8)); }
         }
         return asn1.bit_string_bits(bytes, 7 - (highest % 8));
     }
 
     /** SHA-1 of the bit string of a key: the keyIdentifier of RFC 5280 (method 1) */
-    static def subject_key_id_of(key: public_key) : _int8[] {
+    static def subject_key_id_of(key: public_key) : char[] {
         top : der_reader = der_reader.top(key.to_der());
         top.read_sequence();
         return hash_kind.digest(hash_kind.SHA1, top.read_bit_string());
     }
 
-    private static def random_serial() : _int8[] {
-        bytes : _int8[] = secure_random.bytes(16);
+    private static def random_serial() : char[] {
+        bytes : char[] = secure_random.bytes(16);
         bytes[0] = bytes[0] & 0x7F;
         return bytes;
     }
@@ -322,14 +322,14 @@ class x509_builder {
     // ---------------------------------------------------------------- the signature
 
     /** the AlgorithmIdentifier this builder writes for a signing key */
-    def signature_algorithm(key: private_key) : _int8[] {
+    def signature_algorithm(key: private_key) : char[] {
         if(key is rsa_private_key) {
-            kind : _int64 = hash_choice;
+            kind : long = hash_choice;
             if(kind == 0) { kind = hash_kind.SHA256; }
             if(pss) {
-                hash_id : _int8[] = der.sequence(native_crypto.join(der.oid(x509_signatures.hash_oid_of(kind)), der.null_value()));
-                mask : _int8[] = der.sequence(native_crypto.join(der.oid(x509_signatures.MGF1), hash_id));
-                params : _int8[] = der.sequence(native_crypto.join3(der.context(0, true, hash_id), der.context(1, true, mask), der.context(2, true, der.integer(hash_kind.size_of(kind)))));
+                hash_id : char[] = der.sequence(native_crypto.join(der.oid(x509_signatures.hash_oid_of(kind)), der.null_value()));
+                mask : char[] = der.sequence(native_crypto.join(der.oid(x509_signatures.MGF1), hash_id));
+                params : char[] = der.sequence(native_crypto.join3(der.context(0, true, hash_id), der.context(1, true, mask), der.context(2, true, der.integer(hash_kind.size_of(kind)))));
                 return der.sequence(native_crypto.join(der.oid(x509_signatures.RSA_PSS), params));
             }
             oid : string = x509_signatures.RSA_SHA256;
@@ -340,7 +340,7 @@ class x509_builder {
             return der.sequence(native_crypto.join(der.oid(oid), der.null_value()));
         }
         if(key is ec_private_key) {
-            kind : _int64 = ec_curve.default_hash((key as ec_private_key).curve());
+            kind : long = ec_curve.default_hash((key as ec_private_key).curve());
             oid : string = x509_signatures.ECDSA_SHA256;
             if(kind == hash_kind.SHA384) { oid = x509_signatures.ECDSA_SHA384; }
             else if(kind == hash_kind.SHA512) { oid = x509_signatures.ECDSA_SHA512; }
@@ -351,9 +351,9 @@ class x509_builder {
     }
 
     /** the signature of `message` with the scheme `signature_algorithm` names */
-    def sign_bytes(key: private_key, message: _int8[]) : _int8[] {
+    def sign_bytes(key: private_key, message: char[]) : char[] {
         if(key is rsa_private_key) {
-            kind : _int64 = hash_choice;
+            kind : long = hash_choice;
             if(kind == 0) { kind = hash_kind.SHA256; }
             if(pss) { return (key as rsa_private_key).sign_pss(kind, message, hash_kind.size_of(kind)); }
             return (key as rsa_private_key).sign_pkcs1(kind, message);
@@ -384,16 +384,16 @@ class x509_builder {
  * alternative names, and nothing else - not the key usage, not "cA").
  */
 class x509_request {
-    private whole : _int8[];
-    private info : _int8[];
+    private whole : char[];
+    private info : char[];
     private subject_name : x509_name;
-    private spki : _int8[];
+    private spki : char[];
     private algorithm_oid : string;
-    private algorithm_params : _int8[]?;
-    private signature_bytes : _int8[];
+    private algorithm_params : char[]?;
+    private signature_bytes : char[];
     private requested : list<x509_extension>;
 
-    private x509_request(whole: _int8[], info: _int8[], subject_name: x509_name, spki: _int8[], algorithm_oid: string, algorithm_params: _int8[]?, signature_bytes: _int8[], requested: list<x509_extension>) {
+    private x509_request(whole: char[], info: char[], subject_name: x509_name, spki: char[], algorithm_oid: string, algorithm_params: char[]?, signature_bytes: char[], requested: list<x509_extension>) {
         self->whole = whole;
         self->info = info;
         self->subject_name = subject_name;
@@ -408,23 +408,23 @@ class x509_request {
     static def create(key: private_key, subject: string, names: list<general_name>) : x509_request {
         name : x509_name = x509_name.parse(subject);
         pub : public_key = key.public_part();
-        attributes : _int8[] = new _int8[0];
+        attributes : char[] = new char[0];
         if(names.size() > 0) {
-            list_bytes := new list<_int64>();
-            for(i : _int64 = 0; i < names.size(); i++) { append(list_bytes, names.at(i).to_der()); }
-            extension_request : _int8[] = der.sequence(der.sequence(native_crypto.join(der.oid(x509_certificate.EXT_SUBJECT_ALT_NAME), der.octet_string(der.sequence(pki_util.array_of(list_bytes))))));
-            attribute : _int8[] = der.sequence(native_crypto.join(der.oid("1.2.840.113549.1.9.14"), der.set_of(extension_request)));
+            list_bytes := new list<long>();
+            for(i : long = 0; i < names.size(); i++) { append(list_bytes, names.at(i).to_der()); }
+            extension_request : char[] = der.sequence(der.sequence(native_crypto.join(der.oid(x509_certificate.EXT_SUBJECT_ALT_NAME), der.octet_string(der.sequence(pki_util.array_of(list_bytes))))));
+            attribute : char[] = der.sequence(native_crypto.join(der.oid("1.2.840.113549.1.9.14"), der.set_of(extension_request)));
             attributes = attribute;
         }
         builder := new x509_builder();
-        algorithm : _int8[] = builder.signature_algorithm(key);
-        info : _int8[] = der.sequence(native_crypto.join4(der.integer(0), name.to_der(), pub.to_der(), der.context(0, true, attributes)));
-        signature : _int8[] = builder.sign_bytes(key, info);
+        algorithm : char[] = builder.signature_algorithm(key);
+        info : char[] = der.sequence(native_crypto.join4(der.integer(0), name.to_der(), pub.to_der(), der.context(0, true, attributes)));
+        signature : char[] = builder.sign_bytes(key, info);
         return parse_der(der.sequence(native_crypto.join3(info, algorithm, der.bit_string(signature))));
     }
 
-    private static def append(out: list<_int64>, bytes: _int8[]) {
-        for(i : _int64 = 0; i < sizeof(bytes); i++) { out.add(bytes[i] & 0xFF); }
+    private static def append(out: list<long>, bytes: char[]) {
+        for(i : long = 0; i < sizeof(bytes); i++) { out.add(bytes[i] & 0xFF); }
     }
 
     static def parse_pem(text: string) : x509_request {
@@ -434,7 +434,7 @@ class x509_request {
         return parse_der(blocks.at(0).bytes);
     }
 
-    static def parse_der(bytes: _int8[]?) : x509_request {
+    static def parse_der(bytes: char[]?) : x509_request {
         if(sizeof(bytes) > x509_certificate.most_size) { throw new certificate_exception("malformed", "a request larger than " + x509_certificate.most_size + " bytes"); }
         try {
             return read(bytes);
@@ -445,7 +445,7 @@ class x509_request {
         }
     }
 
-    private static def read(bytes: _int8[]?) : x509_request {
+    private static def read(bytes: char[]?) : x509_request {
         outer := new der_reader(bytes);
         top : der_reader = outer.read_sequence();
         outer.finish();
@@ -454,12 +454,12 @@ class x509_request {
         alg_item : der_item = top.read_any();
         if(alg_item.tag != der.SEQUENCE) { throw new certificate_exception("malformed", "the signature algorithm is not a SEQUENCE"); }
         sig_item : der_item = top.read_any();
-        signature : _int8[] = asn1.bit_string_of(sig_item);
+        signature : char[] = asn1.bit_string_of(sig_item);
         if(asn1.unused_bits_of(sig_item) != 0) { throw new certificate_exception("malformed", "a signature that is not a whole number of bytes"); }
         top.finish();
         alg := new der_reader(alg_item.content);
         oid : string = alg.read_oid();
-        params : _int8[]? = null;
+        params : char[]? = null;
         if(alg.has_more()) {
             p : der_item = alg.read_any();
             params = der.element(p.tag, p.content);
@@ -488,7 +488,7 @@ class x509_request {
                     ext_oid : string = e.read_oid();
                     critical : bool = false;
                     if(e.peek_tag() == der.BOOLEAN) { critical = asn1.boolean_of(e.read_any()); }
-                    value : _int8[] = e.read_octet_string();
+                    value : char[] = e.read_octet_string();
                     e.finish();
                     requested.add(new x509_extension(ext_oid, critical, value));
                 }
@@ -497,7 +497,7 @@ class x509_request {
         return new x509_request(native_crypto.copy_of(bytes), der.element(der.SEQUENCE, info_item.content), subject, der.element(der.SEQUENCE, key_item.content), oid, params, signature, requested);
     }
 
-    def to_der() : _int8[] { return native_crypto.copy_of(whole); }
+    def to_der() : char[] { return native_crypto.copy_of(whole); }
     def to_pem() : string { return pem_codec.encode("CERTIFICATE REQUEST", whole); }
     def subject() : x509_name { return subject_name; }
     def signature_algorithm_name() : string { return x509_signatures.name_of(algorithm_oid); }
@@ -514,14 +514,14 @@ class x509_request {
     /** the extensions the request asks for, as written */
     def extensions() : list<x509_extension> {
         made := new list<x509_extension>();
-        for(i : _int64 = 0; i < requested.size(); i++) { made.add(requested.at(i)); }
+        for(i : long = 0; i < requested.size(); i++) { made.add(requested.at(i)); }
         return made;
     }
 
     /** the subject alternative names the request asks for (empty when none) */
     def alternative_names() : list<general_name> {
         made := new list<general_name>();
-        for(i : _int64 = 0; i < requested.size(); i++) {
+        for(i : long = 0; i < requested.size(); i++) {
             if(requested.at(i).oid == x509_certificate.EXT_SUBJECT_ALT_NAME) {
                 try {
                     body : der_reader = new der_reader(requested.at(i).value).read_sequence();

@@ -26,10 +26,10 @@ import (
  * name are analysed as usual and nothing else is reported.
  * @return 1 when it was this habit
  */
-def parse_for_in(p: parse_state, parent: _int64) : _int64 {
+def parse_for_in(p: parse_state, parent: long) : long {
     if(p.peek(1) != P_LPAREN || p.peek(2) != T_IDENTIFIER || p.peek(3) != K_IN) { return 0; }
-    word : _int64 = p.position;
-    statement : _int64 = p.child(parent, N_FOREACH);
+    word : long = p.position;
+    statement : long = p.child(parent, N_FOREACH);
     p.advance();
     p.advance();
     name := p.current_text();
@@ -37,7 +37,7 @@ def parse_for_in(p: parse_state, parent: _int64) : _int64 {
     p.advance();
     p.advance();
     if(parse_range_habit(p, statement, name) == 0) {
-        values : _int64 = p.position;
+        values : long = p.position;
         parse_expression_into(p, statement);
         d := report_habit(p, word, word, "a loop over the items of something is written `foreach` in Sharp");
         d.with_label("Sharp's `for` is the C loop: `for(start; condition; step)`");
@@ -61,12 +61,12 @@ def parse_for_in(p: parse_state, parent: _int64) : _int64 {
  * type), so the loop and its body are analysed without a second message.
  * @return 1 when it was a range
  */
-def parse_range_habit(p: parse_state, statement: _int64, name: string) : _int64 {
-    dots : _int64 = 0 - 1;
-    depth : _int64 = 0;
-    i : _int64 = p.position;
+def parse_range_habit(p: parse_state, statement: long, name: string) : long {
+    dots : long = 0 - 1;
+    depth : long = 0;
+    i : long = p.position;
     while(i + 1 < p.count && dots < 0) {
-        kind : _int64 = p.kinds[i];
+        kind : long = p.kinds[i];
         if(kind == P_LPAREN || kind == P_LBRACKET) { depth++; }
         else if(kind == P_RPAREN || kind == P_RBRACKET) {
             if(depth == 0) { return 0; }
@@ -79,15 +79,15 @@ def parse_range_habit(p: parse_state, statement: _int64, name: string) : _int64 
     if(dots <= p.position) { return 0; }
 
     // the end of the range: up to the `)` that closes the loop's parentheses
-    after : _int64 = dots + 2;
+    after : long = dots + 2;
     compare := "<=";
     marker := "..";
     if(after < p.count && p.kinds[after] == P_ASSIGN && tokens_touch(p, dots + 1, after)) { after++; marker = "..="; }
     else if(after < p.count && p.kinds[after] == P_LESS && tokens_touch(p, dots + 1, after)) { after++; compare = "<"; marker = "..<"; }
-    closing : _int64 = after;
+    closing : long = after;
     depth = 0;
     while(closing < p.count) {
-        kind : _int64 = p.kinds[closing];
+        kind : long = p.kinds[closing];
         if(kind == P_LPAREN || kind == P_LBRACKET) { depth++; }
         else if(kind == P_RPAREN || kind == P_RBRACKET) {
             if(depth == 0) { break; }

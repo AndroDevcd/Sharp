@@ -29,20 +29,20 @@ class arrays<T> {
      * O(n log n) comparisons, and STABLE: elements that compare as equal
      * keep the order they had (the merge sort of list: list.sort_array).
      */
-    static def sort(items: T[], compare: (T, T)(decimal)) {
+    static def sort(items: T[], compare: (T, T)(double)) {
         list<T>.sort_array(items, sizeof(items), compare);
     }
 
     /** A sorted copy of an array; the array itself is not changed. O(n log n), stable. */
-    static def sorted(items: T[], compare: (T, T)(decimal)) : T[] {
+    static def sorted(items: T[], compare: (T, T)(double)) : T[] {
         result := copy_of(items, sizeof(items));
         sort(result, compare);
         return result;
     }
 
     /** true when no element sorts before the one in front of it (also for empty and 1 element arrays). O(n). */
-    static def is_sorted(items: T[], compare: (T, T)(decimal)) : bool {
-        for(i : _int64 = 1; i < sizeof(items); i++) {
+    static def is_sorted(items: T[], compare: (T, T)(double)) : bool {
+        for(i : long = 1; i < sizeof(items); i++) {
             if(compare(items[i - 1], items[i]) > 0) return false;
         }
         return true;
@@ -58,12 +58,12 @@ class arrays<T> {
      *         keep the array sorted. The result is therefore >= 0 exactly
      *         when the key was found.
      */
-    static def binary_search(items: T[], key: T, compare: (T, T)(decimal)) : _int64 {
-        low : _int64 = 0;
-        high : _int64 = sizeof(items) - 1;
+    static def binary_search(items: T[], key: T, compare: (T, T)(double)) : long {
+        low : long = 0;
+        high : long = sizeof(items) - 1;
         while(low <= high) {
-            middle : _int64 = (low + high) >> 1;
-            order : decimal = compare(items[middle], key);
+            middle : long = (low + high) >> 1;
+            order : double = compare(items[middle], key);
             if(order == 0) return middle;
             if(order < 0) low = middle + 1;
             else high = middle - 1;
@@ -73,8 +73,8 @@ class arrays<T> {
 
     /** Reverse the order of the elements in place. O(n). */
     static def reverse(items: T[]) {
-        low : _int64 = 0;
-        high : _int64 = sizeof(items) - 1;
+        low : long = 0;
+        high : long = sizeof(items) - 1;
         while(low < high) {
             held := items[low];
             items[low] = items[high];
@@ -86,9 +86,9 @@ class arrays<T> {
 
     /** A new array with the elements in reverse order. O(n). */
     static def reversed(items: T[]) : T[] {
-        n : _int64 = sizeof(items);
+        n : long = sizeof(items);
         result := new T[n];
-        for(i : _int64 = 0; i < n; i++)
+        for(i : long = 0; i < n; i++)
             result[i] = items[n - 1 - i];
         return result;
     }
@@ -99,7 +99,7 @@ class arrays<T> {
      * @throws out_of_bounds_exception when a position is outside the array
      */
     static def swap(items: T[], first: int_ref, second: int_ref) {
-        n : _int64 = sizeof(items);
+        n : long = sizeof(items);
         if(first.value < 0 || first.value >= n || second.value < 0 || second.value >= n)
             throw new out_of_bounds_exception("arrays.swap: index $first or $second is outside the array");
         held := items[first.value];
@@ -109,7 +109,7 @@ class arrays<T> {
 
     /** Store the same object in every slot of the array. O(n). */
     static def fill(items: T[], value: T) {
-        for(i : _int64 = 0; i < sizeof(items); i++)
+        for(i : long = 0; i < sizeof(items); i++)
             items[i] = value;
     }
 
@@ -125,9 +125,9 @@ class arrays<T> {
             throw new illegal_argument_exception("arrays.copy_of: negative length $new_length");
 
         result := new T[new_length.value];
-        n : _int64 = sizeof(items);
+        n : long = sizeof(items);
         if(new_length.value < n) n = new_length.value;
-        for(i : _int64 = 0; i < n; i++)
+        for(i : long = 0; i < n; i++)
             result[i] = items[i];
         return result;
     }
@@ -142,34 +142,34 @@ class arrays<T> {
             throw new out_of_bounds_exception("arrays.copy_of_range: range $from..$to is outside the array");
 
         result := new T[to.value - from.value];
-        for(i : _int64 = from.value; i < to.value; i++)
+        for(i : long = from.value; i < to.value; i++)
             result[i - from.value] = items[i];
         return result;
     }
 
     /** A new array with the elements of `first` followed by the elements of `second`. O(n + m). */
     static def concat(first: T[], second: T[]) : T[] {
-        n : _int64 = sizeof(first);
-        m : _int64 = sizeof(second);
+        n : long = sizeof(first);
+        m : long = sizeof(second);
         result := new T[n + m];
-        for(i : _int64 = 0; i < n; i++)
+        for(i : long = 0; i < n; i++)
             result[i] = first[i];
-        for(i : _int64 = 0; i < m; i++)
+        for(i : long = 0; i < m; i++)
             result[n + i] = second[i];
         return result;
     }
 
     /** Index of the first element that equals `element`, or -1. O(n). */
-    static def index_of(items: T[], element: T) : _int64 {
-        for(i : _int64 = 0; i < sizeof(items); i++) {
+    static def index_of(items: T[], element: T) : long {
+        for(i : long = 0; i < sizeof(items); i++) {
             if(items[i] == element) return i;
         }
         return -1;
     }
 
     /** Index of the last element that equals `element`, or -1. O(n). */
-    static def last_index_of(items: T[], element: T) : _int64 {
-        for(i : _int64 = sizeof(items) - 1; i >= 0; i--) {
+    static def last_index_of(items: T[], element: T) : long {
+        for(i : long = sizeof(items) - 1; i >= 0; i--) {
             if(items[i] == element) return i;
         }
         return -1;
@@ -181,9 +181,9 @@ class arrays<T> {
     }
 
     /** How many elements equal `element`. O(n). */
-    static def count(items: T[], element: T) : _int64 {
-        total : _int64 = 0;
-        for(i : _int64 = 0; i < sizeof(items); i++) {
+    static def count(items: T[], element: T) : long {
+        total : long = 0;
+        for(i : long = 0; i < sizeof(items); i++) {
             if(items[i] == element) total++;
         }
         return total;
@@ -195,11 +195,11 @@ class arrays<T> {
      *
      * @throws illegal_argument_exception when the array is empty
      */
-    static def min(items: T[], compare: (T, T)(decimal)) : T {
+    static def min(items: T[], compare: (T, T)(double)) : T {
         if(sizeof(items) == 0)
             throw new illegal_argument_exception("arrays.min: the array is empty");
         best := items[0];
-        for(i : _int64 = 1; i < sizeof(items); i++) {
+        for(i : long = 1; i < sizeof(items); i++) {
             if(compare(items[i], best) < 0) best = items[i];
         }
         return best;
@@ -211,11 +211,11 @@ class arrays<T> {
      *
      * @throws illegal_argument_exception when the array is empty
      */
-    static def max(items: T[], compare: (T, T)(decimal)) : T {
+    static def max(items: T[], compare: (T, T)(double)) : T {
         if(sizeof(items) == 0)
             throw new illegal_argument_exception("arrays.max: the array is empty");
         best := items[0];
-        for(i : _int64 = 1; i < sizeof(items); i++) {
+        for(i : long = 1; i < sizeof(items); i++) {
             if(compare(items[i], best) > 0) best = items[i];
         }
         return best;
@@ -225,9 +225,9 @@ class arrays<T> {
      * Add up a number taken from every element:
      * arrays<int>.sum_of(numbers, { n: int -> (decimal) return n.value; }). O(n).
      */
-    static def sum_of(items: T[], selector: (T)(decimal)) : decimal {
-        total : decimal = 0;
-        for(i : _int64 = 0; i < sizeof(items); i++)
+    static def sum_of(items: T[], selector: (T)(double)) : double {
+        total : double = 0;
+        for(i : long = 0; i < sizeof(items); i++)
             total += selector(items[i]);
         return total;
     }
@@ -235,7 +235,7 @@ class arrays<T> {
     /** true when both arrays have the same length and equal elements at every position. O(n). */
     static def equals(first: T[], second: T[]) : bool {
         if(sizeof(first) != sizeof(second)) return false;
-        for(i : _int64 = 0; i < sizeof(first); i++) {
+        for(i : long = 0; i < sizeof(first); i++) {
             if(first[i] != second[i]) return false;
         }
         return true;
@@ -244,16 +244,16 @@ class arrays<T> {
     /** A new `list` with the elements of the array, in the same order. O(n). */
     static def to_list(items: T[]) : list<T> {
         result := new list<T>();
-        for(i : _int64 = 0; i < sizeof(items); i++)
+        for(i : long = 0; i < sizeof(items); i++)
             result.add(items[i]);
         return result;
     }
 
     /** A new array with the elements of a `list`, in the same order (length 0 for an empty list). O(n). */
     static def from_list(items: list<T>) : T[] {
-        n : _int64 = items.size();
+        n : long = items.size();
         result := new T[n];
-        for(i : _int64 = 0; i < n; i++)
+        for(i : long = 0; i < n; i++)
             result[i] = items.at(i);
         return result;
     }

@@ -53,7 +53,7 @@ import (
  * another order (`retrun`).
  */
 def keyword_meant(word: string, candidates: list<string>) : string {
-    for(i : _int64 = 0; i < candidates.size(); i++) {
+    for(i : long = 0; i < candidates.size(); i++) {
         if(same_letters(word, candidates.at(i))) { return candidates.at(i); }
     }
     close := closest_names(word, candidates, 1);
@@ -84,7 +84,7 @@ def words(first: string, second: string, third: string, fourth: string) : list<s
 }
 
 /** the token kind of a keyword given as text (only the keywords this file repairs) */
-def kind_of_keyword(word: string) : _int64 {
+def kind_of_keyword(word: string) : long {
     if(word == "return") { return K_RETURN; }
     if(word == "throw") { return K_THROW; }
     if(word == "for") { return K_FOR; }
@@ -121,10 +121,10 @@ def read_as_keyword(p: parse_state, keyword: string) {
 }
 
 /** the index of the `)` that closes the `(` at token `opening`; -1 when it is not closed before a `{`, a `}` or the end */
-def closing_parenthesis(p: parse_state, opening: _int64) : _int64 {
-    depth : _int64 = 0;
-    for(i : _int64 = opening; i < p.count; i++) {
-        kind : _int64 = p.kinds[i];
+def closing_parenthesis(p: parse_state, opening: long) : long {
+    depth : long = 0;
+    for(i : long = opening; i < p.count; i++) {
+        kind : long = p.kinds[i];
         if(kind == P_LPAREN) { depth++; }
         else if(kind == P_RPAREN) {
             depth--;
@@ -136,10 +136,10 @@ def closing_parenthesis(p: parse_state, opening: _int64) : _int64 {
 }
 
 /** is there a `;` directly between the parentheses `opening` .. `closing` (not inside inner ones)? */
-def semicolon_between(p: parse_state, opening: _int64, closing: _int64) : _int64 {
-    depth : _int64 = 0;
-    for(i : _int64 = opening + 1; i < closing; i++) {
-        kind : _int64 = p.kinds[i];
+def semicolon_between(p: parse_state, opening: long, closing: long) : long {
+    depth : long = 0;
+    for(i : long = opening + 1; i < closing; i++) {
+        kind : long = p.kinds[i];
         if(kind == P_LPAREN || kind == P_LBRACKET) { depth++; }
         else if(kind == P_RPAREN || kind == P_RBRACKET) { depth--; }
         else if(kind == P_SEMICOLON && depth == 0) { return 1; }
@@ -164,8 +164,8 @@ def semicolon_between(p: parse_state, opening: _int64, closing: _int64) : _int64
  * @return 1 when it was one: reported, and the token now IS the keyword -
  *         the caller reads the statement again
  */
-def read_misspelt_statement_keyword(p: parse_state) : _int64 {
-    next : _int64 = p.peek(1);
+def read_misspelt_statement_keyword(p: parse_state) : long {
+    next : long = p.peek(1);
     meant := "";
     if(next != P_LPAREN) {
         if(!starts_a_plain_value(next) || next == P_MINUS || next == P_NOT || !p.same_line(p.position, p.position + 1)) { return 0; }
@@ -173,13 +173,13 @@ def read_misspelt_statement_keyword(p: parse_state) : _int64 {
     } else if(p.peek(2) == T_IDENTIFIER && p.peek(3) == K_IN) {
         meant = keyword_meant(p.current_text(), words("foreach", "for", "", ""));
     } else {
-        closing : _int64 = closing_parenthesis(p, p.position + 1);
+        closing : long = closing_parenthesis(p, p.position + 1);
         if(closing < 0 || closing + 1 >= p.count) { return 0; }
         if(semicolon_between(p, p.position + 1, closing)) {
             meant = keyword_meant(p.current_text(), words("for", "", "", ""));
         } else {
-            after : _int64 = p.kinds[closing + 1];
-            starts_statement : _int64 = after == T_IDENTIFIER || after == K_RETURN || after == K_BREAK || after == K_CONTINUE || after == K_THROW;
+            after : long = p.kinds[closing + 1];
+            starts_statement : long = after == T_IDENTIFIER || after == K_RETURN || after == K_BREAK || after == K_CONTINUE || after == K_THROW;
             if(starts_statement == 0 || !p.same_line(closing, closing + 1)) { return 0; }
             // (`f(a) and b`, `f(a) instanceof t`: a word operator of another language, operator_habits.sharp)
             if(token_is_word(p, closing + 1, "and") || token_is_word(p, closing + 1, "or") || token_is_word(p, closing + 1, "instanceof")) { return 0; }
@@ -200,7 +200,7 @@ def read_misspelt_statement_keyword(p: parse_state) : _int64 {
  * when none does.)
  * @return 1 when it was one: reported and read past, as `else` would be
  */
-def read_misspelt_else(p: parse_state) : _int64 {
+def read_misspelt_else(p: parse_state) : long {
     if(!p.at(T_IDENTIFIER) || p.peek(1) != K_IF) { return 0; }
     if(sizeof(keyword_meant(p.current_text(), words("else", "", "", "")).data) == 0) { return 0; }
     read_as_keyword(p, "else");
@@ -214,7 +214,7 @@ def read_misspelt_else(p: parse_state) : _int64 {
  *
  *      calss point {       intreface shape {   enmu colour {       a name, a name, then `{`, `base`, `:` or `<`
  *      dfe helper() { }    dfe point.len()     dfe first<T>()      a name, a name, then `(`, `.` or `<`
- *      alais _int64 as id;                                         a name, a type, then `as`
+ *      alais long as id;                                         a name, a type, then `as`
  *      mdo app;    improt std.io;  improt (std, std.io);           at the top of a file only
  *
  * Two names in a row never start a correct declaration (C's `int_ref count;`
@@ -224,9 +224,9 @@ def read_misspelt_else(p: parse_state) : _int64 {
  * @param in_class  1 between the braces of a class: no `mod` / `import` / `component` there
  * @return 1 when it was one: reported, and the token now IS the keyword
  */
-def read_misspelt_declaration_keyword(p: parse_state, in_class: _int64) : _int64 {
-    next : _int64 = p.peek(1);
-    after : _int64 = p.peek(2);
+def read_misspelt_declaration_keyword(p: parse_state, in_class: long) : long {
+    next : long = p.peek(1);
+    after : long = p.peek(2);
     meant := "";
     if(next == P_LPAREN) {
         if(in_class == 1) { return 0; }                 // a constructor

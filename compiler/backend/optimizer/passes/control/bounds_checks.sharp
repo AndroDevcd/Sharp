@@ -63,12 +63,12 @@ import (
  *      IndVarSimplify remove them from the same three facts, with a far
  *      more general idea of "an index that counts".
  */
-def eliminate_bounds_checks(analyses: function_analyses) : _int64 {
+def eliminate_bounds_checks(analyses: function_analyses) : long {
     code := analyses.code;
     if(code.tries.size() > 0) { return 0; }
-    total : _int64 = code.instructions.size();
-    any : _int64 = 0;
-    for(i : _int64 = 0; i < total && any == 0; i++) {
+    total : long = code.instructions.size();
+    any : long = 0;
+    for(i : long = 0; i < total && any == 0; i++) {
         made := code.instructions.at(i);
         if((made.kind == IR_GET_ELEMENT || made.kind == IR_SET_ELEMENT) && made.in_range == 0) { any = 1; }
     }
@@ -77,27 +77,27 @@ def eliminate_bounds_checks(analyses: function_analyses) : _int64 {
     forest := find_loops(graph);
     if(forest.valid == 0 || forest.count == 0) { return 0; }
 
-    found : _int64 = 0;
+    found : long = 0;
     definitions := new number_list();
-    for(l : _int64 = 0; l < forest.count; l++) {
-        header : _int64 = forest.headers.at(l);
+    for(l : long = 0; l < forest.count; l++) {
+        header : long = forest.headers.at(l);
         // ---- the header ends with `int_compare lt %c, %i, %n ; jump_unless %c, <out of the loop>`
         if(graph.ends[header] - graph.starts[header] < 2) { continue; }
         last := code.instructions.at(graph.ends[header] - 1);
         if(last.kind != IR_JUMP_UNLESS || graph.falls_to[header] < 0) { continue; }
         if(graph.jumps_to[header] >= 0 && forest.has(l, graph.jumps_to[header])) { continue; }
-        test_at : _int64 = 0 - 1;
-        for(i : _int64 = graph.ends[header] - 2; i >= graph.starts[header] && test_at < 0; i--) {
+        test_at : long = 0 - 1;
+        for(i : long = graph.ends[header] - 2; i >= graph.starts[header] && test_at < 0; i--) {
             if(slot_written(code.instructions.at(i)) == last.first) { test_at = i; }
         }
         if(test_at < 0) { continue; }
         test := code.instructions.at(test_at);
         if(test.kind != IR_INT_COMPARE || test.number != CMP_LT || test.first == test.second) { continue; }
-        index : _int64 = test.first;
-        bound : _int64 = test.second;
+        index : long = test.first;
+        bound : long = test.second;
         if(index == last.first || bound == last.first) { continue; }
-        quiet : _int64 = 1;         // nothing between the test and the jump writes the index
-        for(i : _int64 = test_at + 1; i < graph.ends[header] - 1; i++) {
+        quiet : long = 1;         // nothing between the test and the jump writes the index
+        for(i : long = test_at + 1; i < graph.ends[header] - 1; i++) {
             if(slot_written(code.instructions.at(i)) == index) { quiet = 0; }
         }
         if(quiet == 0) { continue; }
@@ -105,21 +105,21 @@ def eliminate_bounds_checks(analyses: function_analyses) : _int64 {
         // ---- `n` is the length of an array `a`
         definitions.count = 0;
         if(!reaching_definitions(code, graph, test_at, bound, definitions) || definitions.count != 1) { continue; }
-        length_at : _int64 = definitions.at(0);
+        length_at : long = definitions.at(0);
         measured := code.instructions.at(length_at);
         if(measured.kind != IR_LENGTH || measured.first < 0 || measured.first == bound) { continue; }
-        array : _int64 = measured.first;
+        array : long = measured.first;
         if(array == index) { continue; }
 
         // ---- inside the loop: `a` is never written, `i` only increased by a constant
-        fits : _int64 = 1;
-        length_outside : _int64 = 0;
+        fits : long = 1;
+        length_outside : long = 0;
         if(!forest.has(l, graph.block_of[length_at])) { length_outside = 1; }
-        for(m : _int64 = forest.first_member.at(l); m < forest.first_member.at(l + 1) && fits == 1; m++) {
-            b : _int64 = forest.members.at(m);
-            for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
+        for(m : long = forest.first_member.at(l); m < forest.first_member.at(l + 1) && fits == 1; m++) {
+            b : long = forest.members.at(m);
+            for(i : long = graph.starts[b]; i < graph.ends[b]; i++) {
                 made := code.instructions.at(i);
-                written : _int64 = slot_written(made);
+                written : long = slot_written(made);
                 if(written == array) { fits = 0; }
                 if(written == index && !(made.kind == IR_INT_IMMEDIATE && made.number == ARITH_ADD
                                          && made.first == index && made.detail >= 1)) { fits = 0; }
@@ -132,7 +132,7 @@ def eliminate_bounds_checks(analyses: function_analyses) : _int64 {
         // and nothing that may change anything runs between the two
         if(length_outside == 1) {
             if(written_after(code, graph, length_at, array)) { continue; }
-            for(i : _int64 = length_at + 1; i < graph.starts[header] && fits == 1; i++) {
+            for(i : long = length_at + 1; i < graph.starts[header] && fits == 1; i++) {
                 if(memory_written_by(code.instructions.at(i)) == WRITES_ANYTHING) { fits = 0; }
             }
             if(fits == 0) { continue; }
@@ -141,7 +141,7 @@ def eliminate_bounds_checks(analyses: function_analyses) : _int64 {
         // ---- outside the loop `i` is only given constants that are 0 or more
         definitions.count = 0;
         if(!reaching_definitions(code, graph, graph.starts[header], index, definitions)) { continue; }
-        for(d : _int64 = 0; d < definitions.count && fits == 1; d++) {
+        for(d : long = 0; d < definitions.count && fits == 1; d++) {
             made := code.instructions.at(definitions.at(d));
             if(forest.has(l, graph.block_of[definitions.at(d)])) { continue; }     // (an increase: checked above)
             if(made.kind != IR_INT_CONSTANT || made.number < 0) { fits = 0; }
@@ -172,34 +172,34 @@ def eliminate_bounds_checks(analyses: function_analyses) : _int64 {
  * a `break` out of the loop, which the failed test also reaches with i == sizeof(a) - and a store into an
  * array of objects, which then goes without any check in the VM, wrote past the end of the array.)
  */
-def mark_elements(code: ir_function, graph: flow_graph, forest: loop_forest, l: _int64, header: _int64, array: _int64,
-                  index: _int64) : _int64 {
-    from : _int64 = graph.falls_to[header];         // where the passed test goes
+def mark_elements(code: ir_function, graph: flow_graph, forest: loop_forest, l: long, header: long, array: long,
+                  index: long) : long {
+    from : long = graph.falls_to[header];         // where the passed test goes
     if(from < 0 || from == header || !forest.has(l, from)) { return 0; }
-    blocks : _int64 = graph.blocks;
-    in_loop := new _int64[blocks + 1];
-    for(m : _int64 = forest.first_member.at(l); m < forest.first_member.at(l + 1); m++) { in_loop[forest.members.at(m)] = 1; }
+    blocks : long = graph.blocks;
+    in_loop := new long[blocks + 1];
+    for(m : long = forest.first_member.at(l); m < forest.first_member.at(l + 1); m++) { in_loop[forest.members.at(m)] = 1; }
     // per block: does it write `i` or `a`, or call something that may change anything?
-    kills := new _int64[blocks + 1];
-    for(b : _int64 = 0; b < blocks; b++) {
+    kills := new long[blocks + 1];
+    for(b : long = 0; b < blocks; b++) {
         if(in_loop[b] == 0) { continue; }
-        for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
+        for(i : long = graph.starts[b]; i < graph.ends[b]; i++) {
             if(ends_the_proof(code.instructions.at(i), array, index)) { kills[b] = 1; }
         }
     }
     // the largest "proved on entry" that holds on every path: start at 1, lower until nothing changes
-    proved := new _int64[blocks + 1];
-    for(b : _int64 = 0; b < blocks; b++) {
+    proved := new long[blocks + 1];
+    for(b : long = 0; b < blocks; b++) {
         if(in_loop[b] == 1 && b != header) { proved[b] = 1; }
     }
     changed : bool = true;
     while(changed) {
         changed = false;
-        for(b : _int64 = 0; b < blocks; b++) {
+        for(b : long = 0; b < blocks; b++) {
             if(proved[b] == 0) { continue; }
-            entry : _int64 = 1;
-            for(k : _int64 = graph.first_predecessor[b]; k < graph.first_predecessor[b + 1] && entry == 1; k++) {
-                p : _int64 = graph.predecessors[k];
+            entry : long = 1;
+            for(k : long = graph.first_predecessor[b]; k < graph.first_predecessor[b + 1] && entry == 1; k++) {
+                p : long = graph.predecessors[k];
                 if(p == header) {
                     // (only the test-passed edge carries the proof: the header's jump leaves the loop)
                     if(b != from || graph.jumps_to[header] == b) { entry = 0; }
@@ -213,11 +213,11 @@ def mark_elements(code: ir_function, graph: flow_graph, forest: loop_forest, l: 
             }
         }
     }
-    marked : _int64 = 0;
-    for(b : _int64 = 0; b < blocks; b++) {
+    marked : long = 0;
+    for(b : long = 0; b < blocks; b++) {
         if(proved[b] == 0) { continue; }
-        stopped : _int64 = 0;
-        for(i : _int64 = graph.starts[b]; i < graph.ends[b] && stopped == 0; i++) {
+        stopped : long = 0;
+        for(i : long = graph.starts[b]; i < graph.ends[b] && stopped == 0; i++) {
             made := code.instructions.at(i);
             if((made.kind == IR_GET_ELEMENT || made.kind == IR_SET_ELEMENT) && made.first == array && made.second == index
                && made.in_range == 0) {
@@ -231,8 +231,8 @@ def mark_elements(code: ir_function, graph: flow_graph, forest: loop_forest, l: 
 }
 
 /** does `made` write the index or the array slot, or call something that may change anything (a shorter array)? */
-def ends_the_proof(made: ir_instruction, array: _int64, index: _int64) : bool {
-    written : _int64 = slot_written(made);
+def ends_the_proof(made: ir_instruction, array: long, index: long) : bool {
+    written : long = slot_written(made);
     if(written == index || written == array) { return true; }
     return memory_written_by(made) == WRITES_ANYTHING;
 }

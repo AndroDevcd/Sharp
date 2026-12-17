@@ -47,13 +47,13 @@ def main() {
 import ( std.testing, std.di )
 
 class bank {
-    def charge(amount: _int64) : bool { return true; }
+    def charge(amount: long) : bool { return true; }
 }
 
 class checkout {
     inject gateway : bank;
 
-    def sell(amount: _int64) : string {
+    def sell(amount: long) : string {
         if(gateway.charge(amount)) { return "sold"; }
         return "declined";
     }
@@ -92,8 +92,8 @@ tests "diary" {
 }</pre>
         <pre data-sample="null" class="sharp" data-example="site/home_null" hidden>mod app;
 
-def place_of(words: string[], wanted: string) : _int64? {
-    for(i : _int64 = 0; i &lt; sizeof(words); i++) {
+def place_of(words: string[], wanted: string) : long? {
+    for(i : long = 0; i &lt; sizeof(words); i++) {
         if(words[i] == wanted) { return i; }
     }
     return null;                                // a number that may be null

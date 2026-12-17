@@ -32,15 +32,15 @@ import (
  * a global from the static object of the class that holds it. A `localized`
  * field is read from the fiber's own slot (the selection step sees the flag).
  */
-def field_value(g: generator, e: bound_field) : _int64 {
+def field_value(g: generator, e: bound_field) : long {
     field := e.field;
-    target : _int64 = g.temp_for(e.type);
+    target : long = g.temp_for(e.type);
     if(e.on == null || field.has(FLAG_STATIC) || field.is_global() || field.has(FLAG_LOCALIZED)) {
         if(e.on != null && e.on!!.kind != BX_TYPE_NAME) { g.b.release(value_of(g, e.on!!)); }
         g.b.get_static(target, g.layout.storage_class_of(field).address, field);
         return target;
     }
-    holder : _int64 = value_of(g, e.on!!);
+    holder : long = value_of(g, e.on!!);
     g.b.get_field(target, holder, field);
     g.b.release(holder);
     return target;
@@ -51,12 +51,12 @@ def field_value(g: generator, e: bound_field) : _int64 {
  * its enum - made by the enum's static part (static_init<E>, which the
  * start-up runs before any other static part: codegen.md 6.15).
  */
-def enum_value_value(g: generator, e: bound_enum_value) : _int64 {
+def enum_value_value(g: generator, e: bound_enum_value) : long {
     value := e.value;
     if(value.owner == null || value.owner!!.address < 0 || value.address < 0) {
         g.stop("the enum value `" + value.name + "`, which is not in the executable", e.unit, e.node);
     }
-    target : _int64 = g.b.temp(SLOT_REF);
+    target : long = g.b.temp(SLOT_REF);
     g.b.get_static(target, value.owner!!.address, value);
     return target;
 }
@@ -68,7 +68,7 @@ def enum_value_value(g: generator, e: bound_enum_value) : _int64 {
  * object's field. Inside a lambda (`depth` > 0) the object is in a closure
  * record: its `@self` (generation/closures, codegen.md 6.12).
  */
-def self_value(g: generator, depth: _int64, at: bound_expression) : _int64 {
+def self_value(g: generator, depth: long, at: bound_expression) : long {
     if(depth > 0) { return self_from_record(g, depth, at); }
     if(g.self_slot < 0) { g.stop("`self` in a function without an object", at.unit, at.node); }
     return g.self_slot;

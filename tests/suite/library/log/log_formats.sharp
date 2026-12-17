@@ -37,10 +37,10 @@ def plain_json(out: string_writer) : json_handler {
 }
 
 /** a string from bytes (each given as 0 .. 255) */
-def from_bytes(values: _int64[]) : string {
-    raw := new _int8[sizeof(values)];
-    for(i : _int64 = 0; i < sizeof(values); i++) {
-        v : _int64 = values[i];
+def from_bytes(values: long[]) : string {
+    raw := new char[sizeof(values)];
+    for(i : long = 0; i < sizeof(values); i++) {
+        v : long = values[i];
         if(v > 127) { v = v - 256; }
         raw[i] = v;
     }
@@ -48,9 +48,9 @@ def from_bytes(values: _int64[]) : string {
 }
 
 /** the number of lines in `text` (line ends) */
-def line_count(text: string) : _int64 {
-    n : _int64 = 0;
-    for(i : _int64 = 0; i < sizeof(text.data); i++) {
+def line_count(text: string) : long {
+    n : long = 0;
+    for(i : long = 0; i < sizeof(text.data); i++) {
         if(text.data[i] == '\n') { n++; }
     }
     return n;
@@ -86,7 +86,7 @@ tests "suite.library.log.log_formats" {
             expect(log_level.of("off")).should_be(log_level.off);
         }
         test "of() and name() are each other's reverse" {
-            for(n : _int64 = 0 - 20; n < 30; n++) {
+            for(n : long = 0 - 20; n < 30; n++) {
                 expect(log_level.of(log_level.name(n))).named("level " + n).should_be(n);
             }
         }
@@ -144,14 +144,14 @@ tests "suite.library.log.log_formats" {
         }
         test "the byte 127 and spaces: 127 is quoted, written as it is" {
             out := new string_writer();
-            new slog(plain_text(out)).info("m", attr.text("k", from_bytes(new _int64[] { 97, 127, 98 })));
+            new slog(plain_text(out)).info("m", attr.text("k", from_bytes(new long[] { 97, 127, 98 })));
             expect(sizeof(contents(out).data)).should_be(sizeof("level=INFO msg=m k=\"a\"b\"\n".data) - 0);
         }
         test "valid UTF-8 is written as it is, quoted only when something else needs it" {
             out := new string_writer();
-            e_acute := from_bytes(new _int64[] { 195, 169 });
-            cjk := from_bytes(new _int64[] { 230, 151, 165, 230, 156, 172 });
-            emoji := from_bytes(new _int64[] { 240, 159, 152, 128 });
+            e_acute := from_bytes(new long[] { 195, 169 });
+            cjk := from_bytes(new long[] { 230, 151, 165, 230, 156, 172 });
+            emoji := from_bytes(new long[] { 240, 159, 152, 128 });
             new slog(plain_text(out)).info("m", new attr[] { attr.text("a", e_acute), attr.text("b", cjk), attr.text("c", emoji), attr.text("d", e_acute + " " + e_acute) });
             expect(contents(out)).should_be("level=INFO msg=m a=" + e_acute + " b=" + cjk + " c=" + emoji + " d=\"" + e_acute + " " + e_acute + "\"\n");
         }
@@ -159,12 +159,12 @@ tests "suite.library.log.log_formats" {
             out := new string_writer();
             h := plain_text(out);
             l := new slog(h);
-            l.info("m", attr.text("lone", from_bytes(new _int64[] { 97, 255, 98 })));
-            l.info("m", attr.text("cut", from_bytes(new _int64[] { 97, 195 })));
-            l.info("m", attr.text("overlong", from_bytes(new _int64[] { 192, 128 })));
-            l.info("m", attr.text("surrogate", from_bytes(new _int64[] { 237, 160, 128 })));
-            l.info("m", attr.text("toohigh", from_bytes(new _int64[] { 244, 144, 128, 128 })));
-            l.info("m", attr.text("stray", from_bytes(new _int64[] { 128, 65 })));
+            l.info("m", attr.text("lone", from_bytes(new long[] { 97, 255, 98 })));
+            l.info("m", attr.text("cut", from_bytes(new long[] { 97, 195 })));
+            l.info("m", attr.text("overlong", from_bytes(new long[] { 192, 128 })));
+            l.info("m", attr.text("surrogate", from_bytes(new long[] { 237, 160, 128 })));
+            l.info("m", attr.text("toohigh", from_bytes(new long[] { 244, 144, 128, 128 })));
+            l.info("m", attr.text("stray", from_bytes(new long[] { 128, 65 })));
             expect(contents(out)).should_be(
                 "level=INFO msg=m lone=\"a\\ufffdb\"\n" +
                 "level=INFO msg=m cut=\"a\\ufffd\"\n" +
@@ -180,7 +180,7 @@ tests "suite.library.log.log_formats" {
         }
         test "a very long value is written whole" {
             big := new char_buffer(100000);
-            for(i : _int64 = 0; i < 100000; i++) { big.append_char('a' + (i % 26)); }
+            for(i : long = 0; i < 100000; i++) { big.append_char('a' + (i % 26)); }
             text : string = big.build();
             out := new string_writer();
             new slog(plain_text(out)).info("m", attr.text("big", text));
@@ -197,9 +197,9 @@ tests "suite.library.log.log_formats" {
             out := new string_writer();
             h := plain_text(out);
             h.options().max_value_size(3);
-            e3 := from_bytes(new _int64[] { 195, 169, 195, 169, 195, 169 });
+            e3 := from_bytes(new long[] { 195, 169, 195, 169, 195, 169 });
             new slog(h).info("m", attr.text("k", e3));
-            expect(contents(out)).should_be("level=INFO msg=m k=\"" + from_bytes(new _int64[] { 195, 169 }) + "...\"\n");
+            expect(contents(out)).should_be("level=INFO msg=m k=\"" + from_bytes(new long[] { 195, 169 }) + "...\"\n");
         }
         test "max_value_size leaves a short value alone and cuts the message too" {
             out := new string_writer();
@@ -295,12 +295,12 @@ tests "suite.library.log.log_formats" {
         test "the key order is the same on every line" {
             out := new string_writer();
             l := new slog(plain_json(out));
-            for(i : _int64 = 0; i < 20; i++) {
+            for(i : long = 0; i < 20; i++) {
                 l.info("m", new attr[] { attr.integer("z", i), attr.integer("a", i), attr.integer("m", i) });
             }
             lines := io_strings.split_lines(contents(out));
             expect_true(lines.size() >= 20);
-            for(i : _int64 = 0; i < 20; i++) {
+            for(i : long = 0; i < 20; i++) {
                 expect(lines.at(i)).should_be("{\"level\":\"INFO\",\"msg\":\"m\",\"z\":" + i + ",\"a\":" + i + ",\"m\":" + i + "}");
             }
         }
@@ -311,14 +311,14 @@ tests "suite.library.log.log_formats" {
         }
         test "every control character below 32 is escaped" {
             out := new string_writer();
-            for(c : _int64 = 1; c < 32; c++) {
+            for(c : long = 1; c < 32; c++) {
                 new slog(plain_json(out)).info("m", attr.text("k", "x" + io_strings.from_char(c) + "y"));
             }
             text : string = contents(out);
             expect(line_count(text)).should_be(31);
-            bad : _int64 = 0;
-            for(i : _int64 = 0; i < sizeof(text.data); i++) {
-                c : _int64 = text.data[i];
+            bad : long = 0;
+            for(i : long = 0; i < sizeof(text.data); i++) {
+                c : long = text.data[i];
                 if(c >= 0 && c < 32 && c != 10) { bad++; }
             }
             expect(bad).should_be(0);
@@ -328,14 +328,14 @@ tests "suite.library.log.log_formats" {
         }
         test "valid UTF-8 stays, bytes that are not UTF-8 become ufffd" {
             out := new string_writer();
-            e_acute := from_bytes(new _int64[] { 195, 169 });
-            new slog(plain_json(out)).info("m", new attr[] { attr.text("ok", e_acute), attr.text("bad", from_bytes(new _int64[] { 97, 255, 98 })) });
+            e_acute := from_bytes(new long[] { 195, 169 });
+            new slog(plain_json(out)).info("m", new attr[] { attr.text("ok", e_acute), attr.text("bad", from_bytes(new long[] { 97, 255, 98 })) });
             expect(contents(out)).should_be("{\"level\":\"INFO\",\"msg\":\"m\",\"ok\":\"" + e_acute + "\",\"bad\":\"a\\ufffdb\"}\n");
         }
         test "the byte 127 is written as it is (json allows it)" {
             out := new string_writer();
-            new slog(plain_json(out)).info("m", attr.text("k", from_bytes(new _int64[] { 97, 127 })));
-            expect(contents(out)).should_be("{\"level\":\"INFO\",\"msg\":\"m\",\"k\":\"a" + from_bytes(new _int64[] { 127 }) + "\"}\n");
+            new slog(plain_json(out)).info("m", attr.text("k", from_bytes(new long[] { 97, 127 })));
+            expect(contents(out)).should_be("{\"level\":\"INFO\",\"msg\":\"m\",\"k\":\"a" + from_bytes(new long[] { 127 }) + "\"}\n");
         }
         test "keys are escaped like values" {
             out := new string_writer();
@@ -382,7 +382,7 @@ tests "suite.library.log.log_formats" {
         }
         test "a very long message is written whole on one line" {
             big := new char_buffer(200000);
-            for(i : _int64 = 0; i < 200000; i++) { big.append_char('a' + (i % 26)); }
+            for(i : long = 0; i < 200000; i++) { big.append_char('a' + (i % 26)); }
             text : string = big.build();
             out := new string_writer();
             new slog(plain_json(out)).info(text);
@@ -392,17 +392,17 @@ tests "suite.library.log.log_formats" {
 
     tests "adversarial" {
         test "random text, in both formats, is always exactly one line with no raw control character" {
-            seed : _int64 = 12345;
+            seed : long = 12345;
             text_out := new string_writer();
             json_out := new string_writer();
             t := new slog(plain_text(text_out));
             j := new slog(plain_json(json_out));
-            for(round : _int64 = 0; round < 300; round++) {
-                size : _int64 = 0;
+            for(round : long = 0; round < 300; round++) {
+                size : long = 0;
                 seed = (seed * 1103515245 + 12345) % 2147483648;
                 size = seed % 40;
-                raw := new _int64[size];
-                for(k : _int64 = 0; k < size; k++) {
+                raw := new long[size];
+                for(k : long = 0; k < size; k++) {
                     seed = (seed * 1103515245 + 12345) % 2147483648;
                     raw[k] = (seed / 65536) % 256;
                 }
@@ -413,32 +413,32 @@ tests "suite.library.log.log_formats" {
             expect(line_count(contents(text_out))).should_be(300);
             expect(line_count(contents(json_out))).should_be(300);
             both : string = contents(text_out) + contents(json_out);
-            bad : _int64 = 0;
-            for(i : _int64 = 0; i < sizeof(both.data); i++) {
-                c : _int64 = both.data[i];
+            bad : long = 0;
+            for(i : long = 0; i < sizeof(both.data); i++) {
+                c : long = both.data[i];
                 if(c >= 0 && c < 32 && c != 10) { bad++; }
             }
             expect(bad).should_be(0);
         }
         test "in json every line has its quotes in pairs" {
-            seed : _int64 = 777;
+            seed : long = 777;
             out := new string_writer();
             l := new slog(plain_json(out));
-            for(round : _int64 = 0; round < 200; round++) {
-                raw := new _int64[30];
-                for(k : _int64 = 0; k < 30; k++) {
+            for(round : long = 0; round < 200; round++) {
+                raw := new long[30];
+                for(k : long = 0; k < 30; k++) {
                     seed = (seed * 1103515245 + 12345) % 2147483648;
                     raw[k] = 32 + (seed / 65536) % 95;
                 }
                 l.info(from_bytes(raw));
             }
             lines := io_strings.split_lines(contents(out));
-            checked : _int64 = 0;
-            for(i : _int64 = 0; i < lines.size(); i++) {
+            checked : long = 0;
+            for(i : long = 0; i < lines.size(); i++) {
                 line : string = lines.at(i);
                 if(sizeof(line.data) == 0) { continue; }
-                quotes : _int64 = 0;
-                k : _int64 = 0;
+                quotes : long = 0;
+                k : long = 0;
                 while(k < sizeof(line.data)) {
                     if(line.data[k] == '\\') { k += 2; continue; }
                     if(line.data[k] == '"') { quotes++; }

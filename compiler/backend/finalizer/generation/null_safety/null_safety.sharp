@@ -35,10 +35,10 @@ import (
  */
 
 /** `x!!`: the value of x, tested (above) */
-def not_null_value(g: generator, e: bound_not_null) : _int64 {
-    value : _int64 = value_of(g, e.operand);
+def not_null_value(g: generator, e: bound_not_null) : long {
+    value : long = value_of(g, e.operand);
     if(g.b.kind_of(value) != SLOT_REF) { return value; }       // (an error node's value: nothing to test)
-    // NOT an array: one of no elements IS a null reference on this VM (`""`, `new _int8[0]`), so
+    // NOT an array: one of no elements IS a null reference on this VM (`""`, `new char[0]`), so
     // "no array" and "an empty array" cannot be told apart here - `items!!` stays untested
     if(e.type.is_array == 1) { return value; }
     g.line_of_node(e.unit, e.node);
@@ -59,20 +59,20 @@ def not_null_value(g: generator, e: bound_not_null) : _int64 {
  * analysis never makes an elvis of one); the fallback is already converted
  * to the elvis's type.
  */
-def elvis_value(g: generator, e: bound_elvis) : _int64 {
-    value : _int64 = value_of(g, e.value);
+def elvis_value(g: generator, e: bound_elvis) : long {
+    value : long = value_of(g, e.value);
     if(g.b.kind_of(value) != SLOT_REF) { g.stop("`?:` on a value that is not a reference", e.unit, e.node); }
-    target : _int64 = g.b.temp(SLOT_REF);
+    target : long = g.b.temp(SLOT_REF);
     g.b.copy(target, value, NARROW_NONE);
     g.b.release(value);
-    finish : _int64 = g.b.new_label();
-    missing : _int64 = g.b.temp(SLOT_INT);
+    finish : long = g.b.new_label();
+    missing : long = g.b.temp(SLOT_INT);
     test := g.b.emit(IR_IS_NULL);
     test.target = missing;
     test.first = target;
     g.b.jump_unless(missing, finish);
     g.b.release(missing);
-    fallback : _int64 = value_of(g, e.fallback);
+    fallback : long = value_of(g, e.fallback);
     g.b.copy(target, fallback, NARROW_NONE);
     g.b.release(fallback);
     g.b.place(finish);

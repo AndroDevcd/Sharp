@@ -42,9 +42,9 @@ import ( std.io, std.data, std.time )
  */
 interface db_runner {
     /** run a statement for its outcome. `timeout_ms` 0: the default. */
-    def run_execute(text: string, args: db_value[], timeout_ms: _int64) : db_outcome;
+    def run_execute(text: string, args: db_value[], timeout_ms: long) : db_outcome;
     /** run a statement for its rows */
-    def run_query(text: string, args: db_value[], timeout_ms: _int64) : db_rows;
+    def run_query(text: string, args: db_value[], timeout_ms: long) : db_rows;
 }
 
 /** one statement with its values: made by sql(text) on a pool, a lease or a transaction */
@@ -52,7 +52,7 @@ class db_query {
     private runner : db_runner;
     private statement_text : string;
     private values := new list<db_value>();
-    private limit_ms : _int64 = 0;
+    private limit_ms : long = 0;
 
     db_query(runner: db_runner, text: string) {
         self->runner = runner;
@@ -60,14 +60,14 @@ class db_query {
     }
 
     def with(value: string) : db_query { values.add(db_value.of_text(value)); return self; }
-    def with(value: decimal) : db_query { values.add(db_value.of_number(value)); return self; }
+    def with(value: double) : db_query { values.add(db_value.of_number(value)); return self; }
     /** a whole number as it is, to the last digit */
-    def with(value: _int64) : db_query { values.add(db_value.of_whole(value)); return self; }
+    def with(value: long) : db_query { values.add(db_value.of_whole(value)); return self; }
     def with(value: bool) : db_query { values.add(db_value.of_bool(value)); return self; }
     def with(value: date) : db_query { values.add(db_value.of_date(value)); return self; }
     def with(value: date_time) : db_query { values.add(db_value.of_date_time(value)); return self; }
     def with(value: offset_date_time) : db_query { values.add(db_value.of_offset_date_time(value)); return self; }
-    def with_bytes(value: _int8[]?) : db_query { values.add(db_value.of_bytes(value)); return self; }
+    def with_bytes(value: char[]?) : db_query { values.add(db_value.of_bytes(value)); return self; }
     def with_null() : db_query { values.add(db_value.nothing()); return self; }
     def with_value(value: db_value) : db_query { values.add(value); return self; }
     /** an array (PostgreSQL: `where id = any(?)`); it is sent as text in the `{a,b}` form and the server decides its type */
@@ -81,16 +81,16 @@ class db_query {
     }
 
     /** this statement may take this long (milliseconds) */
-    def timeout(milliseconds: _int64) : db_query { limit_ms = milliseconds; return self; }
+    def timeout(milliseconds: long) : db_query { limit_ms = milliseconds; return self; }
 
     private def args() : db_value[] {
         made := new db_value[values.size()];
-        for(i : _int64 = 0; i < values.size(); i++) { made[i] = values.at(i); }
+        for(i : long = 0; i < values.size(); i++) { made[i] = values.at(i); }
         return made;
     }
 
     def execute() : db_outcome { return runner.run_execute(statement_text, args(), limit_ms); }
-    def run() : _int64 { return execute().rows_affected; }
+    def run() : long { return execute().rows_affected; }
     def rows() : db_rows { return runner.run_query(statement_text, args(), limit_ms); }
     def list() : list<db_row> { return rows().list(); }
     def first_row() : db_row? { return rows().first_row(); }
@@ -108,13 +108,13 @@ class db_query {
         return row!!.value_at(0);
     }
 
-    def whole() : _int64 {
+    def whole() : long {
         v : db_value? = first_value();
         if(v == null || v!!.is_null()) { return 0; }
         return v!!.as_whole();
     }
 
-    def number() : decimal {
+    def number() : double {
         v : db_value? = first_value();
         if(v == null || v!!.is_null()) { return 0; }
         return v!!.as_number();
@@ -138,11 +138,11 @@ class db_lease : db_runner {
     private lost : bool = false;
     private discard : bool = false;
     private cancelled : bool = false;
-    private default_timeout_ms : _int64;
-    private depth : _int64 = 0;
+    private default_timeout_ms : long;
+    private depth : long = 0;
     private released : bool = false;
 
-    db_lease(entry: db_pooled, default_timeout_ms: _int64) {
+    db_lease(entry: db_pooled, default_timeout_ms: long) {
         self->entry = entry;
         self->default_timeout_ms = default_timeout_ms;
     }
@@ -153,7 +153,7 @@ class db_lease : db_runner {
     def sql(text: string) : db_query { return new db_query(self as db_runner, text); }
 
     /** run SQL that takes no values (several statements are fine where the server allows them); the rows changed */
-    def run(text: string) : _int64 { return sql(text).run(); }
+    def run(text: string) : long { return sql(text).run(); }
 
     /** is a statement's result still being read? */
     def is_busy() : bool { return busy; }
@@ -184,9 +184,9 @@ class db_lease : db_runner {
         if(problem is db_connection_lost || !entry.connection.is_open()) { lost = true; }
     }
 
-    override def run_execute(text: string, args: db_value[], timeout_ms: _int64) : db_outcome {
+    override def run_execute(text: string, args: db_value[], timeout_ms: long) : db_outcome {
         check_free();
-        timeout : _int64 = timeout_ms;
+        timeout : long = timeout_ms;
         if(timeout <= 0) { timeout = default_timeout_ms; }
         entry.connection.set_timeout(timeout);
         entry.used();
@@ -199,14 +199,14 @@ class db_lease : db_runner {
         }
     }
 
-    override def run_query(text: string, args: db_value[], timeout_ms: _int64) : db_rows {
+    override def run_query(text: string, args: db_value[], timeout_ms: long) : db_rows {
         return run_query_then(text, args, timeout_ms, null);
     }
 
     /** (for the pool) run for rows and call `then` when the result is over */
-    def run_query_then(text: string, args: db_value[], timeout_ms: _int64, then: ()()?) : db_rows {
+    def run_query_then(text: string, args: db_value[], timeout_ms: long, then: ()()?) : db_rows {
         check_free();
-        timeout : _int64 = timeout_ms;
+        timeout : long = timeout_ms;
         if(timeout <= 0) { timeout = default_timeout_ms; }
         entry.connection.set_timeout(timeout);
         entry.used();
@@ -232,7 +232,7 @@ class db_lease : db_runner {
      * Begin a transaction on this connection and hand it over; the caller ends it with commit() or rollback()
      * (`transaction { }` does that for a block). Only one at a time: savepoints nest inside it.
      */
-    def begin_transaction(level: _int64, read_only: bool) : db_transaction {
+    def begin_transaction(level: long, read_only: bool) : db_transaction {
         check_free();
         if(in_transaction) { throw new db_error("a transaction is already open on this connection (use savepoint { } inside it)"); }
         try {
@@ -252,7 +252,7 @@ class db_lease : db_runner {
         transaction(db_isolation.DEFAULT, false, work);
     }
 
-    def transaction(level: _int64, read_only: bool, work: (db_transaction)()) {
+    def transaction(level: long, read_only: bool, work: (db_transaction)()) {
         tx : db_transaction = begin_transaction(level, read_only);
         try {
             work(tx);
@@ -336,14 +336,14 @@ class db_transaction : db_runner {
     }
 
     def sql(text: string) : db_query { return new db_query(self as db_runner, text); }
-    def run(text: string) : _int64 { return sql(text).run(); }
+    def run(text: string) : long { return sql(text).run(); }
 
-    override def run_execute(text: string, args: db_value[], timeout_ms: _int64) : db_outcome {
+    override def run_execute(text: string, args: db_value[], timeout_ms: long) : db_outcome {
         open_check();
         return lease.run_execute(text, args, timeout_ms);
     }
 
-    override def run_query(text: string, args: db_value[], timeout_ms: _int64) : db_rows {
+    override def run_query(text: string, args: db_value[], timeout_ms: long) : db_rows {
         open_check();
         return lease.run_query_then(text, args, timeout_ms, null);
     }

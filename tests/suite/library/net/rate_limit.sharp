@@ -15,13 +15,13 @@ base_dir : string = "/tmp/sharp_suite_rate_limit";
 
 /** the clock of the servers below: the tests move it */
 class fake_time {
-    static now : _int64 = 1000000;
+    static now : long = 1000000;
 }
 
 /** one weight-1... call at a time against a burst counter, as burst_test.ts's evaluateBurst: let through and counted, or refused */
-def try_burst(c: rate_counter, now: _int64, window: _int64, max: _int64, weight: _int64) : bool {
+def try_burst(c: rate_counter, now: long, window: long, max: long, weight: long) : bool {
     rate_algorithm.advance(c, now, window);
-    estimate : decimal = rate_algorithm.estimate(c, now, window);
+    estimate : double = rate_algorithm.estimate(c, now, window);
     if(estimate + weight <= max) {
         c.count = c.count + weight;
         return true;
@@ -30,16 +30,16 @@ def try_burst(c: rate_counter, now: _int64, window: _int64, max: _int64, weight:
 }
 
 /** `n` calls of weight 1 at one moment: how many were let through */
-def burst_at(c: rate_counter, now: _int64, n: _int64, window: _int64, max: _int64) : _int64 {
-    let_through : _int64 = 0;
-    for(i : _int64 = 0; i < n; i++) {
+def burst_at(c: rate_counter, now: long, n: long, window: long, max: long) : long {
+    let_through : long = 0;
+    for(i : long = 0; i < n; i++) {
         if(try_burst(c, now, window, max, 1)) { let_through++; }
     }
     return let_through;
 }
 
 /** a rule: `limit` in `window_ms`, with or without a burst window */
-def rule_of(limit: _int64, window_ms: _int64, burst_max: _int64, burst_window_ms: _int64) : rate_rule {
+def rule_of(limit: long, window_ms: long, burst_max: long, burst_window_ms: long) : rate_rule {
     rule := new rate_rule();
     rule.limit = limit;
     rule.window_ms = window_ms;
@@ -52,9 +52,9 @@ def rule_of(limit: _int64, window_ms: _int64, burst_max: _int64, burst_window_ms
 }
 
 /** how many of `n` calls at `now` the rule lets through, for one entry */
-def calls_at(entry: rate_entry, rule: rate_rule, now: _int64, n: _int64) : _int64 {
-    let_through : _int64 = 0;
-    for(i : _int64 = 0; i < n; i++) {
+def calls_at(entry: rate_entry, rule: rate_rule, now: long, n: long) : long {
+    let_through : long = 0;
+    for(i : long = 0; i < n; i++) {
         if(rate_algorithm.check(entry, rule, 1, now).allowed) { let_through++; }
     }
     return let_through;
@@ -141,11 +141,11 @@ class every_route {
 }
 
 /** what a thread of the test does: 40 calls against the store, counting those let through */
-def hammer(args: object[]) : int_ref {
+def hammer(args: object[]) : int {
     store := args[0] as memory_rate_store;
     rule := args[1] as rate_rule;
-    mine := args[2] as list<_int64>;
-    for(i : _int64 = 0; i < 40; i++) {
+    mine := args[2] as list<long>;
+    for(i : long = 0; i < 40; i++) {
         if(store.check("a", "ip:1", rule, 1, 1000000).allowed) { mine.add(1); }
     }
     return 0;
@@ -153,11 +153,11 @@ def hammer(args: object[]) : int_ref {
 
 /** a store that fails */
 class broken_store : rate_store {
-    override def check(bucket: string, key: string, rule: rate_rule, weight: _int64, now_ms: _int64) : rate_result {
+    override def check(bucket: string, key: string, rule: rate_rule, weight: long, now_ms: long) : rate_result {
         throw new illegal_state_exception("the store is down");
     }
-    override def forget_idle(now_ms: _int64) : _int64 { return 0; }
-    override def size() : _int64 { return 0; }
+    override def forget_idle(now_ms: long) : long { return 0; }
+    override def size() : long { return 0; }
     override def close() { }
 }
 
@@ -197,8 +197,8 @@ tests "suite.library.net.rate_limit" {
         }
         test "a pace under the allowance is never refused" {
             c := new rate_counter();
-            refused : _int64 = 0;
-            for(t : _int64 = 0; t < 600000; t += 2000) {
+            refused : long = 0;
+            for(t : long = 0; t < 600000; t += 2000) {
                 if(!try_burst(c, 1000000 + t, 60000, 40, 1)) { refused++; }
             }
             expect(refused).should_be(0);
@@ -279,7 +279,7 @@ tests "suite.library.net.rate_limit" {
             c := new rate_counter();
             burst_at(c, 1000000, 40, 60000, 40);
             rate_algorithm.advance(c, 1005000, 60000);
-            at : _int64 = rate_algorithm.reset_at(c, 1005000, 60000, 40, 1);
+            at : long = rate_algorithm.reset_at(c, 1005000, 60000, 40, 1);
             probe := new rate_counter();
             probe.fresh = false;
             probe.start = c.start;
@@ -411,8 +411,8 @@ tests "suite.library.net.rate_limit" {
         test "the first call over 90 percent is said once" {
             entry := new rate_entry();
             rule := rule_of(10, 60000, 0, 0);
-            said : _int64 = 0;
-            for(i : _int64 = 0; i < 10; i++) {
+            said : long = 0;
+            for(i : long = 0; i < 10; i++) {
                 if(rate_algorithm.check(entry, rule, 1, 1000000).near_limit) { said++; }
             }
             expect(said).should_be(1);
@@ -420,8 +420,8 @@ tests "suite.library.net.rate_limit" {
         test "a burst hit is reported once for each sub-window" {
             entry := new rate_entry();
             rule := rule_of(100, 3600000, 3, 1000);
-            reported : _int64 = 0;
-            for(i : _int64 = 0; i < 20; i++) {
+            reported : long = 0;
+            for(i : long = 0; i < 20; i++) {
                 if(rate_algorithm.check(entry, rule, 1, 1000000 + i).burst_report) { reported++; }
             }
             expect(reported).should_be(1);
@@ -430,9 +430,9 @@ tests "suite.library.net.rate_limit" {
             entry := new rate_entry();
             rule := rule_of(2, 60000, 0, 0);
             rule.mode = rate_rule.SHADOW;
-            let_through : _int64 = 0;
-            would : _int64 = 0;
-            for(i : _int64 = 0; i < 5; i++) {
+            let_through : long = 0;
+            would : long = 0;
+            for(i : long = 0; i < 5; i++) {
                 r := rate_algorithm.check(entry, rule, 1, 1000000);
                 if(r.allowed) { let_through++; }
                 if(r.would_block) { would++; }
@@ -551,13 +551,13 @@ tests "suite.library.net.rate_limit" {
         test "a memory store is held to its size" {
             store := new memory_rate_store(100);
             rule := rule_of(2, 3600000, 0, 0);
-            for(i : _int64 = 0; i < 1000; i++) { store.check("a", "ip:" + i, rule, 1, 1000000 + i); }
+            for(i : long = 0; i < 1000; i++) { store.check("a", "ip:" + i, rule, 1, 1000000 + i); }
             expect_true(store.size() <= 100);
         }
         test "when a memory store is full what was used longest ago goes first" {
             store := new memory_rate_store(100);
             rule := rule_of(1, 3600000, 0, 0);
-            for(i : _int64 = 0; i < 100; i++) { store.check("a", "ip:" + i, rule, 1, 1000000 + i); }
+            for(i : long = 0; i < 100; i++) { store.check("a", "ip:" + i, rule, 1, 1000000 + i); }
             store.check("a", "ip:new", rule, 1, 2000000);
             // the newest of the first hundred is still known (refused), the oldest was forgotten (let through again)
             expect_false(store.check("a", "ip:99", rule, 1, 2000001).allowed);
@@ -638,8 +638,8 @@ tests "suite.library.net.rate_limit" {
             file := new sqlite_rate_store(sqlite.memory(), true);
             rule := rule_of(20, 3600000, 5, 1000);
             same : bool = true;
-            for(i : _int64 = 0; i < 60; i++) {
-                now : _int64 = 1000000 + i * 137;
+            for(i : long = 0; i < 60; i++) {
+                now : long = 1000000 + i * 137;
                 a := memory.check("x", "ip:1", rule, 1 + i % 3, now);
                 b := file.check("x", "ip:1", rule, 1 + i % 3, now);
                 if(a.allowed != b.allowed || a.scope != b.scope || a.count != b.count || a.reset_at_ms != b.reset_at_ms) { same = false; }
@@ -651,16 +651,16 @@ tests "suite.library.net.rate_limit" {
             store := new memory_rate_store(1000);
             rule := rule_of(50, 3600000, 0, 0);
             workers := new list<thread>();
-            counted := new list<list<_int64>>();
-            for(w : _int64 = 0; w < 4; w++) {
-                mine := new list<_int64>();
+            counted := new list<list<long>>();
+            for(w : long = 0; w < 4; w++) {
+                mine := new list<long>();
                 counted.add(mine);
                 worker := new thread("limiter " + w, 1, hammer);
                 workers.add(worker);
                 worker.start(new object[] { store, rule, mine });
             }
             foreach(worker in workers) { worker.join(); }
-            total : _int64 = 0;
+            total : long = 0;
             foreach(mine in counted) { total += mine.size(); }
             expect(total).should_be(50);
         }
@@ -752,7 +752,7 @@ tests "suite.library.net.rate_limit" {
         }
 
         test "a route without a limit is not limited" {
-            for(i : _int64 = 0; i < 20; i++) { expect(http.GET(root + "/plain").status).should_be(200); }
+            for(i : long = 0; i < 20; i++) { expect(http.GET(root + "/plain").status).should_be(200); }
         }
         test "a route with a limit lets the limit through and then answers 429" {
             expect(http.GET(root + "/few").status).should_be(200);
@@ -762,11 +762,11 @@ tests "suite.library.net.rate_limit" {
             expect(http.GET(root + "/few").status).should_be(429);
         }
         test "the function is not called for a refused call" {
-            for(i : _int64 = 0; i < 4; i++) { http.GET(root + "/few"); }
+            for(i : long = 0; i < 4; i++) { http.GET(root + "/few"); }
             expect_false(http.GET(root + "/few").text() == "few");
         }
         test "the 429 says when to come back, which window, and nothing of the limit" {
-            for(i : _int64 = 0; i < 3; i++) { http.GET(root + "/few"); }
+            for(i : long = 0; i < 3; i++) { http.GET(root + "/few"); }
             fourth := http.GET(root + "/few");
             expect(fourth.status).should_be(429);
             expect(fourth.header("Retry-After")!!).should_be("60");
@@ -780,26 +780,26 @@ tests "suite.library.net.rate_limit" {
             expect_false(fourth.text().contains("count"));
         }
         test "the limit comes back when the window has passed" {
-            for(i : _int64 = 0; i < 4; i++) { http.GET(root + "/few"); }
+            for(i : long = 0; i < 4; i++) { http.GET(root + "/few"); }
             fake_time.now = fake_time.now + 59999;
             expect(http.GET(root + "/few").status).should_be(429);
             fake_time.now = fake_time.now + 1;
             expect(http.GET(root + "/few").status).should_be(200);
         }
         test "Retry-After counts down" {
-            for(i : _int64 = 0; i < 3; i++) { http.GET(root + "/few"); }
+            for(i : long = 0; i < 3; i++) { http.GET(root + "/few"); }
             fake_time.now = fake_time.now + 20500;
             expect(http.GET(root + "/few").header("Retry-After")!!).should_be("40");
         }
         test "a long window has a burst window without saying: 4 of 10 in a minute" {
-            let_through : _int64 = 0;
-            for(i : _int64 = 0; i < 10; i++) { if(http.GET(root + "/hour").status == 200) { let_through++; } }
+            let_through : long = 0;
+            for(i : long = 0; i < 10; i++) { if(http.GET(root + "/hour").status == 200) { let_through++; } }
             expect(let_through).should_be(4);
             refused := http.GET(root + "/hour");
             expect(refused.json().string_or("scope", "")).should_be("burst");
         }
         test "the burst window frees up again" {
-            for(i : _int64 = 0; i < 10; i++) { http.GET(root + "/hour"); }
+            for(i : long = 0; i < 10; i++) { http.GET(root + "/hour"); }
             fake_time.now = fake_time.now + 130000;
             expect(http.GET(root + "/hour").status).should_be(200);
         }
@@ -813,13 +813,13 @@ tests "suite.library.net.rate_limit" {
             expect(http.GET(root + "/burst").status).should_be(200);
         }
         test "shadow mode lets everything through and says what it would have refused" {
-            for(i : _int64 = 0; i < 5; i++) { expect(http.GET(root + "/shadow").status).should_be(200); }
+            for(i : long = 0; i < 5; i++) { expect(http.GET(root + "/shadow").status).should_be(200); }
             expect(events.size()).should_be(4);
             expect(events.at(0)).should_be("near_limit:limited_service.shadow:window");
             expect(events.at(1)).should_be("would_block:limited_service.shadow:window");
         }
         test "callers with another API key are another caller" {
-            for(i : _int64 = 0; i < 2; i++) { expect(http.GET(root + "/keyed") { it.header("X-Api-Key", "one"); }.status).should_be(200); }
+            for(i : long = 0; i < 2; i++) { expect(http.GET(root + "/keyed") { it.header("X-Api-Key", "one"); }.status).should_be(200); }
             expect(http.GET(root + "/keyed") { it.header("X-Api-Key", "one"); }.status).should_be(429);
             expect(http.GET(root + "/keyed") { it.header("X-Api-Key", "two"); }.status).should_be(200);
         }
@@ -831,7 +831,7 @@ tests "suite.library.net.rate_limit" {
         test "an exempt call is not counted" {
             expect(http.GET(root + "/exempt").status).should_be(200);
             expect(http.GET(root + "/exempt").status).should_be(429);
-            for(i : _int64 = 0; i < 5; i++) { expect(http.GET(root + "/exempt") { it.header("X-Admin", "yes"); }.status).should_be(200); }
+            for(i : long = 0; i < 5; i++) { expect(http.GET(root + "/exempt") { it.header("X-Admin", "yes"); }.status).should_be(200); }
         }
         test "a call can cost more" {
             expect(http.GET(root + "/cost?w=5").status).should_be(200);
@@ -845,7 +845,7 @@ tests "suite.library.net.rate_limit" {
             expect(http.GET(root + "/cost?w=1").status).should_be(429);
         }
         test "the limit can depend on the call: a plan" {
-            for(i : _int64 = 0; i < 5; i++) { expect(http.GET(root + "/plan") { it.header("X-Plan", "pro"); }.status).should_be(200); }
+            for(i : long = 0; i < 5; i++) { expect(http.GET(root + "/plan") { it.header("X-Plan", "pro"); }.status).should_be(200); }
             expect(http.GET(root + "/plan") { it.header("X-Plan", "pro"); }.status).should_be(429);
         }
         test "the ordinary plan has the ordinary limit" {
@@ -869,17 +869,17 @@ tests "suite.library.net.rate_limit" {
             expect(http.GET(root + "/shown").header("RateLimit-Remaining")!!).should_be("3");
         }
         test "expose_limits also says it on the refusal" {
-            for(i : _int64 = 0; i < 5; i++) { http.GET(root + "/shown"); }
+            for(i : long = 0; i < 5; i++) { http.GET(root + "/shown"); }
             refused := http.GET(root + "/shown");
             expect(refused.status).should_be(429);
             expect(refused.header("RateLimit-Limit")!!).should_be("5");
             expect(refused.header("RateLimit-Remaining")!!).should_be("0");
         }
         test "a limit that is off is not looked at" {
-            for(i : _int64 = 0; i < 6; i++) { expect(http.GET(root + "/off").status).should_be(200); }
+            for(i : long = 0; i < 6; i++) { expect(http.GET(root + "/off").status).should_be(200); }
         }
         test "a sliding long window" {
-            for(i : _int64 = 0; i < 4; i++) { expect(http.GET(root + "/sliding").status).should_be(200); }
+            for(i : long = 0; i < 4; i++) { expect(http.GET(root + "/sliding").status).should_be(200); }
             expect(http.GET(root + "/sliding").status).should_be(429);
             fake_time.now = fake_time.now + 15000;
             expect(http.GET(root + "/sliding").status).should_be(200);
@@ -891,11 +891,11 @@ tests "suite.library.net.rate_limit" {
             expect(http.GET(root + "/shared_b").status).should_be(429);
         }
         test "the limit is asked before the guards" {
-            for(i : _int64 = 0; i < 2; i++) { expect(http.GET(root + "/guarded").status).should_be(403); }
+            for(i : long = 0; i < 2; i++) { expect(http.GET(root + "/guarded").status).should_be(403); }
             expect(http.GET(root + "/guarded") { it.header("X-Pass", "yes"); }.status).should_be(429);
         }
         test "what happened is told to the hook" {
-            for(i : _int64 = 0; i < 4; i++) { http.GET(root + "/few"); }
+            for(i : long = 0; i < 4; i++) { http.GET(root + "/few"); }
             expect(events.size()).should_be(2);
             expect(events.at(0)).should_be("near_limit:limited_service.few:window");
             expect(events.at(1)).should_be("blocked:limited_service.few:window");
@@ -903,7 +903,7 @@ tests "suite.library.net.rate_limit" {
         test "the hook never sees an API key" {
             who := new list<string>();
             served!!.rate_limits().on_event({ e -> who.add(e.who); });
-            for(i : _int64 = 0; i < 3; i++) { http.GET(root + "/keyed") { it.header("X-Api-Key", "my-secret-key"); }; }
+            for(i : long = 0; i < 3; i++) { http.GET(root + "/keyed") { it.header("X-Api-Key", "my-secret-key"); }; }
             expect_true(who.size() > 0);
             foreach(one in who) {
                 expect_true(one.starts_with("h:"));
@@ -913,7 +913,7 @@ tests "suite.library.net.rate_limit" {
         test "the counts can be kept in a file" {
             if(!sqlite.available()) { skip_test("this machine has no SQLite library: nothing to test"); }
             served!!.rate_limits().use_file(base_dir + "/server.db", true);
-            for(i : _int64 = 0; i < 4; i++) { http.GET(root + "/few"); }
+            for(i : long = 0; i < 4; i++) { http.GET(root + "/few"); }
             expect(http.GET(root + "/few").status).should_be(429);
             expect_true(new file(base_dir + "/server.db").exists());
         }
@@ -928,7 +928,7 @@ tests "suite.library.net.rate_limit" {
             if(!sqlite.available()) { skip_test("this machine has no SQLite library: nothing to test"); }
             connection := sqlite.memory();
             served!!.rate_limits().use_keystone(connection);
-            for(i : _int64 = 0; i < 4; i++) { http.GET(root + "/few"); }
+            for(i : long = 0; i < 4; i++) { http.GET(root + "/few"); }
             expect(connection.sql("select count(*) from rate_limit_counters").number()).should_be(1);
             connection.close();
         }
@@ -944,7 +944,7 @@ tests "suite.library.net.rate_limit" {
         }
         test "filled far over the limit: refused every time, with a retry time that makes sense" {
             served!!.rate_limits().fill("limited_service.few", rate_limiting.address_key("127.0.0.1"), 1000000);
-            for(i : _int64 = 0; i < 5; i++) {
+            for(i : long = 0; i < 5; i++) {
                 refused := http.GET(root + "/few");
                 expect(refused.status).should_be(429);
                 expect(refused.header("Retry-After")!!).should_be("60");
@@ -1060,7 +1060,7 @@ tests "suite.library.net.rate_limit" {
             expect(http.GET(root + "/two").status).should_be(200);
         }
         test "a route with a limit of its own has that one" {
-            for(i : _int64 = 0; i < 5; i++) { expect(http.GET(root + "/own").status).should_be(200); }
+            for(i : long = 0; i < 5; i++) { expect(http.GET(root + "/own").status).should_be(200); }
             expect(http.GET(root + "/own").status).should_be(429);
         }
     }
@@ -1070,5 +1070,5 @@ tests "suite.library.net.rate_limit" {
 def sample_call(from: string, forwarded: string?) : http_exchange {
     headers := new http_headers();
     if(forwarded != null) { headers.add("X-Forwarded-For", forwarded!!); }
-    return new http_exchange("GET", "/", "", headers, new _int8[0], from);
+    return new http_exchange("GET", "/", "", headers, new char[0], from);
 }

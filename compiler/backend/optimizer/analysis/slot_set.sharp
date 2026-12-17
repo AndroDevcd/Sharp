@@ -23,41 +23,41 @@ import (
  *      per block for the same job.
  */
 class slot_set {
-    words : _int64[];
+    words : long[];
 
-    slot_set(slots: _int64) {
-        words = new _int64[(slots / 64) + 1];
+    slot_set(slots: long) {
+        words = new long[(slots / 64) + 1];
     }
 
     /** the bit of slot `slot` inside its word */
-    def bit_of(slot: _int64) : _int64 {
-        one : _int64 = 1;
+    def bit_of(slot: long) : long {
+        one : long = 1;
         return one << (slot % 64);
     }
 
     /** is `slot` in the set? (a slot of -1, "none", never is) */
-    def has(slot: _int64) : _int64 {
+    def has(slot: long) : long {
         if(slot < 0) { return 0; }
         return (words[slot / 64] & bit_of(slot)) != 0;
     }
 
     /** put `slot` in (nothing for -1) */
-    def add(slot: _int64) {
+    def add(slot: long) {
         if(slot < 0) { return; }
         words[slot / 64] = words[slot / 64] | bit_of(slot);
     }
 
     /** take `slot` out (nothing for -1) */
-    def remove(slot: _int64) {
+    def remove(slot: long) {
         if(slot < 0) { return; }
         if((words[slot / 64] & bit_of(slot)) != 0) { words[slot / 64] = words[slot / 64] ^ bit_of(slot); }
     }
 
     /** every slot of `other` put in as well; 1 when that added one this set did not have */
-    def add_all(other: slot_set) : _int64 {
-        changed : _int64 = 0;
-        for(i : _int64 = 0; i < sizeof(words); i++) {
-            joined : _int64 = words[i] | other.words[i];
+    def add_all(other: slot_set) : long {
+        changed : long = 0;
+        for(i : long = 0; i < sizeof(words); i++) {
+            joined : long = words[i] | other.words[i];
             if(joined != words[i]) {
                 words[i] = joined;
                 changed = 1;
@@ -68,7 +68,7 @@ class slot_set {
 
     /** this set becomes exactly `other` */
     def copy_from(other: slot_set) {
-        for(i : _int64 = 0; i < sizeof(words); i++) { words[i] = other.words[i]; }
+        for(i : long = 0; i < sizeof(words); i++) { words[i] = other.words[i]; }
     }
 
     /** a set of its own holding the same slots */
@@ -79,13 +79,13 @@ class slot_set {
     }
 
     /** how many words a set of this size takes: the stride of a table of sets (liveness.sharp) */
-    def width() : _int64 {
+    def width() : long {
         return sizeof(words);
     }
 
     /** no slot in the set */
     def clear() {
-        for(i : _int64 = 0; i < sizeof(words); i++) { words[i] = 0; }
+        for(i : long = 0; i < sizeof(words); i++) { words[i] = 0; }
     }
 
     /**
@@ -93,25 +93,25 @@ class slot_set {
      * `r * width()` (liveness.sharp keeps one per block that way: two arrays
      * instead of two objects per block).
      */
-    def load(table: _int64[], at: _int64) {
-        for(i : _int64 = 0; i < sizeof(words); i++) { words[i] = table[at + i]; }
+    def load(table: long[], at: long) {
+        for(i : long = 0; i < sizeof(words); i++) { words[i] = table[at + i]; }
     }
 
     /** this set written into a table at `at` */
-    def store(table: _int64[], at: _int64) {
-        for(i : _int64 = 0; i < sizeof(words); i++) { table[at + i] = words[i]; }
+    def store(table: long[], at: long) {
+        for(i : long = 0; i < sizeof(words); i++) { table[at + i] = words[i]; }
     }
 
     /** the set in a table at `at` added to this one */
-    def add_row(table: _int64[], at: _int64) {
-        for(i : _int64 = 0; i < sizeof(words); i++) { words[i] = words[i] | table[at + i]; }
+    def add_row(table: long[], at: long) {
+        for(i : long = 0; i < sizeof(words); i++) { words[i] = words[i] | table[at + i]; }
     }
 
     /** this set added to the set in a table at `at`; 1 when that gave the table's set a slot it did not have */
-    def add_into_row(table: _int64[], at: _int64) : _int64 {
-        changed : _int64 = 0;
-        for(i : _int64 = 0; i < sizeof(words); i++) {
-            joined : _int64 = table[at + i] | words[i];
+    def add_into_row(table: long[], at: long) : long {
+        changed : long = 0;
+        for(i : long = 0; i < sizeof(words); i++) {
+            joined : long = table[at + i] | words[i];
             if(joined != table[at + i]) {
                 table[at + i] = joined;
                 changed = 1;

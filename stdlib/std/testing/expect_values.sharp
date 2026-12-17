@@ -79,9 +79,9 @@ stable class value_check {
             return place(at) + "expected " + expected.to_string()!! + ", but was " + actual.to_string()!!;
         }
         if(expected.is_array()) {
-            shared : _int64 = expected.size();
+            shared : long = expected.size();
             if(actual.size() < shared) { shared = actual.size(); }
-            for(i : _int64 = 0; i < shared; i++) {
+            for(i : long = 0; i < shared; i++) {
                 found : string? = first_difference(expected.at(i), actual.at(i), at + "[" + i + "]");
                 if(found != null) { return found; }
             }
@@ -91,7 +91,7 @@ stable class value_check {
         }
         if(expected.is_object()) {
             names : list<string> = expected.keys();
-            for(i : _int64 = 0; i < names.size(); i++) {
+            for(i : long = 0; i < names.size(); i++) {
                 name : string = names.at(i);
                 inner : string = name;
                 if(at.size() > 0) { inner = at + "." + name; }
@@ -101,7 +101,7 @@ stable class value_check {
                 if(found != null) { return found; }
             }
             extra : list<string> = actual.keys();
-            for(i : _int64 = 0; i < extra.size(); i++) {
+            for(i : long = 0; i < extra.size(); i++) {
                 if(expected.find(extra.at(i)) == null) {
                     inner : string = extra.at(i);
                     if(at.size() > 0) { inner = at + "." + inner; }

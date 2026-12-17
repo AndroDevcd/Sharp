@@ -54,34 +54,34 @@ import (
  */
 class flow_graph {
     code : ir_function;
-    blocks : _int64 = 0;
+    blocks : long = 0;
     // (the arrays are filled by `build_flow_graph`, the one place that makes a graph: `excuse`)
-    excuse starts : _int64[];           // per block: the index of its first instruction
-    excuse ends : _int64[];             // per block: one past its last instruction
-    excuse falls_to : _int64[];         // per block: the block it falls into, -1 when its last instruction does not go on
-    excuse jumps_to : _int64[];         // per block: the block its last instruction jumps to, -1 when none
-    excuse first_predecessor : _int64[];        // per block (and one more): where its predecessors begin in `predecessors`
-    excuse predecessors : _int64[];
-    first_handler : _int64[]?;          // per block (and one more): where its handlers begin in `handler_blocks`;
-    handler_blocks : _int64[]?;         //     both null when the function has no `try`
-    excuse entry_slot : _int64[];       // per block: the slot the VM writes when it enters it for an exception, else -1
-    excuse is_handler : _int64[];       // per block: 1 for a block the VM enters for an exception
-    excuse block_of_label : _int64[];   // per label: the block it begins (-1 when it is not placed)
-    excuse block_of : _int64[];         // per instruction: its block
-    first_table_block : _int64[]?;      // per block (and one more): where the blocks of its jump table begin in
-    table_blocks : _int64[]?;           //     `table_blocks`; both null when the function has no jump table
+    excuse starts : long[];           // per block: the index of its first instruction
+    excuse ends : long[];             // per block: one past its last instruction
+    excuse falls_to : long[];         // per block: the block it falls into, -1 when its last instruction does not go on
+    excuse jumps_to : long[];         // per block: the block its last instruction jumps to, -1 when none
+    excuse first_predecessor : long[];        // per block (and one more): where its predecessors begin in `predecessors`
+    excuse predecessors : long[];
+    first_handler : long[]?;          // per block (and one more): where its handlers begin in `handler_blocks`;
+    handler_blocks : long[]?;         //     both null when the function has no `try`
+    excuse entry_slot : long[];       // per block: the slot the VM writes when it enters it for an exception, else -1
+    excuse is_handler : long[];       // per block: 1 for a block the VM enters for an exception
+    excuse block_of_label : long[];   // per label: the block it begins (-1 when it is not placed)
+    excuse block_of : long[];         // per instruction: its block
+    first_table_block : long[]?;      // per block (and one more): where the blocks of its jump table begin in
+    table_blocks : long[]?;           //     `table_blocks`; both null when the function has no jump table
 
     flow_graph(code: ir_function) {
         self->code = code;
     }
 
     /** how many blocks */
-    def block_count() : _int64 {
+    def block_count() : long {
         return blocks;
     }
 
     /** how many successors to ask for: `successor(b, k)` for k below this (some may be -1) */
-    def successor_count(b: _int64) : _int64 {
+    def successor_count(b: long) : long {
         if(first_table_block == null) { return 2; }
         return 2 + first_table_block!![b + 1] - first_table_block!![b];
     }
@@ -91,28 +91,28 @@ class flow_graph {
      * block its jump goes to, 2 and on the blocks of its jump table (a block
      * that is there twice is given once, and not when it is the block fallen into).
      */
-    def successor(b: _int64, k: _int64) : _int64 {
+    def successor(b: long, k: long) : long {
         if(k == 0) { return falls_to[b]; }
         if(k == 1) {
             if(jumps_to[b] == falls_to[b]) { return 0 - 1; }       // (a jump to the next block: one edge)
             return jumps_to[b];
         }
-        first : _int64 = first_table_block!![b];
-        to : _int64 = table_blocks!![first + k - 2];
+        first : long = first_table_block!![b];
+        to : long = table_blocks!![first + k - 2];
         if(to == falls_to[b]) { return 0 - 1; }
-        for(earlier : _int64 = first; earlier < first + k - 2; earlier++) {
+        for(earlier : long = first; earlier < first + k - 2; earlier++) {
             if(table_blocks!![earlier] == to) { return 0 - 1; }
         }
         return to;
     }
 
     /** does block b end in a jump table? */
-    def ends_in_table(b: _int64) : _int64 {
+    def ends_in_table(b: long) : long {
         return code.instructions.at(ends[b] - 1).kind == IR_JUMP_TABLE;
     }
 
     /** can an exception inside block b go to a handler of a `try`? */
-    def has_handlers(b: _int64) : _int64 {
+    def has_handlers(b: long) : long {
         if(first_handler == null) { return 0; }
         return first_handler!![b + 1] > first_handler!![b];
     }
@@ -121,22 +121,22 @@ class flow_graph {
 /** the control-flow graph of a function's IR as it is now */
 def build_flow_graph(code: ir_function) : flow_graph {
     graph := new flow_graph(code);
-    count : _int64 = code.instructions.size();
+    count : long = code.instructions.size();
 
     // ---- the blocks: a new one at the start, at each label, after each jump / return / throw
-    blocks : _int64 = 0;
-    graph.block_of = new _int64[count + 1];
-    for(i : _int64 = 0; i < count; i++) {
+    blocks : long = 0;
+    graph.block_of = new long[count + 1];
+    for(i : long = 0; i < count; i++) {
         if(begins_a_block(code, i)) { blocks++; }
         graph.block_of[i] = blocks - 1;
     }
     graph.blocks = blocks;
-    graph.starts = new _int64[blocks + 1];
-    graph.ends = new _int64[blocks + 1];
-    graph.block_of_label = new _int64[code.label_count + 1];
-    for(l : _int64 = 0; l <= code.label_count; l++) { graph.block_of_label[l] = 0 - 1; }
-    b : _int64 = 0 - 1;
-    for(i : _int64 = 0; i < count; i++) {
+    graph.starts = new long[blocks + 1];
+    graph.ends = new long[blocks + 1];
+    graph.block_of_label = new long[code.label_count + 1];
+    for(l : long = 0; l <= code.label_count; l++) { graph.block_of_label[l] = 0 - 1; }
+    b : long = 0 - 1;
+    for(i : long = 0; i < count; i++) {
         if(begins_a_block(code, i)) {
             if(b >= 0) { graph.ends[b] = i; }
             b++;
@@ -148,12 +148,12 @@ def build_flow_graph(code: ir_function) : flow_graph {
     if(b >= 0) { graph.ends[b] = count; }
 
     // ---- the ordinary edges: from the last instruction of each block
-    graph.falls_to = new _int64[blocks + 1];
-    graph.jumps_to = new _int64[blocks + 1];
-    graph.entry_slot = new _int64[blocks + 1];
-    graph.is_handler = new _int64[blocks + 1];
-    graph.first_predecessor = new _int64[blocks + 2];
-    for(k : _int64 = 0; k < blocks; k++) {
+    graph.falls_to = new long[blocks + 1];
+    graph.jumps_to = new long[blocks + 1];
+    graph.entry_slot = new long[blocks + 1];
+    graph.is_handler = new long[blocks + 1];
+    graph.first_predecessor = new long[blocks + 2];
+    for(k : long = 0; k < blocks; k++) {
         last := code.instructions.at(graph.ends[k] - 1);
         graph.jumps_to[k] = 0 - 1;
         graph.falls_to[k] = 0 - 1;
@@ -163,18 +163,18 @@ def build_flow_graph(code: ir_function) : flow_graph {
     }
     add_table_edges(graph);
     // the predecessors, counted first and then filled in, block by block
-    for(k : _int64 = 0; k < blocks; k++) {
-        for(e : _int64 = 0; e < graph.successor_count(k); e++) {
-            to : _int64 = graph.successor(k, e);
+    for(k : long = 0; k < blocks; k++) {
+        for(e : long = 0; e < graph.successor_count(k); e++) {
+            to : long = graph.successor(k, e);
             if(to >= 0) { graph.first_predecessor[to + 1] = graph.first_predecessor[to + 1] + 1; }
         }
     }
-    for(k : _int64 = 0; k < blocks; k++) { graph.first_predecessor[k + 1] = graph.first_predecessor[k + 1] + graph.first_predecessor[k]; }
-    graph.predecessors = new _int64[graph.first_predecessor[blocks] + 1];
-    filled := new _int64[blocks + 1];
-    for(k : _int64 = 0; k < blocks; k++) {
-        for(e : _int64 = 0; e < graph.successor_count(k); e++) {
-            to : _int64 = graph.successor(k, e);
+    for(k : long = 0; k < blocks; k++) { graph.first_predecessor[k + 1] = graph.first_predecessor[k + 1] + graph.first_predecessor[k]; }
+    graph.predecessors = new long[graph.first_predecessor[blocks] + 1];
+    filled := new long[blocks + 1];
+    for(k : long = 0; k < blocks; k++) {
+        for(e : long = 0; e < graph.successor_count(k); e++) {
+            to : long = graph.successor(k, e);
             if(to >= 0) {
                 graph.predecessors[graph.first_predecessor[to] + filled[to]] = k;
                 filled[to] = filled[to] + 1;
@@ -188,21 +188,21 @@ def build_flow_graph(code: ir_function) : flow_graph {
 /** the blocks every jump table goes to, as compressed rows (nothing is made for a function without one) */
 def add_table_edges(graph: flow_graph) {
     code := graph.code;
-    total : _int64 = 0;
-    for(k : _int64 = 0; k < graph.blocks; k++) {
+    total : long = 0;
+    for(k : long = 0; k < graph.blocks; k++) {
         last := code.instructions.at(graph.ends[k] - 1);
         if(last.kind == IR_JUMP_TABLE) { total += last.arguments!!.count; }
     }
     if(total == 0) { return; }
-    first := new _int64[graph.blocks + 2];
-    blocks_of := new _int64[total + 1];
-    filled : _int64 = 0;
-    for(k : _int64 = 0; k < graph.blocks; k++) {
+    first := new long[graph.blocks + 2];
+    blocks_of := new long[total + 1];
+    filled : long = 0;
+    for(k : long = 0; k < graph.blocks; k++) {
         first[k] = filled;
         last := code.instructions.at(graph.ends[k] - 1);
         if(last.kind == IR_JUMP_TABLE) {
             labels := last.arguments!!;
-            for(i : _int64 = 0; i < labels.count; i++) {
+            for(i : long = 0; i < labels.count; i++) {
                 blocks_of[filled] = graph.block_of_label[labels.at(i)];
                 filled++;
             }
@@ -214,7 +214,7 @@ def add_table_edges(graph: flow_graph) {
 }
 
 /** does instruction i begin a basic block (the rule in the header)? */
-def begins_a_block(code: ir_function, i: _int64) : _int64 {
+def begins_a_block(code: ir_function, i: long) : long {
     if(i == 0) { return 1; }
     if(code.instructions.at(i).kind == IR_LABEL) { return 1; }
     before := code.instructions.at(i - 1);
@@ -230,22 +230,22 @@ def begins_a_block(code: ir_function, i: _int64) : _int64 {
 def add_exception_edges(graph: flow_graph) {
     code := graph.code;
     lists := new list<number_list>();
-    for(k : _int64 = 0; k < graph.blocks; k++) { lists.add(new number_list()); }
-    tries_count : _int64 = code.tries.size();
-    for(t : _int64 = 0; t < tries_count; t++) {
+    for(k : long = 0; k < graph.blocks; k++) { lists.add(new number_list()); }
+    tries_count : long = code.tries.size();
+    for(t : long = 0; t < tries_count; t++) {
         region := code.tries.at(t);
-        start : _int64 = start_of_label(graph, region.start);
-        block_end : _int64 = start_of_label(graph, region.block_end);
-        end : _int64 = start_of_label(graph, region.end);
-        for(h : _int64 = 0; h < region.handlers.count; h++) {
-            handler : _int64 = graph.block_of_label[region.handlers.at(h)];
+        start : long = start_of_label(graph, region.start);
+        block_end : long = start_of_label(graph, region.block_end);
+        end : long = start_of_label(graph, region.end);
+        for(h : long = 0; h < region.handlers.count; h++) {
+            handler : long = graph.block_of_label[region.handlers.at(h)];
             if(handler < 0) { continue; }
             graph.is_handler[handler] = 1;
             graph.entry_slot[handler] = region.catch_slots.at(h);
             add_handler_to_range(graph, lists, start, block_end, handler);
         }
         if(region.has_finally == 1) {
-            finally_block : _int64 = graph.block_of_label[region.finally_start];
+            finally_block : long = graph.block_of_label[region.finally_start];
             if(finally_block >= 0) {
                 graph.is_handler[finally_block] = 1;
                 graph.entry_slot[finally_block] = region.finally_slot;
@@ -253,36 +253,36 @@ def add_exception_edges(graph: flow_graph) {
             }
         }
     }
-    first := new _int64[graph.blocks + 2];
-    total : _int64 = 0;
-    for(k : _int64 = 0; k < graph.blocks; k++) {
+    first := new long[graph.blocks + 2];
+    total : long = 0;
+    for(k : long = 0; k < graph.blocks; k++) {
         first[k] = total;
         total = total + lists.at(k).count;
     }
     first[graph.blocks] = total;
-    blocks_of := new _int64[total + 1];
-    for(k : _int64 = 0; k < graph.blocks; k++) {
+    blocks_of := new long[total + 1];
+    for(k : long = 0; k < graph.blocks; k++) {
         handlers := lists.at(k);
-        for(i : _int64 = 0; i < handlers.count; i++) { blocks_of[first[k] + i] = handlers.at(i); }
+        for(i : long = 0; i < handlers.count; i++) { blocks_of[first[k] + i] = handlers.at(i); }
     }
     graph.first_handler = first;
     graph.handler_blocks = blocks_of;
 }
 
 /** the index of the instruction that places a label (-1 when it is not placed) */
-def start_of_label(graph: flow_graph, label: _int64) : _int64 {
-    block : _int64 = graph.block_of_label[label];
+def start_of_label(graph: flow_graph, label: long) : long {
+    block : long = graph.block_of_label[label];
     if(block < 0) { return 0 - 1; }
     return graph.starts[block];
 }
 
 /** every block whose first instruction lies in [first, end) can go to `handler` when something in it raises */
-def add_handler_to_range(graph: flow_graph, lists: list<number_list>, first: _int64, end: _int64, handler: _int64) {
+def add_handler_to_range(graph: flow_graph, lists: list<number_list>, first: long, end: long, handler: long) {
     if(first < 0 || end < 0) { return; }
-    for(b : _int64 = graph.block_of[first]; b < graph.blocks && graph.starts[b] < end; b++) {
+    for(b : long = graph.block_of[first]; b < graph.blocks && graph.starts[b] < end; b++) {
         handlers := lists.at(b);
-        known : _int64 = 0;
-        for(i : _int64 = 0; i < handlers.count; i++) {
+        known : long = 0;
+        for(i : long = 0; i < handlers.count; i++) {
             if(handlers.at(i) == handler) { known = 1; }
         }
         if(known == 0) { handlers.add(handler); }
@@ -294,19 +294,19 @@ def add_handler_to_range(graph: flow_graph, lists: list<number_list>, first: _in
  * enter (a handler is reached through an exception, which no edge shows):
  * 1 per block that can run.
  */
-def reachable_blocks(graph: flow_graph) : _int64[] {
-    reached := new _int64[graph.blocks + 1];
-    work := new _int64[graph.blocks + 1];
-    waiting : _int64 = 0;
+def reachable_blocks(graph: flow_graph) : long[] {
+    reached := new long[graph.blocks + 1];
+    work := new long[graph.blocks + 1];
+    waiting : long = 0;
     if(graph.blocks > 0) { work[0] = 0; waiting = 1; reached[0] = 1; }
-    for(b : _int64 = 0; b < graph.blocks; b++) {
+    for(b : long = 0; b < graph.blocks; b++) {
         if(graph.is_handler[b] == 1 && reached[b] == 0) { reached[b] = 1; work[waiting] = b; waiting++; }
     }
     while(waiting > 0) {
         waiting--;
-        b : _int64 = work[waiting];
-        for(e : _int64 = 0; e < graph.successor_count(b); e++) {
-            next : _int64 = graph.successor(b, e);
+        b : long = work[waiting];
+        for(e : long = 0; e < graph.successor_count(b); e++) {
+            next : long = graph.successor(b, e);
             if(next >= 0 && reached[next] == 0) { reached[next] = 1; work[waiting] = next; waiting++; }
         }
     }

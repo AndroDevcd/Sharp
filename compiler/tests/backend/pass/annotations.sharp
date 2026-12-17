@@ -7,8 +7,8 @@ enum level { low, high }
 annotation ignore on field
 annotation json(name: string = "", optional: bool = false)
 annotation table(name: string) on class
-annotation route(path: string, method: string = "GET", weight: _int64 = 0 - 1) on function
-annotation graded(at: level = level.low, ratio: decimal = 1.5) on class, field
+annotation route(path: string, method: string = "GET", weight: long = 0 - 1) on function
+annotation graded(at: level = level.low, ratio: double = 1.5) on class, field
 annotation plain
 annotation marks_interface on interface
 annotation marks_enum on enum
@@ -17,9 +17,9 @@ annotation marks_enum on enum
 class user {
     @json("user_name") name : string = "";
     @json(optional: true) @ignore nickname : string = "";
-    @graded(level.high, 2.5) private secret : _int64 = 7;
-    @json(name: "n") static count : _int64 = 0;
-    @plain a : _int64 = 0, b = 1;
+    @graded(level.high, 2.5) private secret : long = 7;
+    @json(name: "n") static count : long = 0;
+    @plain a : long = 0, b = 1;
 
     @route("/users", "POST") static def create(body: string) : user { return new user(); }
     @route(path: "/find", weight: 3) def find() : string { return name; }
@@ -36,15 +36,15 @@ def helper<t>() { }
 annotation carrier
 @carrier @graded(level.high, 2.5)
 annotation carries_more on class, field
-@carrier @plain @json("carried") @carries_more class loaded { @carries_more @carries_more held : _int64 = 0; }
+@carrier @plain @json("carried") @carries_more class loaded { @carries_more @carries_more held : long = 0; }
 
 annotation path(name: string) on param
-annotation tags(names: string[], weights: _int64[] = { 1, 2 }, levels: level[] = { }, flags: bool[] = { true })
+annotation tags(names: string[], weights: long[] = { 1, 2 }, levels: level[] = { }, flags: bool[] = { true })
 alias path as part;
 
 class api {
-    api(@path("made") with: string, plain: _int64) { }
-    def user(@path("id") id: _int64, quick: bool, @plain @part("t") text: string) : string { return text; }
+    api(@path("made") with: string, plain: long) { }
+    def user(@path("id") id: long, quick: bool, @plain @part("t") text: string) : string { return text; }
     @tags({ "slow", "net" }) def tagged(@tags(names: { }, levels: { level.high }, weights: { 7 }) first: string) { }
 }
 interface reader { def read(@path("from") from: string) : string; }
@@ -68,5 +68,5 @@ def main() {
     gone : bool = first.remove<plain>();
     on_it : list<annotation> = first.annotations();
     names : string[] = reflect.of<api>().function("tagged")!!.find<tags>()!!.names;
-    weights : _int64[] = new tags(names, new _int64[0], new level[0], new bool[0]).weights;
+    weights : long[] = new tags(names, new long[0], new level[0], new bool[0]).weights;
 }

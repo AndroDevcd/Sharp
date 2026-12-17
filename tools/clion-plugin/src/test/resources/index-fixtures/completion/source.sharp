@@ -6,24 +6,24 @@ import ( std.io )
 // It compiles with no error; the tests then type more text into it and ask again.
 
 interface priced {
-    def price() : decimal;
+    def price() : double;
 }
 
 class item : priced {
     title : string = "";
-    cost : decimal = 0;
-    private secret : _int64 = 0;
-    static created : _int64 = 0;
+    cost : double = 0;
+    private secret : long = 0;
+    static created : long = 0;
 
     item(title: string) { self->title = title; }
 
-    override def price() : decimal { return cost; }
+    override def price() : double { return cost; }
     def label() : string { return title; }
     static def make(title: string) : item { return new item(title); }
 }
 
 class book base item {
-    pages : _int64 = 0;
+    pages : long = 0;
 
     book(title: string) -> base(title) { }
 
@@ -53,7 +53,7 @@ def string.shout() : string { return self + "!"; }
 
 def make_book() : book { return new book("b"); }
 
-def probe(names: list<string>, owner: book) : _int64 {
+def probe(names: list<string>, owner: book) : long {
     local_book := new book("x");
     box := new holder<string>("v");
     tagged := new labelled<string>("t");
@@ -69,7 +69,7 @@ def probe(names: list<string>, owner: book) : _int64 {
     return count;
 }
 
-def main(args: string[]) : int_ref {
+def main(args: string[]) : int {
     println("done: " + probe(new list<string>(), make_book()));
     return 0;
 }

@@ -48,11 +48,11 @@ mod main;
  * `object` - 1 in the C++-built program, 0 here: codegen.md 10, G29;
  * tests/codegen/own/null_and_known_tests.sharp holds it.)
  */
-interface shape { def sides() : _int64; }
-class square : shape { override def sides() : _int64 { return 4; } }
-class cube base square { size : _int64 = 3; }
-class box : shape { override def sides() : _int64 { return 6; } }
-class pair { first : _int64 = 1; second : _int64 = 2; unused : _int64 = 3; }
+interface shape { def sides() : long; }
+class square : shape { override def sides() : long { return 4; } }
+class cube base square { size : long = 3; }
+class box : shape { override def sides() : long { return 6; } }
+class pair { first : long = 1; second : long = 2; unused : long = 3; }
 
 def main() {
     s : shape = new square();
@@ -68,15 +68,15 @@ def main() {
     missing : shape? = null;
     show(missing is square);
 
-    numbers := new _int64[4];
+    numbers := new long[4];
     o = numbers;
-    show(o is _int64[]);
-    show(o is _int8[]);
+    show(o is long[]);
+    show(o is char[]);
     show(o is square);
-    n : _int64 = 3;
-    d : decimal = 1.5;
-    show(n is decimal);
-    show(d is _int8);
+    n : long = 3;
+    d : double = 1.5;
+    show(n is double);
+    show(d is char);
 
     sq : square = s as square;
     show(sq.sides());
@@ -84,13 +84,13 @@ def main() {
     show(back.sides());
     cu := c as cube;
     show(cu.size);
-    show((o as _int64[])[2]);
+    show((o as long[])[2]);
     things : object = new square[2];
     squares := things as square[];
     show(sizeof(squares));
 
     show(sizeof(numbers));
-    empty : _int8[]? = null;
+    empty : char[]? = null;
     show(sizeof(empty));
     p := new pair();
     show(p.first + p.second);
@@ -99,7 +99,7 @@ def main() {
     // plain numbers are never objects, and `object` / `object[]` ask only "is there an object"
     show(n is string);
     show(n is object);
-    show(o is _int64);
+    show(o is long);
     show(s is object);
     show(o is object);
     lots : object = new object[3];

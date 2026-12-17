@@ -5,8 +5,8 @@ import ( std.io, std.time )
 /** one key of a memory_backend: a text (for update) and a number (for add), and when it is forgotten */
 class memory_cell {
     text : string? = null;
-    number : _int64 = 0;
-    expires_ms : _int64 = 0;
+    number : long = 0;
+    expires_ms : long = 0;
 }
 
 /**
@@ -21,15 +21,15 @@ class memory_cell {
  */
 class memory_backend {
     private cells := new hash_map<string, memory_cell>();
-    private clock_source : ()(_int64)? = null;
+    private clock_source : ()(long)? = null;
 
     /** the clock in milliseconds since 1970 that ttls and clock_ms() use (the system's without saying) */
-    def use_clock(milliseconds: ()(_int64)) : self {
+    def use_clock(milliseconds: ()(long)) : self {
         clock_source = milliseconds;
         return self;
     }
 
-    private def now() : _int64 {
+    private def now() : long {
         if(clock_source != null) { return clock_source!!(); }
         return system_clock.instance.nanos() / 1000000;
     }
@@ -45,7 +45,7 @@ class memory_backend {
         return cell;
     }
 
-    def update(key: string, ttl_ms: _int64, change: (string?)(string)) : string {
+    def update(key: string, ttl_ms: long, change: (string?)(string)) : string {
         kept : string = "";
         lock(self) {
             cell := live(key);
@@ -61,8 +61,8 @@ class memory_backend {
         return kept;
     }
 
-    def add(key: string, delta: _int64, ttl_ms: _int64) : _int64 {
-        total : _int64 = 0;
+    def add(key: string, delta: long, ttl_ms: long) : long {
+        total : long = 0;
         lock(self) {
             cell := live(key);
             made := new memory_cell();
@@ -75,8 +75,8 @@ class memory_backend {
         return total;
     }
 
-    def read(key: string) : _int64 {
-        total : _int64 = 0;
+    def read(key: string) : long {
+        total : long = 0;
         lock(self) {
             cell := live(key);
             if(cell != null) { total = cell!!.number; }
@@ -84,7 +84,7 @@ class memory_backend {
         return total;
     }
 
-    def clock_ms() : _int64 {
+    def clock_ms() : long {
         return now();
     }
 
@@ -99,10 +99,10 @@ class memory_backend {
     }
 
     /** how many keys are held (and not forgotten yet) */
-    def size() : _int64 {
-        count : _int64 = 0;
+    def size() : long {
+        count : long = 0;
         lock(self) {
-            instant : _int64 = now();
+            instant : long = now();
             foreach(key in cells.keys()) {
                 if(cells.at(key)!!.expires_ms > instant) { count++; }
             }
@@ -118,16 +118,16 @@ class memory_backend {
 class memory_cas_view : rate_cas_backend {
     private core : memory_backend;
     memory_cas_view(core: memory_backend) { self->core = core; }
-    override def update(key: string, ttl_ms: _int64, change: (string?)(string)) : string { return core.update(key, ttl_ms, change); }
-    override def clock_ms() : _int64 { return core.clock_ms(); }
+    override def update(key: string, ttl_ms: long, change: (string?)(string)) : string { return core.update(key, ttl_ms, change); }
+    override def clock_ms() : long { return core.clock_ms(); }
     override def close() { core.close(); }
 }
 
 class memory_counter_view : rate_counter_backend {
     private core : memory_backend;
     memory_counter_view(core: memory_backend) { self->core = core; }
-    override def add(key: string, delta: _int64, ttl_ms: _int64) : _int64 { return core.add(key, delta, ttl_ms); }
-    override def read(key: string) : _int64 { return core.read(key); }
-    override def clock_ms() : _int64 { return core.clock_ms(); }
+    override def add(key: string, delta: long, ttl_ms: long) : long { return core.add(key, delta, ttl_ms); }
+    override def read(key: string) : long { return core.read(key); }
+    override def clock_ms() : long { return core.clock_ms(); }
     override def close() { core.close(); }
 }

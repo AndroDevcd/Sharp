@@ -5,8 +5,8 @@
  *   (doc/ide.md 6.9.) The declaration and the type of what is under the offset, its owner, its module
  *   and where it is declared:
  *
- *       def area(scale: decimal) : decimal          <- the signature, in code style
- *       Type: decimal
+ *       def area(scale: double) : double          <- the signature, in code style
+ *       Type: double
  *       Member of: shapes#circle
  *       Module: shapes
  *       Declared in: shapes.sharp:6
@@ -36,7 +36,7 @@ class HoverInfo(
     /** The kind of thing, as a word: `function`, `local variable`, `class` ... */
     val kind: String,
     val name: String,
-    /** The declaration as code: `def area(scale: decimal) : decimal`. */
+    /** The declaration as code: `def area(scale: double) : double`. */
     val definition: String,
     /** The type of the value at this place; null when none or unknown. */
     val type: String?,
@@ -48,7 +48,7 @@ class HoverInfo(
     /** A note under the rest, e.g. which generic instance the types are of. */
     val note: String?,
 ) {
-    /** One line for the Ctrl+hover hint: `function area(scale: decimal) : decimal`. */
+    /** One line for the Ctrl+hover hint: `function area(scale: double) : double`. */
     val hint: String get() = "$kind $name" + (type?.let { " : $it" } ?: "")
 }
 

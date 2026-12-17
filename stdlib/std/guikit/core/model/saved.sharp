@@ -55,7 +55,7 @@ import (
 stable class saved_store {
     private static folder : string = "";
     private static name_wanted : string = "";       // set by gui.data_name
-    private static is_open : _int64 = 0;
+    private static is_open : long = 0;
     private static waiting : list<saved_entry> = new list<saved_entry>();
 
     /** use this name for the app's data folder instead of the window title (before gui.run) */
@@ -73,8 +73,8 @@ stable class saved_store {
         folder = base_folder() + separator() + plain_name(name);
         is_open = 1;
 
-        count : _int64 = waiting.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = waiting.size();
+        for(i : long = 0; i < count; i++) {
             waiting.at(i).load();
         }
         waiting.clear();
@@ -122,8 +122,8 @@ stable class saved_store {
     /** the text of a number file without spaces and line ends around it (someone may have edited the file by hand) */
     static def number_text(kept: string) : string {
         made : string = "";
-        for(i : _int64 = 0; i < kept.size(); i++) {
-            octet : _int64 = kept.at(i).value;
+        for(i : long = 0; i < kept.size(); i++) {
+            octet : long = kept.at(i);
             if(octet != 32 && octet != 9 && octet != 10 && octet != 13) { made = made + txt.slice(kept, i, i + 1); }
         }
         return made;
@@ -146,9 +146,9 @@ stable class saved_store {
     private static def plain_name(name: string) : string {
         made : string = "";
         lowered : string = name.to_lower();
-        last_was_gap : _int64 = 1;                  // no "_" at the front, and never two in a row
-        for(i : _int64 = 0; i < name.size(); i++) {
-            octet : _int64 = name.at(i).value;
+        last_was_gap : long = 1;                  // no "_" at the front, and never two in a row
+        for(i : long = 0; i < name.size(); i++) {
+            octet : long = name.at(i);
             if(octet >= 65 && octet <= 90) { octet = octet + 32; }      // A-Z -> a-z
             if(octet >= 97 && octet <= 122 || octet >= 48 && octet <= 57) {
                 made = made + txt.slice(lowered, i, i + 1);
@@ -171,9 +171,9 @@ interface saved_entry {
 /** a saved whole number */
 local stable class saved_whole : saved_entry {
     private key : string = "";
-    private cell : state<_int64>;
+    private cell : state<long>;
 
-    saved_whole(name: string, target: state<_int64>) {
+    saved_whole(name: string, target: state<long>) {
         key = name;
         cell = target;
         cell.on_change({ -> saved_store.keep(key, "" + cell.peek()); });
@@ -183,7 +183,7 @@ local stable class saved_whole : saved_entry {
         kept : string? = saved_store.read(key);
         if(kept != null) {
             number := number_parser.parse_double_or_null(saved_store.number_text(kept!!));
-            if(number != null) { cell.restore(number!!.value); }
+            if(number != null) { cell.restore(number!!); }
         }
     }
 }
@@ -191,9 +191,9 @@ local stable class saved_whole : saved_entry {
 /** a saved decimal number */
 local stable class saved_number : saved_entry {
     private key : string = "";
-    private cell : state<decimal>;
+    private cell : state<double>;
 
-    saved_number(name: string, target: state<decimal>) {
+    saved_number(name: string, target: state<double>) {
         key = name;
         cell = target;
         cell.on_change({ -> saved_store.keep(key, "" + cell.peek()); });
@@ -203,7 +203,7 @@ local stable class saved_number : saved_entry {
         kept : string? = saved_store.read(key);
         if(kept != null) {
             number := number_parser.parse_double_or_null(saved_store.number_text(kept!!));
-            if(number != null) { cell.restore(number!!.value); }
+            if(number != null) { cell.restore(number!!); }
         }
     }
 }
@@ -249,8 +249,8 @@ stable class saved_items<t> : saved_entry {
 
     private def save() {
         all : string = "";
-        count : _int64 = items.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = items.size();
+        for(i : long = 0; i < count; i++) {
             all = all + guarded(to_text(items.at(i))) + "\n";
         }
         saved_store.keep(key, all);
@@ -263,9 +263,9 @@ stable class saved_items<t> : saved_entry {
         }
         text : string = kept!!;
         found : list<t> = new list<t>();
-        start : _int64 = 0;
-        for(i : _int64 = 0; i < text.size(); i++) {
-            if(text.at(i).value == 10) {
+        start : long = 0;
+        for(i : long = 0; i < text.size(); i++) {
+            if(text.at(i) == 10) {
                 found.add(from_text(plain(txt.slice(text, start, i))));
                 start = i + 1;
             }
@@ -279,8 +279,8 @@ stable class saved_items<t> : saved_entry {
     /** an item's text as one line: backslash -> two backslashes, line end -> backslash n */
     private static def guarded(words: string) : string {
         made : string = "";
-        for(i : _int64 = 0; i < words.size(); i++) {
-            octet : _int64 = words.at(i).value;
+        for(i : long = 0; i < words.size(); i++) {
+            octet : long = words.at(i);
             if(octet == 92) { made = made + "\\\\"; }
             else if(octet == 10) { made = made + "\\n"; }
             else if(octet != 13) { made = made + txt.slice(words, i, i + 1); }
@@ -291,11 +291,11 @@ stable class saved_items<t> : saved_entry {
     /** the other way round */
     private static def plain(line: string) : string {
         made : string = "";
-        i : _int64 = 0;
+        i : long = 0;
         while(i < line.size()) {
-            octet : _int64 = line.at(i).value;
+            octet : long = line.at(i);
             if(octet == 92 && i + 1 < line.size()) {
-                after : _int64 = line.at(i + 1).value;
+                after : long = line.at(i + 1);
                 if(after == 110) { made = made + "\n"; }
                 else { made = made + "\\"; }
                 i = i + 2;
@@ -310,14 +310,14 @@ stable class saved_items<t> : saved_entry {
 
 /** the makers behind saved(...) and saved_list(...): FRAMEWORK USE (gui.sharp calls them) */
 stable class saved_maker {
-    static def whole(key: string, first: _int64) : state<_int64> {
-        cell := new state<_int64>(first);
+    static def whole(key: string, first: long) : state<long> {
+        cell := new state<long>(first);
         saved_store.join(new saved_whole(key, cell));
         return cell;
     }
 
-    static def number(key: string, first: decimal) : state<decimal> {
-        cell := new state<decimal>(first);
+    static def number(key: string, first: double) : state<double> {
+        cell := new state<double>(first);
         saved_store.join(new saved_number(key, cell));
         return cell;
     }

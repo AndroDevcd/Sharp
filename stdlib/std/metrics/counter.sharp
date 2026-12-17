@@ -36,17 +36,17 @@ class counter : metric_family {
     def increment() { whole.increment(); }
 
     /** `amount` more; throws metrics_exception for an amount below 0 or one that is not a number */
-    def add(amount: decimal) {
+    def add(amount: double) {
         if(amount != amount || amount < 0) {
             throw new metrics_exception("a counter only goes up: add(" + amount + ") on `" + metric_name + "`");
         }
-        whole_part : _int64 = floor(amount) as _int64;
+        whole_part : long = floor(amount) as long;
         if(whole_part == amount && amount < 9.0e15) { whole.add(whole_part); }
         else { part.add(amount); }
     }
 
     /** the count so far */
-    def value() : decimal {
+    def value() : double {
         return whole.read() + part.read();
     }
 
@@ -89,19 +89,19 @@ class gauge : metric_family {
         metric_help = help;
     }
 
-    def put(value: decimal) { cell.write(value); }
-    def add(amount: decimal) { cell.add(amount); }
-    def subtract(amount: decimal) { cell.add(0 - amount); }
+    def put(value: double) { cell.write(value); }
+    def add(amount: double) { cell.add(amount); }
+    def subtract(amount: double) { cell.add(0 - amount); }
     def increment() { cell.add(1); }
     def decrement() { cell.add(0 - 1); }
 
     /** the seconds since 1970 now */
     def set_to_current_time() {
-        cell.write(nano_time().value / 1000000000.0);
+        cell.write(nano_time() / 1000000000.0);
     }
 
     /** the value now */
-    def value() : decimal { return cell.read(); }
+    def value() : double { return cell.read(); }
 
     /** +1 for as long as `work` runs (-1 after it, also when it throws) */
     def track(work: ()()) {

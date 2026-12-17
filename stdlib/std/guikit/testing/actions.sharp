@@ -58,8 +58,8 @@ def point_on(node: ui_node, word: string) : view {
         test_screen.fail(word, node.asked() + " is on the screen's list but cannot be seen: it is hidden, has no size, "
                 + "or is scrolled out of sight (scroll_to() brings it in)");
     }
-    px : decimal = test_screen.part_x + test_screen.part_w / 2;
-    py : decimal = test_screen.part_y + test_screen.part_h / 2;
+    px : double = test_screen.part_x + test_screen.part_w / 2;
+    py : double = test_screen.part_y + test_screen.part_h / 2;
     h := test_screen.running(word);
     hit : view? = h.at_point(px, py);
     if(hit == null) {
@@ -75,7 +75,7 @@ def point_on(node: ui_node, word: string) : view {
 }
 
 /** the mouse goes to the point point_on left, and a button goes down there */
-def press_there(button: _int64) {
+def press_there(button: long) {
     if(test_screen.watched()) {
         test_screen.running("a press").mark_touch(test_screen.part_x, test_screen.part_y);     // a ring shows where
         test_screen.pass(0.15);
@@ -87,7 +87,7 @@ def press_there(button: _int64) {
 }
 
 /** the left button comes up at a point */
-def release_at(px: decimal, py: decimal) {
+def release_at(px: double, py: double) {
     test_screen.send(test_screen.event_at(EVENT_MOUSE_UP, px, py));
     test_screen.settle();
     test_screen.linger();
@@ -119,8 +119,8 @@ def ui_node.double_click() : ui_node {
 def ui_node.long_click() : ui_node {
     point_on(self, "long_click()");
     press_there(MOUSE_LEFT);
-    px : decimal = test_screen.part_x;
-    py : decimal = test_screen.part_y;
+    px : double = test_screen.part_x;
+    py : double = test_screen.part_y;
     h := test_screen.running("long_click()");
     test_screen.pass(0.6);
     release_at(px, py);
@@ -138,12 +138,12 @@ def ui_node.right_click() : ui_node {
 }
 
 /** press in the middle of the widget, move the mouse this far across and down in small steps, release */
-def ui_node.drag(dx: decimal, dy: decimal) : ui_node {
+def ui_node.drag(dx: double, dy: double) : ui_node {
     point_on(self, "drag(...)");
     press_there(MOUSE_LEFT);
-    from_x : decimal = test_screen.part_x;
-    from_y : decimal = test_screen.part_y;
-    for(i : _int64 = 1; i <= 8; i++) {
+    from_x : double = test_screen.part_x;
+    from_y : double = test_screen.part_y;
+    for(i : long = 1; i <= 8; i++) {
         test_screen.send(test_screen.event_at(EVENT_MOUSE_MOVE, from_x + dx * i / 8, from_y + dy * i / 8));
     }
     release_at(from_x + dx, from_y + dy);
@@ -203,7 +203,7 @@ def ui_node.type(words: string) : ui_node {
 }
 
 /** a key goes down and comes up while the widget has the keyboard: press(KEY_ENTER) */
-def ui_node.press(key: _int64) : ui_node {
+def ui_node.press(key: long) : ui_node {
     take_keyboard(self, "press(...)");
     test_screen.send(test_screen.event_key(EVENT_KEY_DOWN, key));
     test_screen.send(test_screen.event_key(EVENT_KEY_UP, key));
@@ -217,7 +217,7 @@ def ui_node.clear() : ui_node {
     take_keyboard(self, "clear()");
     test_screen.send(test_screen.event_key(EVENT_KEY_DOWN, KEY_END));
     test_screen.send(test_screen.event_key(EVENT_KEY_UP, KEY_END));
-    for(i : _int64 = 0; i < 100000; i++) {
+    for(i : long = 0; i < 100000; i++) {
         if(test_screen.words_of(view_now("clear()")) == "") {
             test_screen.settle();
             return self;
@@ -242,7 +242,7 @@ def ui_node.replace(words: string) : ui_node {
  */
 def ui_node.scroll_to() : ui_node {
     h := test_screen.running("scroll_to()");
-    for(i : _int64 = 0; i < 2000; i++) {
+    for(i : long = 0; i < 2000; i++) {
         v : view = view_now("scroll_to()");
         if(test_screen.visible_part(v)) {
             return self;
@@ -261,8 +261,8 @@ def ui_node.scroll_to() : ui_node {
         else if(v.y < area.y) { e.wheel_y = 1; }
         else if(v.x + v.w > area.x + area.w) { e.wheel_x = 1; }
         else { e.wheel_x = 0 - 1; }
-        before_x : decimal = v.x;
-        before_y : decimal = v.y;
+        before_x : double = v.x;
+        before_y : double = v.y;
         test_screen.send(e);
         test_screen.settle();
         v = view_now("scroll_to()");
@@ -281,7 +281,7 @@ def ui_node.scroll_to() : ui_node {
  * One step of the wheel over the widget: `turn` 1 shows what is further up,
  * -1 what is further down. Answers whether anything on the screen moved.
  */
-def wheel_over(node: ui_node, word: string, turn: _int64) : bool {
+def wheel_over(node: ui_node, word: string, turn: long) : bool {
     v : view = node.view_now(word);
     if(!test_screen.visible_part(v)) {
         test_screen.fail(word, node.asked() + " cannot be seen: the wheel cannot be turned over it");
@@ -295,22 +295,22 @@ def wheel_over(node: ui_node, word: string, turn: _int64) : bool {
 }
 
 /** turn the wheel `steps` steps over the widget, towards what is further down */
-def ui_node.scroll_down(steps: _int64) : ui_node {
-    for(i : _int64 = 0; i < steps; i++) { wheel_over(self, "scroll_down(...)", 0 - 1); }
+def ui_node.scroll_down(steps: long) : ui_node {
+    for(i : long = 0; i < steps; i++) { wheel_over(self, "scroll_down(...)", 0 - 1); }
     test_screen.linger();
     return self;
 }
 
 /** ... towards what is further up */
-def ui_node.scroll_up(steps: _int64) : ui_node {
-    for(i : _int64 = 0; i < steps; i++) { wheel_over(self, "scroll_up(...)", 1); }
+def ui_node.scroll_up(steps: long) : ui_node {
+    for(i : long = 0; i < steps; i++) { wheel_over(self, "scroll_up(...)", 1); }
     test_screen.linger();
     return self;
 }
 
 /** scroll the area down as far as it goes */
 def ui_node.scroll_to_end() : ui_node {
-    for(i : _int64 = 0; i < 100000; i++) {
+    for(i : long = 0; i < 100000; i++) {
         if(!wheel_over(self, "scroll_to_end()", 0 - 1)) { break; }
     }
     test_screen.linger();
@@ -319,7 +319,7 @@ def ui_node.scroll_to_end() : ui_node {
 
 /** scroll the area up as far as it goes */
 def ui_node.scroll_to_start() : ui_node {
-    for(i : _int64 = 0; i < 100000; i++) {
+    for(i : long = 0; i < 100000; i++) {
         if(!wheel_over(self, "scroll_to_start()", 1)) { break; }
     }
     test_screen.linger();
@@ -338,9 +338,9 @@ def ui_node.scroll_to_start() : ui_node {
  * up to its start. The test fails when it is nowhere in the area.
  */
 def ui_node.scroll_to(target: ui_node) : ui_node {
-    turn : _int64 = 0 - 1;
+    turn : long = 0 - 1;
     turned_back : bool = false;
-    for(i : _int64 = 0; i < 200000; i++) {
+    for(i : long = 0; i < 200000; i++) {
         if(target.is_shown()) {
             test_screen.linger();
             return self;
@@ -369,7 +369,7 @@ def ui_node.scroll_to(target: ui_node) : ui_node {
  * held: press('s', MOD_CTRL) is Ctrl+S, press(KEY_TAB, MOD_SHIFT) Shift+Tab,
  * press('z', MOD_CTRL + MOD_SHIFT) both.
  */
-def ui_node.press(key: _int64, held: _int64) : ui_node {
+def ui_node.press(key: long, held: long) : ui_node {
     take_keyboard(self, "press(...)");
     down := test_screen.event_key(EVENT_KEY_DOWN, key);
     down.modifiers = held;

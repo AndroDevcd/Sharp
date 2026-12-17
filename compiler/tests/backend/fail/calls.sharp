@@ -9,45 +9,45 @@ import ( std.io )
 
 class animal {
     def speak() : string { return "..."; }
-    private def secret() : _int64 { return 1; }
+    private def secret() : long { return 1; }
 }
 class dog base animal { }
 class cat base animal { }
 interface printable { def print_me(); }
 enum color { red, green }
 
-def add(a: _int64, b: _int64) : _int64 { return a + b; }
-def three(c: cat) : _int64 { return 1; }
-def three(d: dog) : _int64 { return 2; }
-class tag_a { tag_a(text: _int8[]) { } }
-class tag_b { tag_b(text: _int8[]) { } }
-def label(a: tag_a) : _int64 { return 1; }
-def label(b: tag_b) : _int64 { return 2; }
+def add(a: long, b: long) : long { return a + b; }
+def three(c: cat) : long { return 1; }
+def three(d: dog) : long { return 2; }
+class tag_a { tag_a(text: char[]) { } }
+class tag_b { tag_b(text: char[]) { } }
+def label(a: tag_a) : long { return 1; }
+def label(b: tag_b) : long { return 2; }
 def identity<T>(x: T) : T { return x; }
 def empty<T>() : list<T> { return new list<T>(); }
 def made_by<T>(make: ()(T)) : T { return make(); }
 def only_animals<T base animal>(x: T) : T { return x; }
-alias _int64 as num;
+alias long as num;
 
-def mistakes(an_animal: animal, handler: (_int64)(nil)) {
-    a : _int64 = add("x", 1);                   // E0501: no `add` takes (_int8[], _int32)
-    b : _int64 = three(an_animal);              // E0503: cat and dog fit equally (both base to derived)
-    b2 : _int64 = label("x");                   // E0503: two classes built from the text, no string among them
-    count : _int64 = 3;
+def mistakes(an_animal: animal, handler: (long)(nil)) {
+    a : long = add("x", 1);                   // E0501: no `add` takes (char[], int)
+    b : long = three(an_animal);              // E0503: cat and dog fit equally (both base to derived)
+    b2 : long = label("x");                   // E0503: two classes built from the text, no string among them
+    count : long = 3;
     c := count(3);                              // E0504: a number is not a function
     handler(1, 2);                              // E0505: the function value takes 1 argument
-    handler("one");                             // E0505: ... an _int64
+    handler("one");                             // E0505: ... an long
     d := new dog(1, 2);                         // E0506: no constructor of dog takes two numbers
     e := new printable();                       // E0507: an interface
     f := new color();                           // E0507: an enum
     g := animal.speak();                        // E0704: an instance function through the class
-    h : _int64 = identity<_int64, _int64>(1);   // E0515: one type argument, two written
-    i : _int64 = add<_int64>(1, 2);             // E0516: add is not generic
+    h : long = identity<long, long>(1);   // E0515: one type argument, two written
+    i : long = add<long>(1, 2);             // E0516: add is not generic
     j := empty();                               // E0517: T cannot be worked out
     j2 := made_by { println("x"); };            // E0517: the lambda returns nothing, so says nothing about T
     k := prnt(1);                               // E0400: did you mean `print`?
     m := num(5);                                // E0500: an alias of a number cannot be called
-    n : _int64 = an_animal.secret();            // E0700: private to animal
+    n : long = an_animal.secret();            // E0700: private to animal
     o := an_animal.bark();                      // E0402: animal has no `bark`
     p := an_animal.animal();                    // E0508: the constructor is not a function of the object
     q := only_animals(5);                       // E0518: T must be an animal
@@ -68,7 +68,7 @@ class named {
 }
 class pet base named {
     pet() -> base(1, 2) { }                     // E0509: no constructor of named takes two numbers
-    pet(age: _int64) -> base(age) { }           // E0509: ... nor one number
+    pet(age: long) -> base(age) { }           // E0509: ... nor one number
 }
 class stray {
     stray() -> base("x") { }                    // E0509: stray names no base class

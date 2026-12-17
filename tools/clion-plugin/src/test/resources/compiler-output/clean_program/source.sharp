@@ -13,27 +13,27 @@ interface printable {
 
 class shape : printable {
     name : string = "shape";
-    sides : _int64 = 0;
+    sides : long = 0;
 
     shape(name: string) { self->name = name; }
 
-    def area() : decimal { return 0; }
+    def area() : double { return 0; }
     override def describe() : string { return name; }
 }
 
 class circle base shape {
-    radius : decimal = 1;
+    radius : double = 1;
 
-    circle(radius: decimal) -> base("circle") {
+    circle(radius: double) -> base("circle") {
         self->radius = radius;
     }
 
-    def area() : decimal {
+    def area() : double {
         half := radius / 2;
         return radius * half;
     }
 
-    diameter : decimal;
+    diameter : double;
         get { return radius * 2; }
         set value -> { radius = value / 2; }
 }
@@ -50,18 +50,18 @@ enum color { red, green = 5, blue }
 
 alias list<string> as names;
 
-limit : _int64 = 10;
+limit : long = 10;
 
 def string.shout() : string { return self + "!"; }
 
-def total(scale: decimal) : decimal {
+def total(scale: double) : double {
     c := new circle(scale);
     b := new box<string>("hello");
-    t := new box<_int64>(3);
+    t := new box<long>(3);
     text := b.get_item().shout();
-    result : decimal = c.area() + c.diameter;
-    adder := { x: decimal -> (decimal) return x + scale; };
-    for(i : _int64 = 0; i < limit; i++) {
+    result : double = c.area() + c.diameter;
+    adder := { x: double -> (double) return x + scale; };
+    for(i : long = 0; i < limit; i++) {
         result += adder(i);
     }
     foreach(n in { 1, 2, 3 }) { result += n; }
@@ -69,7 +69,7 @@ def total(scale: decimal) : decimal {
     return result + t.get_item();
 }
 
-def main(args: string[]) : int_ref {
+def main(args: string[]) : int {
     println("total: " + total(2));
     return 0;
 }

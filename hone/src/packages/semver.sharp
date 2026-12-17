@@ -11,11 +11,11 @@ mod hone.packages;
  *      a.same_major(b)                 // 1.2.0 and 1.9.0: yes; 1.2.0 and 2.0.0: no
  */
 class semver {
-    major : _int64;
-    minor : _int64;
-    patch : _int64;
+    major : long;
+    minor : long;
+    patch : long;
 
-    semver(major: _int64, minor: _int64, patch: _int64) {
+    semver(major: long, minor: long, patch: long) {
         self->major = major;
         self->minor = minor;
         self->patch = patch;
@@ -36,7 +36,7 @@ class semver {
     }
 
     /** -1 when this is older than `other`, 1 when newer, 0 when the same */
-    def compare(other: semver) : _int64 {
+    def compare(other: semver) : long {
         if(major != other.major) { return major < other.major ? -1 : 1; }
         if(minor != other.minor) { return minor < other.minor ? -1 : 1; }
         if(patch != other.patch) { return patch < other.patch ? -1 : 1; }
@@ -51,8 +51,8 @@ class semver {
     static def parse(text: string) : semver? {
         parts := text.split(".");
         if(sizeof(parts) != 3) { return null; }
-        numbers := new _int64[3];
-        for(i : _int64 = 0; i < 3; i++) {
+        numbers := new long[3];
+        for(i : long = 0; i < 3; i++) {
             part : string = parts[i];
             if(part.size() == 0 || part.size() > 9 || !part.is_digits()) { return null; }
             numbers[i] = part.to_int();

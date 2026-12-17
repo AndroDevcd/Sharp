@@ -28,7 +28,7 @@ class deadline_exceeded_exception base context_cancelled_exception {
  *     user := context.with_value(request, "user", alice);
  *
  *     // in the code that does the work: look at it, or wait together with it
- *     for(i : _int64 = 0; i < rows; i++) {
+ *     for(i : long = 0; i < rows; i++) {
  *         user.check();                                  // throws when the context is done
  *         crunch(i);
  *     }
@@ -101,14 +101,14 @@ class context {
     private held : object?;
 
     /** 0 not done, 1 cancelled, 2 deadline exceeded */
-    private state : _int64 = 0;
+    private state : long = 0;
     private cause : throwable?;
     private signal : event = new event();
     private children : list<context>?;
     private hooks : list<cancel_hook>?;
     private timer : job?;
     /** the steady clock reading (milliseconds) of the deadline, or -1 */
-    private deadline_at : decimal = 0 - 1;
+    private deadline_at : double = 0 - 1;
     /** true for background() */
     private never : bool = false;
 
@@ -138,7 +138,7 @@ class context {
     }
 
     /** with_cancel() that is also done by itself after `ms` milliseconds (or earlier when the parent's deadline is) */
-    static def with_timeout(parent: context, ms: decimal) : context {
+    static def with_timeout(parent: context, ms: double) : context {
         return derive(parent, now() + ms);
     }
 
@@ -146,7 +146,7 @@ class context {
      * with_cancel() that is also done at the moment `at` of the steady clock
      * (context.now() + ms); a moment that has passed makes the context done at once.
      */
-    static def with_deadline(parent: context, at: decimal) : context {
+    static def with_deadline(parent: context, at: double) : context {
         return derive(parent, at);
     }
 
@@ -161,18 +161,18 @@ class context {
     }
 
     /** the steady clock the deadlines are measured on, in milliseconds (what with_deadline wants) */
-    static def now() : decimal {
+    static def now() : double {
         return sync_support.now();
     }
 
-    private static def derive(parent: context, at: decimal) : context {
+    private static def derive(parent: context, at: double) : context {
         up := parent.cancellable();
         made := new context();
         made.parent = parent;       // values are looked up through this one,
         made.anchor = up;           // cancellation comes from this one
 
-        own : decimal = at;
-        inherited : decimal = up.deadline_at;
+        own : double = at;
+        inherited : double = up.deadline_at;
         wants_timer : bool = at >= 0;
         if(inherited >= 0 && (at < 0 || inherited <= at)) {
             own = inherited;
@@ -182,7 +182,7 @@ class context {
 
         // join the parent; when it is done already this one is born done
         born_cause : throwable? = null;
-        born_state : _int64 = 0;
+        born_state : long = 0;
         if(!up.never) {
             lock(up.lk) {
                 if(up.state != 0) {
@@ -203,12 +203,12 @@ class context {
         }
 
         if(wants_timer) {
-            remaining : decimal = at - now();
+            remaining : double = at - now();
             if(remaining <= 0) {
                 made.end(2, new deadline_exceeded_exception("the deadline has passed"));
             } else {
                 started := global_scope.launch(new deadline_timer(made, remaining));
-                stale : _int64 = 0;
+                stale : long = 0;
                 lock(made.lk) {
                     if(made.state == 0) {
                         made.timer = started;
@@ -259,11 +259,11 @@ class context {
     }
 
     /** the one place a context ends: state 1 cancelled, 2 deadline exceeded */
-    private def end(new_state: _int64, why: throwable) {
+    private def end(new_state: long, why: throwable) {
         kids : list<context>? = null;
         todo : list<cancel_hook>? = null;
         pending_timer : job? = null;
-        first : _int64 = 0;
+        first : long = 0;
 
         lock(lk) {
             if(state == 0) {
@@ -294,12 +294,12 @@ class context {
         }
 
         if(kids != null) {
-            for(i : _int64 = 0; i < kids!!.size(); i++) {
+            for(i : long = 0; i < kids!!.size(); i++) {
                 kids!!.at(i).end(new_state, why);
             }
         }
         if(todo != null) {
-            for(i : _int64 = 0; i < todo!!.size(); i++) {
+            for(i : long = 0; i < todo!!.size(); i++) {
                 todo!!.at(i).fire();
             }
         }
@@ -308,7 +308,7 @@ class context {
     private def forget(child: context) {
         lock(lk) {
             if(children != null) {
-                for(i : _int64 = 0; i < children!!.size(); i++) {
+                for(i : long = 0; i < children!!.size(); i++) {
                     if((children!!.at(i) as object) == (child as object)) {
                         children!!.remove_at(i);
                         break;
@@ -325,7 +325,7 @@ class context {
     /** true when the context was cancelled or its deadline passed */
     def is_done() : bool {
         target := cancellable();
-        seen : _int64 = 0;
+        seen : long = 0;
         lock(target.lk) {
             seen = target.state;
         }
@@ -335,7 +335,7 @@ class context {
     /** true when the context was cancelled (not by a deadline) */
     def is_cancelled() : bool {
         target := cancellable();
-        seen : _int64 = 0;
+        seen : long = 0;
         lock(target.lk) {
             seen = target.state;
         }
@@ -345,7 +345,7 @@ class context {
     /** true when the context ended because its deadline passed */
     def is_deadline_exceeded() : bool {
         target := cancellable();
-        seen : _int64 = 0;
+        seen : long = 0;
         lock(target.lk) {
             seen = target.state;
         }
@@ -382,22 +382,22 @@ class context {
      * Wait until the context is done, at most `ms` milliseconds (negative: for
      * ever). True when it is done. SUSPENDS; a cancellation point.
      */
-    def wait_done(ms: decimal) : bool {
+    def wait_done(ms: double) : bool {
         return done().wait_for(ms);
     }
 
     /** the deadline as a reading of the steady clock (context.now() + ms), or -1 when there is none. Go: ctx.Deadline() */
-    def deadline() : decimal {
+    def deadline() : double {
         return cancellable().deadline_at;
     }
 
     /** milliseconds until the deadline (0 when it has passed), or -1 when there is no deadline */
-    def remaining() : decimal {
-        at : decimal = cancellable().deadline_at;
+    def remaining() : double {
+        at : double = cancellable().deadline_at;
         if(at < 0) {
             return 0 - 1;
         }
-        left : decimal = at - now();
+        left : double = at - now();
         if(left < 0) {
             return 0;
         }
@@ -432,7 +432,7 @@ class context {
     def on_cancel(hook: ()()) : cancel_hook {
         target := cancellable();
         registration := new cancel_hook(hook, target);
-        run_now : _int64 = 0;
+        run_now : long = 0;
         lock(target.lk) {
             if(target.state != 0) {
                 run_now = 1;
@@ -458,7 +458,7 @@ class context {
     def drop(registration: cancel_hook) {
         lock(lk) {
             if(hooks != null) {
-                for(i : _int64 = 0; i < hooks!!.size(); i++) {
+                for(i : long = 0; i < hooks!!.size(); i++) {
                     if((hooks!!.at(i) as object) == (registration as object)) {
                         hooks!!.remove_at(i);
                         break;
@@ -490,7 +490,7 @@ class context {
 
         outer := current_job();
         failure : throwable? = null;
-        cancellation : _int64 = 0;
+        cancellation : long = 0;
 
         mark_scope(sync_support.CONTEXT_RUN);
         set_current_job(scope_job);
@@ -549,9 +549,9 @@ class cancel_hook {
 /** the coroutine behind a deadline: sleeps, then ends the context (cancelled with the context) */
 class deadline_timer : coroutine_body {
     private target : context;
-    private ms : decimal = 0;
+    private ms : double = 0;
 
-    deadline_timer(target: context, ms: decimal) {
+    deadline_timer(target: context, ms: double) {
         self->target = target;
         self->ms = ms;
     }

@@ -154,22 +154,22 @@ def added_at_the_end(path: string) {
 
 /** a file as plain bytes and a place in it: what a stream has to agree with after every step */
 class stream_model {
-    data : _int8[] = new _int8[400000];
-    size : _int64 = 0;
-    place : _int64 = 0;
+    data : char[] = new char[400000];
+    size : long = 0;
+    place : long = 0;
     at_the_end : bool = false;      // "a+": every write goes to the end
-    private seed : _int64 = 12345;
+    private seed : long = 12345;
 
-    def random(below: _int64) : _int64 {
+    def random(below: long) : long {
         seed = (seed * 1103515245 + 12345) % 2147483648;
         return (seed / 65536) % below;
     }
 
     def read_line() : string? {
         if(place >= size) { return null; }
-        end : _int64 = place;
+        end : long = place;
         while(end < size && data[end] != '\n') { end++; }
-        to : _int64 = end;
+        to : long = end;
         if(end < size && to > place && data[to - 1] == '\r') { to--; }
         line : string = "";
         if(to > place) { line = new string(data, place, to); }
@@ -177,9 +177,9 @@ class stream_model {
         return line;
     }
 
-    def read(most: _int64) : string {
+    def read(most: long) : string {
         if(place >= size) { return ""; }
-        to : _int64 = place + most;
+        to : long = place + most;
         if(to > size) { to = size; }
         text : string = "";
         if(to > place) { text = new string(data, place, to); }
@@ -188,9 +188,9 @@ class stream_model {
     }
 
     /** (a place beyond the end: 0 bytes in between, as the systems do it) */
-    def write(bytes: _int8[]) {
+    def write(bytes: char[]) {
         if(at_the_end) { place = size; }
-        for(i : _int64 = 0; i < sizeof(bytes); i++) { data[place + i] = bytes[i]; }
+        for(i : long = 0; i < sizeof(bytes); i++) { data[place + i] = bytes[i]; }
         place = place + sizeof(bytes);
         if(place > size) { size = place; }
     }
@@ -210,12 +210,12 @@ def same_text(a: string?, b: string?) : bool {
  * `steps` reads, writes, moves and questions picked at random, each compared
  * with the model; "" when all agreed, or what differed first.
  */
-def walk(path: string, mode: string, start_size: _int64, steps: _int64) : string {
+def walk(path: string, mode: string, start_size: long, steps: long) : string {
     model := new stream_model();
     model.at_the_end = mode == "a+";
     if(mode != "w+") {
-        start := new _int8[start_size];
-        for(i : _int64 = 0; i < start_size; i++) {
+        start := new char[start_size];
+        for(i : long = 0; i < start_size; i++) {
             r := model.random(100);
             if(r < 6) { start[i] = '\n'; }
             else if(r < 9) { start[i] = '\r'; }
@@ -228,7 +228,7 @@ def walk(path: string, mode: string, start_size: _int64, steps: _int64) : string
 
     s := file_stream.open(path, mode);
     wrong : string = "";
-    for(i : _int64 = 0; i < steps && wrong == ""; i++) {
+    for(i : long = 0; i < steps && wrong == ""; i++) {
         op := model.random(10);
         if(op < 2) {
             if(!same_text(model.read_line(), s.read_line())) { wrong = "read_line"; }
@@ -250,8 +250,8 @@ def walk(path: string, mode: string, start_size: _int64, steps: _int64) : string
         } else if(op == 6) {
             // nothing: the position is compared below
         } else if(model.size < 300000) {
-            bytes := new _int8[model.random(50) + 1];
-            for(j : _int64 = 0; j < sizeof(bytes); j++) {
+            bytes := new char[model.random(50) + 1];
+            for(j : long = 0; j < sizeof(bytes); j++) {
                 bytes[j] = 'A' + model.random(26);
                 if(model.random(15) == 0) { bytes[j] = '\n'; }
             }
@@ -296,14 +296,14 @@ tests "suite.library.io.file_stream_turns" {
         }
         after_each { folder.delete_recursively(); }
 
-        for(i : _int64 = 0; i < cases.size(); i++) {
+        for(i : long = 0; i < cases.size(); i++) {
             body := cases.at(i);
             test "${names.at(i)}" { body(folder.path + "/stream.txt"); }
         }
     }
 
     tests "in_memory" {
-        for(i : _int64 = 0; i < cases.size(); i++) {
+        for(i : long = 0; i < cases.size(); i++) {
             body := cases.at(i);
             // (the test is made as the program runs: its annotation is handed over the way a library's own word does it)
             if(names.at(i).starts_with("a random walk")) { test_run.annotated(new slow("2.6 s: thousands of random reads and writes")); }

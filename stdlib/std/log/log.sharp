@@ -42,12 +42,12 @@ class log {
     }
 
     /** a logger of logfmt lines to `sink` at level `level` */
-    static def text(sink: text_writer, level: _int64) : slog {
+    static def text(sink: text_writer, level: long) : slog {
         return new slog(new text_handler(sink).set_level(level));
     }
 
     /** a logger of json lines to `sink` at level `level` */
-    static def json(sink: text_writer, level: _int64) : slog {
+    static def json(sink: text_writer, level: long) : slog {
         return new slog(new json_handler(sink).set_level(level));
     }
 
@@ -73,12 +73,12 @@ class log {
     static def error(message: string, problem: throwable) { default_logger().error(message, problem); }
 
     /** any level */
-    static def write(level: _int64, message: string) { default_logger().log(level, message); }
+    static def write(level: long, message: string) { default_logger().log(level, message); }
 
-    static def write(level: _int64, message: string, items: attr[]) { default_logger().log(level, message, items); }
+    static def write(level: long, message: string, items: attr[]) { default_logger().log(level, message, items); }
 
     /** true when the default logger would write a record of `level` */
-    static def enabled(level: _int64) : bool { return default_logger().enabled(level); }
+    static def enabled(level: long) : bool { return default_logger().enabled(level); }
 
     /** the default logger with `items` added to every record */
     static def with(items: attr[]) : slog { return default_logger().with(items); }

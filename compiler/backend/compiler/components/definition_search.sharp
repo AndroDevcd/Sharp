@@ -47,9 +47,9 @@ class definition_search {
     also_in : list<sharp_component>;            // other components that answer too, when none was named
     other_type : type_definition?;              // a definition of the NAME asked for that provides another type
     in_progress : list<type_definition>;        // definitions that could not be asked: they are being analysed right now
-    broken : _int64 = 0;                        // 1: a definition in reach has no type because of a reported mistake
+    broken : long = 0;                        // 1: a definition in reach has no type because of a reported mistake
     unknown_by_waiting : list<type_definition>; // definitions in reach with no type only because a request of theirs waited
-    no_such_component : _int64 = 0;             // 1: the component the request names does not exist
+    no_such_component : long = 0;             // 1: the component the request names does not exist
     searched : list<sharp_component>;           // the components looked in
 
     definition_search() {
@@ -69,9 +69,9 @@ def search_definitions(session: analysis_session, request: component_request) : 
         return result;
     }
 
-    for(c : _int64 = 0; c < result.searched.size(); c++) {
+    for(c : long = 0; c < result.searched.size(); c++) {
         declared := result.searched.at(c);
-        for(i : _int64 = 0; i < declared.definitions.size(); i++) {
+        for(i : long = 0; i < declared.definitions.size(); i++) {
             definition := declared.definitions.at(i);
             if(!is_listed_for(definition, request)) { continue; }
 
@@ -97,7 +97,7 @@ def search_definitions(session: analysis_session, request: component_request) : 
 }
 
 /** is the definition in the list this request looks at: the named ones (and of that name), or the unnamed ones? */
-def is_listed_for(definition: type_definition, request: component_request) : _int64 {
+def is_listed_for(definition: type_definition, request: component_request) : long {
     if(request.name == null) { return definition.name == null; }
     if(definition.name == null) { return 0; }
     if(definition.name!! == request.name!!) { return 1; }
@@ -113,7 +113,7 @@ def note_second_answer(result: definition_search, request: component_request, se
     first : type_definition = result.found!!;
     if(request.component_name != null || same_component(first.owner, second.owner)) { return; }
     if(request.inside != null && same_component(first.owner, request.inside!!)) { return; }
-    for(i : _int64 = 0; i < result.also_in.size(); i++) {
+    for(i : long = 0; i < result.also_in.size(); i++) {
         if(same_component(result.also_in.at(i), second.owner)) { return; }
     }
     result.also_in.add(second.owner);
@@ -128,17 +128,17 @@ def components_in_reach(prog: sharp_program, request: component_request) : list<
     reach := new list<sharp_component>();
     all : list<sharp_component> = prog.components;
     if(request.component_name != null) {
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             if(all.at(i).name == request.component_name!!) { reach.add(all.at(i)); }
         }
         return reach;
     }
     if(request.inside != null) {
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             if(same_component(all.at(i), request.inside!!)) { reach.add(all.at(i)); }
         }
     }
-    for(i : _int64 = 0; i < all.size(); i++) {
+    for(i : long = 0; i < all.size(); i++) {
         if(request.inside == null || !same_component(all.at(i), request.inside!!)) { reach.add(all.at(i)); }
     }
     return reach;

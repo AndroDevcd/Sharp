@@ -58,7 +58,7 @@ import (
  * for that: its setter is private to it.)
  */
 class running_count {
-    value : _int64 = 0;
+    value : long = 0;
         set value -> { self->value = value; }
 }
 
@@ -73,7 +73,7 @@ sum_f := new running_count();
 caught := new running_count();
 
 /** adds `amount` to a counter that several threads share */
-def record(counter: running_count, amount: decimal) {
+def record(counter: running_count, amount: double) {
     lock(counter) {
         counter.value = counter.value + amount;
     }
@@ -87,8 +87,8 @@ def wait_here() {
 }
 
 /** A (second frame), and the callee of both_hot */
-def middle(n: decimal) : decimal {
-    before : decimal = n * 3 + 1;
+def middle(n: double) : double {
+    before : double = n * 3 + 1;
     if(n == 0) {
         wait_here();
         return before + 10;
@@ -97,14 +97,14 @@ def middle(n: decimal) : decimal {
 }
 
 /** A: compiled, together with middle, before any coroutine calls it */
-def both_hot(n: decimal) : decimal {
-    x : decimal = middle(n);
+def both_hot(n: double) : double {
+    x : double = middle(n);
     return x + 100;
 }
 
 /** B: seven frames of the same function wait; each has its own local */
-def deep(level: decimal, wait: decimal) : decimal {
-    mine : decimal = level * 2;
+def deep(level: double, wait: double) : double {
+    mine : double = level * 2;
     if(level == 0) {
         if(wait == 1) { wait_here(); }
         return 1;
@@ -113,8 +113,8 @@ def deep(level: decimal, wait: decimal) : decimal {
 }
 
 /** C: the lock statement is in the function that gets compiled */
-def top(n: decimal) : decimal {
-    before : decimal = n + 7;
+def top(n: double) : double {
+    before : double = n + 7;
     if(n == 0) {
         lock(guard) {
             waited.value = waited.value + 1;
@@ -125,21 +125,21 @@ def top(n: decimal) : decimal {
 }
 
 /** D: a hot loop after the wait */
-def looper(n: decimal) : decimal {
-    start : decimal = n + 5;
+def looper(n: double) : double {
+    start : double = n + 5;
     if(n != 0) {
         return start;
     }
     wait_here();
-    sum : decimal = 0;
-    for(i : decimal = 0; i < 5000; i++) {
+    sum : double = 0;
+    for(i : double = 0; i < 5000; i++) {
         sum = sum + i;
     }
     return sum + start;
 }
 
 /** E: throws once it has the lock */
-def thrower(n: decimal) : decimal {
+def thrower(n: double) : double {
     if(n == 0) {
         wait_here();
         throw new exception("after the wait");
@@ -148,8 +148,8 @@ def thrower(n: decimal) : decimal {
 }
 
 /** E: catches what thrower throws; `marker` must have survived the wait */
-def catcher(n: decimal) : decimal {
-    marker : decimal = 40 + n;
+def catcher(n: double) : double {
+    marker : double = 40 + n;
     try {
         return thrower(n);
     } catch(e: exception) {
@@ -159,8 +159,8 @@ def catcher(n: decimal) : decimal {
 }
 
 /** F: interpreted when the coroutines call it, compiled while they wait */
-def late(n: decimal) : decimal {
-    before : decimal = n + 20;
+def late(n: double) : double {
+    before : double = n + 20;
     if(n == 0) {
         wait_here();
         return before + 1;
@@ -169,7 +169,7 @@ def late(n: decimal) : decimal {
 }
 
 /** F: compiled before the coroutines call it; it only calls late for n == 0 */
-def hot_caller(n: decimal) : decimal {
+def hot_caller(n: double) : double {
     if(n == 0) {
         return late(0) + 1000;
     }
@@ -189,14 +189,14 @@ tests "suite.library.coroutines.resume_shapes" {
         caught.value = 0;
 
         // A and F: these are machine code before any coroutine exists
-        for(i : decimal = 1; i <= 30; i++) {
+        for(i : double = 1; i <= 30; i++) {
             both_hot(i);
             hot_caller(i);
         }
 
         jobs := new list<job>();
         lock(guard) {
-            for(i : decimal = 0; i < 4; i++) {
+            for(i : double = 0; i < 4; i++) {
                 jobs.add(launch_on(dispatchers.default_pool(), { -> record(sum_a, both_hot(0)); }));
                 jobs.add(launch_on(dispatchers.default_pool(), { -> record(sum_b, deep(6, 1)); }));
                 jobs.add(launch_on(dispatchers.default_pool(), { -> record(sum_c, top(0)); }));
@@ -209,7 +209,7 @@ tests "suite.library.coroutines.resume_shapes" {
             delay(300);
 
             // compile what they are waiting in
-            for(i : decimal = 0; i < 25; i++) {
+            for(i : double = 0; i < 25; i++) {
                 deep(6, 0);
                 top(1);
                 looper(1);

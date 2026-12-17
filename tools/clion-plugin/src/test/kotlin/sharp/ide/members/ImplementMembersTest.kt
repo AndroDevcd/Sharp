@@ -49,14 +49,14 @@ class ImplementMembersTest {
 
     @Test
     fun theFunctionsOfAnInterfaceTheClassDoesNotWrite() {
-        assertEquals(listOf("now_ms() : _int64"), missing("broken_clock"))
-        assertEquals(listOf("now_ms() : _int64", "name() : string"), missing("empty_clock"))
+        assertEquals(listOf("now_ms() : long"), missing("broken_clock"))
+        assertEquals(listOf("now_ms() : long", "name() : string"), missing("empty_clock"))
         assertEquals(emptyList<String>(), missing("wall_clock"))
     }
 
     @Test
     fun aFunctionWithoutABodyInTheBaseClassIsOwedToo() {
-        assertEquals(listOf("area() : decimal"), missing("square"))
+        assertEquals(listOf("area() : double"), missing("square"))
         assertEquals("`label` has a body: it is inherited, not owed", 1, missing("square").size)
         assertEquals(emptyList<String>(), missing("circle"))
     }
@@ -96,7 +96,7 @@ class ImplementMembersTest {
         val expected = saved.replace(
             "class empty_clock : clock { }",
             "class empty_clock : clock {\n" +
-                "    override def now_ms() : _int64 {\n" +
+                "    override def now_ms() : long {\n" +
                 "        throw new not_implemented_error(\"now_ms\");\n" +
                 "    }\n" +
                 "\n" +
@@ -114,7 +114,7 @@ class ImplementMembersTest {
             "    override def name() : string { return \"broken\"; }\n}",
             "    override def name() : string { return \"broken\"; }\n" +
                 "\n" +
-                "    override def now_ms() : _int64 {\n" +
+                "    override def now_ms() : long {\n" +
                 "        throw new not_implemented_error(\"now_ms\");\n" +
                 "    }\n" +
                 "}",
@@ -127,7 +127,7 @@ class ImplementMembersTest {
     fun theTextMovesWithAnEditAndNothingIsPlannedWhenTheBraceIsGone() {
         val moved = "// a line on top\n" + saved
         assertEquals("// a line on top\n" + implemented("square"), implemented("square", moved))
-        val broken = saved.replace("    side : decimal = 0;\n}", "    side : decimal = 0;\n")
+        val broken = saved.replace("    side : double = 0;\n}", "    side : double = 0;\n")
         val view = parts.view(broken)
         assertNull(ImplementMembers.plan(view, classNamed("square"), ImplementMembers.missing(view, classNamed("square"))))
         assertNotNull(ImplementMembers.plan(parts.view(), classNamed("square"), ImplementMembers.missing(parts.view(), classNamed("square"))))

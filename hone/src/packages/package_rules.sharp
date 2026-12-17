@@ -174,13 +174,13 @@ class package_rules {
         return found;
     }
 
-    static const description_most : _int64 = 200;
-    static const tags_most : _int64 = 10;
+    static const description_most : long = 200;
+    static const tags_most : long = 10;
 
     /** a tag of the index: a-z, 0-9 and -, 1 to 30 characters */
     static def is_tag_word(word: string) : bool {
         if(word.size() == 0 || word.size() > 30) { return false; }
-        for(i : _int64 = 0; i < word.size(); i++) {
+        for(i : long = 0; i < word.size(); i++) {
             c : char_ref = word.at(i);
             ok : bool = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
             if(!ok) { return false; }
@@ -211,7 +211,7 @@ class package_rules {
             } else {
                 if(tags!!.size() > tags_most) { found.add("\"tags\" has " + tags!!.size() + " words; the index takes at most " + tags_most); }
                 seen := new list<string>();
-                for(i : _int64 = 0; i < tags!!.size(); i++) {
+                for(i : long = 0; i < tags!!.size(); i++) {
                     one := tags!!.at(i);
                     if(!one.is_string() || !is_tag_word(one.as_string())) {
                         found.add("the tag " + (one.is_string() ? "\"" + one.as_string() + "\"" : "" + (i + 1)) + " is not a word of a-z, 0-9 and -, at most 30 characters");
@@ -234,7 +234,7 @@ class package_rules {
     private static def check_modules(folder: string, address: package_address, found: list<string>) {
         name : string = address.name();
         alike : string = name.replace_char('-', '_');
-        shown : _int64 = 0;
+        shown : long = 0;
         foreach(relative in file_utils.list_tree(folder)) {
             if(!relative.ends_with(".sharp")) { continue; }
             if(relative.starts_with("tests/") || relative.starts_with("build/") || relative.starts_with(".git/")) { continue; }
@@ -259,7 +259,7 @@ class package_rules {
         text : string = line.trim();
         if(!text.starts_with("mod ")) { return null; }
         rest : string = text.substring(4).trim();
-        end : _int64 = rest.index_of(";") as _int64;
+        end : long = rest.index_of(";") as long;
         if(end >= 0) { rest = rest.substring(0, end); }
         rest = rest.trim();
         if(rest.size() == 0) { return null; }

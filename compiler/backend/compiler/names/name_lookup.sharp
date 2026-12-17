@@ -51,7 +51,7 @@ import (
 /**
  * What the name at `node` means. `name` is its text.
  */
-def look_up_name(context: analysis_context, name: string, node: _int64) : lookup_result {
+def look_up_name(context: analysis_context, name: string, node: long) : lookup_result {
     found := new lookup_result();
     context.session.counters.names++;
 
@@ -110,14 +110,14 @@ def look_up_name(context: analysis_context, name: string, node: _int64) : lookup
  * modules the file sees that has the value wins.
  */
 def find_enum_value_by_plain_name(file: sharp_file, name: string, found: lookup_result) {
-    for(i : _int64 = 0; i < file.imports.size(); i++) {
+    for(i : long = 0; i < file.imports.size(); i++) {
         classes := file.imports.at(i).classes;
-        for(j : _int64 = 0; j < classes.size(); j++) {
+        for(j : long = 0; j < classes.size(); j++) {
             declared := classes.at(j);
             if(declared.kind != D_ENUM) { continue; }
             same_name := declared.members!!.find(name);
             if(same_name == null) { continue; }
-            for(k : _int64 = 0; k < same_name!!.size(); k++) {
+            for(k : long = 0; k < same_name!!.size(); k++) {
                 if(same_name!!.at(k).kind == D_ENUM_VALUE) {
                     found.kind = FOUND_ENUM_VALUE;
                     found.value = same_name!!.at(k) as sharp_enum_value;
@@ -138,11 +138,11 @@ def find_enum_value_by_plain_name(file: sharp_file, name: string, found: lookup_
  */
 def find_applied_member(context: analysis_context, name: string, found: lookup_result) {
     current : local_scope? = context.scope;
-    depth : _int64 = 0;
+    depth : long = 0;
     while(current != null) {
         if(current!!.variables != null) {
             here := current!!.variables!!;
-            for(i : _int64 = here.size() - 1; i >= 0; i--) {
+            for(i : long = here.size() - 1; i >= 0; i--) {
                 variable := here.at(i);
                 if(variable.is_applied == 0 || variable.type.kind != RT_CLASS || variable.type.class_of == null) { continue; }
                 find_class_member(context.prog, variable.type.class_of!!, name, found);
@@ -161,8 +161,8 @@ def find_applied_member(context: analysis_context, name: string, found: lookup_r
 /** step 1: the scope chain. Crossing into another function on the way out is a capture (`depth`) */
 def find_local(context: analysis_context, name: string, found: lookup_result) {
     current : local_scope? = context.scope;
-    depth : _int64 = 0;
-    hash : _int64 = name_hash(name);          // once: each block compares numbers (local_scope.sharp)
+    depth : long = 0;
+    hash : long = name_hash(name);          // once: each block compares numbers (local_scope.sharp)
     while(current != null) {
         if(current!!.variables != null) {
             variable := current!!.declared_here(name, hash);
@@ -199,10 +199,10 @@ def find_in_visible_modules(file: sharp_file, name: string, found: lookup_result
     // module imported with it: `json.parse(text)` is the class std.data#json also when std.json, with
     // its annotation `json`, is imported first (after an `@` the annotation is meant - backend/
     // postprocessor/names/type_names.sharp, find_in_modules). The file's own module is as ever.
-    settled : _int64 = 0;
+    settled : long = 0;
     annotation : list<sharp_declaration>? = null;
     annotation_module : sharp_module? = null;
-    for(i : _int64 = 0; i < file.imports.size() && settled == 0; i++) {
+    for(i : long = 0; i < file.imports.size() && settled == 0; i++) {
         module := file.imports.at(i);
         same_name := module.declared.find(name);
         if(same_name == null) { continue; }
@@ -220,8 +220,8 @@ def find_in_visible_modules(file: sharp_file, name: string, found: lookup_result
 }
 
 /** is everything of this name in a module the class of an `annotation` declaration? */
-def is_an_annotation_alone(same_name: list<sharp_declaration>) : _int64 {
-    for(i : _int64 = 0; i < same_name.size(); i++) {
+def is_an_annotation_alone(same_name: list<sharp_declaration>) : long {
+    for(i : long = 0; i < same_name.size(); i++) {
         candidate := same_name.at(i);
         if(candidate.kind != D_CLASS || candidate.owner != null || candidate.unit.annotations_of == null) { return 0; }
     }
@@ -240,11 +240,11 @@ def find_in_module(module: sharp_module, name: string, found: lookup_result) {
  * alias or class wins over functions of the same name. Returns 0 when the
  * list holds nothing a body can name (a component).
  */
-def classify_module_names(module: sharp_module, same_name: list<sharp_declaration>, found: lookup_result) : _int64 {
+def classify_module_names(module: sharp_module, same_name: list<sharp_declaration>, found: lookup_result) : long {
     functions : list<sharp_function>? = null;
-    for(i : _int64 = 0; i < same_name.size(); i++) {
+    for(i : long = 0; i < same_name.size(); i++) {
         candidate := same_name.at(i);
-        kind : _int64 = candidate.kind;
+        kind : long = candidate.kind;
         if(kind == D_FIELD) {
             found.kind = FOUND_FIELD;
             found.field = candidate as sharp_field;

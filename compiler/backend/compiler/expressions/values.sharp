@@ -34,7 +34,7 @@ import (
  */
 
 /** the expression at `node`, which must be a value */
-def analyse_value(context: analysis_context, node: _int64, wanted: resolved_type?) : bound_expression {
+def analyse_value(context: analysis_context, node: long, wanted: resolved_type?) : bound_expression {
     return as_value_for(context, analyse_expression(context, node, wanted), wanted);
 }
 
@@ -44,14 +44,14 @@ def analyse_value(context: analysis_context, node: _int64, wanted: resolved_type
  * returning nothing): a second "has no value" would be the same mistake
  * told twice, so it is not reported - the part simply has the error type.
  */
-def analyse_value_after(context: analysis_context, node: _int64, wanted: resolved_type?, first_had_no_value: _int64) : bound_expression {
+def analyse_value_after(context: analysis_context, node: long, wanted: resolved_type?, first_had_no_value: long) : bound_expression {
     found := analyse_expression(context, node, wanted);
     if(first_had_no_value == 1 && found.type.kind == RT_NIL) { return new bound_error(found.unit, found.node, context.session.types.error_type); }
     return as_value_for(context, found, wanted);
 }
 
 /** does the expression at `node`, analysed, give nothing back (a call of a function without a result)? */
-def gives_nothing(found: bound_expression) : _int64 {
+def gives_nothing(found: bound_expression) : long {
     return found.type.kind == RT_NIL;
 }
 
@@ -69,10 +69,10 @@ def as_value(context: analysis_context, found: bound_expression) : bound_express
 
 /**
  * The same, knowing the type wanted where the value goes: a function name
- * picks the overload of that function type (`f : (decimal)(decimal) = twice;`).
+ * picks the overload of that function type (`f : (double)(double) = twice;`).
  */
 def as_value_for(context: analysis_context, found: bound_expression, wanted: resolved_type?) : bound_expression {
-    kind : _int64 = found.kind;
+    kind : long = found.kind;
     if(kind == BX_TYPE_NAME) {
         if(found.type.kind == RT_ERROR) { return found; }
         d := problem_over(context, "E0404", "`" + found.type.to_text() + "` is a type, not a value", found.node);
@@ -102,7 +102,7 @@ def as_value_for(context: analysis_context, found: bound_expression, wanted: res
  *
  * @param purpose  what the value is for, for the message: "the value of `total`"
  */
-def analyse_converted(context: analysis_context, node: _int64, wanted: resolved_type, purpose: string) : bound_expression {
+def analyse_converted(context: analysis_context, node: long, wanted: resolved_type, purpose: string) : bound_expression {
     return convert(context, analyse_value(context, node, wanted), wanted, purpose);
 }
 
@@ -121,7 +121,7 @@ def analyse_converted(context: analysis_context, node: _int64, wanted: resolved_
  * `std#bool_ref`: the object is read as if `flag!!` were written - null throws
  * when the program runs - and W1028 says so.
  */
-def analyse_condition(context: analysis_context, node: _int64, only_bool: _int64) : bound_expression {
+def analyse_condition(context: analysis_context, node: long, only_bool: long) : bound_expression {
     value := analyse_value(context, node, null);
     if(context.tree.kinds!![node] == N_ASSIGN && token_kind_at(context, node) == P_ASSIGN) { warn_assignment_as_condition(context, node); }
     if(only_bool == 1 && is_nullable_bool(context, value.type)) {
@@ -146,10 +146,10 @@ def analyse_condition(context: analysis_context, node: _int64, only_bool: _int64
  * the store is meant, putting it in parentheses of its own - `if((x = next()))`
  * - says so and silences the warning, as in C and C++ compilers.
  */
-def warn_assignment_as_condition(context: analysis_context, node: _int64) {
+def warn_assignment_as_condition(context: analysis_context, node: long) {
     tree : syntax_tree = context.tree;
-    target : _int64 = tree.first_child!![node];
-    value : _int64 = 0 - 1;
+    target : long = tree.first_child!![node];
+    value : long = 0 - 1;
     if(target >= 0) { value = tree.next_sibling!![target]; }
     d := problem_at(context, "W1045", "`=` stores a value; this condition is an assignment, not a comparison", node);
     d.with_label("did you mean `==`?");
@@ -162,13 +162,13 @@ def warn_assignment_as_condition(context: analysis_context, node: _int64) {
 }
 
 /** is the type `bool_ref?`: one boolean object, or null? */
-def is_nullable_bool(context: analysis_context, type: resolved_type) : _int64 {
+def is_nullable_bool(context: analysis_context, type: resolved_type) : long {
     if(type.kind != RT_CLASS || type.is_array == 1 || type.is_nullable == 0) { return 0; }
     return type.class_of == context.session.known.bool_class;
 }
 
 /** W1028: `if(flag)` with `flag : bool_ref?` - the object is read without asking whether there is one */
-def warn_condition_may_be_null(context: analysis_context, value: bound_expression, node: _int64) {
+def warn_condition_may_be_null(context: analysis_context, value: bound_expression, node: long) {
     written := as_operand_text(context, node);
     d := problem_over(context, "W1028", "this condition is a `bool_ref?`: when it is null the program throws here", node);
     d.with_label("may be null");
@@ -178,7 +178,7 @@ def warn_condition_may_be_null(context: analysis_context, value: bound_expressio
 }
 
 /** E0411, with the test the programmer most likely meant */
-def report_not_a_condition(context: analysis_context, value: bound_expression, node: _int64) {
+def report_not_a_condition(context: analysis_context, value: bound_expression, node: long) {
     type : resolved_type = value.type;
     written := source_text_of(context, node);
     what := described_type(type);
@@ -222,7 +222,7 @@ def report_not_a_condition(context: analysis_context, value: bound_expression, n
  *
  * @param what  what the number is for, to begin the message: "an array index"
  */
-def analyse_whole_number(context: analysis_context, node: _int64, what: string) : bound_expression? {
+def analyse_whole_number(context: analysis_context, node: long, what: string) : bound_expression? {
     value := analyse_value(context, node, null);
     number := as_plain_number(context, value, 0);
     if(number == null) {
@@ -234,12 +234,12 @@ def analyse_whole_number(context: analysis_context, node: _int64, what: string) 
 }
 
 /** E0415: an index or an array size that is no number, with what to write for the common slips */
-def report_not_a_whole_number(context: analysis_context, value: bound_expression, node: _int64, what: string) {
+def report_not_a_whole_number(context: analysis_context, value: bound_expression, node: long, what: string) {
     type : resolved_type = value.type;
     written := source_text_of(context, node);
     d := problem_over(context, "E0415", what + " must be a number, but this is " + described_type(type), node);
     d.with_label("not a number");
-    is_index : _int64 = 0;
+    is_index : long = 0;
     if(what == "an array index") { is_index = 1; }
     if(is_index == 1) { d.with_note("the items of an array are numbered 0, 1, 2 ...; a decimal is cut down to a whole number"); }
     else { d.with_note("the size says how many items the array has; a decimal is cut down to a whole number"); }

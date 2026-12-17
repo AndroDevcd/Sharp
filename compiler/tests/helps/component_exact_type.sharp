@@ -4,8 +4,8 @@
 mod tests.helps;
 import (std, std.io);
 
-interface clock { def now() : _int64; }
-class fixed_clock : clock { t : _int64; fixed_clock(t: _int64) { self->t = t; } override def now() : _int64 { return t; } }
+interface clock { def now() : long; }
+class fixed_clock : clock { t : long; fixed_clock(t: long) { self->t = t; } override def now() : long { return t; } }
 component { single { new fixed_clock(1000) } }
 class log_writer { inject time : clock; }
 

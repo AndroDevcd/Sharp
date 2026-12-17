@@ -13,7 +13,7 @@ import (
  *
  *      <module>#__srt_global       a class per module: the globals are its static fields,
  *                                  the global functions its methods
- *      @static_init_flag           a static _int8 field of a class with a static part:
+ *      @static_init_flag           a static char field of a class with a static part:
  *                                  1 once its static_init<C> has run
  *      static_init<C>()            the class's static part, once: static field values,
  *                                  enum values, `static init { }` blocks
@@ -41,7 +41,7 @@ def make_module_globals_class(module: sharp_module) : sharp_class? {
     return made;
 }
 
-/** `@static_init_flag`: private excuse static, an _int8, as the C++ compiler writes it (codegen.md 3.5.1) */
+/** `@static_init_flag`: private excuse static, an char, as the C++ compiler writes it (codegen.md 3.5.1) */
 def make_static_flag(owner: class_layout, prog: sharp_program) : sharp_field {
     declared := owner.of;
     flag := new sharp_field("@static_init_flag", declared.unit, declared.node, declared, owner.module);
@@ -78,7 +78,7 @@ def make_object_init_function(owner: class_layout, prog: sharp_program) : sharp_
  * THE CLASS OF A CLOSURE RECORD (doc/codegen.md 6.12)
  *
  *      def make_counter() : ()(int) {          class closure_main#__srt_global.make_counter {
- *          total := 0;                             total : _int64;
+ *          total := 0;                             total : long;
  *          return { -> total++; ... };         }
  *      }
  *
@@ -103,7 +103,7 @@ def make_object_init_function(owner: class_layout, prog: sharp_program) : sharp_
  */
 def make_closure_class(record: closure_record, name: string, module: sharp_module, prog: sharp_program) : sharp_class {
     unit := module.units.at(0);
-    node : _int64 = 0;
+    node : long = 0;
     if(record.function != null) { unit = record.function!!.unit; node = record.function!!.node; }
     else if(record.field != null) { unit = record.field!!.unit; node = record.field!!.node; }
     made := new sharp_class(D_CLASS, name, unit, node, null, module);
@@ -111,7 +111,7 @@ def make_closure_class(record: closure_record, name: string, module: sharp_modul
     made.kept = 1;
 
     names := new name_table<numbered>();
-    for(i : _int64 = 0; i < record.variables.size(); i++) {
+    for(i : long = 0; i < record.variables.size(); i++) {
         variable := record.variables.at(i);
         field_name : string = variable.name;
         seen := names.at(field_name);
@@ -130,7 +130,7 @@ def make_closure_class(record: closure_record, name: string, module: sharp_modul
 }
 
 /** one field of a closure record's class: public, kept, of the variable's type */
-def add_record_field(holder: sharp_class, name: string, type: resolved_type, unit: source_unit, node: _int64,
+def add_record_field(holder: sharp_class, name: string, type: resolved_type, unit: source_unit, node: long,
                      module: sharp_module) : sharp_field {
     field := new sharp_field(name, unit, node, holder, module);
     field.flags = FLAG_PUBLIC;
@@ -150,7 +150,7 @@ def add_record_field(holder: sharp_class, name: string, type: resolved_type, uni
  * local_variable_decl.cpp, field_generator.cpp). It belongs to no class; the
  * selection step reads and writes it by its flag and slot (`address`).
  */
-def make_fiber_local_field(variable: local_variable, module: sharp_module, slot: _int64) : sharp_field {
+def make_fiber_local_field(variable: local_variable, module: sharp_module, slot: long) : sharp_field {
     field := new sharp_field(variable.name, variable.unit, variable.node, null, module);
     field.flags = FLAG_PRIVATE | FLAG_STATIC | FLAG_LOCALIZED;
     field.value_type = variable.type;
@@ -166,7 +166,7 @@ def make_fiber_local_field(variable: local_variable, module: sharp_module, slot:
  *
  *      component app {                             in app's module's __srt_global class:
  *          single { new database("main") }             @sub_component_0 : database          (static)
- *      }                                               @sub_component_init_flag_0 : _int8   (static)
+ *      }                                               @sub_component_init_flag_0 : char   (static)
  *                                                      @sub_component_init_0() : database
  *
  * The function gives the definition's object: for a `single` the one object,
@@ -176,7 +176,7 @@ def make_fiber_local_field(variable: local_variable, module: sharp_module, slot:
  * (`component_compiler.cpp`); `n` counts the kept definitions in the order
  * they are written.
  */
-def make_component_function(definition: type_definition, number: _int64, globals: class_layout,
+def make_component_function(definition: type_definition, number: long, globals: class_layout,
                             prog: sharp_program) : sharp_function {
     module := definition.owner.module;
     made := new sharp_function(D_FUNCTION, "@sub_component_init_" + number, definition.unit, definition.node,

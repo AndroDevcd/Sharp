@@ -35,17 +35,17 @@ import (
  *      ("handling class must inherit base level exception class",
  *      "cannot evaluate to an array", "class has already been caught").
  */
-def analyse_catch(context: analysis_context, node: _int64, statement: bound_try) : bound_catch {
+def analyse_catch(context: analysis_context, node: long, statement: bound_try) : bound_catch {
     tree : syntax_tree = context.tree;
-    parameter : _int64 = tree.child_of_kind(node, N_PARAMETER);
-    body_node : _int64 = 0 - 1;
+    parameter : long = tree.child_of_kind(node, N_PARAMETER);
+    body_node : long = 0 - 1;
     if(parameter >= 0) { body_node = tree.next_sibling!![parameter]; }
     context.open_scope();
 
     caught : sharp_class? = null;
     variable : local_variable? = null;
     if(parameter >= 0) {
-        type_node : _int64 = tree.child_of_kind(parameter, N_TYPE);
+        type_node : long = tree.child_of_kind(parameter, N_TYPE);
         type : resolved_type = context.session.types.error_type;
         if(type_node >= 0) {
             type = resolve_type_at(context, type_node);
@@ -69,7 +69,7 @@ def analyse_catch(context: analysis_context, node: _int64, statement: bound_try)
 }
 
 /** the class a clause takes; null (and E0613) when the type cannot be caught */
-def caught_class(context: analysis_context, type: resolved_type, type_node: _int64) : sharp_class? {
+def caught_class(context: analysis_context, type: resolved_type, type_node: long) : sharp_class? {
     if(type.kind == RT_ERROR) { return null; }
     if(type.kind == RT_CLASS && type.is_array == 0) {
         if(is_throwable(context, type.class_of!!)) { return type.class_of; }
@@ -95,8 +95,8 @@ def caught_class(context: analysis_context, type: resolved_type, type_node: _int
 }
 
 /** E0614 (the same class as an earlier clause) and W1019 (a class an earlier clause already takes) */
-def check_against_earlier_clauses(context: analysis_context, caught: sharp_class, statement: bound_try, type_node: _int64) {
-    for(i : _int64 = 0; i < statement.catches.size(); i++) {
+def check_against_earlier_clauses(context: analysis_context, caught: sharp_class, statement: bound_try, type_node: long) {
+    for(i : long = 0; i < statement.catches.size(); i++) {
         earlier := statement.catches.at(i);
         if(earlier.caught == null) { continue; }
         if(earlier.caught == caught) {

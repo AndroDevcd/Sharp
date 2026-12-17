@@ -35,18 +35,18 @@ import ( std.io, std.system, std.time, std.c, platform, platform.kernel )
 class process_metrics {
     extern "windows:kernel32" {
         private static def GetCurrentProcess() : pointer;
-        private static def GetProcessTimes(process: pointer, created: _int64[], exited: _int64[], kernel: _int64[], user: _int64[]) : c_int;
+        private static def GetProcessTimes(process: pointer, created: long[], exited: long[], kernel: long[], user: long[]) : c_int;
     }
 
     /** nanoseconds since 1970 when this class was first used */
-    private static started : _int64 = nano_time().value;
+    private static started : long = nano_time();
 
     /** put the metrics above into `target` (a second call, for the same registry, does nothing) */
     static def install(target: registry) {
         if(target.find("process_start_time_seconds") != null) { return; }
-        begun : _int64 = started;
+        begun : long = started;
         target.gauge_func("process_start_time_seconds", "Start of the process, in seconds since 1970.", { -> begun / 1000000000.0 });
-        target.gauge_func("process_uptime_seconds", "Seconds the process has been running.", { -> (nano_time().value - begun) / 1000000000.0 });
+        target.gauge_func("process_uptime_seconds", "Seconds the process has been running.", { -> (nano_time() - begun) / 1000000000.0 });
         optional(target, "counter", "process_cpu_seconds_total", "CPU time of the process, user and system.", { -> cpu_seconds() });
         optional(target, "gauge", "process_resident_memory_bytes", "Memory the system gave the process.", { -> proc_status_bytes("VmRSS:") });
         optional(target, "gauge", "process_threads", "Operating system threads of the process.", { -> proc_status_number("Threads:") });
@@ -65,25 +65,25 @@ class process_metrics {
         target.gauge_func("sharp_gc_pause_seconds_last", "The last pause of a collection.", { -> gc.last_pause() / 1000.0 });
         target.gauge_func("sharp_gc_allocated_since_collection_bytes", "Bytes of new objects since the last collection.", { -> gc.allocated_since_collection() });
         target.gauge_func("sharp_gc_manual", "1 while the collector is in manual mode.", { -> gc.mode() == gc_mode.manual ? 1 : 0 });
-        target.gauge_func("sharp_hardware_threads", "Processors of the machine.", { -> vm.hardware_concurrency().value });
+        target.gauge_func("sharp_hardware_threads", "Processors of the machine.", { -> vm.hardware_concurrency() });
     }
 
     /** a metric whose figure may be unknown (-1): then it writes nothing */
-    private static def optional(target: registry, kind: string, name: string, help: string, read: ()(decimal)) {
+    private static def optional(target: registry, kind: string, name: string, help: string, read: ()(double)) {
         target.custom(name, help, kind, { into: list<metric_sample> ->
-            value : decimal = read();
+            value : double = read();
             if(value >= 0) { into.add(new metric_sample("", value)); }
         });
     }
 
     /** CPU seconds of the process (user + system); -1 where the system gives no answer */
-    static def cpu_seconds() : decimal {
+    static def cpu_seconds() : double {
         try {
             if(build.is_windows()) {
-                made := new _int64[1];
-                gone := new _int64[1];
-                kernel := new _int64[1];
-                user := new _int64[1];
+                made := new long[1];
+                gone := new long[1];
+                kernel := new long[1];
+                user := new long[1];
                 if(GetProcessTimes(GetCurrentProcess(), made, gone, kernel, user) == 0) { return 0 - 1; }
                 return (kernel[0] + user[0]) / 10000000.0;          // 100 nanosecond steps
             }
@@ -92,7 +92,7 @@ class process_metrics {
             reading := file_stream.open("/proc/self/stat", "r");
             text : string = reading.read_text(4096);
             reading.close();
-            close : _int64 = io_strings.last_index_of(text, ')') as _int64;
+            close : long = io_strings.last_index_of(text, ')') as long;
             if(close < 0) { return 0 - 1; }
             fields := io_strings.split(io_strings.trim(io_strings.slice_from(text, close + 1)), ' ');
             // fields.at(0) is field 3 (the state), so field 14 is at 11 and field 15 at 12
@@ -105,7 +105,7 @@ class process_metrics {
     }
 
     /** the number after `key` in /proc/self/status (Linux); -1 when there is none */
-    private static def proc_status_number(key: string) : decimal {
+    private static def proc_status_number(key: string) : double {
         try {
             if(build.is_windows()) { return 0 - 1; }
             // (a file of /proc says it has no size, so it is read as a stream, not with file.read_text())
@@ -115,7 +115,7 @@ class process_metrics {
             foreach(line in io_strings.split_lines(text)) {
                 if(line.starts_with(key)) {
                     rest : string = io_strings.trim(line.substring(key.size(), line.size()));
-                    space : _int64 = io_strings.index_of(rest, ' ') as _int64;
+                    space : long = io_strings.index_of(rest, ' ') as long;
                     if(space > 0) { rest = rest.substring(0, space); }
                     if(io_strings.is_int(rest)) { return io_strings.parse_int(rest); }
                 }
@@ -127,14 +127,14 @@ class process_metrics {
     }
 
     /** the number after `key` in /proc/self/status, which is in kB */
-    private static def proc_status_bytes(key: string) : decimal {
-        kilo : decimal = proc_status_number(key);
+    private static def proc_status_bytes(key: string) : double {
+        kilo : double = proc_status_number(key);
         if(kilo < 0) { return kilo; }
         return kilo * 1024;
     }
 
     /** how many files and sockets the process has open (Linux); -1 elsewhere */
-    static def open_files() : decimal {
+    static def open_files() : double {
         try {
             if(build.is_windows()) { return 0 - 1; }
             folder := new file("/proc/self/fd");

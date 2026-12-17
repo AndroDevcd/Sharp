@@ -32,40 +32,40 @@ import ( std.io, std.net )
  */
 class rate_settings {
     /** the burst window every limit over a long enough window has, unless it says another (milliseconds) */
-    static const DEFAULT_BURST_WINDOW_MS : _int64 = 60000;
-    static const DEFAULT_BURST_PERCENT : _int64 = 40;
+    static const DEFAULT_BURST_WINDOW_MS : long = 60000;
+    static const DEFAULT_BURST_PERCENT : long = 40;
 
-    static const KEY_ADDRESS : _int64 = 0;
-    static const KEY_HEADER : _int64 = 1;
-    static const KEY_FUNCTION : _int64 = 2;
+    static const KEY_ADDRESS : long = 0;
+    static const KEY_HEADER : long = 1;
+    static const KEY_FUNCTION : long = 2;
 
     private bucket_name : string;
-    private limit_value : _int64;
-    private window_ms : _int64;
+    private limit_value : long;
+    private window_ms : long;
 
     private slides : bool = false;
-    private mode_value : _int64 = rate_rule.ENFORCE;
+    private mode_value : long = rate_rule.ENFORCE;
 
     private burst_off : bool = false;
     private burst_said : bool = false;
-    private burst_count : _int64 = 0;
-    private burst_percent_value : _int64 = DEFAULT_BURST_PERCENT;
-    private burst_ms : _int64 = DEFAULT_BURST_WINDOW_MS;
-    private burst_mode_value : _int64 = rate_rule.ENFORCE;
+    private burst_count : long = 0;
+    private burst_percent_value : long = DEFAULT_BURST_PERCENT;
+    private burst_ms : long = DEFAULT_BURST_WINDOW_MS;
+    private burst_mode_value : long = rate_rule.ENFORCE;
 
-    private key_kind_value : _int64 = KEY_ADDRESS;
+    private key_kind_value : long = KEY_ADDRESS;
     private key_header_value : string = "";
     private key_function : (http_exchange)(string)? = null;
-    private cost_value : _int64 = 1;
-    private cost_function : (http_exchange)(_int64)? = null;
-    private limit_function : (http_exchange)(_int64)? = null;
+    private cost_value : long = 1;
+    private cost_function : (http_exchange)(long)? = null;
+    private limit_function : (http_exchange)(long)? = null;
     private exempt_function : (http_exchange)(bool)? = null;
     private shows_limits : bool = false;
     private opens_on_failure : bool = false;
     private stacked := new list<rate_settings>();
 
     /** the settings of the bucket `bucket`: `limit` calls (weights) in `per_ms` milliseconds */
-    rate_settings(bucket: string, limit: _int64, per_ms: _int64) {
+    rate_settings(bucket: string, limit: long, per_ms: long) {
         if(limit < 1) { throw new illegal_argument_exception("a rate limit allows at least 1 call, not " + limit + " (bucket `" + bucket + "`)"); }
         if(per_ms < 1) { throw new illegal_argument_exception("the time of a rate limit is at least 1 millisecond, not " + per_ms + " (bucket `" + bucket + "`)"); }
         bucket_name = bucket;
@@ -76,7 +76,7 @@ class rate_settings {
     // ================================================================ the short window
 
     /** at most `max` (weights) in any `per_ms` milliseconds, on top of the long window (a sliding window; `per_ms` is held between 10 ms and 5 minutes) */
-    def burst(max: _int64, per_ms: _int64) : self {
+    def burst(max: long, per_ms: long) : self {
         burst_said = true;
         burst_off = false;
         burst_count = max < 1 ? 1 : max;
@@ -85,7 +85,7 @@ class rate_settings {
     }
 
     /** at most `percent` percent of the limit (1 to 100; never fewer than 3 calls) in any `per_ms` milliseconds */
-    def burst_percent(percent: _int64, per_ms: _int64) : self {
+    def burst_percent(percent: long, per_ms: long) : self {
         burst_said = true;
         burst_off = false;
         burst_count = 0;
@@ -142,19 +142,19 @@ class rate_settings {
     // ================================================================ what a call costs, how much there is
 
     /** every call costs `weight` (at least 1) */
-    def cost(weight: _int64) : self {
+    def cost(weight: long) : self {
         cost_value = weight < 1 ? 1 : weight;
         return self;
     }
 
     /** a call costs what `weigh` says (at least 1): the SERVER decides, never the client */
-    def cost_by(weigh: (http_exchange)(_int64)) : self {
+    def cost_by(weigh: (http_exchange)(long)) : self {
         cost_function = weigh;
         return self;
     }
 
     /** the limit of a call is what `choose` says (at least 1), the one of `@rate_limit` where it is not asked: plans and tiers */
-    def limit_for(choose: (http_exchange)(_int64)) : self {
+    def limit_for(choose: (http_exchange)(long)) : self {
         limit_function = choose;
         return self;
     }
@@ -197,7 +197,7 @@ class rate_settings {
      *
      *      it.also("per_key", 50, 60000, { more -> more.key_by_header("X-Api-Key"); });
      */
-    def also(bucket: string, limit: _int64, per_ms: _int64, setup: (rate_settings)()) : self {
+    def also(bucket: string, limit: long, per_ms: long, setup: (rate_settings)()) : self {
         other := new rate_settings(bucket, limit, per_ms);
         setup(other);
         stacked.add(other);
@@ -207,13 +207,13 @@ class rate_settings {
     // ================================================================ what the server asks
 
     def bucket() : string { return bucket_name; }
-    def limit() : _int64 { return limit_value; }
-    def per_ms() : _int64 { return window_ms; }
-    def mode() : _int64 { return mode_value; }
-    def key_kind() : _int64 { return key_kind_value; }
+    def limit() : long { return limit_value; }
+    def per_ms() : long { return window_ms; }
+    def mode() : long { return mode_value; }
+    def key_kind() : long { return key_kind_value; }
     def key_header() : string { return key_header_value; }
     def key_function_set() : bool { return key_function != null; }
-    def fixed_cost() : _int64 { return cost_value; }
+    def fixed_cost() : long { return cost_value; }
     def shows() : bool { return shows_limits; }
     def fails_open() : bool { return opens_on_failure; }
     def also_limits() : list<rate_settings> { return stacked; }
@@ -234,9 +234,9 @@ class rate_settings {
     }
 
     /** what the call costs */
-    def cost_of(call: http_exchange) : _int64 {
+    def cost_of(call: http_exchange) : long {
         if(cost_function == null) { return cost_value; }
-        weight : _int64 = cost_function!!(call);
+        weight : long = cost_function!!(call);
         return weight < 1 ? 1 : weight;
     }
 
@@ -247,14 +247,14 @@ class rate_settings {
     }
 
     /** the limit for this call: `limit_for`'s answer, or the one given with the bucket */
-    def limit_of(call: http_exchange) : _int64 {
+    def limit_of(call: http_exchange) : long {
         if(limit_function == null) { return limit_value; }
-        chosen : _int64 = limit_function!!(call);
+        chosen : long = limit_function!!(call);
         return chosen < 1 ? 1 : chosen;
     }
 
     /** the numbers the algorithm works with, for a call that has `limit` */
-    def rule_for(limit: _int64) : rate_rule {
+    def rule_for(limit: long) : rate_rule {
         rule := new rate_rule();
         rule.limit = limit;
         rule.window_ms = window_ms;

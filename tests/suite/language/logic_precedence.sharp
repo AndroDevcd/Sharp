@@ -9,8 +9,8 @@ import ( std.testing )
  * The operands are locals of each test, as they were when the bug was found.
  */
 
-def yes(): decimal { return 1; }
-def no(): decimal { return 0; }
+def yes(): double { return 1; }
+def no(): double { return 0; }
 
 tests "suite.language.logic_precedence" {
     // ---- BUG 1 (fixed): && did not bind tighter than ||
@@ -18,24 +18,24 @@ tests "suite.language.logic_precedence" {
     //      Before the fix it grouped from the right, as `a && (b || c)`,
     //      so `f && f || t` was 0 instead of 1.
     test "f && f || t" {
-        t : decimal = 1;
-        f : decimal = 0;
+        t : double = 1;
+        f : double = 0;
         expect(f && f || t);
     }
     test "f && t || t" {
-        t : decimal = 1;
-        f : decimal = 0;
+        t : double = 1;
+        f : double = 0;
         expect(f && t || t);
     }
     test "f && t || t && t" {
-        t : decimal = 1;
-        f : decimal = 0;
+        t : double = 1;
+        f : double = 0;
         expect(f && t || t && t);
     }
     test "no() && no() || yes()" { expect(no() && no() || yes()); }
     test "if(f && f || t)" {
-        t : decimal = 1;
-        f : decimal = 0;
+        t : double = 1;
+        f : double = 0;
         if(f && f || t) {
         } else {
             fail_test("the else branch ran");
@@ -43,13 +43,13 @@ tests "suite.language.logic_precedence" {
     }
     // (these group the same either way, and pass)
     test "t || f && f" {
-        t : decimal = 1;
-        f : decimal = 0;
+        t : double = 1;
+        f : double = 0;
         expect(t || f && f);
     }
     test "(f && f) || t" {
-        t : decimal = 1;
-        f : decimal = 0;
+        t : double = 1;
+        f : double = 0;
         expect((f && f) || t);
     }
 
@@ -57,23 +57,23 @@ tests "suite.language.logic_precedence" {
     //      before the fix: 0 || 7 was 7 and 0.5 || 0 was 0.5
     //      (&& gives 1, and so does || on literals: `0 || 7` is 1)
     test "0 || 7" {
-        zero : decimal = 0;
-        seven : decimal = 7;
+        zero : double = 0;
+        seven : double = 7;
         expect(zero || seven);
     }
     test "7 || 0" {
-        zero : decimal = 0;
-        seven : decimal = 7;
+        zero : double = 0;
+        seven : double = 7;
         expect(seven || zero);
     }
     test "0.5 || 0" {
-        zero : decimal = 0;
-        half : decimal = 0.5;
+        zero : double = 0;
+        half : double = 0.5;
         expect(half || zero);
     }
     test "counting with ||" {
-        zero : decimal = 0;
-        seven : decimal = 7;
-        expect(((zero || seven) as _int32) + ((seven || zero) as _int32)).should_be(2);
+        zero : double = 0;
+        seven : double = 7;
+        expect(((zero || seven) as int) + ((seven || zero) as int)).should_be(2);
     }
 }

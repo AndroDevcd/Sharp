@@ -5,7 +5,7 @@ import ( std.testing, std.text, std.io )
 /** the edits as "=a -b +c" */
 def shown(edits: list<diff_edit>) : string {
     out := "";
-    for(i : _int64 = 0; i < edits.size(); i++) {
+    for(i : long = 0; i < edits.size(); i++) {
         e := edits.at(i);
         if(i > 0) { out = out + " "; }
         sign := "=";
@@ -17,10 +17,10 @@ def shown(edits: list<diff_edit>) : string {
 }
 
 /** a text of `count` lines of random words from a small alphabet, so that lines repeat */
-def random_text(seed: _int64, count: _int64, alphabet: _int64) : string {
+def random_text(seed: long, count: long, alphabet: long) : string {
     out := new string_builder("");
-    state : _int64 = seed;
-    for(i : _int64 = 0; i < count; i++) {
+    state : long = seed;
+    for(i : long = 0; i < count; i++) {
         state = (state * 1103515245 + 12345) & 0x7FFFFFFF;
         out.append("line " + ((state >> 8) % alphabet) + "\n");
     }
@@ -28,17 +28,17 @@ def random_text(seed: _int64, count: _int64, alphabet: _int64) : string {
 }
 
 /** the length of the longest common subsequence of the lines, by the plain table */
-def lcs_length(a: list<string>, b: list<string>) : _int64 {
-    n : _int64 = a.size();
-    m : _int64 = b.size();
-    table := new _int64[(n + 1) * (m + 1)];
-    for(i : _int64 = 1; i <= n; i++) {
-        for(j : _int64 = 1; j <= m; j++) {
+def lcs_length(a: list<string>, b: list<string>) : long {
+    n : long = a.size();
+    m : long = b.size();
+    table := new long[(n + 1) * (m + 1)];
+    for(i : long = 1; i <= n; i++) {
+        for(j : long = 1; j <= m; j++) {
             if(a.at(i - 1) == b.at(j - 1)) {
                 table[i * (m + 1) + j] = table[(i - 1) * (m + 1) + j - 1] + 1;
             } else {
-                up : _int64 = table[(i - 1) * (m + 1) + j];
-                left : _int64 = table[i * (m + 1) + j - 1];
+                up : long = table[(i - 1) * (m + 1) + j];
+                left : long = table[i * (m + 1) + j - 1];
                 if(up > left) { table[i * (m + 1) + j] = up; } else { table[i * (m + 1) + j] = left; }
             }
         }
@@ -49,7 +49,7 @@ def lcs_length(a: list<string>, b: list<string>) : _int64 {
 /** the old text rebuilt from the edits (the equal and deleted pieces) and the new one (the equal and inserted ones) */
 def rebuilt(edits: list<diff_edit>, want_new: bool) : string {
     out := "";
-    for(i : _int64 = 0; i < edits.size(); i++) {
+    for(i : long = 0; i < edits.size(); i++) {
         e := edits.at(i);
         if(e.kind == 0 || (e.kind == 1 && !want_new) || (e.kind == 2 && want_new)) { out = out + e.text; }
     }
@@ -110,7 +110,7 @@ tests "suite.library.text2.diff_tests" {
             expect(edits.at(0).name()).should_be("same");
         }
         test "random texts: the script is minimal and rebuilds both texts" {
-            for(round : _int64 = 0; round < 120; round++) {
+            for(round : long = 0; round < 120; round++) {
                 old_text := random_text(round * 2 + 1, 3 + round % 17, 2 + round % 5);
                 new_text := random_text(round * 7 + 3, 2 + round % 19, 2 + round % 5);
                 edits := text_diff.lines(old_text, new_text);
@@ -180,7 +180,7 @@ tests "suite.library.text2.diff_tests" {
         }
         test "a change at the start and one at the end are two hunks when far apart" {
             lines := new string_builder("");
-            for(i : _int64 = 1; i <= 30; i++) { lines.append("" + i + "\n"); }
+            for(i : long = 1; i <= 30; i++) { lines.append("" + i + "\n"); }
             old_text := lines.build();
             new_text := io_strings.replace_text(io_strings.replace_text(old_text, "1\n2\n", "one\n2\n"), "29\n30\n", "29\nthirty\n");
             patch := text_diff.unified(old_text, new_text, "a", "b", 2);
@@ -214,22 +214,22 @@ tests "suite.library.text2.diff_tests" {
 
     tests "applying" {
         test "round trip on random edits: diff, then patch gives the new text, and backwards the old one" {
-            for(round : _int64 = 0; round < 150; round++) {
+            for(round : long = 0; round < 150; round++) {
                 old_text := random_text(round * 3 + 1, 1 + round % 25, 3 + round % 9);
                 // change the old text by a few random operations on its lines
                 lines := text_diff.split_lines(old_text);
-                state : _int64 = round * 977 + 13;
-                for(step : _int64 = 0; step < 1 + round % 5; step++) {
+                state : long = round * 977 + 13;
+                for(step : long = 0; step < 1 + round % 5; step++) {
                     state = (state * 1103515245 + 12345) & 0x7FFFFFFF;
-                    at : _int64 = 0;
+                    at : long = 0;
                     if(lines.size() > 0) { at = (state >> 8) % lines.size(); }
-                    operation : _int64 = (state >> 20) % 3;
+                    operation : long = (state >> 20) % 3;
                     if(operation == 0 && lines.size() > 0) { lines.remove_at(at); }
                     else if(operation == 1) { lines.insert(at, "added " + step + "\n"); }
                     else if(lines.size() > 0) { lines.put(at, "changed " + step + "\n"); }
                 }
                 new_text := io_strings.join(lines, "");
-                context : _int64 = round % 6;
+                context : long = round % 6;
                 patch := text_diff.unified(old_text, new_text, "a", "b", context);
                 expect(text_diff.apply(old_text, patch)).should_be(new_text);
                 expect(text_diff.apply_reverse(new_text, patch)).should_be(old_text);
@@ -269,7 +269,7 @@ tests "suite.library.text2.diff_tests" {
         }
         test "two hunks, the second moved by the first" {
             lines := new string_builder("");
-            for(i : _int64 = 1; i <= 40; i++) { lines.append("l" + i + "\n"); }
+            for(i : long = 1; i <= 40; i++) { lines.append("l" + i + "\n"); }
             old_text := lines.build();
             new_text := io_strings.replace_text(io_strings.replace_text(old_text, "l3\n", "l3\nextra a\nextra b\n"), "l35\n", "l35\nextra c\n");
             patch := text_diff.unified(old_text, new_text, "x", "y", 2);

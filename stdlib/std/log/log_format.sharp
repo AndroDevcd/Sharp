@@ -17,7 +17,7 @@ class format_options {
     message_name : string = "msg";
     source_name : string = "source";
     with_stack : bool = true;
-    most_value : _int64 = 0;
+    most_value : long = 0;
 
     /** write the time of the record (true, the default) or leave it out - for output that must be the same on every run */
     def show_time(on: bool) : self { with_time = on; return self; }
@@ -35,7 +35,7 @@ class format_options {
      * Cut every text value (and the message) longer than `bytes` bytes, at a character boundary, and end it with "..."
      * (0: never cut, the default).
      */
-    def max_value_size(bytes: _int64) : self {
+    def max_value_size(bytes: long) : self {
         if(bytes < 0) { throw new illegal_argument_exception("log: a value size cannot be negative"); }
         most_value = bytes;
         return self;
@@ -44,10 +44,10 @@ class format_options {
 
 /** "2026-09-21T14:13:20" for a second (since 1970): kept by log_format so that it is worked out once a second */
 class seconds_text {
-    second : _int64;
+    second : long;
     head : string;
 
-    seconds_text(second: _int64, head: string) {
+    seconds_text(second: long, head: string) {
         self->second = second;
         self->head = head;
     }
@@ -71,45 +71,45 @@ class log_format {
     private static last_second : seconds_text? = null;
 
     /** the length of the valid UTF-8 character that begins at `at` (1 .. 4), or 0 when the bytes there are not UTF-8 */
-    static def utf8_length(data: _int8[], at: _int64, end: _int64) : _int64 {
-        first : _int64 = data[at] & 255;
+    static def utf8_length(data: char[], at: long, end: long) : long {
+        first : long = data[at] & 255;
         if(first < 128) { return 1; }
         if(first < 194 || first > 244) { return 0; }
-        need : _int64 = 1;
+        need : long = 1;
         if(first >= 240) { need = 3; }
         else if(first >= 224) { need = 2; }
         if(at + need >= end) { return 0; }
-        second : _int64 = data[at + 1] & 255;
+        second : long = data[at + 1] & 255;
         if(second < 128 || second > 191) { return 0; }
         if(first == 224 && second < 160) { return 0; }
         if(first == 237 && second > 159) { return 0; }
         if(first == 240 && second < 144) { return 0; }
         if(first == 244 && second > 143) { return 0; }
-        for(k : _int64 = 2; k <= need; k++) {
-            next : _int64 = data[at + k] & 255;
+        for(k : long = 2; k <= need; k++) {
+            next : long = data[at + k] & 255;
             if(next < 128 || next > 191) { return 0; }
         }
         return need + 1;
     }
 
     /** where to cut `data` to at most `most` bytes without cutting a UTF-8 character in two */
-    static def cut_point(data: _int8[], most: _int64) : _int64 {
-        point : _int64 = most;
+    static def cut_point(data: char[], most: long) : long {
+        point : long = most;
         while(point > 0 && (data[point] & 192) == 128) { point--; }
         return point;
     }
 
     /** true when `value` has to be quoted in a text line */
     static def needs_quotes(value: string) : bool {
-        data : _int8[] = value.data!!;
-        n : _int64 = sizeof(data);
+        data : char[] = value.data!!;
+        n : long = sizeof(data);
         if(n == 0) { return true; }
-        i : _int64 = 0;
+        i : long = 0;
         while(i < n) {
-            c : _int64 = data[i] & 255;
+            c : long = data[i] & 255;
             if(c <= 32 || c == '"' || c == '=' || c == '\\' || c == 127) { return true; }
             if(c >= 128) {
-                length : _int64 = utf8_length(data, i, n);
+                length : long = utf8_length(data, i, n);
                 if(length == 0) { return true; }
                 i += length;
             } else {
@@ -120,22 +120,22 @@ class log_format {
     }
 
     /** `value` as a json string with its quotes (also how a text line quotes), cut to `most` bytes (0: whole) with "..." */
-    static def quote(buf: char_buffer, value: string, most: _int64) {
-        data : _int8[] = value.data!!;
-        n : _int64 = sizeof(data);
+    static def quote(buf: char_buffer, value: string, most: long) {
+        data : char[] = value.data!!;
+        n : long = sizeof(data);
         cut : bool = false;
         if(most > 0 && n > most) {
             n = cut_point(data, most);
             cut = true;
         }
         buf.append_char('"');
-        run : _int64 = 0;
-        i : _int64 = 0;
+        run : long = 0;
+        i : long = 0;
         while(i < n) {
-            c : _int64 = data[i] & 255;
+            c : long = data[i] & 255;
             if(c >= 32 && c != '"' && c != '\\' && c < 128) { i++; continue; }
             if(c >= 128) {
-                length : _int64 = utf8_length(data, i, n);
+                length : long = utf8_length(data, i, n);
                 if(length > 0) { i += length; continue; }
             }
             if(i > run) { buf.append_range(data, run, i); }
@@ -160,7 +160,7 @@ class log_format {
     }
 
     /** `value` for a text line: as it is, or quoted when it needs that */
-    static def text_value(buf: char_buffer, value: string, most: _int64) {
+    static def text_value(buf: char_buffer, value: string, most: long) {
         if(needs_quotes(value) || (most > 0 && sizeof(value.data) > most)) {
             quote(buf, value, most);
         } else {
@@ -169,12 +169,12 @@ class log_format {
     }
 
     /** a time (milliseconds since 1970) as "2026-12-10T09:30:00.123Z" */
-    static def rfc3339(mills: _int64) : string {
+    static def rfc3339(mills: long) : string {
         if(mills < 0) {
             plain : string = logger.format_time(mills);
             return plain.substring(0, 10) + "T" + plain.substring(11, 23) + "Z";
         }
-        second : _int64 = mills / 1000;
+        second : long = mills / 1000;
         known : seconds_text? = last_second;
         if(known == null || known!!.second != second) {
             plain : string = logger.format_time(second * 1000);
@@ -185,26 +185,26 @@ class log_format {
     }
 
     /** the digits after the point of `part` / `unit` (unit 1000: three digits), without trailing zeros, with the point; "" for none */
-    private static def fraction(part: _int64, digits: _int64) : string {
+    private static def fraction(part: long, digits: long) : string {
         if(part == 0) { return ""; }
         text : string = io_strings.pad_left(io_strings.int_to_string(part), digits, '0');
-        end : _int64 = sizeof(text.data);
+        end : long = sizeof(text.data);
         while(end > 0 && text.data[end - 1] == '0') { end--; }
         return "." + text.substring(0, end);
     }
 
     /** a duration of `nanos` nanoseconds as Go writes it: "0s", "950ns", "1.5ms", "12us", "2.5s", "1m30s", "2h0m0s", "-3ms" */
-    static def duration_text(nanos: _int64) : string {
+    static def duration_text(nanos: long) : string {
         if(nanos < 0) { return "-" + duration_text(0 - nanos); }
         if(nanos == 0) { return "0s"; }
         if(nanos < 1000) { return "" + nanos + "ns"; }
         if(nanos < 1000000) { return "" + (nanos / 1000) + fraction(nanos % 1000, 3) + "us"; }
         if(nanos < 1000000000) { return "" + (nanos / 1000000) + fraction(nanos % 1000000, 6) + "ms"; }
-        whole : _int64 = nanos / 1000000000;
-        rest : _int64 = nanos % 1000000000;
-        hours : _int64 = whole / 3600;
-        minutes : _int64 = (whole % 3600) / 60;
-        seconds : _int64 = whole % 60;
+        whole : long = nanos / 1000000000;
+        rest : long = nanos % 1000000000;
+        hours : long = whole / 3600;
+        minutes : long = (whole % 3600) / 60;
+        seconds : long = whole % 60;
         out : string = "";
         if(hours > 0) { out = "" + hours + "h"; }
         if(hours > 0 || minutes > 0) { out = out + minutes + "m"; }
@@ -212,7 +212,7 @@ class log_format {
     }
 
     /** a number as json: "NaN", "+Inf", "-Inf" are texts, the rest are numbers */
-    static def number_text(value: decimal, json: bool) : string {
+    static def number_text(value: double, json: bool) : string {
         if(value != value) { if(json) { return "\"NaN\""; } return "NaN"; }
         if(value > 1.7976931348623157e308) { if(json) { return "\"+Inf\""; } return "+Inf"; }
         if(value < 0 - 1.7976931348623157e308) { if(json) { return "\"-Inf\""; } return "-Inf"; }
@@ -243,7 +243,7 @@ class log_format {
 
     /** ` key=value` for each attribute, groups with `prefix` and a point in front of the keys */
     static def text_attrs(buf: char_buffer, prefix: string, items: list<attr>, options: format_options) {
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             one : attr = items.at(i);
             if(one.kind == attr.kind_group) {
                 if(!one.is_empty_group()) {
@@ -267,7 +267,7 @@ class log_format {
     }
 
     private static def text_value_of(buf: char_buffer, one: attr, options: format_options) {
-        kind : _int64 = one.kind;
+        kind : long = one.kind;
         if(kind == attr.kind_text || kind == attr.kind_error) { text_value(buf, one.text_value, options.most_value); }
         else if(kind == attr.kind_integer) { buf.append(io_strings.int_to_string(one.integer_value)); }
         else if(kind == attr.kind_number) { buf.append(number_text(one.number_value, false)); }
@@ -312,14 +312,14 @@ class log_format {
     /** `,"key":value` for each attribute; `inside` is true in a group (the first one is not preceded by a comma) */
     private static def json_attrs(buf: char_buffer, items: list<attr>, options: format_options, inside: bool) {
         written : bool = !inside;
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             one : attr = items.at(i);
             if(one.kind == attr.kind_group && one.is_empty_group()) { continue; }
             if(written) { buf.append_char(','); }
             written = true;
             quote(buf, one.key, 0);
             buf.append_char(':');
-            kind : _int64 = one.kind;
+            kind : long = one.kind;
             if(kind == attr.kind_group) {
                 buf.append_char('{');
                 json_attrs(buf, one.children!!, options, true);

@@ -22,9 +22,9 @@ class ir_function {
     name : string;                          // the function's full name, for messages and -ir
     instructions : list<ir_instruction>;
     slot_kinds : number_list;               // SLOT_INT / SLOT_DEC / SLOT_REF, one per slot
-    fixed_slots : _int64 = 0;               // self + parameters + locals: the slots that are not the generator's
-    label_count : _int64 = 0;
-    left_alone : _int64 = 0;                // 1: `@unoptimized` - the optimizer never changes, inlines or evaluates it (can_be_optimized)
+    fixed_slots : long = 0;               // self + parameters + locals: the slots that are not the generator's
+    label_count : long = 0;
+    left_alone : long = 0;                // 1: `@unoptimized` - the optimizer never changes, inlines or evaluates it (can_be_optimized)
     tries : list<ir_try>;                   // in the order they START in the code (the VM asks the last first)
 
     ir_function(name: string) {
@@ -35,7 +35,7 @@ class ir_function {
     }
 
     /** how many slots the function's frame needs */
-    def slot_count() : _int64 {
+    def slot_count() : long {
         return slot_kinds.count;
     }
 }
@@ -66,18 +66,18 @@ class ir_function {
  * checks).
  */
 class ir_try {
-    start : _int64;                         // label: the first word of the try block
-    block_end : _int64;                     // label: one past the try block (its closing jump)
-    end : _int64;                           // label: one past the last catch handler
+    start : long;                         // label: the first word of the try block
+    block_end : long;                     // label: one past the try block (its closing jump)
+    end : long;                           // label: one past the last catch handler
     handlers : number_list;                 // per catch clause, in the order written: the label of its handler
     catch_slots : number_list;              // ... the slot the VM stores the exception into, -1 for none
     catch_classes : number_list;            // ... the address of the class it takes
-    has_finally : _int64 = 0;
-    finally_start : _int64 = 0 - 1;         // label: the finally block the VM enters with an exception
-    finally_end : _int64 = 0 - 1;           // label: one past it
-    finally_slot : _int64 = 0 - 1;          // the slot the VM stores that exception into
+    has_finally : long = 0;
+    finally_start : long = 0 - 1;         // label: the finally block the VM enters with an exception
+    finally_end : long = 0 - 1;           // label: one past it
+    finally_slot : long = 0 - 1;          // the slot the VM stores that exception into
 
-    ir_try(start: _int64, block_end: _int64, end: _int64) {
+    ir_try(start: long, block_end: long, end: long) {
         self->start = start;
         self->block_end = block_end;
         self->end = end;

@@ -11,8 +11,8 @@ import ( std, std.c, std.io, std.system, std.net, platform )
 class ipc_posix {
     extern "unix:c" {
         static def socket(family: c_int, kind: c_int, protocol: c_int) : c_int;
-        static def bind(s: c_int, address: _int8[], length: c_uint) : c_int;
-        static def connect(s: c_int, address: _int8[], length: c_uint) : c_int;
+        static def bind(s: c_int, address: char[], length: c_uint) : c_int;
+        static def connect(s: c_int, address: char[], length: c_uint) : c_int;
         static def listen(s: c_int, waiting: c_int) : c_int;
         static def accept(s: c_int, address: pointer, length: pointer) : c_int;
         static def mkdir(path: string, mode: c_uint) : c_int;
@@ -22,19 +22,19 @@ class ipc_posix {
         static def flock(file: c_int, how: c_int) : c_int;
         static def close(file: c_int) : c_int;
         static def getuid() : c_uint;
-        static def getsockopt(s: c_int, level: c_int, name: c_int, value: _int32[], length: _int32[]) : c_int;
+        static def getsockopt(s: c_int, level: c_int, name: c_int, value: int[], length: int[]) : c_int;
     }
 }
 
 class ipc_windows {
     extern "windows:ws2_32" {
         static def socket(family: c_int, kind: c_int, protocol: c_int) : pointer;
-        static def bind(s: pointer, address: _int8[], length: c_int) : c_int;
-        static def connect(s: pointer, address: _int8[], length: c_int) : c_int;
+        static def bind(s: pointer, address: char[], length: c_int) : c_int;
+        static def connect(s: pointer, address: char[], length: c_int) : c_int;
         static def listen(s: pointer, waiting: c_int) : c_int;
         static def accept(s: pointer, address: pointer, length: pointer) : pointer;
-        static def WSAIoctl(s: pointer, code: c_uint, given: pointer, given_size: c_uint, answer: _int32[],
-                            answer_size: c_uint, returned: _int32[], overlapped: pointer, routine: pointer) : c_int;
+        static def WSAIoctl(s: pointer, code: c_uint, given: pointer, given_size: c_uint, answer: int[],
+                            answer_size: c_uint, returned: int[], overlapped: pointer, routine: pointer) : c_int;
     }
 
     extern "windows:kernel32" {
@@ -70,8 +70,8 @@ class ipc_system {
     /** the socket file of a name; a name is letters, digits, `_`, `-` and `.` */
     static def path_of(name: string) : string {
         if(sizeof(name.data) == 0) { throw new ipc_exception("std.ipc: a service needs a name"); }
-        for(i : _int64 = 0; i < sizeof(name.data); i++) {
-            c : _int64 = name.data!![i];
+        for(i : long = 0; i < sizeof(name.data); i++) {
+            c : long = name.data!![i];
             fine : bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.';
             if(!fine) { throw new ipc_exception("std.ipc: `" + name + "` is not a service name: letters, digits, `_`, `-` and `.`"); }
         }
@@ -79,17 +79,17 @@ class ipc_system {
     }
 
     /** struct sockaddr_un: the family, then the path */
-    private static def address_of(path: string) : _int8[] {
-        size : _int64 = sizeof(path.data);
+    private static def address_of(path: string) : char[] {
+        size : long = sizeof(path.data);
         if(size > 107) { throw new ipc_exception("std.ipc: the path of the socket is too long (107 bytes at most): " + path); }
-        address := new _int8[110];
+        address := new char[110];
         address[0] = 1;                                                 // AF_UNIX
-        for(i : _int64 = 0; i < size; i++) { address[2 + i] = path.data!![i]; }
+        for(i : long = 0; i < size; i++) { address[2 + i] = path.data!![i]; }
         return address;
     }
 
-    private static def open_socket_handle() : _int64 {
-        handle : _int64 = 0 - 1;
+    private static def open_socket_handle() : long {
+        handle : long = 0 - 1;
         if(socket_system.is_windows()) {
             socket_system.close(socket_system.open());                  // (Winsock is started by its first socket)
             handle = ipc_windows.socket(1, 1, 0);
@@ -103,8 +103,8 @@ class ipc_system {
     /** connect to the socket file; null when nobody listens there */
     static def connect_to(path: string) : tcp_socket? {
         address := address_of(path);
-        handle : _int64 = open_socket_handle();
-        result : _int64 = 0;
+        handle : long = open_socket_handle();
+        result : long = 0;
         if(socket_system.is_windows()) { result = ipc_windows.connect(handle, address, 110); }
         else { result = ipc_posix.connect(handle, address, 110); }
         if(result != 0) {
@@ -115,11 +115,11 @@ class ipc_system {
     }
 
     /** listen on the socket file. The caller holds the name (claim), so a file that is there was left by a crash. */
-    static def listen_on(path: string) : _int64 {
+    static def listen_on(path: string) : long {
         address := address_of(path);
         if(socket_system.is_windows()) { ipc_windows.DeleteFileA(path); } else { ipc_posix.unlink(path); }
-        handle : _int64 = open_socket_handle();
-        result : _int64 = 0;
+        handle : long = open_socket_handle();
+        result : long = 0;
         if(socket_system.is_windows()) { result = ipc_windows.bind(handle, address, 110); if(result == 0) { result = ipc_windows.listen(handle, 128); } }
         else { result = ipc_posix.bind(handle, address, 110); if(result == 0) { result = ipc_posix.listen(handle, 128); } }
         if(result != 0) {
@@ -130,8 +130,8 @@ class ipc_system {
         return handle;
     }
 
-    static def accept_from(listener: _int64) : tcp_socket? {
-        came : _int64 = 0 - 1;
+    static def accept_from(listener: long) : tcp_socket? {
+        came : long = 0 - 1;
         if(socket_system.is_windows()) { came = ipc_windows.accept(listener, 0, 0); }
         else { came = ipc_posix.accept(listener, 0, 0); }
         if(came < 0) { return null; }
@@ -143,28 +143,28 @@ class ipc_system {
     }
 
     /** hold a name for as long as this process lives (or until release): -1 when another process holds it */
-    static def claim(path: string) : _int64 {
+    static def claim(path: string) : long {
         lock_file : string = path + ".lock";
         if(socket_system.is_windows()) {
             // (opened for nobody else: GENERIC_WRITE, no sharing, OPEN_ALWAYS)
-            handle : _int64 = ipc_windows.CreateFileA(lock_file, 0x40000000, 0, 0, 4, 128, 0);
+            handle : long = ipc_windows.CreateFileA(lock_file, 0x40000000, 0, 0, 4, 128, 0);
             return handle < 0 ? 0 - 1 : handle;
         }
-        file : _int64 = ipc_posix.open(lock_file, 66, 384);                       // O_RDWR | O_CREAT, 0600
+        file : long = ipc_posix.open(lock_file, 66, 384);                       // O_RDWR | O_CREAT, 0600
         if(file < 0) { return 0 - 1; }
         if(ipc_posix.flock(file, 6) != 0) { ipc_posix.close(file); return 0 - 1; }          // LOCK_EX | LOCK_NB
         return file;
     }
 
-    static def release(claimed: _int64) {
+    static def release(claimed: long) {
         if(claimed < 0) { return; }
         if(socket_system.is_windows()) { ipc_windows.CloseHandle(claimed); } else { ipc_posix.close(claimed); }
     }
 
     /** the process at the other end; -1 when the system does not say */
-    static def peer_process(line: tcp_socket) : _int64 {
-        value := new _int32[3];
-        length := new _int32[1];
+    static def peer_process(line: tcp_socket) : long {
+        value := new int[3];
+        length := new int[1];
         if(socket_system.is_windows()) {
             if(ipc_windows.WSAIoctl(line.system_handle(), 0x58000100, 0, 0, value, 4, length, 0, 0) != 0) { return 0 - 1; }
             return value[0];
@@ -178,16 +178,16 @@ class ipc_system {
     // server shares the port itself (SO_REUSEPORT), so no connection has to move.
 
     /** the size of WSAPROTOCOL_INFOA: what Windows needs to open another process's socket in this one */
-    static const PROTOCOL_INFO : _int64 = 372;
+    static const PROTOCOL_INFO : long = 372;
 
     /** what process `process_id` needs to open `connection`, as text to send it; null when it cannot be done */
-    static def hand_over(connection: _int64, process_id: _int64) : string? {
-        info := new _int8[512];
+    static def hand_over(connection: long, process_id: long) : string? {
+        info := new char[512];
         if(windows_sockets.WSADuplicateSocketA(connection, process_id, info) != 0) { return null; }
-        digits : _int8[] = "0123456789abcdef".data!!;
-        out := new _int8[PROTOCOL_INFO * 2];
-        for(i : _int64 = 0; i < PROTOCOL_INFO; i++) {
-            one : _int64 = info[i];
+        digits : char[] = "0123456789abcdef".data!!;
+        out := new char[PROTOCOL_INFO * 2];
+        for(i : long = 0; i < PROTOCOL_INFO; i++) {
+            one : long = info[i];
             out[i * 2] = digits[(one >> 4) & 15];
             out[i * 2 + 1] = digits[one & 15];
         }
@@ -195,15 +195,15 @@ class ipc_system {
     }
 
     /** (in the process it was meant for) the connection hand_over() described, or -1 */
-    static def take_over(text: string) : _int64 {
+    static def take_over(text: string) : long {
         if(sizeof(text.data) != PROTOCOL_INFO * 2) { return 0 - 1; }
-        info := new _int8[PROTOCOL_INFO];
-        for(i : _int64 = 0; i < PROTOCOL_INFO; i++) {
-            high : _int64 = text.data!![i * 2];
-            low : _int64 = text.data!![i * 2 + 1];
+        info := new char[PROTOCOL_INFO];
+        for(i : long = 0; i < PROTOCOL_INFO; i++) {
+            high : long = text.data!![i * 2];
+            low : long = text.data!![i * 2 + 1];
             info[i] = ((high > '9' ? high - 'a' + 10 : high - '0') << 4) | (low > '9' ? low - 'a' + 10 : low - '0');
         }
-        handle : _int64 = windows_sockets.WSASocketA(0 - 1, 0 - 1, 0 - 1, info, 0, 1);      // -1: as the information says
+        handle : long = windows_sockets.WSASocketA(0 - 1, 0 - 1, 0 - 1, info, 0, 1);      // -1: as the information says
         return handle == socket_system.NONE || handle < 0 ? 0 - 1 : handle;
     }
 }

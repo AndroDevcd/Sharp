@@ -4,7 +4,7 @@ import ( std.testing )
 
 /**
  * Generics: a class written once with a type left open (`box<T>`) and used
- * with the type filled in (`box<decimal>`, `box<string>`, `box<point>`). The
+ * with the type filled in (`box<double>`, `box<string>`, `box<point>`). The
  * open type can be used for fields, parameters, return values, arrays and
  * for other generic classes.
  *
@@ -13,15 +13,15 @@ import ( std.testing )
  */
 
 class point {
-    x : decimal = 0;
-    y : decimal = 0;
+    x : double = 0;
+    y : double = 0;
 
-    point(px: decimal, py: decimal) {
+    point(px: double, py: double) {
         x = px;
         y = py;
     }
 
-    def sum(): decimal {
+    def sum(): double {
         return x + y;
     }
 }
@@ -29,7 +29,7 @@ class point {
 class named_point base point {
     name : string = "";
 
-    named_point(name: string, px: decimal, py: decimal) -> base(px, py) {
+    named_point(name: string, px: double, py: double) -> base(px, py) {
         self->name = name;
     }
 }
@@ -37,7 +37,7 @@ class named_point base point {
 /* one type parameter */
 class box<T> {
     item : T;
-    puts : decimal = 0;
+    puts : double = 0;
 
     box(first: T) {
         item = first;
@@ -109,9 +109,9 @@ class triple_of<A, B, C> {
 /* an array of the open type */
 class stack_of<T> {
     items : T[];
-    count : decimal = 0;
+    count : double = 0;
 
-    stack_of(capacity: decimal) {
+    stack_of(capacity: double) {
         items = new T[capacity];
     }
 
@@ -129,11 +129,11 @@ class stack_of<T> {
         return items[count - 1];
     }
 
-    def at(index: decimal): T {
+    def at(index: double): T {
         return items[index];
     }
 
-    def is_empty(): decimal {
+    def is_empty(): double {
         return count == 0;
     }
 }
@@ -141,7 +141,7 @@ class stack_of<T> {
 /** a new array made with the open type, filled from one that was given: `new T[n]` and a written `T[]` must fit for every T, `point?` too */
 def copy_of<T>(items: T[]) : T[] {
     made := new T[sizeof(items)];
-    for(i : _int64 = 0; i < sizeof(items); i++) { made[i] = items[i]; }
+    for(i : long = 0; i < sizeof(items); i++) { made[i] = items[i]; }
     return made;
 }
 
@@ -177,7 +177,7 @@ class point_holder<T base point> {
         held = p;
     }
 
-    def held_sum(): decimal {
+    def held_sum(): double {
         return held.x + held.y;
     }
 
@@ -186,24 +186,24 @@ class point_holder<T base point> {
     }
 }
 
-def unbox(b: box<decimal>): decimal {
+def unbox(b: box<double>): double {
     return b.take();
 }
 
-def boxed_point(x: decimal, y: decimal): box<point> {
+def boxed_point(x: double, y: double): box<point> {
     return new box<point>(new point(x, y));
 }
 
 tests "suite.generics.basics" {
     // ---- a native number as the type
     test "box<var>: the first item" {
-        numbers := new box<decimal>(7);
+        numbers := new box<double>(7);
         expect(numbers.take()).should_be(7);
     }
     tests "box_of_numbers" {
-        numbers : box<decimal>;
+        numbers : box<double>;
         before_each {
-            numbers = new box<decimal>(7);
+            numbers = new box<double>(7);
             numbers.put(8.5);
         }
 
@@ -224,44 +224,44 @@ tests "suite.generics.basics" {
     }
 
     // ---- sized numbers keep their size inside the generic class
-    test "box<_int8>: holds 100" {
-        bytes := new box<_int8>(100);
+    test "box<char>: holds 100" {
+        bytes := new box<char>(100);
         expect(bytes.take()).should_be(100);
     }
-    test "box<_int8>: 200 wraps to -56" {
-        bytes := new box<_int8>(100);
+    test "box<char>: 200 wraps to -56" {
+        bytes := new box<char>(100);
         bytes.put(200);
         expect(bytes.take()).should_be(0 - 56);
     }
-    test "box<_int16>: holds 32767" {
-        words := new box<_int16>(32767);
+    test "box<short>: holds 32767" {
+        words := new box<short>(32767);
         expect(words.take()).should_be(32767);
     }
-    test "box<_int16>: 32768 wraps to -32768" {
-        words := new box<_int16>(32767);
+    test "box<short>: 32768 wraps to -32768" {
+        words := new box<short>(32767);
         words.put(32768);
         expect(words.take()).should_be(0 - 32768);
     }
-    test "box<_int32>: holds 2147483647" {
-        ints := new box<_int32>(2147483647);
+    test "box<int>: holds 2147483647" {
+        ints := new box<int>(2147483647);
         expect(ints.take()).should_be(2147483647);
     }
-    test "box<_int32>: 2147483648 wraps to -2147483648" {
-        ints := new box<_int32>(2147483647);
+    test "box<int>: 2147483648 wraps to -2147483648" {
+        ints := new box<int>(2147483647);
         ints.put(2147483648);
         expect(ints.take()).should_be(0 - 2147483648);
     }
-    test "box<_uint8>: 256 wraps to 0" {
-        unsigned := new box<_uint8>(255);
+    test "box<uchar>: 256 wraps to 0" {
+        unsigned := new box<uchar>(255);
         unsigned.put(256);
         expect(unsigned.take()).should_be(0);
     }
     test "box<var> next to them still holds a fraction" {
-        bytes := new box<_int8>(100);
+        bytes := new box<char>(100);
         bytes.put(200);
-        unsigned := new box<_uint8>(255);
+        unsigned := new box<uchar>(255);
         unsigned.put(256);
-        numbers := new box<decimal>(7);
+        numbers := new box<double>(7);
         numbers.put(0.25);
         expect(numbers.take()).should_be(0.25);
     }
@@ -314,11 +314,11 @@ tests "suite.generics.basics" {
 
     // ---- each use of the class is separate
     tests "two_boxes" {
-        box_one : box<decimal>;
-        box_two : box<decimal>;
+        box_one : box<double>;
+        box_two : box<double>;
         before_each {
-            box_one = new box<decimal>(1);
-            box_two = new box<decimal>(2);
+            box_one = new box<double>(1);
+            box_two = new box<double>(2);
             box_one.put(11);
         }
 
@@ -332,7 +332,7 @@ tests "suite.generics.basics" {
         }
         test "a generic object as a function parameter" { expect(unbox(box_one)).should_be(11); }
         test "stack_of<box<var> >: the same objects come back" {
-            stack_of_boxes := new stack_of<box<decimal> >(3);
+            stack_of_boxes := new stack_of<box<double> >(3);
             stack_of_boxes.push(box_one);
             stack_of_boxes.push(box_two);
             expect(stack_of_boxes.count).named("count").should_be(2);
@@ -343,8 +343,8 @@ tests "suite.generics.basics" {
 
     // ---- two type parameters
     tests "pair" {
-        p : pair_of<decimal, string>;
-        before_each { p = new pair_of<decimal, string>(1, "one"); }
+        p : pair_of<double, string>;
+        before_each { p = new pair_of<double, string>(1, "one"); }
 
         test "pair_of<var, string>: first" { expect(p.first).should_be(1); }
         test "pair_of<var, string>: second" { expect(p.second).should_be("one"); }
@@ -369,7 +369,7 @@ tests "suite.generics.basics" {
         expect(q.second.sum()).named("second").should_be(7);
     }
     test "pair_of<var, var>" {
-        same_types := new pair_of<decimal, decimal>(8, 9);
+        same_types := new pair_of<double, double>(8, 9);
         expect(same_types.first).named("first").should_be(8);
         expect(same_types.flipped().first).named("second").should_be(9);
     }
@@ -381,7 +381,7 @@ tests "suite.generics.basics" {
 
     // ---- three type parameters
     test "triple_of keeps three types" {
-        t := new triple_of<decimal, string, point>(1, "two", new point(3, 3));
+        t := new triple_of<double, string, point>(1, "two", new point(3, 3));
         expect(t.one).named("first").should_be(1);
         expect(t.two).named("second").should_be("two");
         expect(t.three.sum()).named("third").should_be(6);
@@ -389,13 +389,13 @@ tests "suite.generics.basics" {
 
     // ---- an array of the open type
     test "stack_of<var>: empty at first" {
-        stack := new stack_of<decimal>(10);
+        stack := new stack_of<double>(10);
         expect(stack.is_empty()).should_be(1);
     }
     tests "stack_of_numbers" {
-        stack : stack_of<decimal>;
+        stack : stack_of<double>;
         before_each {
-            stack = new stack_of<decimal>(10);
+            stack = new stack_of<double>(10);
             stack.push(3);
             stack.push(6);
             stack.push(9);
@@ -413,7 +413,7 @@ tests "suite.generics.basics" {
         test "stack_of<var>: filled in a loop" {
             stack.pop();
             stack.pop();
-            for(i : decimal = 0; i < 9; i++) {
+            for(i : double = 0; i < 9; i++) {
                 stack.push(i * i);
             }
             expect(stack.count).named("count").should_be(10);
@@ -438,20 +438,20 @@ tests "suite.generics.basics" {
 
     // ---- a generic class as the type of another
     test "box<box<var> >: the inner item, changed through the outer box" {
-        nested := new box<box<decimal> >(new box<decimal>(3));
+        nested := new box<box<double> >(new box<double>(3));
         expect(nested.take().take()).named("the inner item").should_be(3);
         nested.take().put(4);
         expect(nested.take().take()).named("changed through the outer box").should_be(4);
     }
     test "box<pair_of<var, string> >" {
-        pair_box := new box<pair_of<decimal, string> >(new pair_of<decimal, string>(5, "five"));
+        pair_box := new box<pair_of<double, string> >(new pair_of<double, string>(5, "five"));
         expect(pair_box.take().first).named("first").should_be(5);
         expect(pair_box.take().second).named("second").should_be("five");
     }
 
     // ---- a generic class built from other generic classes
     test "history_of<var>: now, and after one and two undos" {
-        h := new history_of<decimal>(1);
+        h := new history_of<double>(1);
         h.change(2);
         h.change(3);
         expect(h.now()).named("now").should_be(3);

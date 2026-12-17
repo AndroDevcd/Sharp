@@ -48,13 +48,13 @@ import (
  *      cannot evaluate to an array"; the hidden `foreach_index` and
  *      `foreach_array_result` locals).
  */
-def analyse_foreach(context: analysis_context, node: _int64) : bound_statement {
+def analyse_foreach(context: analysis_context, node: long) : bound_statement {
     tree : syntax_tree = context.tree;
     types : type_table = context.session.types;
-    parameter : _int64 = tree.child_of_kind(node, N_PARAMETER);
-    collection_node : _int64 = 0 - 1;
+    parameter : long = tree.child_of_kind(node, N_PARAMETER);
+    collection_node : long = 0 - 1;
     if(parameter >= 0) { collection_node = tree.next_sibling!![parameter]; }
-    body_node : _int64 = 0 - 1;
+    body_node : long = 0 - 1;
     if(collection_node >= 0) { body_node = tree.next_sibling!![collection_node]; }
 
     // the collection, before the variable exists - and outside the loop's scope: it is read once, before
@@ -73,7 +73,7 @@ def analyse_foreach(context: analysis_context, node: _int64) : bound_statement {
     how := new conversion(CONV_IDENTITY, item_type, item_type);
     if(parameter >= 0) {
         name = name_at(context, parameter);
-        type_node : _int64 = tree.child_of_kind(parameter, N_TYPE);
+        type_node : long = tree.child_of_kind(parameter, N_TYPE);
         if(type_node >= 0) {
             variable_type = resolve_type_at(context, type_node);
             how = item_conversion(context, item_type, variable_type, array, name, type_node);
@@ -102,7 +102,7 @@ def analyse_foreach(context: analysis_context, node: _int64) : bound_statement {
  * "after an error" conversion) when it cannot.
  */
 def item_conversion(context: analysis_context, item: resolved_type, wanted: resolved_type, array: bound_expression,
-                    name: string, type_node: _int64) : conversion {
+                    name: string, type_node: long) : conversion {
     if(item.kind == RT_ERROR || wanted.kind == RT_ERROR) { return new conversion(CONV_ERROR, item, wanted); }
 
     if(wanted.is_array == 1) {

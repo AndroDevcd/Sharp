@@ -3,16 +3,16 @@ mod suite.library.text2.mime_tests;
 import ( std.testing, std.text, std.io )
 
 /** bytes from hex, "89 50 4E 47" */
-def hex_bytes(text: string) : _int8[] {
+def hex_bytes(text: string) : char[] {
     parts := io_strings.split(text, 32);
-    out := new _int8[parts.size()];
-    count : _int64 = 0;
-    for(i : _int64 = 0; i < parts.size(); i++) {
+    out := new char[parts.size()];
+    count : long = 0;
+    for(i : long = 0; i < parts.size(); i++) {
         p := parts.at(i);
         if(p != "") {
-            v : _int64 = 0;
-            for(k : _int64 = 0; k < sizeof(p.data); k++) {
-                c : _int64 = p.data!![k];
+            v : long = 0;
+            for(k : long = 0; k < sizeof(p.data); k++) {
+                c : long = p.data!![k];
                 if(c >= 65) { c = c - 55; } else { c = c - 48; }
                 v = v * 16 + c;
             }
@@ -21,35 +21,35 @@ def hex_bytes(text: string) : _int8[] {
             count++;
         }
     }
-    shortened := new _int8[count];
-    for(i : _int64 = 0; i < count; i++) { shortened[i] = out[i]; }
+    shortened := new char[count];
+    for(i : long = 0; i < count; i++) { shortened[i] = out[i]; }
     return shortened;
 }
 
 /** the bytes of an ASCII text followed by the bytes in hex */
-def mixed(text: string, hex: string) : _int8[] {
+def mixed(text: string, hex: string) : char[] {
     a := utf8.bytes_of(text);
     b := hex_bytes(hex);
-    out := new _int8[sizeof(a) + sizeof(b)];
-    for(i : _int64 = 0; i < sizeof(a); i++) { out[i] = a[i]; }
-    for(i : _int64 = 0; i < sizeof(b); i++) { out[sizeof(a) + i] = b[i]; }
+    out := new char[sizeof(a) + sizeof(b)];
+    for(i : long = 0; i < sizeof(a); i++) { out[i] = a[i]; }
+    for(i : long = 0; i < sizeof(b); i++) { out[sizeof(a) + i] = b[i]; }
     return out;
 }
 
 /** the bytes of an ASCII text */
-def ascii_bytes(text: string) : _int8[] {
+def ascii_bytes(text: string) : char[] {
     return utf8.bytes_of(text);
 }
 
 /** bytes of `prefix` (hex) followed by `count` zero bytes: a file that begins like that */
-def padded(prefix: string, count: _int64) : _int8[] {
+def padded(prefix: string, count: long) : char[] {
     head := hex_bytes(prefix);
-    out := new _int8[sizeof(head) + count];
-    for(i : _int64 = 0; i < sizeof(head); i++) { out[i] = head[i]; }
+    out := new char[sizeof(head) + count];
+    for(i : long = 0; i < sizeof(head); i++) { out[i] = head[i]; }
     return out;
 }
 
-def sniffed(data: _int8[]) : string {
+def sniffed(data: char[]) : string {
     found := mime.sniff(data);
     if(found == null) { return "(none)"; }
     return found!!;
@@ -112,7 +112,7 @@ tests "suite.library.text2.mime_tests" {
             exts := new string[] { "html", "htm", "css", "js", "json", "xml", "txt", "md", "csv", "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "tiff", "svg", "mp3", "wav", "ogg", "flac",
                 "mp4", "webm", "mov", "avi", "mkv", "woff", "woff2", "ttf", "otf", "zip", "gz", "bz2", "xz", "zst", "7z", "rar", "tar", "jar", "pdf", "rtf", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
                 "odt", "epub", "wasm", "exe", "sqlite", "yaml", "toml", "sql", "py", "java", "kt", "c", "cpp", "go", "rs", "ts", "sharp" };
-            for(i : _int64 = 0; i < sizeof(exts); i++) {
+            for(i : long = 0; i < sizeof(exts); i++) {
                 kind := mime.type_for_extension(exts[i]);
                 expect_true(kind != null);
                 back := mime.extension_for_type(kind!!);
@@ -169,9 +169,9 @@ tests "suite.library.text2.mime_tests" {
             expect(sniffed(padded("28 B5 2F FD", 8))).should_be("application/zstd");
             expect(sniffed(padded("37 7A BC AF 27 1C", 8))).should_be("application/x-7z-compressed");
             expect(sniffed(mixed("Rar!", "1A 07"))).should_be("application/vnd.rar");
-            tar := new _int8[512];
+            tar := new char[512];
             ustar := ascii_bytes("ustar");
-            for(i : _int64 = 0; i < 5; i++) { tar[257 + i] = ustar[i]; }
+            for(i : long = 0; i < 5; i++) { tar[257 + i] = ustar[i]; }
             expect(sniffed(tar)).should_be("application/x-tar");
         }
         test "audio, video and fonts" {
@@ -211,7 +211,7 @@ tests "suite.library.text2.mime_tests" {
             expect(sniffed(hex_bytes("EF BB BF 3C 68 74 6D 6C 3E"))).should_be("text/html");
         }
         test "no definite answer" {
-            expect(sniffed(new _int8[0])).should_be("(none)");
+            expect(sniffed(new char[0])).should_be("(none)");
             expect(sniffed(ascii_bytes("just some words"))).should_be("(none)");
             expect(sniffed(ascii_bytes("{\"a\":1}"))).should_be("(none)");
             expect(sniffed(hex_bytes("01 02 03 04 05"))).should_be("(none)");
@@ -223,19 +223,19 @@ tests "suite.library.text2.mime_tests" {
             expect(mime.sniff_or_text(ascii_bytes("hello, world\n"))).should_be("text/plain");
             expect(mime.sniff_or_text(hex_bytes("01 02 03"))).should_be("application/octet-stream");
             expect(mime.sniff_or_text(padded("89 50 4E 47 0D 0A 1A 0A", 4))).should_be("image/png");
-            expect(mime.sniff_or_text(new _int8[0])).should_be("text/plain");
+            expect(mime.sniff_or_text(new char[0])).should_be("text/plain");
             expect(mime.sniff_or_text(hex_bytes("68 69 00 6F"))).should_be("application/octet-stream");
             expect_true(mime.is_text_content(ascii_bytes("tab\tand\nlines\r\n")));
             expect_false(mime.is_text_content(hex_bytes("00 01 02")));
         }
         test "truncated and random content never throws" {
-            seed : _int64 = 5;
-            for(round : _int64 = 0; round < 200; round++) {
-                n : _int64 = round % 30;
-                data := new _int8[n];
-                for(i : _int64 = 0; i < n; i++) {
+            seed : long = 5;
+            for(round : long = 0; round < 200; round++) {
+                n : long = round % 30;
+                data := new char[n];
+                for(i : long = 0; i < n; i++) {
                     seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
-                    v : _int64 = (seed >> 8) & 255;
+                    v : long = (seed >> 8) & 255;
                     if(v > 127) { v = v - 256; }
                     data[i] = v;
                 }

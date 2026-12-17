@@ -10,13 +10,13 @@ import ( std.testing, std.io, std.metrics, std.math )
 /** the lines, each ended by a line feed */
 def lines(parts: string[]) : string {
     out := new char_buffer();
-    for(i : _int64 = 0; i < sizeof(parts); i++) { out.append(parts[i]).append("\n"); }
+    for(i : long = 0; i < sizeof(parts); i++) { out.append(parts[i]).append("\n"); }
     return out.build();
 }
 
 /** a gauge_func's value for the tests that make a registry say what a function gives */
 class holder {
-    static value : decimal = 0;
+    static value : double = 0;
 }
 
 tests "suite.library.observability.metrics" {
@@ -74,7 +74,7 @@ tests "suite.library.observability.metrics" {
         }
         test "track counts while the block runs" {
             g := new gauge("g", "h");
-            seen : decimal = 0;
+            seen : double = 0;
             g.track { seen = g.value(); };
             expect(seen).should_be(1);
             expect(g.value()).should_be(0);
@@ -99,7 +99,7 @@ tests "suite.library.observability.metrics" {
             expect(h.buckets()[10]).should_be(10);
         }
         test "a value on a bound is in that bucket (less than or equal)" {
-            h := new histogram("h", "x", new decimal[] { 1, 2 });
+            h := new histogram("h", "x", new double[] { 1, 2 });
             h.observe(1);
             h.observe(2);
             h.observe(2.5);
@@ -108,7 +108,7 @@ tests "suite.library.observability.metrics" {
                 "# HELP h x", "# TYPE h histogram", "h_bucket{le=\"1\"} 1", "h_bucket{le=\"2\"} 2", "h_bucket{le=\"+Inf\"} 3", "h_sum 5.5", "h_count 3" }));
         }
         test "buckets are cumulative, with +Inf, the sum and the count" {
-            h := new histogram("took_seconds", "Took", new decimal[] { 0.1, 1 });
+            h := new histogram("took_seconds", "Took", new double[] { 0.1, 1 });
             h.observe(0.0625);
             h.observe(0.5);
             h.observe(5);
@@ -121,17 +121,17 @@ tests "suite.library.observability.metrics" {
                 "took_seconds_sum 6.0625", "took_seconds_count 4" }));
         }
         test "no observations: every bucket 0" {
-            h := new histogram("h", "x", new decimal[] { 1 });
+            h := new histogram("h", "x", new double[] { 1 });
             expect(exposition.prometheus(h)).should_be(lines(new string[] {
                 "# HELP h x", "# TYPE h histogram", "h_bucket{le=\"1\"} 0", "h_bucket{le=\"+Inf\"} 0", "h_sum 0", "h_count 0" }));
         }
         test "a negative value is in the first bucket" {
-            h := new histogram("h", "x", new decimal[] { 1 });
+            h := new histogram("h", "x", new double[] { 1 });
             h.observe(0 - 5);
             expect(exposition.prometheus(h)).should_contain("h_bucket{le=\"1\"} 1");
         }
         test "NaN is left out; infinity counts in +Inf" {
-            h := new histogram("h", "x", new decimal[] { 1 });
+            h := new histogram("h", "x", new double[] { 1 });
             h.observe(0.0 / 0.0);
             expect(h.count()).should_be(0);
             h.observe(1.0 / 0.0);
@@ -140,15 +140,15 @@ tests "suite.library.observability.metrics" {
             expect(exposition.prometheus(h)).should_contain("h_sum +Inf");
         }
         test "bounds that fall are refused" {
-            expect_throws<metrics_exception>() { new histogram("h", "x", new decimal[] { 2, 1 }); };
-            expect_throws<metrics_exception>() { new histogram("h", "x", new decimal[] { 1, 1 }); };
+            expect_throws<metrics_exception>() { new histogram("h", "x", new double[] { 2, 1 }); };
+            expect_throws<metrics_exception>() { new histogram("h", "x", new double[] { 1, 1 }); };
         }
         test "bounds that are not finite are refused" {
-            expect_throws<metrics_exception>() { new histogram("h", "x", new decimal[] { 1, 1.0 / 0.0 }); };
-            expect_throws<metrics_exception>() { new histogram("h", "x", new decimal[] { 0.0 / 0.0 }); };
+            expect_throws<metrics_exception>() { new histogram("h", "x", new double[] { 1, 1.0 / 0.0 }); };
+            expect_throws<metrics_exception>() { new histogram("h", "x", new double[] { 0.0 / 0.0 }); };
         }
         test "no bounds is a histogram of +Inf alone" {
-            h := new histogram("h", "x", new decimal[0]);
+            h := new histogram("h", "x", new double[0]);
             h.observe(3);
             expect(exposition.prometheus(h)).should_be(lines(new string[] {
                 "# HELP h x", "# TYPE h histogram", "h_bucket{le=\"+Inf\"} 1", "h_sum 3", "h_count 1" }));
@@ -176,8 +176,8 @@ tests "suite.library.observability.metrics" {
 
     tests "summary" {
         test "the median and the tail of 1 to 100" {
-            s := new summary("s", "x", new decimal[] { 0.5, 0.9, 0.99 });
-            for(i : _int64 = 1; i <= 100; i++) { s.observe(i); }
+            s := new summary("s", "x", new double[] { 0.5, 0.9, 0.99 });
+            for(i : long = 1; i <= 100; i++) { s.observe(i); }
             expect(s.count()).should_be(100);
             expect(s.sum()).should_be(5050);
             expect_true(abs(s.quantile(0.5) - 50.5) < 0.6);
@@ -185,7 +185,7 @@ tests "suite.library.observability.metrics" {
             expect_true(abs(s.quantile(0.99) - 99.5) < 1.0);
         }
         test "0 is the smallest value and 1 the largest" {
-            s := new summary("s", "x", new decimal[] { 0.5 });
+            s := new summary("s", "x", new double[] { 0.5 });
             s.observe(7);
             s.observe(3);
             s.observe(9);
@@ -193,34 +193,34 @@ tests "suite.library.observability.metrics" {
             expect(s.quantile(1)).should_be(9);
         }
         test "nothing observed: NaN" {
-            s := new summary("s", "x", new decimal[] { 0.5 });
+            s := new summary("s", "x", new double[] { 0.5 });
             expect_true(s.quantile(0.5) != s.quantile(0.5));
             expect(exposition.prometheus(s)).should_contain("s{quantile=\"0.5\"} NaN");
         }
         test "one value is every quantile" {
-            s := new summary("s", "x", new decimal[] { 0.5 });
+            s := new summary("s", "x", new double[] { 0.5 });
             s.observe(42);
             expect(s.quantile(0.01)).should_be(42);
             expect(s.quantile(0.99)).should_be(42);
         }
         test "a quantile outside 0 to 1 is refused" {
-            s := new summary("s", "x", new decimal[] { 0.5 });
+            s := new summary("s", "x", new double[] { 0.5 });
             expect_throws<metrics_exception>() { s.quantile(1.5); };
-            expect_throws<metrics_exception>() { new summary("s", "x", new decimal[] { 1.5 }); };
-            expect_throws<metrics_exception>() { new summary("s", "x", new decimal[] { 0.9, 0.5 }); };
+            expect_throws<metrics_exception>() { new summary("s", "x", new double[] { 1.5 }); };
+            expect_throws<metrics_exception>() { new summary("s", "x", new double[] { 0.9, 0.5 }); };
         }
         test "the exposition: quantiles, then _sum and _count" {
-            s := new summary("lat", "Lat", new decimal[] { 0.5, 0.99 });
+            s := new summary("lat", "Lat", new double[] { 0.5, 0.99 });
             s.observe(2);
             s.observe(4);
             expect(exposition.prometheus(s)).should_be(lines(new string[] {
                 "# HELP lat Lat", "# TYPE lat summary", "lat{quantile=\"0.5\"} 3", "lat{quantile=\"0.99\"} 4", "lat_sum 6", "lat_count 2" }));
         }
         test "old values leave the window, the sum and count stay" {
-            now : _int64 = 1000000;
-            s := new summary("s", "x", new decimal[] { 0.5 }, 10000, 5, 100);
+            now : long = 1000000;
+            s := new summary("s", "x", new double[] { 0.5 }, 10000, 5, 100);
             s.set_clock({ -> now });
-            for(i : _int64 = 0; i < 100; i++) { s.observe(500); }
+            for(i : long = 0; i < 100; i++) { s.observe(500); }
             expect(s.quantile(0.5)).should_be(500);
             now = now + 6000;
             s.observe(1);
@@ -231,8 +231,8 @@ tests "suite.library.observability.metrics" {
             expect(s.sum()).should_be(50001);
         }
         test "the window is rotated part by part" {
-            now : _int64 = 0;
-            s := new summary("s", "x", new decimal[] { 0.5 }, 10000, 5, 100);
+            now : long = 0;
+            s := new summary("s", "x", new double[] { 0.5 }, 10000, 5, 100);
             s.set_clock({ -> now });
             s.observe(10);
             now = 2500;
@@ -245,7 +245,7 @@ tests "suite.library.observability.metrics" {
         }
         test "the memory is bounded however many values come" {
             digest := new quantile_digest(100);
-            for(i : _int64 = 0; i < 100000; i++) { digest.add((i * 7919) % 10007); }
+            for(i : long = 0; i < 100000; i++) { digest.add((i * 7919) % 10007); }
             expect_true(digest.points() <= 100);
             expect(digest.count()).should_be(100000);
             // the values are spread evenly over 0 to 10006, so the median is near 5003
@@ -260,8 +260,8 @@ tests "suite.library.observability.metrics" {
         test "two digests merge" {
             a := new quantile_digest(100);
             b := new quantile_digest(100);
-            for(i : _int64 = 0; i < 50; i++) { a.add(i); }
-            for(i : _int64 = 50; i < 100; i++) { b.add(i); }
+            for(i : long = 0; i < 50; i++) { a.add(i); }
+            for(i : long = 50; i < 100; i++) { b.add(i); }
             a.merge(b);
             expect(a.count()).should_be(100);
             expect_true(abs(a.quantile(0.5) - 49.5) < 1);
@@ -297,14 +297,14 @@ tests "suite.library.observability.metrics" {
                 "# HELP temp T.", "# TYPE temp gauge", "temp{room=\"hall\"} 18", "temp{room=\"kitchen\"} 21.5" }));
         }
         test "a histogram with labels has the labels before le" {
-            v := new histogram_vec("d", "D.", new string[] { "route" }, new decimal[] { 1 });
+            v := new histogram_vec("d", "D.", new string[] { "route" }, new double[] { 1 });
             v.with("/a").observe(0.5);
             v.with("/a").observe(3);
             expect(exposition.prometheus(v)).should_be(lines(new string[] {
                 "# HELP d D.", "# TYPE d histogram", "d_bucket{route=\"/a\",le=\"1\"} 1", "d_bucket{route=\"/a\",le=\"+Inf\"} 2", "d_sum{route=\"/a\"} 3.5", "d_count{route=\"/a\"} 2" }));
         }
         test "a summary with labels" {
-            v := new summary_vec("s", "S.", new string[] { "kind" }, new decimal[] { 0.5 });
+            v := new summary_vec("s", "S.", new string[] { "kind" }, new double[] { 0.5 });
             v.with("a").observe(4);
             expect(exposition.prometheus(v)).should_be(lines(new string[] {
                 "# HELP s S.", "# TYPE s summary", "s{kind=\"a\",quantile=\"0.5\"} 4", "s_sum{kind=\"a\"} 4", "s_count{kind=\"a\"} 1" }));
@@ -318,8 +318,8 @@ tests "suite.library.observability.metrics" {
             expect_throws<metrics_exception>() { new counter_vec("a_total", "A.", new string[] { "__x" }); };
             expect_throws<metrics_exception>() { new counter_vec("a_total", "A.", new string[] { "a", "a" }); };
             expect_throws<metrics_exception>() { new counter_vec("a_total", "A.", new string[] { "a-b" }); };
-            expect_throws<metrics_exception>() { new histogram_vec("h", "H.", new string[] { "le" }, new decimal[] { 1 }); };
-            expect_throws<metrics_exception>() { new summary_vec("s", "S.", new string[] { "quantile" }, new decimal[] { 0.5 }); };
+            expect_throws<metrics_exception>() { new histogram_vec("h", "H.", new string[] { "le" }, new double[] { 1 }); };
+            expect_throws<metrics_exception>() { new summary_vec("s", "S.", new string[] { "quantile" }, new double[] { 0.5 }); };
         }
     }
 
@@ -327,7 +327,7 @@ tests "suite.library.observability.metrics" {
         test "the series after the cap go to one overflow series" {
             v := new counter_vec("a_total", "A.", new string[] { "user" });
             v.series().set_max_series(3);
-            for(i : _int64 = 0; i < 10; i++) { v.with("u" + i).increment(); }
+            for(i : long = 0; i < 10; i++) { v.with("u" + i).increment(); }
             expect(v.series().size()).should_be(4);               // three, and the overflow
             expect(v.series().dropped()).should_be(7);
             expect(v.with("overflow").value()).should_be(7);
@@ -356,8 +356,8 @@ tests "suite.library.observability.metrics" {
         test "the cap counts combinations of several labels" {
             v := new counter_vec("a_total", "A.", new string[] { "x", "y" });
             v.series().set_max_series(4);
-            for(i : _int64 = 0; i < 3; i++) {
-                for(j : _int64 = 0; j < 3; j++) { v.with("" + i, "" + j).increment(); }
+            for(i : long = 0; i < 3; i++) {
+                for(j : long = 0; j < 3; j++) { v.with("" + i, "" + j).increment(); }
             }
             expect(v.series().dropped()).should_be(5);
         }
@@ -373,9 +373,9 @@ tests "suite.library.observability.metrics" {
         }
         test "many series are all found again (the table is published in steps)" {
             v := new counter_vec("a_total", "A.", new string[] { "id" });
-            for(i : _int64 = 0; i < 500; i++) { v.with("id" + i).add(i); }
-            total : decimal = 0;
-            for(i : _int64 = 0; i < 500; i++) { total = total + v.with("id" + i).value(); }
+            for(i : long = 0; i < 500; i++) { v.with("id" + i).add(i); }
+            total : double = 0;
+            for(i : long = 0; i < 500; i++) { total = total + v.with("id" + i).value(); }
             expect(total).should_be(124750);
             expect(v.series().size()).should_be(500);
             expect(v.series().dropped()).should_be(0);
@@ -520,7 +520,7 @@ tests "suite.library.observability.metrics" {
         }
         test "other characters are written as they are, UTF-8 included" {
             v := new gauge_vec("g", "G.", new string[] { "a" });
-            e_acute := new string(new _int8[] { 0 - 61, 0 - 87 });
+            e_acute := new string(new char[] { 0 - 61, 0 - 87 });
             v.with("tab\there " + e_acute + " {}=,").put(1);
             expect(exposition.prometheus(v)).should_contain("g{a=\"tab\there " + e_acute + " {}=,\"} 1");
         }
@@ -553,10 +553,10 @@ tests "suite.library.observability.metrics" {
             reg := new registry();
             reg.counter("hits_total", "Hits.").add(3);
             reg.gauge("depth", "Depth.").put(2);
-            h := reg.histogram("took", "Took.", new decimal[] { 0.5 });
+            h := reg.histogram("took", "Took.", new double[] { 0.5 });
             h.observe(0.25);
             h.observe(1);
-            s := reg.summary("lat", "Lat.", new decimal[] { 0.5 });
+            s := reg.summary("lat", "Lat.", new double[] { 0.5 });
             s.observe(8);
             expect(reg.prometheus()).should_be(lines(new string[] {
                 "# HELP depth Depth.", "# TYPE depth gauge", "depth 2",
@@ -595,7 +595,7 @@ tests "suite.library.observability.metrics" {
         }
         test "histograms and summaries are as in the other format" {
             reg := new registry();
-            h := reg.histogram("took", "Took.", new decimal[] { 1 });
+            h := reg.histogram("took", "Took.", new double[] { 1 });
             h.observe(0.5);
             expect(reg.openmetrics()).should_be(lines(new string[] {
                 "# HELP took Took.", "# TYPE took histogram", "took_bucket{le=\"1\"} 1", "took_bucket{le=\"+Inf\"} 1", "took_sum 0.5", "took_count 1", "# EOF" }));

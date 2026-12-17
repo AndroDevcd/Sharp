@@ -18,42 +18,42 @@ class address {
 }
 
 class animal {
-    legs : _int64 = 4;
+    legs : long = 4;
     private secret : string = "hidden";
     def sound() : string { return "..."; }
-    def legs_twice() : _int64 { return legs * 2; }
+    def legs_twice() : long { return legs * 2; }
 }
 
 class user base animal : greeter {
     name : string = "";
-    age : _int64 = 0;
-    ratio : decimal = 0.5;
-    small : _int8 = 1;
+    age : long = 0;
+    ratio : double = 0.5;
+    small : char = 1;
     alive : bool = true;
     home : address?;
     tags : list<string> = new list<string>();
     likes : color = color.red;
-    scores : _int64[]?;
+    scores : long[]?;
     friends : user[]?;
     anything : object?;
-    static count : _int64 = 7;
-    const kind : _int64 = 3;
+    static count : long = 7;
+    const kind : long = 3;
 
     user() { }
-    user(name: string, age: _int64) { self->name = name; self->age = age; }
+    user(name: string, age: long) { self->name = name; self->age = age; }
     user(home: address) { self->home = home; }
     override def greet(other: string) : string { return "hi " + other + ", I am " + name; }
-    def older(years: _int64) : _int64 { age += years; return age; }
-    def older(years: _int64, again: _int64) : _int64 { age += years * again; return age; }
+    def older(years: long) : long { age += years; return age; }
+    def older(years: long, again: long) : long { age += years * again; return age; }
     def rename(to: string) { name = to; }
-    def half() : decimal { return age / 2; }
+    def half() : double { return age / 2; }
     def is_adult() : bool { return age >= 18; }
     def move(to: address?) : address? { before := home; home = to; return before; }
     def fail() { throw new illegal_state_exception("thrown inside"); }
-    def many(a: _int64, b: _int64, c: _int64, d: _int64, e: _int64, f: _int64, g: _int64) : _int64 { return a + b * 10 + c * 100 + d * 1000 + e * 10000 + f * 100000 + g * 1000000; }
-    static def total() : _int64 { return count; }
-    static def add(a: _int64, b: decimal) : decimal { return a + b; }
-    static def tag(text: string, times: _int64) : string { made := new string_builder(); for(i : _int64 = 0; i < times; i++) { made.append(text); } return made.to_string()!!; }
+    def many(a: long, b: long, c: long, d: long, e: long, f: long, g: long) : long { return a + b * 10 + c * 100 + d * 1000 + e * 10000 + f * 100000 + g * 1000000; }
+    static def total() : long { return count; }
+    static def add(a: long, b: double) : double { return a + b; }
+    static def tag(text: string, times: long) : string { made := new string_builder(); for(i : long = 0; i < times; i++) { made.append(text); } return made.to_string()!!; }
 }
 
 class student base user {
@@ -62,29 +62,29 @@ class student base user {
     def sound() : string { return "hello"; }
 }
 
-class point { x : _int64 = 0; y : _int64 = 0; }
+class point { x : long = 0; y : long = 0; }
 
 class vault {
     label : string = "main";
-    private code : _int64 = 1234;
+    private code : long = 1234;
     protected owner : string = "ann";
-    const size : _int64 = 8;
+    const size : long = 8;
     vault() { }
-    private vault(code: _int64) { self->code = code; }
-    private def check(guess: _int64) : bool { return guess == code; }
+    private vault(code: long) { self->code = code; }
+    private def check(guess: long) : bool { return guess == code; }
     protected def hint() : string { return "four digits"; }
-    def shown() : _int64 { return code; }
+    def shown() : long { return code; }
 }
 
 def names(fields: list<field_info>) : string {
     text := new string_builder();
-    for(i : _int64 = 0; i < fields.size(); i++) { if(i > 0) { text.append(" "); } text.append(fields.at(i).name); }
+    for(i : long = 0; i < fields.size(); i++) { if(i > 0) { text.append(" "); } text.append(fields.at(i).name); }
     return text.to_string()!!;
 }
 
 def function_names(functions: list<function_info>) : string {
     text := new string_builder();
-    for(i : _int64 = 0; i < functions.size(); i++) { if(i > 0) { text.append(" "); } text.append(functions.at(i).to_string()!!); }
+    for(i : long = 0; i < functions.size(); i++) { if(i > 0) { text.append(" "); } text.append(functions.at(i).to_string()!!); }
     return text.to_string()!!;
 }
 
@@ -123,7 +123,7 @@ tests "suite.library.reflect" {
         test "find: no such class" { expect_true(reflect.find("suite.library.reflect#nobody") == null && reflect.find("") == null); }
         test "classes" { expect_true(reflect.classes().size() > 20 && reflect.classes().contains(shape())); }
         test "of a generic class" { expect(reflect.of<list<string> >().full_name + "|" + reflect.of<list<string> >().name).should_be("std#list<std#string>|list<string>"); }
-        test "of what is no class" { expect(refused { reflect.of<_int64[]>(); }).should_be("`_int64[]` is not a class of this program (a number or an array has no class)"); }
+        test "of what is no class" { expect(refused { reflect.of<long[]>(); }).should_be("`long[]` is not a class of this program (a number or an array has no class)"); }
 
         // where it stands
         test "base_class" { expect(shape().base_class()!!.name + ">" + shape().base_class()!!.base_class()!!.full_name).should_be("animal>std#_object_"); }
@@ -138,13 +138,13 @@ tests "suite.library.reflect" {
     tests "fields" {
         test "fields: those above first" { expect(names(shape().fields())).should_be("legs secret name age ratio small alive home tags likes scores friends anything kind"); }
         test "static_fields" { expect(names(shape().static_fields())).should_be("count"); }
-        test "field by name" { expect(shape().field("age")!!.to_string()!!).should_be("age : _int64"); }
+        test "field by name" { expect(shape().field("age")!!.to_string()!!).should_be("age : long"); }
         test "no such field" { expect_true(shape().field("nothing") == null); }
         test "field_or_fail" { expect_true(io_strings.starts_with(refused { shape().field_or_fail("nothing"); }, "`suite.library.reflect#user` has no field `nothing` (it has: legs, secret, name")); }
         test "types of fields" {
             expect(shape().field("ratio")!!.type.name + " " + shape().field("small")!!.type.name + " " + shape().field("home")!!.type.name + " " + shape().field("tags")!!.type.name
                 + " " + shape().field("scores")!!.type.name + " " + shape().field("friends")!!.type.name + " " + shape().field("anything")!!.type.name)
-                .should_be("decimal _int8 address list<string> _int64[] user[] object");
+                .should_be("double char address list<string> long[] user[] object");
         }
         test "type: full_name" { expect(shape().field("tags")!!.type.full_name).should_be("std#list<std#string>"); }
         test "type: is_number, is_class, is_text, is_array" {
@@ -217,7 +217,7 @@ tests "suite.library.reflect" {
         }
         test "write an array" {
             changed := new user("bob", 20);
-            marks := new _int64[2];
+            marks := new long[2];
             marks[1] = 9;
             shape().field("scores")!!.write(changed, marks);
             expect_true(changed.scores!![1] == 9);
@@ -227,18 +227,18 @@ tests "suite.library.reflect" {
             expect_true(user.count == 8);
         }
         test "a wrong object is refused" { expect(refused { shape().field("home")!!.write(new user("bob", 20), new point()); }).should_be("`suite.library.reflect#user.home` holds a `address` and was given a `point`"); }
-        test "an object for a number field" { expect(refused { shape().field("age")!!.write(new user("bob", 20), new address()); }).should_be("`suite.library.reflect#user.age` holds a `_int64` and was given a `address`"); }
+        test "an object for a number field" { expect(refused { shape().field("age")!!.write(new user("bob", 20), new address()); }).should_be("`suite.library.reflect#user.age` holds a `long` and was given a `address`"); }
         test "a number for an object field" { expect(refused { shape().field("name")!!.write(new user("bob", 20), 5); }).should_be("`suite.library.reflect#user.name` holds a `string` and was given a number"); }
-        test "an array for an object field" { expect(refused { shape().field("home")!!.write(new user("bob", 20), new _int64[2]); }).should_be("`suite.library.reflect#user.home` holds a `address` and was given a `_int64[]`"); }
-        test "a wrong array" { expect(refused { shape().field("friends")!!.write(new user("bob", 20), new _int64[2]); }).should_be("`suite.library.reflect#user.friends` holds a `user[]` and was given a `_int64[]`"); }
+        test "an array for an object field" { expect(refused { shape().field("home")!!.write(new user("bob", 20), new long[2]); }).should_be("`suite.library.reflect#user.home` holds a `address` and was given a `long[]`"); }
+        test "a wrong array" { expect(refused { shape().field("friends")!!.write(new user("bob", 20), new long[2]); }).should_be("`suite.library.reflect#user.friends` holds a `user[]` and was given a `long[]`"); }
         test "after a refusal the field is what it was" {
             changed := new user("bob", 20);
             shape().field("age")!!.write(changed, 44);
             refused { shape().field("home")!!.write(changed, new point()); };
             refused { shape().field("age")!!.write(changed, new address()); };
             refused { shape().field("name")!!.write(changed, 5); };
-            refused { shape().field("home")!!.write(changed, new _int64[2]); };
-            refused { shape().field("friends")!!.write(changed, new _int64[2]); };
+            refused { shape().field("home")!!.write(changed, new long[2]); };
+            refused { shape().field("friends")!!.write(changed, new long[2]); };
             expect_true(changed.home == null && changed.age == 44);
         }
         test "an array of a class below" {
@@ -249,18 +249,18 @@ tests "suite.library.reflect" {
     }
 
     tests "functions" {
-        test "functions: the class's own first" { expect_true(io_strings.starts_with(function_names(shape().functions()), "total() : _int64 add(_int64, decimal) : decimal tag(string, _int64) : string")
+        test "functions: the class's own first" { expect_true(io_strings.starts_with(function_names(shape().functions()), "total() : long add(long, double) : double tag(string, long) : string")
             || io_strings.contains(function_names(shape().own_functions()), "greet(string) : string")); }
         test "own_functions" {
             expect(function_names(shape().own_functions().sorted_by_text { it.to_string()!! }))
-                .should_be("add(_int64, decimal) : decimal fail() greet(string) : string half() : decimal is_adult() : _uint8 "
-                    + "many(_int64, _int64, _int64, _int64, _int64, _int64, _int64) : _int64 move(address) : address older(_int64) : _int64 "
-                    + "older(_int64, _int64) : _int64 rename(string) tag(string, _int64) : string total() : _int64");
+                .should_be("add(long, double) : double fail() greet(string) : string half() : double is_adult() : uchar "
+                    + "many(long, long, long, long, long, long, long) : long move(address) : address older(long) : long "
+                    + "older(long, long) : long rename(string) tag(string, long) : string total() : long");
         }
         test "functions of the classes above are there" { expect_true(shape().function("legs_twice") != null && shape().function("sound")!!.owner()!!.name == "animal"); }
         test "the class's own function replaces the one above" { expect(reflect.of<student>().function("sound")!!.owner()!!.name).should_be("student"); }
         test "no such function" { expect_true(shape().function("nothing") == null); }
-        test "function by name and count" { expect(shape().function("older", 2)!!.to_string()!!).should_be("older(_int64, _int64) : _int64"); }
+        test "function by name and count" { expect(shape().function("older", 2)!!.to_string()!!).should_be("older(long, long) : long"); }
         test "functions_named" { expect(shape().functions_named("older").size()).should_be(2); }
         test "parameters, result" {
             greet := greet_function();
@@ -270,7 +270,7 @@ tests "suite.library.reflect" {
             greet := greet_function();
             expect_true(shape().function("total")!!.is_static && !greet.is_static && !greet.is_constructor);
         }
-        test "constructors" { expect(function_names(shape().constructors())).should_be("user() user(string, _int64) user(address)"); }
+        test "constructors" { expect(function_names(shape().constructors())).should_be("user() user(string, long) user(address)"); }
         test "full_name, owner" { expect(greet_function().full_name + "|" + greet_function().owner()!!.name).should_be("suite.library.reflect#user.greet|user"); }
     }
 
@@ -310,9 +310,9 @@ tests "suite.library.reflect" {
         test "call: on a wrong object" { expect(refused { greet_function().call(new address(), "x"); }).should_be("`greet(string) : string` is a function of `suite.library.reflect#user`, and the object is a `suite.library.reflect#address`"); }
         test "many calls in a row" {
             caller := new user("cy", 40);
-            total : _int64 = 0;
+            total : long = 0;
             twice := shape().function("legs_twice")!!;
-            for(i : _int64 = 0; i < 20000; i++) { total += (twice.call(caller) as long_ref).value; }
+            for(i : long = 0; i < 20000; i++) { total += (twice.call(caller) as long_ref).value; }
             expect(total).should_be(160000);
         }
     }
@@ -324,7 +324,7 @@ tests "suite.library.reflect" {
         test "reflect.create" { expect(reflect.create<user>("fay", new int_ref(3)).greet("x")).should_be("hi x, I am fay"); }
         test "reflect.create without arguments" { expect_true(reflect.create<point>().x == 0); }
         test "create: no such constructor" {
-            expect(refused { shape().create(new int_ref(1), new int_ref(2)); }).should_be("`suite.library.reflect#user` has no constructor that takes (int_ref, int_ref) (it has: user(), user(string, _int64), user(address))");
+            expect(refused { shape().create(new int_ref(1), new int_ref(2)); }).should_be("`suite.library.reflect#user` has no constructor that takes (int_ref, int_ref) (it has: user(), user(string, long), user(address))");
         }
         test "create_array" { several := shape().create_array(3) as user[]; expect_true(sizeof(several) == 3 && several[0] == null && shape().create_array(0) == null); }
 
@@ -466,13 +466,13 @@ tests "suite.library.reflect" {
 
     // what an object is
     test "type_of" {
-        expect(reflect.type_of(ann()).name + " " + reflect.type_of(new user[1]).name + " " + reflect.type_of(new _int64[1]).name + " " + reflect.type_of(null).name + " " + reflect.type_of("text").name)
-            .should_be("user user[] _int64[] nothing string");
+        expect(reflect.type_of(ann()).name + " " + reflect.type_of(new user[1]).name + " " + reflect.type_of(new long[1]).name + " " + reflect.type_of(null).name + " " + reflect.type_of("text").name)
+            .should_be("user user[] long[] nothing string");
     }
 }
 
-def numbers(count: _int64) : object[] {
+def numbers(count: long) : object[] {
     made := new object[count];
-    for(i : _int64 = 0; i < count; i++) { made[i] = new int_ref(i + 1); }
+    for(i : long = 0; i < count; i++) { made[i] = new int_ref(i + 1); }
     return made;
 }

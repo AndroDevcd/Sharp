@@ -33,19 +33,19 @@ import (
  */
 class block_ends {
     table : token_table;
-    closer : _int32[];              // for a `{` token: the token of its `}`; -1 for any other token
+    closer : int[];              // for a `{` token: the token of its `}`; -1 for any other token
 
     block_ends(table: token_table) {
         self->table = table;
-        count : _int64 = table.count;
-        closer = new _int32[count + 1];
-        stack := new _int32[count + 1];
-        open : _int64 = 0;
-        kinds : _uint8[] = table.kinds!!;
+        count : long = table.count;
+        closer = new int[count + 1];
+        stack := new int[count + 1];
+        open : long = 0;
+        kinds : uchar[] = table.kinds!!;
 
-        for(t : _int64 = 0; t < count; t++) {
+        for(t : long = 0; t < count; t++) {
             closer[t] = 0 - 1;
-            kind : _int64 = kinds[t];
+            kind : long = kinds[t];
             if(kind == P_LBRACE) {
                 stack[open] = t;
                 open++;
@@ -57,23 +57,23 @@ class block_ends {
     }
 
     /** the token of the `}` closing the `{` at `token`, or -1 */
-    def closer_of(token: _int64) : _int64 {
+    def closer_of(token: long) : long {
         if(token < 0 || token >= table.count) { return 0 - 1; }
         return closer[token];
     }
 
     /** the first `{` token at or after `token` (stopping at the end of the file), or -1 */
-    def open_brace_from(token: _int64) : _int64 {
-        kinds : _uint8[] = table.kinds!!;
-        for(t : _int64 = token; t >= 0 && t < table.count; t++) {
+    def open_brace_from(token: long) : long {
+        kinds : uchar[] = table.kinds!!;
+        for(t : long = token; t >= 0 && t < table.count; t++) {
             if(kinds[t] == P_LBRACE) { return t; }
         }
         return 0 - 1;
     }
 
     /** the byte index just after the `}` that closes the `{` at `open_token`, or -1 */
-    def end_of_block(open_token: _int64) : _int64 {
-        c : _int64 = closer_of(open_token);
+    def end_of_block(open_token: long) : long {
+        c : long = closer_of(open_token);
         if(c < 0) { return 0 - 1; }
         return table.ends!![c];
     }
@@ -82,11 +82,11 @@ class block_ends {
      * The byte index just after the first `;` at or after token `from_token` that is
      * not inside brackets opened since. -1 when the file ends first.
      */
-    def end_of_semicolon_from(from_token: _int64) : _int64 {
-        kinds : _uint8[] = table.kinds!!;
-        depth : _int64 = 0;
-        for(t : _int64 = from_token; t >= 0 && t < table.count; t++) {
-            kind : _int64 = kinds[t];
+    def end_of_semicolon_from(from_token: long) : long {
+        kinds : uchar[] = table.kinds!!;
+        depth : long = 0;
+        for(t : long = from_token; t >= 0 && t < table.count; t++) {
+            kind : long = kinds[t];
             if(kind == P_LPAREN || kind == P_LBRACKET || kind == P_LBRACE) { depth++; }
             else if(kind == P_RPAREN || kind == P_RBRACKET || kind == P_RBRACE) {
                 depth--;
@@ -102,11 +102,11 @@ class block_ends {
      * `foreach(...) x;`, `catch(...) { ... }`. A parenthesised header is skipped,
      * then either a block or a statement up to its `;` follows.
      */
-    def end_of_statement_from(token: _int64) : _int64 {
-        kinds : _uint8[] = table.kinds!!;
-        t : _int64 = token + 1;
+    def end_of_statement_from(token: long) : long {
+        kinds : uchar[] = table.kinds!!;
+        t : long = token + 1;
         if(t < table.count && kinds[t] == P_LPAREN) {
-            depth : _int64 = 0;
+            depth : long = 0;
             while(t < table.count) {
                 if(kinds[t] == P_LPAREN) { depth++; }
                 else if(kinds[t] == P_RPAREN) {

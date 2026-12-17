@@ -13,7 +13,7 @@ import (
  * What the class record of the file says (doc/codegen.md 3.5), worked out
  * from the class and what of it is kept:
  *
- *      class shape { name : string; static count : _int64 = 0; def area() : decimal; }
+ *      class shape { name : string; static count : long = 0; def area() : decimal; }
  *      class circle base shape { radius : decimal; def area() : decimal { ... } }
  *
  *      circle      instance_fields   name (slot 0, declared by shape), radius (slot 1)
@@ -35,12 +35,12 @@ import (
 class class_layout {
     of : sharp_class;
     module : sharp_module;
-    is_module_globals : _int64 = 0;
-    is_closure_record : _int64 = 0;         // the class of a closure record (synthesized.sharp, codegen.md 6.12)
-    address : _int64 = 0 - 1;
+    is_module_globals : long = 0;
+    is_closure_record : long = 0;         // the class of a closure record (synthesized.sharp, codegen.md 6.12)
+    address : long = 0 - 1;
     name : string;                          // `string`, `list<std#string>`
     full_name : string;                     // `std#string`, `std#list<std#string>`
-    position : _int64 = 0;                  // where it is written (initialisation order, program_order.sharp)
+    position : long = 0;                  // where it is written (initialisation order, program_order.sharp)
     key : string = "";                      // what tells instances of one blueprint apart (their arguments)
 
     owner_layout : class_layout?;           // the class it is nested in; for a top-level class, its module's globals
@@ -57,8 +57,8 @@ class class_layout {
     static_flag : sharp_field?;             // @static_init_flag: set once static_init<C> has run
     static_init : function_layout?;         // static_init<C>; null when the class has no static part
     object_init : function_layout?;         // init<C>; null when an object has nothing to set up
-    fields_laid_out : _int64 = 0;
-    interfaces_collected : _int64 = 0;
+    fields_laid_out : long = 0;
+    interfaces_collected : long = 0;
 
     class_layout(of: sharp_class, module: sharp_module) {
         self->of = of;
@@ -74,7 +74,7 @@ class class_layout {
     }
 
     /** does the class have anything to run once (static values, enum values, static init blocks)? */
-    def has_static_part() : _int64 {
+    def has_static_part() : long {
         return static_entries.size() > 0;
     }
 }
@@ -82,7 +82,7 @@ class class_layout {
 /**
  * The name and full name a class is written with. A generic instance is its
  * blueprint's name with the canonical arguments (`list<std#string>`,
- * `number<decimal, std#double_ref>`), as the C++ compiler writes them; only
+ * `number<double, std#double_ref>`), as the C++ compiler writes them; only
  * reflection and stack traces read them (codegen.md 6.13).
  */
 def name_class(made: class_layout) {
@@ -114,7 +114,7 @@ def lay_out_fields(made: class_layout, fiber_slots: numbered, prog: sharp_progra
     if(made.base_layout != null) {
         lay_out_fields(made.base_layout!!, fiber_slots, prog);
         base_fields := made.base_layout!!.instance_fields;
-        for(i : _int64 = 0; i < base_fields.size(); i++) { made.instance_fields.add(base_fields.at(i)); }
+        for(i : long = 0; i < base_fields.size(); i++) { made.instance_fields.add(base_fields.at(i)); }
     }
 
     declared := made.of;
@@ -122,13 +122,13 @@ def lay_out_fields(made: class_layout, fiber_slots: numbered, prog: sharp_progra
     if(made.is_module_globals == 1) { own_fields = made.module.fields; }
 
     // enum values first, as the C++ compiler writes them
-    for(i : _int64 = 0; i < declared.enum_values.size(); i++) {
+    for(i : long = 0; i < declared.enum_values.size(); i++) {
         value := declared.enum_values.at(i);
         if(value.kept == 0) { continue; }
         value.address = made.static_fields.size();
         made.static_fields.add(value);
     }
-    for(i : _int64 = 0; i < own_fields.size(); i++) {
+    for(i : long = 0; i < own_fields.size(); i++) {
         field := own_fields.at(i);
         if(field.kept == 0) { continue; }
         if(is_static_storage(field, made)) {
@@ -147,7 +147,7 @@ def lay_out_fields(made: class_layout, fiber_slots: numbered, prog: sharp_progra
 }
 
 /** does a field live in the class's static object (or a fiber), not in each object? */
-def is_static_storage(field: sharp_field, made: class_layout) : _int64 {
+def is_static_storage(field: sharp_field, made: class_layout) : long {
     return made.is_module_globals == 1 || field.has(FLAG_STATIC) || field.has(FLAG_LOCALIZED);
 }
 
@@ -161,7 +161,7 @@ def collect_entries(made: class_layout) {
     statics : list<sharp_declaration>? = declared.static_initializers;
     if(made.is_module_globals == 1) { statics = made.module.global_initializers; }
     if(statics != null) {
-        for(i : _int64 = 0; i < statics!!.size(); i++) {
+        for(i : long = 0; i < statics!!.size(); i++) {
             entry := statics!!.at(i);
             if(entry.kept == 1 && !entry.has(FLAG_LOCALIZED)) { made.static_entries.add(entry); }
         }
@@ -171,7 +171,7 @@ def collect_entries(made: class_layout) {
     if(!has_kept_constructor(declared)) { return; }
     objects : list<sharp_declaration>? = declared.instance_initializers;
     if(objects != null) {
-        for(i : _int64 = 0; i < objects!!.size(); i++) {
+        for(i : long = 0; i < objects!!.size(); i++) {
             entry := objects!!.at(i);
             if(entry.kept == 1) { made.object_entries.add(entry); }
         }
@@ -179,11 +179,11 @@ def collect_entries(made: class_layout) {
 }
 
 /** does the executable have a constructor (or an `init(x)` conversion) of this class? */
-def has_kept_constructor(declared: sharp_class) : _int64 {
-    for(i : _int64 = 0; i < declared.constructors.size(); i++) {
+def has_kept_constructor(declared: sharp_class) : long {
+    for(i : long = 0; i < declared.constructors.size(); i++) {
         if(declared.constructors.at(i).kept == 1) { return 1; }
     }
-    for(i : _int64 = 0; i < declared.init_blocks.size(); i++) {
+    for(i : long = 0; i < declared.init_blocks.size(); i++) {
         block := declared.init_blocks.at(i);
         if(block.kept == 1 && block.parameters.size() > 0) { return 1; }
     }
@@ -197,10 +197,10 @@ def collect_interfaces(made: class_layout, by_address: list<class_layout>) {
     if(made.base_layout != null) {
         collect_interfaces(made.base_layout!!, by_address);
         above := made.base_layout!!.interface_layouts;
-        for(i : _int64 = 0; i < above.size(); i++) { add_interface(made, above.at(i)); }
+        for(i : long = 0; i < above.size(); i++) { add_interface(made, above.at(i)); }
     }
     own := made.of.interfaces;
-    for(i : _int64 = 0; i < own.size(); i++) {
+    for(i : long = 0; i < own.size(); i++) {
         listed := own.at(i);
         if(listed.kept == 1 && listed.address >= 0) { add_interface(made, by_address.at(listed.address)); }
     }
@@ -208,7 +208,7 @@ def collect_interfaces(made: class_layout, by_address: list<class_layout>) {
 
 /** add an interface to the class's list, once */
 def add_interface(made: class_layout, listed: class_layout) {
-    for(i : _int64 = 0; i < made.interface_layouts.size(); i++) {
+    for(i : long = 0; i < made.interface_layouts.size(); i++) {
         if(made.interface_layouts.at(i) == listed) { return; }
     }
     made.interface_layouts.add(listed);

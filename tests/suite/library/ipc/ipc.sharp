@@ -11,53 +11,53 @@ import ( std, std.testing, std.io, std.json, std.ipc, std.system, platform, plat
 @json
 class parcel {
     label : string = "";
-    weight : _int64 = 0;
+    weight : long = 0;
 }
 
 enum shade { light, dark }
 
 @ipc("sharp-suite-sorter")
 interface sorter {
-    def pack(label: string, weight: _int64) : parcel;
+    def pack(label: string, weight: long) : parcel;
     def maybe(text: string?) : string?;
-    def describe(colour: shade, fragile: bool, ratio: decimal, all: list<parcel>) : list<string>;
+    def describe(colour: shade, fragile: bool, ratio: double, all: list<parcel>) : list<string>;
     @oneway def note(text: string);
-    def notes() : _int64;
-    def count_to(last: _int64) : ipc_flow<_int64>;
-    def refuse(why: string) : _int64;
-    def nap(milliseconds: _int64) : _int64;
-    def who() : _int64;
-    def caller() : _int64;
+    def notes() : long;
+    def count_to(last: long) : ipc_flow<long>;
+    def refuse(why: string) : long;
+    def nap(milliseconds: long) : long;
+    def who() : long;
+    def caller() : long;
 }
 
 @ipc_service
 class parcel_sorter : sorter {
-    private noted : _int64 = 0;
+    private noted : long = 0;
 
-    override def pack(label: string, weight: _int64) : parcel {
+    override def pack(label: string, weight: long) : parcel {
         made := new parcel();
         made.label = label;
         made.weight = weight;
         return made;
     }
     override def maybe(text: string?) : string? { return text == null ? null : text!! + "!"; }
-    override def describe(colour: shade, fragile: bool, ratio: decimal, all: list<parcel>) : list<string> {
+    override def describe(colour: shade, fragile: bool, ratio: double, all: list<parcel>) : list<string> {
         out := new list<string>();
         out.add(colour.to_string() + " " + fragile + " " + ratio);
         foreach(one in all) { out.add(one.label); }
         return out;
     }
     override def note(text: string) { noted++; }
-    override def notes() : _int64 { return noted; }
-    override def count_to(last: _int64) : ipc_flow<_int64> {
-        return new ipc_flow<_int64>({ out ->
-            for(i : _int64 = 1; i <= last; i++) { if(!out.emit(i)) { return; } }
+    override def notes() : long { return noted; }
+    override def count_to(last: long) : ipc_flow<long> {
+        return new ipc_flow<long>({ out ->
+            for(i : long = 1; i <= last; i++) { if(!out.emit(i)) { return; } }
         });
     }
-    override def refuse(why: string) : _int64 { throw new illegal_state_exception(why); }
-    override def nap(milliseconds: _int64) : _int64 { thread.sleep(milliseconds); return milliseconds; }
-    override def who() : _int64 { return process.id(); }
-    override def caller() : _int64 { return ipc_caller.current()!!.process_id; }
+    override def refuse(why: string) : long { throw new illegal_state_exception(why); }
+    override def nap(milliseconds: long) : long { thread.sleep(milliseconds); return milliseconds; }
+    override def who() : long { return process.id(); }
+    override def caller() : long { return ipc_caller.current()!!.process_id; }
 }
 
 /** a name of its own for each test run: two runs of the suite do not meet */
@@ -107,10 +107,10 @@ tests "suite.library.ipc" {
     test "a stream, to its end and turned down early" {
         host := served(own_name("stream"));
         client := reaching(own_name("stream"));
-        sum : _int64 = 0;
+        sum : long = 0;
         client.count_to(100).collect({ value -> sum = sum + value; });
         expect(sum == 5050);
-        last : _int64 = 0;
+        last : long = 0;
         client.count_to(1000000).collect_while({ value -> (bool) last = value; return value < 3; });
         expect(last == 3);
         expect(client.notes() == 0);
@@ -161,7 +161,7 @@ tests "suite.library.ipc" {
         expect(pool.size() == 2);
         expect(pool.who() != process.id());
         expect(pool.pack("a", 1).label == "a");
-        sum : _int64 = 0;
+        sum : long = 0;
         pool.count_to(10).collect({ value -> sum = sum + value; });
         expect(sum == 55);
         pool.close();
@@ -192,7 +192,7 @@ tests "suite.library.ipc" {
             expect(client.describe(shade.dark, true, 1.5, new list<parcel>()).size()).named("a list").should_be(2);
             expect(client.notes()).named("a number").should_be(3);
             expect(ipc.calls().at(0).args()).named("what was sent").should_be("[\"books\",\"12\"]");
-            expect(ipc.calls().at(0).arg<_int64>(1)).named("one argument").should_be(12);
+            expect(ipc.calls().at(0).arg<long>(1)).named("one argument").should_be(12);
             expect(ipc.last().method()).named("the last call").should_be("notes");
             expect(ipc.count("pack")).named("counted").should_be(1);
             expect(ipc.last().caller_id()).named("the caller is this program").should_be(process.id());
@@ -222,12 +222,12 @@ tests "suite.library.ipc" {
         test "a pretend service streams" {
             ipc := test_ipc();
             ipc.service("sharp-suite-sorter").on("count_to") {
-                for(i : _int64 = 1; i <= it.arg<_int64>(0); i++) { if(!it.emit(i)) { return; } }
+                for(i : long = 1; i <= it.arg<long>(0); i++) { if(!it.emit(i)) { return; } }
             };
-            sum : _int64 = 0;
+            sum : long = 0;
             new sorter_service_client().count_to(4).collect({ value -> sum = sum + value; });
             expect(sum).named("to its end").should_be(10);
-            last : _int64 = 0;
+            last : long = 0;
             new sorter_service_client().count_to(100).collect_while({ value -> (bool) last = value; return value < 2; });
             expect(last).named("turned down early").should_be(2);
         }
@@ -240,7 +240,7 @@ tests "suite.library.ipc" {
             expect(client.pack("books", 12).weight).named("a call").should_be(12);
             client.note("a");
             expect(client.notes()).named("@oneway").should_be(1);
-            sum : _int64 = 0;
+            sum : long = 0;
             client.count_to(4).collect({ value -> sum = sum + value; });
             expect(sum).named("a stream").should_be(10);
             kind : string = "";
@@ -249,7 +249,7 @@ tests "suite.library.ipc" {
             other := ipc.client("sharp-suite-sorter");
             expect(other.process_id).named("another program").should_be(10000);
             expect(other.call("pack", "[\"tea\",\"3\"]")).named("called by name").should_be("[{\"label\":\"tea\",\"weight\":3}]");
-            seen : _int64 = 0;
+            seen : long = 0;
             other.calls { seen = client.caller(); };
             expect(seen).named("ipc_caller").should_be(10000);
             expect(ipc.last().caller_id()).named("kept").should_be(10000);

@@ -31,15 +31,15 @@ import (
  *      a second time to unlock, and refuses an array held in a variable (it
  *      tests the variable's type, not the array's): an accident, not a rule.
  */
-def analyse_lock(context: analysis_context, node: _int64) : bound_statement {
-    object_node : _int64 = context.tree.first_child!![node];
-    body_node : _int64 = 0 - 1;
+def analyse_lock(context: analysis_context, node: long) : bound_statement {
+    object_node : long = context.tree.first_child!![node];
+    body_node : long = 0 - 1;
     if(object_node >= 0) { body_node = context.tree.next_sibling!![object_node]; }
     locked : bound_expression = new bound_error(context.unit, node, context.session.types.error_type);
     if(object_node >= 0) { locked = analyse_value(context, object_node, null); }
 
     type : resolved_type = locked.type;
-    lockable : _int64 = type.kind == RT_ERROR || type.kind == RT_CLASS || type.kind == RT_OBJECT || type.kind == RT_FUNCTION
+    lockable : long = type.kind == RT_ERROR || type.kind == RT_CLASS || type.kind == RT_OBJECT || type.kind == RT_FUNCTION
                         || type.is_array == 1;
     if(lockable == 0) { report_not_lockable(context, locked, object_node); }
 
@@ -52,7 +52,7 @@ def analyse_lock(context: analysis_context, node: _int64) : bound_statement {
 }
 
 /** E0615 */
-def report_not_lockable(context: analysis_context, locked: bound_expression, node: _int64) {
+def report_not_lockable(context: analysis_context, locked: bound_expression, node: long) {
     d := problem_over(context, "E0615", "only an object can be locked, and this is " + described_value(locked), node);
     d.with_label("has no lock");
     d.with_note("every object (an object of a class, an array) carries a lock that one fiber at a time can hold; a number or `null` carries none");

@@ -14,7 +14,7 @@ import (
  *
  *      utype             = type_identifier [ "[" "]" ] [ "?" ] [ "?" ] ;
  *      type_identifier   = native_type | function_ptr | reference_pointer ;
- *      native_type       = "decimal" | "object" | "bool" | "_int8" | ... | "_uint64" ;
+ *      native_type       = "decimal" | "object" | "bool" | "char" | ... | "ulong" ;
  *      function_ptr      = utype_arg_list_opt "(" [ "nil" | utype ] ")" ;
  *      reference_pointer = [ identifier { "." identifier } "#" ]
  *                          reference_item { "." reference_item } ;
@@ -32,9 +32,9 @@ import (
  */
 
 /** utype: a complete type, with its `[]` and `?` */
-def parse_type(p: parse_state, parent: _int64) : _int64 {
-    type : _int64 = p.child(parent, N_TYPE);
-    kind : _int64 = p.kind();
+def parse_type(p: parse_state, parent: long) : long {
+    type : long = p.child(parent, N_TYPE);
+    kind : long = p.kind();
 
     if(is_native_type(kind)) {
         p.child(type, N_NATIVE_TYPE);
@@ -72,9 +72,9 @@ def parse_type(p: parse_state, parent: _int64) : _int64 {
  * utype_naked: a type without `[]` and `?` - what follows `new`.
  * (`new int_ref[5]`: the brackets are the array size, see parse_new.)
  */
-def parse_naked_type(p: parse_state, parent: _int64) : _int64 {
-    type : _int64 = p.child(parent, N_TYPE);
-    kind : _int64 = p.kind();
+def parse_naked_type(p: parse_state, parent: long) : long {
+    type : long = p.child(parent, N_TYPE);
+    kind : long = p.kind();
 
     if(is_native_type(kind)) {
         p.child(type, N_NATIVE_TYPE);
@@ -103,7 +103,7 @@ def report_not_a_type(p: parse_state) {
         return;
     }
     p.error("expected a type, found " + p.describe_current())
-     .with_label("a type is a name such as `string` or `list<int_ref>`, a number type such as `_int64`, or a function type `(int_ref)(string)`");
+     .with_label("a type is a name such as `string` or `list<int_ref>`, a number type such as `long`, or a function type `(int_ref)(string)`");
 }
 
 /**
@@ -112,8 +112,8 @@ def report_not_a_type(p: parse_state) {
  *      string          std#string          list<int>           outer.inner
  *      std.io#file     pair<k, v>.entry
  */
-def parse_type_name(p: parse_state, parent: _int64) : _int64 {
-    name : _int64 = p.child(parent, N_TYPE_NAME);
+def parse_type_name(p: parse_state, parent: long) : long {
+    name : long = p.child(parent, N_TYPE_NAME);
 
     if(module_path_follows(p)) {
         parse_module_path(p, name);
@@ -128,8 +128,8 @@ def parse_type_name(p: parse_state, parent: _int64) : _int64 {
 }
 
 /** reference_item: one name of a type, with its generic arguments: list<int> */
-def parse_type_part(p: parse_state, parent: _int64) {
-    part : _int64 = p.child(parent, N_TYPE_PART);
+def parse_type_part(p: parse_state, parent: long) {
+    part : long = p.child(parent, N_TYPE_PART);
     if(p.expect(T_IDENTIFIER, "the name of a type") == 0) { return; }
 
     if(p.at(P_LESS)) {
@@ -146,8 +146,8 @@ def parse_type_part(p: parse_state, parent: _int64) {
  * Does `a.b.c#` start here? The names before a `#` are a module, and only the
  * `#` shows it, so this looks ahead over `name . name . name` for one.
  */
-def module_path_follows(p: parse_state) : _int64 {
-    ahead : _int64 = 0;
+def module_path_follows(p: parse_state) : long {
+    ahead : long = 0;
     while(p.peek(ahead) == T_IDENTIFIER && p.peek(ahead + 1) == P_DOT) {
         ahead += 2;
     }
@@ -155,8 +155,8 @@ def module_path_follows(p: parse_state) : _int64 {
 }
 
 /** std.io#   (the caller checked module_path_follows) */
-def parse_module_path(p: parse_state, parent: _int64) {
-    path : _int64 = p.child(parent, N_MODULE_PATH);
+def parse_module_path(p: parse_state, parent: long) {
+    path : long = p.child(parent, N_MODULE_PATH);
     p.child(path, N_NAME);
     p.advance();
     while(p.accept(P_DOT) == 1) {
@@ -201,10 +201,10 @@ def close_generic(p: parse_state) {
  * First the parameter types (a parameter may have a name, it is documentation
  * only), then what the function returns: a type, `nil` or nothing.
  */
-def parse_function_type(p: parse_state, parent: _int64) : _int64 {
-    function : _int64 = p.child(parent, N_FUNCTION_TYPE);
+def parse_function_type(p: parse_state, parent: long) : long {
+    function : long = p.child(parent, N_FUNCTION_TYPE);
 
-    parameters : _int64 = p.child(function, N_PARAMETERS);
+    parameters : long = p.child(function, N_PARAMETERS);
     p.expect(P_LPAREN, "`(`");
     if(!p.at(P_RPAREN)) {
         parse_optionally_named_parameter(p, parameters);
@@ -214,7 +214,7 @@ def parse_function_type(p: parse_state, parent: _int64) : _int64 {
     }
     p.expect(P_RPAREN, "`)`");
 
-    result : _int64 = p.child(function, N_RETURN_TYPE);
+    result : long = p.child(function, N_RETURN_TYPE);
     p.expect(P_LPAREN, "`(` and the type the function returns");
     if(p.accept(K_NIL) == 0 && !p.at(P_RPAREN)) {
         parse_type(p, result);
@@ -224,8 +224,8 @@ def parse_function_type(p: parse_state, parent: _int64) : _int64 {
 }
 
 /** utype_arg_opt:  `name: type`  or just  `type` */
-def parse_optionally_named_parameter(p: parse_state, parent: _int64) {
-    parameter : _int64 = p.child(parent, N_PARAMETER);
+def parse_optionally_named_parameter(p: parse_state, parent: long) {
+    parameter : long = p.child(parent, N_PARAMETER);
     if(p.at(T_IDENTIFIER) && p.peek(1) == P_COLON) {
         p.advance();
         p.advance();
@@ -240,10 +240,10 @@ def parse_optionally_named_parameter(p: parse_state, parent: _int64) {
  *
  * Every parameter has a name and a type.
  */
-def parse_parameters(p: parse_state, parent: _int64) : _int64 {
-    parameters : _int64 = p.child(parent, N_PARAMETERS);
+def parse_parameters(p: parse_state, parent: long) : long {
+    parameters : long = p.child(parent, N_PARAMETERS);
     p.expect(P_LPAREN, "`(`");
-    opener : _int64 = p.position - 1;
+    opener : long = p.position - 1;
     if(!p.at(P_RPAREN)) {
         parse_parameter(p, parameters);
         for( ;; ) {
@@ -272,20 +272,20 @@ def parse_parameters(p: parse_state, parent: _int64) : _int64 {
  *
  *      def printf(format: string, ..., count: c_int, ratio: c_double) : c_int;
  *
- * A parameter takes annotations (`def user(@path("id") id: _int64)`, an
+ * A parameter takes annotations (`def user(@path("id") id: long)`, an
  * annotation declared `on param` or with no `on` - parse_annotations.sharp).
  * They hang LAST under the parameter, after its type, which keeps its place.
  */
-def parse_parameter(p: parse_state, parent: _int64) {
-    annotations : _int64 = 0 - 1;
+def parse_parameter(p: parse_state, parent: long) {
+    annotations : long = 0 - 1;
     if(p.at(P_AT)) { annotations = parse_annotations(p); }
     if(p.at(P_DOT) && p.peek(1) == P_DOT && p.peek(2) == P_DOT) {
         if(annotations >= 0) { report_misplaced_annotations(p, annotations, ", not on the `...` of a C function"); }
-        mark : _int64 = p.child(parent, N_VARIADIC);
+        mark : long = p.child(parent, N_VARIADIC);
         p.advance(); p.advance(); p.advance();
         return;
     }
-    parameter : _int64 = p.child(parent, N_PARAMETER);
+    parameter : long = p.child(parent, N_PARAMETER);
     if(p.expect(T_IDENTIFIER, "the name of a parameter") == 0) { return; }
     if(p.expect(P_COLON, "`:` and the type of the parameter") == 1) {
         parse_type(p, parameter);

@@ -9,19 +9,19 @@ import (
 // components, and everything that asks them for a value: what the editor ties together
 
 interface clock {
-    def now_ms() : _int64;
+    def now_ms() : long;
 }
 
 class wall_clock : clock {
-    override def now_ms() : _int64 { return 1; }
+    override def now_ms() : long { return 1; }
 }
 
 class fixed_clock : clock {
-    at : _int64;
+    at : long;
 
-    fixed_clock(at: _int64) { self->at = at; }
+    fixed_clock(at: long) { self->at = at; }
 
-    override def now_ms() : _int64 { return at; }
+    override def now_ms() : long { return at; }
 }
 
 class engine {
@@ -31,7 +31,7 @@ class engine {
 }
 
 class logger {
-    lines : _int64 = 0;
+    lines : long = 0;
 }
 
 component {
@@ -50,7 +50,7 @@ class service {
     inject time : clock;
     inject(tools) log : logger;
 
-    def age() : _int64 {
+    def age() : long {
         inject motor : engine;
         return time.now_ms() + motor.time.now_ms();
     }
@@ -61,7 +61,7 @@ def stand_in() {
     provide<service>() { return new service(); };
 }
 
-def main(args: string[]) : int_ref {
+def main(args: string[]) : int {
     now := get<clock>();
     named := get<logger>("fresh");
     println("" + now.now_ms() + named.lines + new service().age());

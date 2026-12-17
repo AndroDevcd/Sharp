@@ -44,7 +44,7 @@ class coroutine_exceptions {
 
     private static guard : object = new _object_();
     private static handler : coroutine_exception_handler?;
-    private static reported : _int64 = 0;
+    private static reported : long = 0;
     private static held : list<throwable>?;     // not null while a test keeps them (hold / release)
 
     /** Install the handler for uncaught coroutine exceptions; null prints them instead. */
@@ -55,8 +55,8 @@ class coroutine_exceptions {
     }
 
     /** how many uncaught coroutine exceptions were reported since the program started */
-    static def count() : _int64 {
-        total : _int64 = 0;
+    static def count() : long {
+        total : long = 0;
         lock(guard) {
             total = reported;
         }
@@ -86,7 +86,7 @@ class coroutine_exceptions {
         seen := new list<throwable>();
         lock(guard) {
             if(held != null) {
-                for(i : _int64 = 0; i < held!!.size(); i++) { seen.add(held!!.at(i)); }
+                for(i : long = 0; i < held!!.size(); i++) { seen.add(held!!.at(i)); }
             }
         }
         return seen;
@@ -177,7 +177,7 @@ class coroutine_exceptions {
     }
 
     /** the function of the fiber that calls the handler */
-    static def handler_entry(args: object[]) : int_ref {
+    static def handler_entry(args: object[]) : int {
         receiver : coroutine_exception_handler = args[0] as coroutine_exception_handler;
         failed := args[1] as job;
         error := args[2] as throwable;

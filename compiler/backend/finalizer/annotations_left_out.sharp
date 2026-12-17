@@ -31,7 +31,7 @@ def warn_annotated_functions_left_out(analysed: analysed_program, warnings: list
     prog : sharp_program = analysed.prog;
     if(prog.annotation_uses_made.size() == 0) { return; }
     functions : list<sharp_function> = analysed.functions;
-    for(i : _int64 = 0; i < functions.size(); i++) {
+    for(i : long = 0; i < functions.size(); i++) {
         function := functions.at(i);
         if(function.kept == 1 || function.kind != D_FUNCTION || function.is_lambda == 1) { continue; }
         if(function.is_generic() || function.origin != null || function.blueprint != null) { continue; }
@@ -41,7 +41,7 @@ def warn_annotated_functions_left_out(analysed: analysed_program, warnings: list
         if(uses == null) { continue; }
 
         names := new string_builder("");
-        for(j : _int64 = 0; j < uses!!.size(); j++) {
+        for(j : long = 0; j < uses!!.size(); j++) {
             use := uses!!.at(j);
             if(use.made == null || use.declaration.class_of.module.name == "std") { continue; }
             if(sizeof(names.build().data) > 0) { names.append(", "); }

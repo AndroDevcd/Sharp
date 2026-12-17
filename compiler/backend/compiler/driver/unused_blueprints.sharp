@@ -74,11 +74,11 @@ import (
  */
 class stand_in_marks {
     // how long each list was before the first stand-in was made: what lies past these is theirs
-    instances : _int64;             // sharp_program.generic_instances
-    function_instances : _int64;    // sharp_program.pending_functions
-    analysed_functions : _int64;    // analysis_session.analysed_functions
-    requests : _int64;              // analysis_session.unsettled_requests
-    problems : _int64;              // analysis_session.problems
+    instances : long;             // sharp_program.generic_instances
+    function_instances : long;    // sharp_program.pending_functions
+    analysed_functions : long;    // analysis_session.analysed_functions
+    requests : long;              // analysis_session.unsettled_requests
+    problems : long;              // analysis_session.problems
 
     stand_in_marks(session: analysis_session) {
         instances = session.prog.generic_instances.size();
@@ -95,8 +95,8 @@ def analyse_unused_blueprints(session: analysis_session) : stand_in_marks {
     marks := new stand_in_marks(session);
 
     // 1. the generic classes nothing made an instance of
-    classes : _int64 = prog.all_classes.size();       // (fixed: making instances may add classes)
-    for(i : _int64 = 0; i < classes; i++) {
+    classes : long = prog.all_classes.size();       // (fixed: making instances may add classes)
+    for(i : long = 0; i < classes; i++) {
         declared := prog.all_classes.at(i);
         if(!declared.is_generic() || has_instances(declared)) { continue; }
         if(declared.owner != null && declared.owner!!.is_open()) { continue; }
@@ -111,9 +111,9 @@ def analyse_unused_blueprints(session: analysis_session) : stand_in_marks {
     // 2. the generic functions nothing made an instance of. After the classes: a generic
     //    function of a generic class is looked for in the instances that exist by now,
     //    the stand-ins of step 1 among them
-    before : _int64 = prog.pending_functions.size();
-    blueprints : _int64 = prog.generic_functions.size();
-    for(i : _int64 = 0; i < blueprints; i++) {
+    before : long = prog.pending_functions.size();
+    blueprints : long = prog.generic_functions.size();
+    for(i : long = 0; i < blueprints; i++) {
         if(prog.library_on_demand == 1 && prog.generic_functions.at(i).unit.on_demand == 1) { continue; }
         function : sharp_function? = copy_to_stand_in_for(prog.generic_functions.at(i));
         if(function == null) { continue; }
@@ -124,14 +124,14 @@ def analyse_unused_blueprints(session: analysis_session) : stand_in_marks {
 }
 
 /** has the program made an instance of this generic class? */
-def has_instances(blueprint: sharp_class) : _int64 {
+def has_instances(blueprint: sharp_class) : long {
     return blueprint.instance_list != null && blueprint.instance_list!!.size() > 0;
 }
 
 /** `count` times "not known": the type arguments of a stand-in */
-def unknown_types(session: analysis_session, count: _int64) : list<resolved_type> {
+def unknown_types(session: analysis_session, count: long) : list<resolved_type> {
     types := new list<resolved_type>();
-    for(i : _int64 = 0; i < count; i++) { types.add(session.types.error_type); }
+    for(i : long = 0; i < count; i++) { types.add(session.types.error_type); }
     return types;
 }
 
@@ -154,9 +154,9 @@ def copy_to_stand_in_for(written: sharp_function) : sharp_function? {
     owner : sharp_class = written.owner!!;
     if(owner.instance_list == null || !owner.is_generic()) { return null; }     // (inside a class nested in a generic one: not followed)
     first : sharp_function? = null;
-    for(i : _int64 = 0; i < owner.instance_list!!.size(); i++) {
+    for(i : long = 0; i < owner.instance_list!!.size(); i++) {
         instance := owner.instance_list!!.at(i);
-        for(j : _int64 = 0; j < instance.functions.size(); j++) {
+        for(j : long = 0; j < instance.functions.size(); j++) {
             copy := instance.functions.at(j);
             if(copy.node != written.node || copy.unit != written.unit || !copy.is_generic()) { continue; }
             if(function_has_instances(copy)) { return null; }
@@ -167,7 +167,7 @@ def copy_to_stand_in_for(written: sharp_function) : sharp_function? {
 }
 
 /** has the program made an instance of this generic function? */
-def function_has_instances(blueprint: sharp_function) : _int64 {
+def function_has_instances(blueprint: sharp_function) : long {
     return blueprint.instances != null && !blueprint.instances!!.is_empty();
 }
 
@@ -182,7 +182,7 @@ def function_has_instances(blueprint: sharp_function) : _int64 {
  */
 def forget_stand_ins(session: analysis_session, marks: stand_in_marks) {
     prog : sharp_program = session.prog;
-    for(i : _int64 = marks.problems; i < session.problems.size(); i++) {
+    for(i : long = marks.problems; i < session.problems.size(); i++) {
         session.problems.put(i, as_unused_code_warning(session.problems.at(i)));
     }
 
@@ -226,7 +226,7 @@ def as_unused_code_warning(d: diagnostic) : diagnostic {
 /** the key a generic function keeps an instance under: the keys of its type arguments, with commas (generic_functions.sharp) */
 def key_of_type_arguments(arguments: list<resolved_type>) : string {
     key := new string_builder("");
-    for(i : _int64 = 0; i < arguments.size(); i++) {
+    for(i : long = 0; i < arguments.size(); i++) {
         if(i > 0) { key.append(","); }
         key.append(arguments.at(i).key());
     }

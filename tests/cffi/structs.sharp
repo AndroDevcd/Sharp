@@ -15,13 +15,13 @@ class rect16 base c_struct { x : c_int; y : c_int; w : c_int; h : c_int; }
 class vec2 base c_struct { x : c_float; y : c_float; }
 class color4 base c_struct { r : c_uchar; g : c_uchar; b : c_uchar; a : c_uchar; }
 class dvec2 base c_struct { x : c_double; y : c_double; }
-class mixed_id base c_struct { a : _int64; b : c_double; }
+class mixed_id base c_struct { a : long; b : c_double; }
 class mixed_di base c_struct { a : c_double; b : c_int; }
-class big24 base c_struct { a : _int64; b : _int64; c : _int64; }
+class big24 base c_struct { a : long; b : long; c : long; }
 class vec3 base c_struct { x : c_float; y : c_float; z : c_float; }
 class vec4 base c_struct { x : c_float; y : c_float; z : c_float; w : c_float; }
 class dvec4 base c_struct { a : c_double; b : c_double; c : c_double; d : c_double; }
-class pad16 base c_struct { a : c_char; b : _int64; }
+class pad16 base c_struct { a : c_char; b : long; }
 class small4 base c_struct { a : c_short; b : c_char; }
 class tiny3 base c_struct { a : c_char; b : c_char; c : c_char; }
 class odd8 base c_struct { a : c_int; b : c_char; }
@@ -30,7 +30,7 @@ class if8 base c_struct { a : c_int; b : c_float; }
 class fid16 base c_struct { a : c_float; b : c_int; c : c_double; }
 // an array member, and the size C has for the struct (checked when a function that uses it is linked)
 class record32 base c_struct {
-    static const c_bytes : _int64 = 32;
+    static const c_bytes : long = 32;
     name : c_char[] = new c_char[20];
     n : c_int;
     v : c_double;
@@ -38,7 +38,7 @@ class record32 base c_struct {
 class block160 base c_struct { values : c_int[] = new c_int[40]; }
 // declared a size it does not have: every function that takes it is refused
 class wrong_size base c_struct {
-    static const c_bytes : _int64 = 24;
+    static const c_bytes : long = 24;
     x : c_int; y : c_int; w : c_int; h : c_int;
 }
 
@@ -95,10 +95,10 @@ extern "c_test" {
     def take_rect16(v: wrong_size) : c_double;
 }
 
-checks : _int64 = 0;
-failures : _int64 = 0;
+checks : long = 0;
+failures : long = 0;
 
-def same(name: string, got: decimal, want: decimal) {
+def same(name: string, got: double, want: double) {
     checks++;
     if(got != want) {
         failures++;
@@ -209,8 +209,8 @@ def main(args: string[]) {
     blocks := make_block160(2);
     same("forty items back", blocks.values[0] + blocks.values[39], 2 + 80);
     blocks.values[39] = 1;
-    expected : decimal = 0;
-    for(i : _int64 = 0; i < 39; i++) { expected = expected + (i + 1) * (2 * (i + 1)); }
+    expected : double = 0;
+    for(i : long = 0; i < 39; i++) { expected = expected + (i + 1) * (2 * (i + 1)); }
     same("forty items in", take_block160(blocks), expected + 40);
 
     // ---- a struct declared with a size it does not have

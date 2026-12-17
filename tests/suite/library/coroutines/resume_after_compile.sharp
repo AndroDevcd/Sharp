@@ -49,7 +49,7 @@ import (
  * for that: its setter is private to it.)
  */
 class running_count {
-    value : _int64 = 0;
+    value : long = 0;
         set value -> { self->value = value; }
 }
 
@@ -65,7 +65,7 @@ def wait_here() {
 }
 
 /** the function that is compiled while the coroutines wait inside it */
-def middle(n: decimal) : decimal {
+def middle(n: double) : double {
     if(n == 0) {
         wait_here();
         return 1;
@@ -80,14 +80,14 @@ tests "suite.library.coroutines.resume_after_compile" {
         quick.value = 0;
         jobs := new list<job>();
         lock(guard) {
-            for(i : decimal = 0; i < 5; i++) {
+            for(i : double = 0; i < 5; i++) {
                 jobs.add(launch_on(dispatchers.default_pool(), { -> middle(0); }));
             }
 
             // let every coroutine reach the lock and wait for it
             delay(200);
 
-            for(i : decimal = 0; i < 20; i++) {
+            for(i : double = 0; i < 20; i++) {
                 middle(1);
             }
         }

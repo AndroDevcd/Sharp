@@ -166,7 +166,7 @@ tests "suite.library.text2.html_template_tests" {
         }
         test "no value, however hostile, adds a tag to the page" {
             hostile := new string[] { "<script>alert(1)</script>", "\"><img src=x onerror=alert(1)>", "'-alert(1)-'", "javascript:alert(1)", "</style><script>", "--><script>", "\\\"; alert(1); //" };
-            for(i : _int64 = 0; i < sizeof(hostile); i++) {
+            for(i : long = 0; i < sizeof(hostile); i++) {
                 page := new html_template("<p>{v}</p><a title=\"{v}\" href=\"{v}\" onclick=\"f('{v}')\">x</a><script>var a = '{v}'; var b = {v};</script><style>p{content:\"{v}\"; color:{v}}</style>");
                 page.put("v", hostile[i]);
                 out := page.render();

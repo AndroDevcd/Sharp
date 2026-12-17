@@ -33,14 +33,14 @@ up by its name and hands the arguments over as the machine's C calling conventio
 
 | written | C | notes |
 |---|---|---|
-| `c_char` `c_uchar` `c_short` `c_ushort` `c_int` `c_uint` `c_longlong` `c_ulonglong` | the same | other names for `_int8` ... `_uint64`, which may be written instead |
-| `c_double` | `double` | `decimal` |
+| `c_char` `c_uchar` `c_short` `c_ushort` `c_int` `c_uint` `c_longlong` `c_ulonglong` | the same | other names for `char` ... `ulong`, which may be written instead |
+| `c_double` | `double` | `double` |
 | `c_float` | `float` | a decimal in Sharp |
 | `c_long` `c_ulong` | `long` | 32 bits on Windows and 32-bit machines, 64 on 64-bit Linux |
 | `c_size` `c_ssize` | `size_t` `ssize_t` | as wide as an address |
 | `pointer` | any pointer | an address as a number; 0 is NULL |
 | `string` | `const char *` | handed over as a copy with the 0 at its end; null is NULL. A C string that comes back is copied into a new string |
-| `_int32[]`, `decimal[]` ... | a pointer to the items | in place: C reads and writes the array itself |
+| `int[]`, `double[]` ... | a pointer to the items | in place: C reads and writes the array itself |
 | a class based on `c_struct` | a struct **by value** | section 3 |
 | ... written with `?` | a **pointer** to the struct | null is NULL |
 | a function type: `(c_int, c_int)(c_int)` | a pointer to a function | a Sharp function C can call: section 3a |
@@ -54,7 +54,7 @@ and `pointer` are known to the compiler by name, because C tells them apart and 
 
 ```
 extern "c" {
-    def sprintf(into: _int8[], format: string, ..., count: c_int, ratio: c_double, name: string) : c_int;
+    def sprintf(into: char[], format: string, ..., count: c_int, ratio: c_double, name: string) : c_int;
 }
 ```
 
@@ -93,7 +93,7 @@ struct is linked - a field that is missing or of another type is found before th
 
 ```
 class SDL_Rect base c_struct {
-    static const c_bytes : _int64 = 16;     // sizeof(SDL_Rect)
+    static const c_bytes : long = 16;     // sizeof(SDL_Rect)
     x : c_int; y : c_int; w : c_int; h : c_int;
 }
 ```
@@ -107,7 +107,7 @@ than the C member, or stands in another place
 ## 3a. Functions handed to C
 
 ```
-extern "c" { def qsort(items: _int32[], count: c_size, width: c_size, compare: (pointer, pointer)(c_int)); }
+extern "c" { def qsort(items: int[], count: c_size, width: c_size, compare: (pointer, pointer)(c_int)); }
 
 qsort(values, n, 4, { a: pointer, b: pointer -> return ...; });
 ```

@@ -61,12 +61,12 @@ import ( std.c, std.io, std.di, platform )
  *      Java comparison: DatagramSocket / DatagramPacket / MulticastSocket.joinGroup, InetAddress.getAllByName.
  */
 class datagram {
-    data : _int8[];
+    data : char[];
     /** the address it came from */
     host : string;
-    port : _int64;
+    port : long;
 
-    datagram(data: _int8[], host: string, port: _int64) {
+    datagram(data: char[], host: string, port: long) {
         self->data = data;
         self->host = host;
         self->port = port;
@@ -77,23 +77,23 @@ class datagram {
         return new string(data, 0, sizeof(data));
     }
 
-    def size() : _int64 { return sizeof(data); }
+    def size() : long { return sizeof(data); }
 }
 
 /** the calls tcp does not need, per system (the rest are in system_sockets.sharp); setsockopt with bytes is for `struct ip_mreq` */
 class udp_posix {
     extern "unix:c" {
-        static def sendto(s: c_int, data: _int8[], count: c_size, flags: c_int, to: socket_address?, length: c_uint) : c_ssize;
-        static def recvfrom(s: c_int, into: _int8[], count: c_size, flags: c_int, from: socket_address?, length: _int32[]) : c_ssize;
-        static def setsockopt(s: c_int, level: c_int, name: c_int, value: _int8[], length: c_uint) : c_int;
+        static def sendto(s: c_int, data: char[], count: c_size, flags: c_int, to: socket_address?, length: c_uint) : c_ssize;
+        static def recvfrom(s: c_int, into: char[], count: c_size, flags: c_int, from: socket_address?, length: int[]) : c_ssize;
+        static def setsockopt(s: c_int, level: c_int, name: c_int, value: char[], length: c_uint) : c_int;
     }
 }
 
 class udp_windows {
     extern "windows:ws2_32" {
-        static def sendto(s: pointer, data: _int8[], count: c_int, flags: c_int, to: socket_address?, length: c_int) : c_int;
-        static def recvfrom(s: pointer, into: _int8[], count: c_int, flags: c_int, from: socket_address?, length: _int32[]) : c_int;
-        static def setsockopt(s: pointer, level: c_int, name: c_int, value: _int8[], length: c_int) : c_int;
+        static def sendto(s: pointer, data: char[], count: c_int, flags: c_int, to: socket_address?, length: c_int) : c_int;
+        static def recvfrom(s: pointer, into: char[], count: c_int, flags: c_int, from: socket_address?, length: int[]) : c_int;
+        static def setsockopt(s: pointer, level: c_int, name: c_int, value: char[], length: c_int) : c_int;
     }
 }
 
@@ -101,32 +101,32 @@ class udp_socket {
     private wire : open_datagrams;
     private live : bool = false;
 
-    private udp_socket(port: _int64, local_only: bool, shared: bool) {
+    private udp_socket(port: long, local_only: bool, shared: bool) {
         if(port < 0 || port > 65535) { throw new illegal_argument_exception("udp_socket: a port is 0 to 65535, not " + port); }
         wire = get<network_system>().datagrams(port, local_only, shared);
         live = true;
     }
 
     static def open() : udp_socket { return new udp_socket(0, false, false); }
-    static def bind(port: _int64) : udp_socket { return new udp_socket(port, false, false); }
-    static def bind(port: _int64, local_only: bool) : udp_socket { return new udp_socket(port, local_only, false); }
+    static def bind(port: long) : udp_socket { return new udp_socket(port, false, false); }
+    static def bind(port: long, local_only: bool) : udp_socket { return new udp_socket(port, local_only, false); }
 
     /**
      * a socket on `port` that other programs may bind as well (SO_REUSEADDR before the port is taken): the way of the
      * protocols where every program of a machine listens on one well-known port, such as mDNS (5353) and SSDP (1900).
      * A multicast datagram to the port reaches all of them; a plain datagram reaches one of them (the system picks).
      */
-    static def bind_shared(port: _int64) : udp_socket { return new udp_socket(port, false, true); }
+    static def bind_shared(port: long) : udp_socket { return new udp_socket(port, false, true); }
 
     def is_open() : bool { return live; }
-    def port() : _int64 { return wire.port(); }
+    def port() : long { return wire.port(); }
 
     private def usable() {
         if(!live) { throw new socket_exception("the socket is closed"); }
     }
 
     /** receive() gives up after this long (0: waits for as long as it takes) */
-    def set_timeout(milliseconds: _int64) : udp_socket {
+    def set_timeout(milliseconds: long) : udp_socket {
         usable();
         if(milliseconds < 0) { milliseconds = 0; }
         wire.set_timeout(milliseconds);
@@ -168,7 +168,7 @@ class udp_socket {
     }
 
     /** how many routers a multicast datagram of this socket may cross: 1 stays on this network (the default), 255 is what mDNS uses */
-    def set_multicast_ttl(hops: _int64) : udp_socket {
+    def set_multicast_ttl(hops: long) : udp_socket {
         usable();
         if(hops < 0 || hops > 255) { throw new illegal_argument_exception("set_multicast_ttl: hops are 0 to 255, not " + hops); }
         wire.set_multicast_ttl(hops);
@@ -194,13 +194,13 @@ class udp_socket {
     }
 
     /** send one datagram to `port` of `host`; returns the bytes sent. Throws socket_exception when the system refuses it. */
-    def send(host: string, port: _int64, data: _int8[]?) : _int64 {
+    def send(host: string, port: long, data: char[]?) : long {
         usable();
         if(port < 1 || port > 65535) { throw new illegal_argument_exception("udp_socket.send: a port is 1 to 65535, not " + port); }
         return wire.send(host, port, data);
     }
 
-    def send_text(host: string, port: _int64, text: string) : _int64 {
+    def send_text(host: string, port: long, text: string) : long {
         return send(host, port, text.data);
     }
 
@@ -225,10 +225,10 @@ class udp_socket {
  */
 interface open_datagrams {
     /** the port it has */
-    def port() : _int64;
+    def port() : long;
 
     /** receive() gives up after this long (0: waits as long as it takes) */
-    def set_timeout(milliseconds: _int64);
+    def set_timeout(milliseconds: long);
 
     def allow_broadcast();
     def allow_reuse_address();
@@ -236,11 +236,11 @@ interface open_datagrams {
     /** receive what is sent to the multicast group on this socket's port (the group is a checked version 4 multicast address) */
     def join_multicast(group: string);
     def leave_multicast(group: string);
-    def set_multicast_ttl(hops: _int64);
+    def set_multicast_ttl(hops: long);
     def set_multicast_loop(on: bool);
 
     /** send one datagram to `port` of `host`; the bytes sent */
-    def send(host: string, port: _int64, data: _int8[]?) : _int64;
+    def send(host: string, port: long, data: char[]?) : long;
 
     /** wait for the next datagram */
     def receive() : datagram;
@@ -250,12 +250,12 @@ interface open_datagrams {
 
 /** a datagram socket of the system: its calls, made directly (HAL: the layer over the system) */
 class datagram_hal : open_datagrams {
-    private handle : _int64 = 0 - 1;
+    private handle : long = 0 - 1;
     private live : bool = false;
-    private bound_port : _int64 = 0;
-    private chunk := new _int8[65536];
+    private bound_port : long = 0;
+    private chunk := new char[65536];
 
-    datagram_hal(port: _int64, local_only: bool, shared: bool) {
+    datagram_hal(port: long, local_only: bool, shared: bool) {
         socket_system.start();
         // 2: the internet (version 4), 2: datagrams, 17: UDP
         if(socket_system.is_windows()) { handle = windows_sockets.socket(2, 2, 17); }
@@ -263,10 +263,10 @@ class datagram_hal : open_datagrams {
         if(handle == socket_system.NONE || handle < 0) { throw new socket_exception("no socket could be made: " + socket_system.last_error()); }
         if(shared) { set_reuse_address(); }
 
-        host_address : _int64 = 0;
+        host_address : long = 0;
         if(local_only) { host_address = socket_system.address_of("127.0.0.1"); }
         address := socket_system.address(host_address, port);
-        result : _int64 = 0;
+        result : long = 0;
         if(socket_system.is_windows()) { result = windows_sockets.bind(handle, address, 16); }
         else { result = posix_sockets.bind(handle, address, 16); }
         if(result != 0) {
@@ -275,7 +275,7 @@ class datagram_hal : open_datagrams {
             throw new socket_exception("could not take port " + port + ": " + why);
         }
         bound := new socket_address();
-        length := new _int32[1];
+        length := new int[1];
         length[0] = 16;
         if(socket_system.is_windows()) { windows_sockets.getsockname(handle, bound, length); }
         else { posix_sockets.getsockname(handle, bound, length); }
@@ -283,11 +283,11 @@ class datagram_hal : open_datagrams {
         live = true;
     }
 
-    override def port() : _int64 { return bound_port; }
+    override def port() : long { return bound_port; }
 
-    override def set_timeout(milliseconds: _int64) {
+    override def set_timeout(milliseconds: long) {
         if(socket_system.is_windows()) {
-            value := new _int32[1];
+            value := new int[1];
             value[0] = milliseconds;
             windows_sockets.setsockopt(handle, 0xFFFF, 0x1006, value, 4);
         } else {
@@ -299,7 +299,7 @@ class datagram_hal : open_datagrams {
     }
 
     override def allow_broadcast() {
-        yes := new _int32[1];
+        yes := new int[1];
         yes[0] = 1;
         if(socket_system.is_windows()) { windows_sockets.setsockopt(handle, 0xFFFF, 0x0020, yes, 4); }
         else { posix_sockets.setsockopt(handle, 1, 6, yes, 4); }
@@ -318,9 +318,9 @@ class datagram_hal : open_datagrams {
     }
 
     private def set_reuse_address() {
-        yes := new _int32[1];
+        yes := new int[1];
         yes[0] = 1;
-        result : _int64 = 0;
+        result : long = 0;
         if(socket_system.is_windows()) { result = windows_sockets.setsockopt(handle, 0xFFFF, 4, yes, 4); }
         else if(is_mac()) {
             result = posix_sockets.setsockopt(handle, 0xFFFF, 4, yes, 4);
@@ -332,13 +332,13 @@ class datagram_hal : open_datagrams {
 
     /** struct ip_mreq: the group and the interface (INADDR_ANY), both as the network carries them */
     private def membership(group: string, add: bool) {
-        request := new _int8[8];
-        bytes : _int8[] = ip_address.parse(group).bytes();
-        for(i : _int64 = 0; i < 4; i++) { request[i] = bytes[i]; }
-        name : _int64 = 35;
+        request := new char[8];
+        bytes : char[] = ip_address.parse(group).bytes();
+        for(i : long = 0; i < 4; i++) { request[i] = bytes[i]; }
+        name : long = 35;
         if(!add) { name = 36; }
         if(socket_system.is_windows() || is_mac()) { name = add ? 12 : 13; }
-        result : _int64 = 0;
+        result : long = 0;
         if(socket_system.is_windows()) { result = udp_windows.setsockopt(handle, 0, name, request, 8); }
         else { result = udp_posix.setsockopt(handle, 0, name, request, 8); }
         if(result != 0) {
@@ -351,16 +351,16 @@ class datagram_hal : open_datagrams {
     override def join_multicast(group: string) { membership(group, true); }
     override def leave_multicast(group: string) { membership(group, false); }
 
-    private def ip_option(name_windows: _int64, name_linux: _int64, value: _int64, what: string) {
-        number := new _int32[1];
+    private def ip_option(name_windows: long, name_linux: long, value: long, what: string) {
+        number := new int[1];
         number[0] = value;
-        name : _int64 = name_linux;
+        name : long = name_linux;
         if(socket_system.is_windows() || is_mac()) { name = name_windows; }
-        result : _int64 = 0;
+        result : long = 0;
         if(socket_system.is_windows()) { result = windows_sockets.setsockopt(handle, 0, name, number, 4); }
         else if(is_mac()) {
             // (macOS takes these two as one byte)
-            one := new _int8[1];
+            one := new char[1];
             one[0] = value;
             result = udp_posix.setsockopt(handle, 0, name, one, 1);
         }
@@ -368,13 +368,13 @@ class datagram_hal : open_datagrams {
         if(result != 0) { throw new socket_exception(what + " was refused: " + socket_system.last_error()); }
     }
 
-    override def set_multicast_ttl(hops: _int64) { ip_option(10, 33, hops, "set_multicast_ttl(" + hops + ")"); }
+    override def set_multicast_ttl(hops: long) { ip_option(10, 33, hops, "set_multicast_ttl(" + hops + ")"); }
     override def set_multicast_loop(on: bool) { ip_option(11, 34, on ? 1 : 0, "set_multicast_loop"); }
 
-    override def send(host: string, port: _int64, data: _int8[]?) : _int64 {
+    override def send(host: string, port: long, data: char[]?) : long {
         to := socket_system.address(socket_system.address_of(host), port);
-        bytes : _int8[] = data ?: new _int8[1];
-        sent : _int64 = 0;
+        bytes : char[] = data ?: new char[1];
+        sent : long = 0;
         if(socket_system.is_windows()) { sent = udp_windows.sendto(handle, bytes, sizeof(data), 0, to, 16); }
         else { sent = udp_posix.sendto(handle, bytes, sizeof(data), 0, to, 16); }
         if(sent < 0) { throw new socket_exception("the datagram to " + host + ":" + port + " was not sent: " + socket_system.last_error()); }
@@ -383,18 +383,18 @@ class datagram_hal : open_datagrams {
 
     override def receive() : datagram {
         from := new socket_address();
-        length := new _int32[1];
+        length := new int[1];
         length[0] = 16;
-        got : _int64 = 0;
+        got : long = 0;
         if(socket_system.is_windows()) { got = udp_windows.recvfrom(handle, chunk, sizeof(chunk), 0, from, length); }
         else { got = udp_posix.recvfrom(handle, chunk, sizeof(chunk), 0, from, length); }
         if(got < 0) {
-            code : _int64 = socket_system.last_code();
+            code : long = socket_system.last_code();
             if(socket_system.timed_out(code)) { throw new socket_timeout("no datagram came within the socket's timeout"); }
             if(!live) { throw new socket_exception("the socket was closed"); }
             throw new socket_exception("receiving failed: " + socket_system.describe(code));
         }
-        data : _int8[] = new _int8[0];
+        data : char[] = new char[0];
         if(got > 0) { data = copy(chunk, 0, got)!!; }
         return new datagram(data, socket_system.address_text(from.address), socket_system.network_port(from.port));
     }
@@ -419,11 +419,11 @@ class dns {
         else { entry = posix_sockets.gethostbyname(host); }
         if(entry == 0) { throw new socket_exception("no internet address for `" + host + "`"); }
         // struct hostent: two addresses, two numbers (8 bytes together), then the list of addresses
-        size : _int64 = c_memory.pointer_size();
+        size : long = c_memory.pointer_size();
         list_at : pointer = c_memory.view(entry, 3 * size + 8).pointer_at(2 * size + 8);
         found := new list<string>();
         if(list_at == 0) { throw new socket_exception("no internet address for `" + host + "`"); }
-        for(i : _int64 = 0; i < 64; i++) {
+        for(i : long = 0; i < 64; i++) {
             one : pointer = c_memory.view(list_at + i * size, size).pointer_at(0);
             if(one == 0) { break; }
             found.add(socket_system.address_text(c_memory.view(one, 4).uint32_at(0)));

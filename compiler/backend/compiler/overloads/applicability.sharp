@@ -23,8 +23,8 @@ import (
  * number).
  *
  *      def add(item: product, count: decimal)
- *      add(new product(), 3)           applicable: product is product, _int32 becomes decimal
- *      add("pen", 3)                   not: argument 1 is `_int8[]` but `product` is expected
+ *      add(new product(), 3)           applicable: product is product, int becomes decimal
+ *      add("pen", 3)                   not: argument 1 is `char[]` but `product` is expected
  *      add(new product())              not: takes 2 arguments, 1 was given
  *
  * The conversions found are kept on the candidate: ranking compares them,
@@ -36,10 +36,10 @@ import (
  *      C++ comparison: `function_parameters_match` in types/sharp_function.cpp.
  */
 def fit_candidate(session: analysis_session, function: sharp_function, arguments: list<call_argument>,
-                  allow_construction: _int64) : call_candidate {
+                  allow_construction: long) : call_candidate {
     candidate := new call_candidate(function);
-    parameter_count : _int64 = function.parameters.size();
-    argument_count : _int64 = arguments.size();
+    parameter_count : long = function.parameters.size();
+    argument_count : long = arguments.size();
     if(parameter_count != argument_count) {
         candidate.wrong_count = 1;
         candidate.parameter_count = parameter_count;
@@ -47,7 +47,7 @@ def fit_candidate(session: analysis_session, function: sharp_function, arguments
         return candidate;
     }
 
-    for(i : _int64 = 0; i < argument_count; i++) {
+    for(i : long = 0; i < argument_count; i++) {
         argument := arguments.at(i);
         wanted : resolved_type = session.types.error_type;
         parameter_type := function.parameters.at(i).value_type;
@@ -76,7 +76,7 @@ def fit_candidate(session: analysis_session, function: sharp_function, arguments
         if(how.kind == CONV_CONSTRUCT && argument.value.literal == LIT_TEXT && wanted.is_array == 0
            && wanted.class_of != null && wanted.class_of!! == session.known.string_class) {
             // a text literal made the `string` it is written for: better than any other construction (ranking.sharp)
-            if(candidate.text_as_string == null) { candidate.text_as_string = new list<_int64>(); }
+            if(candidate.text_as_string == null) { candidate.text_as_string = new list<long>(); }
             candidate.text_as_string!!.add(i);
         }
         candidate.conversions.add(how);
@@ -95,7 +95,7 @@ def fit_candidate(session: analysis_session, function: sharp_function, arguments
  * when one of its overloads has those parameters.
  * The lambda's body is analysed only once the function is chosen.
  */
-def fits_lambda(candidate: call_candidate, argument: call_argument, wanted: resolved_type, position: _int64) : _int64 {
+def fits_lambda(candidate: call_candidate, argument: call_argument, wanted: resolved_type, position: long) : long {
     if(wanted.kind == RT_ERROR || wanted.is_open_type == 1) { return 1; }
     if(argument.request_node >= 0) { return fits_request(candidate, argument, wanted, position); }
     if(wanted.kind != RT_FUNCTION || wanted.is_array == 1) {
@@ -105,7 +105,7 @@ def fits_lambda(candidate: call_candidate, argument: call_argument, wanted: reso
     }
     if(argument.named != null) { return fits_function_name(candidate, argument, wanted, position); }
 
-    wanted_count : _int64 = wanted.parameters!!.size();
+    wanted_count : long = wanted.parameters!!.size();
     if(argument.lambda_parameters >= 0 && argument.lambda_parameters != wanted_count) {
         candidate.failed_argument = position;
         candidate.reason = "argument " + (position + 1) + " is a lambda with " + count_of(argument.lambda_parameters, "parameter")
@@ -120,7 +120,7 @@ def fits_lambda(candidate: call_candidate, argument: call_argument, wanted: reso
     }
     if(argument.lambda_parameter_types != null) {
         written : list<resolved_type> = argument.lambda_parameter_types!!;
-        for(i : _int64 = 0; i < written.size() && i < wanted_count; i++) {
+        for(i : long = 0; i < written.size() && i < wanted_count; i++) {
             type := written.at(i);
             if(type.kind == RT_ERROR) { continue; }
             if(!parameter_takes(type, wanted.parameters!!.at(i))) {
@@ -145,10 +145,10 @@ def fits_lambda(candidate: call_candidate, argument: call_argument, wanted: reso
  * the call is written in always is): the argument is then let through, and
  * the search made when the call is bound decides - and reports.
  */
-def fits_request(candidate: call_candidate, argument: call_argument, wanted: resolved_type, position: _int64) : _int64 {
+def fits_request(candidate: call_candidate, argument: call_argument, wanted: resolved_type, position: long) : long {
     candidate.waits_for_lambda = 1;
     provided : list<resolved_type> = argument.request_types!!;
-    for(i : _int64 = 0; i < provided.size(); i++) {
+    for(i : long = 0; i < provided.size(); i++) {
         if(same_or_nullable_of(provided.at(i), wanted)) { return 1; }
     }
     if(argument.request_fits_any == 1) {
@@ -163,11 +163,11 @@ def fits_request(candidate: call_candidate, argument: call_argument, wanted: res
 }
 
 /** a function name passed as a value: does one of its overloads have exactly the type wanted? */
-def fits_function_name(candidate: call_candidate, argument: call_argument, wanted: resolved_type, position: _int64) : _int64 {
+def fits_function_name(candidate: call_candidate, argument: call_argument, wanted: resolved_type, position: long) : long {
     functions : list<sharp_function> = argument.named!!.candidates;
-    generic : _int64 = 0;
+    generic : long = 0;
     near : sharp_function? = null;          // one with as many parameters as wanted
-    for(i : _int64 = 0; i < functions.size(); i++) {
+    for(i : long = 0; i < functions.size(); i++) {
         function := functions.at(i);
         if(function.is_generic()) {
             generic++;
@@ -176,8 +176,8 @@ def fits_function_name(candidate: call_candidate, argument: call_argument, wante
         if(function.result_type == null) { return 1; }      // `def f() := value;` not worked out yet: decided when it is
         if(function.parameters.size() != wanted.parameters!!.size()) { continue; }
         if(near == null) { near = function; }
-        fits : _int64 = 1;
-        for(j : _int64 = 0; j < function.parameters.size() && fits == 1; j++) {
+        fits : long = 1;
+        for(j : long = 0; j < function.parameters.size() && fits == 1; j++) {
             type := function.parameters.at(j).value_type;
             if(type == null || !parameter_takes(type!!, wanted.parameters!!.at(j))) { fits = 0; }
         }
@@ -197,7 +197,7 @@ def fits_function_name(candidate: call_candidate, argument: call_argument, wante
     if(near != null) {
         // say what is in the way: the parameter of the nearest overload that does not take what is passed
         own := new list<resolved_type>();
-        for(j : _int64 = 0; j < near!!.parameters.size(); j++) {
+        for(j : long = 0; j < near!!.parameters.size(); j++) {
             type := near!!.parameters.at(j).value_type;
             if(type != null) { own.add(type!!); } else { own.add(wanted.parameters!!.at(j)); }      // (not resolved: reported already)
         }
@@ -206,8 +206,8 @@ def fits_function_name(candidate: call_candidate, argument: call_argument, wante
     }
     return 0;
 }
-/** "argument 2 is `string` but `decimal` is expected", or the one thing in the way */
-def why_argument_does_not_fit(how: conversion, position: _int64, parameter: string, is_text_literal: _int64) : string {
+/** "argument 2 is `string` but `double` is expected", or the one thing in the way */
+def why_argument_does_not_fit(how: conversion, position: long, parameter: string, is_text_literal: long) : string {
     which := "argument " + (position + 1);
     if(how.problem == WHY_NULLABLE || how.only_nullable_in_the_way == 1) {
         return which + " may be null (`" + how.from.to_text() + "`), but parameter `" + parameter + "` is " + a_type_word(how.to);
@@ -221,13 +221,13 @@ def why_argument_does_not_fit(how: conversion, position: _int64, parameter: stri
 }
 
 /** "1 argument", "3 arguments" */
-def count_of(count: _int64, word: string) : string {
+def count_of(count: long, word: string) : string {
     if(count == 1) { return "1 " + word; }
     return "" + count + " " + word + "s";
 }
 
 /** "1 was given", "2 were given" */
-def count_was(count: _int64, word: string) : string {
+def count_was(count: long, word: string) : string {
     if(count == 1) { return "1 was " + word; }
     return "" + count + " were " + word;
 }
@@ -238,17 +238,17 @@ def count_was(count: _int64, word: string) : string {
  * away. Used when two candidates are otherwise equally good: the one
  * declared nearer the object's class wins (7.6 step 7b).
  */
-def distance_of(prog: sharp_program, receiver: sharp_class?, function: sharp_function) : _int64 {
+def distance_of(prog: sharp_program, receiver: sharp_class?, function: sharp_function) : long {
     if(receiver == null || function.owner == null) { return 0; }
     current : sharp_class? = receiver;
-    for(distance : _int64 = 0; current != null && distance < 256; distance++) {
+    for(distance : long = 0; current != null && distance < 256; distance++) {
         if(current == function.owner) { return distance; }
         current = real_base_of(prog, current!!);
     }
     return 1000;
 }
 
-/** "a `decimal`", "an `item`": a type named in a sentence, with the right article */
+/** "a `double`", "an `item`": a type named in a sentence, with the right article */
 def a_type_word(type: resolved_type) : string {
     text := type.to_text();
     if(text.starts_with("a") || text.starts_with("e") || text.starts_with("i") || text.starts_with("o") || text.starts_with("u")) {

@@ -24,38 +24,38 @@ import ( std.io, platform.kernel )
  */
 class animated_image {
     private picture_frames := new list<image>();
-    private frame_delays := new list<_int64>();
+    private frame_delays := new list<long>();
     /** how often the animation plays again after the first time: 0 forever, -1 it plays once (a GIF without the loop block) */
-    loops : _int64 = 0;
+    loops : long = 0;
 
     /** an animation without frames: add some */
     animated_image() {
     }
 
     /** the number of frames */
-    def frame_count() : _int64 { return picture_frames.size(); }
+    def frame_count() : long { return picture_frames.size(); }
 
     /** the width of every frame (0 for an animation with no frame) */
-    def width() : _int64 { return picture_frames.size() == 0 ? 0 : picture_frames.at(0).width; }
+    def width() : long { return picture_frames.size() == 0 ? 0 : picture_frames.at(0).width; }
 
-    def height() : _int64 { return picture_frames.size() == 0 ? 0 : picture_frames.at(0).height; }
+    def height() : long { return picture_frames.size() == 0 ? 0 : picture_frames.at(0).height; }
 
     /** frame number `index` (from 0) */
-    def frame(index: _int64) : image {
+    def frame(index: long) : image {
         if(index < 0 || index >= picture_frames.size()) { throw new out_of_bounds_exception("animated_image.frame: " + index + " of " + picture_frames.size()); }
         return picture_frames.at(index);
     }
 
     /** how long frame `index` is shown, in milliseconds */
-    def delay_ms(index: _int64) : _int64 {
+    def delay_ms(index: long) : long {
         if(index < 0 || index >= frame_delays.size()) { throw new out_of_bounds_exception("animated_image.delay_ms: " + index + " of " + frame_delays.size()); }
         return frame_delays.at(index);
     }
 
     /** the time of the whole animation, once through, in milliseconds */
-    def duration_ms() : _int64 {
-        total : _int64 = 0;
-        for(i : _int64 = 0; i < frame_delays.size(); i++) { total = total + frame_delays.at(i); }
+    def duration_ms() : long {
+        total : long = 0;
+        for(i : long = 0; i < frame_delays.size(); i++) { total = total + frame_delays.at(i); }
         return total;
     }
 
@@ -66,7 +66,7 @@ class animated_image {
     def play_once() : self { loops = -1; return self; }
 
     /** the animation plays `times` more times after the first (1 or more) */
-    def loop_times(times: _int64) : self {
+    def loop_times(times: long) : self {
         if(times < 1 || times > 65535) { throw new illegal_argument_exception("animated_image.loop_times: 1 to 65535"); }
         loops = times;
         return self;
@@ -76,7 +76,7 @@ class animated_image {
      * Add a frame shown for `delay_ms` milliseconds (0 to 655350). Every frame has the size of the first; throws
      * illegal_argument_exception for one of another size. The picture is kept, not copied.
      */
-    def add_frame(frame: image, delay_ms: _int64) : self {
+    def add_frame(frame: image, delay_ms: long) : self {
         if(delay_ms < 0 || delay_ms > 655350) { throw new illegal_argument_exception("animated_image.add_frame: the delay is 0 to 655350 ms"); }
         if(picture_frames.size() > 0 && (frame.width != width() || frame.height != height())) {
             throw new illegal_argument_exception("animated_image.add_frame: a frame is " + frame.width + " x " + frame.height + ", the animation " + width() + " x " + height());
@@ -92,7 +92,7 @@ class animated_image {
      * Every frame of the GIF in `bytes` (the one frame of a PNG, JPEG or BMP). Throws image_exception for damaged or unknown bytes,
      * image_limit_exception when the file has more frames or pixels than image_limits allows.
      */
-    static def decode(bytes: _int8[]?) : animated_image {
+    static def decode(bytes: char[]?) : animated_image {
         info := image_info.of(bytes);
         result := new animated_image();
         if(info.format != "gif") {
@@ -104,29 +104,29 @@ class animated_image {
             throw new image_limit_exception("the gif is " + info.width + " x " + info.height + " pixels, more than the limit of " + image_limits.max_pixels);
         }
         image.require_native();
-        scan := new _int64[1];
+        scan := new long[1];
         scan[0] = image_limits.max_frames;
         looked : native_answer = image_door.call(303, bytes!!, scan);
         if(looked.answer < 0) { throw image.failure("the gif", looked); }
-        facts := looked.made as _int64[];
+        facts := looked.made as long[];
         w := facts[0];
         h := facts[1];
         frames := facts[2];
         if(w * h * frames > image_limits.max_animation_pixels) {
             throw new image_limit_exception("the gif has " + frames + " frames of " + w + " x " + h + ": more pixels than the limit of " + image_limits.max_animation_pixels);
         }
-        numbers := new _int64[2];
+        numbers := new long[2];
         numbers[0] = image_limits.max_pixels;
         numbers[1] = image_limits.max_animation_pixels;
         done : native_answer = image_door.call(302, bytes!!, numbers);
         if(done.answer < 0) { throw image.failure("the gif", done); }
-        all := done.made as _int8[];
+        all := done.made as char[];
         got := sizeof(all) / (w * h * 4);
         if(got < 1) { throw new image_exception("the gif gave no frame"); }
         // (the frames come one under the other: cut them out of one tall picture)
         tall := new image(w, h * got, all);
-        for(f : _int64 = 0; f < got; f++) {
-            delay : _int64 = f + 4 < sizeof(facts) ? facts[4 + f] * 10 : 100;
+        for(f : long = 0; f < got; f++) {
+            delay : long = f + 4 < sizeof(facts) ? facts[4 + f] * 10 : 100;
             result.add_frame(tall.crop(0, f * h, w, h), delay);
         }
         result.loops = facts[3];
@@ -141,7 +141,7 @@ class animated_image {
     // ---------------------------------------------------------------- writing
 
     /** the animation as a GIF: `options` say how many colours (gif_colors) and whether to dither (gif_dither) */
-    def to_gif(options: encode_options) : _int8[] {
+    def to_gif(options: encode_options) : char[] {
         count := picture_frames.size();
         if(count < 1) { throw new image_exception("a GIF needs at least one frame"); }
         w := width();
@@ -152,24 +152,24 @@ class animated_image {
         all : image = picture_frames.at(0);
         if(count > 1) {
             all = new image(w, h * count);
-            for(f : _int64 = 0; f < count; f++) {
+            for(f : long = 0; f < count; f++) {
                 all.draw(picture_frames.at(f), 0, f * h, blend_mode.source, 1.0);
             }
         }
-        numbers := new _int64[6 + count];
+        numbers := new long[6 + count];
         numbers[0] = w;
         numbers[1] = h;
         numbers[2] = count;
         numbers[3] = loops;
         numbers[4] = options.colors_value;
         numbers[5] = options.dither_value ? 1 : 0;
-        for(f : _int64 = 0; f < count; f++) { numbers[6 + f] = (frame_delays.at(f) + 5) / 10; }
+        for(f : long = 0; f < count; f++) { numbers[6 + f] = (frame_delays.at(f) + 5) / 10; }
         done : native_answer = image_door.call(315, all.pixels, numbers);
         if(done.answer < 0) { throw image.failure("GIF", done); }
-        return done.made as _int8[];
+        return done.made as char[];
     }
 
-    def to_gif() : _int8[] { return to_gif(new encode_options()); }
+    def to_gif() : char[] { return to_gif(new encode_options()); }
 
     /** write the animation to a file as a GIF */
     def save(path: string) {

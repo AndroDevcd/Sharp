@@ -16,22 +16,22 @@ import (
  * @param rounds  how many times every file is parsed for the timing
  * @return how many syntax errors there were (in one round)
  */
-def print_parser_stats(files: list<string>, rounds: _int64) : _int64 {
+def print_parser_stats(files: list<string>, rounds: long) : long {
     sources := new list<string>();
-    for(f : _int64 = 0; f < files.size(); f++) {
+    for(f : long = 0; f < files.size(); f++) {
         sources.add(file_utils.read_text(files.at(f)));
     }
 
-    bytes : _int64 = 0;
-    tokens : _int64 = 0;
-    nodes : _int64 = 0;
-    mistakes : _int64 = 0;
-    files_with_mistakes : _int64 = 0;
+    bytes : long = 0;
+    tokens : long = 0;
+    nodes : long = 0;
+    mistakes : long = 0;
+    files_with_mistakes : long = 0;
 
-    started : decimal = vm.time_in_nanoseconds().value;
-    for(r : _int64 = 0; r < rounds; r++) {
-        for(s : _int64 = 0; s < sources.size(); s++) {
-            text : _int8[]? = sources.at(s).data;
+    started : double = vm.time_in_nanoseconds();
+    for(r : long = 0; r < rounds; r++) {
+        for(s : long = 0; s < sources.size(); s++) {
+            text : char[]? = sources.at(s).data;
             if(text == null) { continue; }      // an empty file
             p := parse_source(files.at(s), text!!);
 
@@ -40,10 +40,10 @@ def print_parser_stats(files: list<string>, rounds: _int64) : _int64 {
                 tokens += p.count;
                 nodes += p.tree.count;
 
-                found : _int64 = p.error_count;
+                found : long = p.error_count;
                 mistakes += found;
                 if(found > 0) { files_with_mistakes++; }
-                for(e : _int64 = 0; e < found && e < 3; e++) {
+                for(e : long = 0; e < found && e < 3; e++) {
                     print(render(p.errors.at(e)));
                 }
                 if(found > 3) {
@@ -52,8 +52,8 @@ def print_parser_stats(files: list<string>, rounds: _int64) : _int64 {
             }
         }
     }
-    elapsed : decimal = (vm.time_in_nanoseconds().value - started) / 1000000;
-    megabytes : decimal = (bytes * rounds) / 1048576.0;
+    elapsed : double = (vm.time_in_nanoseconds() - started) / 1000000;
+    megabytes : double = (bytes * rounds) / 1048576.0;
 
     println("files " + files.size() + "  bytes " + bytes + "  tokens " + tokens + "  tree nodes " + nodes
             + "  syntax errors " + mistakes + " in " + files_with_mistakes + " files");

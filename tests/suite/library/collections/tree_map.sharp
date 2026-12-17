@@ -7,13 +7,13 @@ import ( std.testing, std.collections )
  * ranges, removal, and that the tree stays balanced.
  */
 
-def ascending(a: int_ref, b: int_ref) : decimal { return a.value - b.value; }
-def descending(a: int_ref, b: int_ref) : decimal { return b.value - a.value; }
+def ascending(a: int_ref, b: int_ref) : double { return a.value - b.value; }
+def descending(a: int_ref, b: int_ref) : double { return b.value - a.value; }
 
 /** "1,2,3" for a list of ints */
 def join(items: list<int_ref>) : string {
     text := "";
-    for(i : decimal = 0; i < items.size(); i++) {
+    for(i : double = 0; i < items.size(); i++) {
         if(i > 0) text = text + ",";
         text = text + items.at(i);
     }
@@ -23,7 +23,7 @@ def join(items: list<int_ref>) : string {
 /** "1,2,3" for the keys an entry iterator still has to give */
 def drain_keys(it: iterator<map_entry<int_ref, string> >) : string {
     text := "";
-    first : decimal = 1;
+    first : double = 1;
     while(it.has_next()) {
         if(!first) text = text + ",";
         first = 0;
@@ -33,7 +33,7 @@ def drain_keys(it: iterator<map_entry<int_ref, string> >) : string {
 }
 
 /** the value of a nullable int, or -1 for null */
-def or_minus_one(value: int_ref?) : decimal {
+def or_minus_one(value: int_ref?) : double {
     if(value == null) return 0 - 1;
     return value!!.value;
 }
@@ -148,7 +148,7 @@ tests "suite.library.collections.tree_map" {
         test "tree iterator" { expect(drain_keys(m.iterator())).should_be("10,20,30,40,50,60,70,80"); }
         test "tree descending_iterator" { expect(drain_keys(m.descending_iterator())).should_be("80,70,60,50,40,30,20,10"); }
         test "tree foreach" {
-            digits : decimal = 0;
+            digits : double = 0;
             foreach(entry in m) { digits = digits * 10 + entry.key.value / 10; }
             expect(digits).should_be(12345678);
         }
@@ -263,7 +263,7 @@ tests "suite.library.collections.tree_map" {
     tests "by_length" {
         by_length : tree_map<string, int_ref>;
         before_each {
-            by_length = new tree_map<string, int_ref>({ a: string, b: string -> (decimal) return a.size() - b.size(); });
+            by_length = new tree_map<string, int_ref>({ a: string, b: string -> (double) return a.size() - b.size(); });
             by_length.put("ccc", 3); by_length.put("a", 1); by_length.put("bb", 2);
         }
 
@@ -285,7 +285,7 @@ tests "suite.library.collections.tree_map" {
         up : tree_map<int_ref, int_ref>;
         before_each {
             up = new tree_map<int_ref, int_ref>(ascending);
-            for(i : decimal = 1; i <= 1023; i++) up.put(i, i * 2);
+            for(i : double = 1; i <= 1023; i++) up.put(i, i * 2);
         }
 
         test "tree ascending inserts size" { expect(up.size()).should_be(1023); }
@@ -299,7 +299,7 @@ tests "suite.library.collections.tree_map" {
         down : tree_map<int_ref, int_ref>;
         before_each {
             down = new tree_map<int_ref, int_ref>(ascending);
-            for(i : decimal = 2000; i >= 1; i--) down.put(i, i);
+            for(i : double = 2000; i >= 1; i--) down.put(i, i);
         }
 
         test "tree descending inserts size" { expect(down.size()).should_be(2000); }
@@ -307,13 +307,13 @@ tests "suite.library.collections.tree_map" {
 
         // remove from one side only: the tree must shrink and stay balanced
         tests "one_sided_removes" {
-            before_each { for(i : decimal = 1; i <= 1900; i++) down.remove(i); }
+            before_each { for(i : double = 1; i <= 1900; i++) down.remove(i); }
 
             test "tree one sided removes size" { expect(down.size()).should_be(100); }
             test "tree one sided removes height <= 8" { expect_true(down.height() <= 8); }
             test "tree one sided removes first" { expect(down.first_key().value).should_be(1901); }
             test "tree one sided removes sum (1901..2000)" {
-                sum : decimal = 0;
+                sum : double = 0;
                 foreach(entry in down) { sum += entry.value.value; }
                 expect(sum).should_be(195050);
             }

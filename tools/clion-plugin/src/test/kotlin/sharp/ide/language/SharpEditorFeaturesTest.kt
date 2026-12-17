@@ -81,7 +81,7 @@ class SharpEditorFeaturesTest : BasePlatformTestCase() {
 
     fun testHighlightingDoesNotReportErrors() {
         // Highlighting is lexer-only: a Sharp file produces no problems of its own.
-        myFixture.configureByText("a.sharp", "class a { def f() : _int64 { return 1; } }")
+        myFixture.configureByText("a.sharp", "class a { def f() : long { return 1; } }")
         assertTrue(myFixture.doHighlighting().none { it.severity.myVal >= com.intellij.lang.annotation.HighlightSeverity.WARNING.myVal })
     }
 

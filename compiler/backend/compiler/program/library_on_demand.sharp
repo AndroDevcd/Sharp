@@ -52,7 +52,7 @@ class library_on_demand : late_analysis {
     session : analysis_session;
     analysed : analysed_program;
     collector : use_collector;
-    errors_at_start : decimal;
+    errors_at_start : double;
 
     library_on_demand(session: analysis_session, analysed: analysed_program) {
         self->session = session;
@@ -68,9 +68,9 @@ class library_on_demand : late_analysis {
     /** the errors found since the start, for the build to print before it stops */
     override def late_errors() : list<diagnostic> {
         found := new list<diagnostic>();
-        seen : decimal = 0;
+        seen : double = 0;
         problems : list<diagnostic> = session.problems;
-        for(i : _int64 = 0; i < problems.size(); i++) {
+        for(i : long = 0; i < problems.size(); i++) {
             if(problems.at(i).severity != SEVERITY_ERROR) { continue; }
             seen++;
             if(seen > errors_at_start) { found.add(problems.at(i)); }
@@ -86,14 +86,14 @@ def settle_declaration(work: library_on_demand, declared: sharp_declaration) {
     if(declared.unit.on_demand == 0) { return; }        // the program's own text: the stages did everything
 
     settle_module(work, declared.module);
-    kind : _int64 = declared.kind;
+    kind : long = declared.kind;
     if(kind == D_CLASS || kind == D_INTERFACE || kind == D_ENUM) {
         settle_class(work, declared as sharp_class);
     } else if(kind == D_FUNCTION || kind == D_CONSTRUCTOR || kind == D_INIT || kind == D_GETTER || kind == D_SETTER) {
         function := declared as sharp_function;
         if(function.owner != null) { settle_class(work, function.owner!!); }
         if(function.body_state == TYPE_UNKNOWN) {
-            first : _int64 = work.session.analysed_functions.size();
+            first : long = work.session.analysed_functions.size();
             analyse_function_body(work.session, function);
             after_late_analysis(work, first);
         }
@@ -123,10 +123,10 @@ def settle_class(work: library_on_demand, declared: sharp_class) {
 
     session : analysis_session = work.session;
     ensure_members(session.prog, declared);
-    first : _int64 = session.analysed_functions.size();
-    for(i : _int64 = 0; i < declared.fields.size(); i++) { analyse_field_value(session, declared.fields.at(i)); }
+    first : long = session.analysed_functions.size();
+    for(i : long = 0; i < declared.fields.size(); i++) { analyse_field_value(session, declared.fields.at(i)); }
     analyse_enum_values(session, declared);
-    for(i : _int64 = 0; i < declared.fields.size(); i++) { resolve_injected_field(session, declared.fields.at(i)); }
+    for(i : long = 0; i < declared.fields.size(); i++) { resolve_injected_field(session, declared.fields.at(i)); }
     order_class(session, declared);
     work.analysed.classes.add(declared);
     after_late_analysis(work, first);
@@ -138,9 +138,9 @@ def settle_module(work: library_on_demand, module: sharp_module) {
     module.globals_settled = 1;
 
     session : analysis_session = work.session;
-    first : _int64 = session.analysed_functions.size();
-    late : _int64 = 0;
-    for(i : _int64 = 0; i < module.fields.size(); i++) {
+    first : long = session.analysed_functions.size();
+    late : long = 0;
+    for(i : long = 0; i < module.fields.size(); i++) {
         field := module.fields.at(i);
         if(field.unit.on_demand == 0) { continue; }
         analyse_field_value(session, field);
@@ -159,13 +159,13 @@ def settle_module(work: library_on_demand, module: sharp_module) {
  * what was analysed on the way for its type - has its flow checked and its
  * uses recorded.
  */
-def after_late_analysis(work: library_on_demand, first: _int64) {
+def after_late_analysis(work: library_on_demand, first: long) {
     session : analysis_session = work.session;
     complete_generic_instances(session.prog);
     functions : list<sharp_function> = session.analysed_functions;
     if(functions.size() == first) { return; }
     check_flow_from(session, first);
-    for(i : _int64 = first; i < functions.size(); i++) {
+    for(i : long = first; i < functions.size(); i++) {
         function := functions.at(i);
         work.analysed.functions.add(function);
         if(function.is_lambda == 1) { work.analysed.lambdas.add(function); }

@@ -19,9 +19,9 @@ class gone_log {
 
 class shared_cache {
     static users : cache<string, string> = new cache<string, string>(100);
-    static loads : _int64 = 0;
+    static loads : long = 0;
     static answers := new list<string>();
-    static failures : _int64 = 0;
+    static failures : long = 0;
 
     static def reset() {
         users = new cache<string, string>(100);
@@ -36,7 +36,7 @@ class shared_cache {
         return "value of " + key;
     }
 
-    static def asking(args: object[]) : int_ref {
+    static def asking(args: object[]) : int {
         got : string = users.load("same", slow_load);
         lock(answers) { answers.add(got); }
         return 0;
@@ -48,7 +48,7 @@ class shared_cache {
         throw new io_exception("database down");
     }
 
-    static def asking_failing(args: object[]) : int_ref {
+    static def asking_failing(args: object[]) : int {
         try {
             users.load("bad", failing_load);
         } catch(e: io_exception) {
@@ -57,8 +57,8 @@ class shared_cache {
         return 0;
     }
 
-    static def hammering(args: object[]) : int_ref {
-        for(i : _int64 = 0; i < 500; i++) {
+    static def hammering(args: object[]) : int {
+        for(i : long = 0; i < 500; i++) {
             key : string = "k" + (i % 37);
             users.put(key, "v" + i);
             users.at("k" + ((i * 7) % 37));
@@ -125,11 +125,11 @@ tests "suite.library.misc2.caches" {
         }
         test "without a limit it holds everything" {
             c := new cache<string, string>(0);
-            for(i : _int64 = 0; i < 1000; i++) { c.put("k" + i, "v"); }
+            for(i : long = 0; i < 1000; i++) { c.put("k" + i, "v"); }
             expect(c.size()).should_be(1000);
         }
         test "numbers as keys and values" {
-            c := new cache<_int64, _int64>(3);
+            c := new cache<long, long>(3);
             c.put(1, 10);
             c.put(2, 20);
             expect(c.at(2)!!).should_be(20);
@@ -153,7 +153,7 @@ tests "suite.library.misc2.caches" {
         }
         test "a long run keeps the list and the map in step" {
             c := new cache<string, string>(10);
-            for(i : _int64 = 0; i < 2000; i++) {
+            for(i : long = 0; i < 2000; i++) {
                 c.put("k" + (i * 13 % 50), "v");
                 if(i % 3 == 0) { c.at("k" + (i % 50)); }
                 if(i % 7 == 0) { c.remove("k" + (i % 50)); }
@@ -260,9 +260,9 @@ tests "suite.library.misc2.caches" {
         test "expired entries are removed in passing while writing" {
             clock := new manual_clock();
             c := new cache<string, string>(0).expire_after_write(100).use_clock(clock);
-            for(i : _int64 = 0; i < 200; i++) { c.put("old" + i, "x"); }
+            for(i : long = 0; i < 200; i++) { c.put("old" + i, "x"); }
             clock.advance_millis(1000);
-            for(i : _int64 = 0; i < 300; i++) { c.put("new" + i, "y"); }
+            for(i : long = 0; i < 300; i++) { c.put("new" + i, "y"); }
             expect_true(c.size() < 300 + 100);
         }
         test "the callback is told about expiry" {
@@ -360,7 +360,7 @@ tests "suite.library.misc2.caches" {
         test "many threads asking for one key load it once" {
             shared_cache.reset();
             threads := new list<thread>();
-            for(i : _int64 = 0; i < 8; i++) {
+            for(i : long = 0; i < 8; i++) {
                 t := new thread("asker " + i, 1, shared_cache.asking);
                 threads.add(t);
                 t.start(new object[0]);
@@ -373,7 +373,7 @@ tests "suite.library.misc2.caches" {
         test "every waiting thread gets the loader's exception" {
             shared_cache.reset();
             threads := new list<thread>();
-            for(i : _int64 = 0; i < 5; i++) {
+            for(i : long = 0; i < 5; i++) {
                 t := new thread("asker " + i, 1, shared_cache.asking_failing);
                 threads.add(t);
                 t.start(new object[0]);
@@ -392,7 +392,7 @@ tests "suite.library.misc2.caches" {
         test "threads hammering one cache leave it consistent" {
             shared_cache.reset();
             threads := new list<thread>();
-            for(i : _int64 = 0; i < 6; i++) {
+            for(i : long = 0; i < 6; i++) {
                 t := new thread("hammer " + i, 1, shared_cache.hammering);
                 threads.add(t);
                 t.start(new object[0]);
@@ -424,7 +424,7 @@ tests "suite.library.misc2.caches" {
         }
         test "a full buffer that overwrites drops the oldest" {
             r := new ring_buffer<string>(3, true);
-            for(i : _int64 = 0; i < 10; i++) { r.push("m" + i); }
+            for(i : long = 0; i < 10; i++) { r.push("m" + i); }
             expect(r.size()).should_be(3);
             expect(r.lost()).should_be(7);
             expect(r.at(0)!!).should_be("m7");
@@ -433,7 +433,7 @@ tests "suite.library.misc2.caches" {
         }
         test "latest gives the last ones oldest first" {
             r := new ring_buffer<string>(5, true);
-            for(i : _int64 = 0; i < 8; i++) { r.push("m" + i); }
+            for(i : long = 0; i < 8; i++) { r.push("m" + i); }
             last := r.latest(2);
             expect(last.size()).should_be(2);
             expect(last.at(0)!!).should_be("m6");
@@ -455,7 +455,7 @@ tests "suite.library.misc2.caches" {
         }
         test "wrapping around many times" {
             r := new ring_buffer<string>(3, false);
-            for(i : _int64 = 0; i < 100; i++) {
+            for(i : long = 0; i < 100; i++) {
                 r.push("n" + i);
                 expect(r.pop()!!).should_be("n" + i);
             }
@@ -469,16 +469,16 @@ tests "suite.library.misc2.caches" {
     tests "bloom_filter" {
         test "what was added is found" {
             b := new bloom_filter(1000, 0.01);
-            for(i : _int64 = 0; i < 1000; i++) { b.add("item-" + i); }
-            missing : _int64 = 0;
-            for(i : _int64 = 0; i < 1000; i++) { if(!b.might_contain("item-" + i)) { missing++; } }
+            for(i : long = 0; i < 1000; i++) { b.add("item-" + i); }
+            missing : long = 0;
+            for(i : long = 0; i < 1000; i++) { if(!b.might_contain("item-" + i)) { missing++; } }
             expect(missing).should_be(0);
         }
         test "the false positive rate is near the one asked for" {
             b := new bloom_filter(2000, 0.01);
-            for(i : _int64 = 0; i < 2000; i++) { b.add("in-" + i); }
-            wrong : _int64 = 0;
-            for(i : _int64 = 0; i < 10000; i++) { if(b.might_contain("out-" + i)) { wrong++; } }
+            for(i : long = 0; i < 2000; i++) { b.add("in-" + i); }
+            wrong : long = 0;
+            for(i : long = 0; i < 10000; i++) { if(b.might_contain("out-" + i)) { wrong++; } }
             expect_true(wrong < 250);
             expect_true(b.estimated_error() < 0.03);
         }
@@ -500,7 +500,7 @@ tests "suite.library.misc2.caches" {
         }
         test "overfilling raises the estimated error" {
             b := new bloom_filter(100, 0.01);
-            for(i : _int64 = 0; i < 1000; i++) { b.add("x" + i); }
+            for(i : long = 0; i < 1000; i++) { b.add("x" + i); }
             expect_true(b.estimated_error() > 0.5);
         }
         test "bytes and the empty text" {
@@ -530,10 +530,10 @@ tests "suite.library.misc2.caches" {
             expect(back.hashes()).should_be(a.hashes());
         }
         test "bad bytes are refused" {
-            expect_throws<illegal_argument_exception>() { bloom_filter.from_bytes(new _int8[5]); };
+            expect_throws<illegal_argument_exception>() { bloom_filter.from_bytes(new char[5]); };
             good := new bloom_filter(100, 0.01).to_bytes();
-            shorter := new _int8[sizeof(good) - 1];
-            for(i : _int64 = 0; i < sizeof(shorter); i++) { shorter[i] = good[i]; }
+            shorter := new char[sizeof(good) - 1];
+            for(i : long = 0; i < sizeof(shorter); i++) { shorter[i] = good[i]; }
             expect_throws<illegal_argument_exception>() { bloom_filter.from_bytes(shorter); };
         }
         test "bad settings are refused" {
@@ -610,4 +610,4 @@ class cache_holder {
     target : cache<string, string> = new cache<string, string>(1);
 }
 
-def fuzz_bytes_of(text: string) : _int8[] { return text.data!!; }
+def fuzz_bytes_of(text: string) : char[] { return text.data!!; }

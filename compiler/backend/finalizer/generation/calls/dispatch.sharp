@@ -24,7 +24,7 @@ import (
  * has another body of the same override family - then every object the call
  * can be made on runs this one.
  *
- *      interface speaker { def sound() : _int64; }
+ *      interface speaker { def sound() : long; }
  *      class animal : speaker { override def sound() ... }
  *      class dog base animal  { override def sound() ... }
  *
@@ -37,13 +37,13 @@ import (
  * body in a class that is not kept cannot run: no object of it is ever made.
  * The answer is remembered per function (`layout.direct_calls`).
  */
-def called_directly(g: generator, function: sharp_function) : _int64 {
+def called_directly(g: generator, function: sharp_function) : long {
     if(!function.has_body()) { return 0; }
     known := g.layout.direct_calls;
     if(function.address >= 0 && function.address < known.count && known.at(function.address) >= 0) {
         return known.at(function.address);
     }
-    answer : _int64 = 1;
+    answer : long = 1;
     root : sharp_function = function;
     if(function.family_root != null) { root = function.family_root!!; }
     if(has_body_below(function, root.overridden_by) || has_body_below(function, function.overridden_by)) { answer = 0; }
@@ -52,13 +52,13 @@ def called_directly(g: generator, function: sharp_function) : _int64 {
 }
 
 /** is one of `bodies` a kept function of a class below the class of `function`? */
-def has_body_below(function: sharp_function, bodies: list<sharp_function>?) : _int64 {
+def has_body_below(function: sharp_function, bodies: list<sharp_function>?) : long {
     if(bodies == null || function.owner == null) { return 0; }
-    for(i : _int64 = 0; i < bodies!!.size(); i++) {
+    for(i : long = 0; i < bodies!!.size(); i++) {
         other := bodies!!.at(i);
         if(other == function || other.kept == 0 || other.owner == null) { continue; }
         above : sharp_class? = other.owner!!.base_class;
-        for(depth : _int64 = 0; above != null && depth < 64; depth++) {
+        for(depth : long = 0; above != null && depth < 64; depth++) {
             if(above!! == function.owner!!) { return 1; }
             above = above!!.base_class;
         }

@@ -6,7 +6,7 @@ root : string = "/tmp/sharp_suite_net2_static";
 
 /** a request as the server would hand it to a hook */
 def ask(method: string, where: string) : http_exchange {
-    return new http_exchange(method, where, "", new http_headers(), new _int8[0], "127.0.0.1");
+    return new http_exchange(method, where, "", new http_headers(), new char[0], "127.0.0.1");
 }
 
 def ask_with(method: string, where: string, name: string, value: string) : http_exchange {
@@ -16,7 +16,7 @@ def ask_with(method: string, where: string, name: string, value: string) : http_
 }
 
 def body_of(call: http_exchange) : string {
-    data : _int8[] = call.answered_body();
+    data : char[] = call.answered_body();
     if(sizeof(data) == 0) { return ""; }
     return new string(data, 0, sizeof(data));
 }
@@ -57,20 +57,20 @@ def get_with(files: static_files, where: string, name: string, value: string) : 
 }
 
 /** `size` bytes of repeated words */
-def plain_body(size: _int64) : string {
+def plain_body(size: long) : string {
     text := new char_buffer();
     while(text.length() < size) { text.append("the quick brown fox jumps over the lazy dog "); }
     return text.build().substring(0, size);
 }
 
 /** a text answer of `size` bytes of repeated words, with a type */
-def text_answer(where: string, size: _int64, type: string) : http_exchange {
+def text_answer(where: string, size: long, type: string) : http_exchange {
     call : http_exchange = ask("GET", where);
     call.bytes(plain_body(size).data, type);
     return call;
 }
 
-def compressed(accept: string, size: _int64, type: string) : http_exchange {
+def compressed(accept: string, size: long, type: string) : http_exchange {
     call : http_exchange = text_answer("/x", size, type);
     if(sizeof(accept.data) > 0) { call.headers().put("Accept-Encoding", accept); }
     response_compression.defaults().apply(call);
@@ -281,7 +281,7 @@ tests "suite.library.net2.middleware" {
             attempts.add("/assets/../public/hello.txt");
             attempts.add("/assets/%c0%ae%c0%ae/secret.txt");
             attempts.add("/assets/..%c0%afsecret.txt");
-            for(i : _int64 = 0; i < attempts.size(); i++) {
+            for(i : long = 0; i < attempts.size(); i++) {
                 call : http_exchange = served(files_at(), "GET", attempts.at(i));
                 expect_true(call.answered_status() == 404 || call.answered_status() == 400);
                 expect_false(io_strings.contains(body_of(call), "OUTSIDE-SECRET"));
@@ -304,7 +304,7 @@ tests "suite.library.net2.middleware" {
             attempts.add("/assets/hello.tx?");
             attempts.add("/assets/%3Cscript%3E");
             attempts.add("/assets/%7Cpipe");
-            for(i : _int64 = 0; i < attempts.size(); i++) {
+            for(i : long = 0; i < attempts.size(); i++) {
                 call : http_exchange = served(files_at(), "GET", attempts.at(i));
                 expect_true(call.answered_status() == 404 || call.answered_status() == 400);
             }
@@ -312,7 +312,7 @@ tests "suite.library.net2.middleware" {
         test "Windows device names are refused everywhere" {
             names := new list<string>();
             names.add("CON"); names.add("con"); names.add("aux.txt"); names.add("NUL.html"); names.add("Com1"); names.add("lpt9.log"); names.add("PRN");
-            for(i : _int64 = 0; i < names.size(); i++) {
+            for(i : long = 0; i < names.size(); i++) {
                 expect(served(files_at(), "GET", "/assets/" + names.at(i)).answered_status()).should_be(404);
             }
             new file(root + "/public/console.txt").write_text("fine");
@@ -418,7 +418,7 @@ tests "suite.library.net2.middleware" {
             types.add("image/png"); types.add("image/jpeg"); types.add("image/webp"); types.add("image/avif"); types.add("video/mp4");
             types.add("audio/mpeg"); types.add("font/woff2"); types.add("application/zip"); types.add("application/pdf"); types.add("application/gzip");
             types.add("application/octet-stream"); types.add("text/event-stream");
-            for(i : _int64 = 0; i < types.size(); i++) {
+            for(i : long = 0; i < types.size(); i++) {
                 call : http_exchange = compressed("gzip", 3000, types.at(i));
                 expect(answer_header(call, "Content-Encoding")).named(types.at(i)).should_be("(none)");
             }
@@ -429,7 +429,7 @@ tests "suite.library.net2.middleware" {
             types.add("text/html"); types.add("text/css"); types.add("text/javascript"); types.add("application/json"); types.add("application/javascript");
             types.add("application/xml"); types.add("image/svg+xml"); types.add("application/ld+json"); types.add("application/atom+xml"); types.add("TEXT/HTML; charset=UTF-8");
             types.add("application/wasm");
-            for(i : _int64 = 0; i < types.size(); i++) {
+            for(i : long = 0; i < types.size(); i++) {
                 expect(answer_header(compressed("gzip", 3000, types.at(i)), "Content-Encoding")).named(types.at(i)).should_be("gzip");
             }
         }
@@ -514,8 +514,8 @@ tests "suite.library.net2.middleware" {
         test "what does not get smaller is sent as it was" {
             call : http_exchange = ask("GET", "/x");
             noise := new char_buffer();
-            seed : _int64 = 99;
-            for(i : _int64 = 0; i < 3000; i++) {
+            seed : long = 99;
+            for(i : long = 0; i < 3000; i++) {
                 seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
                 noise.append_char(33 + ((seed >> 16) % 90));
             }

@@ -23,7 +23,7 @@ import ( std.io, std.reflect )
  *          }
  *      }
  *
- *      @json class point { x : _int64 = 0; y : _int64 = 0; }      point has to_text() now
+ *      @json class point { x : long = 0; y : long = 0; }      point has to_text() now
  *
  * A class that extends `generator<t>` is a generator for the annotation t.
  * The compiler finds it by that. When a program that has such a class is
@@ -144,7 +144,7 @@ class declared_type {
     is_known : bool;
     is_nullable : bool;
     is_array : bool;
-    /** a plain number (`_int64`, `decimal` ...), not `bool` */
+    /** a plain number (`long`, `double` ...), not `bool` */
     is_number : bool;
     is_bool : bool;
     /** `string` */
@@ -160,7 +160,7 @@ class declared_type {
     arguments : list<declared_type> = new list<declared_type>();
 
     /** @param marks  1 known, 2 nullable, 4 array, 8 number, 16 bool, 32 text, 64 an enum - added up */
-    declared_type(source: string, marks: _int64, class_name: string) {
+    declared_type(source: string, marks: long, class_name: string) {
         self->source = source;
         self->class_name = class_name;
         is_known = (marks & 1) != 0;
@@ -186,9 +186,9 @@ class declared_type {
 
     /** (the compiler's) the annotations of the class, with commas between them */
     def with_annotations(names: string) : declared_type {
-        from : _int64 = 0;
-        for(i : _int64 = 0; i <= names.size(); i++) {
-            if(i < names.size() && names.at(i).value != ',') { continue; }
+        from : long = 0;
+        for(i : long = 0; i <= names.size(); i++) {
+            if(i < names.size() && names.at(i) != ',') { continue; }
             if(i > from) { annotations.add(names.substring(from, i)); }
             from = i + 1;
         }
@@ -203,9 +203,9 @@ class declared_type {
 
     /** (the compiler's) the names of the enum's values, with commas between them */
     def with_enum_values(names: string) : declared_type {
-        from : _int64 = 0;
-        for(i : _int64 = 0; i <= names.size(); i++) {
-            if(i < names.size() && names.at(i).value != ',') { continue; }
+        from : long = 0;
+        for(i : long = 0; i <= names.size(); i++) {
+            if(i < names.size() && names.at(i) != ',') { continue; }
             if(i > from) { enum_values.add(names.substring(from, i)); }
             from = i + 1;
         }
@@ -248,9 +248,9 @@ class written_function {
     result : declared_type?;
     /** where it is written: the function's declaration - or, for a lambda, the annotation - file and line */
     file : string;
-    line : _int64;
+    line : long;
 
-    written_function(text: string, full_name: string, is_lambda: bool, file: string, line: _int64) {
+    written_function(text: string, full_name: string, is_lambda: bool, file: string, line: long) {
         self->text = text;
         self->full_name = full_name;
         self->is_lambda = is_lambda;
@@ -310,19 +310,19 @@ class written_values {
     private made : list<written_function> = new list<written_function>();
     private class_annotations : list<string> = new list<string>();
     private class_names : list<string> = new list<string>();
-    private class_numbers : list<_int64> = new list<_int64>();
+    private class_numbers : list<long> = new list<long>();
 
     /** the class numbered `number` (declared.known) is written for the value `value` of the annotation with this full name */
-    def add_class(annotation: string, value: string, number: _int64) {
+    def add_class(annotation: string, value: string, number: long) {
         class_annotations.add(annotation);
         class_names.add(value);
         class_numbers.add(number);
     }
 
     /** the numbers of the classes written for the value, in order */
-    def numbers_of(annotation: string, value: string) : list<_int64> {
-        found := new list<_int64>();
-        for(i : _int64 = 0; i < class_numbers.size(); i++) {
+    def numbers_of(annotation: string, value: string) : list<long> {
+        found := new list<long>();
+        for(i : long = 0; i < class_numbers.size(); i++) {
             if(class_annotations.at(i) == annotation && class_names.at(i) == value) { found.add(class_numbers.at(i)); }
         }
         return found;
@@ -337,7 +337,7 @@ class written_values {
     /** every function written for the value `value` of the annotation with this full name, in order */
     def all_of(annotation: string, value: string) : list<written_function> {
         found := new list<written_function>();
-        for(i : _int64 = 0; i < made.size(); i++) {
+        for(i : long = 0; i < made.size(); i++) {
             if(annotations.at(i) == annotation && names.at(i) == value) { found.add(made.at(i)); }
         }
         return found;
@@ -399,7 +399,7 @@ class declared_parameter {
     }
 
     /** (the compiler's) the class numbered `number` is written as the value `value` of an annotation in front of this */
-    def wrote_class(annotation: string, value: string, number: _int64) : declared_parameter {
+    def wrote_class(annotation: string, value: string, number: long) : declared_parameter {
         functions_written.add_class(annotation, value, number);
         return self;
     }
@@ -434,7 +434,7 @@ class declared_function {
     private functions_written : written_values = new written_values();
 
     /** @param marks  1 static, 2 private, 4 protected, 8 a constructor - added up */
-    declared_function(name: string, result: declared_type?, marks: _int64, mirror: function_info?) {
+    declared_function(name: string, result: declared_type?, marks: long, mirror: function_info?) {
         self->name = name;
         self->result = result;
         self->mirror = mirror;
@@ -484,7 +484,7 @@ class declared_function {
     }
 
     /** (the compiler's) the class numbered `number` is written as the value `value` of an annotation in front of this */
-    def wrote_class(annotation: string, value: string, number: _int64) : declared_function {
+    def wrote_class(annotation: string, value: string, number: long) : declared_function {
         functions_written.add_class(annotation, value, number);
         return self;
     }
@@ -516,7 +516,7 @@ class declared_field {
     private functions_written : written_values = new written_values();
 
     /** @param marks  1 static, 2 private, 4 protected, 8 const - added up */
-    declared_field(name: string, type: declared_type, marks: _int64, mirror: field_info?) {
+    declared_field(name: string, type: declared_type, marks: long, mirror: field_info?) {
         self->name = name;
         self->type = type;
         self->mirror = mirror;
@@ -568,7 +568,7 @@ class declared_field {
     }
 
     /** (the compiler's) the class numbered `number` is written as the value `value` of an annotation in front of this */
-    def wrote_class(annotation: string, value: string, number: _int64) : declared_field {
+    def wrote_class(annotation: string, value: string, number: long) : declared_field {
         functions_written.add_class(annotation, value, number);
         return self;
     }
@@ -607,7 +607,7 @@ class declared {
     module : string;
     /** the file it is written in, and the line of its name there */
     file : string;
-    line : _int64;
+    line : long;
     /** "class", "interface" or "enum" - or "module": what a module declares outside every class (`name` is the module's) */
     kind : string;
     /** a `stable` class: nothing can be added to it with `mutate` */
@@ -624,7 +624,7 @@ class declared {
     constructors : list<declared_function> = new list<declared_function>();
 
     /** (the compiler's: which of the classes handed over this one is, and where its annotations are read) */
-    index : _int64;
+    index : long;
     mirror : class_info?;
     /** (the compiler's) an interface's OWN annotations are read from here: an empty interface the compiler wrote for them (`mirror`, a class, carries the members') */
     own_mirror : class_info?;
@@ -632,10 +632,10 @@ class declared {
     // the classes named in annotations, described (class_of / classes_of): the compiler hands them over before the generators run
     private static known : list<declared> = new list<declared>();
     static def set_known(all: list<declared>) { known = all; }
-    static def known_at(number: _int64) : declared { return known.at(number); }
+    static def known_at(number: long) : declared { return known.at(number); }
     private functions_written : written_values = new written_values();
 
-    declared(name: string, full_name: string, module: string, file: string, line: _int64, kind: string, index: _int64) {
+    declared(name: string, full_name: string, module: string, file: string, line: long, kind: string, index: long) {
         self->name = name;
         self->full_name = full_name;
         self->module = module;
@@ -693,7 +693,7 @@ class declared {
     }
 
     /** (the compiler's) the class numbered `number` is written as the value `value` of an annotation in front of this */
-    def wrote_class(annotation: string, value: string, number: _int64) : declared {
+    def wrote_class(annotation: string, value: string, number: long) : declared {
         functions_written.add_class(annotation, value, number);
         return self;
     }
@@ -714,7 +714,7 @@ class declared {
 
     /** its field with this name, or null */
     def field(name: string) : declared_field? {
-        for(i : _int64 = 0; i < fields.size(); i++) {
+        for(i : long = 0; i < fields.size(); i++) {
             if(fields.at(i).name == name) { return fields.at(i); }
         }
         return null;
@@ -730,7 +730,7 @@ class declared {
      * before it writes a function of that name - a field of the same name does not stand in the way.)
      */
     def has_function(name: string) : bool {
-        for(i : _int64 = 0; i < functions.size(); i++) {
+        for(i : long = 0; i < functions.size(); i++) {
             if(functions.at(i).name == name) { return true; }
         }
         return false;
@@ -741,9 +741,9 @@ class declared {
 class generated_code {
     private records : string_builder = new string_builder();
     private read_paths : string_builder = new string_builder();
-    private generator_now : _int64 = 0;
-    private target_now : _int64 = 0 - 1;
-    private fresh_count : _int64 = 0;
+    private generator_now : long = 0;
+    private target_now : long = 0 - 1;
+    private fresh_count : long = 0;
 
     /**
      * Code for the compiler: one file's worth of Sharp - a `mutate` block, new
@@ -788,15 +788,15 @@ class generated_code {
         text : string = trace!!;
         found_file : string = "";
         found_line : string = "";
-        from : _int64 = 0;
-        for(i : _int64 = 0; i <= text.size(); i++) {
-            if(i < text.size() && text.at(i).value != '\n') { continue; }
+        from : long = 0;
+        for(i : long = 0; i <= text.size(); i++) {
+            if(i < text.size() && text.at(i) != '\n') { continue; }
             line : string = text.substring(from, i);
             from = i + 1;
             // `Source "<file>", line <n>, in <module>#<function>`
-            open : _int64 = place_of(line, "Source \"");
-            close : _int64 = place_of(line, "\", line ");
-            where : _int64 = place_of(line, ", in ");
+            open : long = place_of(line, "Source \"");
+            close : long = place_of(line, "\", line ");
+            where : long = place_of(line, ", in ");
             if(open < 0 || close < 0 || where < close) { continue; }
             function : string = line.substring(where + 5, line.size());
             if(function.starts_with("std.generate#") || function.starts_with("std#") || function.starts_with("platform")) { continue; }
@@ -809,11 +809,11 @@ class generated_code {
     }
 
     /** where `part` begins in `text`; -1 when it is not in it */
-    private def place_of(text: string, part: string) : _int64 {
-        for(i : _int64 = 0; i + part.size() <= text.size(); i++) {
+    private def place_of(text: string, part: string) : long {
+        for(i : long = 0; i + part.size() <= text.size(); i++) {
             same : bool = true;
-            for(k : _int64 = 0; k < part.size() && same; k++) {
-                if(text.at(i + k).value != part.at(k).value) { same = false; }
+            for(k : long = 0; k < part.size() && same; k++) {
+                if(text.at(i + k) != part.at(k)) { same = false; }
             }
             if(same) { return i; }
         }
@@ -831,8 +831,8 @@ class generated_code {
     static def literal(text: string) : string {
         made := new string_builder("");
         made.append("\"");
-        for(i : _int64 = 0; i < text.size(); i++) {
-            ch : _int64 = text.at(i).value;
+        for(i : long = 0; i < text.size(); i++) {
+            ch : long = text.at(i);
             if(ch == 34 || ch == 92) { made.append("\\"); }
             if(ch == 36) { made.append("$$$$"); continue; }         // ("$$$$" in this source is `$$`: two dollars, which the written source reads as one)
             if(ch == 10) { made.append("\\n"); continue; }
@@ -853,7 +853,7 @@ class generated_code {
      *
      *      place : string = embed_files.resolve(target, settings!!.path);
      *      code.depends_on(place);
-     *      bytes : _int8[] = new file(place).read_bytes()!!;
+     *      bytes : char[] = new file(place).read_bytes()!!;
      *
      * Relative paths are from the folder the compiler was started in; better give the whole path.
      */
@@ -874,7 +874,7 @@ class generated_code {
      */
     static def lines(all: list<string>) : string {
         text := new string_builder();
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             if(i > 0) { text.append("\n"); }
             text.append(all.at(i));
         }
@@ -884,7 +884,7 @@ class generated_code {
     // ------------------------------------------------------------------ for the program the compiler writes around a generator
 
     /** which generator is writing, and for which class (-1: for all of them, in `on_written`; -2: in `on_finish`, after the rounds) */
-    def writing_for(generator: _int64, target: _int64) {
+    def writing_for(generator: long, target: long) {
         generator_now = generator;
         target_now = target;
     }
@@ -900,7 +900,7 @@ class generated_code {
     }
 
     /** one record: `#<kind> <generator> <class> <length>`, a line end, the text, a line end */
-    private def record(kind: string, target: _int64, text: string) {
+    private def record(kind: string, target: long, text: string) {
         records.append("#" + kind + " " + generator_now + " " + target + " " + text.size() + "\n");
         records.append(text);
         records.append("\n");

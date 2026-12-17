@@ -62,7 +62,7 @@ mod main;
  *     SHARE their extra slots, and a body copied into a loop runs again and again in the same
  *     slots - the local must start at 0 (0.0) every time, never hold what the last body left;
  *   - a body that changes its parameter: the caller's argument must not change;
- *   - the narrowing of a returned value (`: _int8`), several returns, a body without a value,
+ *   - the narrowing of a returned value (`: char`), several returns, a body without a value,
  *     a body that calls another one, two that call each other;
  *   - getters and setters on an object that stays and on one that is passed on;
  *   - objects that are only read through their fields (box elimination): the fields start at
@@ -72,86 +72,86 @@ mod main;
  */
 
 class point {
-    x : _int64 = 0;
-    y : _int64 = 0;
-    small : _int8 = 0;
-    d : decimal = 0;
+    x : long = 0;
+    y : long = 0;
+    small : char = 0;
+    d : double = 0;
     next : point?;
 
-    point(x: _int64, y: _int64) {
+    point(x: long, y: long) {
         self->x = x;
         self->y = y;
     }
 
-    def get_x() : _int64 { return x; }
-    def set_x(v: _int64) { x = v; }
-    def sum() : _int64 { return x + y; }
-    def bump() : _int64 { x = x + 1; return x; }
+    def get_x() : long { return x; }
+    def set_x(v: long) { x = v; }
+    def sum() : long { return x + y; }
+    def bump() : long { x = x + 1; return x; }
 }
 
 class plain {
-    a : _int64;
-    b : decimal;
+    a : long;
+    b : double;
     c : plain?;
-    s : _int8;
+    s : char;
 }
 
 /** a local that is only set on one path: must be 0 on the other, every time */
-def maybe_set(a: _int64) : _int64 {
-    x : _int64;
+def maybe_set(a: long) : long {
+    x : long;
     if(a > 0) { x = 5; }
     return x;
 }
 
-def maybe_set_decimal(a: _int64) : decimal {
-    x : decimal;
+def maybe_set_decimal(a: long) : double {
+    x : double;
     if(a > 0) { x = 2.5; }
     return x;
 }
 
-def changes_its_parameter(a: _int64) : _int64 {
+def changes_its_parameter(a: long) : long {
     a = a + 100;
     return a;
 }
 
-def narrow_return(a: _int64) : _int8 {
-    return a as _int8;
+def narrow_return(a: long) : char {
+    return a as char;
 }
 
-def pick(a: _int64, b: _int64, c: _int64) : _int64 {
+def pick(a: long, b: long, c: long) : long {
     if(a > 0) { return b; }
     if(a < 0) { return c; }
     return 0 - 1;
 }
 
-def no_value(p: point, v: _int64) {
+def no_value(p: point, v: long) {
     if(v == 3) { return; }
     p.x = p.x + v;
 }
 
-def twice(a: _int64) : _int64 { return add_one(add_one(a)); }
-def add_one(a: _int64) : _int64 { return a + 1; }
+def twice(a: long) : long { return add_one(add_one(a)); }
+def add_one(a: long) : long { return a + 1; }
 
-def even(n: _int64) : _int64 { if(n == 0) { return 1; } return odd(n - 1); }
-def odd(n: _int64) : _int64 { if(n == 0) { return 0; } return even(n - 1); }
+def even(n: long) : long { if(n == 0) { return 1; } return odd(n - 1); }
+def odd(n: long) : long { if(n == 0) { return 0; } return even(n - 1); }
 
-def half(d: decimal) : decimal { return d / 2; }
+def half(d: double) : double { return d / 2; }
 
-def first_of(a: _int64[]) : _int64 { return a[0]; }
+def first_of(a: long[]) : long { return a[0]; }
 
-def field_of(p: point?) : _int64 { return p!!.x; }
-def field_plain(p: point) : _int64 { return p.x; }
+def field_of(p: point?) : long { return p!!.x; }
+def field_plain(p: point) : long { return p.x; }
 
 def main() {
     // ---- inlined bodies with a local not set on every path, in a loop
-    for(i : _int64 = 0; i < 4; i++) {
+    for(i : long = 0; i < 4; i++) {
         show(maybe_set(i % 2));
         show_decimal(maybe_set_decimal((i + 1) % 2));
     }
     show(maybe_set(1) + maybe_set(0) + maybe_set(1));
 
     // ---- the argument is not changed in the caller
-    n : _int64 = 7;
+    n : long = 7;
     show(changes_its_parameter(n));
     show(n);
     show(changes_its_parameter(n) + n);
@@ -159,15 +159,15 @@ def main() {
     // ---- narrowing
     show(narrow_return(300));
     show(narrow_return(128));
-    big : _int64 = 1000;
+    big : long = 1000;
     show(narrow_return(big) + narrow_return(big + 24));
 
     // ---- several returns
     show(pick(1, 10, 20));
     show(pick(0 - 1, 10, 20));
     show(pick(0, 10, 20));
-    total : _int64 = 0;
-    for(i : _int64 = 0 - 2; i < 3; i++) { total = total * 3 + pick(i, i + 5, i - 5); }
+    total : long = 0;
+    for(i : long = 0 - 2; i < 3; i++) { total = total * 3 + pick(i, i + 5, i - 5); }
     show(total);
 
     // ---- no value
@@ -194,18 +194,18 @@ def main() {
     r := new plain();
     r.a = 5;
     r.b = 1.5;
-    r.s = 200 as _int8;
+    r.s = 200 as char;
     show(r.a);
     show_decimal(r.b);
     show(r.s);
-    for(i : _int64 = 0; i < 3; i++) {
+    for(i : long = 0; i < 3; i++) {
         t := new plain();
         show(t.a);          // 0 every round
         t.a = t.a + i + 1;
         show(t.a);
         if(t.c == null) { show(77); }
     }
-    for(i : _int64 = 0; i < 3; i++) {
+    for(i : long = 0; i < 3; i++) {
         u := new point(i, i * 2);
         show(u.sum());
         u.next = u;
@@ -228,13 +228,13 @@ def main() {
     } catch(e: exception) {
         show(0 - 6);
     }
-    empty := new _int64[0];
+    empty := new long[0];
     try {
         show(first_of(empty));
     } catch(e: exception) {
         show(0 - 7);
     }
-    filled := new _int64[2];
+    filled := new long[2];
     filled[0] = 9;
     show(first_of(filled));
 }

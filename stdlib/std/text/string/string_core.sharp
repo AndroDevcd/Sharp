@@ -26,7 +26,7 @@ import ( std.io )
  * Conventions used by all of these files
  *  - a string is never changed by these methods; they return a new string
  *    (the older `append` and `replace(pos, ch)` in std/string.sharp do change it)
- *  - positions and counts are returned as native numbers (`decimal`), -1 = not found
+ *  - positions and counts are returned as native numbers (`double`), -1 = not found
  *  - yes/no answers are returned as native numbers too (1 / 0), so they can be
  *    used directly in `if(...)` and assigned to a `bool`
  *  - characters are single bytes (ASCII); letters outside ASCII are left alone
@@ -38,7 +38,7 @@ mutate string {
      * The number of characters, as a native number.
      * (`size()` returns the same count as an `int_ref` object.)
      */
-    def length(): decimal {
+    def length(): double {
         return sizeof(data);
     }
 
@@ -57,8 +57,8 @@ mutate string {
      * (space, tab, newline, carriage return, vertical tab, form feed).
      */
     def is_blank(): bool {
-        n : decimal = sizeof(data);
-        for(i : decimal = 0; i < n; i++) {
+        n : double = sizeof(data);
+        for(i : double = 0; i < n; i++) {
             if(!string_support.is_space(data[i])) return false;
         }
         return true;
@@ -74,8 +74,8 @@ mutate string {
      * Throws out_of_bounds_exception if pos is negative or >= length.
      * (`at(pos)` and `[pos]` do the same but return a `char_ref` object.)
      */
-    def char_at(pos: int_ref): decimal {
-        p : decimal = pos.value;
+    def char_at(pos: int_ref): double {
+        p : double = pos.value;
         if(p < 0 || p >= sizeof(data))
             throw new out_of_bounds_exception("char_at: index $pos is outside of a string of ${size()} characters");
         return data[p];
@@ -85,8 +85,8 @@ mutate string {
      * The character at `pos`, or `fallback` when pos is outside of the string.
      * Never throws.
      */
-    def char_at_or(pos: int_ref, fallback: char_ref): decimal {
-        p : decimal = pos.value;
+    def char_at_or(pos: int_ref, fallback: char_ref): double {
+        p : double = pos.value;
         if(p < 0 || p >= sizeof(data)) return fallback.value;
         return data[p];
     }
@@ -95,14 +95,14 @@ mutate string {
      * The first character.
      * Throws out_of_bounds_exception if the string is empty.
      */
-    def first(): decimal {
+    def first(): double {
         if(sizeof(data) == 0)
             throw new out_of_bounds_exception("first: the string is empty");
         return data[0];
     }
 
     /** The first character, or `fallback` if the string is empty. */
-    def first_or(fallback: char_ref): decimal {
+    def first_or(fallback: char_ref): double {
         if(sizeof(data) == 0) return fallback.value;
         return data[0];
     }
@@ -111,16 +111,16 @@ mutate string {
      * The last character.
      * Throws out_of_bounds_exception if the string is empty.
      */
-    def last(): decimal {
-        n : decimal = sizeof(data);
+    def last(): double {
+        n : double = sizeof(data);
         if(n == 0)
             throw new out_of_bounds_exception("last: the string is empty");
         return data[n - 1];
     }
 
     /** The last character, or `fallback` if the string is empty. */
-    def last_or(fallback: char_ref): decimal {
-        n : decimal = sizeof(data);
+    def last_or(fallback: char_ref): double {
+        n : double = sizeof(data);
         if(n == 0) return fallback.value;
         return data[n - 1];
     }
@@ -130,9 +130,9 @@ mutate string {
      * An empty string gives an array of length 0.
      */
     def chars(): char_ref[] {
-        n : decimal = sizeof(data);
+        n : double = sizeof(data);
         result := new char_ref[n];
-        for(i : decimal = 0; i < n; i++) {
+        for(i : double = 0; i < n; i++) {
             result[i] = new char_ref(data[i]);
         }
         return result;
@@ -142,9 +142,9 @@ mutate string {
      * A copy of the raw characters as native numbers (changing the copy does
      * not change the string). An empty string gives an array of length 0.
      */
-    def to_bytes(): _int8[] {
-        n : decimal = sizeof(data);
-        result := new _int8[n];
+    def to_bytes(): char[] {
+        n : double = sizeof(data);
+        result := new char[n];
         if(n > 0) memcopy(data!!, result, 0, 0, n);
         return result;
     }

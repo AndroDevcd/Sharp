@@ -43,10 +43,10 @@ class file_stream {
     // read_line() reads the file a block at a time: ahead_bytes[ahead_at .. ahead_count - 1] is what was
     // read and not yet handed out. Writes are NOT held back here: the C library's stream holds them and
     // writes what is left when the program ends, also when it never closed the stream.
-    private static const ahead_size : _int64 = 65536;
-    private ahead_bytes : _int8[]? = null;
-    private ahead_at : _int64 = 0;
-    private ahead_count : _int64 = 0;
+    private static const ahead_size : long = 65536;
+    private ahead_bytes : char[]? = null;
+    private ahead_at : long = 0;
+    private ahead_count : long = 0;
     /** the last thing done with the file was a read */
     private was_reading : bool = false;
     /** the last thing done with the file was a write */
@@ -99,14 +99,14 @@ class file_stream {
      * at the end of the file; an empty array means the end was reached before.
      * Throws io_exception when reading fails.
      */
-    def read(most: _int64) : _int8[] {
+    def read(most: long) : char[] {
         from : open_file = usable();
-        if(most < 1) { return new _int8[0]; }
-        into := new _int8[most];
-        got : _int64 = 0;
+        if(most < 1) { return new char[0]; }
+        into := new char[most];
+        got : long = 0;
 
         // what read_line() read ahead comes first
-        ahead : _int64 = ahead_count - ahead_at;
+        ahead : long = ahead_count - ahead_at;
         if(ahead > 0) {
             got = ahead;
             if(got > most) { got = most; }
@@ -114,10 +114,10 @@ class file_stream {
             ahead_at = ahead_at + got;
         }
         if(got < most) {
-            rest : _int8[] = into;
-            if(got > 0) { rest = new _int8[most - got]; }
+            rest : char[] = into;
+            if(got > 0) { rest = new char[most - got]; }
             hand_over_written();
-            more : _int64 = from.read(rest, most - got);
+            more : long = from.read(rest, most - got);
             if(more < 0) { throw new io_exception("reading failed: " + name); }
             if(got > 0 && more > 0) { memcopy(rest, into, got, 0, more); }
             got = got + more;
@@ -126,12 +126,12 @@ class file_stream {
 
         if(got == most) { return into; }
         ended = true;
-        if(got == 0) { return new _int8[0]; }
+        if(got == 0) { return new char[0]; }
         return copy(into, 0, got)!!;
     }
 
     /** read up to `most` bytes as a text */
-    def read_text(most: _int64) : string {
+    def read_text(most: long) : string {
         bytes := read(most);
         if(sizeof(bytes) == 0) { return ""; }
         return new string(bytes, 0, sizeof(bytes));
@@ -151,7 +151,7 @@ class file_stream {
         by_line_end : bool = false;
         while(true) {
             if(ahead_at >= ahead_count) {
-                if(ahead_bytes == null) { ahead_bytes = new _int8[ahead_size]; }
+                if(ahead_bytes == null) { ahead_bytes = new char[ahead_size]; }
                 ahead_at = 0;
                 hand_over_written();
                 ahead_count = from.read(ahead_bytes!!, ahead_size);
@@ -167,9 +167,9 @@ class file_stream {
                 }
             }
 
-            block : _int8[] = ahead_bytes!!;
-            start : _int64 = ahead_at;
-            end : _int64 = line_end(block, start, ahead_count);
+            block : char[] = ahead_bytes!!;
+            start : long = ahead_at;
+            end : long = line_end(block, start, ahead_count);
             if(end < 0) {
                 // no line end in what is left of the block: the line goes on in the next one
                 if(whole == null) { whole = new char_buffer(); }
@@ -222,12 +222,12 @@ class file_stream {
     }
 
     /** write all of `data` where the stream stands. Throws io_exception when it fails (the disk is full). */
-    def write(data: _int8[]) : file_stream {
+    def write(data: char[]) : file_stream {
         return write(data, sizeof(data));
     }
 
     /** write the first `count` bytes of `data` */
-    def write(data: _int8[], count: _int64) : file_stream {
+    def write(data: char[], count: long) : file_stream {
         to : open_file = usable();
         if(count > sizeof(data)) { count = sizeof(data); }
         if(count < 1) { return self; }
@@ -250,11 +250,11 @@ class file_stream {
     }
 
     /** where the stream stands: how many bytes from the beginning of the file */
-    def position() : _int64 {
+    def position() : long {
         return usable().position() - (ahead_count - ahead_at);
     }
 
-    private def move(offset: _int64, from: _int64) {
+    private def move(offset: long, from: long) {
         give_back_ahead();
         ended = false;
         was_writing = false;
@@ -264,14 +264,14 @@ class file_stream {
     }
 
     /** stand at byte `offset` of the file (0: its beginning) */
-    def seek(offset: _int64) : file_stream {
+    def seek(offset: long) : file_stream {
         if(offset < 0) { throw new illegal_argument_exception("file_stream.seek: a position is 0 or more, not " + offset); }
         move(offset, 0);
         return self;
     }
 
     /** move by `bytes` from where the stream stands (back, when negative) */
-    def skip(bytes: _int64) : file_stream {
+    def skip(bytes: long) : file_stream {
         move(bytes, 1);
         return self;
     }
@@ -283,10 +283,10 @@ class file_stream {
     }
 
     /** how many bytes the file has now (the stream stays where it stands) */
-    def size() : _int64 {
-        here : _int64 = position();
+    def size() : long {
+        here : long = position();
         move(0, 2);
-        end : _int64 = position();
+        end : long = position();
         move(here, 0);
         return end;
     }
@@ -313,18 +313,18 @@ class file_stream {
  */
 interface open_file {
     /** read up to `most` bytes into `into`; how many came (fewer at the end of the file), -1 when reading failed */
-    def read(into: _int8[], most: _int64) : _int64;
+    def read(into: char[], most: long) : long;
 
     /** write the first `count` bytes of `from`; how many were written (fewer: it failed) */
-    def write(from: _int8[], count: _int64) : _int64;
+    def write(from: char[], count: long) : long;
 
     def flush();
 
     /** how many bytes from the beginning of the file the stream stands */
-    def position() : _int64;
+    def position() : long;
 
     /** move by `offset` from the beginning (`from` 0), from where it stands (1) or from the end (2); false when it cannot */
-    def move(offset: _int64, from: _int64) : bool;
+    def move(offset: long, from: long) : bool;
 
     /** has a read come back short? */
     def at_end() : bool;
@@ -337,8 +337,8 @@ class disk_stream_hal : open_file {
     extern "c" {
         static def fopen(path: string, mode: string) : pointer;
         static def fclose(stream: pointer) : c_int;
-        static def fread(into: _int8[], size: c_size, count: c_size, stream: pointer) : c_size;
-        static def fwrite(from: _int8[], size: c_size, count: c_size, stream: pointer) : c_size;
+        static def fread(into: char[], size: c_size, count: c_size, stream: pointer) : c_size;
+        static def fwrite(from: char[], size: c_size, count: c_size, stream: pointer) : c_size;
         static def fflush(stream: pointer) : c_int;
         static def feof(stream: pointer) : c_int;
         static def ferror(stream: pointer) : c_int;
@@ -346,12 +346,12 @@ class disk_stream_hal : open_file {
 
     // where the stream stands, as a 64-bit number on every system (files over 2 GB)
     extern "unix:c" {
-        static def fseeko64(stream: pointer, offset: _int64, from: c_int) : c_int;
-        static def ftello64(stream: pointer) : _int64;
+        static def fseeko64(stream: pointer, offset: long, from: c_int) : c_int;
+        static def ftello64(stream: pointer) : long;
     }
     extern "windows:c" {
-        static def _fseeki64(stream: pointer, offset: _int64, from: c_int) : c_int;
-        static def _ftelli64(stream: pointer) : _int64;
+        static def _fseeki64(stream: pointer, offset: long, from: c_int) : c_int;
+        static def _ftelli64(stream: pointer) : long;
     }
 
     private stream : pointer = 0;
@@ -368,13 +368,13 @@ class disk_stream_hal : open_file {
         return new disk_stream_hal(opened) as open_file;
     }
 
-    override def read(into: _int8[], most: _int64) : _int64 {
-        got : _int64 = fread(into, 1, most, stream);
+    override def read(into: char[], most: long) : long {
+        got : long = fread(into, 1, most, stream);
         if(got < most && ferror(stream) != 0) { return 0 - 1; }
         return got;
     }
 
-    override def write(from: _int8[], count: _int64) : _int64 {
+    override def write(from: char[], count: long) : long {
         return fwrite(from, 1, count, stream);
     }
 
@@ -382,12 +382,12 @@ class disk_stream_hal : open_file {
         fflush(stream);
     }
 
-    override def position() : _int64 {
+    override def position() : long {
         if(build.is_windows()) { return _ftelli64(stream); }
         return ftello64(stream);
     }
 
-    override def move(offset: _int64, from: _int64) : bool {
+    override def move(offset: long, from: long) : bool {
         if(build.is_windows()) { return _fseeki64(stream, offset, from) == 0; }
         return fseeko64(stream, offset, from) == 0;
     }

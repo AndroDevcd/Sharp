@@ -22,9 +22,9 @@ import ( std.testing )
 
 class city {
     name : string = "";
-    population : decimal = 0;
+    population : double = 0;
 
-    city(city_name: string, people: decimal) {
+    city(city_name: string, people: double) {
         name = city_name;
         population = people;
     }
@@ -33,7 +33,7 @@ class city {
 /** the squares of 0 .. 499 under their numbers */
 def squares_map(): hash_map<int_ref, int_ref> {
     squares := new hash_map<int_ref, int_ref>();
-    for(i : decimal = 0; i < 500; i++) {
+    for(i : double = 0; i < 500; i++) {
         squares.put(i, i * i);
     }
     return squares;
@@ -42,7 +42,7 @@ def squares_map(): hash_map<int_ref, int_ref> {
 /** "key0" .. "key299" with the values 1000 .. 1299 */
 def lengths_map(): hash_map<string, int_ref> {
     lengths := new hash_map<string, int_ref>();
-    for(i : decimal = 0; i < 300; i++) {
+    for(i : double = 0; i < 300; i++) {
         number : int_ref = i;
         lengths.put("key" + number, i + 1000);
     }
@@ -56,7 +56,7 @@ tests "suite.library.basics.maps" {
     // ---- a new map has no buckets until its first entry: everything works on it all the same
     tests "before_the_first_entry" {
         test "at, contains_key and at_or_default find nothing" {
-            empty := new hash_map<string, _int64>();
+            empty := new hash_map<string, long>();
             expect_true(empty.at("ann") == null);
             expect_false(empty.contains_key("ann"));
             expect(empty.at_or_default("ann", 7)).should_be(7);
@@ -83,14 +83,14 @@ tests "suite.library.basics.maps" {
             expect(empty.at("ann")!!.value).should_be(31);
         }
         test "set_threshold before the first entry is used when the buckets are made" {
-            counts := new hash_map<int_ref, _int64>();
+            counts := new hash_map<int_ref, long>();
             counts.set_threshold(0.5);
-            for(i : _int64 = 0; i < 40; i++) { counts.put(i, i * 2); }
+            for(i : long = 0; i < 40; i++) { counts.put(i, i * 2); }
             expect(counts.size()).should_be(40);
             expect(counts.at_or_default(39, 0)).should_be(78);
         }
         test "update and put_if_absent make the buckets too" {
-            counts := new hash_map<string, _int64>();
+            counts := new hash_map<string, long>();
             expect(counts.update("the", 0) { old -> old + 1 }).should_be(1);
             fresh := new hash_map<string, int_ref>();
             expect_true(fresh.put_if_absent("ann", 31));
@@ -291,8 +291,8 @@ tests "suite.library.basics.maps" {
     // ================= many entries: 500 int keys in 128 buckets
     test "500 puts: every key was new" {
         squares := new hash_map<int_ref, int_ref>();
-        new_keys : decimal = 0;
-        for(i : decimal = 0; i < 500; i++) {
+        new_keys : double = 0;
+        for(i : double = 0; i < 500; i++) {
             if(squares.put(i, i * i)) new_keys++;
         }
         expect(new_keys).should_be(500);
@@ -311,8 +311,8 @@ tests "suite.library.basics.maps" {
 
         // every key gives its own value: the sum of i * i for i = 0..499
         test "500 puts: the sum of all values" {
-            sum : decimal = 0;
-            for(i : decimal = 0; i < 500; i++) {
+            sum : double = 0;
+            for(i : double = 0; i < 500; i++) {
                 sum += squares.at(i)!!.value;
             }
             expect(sum).should_be(41541750);
@@ -320,8 +320,8 @@ tests "suite.library.basics.maps" {
 
         // overwrite every second key
         test "250 overwrites: none was a new key, the size is unchanged" {
-            replaced : decimal = 0;
-            for(i : decimal = 0; i < 500; i += 2) {
+            replaced : double = 0;
+            for(i : double = 0; i < 500; i += 2) {
                 if(!squares.put(i, 1)) replaced++;
             }
             expect(replaced).should_be(250);
@@ -341,8 +341,8 @@ tests "suite.library.basics.maps" {
         test "300 string keys: at(key42)" { expect(lengths.at("key42")!!.value).should_be(1042); }
         test "300 string keys: at(key299)" { expect(lengths.at("key299")!!.value).should_be(1299); }
         test "300 string keys: the sum of all values" {
-            sum : decimal = 0;
-            for(i : decimal = 0; i < 300; i++) {
+            sum : double = 0;
+            for(i : double = 0; i < 300; i++) {
                 number : int_ref = i;
                 sum += lengths.at("key" + number)!!.value;
             }
@@ -358,7 +358,7 @@ tests "suite.library.basics.maps" {
     test "20 keys in 4 buckets" {
         buckets : int_ref = 4;
         tiny := new hash_map<int_ref, string>(buckets);
-        for(i : decimal = 0; i < 20; i++) {
+        for(i : double = 0; i < 20; i++) {
             tiny.put(i, "value");
         }
         tiny.put(13, "thirteen");
@@ -398,7 +398,7 @@ tests "suite.library.basics.maps" {
 
         // going through the pairs with foreach
         test "foreach over a dictionary: the values, and the keys in the order written" {
-            total : decimal = 0;
+            total : double = 0;
             keys : string = "";
             foreach(entry in digits) {
                 total += entry.second;
@@ -426,7 +426,7 @@ tests "suite.library.basics.maps" {
 
     // keys and values can be expressions
     test "dictionary literal with computed values" {
-        five : decimal = 5;
+        five : double = 5;
         computed := { "double" : five * 2, "square" : five * five };
         expect(computed.values().at(0).value).named("computed value 1").should_be(10);
         expect(computed.values().at(1).value).named("computed value 2").should_be(25);

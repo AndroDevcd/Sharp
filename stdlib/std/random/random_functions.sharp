@@ -7,7 +7,7 @@ import ( std.math )
  * (the one behind rand(), rand_int() and set_seed() in std/random.sharp).
  *
  *     if(rand_bool().value) { ... }           // a coin flip
- *     roll : _int64 = rand_range(1, 6);           // a die: 1 .. 6, both included
+ *     roll : long = rand_range(1, 6);           // a die: 1 .. 6, both included
  *     noise : decimal = rand_gaussian(0, 0.1);
  *     rand_shuffle(cards);
  *     token := rand_string(12);
@@ -23,8 +23,8 @@ import ( std.math )
  * (rand() itself may return exactly 1; that one value is folded back to 0
  * here so the result can safely be scaled to an index.)
  */
-def rand_unit(): decimal {
-    value : decimal = rand().value;
+def rand_unit(): double {
+    value : double = rand();
     if(value >= 1 || value < 0) return 0;
     return value;
 }
@@ -38,7 +38,7 @@ def rand_bool(): bool {
  * true with the given probability (0 = never, 1 = always).
  * Throws illegal_argument_exception when probability is outside 0 .. 1.
  */
-def rand_bool(probability: decimal): bool {
+def rand_bool(probability: double): bool {
     if(probability < 0 || probability > 1 || probability != probability)
         throw new illegal_argument_exception("rand_bool: a probability must be in 0 .. 1");
     return rand_unit() < probability;
@@ -49,10 +49,10 @@ def rand_bool(probability: decimal): bool {
  * 0 .. size - 1.
  * Throws illegal_argument_exception when size is < 1.
  */
-def rand_index(size: _int64): _int64 {
+def rand_index(size: long): long {
     if(size < 1)
         throw new illegal_argument_exception("rand_index: the size must be at least 1");
-    return (rand_unit() * size) as _int64;
+    return (rand_unit() * size) as long;
 }
 
 /**
@@ -60,7 +60,7 @@ def rand_index(size: _int64): _int64 {
  * rand_range(1, 6) is a die roll.
  * Throws illegal_argument_exception when low > high.
  */
-def rand_range(low: _int64, high: _int64): _int64 {
+def rand_range(low: long, high: long): long {
     if(low > high)
         throw new illegal_argument_exception("rand_range: low is greater than high");
     return low + rand_index(high - low + 1);
@@ -73,9 +73,9 @@ def rand_range(low: _int64, high: _int64): _int64 {
  * Algorithm: the Box-Muller transform. From two uniform numbers u1 (in
  * 0 < u1 <= 1) and u2:  sqrt(-2 log(u1)) * cos(2 pi u2).
  */
-def rand_gaussian(): decimal {
-    u1 : decimal = 1 - rand_unit();         // 0 < u1 <= 1, so the logarithm is finite
-    u2 : decimal = rand_unit();
+def rand_gaussian(): double {
+    u1 : double = 1 - rand_unit();         // 0 < u1 <= 1, so the logarithm is finite
+    u2 : double = rand_unit();
     return sqrt(0 - 2 * log(u1)) * cos(TAU * u2);
 }
 
@@ -84,7 +84,7 @@ def rand_gaussian(): decimal {
  * deviation.
  * Throws illegal_argument_exception when deviation is negative.
  */
-def rand_gaussian(mean: decimal, deviation: decimal): decimal {
+def rand_gaussian(mean: double, deviation: double): double {
     if(deviation < 0)
         throw new illegal_argument_exception("rand_gaussian: the standard deviation cannot be negative");
     return mean + deviation * rand_gaussian();
@@ -94,7 +94,7 @@ def rand_gaussian(mean: decimal, deviation: decimal): decimal {
  * One of the numbers of the array, each with equal chance.
  * Throws illegal_argument_exception when the array is empty.
  */
-def rand_pick(values: decimal[]): decimal {
+def rand_pick(values: double[]): double {
     if(sizeof(values) == 0)
         throw new illegal_argument_exception("rand_pick: the array is empty");
     return values[rand_index(sizeof(values))];
@@ -126,10 +126,10 @@ def rand_pick_object(values: object[]): object {
  * (Fisher-Yates: from the last position down, swap each element with a
  * randomly chosen one at or before it).
  */
-def rand_shuffle(values: decimal[]) {
-    for(i : _int64 = sizeof(values) - 1; i > 0; i--) {
-        j : _int64 = rand_index(i + 1);
-        held : decimal = values[i];
+def rand_shuffle(values: double[]) {
+    for(i : long = sizeof(values) - 1; i > 0; i--) {
+        j : long = rand_index(i + 1);
+        held : double = values[i];
         values[i] = values[j];
         values[j] = held;
     }
@@ -137,8 +137,8 @@ def rand_shuffle(values: decimal[]) {
 
 /** put the objects of the array (strings, your own classes ...) into a random order, in place (Fisher-Yates) */
 def rand_shuffle_objects(values: object[]) {
-    for(i : _int64 = sizeof(values) - 1; i > 0; i--) {
-        j : _int64 = rand_index(i + 1);
+    for(i : long = sizeof(values) - 1; i > 0; i--) {
+        j : long = rand_index(i + 1);
         held := values[i];
         values[i] = values[j];
         values[j] = held;
@@ -150,18 +150,18 @@ def rand_shuffle_objects(values: object[]) {
  * to visit any collection in random order.
  * Throws illegal_argument_exception when count is negative.
  */
-def rand_permutation(count: _int64): _int64[] {
+def rand_permutation(count: long): long[] {
     if(count < 0)
         throw new illegal_argument_exception("rand_permutation: the count cannot be negative");
 
-    result := new _int64[count];
-    for(i : _int64 = 0; i < count; i++) {
+    result := new long[count];
+    for(i : long = 0; i < count; i++) {
         result[i] = i;
     }
     // the same Fisher-Yates walk as rand_shuffle(), on the whole numbers
-    for(i : _int64 = count - 1; i > 0; i--) {
-        j : _int64 = rand_index(i + 1);
-        held : _int64 = result[i];
+    for(i : long = count - 1; i > 0; i--) {
+        j : long = rand_index(i + 1);
+        held : long = result[i];
         result[i] = result[j];
         result[j] = held;
     }
@@ -172,7 +172,7 @@ def rand_permutation(count: _int64): _int64[] {
  * A random text of `length` characters drawn from a-z, A-Z and 0-9.
  * Throws illegal_argument_exception when length is negative.
  */
-def rand_string(length: _int64): string {
+def rand_string(length: long): string {
     return rand_string(length, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789");
 }
 
@@ -182,17 +182,17 @@ def rand_string(length: _int64): string {
  * Throws illegal_argument_exception when length is negative or the
  * alphabet is empty.
  */
-def rand_string(length: _int64, alphabet: string): string {
+def rand_string(length: long, alphabet: string): string {
     if(length < 0)
         throw new illegal_argument_exception("rand_string: the length cannot be negative");
-    choices : _int64 = alphabet.size();
+    choices : long = alphabet.size();
     if(choices == 0)
         throw new illegal_argument_exception("rand_string: the alphabet is empty");
     if(length == 0) return "";
 
-    text := new _int8[length];
-    for(i : _int64 = 0; i < length; i++) {
-        text[i] = alphabet.at(rand_index(choices)).value;
+    text := new char[length];
+    for(i : long = 0; i < length; i++) {
+        text[i] = alphabet.at(rand_index(choices));
     }
     return new string(text);
 }

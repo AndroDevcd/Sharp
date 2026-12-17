@@ -8,7 +8,7 @@ def _srt_thread_start() {
     curr := vm.current_thread();
     curr.set_started();
     platform.tls_init();
-    result := 1;
+    result : int = 1;
 
     try {
         result = curr.get_main_method()(vm.thread_args());
@@ -28,7 +28,7 @@ mutate thread_result {
     static enums: thread_result[];
 
     static init {
-        iter : _int64 = 0;
+        iter : long = 0;
         enums = new thread_result[17];
         enums[iter++] = result_ok                      ;
         enums[iter++] = result_ill_thread_start        ;

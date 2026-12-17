@@ -18,8 +18,8 @@ interface writer { def write() : string; }
 
 // both a reader and a writer; every one that is made has its own number
 class disk : reader, writer {
-    static made : _int64 = 0;
-    id : _int64 = 0;
+    static made : long = 0;
+    id : long = 0;
     disk() { made++; id = made; }
     override def read() : string { return "disk " + id + " read"; }
     override def write() : string { return "disk " + id + " write"; }
@@ -54,8 +54,8 @@ component related_parts {
 
 /** two singles of ONE type, told apart by their names: two definitions, an object each */
 class runner {
-    static made : _int64 = 0;
-    number : _int64 = 0;
+    static made : long = 0;
+    number : long = 0;
     runner() { made = made + 1; number = made; }
 }
 
@@ -130,7 +130,7 @@ tests "suite.library.testing.replaceables" {
         expect(o.closes.wax()).should_be("blue wax");
     }
     test "a second stand-in for one type takes the place of the first" {
-        before : _int64 = replacements.count();
+        before : long = replacements.count();
         provide<reader>() { return new fake_both("first") as reader; };
         provide<reader>() { return new fake_both("second") as reader; };
         expect(new desk().source.read()).should_be("second read");

@@ -50,31 +50,31 @@ import ( std.io, std.math )
  */
 class logger {
     /* the levels */
-    static const level_trace : decimal = 0;
-    static const level_debug : decimal = 1;
-    static const level_info : decimal = 2;
-    static const level_warn : decimal = 3;
-    static const level_error : decimal = 4;
+    static const level_trace : double = 0;
+    static const level_debug : double = 1;
+    static const level_info : double = 2;
+    static const level_warn : double = 3;
+    static const level_error : double = 4;
     /** a level for set_level() that lets nothing through */
-    static const level_off : decimal = 5;
+    static const level_off : double = 5;
 
     private logger_name : string;
-    private level : decimal = 2;
+    private level : double = 2;
     private targets := new list<text_writer>();
     private rotating := new list<rotating_log_file>();
     private pattern : string = "{time} {level} [{name}] {message}";
-    private custom_pattern : decimal = 0;
-    private timestamps : decimal = 1;
-    private auto_flush : decimal = 1;
-    private closed : decimal = 0;
+    private custom_pattern : double = 0;
+    private timestamps : double = 1;
+    private auto_flush : double = 1;
+    private closed : double = 0;
 
-    private has_clock : decimal = 0;
-    private clock : ()(decimal)?;       // null until set_clock(): the clock of the machine
+    private has_clock : double = 0;
+    private clock : ()(double)?;       // null until set_clock(): the clock of the machine
 
     /** how many messages were written (passed the level) */
-    private written : decimal = 0;
+    private written : double = 0;
     /** how many messages were dropped because of the level */
-    private dropped : decimal = 0;
+    private dropped : double = 0;
 
     /** a logger called `name` at level info, without targets */
     logger(name: string) {
@@ -95,8 +95,8 @@ class logger {
      * or logger.level_off for none). Returns this logger.
      * Throws illegal_argument_exception for a number that is not a level.
      */
-    def set_level(new_level: decimal) : logger {
-        if(new_level < 0 || new_level > 5 || (new_level as _int32) != new_level) {
+    def set_level(new_level: double) : logger {
+        if(new_level < 0 || new_level > 5 || (new_level as int) != new_level) {
             throw new illegal_argument_exception("logger: not a level: " + io_strings.number_to_string(new_level));
         }
         level = new_level;
@@ -104,17 +104,17 @@ class logger {
     }
 
     /** the lowest level that is written */
-    def get_level() : decimal {
+    def get_level() : double {
         return level;
     }
 
     /** true when a message of `message_level` would be written - to skip building an expensive message that would be dropped */
-    def is_enabled(message_level: decimal) : bool {
+    def is_enabled(message_level: double) : bool {
         return message_level >= level && level < 5;
     }
 
     /** the name of a level as it appears in messages: "TRACE", "DEBUG", "INFO", "WARN", "ERROR" ("OFF" for logger.level_off, "?" otherwise) */
-    static def level_name(which: decimal) : string {
+    static def level_name(which: double) : string {
         if(which == 0) return "TRACE";
         if(which == 1) return "DEBUG";
         if(which == 2) return "INFO";
@@ -130,7 +130,7 @@ class logger {
      * Throws illegal_argument_exception for any other word - for reading
      * the level from a configuration file or the command line.
      */
-    static def level_of(word: string) : decimal {
+    static def level_of(word: string) : double {
         lower := io_strings.to_lower(io_strings.trim(word));
         if(lower == "trace") return 0;
         if(lower == "debug") return 1;
@@ -164,7 +164,7 @@ class logger {
      * one before as `path`.2 ... up to `keep` old files (0: none is kept).
      * Returns this logger. Throws io_exception when the file cannot be opened.
      */
-    def add_rotating_file(path: string, most_bytes: decimal, keep: decimal) : logger {
+    def add_rotating_file(path: string, most_bytes: double, keep: double) : logger {
         if(most_bytes < 1) { throw new illegal_argument_exception("logger: a rotating file needs room for at least one byte"); }
         if(keep < 0) { throw new illegal_argument_exception("logger: the number of old files to keep cannot be negative"); }
         rotating.add(new rotating_log_file(path, most_bytes, keep));
@@ -178,7 +178,7 @@ class logger {
     }
 
     /** how many targets the logger writes to */
-    def target_count() : decimal {
+    def target_count() : double {
         return targets.size() + rotating.size();
     }
 
@@ -212,7 +212,7 @@ class logger {
      * function without parameters that returns milliseconds since
      * 1970-01-01 00:00 UTC. Returns this logger.
      */
-    def set_clock(source: ()(decimal)) : logger {
+    def set_clock(source: ()(double)) : logger {
         clock = source;
         has_clock = 1;
         return self;
@@ -271,11 +271,11 @@ class logger {
      * illegal_argument_exception for a number that is not a level, and
      * io_exception when a file target cannot be written.
      */
-    def log(message_level: decimal, message: string) {
+    def log(message_level: double, message: string) {
         if(closed) {
             throw new illegal_state_exception("logger: the logger \"" + logger_name + "\" is closed");
         }
-        if(message_level < 0 || message_level > 4 || (message_level as _int32) != message_level) {
+        if(message_level < 0 || message_level > 4 || (message_level as int) != message_level) {
             throw new illegal_argument_exception("logger: not a level for a message: " + io_strings.number_to_string(message_level));
         }
         if(message_level < level) {
@@ -287,30 +287,30 @@ class logger {
         // one message at a time: two threads' lines must not be mixed, in a file or on the console
         lock(self) {
             written++;
-            count : decimal = targets.size();
-            for(i : decimal = 0; i < count; i++) {
+            count : double = targets.size();
+            for(i : double = 0; i < count; i++) {
                 target := targets.at(i);
                 target.write_line(line);
                 if(auto_flush) {
                     target.flush();
                 }
             }
-            for(i : decimal = 0; i < rotating.size(); i++) {
+            for(i : double = 0; i < rotating.size(); i++) {
                 rotating.at(i).write_line(line, auto_flush != 0);
             }
         }
     }
 
     /** the line for one message, without a line end: the pattern with its placeholders filled in */
-    def format_line(message_level: decimal, message: string) : string {
+    def format_line(message_level: double, message: string) : string {
         used : string = pattern;
         if(!custom_pattern && !timestamps) {
             used = "{level} [{name}] {message}";
         }
 
         buf := new char_buffer(sizeof(used.data) + sizeof(message.data) + 32);
-        n : decimal = sizeof(used.data);
-        i : decimal = 0;
+        n : double = sizeof(used.data);
+        i : double = 0;
         while(i < n) {
             if(used.data[i] == '{') {
                 if(matches(used, i, "{time}")) {
@@ -343,12 +343,12 @@ class logger {
     }
 
     /** true when `text` has `word` at index `at` */
-    private static def matches(text: string, at: decimal, word: string) : bool {
-        m : decimal = sizeof(word.data);
+    private static def matches(text: string, at: double, word: string) : bool {
+        m : double = sizeof(word.data);
         if(at + m > sizeof(text.data)) {
             return false;
         }
-        for(k : decimal = 0; k < m; k++) {
+        for(k : double = 0; k < m; k++) {
             if(text.data[at + k] != word.data[k]) {
                 return false;
             }
@@ -357,11 +357,11 @@ class logger {
     }
 
     /** the current time in milliseconds since 1970, from the injected clock or the machine */
-    private def now() : decimal {
+    private def now() : double {
         if(has_clock) {
             return clock!!();
         }
-        return utc_mills().value;
+        return utc_mills();
     }
 
     /**
@@ -369,42 +369,42 @@ class logger {
      * (UTC, the proleptic Gregorian calendar). Negative values (before
      * 1970) are treated as 0.
      */
-    static def format_time(mills: decimal) : string {
+    static def format_time(mills: double) : string {
         if(mills < 0 || mills != mills) {
             mills = 0;
         }
         mills = floor(mills);
-        ms : decimal = mills % 1000;
-        seconds : decimal = (mills - ms) / 1000;
-        second : decimal = seconds % 60;
-        minutes : decimal = (seconds - second) / 60;
-        minute : decimal = minutes % 60;
-        hours : decimal = (minutes - minute) / 60;
-        hour : decimal = hours % 24;
-        days : decimal = (hours - hour) / 24;
+        ms : double = mills % 1000;
+        seconds : double = (mills - ms) / 1000;
+        second : double = seconds % 60;
+        minutes : double = (seconds - second) / 60;
+        minute : double = minutes % 60;
+        hours : double = (minutes - minute) / 60;
+        hour : double = hours % 24;
+        days : double = (hours - hour) / 24;
 
         /*
         * Days since 1970-01-01 to year / month / day (the "civil from
         * days" method): shift the start to 0000-03-01 so that the leap day
         * is the last day of a year, then work in 400 year eras.
         */
-        z : decimal = days + 719468;
-        era : decimal = (z - z % 146097) / 146097;
-        day_of_era : decimal = z - era * 146097;
-        t1 : decimal = (day_of_era - day_of_era % 1460) / 1460;
-        t2 : decimal = (day_of_era - day_of_era % 36524) / 36524;
-        t3 : decimal = (day_of_era - day_of_era % 146096) / 146096;
-        y0 : decimal = day_of_era - t1 + t2 - t3;
-        year_of_era : decimal = (y0 - y0 % 365) / 365;
-        year : decimal = year_of_era + era * 400;
-        c1 : decimal = (year_of_era - year_of_era % 4) / 4;
-        c2 : decimal = (year_of_era - year_of_era % 100) / 100;
-        day_of_year : decimal = day_of_era - (365 * year_of_era + c1 - c2);
-        m0 : decimal = 5 * day_of_year + 2;
-        month_index : decimal = (m0 - m0 % 153) / 153;
-        d0 : decimal = 153 * month_index + 2;
-        day : decimal = day_of_year - (d0 - d0 % 5) / 5 + 1;
-        month : decimal = month_index + 3;
+        z : double = days + 719468;
+        era : double = (z - z % 146097) / 146097;
+        day_of_era : double = z - era * 146097;
+        t1 : double = (day_of_era - day_of_era % 1460) / 1460;
+        t2 : double = (day_of_era - day_of_era % 36524) / 36524;
+        t3 : double = (day_of_era - day_of_era % 146096) / 146096;
+        y0 : double = day_of_era - t1 + t2 - t3;
+        year_of_era : double = (y0 - y0 % 365) / 365;
+        year : double = year_of_era + era * 400;
+        c1 : double = (year_of_era - year_of_era % 4) / 4;
+        c2 : double = (year_of_era - year_of_era % 100) / 100;
+        day_of_year : double = day_of_era - (365 * year_of_era + c1 - c2);
+        m0 : double = 5 * day_of_year + 2;
+        month_index : double = (m0 - m0 % 153) / 153;
+        d0 : double = 153 * month_index + 2;
+        day : double = day_of_year - (d0 - d0 % 5) / 5 + 1;
+        month : double = month_index + 3;
         if(month > 12) {
             month -= 12;
         }
@@ -424,12 +424,12 @@ class logger {
     }
 
     /** how many messages were written so far (they passed the level) */
-    def get_written() : decimal {
+    def get_written() : double {
         return written;
     }
 
     /** how many messages were dropped so far because their level was below the level of the logger */
-    def get_dropped() : decimal {
+    def get_dropped() : double {
         return dropped;
     }
 
@@ -439,11 +439,11 @@ class logger {
      */
     def flush() {
         lock(self) {
-            count : decimal = targets.size();
-            for(i : decimal = 0; i < count; i++) {
+            count : double = targets.size();
+            for(i : double = 0; i < count; i++) {
                 targets.at(i).flush();
             }
-            for(i : decimal = 0; i < rotating.size(); i++) { rotating.at(i).flush(); }
+            for(i : double = 0; i < rotating.size(); i++) { rotating.at(i).flush(); }
         }
     }
 
@@ -458,11 +458,11 @@ class logger {
         }
         closed = 1;
         lock(self) {
-            count : decimal = targets.size();
-            for(i : decimal = 0; i < count; i++) {
+            count : double = targets.size();
+            for(i : double = 0; i < count; i++) {
                 targets.at(i).close();
             }
-            for(i : decimal = 0; i < rotating.size(); i++) { rotating.at(i).close(); }
+            for(i : double = 0; i < rotating.size(); i++) { rotating.at(i).close(); }
         }
     }
 }
@@ -474,12 +474,12 @@ class logger {
  */
 class rotating_log_file {
     private path : string;
-    private most : decimal;
-    private keep : decimal;
+    private most : double;
+    private keep : double;
     private stream : file_stream?;
-    private size : decimal = 0;
+    private size : double = 0;
 
-    rotating_log_file(path: string, most: decimal, keep: decimal) {
+    rotating_log_file(path: string, most: double, keep: double) {
         self->path = path;
         self->most = most;
         self->keep = keep;
@@ -509,9 +509,9 @@ class rotating_log_file {
             new file(path).remove();
         } else {
             // (a rename that did not work is passed over: the log goes on in a new file either way)
-            oldest := new file(path + "." + (keep as _int64));
+            oldest := new file(path + "." + (keep as long));
             if(oldest.exists()) { oldest.remove(); }
-            for(number : _int64 = (keep as _int64) - 1; number >= 1; number--) {
+            for(number : long = (keep as long) - 1; number >= 1; number--) {
                 older := new file(path + "." + number);
                 if(older.exists()) { file_natives.rename(older.path, path + "." + (number + 1)); }
             }

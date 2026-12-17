@@ -7,7 +7,7 @@ import ( std.testing )
  * short, ushort, uint, long, byte and bool.
  *
  * They are OBJECTS ("boxes") that hold one native number in `.value`.
- * `z := 1;` makes an int box; `x : decimal = 1;` makes a native number.
+ * `z := 1;` makes an int box; `x : double = 1;` makes a native number.
  *
  * Three things to keep in mind when reading the checks:
  *   - an operator between two boxes makes a NEW box of the type on the left
@@ -37,11 +37,11 @@ tests "suite.language.boxed_numbers" {
     }
     test "z := 1 is an int box" {
         z := 1;
-        expect(z.value).should_be(1);
+        expect(z).should_be(1);
     }
     test "zc := 'c' is a char box" {
         zc := 'c';
-        expect(zc.value).should_be(99);
+        expect(zc).should_be(99);
     }
     test "zb := true is a bool box" {
         zb := true;
@@ -49,11 +49,11 @@ tests "suite.language.boxed_numbers" {
     }
     test "zd := 1.5 keeps the fraction" {
         zd := 1.5;
-        expect(zd.value).should_be(1.5);
+        expect(zd).should_be(1.5);
     }
     test "a copy of .value is separate from the box: the copy changes, the box does not" {
         b := new int_ref(7);
-        plain : decimal = b.value;
+        plain : double = b.value;
         plain++;
         expect(b.value).named("the box").should_be(7);
         expect(plain).named("the copy").should_be(8);
@@ -109,11 +109,11 @@ tests "suite.language.boxed_numbers" {
 
         // ---- a box and a native number
         test "native - box is a native number" {
-            ten : decimal = 10;
+            ten : double = 10;
             expect(ten - a).should_be(5);
         }
         test "box + native is a box" {
-            ten : decimal = 10;
+            ten : double = 10;
             expect((a + ten).value).should_be(15);
         }
         test ".value in native arithmetic" { expect(a.value + 1).should_be(6); }
@@ -132,17 +132,17 @@ tests "suite.language.boxed_numbers" {
 
         // ...and can be used directly as a condition
         test "if(box < box)" {
-            taken : decimal = 0;
+            taken : double = 0;
             if(a < b) { taken = 1; }
             expect(taken).should_be(1);
         }
         test "if(... && ...)" {
-            taken : decimal = 0;
+            taken : double = 0;
             if(a == 5 && b > 6) { taken = 1; }
             expect(taken).should_be(1);
         }
         test "if(... || ...)" {
-            taken : decimal = 0;
+            taken : double = 0;
             if(a == 6 || b > 6) { taken = 1; }
             expect(taken).should_be(1);
         }
@@ -424,13 +424,13 @@ tests "suite.language.boxed_numbers" {
     }
     test "if(bool box)" {
         t : bool = true;
-        taken : decimal = 0;
+        taken : double = 0;
         if(t) { taken = 1; }
         expect(taken).should_be(1);
     }
     test "if(!bool box)" {
         f : bool = false;
-        taken : decimal = 0;
+        taken : double = 0;
         if(!f) { taken = 1; }
         expect(taken).should_be(1);
     }

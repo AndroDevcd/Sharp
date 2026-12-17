@@ -122,8 +122,9 @@ object TextLocals {
         val string = view.lookup.index.classesById["std#string"]
         when {
             first.type == SharpTokenKinds.STRING_TEXT -> return string?.let { view.lookup.typeOfClass(it) }
-            first.type == SharpTokenKinds.INTEGER && expression.size == 1 -> return view.lookup.resolveTypeName("int", scope)
-            first.type == SharpTokenKinds.DECIMAL && expression.size == 1 -> return SharpType("decimal")
+            // `x := 5` is a plain `int`; a `long` when the number needs more than 32 bits
+            first.type == SharpTokenKinds.INTEGER && expression.size == 1 -> return SharpType(if (fitsInt(first.text)) "int" else "long")
+            first.type == SharpTokenKinds.DECIMAL && expression.size == 1 -> return SharpType("double")
             first.isKeyword("true") || first.isKeyword("false") -> return SharpType("bool")
         }
         return chainType(expression)
@@ -134,5 +135,16 @@ object TextLocals {
         if (collection == null) return null
         if (collection.isArray) return collection.element
         return collection.args.firstOrNull()
+    }
+
+    /** does a whole number written in digits (or 0x...) fit in 32 bits? */
+    private fun fitsInt(text: String): Boolean {
+        val digits = text.replace("_", "").lowercase()
+        val value = when {
+            digits.startsWith("0x") -> digits.substring(2).toLongOrNull(16)
+            digits.startsWith("0b") -> digits.substring(2).toLongOrNull(2)
+            else -> digits.toLongOrNull()
+        } ?: return false
+        return value <= Int.MAX_VALUE
     }
 }

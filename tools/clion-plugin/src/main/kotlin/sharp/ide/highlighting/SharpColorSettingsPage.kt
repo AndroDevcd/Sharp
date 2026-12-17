@@ -37,7 +37,7 @@ class SharpColorSettingsPage : ColorSettingsPage {
             AttributesDescriptor("Keywords//Control flow (if, while, return ...)", SharpColors.KEYWORD_CONTROL),
             AttributesDescriptor("Keywords//Modifiers (static, private ...)", SharpColors.KEYWORD_MODIFIER),
             AttributesDescriptor("Keywords//Operator words (new, as, is, in, sizeof)", SharpColors.KEYWORD_OPERATOR),
-            AttributesDescriptor("Keywords//Built-in types (_int64, bool, decimal, object)", SharpColors.BUILT_IN_TYPE),
+            AttributesDescriptor("Keywords//Built-in types (long, bool, decimal, object)", SharpColors.BUILT_IN_TYPE),
             AttributesDescriptor("Keywords//Built-in values (true, false, null, self ...)", SharpColors.BUILT_IN_VALUE),
             AttributesDescriptor("Built-ins//Built-in call (mock<t>(), subject<t>())", SharpColors.BUILT_IN_CALL),
             AttributesDescriptor("Built-ins//Testing words (expect, given, verify ...)", SharpColors.TESTING_WORD),
@@ -78,10 +78,10 @@ class SharpColorSettingsPage : ColorSettingsPage {
             /** A shape with an area. */
             class circle : shape {
                 @unit("mm")
-                private radius : decimal = 1.5e0;
-                static const SIDES : _int64 = 0xFF_ff;
+                private radius : double = 1.5e0;
+                static const SIDES : long = 0xFF_ff;
 
-                def area() : decimal {
+                def area() : double {
                     return radius * radius * 3.14159;
                 }
 
@@ -92,7 +92,7 @@ class SharpColorSettingsPage : ColorSettingsPage {
                     if (radius > 0 && label != null) {
                         return text;
                     }
-                    ch : _int8 = 'x';
+                    ch : char = 'x';
                     shape?.area()!!.to_string();
                     return new string[] { "a", "b" }[0];
                 }

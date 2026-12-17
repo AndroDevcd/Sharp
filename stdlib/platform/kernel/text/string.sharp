@@ -10,11 +10,11 @@ mutate string {
      * the VM (runtime interrupts/text_bytes.cpp): the one way a string is
      * made from an array. Null is a text of no characters.
      */
-    private static def text_of(text: _int8[]?, from: _int64, to: _int64) : string {
+    private static def text_of(text: char[]?, from: long, to: long) : string {
         made : string? = null;
-        characters : _int8[]? = text;
-        first : _int64 = from;
-        past : _int64 = to;
+        characters : char[]? = text;
+        first : long = from;
+        past : long = to;
         asm {
             pushl [characters]
             loadl ebx, [first]
@@ -30,10 +30,10 @@ mutate string {
      * INTERNAL. A new string of two texts, one after the other: made once,
      * each text copied once (runtime interrupts/text_bytes.cpp).
      */
-    private static def joined(first: _int8[]?, second: _int8[]?) : string {
+    private static def joined(first: char[]?, second: char[]?) : string {
         made : string? = null;
-        left : _int8[]? = first;
-        right : _int8[]? = second;
+        left : char[]? = first;
+        right : char[]? = second;
         asm {
             pushl [left]
             pushl [right]
@@ -46,8 +46,8 @@ mutate string {
 
     def to_lower() : string {
         // the VM makes the copy (runtime interrupts/text_bytes.cpp)
-        text : _int8[]? = data;
-        upper : _int64 = 0;
+        text : char[]? = data;
+        upper : long = 0;
         made : string? = null;
         asm {
             pushl [text]
@@ -63,10 +63,10 @@ mutate string {
     // different length, up to eight characters, or two known hashes that differ end the matter without a
     // call; the rest is compared in blocks (runtime interrupts/text_bytes.cpp). A text of no characters and
     // null are the same.
-    def operator==(str : _int8[]?) : bool {
-        left : _int8[]? = data;
-        right : _int8[]? = str;
-        same : _int64 = 0;
+    def operator==(str : char[]?) : bool {
+        left : char[]? = data;
+        right : char[]? = str;
+        same : long = 0;
         asm {
             streq ecx, [left], [right]
             smovr2 [same], ecx
@@ -75,9 +75,9 @@ mutate string {
     }
 
     def operator==(str : string?) : bool {
-        left : _int8[]? = data;
-        right : _int8[]? = str?.data;
-        same : _int64 = 0;
+        left : char[]? = data;
+        right : char[]? = str?.data;
+        same : long = 0;
         asm {
             streq ecx, [left], [right]
             smovr2 [same], ecx
@@ -87,10 +87,10 @@ mutate string {
 
     def find(str: string) : bool {
         // the VM searches (runtime interrupts/text_bytes.cpp)
-        text : _int8[]? = data;
-        wanted : _int8[]? = str.data;
-        first : _int64 = 0;
-        found : _int64 = 0;
+        text : char[]? = data;
+        wanted : char[]? = str.data;
+        first : long = 0;
+        found : long = 0;
         asm {
             pushl [text]
             pushl [wanted]
@@ -101,12 +101,12 @@ mutate string {
         return found >= 0;
     }
 
-    /** this text followed by the digits of a whole number (`is_unsigned`: its 64 bits are a `_uint64`) */
-    private def with_whole(num: _int64, is_unsigned: _int64) : string {
-        left : _int8[]? = data;
+    /** this text followed by the digits of a whole number (`is_unsigned`: its 64 bits are a `ulong`) */
+    private def with_whole(num: long, is_unsigned: long) : string {
+        left : char[]? = data;
         made : string? = null;
-        _num : _int64 = num;
-        _unsigned : _int64 = is_unsigned;
+        _num : long = num;
+        _unsigned : long = is_unsigned;
         asm {
             pushl [left]
             loadl ebx, [_num]
@@ -119,10 +119,10 @@ mutate string {
     }
 
     /** this text followed by a decimal, written with the fewest digits that read back the same */
-    private def with_decimal(num: decimal) : string {
-        left : _int8[]? = data;
+    private def with_decimal(num: double) : string {
+        left : char[]? = data;
         made : string? = null;
-        _num : decimal = num;
+        _num : double = num;
         asm {
             pushl [left]
             loadl ebx, [_num]
@@ -145,9 +145,9 @@ mutate string {
      * the numbers must stay the ones they were, or every map of texts would
      * list its entries in another order.)
      */
-    override def hash_code() : _int64 {
-        text : _int8[]? = data;
-        code : _int64 = 0;
+    override def hash_code() : long {
+        text : char[]? = data;
+        code : long = 0;
         asm {
             strhash ebx, [text]
             smovr2 [code], ebx

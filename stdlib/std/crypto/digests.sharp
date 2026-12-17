@@ -40,22 +40,22 @@ class sha224 {
     private work : native_digest = new native_digest(2, 0, null);
 
     def add(text: string) : sha224 { work.add(text.data); return self; }
-    def add_bytes(data: _int8[]?) : sha224 { work.add(data); return self; }
+    def add_bytes(data: char[]?) : sha224 { work.add(data); return self; }
     /** the fingerprint of everything added (28 bytes). The object is used up: make a new one for other data. */
-    def bytes() : _int8[] { return work.finish(0); }
+    def bytes() : char[] { return work.finish(0); }
     def hex() : string { return hex.encode_bytes(work.finish(0)); }
 
-    static def bytes(text: string) : _int8[] { return bytes_of(text.data); }
+    static def bytes(text: string) : char[] { return bytes_of(text.data); }
     static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data)); }
-    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data)); }
+    static def hex_of(data: char[]?) : string { return hex.encode_bytes(bytes_of(data)); }
     static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes())); }
-    static def bytes_of(data: _int8[]?) : _int8[] {
+    static def bytes_of(data: char[]?) : char[] {
         work := new native_digest(2, 0, null);
         work.add(data);
         return work.finish(0);
     }
     /** the length of the fingerprint in bytes */
-    static def size() : _int64 { return 28; }
+    static def size() : long { return 28; }
 }
 
 /** SHA-384: 48 bytes. What TLS 1.2/1.3 uses with P-384 and RSA-3072; safe from length extension. */
@@ -63,22 +63,22 @@ class sha384 {
     private work : native_digest = new native_digest(4, 0, null);
 
     def add(text: string) : sha384 { work.add(text.data); return self; }
-    def add_bytes(data: _int8[]?) : sha384 { work.add(data); return self; }
+    def add_bytes(data: char[]?) : sha384 { work.add(data); return self; }
     /** the fingerprint of everything added (48 bytes). The object is used up: make a new one for other data. */
-    def bytes() : _int8[] { return work.finish(0); }
+    def bytes() : char[] { return work.finish(0); }
     def hex() : string { return hex.encode_bytes(work.finish(0)); }
 
-    static def bytes(text: string) : _int8[] { return bytes_of(text.data); }
+    static def bytes(text: string) : char[] { return bytes_of(text.data); }
     static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data)); }
-    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data)); }
+    static def hex_of(data: char[]?) : string { return hex.encode_bytes(bytes_of(data)); }
     static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes())); }
-    static def bytes_of(data: _int8[]?) : _int8[] {
+    static def bytes_of(data: char[]?) : char[] {
         work := new native_digest(4, 0, null);
         work.add(data);
         return work.finish(0);
     }
     /** the length of the fingerprint in bytes */
-    static def size() : _int64 { return 48; }
+    static def size() : long { return 48; }
 }
 
 /** SHA-512: 64 bytes. Faster than SHA-256 on 64-bit processors for long data. */
@@ -86,22 +86,22 @@ class sha512 {
     private work : native_digest = new native_digest(5, 0, null);
 
     def add(text: string) : sha512 { work.add(text.data); return self; }
-    def add_bytes(data: _int8[]?) : sha512 { work.add(data); return self; }
+    def add_bytes(data: char[]?) : sha512 { work.add(data); return self; }
     /** the fingerprint of everything added (64 bytes). The object is used up: make a new one for other data. */
-    def bytes() : _int8[] { return work.finish(0); }
+    def bytes() : char[] { return work.finish(0); }
     def hex() : string { return hex.encode_bytes(work.finish(0)); }
 
-    static def bytes(text: string) : _int8[] { return bytes_of(text.data); }
+    static def bytes(text: string) : char[] { return bytes_of(text.data); }
     static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data)); }
-    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data)); }
+    static def hex_of(data: char[]?) : string { return hex.encode_bytes(bytes_of(data)); }
     static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes())); }
-    static def bytes_of(data: _int8[]?) : _int8[] {
+    static def bytes_of(data: char[]?) : char[] {
         work := new native_digest(5, 0, null);
         work.add(data);
         return work.finish(0);
     }
     /** the length of the fingerprint in bytes */
-    static def size() : _int64 { return 64; }
+    static def size() : long { return 64; }
 }
 
 /** SHA-512/224: 28 bytes, made with SHA-512 and its own starting values (FIPS 180-4). */
@@ -109,22 +109,22 @@ class sha512_224 {
     private work : native_digest = new native_digest(6, 0, null);
 
     def add(text: string) : sha512_224 { work.add(text.data); return self; }
-    def add_bytes(data: _int8[]?) : sha512_224 { work.add(data); return self; }
+    def add_bytes(data: char[]?) : sha512_224 { work.add(data); return self; }
     /** the fingerprint of everything added (28 bytes). The object is used up: make a new one for other data. */
-    def bytes() : _int8[] { return work.finish(0); }
+    def bytes() : char[] { return work.finish(0); }
     def hex() : string { return hex.encode_bytes(work.finish(0)); }
 
-    static def bytes(text: string) : _int8[] { return bytes_of(text.data); }
+    static def bytes(text: string) : char[] { return bytes_of(text.data); }
     static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data)); }
-    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data)); }
+    static def hex_of(data: char[]?) : string { return hex.encode_bytes(bytes_of(data)); }
     static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes())); }
-    static def bytes_of(data: _int8[]?) : _int8[] {
+    static def bytes_of(data: char[]?) : char[] {
         work := new native_digest(6, 0, null);
         work.add(data);
         return work.finish(0);
     }
     /** the length of the fingerprint in bytes */
-    static def size() : _int64 { return 28; }
+    static def size() : long { return 28; }
 }
 
 /** SHA-512/256: 32 bytes, made with SHA-512 and its own starting values; safe from length extension. */
@@ -132,22 +132,22 @@ class sha512_256 {
     private work : native_digest = new native_digest(7, 0, null);
 
     def add(text: string) : sha512_256 { work.add(text.data); return self; }
-    def add_bytes(data: _int8[]?) : sha512_256 { work.add(data); return self; }
+    def add_bytes(data: char[]?) : sha512_256 { work.add(data); return self; }
     /** the fingerprint of everything added (32 bytes). The object is used up: make a new one for other data. */
-    def bytes() : _int8[] { return work.finish(0); }
+    def bytes() : char[] { return work.finish(0); }
     def hex() : string { return hex.encode_bytes(work.finish(0)); }
 
-    static def bytes(text: string) : _int8[] { return bytes_of(text.data); }
+    static def bytes(text: string) : char[] { return bytes_of(text.data); }
     static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data)); }
-    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data)); }
+    static def hex_of(data: char[]?) : string { return hex.encode_bytes(bytes_of(data)); }
     static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes())); }
-    static def bytes_of(data: _int8[]?) : _int8[] {
+    static def bytes_of(data: char[]?) : char[] {
         work := new native_digest(7, 0, null);
         work.add(data);
         return work.finish(0);
     }
     /** the length of the fingerprint in bytes */
-    static def size() : _int64 { return 32; }
+    static def size() : long { return 32; }
 }
 
 /** SHA3-224: 28 bytes (FIPS 202). */
@@ -155,22 +155,22 @@ class sha3_224 {
     private work : native_digest = new native_digest(8, 0, null);
 
     def add(text: string) : sha3_224 { work.add(text.data); return self; }
-    def add_bytes(data: _int8[]?) : sha3_224 { work.add(data); return self; }
+    def add_bytes(data: char[]?) : sha3_224 { work.add(data); return self; }
     /** the fingerprint of everything added (28 bytes). The object is used up: make a new one for other data. */
-    def bytes() : _int8[] { return work.finish(0); }
+    def bytes() : char[] { return work.finish(0); }
     def hex() : string { return hex.encode_bytes(work.finish(0)); }
 
-    static def bytes(text: string) : _int8[] { return bytes_of(text.data); }
+    static def bytes(text: string) : char[] { return bytes_of(text.data); }
     static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data)); }
-    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data)); }
+    static def hex_of(data: char[]?) : string { return hex.encode_bytes(bytes_of(data)); }
     static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes())); }
-    static def bytes_of(data: _int8[]?) : _int8[] {
+    static def bytes_of(data: char[]?) : char[] {
         work := new native_digest(8, 0, null);
         work.add(data);
         return work.finish(0);
     }
     /** the length of the fingerprint in bytes */
-    static def size() : _int64 { return 28; }
+    static def size() : long { return 28; }
 }
 
 /** SHA3-256: 32 bytes (FIPS 202). */
@@ -178,22 +178,22 @@ class sha3_256 {
     private work : native_digest = new native_digest(9, 0, null);
 
     def add(text: string) : sha3_256 { work.add(text.data); return self; }
-    def add_bytes(data: _int8[]?) : sha3_256 { work.add(data); return self; }
+    def add_bytes(data: char[]?) : sha3_256 { work.add(data); return self; }
     /** the fingerprint of everything added (32 bytes). The object is used up: make a new one for other data. */
-    def bytes() : _int8[] { return work.finish(0); }
+    def bytes() : char[] { return work.finish(0); }
     def hex() : string { return hex.encode_bytes(work.finish(0)); }
 
-    static def bytes(text: string) : _int8[] { return bytes_of(text.data); }
+    static def bytes(text: string) : char[] { return bytes_of(text.data); }
     static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data)); }
-    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data)); }
+    static def hex_of(data: char[]?) : string { return hex.encode_bytes(bytes_of(data)); }
     static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes())); }
-    static def bytes_of(data: _int8[]?) : _int8[] {
+    static def bytes_of(data: char[]?) : char[] {
         work := new native_digest(9, 0, null);
         work.add(data);
         return work.finish(0);
     }
     /** the length of the fingerprint in bytes */
-    static def size() : _int64 { return 32; }
+    static def size() : long { return 32; }
 }
 
 /** SHA3-384: 48 bytes (FIPS 202). */
@@ -201,22 +201,22 @@ class sha3_384 {
     private work : native_digest = new native_digest(10, 0, null);
 
     def add(text: string) : sha3_384 { work.add(text.data); return self; }
-    def add_bytes(data: _int8[]?) : sha3_384 { work.add(data); return self; }
+    def add_bytes(data: char[]?) : sha3_384 { work.add(data); return self; }
     /** the fingerprint of everything added (48 bytes). The object is used up: make a new one for other data. */
-    def bytes() : _int8[] { return work.finish(0); }
+    def bytes() : char[] { return work.finish(0); }
     def hex() : string { return hex.encode_bytes(work.finish(0)); }
 
-    static def bytes(text: string) : _int8[] { return bytes_of(text.data); }
+    static def bytes(text: string) : char[] { return bytes_of(text.data); }
     static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data)); }
-    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data)); }
+    static def hex_of(data: char[]?) : string { return hex.encode_bytes(bytes_of(data)); }
     static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes())); }
-    static def bytes_of(data: _int8[]?) : _int8[] {
+    static def bytes_of(data: char[]?) : char[] {
         work := new native_digest(10, 0, null);
         work.add(data);
         return work.finish(0);
     }
     /** the length of the fingerprint in bytes */
-    static def size() : _int64 { return 48; }
+    static def size() : long { return 48; }
 }
 
 /** SHA3-512: 64 bytes (FIPS 202). */
@@ -224,22 +224,22 @@ class sha3_512 {
     private work : native_digest = new native_digest(11, 0, null);
 
     def add(text: string) : sha3_512 { work.add(text.data); return self; }
-    def add_bytes(data: _int8[]?) : sha3_512 { work.add(data); return self; }
+    def add_bytes(data: char[]?) : sha3_512 { work.add(data); return self; }
     /** the fingerprint of everything added (64 bytes). The object is used up: make a new one for other data. */
-    def bytes() : _int8[] { return work.finish(0); }
+    def bytes() : char[] { return work.finish(0); }
     def hex() : string { return hex.encode_bytes(work.finish(0)); }
 
-    static def bytes(text: string) : _int8[] { return bytes_of(text.data); }
+    static def bytes(text: string) : char[] { return bytes_of(text.data); }
     static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data)); }
-    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data)); }
+    static def hex_of(data: char[]?) : string { return hex.encode_bytes(bytes_of(data)); }
     static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes())); }
-    static def bytes_of(data: _int8[]?) : _int8[] {
+    static def bytes_of(data: char[]?) : char[] {
         work := new native_digest(11, 0, null);
         work.add(data);
         return work.finish(0);
     }
     /** the length of the fingerprint in bytes */
-    static def size() : _int64 { return 64; }
+    static def size() : long { return 64; }
 }
 
 /**
@@ -250,21 +250,21 @@ class shake128 {
     private work : native_digest = new native_digest(12, 0, null);
 
     def add(text: string) : shake128 { work.add(text.data); return self; }
-    def add_bytes(data: _int8[]?) : shake128 { work.add(data); return self; }
+    def add_bytes(data: char[]?) : shake128 { work.add(data); return self; }
     /** `length` bytes. The object is used up: make a new one for other data. */
-    def bytes(length: _int64) : _int8[] { check(length); return work.finish(length); }
-    def hex(length: _int64) : string { check(length); return hex.encode_bytes(work.finish(length)); }
+    def bytes(length: long) : char[] { check(length); return work.finish(length); }
+    def hex(length: long) : string { check(length); return hex.encode_bytes(work.finish(length)); }
 
-    static def bytes(text: string, length: _int64) : _int8[] { return bytes_of(text.data, length); }
-    static def hex(text: string, length: _int64) : string { return hex.encode_bytes(bytes_of(text.data, length)); }
-    static def hex_of(data: _int8[]?, length: _int64) : string { return hex.encode_bytes(bytes_of(data, length)); }
-    static def bytes_of(data: _int8[]?, length: _int64) : _int8[] {
+    static def bytes(text: string, length: long) : char[] { return bytes_of(text.data, length); }
+    static def hex(text: string, length: long) : string { return hex.encode_bytes(bytes_of(text.data, length)); }
+    static def hex_of(data: char[]?, length: long) : string { return hex.encode_bytes(bytes_of(data, length)); }
+    static def bytes_of(data: char[]?, length: long) : char[] {
         check(length);
         work := new native_digest(12, 0, null);
         work.add(data);
         return work.finish(length);
     }
-    private static def check(length: _int64) {
+    private static def check(length: long) {
         if(length < 0 || length > 268435456) { throw new illegal_argument_exception("shake128: the length is 0 to 256 MiB"); }
     }
 }
@@ -277,21 +277,21 @@ class shake256 {
     private work : native_digest = new native_digest(13, 0, null);
 
     def add(text: string) : shake256 { work.add(text.data); return self; }
-    def add_bytes(data: _int8[]?) : shake256 { work.add(data); return self; }
+    def add_bytes(data: char[]?) : shake256 { work.add(data); return self; }
     /** `length` bytes. The object is used up: make a new one for other data. */
-    def bytes(length: _int64) : _int8[] { check(length); return work.finish(length); }
-    def hex(length: _int64) : string { check(length); return hex.encode_bytes(work.finish(length)); }
+    def bytes(length: long) : char[] { check(length); return work.finish(length); }
+    def hex(length: long) : string { check(length); return hex.encode_bytes(work.finish(length)); }
 
-    static def bytes(text: string, length: _int64) : _int8[] { return bytes_of(text.data, length); }
-    static def hex(text: string, length: _int64) : string { return hex.encode_bytes(bytes_of(text.data, length)); }
-    static def hex_of(data: _int8[]?, length: _int64) : string { return hex.encode_bytes(bytes_of(data, length)); }
-    static def bytes_of(data: _int8[]?, length: _int64) : _int8[] {
+    static def bytes(text: string, length: long) : char[] { return bytes_of(text.data, length); }
+    static def hex(text: string, length: long) : string { return hex.encode_bytes(bytes_of(text.data, length)); }
+    static def hex_of(data: char[]?, length: long) : string { return hex.encode_bytes(bytes_of(data, length)); }
+    static def bytes_of(data: char[]?, length: long) : char[] {
         check(length);
         work := new native_digest(13, 0, null);
         work.add(data);
         return work.finish(length);
     }
-    private static def check(length: _int64) {
+    private static def check(length: long) {
         if(length < 0 || length > 268435456) { throw new illegal_argument_exception("shake256: the length is 0 to 256 MiB"); }
     }
 }
@@ -304,28 +304,28 @@ class blake2b {
     private work : native_digest;
 
     blake2b() { work = new native_digest(14, 64, null); }
-    blake2b(size: _int64) { work = new native_digest(14, size, null); }
-    blake2b(size: _int64, key: _int8[]?) { work = new native_digest(14, size, key); }
+    blake2b(size: long) { work = new native_digest(14, size, null); }
+    blake2b(size: long, key: char[]?) { work = new native_digest(14, size, key); }
 
     def add(text: string) : blake2b { work.add(text.data); return self; }
-    def add_bytes(data: _int8[]?) : blake2b { work.add(data); return self; }
+    def add_bytes(data: char[]?) : blake2b { work.add(data); return self; }
     /** the fingerprint of everything added. The object is used up: make a new one for other data. */
-    def bytes() : _int8[] { return work.finish(0); }
+    def bytes() : char[] { return work.finish(0); }
     def hex() : string { return hex.encode_bytes(work.finish(0)); }
 
-    static def bytes(text: string) : _int8[] { return bytes_of(text.data, 64); }
+    static def bytes(text: string) : char[] { return bytes_of(text.data, 64); }
     static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data, 64)); }
-    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data, 64)); }
+    static def hex_of(data: char[]?) : string { return hex.encode_bytes(bytes_of(data, 64)); }
     static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes(), 64)); }
-    static def bytes_of(data: _int8[]?) : _int8[] { return bytes_of(data, 64); }
-    static def bytes_of(data: _int8[]?, size: _int64) : _int8[] {
+    static def bytes_of(data: char[]?) : char[] { return bytes_of(data, 64); }
+    static def bytes_of(data: char[]?, size: long) : char[] {
         work := new native_digest(14, size, null);
         work.add(data);
         return work.finish(0);
     }
     /** the keyed fingerprint (a MAC) of `message` under `key`, `size` bytes */
-    static def keyed(key: string, message: string, size: _int64) : _int8[] { return keyed_bytes(key.data, message.data, size); }
-    static def keyed_bytes(key: _int8[]?, message: _int8[]?, size: _int64) : _int8[] {
+    static def keyed(key: string, message: string, size: long) : char[] { return keyed_bytes(key.data, message.data, size); }
+    static def keyed_bytes(key: char[]?, message: char[]?, size: long) : char[] {
         work := new native_digest(14, size, key);
         work.add(message);
         return work.finish(0);
@@ -340,28 +340,28 @@ class blake2s {
     private work : native_digest;
 
     blake2s() { work = new native_digest(15, 32, null); }
-    blake2s(size: _int64) { work = new native_digest(15, size, null); }
-    blake2s(size: _int64, key: _int8[]?) { work = new native_digest(15, size, key); }
+    blake2s(size: long) { work = new native_digest(15, size, null); }
+    blake2s(size: long, key: char[]?) { work = new native_digest(15, size, key); }
 
     def add(text: string) : blake2s { work.add(text.data); return self; }
-    def add_bytes(data: _int8[]?) : blake2s { work.add(data); return self; }
+    def add_bytes(data: char[]?) : blake2s { work.add(data); return self; }
     /** the fingerprint of everything added. The object is used up: make a new one for other data. */
-    def bytes() : _int8[] { return work.finish(0); }
+    def bytes() : char[] { return work.finish(0); }
     def hex() : string { return hex.encode_bytes(work.finish(0)); }
 
-    static def bytes(text: string) : _int8[] { return bytes_of(text.data, 32); }
+    static def bytes(text: string) : char[] { return bytes_of(text.data, 32); }
     static def hex(text: string) : string { return hex.encode_bytes(bytes_of(text.data, 32)); }
-    static def hex_of(data: _int8[]?) : string { return hex.encode_bytes(bytes_of(data, 32)); }
+    static def hex_of(data: char[]?) : string { return hex.encode_bytes(bytes_of(data, 32)); }
     static def hex_of_file(source: file) : string { return hex.encode_bytes(bytes_of(source.read_bytes(), 32)); }
-    static def bytes_of(data: _int8[]?) : _int8[] { return bytes_of(data, 32); }
-    static def bytes_of(data: _int8[]?, size: _int64) : _int8[] {
+    static def bytes_of(data: char[]?) : char[] { return bytes_of(data, 32); }
+    static def bytes_of(data: char[]?, size: long) : char[] {
         work := new native_digest(15, size, null);
         work.add(data);
         return work.finish(0);
     }
     /** the keyed fingerprint (a MAC) of `message` under `key`, `size` bytes */
-    static def keyed(key: string, message: string, size: _int64) : _int8[] { return keyed_bytes(key.data, message.data, size); }
-    static def keyed_bytes(key: _int8[]?, message: _int8[]?, size: _int64) : _int8[] {
+    static def keyed(key: string, message: string, size: long) : char[] { return keyed_bytes(key.data, message.data, size); }
+    static def keyed_bytes(key: char[]?, message: char[]?, size: long) : char[] {
         work := new native_digest(15, size, key);
         work.add(message);
         return work.finish(0);

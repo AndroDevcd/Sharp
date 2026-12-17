@@ -39,83 +39,83 @@ import ( std.io, std.util, platform.kernel )
  */
 class zstd {
     /** the level used when none is given */
-    static const DEFAULT_LEVEL : _int64 = 3;
+    static const DEFAULT_LEVEL : long = 3;
 
     /** the lowest level (the fastest, least compression) and the highest (22) */
-    static const MIN_LEVEL : _int64 = 0 - 7;
-    static const MAX_LEVEL : _int64 = 22;
+    static const MIN_LEVEL : long = 0 - 7;
+    static const MAX_LEVEL : long = 22;
 
     /** the first four bytes of a frame, as a number (little endian) */
-    static const MAGIC : _int64 = 0xFD2FB528;
+    static const MAGIC : long = 0xFD2FB528;
 
     /** the version of libzstd inside the VM as text ("1.5.7") */
     static def version() : string {
         native_compress.need("zstd");
-        number : _int64 = compress_door.number_only(201, 0, 0).answer;
+        number : long = compress_door.number_only(201, 0, 0).answer;
         return "" + (number / 10000) + "." + ((number / 100) % 100) + "." + (number % 100);
     }
 
     /** does the data start with a zstd frame (or a skippable one) */
-    static def is_zstd(data: _int8[]?) : bool {
+    static def is_zstd(data: char[]?) : bool {
         if(sizeof(data) < 4) { return false; }
-        d : _int8[] = data!!;
-        value : _int64 = (d[0] & 0xFF) | ((d[1] & 0xFF) << 8) | ((d[2] & 0xFF) << 16) | ((d[3] & 0xFF) << 24);
+        d : char[] = data!!;
+        value : long = (d[0] & 0xFF) | ((d[1] & 0xFF) << 8) | ((d[2] & 0xFF) << 16) | ((d[3] & 0xFF) << 24);
         return value == MAGIC || (value & 0xFFFFFFF0) == 0x184D2A50;
     }
 
-    static def check_level(level: _int64) {
+    static def check_level(level: long) {
         if(level < MIN_LEVEL || level > MAX_LEVEL) {
             throw new illegal_argument_exception("a zstd level is " + MIN_LEVEL + " to " + MAX_LEVEL + ", not " + level);
         }
     }
 
-    static def compress(data: _int8[]?) : _int8[] {
+    static def compress(data: char[]?) : char[] {
         return compress(data, DEFAULT_LEVEL, null, true);
     }
 
-    static def compress(data: _int8[]?, level: _int64) : _int8[] {
+    static def compress(data: char[]?, level: long) : char[] {
         return compress(data, level, null, true);
     }
 
     /** `dictionary`: bytes the decompressor has too (null: none); `checksum`: write a checksum of the content into the frame (damaged data is then noticed) */
-    static def compress(data: _int8[]?, level: _int64, dictionary: _int8[]?) : _int8[] {
+    static def compress(data: char[]?, level: long, dictionary: char[]?) : char[] {
         return compress(data, level, dictionary, true);
     }
 
-    static def compress(data: _int8[]?, level: _int64, dictionary: _int8[]?, checksum: bool) : _int8[] {
+    static def compress(data: char[]?, level: long, dictionary: char[]?, checksum: bool) : char[] {
         native_compress.need("zstd");
         check_level(level);
         found : native_answer = compress_door.with_two(202, compress_bytes.or_empty(dictionary), compress_bytes.or_empty(data), level, checksum ? 1 : 0);
         if(found.answer != 1) { throw new compress_exception(zstd_message(found)); }
-        return compress_bytes.or_empty(found.made as _int8[]?);
+        return compress_bytes.or_empty(found.made as char[]?);
     }
 
     /** decompress one or more frames; at most `compress_limits.output` bytes (compress_limit_exception) */
-    static def decompress(data: _int8[]?) : _int8[] {
+    static def decompress(data: char[]?) : char[] {
         return decompress(data, compress_limits.output, null);
     }
 
     /** at most `limit` bytes of result (-1: no limit) */
-    static def decompress(data: _int8[]?, limit: _int64) : _int8[] {
+    static def decompress(data: char[]?, limit: long) : char[] {
         return decompress(data, limit, null);
     }
 
-    static def decompress(data: _int8[]?, limit: _int64, dictionary: _int8[]?) : _int8[] {
+    static def decompress(data: char[]?, limit: long, dictionary: char[]?) : char[] {
         native_compress.need("zstd");
         if(sizeof(data) == 0) { throw new compress_exception("the zstd data is empty"); }
-        most : _int64 = limit < 0 ? 4294967296 : limit;
+        most : long = limit < 0 ? 4294967296 : limit;
         found : native_answer = compress_door.with_two(203, compress_bytes.or_empty(dictionary), data!!, most, 27);
-        if(found.answer == 1) { return compress_bytes.or_empty(found.made as _int8[]?); }
+        if(found.answer == 1) { return compress_bytes.or_empty(found.made as char[]?); }
         if(found.answer == -1000) { throw new compress_limit_exception(zstd_message(found)); }
         throw new compress_exception(zstd_message(found));
     }
 
-    static def compress_text(text: string) : _int8[] {
+    static def compress_text(text: string) : char[] {
         return compress(text.data);
     }
 
-    static def decompress_text(data: _int8[]?) : string {
-        bytes : _int8[] = decompress(data);
+    static def decompress_text(data: char[]?) : string {
+        bytes : char[] = decompress(data);
         if(sizeof(bytes) == 0) { return ""; }
         return new string(bytes, 0, sizeof(bytes));
     }
@@ -131,7 +131,7 @@ class zstd {
     /** the text the native library gave with a failure */
     static def zstd_message(found: native_answer) : string {
         if(found.made == null) { return "zstd failed (" + found.answer + ")"; }
-        bytes : _int8[] = found.made as _int8[];
+        bytes : char[] = found.made as char[];
         return "zstd: " + new string(bytes, 0, sizeof(bytes));
     }
 }
@@ -149,26 +149,26 @@ class zstd {
  * With a dictionary (`with_dictionary`, before the first write) the frame names it and the decompressor needs the same.
  */
 class zstd_compressor : stream_compressor {
-    private level_value : _int64;
+    private level_value : long;
     private checksum_value : bool = true;
-    private dictionary_value : _int8[]? = null;
-    private space : _int8[]? = null;
+    private dictionary_value : char[]? = null;
+    private space : char[]? = null;
     private used : bool = false;
     private finished : bool = false;
-    private total_in : _int64 = 0;
-    private total_out : _int64 = 0;
+    private total_in : long = 0;
+    private total_out : long = 0;
 
     zstd_compressor() {
         level_value = zstd.DEFAULT_LEVEL;
     }
 
-    zstd_compressor(level: _int64) {
+    zstd_compressor(level: long) {
         zstd.check_level(level);
         level_value = level;
     }
 
     /** bytes the decompressor has too; before the first write */
-    def with_dictionary(bytes: _int8[]) : self {
+    def with_dictionary(bytes: char[]) : self {
         if(used) { throw new illegal_state_exception("the dictionary has to be set before the first write"); }
         dictionary_value = bytes;
         return self;
@@ -181,39 +181,39 @@ class zstd_compressor : stream_compressor {
         return self;
     }
 
-    override def bytes_in() : _int64 { return total_in; }
-    override def bytes_out() : _int64 { return total_out; }
+    override def bytes_in() : long { return total_in; }
+    override def bytes_out() : long { return total_out; }
     override def is_finished() : bool { return finished; }
 
-    private def start() : _int8[] {
+    private def start() : char[] {
         if(space != null) { return space!!; }
         native_compress.need("zstd");
         used = true;
-        dictionary : _int8[] = compress_bytes.or_empty(dictionary_value);
-        need : _int64 = compress_door.number_only(209, level_value, sizeof(dictionary)).answer;
-        made := new _int8[need];
+        dictionary : char[] = compress_bytes.or_empty(dictionary_value);
+        need : long = compress_door.number_only(209, level_value, sizeof(dictionary)).answer;
+        made := new char[need];
         started : native_answer = compress_door.with_two(210, dictionary, made, level_value, checksum_value ? 1 : 0);
         if(started.answer != 1) { throw new compress_exception(zstd.zstd_message(started)); }
         space = made;
         return made;
     }
 
-    private def run(data: _int8[]?, mode: _int64) : _int8[] {
+    private def run(data: char[]?, mode: long) : char[] {
         if(finished) { throw new illegal_state_exception("the compressor is finished"); }
-        made : _int8[] = start();
+        made : char[] = start();
         found : native_answer = compress_door.with_two(211, made, compress_bytes.or_empty(data), 0, mode);
         if(found.answer != 1) { throw new compress_exception(zstd.zstd_message(found)); }
-        out : _int8[] = compress_bytes.or_empty(found.made as _int8[]?);
+        out : char[] = compress_bytes.or_empty(found.made as char[]?);
         total_in = total_in + sizeof(data);
         total_out = total_out + sizeof(out);
         return out;
     }
 
-    override def write(data: _int8[]?) : _int8[] { return run(data, 0); }
-    override def flush() : _int8[] { return run(null, 1); }
+    override def write(data: char[]?) : char[] { return run(data, 0); }
+    override def flush() : char[] { return run(null, 1); }
 
-    override def finish() : _int8[] {
-        out : _int8[] = run(null, 2);
+    override def finish() : char[] {
+        out : char[] = run(null, 2);
         finished = true;
         space = null;
         return out;
@@ -234,84 +234,84 @@ class zstd_compressor : stream_compressor {
  */
 class zstd_decompressor : stream_decompressor {
     private guard := new output_guard();
-    private dictionary_value : _int8[]? = null;
-    private max_window_value : _int64 = compress_limits.zstd_window;
+    private dictionary_value : char[]? = null;
+    private max_window_value : long = compress_limits.zstd_window;
 
-    private static const WAIT : _int64 = 0;         // between frames
-    private static const FRAME : _int64 = 1;        // inside a frame
-    private static const SKIP : _int64 = 2;         // inside a skippable frame
-    private static const ENDED : _int64 = 3;        // something that is no frame came after a frame
+    private static const WAIT : long = 0;         // between frames
+    private static const FRAME : long = 1;        // inside a frame
+    private static const SKIP : long = 2;         // inside a skippable frame
+    private static const ENDED : long = 3;        // something that is no frame came after a frame
 
-    private phase : _int64 = WAIT;
-    private source : _int8[] = new _int8[0];
-    private at : _int64 = 0;
-    private space : _int8[]? = null;
-    private skip_left : _int64 = 0;
-    private frames : _int64 = 0;
-    private total_in : _int64 = 0;
-    private total_out : _int64 = 0;
+    private phase : long = WAIT;
+    private source : char[] = new char[0];
+    private at : long = 0;
+    private space : char[]? = null;
+    private skip_left : long = 0;
+    private frames : long = 0;
+    private total_in : long = 0;
+    private total_out : long = 0;
 
-    def limit(most: _int64) : self { guard.limit(most); return self; }
-    def ratio(most: _int64) : self { guard.ratio(most); return self; }
-    def with_dictionary(bytes: _int8[]) : self { dictionary_value = bytes; return self; }
+    def limit(most: long) : self { guard.limit(most); return self; }
+    def ratio(most: long) : self { guard.ratio(most); return self; }
+    def with_dictionary(bytes: char[]) : self { dictionary_value = bytes; return self; }
 
     /** the largest window a frame may ask for, in bytes */
-    def max_window(bytes: _int64) : self { max_window_value = bytes; return self; }
+    def max_window(bytes: long) : self { max_window_value = bytes; return self; }
 
     /** how many frames were read completely */
-    def frame_count() : _int64 { return frames; }
+    def frame_count() : long { return frames; }
 
-    override def bytes_in() : _int64 { return total_in; }
-    override def bytes_out() : _int64 { return total_out; }
+    override def bytes_in() : long { return total_in; }
+    override def bytes_out() : long { return total_out; }
 
     override def is_done() : bool {
         return phase == ENDED || (phase == WAIT && frames > 0 && at >= sizeof(source));
     }
 
-    override def unused() : _int8[] {
-        if(phase != ENDED && !(phase == WAIT && frames > 0)) { return new _int8[0]; }
+    override def unused() : char[] {
+        if(phase != ENDED && !(phase == WAIT && frames > 0)) { return new char[0]; }
         return compress_bytes.slice(source, at, sizeof(source));
     }
 
-    private def add_input(data: _int8[]) {
-        n : _int64 = sizeof(data);
+    private def add_input(data: char[]) {
+        n : long = sizeof(data);
         if(n == 0) { return; }
         total_in = total_in + n;
         if(at >= sizeof(source)) { source = data; at = 0; }
         else { source = compress_bytes.join(compress_bytes.slice(source, at, sizeof(source)), data); at = 0; }
     }
 
-    override def feed(data: _int8[]?) : _int8[] {
-        d : _int8[] = compress_bytes.or_empty(data);
+    override def feed(data: char[]?) : char[] {
+        d : char[] = compress_bytes.or_empty(data);
         native_compress.need("zstd");
         add_input(d);
         guard.put_in(sizeof(d));
         out := new byte_buffer();
         advance(out);
-        made : _int8[] = out.to_array() ?: new _int8[0];
+        made : char[] = out.to_array() ?: new char[0];
         total_out = total_out + sizeof(made);
         return made;
     }
 
-    override def finish() : _int8[] {
+    override def finish() : char[] {
         native_compress.need("zstd");
         out := new byte_buffer();
         advance(out);
         if(phase == FRAME || phase == SKIP || (phase == WAIT && frames == 0) || (phase == WAIT && at < sizeof(source))) {
             throw new compress_exception("the zstd data ends in the middle (cut off)");
         }
-        made : _int8[] = out.to_array() ?: new _int8[0];
+        made : char[] = out.to_array() ?: new char[0];
         total_out = total_out + sizeof(made);
         return made;
     }
 
     private def advance(out: byte_buffer) {
         while(true) {
-            have : _int64 = sizeof(source) - at;
+            have : long = sizeof(source) - at;
             if(phase == WAIT) {
                 if(have <= 0) { return; }
-                head : _int8[] = compress_bytes.slice(source, at, have > 18 ? at + 18 : sizeof(source));
-                info : _int64 = compress_door.with_one(205, head, 0, 0).answer;
+                head : char[] = compress_bytes.slice(source, at, have > 18 ? at + 18 : sizeof(source));
+                info : long = compress_door.with_one(205, head, 0, 0).answer;
                 if(info == -1) {
                     if(frames == 0) { throw new compress_exception("this is not zstd data"); }
                     phase = ENDED;
@@ -326,33 +326,33 @@ class zstd_decompressor : stream_decompressor {
                 if(max_window_value >= 0 && info > max_window_value) {
                     throw new compress_limit_exception("the zstd frame asks for a window of " + info + " bytes, more than the " + max_window_value + " allowed (max_window)");
                 }
-                dictionary : _int8[] = compress_bytes.or_empty(dictionary_value);
-                need : _int64 = compress_door.number_only(206, info, sizeof(dictionary)).answer;
-                made := new _int8[need];
+                dictionary : char[] = compress_bytes.or_empty(dictionary_value);
+                need : long = compress_door.number_only(206, info, sizeof(dictionary)).answer;
+                made := new char[need];
                 started : native_answer = compress_door.with_two(207, dictionary, made, 0, 31);
                 if(started.answer != 1) { throw new compress_exception(zstd.zstd_message(started)); }
                 space = made;
                 phase = FRAME;
             } else if(phase == SKIP) {
-                take : _int64 = have < skip_left ? have : skip_left;
+                take : long = have < skip_left ? have : skip_left;
                 at = at + take;
                 skip_left = skip_left - take;
                 if(skip_left > 0) { return; }
                 frames++;
                 phase = WAIT;
             } else if(phase == FRAME) {
-                most : _int64 = guard.room() + 1;
+                most : long = guard.room() + 1;
                 if(most > 1048576) { most = 1048576; }
                 found : native_answer = compress_door.with_two(208, space!!, source, at, most);
                 if(found.answer < 0) {
                     if(found.answer == -22) { throw new compress_exception("the zstd data is damaged: its checksum does not fit"); }
                     throw new compress_exception(zstd.zstd_message(found));
                 }
-                took : _int64 = found.answer & 0xFFFFFFFF;
+                took : long = found.answer & 0xFFFFFFFF;
                 complete : bool = ((found.answer >> 32) & 1) != 0;
-                produced : _int64 = 0;
+                produced : long = 0;
                 if(found.made != null) {
-                    bytes : _int8[] = found.made as _int8[];
+                    bytes : char[] = found.made as char[];
                     produced = sizeof(bytes);
                     guard.put_out(produced);
                     out.put_bytes(bytes);

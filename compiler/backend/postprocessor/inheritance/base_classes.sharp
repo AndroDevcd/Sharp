@@ -44,21 +44,21 @@ def link_base_classes(prog: sharp_program, problems: list<diagnostic>) {
     classes := prog.all_classes;
 
     // 1. the base each class names
-    for(i : _int64 = 0; i < classes.size(); i++) {
+    for(i : long = 0; i < classes.size(); i++) {
         set_named_base(classes.at(i), problems);
     }
 
     // 2. no class may be its own ancestor. Done before the bases every class
     //    gets are added, and the chain is CUT where a circle is found, so the
     //    stages after this can walk any base chain to its end.
-    for(i : _int64 = 0; i < classes.size(); i++) {
+    for(i : long = 0; i < classes.size(); i++) {
         report_if_own_ancestor(classes.at(i), problems);
     }
 
     // 3. the base of a class that names none
     object_class := standard_class(prog, "_object_");
     enum_class := standard_class(prog, "_enum_");
-    for(i : _int64 = 0; i < classes.size(); i++) {
+    for(i : long = 0; i < classes.size(); i++) {
         declared := classes.at(i);
         if(declared.base_class != null) { continue; }
 
@@ -145,7 +145,7 @@ def report_if_own_ancestor(declared: sharp_class, problems: list<diagnostic>) {
     chain := new string_builder(declared.name);
 
     up : sharp_class? = declared.base_class;
-    for(depth : _int64 = 0; up != null && depth < 256; depth++) {
+    for(depth : long = 0; up != null && depth < 256; depth++) {
         chain.append(" -> " + up!!.name);
         if(up == declared) {
             written : sharp_type = declared.base_type!!;
@@ -169,7 +169,7 @@ def report_if_own_ancestor(declared: sharp_class, problems: list<diagnostic>) {
 }
 
 /** is this written type one type parameter and nothing else - `T`, not `T[]` or `list<T>`? (aliases looked through) */
-def names_type_parameter(written: sharp_type) : _int64 {
+def names_type_parameter(written: sharp_type) : long {
     seen := look_through(written, null);
     if(seen.type.form != TYPE_NAMED || seen.is_array == 1 || seen.type.declaration == null) { return 0; }
     return seen.type.declaration!!.kind == D_TYPE_PARAMETER;

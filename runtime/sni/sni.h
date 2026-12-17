@@ -7,7 +7,7 @@
 //
 // THE WHOLE IDEA IN FOUR LINES
 //
-//      Sharp:    native "sensors" { def read(port: _int32) : decimal; }
+//      Sharp:    native "sensors" { def read(port: int) : double; }
 //                load_library("sensors");                     (before the first call)
 //      build:    sharpc main.sharp -o app -sni native/        (writes native/sensors_sni.h and .cpp)
 //      C++:      double sensors_read(sni_env* env, int32_t port) { return 0.5 * port; }
@@ -156,7 +156,7 @@ typedef void (*sni_glue)(sni_env* env, sni_value* arguments, sni_value* result);
 /** One native function of a library: its Sharp name, its signature as text, and its glue. */
 typedef struct sni_function {
     const char* name;           // "sensors#__srt_global.read"
-    const char* signature;      // "(_int32)decimal": the VM compares it with the program's
+    const char* signature;      // "(int)double": the VM compares it with the program's
     sni_glue glue;
 } sni_function;
 

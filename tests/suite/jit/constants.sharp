@@ -11,15 +11,15 @@ import ( std.testing )
  */
 
 class box {
-    value : _int64;
+    value : long;
 }
 
 /** per turn: 4 of these 8 comparisons with "not a number" hold */
-def not_a_number(turns: _int64) : _int64 {
-    zero : decimal = 0;
-    nan : decimal = zero / zero;
-    hits : _int64 = 0;
-    for(i : _int64 = 0; i < turns; i++) {
+def not_a_number(turns: long) : long {
+    zero : double = 0;
+    nan : double = zero / zero;
+    hits : long = 0;
+    for(i : long = 0; i < turns; i++) {
         if(nan < 1) { hits += 100; }
         if(nan > 1) { hits += 100; }
         if(nan <= 1) { hits += 100; }
@@ -34,11 +34,11 @@ def not_a_number(turns: _int64) : _int64 {
 }
 
 /** per 8 turns (i = 0 .. 7 and so on): whole numbers and decimals against small constants */
-def against_constants(turns: _int64) : _int64 {
-    hits : _int64 = 0;
-    for(i : _int64 = 0; i < turns; i++) {
-        k : _int64 = i % 8 - 3;             // -3 .. 4
-        d : decimal = k;
+def against_constants(turns: long) : long {
+    hits : long = 0;
+    for(i : long = 0; i < turns; i++) {
+        k : long = i % 8 - 3;             // -3 .. 4
+        d : double = k;
         if(k < 0) { hits += 1; }            // 3 of 8
         if(k <= 0 - 3) { hits += 10; }      // 1 of 8
         if(k > 3) { hits += 100; }          // 1 of 8
@@ -57,27 +57,27 @@ def against_constants(turns: _int64) : _int64 {
 }
 
 /** per 4 turns: bit operations and shifts with constants, and narrowing */
-def bits(turns: _int64) : _int64 {
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < turns; i++) {
-        x : _int64 = (i % 4) * 1000 - 1500;         // -1500, -500, 500, 1500
+def bits(turns: long) : long {
+    total : long = 0;
+    for(i : long = 0; i < turns; i++) {
+        x : long = (i % 4) * 1000 - 1500;         // -1500, -500, 500, 1500
         total += x & 255;                           // 36, 12, 244, 220
         total += x | 16;                            // -1484, -484, 500, 1500
         total += x ^ 5;                             // -1503, -503, 497, 1497
         total += x << 3;                            // -12000, -4000, 4000, 12000
         total += x >> 2;                            // -375, -125, 125, 375
-        small : _int8 = x as _int8;                 // 36, 12, -12, -36
+        small : char = x as char;                 // 36, 12, -12, -36
         total += small;
     }
     return total;
 }
 
 /** per 2 turns: one null, one not */
-def nulls(turns: _int64) : _int64 {
+def nulls(turns: long) : long {
     filled := new box();
     filled.value = 5;
-    hits : _int64 = 0;
-    for(i : _int64 = 0; i < turns; i++) {
+    hits : long = 0;
+    for(i : long = 0; i < turns; i++) {
         current : box? = null;
         if(i % 2 == 0) { current = filled; }
         if(current == null) { hits += 1; }

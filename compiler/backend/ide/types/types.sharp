@@ -39,9 +39,9 @@ import (
 
 /** a number kept in a hash map (the language's maps hold objects) */
 class id_box {
-    id : _int64;
+    id : long;
 
-    id_box(id: _int64) {
+    id_box(id: long) {
         self->id = id;
     }
 }
@@ -56,7 +56,7 @@ class ide_types {
     by_json := new name_table<id_box>();      // an entry's text -> its id (what "the same entry" means)
     by_key := new name_table<id_box>();       // a type's own canonical text -> its id: skips building the entry again
     last_type : resolved_type?;               // the analysed type asked for last, and its id: the same type is asked for many times in a row
-    last_id : _int64 = 0 - 1;
+    last_id : long = 0 - 1;
     scratch := new json_writer();             // the entry being built (reused: an entry is built thousands of times)
 
     /** the id of an entry given as JSON text; a new id when it is new */
@@ -65,15 +65,15 @@ class ide_types {
     }
 
     /** the text of the entry `id`: `list<string>?`; "?" for no entry */
-    def text_of(id: _int64) : string {
+    def text_of(id: long) : string {
         if(id < 0 || id >= texts.size()) { return "?"; }
         return texts.at(id);
     }
 
-    def intern(json: string, text: string) : _int64 {
+    def intern(json: string, text: string) : long {
         known := by_json.at(json);
         if(known != null) { return known!!.id; }
-        id : _int64 = entries.size();
+        id : long = entries.size();
         entries.add(json);
         texts.add(text);
         by_json.put(json, new id_box(id));
@@ -87,8 +87,8 @@ class ide_types {
  * @param args_text  the ids of the type arguments, comma separated; "" for none
  * @param element    the id of the item type of an array, else -1
  */
-def entry_text(types: ide_types, text: string, class_id: string, args_text: string, is_array: _int64, element: _int64,
-               is_nullable: _int64, is_parameter: _int64, is_function: _int64) : string {
+def entry_text(types: ide_types, text: string, class_id: string, args_text: string, is_array: long, element: long,
+               is_nullable: long, is_parameter: long, is_function: long) : string {
     w : json_writer = types.scratch;
     w.reset();
     w.begin_object();
@@ -104,7 +104,7 @@ def entry_text(types: ide_types, text: string, class_id: string, args_text: stri
 }
 
 /** the ids joined with commas, for `args_text`: "3,7" */
-def join_ids(text: string, id: _int64) : string {
+def join_ids(text: string, id: long) : string {
     if(sizeof(text.data) == 0) { return "" + id; }
     return text + "," + id;
 }
@@ -117,7 +117,7 @@ def types_file_text(run: string, types: ide_types) : string {
     w.key(KEY_RUN); w.text(run);
     w.key(KEY_TYPES);
     w.begin_array();
-    for(i : _int64 = 0; i < types.entries.size(); i++) {
+    for(i : long = 0; i < types.entries.size(); i++) {
         w.line();
         w.raw(types.entries.at(i));
     }

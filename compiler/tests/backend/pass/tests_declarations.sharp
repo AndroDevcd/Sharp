@@ -13,17 +13,17 @@ mod basket_checks;
 import ( std.testing, std.util )
 
 class basket {
-    items := new list<_int64>();
-    def add(n: _int64) { items.add(n); }
-    def count() : _int64 { return items.size(); }
-    def total() : _int64 {
-        sum : _int64 = 0;
+    items := new list<long>();
+    def add(n: long) { items.add(n); }
+    def count() : long { return items.size(); }
+    def total() : long {
+        sum : long = 0;
         foreach(n in items) { sum += n; }
         return sum;
     }
 }
 
-interface price_list { def price_of(name: string) : _int64; }
+interface price_list { def price_of(name: string) : long; }
 
 def main() { println("the program"); }
 
@@ -47,7 +47,7 @@ tests "basket" {
         }
     }
 
-    amounts := new list<_int64>();
+    amounts := new list<long>();
     amounts.add(5); amounts.add(7);
     foreach(n in amounts) {
         test "adds $n" {
@@ -55,7 +55,7 @@ tests "basket" {
             expect(b.total() == n);
         }
     }
-    for(i : _int64 = 0; i < 2; i++) {
+    for(i : long = 0; i < 2; i++) {
         test "counts ${i + 1}" { expect(b.count() == 0); }
     }
 }
@@ -72,7 +72,7 @@ tests "basket.with_prices" {
     }
 }
 
-annotation issue(number: _int64, who: string = "nobody") on test
+annotation issue(number: long, who: string = "nobody") on test
 annotation anywhere
 
 @flaky(2) @issue(7)
@@ -87,7 +87,7 @@ tests "annotated" {
     test "flaky, with more" { expect(current_test().find<issue>()!!.number == 412); }
     @std.testing#flaky(retries: 2)
     test "named with its module" { expect(current_test().find<flaky>()!!.retries == 2); }
-    for(i : _int64 = 0; i < 2; i++)
+    for(i : long = 0; i < 2; i++)
         @issue(who: "mara", number: 1)
         test "in a loop without braces $i" { expect(current_test().annotations().size() == 1); }
 }

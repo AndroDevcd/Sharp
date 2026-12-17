@@ -39,7 +39,7 @@ import (
  */
 
 /** upper case to lower case, everything else unchanged */
-def lower(c: _int64) : _int64 {
+def lower(c: long) : long {
     if(c >= 'A' && c <= 'Z') { return c + 32; }
     return c;
 }
@@ -48,32 +48,32 @@ def lower(c: _int64) : _int64 {
  * The number of typing mistakes between two names (see the top of this file).
  * @param limit  stop caring beyond this: any result above it means "too far"
  */
-def name_distance(first: string, second: string, limit: _int64) : _int64 {
-    a : _int8[]? = first.data;
-    b : _int8[]? = second.data;
-    n : _int64 = sizeof(a);
-    m : _int64 = sizeof(b);
+def name_distance(first: string, second: string, limit: long) : long {
+    a : char[]? = first.data;
+    b : char[]? = second.data;
+    n : long = sizeof(a);
+    m : long = sizeof(b);
 
     if(n == 0) { return m; }
     if(m == 0) { return n; }
     if(n - m > limit || m - n > limit) { return limit + 1; }    // the lengths alone are too far apart
 
     // three rows of the table are enough: the one being filled and the two above it
-    two_up := new _int64[m + 1];
-    one_up := new _int64[m + 1];
-    row := new _int64[m + 1];
-    for(j : _int64 = 0; j <= m; j++) { one_up[j] = j; }
+    two_up := new long[m + 1];
+    one_up := new long[m + 1];
+    row := new long[m + 1];
+    for(j : long = 0; j <= m; j++) { one_up[j] = j; }
 
-    for(i : _int64 = 1; i <= n; i++) {
+    for(i : long = 1; i <= n; i++) {
         row[0] = i;
-        ca : _int64 = lower(a!![i - 1]);
+        ca : long = lower(a!![i - 1]);
 
-        for(j : _int64 = 1; j <= m; j++) {
-            cb : _int64 = lower(b!![j - 1]);
-            cost : _int64 = 1;
+        for(j : long = 1; j <= m; j++) {
+            cb : long = lower(b!![j - 1]);
+            cost : long = 1;
             if(ca == cb) { cost = 0; }
 
-            best : _int64 = one_up[j] + 1;                              // a character too many
+            best : long = one_up[j] + 1;                              // a character too many
             if(row[j - 1] + 1 < best) { best = row[j - 1] + 1; }        // a character missing
             if(one_up[j - 1] + cost < best) { best = one_up[j - 1] + cost; }    // a wrong character (or the same one)
 
@@ -84,7 +84,7 @@ def name_distance(first: string, second: string, limit: _int64) : _int64 {
         }
 
         // the rows move up by one
-        spare : _int64[] = two_up;
+        spare : long[] = two_up;
         two_up = one_up;
         one_up = row;
         row = spare;
@@ -93,8 +93,8 @@ def name_distance(first: string, second: string, limit: _int64) : _int64 {
 }
 
 /** how many mistakes still count as "probably meant this" for a name of this length */
-def allowed_mistakes(length: _int64) : _int64 {
-    allowed : _int64 = length / 3;
+def allowed_mistakes(length: long) : long {
+    allowed : long = length / 3;
     if(allowed < 1) { allowed = 1; }
     return allowed;
 }
@@ -107,9 +107,9 @@ def allowed_mistakes(length: _int64) : _int64 {
  * to four letters the first letter must match (case aside), unless the
  * first two are swapped (`hte` for `the`). Longer names keep the plain rule.
  */
-def starts_unrelated(wanted: string, candidate: string) : _int64 {
-    a : _int8[]? = wanted.data;
-    b : _int8[]? = candidate.data;
+def starts_unrelated(wanted: string, candidate: string) : long {
+    a : char[]? = wanted.data;
+    b : char[]? = candidate.data;
     if(sizeof(a) > 4 || sizeof(a) == 0 || sizeof(b) == 0) { return 0; }
     if(lower(a!![0]) == lower(b!![0])) { return 0; }
     if(sizeof(a) > 1 && sizeof(b) > 1 && lower(a!![0]) == lower(b!![1]) && lower(a!![1]) == lower(b!![0])) { return 0; }
@@ -123,14 +123,14 @@ def starts_unrelated(wanted: string, candidate: string) : _int64 {
  * KEYWORD they are the commonest slip there is; the keyword helps ask this
  * as well. (The same word is not "another order".)
  */
-def same_letters(a: string, b: string) : _int64 {
+def same_letters(a: string, b: string) : long {
     if(sizeof(a.data) != sizeof(b.data) || a == b) { return 0; }
-    counts := new _int64[256];
-    for(i : _int64 = 0; i < sizeof(a.data); i++) {
-        counts[(a.data[i] as _int64) & 255]++;
-        counts[(b.data[i] as _int64) & 255]--;
+    counts := new long[256];
+    for(i : long = 0; i < sizeof(a.data); i++) {
+        counts[(a.data[i] as long) & 255]++;
+        counts[(b.data[i] as long) & 255]--;
     }
-    for(i : _int64 = 0; i < 256; i++) {
+    for(i : long = 0; i < 256; i++) {
         if(counts[i] != 0) { return 0; }
     }
     return 1;
@@ -140,24 +140,24 @@ def same_letters(a: string, b: string) : _int64 {
  * The names in `known` that `wanted` was most likely meant to be: the closest
  * first, at most `how_many`. Empty when nothing is close.
  */
-def closest_names(wanted: string, known: list<string>, how_many: _int64) : list<string> {
-    limit : _int64 = allowed_mistakes(sizeof(wanted.data));
+def closest_names(wanted: string, known: list<string>, how_many: long) : list<string> {
+    limit : long = allowed_mistakes(sizeof(wanted.data));
     found := new list<string>();
     distances := new list<int_ref>();
 
-    for(k : _int64 = 0; k < known.size(); k++) {
+    for(k : long = 0; k < known.size(); k++) {
         candidate := known.at(k);
         if(candidate == wanted) { continue; }
 
-        distance : _int64 = name_distance(wanted, candidate, limit);
+        distance : long = name_distance(wanted, candidate, limit);
         if(distance > limit) { continue; }
         if(distance > 0 && starts_unrelated(wanted, candidate)) { continue; }
 
         // keep `found` sorted, closest first: put the candidate in front of
         // the first one that is further away (already known names stay ahead
         // of new ones at the same distance)
-        place : _int64 = 0;
-        duplicate : _int64 = 0;
+        place : long = 0;
+        duplicate : long = 0;
         while(place < found.size() && distances.at(place).value <= distance) {
             if(found.at(place) == candidate) { duplicate = 1; }
             place++;
@@ -187,7 +187,7 @@ def did_you_mean(names: list<string>) : string {
     if(names.size() == 0) { return ""; }
 
     text := new string_builder("did you mean ");
-    for(i : _int64 = 0; i < names.size(); i++) {
+    for(i : long = 0; i < names.size(); i++) {
         if(i > 0) {
             if(i == names.size() - 1) { text.append(" or "); }
             else { text.append(", "); }
@@ -215,9 +215,9 @@ def suggest_names(d: diagnostic, close: list<string>) {
 
 /** see suggest_names: the repairs alone, for a diagnostic that words its own help line */
 def add_name_repairs(d: diagnostic, close: list<string>) {
-    dots : _int64 = dots_of_marked_name(d);
+    dots : long = dots_of_marked_name(d);
     if(dots < 0) { return; }
-    for(i : _int64 = 0; i < close.size(); i++) {
+    for(i : long = 0; i < close.size(); i++) {
         name := close.at(i);
         if(dots_in(name) != dots) { continue; }       // `utils` marked, `std.util` meant: not the same piece
         d.with_repair("Change to `" + name + "`", d.from, d.to, name);
@@ -225,20 +225,20 @@ def add_name_repairs(d: diagnostic, close: list<string>) {
 }
 
 /** how many dots the marked piece has when it is a name (`total`, `std.io`); -1 when it is anything else */
-private def dots_of_marked_name(d: diagnostic) : _int64 {
+private def dots_of_marked_name(d: diagnostic) : long {
     if(d.to <= d.from || d.to > sizeof(d.source)) { return 0 - 1; }
-    dots : _int64 = 0;
-    for(i : _int64 = d.from; i < d.to; i++) {
-        c : _int64 = d.source[i];
+    dots : long = 0;
+    for(i : long = d.from; i < d.to; i++) {
+        c : long = d.source[i];
         if(c == '.') { dots++; }
         else if(!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_')) { return 0 - 1; }
     }
     return dots;
 }
 
-private def dots_in(name: string) : _int64 {
-    dots : _int64 = 0;
-    for(i : _int64 = 0; i < sizeof(name.data); i++) {
+private def dots_in(name: string) : long {
+    dots : long = 0;
+    for(i : long = 0; i < sizeof(name.data); i++) {
         if(name.data[i] == '.') { dots++; }
     }
     return dots;

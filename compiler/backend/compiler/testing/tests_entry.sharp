@@ -65,11 +65,11 @@ def write_tests_entry(session: analysis_session, roots: list<test_group_node>) {
 
     context := context_of_function(session, entry, file!!);
     context.open_scope();
-    node : _int64 = runner.node;
+    node : long = runner.node;
     block := new bound_block(runner.unit, node);
     add_test_run_call(context, node, "start", new list<call_argument>(), block.statements);
     declare_places(context, block);
-    for(i : _int64 = 0; i < roots.size(); i++) { run_group(context, block, roots.at(i)); }
+    for(i : long = 0; i < roots.size(); i++) { run_group(context, block, roots.at(i)); }
     finish := new list<call_argument>();
     finish.add(new call_argument(text_literal(context, node, prog.tests_run_name), node));
     add_test_run_call(context, node, "finish", finish, block.statements);
@@ -97,26 +97,26 @@ def write_tests_entry(session: analysis_session, roots: list<test_group_node>) {
 def declare_places(context: analysis_context, block: bound_block) {
     prog : sharp_program = context.prog;
     runner := test_run_class(prog);
-    has_groups : _int64 = 0;
-    has_tests : _int64 = 0;
-    for(i : _int64 = 0; runner != null && i < runner!!.functions.size(); i++) {
+    has_groups : long = 0;
+    has_tests : long = 0;
+    for(i : long = 0; runner != null && i < runner!!.functions.size(); i++) {
         if(runner!!.functions.at(i).name == "declared_group") { has_groups = 1; }
         if(runner!!.functions.at(i).name == "declared_test") { has_tests = 1; }
     }
     if(has_groups == 0 || has_tests == 0) { return; }
 
-    node : _int64 = context.function!!.node;
-    for(i : _int64 = 0; i < prog.test_places.size(); i++) {
+    node : long = context.function!!.node;
+    for(i : long = 0; i < prog.test_places.size(); i++) {
         place := prog.test_places.at(i);
         p : parse_state = place.unit.parsed!!;
-        line : _int64 = line_of(p.table, p.start_of(p.tree.tokens!![place.node]));
+        line : long = line_of(p.table, p.start_of(p.tree.tokens!![place.node]));
         file := prog.file_of(place.unit);
 
         // its annotations, as the objects they stand for: the ones made (and checked) where the
         // declaration was lowered. A file's group of loose tests is no declaration, and has none
         if(place.kind != TEST_PLACE_FILE && file != null) {
             notes := annotations_of_test(annotation_context(context.session, file!!), place.node);
-            for(n : _int64 = 0; n < notes.size(); n++) {
+            for(n : long = 0; n < notes.size(); n++) {
                 arguments := new list<call_argument>();
                 arguments.add(new call_argument(notes.at(n), node));
                 add_test_run_call(context, node, "annotated", arguments, block.statements);
@@ -141,26 +141,26 @@ def declare_places(context: analysis_context, block: bound_block) {
 
 /** one group of the tree: opened (by its function, or here for a file's loose tests), its children, closed */
 def run_group(context: analysis_context, block: bound_block, group: test_group_node) {
-    node : _int64 = context.function!!.node;
+    node : long = context.function!!.node;
     if(group.kind == GROUP_OF_A_FILE) {
         p : parse_state = group.unit.parsed!!;
-        line : _int64 = line_of(p.table, p.start_of(p.tree.tokens!![group.node]));
+        line : long = line_of(p.table, p.start_of(p.tree.tokens!![group.node]));
         opened := new list<call_argument>();
         opened.add(new call_argument(text_literal(context, node, group.name), node));
         opened.add(new call_argument(text_literal(context, node, group.unit.file), node));
         opened.add(new call_argument(whole_literal(context, node, line), node));
         add_test_run_call(context, node, "open", opened, block.statements);
-        for(i : _int64 = 0; i < group.loose.size(); i++) { call_declaration(context, block, group.loose.at(i)); }
+        for(i : long = 0; i < group.loose.size(); i++) { call_declaration(context, block, group.loose.at(i)); }
     } else if(group.function != null) {
         call_declaration(context, block, group.function!!);
     }
-    for(i : _int64 = 0; i < group.children.size(); i++) { run_group(context, block, group.children.at(i)); }
+    for(i : long = 0; i < group.children.size(); i++) { run_group(context, block, group.children.at(i)); }
     add_test_run_call(context, node, "close", new list<call_argument>(), block.statements);
 }
 
 /** the call of a declaration's function: `tests@ui();` */
 def call_declaration(context: analysis_context, block: bound_block, function: sharp_function) {
-    node : _int64 = context.function!!.node;
+    node : long = context.function!!.node;
     call := new bound_call(context.unit, node, function, null, context.session.types.nil_type);
     call.dispatch = CALL_STATIC;
     block.statements.add(new bound_expression_statement(context.unit, node, call));

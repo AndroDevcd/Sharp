@@ -22,7 +22,7 @@ import (
  *  call overwrote the first one's variables, and another fiber saw none.)
  */
 
-class box { value : decimal = 0; }
+class box { value : double = 0; }
 
 def call_it(block: ()()) { block(); }
 
@@ -32,10 +32,10 @@ def call_it(block: ()()) { block(); }
  * Collects one lambda per level, deepest level last. Each lambda returns the
  * depth of the call that made it.
  */
-def collect(depth: decimal, into: ()(decimal)[]) {
+def collect(depth: double, into: ()(double)[]) {
     mine := new box();
     mine.value = depth;
-    into[depth] = { -> (decimal) return mine.value; };
+    into[depth] = { -> (double) return mine.value; };
 
     if(depth > 0) {
         collect(depth - 1, into);
@@ -46,7 +46,7 @@ def collect(depth: decimal, into: ()(decimal)[]) {
 }
 
 /** the sum 1 + 2 + ... + n, added up by lambdas made at every level */
-def sum_down(n: decimal, total: box) {
+def sum_down(n: double, total: box) {
     level := new box();
     level.value = n;
 
@@ -58,15 +58,15 @@ def sum_down(n: decimal, total: box) {
 
 // ---- a lambda that outlives the call that made it
 
-def make_adder(start: decimal) : (decimal)(decimal) {
+def make_adder(start: double) : (double)(double) {
     sum := new box();
     sum.value = start;
-    return { n: decimal -> (decimal) sum.value = sum.value + n; return sum.value; };
+    return { n: double -> (double) sum.value = sum.value + n; return sum.value; };
 }
 
 // ---- a lambda inside a lambda
 
-def nested(outer_box: box) : decimal {
+def nested(outer_box: box) : double {
     near := new box();
     near.value = 5;
 
@@ -84,24 +84,24 @@ def nested(outer_box: box) : decimal {
 // ---- self in a lambda
 
 class counter {
-    count : decimal = 0;
+    count : double = 0;
 
     def bump_through_lambda() {
         call_it({ -> self->count = self->count + 1; });
     }
 
-    def reader() : ()(decimal) {
-        return { -> (decimal) return self->count; };
+    def reader() : ()(double) {
+        return { -> (double) return self->count; };
     }
 }
 
 // ---- function values are objects
 
-def twice(x: decimal) : decimal { return x * 2; }
-def use(f: (decimal)(decimal), x: decimal) : decimal { return f(x); }
+def twice(x: double) : double { return x * 2; }
+def use(f: (double)(double), x: double) : double { return f(x); }
 
 class holder {
-    excuse action : (decimal)(decimal);
+    excuse action : (double)(double);
 }
 
 seen_on_fiber := new box();
@@ -110,9 +110,9 @@ fiber_done := new box();
 tests "suite.functions.lambdas_capture_per_call" {
     // 1. recursion
     test "the lambda of each recursion level kept its own variable" {
-        made := new ()(decimal)[4];
+        made := new ()(double)[4];
         collect(3, made);
-        for(i : decimal = 0; i < 4; i++) {
+        for(i : double = 0; i < 4; i++) {
             expect(made[i]()).named("level " + i).should_be(i + 100);
         }
     }
@@ -157,9 +157,9 @@ tests "suite.functions.lambdas_capture_per_call" {
     test "a named function passed as an argument" { expect(use(twice, 4)).should_be(8); }
 
     test "function values in an array" {
-        steps := new (decimal)(decimal)[2];
+        steps := new (double)(double)[2];
         steps[0] = twice;
-        steps[1] = { x: decimal -> (decimal) return x + 1; };
+        steps[1] = { x: double -> (double) return x + 1; };
         expect(steps[1](steps[0](5))).should_be(11);
     }
 
@@ -169,12 +169,12 @@ tests "suite.functions.lambdas_capture_per_call" {
         fiber_done.value = 0;
         carried := new box();
         carried.value = 9;
-        slice({ fiber_args: object[] -> (int_ref)
+        slice({ fiber_args: object[] -> (int)
             seen_on_fiber.value = carried.value;
             fiber_done.value = 1;
             return 0;
         });
-        for(i : decimal = 0; i < 200 && fiber_done.value == 0; i++) {
+        for(i : double = 0; i < 200 && fiber_done.value == 0; i++) {
             delay(5);
         }
         expect(seen_on_fiber.value).should_be(9);

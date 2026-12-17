@@ -86,11 +86,11 @@ class options_file {
     private static def parts_of(line: string) : list<string>? {
         text : string = line.trim();
         if(text.size() == 0 || text.starts_with("#")) { return null; }
-        equals : _int64 = text.index_of("=");
+        equals : long = text.index_of("=");
         if(equals <= 0) { return null; }
         key : string = text.substring(0, equals).trim();
         rest : string = text.substring(equals + 1);
-        hash : _int64 = rest.index_of("#");
+        hash : long = rest.index_of("#");
         if(hash >= 0) { rest = rest.substring(0, hash); }
         value : string = rest.trim();
         if(key.size() == 0 || value.size() == 0) { return null; }
@@ -198,7 +198,7 @@ class config_commands {
         return new options_file(root!! + "/options");
     }
 
-    private def pad(text: string, width: _int64) : string {
+    private def pad(text: string, width: long) : string {
         padded : string = text;
         while(padded.size() < width) { padded = padded + " "; }
         return padded;
@@ -217,8 +217,8 @@ class config_commands {
         options := file();
         say("Settings  (" + options.path + (new file(options.path).is_file() ? ")" : ", not made yet: everything is its default)"));
         say("");
-        key_width : _int64 = "KEY".size();
-        value_width : _int64 = "VALUE".size();
+        key_width : long = "KEY".size();
+        value_width : long = "VALUE".size();
         foreach(item in options_file.known()) {
             if(item.key.size() > key_width) { key_width = item.key.size(); }
             if(options.value_of(item).size() > value_width) { value_width = options.value_of(item).size(); }

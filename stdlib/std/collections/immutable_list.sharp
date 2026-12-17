@@ -25,7 +25,7 @@ mod std.collections;
  * is: plus, sub_list, reversed.
  *
  * Limitation: the element type has to be an object type; native types such
- * as `decimal` cannot be used as T.
+ * as `double` cannot be used as T.
  */
 class immutable_list<T> : loopable<T>, iterable<T> {
     /** the elements; this array is never handed out and never written after construction */
@@ -38,9 +38,9 @@ class immutable_list<T> : loopable<T>, iterable<T> {
 
     /** Create an immutable copy of the elements of an array. O(n). */
     immutable_list(source: T[]) {
-        n : _int64 = sizeof(source);
+        n : long = sizeof(source);
         items = new T[n];
-        for(i : _int64 = 0; i < n; i++)
+        for(i : long = 0; i < n; i++)
             items[i] = source[i];
     }
 
@@ -53,15 +53,15 @@ class immutable_list<T> : loopable<T>, iterable<T> {
         if(elements == null) {
             items = new T[0];
         } else {
-            n : _int64 = sizeof(elements);
+            n : long = sizeof(elements);
             items = new T[n];
-            for(i : _int64 = 0; i < n; i++)
+            for(i : long = 0; i < n; i++)
                 items[i] = elements[i];
         }
     }
 
     /** Number of elements. O(1). */
-    def size() : _int64 {
+    def size() : long {
         return sizeof(items);
     }
 
@@ -106,16 +106,16 @@ class immutable_list<T> : loopable<T>, iterable<T> {
     }
 
     /** Position of the first element that equals `element` (compared with `==`), or -1. O(n). */
-    def index_of(element: T) : _int64 {
-        for(i : _int64 = 0; i < sizeof(items); i++) {
+    def index_of(element: T) : long {
+        for(i : long = 0; i < sizeof(items); i++) {
             if(items[i] == element) return i;
         }
         return -1;
     }
 
     /** Position of the last element that equals `element`, or -1. O(n). */
-    def last_index_of(element: T) : _int64 {
-        for(i : _int64 = sizeof(items) - 1; i >= 0; i--) {
+    def last_index_of(element: T) : long {
+        for(i : long = sizeof(items) - 1; i >= 0; i--) {
             if(items[i] == element) return i;
         }
         return -1;
@@ -128,9 +128,9 @@ class immutable_list<T> : loopable<T>, iterable<T> {
 
     /** A NEW immutable list with `element` added at the end; this list is not changed. O(n). */
     def plus(element: T) : immutable_list<T> {
-        n : _int64 = sizeof(items);
+        n : long = sizeof(items);
         extended := new T[n + 1];
-        for(i : _int64 = 0; i < n; i++)
+        for(i : long = 0; i < n; i++)
             extended[i] = items[i];
         extended[n] = element;
         return new immutable_list<T>(extended);
@@ -146,25 +146,25 @@ class immutable_list<T> : loopable<T>, iterable<T> {
             throw new out_of_bounds_exception("immutable_list: range $from..$to is out of bounds");
 
         part := new T[to.value - from.value];
-        for(i : _int64 = from.value; i < to.value; i++)
+        for(i : long = from.value; i < to.value; i++)
             part[i - from.value] = items[i];
         return new immutable_list<T>(part);
     }
 
     /** A NEW immutable list with the elements in reverse order. O(n). */
     def reversed() : immutable_list<T> {
-        n : _int64 = sizeof(items);
+        n : long = sizeof(items);
         turned := new T[n];
-        for(i : _int64 = 0; i < n; i++)
+        for(i : long = 0; i < n; i++)
             turned[i] = items[n - 1 - i];
         return new immutable_list<T>(turned);
     }
 
     /** A new array with the elements (a copy: writing to it does not affect this list). O(n). */
     def to_array() : T[] {
-        n : _int64 = sizeof(items);
+        n : long = sizeof(items);
         result := new T[n];
-        for(i : _int64 = 0; i < n; i++)
+        for(i : long = 0; i < n; i++)
             result[i] = items[i];
         return result;
     }
@@ -172,7 +172,7 @@ class immutable_list<T> : loopable<T>, iterable<T> {
     /** A new, ordinary (changeable) `list` with the elements. O(n). */
     def to_list() : list<T> {
         result := new list<T>();
-        for(i : _int64 = 0; i < sizeof(items); i++)
+        for(i : long = 0; i < sizeof(items); i++)
             result.add(items[i]);
         return result;
     }

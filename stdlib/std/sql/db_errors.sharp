@@ -41,7 +41,7 @@ import ( std.io )
  */
 class db_error base io_exception {
     sqlstate : string = "";
-    code : _int64 = 0;
+    code : long = 0;
     severity : string = "";
     server_message : string = "";
     detail : string = "";
@@ -51,7 +51,7 @@ class db_error base io_exception {
     public db_error(message : string?) -> base(message) {}
 
     /** an error with its fields; the message is "<server message> (SQLSTATE <state>)" */
-    static def of(sqlstate: string, code: _int64, severity: string, server_message: string) : db_error {
+    static def of(sqlstate: string, code: long, severity: string, server_message: string) : db_error {
         text : string = server_message;
         if(sqlstate.size() > 0) { text = text + " (SQLSTATE " + sqlstate + ")"; }
         made := new db_error(text);

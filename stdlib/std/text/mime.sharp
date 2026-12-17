@@ -206,7 +206,7 @@ stl model/stl
         first := new hash_map<string, string>();
         listed := new hash_map<string, string>();
         rows := io_strings.split(table_text(), 10);
-        for(i : _int64 = 0; i < rows.size(); i++) {
+        for(i : long = 0; i < rows.size(); i++) {
             row := rows.at(i);
             if(row != "") {
                 space := io_strings.index_of(row, 32);
@@ -229,8 +229,8 @@ stl model/stl
     /** the extension of a name or path, in lower case and without the dot ("" when it has none): "a/b.tar.GZ" gives "gz", ".bashrc" gives "" */
     static def extension_of(path: string) : string {
         data := utf8.bytes_of(path);
-        n : _int64 = sizeof(data);
-        i : _int64 = n - 1;
+        n : long = sizeof(data);
+        i : long = n - 1;
         while(i >= 0 && data[i] != 46 && data[i] != 47 && data[i] != 92) { i--; }
         if(i <= 0 || data[i] != 46 || data[i - 1] == 47 || data[i - 1] == 92) { return ""; }
         return io_strings.to_lower(path.substring(i + 1, n));
@@ -293,10 +293,10 @@ stl model/stl
         at := lowered.index_of("charset=");
         if(at < 0) { return null; }
         rest := io_strings.trim(media_type.substring(at + 8, sizeof(media_type.data)));
-        end : _int64 = 0;
+        end : long = 0;
         data := utf8.bytes_of(rest);
         quoted : bool = sizeof(data) > 0 && data[0] == 34;
-        start : _int64 = 0;
+        start : long = 0;
         if(quoted) { start = 1; end = 1; }
         while(end < sizeof(data) && ((quoted && data[end] != 34) || (!quoted && data[end] != 59 && data[end] != 32))) { end++; }
         return io_strings.to_lower(rest.substring(start, end));
@@ -335,30 +335,30 @@ stl model/stl
     // ---------------------------------------------------------------------------------------- sniffing
 
     /** true when the bytes at `at` are the ASCII text `word` (exact case) */
-    private static def has(data: _int8[], at: _int64, word: string) : bool {
+    private static def has(data: char[], at: long, word: string) : bool {
         w := utf8.bytes_of(word);
         if(at + sizeof(w) > sizeof(data)) { return false; }
-        for(i : _int64 = 0; i < sizeof(w); i++) {
+        for(i : long = 0; i < sizeof(w); i++) {
             if(data[at + i] != w[i]) { return false; }
         }
         return true;
     }
 
     /** true when the bytes at `at` are the given values (0 to 255) */
-    private static def starts(data: _int8[], at: _int64, values: _int64[]) : bool {
+    private static def starts(data: char[], at: long, values: long[]) : bool {
         if(at + sizeof(values) > sizeof(data)) { return false; }
-        for(i : _int64 = 0; i < sizeof(values); i++) {
+        for(i : long = 0; i < sizeof(values); i++) {
             if((data[at + i] & 255) != values[i]) { return false; }
         }
         return true;
     }
 
     /** true when the text `word` begins at `at` in any case */
-    private static def has_nocase(data: _int8[], at: _int64, word: string) : bool {
+    private static def has_nocase(data: char[], at: long, word: string) : bool {
         w := utf8.bytes_of(word);
         if(at + sizeof(w) > sizeof(data)) { return false; }
-        for(i : _int64 = 0; i < sizeof(w); i++) {
-            c : _int64 = data[at + i] & 255;
+        for(i : long = 0; i < sizeof(w); i++) {
+            c : long = data[at + i] & 255;
             if(c >= 65 && c <= 90) { c += 32; }
             if(c != (w[i] & 255)) { return false; }
         }
@@ -366,11 +366,11 @@ stl model/stl
     }
 
     /** true when no byte is one that text never has (the control characters other than tab, line feed, form feed, carriage return and escape) in the first 1024 */
-    private static def looks_like_text(data: _int8[]) : bool {
-        n : _int64 = sizeof(data);
+    private static def looks_like_text(data: char[]) : bool {
+        n : long = sizeof(data);
         if(n > 1024) { n = 1024; }
-        for(i : _int64 = 0; i < n; i++) {
-            c : _int64 = data[i] & 255;
+        for(i : long = 0; i < n; i++) {
+            c : long = data[i] & 255;
             if(c <= 8 || c == 11 || (c >= 14 && c <= 26) || (c >= 28 && c <= 31)) { return false; }
         }
         return true;
@@ -380,18 +380,18 @@ stl model/stl
      * The type the first bytes of `data` say, by their magic numbers (see the list at the top), or null when they say nothing definite. Content that is
      * all text and has no markup is NOT "text/plain" here: use sniff_or_text for that. At most the first 600 bytes are looked at (the tar mark is at 257).
      */
-    static def sniff(data: _int8[]) : string? {
-        n : _int64 = sizeof(data);
+    static def sniff(data: char[]) : string? {
+        n : long = sizeof(data);
         if(n == 0) { return null; }
-        if(starts(data, 0, new _int64[] { 137, 80, 78, 71, 13, 10, 26, 10 })) { return "image/png"; }
-        if(starts(data, 0, new _int64[] { 255, 216, 255 })) { return "image/jpeg"; }
+        if(starts(data, 0, new long[] { 137, 80, 78, 71, 13, 10, 26, 10 })) { return "image/png"; }
+        if(starts(data, 0, new long[] { 255, 216, 255 })) { return "image/jpeg"; }
         if(has(data, 0, "GIF87a") || has(data, 0, "GIF89a")) { return "image/gif"; }
         if(has(data, 0, "RIFF") && has(data, 8, "WEBP")) { return "image/webp"; }
         if(has(data, 0, "RIFF") && has(data, 8, "WAVE")) { return "audio/wav"; }
         if(has(data, 0, "RIFF") && has(data, 8, "AVI ")) { return "video/x-msvideo"; }
         if(has(data, 0, "BM") && n > 14 && (data[6] & 255) == 0 && (data[7] & 255) == 0) { return "image/bmp"; }
-        if(starts(data, 0, new _int64[] { 0, 0, 1, 0 })) { return "image/vnd.microsoft.icon"; }
-        if(starts(data, 0, new _int64[] { 73, 73, 42, 0 }) || starts(data, 0, new _int64[] { 77, 77, 0, 42 })) { return "image/tiff"; }
+        if(starts(data, 0, new long[] { 0, 0, 1, 0 })) { return "image/vnd.microsoft.icon"; }
+        if(starts(data, 0, new long[] { 73, 73, 42, 0 }) || starts(data, 0, new long[] { 77, 77, 0, 42 })) { return "image/tiff"; }
         if(has(data, 0, "8BPS")) { return "image/vnd.adobe.photoshop"; }
         if(has(data, 4, "ftyp")) {
             if(has(data, 8, "avif") || has(data, 8, "avis")) { return "image/avif"; }
@@ -403,34 +403,34 @@ stl model/stl
         if(has(data, 0, "%PDF-")) { return "application/pdf"; }
         if(has(data, 0, "%!PS")) { return "application/postscript"; }
         if(has(data, 0, "{\\rtf")) { return "application/rtf"; }
-        if(starts(data, 0, new _int64[] { 80, 75, 3, 4 }) || starts(data, 0, new _int64[] { 80, 75, 5, 6 }) || starts(data, 0, new _int64[] { 80, 75, 7, 8 })) { return "application/zip"; }
-        if(starts(data, 0, new _int64[] { 31, 139 })) { return "application/gzip"; }
+        if(starts(data, 0, new long[] { 80, 75, 3, 4 }) || starts(data, 0, new long[] { 80, 75, 5, 6 }) || starts(data, 0, new long[] { 80, 75, 7, 8 })) { return "application/zip"; }
+        if(starts(data, 0, new long[] { 31, 139 })) { return "application/gzip"; }
         if(has(data, 0, "BZh")) { return "application/x-bzip2"; }
-        if(starts(data, 0, new _int64[] { 253, 55, 122, 88, 90, 0 })) { return "application/x-xz"; }
-        if(starts(data, 0, new _int64[] { 40, 181, 47, 253 })) { return "application/zstd"; }
-        if(starts(data, 0, new _int64[] { 55, 122, 188, 175, 39, 28 })) { return "application/x-7z-compressed"; }
+        if(starts(data, 0, new long[] { 253, 55, 122, 88, 90, 0 })) { return "application/x-xz"; }
+        if(starts(data, 0, new long[] { 40, 181, 47, 253 })) { return "application/zstd"; }
+        if(starts(data, 0, new long[] { 55, 122, 188, 175, 39, 28 })) { return "application/x-7z-compressed"; }
         if(has(data, 0, "Rar!")) { return "application/vnd.rar"; }
         if(has(data, 257, "ustar")) { return "application/x-tar"; }
         if(has(data, 0, "ID3")) { return "audio/mpeg"; }
-        if(starts(data, 0, new _int64[] { 255, 251 }) || starts(data, 0, new _int64[] { 255, 243 }) || starts(data, 0, new _int64[] { 255, 242 })) { return "audio/mpeg"; }
+        if(starts(data, 0, new long[] { 255, 251 }) || starts(data, 0, new long[] { 255, 243 }) || starts(data, 0, new long[] { 255, 242 })) { return "audio/mpeg"; }
         if(has(data, 0, "OggS")) { return "audio/ogg"; }
         if(has(data, 0, "fLaC")) { return "audio/flac"; }
         if(has(data, 0, "MThd")) { return "audio/midi"; }
         if(has(data, 0, "FORM") && has(data, 8, "AIFF")) { return "audio/aiff"; }
-        if(starts(data, 0, new _int64[] { 26, 69, 223, 163 })) { return "video/webm"; }
+        if(starts(data, 0, new long[] { 26, 69, 223, 163 })) { return "video/webm"; }
         if(has(data, 0, "wOFF")) { return "font/woff"; }
         if(has(data, 0, "wOF2")) { return "font/woff2"; }
-        if(starts(data, 0, new _int64[] { 0, 1, 0, 0 })) { return "font/ttf"; }
+        if(starts(data, 0, new long[] { 0, 1, 0, 0 })) { return "font/ttf"; }
         if(has(data, 0, "OTTO")) { return "font/otf"; }
-        if(starts(data, 0, new _int64[] { 127, 69, 76, 70 })) { return "application/x-elf"; }
+        if(starts(data, 0, new long[] { 127, 69, 76, 70 })) { return "application/x-elf"; }
         if(has(data, 0, "MZ")) { return "application/vnd.microsoft.portable-executable"; }
-        if(starts(data, 0, new _int64[] { 207, 250, 237, 254 }) || starts(data, 0, new _int64[] { 206, 250, 237, 254 })) { return "application/x-mach-binary"; }
-        if(starts(data, 0, new _int64[] { 0, 97, 115, 109 })) { return "application/wasm"; }
-        if(starts(data, 0, new _int64[] { 202, 254, 186, 190 })) { return "application/java-vm"; }
+        if(starts(data, 0, new long[] { 207, 250, 237, 254 }) || starts(data, 0, new long[] { 206, 250, 237, 254 })) { return "application/x-mach-binary"; }
+        if(starts(data, 0, new long[] { 0, 97, 115, 109 })) { return "application/wasm"; }
+        if(starts(data, 0, new long[] { 202, 254, 186, 190 })) { return "application/java-vm"; }
         if(has(data, 0, "SQLite format 3")) { return "application/vnd.sqlite3"; }
         // text markup: after white space, and a byte order mark
-        at : _int64 = 0;
-        if(starts(data, 0, new _int64[] { 239, 187, 191 })) { at = 3; }
+        at : long = 0;
+        if(starts(data, 0, new long[] { 239, 187, 191 })) { at = 3; }
         while(at < n && ((data[at] & 255) == 32 || (data[at] & 255) == 9 || (data[at] & 255) == 10 || (data[at] & 255) == 13 || (data[at] & 255) == 12)) { at++; }
         if(has_nocase(data, at, "<?xml")) {
             if(contains_nocase(data, at, "<svg")) { return "image/svg+xml"; }
@@ -445,17 +445,17 @@ stl model/stl
         return null;
     }
 
-    private static def contains_nocase(data: _int8[], from: _int64, word: string) : bool {
-        limit : _int64 = sizeof(data);
+    private static def contains_nocase(data: char[], from: long, word: string) : bool {
+        limit : long = sizeof(data);
         if(limit > from + 512) { limit = from + 512; }
-        for(i : _int64 = from; i < limit; i++) {
+        for(i : long = from; i < limit; i++) {
             if(has_nocase(data, i, word)) { return true; }
         }
         return false;
     }
 
     /** sniff, and "text/plain" for content with no binary bytes, "application/octet-stream" for the rest: always an answer (the WHATWG algorithm) */
-    static def sniff_or_text(data: _int8[]) : string {
+    static def sniff_or_text(data: char[]) : string {
         found := sniff(data);
         if(found != null) { return found!!; }
         if(looks_like_text(data)) { return "text/plain"; }
@@ -463,7 +463,7 @@ stl model/stl
     }
 
     /** true when the content is text by the look of its bytes (no control characters that text never has in the first 1024 bytes; an empty content is) */
-    static def is_text_content(data: _int8[]) : bool {
+    static def is_text_content(data: char[]) : bool {
         return sniff_or_text(data) == "text/plain" || looks_like_text(data);
     }
 
@@ -473,7 +473,7 @@ stl model/stl
      * markup in the content that disagrees with a name that says plain text is left to the name (a ".txt" with HTML in it is "text/plain": never the other way).
      * Otherwise the name, otherwise what the bytes look like (text or not).
      */
-    static def detect(path: string, data: _int8[]) : string {
+    static def detect(path: string, data: char[]) : string {
         by_name := type_for_path(path);
         content := sniff(data);
         if(content != null && by_name != null) {

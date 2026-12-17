@@ -7,12 +7,12 @@ import ( std.testing, std.collections )
  * through 2000 pseudo random inserts and removes.
  */
 
-def ascending(a: int_ref, b: int_ref) : decimal { return a.value - b.value; }
+def ascending(a: int_ref, b: int_ref) : double { return a.value - b.value; }
 
 /** "1,2,3" for a list of ints */
 def join(items: list<int_ref>) : string {
     text := "";
-    for(i : decimal = 0; i < items.size(); i++) {
+    for(i : double = 0; i < items.size(); i++) {
         if(i > 0) text = text + ",";
         text = text + items.at(i);
     }
@@ -20,32 +20,32 @@ def join(items: list<int_ref>) : string {
 }
 
 /** the value of a nullable int, or -1 for null */
-def or_minus_one(value: int_ref?) : decimal {
+def or_minus_one(value: int_ref?) : double {
     if(value == null) return 0 - 1;
     return value!!.value;
 }
 
 /** the number after `seed` in the pseudo random run */
-def next_seed(seed: decimal) : decimal { return (seed * 7919 + 104729) % 1000003; }
+def next_seed(seed: double) : double { return (seed * 7919 + 104729) % 1000003; }
 
 /**
  * 2000 pseudo random inserts and removes on a tree_map, and the same on a
  * plain array of flags: the reference the map is checked against
  */
 class reference_run {
-    present : decimal[];        // the reference: present[k] = 1 when key k is in the map
-    stored : decimal[];         // ... and the value stored for it
-    count : decimal = 0;
+    present : double[];        // the reference: present[k] = 1 when key k is in the map
+    stored : double[];         // ... and the value stored for it
+    count : double = 0;
     m : tree_map<int_ref, int_ref>;
 
     reference_run() {
-        present = new decimal[500];
-        stored = new decimal[500];
+        present = new double[500];
+        stored = new double[500];
         m = new tree_map<int_ref, int_ref>(ascending);
-        seed : decimal = 2024;
-        for(step : decimal = 0; step < 2000; step++) {
+        seed : double = 2024;
+        for(step : double = 0; step < 2000; step++) {
             seed = next_seed(seed);
-            key : decimal = seed % 500;
+            key : double = seed % 500;
             seed = next_seed(seed);
 
             if(seed % 3 == 0) {
@@ -67,13 +67,13 @@ tests "suite.library.collections.tree_set" {
         before_each { run = new reference_run(); }
 
         test "tree random put/remove results agree with the reference" {
-            present := new decimal[500];
-            count : decimal = 0;
+            present := new double[500];
+            count : double = 0;
             m := new tree_map<int_ref, int_ref>(ascending);
-            seed : decimal = 2024;
-            for(step : decimal = 0; step < 2000; step++) {
+            seed : double = 2024;
+            for(step : double = 0; step < 2000; step++) {
                 seed = next_seed(seed);
-                key : decimal = seed % 500;
+                key : double = seed % 500;
                 seed = next_seed(seed);
 
                 if(seed % 3 == 0) {
@@ -95,7 +95,7 @@ tests "suite.library.collections.tree_set" {
 
         // every key: contains, value
         test "tree random contents agree with the reference" {
-            for(key : decimal = 0; key < 500; key++) {
+            for(key : double = 0; key < 500; key++) {
                 expect(run.m.contains_key(key) == (run.present[key] != 0), "contains_key " + key);
                 if(run.present[key]) {
                     expect(run.m.at(key)!!.value).named("at " + key).should_be(run.stored[key]);
@@ -105,8 +105,8 @@ tests "suite.library.collections.tree_set" {
 
         // the iteration is exactly the present keys in ascending order
         test "tree random iteration is sorted and complete" {
-            expected_key : decimal = 0;
-            walked : decimal = 0;
+            expected_key : double = 0;
+            walked : double = 0;
             foreach(entry in run.m) {
                 while(expected_key < 500 && !run.present[expected_key]) expected_key++;
                 expect(entry.key.value).named("entry " + walked).should_be(expected_key);
@@ -119,15 +119,15 @@ tests "suite.library.collections.tree_set" {
         // floor / ceiling / lower / higher for every possible key, against a linear scan
         test "tree random neighbours agree with a linear scan" {
             present := run.present;
-            for(key : decimal = 0; key < 500; key++) {
-                floor : decimal = 0 - 1;
-                for(k : decimal = key; k >= 0; k--) { if(present[k]) { floor = k; break; } }
-                ceiling : decimal = 0 - 1;
-                for(k : decimal = key; k < 500; k++) { if(present[k]) { ceiling = k; break; } }
-                lower : decimal = 0 - 1;
-                for(k : decimal = key - 1; k >= 0; k--) { if(present[k]) { lower = k; break; } }
-                higher : decimal = 0 - 1;
-                for(k : decimal = key + 1; k < 500; k++) { if(present[k]) { higher = k; break; } }
+            for(key : double = 0; key < 500; key++) {
+                floor : double = 0 - 1;
+                for(k : double = key; k >= 0; k--) { if(present[k]) { floor = k; break; } }
+                ceiling : double = 0 - 1;
+                for(k : double = key; k < 500; k++) { if(present[k]) { ceiling = k; break; } }
+                lower : double = 0 - 1;
+                for(k : double = key - 1; k >= 0; k--) { if(present[k]) { lower = k; break; } }
+                higher : double = 0 - 1;
+                for(k : double = key + 1; k < 500; k++) { if(present[k]) { higher = k; break; } }
 
                 expect(or_minus_one(run.m.floor_key(key))).named("floor_key " + key).should_be(floor);
                 expect(or_minus_one(run.m.ceiling_key(key))).named("ceiling_key " + key).should_be(ceiling);
@@ -138,20 +138,20 @@ tests "suite.library.collections.tree_set" {
 
         // a range, counted both ways
         test "tree random range_keys and range_iterator" {
-            in_range : decimal = 0;
-            for(k : decimal = 100; k < 300; k++) in_range += run.present[k];
+            in_range : double = 0;
+            for(k : double = 100; k < 300; k++) in_range += run.present[k];
             expect(run.m.range_keys(100, 300).size()).named("range_keys").should_be(in_range);
             it := run.m.range_iterator(100, 300);
-            walked : decimal = 0;
+            walked : double = 0;
             while(it.has_next()) { it.next(); walked++; }
             expect(walked).named("range_iterator").should_be(in_range);
         }
 
         // empty it from the front: keys must come out ascending
         test "tree random poll_first order, and empty at the end" {
-            previous : decimal = 0 - 1;
+            previous : double = 0 - 1;
             while(!run.m.is_empty()) {
-                key : decimal = run.m.poll_first().key.value;
+                key : double = run.m.poll_first().key.value;
                 expect(key).named("poll after " + previous).should_be_above(previous);
                 previous = key;
             }
@@ -209,19 +209,19 @@ tests "suite.library.collections.tree_set" {
             test "tset tail of nothing" { expect(join(s.tail(10))).should_be(""); }
 
             test "tset foreach" {
-                digits : decimal = 0;
+                digits : double = 0;
                 foreach(x in s) { digits = digits * 10 + x.value; }
                 expect(digits).should_be(13579);
             }
             test "tset iterator" {
                 it := s.iterator();
-                digits : decimal = 0;
+                digits : double = 0;
                 while(it.has_next()) digits = digits * 10 + it.next().value;
                 expect(digits).should_be(13579);
             }
             test "tset descending_iterator" {
                 back := s.descending_iterator();
-                digits : decimal = 0;
+                digits : double = 0;
                 while(back.has_next()) digits = digits * 10 + back.next().value;
                 expect(digits).should_be(97531);
             }
@@ -251,15 +251,15 @@ tests "suite.library.collections.tree_set" {
 
         // scale: 3000 pseudo random numbers; the set must hold each once, sorted
         tests "big" {
-            seen : decimal[];
-            distinct : decimal;
+            seen : double[];
+            distinct : double;
             before_each {
-                seen = new decimal[2000];
+                seen = new double[2000];
                 distinct = 0;
-                seed : decimal = 99;
-                for(i : decimal = 0; i < 3000; i++) {
+                seed : double = 99;
+                for(i : double = 0; i < 3000; i++) {
                     seed = next_seed(seed);
-                    value : decimal = seed % 2000;
+                    value : double = seed % 2000;
                     if(!seen[value]) { seen[value] = 1; distinct++; }
                     s.add(value);
                 }
@@ -267,7 +267,7 @@ tests "suite.library.collections.tree_set" {
 
             test "tset big size" { expect(s.size()).should_be(distinct); }
             test "tset big is sorted and has no strangers" {
-                previous : decimal = 0 - 1;
+                previous : double = 0 - 1;
                 foreach(x in s) {
                     expect(x.value).named("the one after " + previous).should_be_above(previous);
                     expect_true(seen[x.value] != 0);

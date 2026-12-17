@@ -30,7 +30,7 @@ import (
  * declaration = null, which later stages take as "already reported".
  */
 def resolve_declared_types(prog: sharp_program, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+    for(i : long = 0; i < prog.module_list.size(); i++) {
         module := prog.module_list.at(i);
 
         resolve_types_of_classes(prog, module.classes, problems);
@@ -42,14 +42,14 @@ def resolve_declared_types(prog: sharp_program, problems: list<diagnostic>) {
 
 /** the classes of a list, and everything declared inside each */
 def resolve_types_of_classes(prog: sharp_program, classes: list<sharp_class>, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < classes.size(); i++) {
+    for(i : long = 0; i < classes.size(); i++) {
         declared := classes.at(i);
 
-        for(j : _int64 = 0; j < declared.type_parameters.size(); j++) {
+        for(j : long = 0; j < declared.type_parameters.size(); j++) {
             resolve_type(prog, declared.type_parameters.at(j).constraint, null, problems);
         }
         resolve_type(prog, declared.base_type, null, problems);
-        for(j : _int64 = 0; j < declared.interface_types.size(); j++) {
+        for(j : long = 0; j < declared.interface_types.size(); j++) {
             resolve_type(prog, declared.interface_types.at(j), null, problems);
         }
 
@@ -63,21 +63,21 @@ def resolve_types_of_classes(prog: sharp_program, classes: list<sharp_class>, pr
 }
 
 def resolve_types_of_fields(prog: sharp_program, fields: list<sharp_field>, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < fields.size(); i++) {
+    for(i : long = 0; i < fields.size(); i++) {
         // (the getter and setter of a field use the field's own type object)
         resolve_type(prog, fields.at(i).type, null, problems);
     }
 }
 
 def resolve_types_of_functions(prog: sharp_program, functions: list<sharp_function>, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < functions.size(); i++) {
+    for(i : long = 0; i < functions.size(); i++) {
         declared := functions.at(i);
 
-        for(j : _int64 = 0; j < declared.type_parameters.size(); j++) {
+        for(j : long = 0; j < declared.type_parameters.size(); j++) {
             resolve_type(prog, declared.type_parameters.at(j).constraint, declared, problems);
         }
         resolve_type(prog, declared.extends, declared, problems);
-        for(j : _int64 = 0; j < declared.parameters.size(); j++) {
+        for(j : long = 0; j < declared.parameters.size(); j++) {
             resolve_type(prog, declared.parameters.at(j).type, declared, problems);
         }
         resolve_type(prog, declared.return_type, declared, problems);
@@ -85,7 +85,7 @@ def resolve_types_of_functions(prog: sharp_program, functions: list<sharp_functi
 }
 
 def resolve_types_of_aliases(prog: sharp_program, aliases: list<sharp_alias>, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < aliases.size(); i++) {
+    for(i : long = 0; i < aliases.size(); i++) {
         resolve_type(prog, aliases.at(i).target, null, problems);
     }
 }
@@ -104,18 +104,18 @@ def resolve_type(prog: sharp_program, written: sharp_type?, inside: sharp_functi
 
     if(type.form == TYPE_NAMED) {
         file := prog.file_of(type.unit);
-        name_node : _int64 = name_node_of(type);
+        name_node : long = name_node_of(type);
         if(file != null && name_node >= 0 && file!!.checked!![name_node] == 0) {
             // marked before the lookup: a type two fields share (`a, b : shape`)
             // is looked up, and a mistake in it reported, once
             file!!.checked!![name_node] = 1;
             type.declaration = resolve_type_name(prog, file!!, name_node, problems, 1, inside);
         }
-        for(i : _int64 = 0; i < type.arguments.size(); i++) {
+        for(i : long = 0; i < type.arguments.size(); i++) {
             resolve_type(prog, type.arguments.at(i), inside, problems);
         }
     } else if(type.form == TYPE_FUNCTION) {
-        for(i : _int64 = 0; i < type.parameters.size(); i++) {
+        for(i : long = 0; i < type.parameters.size(); i++) {
             resolve_type(prog, type.parameters.at(i), inside, problems);
         }
         resolve_type(prog, type.result, inside, problems);
@@ -127,7 +127,7 @@ def resolve_type(prog: sharp_program, written: sharp_type?, inside: sharp_functi
  * (N_TYPE: the name with its `[]` and `?`) or, for a base class or interface,
  * directly at the name.
  */
-def name_node_of(type: sharp_type) : _int64 {
+def name_node_of(type: sharp_type) : long {
     if(type.node < 0) { return 0 - 1; }
     tree : syntax_tree = type.unit.parsed!!.tree;
     if(tree.kinds!![type.node] == N_TYPE_NAME) { return type.node; }

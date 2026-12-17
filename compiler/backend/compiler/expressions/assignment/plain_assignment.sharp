@@ -64,7 +64,7 @@ import (
  *
  *      C++ comparison: `compile_assignment` in assign_expression.cpp.
  */
-def plain_assignment(context: analysis_context, node: _int64, target: assign_target, value_node: _int64) : bound_expression {
+def plain_assignment(context: analysis_context, node: long, target: assign_target, value_node: long) : bound_expression {
     error_type : resolved_type = context.session.types.error_type;
     if(target.kind == TARGET_NONE) {
         given := analyse_value(context, value_node, null);
@@ -83,7 +83,7 @@ def plain_assignment(context: analysis_context, node: _int64, target: assign_tar
 }
 
 /** the value into a local, a field or an array item */
-def assign_into(context: analysis_context, node: _int64, storage: bound_expression, value: bound_expression) : bound_expression {
+def assign_into(context: analysis_context, node: long, storage: bound_expression, value: bound_expression) : bound_expression {
     type : resolved_type = storage.type;
     purpose := "`" + source_text_of(context, storage.node) + "`";
     if(type.kind == RT_CLASS && type.is_array == 0) {
@@ -103,13 +103,13 @@ def assign_into(context: analysis_context, node: _int64, storage: bound_expressi
  * target that may hold no object - the object built from the value and
  * stored. Null when the class has no operator= that takes the value.
  */
-def assign_operator_call(context: analysis_context, node: _int64, storage: bound_expression, value: bound_expression) : bound_expression? {
+def assign_operator_call(context: analysis_context, node: long, storage: bound_expression, value: bound_expression) : bound_expression? {
     chosen := operator_assign_for(context, storage, value);
     if(chosen == null) { return null; }
 
-    may_hold_nothing : _int64 = storage.type.is_nullable == 1 || storage.kind == BX_INDEX;
+    may_hold_nothing : long = storage.type.is_nullable == 1 || storage.kind == BX_INDEX;
     // A STRING IS STORED, never written into (see the top of this file): `text = "b"` is `text = new string("b")`.
-    is_string : _int64 = context.session.known.string_class != null && storage.type.class_of == context.session.known.string_class;
+    is_string : long = context.session.known.string_class != null && storage.type.class_of == context.session.known.string_class;
     if(may_hold_nothing == 1 || is_string == 1) {
         built := conversion_by_construction(context.session, value.type, storage.type);
         if(built != null && built!!.function != null) {
@@ -128,7 +128,7 @@ def operator_assign_for(context: analysis_context, on: bound_expression, value: 
 }
 
 /** `on.operator=(value)` as a bound call */
-def call_operator_assign(context: analysis_context, node: _int64, on: bound_expression, value: bound_expression,
+def call_operator_assign(context: analysis_context, node: long, on: bound_expression, value: bound_expression,
                          chosen: call_candidate) : bound_expression {
     call := bind_call(context, chosen, on, one_argument(value), node, node);
     call.written_as = AS_ASSIGN_OPERATOR;
@@ -145,8 +145,8 @@ def call_operator_assign(context: analysis_context, node: _int64, on: bound_expr
  *      is a place when it is an object; `a.get_name() = "z"` changes the name
  *      there too (checked by running it).
  */
-def assign_to_returned_object(context: analysis_context, node: _int64, on: bound_expression, value: bound_expression) : bound_expression? {
-    kind : _int64 = on.kind;
+def assign_to_returned_object(context: analysis_context, node: long, on: bound_expression, value: bound_expression) : bound_expression? {
+    kind : long = on.kind;
     if(kind == BX_TYPE_NAME || kind == BX_FUNCTIONS || kind == BX_ENUM_VALUE || kind == BX_SAFE_NAVIGATION || kind == BX_NULL) { return null; }
     if(on.type.kind != RT_CLASS || on.type.is_array == 1 || value.type.kind == RT_ERROR) { return null; }
     chosen := operator_assign_for(context, on, value);
@@ -155,7 +155,7 @@ def assign_to_returned_object(context: analysis_context, node: _int64, on: bound
 }
 
 /** `p.size = 3` where `size` has a setter: the setter, with the value converted to the field's type */
-def assign_through_setter(context: analysis_context, node: _int64, target: assign_target, value: bound_expression) : bound_expression {
+def assign_through_setter(context: analysis_context, node: long, target: assign_target, value: bound_expression) : bound_expression {
     setter : sharp_function = target.setter!!;
     field : sharp_field = target.field!!;
     type : resolved_type = target.type;

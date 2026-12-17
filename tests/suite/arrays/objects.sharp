@@ -12,9 +12,9 @@ import ( std.testing )
 
 class item {
     name : string;
-    weight : decimal;
+    weight : double;
 
-    item(n: string, w: decimal) {
+    item(n: string, w: double) {
         name = n;
         weight = w;
     }
@@ -28,8 +28,8 @@ class shelf {
     excuse labels : string[];
 }
 
-def total_weight(items: item[]) : decimal {
-    total : decimal = 0;
+def total_weight(items: item[]) : double {
+    total : double = 0;
     foreach(it in items) {
         total += it.weight;
     }
@@ -46,8 +46,8 @@ def heaviest(items: item[]) : item {
     return best;
 }
 
-def count_nulls(items: item[]) : decimal {
-    count : decimal = 0;
+def count_nulls(items: item[]) : double {
+    count : double = 0;
     foreach(it in items) {
         if(it == null) { count++; }
     }
@@ -66,9 +66,9 @@ def put_first(items: item[], replacement: item) {
     items[0] = replacement;
 }
 
-def make_names(n: decimal) : string[] {
+def make_names(n: double) : string[] {
     result := new string[n];
-    for(i : decimal = 0; i < n; i++) {
+    for(i : double = 0; i < n; i++) {
         index : int_ref = i;
         result[i] = "name" + index;
     }
@@ -195,14 +195,14 @@ tests "suite.arrays.objects" {
         // ---- a plain for loop with an index
         test "for loop from the end" {
             backwards := new string();
-            for(i : decimal = sizeof(items) - 1; i >= 0; i--) {
+            for(i : double = sizeof(items) - 1; i >= 0; i--) {
                 backwards += items[i].name;
             }
             expect(backwards).should_be("cba");
         }
     }
     test "foreach over an empty array" {
-        visits : decimal = 0;
+        visits : double = 0;
         foreach(it in new item[0]) {
             visits++;
         }

@@ -75,10 +75,10 @@ class cxx_choice {
 }
 
 /** does `text` have a `/` or a `\` in it (is it a path, not a bare name)? */
-def is_a_path(text: string) : _int64 {
-    size : _int64 = sizeof(text.data);
-    for(i : _int64 = 0; i < size; i++) {
-        ch : _int64 = text.data!![i];
+def is_a_path(text: string) : long {
+    size : long = sizeof(text.data);
+    for(i : long = 0; i < size; i++) {
+        ch : long = text.data!![i];
         if(ch == '/' || ch == '\\') { return 1; }
     }
     return 0;
@@ -86,9 +86,9 @@ def is_a_path(text: string) : _int64 {
 
 /** the folder part of a path ("" for a bare name): C:/mingw/bin/g++.exe -> C:/mingw/bin */
 def folder_of(path: string) : string {
-    size : _int64 = sizeof(path.data);
-    for(i : _int64 = size - 1; i >= 0; i--) {
-        ch : _int64 = path.data!![i];
+    size : long = sizeof(path.data);
+    for(i : long = size - 1; i >= 0; i--) {
+        ch : long = path.data!![i];
         if(ch == '/' || ch == '\\') { return new string(path.data!!, 0, i); }
     }
     return "";
@@ -96,15 +96,15 @@ def folder_of(path: string) : string {
 
 /** the last part of a path: C:/mingw/bin/g++.exe -> g++.exe */
 def name_of(path: string) : string {
-    size : _int64 = sizeof(path.data);
-    for(i : _int64 = size - 1; i >= 0; i--) {
-        ch : _int64 = path.data!![i];
+    size : long = sizeof(path.data);
+    for(i : long = size - 1; i >= 0; i--) {
+        ch : long = path.data!![i];
         if(ch == '/' || ch == '\\') { return new string(path.data!!, i + 1, size); }
     }
     return path;
 }
 
-def file_is_there(path: string) : _int64 {
+def file_is_there(path: string) : long {
     candidate := new file(path);
     if(candidate.exists() && !candidate.is_directory()) { return 1; }
     return 0;
@@ -189,14 +189,14 @@ def choose_cxx() : cxx_choice {
 }
 
 /** is this a C++ (or C) source file by its name? */
-def is_cxx_source(name: string) : _int64 {
+def is_cxx_source(name: string) : long {
     lower := name.to_lower();
     if(lower.ends_with(".cpp") || lower.ends_with(".cc") || lower.ends_with(".cxx") || lower.ends_with(".c")) { return 1; }
     return 0;
 }
 
 /** is this a header by its name? (a changed header builds the library again) */
-def is_cxx_header(name: string) : _int64 {
+def is_cxx_header(name: string) : long {
     lower := name.to_lower();
     if(lower.ends_with(".h") || lower.ends_with(".hpp") || lower.ends_with(".hh") || lower.ends_with(".hxx") || lower.ends_with(".inl")) { return 1; }
     return 0;
@@ -531,7 +531,7 @@ def build_record(command: string, inputs: list<string>) : string {
     foreach(path in inputs) {
         // (a local for the file: the C++ compiler that builds this compiler stops on `new file(x).method()`)
         watched := new file(path);
-        text.append(path + "|" + watched.size() + "|" + (watched.last_modified() as _int64) + "\n");
+        text.append(path + "|" + watched.size() + "|" + (watched.last_modified() as long) + "\n");
     }
     return text.build();
 }
@@ -572,7 +572,7 @@ def compiler_for_build() : cxx_choice {
  * last build was made from. Returns 1 when the library is there and right, 0 when the C++ did not build.
  * `name` says what it is in the messages, `who` whose C++ it is.
  */
-def make_library(choice: cxx_choice, command: string, inputs: list<string>, stamp_path: string, library: string, name: string, who: string, count: _int64) : _int64 {
+def make_library(choice: cxx_choice, command: string, inputs: list<string>, stamp_path: string, library: string, name: string, who: string, count: long) : long {
     stamp := new file(stamp_path);
     built := new file(library);
     record := build_record(command, inputs);
@@ -587,7 +587,7 @@ def make_library(choice: cxx_choice, command: string, inputs: list<string>, stam
     if(said != "") { print(said); }
     made := new file(library);
     if(!result.succeeded() || !made.exists()) {
-        println("error: " + who + "the C++ of " + name + " did not build (the C++ compiler ended with " + (result.exit_code() as _int64) + ")");
+        println("error: " + who + "the C++ of " + name + " did not build (the C++ compiler ended with " + (result.exit_code() as long) + ")");
         println("  = note: the C++ compiler was " + choice.compiler + " (" + choice.said_by + ")");
         println("  = note: the command was:  " + command);
         return 0;
@@ -604,7 +604,7 @@ def make_library(choice: cxx_choice, command: string, inputs: list<string>, stam
  * @param glue_folder   where it was written (build/outputs/sni)
  * @return 1 when every library is there and up to date, 0 when one did not build
  */
-def build_native_libraries(groups: list<string>, glue_folder: string) : _int64 {
+def build_native_libraries(groups: list<string>, glue_folder: string) : long {
     if(groups.size() == 0) { return 1; }
     if(!options.native_settings.configured) {
         // the project has native functions and does not say where their C++ is: said once, not an error
@@ -641,7 +641,7 @@ def build_native_libraries(groups: list<string>, glue_folder: string) : _int64 {
     if(build.is_windows()) { ending = ".dll"; }
     units := new list<native_setting>();
     units.add(options.native_settings);
-    ok : _int64 = 1;
+    ok : long = 1;
     foreach(group in groups) {
         library : string = outputs + "/" + group + ending;
         glue := new list<string>();
@@ -661,16 +661,16 @@ def build_native_libraries(groups: list<string>, glue_folder: string) : _int64 {
 
 /** "github.com/androdevcd/yaml" -> yaml: the name of a package's native library and of its build folder - the repository's name, the same for every release */
 def package_library_name(address: string) : string {
-    cut : _int64 = address.last_index_of("/") as _int64;
+    cut : long = address.last_index_of("/") as long;
     return identifier_of_text(address.substring((cut + 1), address.size()));
 }
 
 /** text -> the same text with everything that is not a letter or a digit turned into `_` */
 def identifier_of_text(text: string) : string {
     made := new string_builder("");
-    size : _int64 = sizeof(text.data);
-    for(i : _int64 = 0; i < size; i++) {
-        ch : _int64 = text.data!![i];
+    size : long = sizeof(text.data);
+    for(i : long = 0; i < size; i++) {
+        ch : long = text.data!![i];
         if((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) { made.append_char(ch); }
         else { made.append_char('_'); }
     }
@@ -693,7 +693,7 @@ def package_has_sources(package: package_use) : bool {
  * @param groups  the groups of native functions the package's own files declare (their glue is in `glue_folder`)
  * @return 1 when its library is there and up to date, 0 when it did not build
  */
-def build_package_library(package: package_use, groups: list<string>, glue_folder: string) : _int64 {
+def build_package_library(package: package_use, groups: list<string>, glue_folder: string) : long {
     who : string = "in " + package.address + " " + package.version + ", native part: ";
     if(!package_has_sources(package)) {
         if(groups.size() > 0) {

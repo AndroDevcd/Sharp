@@ -40,19 +40,19 @@ import ( std.io, std.math )
  * be used again and again. Not thread safe.
  */
 class toml_reader {
-    private max_depth : _int64 = 256;
+    private max_depth : long = 256;
 
-    private static const f_defined : _int64 = 1;
-    private static const f_dotted : _int64 = 2;
-    private static const f_inline : _int64 = 4;
-    private static const f_array_of_tables : _int64 = 8;
+    private static const f_defined : long = 1;
+    private static const f_dotted : long = 2;
+    private static const f_inline : long = 4;
+    private static const f_array_of_tables : long = 8;
 
-    private s : _int8[] = new _int8[0];
-    private n : _int64 = 0;
-    private pos : _int64 = 0;
-    private depth : _int64 = 0;
-    private flags : hash_map<_int64, _int64> = new hash_map<_int64, _int64>();
-    private kinds : hash_map<_int64, _int64> = new hash_map<_int64, _int64>();
+    private s : char[] = new char[0];
+    private n : long = 0;
+    private pos : long = 0;
+    private depth : long = 0;
+    private flags : hash_map<long, long> = new hash_map<long, long>();
+    private kinds : hash_map<long, long> = new hash_map<long, long>();
     private current : json_value = json_value.new_object();
 
     /** a reader with the usual limit */
@@ -70,7 +70,7 @@ class toml_reader {
     }
 
     /** the deepest nesting of arrays and inline tables that is read (256 by default). Returns this reader. */
-    def set_max_depth(levels: _int64) : toml_reader {
+    def set_max_depth(levels: long) : toml_reader {
         if(levels < 1) {
             throw new illegal_argument_exception("set_max_depth: at least 1");
         }
@@ -88,8 +88,8 @@ class toml_reader {
         }
         pos = 0;
         depth = 0;
-        flags = new hash_map<_int64, _int64>();
-        kinds = new hash_map<_int64, _int64>();
+        flags = new hash_map<long, long>();
+        kinds = new hash_map<long, long>();
         top := json_value.new_object();
         flags.put(top.identity_hash(), f_defined);
         current = top;
@@ -108,7 +108,7 @@ class toml_reader {
             }
         }
         result := new toml_document(top, kinds);
-        s = new _int8[0];
+        s = new char[0];
         current = json_value.new_object();
         return result;
     }
@@ -117,14 +117,14 @@ class toml_reader {
     /* errors and white space                                              */
     /* ------------------------------------------------------------------ */
 
-    private def fail(what: string, at: _int64) {
+    private def fail(what: string, at: long) {
         line := format_text.line_of(s, n, at);
         column := format_text.column_of(s, n, at);
         message := "toml: " + what + " at line " + io_strings.int_to_string(line) + ", column " + io_strings.int_to_string(column);
         throw new toml_exception(message, at, line, column);
     }
 
-    private def flags_of(node: json_value) : _int64 {
+    private def flags_of(node: json_value) : long {
         found := flags.at(node.identity_hash());
         if(found == null) {
             return 0;
@@ -132,11 +132,11 @@ class toml_reader {
         return found!!;
     }
 
-    private def add_flag(node: json_value, flag: _int64) {
+    private def add_flag(node: json_value, flag: long) {
         flags.put(node.identity_hash(), flags_of(node) | flag);
     }
 
-    private def peek(at: _int64) : _int64 {
+    private def peek(at: long) : long {
         if(at >= n) {
             return 0 - 1;
         }
@@ -153,7 +153,7 @@ class toml_reader {
     /** at a '#': past the comment, up to (not over) the line end; control characters are not allowed in it */
     private def skip_comment() {
         while(pos < n) {
-            c : _int64 = s[pos];
+            c : long = s[pos];
             if(c == '\n') {
                 break;
             }
@@ -170,7 +170,7 @@ class toml_reader {
     /** past white space, line ends and comments */
     private def skip_space() {
         while(pos < n) {
-            c : _int64 = s[pos];
+            c : long = s[pos];
             if(c == ' ' || c == '\t' || c == '\n') {
                 pos++;
             } else if(c == '\r') {
@@ -208,7 +208,7 @@ class toml_reader {
     /* keys, tables, headers                                               */
     /* ------------------------------------------------------------------ */
 
-    private static def is_bare(c: _int64) : bool {
+    private static def is_bare(c: long) : bool {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
     }
 
@@ -217,7 +217,7 @@ class toml_reader {
         if(pos >= n) {
             fail("expected a key, found the end of the text", pos);
         }
-        c : _int64 = s[pos];
+        c : long = s[pos];
         if(c == '"') {
             if(peek(pos + 1) == '"' && peek(pos + 2) == '"') {
                 fail("a key cannot be a multi-line string", pos);
@@ -230,7 +230,7 @@ class toml_reader {
             }
             return literal_string();
         }
-        start : _int64 = pos;
+        start : long = pos;
         while(pos < n && is_bare(s[pos])) {
             pos++;
         }
@@ -262,7 +262,7 @@ class toml_reader {
 
     /** `key = value` in `table`: the value, and the keys of a dotted one made into tables */
     private def key_value(table: json_value) {
-        at : _int64 = pos;
+        at : long = pos;
         keys := key_path();
         skip_blanks();
         if(pos >= n || s[pos] != '=') {
@@ -276,10 +276,10 @@ class toml_reader {
     }
 
     /** put `value` into `table` under the (dotted) key `keys` */
-    private def assign(table: json_value, keys: list<string>, value: json_value, at: _int64) {
+    private def assign(table: json_value, keys: list<string>, value: json_value, at: long) {
         t : json_value = table;
-        last : _int64 = keys.size() - 1;
-        for(i : _int64 = 0; i < last; i++) {
+        last : long = keys.size() - 1;
+        for(i : long = 0; i < last; i++) {
             name := keys.at(i);
             existing := t.find(name);
             if(existing == null) {
@@ -311,7 +311,7 @@ class toml_reader {
 
     /** a table header: `[a.b]` or `[[a.b]]`; `current` becomes that table */
     private def header(top: json_value) {
-        at : _int64 = pos;
+        at : long = pos;
         array : bool = peek(pos + 1) == '[';
         pos++;
         if(array) {
@@ -330,8 +330,8 @@ class toml_reader {
             pos++;
         }
         t : json_value = top;
-        last : _int64 = keys.size() - 1;
-        for(i : _int64 = 0; i < last; i++) {
+        last : long = keys.size() - 1;
+        for(i : long = 0; i < last; i++) {
             name := keys.at(i);
             existing := t.find(name);
             if(existing == null) {
@@ -399,7 +399,7 @@ class toml_reader {
         if(pos >= n) {
             fail("expected a value, found the end of the text", pos);
         }
-        c : _int64 = s[pos];
+        c : long = s[pos];
         if(c == '"') {
             return json_value.of_string(basic_string());
         }
@@ -424,7 +424,7 @@ class toml_reader {
 
     private def array_value() : json_value {
         enter();
-        start : _int64 = pos;
+        start : long = pos;
         pos++;
         result := json_value.new_array();
         while(true) {
@@ -453,7 +453,7 @@ class toml_reader {
 
     private def inline_table() : json_value {
         enter();
-        start : _int64 = pos;
+        start : long = pos;
         pos++;
         result := json_value.new_object();
         add_flag(result, f_defined);
@@ -463,7 +463,7 @@ class toml_reader {
         } else {
             while(true) {
                 skip_blanks();
-                at : _int64 = pos;
+                at : long = pos;
                 keys := key_path();
                 skip_blanks();
                 if(pos >= n || s[pos] != '=') {
@@ -500,17 +500,17 @@ class toml_reader {
     /* strings                                                             */
     /* ------------------------------------------------------------------ */
 
-    private def check_char(c: _int64, multi: bool) {
+    private def check_char(c: long, multi: bool) {
         if((c >= 0 && c < 32 && c != '\t' && !(multi && c == '\n')) || c == 127) {
             fail("a string cannot have " + format_text.describe(c) + " (escape it)", pos);
         }
     }
 
     /** `count` hexadecimal digits at `pos` as a character number that is a character */
-    private def hex_escape(count: _int64, at: _int64) : _int64 {
-        value : _int64 = 0;
-        for(i : _int64 = 0; i < count; i++) {
-            digit : _int64 = format_text.hex_value(peek(pos));
+    private def hex_escape(count: long, at: long) : long {
+        value : long = 0;
+        for(i : long = 0; i < count; i++) {
+            digit : long = format_text.hex_value(peek(pos));
             if(digit < 0) {
                 fail("an escape needs " + io_strings.int_to_string(count) + " hexadecimal digits", at);
             }
@@ -525,9 +525,9 @@ class toml_reader {
 
     /** an escape of a basic string; `pos` is at the backslash */
     private def escape(buf: char_buffer, multi: bool) {
-        at : _int64 = pos;
+        at : long = pos;
         pos++;
-        e : _int64 = peek(pos);
+        e : long = peek(pos);
         if(e < 0) {
             fail("the string opened here is never closed", at);
         }
@@ -561,7 +561,7 @@ class toml_reader {
 
     /** "basic" or """multi-line basic"""; `pos` is at the first quote */
     private def basic_string() : string {
-        start : _int64 = pos;
+        start : long = pos;
         buf := new char_buffer(32);
         if(peek(pos + 1) == '"' && peek(pos + 2) == '"') {
             pos += 3;
@@ -574,9 +574,9 @@ class toml_reader {
                 if(pos >= n) {
                     fail("the string opened here is never closed", start);
                 }
-                c : _int64 = s[pos];
+                c : long = s[pos];
                 if(c == '"') {
-                    quotes : _int64 = 0;
+                    quotes : long = 0;
                     while(pos + quotes < n && s[pos + quotes] == '"') {
                         quotes++;
                     }
@@ -611,7 +611,7 @@ class toml_reader {
             if(pos >= n || s[pos] == '\n' || s[pos] == '\r') {
                 fail("the string opened here is never closed on its line (use \"\"\" for a string over lines)", start);
             }
-            c : _int64 = s[pos];
+            c : long = s[pos];
             if(c == '"') {
                 pos++;
                 break;
@@ -629,7 +629,7 @@ class toml_reader {
 
     /** 'literal' or '''multi-line literal'''; `pos` is at the first quote */
     private def literal_string() : string {
-        start : _int64 = pos;
+        start : long = pos;
         buf := new char_buffer(32);
         if(peek(pos + 1) == 39 && peek(pos + 2) == 39) {
             pos += 3;
@@ -642,9 +642,9 @@ class toml_reader {
                 if(pos >= n) {
                     fail("the string opened here is never closed", start);
                 }
-                c : _int64 = s[pos];
+                c : long = s[pos];
                 if(c == 39) {
-                    quotes : _int64 = 0;
+                    quotes : long = 0;
                     while(pos + quotes < n && s[pos + quotes] == 39) {
                         quotes++;
                     }
@@ -677,7 +677,7 @@ class toml_reader {
             if(pos >= n || s[pos] == '\n' || s[pos] == '\r') {
                 fail("the string opened here is never closed on its line (use ''' for a string over lines)", start);
             }
-            c : _int64 = s[pos];
+            c : long = s[pos];
             if(c == 39) {
                 pos++;
                 break;
@@ -693,17 +693,17 @@ class toml_reader {
     /* booleans, numbers, dates                                            */
     /* ------------------------------------------------------------------ */
 
-    private static def is_digit(c: _int64) : bool {
+    private static def is_digit(c: long) : bool {
         return c >= '0' && c <= '9';
     }
 
-    private static def is_token(c: _int64) : bool {
+    private static def is_token(c: long) : bool {
         return is_digit(c) || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '.' || c == '+' || c == '-' || c == ':';
     }
 
     /** a value that is not a string, array or table: a boolean, number or date */
     private def scalar_value() : json_value {
-        start : _int64 = pos;
+        start : long = pos;
         while(pos < n && is_token(s[pos])) {
             pos++;
         }
@@ -711,12 +711,12 @@ class toml_reader {
             fail("expected a value, found " + format_text.describe(s[pos]), pos);
         }
         text := new string(s, start, pos);
-        d : _int8[] = text.data!!;
-        len : _int64 = sizeof(d);
+        d : char[] = text.data!!;
+        len : long = sizeof(d);
         // a date and a time with a space between them: 1979-05-27 07:32:00
         if(len == 10 && d[4] == '-' && d[7] == '-' && pos + 1 < n && s[pos] == ' ' && is_digit(s[pos + 1])) {
             pos++;
-            second : _int64 = pos;
+            second : long = pos;
             while(pos < n && is_token(s[pos])) {
                 pos++;
             }
@@ -748,7 +748,7 @@ class toml_reader {
         return number_value(text, start);
     }
 
-    private def float_node(x: decimal) : json_value {
+    private def float_node(x: double) : json_value {
         node := json_value.of_number(x);
         if(x == floor(x) && !is_infinite(x)) {
             kinds.put(node.identity_hash(), 5);
@@ -758,9 +758,9 @@ class toml_reader {
 
     /* ---- dates ---- */
 
-    private def digits_at(d: _int8[], from: _int64, count: _int64, start: _int64) : _int64 {
-        value : _int64 = 0;
-        for(i : _int64 = 0; i < count; i++) {
+    private def digits_at(d: char[], from: long, count: long, start: long) : long {
+        value : long = 0;
+        for(i : long = 0; i < count; i++) {
             if(from + i >= sizeof(d) || !is_digit(d[from + i])) {
                 fail("not a valid date or time", start);
             }
@@ -769,7 +769,7 @@ class toml_reader {
         return value;
     }
 
-    private static def days_in(year: _int64, month: _int64) : _int64 {
+    private static def days_in(year: long, month: long) : long {
         if(month == 2) {
             if((year % 4 == 0 && year % 100 != 0) || year % 400 == 0) {
                 return 29;
@@ -783,10 +783,10 @@ class toml_reader {
     }
 
     /** a date, a time or a date-time in `text` (checked); the node is a string with the type recorded */
-    private def date_value(text: string, start: _int64) : json_value {
-        d : _int8[] = text.data!!;
-        len : _int64 = sizeof(d);
-        at : _int64 = 0;
+    private def date_value(text: string, start: long) : json_value {
+        d : char[] = text.data!!;
+        len : long = sizeof(d);
+        at : long = 0;
         has_date : bool = false;
         if(d[4] == '-') {
             has_date = true;
@@ -817,10 +817,10 @@ class toml_reader {
         if(hour > 23 || minute > 59 || second > 60) {
             fail("the time " + new string(d, at, at + 8) + " does not exist", start);
         }
-        end : _int64 = at + 8;
+        end : long = at + 8;
         if(end < len && d[end] == '.') {
             end++;
-            fraction : _int64 = end;
+            fraction : long = end;
             while(end < len && is_digit(d[end])) {
                 end++;
             }
@@ -828,7 +828,7 @@ class toml_reader {
                 fail("a fraction of a second needs digits", start);
             }
         }
-        time_end : _int64 = end;
+        time_end : long = end;
         if(end == len) {
             if(!has_date) {
                 return typed(text, 4);
@@ -860,7 +860,7 @@ class toml_reader {
         return typed(new string(d, 0, 10) + "T" + new string(d, 11, time_end) + offset, 1);
     }
 
-    private def typed(text: string, kind: _int64) : json_value {
+    private def typed(text: string, kind: long) : json_value {
         node := json_value.of_string(text);
         kinds.put(node.identity_hash(), kind);
         return node;
@@ -869,8 +869,8 @@ class toml_reader {
     /* ---- numbers ---- */
 
     /** the end of the digits that start at `from` (digits with single underscores between them); -1 when there is no digit there */
-    private static def scan_digits(d: _int8[], from: _int64, len: _int64) : _int64 {
-        i : _int64 = from;
+    private static def scan_digits(d: char[], from: long, len: long) : long {
+        i : long = from;
         if(i >= len || !is_digit(d[i])) {
             return 0 - 1;
         }
@@ -886,13 +886,13 @@ class toml_reader {
         return i;
     }
 
-    private def number_value(text: string, start: _int64) : json_value {
-        d : _int8[] = text.data!!;
-        len : _int64 = sizeof(d);
+    private def number_value(text: string, start: long) : json_value {
+        d : char[] = text.data!!;
+        len : long = sizeof(d);
         if(len > 2 && d[0] == '0' && (d[1] == 'x' || d[1] == 'o' || d[1] == 'b')) {
             return radix_value(text, start);
         }
-        i : _int64 = 0;
+        i : long = 0;
         negative : bool = false;
         if(d[0] == '+' || d[0] == '-') {
             negative = d[0] == '-';
@@ -908,7 +908,7 @@ class toml_reader {
         if(int_end == len) {
             return integer_node(d, i, len, negative, start);
         }
-        k : _int64 = int_end;
+        k : long = int_end;
         is_float : bool = false;
         if(d[k] == '.') {
             frac_end := scan_digits(d, k + 1, len);
@@ -934,7 +934,7 @@ class toml_reader {
             fail("not a number: " + text, start);
         }
         clean := new char_buffer(len + 2);
-        for(j : _int64 = 0; j < len; j++) {
+        for(j : long = 0; j < len; j++) {
             if(d[j] != '_' && !(j == 0 && d[j] == '+')) {
                 clean.append_char(d[j]);
             }
@@ -942,15 +942,15 @@ class toml_reader {
         return float_node(io_strings.parse_number(clean.build()));
     }
 
-    private def integer_node(d: _int8[], from: _int64, len: _int64, negative: bool, start: _int64) : json_value {
+    private def integer_node(d: char[], from: long, len: long, negative: bool, start: long) : json_value {
         digits := new char_buffer(len);
-        for(j : _int64 = from; j < len; j++) {
+        for(j : long = from; j < len; j++) {
             if(d[j] != '_') {
                 digits.append_char(d[j]);
             }
         }
         text := digits.build();
-        count : _int64 = sizeof(text.data);
+        count : long = sizeof(text.data);
         limit : string = "9223372036854775807";
         if(negative) {
             limit = "9223372036854775808";
@@ -958,8 +958,8 @@ class toml_reader {
         if(count > 19 || (count == 19 && io_strings.compare(text, limit) > 0)) {
             fail("the integer is out of the range of 64 bits", start);
         }
-        value : decimal = 0;
-        for(j : _int64 = 0; j < count; j++) {
+        value : double = 0;
+        for(j : long = 0; j < count; j++) {
             value = value * 10 + (text.data[j] - '0');
         }
         if(negative) {
@@ -969,28 +969,28 @@ class toml_reader {
     }
 
     /** 0x1F, 0o17, 0b101: underscores between digits, no sign, 63 bits */
-    private def radix_value(text: string, start: _int64) : json_value {
-        d : _int8[] = text.data!!;
-        len : _int64 = sizeof(d);
-        radix : _int64 = 16;
+    private def radix_value(text: string, start: long) : json_value {
+        d : char[] = text.data!!;
+        len : long = sizeof(d);
+        radix : long = 16;
         if(d[1] == 'o') {
             radix = 8;
         } else if(d[1] == 'b') {
             radix = 2;
         }
-        value : decimal = 0;
-        digits : _int64 = 0;
-        significant : _int64 = 0;
-        first : _int64 = 0;
-        for(i : _int64 = 2; i < len; i++) {
-            c : _int64 = d[i];
+        value : double = 0;
+        digits : long = 0;
+        significant : long = 0;
+        first : long = 0;
+        for(i : long = 2; i < len; i++) {
+            c : long = d[i];
             if(c == '_') {
                 if(i == 2 || i + 1 >= len || d[i - 1] == '_' || d[i + 1] == '_') {
                     fail("an underscore goes between digits: " + text, start);
                 }
                 continue;
             }
-            digit : _int64 = format_text.hex_value(c);
+            digit : long = format_text.hex_value(c);
             if(digit < 0 || digit >= radix) {
                 fail("not a digit of a base " + io_strings.int_to_string(radix) + " number: " + text, start);
             }
@@ -1006,16 +1006,16 @@ class toml_reader {
         if(digits == 0) {
             fail("a number without digits: " + text, start);
         }
-        bits : _int64 = 4;
+        bits : long = 4;
         if(radix == 8) {
             bits = 3;
         } else if(radix == 2) {
             bits = 1;
         }
         // more than 63 bits do not fit in a signed 64 bit integer
-        top : _int64 = 0;
+        top : long = 0;
         if(significant > 0) {
-            width : _int64 = 0;
+            width : long = 0;
             while((first >> width) > 0) {
                 width++;
             }

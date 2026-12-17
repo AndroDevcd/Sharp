@@ -7,7 +7,7 @@ import ( std.reflect )
  * is written, and the annotations in front of it.
  *
  *      annotation slow on test
- *      annotation issue(number: _int64) on test
+ *      annotation issue(number: long) on test
  *
  *      tests "import" {
  *          before_each {
@@ -96,11 +96,11 @@ stable class test_info {
     /** the file it is written in, as a failure's trace names it; "" for a test a library's own word made as the program ran */
     file : string;
     /** the line of its name in that file; -1 where `file` is "" */
-    line : _int64;
+    line : long;
 
     private notes : list<annotation>;
 
-    test_info(name: string, group: string, file: string, line: _int64, notes: list<annotation>) {
+    test_info(name: string, group: string, file: string, line: long, notes: list<annotation>) {
         self->name = name;
         self->group = group;
         self->file = file;
@@ -169,13 +169,13 @@ stable class group_info {
     /** the file it is written in, as a failure's trace names it; "" for a group a library's own word made as the program ran */
     file : string;
     /** the line of its name in that file; -1 where `file` is "" */
-    line : _int64;
+    line : long;
 
     private full : string;
     private notes : list<annotation>;
     private own_tests : list<test_info> = new list<test_info>();
 
-    group_info(name: string, full: string, file: string, line: _int64, notes: list<annotation>) {
+    group_info(name: string, full: string, file: string, line: long, notes: list<annotation>) {
         self->name = name;
         self->full = full;
         self->file = file;
@@ -190,15 +190,15 @@ stable class group_info {
 
     /** the group it is in; null for a group at the top */
     def parent() : group_info? {
-        for(i : _int64 = full.size() - 1; i >= 0; i--) {
-            if(full.at(i).value == '.') { return test_run.find_group(full.substring(0, i)); }
+        for(i : long = full.size() - 1; i >= 0; i--) {
+            if(full.at(i) == '.') { return test_run.find_group(full.substring(0, i)); }
         }
         return null;
     }
 
     /** the test of this group with exactly this name - the sentence as it is written, spaces and all - or null */
     def find_test(name: string) : test_info? {
-        for(i : _int64 = 0; i < own_tests.size(); i++) {
+        for(i : long = 0; i < own_tests.size(); i++) {
             if(own_tests.at(i).name == name) { return own_tests.at(i); }
         }
         return null;
@@ -212,7 +212,7 @@ stable class group_info {
     /** its tests, in the order they are declared (the tests of the groups inside it are theirs) */
     def tests() : list<test_info> {
         found := new list<test_info>();
-        for(i : _int64 = 0; i < own_tests.size(); i++) { found.add(own_tests.at(i)); }
+        for(i : long = 0; i < own_tests.size(); i++) { found.add(own_tests.at(i)); }
         return found;
     }
 

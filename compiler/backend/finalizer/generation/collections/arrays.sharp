@@ -34,10 +34,10 @@ import (
  * for a null array). An element of a number array is read at its type's
  * width and sign; one of an array of objects is a reference.
  */
-def element_value(g: generator, e: bound_index) : _int64 {
-    array : _int64 = held_over(g, value_of(g, e.array), e.index);
-    index : _int64 = value_of(g, e.index);
-    target : _int64 = g.temp_for(e.type);
+def element_value(g: generator, e: bound_index) : long {
+    array : long = held_over(g, value_of(g, e.array), e.index);
+    index : long = value_of(g, e.index);
+    target : long = g.temp_for(e.type);
     made := g.b.emit(IR_GET_ELEMENT);
     made.target = target;
     made.first = array;
@@ -49,7 +49,7 @@ def element_value(g: generator, e: bound_index) : _int64 {
 }
 
 /** a[i] = value: the store of 6.7 (a number is cut to the element's width by the VM itself) */
-def store_element(g: generator, array: _int64, index: _int64, value: _int64, element: resolved_type) {
+def store_element(g: generator, array: long, index: long, value: long, element: resolved_type) {
     made := g.b.emit(IR_SET_ELEMENT);
     made.first = array;
     made.second = index;
@@ -58,8 +58,8 @@ def store_element(g: generator, array: _int64, index: _int64, value: _int64, ele
 }
 
 /** ELEMENT_... for an element of this type: the VM number type of a number, or a reference */
-def element_code_of(element: resolved_type) : _int64 {
-    number : _int64 = vm_number_type(element);
+def element_code_of(element: resolved_type) : long {
+    number : long = vm_number_type(element);
     if(number >= 0) { return number; }
     return ELEMENT_REFERENCE;
 }
@@ -69,18 +69,18 @@ def element_code_of(element: resolved_type) : _int64 {
  * `newclassarray` for objects of one class, `newobjarray` for anything else
  * that is a reference (`object`, function values, arrays of arrays).
  */
-def new_array_value(g: generator, e: bound_new_array) : _int64 {
+def new_array_value(g: generator, e: bound_new_array) : long {
     if(e.items != null) { return array_of_items(g, e.element, e.items!!, e); }
     if(e.size == null) { g.stop("a new array without a size", e.unit, e.node); }
-    size : _int64 = value_of(g, e.size!!);
-    target : _int64 = make_array(g, e.element, size);
+    size : long = value_of(g, e.size!!);
+    target : long = make_array(g, e.element, size);
     g.b.release(size);
     return target;
 }
 
 /** an array made of the size in a slot */
-def make_array(g: generator, element: resolved_type, size: _int64) : _int64 {
-    target : _int64 = g.b.temp(SLOT_REF);
+def make_array(g: generator, element: resolved_type, size: long) : long {
+    target : long = g.b.temp(SLOT_REF);
     made := g.b.emit(IR_NEW_ARRAY);
     made.target = target;
     made.first = size;
@@ -94,14 +94,14 @@ def make_array(g: generator, element: resolved_type, size: _int64) : _int64 {
 }
 
 /** an array of the given items, each stored in order (`{ 1, 2, 3 }`) */
-def array_of_items(g: generator, element: resolved_type, items: list<bound_expression>, at: bound_expression) : _int64 {
-    count : _int64 = g.b.temp(SLOT_INT);
+def array_of_items(g: generator, element: resolved_type, items: list<bound_expression>, at: bound_expression) : long {
+    count : long = g.b.temp(SLOT_INT);
     g.b.int_constant(count, items.size());
-    target : _int64 = make_array(g, element, count);
+    target : long = make_array(g, element, count);
     g.b.release(count);
-    for(i : _int64 = 0; i < items.size(); i++) {
-        value : _int64 = value_of(g, items.at(i));
-        index : _int64 = g.b.temp(SLOT_INT);
+    for(i : long = 0; i < items.size(); i++) {
+        value : long = value_of(g, items.at(i));
+        index : long = g.b.temp(SLOT_INT);
         g.b.int_constant(index, i);
         store_element(g, target, index, value, element);
         g.b.release(index);

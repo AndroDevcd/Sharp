@@ -33,12 +33,12 @@ import (
  */
 class bound_loop base bound_statement {
     body : bound_statement;
-    is_endless : _int64 = 0;
-    left_by_break : _int64 = 0;
-    continued : _int64 = 0;
+    is_endless : long = 0;
+    left_by_break : long = 0;
+    continued : long = 0;
     pass_record : closure_record?;          // the loop's record: made new each pass when a lambda captures a variable of the loop
 
-    bound_loop(kind: _int64, unit: source_unit, node: _int64) -> base(kind, unit, node) {
+    bound_loop(kind: long, unit: source_unit, node: long) -> base(kind, unit, node) {
         body = new bound_empty(unit, node);
     }
 }
@@ -47,7 +47,7 @@ class bound_loop base bound_statement {
 class bound_while base bound_loop {
     condition : bound_expression;           // a plain number
 
-    bound_while(unit: source_unit, node: _int64, condition: bound_expression) -> base(BS_WHILE, unit, node) {
+    bound_while(unit: source_unit, node: long, condition: bound_expression) -> base(BS_WHILE, unit, node) {
         self->condition = condition;
     }
 }
@@ -56,7 +56,7 @@ class bound_while base bound_loop {
 class bound_do_while base bound_loop {
     condition : bound_expression?;          // a plain number; analysed after the body, so set later
 
-    bound_do_while(unit: source_unit, node: _int64) -> base(BS_DO_WHILE, unit, node) {
+    bound_do_while(unit: source_unit, node: long) -> base(BS_DO_WHILE, unit, node) {
     }
 }
 
@@ -70,7 +70,7 @@ class bound_for base bound_loop {
     condition : bound_expression?;          // a plain number; null: none (endless)
     step : bound_expression?;               // null: none
 
-    bound_for(unit: source_unit, node: _int64) -> base(BS_FOR, unit, node) {
+    bound_for(unit: source_unit, node: long) -> base(BS_FOR, unit, node) {
         initializers = new list<bound_statement>();
     }
 }
@@ -93,9 +93,9 @@ class bound_foreach base bound_loop {
     item_type : resolved_type;              // what the array holds
     item_conversion : conversion;           // from item_type to the variable's type
     array_variable : local_variable;        // hidden: the array, evaluated once
-    index_variable : local_variable;        // hidden: the position, an _int64
+    index_variable : local_variable;        // hidden: the position, an long
 
-    bound_foreach(unit: source_unit, node: _int64, variable: local_variable, collection: bound_expression,
+    bound_foreach(unit: source_unit, node: long, variable: local_variable, collection: bound_expression,
                   item_type: resolved_type, item_conversion: conversion, array_variable: local_variable,
                   index_variable: local_variable) -> base(BS_FOREACH, unit, node) {
         self->variable = variable;

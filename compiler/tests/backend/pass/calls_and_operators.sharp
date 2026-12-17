@@ -16,7 +16,7 @@ class animal {
 class dog base animal {
     dog() { }
     dog(name: string) { self->name = name; }
-    def fetch() : _int64 { return 1; }
+    def fetch() : long { return 1; }
 }
 class cat base animal { }
 
@@ -25,7 +25,7 @@ class named {
     name : string = "";
     named() { }
     named(name: string) { self->name = name; }
-    named(name: string, times: _int64) { self->name = name; }
+    named(name: string, times: long) { self->name = name; }
     def title() : string { return name; }
     notes : string_builder = new string_builder();
     def log() : string_builder { return notes; }
@@ -33,8 +33,8 @@ class named {
 class pet base named {
     pet() -> base() { }
     pet(name: string) -> base(name) { }
-    pet(name: string, age: _int64) -> base(name, age + 1) { }     // an expression of the constructor's parameters
-    pet(letter: _int8) -> base("" + letter) { }
+    pet(name: string, age: long) -> base(name, age + 1) { }     // an expression of the constructor's parameters
+    pet(letter: char) -> base("" + letter) { }
 }
 class holder<T> {
     item : T;
@@ -49,58 +49,58 @@ class free_standing {
 
 /** the probe rows of doc/backend.md 7.6 that the C++ compiler resolves */
 class overloads {
-    def lit(a: _int32) : _int64 { return 32; }
-    def lit(a: _int64) : _int64 { return 64; }
-    def mix(a: _int32) : _int64 { return 1; }
-    def mix(a: decimal) : _int64 { return 2; }
-    def ch(a: _int8) : _int64 { return 8; }
-    def ch(a: _int64) : _int64 { return 64; }
-    def nul(a: string) : _int64 { return 1; }
-    def nul(a: string?) : _int64 { return 2; }
-    def two(a: animal) : _int64 { return 1; }
-    def two(a: dog) : _int64 { return 2; }
-    def of(a: decimal, b: decimal, c: decimal) : _int64 { return 1; }
-    def of(a: decimal, b: month_like, c: decimal) : _int64 { return 2; }
+    def lit(a: int) : long { return 32; }
+    def lit(a: long) : long { return 64; }
+    def mix(a: int) : long { return 1; }
+    def mix(a: double) : long { return 2; }
+    def ch(a: char) : long { return 8; }
+    def ch(a: long) : long { return 64; }
+    def nul(a: string) : long { return 1; }
+    def nul(a: string?) : long { return 2; }
+    def two(a: animal) : long { return 1; }
+    def two(a: dog) : long { return 2; }
+    def of(a: double, b: double, c: double) : long { return 1; }
+    def of(a: double, b: month_like, c: double) : long { return 2; }
 
     def all() {
-        a : _int64 = lit(5);                    // lit(_int32): exact
-        b : _int64 = lit(5000000000);           // lit(_int64)
-        c : _int64 = mix(5);                    // mix(_int32)
-        d : _int64 = ch('a') + ch(true);        // ch(_int8)
-        e : _int64 = nul(new string("x"));      // the first exact: nul(string)
-        f : _int64 = two(new animal());         // two(animal)
-        g : _int64 = of(2024, 2, 29);           // the plain-number rule: the first `of`
+        a : long = lit(5);                    // lit(int): exact
+        b : long = lit(5000000000);           // lit(long)
+        c : long = mix(5);                    // mix(int)
+        d : long = ch('a') + ch(true);        // ch(char)
+        e : long = nul(new string("x"));      // the first exact: nul(string)
+        f : long = two(new animal());         // two(animal)
+        g : long = of(2024, 2, 29);           // the plain-number rule: the first `of`
     }
 }
 class month_like {
-    n : decimal;
-    month_like(n: decimal) { self->n = n; }
+    n : double;
+    month_like(n: double) { self->n = n; }
 }
 
 /** operators on a class of the program */
 class money {
-    cents : _int64;
-    money(cents: _int64) { self->cents = cents; }
+    cents : long;
+    money(cents: long) { self->cents = cents; }
     def operator+(other: money) : money { return new money(cents + other.cents); }
-    def operator+(more: _int64) : money { return new money(cents + more); }
-    def operator==(other: money) : _int64 { return cents == other.cents; }
+    def operator+(more: long) : money { return new money(cents + more); }
+    def operator==(other: money) : long { return cents == other.cents; }
     def operator-() : money { return new money(0 - cents); }
-    def operator[](i: _int64) : _int64 { return cents; }
-    def operator+=(more: _int64) : money { cents += more; return self; }
+    def operator[](i: long) : long { return cents; }
+    def operator+=(more: long) : money { cents += more; return self; }
     def operator++() : money { cents++; return self; }
-    def operator++(step: decimal) : money { cents++; return self; }
+    def operator++(step: double) : money { cents++; return self; }
 }
 
 class shelf {
     items : list<string> = new list<string>();
-    count : _int64 = 0;
+    count : long = 0;
         get { return count; }
         set value -> { count = value; }
-    on_change : (_int64)(nil)?;
+    on_change : (long)(nil)?;
 }
 
-def add(a: _int64, b: _int64) : _int64 { return a + b; }
-def twice(n: decimal) : decimal { return n * 2; }
+def add(a: long, b: long) : long { return a + b; }
+def twice(n: double) : double { return n * 2; }
 def identity<T>(x: T) : T { return x; }
 def first_or<T>(items: list<T>, fallback: T) : T {
     if(items.size() > 0) { return items.at(0); }
@@ -108,16 +108,16 @@ def first_or<T>(items: list<T>, fallback: T) : T {
 }
 
 def calls() {
-    s : _int64 = add(1, 2);                     // by name
-    t : decimal = twice(s);                     // _int64 to decimal
+    s : long = add(1, 2);                     // by name
+    t : double = twice(s);                     // long to decimal
     u : string = calls_and_operators#to_text(5);    // a function of a named module
     a := animal.make();                         // a static function through the class
     d := new dog("rex");                        // new, constructor chosen
     p := dog();                                 // an object without `new`
     l := list<string>();                        // ... of a generic instance
     l.add("x");                                 // a function through a value
-    n : _int64 = d.fetch() + d.speak().size();  // calls on results of calls
-    i : _int64 = identity<_int64>(4);           // a generic function, type argument written
+    n : long = d.fetch() + d.speak().size();  // calls on results of calls
+    i : long = identity<long>(4);           // a generic function, type argument written
     w : string = first_or<string>(l, "none");   // with a generic class as parameter
     sh := new shelf();
     sh.count = 3;                               // a setter
@@ -132,39 +132,39 @@ def calls() {
     (owner).name = "x";                         // parentheses around a place are still a place
 }
 
-def to_text(n: _int64) : string { return "" + n; }
+def to_text(n: long) : string { return "" + n; }
 
 def operators() {
-    a : _int64 = 7;
-    b : decimal = 2.5;
+    a : long = 7;
+    b : double = 2.5;
     c := a + b * 2 - a / 2;                     // decimal
-    k : _int64 = a % 3 + (a << 2) + (a & 1) + (a | 2) + (a ^ 3);
-    t : _int32 = a < 3;                         // a comparison is an _int32
-    z : _int8 = !a;                             // ! is an _int8
+    k : long = a % 3 + (a << 2) + (a & 1) + (a | 2) + (a ^ 3);
+    t : int = a < 3;                         // a comparison is an int
+    z : char = !a;                             // ! is an char
     m := -a;
-    big : _int64 = 5000000000;
-    one : _int64 = 1;
-    sum : _int64 = big + one;                   // _int64 (doc D13)
+    big : long = 5000000000;
+    one : long = 1;
+    sum : long = big + one;                   // long (doc D13)
     text := "n = " + a + ", b = " + b;          // string.operator+ for each piece
     tpl := "total: ${a + b} for $text";
     x := new money(5) + new money(6);           // operator+ of the class
     y := x + 3;                                 // the overload for a number
-    e : _int64 = x == y;                        // operator== of the class
+    e : long = x == y;                        // operator== of the class
     neg := -x;                                  // operator-()
-    cents : _int64 = x[0];                      // operator[]
+    cents : long = x[0];                      // operator[]
     x += 4;                                     // operator+=
     x++;                                        // operator++(step)
     ++x;                                        // operator++()
     q : money? = null;
-    gone : _int64 = q == null;                  // a null test, never operator==
-    same : _int8 = new dog() == new dog();      // the same object?
-    both : _int32 = a > 1 && b < 3 || false;
+    gone : long = q == null;                  // a null test, never operator==
+    same : char = new dog() == new dog();      // the same object?
+    both : int = a > 1 && b < 3 || false;
     lit := 2 + 3;                               // a folded literal: an `int_ref`
     a += 2;
     b -= 1;
     a++;
     --a;
-    flags := new _int64[3];
+    flags := new long[3];
     flags[1] += 2;
     flags[2]++;
     ages := { "ann" : 31, "bob" : 45 };         // dictionary<string, int>

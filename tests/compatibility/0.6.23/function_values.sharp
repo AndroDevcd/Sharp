@@ -29,26 +29,26 @@ mod main;
  * (Not here: a lambda without parameters, `{ -> show(55); }`, stops the C++
  * compiler's code generator - "attempt to add invalid type to exe file".)
  */
-def twice(n: _int64) : _int64 { return n * 2; }
+def twice(n: long) : long { return n * 2; }
 def hello() { show(77); }
-def half(d: decimal) : decimal { return d / 2; }
-def arg(n: _int64) : _int64 { show(n); return n; }
+def half(d: double) : double { return d / 2; }
+def arg(n: long) : long { show(n); return n; }
 
 class maths {
-    static def triple(n: _int64) : _int64 { return n * 3; }
+    static def triple(n: long) : long { return n * 3; }
 }
 
 class button {
     excuse on_press : ()();
-    excuse scale : (_int64)(_int64);
+    excuse scale : (long)(long);
     def press() { on_press(); }
 }
 
-def run(work: ()(), times: _int64) {
-    for(i : _int64 = 0; i < times; i++) { work(); }
+def run(work: ()(), times: long) {
+    for(i : long = 0; i < times; i++) { work(); }
 }
 
-def chosen(which: _int64) : (_int64)(_int64) {
+def chosen(which: long) : (long)(long) {
     if(which == 1) { return twice; }
     return maths.triple;
 }
@@ -58,11 +58,11 @@ def main() {
     show(f(21));
     g : ()() = hello;
     g();
-    h := { x: _int64 -> (_int64) return x + 100; };
+    h := { x: long -> (long) return x + 100; };
     show(h(5));
-    halving : (decimal)(decimal) = half;
+    halving : (double)(double) = half;
     show_decimal(halving(5.0));
-    ops := new (_int64)(_int64)[3];
+    ops := new (long)(long)[3];
     ops[0] = twice;
     ops[1] = h;
     ops[2] = maths.triple;
@@ -75,7 +75,7 @@ def main() {
     b.press();
     b.scale = twice;
     show(b.scale(8));
-    sum := { a: _int64, b2: _int64 -> (_int64) return a * 10 + b2; };
+    sum := { a: long, b2: long -> (long) return a * 10 + b2; };
     show(sum(arg(1), arg(2)));
     same := twice;
     show(f == same);
@@ -97,7 +97,7 @@ def main() {
  */
 
 /** a whole number, then a line end */
-def show(n: _int64) {
+def show(n: long) {
     asm {
         loadl ebx, [n]
         put ebx
@@ -107,7 +107,7 @@ def show(n: _int64) {
 }
 
 /** a decimal, then a line end */
-def show_decimal(d: decimal) {
+def show_decimal(d: double) {
     asm {
         loadl ebx, [d]
         dput ebx

@@ -26,30 +26,30 @@ import ( std.io, std.time, std.math )
  * Go analogue: slog.Attr (String, Int, Bool, Duration, Time, Any, Group, LogValuer).
  */
 class attr {
-    static const kind_text : _int64 = 0;
-    static const kind_integer : _int64 = 1;
-    static const kind_number : _int64 = 2;
-    static const kind_flag : _int64 = 3;
+    static const kind_text : long = 0;
+    static const kind_integer : long = 1;
+    static const kind_number : long = 2;
+    static const kind_flag : long = 3;
     /** the value is a duration in nanoseconds (integer_value) */
-    static const kind_duration : _int64 = 4;
+    static const kind_duration : long = 4;
     /** the value is a time in milliseconds since 1970 (integer_value) */
-    static const kind_time : _int64 = 5;
+    static const kind_time : long = 5;
     /** text_value is the message of an exception, detail its stack trace ("" for none) */
-    static const kind_error : _int64 = 6;
+    static const kind_error : long = 6;
     /** children are the attributes of the group */
-    static const kind_group : _int64 = 7;
-    static const kind_lazy : _int64 = 8;
+    static const kind_group : long = 7;
+    static const kind_lazy : long = 8;
 
     key : string;
-    kind : _int64 = 0;
+    kind : long = 0;
     text_value : string = "";
-    integer_value : _int64 = 0;
-    number_value : decimal = 0;
+    integer_value : long = 0;
+    number_value : double = 0;
     detail : string = "";
     children : list<attr>? = null;
     source : ()(attr)? = null;
 
-    attr(key: string, kind: _int64) {
+    attr(key: string, kind: long) {
         self->key = key;
         self->kind = kind;
     }
@@ -62,14 +62,14 @@ class attr {
     }
 
     /** a whole number */
-    static def integer(key: string, value: _int64) : attr {
+    static def integer(key: string, value: long) : attr {
         made := new attr(key, kind_integer);
         made.integer_value = value;
         return made;
     }
 
     /** any number (not a whole one only) */
-    static def number(key: string, value: decimal) : attr {
+    static def number(key: string, value: double) : attr {
         made := new attr(key, kind_number);
         made.number_value = value;
         return made;
@@ -85,24 +85,24 @@ class attr {
     /** a duration of `value` */
     static def elapsed(key: string, value: duration) : attr {
         made := new attr(key, kind_duration);
-        made.integer_value = (value.seconds() * 1000000000 + value.nanos()) as _int64;
+        made.integer_value = (value.seconds() * 1000000000 + value.nanos()) as long;
         return made;
     }
 
     /** a duration of `value` nanoseconds */
-    static def nanos(key: string, value: _int64) : attr {
+    static def nanos(key: string, value: long) : attr {
         made := new attr(key, kind_duration);
         made.integer_value = value;
         return made;
     }
 
     /** a duration of `value` milliseconds */
-    static def millis(key: string, value: _int64) : attr {
+    static def millis(key: string, value: long) : attr {
         return nanos(key, value * 1000000);
     }
 
     /** a time: `value` milliseconds since 1970-01-01T00:00:00Z */
-    static def moment(key: string, value: _int64) : attr {
+    static def moment(key: string, value: long) : attr {
         made := new attr(key, kind_time);
         made.integer_value = value;
         return made;
@@ -126,7 +126,7 @@ class attr {
 
     static def group(key: string, items: attr[]) : attr {
         list_of := new list<attr>();
-        for(i : _int64 = 0; i < sizeof(items); i++) { list_of.add(items[i]); }
+        for(i : long = 0; i < sizeof(items); i++) { list_of.add(items[i]); }
         return group(key, list_of);
     }
 
@@ -155,7 +155,7 @@ class attr {
     /** this attribute with a lazy value worked out (a lazy value that gives a lazy value is worked out again, up to 8 times) */
     def resolved() : attr {
         current : attr = self;
-        for(round : _int64 = 0; round < 8 && current.kind == kind_lazy; round++) {
+        for(round : long = 0; round < 8 && current.kind == kind_lazy; round++) {
             make := current.source!!;
             current = make().renamed(current.key);
         }
@@ -166,7 +166,7 @@ class attr {
     /** a copy of the attributes of `items` with every lazy value worked out, groups too */
     static def resolve_all(items: list<attr>) : list<attr> {
         out := new list<attr>();
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             one := items.at(i).resolved();
             if(one.kind == kind_group) {
                 one = attr.group(one.key, resolve_all(one.children!!));
@@ -180,7 +180,7 @@ class attr {
     def is_empty_group() : bool {
         if(kind != kind_group) { return false; }
         items := children!!;
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             if(!items.at(i).is_empty_group()) { return false; }
         }
         return true;

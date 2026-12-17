@@ -4,20 +4,20 @@ import ( std.testing, std.io, std.net, std.data )
 
 /** counts and switches of the pretend name servers below */
 class dns_stats {
-    static queries : _int64 = 0;
-    static now : _int64 = 1000000;
+    static queries : long = 0;
+    static now : long = 1000000;
 }
 
-def bytes_of(text: string) : _int8[] {
+def bytes_of(text: string) : char[] {
     return hex.decode_bytes(text)!!;
 }
 
 /** the bytes of a message that is hostile: the header of one question, then `rest` */
-def header_with(questions: string, answers: string, rest: string) : _int8[] {
+def header_with(questions: string, answers: string, rest: string) : char[] {
     return bytes_of("1234" + "8180" + questions + answers + "00000000" + rest);
 }
 
-def fails(data: _int8[]) : bool {
+def fails(data: char[]) : bool {
     try {
         dns_message.parse(data);
     } catch(bad: dns_format_exception) {
@@ -27,12 +27,12 @@ def fails(data: _int8[]) : bool {
 }
 
 /** a response that repeats the question of `ask` with the given answer records (and rcode) */
-def respond_with(ask: _int8[], rcode: _int64, records: list<dns_record>) : _int8[] {
+def respond_with(ask: char[], rcode: long, records: list<dns_record>) : char[] {
     query : dns_message = dns_message.parse(ask);
     made := new dns_message(query.id(), true);
     made.ask(query.questions().at(0));
     made.set_rcode(rcode).set_recursion_available(true);
-    for(i : _int64 = 0; i < records.size(); i++) { made.answer(records.at(i)); }
+    for(i : long = 0; i < records.size(); i++) { made.answer(records.at(i)); }
     return made.to_bytes();
 }
 
@@ -42,7 +42,7 @@ def one(record: dns_record) : list<dns_record> {
     return made;
 }
 
-def a_record(ttl: _int64, text: string) : dns_record {
+def a_record(ttl: long, text: string) : dns_record {
     return dns_record.a("example.com", ttl, ip_address.parse(text));
 }
 
@@ -70,11 +70,11 @@ def resolver() : dns_resolver {
 tests "suite.library.net2.dns" {
     tests "wire" {
         test "the query of RFC 1035 for example.com" {
-            wire : _int8[] = dns_message.query(0x1234, "example.com", dns_type.A, true).to_bytes();
+            wire : char[] = dns_message.query(0x1234, "example.com", dns_type.A, true).to_bytes();
             expect(hex.encode_bytes(wire)).should_be("123401000001000000000000" + "076578616d706c6503636f6d00" + "00010001");
         }
         test "a response with a compression pointer" {
-            data : _int8[] = bytes_of("12348180000100010000000007657861" + "6d706c6503636f6d0000010001" + "c00c00010001" + "00000e10" + "0004" + "5db8d822");
+            data : char[] = bytes_of("12348180000100010000000007657861" + "6d706c6503636f6d0000010001" + "c00c00010001" + "00000e10" + "0004" + "5db8d822");
             m : dns_message = dns_message.parse(data);
             expect(m.id()).should_be(0x1234);
             expect_true(m.is_response());
@@ -126,7 +126,7 @@ tests "suite.library.net2.dns" {
             m.ask(new dns_question("www.example.com", dns_type.A));
             m.answer(dns_record.a("www.example.com", 1, ip_address.parse("1.1.1.1")));
             m.answer(dns_record.a("mail.example.com", 1, ip_address.parse("1.1.1.2")));
-            wire : _int8[] = m.to_bytes();
+            wire : char[] = m.to_bytes();
             // 12 header + 17 name + 4 question; then answers: 2 pointer + 10 + 4 = 16, and "mail" + pointer + 10 + 4 = 21
             expect(sizeof(wire)).should_be(12 + 17 + 4 + 16 + 21);
             expect(dns_message.parse(wire).answers().at(1).name).should_be("mail.example.com");
@@ -154,7 +154,7 @@ tests "suite.library.net2.dns" {
         }
         test "odd bytes in a label are written as escapes" {
             // the label "a.b" (one label with a dot in it) and a byte 1
-            data : _int8[] = header_with("0001", "0000", "03612e62" + "0101" + "00" + "00010001");
+            data : char[] = header_with("0001", "0000", "03612e62" + "0101" + "00" + "00010001");
             expect(dns_message.parse(data).questions().at(0).name).should_be("a\\.b.\\001");
         }
         test "flags" {
@@ -170,8 +170,8 @@ tests "suite.library.net2.dns" {
 
     tests "hostile" {
         test "empty and short messages" {
-            expect_true(fails(new _int8[0]));
-            expect_true(fails(new _int8[11]));
+            expect_true(fails(new char[0]));
+            expect_true(fails(new char[11]));
             expect_true(fails(bytes_of("1234818000010000000000")));
         }
         test "a pointer to itself" {
@@ -212,7 +212,7 @@ tests "suite.library.net2.dns" {
         test "an answer that is cut" {
             ok : string = "12348180000100010000000007657861" + "6d706c6503636f6d0000010001" + "c00c00010001" + "00000e10" + "0004" + "5db8d822";
             expect_false(fails(bytes_of(ok)));
-            for(cut : _int64 = 12; cut < sizeof(ok) / 2 - 1; cut++) {
+            for(cut : long = 12; cut < sizeof(ok) / 2 - 1; cut++) {
                 expect_true(fails(bytes_of(ok.substring(0, cut * 2))));
             }
         }
@@ -257,20 +257,20 @@ tests "suite.library.net2.dns" {
             m.ask(new dns_question("example.com", dns_type.MX));
             m.answer(dns_record.mx("example.com", 60, 10, "mail.example.com"));
             m.answer(dns_record.cname("www.example.com", 60, "example.com"));
-            wire : _int8[] = m.to_bytes();
-            for(cut : _int64 = 0; cut < sizeof(wire); cut++) {
-                piece := new _int8[cut];
-                for(i : _int64 = 0; i < cut; i++) { piece[i] = wire[i]; }
+            wire : char[] = m.to_bytes();
+            for(cut : long = 0; cut < sizeof(wire); cut++) {
+                piece := new char[cut];
+                for(i : long = 0; i < cut; i++) { piece[i] = wire[i]; }
                 expect_true(fails(piece));
             }
         }
         test "random bytes never crash the parser" {
-            seed : _int64 = 12345;
-            parsed : _int64 = 0;
-            for(round : _int64 = 0; round < 300; round++) {
-                size : _int64 = 12 + (round * 7) % 60;
-                data := new _int8[size];
-                for(i : _int64 = 0; i < size; i++) {
+            seed : long = 12345;
+            parsed : long = 0;
+            for(round : long = 0; round < 300; round++) {
+                size : long = 12 + (round * 7) % 60;
+                data := new char[size];
+                for(i : long = 0; i < size; i++) {
                     seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
                     data[i] = (seed >> 16) & 0xFF;
                 }
@@ -424,8 +424,8 @@ tests "suite.library.net2.dns" {
         test "an answer with the wrong id is ignored and the right one is waited for" {
             server := net.udp("192.0.2.53", 53);
             server.on_datagram {
-                real : _int8[] = respond_with(it.request.bytes(), 0, one(a_record(60, "192.0.2.77")));
-                forged : _int8[] = respond_with(it.request.bytes(), 0, one(a_record(60, "6.6.6.6")));
+                real : char[] = respond_with(it.request.bytes(), 0, one(a_record(60, "192.0.2.77")));
+                forged : char[] = respond_with(it.request.bytes(), 0, one(a_record(60, "6.6.6.6")));
                 forged[0] = (forged[0] ^ 0x55);
                 it.respond.bytes(forged);
                 it.respond.bytes(real);
@@ -449,7 +449,7 @@ tests "suite.library.net2.dns" {
         test "garbage and a query instead of a response are ignored" {
             server := net.udp("192.0.2.53", 53);
             server.on_datagram {
-                it.respond.bytes(new _int8[3]);
+                it.respond.bytes(new char[3]);
                 it.respond.bytes(it.request.bytes());            // our own question sent back
                 it.respond.bytes(respond_with(it.request.bytes(), 0, one(a_record(60, "192.0.2.79"))));
             };
@@ -484,14 +484,14 @@ tests "suite.library.net2.dns" {
             };
             tcp := net.tcp("192.0.2.53", 53);
             tcp.on_data {
-                framed : _int8[] = it.request.bytes();
-                ask := new _int8[sizeof(framed) - 2];
-                for(i : _int64 = 0; i < sizeof(ask); i++) { ask[i] = framed[i + 2]; }
-                body : _int8[] = respond_with(ask, 0, one(a_record(60, "192.0.2.81")));
-                out := new _int8[sizeof(body) + 2];
+                framed : char[] = it.request.bytes();
+                ask := new char[sizeof(framed) - 2];
+                for(i : long = 0; i < sizeof(ask); i++) { ask[i] = framed[i + 2]; }
+                body : char[] = respond_with(ask, 0, one(a_record(60, "192.0.2.81")));
+                out := new char[sizeof(body) + 2];
                 out[0] = (sizeof(body) >> 8) & 0xFF;
                 out[1] = sizeof(body) & 0xFF;
-                for(i : _int64 = 0; i < sizeof(body); i++) { out[i + 2] = body[i]; }
+                for(i : long = 0; i < sizeof(body); i++) { out[i + 2] = body[i]; }
                 it.respond.bytes(out);
             };
             found : list<ip_address> = resolver().lookup_a("example.com");
@@ -602,7 +602,7 @@ tests "suite.library.net2.dns" {
         test "the cache has a size" {
             r : dns_resolver = resolver();
             r.cache_size = 3;
-            for(i : _int64 = 0; i < 10; i++) { r.lookup_a("h" + i + ".example.com"); }
+            for(i : long = 0; i < 10; i++) { r.lookup_a("h" + i + ".example.com"); }
             expect(r.cached_count()).should_be(3);
             dns_stats.queries = 0;
             r.lookup_a("h9.example.com");

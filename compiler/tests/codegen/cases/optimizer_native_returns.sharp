@@ -27,13 +27,13 @@ mod main;
  */
 
 class meter {
-    count : _int64 = 0;
+    count : long = 0;
     log := new list<string>();
 
     // too big to inline: a loop; returns a freshly made number object
-    def weigh(n: _int64) : int_ref {
-        sum : _int64 = 0;
-        for(i : _int64 = 0; i < n; i++) {
+    def weigh(n: long) : int_ref {
+        sum : long = 0;
+        for(i : long = 0; i < n; i++) {
             sum += i * 3 % 7;
             if(sum > 1000) { sum -= 1000; }
         }
@@ -42,25 +42,25 @@ class meter {
     }
 
     // returns a decimal box
-    def ratio(a: decimal, b: decimal) : double_ref {
-        r : decimal = 0;
-        for(i : _int64 = 0; i < 4; i++) { r += a / (b + i); }
+    def ratio(a: double, b: double) : double_ref {
+        r : double = 0;
+        for(i : long = 0; i < 4; i++) { r += a / (b + i); }
         return new double_ref(r);
     }
 
     // two returns, both fresh
-    def pick(flag: _int64, n: _int64) : int_ref {
-        total : _int64 = 0;
-        for(i : _int64 = 0; i < n; i++) { total += i; }
+    def pick(flag: long, n: long) : int_ref {
+        total : long = 0;
+        for(i : long = 0; i < n; i++) { total += i; }
         if(flag == 1) { return new int_ref(total); }
         return new int_ref(0 - total);
     }
 
     // NOT a candidate: it keeps the object too
     kept : int_ref? = null;
-    def leak(n: _int64) : int_ref {
-        sum : _int64 = 0;
-        for(i : _int64 = 0; i < n; i++) { sum += i; }
+    def leak(n: long) : int_ref {
+        sum : long = 0;
+        for(i : long = 0; i < n; i++) { sum += i; }
         made := new int_ref(sum);
         kept = made;
         return made;
@@ -69,8 +69,8 @@ class meter {
 
 def main(args: string[]) {
     m := new meter();
-    total : _int64 = 0;
-    for(k : _int64 = 0; k < 5; k++) {
+    total : long = 0;
+    for(k : long = 0; k < 5; k++) {
         total += m.weigh(50 + k).value;          // only the number is taken: goes to the twin
     }
     println("weighed: " + total + " calls " + m.count);
@@ -86,9 +86,9 @@ def main(args: string[]) {
 
     // boxes made and read in one function, their slots reused by what the inliner copies in
     a := new list<int_ref>();
-    for(i : _int64 = 0; i < 6; i++) { a.add(new int_ref(i * i)); }
-    seen : _int64 = 0;
-    for(i : _int64 = 0; i < a.size(); i++) {
+    for(i : long = 0; i < 6; i++) { a.add(new int_ref(i * i)); }
+    seen : long = 0;
+    for(i : long = 0; i < a.size(); i++) {
         if(a.at(i) == new int_ref(9) || a.at(i) > new int_ref(20)) { seen += a.at(i).value; }
         one := new int_ref(i);
         two := new int_ref(i + 1);
@@ -97,8 +97,8 @@ def main(args: string[]) {
     }
     println("seen: " + seen + " size " + a.size());
     words := new string[] { "ab", "cd", "ab" };
-    same : _int64 = 0;
-    for(i : _int64 = 0; i < sizeof(words); i++) {
+    same : long = 0;
+    for(i : long = 0; i < sizeof(words); i++) {
         if(words[i] == "ab") { same++; }             // string.equals: a bool object taken apart at once
     }
     println("same: " + same);

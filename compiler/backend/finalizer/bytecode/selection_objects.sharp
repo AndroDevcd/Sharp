@@ -27,7 +27,7 @@ import (
  */
 
 /** does a field (or enum value) hold a number, not a reference? */
-def holds_number(declared: sharp_declaration) : _int64 {
+def holds_number(declared: sharp_declaration) : long {
     if(declared.kind != D_FIELD) { return 0; }
     type := (declared as sharp_field).value_type;
     return type != null && type!!.is_number();
@@ -42,7 +42,7 @@ def point_at_holder(out: code_emitter, made: ir_instruction) {
 /** d = a field: of an object, of a class's static object, or of the fiber (`localized`) */
 def select_get_field(out: code_emitter, made: ir_instruction) {
     field := made.declaration!!;
-    slot : _int64 = field.address;
+    slot : long = field.address;
     if(field.has(FLAG_LOCALIZED)) {
         // a fiber local: slot k at the bottom of the fiber's stack (codegen.md 4.8)
         if(holds_number(field)) {
@@ -72,7 +72,7 @@ def select_get_field(out: code_emitter, made: ir_instruction) {
 /** a field = b, a number cut to the field's type first */
 def select_set_field(out: code_emitter, made: ir_instruction) {
     field := made.declaration!!;
-    slot : _int64 = field.address;
+    slot : long = field.address;
     if(field.has(FLAG_LOCALIZED)) {
         if(holds_number(field)) {
             out.class_c(OP_LOADL, REG_EBX, made.second);
@@ -119,7 +119,7 @@ def select_new_array(out: code_emitter, made: ir_instruction) {
 }
 
 /** the load instruction for an element of a number array of this VM type (its width and sign: codegen.md 4.5) */
-def element_load(element: _int64) : _int64 {
+def element_load(element: long) : long {
     if(element == VM_TYPE_INT8) { return OP_ALOAD8; }
     if(element == VM_TYPE_UINT8) { return OP_ALOADU8; }
     if(element == VM_TYPE_INT16) { return OP_ALOAD16; }
@@ -130,7 +130,7 @@ def element_load(element: _int64) : _int64 {
 }
 
 /** the store instruction for an element of a number array of this VM type (its width) */
-def element_store(element: _int64) : _int64 {
+def element_store(element: long) : long {
     if(element == VM_TYPE_INT8 || element == VM_TYPE_UINT8) { return OP_ASTORE8; }
     if(element == VM_TYPE_INT16 || element == VM_TYPE_UINT16) { return OP_ASTORE16; }
     if(element == VM_TYPE_INT32 || element == VM_TYPE_UINT32) { return OP_ASTORE32; }

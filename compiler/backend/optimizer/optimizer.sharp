@@ -94,22 +94,22 @@ import (
  */
 
 /** how many times the local passes are run over one function before it is taken as it is */
-const MAX_ROUNDS : _int64 = 8;
+const MAX_ROUNDS : long = 8;
 /** how many times the whole program is searched for calls to inline */
-const MAX_INLINE_ROUNDS : _int64 = 3;
+const MAX_INLINE_ROUNDS : long = 3;
 /** how many times loop-invariant code motion looks at one function (each time one loop level further out) */
-const MAX_INVARIANT_ROUNDS : _int64 = 3;
+const MAX_INVARIANT_ROUNDS : long = 3;
 /** how many loops of one function get a guard and a copy (array-guards) */
-const MOST_GUARDED_LOOPS : _int64 = 8;
+const MOST_GUARDED_LOOPS : long = 8;
 /** a function larger than this is left as it is: its analyses would cost more than they give */
-const MAX_OPTIMIZED_INSTRUCTIONS : _int64 = 40000;
+const MAX_OPTIMIZED_INSTRUCTIONS : long = 40000;
 
 /** optimize the IR of every function of the program (only called with -O) */
 def optimize_program(layout: program_layout, settings: optimizer_settings) : optimizer_report {
     report := new optimizer_report();
     chosen := new list<function_layout>();
-    functions_count : _int64 = layout.functions.size();
-    for(i : _int64 = 0; i < functions_count; i++) {
+    functions_count : long = layout.functions.size();
+    for(i : long = 0; i < functions_count; i++) {
         made := layout.functions.at(i);
         if(made.ir == null) { continue; }
         code : ir_function = made.ir!!;
@@ -122,9 +122,9 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     }
     // ---- first of all, on the code as generated: std.math's sqrt is the VM's instruction, not a call
     // (which no pass can see through)
-    roots : _int64 = 0;
+    roots : long = 0;
     if(settings.runs("math-instructions")) {
-        started : _int64 = now();
+        started : long = now();
         roots = use_math_instructions(layout, chosen);
         report.took("math-instructions", started);
         report.count("math-instructions", roots, 0);
@@ -139,7 +139,7 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     }
     changed := new number_list();
     kept := new list<function_analyses>();       // per chosen function: its analyses, as the last pass left them
-    for(i : _int64 = 0; i < chosen.size(); i++) {
+    for(i : long = 0; i < chosen.size(); i++) {
         show_trace(passes, chosen.at(i).ir!!, "nothing (as generated)");
         analyses := new function_analyses(chosen.at(i).ir!!);
         analyses.parameters = (1 - chosen.at(i).is_static) + chosen.at(i).parameter_count();
@@ -152,13 +152,13 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     // of its own, and the rest a hot part the inliner copies in instead of the whole (split_functions.sharp).
     // Before inlining, which uses the hot parts; the rare parts are functions like any other from here on
     if(settings.runs("function-splitting") && settings.runs("inline-calls")) {
-        started : _int64 = now();
+        started : long = now();
         split := split_functions(layout, chosen, kept);
         report.took("function-splitting", started);
         report.count("function-splitting", split.split, 0);
         report.rare_parts = split.rare_parts.size();
         report.split_needs_locals = split.needs_locals;
-        for(r : _int64 = 0; r < split.rare_parts.size(); r++) {
+        for(r : long = 0; r < split.rare_parts.size(); r++) {
             rare := split.rare_parts.at(r);
             report.functions++;
             chosen.add(rare);
@@ -176,11 +176,11 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     // can be inlined, and an inlined body brings a `new` and a virtual call on it into one function
     targets := new virtual_targets(layout);
     if(settings.runs("inline-calls") || settings.runs("devirtualization") || settings.runs("closure-elimination")) {
-        for(round : _int64 = 0; round < MAX_INLINE_ROUNDS; round++) {
-            any : _int64 = 0;
-            for(i : _int64 = 0; i < chosen.size() && settings.runs("devirtualization"); i++) {
-                started : _int64 = now();
-                direct : _int64 = devirtualize_calls(kept.at(i), targets);
+        for(round : long = 0; round < MAX_INLINE_ROUNDS; round++) {
+            any : long = 0;
+            for(i : long = 0; i < chosen.size() && settings.runs("devirtualization"); i++) {
+                started : long = now();
+                direct : long = devirtualize_calls(kept.at(i), targets);
                 report.took("devirtualization", started);
                 if(direct > 0) {
                     report.count("devirtualization", direct, 0);
@@ -190,9 +190,9 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
                 }
             }
             // a function value made and called in one function: called by name (then inlined below)
-            for(i : _int64 = 0; i < chosen.size() && settings.runs("closure-elimination"); i++) {
-                started : _int64 = now();
-                named : _int64 = eliminate_closure_calls(kept.at(i), layout);
+            for(i : long = 0; i < chosen.size() && settings.runs("closure-elimination"); i++) {
+                started : long = now();
+                named : long = eliminate_closure_calls(kept.at(i), layout);
                 report.took("closure-elimination", started);
                 if(named > 0) {
                     report.count("closure-elimination", named, 0);
@@ -202,10 +202,10 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
                 }
             }
             choices := new inline_choices(layout);
-            for(i : _int64 = 0; i < chosen.size() && settings.runs("inline-calls"); i++) {
-                before : _int64 = chosen.at(i).ir!!.instructions.size();
-                started : _int64 = now();
-                inlined : _int64 = inline_calls(chosen.at(i), choices);
+            for(i : long = 0; i < chosen.size() && settings.runs("inline-calls"); i++) {
+                before : long = chosen.at(i).ir!!.instructions.size();
+                started : long = now();
+                inlined : long = inline_calls(chosen.at(i), choices);
                 report.took("inline-calls", started);
                 if(inlined > 0) {
                     report.count("inline-calls", inlined, before - (chosen.at(i).ir!!.instructions.size()));
@@ -225,18 +225,18 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     // constructors of the boxes copied in, and the `new_object` of a returned box plain to see).
     // The twins are functions like any other from here on: the passes below work on them too.
     if(settings.runs("native-returns")) {
-        started : _int64 = now();
+        started : long = now();
         redirected := make_native_returns(layout, chosen);
         report.took("native-returns", started);
         report.count("native-returns", redirected.sites, 0);
-        for(r : _int64 = 0; r < redirected.rewritten.count; r++) {
-            at : _int64 = redirected.rewritten.at(r);
+        for(r : long = 0; r < redirected.rewritten.count; r++) {
+            at : long = redirected.rewritten.at(r);
             show_trace(passes, chosen.at(at).ir!!, "native-returns");
             kept.at(at).changed();
             run_local_passes(kept.at(at), passes, report);
             changed.replace(at, 1);
         }
-        for(t : _int64 = 0; t < redirected.twins.size(); t++) {
+        for(t : long = 0; t < redirected.twins.size(); t++) {
             twin := redirected.twins.at(t);
             report.functions++;
             report.native_twins++;
@@ -255,7 +255,7 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     // inlining: what is still a call is a function too large to copy in. A copy that came out
     // small is then taken into its callers after all.
     if(evaluator != null) {
-        started : _int64 = now();
+        started : long = now();
         copies := make_specialised_copies(layout, chosen, passes);
         report.took("specialised-copies", started);
         report.count("specialised-copies", copies.sites, copies.saved);
@@ -263,7 +263,7 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
                                     + copies.trials + " tried), together " + copies.saved + " instruction(s) smaller than the functions they are copies of; "
                                     + copies.blocks + " of the calls hand over a block of code that is written into the copy";
         choices := new inline_choices(layout);
-        for(k : _int64 = 0; k < copies.copies.size(); k++) {
+        for(k : long = 0; k < copies.copies.size(); k++) {
             report.functions++;
             chosen.add(copies.copies.at(k));
             kept.add(copies.analyses.at(k));
@@ -279,8 +279,8 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
                 }
             }
         }
-        for(k : _int64 = 0; k < copies.callers.count; k++) {
-            at : _int64 = copies.callers.at(k);
+        for(k : long = 0; k < copies.callers.count; k++) {
+            at : long = copies.callers.at(k);
             kept.at(at).changed();
             changed.replace(at, 1);
             if(!settings.runs("inline-calls")) { continue; }
@@ -295,11 +295,11 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     // the fields, to a copy of the function that takes them, and the object is box elimination's
     // (field_arguments.sharp; part of object-variables). After inlining: what is still a call stays one.
     if(passes.object_variables == 1) {
-        started : _int64 = now();
+        started : long = now();
         handed := hand_over_fields(layout, chosen, kept);
         report.took("field-arguments", started);
         report.count("field-arguments", handed.sites, 0);
-        for(k : _int64 = 0; k < handed.copies.size(); k++) {
+        for(k : long = 0; k < handed.copies.size(); k++) {
             copy_made := handed.copies.at(k);
             report.functions++;
             chosen.add(copy_made);
@@ -310,8 +310,8 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
             show_trace(passes, copy_made.ir!!, "field-arguments (the copy)");
             changed.add(1);
         }
-        for(k : _int64 = 0; k < handed.callers.count; k++) {
-            at : _int64 = handed.callers.at(k);
+        for(k : long = 0; k < handed.callers.count; k++) {
+            at : long = handed.callers.at(k);
             show_trace(passes, chosen.at(at).ir!!, "field-arguments");
             run_local_passes(kept.at(at), passes, report);
             changed.replace(at, 1);
@@ -324,15 +324,15 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     // the value passes behind a round make more arguments plain (`"total " + count(...)` once the
     // count is a number), and what one call gave is what the next is handed.
     if(evaluator != null) {
-        for(round : _int64 = 0; round < MAX_ROUNDS; round++) {
-            started : _int64 = now();
-            before : _int64 = evaluator!!.objects_worked_out + evaluator!!.texts_worked_out + evaluator!!.text_facts;
+        for(round : long = 0; round < MAX_ROUNDS; round++) {
+            started : long = now();
+            before : long = evaluator!!.objects_worked_out + evaluator!!.texts_worked_out + evaluator!!.text_facts;
             with_objects := make_known_objects(layout, chosen, kept, evaluator!!);
             report.took("known-objects", started);
             report.count("known-objects", evaluator!!.objects_worked_out + evaluator!!.texts_worked_out + evaluator!!.text_facts - before, 0);
             if(with_objects.count == 0) { break; }
-            for(k : _int64 = 0; k < with_objects.count; k++) {
-                at : _int64 = with_objects.at(k);
+            for(k : long = 0; k < with_objects.count; k++) {
+                at : long = with_objects.at(k);
                 show_trace(passes, chosen.at(at).ir!!, "known-objects");
                 run_local_passes(kept.at(at), passes, report);
                 changed.replace(at, 1);
@@ -344,10 +344,10 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     // (passes/values/loop_fragments.sharp; part of compile-time-calls). After the copies: a copy
     // made for known arguments is where such loops appear. One loop a call, until there is none.
     if(evaluator != null) {
-        for(i : _int64 = 0; i < chosen.size(); i++) {
-            for(round : _int64 = 0; round < MAX_ROUNDS; round++) {
-                started : _int64 = now();
-                replaced : _int64 = evaluate_loops(kept.at(i), evaluator!!);
+        for(i : long = 0; i < chosen.size(); i++) {
+            for(round : long = 0; round < MAX_ROUNDS; round++) {
+                started : long = now();
+                replaced : long = evaluate_loops(kept.at(i), evaluator!!);
                 report.took("loop-fragments", started);
                 if(replaced == 0) { break; }
                 evaluator!!.stretches_worked_out = evaluator!!.stretches_worked_out + 1;
@@ -366,17 +366,17 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
         note_function_facts(layout, report);
         // ... and which arguments stay inside the function they are handed to; with both known, an
         // object that is only ever filled, never read, is not made (removal/dead_objects.sharp)
-        escapes_known : _int64 = settings.runs("escape-analysis");
+        escapes_known : long = settings.runs("escape-analysis");
         if(escapes_known == 1) {
-            started : _int64 = now();
+            started : long = now();
             find_argument_escapes(layout);
             report.took("escape-analysis", started);
         }
-        for(i : _int64 = 0; i < chosen.size(); i++) {
-            again : _int64 = calls_something_removable(chosen.at(i).ir!!);
+        for(i : long = 0; i < chosen.size(); i++) {
+            again : long = calls_something_removable(chosen.at(i).ir!!);
             if(escapes_known == 1) {
-                started : _int64 = now();
-                dead : _int64 = remove_dead_objects(kept.at(i));
+                started : long = now();
+                dead : long = remove_dead_objects(kept.at(i));
                 report.took("escape-analysis", started);
                 if(dead > 0) {
                     report.count("escape-analysis", dead, 0);
@@ -393,9 +393,9 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     // ---- what was computed already is not computed again (after the function facts: a call of a
     // function that changes nothing is an expression too)
     if(settings.runs("common-subexpressions")) {
-        for(i : _int64 = 0; i < chosen.size(); i++) {
-            started : _int64 = now();
-            shared : _int64 = eliminate_common_subexpressions(kept.at(i));
+        for(i : long = 0; i < chosen.size(); i++) {
+            started : long = now();
+            shared : long = eliminate_common_subexpressions(kept.at(i));
             report.took("common-subexpressions", started);
             if(shared > 0) {
                 report.count("common-subexpressions", shared, 0);
@@ -408,9 +408,9 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
 
     // ---- tests for null whose answer is known
     if(settings.runs("null-checks")) {
-        for(i : _int64 = 0; i < chosen.size(); i++) {
-            started : _int64 = now();
-            folded : _int64 = eliminate_null_checks(kept.at(i));
+        for(i : long = 0; i < chosen.size(); i++) {
+            started : long = now();
+            folded : long = eliminate_null_checks(kept.at(i));
             report.took("null-checks", started);
             if(folded > 0) {
                 report.count("null-checks", folded, 0);
@@ -424,12 +424,12 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     // ---- text literals: a literal that is only read is the one shared string (after inlining and the
     // passes that take objects apart: what is left of a literal's uses is then plain to see)
     if(settings.runs("shared-literals")) {
-        started : _int64 = now();
+        started : long = now();
         read_only := find_read_only_arguments(layout);
         report.took("shared-literals", started);
-        for(i : _int64 = 0; i < chosen.size(); i++) {
+        for(i : long = 0; i < chosen.size(); i++) {
             started = now();
-            shared : _int64 = share_literals(kept.at(i), read_only);
+            shared : long = share_literals(kept.at(i), read_only);
             report.took("shared-literals", started);
             if(shared > 0) {
                 report.count("shared-literals", shared, 0);
@@ -443,10 +443,10 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     // ---- what is the same in every round of a loop is computed before it. In rounds: what left an
     // inner loop may leave the outer one too, once the value passes have tidied up behind it
     if(settings.runs("loop-invariants")) {
-        for(i : _int64 = 0; i < chosen.size(); i++) {
-            for(round : _int64 = 0; round < MAX_INVARIANT_ROUNDS; round++) {
-                started : _int64 = now();
-                moved : _int64 = move_loop_invariants(kept.at(i), 0);
+        for(i : long = 0; i < chosen.size(); i++) {
+            for(round : long = 0; round < MAX_INVARIANT_ROUNDS; round++) {
+                started : long = now();
+                moved : long = move_loop_invariants(kept.at(i), 0);
                 report.took("loop-invariants", started);
                 if(moved == 0) { break; }
                 report.count("loop-invariants", moved, 0);
@@ -460,9 +460,9 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     // ---- `a[i]` in a loop over `a`: no range check (after the invariants moved: the length of the
     // array is then taken once, wherever; before unrolling and rotation change the loop's shape)
     if(settings.runs("bounds-checks")) {
-        for(i : _int64 = 0; i < chosen.size(); i++) {
-            started : _int64 = now();
-            proved : _int64 = eliminate_bounds_checks(kept.at(i));
+        for(i : long = 0; i < chosen.size(); i++) {
+            started : long = now();
+            proved : long = eliminate_bounds_checks(kept.at(i));
             report.took("bounds-checks", started);
             if(proved > 0) {
                 report.count("bounds-checks", proved, 0);
@@ -475,11 +475,11 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     // ---- loops that run a small, known number of times: straight code (before rotation, which
     // would only move the test of a loop that is about to disappear)
     if(settings.runs("loop-unrolling")) {
-        for(i : _int64 = 0; i < chosen.size(); i++) {
+        for(i : long = 0; i < chosen.size(); i++) {
             code : ir_function = chosen.at(i).ir!!;
-            before : _int64 = code.instructions.size();
-            started : _int64 = now();
-            unrolled : _int64 = unroll_loops(kept.at(i));
+            before : long = code.instructions.size();
+            started : long = now();
+            unrolled : long = unroll_loops(kept.at(i));
             report.took("loop-unrolling", started);
             if(unrolled > 0) {
                 report.count("loop-unrolling", unrolled, before - code.instructions.size());
@@ -494,11 +494,11 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     // ---- a counting loop that only adds things up: the formula for the sum (after unrolling: a loop of
     // a few known rounds is better as straight code, which folds to one number)
     if(settings.runs("loop-formula")) {
-        for(i : _int64 = 0; i < chosen.size(); i++) {
+        for(i : long = 0; i < chosen.size(); i++) {
             code : ir_function = chosen.at(i).ir!!;
-            before : _int64 = code.instructions.size();
-            started : _int64 = now();
-            replaced : _int64 = replace_loops_by_formulas(kept.at(i));
+            before : long = code.instructions.size();
+            started : long = now();
+            replaced : long = replace_loops_by_formulas(kept.at(i));
             report.took("loop-formula", started);
             if(replaced > 0) {
                 report.count("loop-formula", replaced, before - code.instructions.size());
@@ -512,11 +512,11 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     // ---- a counting loop that provably ends and does nothing (its sums gone above, or taken out by
     // dead code) is not run at all (passes/control/dead_loops.sharp); before rotation, as the formulas
     if(settings.runs("dead-loops")) {
-        for(i : _int64 = 0; i < chosen.size(); i++) {
+        for(i : long = 0; i < chosen.size(); i++) {
             code : ir_function = chosen.at(i).ir!!;
-            before : _int64 = code.instructions.size();
-            started : _int64 = now();
-            removed : _int64 = remove_dead_loops(kept.at(i));
+            before : long = code.instructions.size();
+            started : long = now();
+            removed : long = remove_dead_loops(kept.at(i));
             report.took("dead-loops", started);
             if(removed > 0) {
                 run_local_passes(kept.at(i), passes, report);
@@ -531,10 +531,10 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     // front of it: a guard, and a copy of the loop whose elements need no test (before rotation: it wants the
     // test at the top; after the passes that remove or fold loops, which would only make it copy for nothing)
     if(settings.runs("array-guards")) {
-        for(i : _int64 = 0; i < chosen.size(); i++) {
-            for(round : _int64 = 0; round < MOST_GUARDED_LOOPS; round++) {
-                started : _int64 = now();
-                versioned : _int64 = guard_array_loops(kept.at(i));
+        for(i : long = 0; i < chosen.size(); i++) {
+            for(round : long = 0; round < MOST_GUARDED_LOOPS; round++) {
+                started : long = now();
+                versioned : long = guard_array_loops(kept.at(i));
                 report.took("array-guards", started);
                 if(versioned == 0) { break; }
                 report.count("array-guards", versioned, 0);
@@ -548,12 +548,12 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
 
     // ---- loops: the test to the bottom
     if(settings.runs("loop-rotation")) {
-        for(i : _int64 = 0; i < chosen.size(); i++) {
+        for(i : long = 0; i < chosen.size(); i++) {
             code : ir_function = chosen.at(i).ir!!;
-            before : _int64 = code.instructions.size();
-            started : _int64 = now();
+            before : long = code.instructions.size();
+            started : long = now();
             rotation := rotate_loops(code, settings.runs("loop-guards") && settings.runs("loop-invariants"));
-            rotated : _int64 = rotation.rotated;
+            rotated : long = rotation.rotated;
             report.took("loop-rotation", started);
             if(rotated > 0) {
                 report.count("loop-rotation", rotated, before - code.instructions.size());
@@ -562,14 +562,14 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
                 // moved test that now lands right after itself, and the like
                 kept.at(i).changed();
                 if(passes.on[PASS_JUMPS] == 1) {
-                    size : _int64 = code.instructions.size();
+                    size : long = code.instructions.size();
                     report.count("jump-cleanup", clean_up_jumps(kept.at(i)), size - code.instructions.size());
                 }
                 // a loop with a guard has a place in front of its body that is only reached when the
                 // body runs: what the body begins with can move there now (loop_rotation.sharp)
-                for(round : _int64 = 0; rotation.guarded > 0 && round < MAX_INVARIANT_ROUNDS; round++) {
+                for(round : long = 0; rotation.guarded > 0 && round < MAX_INVARIANT_ROUNDS; round++) {
                     started = now();
-                    moved : _int64 = move_loop_invariants(kept.at(i), 0);
+                    moved : long = move_loop_invariants(kept.at(i), 0);
                     report.took("loop-invariants", started);
                     if(moved == 0) { break; }
                     report.count("loop-invariants", moved, 0);
@@ -584,9 +584,9 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     // ---- a decimal constant a loop uses is made once in front of the loop, not in every round (after the
     // passes that change a loop's shape: unrolling and rotation copy the constants too)
     if(settings.runs("loop-constants")) {
-        for(i : _int64 = 0; i < chosen.size(); i++) {
-            started : _int64 = now();
-            moved : _int64 = move_loop_invariants(kept.at(i), 1);
+        for(i : long = 0; i < chosen.size(); i++) {
+            started : long = now();
+            moved : long = move_loop_invariants(kept.at(i), 1);
             report.took("loop-constants", started);
             if(moved > 0) {
                 report.count("loop-constants", moved, 0);
@@ -600,9 +600,9 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
     // ---- the frames made small: slots that are never needed at the same time share one
     // (after every pass that changes code: only now is it known which values are left)
     if(settings.runs("slot-packing")) {
-        for(i : _int64 = 0; i < chosen.size(); i++) {
-            started : _int64 = now();
-            saved : _int64 = pack_slots(kept.at(i));
+        for(i : long = 0; i < chosen.size(); i++) {
+            started : long = now();
+            saved : long = pack_slots(kept.at(i));
             report.took("slot-packing", started);
             report.count("slot-packing", saved, 0);
             if(saved > 0) { changed.replace(i, 1); }
@@ -611,20 +611,20 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
 
     // ---- last: which values are handed on in their register (bytecode.sharp)
     if(settings.runs("register-hand-off")) {
-        for(i : _int64 = 0; i < chosen.size(); i++) {
-            started : _int64 = now();
-            marked : _int64 = mark_hand_offs(kept.at(i));
+        for(i : long = 0; i < chosen.size(); i++) {
+            started : long = now();
+            marked : long = mark_hand_offs(kept.at(i));
             report.took("register-hand-off", started);
             report.count("register-hand-off", marked, 0);
             if(marked > 0) { changed.replace(i, 1); }
         }
     }
 
-    for(i : _int64 = 0; i < layout.functions.size(); i++) {      // (with the twins native returns added)
+    for(i : long = 0; i < layout.functions.size(); i++) {      // (with the twins native returns added)
         made := layout.functions.at(i);
         if(made.ir != null) { report.after = report.after + made.ir!!.instructions.size(); }
     }
-    for(i : _int64 = 0; i < changed.count; i++) {
+    for(i : long = 0; i < changed.count; i++) {
         if(changed.at(i) == 1) { report.changed++; }
     }
     if(evaluator != null) {
@@ -639,7 +639,7 @@ def optimize_program(layout: program_layout, settings: optimizer_settings) : opt
 
 /** pure function detection for the whole program, with its line of -Oreport */
 def note_function_facts(layout: program_layout, report: optimizer_report) {
-    started : _int64 = now();
+    started : long = now();
     found := find_function_facts(layout);
     report.took("pure-functions", started);
     report.pure_functions = "" + found.write_nothing + " of " + found.functions + " functions change nothing (" + found.read_nothing
@@ -647,26 +647,26 @@ def note_function_facts(layout: program_layout, report: optimizer_report) {
 }
 
 /** the local passes, in the order they run (run_local_passes) */
-const PASS_COPIES       : _int64 = 0;
-const PASS_CASTS        : _int64 = 1;
-const PASS_BOXES        : _int64 = 2;
-const PASS_CONSTANTS    : _int64 = 3;
-const PASS_COALESCING   : _int64 = 4;
-const PASS_DEAD_STORES  : _int64 = 5;
-const PASS_DEAD_CODE    : _int64 = 6;
-const PASS_JUMPS        : _int64 = 7;
-const PASS_UNREACHABLE  : _int64 = 8;
-const LOCAL_PASSES      : _int64 = 9;
+const PASS_COPIES       : long = 0;
+const PASS_CASTS        : long = 1;
+const PASS_BOXES        : long = 2;
+const PASS_CONSTANTS    : long = 3;
+const PASS_COALESCING   : long = 4;
+const PASS_DEAD_STORES  : long = 5;
+const PASS_DEAD_CODE    : long = 6;
+const PASS_JUMPS        : long = 7;
+const PASS_UNREACHABLE  : long = 8;
+const LOCAL_PASSES      : long = 9;
 
 /** which local passes run, decided once from the settings (-n<name>), with their names for -Oreport */
 class local_passes {
-    on : _int64[];
+    on : long[];
     names : string[];
-    numbers : _int64 = 0;           // copy propagation of numbers (-ncopy-propagation)
-    references : _int64 = 0;        // ... and of references (-nobject-copies)
-    immediates : _int64 = 0;        // -nimmediates
+    numbers : long = 0;           // copy propagation of numbers (-ncopy-propagation)
+    references : long = 0;        // ... and of references (-nobject-copies)
+    immediates : long = 0;        // -nimmediates
     calls : known_calls?;           // who knows what a call with known arguments gives (-ncompile-time-calls: nobody)
-    object_variables : _int64 = 0;  // -nobject-variables
+    object_variables : long = 0;  // -nobject-variables
     trace : string;                 // -Otrace: the function shown after each pass that changed it
 
     local_passes(settings: optimizer_settings) {
@@ -681,8 +681,8 @@ class local_passes {
         names[PASS_DEAD_CODE] = "dead-code";
         names[PASS_JUMPS] = "jump-cleanup";
         names[PASS_UNREACHABLE] = "unreachable-code";
-        on = new _int64[LOCAL_PASSES];
-        for(p : _int64 = 0; p < LOCAL_PASSES; p++) { on[p] = settings.runs(names[p]); }
+        on = new long[LOCAL_PASSES];
+        for(p : long = 0; p < LOCAL_PASSES; p++) { on[p] = settings.runs(names[p]); }
         numbers = settings.runs("copy-propagation");
         references = settings.runs("object-copies");
         on[PASS_COPIES] = numbers == 1 || references == 1;
@@ -702,23 +702,23 @@ class local_passes {
  * liveness) are kept between passes until one changes the code
  * (analysis/analysis.sharp), and after the last pass for the hand-off.
  */
-def run_local_passes(analyses: function_analyses, passes: local_passes, report: optimizer_report) : _int64 {
+def run_local_passes(analyses: function_analyses, passes: local_passes, report: optimizer_report) : long {
     code := analyses.code;
-    clean := new _int64[LOCAL_PASSES];
-    any : _int64 = 0;
-    for(round : _int64 = 0; round < MAX_ROUNDS; round++) {
-        waiting : _int64 = 0;
-        for(p : _int64 = 0; p < LOCAL_PASSES; p++) {
+    clean := new long[LOCAL_PASSES];
+    any : long = 0;
+    for(round : long = 0; round < MAX_ROUNDS; round++) {
+        waiting : long = 0;
+        for(p : long = 0; p < LOCAL_PASSES; p++) {
             if(passes.on[p] == 0 || clean[p] == 1) { continue; }
-            size : _int64 = code.instructions.size();
-            started : _int64 = now();
-            changes : _int64 = run_local_pass(p, analyses, passes);
+            size : long = code.instructions.size();
+            started : long = now();
+            changes : long = run_local_pass(p, analyses, passes);
             report.took(passes.names[p], started);
             report.count(passes.names[p], changes, size - code.instructions.size());
             if(changes > 0) { show_trace(passes, code, passes.names[p]); }
             if(changes > 0) {
                 any = 1;
-                for(q : _int64 = 0; q < LOCAL_PASSES; q++) { clean[q] = 0; }
+                for(q : long = 0; q < LOCAL_PASSES; q++) { clean[q] = 0; }
                 waiting = 1;
             } else {
                 clean[p] = 1;
@@ -736,13 +736,13 @@ def show_trace(passes: local_passes, code: ir_function, pass: string) {
 }
 
 /** one local pass over the function: the number of changes it made */
-def run_local_pass(pass: _int64, analyses: function_analyses, passes: local_passes) : _int64 {
+def run_local_pass(pass: long, analyses: function_analyses, passes: local_passes) : long {
     if(pass == PASS_COPIES) { return propagate_copies(analyses, passes.numbers, passes.references); }
     if(pass == PASS_CASTS) { return eliminate_known_casts(analyses); }
     if(pass == PASS_BOXES) {
         // box elimination, then the objects it turns down because a reference is copied (object_variables.sharp),
         // then, for the objects that stay, the stores into them that are overwritten at once
-        gone : _int64 = eliminate_boxes(analyses, analyses.parameters);
+        gone : long = eliminate_boxes(analyses, analyses.parameters);
         if(passes.object_variables == 1) {
             gone = gone + replace_object_variables(analyses, analyses.parameters);
             gone = gone + make_objects_late(analyses, analyses.parameters);

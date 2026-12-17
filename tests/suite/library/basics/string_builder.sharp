@@ -15,17 +15,17 @@ import ( std.testing )
  */
 
 class version : printable {
-    major : decimal = 0;
+    major : double = 0;
 
-    version(m: decimal) { major = m; }
+    version(m: double) { major = m; }
 
     override def to_string() : string? = new string("version");
 }
 
 /** the first `count` characters of the builder, as a string */
-def text_of(builder: string_builder, count: decimal): string {
+def text_of(builder: string_builder, count: double): string {
     text : string = "";
-    for(i : decimal = 0; i < count; i++) {
+    for(i : double = 0; i < count; i++) {
         text = text + builder.at(i);
     }
     return text;
@@ -51,7 +51,7 @@ def hello_world_builder() : string_builder {
 /** 1000 times "0123456789" */
 def digits_builder() : string_builder {
     digits := new string_builder();
-    for(i : decimal = 0; i < 1000; i++) {
+    for(i : double = 0; i < 1000; i++) {
         digits.append("0123456789");
     }
     return digits;
@@ -61,7 +61,7 @@ def digits_builder() : string_builder {
 def story_builder() : string_builder {
     piece : string = "The quick brown fox jumps over the lazy dog. ";      // 45 characters
     story := new string_builder();
-    for(i : decimal = 0; i < 200; i++) {
+    for(i : double = 0; i < 200; i++) {
         story.append(piece);
     }
     return story;
@@ -83,9 +83,9 @@ tests "suite.library.basics.string_builder" {
     test "appending an empty string adds nothing" { expect(text_of(abcdef_builder(), 6)).should_be("abcdef"); }
 
     // ---- at: one character
-    test "at(0)" { expect(abcdef_builder().at(0).value).should_be('a'); }
-    test "at(3)" { expect(abcdef_builder().at(3).value).should_be('d'); }
-    test "at(5), the last character" { expect(abcdef_builder().at(5).value).should_be('f'); }
+    test "at(0)" { expect(abcdef_builder().at(0)).should_be('a'); }
+    test "at(3)" { expect(abcdef_builder().at(3)).should_be('d'); }
+    test "at(5), the last character" { expect(abcdef_builder().at(5)).should_be('f'); }
     test "[] is the same as at" {
         sb := abcdef_builder();
         expect(sb[1].value).should_be('b');
@@ -123,8 +123,8 @@ tests "suite.library.basics.string_builder" {
         chain.append("one").append(",").append("two").append(',').append("three");
         returned := chain.append("!");
         returned.append("?");                       // goes into `chain`: append returned the builder itself
-        expect(chain.at(13).value).named("first append").should_be('!');
-        expect(chain.at(14).value).named("append through the returned value").should_be('?');
+        expect(chain.at(13)).named("first append").should_be('!');
+        expect(chain.at(14)).named("append through the returned value").should_be('?');
     }
 
     // ---- += with a string
@@ -269,17 +269,17 @@ tests "suite.library.basics.string_builder" {
         before_each { digits = digits_builder(); }
 
         test "long text: the start" { expect(text_of(digits, 12)).should_be("012345678901"); }
-        test "long text: character 254" { expect(digits.at(254).value).should_be('4'); }
-        test "long text: character 255 (first one past the first capacity)" { expect(digits.at(255).value).should_be('5'); }
-        test "long text: character 256" { expect(digits.at(256).value).should_be('6'); }
-        test "long text: character 5005" { expect(digits.at(5005).value).should_be('5'); }
-        test "long text: the last character, 9999" { expect(digits.at(9999).value).should_be('9'); }
+        test "long text: character 254" { expect(digits.at(254)).should_be('4'); }
+        test "long text: character 255 (first one past the first capacity)" { expect(digits.at(255)).should_be('5'); }
+        test "long text: character 256" { expect(digits.at(256)).should_be('6'); }
+        test "long text: character 5005" { expect(digits.at(5005)).should_be('5'); }
+        test "long text: the last character, 9999" { expect(digits.at(9999)).should_be('9'); }
 
         // every one of the 10000 characters: 1000 times the digits 0..9, their sum is 45000
         test "long text: every character is the right digit" {
-            sum : decimal = 0;
-            for(i : decimal = 0; i < 10000; i++) {
-                sum += digits.at(i).value - '0';
+            sum : double = 0;
+            for(i : double = 0; i < 10000; i++) {
+                sum += digits.at(i) - '0';
             }
             expect(sum).should_be(45000);
         }
@@ -288,16 +288,16 @@ tests "suite.library.basics.string_builder" {
     // ---- a long text built one character at a time
     test "3000 single characters, and the one after them" {
         stars := new string_builder();
-        for(i : decimal = 0; i < 3000; i++) {
+        for(i : double = 0; i < 3000; i++) {
             stars.append('*');
         }
         stars.append('#');
-        count : decimal = 0;
-        for(i : decimal = 0; i < 3000; i++) {
-            if(stars.at(i).value == '*') count++;
+        count : double = 0;
+        for(i : double = 0; i < 3000; i++) {
+            if(stars.at(i) == '*') count++;
         }
         expect(count).named("stars").should_be(3000);
-        expect(stars.at(3000).value).named("the one after them").should_be('#');
+        expect(stars.at(3000)).named("the one after them").should_be('#');
     }
 
     // ---- a long text made of long pieces
@@ -305,19 +305,19 @@ tests "suite.library.basics.string_builder" {
         story : string_builder;
         before_each { story = story_builder(); }
 
-        test "long pieces: first character" { expect(story.at(0).value).should_be('T'); }
-        test "long pieces: start of the last piece (199 * 45)" { expect(story.at(8955).value).should_be('T'); }
-        test "long pieces: the last full stop (9000 - 2)" { expect(story.at(8998).value).should_be('.'); }
+        test "long pieces: first character" { expect(story.at(0)).should_be('T'); }
+        test "long pieces: start of the last piece (199 * 45)" { expect(story.at(8955)).should_be('T'); }
+        test "long pieces: the last full stop (9000 - 2)" { expect(story.at(8998)).should_be('.'); }
         test "long pieces: starts_with" { expect_true(story.starts_with("The quick brown fox")); }
     }
 
     // ---- many builders
     test "200 short-lived builders" {
-        made : decimal = 0;
-        for(i : decimal = 0; i < 200; i++) {
+        made : double = 0;
+        for(i : double = 0; i < 200; i++) {
             temp := new string_builder("item");
             temp.append("-ok");
-            if(temp.at(6).value == 'k') made++;
+            if(temp.at(6) == 'k') made++;
         }
         expect(made).should_be(200);
     }

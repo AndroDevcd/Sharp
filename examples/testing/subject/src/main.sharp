@@ -34,16 +34,16 @@ import (
 
 class payment_gateway {
     payment_gateway() { println("    (a real connection to the bank is opened)"); }
-    def charge(amount: _int64, currency: string) : bool { return true; }
+    def charge(amount: long, currency: string) : bool { return true; }
 }
 
 class stock {
-    def left(item: string) : _int64 { return 100; }
-    def take(item: string, count: _int64) { }
+    def left(item: string) : long { return 100; }
+    def take(item: string, count: long) { }
 }
 
 class mailer {
-    def receipt(to: string, amount: _int64) { }
+    def receipt(to: string, amount: long) { }
 }
 
 class checkout {
@@ -55,7 +55,7 @@ class checkout {
     checkout(currency: string) { self->currency = currency; }
 
     /** sell `count` of `item` at `price` each; false when there are too few, or the payment fails */
-    def sell(to: string, item: string, count: _int64, price: _int64) : bool {
+    def sell(to: string, item: string, count: long, price: long) : bool {
         if(shelf.left(item) < count) { return false; }
         if(!gateway.charge(count * price, currency)) { return false; }
         shelf.take(item, count);

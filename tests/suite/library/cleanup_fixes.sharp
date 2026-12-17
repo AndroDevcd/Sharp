@@ -9,7 +9,7 @@ import ( std.testing, std.io, std.util, std.math, std.collections, platform )
  * wrappers, char_buffer with what text_buffer had).
  */
 
-def work(args: object[]) : int_ref { return 0; }
+def work(args: object[]) : int { return 0; }
 
 /** "abc" and two dots */
 def filled_buffer() : char_buffer {
@@ -30,14 +30,14 @@ def two_ages() : hash_map<string, int_ref> {
 def sorted_synced() : synced_list<int_ref> {
     shared := new synced_list<int_ref>();
     shared.add(3); shared.add(1); shared.add(2);
-    shared.sort({ a: int_ref, b: int_ref -> (decimal) return a.value - b.value; });
+    shared.sort({ a: int_ref, b: int_ref -> (double) return a.value - b.value; });
     return shared;
 }
 
 /** 5, 3, 9, 1, sorted */
 def sorted_numbers() : list<int_ref> {
     numbers := list_of<int_ref>(new int_ref[] { 5, 3, 9, 1 });
-    numbers.sort({ a: int_ref, b: int_ref -> (decimal) return a.value - b.value; });
+    numbers.sort({ a: int_ref, b: int_ref -> (double) return a.value - b.value; });
     return numbers;
 }
 
@@ -73,7 +73,7 @@ tests "suite.library.cleanup_fixes" {
         test "a number as text: very small" { expect(number_to_string(1e-20)).should_be("1e-20"); }
         test "io_strings and std.math agree" { expect(io_strings.number_to_string(1.5e300)).should_be(number_to_string(1.5e300)); }
         test "...and so does a number added to a text" {
-            small : decimal = 0.1;
+            small : double = 0.1;
             expect("" + small).should_be(number_to_string(small));
         }
         test "NaN" { expect("" + NaN).should_be("NaN"); }
@@ -116,7 +116,7 @@ tests "suite.library.cleanup_fixes" {
         test "set_threshold: the map still grows and finds" {
             tiny := new hash_map<string, int_ref>(0);
             tiny.set_threshold(0.5);
-            for(i : _int64 = 0; i < 100; i++) { tiny.put("k" + i, new int_ref(i)); }
+            for(i : long = 0; i < 100; i++) { tiny.put("k" + i, new int_ref(i)); }
             expect(tiny.at("k77")!!.value).should_be(77);
         }
         test "a threshold of 0" { expect_throws<illegal_argument_exception>() { new hash_map<string, int_ref>(0).set_threshold(0); }; }
@@ -182,7 +182,7 @@ tests "suite.library.cleanup_fixes" {
             expect_true(!numbers.is_empty() && numbers.contains(9));
         }
         test "var_arrays.order_of: equal numbers keep their order" {
-            keys := new decimal[] { 30, 10, 20, 10 };
+            keys := new double[] { 30, 10, 20, 10 };
             order := var_arrays.order_of(keys);
             expect("" + order[0] + order[1] + order[2] + order[3]).should_be("1320");
         }
@@ -208,7 +208,7 @@ tests "suite.library.cleanup_fixes" {
         }
         test "remove takes one out, once; the other is still there" {
             group := thread_group.main_group;
-            before : _int64 = group.size();
+            before : long = group.size();
             expect_true(group.remove(first!!.get_id()));
             expect_false(group.remove(first!!.get_id()));
             expect_true(group.find(second!!.get_id()) == second!! && group.size() == before - 1);

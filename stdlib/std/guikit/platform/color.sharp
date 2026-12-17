@@ -22,13 +22,13 @@ import (
  * argument instead of four. C++ comparison: a uint32_t RGBA colour.
  */
 stable class color {
-    red   : _int32;
-    green : _int32;
-    blue  : _int32;
-    alpha : _int32;
-    packed : _int64;        // 0xRRGGBBAA, worked out once here
+    red   : int;
+    green : int;
+    blue  : int;
+    alpha : int;
+    packed : long;        // 0xRRGGBBAA, worked out once here
 
-    color(r: _int32, g: _int32, b: _int32, a: _int32) {
+    color(r: int, g: int, b: int, a: int) {
         red = clamp(r);
         green = clamp(g);
         blue = clamp(b);
@@ -37,12 +37,12 @@ stable class color {
     }
 
     /** the same colour, more or less see-through: c.with_alpha(128) */
-    def with_alpha(a: _int32) : color {
+    def with_alpha(a: int) : color {
         return new color(red, green, blue, a);
     }
 
     // keep a channel inside 0..255 so a wrong number can never spill into its neighbour
-    private static def clamp(value: _int32) : _int32 {
+    private static def clamp(value: int) : int {
         if(value < 0) { return 0; }
         if(value > 255) { return 255; }
         return value;

@@ -12,10 +12,10 @@ import ( std.testing, std.io.coroutines, platform.kernel )
 
 class ticket {
     size : string = "";
-    cost : _int64 = 0;
+    cost : long = 0;
     seats : list<string> = new list<string>();
 
-    ticket(size: string, cost: _int64, first_seat: string) {
+    ticket(size: string, cost: long, first_seat: string) {
         self->size = size;
         self->cost = cost;
         seats.add(first_seat);
@@ -55,8 +55,8 @@ tests "suite.library.testing.values_and_delays" {
             expect(said_by() { expect(three("a", "b", "c")).should_be(two); }).should_contain("they differ at [2]: expected nothing there (2 items), but was \"c\"");
         }
         test "two number arrays" {
-            expect(new _int64[] { 1, 2, 3 }).should_be(new _int64[] { 1, 2, 3 });
-            expect(said_by() { expect(new _int64[] { 1, 2, 3 }).should_be(new _int64[] { 1, 5, 3 }); }).should_contain("they differ at [1]: expected 5, but was 2");
+            expect(new long[] { 1, 2, 3 }).should_be(new long[] { 1, 2, 3 });
+            expect(said_by() { expect(new long[] { 1, 2, 3 }).should_be(new long[] { 1, 5, 3 }); }).should_contain("they differ at [1]: expected 5, but was 2");
         }
         test "two objects, field by field, as deep as they go" {
             expect(new ticket("large", 18, "A1")).should_be(new ticket("large", 18, "A1"));
@@ -118,7 +118,7 @@ tests "suite.library.testing.values_and_delays" {
     tests "delays" {
         test "a delay in a coroutine ends when the test moves its clock" {
             time := test_time();
-            done := new _int64[1];
+            done := new long[1];
             waiting := launch { ->
                 delay(40 * 60000);          // forty minutes
                 done[0] = 1;
@@ -147,7 +147,7 @@ tests "suite.library.testing.values_and_delays" {
         }
         test "a delay in the test's own lines moves the clock itself" {
             time := test_time();
-            before : decimal = time.millis();
+            before : double = time.millis();
             delay(5000);
             expect(time.millis() - before).should_be(5000);
         }
@@ -173,7 +173,7 @@ tests "suite.library.testing.values_and_delays" {
 
 /** real milliseconds since it was made (the runtime's clock, whatever the test's time says) */
 class stopwatch_start {
-    began : _int64 = 0;
-    stopwatch_start() { began = vm.time_in_nanoseconds().value; }
-    def passed() : _int64 { return (vm.time_in_nanoseconds().value - began) / 1000000; }
+    began : long = 0;
+    stopwatch_start() { began = vm.time_in_nanoseconds(); }
+    def passed() : long { return (vm.time_in_nanoseconds() - began) / 1000000; }
 }

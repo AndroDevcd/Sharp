@@ -2,14 +2,14 @@ mod suite.library.text2.html_escaping;
 
 import ( std.testing, std.text, std.io )
 
-def of(points: _int64[]) : string {
+def of(points: long[]) : string {
     return utf8.from_code_points(points);
 }
 
 def listed(text: string) : string {
     points := utf8.code_points(text);
     out := "";
-    for(i : _int64 = 0; i < sizeof(points); i++) {
+    for(i : long = 0; i < sizeof(points); i++) {
         if(i > 0) { out = out + " "; }
         out = out + points[i];
     }
@@ -17,11 +17,11 @@ def listed(text: string) : string {
 }
 
 /** a text of random characters, many of them the ones that matter to HTML */
-def risky_text(seed: _int64, length: _int64) : string {
+def risky_text(seed: long, length: long) : string {
     pool := new string[] { "<", ">", "&", "\"", "'", "`", "=", "/", " ", "a", "Z", "5", "%", ";", "#", "\\", "\n", "é", "日", "😀", "&amp;", "&lt;", "&#65;", "</script>", "javascript:", "--", "$", "{", "}", ":", "?" };
     out := new string_builder("");
-    state : _int64 = seed;
-    for(i : _int64 = 0; i < length; i++) {
+    state : long = seed;
+    for(i : long = 0; i < length; i++) {
         state = (state * 1103515245 + 12345) & 0x7FFFFFFF;
         out.append(pool[(state >> 8) % sizeof(pool)]);
     }
@@ -39,7 +39,7 @@ tests "suite.library.text2.html_escaping" {
         }
         test "escape_attribute escapes both quotes, the backtick, and NUL" {
             expect(html.escape_attribute("say \"hi\" it's <b>&`")).should_be("say &quot;hi&quot; it&#39;s &lt;b&gt;&amp;&#96;");
-            expect(listed(html.escape_attribute(of(new _int64[] { 97, 0, 98 })))).should_be("97 65533 98");
+            expect(listed(html.escape_attribute(of(new long[] { 97, 0, 98 })))).should_be("97 65533 98");
         }
         test "escape_attribute_unquoted writes every ASCII symbol as a reference" {
             expect(html.escape_attribute_unquoted("a b=c")).should_be("a&#x20;b&#x3D;c");
@@ -48,7 +48,7 @@ tests "suite.library.text2.html_escaping" {
             expect(html.escape_attribute_unquoted("é")).should_be("é");
         }
         test "ill-formed bytes become the replacement character first" {
-            bad := new string(new _int8[] { 60, 0 - 1, 62 }, 0, 3);
+            bad := new string(new char[] { 60, 0 - 1, 62 }, 0, 3);
             expect(listed(html.escape_text(bad))).should_be("38 108 116 59 65533 38 103 116 59");
         }
     }
@@ -72,7 +72,7 @@ tests "suite.library.text2.html_escaping" {
             expect(html.unescape_url_component("", false)).should_be("");
         }
         test "component encoding and decoding round trip" {
-            for(i : _int64 = 0; i < 100; i++) {
+            for(i : long = 0; i < 100; i++) {
                 t := risky_text(i * 7 + 1, 12);
                 expect(html.unescape_url_component(html.escape_url_component(t), false)).should_be(t);
             }
@@ -102,7 +102,7 @@ tests "suite.library.text2.html_escaping" {
             expect(html.escape_javascript("a\nb\r\tc")).should_be("a\\nb\\r\\tc");
             expect(html.escape_javascript("back\\slash")).should_be("back\\\\slash");
             expect(html.escape_javascript("say \"x\" `y` $${z}")).should_be("say \\u0022x\\u0022 \\u0060y\\u0060 \\u0024{z}");
-            expect(html.escape_javascript(of(new _int64[] { 97, 8232, 8233, 0, 31, 127 }))).should_be("a\\u2028\\u2029\\u0000\\u001F\\u007F");
+            expect(html.escape_javascript(of(new long[] { 97, 8232, 8233, 0, 31, 127 }))).should_be("a\\u2028\\u2029\\u0000\\u001F\\u007F");
             expect(html.escape_javascript("<!-- & -->")).should_be("\\u003C!-- \\u0026 --\\u003E");
             expect(html.escape_javascript("é日😀")).should_be("é日😀");
         }
@@ -111,7 +111,7 @@ tests "suite.library.text2.html_escaping" {
             expect(html.javascript_string("")).should_be("\"\"");
         }
         test "escaped JavaScript never holds a character that could end a string or a script" {
-            for(i : _int64 = 0; i < 100; i++) {
+            for(i : long = 0; i < 100; i++) {
                 s := html.escape_javascript(risky_text(i * 13 + 5, 16));
                 expect_false(s.contains("<"));
                 expect_false(s.contains(">"));
@@ -142,7 +142,7 @@ tests "suite.library.text2.html_escaping" {
             expect(html.unescape("&Lt;")).should_be("≪");
             expect(listed(html.unescape("&NotEqualTilde;"))).should_be("8770 824");
             expect(html.unescape("&hearts;&spades;")).should_be("♥♠");
-            expect(html.unescape("&nbsp;")).should_be(of(new _int64[] { 160 }));
+            expect(html.unescape("&nbsp;")).should_be(of(new long[] { 160 }));
         }
         test "text that is not a reference stays" {
             expect(html.unescape("AT&T")).should_be("AT&T");
@@ -203,7 +203,7 @@ tests "suite.library.text2.html_escaping" {
             expect(html_entities.lookup("aacute")).should_be("á");
         }
         test "escaping and reading give the text back" {
-            for(i : _int64 = 0; i < 200; i++) {
+            for(i : long = 0; i < 200; i++) {
                 t := risky_text(i * 3 + 2, 14);
                 expect(html.unescape(html.escape_text(t))).should_be(t);
                 expect(html.unescape_attribute(html.escape_attribute(t))).should_be(t);
@@ -212,7 +212,7 @@ tests "suite.library.text2.html_escaping" {
             }
         }
         test "escaped text holds nothing that could start a tag or a reference" {
-            for(i : _int64 = 0; i < 200; i++) {
+            for(i : long = 0; i < 200; i++) {
                 s := html.escape_text(risky_text(i * 5 + 9, 14));
                 expect_false(s.contains("<"));
                 expect_false(s.contains(">"));
@@ -257,12 +257,12 @@ tests "suite.library.text2.html_escaping" {
             expect(html.strip_tags("no markup")).should_be("no markup");
         }
         test "random markup: the result has no complete tag left" {
-            for(i : _int64 = 0; i < 200; i++) {
+            for(i : long = 0; i < 200; i++) {
                 s := html.strip_tags(risky_text(i * 11 + 3, 14));
                 // a "<" followed by a letter would be a tag: none must be left
-                for(k : _int64 = 0; k + 1 < sizeof(s.data); k++) {
+                for(k : long = 0; k + 1 < sizeof(s.data); k++) {
                     if(s.data!![k] == 60) {
-                        next : _int64 = s.data!![k + 1];
+                        next : long = s.data!![k + 1];
                         expect_false((next >= 97 && next <= 122) || (next >= 65 && next <= 90));
                     }
                 }

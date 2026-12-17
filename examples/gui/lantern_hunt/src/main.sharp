@@ -35,25 +35,25 @@ import (
  * camera) is kept in plain variables and changed in on_frame.
  */
 
-const LANTERNS : _int64 = 8;
-const BARRELS : _int64 = 10;
-const SECONDS : decimal = 100;
-const LAND : decimal = 240;                 // the valley is this many metres square
+const LANTERNS : long = 8;
+const BARRELS : long = 10;
+const SECONDS : double = 100;
+const LAND : double = 240;                 // the valley is this many metres square
 
-const WAITING : _int64 = 0;
-const PLAYING : _int64 = 1;
-const WON : _int64 = 2;
-const LOST : _int64 = 3;
+const WAITING : long = 0;
+const PLAYING : long = 1;
+const WON : long = 2;
+const LOST : long = 3;
 
 /** how high the valley's ground is at (x, z): two long swells and some smaller ones */
-def ground_at(x: decimal, z: decimal) : decimal {
+def ground_at(x: double, z: double) : double {
     return 6 + sin(x * 0.045) * 5 + cos(z * 0.06) * 4 + sin((x + z) * 0.11) * 1.6
         + sin(x * 0.31) * cos(z * 0.27) * 0.5;
 }
 
 /** a number from 0 to 1 that looks random and is always the same for the same n */
-def chance(n: decimal) : decimal {
-    v : decimal = sin(n * 12.9898) * 43758.5453;
+def chance(n: double) : double {
+    v : double = sin(n * 12.9898) * 43758.5453;
     return v - floor(v);
 }
 
@@ -70,18 +70,18 @@ class lantern_hunt base composable {
     barrels : thing[]? = null;
 
     // where the lanterns stand, and which have been found
-    lantern_x := new decimal[LANTERNS];
-    lantern_z := new decimal[LANTERNS];
+    lantern_x := new double[LANTERNS];
+    lantern_z := new double[LANTERNS];
     taken := new bool[LANTERNS];
 
-    time_left : decimal = SECONDS;
+    time_left : double = SECONDS;
     assets : string = "";
     straight_in : bool = false;             // start playing at once (main sets it)
 
     def make_world() {
         assets = program_folder() + "/assets/";
 
-        land = terrain(LAND, 96, { x: decimal, z: decimal -> return ground_at(x, z); });
+        land = terrain(LAND, 96, { x: double, z: double -> return ground_at(x, z); });
         land!!.texture(made_texture("grass", 1), 60);
         fir = pine(3);
         oak = tree(7);
@@ -97,20 +97,20 @@ class lantern_hunt base composable {
         };
 
         // the lanterns: each somewhere between 18 and 85 metres from the middle, always the same places
-        for(i : _int64 = 0; i < LANTERNS; i++) {
-            round : decimal = chance(i + 11) * PI_VALUE * 2;
-            far : decimal = 18 + 67 * chance(i + 37);
+        for(i : long = 0; i < LANTERNS; i++) {
+            round : double = chance(i + 11) * PI_VALUE * 2;
+            far : double = 18 + 67 * chance(i + 37);
             lantern_x[i] = LAND / 2 + cos(round) * far;
             lantern_z[i] = LAND / 2 + sin(round) * far;
         }
 
         // the barrels: kept as things, so that the explorer can be asked whether it touches one
         made := new thing[BARRELS];
-        for(i : _int64 = 0; i < BARRELS; i++) {
-            round : decimal = chance(i + 71) * PI_VALUE * 2;
-            far : decimal = 6 + 40 * chance(i + 91);
-            x : decimal = LAND / 2 + cos(round) * far;
-            z : decimal = LAND / 2 + sin(round) * far;
+        for(i : long = 0; i < BARRELS; i++) {
+            round : double = chance(i + 71) * PI_VALUE * 2;
+            far : double = 6 + 40 * chance(i + 91);
+            x : double = LAND / 2 + cos(round) * far;
+            z : double = LAND / 2 + sin(round) * far;
             made[i] = model(assets + "Barrel_01/Barrel_01.gltf").at(x, ground_at(x, z), z).turn(chance(i) * 360).scale(1.5);
         }
         barrels = made;
@@ -120,7 +120,7 @@ class lantern_hunt base composable {
 
     /** everything back to the beginning of a game */
     def start_over() {
-        for(i : _int64 = 0; i < LANTERNS; i++) { taken[i] = false; }
+        for(i : long = 0; i < LANTERNS; i++) { taken[i] = false; }
         time_left = SECONDS;
         explorer!!.at(LAND / 2, ground_at(LAND / 2, LAND / 2), LAND / 2).turn(20);
         found.value = 0;
@@ -130,8 +130,8 @@ class lantern_hunt base composable {
     /** one frame of the game: the keys, the ground, the barrels, the lanterns, the clock */
     def play(f: frame) {
         me := explorer!!;
-        was_x : decimal = me.x;
-        was_z : decimal = me.z;
+        was_x : double = me.x;
+        was_z : double = me.z;
 
         if(f.key_down(KEY_LEFT) == 1 || f.key_down('a') == 1) { me.turn_by(0 - 130 * f.step); }
         if(f.key_down(KEY_RIGHT) == 1 || f.key_down('d') == 1) { me.turn_by(130 * f.step); }
@@ -140,7 +140,7 @@ class lantern_hunt base composable {
 
         // stay on the land, and out of the barrels
         blocked : bool = me.x < 4 || me.z < 4 || me.x > LAND - 4 || me.z > LAND - 4;
-        for(i : _int64 = 0; i < BARRELS && !blocked; i++) {
+        for(i : long = 0; i < BARRELS && !blocked; i++) {
             if(me.touches(barrels!![i])) { blocked = true; }
         }
         if(blocked) {
@@ -150,10 +150,10 @@ class lantern_hunt base composable {
         me.at(me.x, land!!.height_at(me.x, me.z), me.z);
 
         // a lantern within reach is found
-        for(i : _int64 = 0; i < LANTERNS; i++) {
+        for(i : long = 0; i < LANTERNS; i++) {
             if(taken[i]) { continue; }
-            dx : decimal = lantern_x[i] - me.x;
-            dz : decimal = lantern_z[i] - me.z;
+            dx : double = lantern_x[i] - me.x;
+            dz : double = lantern_z[i] - me.z;
             if(dx * dx + dz * dz < 1.7 * 1.7) {
                 taken[i] = true;
                 found.value = found.value + 1;                  // the screen is built again: the lantern is gone
@@ -166,7 +166,7 @@ class lantern_hunt base composable {
             time_left = 0;
             phase.value = LOST;
         }
-        whole : decimal = ceil(time_left);
+        whole : double = ceil(time_left);
         if(whole != seconds_shown.value) { seconds_shown.value = whole; }       // the clock on screen: once a second
     }
 
@@ -186,10 +186,10 @@ class lantern_hunt base composable {
             scatter(fir!!, 900).on(land!!).seed(1).clear_of(LAND / 2, LAND / 2, 12);
             scatter(oak!!, 320).on(land!!).seed(2).clear_of(LAND / 2, LAND / 2, 12);
 
-            for(i : _int64 = 0; i < BARRELS; i++) { add(barrels!![i]); }
+            for(i : long = 0; i < BARRELS; i++) { add(barrels!![i]); }
 
             // the lanterns still to be found: each turns and floats, and lights the ground round it
-            for(i : _int64 = 0; i < LANTERNS; i++) {
+            for(i : long = 0; i < LANTERNS; i++) {
                 if(taken[i]) { continue; }
                 group {
                     model(assets + "Lantern_01/Lantern_01.gltf").scale(2.4).spin(50).glow(0.35);
@@ -205,11 +205,11 @@ class lantern_hunt base composable {
                 if(phase.value == PLAYING) {
                     play(f);
                     // the camera: behind and above the explorer, looking a little over its head
-                    round : decimal = me.heading * PI_VALUE / 180;
+                    round : double = me.heading * PI_VALUE / 180;
                     eye.at(me.x - sin(round) * 6, me.y + 3.1, me.z + cos(round) * 6).look_at(me.x, me.y + 1.5, me.z);
                 } else {
                     // not playing: the camera drifts round the explorer
-                    round : decimal = f.time * 0.18;
+                    round : double = f.time * 0.18;
                     eye.at(me.x + sin(round) * 13, me.y + 6, me.z + cos(round) * 13).look_at(me.x, me.y + 1.2, me.z);
                 }
             };

@@ -30,13 +30,13 @@ class stored_column {
 /** the class a column kind comes from: what SQLite stores */
 class column_kinds {
     static def without_mark(source: string) : string {
-        if(source.size() > 0 && source.at(source.size() - 1).value == '?') { return source.substring(0, source.size() - 1); }
+        if(source.size() > 0 && source.at(source.size() - 1) == '?') { return source.substring(0, source.size() - 1); }
         return source;
     }
 
     static def is_plain_number(source: string) : bool {
-        return source == "decimal" || source == "_int8" || source == "_int16" || source == "_int32" || source == "_int64"
-            || source == "_uint8" || source == "_uint16" || source == "_uint32" || source == "_uint64";
+        return source == "double" || source == "char" || source == "short" || source == "int" || source == "long"
+            || source == "uchar" || source == "ushort" || source == "uint" || source == "ulong";
     }
 
     static def is_number_class(name: string) : bool {
@@ -45,7 +45,7 @@ class column_kinds {
     }
 
     static def is_real(source: string) : bool {
-        return source == "decimal" || source == "std#double_ref";
+        return source == "double" || source == "std#double_ref";
     }
 
     static def is_time(name: string) : bool {
@@ -66,7 +66,7 @@ class column_kinds {
         if(!type.is_known) { return ""; }
         source : string = without_mark(type.source);
         if(type.is_array) {
-            if(source == "_int8[]" || source == "_uint8[]") { return "bytes"; }
+            if(source == "char[]" || source == "uchar[]") { return "bytes"; }
             return "";
         }
         if(type.is_text) { return "text"; }
@@ -211,9 +211,9 @@ class converter_table {
     }
 
     /** read the `@converter` functions of these classes; the number of mistakes (each said at the database class) */
-    static def load(target: declared, classes: list<declared>, code: generated_code) : _int64 {
+    static def load(target: declared, classes: list<declared>, code: generated_code) : long {
         clear();
-        problems : _int64 = 0;
+        problems : long = 0;
         tos := new list<converter_pair>();
         foreach(holder in classes) {
             foreach(function in holder.functions) {

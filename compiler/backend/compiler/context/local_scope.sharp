@@ -11,7 +11,7 @@ import (
 /**
  * THE SCOPE CHAIN: which local variables a piece of code can see
  *
- *      def f(a: _int64) {          scope 1: a
+ *      def f(a: long) {          scope 1: a
  *          b := 1;                          b
  *          if(a > 0) {             scope 2 (outer: scope 1): c
  *              c := 2;
@@ -44,7 +44,7 @@ class local_scope {
     outer : local_scope?;
     function : sharp_function?;                         // null: the value of a field
     variables : list<local_variable>?;                  // declared HERE, in order
-    hashes : _int64[]?;                                 // name_hash of each one's name, at the same position
+    hashes : long[]?;                                 // name_hash of each one's name, at the same position
     aliases : hash_map<string, resolved_type>?;         // `alias list<int_ref> as numbers;` written in this block
     names : list<string>?;                              // the names declared here, in order (for did-you-mean)
     loop_record : closure_record?;                      // the scope of a loop: its record, one per pass (closure_record.is_loop)
@@ -69,12 +69,12 @@ class local_scope {
         if(variables == null) {
             variables = new list<local_variable>();
             names = new list<string>();
-            hashes = new _int64[4];
+            hashes = new long[4];
         }
-        count : _int64 = variables!!.size();
+        count : long = variables!!.size();
         if(count >= sizeof(hashes!!)) {
-            grown := new _int64[count * 2];
-            for(i : _int64 = 0; i < count; i++) { grown[i] = hashes!![i]; }
+            grown := new long[count * 2];
+            for(i : long = 0; i < count; i++) { grown[i] = hashes!![i]; }
             hashes = grown;
         }
         hashes!![count] = name_hash(variable.name);
@@ -83,10 +83,10 @@ class local_scope {
     }
 
     /** the variable of this very block called `name` (whose name_hash is `hash`); null when none */
-    def declared_here(name: string, hash: _int64) : local_variable? {
+    def declared_here(name: string, hash: long) : local_variable? {
         if(variables == null) { return null; }
-        known : _int64[] = hashes!!;
-        for(i : _int64 = variables!!.size() - 1; i >= 0; i--) {
+        known : long[] = hashes!!;
+        for(i : long = variables!!.size() - 1; i >= 0; i--) {
             if(known[i] == hash) {
                 candidate := variables!!.at(i);
                 if(candidate.name == name) { return candidate; }
@@ -103,7 +103,7 @@ class local_scope {
 
     /** the variable called `name` that code in this scope sees; null when there is none */
     def find(name: string) : local_variable? {
-        hash : _int64 = name_hash(name);
+        hash : long = name_hash(name);
         current : local_scope? = self;
         while(current != null) {
             if(current!!.variables != null) {
@@ -122,7 +122,7 @@ class local_scope {
      * a lambda the lambda's own name simply wins.
      */
     def find_in_same_function(name: string) : local_variable? {
-        hash : _int64 = name_hash(name);
+        hash : long = name_hash(name);
         current : local_scope? = self;
         while(current != null && current!!.function == function) {
             if(current!!.variables != null) {
@@ -152,7 +152,7 @@ class local_scope {
         current : local_scope? = self;
         while(current != null) {
             if(current!!.names != null) {
-                for(i : _int64 = 0; i < current!!.names!!.size(); i++) { known.add(current!!.names!!.at(i)); }
+                for(i : long = 0; i < current!!.names!!.size(); i++) { known.add(current!!.names!!.at(i)); }
             }
             current = current!!.outer;
         }

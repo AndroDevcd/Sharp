@@ -11,8 +11,8 @@ import (
  *      class to_home base route { }                    // a screen that needs nothing
  *
  *      class to_detail base route {                    // a screen that needs to know which item
- *          id : _int64;
- *          to_detail(n: _int64) { id = n; }
+ *          id : long;
+ *          to_detail(n: long) { id = n; }
  *      }
  *
  * Going somewhere is making a route and handing it to the navigator:
@@ -41,7 +41,7 @@ stable class route {
  */
 interface screen_kind {
     /** is `where` a route this line of the screen list is for? */
-    def accepts(where: route) : _int64;
+    def accepts(where: route) : long;
 
     /** build the screen for `where`: the widgets are made into whichever container is open (scope.sharp) */
     def fill(where: route);
@@ -50,7 +50,7 @@ interface screen_kind {
     def title() : string;
 
     /** 1 for a top-level screen written with tab<...>(...), 0 for one written with screen<...>() */
-    def is_tab() : _int64;
+    def is_tab() : long;
 
     /**
      * A tab's own route, made fresh: what opens the tab the first time the tab
@@ -75,7 +75,7 @@ stable class typed_screen<t base route> : screen_kind {
         make = content;
     }
 
-    override def accepts(where: route) : _int64 {
+    override def accepts(where: route) : long {
         if(where is t) { return 1; }
         return 0;
     }
@@ -88,7 +88,7 @@ stable class typed_screen<t base route> : screen_kind {
         return "";
     }
 
-    override def is_tab() : _int64 {
+    override def is_tab() : long {
         return 0;
     }
 
@@ -116,7 +116,7 @@ stable class typed_tab<t base route> : screen_kind {
         make = content;
     }
 
-    override def accepts(where: route) : _int64 {
+    override def accepts(where: route) : long {
         if(where is t) { return 1; }
         return 0;
     }
@@ -129,7 +129,7 @@ stable class typed_tab<t base route> : screen_kind {
         return words;
     }
 
-    override def is_tab() : _int64 {
+    override def is_tab() : long {
         return 1;
     }
 

@@ -36,7 +36,7 @@ import (
  *      C++ comparison: `assign_through_index_operator` in assign_expression.cpp.
  *      Kotlin calls `set(i, x)` for the same thing, Python `__setitem__`.
  */
-def store_through_index(context: analysis_context, node: _int64, index_call: bound_call, value: bound_expression) : bound_expression {
+def store_through_index(context: analysis_context, node: long, index_call: bound_call, value: bound_expression) : bound_expression {
     error_type : resolved_type = context.session.types.error_type;
     on : bound_expression = index_call.on!!;
     if(on.type.kind == RT_CLASS && index_call.arguments != null) {
@@ -44,7 +44,7 @@ def store_through_index(context: analysis_context, node: _int64, index_call: bou
         functions := operator_functions(context, owner, "put");
         if(functions.size() > 0) {
             arguments := new list<call_argument>();
-            for(i : _int64 = 0; i < index_call.arguments!!.size(); i++) {
+            for(i : long = 0; i < index_call.arguments!!.size(); i++) {
                 index := index_call.arguments!!.at(i);
                 arguments.add(new call_argument(index, index.node));
             }
@@ -93,9 +93,9 @@ def store_through_index(context: analysis_context, node: _int64, index_call: bou
  * the mistake is the value's type, and the message says so (E0410) instead
  * of claiming the class cannot store items.
  */
-def put_refusing_only_the_value(result: overload_result, argument_count: _int64) : call_candidate? {
+def put_refusing_only_the_value(result: overload_result, argument_count: long) : call_candidate? {
     if(!result.found_none()) { return null; }
-    for(i : _int64 = 0; i < result.rejected.size(); i++) {
+    for(i : long = 0; i < result.rejected.size(); i++) {
         candidate := result.rejected.at(i);
         if(candidate.function.has(FLAG_STATIC) || candidate.wrong_count == 1) { continue; }
         if(candidate.failed_argument == argument_count - 1 && candidate.failed_how != null) { return candidate; }

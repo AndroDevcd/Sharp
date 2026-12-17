@@ -57,12 +57,12 @@ import (
 /** one declaration that has the annotation */
 class annotated_place {
     unit : source_unit;             // the file it is in
-    node : _int64;                  // the declaration: its N_CLASS / N_INTERFACE / N_ENUM, N_VARIABLE, N_FUNCTION, N_PARAMETER ...
+    node : long;                  // the declaration: its N_CLASS / N_INTERFACE / N_ENUM, N_VARIABLE, N_FUNCTION, N_PARAMETER ...
     use_unit : source_unit;         // where the `@name(...)` of THIS annotation is written: `unit`, or the file that
-    use : _int64;                   //   declares the annotation that carries it - and its N_ANNOTATION there
+    use : long;                   //   declares the annotation that carries it - and its N_ANNOTATION there
     carried_by : string;            // "": written at the place; else the name of the annotation written there that brings it
 
-    annotated_place(unit: source_unit, node: _int64, use_unit: source_unit, use: _int64, carried_by: string) {
+    annotated_place(unit: source_unit, node: long, use_unit: source_unit, use: long, carried_by: string) {
         self->unit = unit;
         self->node = node;
         self->use_unit = use_unit;
@@ -71,7 +71,7 @@ class annotated_place {
     }
 
     /** the kind of the declaration's node: N_CLASS, N_VARIABLE, N_FUNCTION, N_PARAMETER ... */
-    def kind() : _int64 {
+    def kind() : long {
         return unit.parsed!!.tree.kinds!![node];
     }
 
@@ -90,8 +90,8 @@ class annotated_place {
  *
  * @param name  the annotation's name without its module: "json"
  */
-def name_is_written(units: list<source_unit>, name: string) : _int64 {
-    for(i : _int64 = 0; i < units.size(); i++) {
+def name_is_written(units: list<source_unit>, name: string) : long {
+    for(i : long = 0; i < units.size(); i++) {
         unit := units.at(i);
         if(unit.parsed == null || unit.written_by_compiler == 1) { continue; }
         if(unit.text.find(name)) { return 1; }
@@ -109,25 +109,25 @@ def places_annotated_with(prog: sharp_program, full_name: string) : list<annotat
     found := new list<annotated_place>();
     wanted := annotation_named(prog, full_name);
     if(wanted == null) { return found; }
-    goes : _int64 = places_of_annotation(prog, wanted!!);
+    goes : long = places_of_annotation(prog, wanted!!);
 
     // (what each annotation met was found to bring: asked once for each)
     known := new list<sharp_declaration>();
     brings := new list<annotation_source?>();
 
-    for(i : _int64 = 0; i < prog.files.size(); i++) {
+    for(i : long = 0; i < prog.files.size(); i++) {
         file := prog.files.at(i);
         // (what the program's own generators wrote in an earlier round is a place like a typed file; the compiler's other written units are not)
         if(file.unit.parsed == null || (file.unit.written_by_compiler == 1 && file.unit.written_by_generator == 0)) { continue; }
         tree : syntax_tree = file.unit.parsed!!.tree;
-        for(list : _int64 = 0; list < tree.count; list++) {
+        for(list : long = 0; list < tree.count; list++) {
             if(tree.kinds!![list] != N_ANNOTATIONS || tree.parents!![list] < 0) { continue; }
-            target : _int64 = tree.parents!![list];
+            target : long = tree.parents!![list];
             // (in front of an `annotation` declaration: what that annotation carries - found through the places it is put)
             if(tree.kinds!![target] == N_ANNOTATION_DECL) { continue; }
             // (a place its `on` does not allow: E0981 later, and no generator sees it - the top of this file)
             if(goes != 0 && (goes & place_of_node_kind(tree.kinds!![target])) == 0) { continue; }
-            for(use : _int64 = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
+            for(use : long = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
                 if(tree.kinds!![use] != N_ANNOTATION) { continue; }
                 named := annotation_at(prog, file, use);
                 if(named == null) { continue; }
@@ -152,14 +152,14 @@ def places_annotated_with(prog: sharp_program, full_name: string) : list<annotat
  * it (the compiler's own account, annotation_declaration.places, is made after the
  * bodies: too late for a generator).
  */
-def places_of_annotation(prog: sharp_program, declared: sharp_declaration) : _int64 {
+def places_of_annotation(prog: sharp_program, declared: sharp_declaration) : long {
     declared_in : source_unit? = declared.unit.annotations_of;
     if(declared_in == null || declared_in!!.parsed == null) { return 0; }
     p : parse_state = declared_in!!.parsed!!;
     tree : syntax_tree = p.tree;
-    for(node : _int64 = tree.first_child!![0]; node >= 0; node = tree.next_sibling!![node]) {
+    for(node : long = tree.first_child!![0]; node >= 0; node = tree.next_sibling!![node]) {
         if(tree.kinds!![node] != N_ANNOTATION_DECL || token_text(p.source, p.table, tree.tokens!![node]) != declared.name) { continue; }
-        places : _int64 = annotation_places_of(p, node);
+        places : long = annotation_places_of(p, node);
         if(places == ANNOTATION_ON_ALL) { return 0; }
         return places;
     }
@@ -167,7 +167,7 @@ def places_of_annotation(prog: sharp_program, declared: sharp_declaration) : _in
 }
 
 /** the place a declaration's node is, for an annotation's `on`: N_INTERFACE is USE_ON_INTERFACE, N_VARIABLE USE_ON_FIELD ... */
-def place_of_node_kind(kind: _int64) : _int64 {
+def place_of_node_kind(kind: long) : long {
     if(kind == N_INTERFACE) { return USE_ON_INTERFACE; }
     if(kind == N_ENUM) { return USE_ON_ENUM; }
     if(kind == N_VARIABLE) { return USE_ON_FIELD; }
@@ -180,7 +180,7 @@ def place_of_node_kind(kind: _int64) : _int64 {
 /** the class, interface or enum a place IS (its node is the class's); null for a place of another kind */
 def class_declared_at(prog: sharp_program, place: annotated_place) : sharp_class? {
     classes : list<sharp_class> = prog.all_classes;
-    for(i : _int64 = 0; i < classes.size(); i++) {
+    for(i : long = 0; i < classes.size(); i++) {
         declared := classes.at(i);
         if(declared.unit == place.unit && declared.node == place.node && declared.written == declared) { return declared; }
     }
@@ -193,16 +193,16 @@ def class_declared_at(prog: sharp_program, place: annotated_place) : sharp_class
  * the quotes; null for anything else (not written, written by name, a number,
  * a constant: the top of this file).
  */
-def text_value_at(place: annotated_place, position: _int64) : string? {
+def text_value_at(place: annotated_place, position: long) : string? {
     p : parse_state = place.use_unit.parsed!!;
     tree : syntax_tree = p.tree;
-    arguments : _int64 = tree.child_of_kind(place.use, N_ARGUMENTS);
+    arguments : long = tree.child_of_kind(place.use, N_ARGUMENTS);
     if(arguments < 0) { return null; }
-    at : _int64 = 0;
-    for(value : _int64 = tree.first_child!![arguments]; value >= 0; value = tree.next_sibling!![value]) {
+    at : long = 0;
+    for(value : long = tree.first_child!![arguments]; value >= 0; value = tree.next_sibling!![value]) {
         if(at == position) {
             if(tree.kinds!![value] != N_LITERAL) { return null; }
-            token : _int64 = tree.tokens!![value];
+            token : long = tree.tokens!![value];
             if(p.kinds[token] != T_STRING) { return null; }
             return string_value(p, token);
         }
@@ -216,9 +216,9 @@ def text_value_at(place: annotated_place, position: _int64) : string? {
 /** where an annotation is written: a file and the N_ANNOTATION in it */
 class annotation_source {
     unit : source_unit;
-    use : _int64;
+    use : long;
 
-    annotation_source(unit: source_unit, use: _int64) {
+    annotation_source(unit: source_unit, use: long) {
         self->unit = unit;
         self->use = use;
     }
@@ -226,9 +226,9 @@ class annotation_source {
 
 /** the class of the annotation `module#name`; null when the program declares none */
 def annotation_named(prog: sharp_program, full_name: string) : sharp_declaration? {
-    cut : _int64 = 0 - 1;
-    for(i : _int64 = 0; i < full_name.size(); i++) {
-        if(full_name.at(i).value == '#') { cut = i; }
+    cut : long = 0 - 1;
+    for(i : long = 0; i < full_name.size(); i++) {
+        if(full_name.at(i) == '#') { cut = i; }
     }
     if(cut < 0) { return null; }
     module := prog.find_module(full_name.substring(0, cut));
@@ -239,16 +239,16 @@ def annotation_named(prog: sharp_program, full_name: string) : sharp_declaration
 }
 
 /** is this the class the compiler wrote for an `annotation` declaration? */
-def is_annotation(declared: sharp_declaration) : _int64 {
+def is_annotation(declared: sharp_declaration) : long {
     return declared.kind == D_CLASS && declared.owner == null && declared.unit.annotations_of != null;
 }
 
 /** the annotation one `@name(...)` (an N_ANNOTATION of `file`) names - through an alias too; null when it names none */
-def annotation_at(prog: sharp_program, file: sharp_file, use: _int64) : sharp_declaration? {
-    name_node : _int64 = file.unit.parsed!!.tree.child_of_kind(use, N_TYPE_NAME);
+def annotation_at(prog: sharp_program, file: sharp_file, use: long) : sharp_declaration? {
+    name_node : long = file.unit.parsed!!.tree.child_of_kind(use, N_TYPE_NAME);
     if(name_node < 0) { return null; }
     named := resolve_type_name(prog, file, name_node, null, 1, null);
-    for(depth : _int64 = 0; depth < 16 && named != null && named!!.kind == D_ALIAS; depth++) {
+    for(depth : long = 0; depth < 16 && named != null && named!!.kind == D_ALIAS; depth++) {
         stands_for := (named!! as sharp_alias).target;
         if(stands_for == null || stands_for!!.declaration == null || stands_for!!.is_array == 1 || stands_for!!.is_nullable == 1) { return null; }
         named = stands_for!!.declaration;
@@ -265,11 +265,11 @@ def annotation_at(prog: sharp_program, file: sharp_file, use: _int64) : sharp_de
  * (A circle among the carriers does not compile; here it simply ends.)
  */
 def source_of(prog: sharp_program, from: sharp_declaration, wanted: sharp_declaration, known: list<sharp_declaration>,
-              brings: list<annotation_source?>, depth: _int64) : annotation_source? {
-    for(i : _int64 = 0; i < known.size(); i++) {
+              brings: list<annotation_source?>, depth: long) : annotation_source? {
+    for(i : long = 0; i < known.size(); i++) {
         if(known.at(i) == from) { return brings.at(i); }
     }
-    slot : _int64 = known.size();
+    slot : long = known.size();
     known.add(from);
     brings.add(null);               // (while it is being worked out: a circle meets this)
     if(depth > 32) { return null; }
@@ -281,11 +281,11 @@ def source_of(prog: sharp_program, from: sharp_declaration, wanted: sharp_declar
     if(file == null) { return null; }
     p : parse_state = declared_in!!.parsed!!;
     tree : syntax_tree = p.tree;
-    for(node : _int64 = tree.first_child!![0]; node >= 0; node = tree.next_sibling!![node]) {
+    for(node : long = tree.first_child!![0]; node >= 0; node = tree.next_sibling!![node]) {
         if(tree.kinds!![node] != N_ANNOTATION_DECL || token_text(p.source, p.table, tree.tokens!![node]) != from.name) { continue; }
-        list : _int64 = tree.child_of_kind(node, N_ANNOTATIONS);
+        list : long = tree.child_of_kind(node, N_ANNOTATIONS);
         if(list < 0) { return null; }
-        for(use : _int64 = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
+        for(use : long = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
             if(tree.kinds!![use] != N_ANNOTATION) { continue; }
             carried := annotation_at(prog, file!!, use);
             if(carried == null) { continue; }
@@ -313,7 +313,7 @@ def print_places_annotated_with(prog: sharp_program, full_name: string) {
     }
     places := places_annotated_with(prog, full_name);
     println("-annotated " + full_name + ": " + places.size() + " place(s)");
-    for(i : _int64 = 0; i < places.size(); i++) {
+    for(i : long = 0; i < places.size(); i++) {
         place := places.at(i);
         how : string = "written";
         if(place.carried_by != "") { how = "carried by " + place.carried_by; }

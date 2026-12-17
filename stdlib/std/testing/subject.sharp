@@ -139,11 +139,11 @@ stable class subject_parts {
         lock(guard) {
             if(being_made.size() > 0) {
                 me := thread.current();
-                for(p : _int64 = being_made.size() - 1; p >= 0 && found == null; p--) {
+                for(p : long = being_made.size() - 1; p >= 0 && found == null; p--) {
                     parts : subject_parts = being_made.at(p);
                     if(!(parts.maker!! == me)) { continue; }
                     if(parts.owner != null && parts.owner != asker) { continue; }
-                    for(i : _int64 = 0; i < parts.fields.size(); i++) {
+                    for(i : long = 0; i < parts.fields.size(); i++) {
                         if(!parts.taken.at(i) && parts.fields.at(i) == field) {
                             parts.taken.put(i, true);
                             parts.owner = asker;
@@ -160,7 +160,7 @@ stable class subject_parts {
     /** the subject was made, or its constructor failed: fields ask no longer */
     static def end(parts: subject_parts) {
         lock(guard) {
-            for(i : _int64 = being_made.size() - 1; i >= 0; i--) {
+            for(i : long = being_made.size() - 1; i >= 0; i--) {
                 if((being_made.at(i) as object) == (parts as object)) {
                     being_made.remove_at(i);
                     break;
@@ -193,16 +193,16 @@ stable class subject_parts {
     static def of(subject: object) : subject_parts? {
         found : subject_parts? = null;
         lock(guard) {
-            for(i : _int64 = made.size() - 1; i >= 0 && found == null; i--) {
+            for(i : long = made.size() - 1; i >= 0 && found == null; i--) {
                 if(made.at(i).owner == subject) { found = made.at(i); }
             }
         }
         return found;
     }
 
-    def count() : _int64 { return mocks.size(); }
-    def mock_at(index: _int64) : object { return mocks.at(index); }
-    def field_at(index: _int64) : string { return fields.at(index); }
+    def count() : long { return mocks.size(); }
+    def mock_at(index: long) : object { return mocks.at(index); }
+    def field_at(index: long) : string { return fields.at(index); }
 
     /** a test ended: its subjects end with it */
     static def forget() {
@@ -227,7 +227,7 @@ def mocked<t>(subject: object) : t {
     }
     found : object? = null;
     names : string = "";
-    for(i : _int64 = 0; i < parts!!.count(); i++) {
+    for(i : long = 0; i < parts!!.count(); i++) {
         if(parts!!.mock_at(i) is t) {
             if(found == null) { found = parts!!.mock_at(i); }
             if(names.size() > 0) { names = names + ", "; }
@@ -258,7 +258,7 @@ def mocked<t>(subject: object, field: string) : t {
         throw new illegal_argument_exception("mocked<...>(...) takes an object made with subject<...>() in this test");
     }
     names : string = "";
-    for(i : _int64 = 0; i < parts!!.count(); i++) {
+    for(i : long = 0; i < parts!!.count(); i++) {
         // a field is kept as "module#class.field": the name is what follows the last dot
         kept : string = parts!!.field_at(i);
         name : string = io_strings.slice_from(kept, io_strings.last_index_of(kept, '.') + 1);

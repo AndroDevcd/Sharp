@@ -40,18 +40,18 @@ extern "c" {
     def memset(block: pointer, value: c_int, bytes: c_size) : pointer;
     def strlen(text: pointer) : c_size;
     // memcpy, once per kind of thing copied from or to: C sees two addresses and a count each time
-    def memcpy(into: _int8[], from: pointer, bytes: c_size) : pointer;
-    def memcpy(into: _int16[], from: pointer, bytes: c_size) : pointer;
-    def memcpy(into: _int32[], from: pointer, bytes: c_size) : pointer;
-    def memcpy(into: _int64[], from: pointer, bytes: c_size) : pointer;
-    def memcpy(into: decimal[], from: pointer, bytes: c_size) : pointer;
+    def memcpy(into: char[], from: pointer, bytes: c_size) : pointer;
+    def memcpy(into: short[], from: pointer, bytes: c_size) : pointer;
+    def memcpy(into: int[], from: pointer, bytes: c_size) : pointer;
+    def memcpy(into: long[], from: pointer, bytes: c_size) : pointer;
+    def memcpy(into: double[], from: pointer, bytes: c_size) : pointer;
     def memcpy(into: c_float_cell?, from: pointer, bytes: c_size) : pointer;
     def memcpy(into: c_pointer_cell?, from: pointer, bytes: c_size) : pointer;
-    def memcpy(into: pointer, from: _int8[], bytes: c_size) : pointer;
-    def memcpy(into: pointer, from: _int16[], bytes: c_size) : pointer;
-    def memcpy(into: pointer, from: _int32[], bytes: c_size) : pointer;
-    def memcpy(into: pointer, from: _int64[], bytes: c_size) : pointer;
-    def memcpy(into: pointer, from: decimal[], bytes: c_size) : pointer;
+    def memcpy(into: pointer, from: char[], bytes: c_size) : pointer;
+    def memcpy(into: pointer, from: short[], bytes: c_size) : pointer;
+    def memcpy(into: pointer, from: int[], bytes: c_size) : pointer;
+    def memcpy(into: pointer, from: long[], bytes: c_size) : pointer;
+    def memcpy(into: pointer, from: double[], bytes: c_size) : pointer;
     def memcpy(into: pointer, from: c_float_cell?, bytes: c_size) : pointer;
     def memcpy(into: pointer, from: pointer, bytes: c_size) : pointer;
 }
@@ -67,19 +67,19 @@ class c_pointer_cell base c_struct {
 }
 
 class c_memory {
-    private static const GUARD : _int64 = 16;           // bytes in front of and behind a block of ours
-    private static const GUARD_BYTE : _int64 = 0x5A;
+    private static const GUARD : long = 16;           // bytes in front of and behind a block of ours
+    private static const GUARD_BYTE : long = 0x5A;
 
     private start : pointer = 0;                // the first byte the program may use
-    private bytes : _int64 = 0;
+    private bytes : long = 0;
     private owned : bool = false;               // made by `new c_memory(n)`: ours to release
     private released : bool = false;
     // one item of each width, for reading and writing through memcpy
-    private one8 := new _int8[1];
-    private one16 := new _int16[1];
-    private one32 := new _int32[1];
-    private one64 := new _int64[1];
-    private one_decimal := new decimal[1];
+    private one8 := new char[1];
+    private one16 := new short[1];
+    private one32 := new int[1];
+    private one64 := new long[1];
+    private one_decimal := new double[1];
     private one_float := new c_float_cell();
 
     /**
@@ -87,7 +87,7 @@ class c_memory {
      * Throws illegal_argument_exception for a size below 1 and
      * out_of_memory_exception when C has none to give.
      */
-    c_memory(size: _int64) {
+    c_memory(size: long) {
         if(size < 1) { throw new illegal_argument_exception("c_memory: a block has at least 1 byte, not " + size); }
         whole : pointer = malloc(size + 2 * GUARD);
         if(whole == 0) { throw new out_of_memory_exception("c_memory: C has no " + size + " bytes to give"); }
@@ -98,7 +98,7 @@ class c_memory {
         owned = true;
     }
 
-    private c_memory(at: pointer, size: _int64, view: bool) {
+    private c_memory(at: pointer, size: long, view: bool) {
         start = at;
         bytes = size;
     }
@@ -109,7 +109,7 @@ class c_memory {
      * `size`; whether the address really has that many bytes is yours to know.
      * Throws illegal_argument_exception for the address 0 or a size below 1.
      */
-    static def view(address: pointer, size: _int64) : c_memory {
+    static def view(address: pointer, size: long) : c_memory {
         if(address == 0) { throw new illegal_argument_exception("c_memory.view: the address is 0 (C's NULL)"); }
         if(size < 1) { throw new illegal_argument_exception("c_memory.view: a view has at least 1 byte, not " + size); }
         return new c_memory(address, size, true);
@@ -122,13 +122,13 @@ class c_memory {
     }
 
     /** the address of the byte `offset` bytes in */
-    def address_at(offset: _int64) : pointer {
+    def address_at(offset: long) : pointer {
         room(offset, 1);
         return start + offset;
     }
 
     /** how many bytes the block has */
-    def size() : _int64 {
+    def size() : long {
         return bytes;
     }
 
@@ -142,7 +142,7 @@ class c_memory {
     }
 
     /** `count` bytes starting at `offset` must be inside the block */
-    private def room(offset: _int64, count: _int64) {
+    private def room(offset: long, count: long) {
         usable();
         if(offset < 0 || count < 0 || offset + count > bytes) {
             throw new out_of_bounds_exception("c_memory: " + count + " byte(s) at offset " + offset + " are not inside a block of " + bytes + " bytes");
@@ -151,28 +151,28 @@ class c_memory {
 
     // ---- reading
 
-    def int8_at(offset: _int64) : _int64 { room(offset, 1); memcpy(one8, start + offset, 1); return one8[0]; }
-    def uint8_at(offset: _int64) : _int64 { return int8_at(offset) & 0xFF; }
-    def int16_at(offset: _int64) : _int64 { room(offset, 2); memcpy(one16, start + offset, 2); return one16[0]; }
-    def uint16_at(offset: _int64) : _int64 { return int16_at(offset) & 0xFFFF; }
-    def int32_at(offset: _int64) : _int64 { room(offset, 4); memcpy(one32, start + offset, 4); return one32[0]; }
-    def uint32_at(offset: _int64) : _int64 { return int32_at(offset) & 0xFFFFFFFF; }
-    def int64_at(offset: _int64) : _int64 { room(offset, 8); memcpy(one64, start + offset, 8); return one64[0]; }
+    def int8_at(offset: long) : long { room(offset, 1); memcpy(one8, start + offset, 1); return one8[0]; }
+    def uint8_at(offset: long) : long { return int8_at(offset) & 0xFF; }
+    def int16_at(offset: long) : long { room(offset, 2); memcpy(one16, start + offset, 2); return one16[0]; }
+    def uint16_at(offset: long) : long { return int16_at(offset) & 0xFFFF; }
+    def int32_at(offset: long) : long { room(offset, 4); memcpy(one32, start + offset, 4); return one32[0]; }
+    def uint32_at(offset: long) : long { return int32_at(offset) & 0xFFFFFFFF; }
+    def int64_at(offset: long) : long { room(offset, 8); memcpy(one64, start + offset, 8); return one64[0]; }
     /** a C `float` */
-    def float_at(offset: _int64) : decimal { room(offset, 4); memcpy(one_float, start + offset, 4); return one_float.value; }
+    def float_at(offset: long) : double { room(offset, 4); memcpy(one_float, start + offset, 4); return one_float.value; }
     /** a C `double_ref` */
-    def double_at(offset: _int64) : decimal { room(offset, 8); memcpy(one_decimal, start + offset, 8); return one_decimal[0]; }
+    def double_at(offset: long) : double { room(offset, 8); memcpy(one_decimal, start + offset, 8); return one_decimal[0]; }
 
     /** an address stored in the block (8 bytes on a 64-bit machine, 4 on a 32-bit one) */
-    def pointer_at(offset: _int64) : pointer {
+    def pointer_at(offset: long) : pointer {
         if(pointer_size() == 8) { return int64_at(offset); }
         return uint32_at(offset);
     }
 
     /** `count` bytes as an array of their own (a copy) */
-    def bytes_at(offset: _int64, count: _int64) : _int8[] {
+    def bytes_at(offset: long, count: long) : char[] {
         room(offset, count);
-        copy := new _int8[count];
+        copy := new char[count];
         if(count > 0) { memcpy(copy, start + offset, count); }
         return copy;
     }
@@ -181,9 +181,9 @@ class c_memory {
      * The C string that starts at `offset`: the characters up to the first 0.
      * Throws out_of_bounds_exception when there is no 0 before the block ends.
      */
-    def text_at(offset: _int64) : string {
+    def text_at(offset: long) : string {
         room(offset, 1);
-        length : _int64 = 0;
+        length : long = 0;
         while(offset + length < bytes && int8_at(offset + length) != 0) { length++; }
         if(offset + length >= bytes) {
             throw new out_of_bounds_exception("c_memory: the text at offset " + offset + " has no 0 at its end inside the block of " + bytes + " bytes");
@@ -194,38 +194,38 @@ class c_memory {
 
     // ---- writing
 
-    def put_int8(offset: _int64, value: _int64) : c_memory { room(offset, 1); one8[0] = value; memcpy(start + offset, one8, 1); return self; }
-    def put_int16(offset: _int64, value: _int64) : c_memory { room(offset, 2); one16[0] = value; memcpy(start + offset, one16, 2); return self; }
-    def put_int32(offset: _int64, value: _int64) : c_memory { room(offset, 4); one32[0] = value; memcpy(start + offset, one32, 4); return self; }
-    def put_int64(offset: _int64, value: _int64) : c_memory { room(offset, 8); one64[0] = value; memcpy(start + offset, one64, 8); return self; }
+    def put_int8(offset: long, value: long) : c_memory { room(offset, 1); one8[0] = value; memcpy(start + offset, one8, 1); return self; }
+    def put_int16(offset: long, value: long) : c_memory { room(offset, 2); one16[0] = value; memcpy(start + offset, one16, 2); return self; }
+    def put_int32(offset: long, value: long) : c_memory { room(offset, 4); one32[0] = value; memcpy(start + offset, one32, 4); return self; }
+    def put_int64(offset: long, value: long) : c_memory { room(offset, 8); one64[0] = value; memcpy(start + offset, one64, 8); return self; }
     /** as a C `float` */
-    def put_float(offset: _int64, value: decimal) : c_memory { room(offset, 4); one_float.value = value; memcpy(start + offset, one_float, 4); return self; }
+    def put_float(offset: long, value: double) : c_memory { room(offset, 4); one_float.value = value; memcpy(start + offset, one_float, 4); return self; }
     /** as a C `double_ref` */
-    def put_double(offset: _int64, value: decimal) : c_memory { room(offset, 8); one_decimal[0] = value; memcpy(start + offset, one_decimal, 8); return self; }
+    def put_double(offset: long, value: double) : c_memory { room(offset, 8); one_decimal[0] = value; memcpy(start + offset, one_decimal, 8); return self; }
 
     /** an address (8 bytes on a 64-bit machine, 4 on a 32-bit one) */
-    def put_pointer(offset: _int64, value: pointer) : c_memory {
+    def put_pointer(offset: long, value: pointer) : c_memory {
         if(pointer_size() == 8) { return put_int64(offset, value); }
         return put_int32(offset, value);
     }
 
     /** every byte of `values` */
-    def put_bytes(offset: _int64, values: _int8[]) : c_memory {
+    def put_bytes(offset: long, values: char[]) : c_memory {
         room(offset, sizeof(values));
         if(sizeof(values) > 0) { memcpy(start + offset, values, sizeof(values)); }
         return self;
     }
 
     /** `text` as a C string: its characters and a 0 after them (so it takes one byte more than it has characters) */
-    def put_text(offset: _int64, text: string) : c_memory {
-        count : _int64 = sizeof(text.data);
+    def put_text(offset: long, text: string) : c_memory {
+        count : long = sizeof(text.data);
         room(offset, count + 1);
         if(count > 0) { memcpy(start + offset, text.data!!, count); }
         return put_int8(offset + count, 0);
     }
 
     /** every byte of the block set to `value` */
-    def fill(value: _int64) : c_memory {
+    def fill(value: long) : c_memory {
         usable();
         memset(start, value, bytes);
         return self;
@@ -240,7 +240,7 @@ class c_memory {
      */
     def damaged() : bool {
         if(!owned || released) { return false; }
-        for(i : _int64 = 0; i < GUARD; i++) {
+        for(i : long = 0; i < GUARD; i++) {
             memcpy(one8, start - GUARD + i, 1);
             if((one8[0] & 0xFF) != GUARD_BYTE) { return true; }
             memcpy(one8, start + bytes + i, 1);
@@ -267,7 +267,7 @@ class c_memory {
     }
 
     /** how many bytes an address has on this machine: 8, or 4 on a 32-bit one */
-    static def pointer_size() : _int64 {
+    static def pointer_size() : long {
         if(pointer_bytes == 0) {
             // eight bytes of 0xFF read as one address: all of them on a 64-bit machine (-1), the first four on a 32-bit one
             block : pointer = malloc(8);
@@ -280,5 +280,5 @@ class c_memory {
         return pointer_bytes;
     }
 
-    private static pointer_bytes : _int64 = 0;
+    private static pointer_bytes : long = 0;
 }

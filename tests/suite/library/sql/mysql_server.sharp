@@ -25,13 +25,13 @@ def one_text(first: string) : db_value[] {
     return made;
 }
 
-def one_whole(first: _int64) : db_value[] {
+def one_whole(first: long) : db_value[] {
     made := new db_value[1];
     made[0] = db_value.of_whole(first);
     return made;
 }
 
-def hex_of(text: string) : _int8[] {
+def hex_of(text: string) : char[] {
     return hex.decode_bytes(text)!!;
 }
 
@@ -42,10 +42,10 @@ def all_rows(connection: mysql_connection, text: string, args: db_value[]) : lis
 def rows_as_text(connection: mysql_connection, text: string, args: db_value[]) : string {
     parts := new list<string>();
     rows := all_rows(connection, text, args);
-    for(r : _int64 = 0; r < rows.size(); r++) {
+    for(r : long = 0; r < rows.size(); r++) {
         cells_here := new list<string>();
         row := rows.at(r);
-        for(i : _int64 = 0; i < row.size(); i++) { cells_here.add(row.is_null_at(i) ? "NULL" : row.text_at(i)); }
+        for(i : long = 0; i < row.size(); i++) { cells_here.add(row.is_null_at(i) ? "NULL" : row.text_at(i)); }
         parts.add(io_strings.join(cells_here, ","));
     }
     return io_strings.join(parts, ";");
@@ -71,7 +71,7 @@ tests "suite.library.sql.mysql_server" {
             server := my_started();
             c := my_connected(server);
             // (the fake server notes the login on its own thread: on a busy machine it may do so a moment after the client returned)
-            for(waited : _int64 = 0; waited < 200 && server.config().logins < 1; waited++) { thread.sleep(10); }
+            for(waited : long = 0; waited < 200 && server.config().logins < 1; waited++) { thread.sleep(10); }
             expect(server.config().logins).should_be(1);
             expect(server.config().user_seen).should_be("app");
             expect(server.config().database_seen).should_be("shop");
@@ -407,7 +407,7 @@ tests "suite.library.sql.mysql_server" {
         test "a half-read result is finished by close and the next statement works" {
             server := my_started();
             rule := int_text_rule("select many");
-            for(i : _int64 = 0; i < 50; i++) { push_row(rule, "" + i, "r" + i); }
+            for(i : long = 0; i < 50; i++) { push_row(rule, "" + i, "r" + i); }
             server.add(rule);
             server.add(my_rule.of("select 7").column("n", 3).row(cell("7")));
             c := my_connected(server);
@@ -441,12 +441,12 @@ tests "suite.library.sql.mysql_server" {
         test "a big result streams" {
             server := my_started();
             rule := int_text_rule("select big");
-            for(i : _int64 = 0; i < 2000; i++) { push_row(rule, "" + i, io_strings.repeat("x", 100)); }
+            for(i : long = 0; i < 2000; i++) { push_row(rule, "" + i, io_strings.repeat("x", 100)); }
             server.add(rule);
             c := my_connected(server);
             rows := new db_rows(c.query("select big", no_args()), null);
-            count : _int64 = 0;
-            total : _int64 = 0;
+            count : long = 0;
+            total : long = 0;
             while(rows.next()) { count++; total = total + rows.row().text("name").size(); }
             expect(count).should_be(2000);
             expect(total).should_be(200000);
@@ -694,7 +694,7 @@ tests "suite.library.sql.mysql_server" {
         test "the server cuts the connection in the middle of a result" {
             server := my_started();
             rule := int_text_rule("select cut");
-            for(i : _int64 = 0; i < 5; i++) { push_row(rule, "" + i, "x"); }
+            for(i : long = 0; i < 5; i++) { push_row(rule, "" + i, "x"); }
             server.add(rule);
             server.config().cut_after_rows = 2;
             c := my_connected(server);
@@ -776,7 +776,7 @@ tests "suite.library.sql.mysql_server" {
         test "an error packet in the middle of the rows ends the result with that error" {
             server := my_started();
             rule := int_text_rule("select interrupted");
-            for(i : _int64 = 0; i < 5; i++) { push_row(rule, "" + i, "x"); }
+            for(i : long = 0; i < 5; i++) { push_row(rule, "" + i, "x"); }
             server.add(rule);
             server.config().stray_error_in_rows = true;
             c := my_connected(server);
@@ -869,7 +869,7 @@ tests "suite.library.sql.mysql_server" {
         test "a text with a zero byte in a user name is refused before it is sent" {
             server := my_started();
             settings := server.settings();
-            settings.user = "a" + new string(new _int8[] { 0, 'b' }, 0, 2);
+            settings.user = "a" + new string(new char[] { 0, 'b' }, 0, 2);
             expect_throws<db_error>() { mysql_connection.connect(settings); };
             server.stop();
         }

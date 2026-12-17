@@ -61,18 +61,18 @@ mod main;
  */
 
 class oops base exception {
-    code : _int64;
-    oops(code: _int64) -> base("oops") { self->code = code; }
+    code : long;
+    oops(code: long) -> base("oops") { self->code = code; }
 }
 
 class other base exception {
     other() -> base("other") { }
 }
 
-def boom(n: _int64) { throw new oops(n); }
+def boom(n: long) { throw new oops(n); }
 
-def ret_through_finally() : _int64 {
-    x : _int64 = 1;
+def ret_through_finally() : long {
+    x : long = 1;
     try {
         return x;
     } finally {
@@ -82,7 +82,7 @@ def ret_through_finally() : _int64 {
     return 9;
 }
 
-def returns_decimal(x: decimal) : decimal {
+def returns_decimal(x: double) : double {
     try {
         return x * 2.0;
     } finally {
@@ -100,7 +100,7 @@ def returns_text() : string {
     return "none";
 }
 
-def nested(n: _int64) : _int64 {
+def nested(n: long) : long {
     try {
         try {
             boom(n);
@@ -161,7 +161,7 @@ def try_in_finally() {
         } finally {
             show(72);
         }
-        for(k : _int64 = 0; k < 2; k++) {
+        for(k : long = 0; k < 2; k++) {
             show(73 + k);
         }
     }
@@ -180,7 +180,7 @@ def rethrow() {
     }
 }
 
-def deep(n: _int64) : _int64 {
+def deep(n: long) : long {
     try {
         if(n == 0) { boom(90); }
         return deep(n - 1) + 1;
@@ -191,8 +191,8 @@ def deep(n: _int64) : _int64 {
 }
 
 def many_rounds() {
-    caught : _int64 = 0;
-    for(i : _int64 = 0; i < 1000; i++) {
+    caught : long = 0;
+    for(i : long = 0; i < 1000; i++) {
         try {
             boom(i);
         } catch(e: oops) {
@@ -210,7 +210,7 @@ def vm_exceptions() {
         show(100);
     }
     try {
-        z : _int64 = 0;
+        z : long = 0;
         show(5 % z);
     } catch(e: exception) {
         show(101);
@@ -229,7 +229,7 @@ def vm_exceptions() {
         show(103);
     }
     try {
-        a : _int64[] = new _int64[2];
+        a : long[] = new long[2];
         a[5] = 1;
     } catch(out_of_bounds_exception) {
         show(104);

@@ -32,7 +32,7 @@ class io_strings {
     }
 
     /** the number of characters in `s` (0 for null) */
-    static def length(s: string) : _int64 {
+    static def length(s: string) : long {
         if((s as object) == null) {
             return 0;
         }
@@ -44,8 +44,8 @@ class io_strings {
      * Unlike string.substring() this never throws: the range is clipped to
      * the string, and an empty range gives "".
      */
-    static def slice(s: string, start: _int64, end: _int64) : string {
-        n : _int64 = sizeof(s.data);
+    static def slice(s: string, start: long, end: long) : string {
+        n : long = sizeof(s.data);
         if(start < 0) {
             start = 0;
         }
@@ -59,7 +59,7 @@ class io_strings {
     }
 
     /** the characters of `s` from `start` to the end ("" when start is past the end) */
-    static def slice_from(s: string, start: _int64) : string {
+    static def slice_from(s: string, start: long) : string {
         return slice(s, start, sizeof(s.data));
     }
 
@@ -67,20 +67,20 @@ class io_strings {
      * The position of the first character `ch` at or after position `from`,
      * or -1 when there is none.
      */
-    static def index_of(s: string, ch: _int64, from: _int64) : _int64 {
+    static def index_of(s: string, ch: long, from: long) : long {
         return find_char(s.data, ch, from);
     }
 
     /** the position of the first character `ch`, or -1 when there is none */
-    static def index_of(s: string, ch: _int64) : _int64 {
+    static def index_of(s: string, ch: long) : long {
         return index_of(s, ch, 0);
     }
 
     /** the position of the last character `ch`, or -1 when there is none */
-    static def last_index_of(s: string, ch: _int64) : _int64 {
-        text : _int8[]? = s.data;
-        wanted : _int64 = ch;
-        for(i : _int64 = sizeof(text) - 1; i >= 0; i--) {
+    static def last_index_of(s: string, ch: long) : long {
+        text : char[]? = s.data;
+        wanted : long = ch;
+        for(i : long = sizeof(text) - 1; i >= 0; i--) {
             if(text[i] == wanted) {
                 return i;
             }
@@ -98,13 +98,13 @@ class io_strings {
 
     /** true when `s` begins with `prefix` (every string begins with "") */
     static def starts_with(s: string, prefix: string) : bool {
-        text : _int8[]? = s.data;
-        start : _int8[]? = prefix.data;
-        m : _int64 = sizeof(start);
+        text : char[]? = s.data;
+        start : char[]? = prefix.data;
+        m : long = sizeof(start);
         if(m > sizeof(text)) {
             return false;
         }
-        for(i : _int64 = 0; i < m; i++) {
+        for(i : long = 0; i < m; i++) {
             if(text[i] != start[i]) {
                 return false;
             }
@@ -117,14 +117,14 @@ class io_strings {
      * string ends with itself - string.ends_with() gets that case wrong).
      */
     static def ends_with(s: string, suffix: string) : bool {
-        text : _int8[]? = s.data;
-        tail : _int8[]? = suffix.data;
-        n : _int64 = sizeof(text);
-        m : _int64 = sizeof(tail);
+        text : char[]? = s.data;
+        tail : char[]? = suffix.data;
+        n : long = sizeof(text);
+        m : long = sizeof(tail);
         if(m > n) {
             return false;
         }
-        for(i : _int64 = 0; i < m; i++) {
+        for(i : long = 0; i < m; i++) {
             if(text[n - m + i] != tail[i]) {
                 return false;
             }
@@ -137,13 +137,13 @@ class io_strings {
 
     /** true when the two strings are the same apart from the case of the letters A-Z */
     static def equals_ignore_case(a: string, b: string) : bool {
-        left : _int8[]? = a.data;
-        right : _int8[]? = b.data;
-        n : _int64 = sizeof(left);
+        left : char[]? = a.data;
+        right : char[]? = b.data;
+        n : long = sizeof(left);
         if(n != sizeof(right)) {
             return false;
         }
-        for(i : _int64 = 0; i < n; i++) {
+        for(i : long = 0; i < n; i++) {
             if(character.to_lower(left[i]) != character.to_lower(right[i])) {
                 return false;
             }
@@ -156,14 +156,14 @@ class io_strings {
      * Returns -1 when a sorts before b, 1 when it sorts after, 0 when equal.
      * A string that is the beginning of the other one sorts first.
      */
-    static def compare(a: string, b: string) : _int64 {
-        left : _int8[]? = a.data;
-        right : _int8[]? = b.data;
-        n : _int64 = sizeof(left);
-        m : _int64 = sizeof(right);
-        for(i : _int64 = 0; i < n && i < m; i++) {
-            x : _int64 = left[i] & 0xff;
-            y : _int64 = right[i] & 0xff;
+    static def compare(a: string, b: string) : long {
+        left : char[]? = a.data;
+        right : char[]? = b.data;
+        n : long = sizeof(left);
+        m : long = sizeof(right);
+        for(i : long = 0; i < n && i < m; i++) {
+            x : long = left[i] & 0xff;
+            y : long = right[i] & 0xff;
             if(x < y) {
                 return 0 - 1;
             }
@@ -185,8 +185,8 @@ class io_strings {
     /* ------------------------------------------------------------------ */
 
     /** a string made of the single character `ch` */
-    static def from_char(ch: _int64) : string {
-        one := new _int8[1];
+    static def from_char(ch: long) : string {
+        one := new char[1];
         if(ch > 127) {
             ch = (ch & 0xff) - 256; // keep the element in -128..127 (see char_buffer.append_char)
         }
@@ -200,9 +200,9 @@ class io_strings {
 
     /** `s` without the white space (see is_space) at its beginning and end */
     static def trim(s: string) : string {
-        text : _int8[]? = s.data;
-        start : _int64 = 0;
-        end : _int64 = sizeof(text);
+        text : char[]? = s.data;
+        start : long = 0;
+        end : long = sizeof(text);
         while(start < end && character.is_whitespace(text[start])) {
             start++;
         }
@@ -226,17 +226,17 @@ class io_strings {
     }
 
     /** `s` with every character `from` replaced by the character `to` */
-    static def replace_char(s: string, from: _int64, to: _int64) : string {
-        text : _int8[]? = s.data;
-        n : _int64 = sizeof(text);
+    static def replace_char(s: string, from: long, to: long) : string {
+        text : char[]? = s.data;
+        n : long = sizeof(text);
         if(n == 0) {
             return "";
         }
-        old : _int64 = from;
-        other : _int64 = to;
-        chars := new _int8[n];
-        for(i : _int64 = 0; i < n; i++) {
-            ch : _int64 = text[i];
+        old : long = from;
+        other : long = to;
+        chars := new char[n];
+        for(i : long = 0; i < n; i++) {
+            ch : long = text[i];
             if(ch == old) {
                 chars[i] = other;
             } else {
@@ -252,15 +252,15 @@ class io_strings {
      * Throws illegal_argument_exception when `what` is empty.
      */
     static def replace_text(s: string, what: string, with: string) : string {
-        m : _int64 = sizeof(what.data);
+        m : long = sizeof(what.data);
         if(m == 0) {
             throw new illegal_argument_exception("replace_text: the text to replace cannot be empty");
         }
         buf := new char_buffer(sizeof(s.data) + 16);
-        pos : _int64 = 0;
-        n : _int64 = sizeof(s.data);
+        pos : long = 0;
+        n : long = sizeof(s.data);
         while(pos < n) {
-            at : _int64 = index_of_text(s, what, pos);
+            at : long = index_of_text(s, what, pos);
             if(at < 0) {
                 break;
             }
@@ -275,9 +275,9 @@ class io_strings {
     }
 
     /** `s` repeated `times` times ("" when times <= 0) */
-    static def repeat(s: string, times: _int64) : string {
+    static def repeat(s: string, times: long) : string {
         buf := new char_buffer(sizeof(s.data) * times + 16);
-        for(i : _int64 = 0; i < times; i++) {
+        for(i : long = 0; i < times; i++) {
             buf.append(s);
         }
         return buf.build();
@@ -287,8 +287,8 @@ class io_strings {
      * `s` with the character `fill` added in front until it is `width`
      * characters long. A string that is already that long is returned as is.
      */
-    static def pad_left(s: string, width: _int64, fill: _int64) : string {
-        n : _int64 = sizeof(s.data);
+    static def pad_left(s: string, width: long, fill: long) : string {
+        n : long = sizeof(s.data);
         if(n >= width) {
             return s;
         }
@@ -302,8 +302,8 @@ class io_strings {
      * `s` with the character `fill` added behind until it is `width`
      * characters long. A string that is already that long is returned as is.
      */
-    static def pad_right(s: string, width: _int64, fill: _int64) : string {
-        n : _int64 = sizeof(s.data);
+    static def pad_right(s: string, width: long, fill: long) : string {
+        n : long = sizeof(s.data);
         if(n >= width) {
             return s;
         }
@@ -322,17 +322,17 @@ class io_strings {
      * "a,,b" gives "a", "", "b" and "" gives one empty piece - the number of
      * pieces is always the number of separators + 1.
      */
-    static def split(s: string, separator: _int64) : list<string> {
+    static def split(s: string, separator: long) : list<string> {
         parts := new list<string>();
-        text : _int8[]? = s.data;
-        n : _int64 = sizeof(text);
+        text : char[]? = s.data;
+        n : long = sizeof(text);
         if(n == 0) {
             parts.add("");
             return parts;
         }
-        cut_at : _int64 = separator;
-        start : _int64 = 0;
-        for(i : _int64 = 0; i < n; i++) {
+        cut_at : long = separator;
+        start : long = 0;
+        for(i : long = 0; i < n; i++) {
             if(text[i] == cut_at) {
                 parts.add(new string(text!!, start, i));
                 start = i + 1;
@@ -350,12 +350,12 @@ class io_strings {
      */
     static def split_lines(s: string) : list<string> {
         lines := new list<string>();
-        text : _int8[]? = s.data;
-        n : _int64 = sizeof(text);
-        start : _int64 = 0;
-        i : _int64 = 0;
+        text : char[]? = s.data;
+        n : long = sizeof(text);
+        start : long = 0;
+        i : long = 0;
         while(i < n) {
-            ch : _int64 = text[i];
+            ch : long = text[i];
             if(ch == '\n') {
                 lines.add(new string(text!!, start, i));
                 start = i + 1;
@@ -377,8 +377,8 @@ class io_strings {
     /** the strings of `parts` in order with `separator` between them ("" for an empty list) */
     static def join(parts: list<string>, separator: string) : string {
         buf := new char_buffer();
-        count : _int64 = parts.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = parts.size();
+        for(i : long = 0; i < count; i++) {
             if(i > 0) {
                 buf.append(separator);
             }
@@ -397,7 +397,7 @@ class io_strings {
      * number up to 2^53. NaN gives "NaN", an infinite value "Infinity" or
      * "-Infinity".
      */
-    static def int_to_string(value: decimal) : string {
+    static def int_to_string(value: double) : string {
         if(value != value) {
             return "NaN";
         }
@@ -419,9 +419,9 @@ class io_strings {
             return slice(text, 0, sizeof(text.data) - 2);
         }
 
-        whole : _int64 = value;
-        digits := new _int8[20];
-        pos : _int64 = 20;
+        whole : long = value;
+        digits := new char[20];
+        pos : long = 20;
         if(whole == 0) {
             digits[--pos] = '0';
         }
@@ -441,18 +441,18 @@ class io_strings {
      * no padding). Only for numbers from 0 up to 2^53.
      * Throws illegal_argument_exception for a negative number.
      */
-    static def int_to_hex(value: decimal, min_digits: decimal) : string {
+    static def int_to_hex(value: double, min_digits: double) : string {
         if(value < 0) {
             throw new illegal_argument_exception("int_to_hex: negative number");
         }
         value = floor(value);
-        digits := new _int8[32];
-        pos : _int64 = 32;
+        digits := new char[32];
+        pos : long = 32;
         if(value < 9.2e18) {
-            // fits an _int64: digit by digit with whole numbers
-            whole : _int64 = value;
+            // fits an long: digit by digit with whole numbers
+            whole : long = value;
             while(whole > 0 || (32 - pos) < min_digits || pos == 32) {
-                digit : _int64 = whole & 15;
+                digit : long = whole & 15;
                 if(digit < 10) {
                     digits[--pos] = '0' + digit;
                 } else {
@@ -466,7 +466,7 @@ class io_strings {
             return new string(digits, pos, 32);
         }
         while(value > 0 || (32 - pos) < min_digits || pos == 32) {
-            digit : decimal = value % 16;
+            digit : double = value % 16;
             if(digit < 10) {
                 digits[--pos] = '0' + digit;
             } else {
@@ -489,7 +489,7 @@ class io_strings {
      *   - very large and very small numbers use an exponent: "1.5e+300", "2e-9"
      *   - NaN gives "NaN", infinite values "Infinity" / "-Infinity"
      */
-    static def number_to_string(value: decimal) : string {
+    static def number_to_string(value: double) : string {
         return "" + value;
     }
 
@@ -499,7 +499,7 @@ class io_strings {
      * "2.0". With decimals <= 0 the number is rounded to a whole number.
      * `decimals` above 17 is treated as 17.
      */
-    static def fixed_to_string(value: decimal, decimals: decimal) : string {
+    static def fixed_to_string(value: double, decimals: double) : string {
         if(decimals > 17) {
             decimals = 17;
         }
@@ -518,9 +518,9 @@ class io_strings {
      * followed by at least one digit and nothing else (no spaces).
      */
     static def is_int(s: string) : bool {
-        text : _int8[]? = s.data;
-        n : _int64 = sizeof(text);
-        i : _int64 = 0;
+        text : char[]? = s.data;
+        n : long = sizeof(text);
+        i : long = 0;
         if(n > 0 && (text[0] == '-' || text[0] == '+')) {
             i = 1;
         }
@@ -546,13 +546,13 @@ class io_strings {
      * "", "abc", "1e", "--1", " 1", "0x10", "NaN".
      */
     static def is_number(s: string) : bool {
-        text : _int8[]? = s.data;
-        n : _int64 = sizeof(text);
-        i : _int64 = 0;
+        text : char[]? = s.data;
+        n : long = sizeof(text);
+        i : long = 0;
         if(n > 0 && (text[0] == '-' || text[0] == '+')) {
             i = 1;
         }
-        digits : _int64 = 0;
+        digits : long = 0;
         while(i < n && character.is_digit(text[i])) {
             i++;
             digits++;
@@ -572,7 +572,7 @@ class io_strings {
             if(i < n && (text[i] == '-' || text[i] == '+')) {
                 i++;
             }
-            exponent_digits : _int64 = 0;
+            exponent_digits : long = 0;
             while(i < n && character.is_digit(text[i])) {
                 i++;
                 exponent_digits++;
@@ -588,7 +588,7 @@ class io_strings {
      * The value of a decimal number (see is_number for the accepted form).
      * Throws number_format_exception for anything else.
      */
-    static def parse_number(s: string) : decimal {
+    static def parse_number(s: string) : double {
         if(!is_number(s)) {
             throw new number_format_exception("not a number: \"" + s + "\"");
         }
@@ -606,7 +606,7 @@ class io_strings {
      * their order.
      */
     static def sort(items: list<string>) {
-        items.sort({ a: string, b: string -> (decimal) return io_strings.compare(a, b); });
+        items.sort({ a: string, b: string -> (double) return io_strings.compare(a, b); });
     }
 
     /* ------------------------------------------------------------------ */
@@ -634,22 +634,22 @@ class io_strings {
      * quote would make that quote part of the argument).
      */
     static def shell_quote(text: string) : string {
-        n : _int64 = sizeof(text.data);
+        n : long = sizeof(text.data);
         buf := new char_buffer(n + 8);
         if(build.is_windows()) {
             buf.append_char('"');
-            for(i : _int64 = 0; i < n; i++) {
+            for(i : long = 0; i < n; i++) {
                 if(text.data[i] != '"') {
                     buf.append_char(text.data[i]);
                 }
             }
-            for(i : _int64 = n - 1; i >= 0 && text.data[i] == 92; i--) {
+            for(i : long = n - 1; i >= 0 && text.data[i] == 92; i--) {
                 buf.append_char(92); // back slash
             }
             buf.append_char('"');
         } else {
             buf.append_char(39); // 39 is the single quote
-            for(i : _int64 = 0; i < n; i++) {
+            for(i : long = 0; i < n; i++) {
                 if(text.data[i] == 39) {
                     buf.append_char(39);
                     buf.append_char(92); // back slash

@@ -13,8 +13,8 @@ import ( std.testing, std.math )
  * than the last digits of the platform's math library.
  */
 
-tolerance : decimal = 0.000000001;              // 1e-9
-pi : decimal = 3.141592653589793;
+tolerance : double = 0.000000001;              // 1e-9
+pi : double = 3.141592653589793;
 
 tests "suite.library.basics.math" {
     // ---- the constants
@@ -233,14 +233,14 @@ tests "suite.library.basics.math" {
 
     // ---- arguments can be variables and expressions, results can be combined
     test "hypotenuse of a 3-4-5 triangle" {
-        side_a : decimal = 3;
-        side_b : decimal = 4;
+        side_a : double = 3;
+        side_b : double = 4;
         expect(sqrt(side_a * side_a + side_b * side_b)).should_be(5);
     }
     test "functions as arguments of functions" { expect(sqrt(pow(2, 4)) + floor(2.9)).should_be_near(6, tolerance); }
     test "math calls in a loop" {
-        total : decimal = 0;
-        for(i : decimal = 1; i <= 10; i++) {
+        total : double = 0;
+        for(i : double = 1; i <= 10; i++) {
             total += sqrt(i * i);             // 1 + 2 + ... + 10
         }
         expect(total).should_be_near(55, tolerance);

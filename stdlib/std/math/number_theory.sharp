@@ -9,12 +9,12 @@ mod std.math;
  */
 
 /** true when the whole number n is divisible by 2 (also for negative n) */
-def is_even(n: decimal): bool {
+def is_even(n: double): bool {
     return (n - 2 * floor(n / 2)) == 0;
 }
 
 /** true when the whole number n is not divisible by 2 (also for negative n) */
-def is_odd(n: decimal): bool {
+def is_odd(n: double): bool {
     return (n - 2 * floor(n / 2)) == 1;
 }
 
@@ -25,12 +25,12 @@ def is_odd(n: decimal): bool {
  *
  * Algorithm: Euclid - replace (a, b) by (b, a mod b) until b is 0.
  */
-def gcd(a: decimal, b: decimal): decimal {
-    x : decimal = abs(a);
-    y : decimal = abs(b);
+def gcd(a: double, b: double): double {
+    x : double = abs(a);
+    y : double = abs(b);
 
     while(y != 0) {
-        remainder : decimal = x - floor(x / y) * y;
+        remainder : double = x - floor(x / y) * y;
         x = y;
         y = remainder;
     }
@@ -44,7 +44,7 @@ def gcd(a: decimal, b: decimal): decimal {
  * Formula: |a| / gcd(a, b) * |b| (dividing first keeps the intermediate
  * value small).
  */
-def lcm(a: decimal, b: decimal): decimal {
+def lcm(a: double, b: double): double {
     if(a == 0 || b == 0) return 0;
     return abs(a) / gcd(a, b) * abs(b);
 }
@@ -57,12 +57,12 @@ def lcm(a: decimal, b: decimal): decimal {
  *
  * Throws illegal_argument_exception when n is negative or not whole.
  */
-def factorial(n: decimal): decimal {
+def factorial(n: double): double {
     if(n < 0 || floor(n) != n)
         throw new illegal_argument_exception("factorial: n must be a whole number >= 0");
 
-    result : decimal = 1;           // a decimal on purpose: 21! and above do not fit in 64 bits
-    for(i : _int64 = 2; i <= n; i++) {
+    result : double = 1;           // a decimal on purpose: 21! and above do not fit in 64 bits
+    for(i : long = 2; i <= n; i++) {
         result = result * i;
     }
     return result;
@@ -79,16 +79,16 @@ def factorial(n: decimal): decimal {
  *
  * Throws illegal_argument_exception when n or k is negative.
  */
-def binomial(n: decimal, k: decimal): decimal {
+def binomial(n: double, k: double): double {
     if(n < 0 || k < 0)
         throw new illegal_argument_exception("binomial: n and k must be >= 0");
     if(k > n) return 0;
 
-    count : decimal = k;
+    count : double = k;
     if(n - k < count) count = n - k;        // C(n, k) == C(n, n - k)
 
-    result : decimal = 1;
-    for(i : decimal = 1; i <= count; i++) {
+    result : double = 1;
+    for(i : double = 1; i <= count; i++) {
         result = result * (n - count + i) / i;
     }
     return result;
@@ -100,13 +100,13 @@ def binomial(n: decimal, k: decimal): decimal {
  *
  * Throws illegal_argument_exception when n or k is negative.
  */
-def permutations(n: decimal, k: decimal): decimal {
+def permutations(n: double, k: double): double {
     if(n < 0 || k < 0)
         throw new illegal_argument_exception("permutations: n and k must be >= 0");
     if(k > n) return 0;
 
-    result : decimal = 1;
-    for(i : _int64 = 0; i < k; i++) {
+    result : double = 1;
+    for(i : long = 0; i < k; i++) {
         result = result * (n - i);
     }
     return result;
@@ -120,20 +120,20 @@ def permutations(n: decimal, k: decimal): decimal {
  * 6k - 1 or 6k + 1, so only those candidates up to sqrt(n) are tried:
  * O(sqrt(n)) steps, fine up to about 10^12.
  */
-def is_prime(n: decimal): bool {
+def is_prime(n: double): bool {
     if(n < 2 || floor(n) != n) return false;
     if(n < 4) return true;                      // 2 and 3
     if((n % 2) == 0 || (n % 3) == 0) return false;
 
-    for(i : _int64 = 5; i * i <= n; i += 6) {
+    for(i : long = 5; i * i <= n; i += 6) {
         if((n % i) == 0 || (n % (i + 2)) == 0) return false;
     }
     return true;
 }
 
 /** the smallest prime that is greater than n: next_prime(7) == 11, next_prime(-5) == 2 */
-def next_prime(n: decimal): decimal {
-    candidate : decimal = floor(n) + 1;
+def next_prime(n: double): double {
+    candidate : double = floor(n) + 1;
     if(candidate < 2) candidate = 2;
 
     while(!is_prime(candidate)) {
@@ -149,16 +149,16 @@ def next_prime(n: decimal): decimal {
  *
  * Throws illegal_argument_exception when n is < 1 or not whole.
  */
-def prime_factors(n: decimal): decimal[] {
+def prime_factors(n: double): double[] {
     if(n < 1 || floor(n) != n)
         throw new illegal_argument_exception("prime_factors: n must be a whole number >= 1");
 
     // a number below 2^53 has at most 52 prime factors
-    found := new decimal[53];
-    count : _int64 = 0;
-    remaining : decimal = n;        // n may lie beyond 2^63: the value stays a decimal
+    found := new double[53];
+    count : long = 0;
+    remaining : double = n;        // n may lie beyond 2^63: the value stays a decimal
 
-    for(divisor : _int64 = 2; divisor * divisor <= remaining; divisor++) {
+    for(divisor : long = 2; divisor * divisor <= remaining; divisor++) {
         while((remaining % divisor) == 0) {
             found[count++] = divisor;
             remaining = remaining / divisor;
@@ -168,8 +168,8 @@ def prime_factors(n: decimal): decimal[] {
         found[count++] = remaining;
     }
 
-    result := new decimal[count];
-    for(i : _int64 = 0; i < count; i++) {
+    result := new double[count];
+    for(i : long = 0; i < count; i++) {
         result[i] = found[i];
     }
     return result;
@@ -183,16 +183,16 @@ def prime_factors(n: decimal): decimal[] {
  * Algorithm: a loop that keeps the last two numbers (no recursion).
  * Throws illegal_argument_exception when n is negative or not whole.
  */
-def fibonacci(n: decimal): decimal {
+def fibonacci(n: double): double {
     if(n < 0 || floor(n) != n)
         throw new illegal_argument_exception("fibonacci: n must be a whole number >= 0");
 
-    previous : decimal = 0;
-    current : decimal = 1;
+    previous : double = 0;
+    current : double = 1;
     if(n == 0) return 0;
 
-    for(i : _int64 = 1; i < n; i++) {
-        following : decimal = previous + current;
+    for(i : long = 1; i < n; i++) {
+        following : double = previous + current;
         previous = current;
         current = following;
     }
@@ -210,15 +210,15 @@ def fibonacci(n: decimal): decimal {
  * Throws illegal_argument_exception when exponent is negative, or modulus
  * is < 1 or above that limit.
  */
-def mod_pow(base_value: decimal, exponent: decimal, modulus: decimal): decimal {
+def mod_pow(base_value: double, exponent: double, modulus: double): double {
     if(exponent < 0)
         throw new illegal_argument_exception("mod_pow: the exponent must be >= 0");
     if(modulus < 1 || modulus > 94906265)
         throw new illegal_argument_exception("mod_pow: the modulus must be in 1 .. 94906265");
 
-    result : decimal = 1 % modulus;
-    factor : decimal = base_value - floor(base_value / modulus) * modulus;
-    remaining : _int64 = exponent;
+    result : double = 1 % modulus;
+    factor : double = base_value - floor(base_value / modulus) * modulus;
+    remaining : long = exponent;
 
     while(remaining > 0) {
         if((remaining & 1) == 1) {
@@ -234,9 +234,9 @@ def mod_pow(base_value: decimal, exponent: decimal, modulus: decimal): decimal {
  * How many decimal digits the whole part of n has, ignoring the sign:
  * digit_count(0) == 1, digit_count(999) == 3, digit_count(-1000) == 4.
  */
-def digit_count(n: decimal): decimal {
-    remaining : decimal = floor(abs(n));
-    count : decimal = 1;
+def digit_count(n: double): double {
+    remaining : double = floor(abs(n));
+    count : double = 1;
 
     while(remaining >= 10) {
         remaining = floor(remaining / 10);
@@ -246,9 +246,9 @@ def digit_count(n: decimal): decimal {
 }
 
 /** the sum of the decimal digits of the whole part of n, ignoring the sign: digit_sum(1234) == 10 */
-def digit_sum(n: decimal): decimal {
-    remaining : decimal = floor(abs(n));
-    total : decimal = 0;
+def digit_sum(n: double): double {
+    remaining : double = floor(abs(n));
+    total : double = 0;
 
     while(remaining > 0) {
         total += remaining % 10;

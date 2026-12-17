@@ -20,27 +20,27 @@ mod std.data;
  */
 class toml_document {
     /** a date and a time with an offset: 1979-05-27T07:32:00Z, 1979-05-27T00:32:00.999999-07:00 */
-    static const offset_date_time : _int64 = 1;
+    static const offset_date_time : long = 1;
     /** a date and a time without an offset: 1979-05-27T07:32:00 */
-    static const local_date_time : _int64 = 2;
+    static const local_date_time : long = 2;
     /** a date: 1979-05-27 */
-    static const local_date : _int64 = 3;
+    static const local_date : long = 3;
     /** a time: 07:32:00, 00:32:00.999999 */
-    static const local_time : _int64 = 4;
-    private static const whole_float : _int64 = 5;
+    static const local_time : long = 4;
+    private static const whole_float : long = 5;
 
     private top : json_value;
-    private kinds : hash_map<_int64, _int64>;
+    private kinds : hash_map<long, long>;
 
     /** a document of `top`, whose date and float nodes are in `kinds` (by identity) */
-    toml_document(top: json_value, kinds: hash_map<_int64, _int64>) {
+    toml_document(top: json_value, kinds: hash_map<long, long>) {
         self->top = top;
         self->kinds = kinds;
     }
 
     /** a document that knows no dates and floats: `top` alone */
     static def of(top: json_value) : toml_document {
-        return new toml_document(top, new hash_map<_int64, _int64>());
+        return new toml_document(top, new hash_map<long, long>());
     }
 
     /** the table at the top of the document */
@@ -49,7 +49,7 @@ class toml_document {
     }
 
     /** which kind of date or time the string node `node` is: offset_date_time, local_date_time, local_date or local_time; 0 when it is none */
-    def date_kind(node: json_value) : _int64 {
+    def date_kind(node: json_value) : long {
         kind := kinds.at(node.identity_hash());
         if(kind == null || kind!! == whole_float) {
             return 0;
@@ -64,7 +64,7 @@ class toml_document {
     }
 
     /** record that the string node `node` is a date or time of `kind` (used by the reader, and to build a document by hand) */
-    def mark_date(node: json_value, kind: _int64) {
+    def mark_date(node: json_value, kind: long) {
         if(kind < offset_date_time || kind > local_time) {
             throw new illegal_argument_exception("mark_date: not a kind of date");
         }

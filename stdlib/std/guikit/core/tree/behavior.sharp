@@ -69,7 +69,7 @@ interface behavior {
      * A container measures its CHILDREN here - every child exactly once, with
      * the range it decides for that child - and answers from their sizes.
      */
-    def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal);
+    def measure(min_w: double, max_w: double, min_h: double, max_h: double);
 
     /**
      * Your view now has its final place. Put your CHILDREN where they belong
@@ -93,10 +93,10 @@ interface element {
 }
 
 /** What `pointer_target.pointer` is told happened. */
-const POINTER_PRESS   : _int64 = 1;     // the button went down on this widget
-const POINTER_DRAG    : _int64 = 2;     // the mouse moved while still held (also outside the widget)
-const POINTER_RELEASE : _int64 = 3;     // the button came back up
-const POINTER_DOUBLE  : _int64 = 4;     // the second click of a double click landed here (a text field selects the word)
+const POINTER_PRESS   : long = 1;     // the button went down on this widget
+const POINTER_DRAG    : long = 2;     // the mouse moved while still held (also outside the widget)
+const POINTER_RELEASE : long = 3;     // the button came back up
+const POINTER_DOUBLE  : long = 4;     // the second click of a double click landed here (a text field selects the word)
 
 /**
  * A widget that wants the mouse in detail - where it was pressed, dragging -
@@ -107,12 +107,12 @@ const POINTER_DOUBLE  : _int64 = 4;     // the second click of a double click la
  * when the mouse leaves it: that is what makes dragging a slider work.
  */
 interface pointer_target {
-    def pointer(what: _int64, x: decimal, y: decimal);
+    def pointer(what: long, x: double, y: double);
 }
 
 /** A widget that scrolls. Return 1 when the turn was used (0: let the widget around me have it). */
 interface wheel_target {
-    def wheel(dx: decimal, dy: decimal) : _int64;
+    def wheel(dx: double, dy: double) : long;
 }
 
 /**
@@ -121,7 +121,7 @@ interface wheel_target {
  */
 interface key_target {
     /** a key went down. Return 1 when it was used (0: the framework may use it: Tab moves the focus). */
-    def key(e: event) : _int64;
+    def key(e: event) : long;
     /** text was typed (already with shift, caps lock and keyboard layout applied) */
     def typed(words: string);
 }
@@ -139,7 +139,7 @@ interface stateful {
 
 /** A widget whose children must not paint (or be clicked) outside its box: a scrolling area. */
 interface clipper {
-    def clips() : _int64;
+    def clips() : long;
 }
 
 /**
@@ -149,7 +149,7 @@ interface clipper {
  * them afterwards, on top (popup.sharp, and "overlays" in host.sharp).
  */
 interface floater {
-    def floats() : _int64;
+    def floats() : long;
 }
 
 /**
@@ -160,7 +160,7 @@ interface floater {
  */
 interface drag_scroller {
     /** the content was dragged this far since the last time, across and down, in pixels */
-    def drag_by(dx: decimal, dy: decimal);
+    def drag_by(dx: double, dy: double);
 }
 
 /** A widget that paints something OVER its children too: a scroll bar. */
@@ -197,5 +197,5 @@ interface on_or_off {
 
 /** A widget that stands at a number: a slider, a progress bar. */
 interface has_value {
-    def value_shown() : decimal;
+    def value_shown() : double;
 }

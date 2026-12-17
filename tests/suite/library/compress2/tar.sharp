@@ -7,12 +7,12 @@ import ( std.testing, std.io, std.data, std.compress, std.util )
  * Python's ustar; extraction is attacked (.. and absolute names, backslashes, links, bombs, cut and damaged archives).
  */
 
-def tr_events(data: _int8[], piece: _int64) : list<tar_event> {
+def tr_events(data: char[], piece: long) : list<tar_event> {
     reader := new tar_reader();
     all := new list<tar_event>();
-    at : _int64 = 0;
+    at : long = 0;
     while(at < sizeof(data)) {
-        stop : _int64 = at + piece;
+        stop : long = at + piece;
         if(stop > sizeof(data)) { stop = sizeof(data); }
         foreach(e in reader.feed(compress_bytes.slice(data, at, stop))) { all.add(e); }
         at = stop;
@@ -22,7 +22,7 @@ def tr_events(data: _int8[], piece: _int64) : list<tar_event> {
 }
 
 /** the entries with their content, read from pieces of `piece` bytes */
-def tr_items(data: _int8[], piece: _int64) : list<tar_item> {
+def tr_items(data: char[], piece: long) : list<tar_item> {
     items := new list<tar_item>();
     collector := new tar_collector(items);
     collector.take(tr_events(data, piece));
@@ -30,20 +30,20 @@ def tr_items(data: _int8[], piece: _int64) : list<tar_item> {
 }
 
 def tr_item(items: list<tar_item>, name: string) : tar_item? {
-    for(i : _int64 = 0; i < items.size(); i++) {
+    for(i : long = 0; i < items.size(); i++) {
         if(items.at(i).entry.name == name) { return items.at(i); }
     }
     return null;
 }
 
 /** a header block with its checksum written again (after a test changed a byte of it) */
-def tr_seal(data: _int8[], block: _int64) : _int8[] {
+def tr_seal(data: char[], block: long) : char[] {
     made := compress_bytes.slice(data, 0, sizeof(data));
-    start : _int64 = block * 512;
-    for(i : _int64 = 148; i < 156; i++) { made[start + i] = 32; }
-    sum : _int64 = 0;
-    for(i : _int64 = 0; i < 512; i++) { sum = sum + (made[start + i] & 0xFF); }
-    for(i : _int64 = 5; i >= 0; i--) {
+    start : long = block * 512;
+    for(i : long = 148; i < 156; i++) { made[start + i] = 32; }
+    sum : long = 0;
+    for(i : long = 0; i < 512; i++) { sum = sum + (made[start + i] & 0xFF); }
+    for(i : long = 5; i >= 0; i--) {
         made[start + 148 + i] = 48 + (sum & 7);
         sum = sum >> 3;
     }
@@ -69,11 +69,11 @@ def tr_problem(block: ()()) : string {
     return "";
 }
 
-def tr_full_entry(name: string, size: _int64, mode: _int64) : tar_entry {
+def tr_full_entry(name: string, size: long, mode: long) : tar_entry {
     return new tar_entry(name, size).with_mode(mode).with_time(1700000000).with_owner(1000, 1000).with_names("user", "group");
 }
 
-def tr_write_plain(w: tar_writer) : _int8[] {
+def tr_write_plain(w: tar_writer) : char[] {
     out := new byte_buffer();
     out.put_bytes(w.add_entry(tar_entry.directory("docs").with_time(1700000000).with_owner(1000, 1000).with_names("user", "group")));
     out.put_bytes(w.begin(tr_full_entry("docs/readme.txt", 8, 420)));
@@ -88,7 +88,7 @@ def tr_write_plain(w: tar_writer) : _int8[] {
     out.put_bytes(w.data(text));
     out.put_bytes(w.end_entry());
     out.put_bytes(w.finish());
-    return out.to_array() ?: new _int8[0];
+    return out.to_array() ?: new char[0];
 }
 
 def tr_check_plain(items: list<tar_item>, label: string) {
@@ -119,8 +119,8 @@ tests "suite.library.compress2.tar" {
         }
 
         test "in pieces of any size" {
-            pieces := new _int64[] { 1, 7, 100, 511, 512, 513, 4096, 70000 };
-            for(i : _int64 = 0; i < sizeof(pieces); i++) {
+            pieces := new long[] { 1, 7, 100, 511, 512, 513, 4096, 70000 };
+            for(i : long = 0; i < sizeof(pieces); i++) {
                 tr_check_plain(tr_items(fx_tar_pax(), pieces[i]), "pieces of " + pieces[i]);
             }
         }
@@ -143,7 +143,7 @@ tests "suite.library.compress2.tar" {
             long_name := "directory_with_a_long_name_0/directory_with_a_long_name_1/directory_with_a_long_name_2/directory_with_a_long_name_3/directory_with_a_long_name_4/directory_with_a_long_name_5/file.txt";
             expect(hp_text(tr_item(items, long_name)!!.content)).should_be("long path\n");
             flat := "";
-            for(i : _int64 = 0; i < 130; i++) { flat = flat + "a"; }
+            for(i : long = 0; i < 130; i++) { flat = flat + "a"; }
             expect(hp_text(tr_item(items, flat + ".txt")!!.content)).should_be("long flat name\n");
             expect(hp_text(tr_item(items, "café/日本語.txt")!!.content)).should_be("unicode\n");
             link := tr_item(items, "link_to_readme")!!;
@@ -203,15 +203,15 @@ tests "suite.library.compress2.tar" {
             body := compress_bytes.slice(full, 0, 512 + 512 + 512 + 512 * 3);
             expect(tr_items(body, 1000).size() > 0);
             // the whole content of the five entries ends where the two zero blocks begin
-            ends : _int64 = 0;
-            for(at : _int64 = sizeof(full) - 512; at >= 0; at = at - 512) {
+            ends : long = 0;
+            for(at : long = sizeof(full) - 512; at >= 0; at = at - 512) {
                 if(!tar_blocks.is_zero(compress_bytes.slice(full, at, at + 512))) { ends = at + 512; break; }
             }
             expect(tr_items(compress_bytes.slice(full, 0, ends), 700).size()).should_be(5);
             expect(tr_items(compress_bytes.slice(full, 0, ends + 512), 700).size()).should_be(5);
             tr_check_plain(tr_items(compress_bytes.join(full, "garbage after the end marker".data!!), 1000), "garbage");
-            expect(tr_items(new _int8[0], 100).size()).should_be(0);
-            expect(tr_items(new _int8[1024], 100).size()).should_be(0);
+            expect(tr_items(new char[0], 100).size()).should_be(0);
+            expect(tr_items(new char[1024], 100).size()).should_be(0);
         }
     }
 
@@ -221,22 +221,22 @@ tests "suite.library.compress2.tar" {
             theirs := fx_tar_ustar();
             expect(sizeof(ours)).should_be(sizeof(theirs));
             differences := "";
-            shown : _int64 = 0;
-            for(i : _int64 = 0; i < sizeof(ours) && i < sizeof(theirs) && shown < 12; i++) {
+            shown : long = 0;
+            for(i : long = 0; i < sizeof(ours) && i < sizeof(theirs) && shown < 12; i++) {
                 if(ours[i] != theirs[i]) { differences = differences + " " + i + ":" + (ours[i] & 0xFF) + "/" + (theirs[i] & 0xFF); shown++; }
             }
             expect(differences).should_be("");
         }
 
         test "what we write we read, in pax and in GNU long-name style" {
-            for(style : _int64 = 0; style < 2; style++) {
+            for(style : long = 0; style < 2; style++) {
                 w := new tar_writer();
                 if(style == 1) { w.use_gnu_names(); }
                 out := new byte_buffer();
                 long_path := "";
-                for(i : _int64 = 0; i < 8; i++) { long_path = long_path + "some_directory_name_" + i + "/"; }
+                for(i : long = 0; i < 8; i++) { long_path = long_path + "some_directory_name_" + i + "/"; }
                 flat := "";
-                for(i : _int64 = 0; i < 120; i++) { flat = flat + "f"; }
+                for(i : long = 0; i < 120; i++) { flat = flat + "f"; }
                 out.put_bytes(w.add_file(long_path + "file.txt", "deep".data!!));
                 out.put_bytes(w.add_file(flat, "flat".data!!));
                 out.put_bytes(w.add_file("short.txt", "short".data!!, 420, 5));
@@ -244,10 +244,10 @@ tests "suite.library.compress2.tar" {
                 out.put_bytes(w.add_symlink("lnk", "short.txt"));
                 out.put_bytes(w.add_file("café/日本語.txt", "unicode".data!!));
                 longlink := "";
-                for(i : _int64 = 0; i < 130; i++) { longlink = longlink + "t"; }
+                for(i : long = 0; i < 130; i++) { longlink = longlink + "t"; }
                 out.put_bytes(w.add_symlink("long_link", longlink));
                 out.put_bytes(w.finish());
-                archive := out.to_array() ?: new _int8[0];
+                archive := out.to_array() ?: new char[0];
                 expect(sizeof(archive) % 10240).should_be(0);
                 items := tr_items(archive, 3000);
                 expect(items.size()).named("style " + style).should_be(7);
@@ -294,10 +294,10 @@ tests "suite.library.compress2.tar" {
             w := new tar_writer();
             out := new byte_buffer();
             out.put_bytes(w.begin(new tar_entry("stream.bin", 100000)));
-            for(i : _int64 = 0; i < 10; i++) { out.put_bytes(w.data(hp_noise(10000, i))); }
+            for(i : long = 0; i < 10; i++) { out.put_bytes(w.data(hp_noise(10000, i))); }
             out.put_bytes(w.end_entry());
             out.put_bytes(w.finish());
-            items := tr_items(out.to_array() ?: new _int8[0], 4096);
+            items := tr_items(out.to_array() ?: new char[0], 4096);
             expect(items.size()).should_be(1);
             expect(sizeof(items.at(0).content)).should_be(100000);
             expect(hp_same(compress_bytes.slice(items.at(0).content, 30000, 40000), hp_noise(10000, 3)));
@@ -349,7 +349,7 @@ tests "suite.library.compress2.tar" {
 
         test "ustar, GNU and the compressed forms extract the same" {
             names := new string[] { "ustar", "gnu", "gz", "bz2" };
-            for(i : _int64 = 0; i < 4; i++) {
+            for(i : long = 0; i < 4; i++) {
                 d := tr_dir("same_" + names[i]);
                 if(i == 0) { tar.extract(fx_tar_ustar(), d.path); }
                 else if(i == 1) { tar.extract(fx_tar_gnu(), d.path); }
@@ -371,7 +371,7 @@ tests "suite.library.compress2.tar" {
             fixtures.child("a.tar.zst").write_bytes(zstd.compress(fx_tar_pax()));
             fixtures.child("a.tar.lz4").write_bytes(lz4.compress(fx_tar_pax()));
             names := new string[] { "a.tar", "a.tar.gz", "a.tar.bz2", "a.tar.zst", "a.tar.lz4" };
-            for(i : _int64 = 0; i < 5; i++) {
+            for(i : long = 0; i < 5; i++) {
                 out := d.child("out_" + i);
                 tar.extract_file(fixtures.child(names[i]), out.path);
                 expect(out.child("docs/readme.txt").read_text()).named(names[i]).should_be("read me\n");
@@ -434,11 +434,11 @@ tests "suite.library.compress2.tar" {
             expect(tar_paths.safe(".", 0)).should_be("");
             expect(tar_paths.safe("a..b/..c/d..", 0)).should_be("a..b/..c/d..");
             bad := new string[] { "../x", "a/../../x", "a/b/../../../x", "/etc/passwd", "C:/x", "c:x", "a\\b", "..\\x", "..", "a/..", "", "../" };
-            for(i : _int64 = 0; i < sizeof(bad); i++) {
+            for(i : long = 0; i < sizeof(bad); i++) {
                 problem := tr_problem({ -> tar_paths.safe(bad[i], 0); });
                 expect(problem.starts_with("unsafe: "), "`" + bad[i] + "` gave: " + problem);
             }
-            expect(tr_problem({ -> tar_paths.safe(new string(new _int8[] { 97, 0, 98 }, 0, 3), 0); }).starts_with("unsafe: "));
+            expect(tr_problem({ -> tar_paths.safe(new string(new char[] { 97, 0, 98 }, 0, 3), 0); }).starts_with("unsafe: "));
         }
 
         test "an entry named with .. is refused and nothing is written" {
@@ -480,7 +480,7 @@ tests "suite.library.compress2.tar" {
             out.put_bytes(w.add_file("good.txt", "good".data!!));
             out.put_bytes(w.begin(new tar_entry("half.txt", 5000)));
             out.put_bytes(w.data(hp_noise(1000, 1)));          // (the archive stops in the middle of this file)
-            expect(tr_problem({ -> tar.extract(out.to_array() ?: new _int8[0], d.path); }).starts_with("tar: the tar data ends in the middle of an entry"));
+            expect(tr_problem({ -> tar.extract(out.to_array() ?: new char[0], d.path); }).starts_with("tar: the tar data ends in the middle of an entry"));
             expect(d.child("good.txt").read_text()).should_be("good");
             expect_false(d.child("half.txt").exists());
             d.delete_recursively();
@@ -491,17 +491,17 @@ tests "suite.library.compress2.tar" {
         test "limits: entries, size of an entry, total size, length of a path, size of a header" {
             w := new tar_writer();
             out := new byte_buffer();
-            for(i : _int64 = 0; i < 5; i++) { out.put_bytes(w.add_file("f" + i, hp_fill(1000, 65))); }
+            for(i : long = 0; i < 5; i++) { out.put_bytes(w.add_file("f" + i, hp_fill(1000, 65))); }
             out.put_bytes(w.finish());
-            archive := out.to_array() ?: new _int8[0];
+            archive := out.to_array() ?: new char[0];
             expect(tr_problem({ -> tar.read(archive, new tar_limits().max_entries(4)); })).should_be("limit: the archive has more than 4 entries, the limit set for it");
             expect(tar.read(archive, new tar_limits().max_entries(5)).size()).should_be(5);
             expect(tr_problem({ -> tar.read(archive, new tar_limits().max_entry_size(999)); })).should_be("limit: the entry `f0` says it has 1000 bytes, more than the limit of 999");
             expect(tr_problem({ -> tar.read(archive, new tar_limits().max_total_size(4999)); })).should_be("limit: the archive holds more than 4999 bytes, the limit set for it");
             expect(tar.read(archive, new tar_limits().max_total_size(5000)).size()).should_be(5);
             deep := "";
-            for(i : _int64 = 0; i < 600; i++) { deep = deep + "directory/"; }
-            longer := compress_bytes.join(new tar_writer().add_file(deep + "f", "x".data!!), new _int8[0]);
+            for(i : long = 0; i < 600; i++) { deep = deep + "directory/"; }
+            longer := compress_bytes.join(new tar_writer().add_file(deep + "f", "x".data!!), new char[0]);
             expect(tr_problem({ -> tar.read(longer); }).starts_with("limit: a tar entry with a path of 6001 bytes"));
             expect(tar.read(longer, new tar_limits().max_path_length(7000)).size()).should_be(1);
             e := new tar_entry("big_header", 0);
@@ -538,14 +538,14 @@ tests "suite.library.compress2.tar" {
             full := fx_tar_ustar();
             // the size of the first file (docs/readme.txt, the second entry, block 1) in base 256: 0x80 and the number
             made := compress_bytes.slice(full, 0, sizeof(full));
-            start : _int64 = 512 + 124;
-            for(i : _int64 = 0; i < 12; i++) { made[start + i] = 0; }
+            start : long = 512 + 124;
+            for(i : long = 0; i < 12; i++) { made[start + i] = 0; }
             made[start] = 0x80 - 256;
             made[start + 11] = 8;
             items := tr_items(tr_seal(made, 1), 5000);
             expect(hp_text(tr_item(items, "docs/readme.txt")!!.content)).should_be("read me\n");
             v7 := compress_bytes.slice(full, 0, sizeof(full));
-            for(i : _int64 = 257; i < 512; i++) { v7[512 + i] = 0; }
+            for(i : long = 257; i < 512; i++) { v7[512 + i] = 0; }
             old := tr_items(tr_seal(v7, 1), 5000);
             expect(hp_text(tr_item(old, "docs/readme.txt")!!.content)).should_be("read me\n");
         }
@@ -553,7 +553,7 @@ tests "suite.library.compress2.tar" {
         test "an archive cut inside an entry is an error, at any such place" {
             full := fx_tar_ustar();
             // the first 5 blocks: docs header, readme header, readme data, run.sh header, run.sh data
-            for(cut : _int64 = 1; cut < 512 * 5; cut = cut + 37) {
+            for(cut : long = 1; cut < 512 * 5; cut = cut + 37) {
                 if(cut % 512 == 0 && (cut == 512 || cut == 1024 + 512 || cut == 512 * 4 + 512 - 512)) { continue; }
                 prefix := compress_bytes.slice(full, 0, cut);
                 problem := tr_problem({ -> tr_items(prefix, 100000); });
@@ -566,7 +566,7 @@ tests "suite.library.compress2.tar" {
         test "a long-name header with no entry after it is an error" {
             w := new tar_writer().use_gnu_names();
             longer := "";
-            for(i : _int64 = 0; i < 120; i++) { longer = longer + "n"; }
+            for(i : long = 0; i < 120; i++) { longer = longer + "n"; }
             full := w.add_file(longer, "x".data!!);
             // keep only the 'L' entry (header and one block of name)
             only := compress_bytes.slice(full, 0, 1024);

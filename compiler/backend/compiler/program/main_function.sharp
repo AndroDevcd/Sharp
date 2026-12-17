@@ -53,7 +53,7 @@ import (
  *
  * DIFFERS FROM THE C++ COMPILER (D81). It warns "main method might not be
  * executed" only when the parameters fit and the result does not
- * (`def main() : _int64`); a `main(n: int_ref)` is silently not the entry point.
+ * (`def main() : long`); a `main(n: int_ref)` is silently not the entry point.
  * The bootstrap gives W1015 for both.
  *
  * DIFFERS (D87). `def main() := start();` - a `main` whose result is worked
@@ -81,9 +81,9 @@ def find_main_function(session: analysis_session, analysed: analysed_program) {
     // the analysis - which looks at the program as a build of it would)
     of_a_library : sharp_function? = null;
 
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+    for(i : long = 0; i < prog.module_list.size(); i++) {
         functions := prog.module_list.at(i).functions;
-        for(j : _int64 = 0; j < functions.size(); j++) {
+        for(j : long = 0; j < functions.size(); j++) {
             function := functions.at(j);
             if(function.name != "main" || function.owner != null || function.extends != null) { continue; }
             // `def main() { }` written twice is "declared twice" (E0331): that is the one mistake
@@ -91,7 +91,7 @@ def find_main_function(session: analysis_session, analysed: analysed_program) {
             // (the build was told which module has the entry: a `main` anywhere else is an ordinary function)
             if(prog.main_module != "" && function.module.name != prog.main_module) { continue; }
             // a `main` anywhere else - in the tests folder, or a library's - is an ordinary function there
-            side : _int64 = prog.side_of(function.unit.file);
+            side : long = prog.side_of(function.unit.file);
             if(side != SIDE_PROGRAM) {
                 if(side == SIDE_LIBRARY && of_a_library == null && main_form_of(session, function) != MAIN_NONE) { of_a_library = function; }
                 continue;
@@ -128,9 +128,9 @@ def start_at_tests_entry(session: analysis_session, analysed: analysed_program) 
 def report_mains_in_tests_folder(session: analysis_session) {
     prog : sharp_program = session.prog;
     if(sizeof(prog.tests_folder.data) == 0) { return; }
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+    for(i : long = 0; i < prog.module_list.size(); i++) {
         functions := prog.module_list.at(i).functions;
-        for(j : _int64 = 0; j < functions.size(); j++) {
+        for(j : long = 0; j < functions.size(); j++) {
             function := functions.at(j);
             if(function.name != "main" || function.owner != null || function.extends != null) { continue; }
             if(prog.side_of(function.unit.file) != SIDE_TESTS) { continue; }
@@ -160,7 +160,7 @@ def report_main_of_a_library(session: analysis_session, function: sharp_function
 
 /** one global function called `main`: the entry point, a second one (E0930), or not one at all (W1015) */
 def consider_main(session: analysis_session, analysed: analysed_program, function: sharp_function) {
-    form : _int64 = main_form_of(session, function);
+    form : long = main_form_of(session, function);
     context := declaration_context(session, function);
     if(context == null) { return; }
     if(form == MAIN_NONE) {
@@ -190,7 +190,7 @@ def report_main_not_run(context: analysis_context, function: sharp_function) {
     if(function.parameters.size() == 1) {
         d.with_help("to receive the command line, write `def main(args: string[]) : int_ref`");
     } else if(function.parameters.size() == 0) {
-        d.with_help("to return an exit code, write `def main() : int_ref` (the class `int_ref`, not `_int32` or `_int64`)");
+        d.with_help("to return an exit code, write `def main() : int_ref` (the class `int_ref`, not `int` or `long`)");
     } else {
         d.with_help("a program gets its arguments as one array: `def main(args: string[]) : int_ref`; or give this function another name");
     }
@@ -203,9 +203,9 @@ def report_main_not_run(context: analysis_context, function: sharp_function) {
  * C++ compiler compares parameters without their `?`); the result is
  * nothing, or the class `int_ref` (`int_ref?` too: it compares the class alone).
  */
-def main_form_of(session: analysis_session, function: sharp_function) : _int64 {
+def main_form_of(session: analysis_session, function: sharp_function) : long {
     if(function.is_generic()) { return MAIN_NONE; }
-    takes_arguments : _int64 = 0;
+    takes_arguments : long = 0;
     if(function.parameters.size() == 1) {
         if(!is_text_array(session, function.parameters.at(0).value_type)) { return MAIN_NONE; }
         takes_arguments = 1;
@@ -214,10 +214,16 @@ def main_form_of(session: analysis_session, function: sharp_function) : _int64 {
     }
 
     result : resolved_type? = function.result_type;
-    gives_nothing : _int64 = function.returns_nil == 1 || (result != null && result!!.is_nil()) || (result == null && function.return_type == null && function.expression < 0);
+    gives_nothing : long = function.returns_nil == 1 || (result != null && result!!.is_nil()) || (result == null && function.return_type == null && function.expression < 0);
     if(gives_nothing == 1) {
         if(takes_arguments == 1) { return MAIN_ARGS; }
         return MAIN_NO_ARGS;
+    }
+    // a plain whole number of 32 bits: `def main() : int`
+    if(result != null && result!!.kind == RT_INTEGER && result!!.is_bool_type == 0 && result!!.bits == 32 && result!!.is_signed == 1
+       && result!!.is_nullable == 0 && result!!.is_array == 0) {
+        if(takes_arguments == 1) { return MAIN_ARGS_PLAIN; }
+        return MAIN_NO_ARGS_PLAIN;
     }
     if(result == null || !is_int_object(session, result!!)) { return MAIN_NONE; }
     if(takes_arguments == 1) { return MAIN_ARGS_INT; }
@@ -225,21 +231,21 @@ def main_form_of(session: analysis_session, function: sharp_function) : _int64 {
 }
 
 /** `string[]` (or `string[]?`) */
-def is_text_array(session: analysis_session, type: resolved_type?) : _int64 {
+def is_text_array(session: analysis_session, type: resolved_type?) : long {
     if(type == null) { return 0; }
     found : resolved_type = type!!;
     return found.kind == RT_CLASS && found.is_array == 1 && found.class_of == session.known.string_class;
 }
 
 /** the class `std#int_ref` (or `int_ref?`), not an array */
-def is_int_object(session: analysis_session, type: resolved_type) : _int64 {
+def is_int_object(session: analysis_session, type: resolved_type) : long {
     return type.kind == RT_CLASS && type.is_array == 0 && type.class_of == session.known.int_class;
 }
 
 /** `main(args: string[]) : int_ref` as written, for messages */
 def main_text(function: sharp_function) : string {
     text := new string_builder("main(");
-    for(i : _int64 = 0; i < function.parameters.size(); i++) {
+    for(i : long = 0; i < function.parameters.size(); i++) {
         if(i > 0) { text.append(", "); }
         parameter := function.parameters.at(i);
         text.append(parameter.name);

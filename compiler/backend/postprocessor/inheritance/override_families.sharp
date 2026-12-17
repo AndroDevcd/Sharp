@@ -62,27 +62,27 @@ def link_families(prog: sharp_program, declared: sharp_class) {
 
     // the classes above first: their functions must know their family before ours join it
     if(declared.base_class != null) { link_families(prog, declared.base_class!!); }
-    for(i : _int64 = 0; i < declared.interfaces.size(); i++) {
+    for(i : long = 0; i < declared.interfaces.size(); i++) {
         link_families(prog, declared.interfaces.at(i));
     }
 
     above := body_less_functions_above(prog, declared);
     // the class written for `mock<t>()` of a class may override functions that have a body too
-    stand_in : _int64 = is_class_stand_in(declared);
+    stand_in : long = is_class_stand_in(declared);
     if(stand_in == 1) { add_bodies_to_stand_in_for(prog, declared, above); }
     // an instance of a class with type parameters that a stand-in is written for: its functions answer for themselves
     open_instance_for_stand_in(declared);
-    found_wrong_override : _int64 = 0;
+    found_wrong_override : long = 0;
     // a stand-in (`box<?>`, compiler/driver/unused_blueprints.sharp): with its type arguments
     // unknown, what stands above it is unknown too - `iterator<T>` is no class there - so
     // "overrides nothing" and "does not define" cannot be said of it
-    is_stand_in : _int64 = has_unknown_type_argument(declared);
+    is_stand_in : long = has_unknown_type_argument(declared);
 
-    for(i : _int64 = 0; i < declared.functions.size(); i++) {
+    for(i : long = 0; i < declared.functions.size(); i++) {
         function := declared.functions.at(i);
         if(function.kind != D_FUNCTION) { continue; }
 
-        linked_by_stage_4 : _int64 = function.overrides != null || (function.origin != null && function.origin!!.overrides != null);
+        linked_by_stage_4 : long = function.overrides != null || (function.origin != null && function.origin!!.overrides != null);
         function.overrides = null;
 
         if(function.has(FLAG_NATIVE) || function.is_generic()) { continue; }
@@ -128,9 +128,9 @@ def link_families(prog: sharp_program, declared: sharp_class) {
 }
 
 /** is one of the type arguments of this instance "not known" (the error type)? */
-def has_unknown_type_argument(declared: sharp_class) : _int64 {
+def has_unknown_type_argument(declared: sharp_class) : long {
     if(declared.type_arguments == null) { return 0; }
-    for(i : _int64 = 0; i < declared.type_arguments!!.size(); i++) {
+    for(i : long = 0; i < declared.type_arguments!!.size(); i++) {
         if(declared.type_arguments!!.at(i).is_error()) { return 1; }
     }
     return 0;
@@ -152,7 +152,7 @@ def body_less_functions_above(prog: sharp_program, declared: sharp_class) : list
     visited.add(declared);
 
     if(declared.base_class != null) { gather_body_less(prog, declared.base_class!!, found, visited); }
-    for(i : _int64 = 0; i < declared.interfaces.size(); i++) {
+    for(i : long = 0; i < declared.interfaces.size(); i++) {
         gather_body_less(prog, declared.interfaces.at(i), found, visited);
     }
     return found;
@@ -165,20 +165,20 @@ def gather_body_less(prog: sharp_program, from: sharp_class, found: list<sharp_f
 
     ensure_members(prog, from);
     resolve_bases(prog, from);
-    for(i : _int64 = 0; i < from.functions.size(); i++) {
+    for(i : long = 0; i < from.functions.size(); i++) {
         function := from.functions.at(i);
         if(must_be_defined(function)) { found.add(function); }
     }
 
     if(from.base_class != null) { gather_body_less(prog, from.base_class!!, found, visited); }
-    for(i : _int64 = 0; i < from.interfaces.size(); i++) {
+    for(i : long = 0; i < from.interfaces.size(); i++) {
         gather_body_less(prog, from.interfaces.at(i), found, visited);
     }
 }
 
 /** the first of `candidates` with the name and exactly the parameter types of `function`; null when none */
 def same_function_among(function: sharp_function, candidates: list<sharp_function>) : sharp_function? {
-    for(i : _int64 = 0; i < candidates.size(); i++) {
+    for(i : long = 0; i < candidates.size(); i++) {
         candidate := candidates.at(i);
         if(candidate.name == function.name && same_resolved_parameters(candidate, function)) { return candidate; }
     }
@@ -190,9 +190,9 @@ def same_function_among(function: sharp_function, candidates: list<sharp_functio
  * whose type could not be resolved (reported already) matches anything, so
  * one mistake does not become two.
  */
-def same_resolved_parameters(a: sharp_function, b: sharp_function) : _int64 {
+def same_resolved_parameters(a: sharp_function, b: sharp_function) : long {
     if(a.parameters.size() != b.parameters.size()) { return 0; }
-    for(i : _int64 = 0; i < a.parameters.size(); i++) {
+    for(i : long = 0; i < a.parameters.size(); i++) {
         left := a.parameters.at(i).value_type;
         right := b.parameters.at(i).value_type;
         if(left == null || right == null) { continue; }
@@ -206,12 +206,12 @@ def same_resolved_parameters(a: sharp_function, b: sharp_function) : _int64 {
  * Does `definition` return what `promise` - the function it overrides - says?
  * The same type, or the same type without its `?`: where `string?` is
  * promised, a function that always returns a string keeps the promise.
- * (Not for a number: `_int64?` is carried as a reference, `_int64` as the
+ * (Not for a number: `long?` is carried as a reference, `long` as the
  * number itself, and the caller reads what the promise says.)
  * A result that is not known yet (`def f() := value`) or could not be
  * resolved counts as fine.
  */
-def keeps_promised_result(promise: sharp_function, definition: sharp_function) : _int64 {
+def keeps_promised_result(promise: sharp_function, definition: sharp_function) : long {
     if(promise.result_type == null || definition.result_type == null) { return 1; }
     if(promise.returns_self == 1 && definition.returns_self == 1) { return 1; }      // `: self` on both: each its own class
     wanted : resolved_type = promise.result_type!!;
@@ -229,8 +229,8 @@ def keeps_promised_result(promise: sharp_function, definition: sharp_function) :
  * parameter types: E0342 says so, and it is not listed as missing too
  * (one mistake, one message - the same rule as stage 4's `not_attempted`).
  */
-def has_override_named(declared: sharp_class, name: string) : _int64 {
-    for(i : _int64 = 0; i < declared.functions.size(); i++) {
+def has_override_named(declared: sharp_class, name: string) : long {
+    for(i : long = 0; i < declared.functions.size(); i++) {
         own := declared.functions.at(i);
         if(own.name == name && own.has(FLAG_OVERRIDE) && own.has_body()) { return 1; }
     }
@@ -253,7 +253,7 @@ def report_missing_exactly(prog: sharp_program, declared: sharp_class) {
     if(declared.base_class != null) {
         direct : sharp_class = declared.base_class!!;
         ensure_members(prog, direct);
-        for(i : _int64 = 0; i < direct.functions.size(); i++) {
+        for(i : long = 0; i < direct.functions.size(); i++) {
             if(must_be_defined(direct.functions.at(i))) { required.add(direct.functions.at(i)); }
         }
 
@@ -263,12 +263,12 @@ def report_missing_exactly(prog: sharp_program, declared: sharp_class) {
         not_required := new list<sharp_function>();
         gather_body_less(prog, direct, not_required, visited);
     }
-    for(i : _int64 = 0; i < declared.interfaces.size(); i++) {
+    for(i : long = 0; i < declared.interfaces.size(); i++) {
         gather_body_less(prog, declared.interfaces.at(i), required, visited);
     }
 
     missing := new list<sharp_function>();
-    for(i : _int64 = 0; i < required.size(); i++) {
+    for(i : long = 0; i < required.size(); i++) {
         if(same_function_among(required.at(i), declared.functions) == null && !has_override_named(declared, required.at(i).name)) {
             missing.add(required.at(i));
         }

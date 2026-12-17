@@ -15,8 +15,8 @@ class row_set {
         return found;
     }
 
-    static def index_of(rows: list<entity_model>, full_name: string) : _int64 {
-        for(i : _int64 = 0; i < rows.size(); i++) {
+    static def index_of(rows: list<entity_model>, full_name: string) : long {
+        for(i : long = 0; i < rows.size(); i++) {
             if(rows.at(i).entity.full_name == full_name) { return i; }
         }
         return 0 - 1;
@@ -46,7 +46,7 @@ class mapping_writer {
     static def code(target: declared, rows: list<entity_model>) : string {
         current = name_of(target);
         functions := new list<string>();
-        for(i : _int64 = 0; i < rows.size(); i++) {
+        for(i : long = 0; i < rows.size(); i++) {
             model := rows.at(i);
             functions.add(read_function(model, i));
             if(model.relations.size() > 0) { functions.add(load_function(model, i, rows)); }
@@ -75,7 +75,7 @@ class mapping_writer {
 
     // ------------------------------------------------------------------------ rows into objects
 
-    private static def read_function(model: entity_model, number: _int64) : string {
+    private static def read_function(model: entity_model, number: long) : string {
         lines := new list<string>();
         // (an embedded object is made before its fields are set)
         foreach(held in model.embedded) { lines.add(`__made.${held.path} = new ${held.class_name}();`); }
@@ -103,7 +103,7 @@ class mapping_writer {
         else if(one.kind == "text") { value = `row.text($name)`; }
         else if(one.kind == "bool") { value = `row.flag($name)`; }
         else if(one.kind == "bytes") {
-            if(one.nullable) { value = `row.bytes($name)`; } else { value = `(row.bytes($name) ?: new _int8[0])`; }
+            if(one.nullable) { value = `row.bytes($name)`; } else { value = `(row.bytes($name) ?: new char[0])`; }
         }
         else if(one.kind == "time") { value = `${column_kinds.without_mark(converting == null ? one.type.class_name : converting!!.db_type.class_name)}.parse(row.text($name))`; }
         if(converting != null) { value = `${converting!!.from_fn}($value)`; }
@@ -134,14 +134,14 @@ class mapping_writer {
      * load_N(connection, rows, made): for every relation of the class, one query for all the parents - `where child in (...)`, 500 at a time -
      * and each parent's field filled with the children whose key is its own. `rows` are the rows the parents were made from.
      */
-    private static def load_function(model: entity_model, number: _int64, all: list<entity_model>) : string {
+    private static def load_function(model: entity_model, number: long, all: list<entity_model>) : string {
         parts := new list<string>();
         full : string = model.entity.full_name;
-        for(n : _int64 = 0; n < model.relations.size(); n++) {
+        for(n : long = 0; n < model.relations.size(); n++) {
             relation := model.relations.at(n);
             parent_column : stored_column? = model.column_named(relation.parent_column);
             child_name : string = relation.child.full_name;
-            child_number : _int64 = row_set.index_of(all, child_name);
+            child_number : long = row_set.index_of(all, child_name);
             pcol : string = generated_code.literal(relation.parent_column);
             head : string = "";
             child_key : string = "";
@@ -160,9 +160,9 @@ class mapping_writer {
             else { fill = `made.at(__i).${relation.field_name} = __hit_$n!!.at(0);`; }
             bind : string = key_bind(parent_column!!, `__distinct_$n.at(__j)`, pcol);
             parts.add(`
-                __seen_$n := new std#hash_map<std#string, _int64>();
+                __seen_$n := new std#hash_map<std#string, long>();
                 __distinct_$n := new std#list<std.data#sql_row>();
-                for(__i : _int64 = 0; __i < rows.size(); __i++) {
+                for(__i : long = 0; __i < rows.size(); __i++) {
                     __one := rows.at(__i);
                     if(!__one.has($pcol) || __one.is_null($pcol)) { continue; }
                     if(__seen_$n.contains_key(__one.text($pcol))) { continue; }
@@ -170,13 +170,13 @@ class mapping_writer {
                     __distinct_$n.add(__one);
                 }
                 __found_$n := new std#hash_map<std#string, std#list<$child_name>>();
-                for(__from : _int64 = 0; __from < __distinct_$n.size(); __from = __from + 500) {
-                    __to : _int64 = __from + 500;
+                for(__from : long = 0; __from < __distinct_$n.size(); __from = __from + 500) {
+                    __to : long = __from + 500;
                     if(__to > __distinct_$n.size()) { __to = __distinct_$n.size(); }
                     s := c.sql($head_literal + std.keystone#keystone_text.marks(__to - __from) + ")");
-                    for(__j : _int64 = __from; __j < __to; __j++) { $bind }
+                    for(__j : long = __from; __j < __to; __j++) { $bind }
                     __got := s.rows();
-                    for(__g : _int64 = 0; __g < __got.size(); __g++) {
+                    for(__g : long = 0; __g < __got.size(); __g++) {
                         __child_row := __got.at(__g);
                         __key := __child_row.text($child_key);
                         __bucket : std#list<$child_name>? = __found_$n.at(__key);
@@ -187,7 +187,7 @@ class mapping_writer {
                         __bucket!!.add(${name_of_mapping()}.read_$child_number(__child_row));
                     }
                 }
-                for(__i : _int64 = 0; __i < rows.size(); __i++) {
+                for(__i : long = 0; __i < rows.size(); __i++) {
                     __one := rows.at(__i);
                     if(!__one.has($pcol) || __one.is_null($pcol)) { continue; }
                     __hit_$n : std#list<$child_name>? = __found_$n.at(__one.text($pcol));
@@ -205,7 +205,7 @@ class mapping_writer {
 
     // ------------------------------------------------------------------------ objects into values
 
-    private static def bind_function(model: entity_model, number: _int64, which: string, columns: list<stored_column>, whole: bool) : string {
+    private static def bind_function(model: entity_model, number: long, which: string, columns: list<stored_column>, whole: bool) : string {
         lines := new list<string>();
         foreach(one in columns) {
             auto : bool = false;
@@ -227,7 +227,7 @@ class mapping_writer {
         converting : converter_pair? = converter_table.find(one.type);
         if(converting != null) { held = `${converting!!.to_fn}($held)`; }
         value : string = "";
-        if(one.kind == "int") { value = `s.with($held as _int64);`; }
+        if(one.kind == "int") { value = `s.with($held as long);`; }
         else if(one.kind == "real") { value = `s.with($held);`; }
         else if(one.kind == "text") { value = `s.with($held);`; }
         else if(one.kind == "bool") { value = `s.with($held);`; }

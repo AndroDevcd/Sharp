@@ -11,21 +11,21 @@ import ( std.testing )
  */
 
 // ---- one call per level
-def factorial(n: decimal): decimal {
+def factorial(n: double): double {
     if(n <= 1) {
         return 1;
     }
     return n * factorial(n - 1);
 }
 
-def sum_to(n: decimal): decimal {
+def sum_to(n: double): double {
     if(n == 0) {
         return 0;
     }
     return n + sum_to(n - 1);
 }
 
-def power(number: decimal, exponent: decimal): decimal {
+def power(number: double, exponent: double): double {
     if(exponent == 0) {
         return 1;
     }
@@ -33,18 +33,18 @@ def power(number: decimal, exponent: decimal): decimal {
 }
 
 /* halves the exponent on every call, so 2 to the 30th needs only 6 levels */
-def fast_power(number: decimal, exponent: decimal): decimal {
+def fast_power(number: double, exponent: double): double {
     if(exponent == 0) {
         return 1;
     }
     if(exponent % 2 == 1) {
         return number * fast_power(number, exponent - 1);
     }
-    half : decimal = fast_power(number, exponent / 2);
+    half : double = fast_power(number, exponent / 2);
     return half * half;
 }
 
-def gcd(a: decimal, b: decimal): decimal {
+def gcd(a: double, b: double): double {
     if(b == 0) {
         return a;
     }
@@ -52,7 +52,7 @@ def gcd(a: decimal, b: decimal): decimal {
 }
 
 /* the number of levels reached, counted on the way back up */
-def depth_of(levels: decimal): decimal {
+def depth_of(levels: double): double {
     if(levels == 0) {
         return 0;
     }
@@ -60,22 +60,22 @@ def depth_of(levels: decimal): decimal {
 }
 
 /* the result is carried down in a parameter instead of built on the way back */
-def sum_with_carry(n: decimal, carried: decimal): decimal {
+def sum_with_carry(n: double, carried: double): double {
     if(n == 0) {
         return carried;
     }
     return sum_with_carry(n - 1, carried + n);
 }
 
-def sum_of_digits(n: decimal): decimal {
+def sum_of_digits(n: double): double {
     if(n < 10) {
         return n;
     }
-    last : decimal = n % 10;
+    last : double = n % 10;
     return last + sum_of_digits((n - last) / 10);
 }
 
-def count_digits(n: decimal): decimal {
+def count_digits(n: double): double {
     if(n < 10) {
         return 1;
     }
@@ -83,7 +83,7 @@ def count_digits(n: decimal): decimal {
 }
 
 /* steps until the "halve it or triple it and add one" sequence reaches 1 */
-def collatz_steps(n: decimal): decimal {
+def collatz_steps(n: double): double {
     if(n == 1) {
         return 0;
     }
@@ -94,7 +94,7 @@ def collatz_steps(n: decimal): decimal {
 }
 
 // ---- two calls per level
-def fibonacci(n: decimal): decimal {
+def fibonacci(n: double): double {
     if(n < 2) {
         return n;
     }
@@ -102,7 +102,7 @@ def fibonacci(n: decimal): decimal {
 }
 
 /* moves needed to shift a tower of `discs` discs */
-def hanoi_moves(discs: decimal): decimal {
+def hanoi_moves(discs: double): double {
     if(discs == 0) {
         return 0;
     }
@@ -110,14 +110,14 @@ def hanoi_moves(discs: decimal): decimal {
 }
 
 /* ways to walk from one corner of a grid to the other going only right or down */
-def grid_paths(rows: decimal, columns: decimal): decimal {
+def grid_paths(rows: double, columns: double): double {
     if(rows == 0 || columns == 0) {
         return 1;
     }
     return grid_paths(rows - 1, columns) + grid_paths(rows, columns - 1);
 }
 
-def pascal(row: decimal, column: decimal): decimal {
+def pascal(row: double, column: double): double {
     if(column == 0 || column == row) {
         return 1;
     }
@@ -125,7 +125,7 @@ def pascal(row: decimal, column: decimal): decimal {
 }
 
 /* a call whose argument is itself a recursive call */
-def ackermann(m: decimal, n: decimal): decimal {
+def ackermann(m: double, n: double): double {
     if(m == 0) {
         return n + 1;
     }
@@ -136,14 +136,14 @@ def ackermann(m: decimal, n: decimal): decimal {
 }
 
 // ---- mutual recursion: two functions that call each other
-def is_even(n: decimal): decimal {
+def is_even(n: double): double {
     if(n == 0) {
         return 1;
     }
     return is_odd(n - 1);
 }
 
-def is_odd(n: decimal): decimal {
+def is_odd(n: double): double {
     if(n == 0) {
         return 0;
     }
@@ -151,14 +151,14 @@ def is_odd(n: decimal): decimal {
 }
 
 /* Hofstadter's "female" and "male" sequences: each is defined by the other */
-def female(n: decimal): decimal {
+def female(n: double): double {
     if(n == 0) {
         return 1;
     }
     return n - male(female(n - 1));
 }
 
-def male(n: decimal): decimal {
+def male(n: double): double {
     if(n == 0) {
         return 0;
     }
@@ -166,39 +166,39 @@ def male(n: decimal): decimal {
 }
 
 /* three functions in a ring: a -> b -> c -> a */
-def ring_a(n: decimal): decimal {
+def ring_a(n: double): double {
     if(n <= 0) { return 1; }
     return ring_b(n - 1);
 }
-def ring_b(n: decimal): decimal {
+def ring_b(n: double): double {
     if(n <= 0) { return 2; }
     return ring_c(n - 1);
 }
-def ring_c(n: decimal): decimal {
+def ring_c(n: double): double {
     if(n <= 0) { return 3; }
     return ring_a(n - 1);
 }
 
 // ---- recursion on arrays
-def sum_from(numbers: decimal[], index: decimal): decimal {
+def sum_from(numbers: double[], index: double): double {
     if(index == sizeof(numbers)) {
         return 0;
     }
     return numbers[index] + sum_from(numbers, index + 1);
 }
 
-def largest_from(numbers: decimal[], index: decimal): decimal {
+def largest_from(numbers: double[], index: double): double {
     if(index == sizeof(numbers) - 1) {
         return numbers[index];
     }
-    rest : decimal = largest_from(numbers, index + 1);
+    rest : double = largest_from(numbers, index + 1);
     if(numbers[index] > rest) {
         return numbers[index];
     }
     return rest;
 }
 
-def count_from(numbers: decimal[], wanted: decimal, index: decimal): decimal {
+def count_from(numbers: double[], wanted: double, index: double): double {
     if(index == sizeof(numbers)) {
         return 0;
     }
@@ -209,23 +209,23 @@ def count_from(numbers: decimal[], wanted: decimal, index: decimal): decimal {
 }
 
 /* swaps the two ends, then reverses what is between them */
-def reverse_between(numbers: decimal[], low: decimal, high: decimal) {
+def reverse_between(numbers: double[], low: double, high: double) {
     if(low >= high) {
         return;
     }
-    kept : decimal = numbers[low];
+    kept : double = numbers[low];
     numbers[low] = numbers[high];
     numbers[high] = kept;
     reverse_between(numbers, low + 1, high - 1);
 }
 
 /* the index of `wanted` in a sorted array, or -1 */
-def binary_search(sorted: decimal[], wanted: decimal, low: decimal, high: decimal): decimal {
+def binary_search(sorted: double[], wanted: double, low: double, high: double): double {
     if(low > high) {
         return 0 - 1;
     }
-    sum : decimal = low + high;
-    middle : decimal = (sum - sum % 2) / 2;
+    sum : double = low + high;
+    middle : double = (sum - sum % 2) / 2;
     if(sorted[middle] == wanted) {
         return middle;
     }
@@ -236,7 +236,7 @@ def binary_search(sorted: decimal[], wanted: decimal, low: decimal, high: decima
 }
 
 /* how many ways some of numbers[index...] add up to `target` */
-def subsets_adding_to(numbers: decimal[], index: decimal, target: decimal): decimal {
+def subsets_adding_to(numbers: double[], index: double, target: double): double {
     if(index == sizeof(numbers)) {
         if(target == 0) {
             return 1;
@@ -248,7 +248,7 @@ def subsets_adding_to(numbers: decimal[], index: decimal, target: decimal): deci
 }
 
 /* writes 1, 2, 3 ... into the array, one element per level */
-def fill_from(numbers: decimal[], index: decimal) {
+def fill_from(numbers: double[], index: double) {
     if(index == sizeof(numbers)) {
         return;
     }
@@ -257,29 +257,29 @@ def fill_from(numbers: decimal[], index: decimal) {
 }
 
 // ---- recursion on strings
-def count_letter(text: string, letter: decimal, index: decimal): decimal {
+def count_letter(text: string, letter: double, index: double): double {
     if(index == text.size()) {
         return 0;
     }
-    if(text.at(index).value == letter) {
+    if(text.at(index) == letter) {
         return 1 + count_letter(text, letter, index + 1);
     }
     return count_letter(text, letter, index + 1);
 }
 
-def is_palindrome(text: string, low: decimal, high: decimal): decimal {
+def is_palindrome(text: string, low: double, high: double): double {
     if(low >= high) {
         return 1;
     }
-    if(text.at(low).value != text.at(high).value) {
+    if(text.at(low) != text.at(high)) {
         return 0;
     }
     return is_palindrome(text, low + 1, high - 1);
 }
 
 /* "1010" for 10: the digits for n / 2, then the last digit */
-def binary_digits(n: decimal): string {
-    last : decimal = n % 2;
+def binary_digits(n: double): string {
+    last : double = n % 2;
     digit : string = "0";
     if(last == 1) {
         digit = "1";
@@ -291,7 +291,7 @@ def binary_digits(n: decimal): string {
 }
 
 /* "ab" repeated: built on the way back up */
-def repeat(text: string, times: decimal): string {
+def repeat(text: string, times: double): string {
     if(times == 1) {
         return text;
     }
@@ -299,7 +299,7 @@ def repeat(text: string, times: decimal): string {
 }
 
 /* "(((x)))" for 3 */
-def nest(levels: decimal): string {
+def nest(levels: double): string {
     if(levels == 0) {
         return "x";
     }
@@ -308,23 +308,23 @@ def nest(levels: decimal): string {
 
 // ---- recursion on objects: a list of links and a tree
 class link {
-    number : decimal = 0;
+    number : double = 0;
     next : link?;
 
-    link(n: decimal, rest: link?) {
+    link(n: double, rest: link?) {
         number = n;
         next = rest;
     }
 }
 
-def length_of(first: link?): decimal {
+def length_of(first: link?): double {
     if(first == null) {
         return 0;
     }
     return 1 + length_of(first!!.next);
 }
 
-def total_of(first: link?): decimal {
+def total_of(first: link?): double {
     if(first == null) {
         return 0;
     }
@@ -332,7 +332,7 @@ def total_of(first: link?): decimal {
 }
 
 /* a list n, n-1, ... 1 built by recursion */
-def count_down_list(n: decimal): link? {
+def count_down_list(n: double): link? {
     if(n == 0) {
         return null;
     }
@@ -340,19 +340,19 @@ def count_down_list(n: decimal): link? {
 }
 
 class tree {
-    number : decimal = 0;
+    number : double = 0;
     left : tree?;
     right : tree?;
 
-    tree(n: decimal, l: tree?, r: tree?) {
+    tree(n: double, l: tree?, r: tree?) {
         number = n;
         left = l;
         right = r;
     }
 
     /* a method that calls itself on other objects */
-    def total(): decimal {
-        sum : decimal = number;
+    def total(): double {
+        sum : double = number;
         if(left != null) {
             sum += left!!.total();
         }
@@ -363,26 +363,26 @@ class tree {
     }
 }
 
-def total_of_tree(root: tree?): decimal {
+def total_of_tree(root: tree?): double {
     if(root == null) {
         return 0;
     }
     return root!!.number + total_of_tree(root!!.left) + total_of_tree(root!!.right);
 }
 
-def height_of(root: tree?): decimal {
+def height_of(root: tree?): double {
     if(root == null) {
         return 0;
     }
-    left_height : decimal = height_of(root!!.left);
-    right_height : decimal = height_of(root!!.right);
+    left_height : double = height_of(root!!.left);
+    right_height : double = height_of(root!!.right);
     if(left_height > right_height) {
         return 1 + left_height;
     }
     return 1 + right_height;
 }
 
-def leaves_of(root: tree?): decimal {
+def leaves_of(root: tree?): double {
     if(root == null) {
         return 0;
     }
@@ -502,8 +502,8 @@ tests "suite.functions.recursion" {
 
     // ---- arrays
     tests "arrays" {
-        numbers : decimal[];
-        before_each { numbers = new decimal[] { 3, 1, 4, 1, 5, 9, 2, 6 }; }
+        numbers : double[];
+        before_each { numbers = new double[] { 3, 1, 4, 1, 5, 9, 2, 6 }; }
 
         test "sum of an array" { expect(sum_from(numbers, 0)).should_be(31); }
         test "sum of the last three" { expect(sum_from(numbers, 5)).should_be(17); }
@@ -523,7 +523,7 @@ tests "suite.functions.recursion" {
         }
     }
     test "reversed odd length: the middle stays" {
-        odd_length : decimal[] = new decimal[] { 1, 2, 3 };
+        odd_length : double[] = new double[] { 1, 2, 3 };
         reverse_between(odd_length, 0, 2);
         expect(odd_length[0]).named("first").should_be(3);
         expect(odd_length[1]).named("middle").should_be(2);
@@ -531,8 +531,8 @@ tests "suite.functions.recursion" {
     }
 
     tests "binary_search" {
-        primes : decimal[];
-        before_each { primes = new decimal[] { 2, 3, 5, 7, 11, 13, 17, 19, 23, 29 }; }
+        primes : double[];
+        before_each { primes = new double[] { 2, 3, 5, 7, 11, 13, 17, 19, 23, 29 }; }
 
         test "binary search by recursion" {
             expect(binary_search(primes, 2, 0, 9)).named("binary search: first").should_be(0);
@@ -546,8 +546,8 @@ tests "suite.functions.recursion" {
     }
 
     tests "subsets" {
-        one_to_five : decimal[];
-        before_each { one_to_five = new decimal[] { 1, 2, 3, 4, 5 }; }
+        one_to_five : double[];
+        before_each { one_to_five = new double[] { 1, 2, 3, 4, 5 }; }
 
         test "subsets adding to a target" {
             expect(subsets_adding_to(one_to_five, 0, 5)).named("subsets adding to 5: {5} {1,4} {2,3}").should_be(3);
@@ -559,7 +559,7 @@ tests "suite.functions.recursion" {
     }
 
     test "an array filled by recursion, and summed by recursion" {
-        filled : decimal[] = new decimal[100];
+        filled : double[] = new double[100];
         fill_from(filled, 0);
         expect(filled[0]).named("first").should_be(1);
         expect(filled[49]).named("50th").should_be(50);

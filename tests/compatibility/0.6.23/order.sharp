@@ -49,25 +49,25 @@ mod main;
  *
  * Every line is what the C++-built program prints.
  */
-def say(n: _int64) : _int64 {
+def say(n: long) : long {
     show(n);
     return n;
 }
 
-def three(a: _int64, b: _int64, c: _int64) {
+def three(a: long, b: long, c: long) {
     show(a * 100 + b * 10 + c);
 }
 
 class box {
-    v : _int64 = 0;
-    items : _int64[];
-    box() { items = new _int64[4]; }
-    def take(a: _int64, b: _int64) : _int64 { return v * 100 + a * 10 + b; }
+    v : long = 0;
+    items : long[];
+    box() { items = new long[4]; }
+    def take(a: long, b: long) : long { return v * 100 + a * 10 + b; }
 }
 
 def main() {
-    x : _int64 = 1;
-    r : _int64 = x++ + x;
+    x : long = 1;
+    r : long = x++ + x;
     show(r);
     x = 1;
     r = x + x++;
@@ -95,8 +95,8 @@ def main() {
     r = (--x) - x;
     show(r);
 
-    a := new _int64[4];
-    i : _int64 = 0;
+    a := new long[4];
+    i : long = 0;
     a[i] = i++;
     show(a[0] * 10 + a[1]);
     i = 0;
@@ -123,12 +123,12 @@ def main() {
     b.items[say(3)] += say(4);
     r = say(5) + say(6) * say(7);
     r = say(8) < say(9);
-    lo : _int64 = say(10) && say(11);
+    lo : long = say(10) && say(11);
     lo = say(0) && say(12);
     lo = say(13) || say(14);
     lo = say(0) || say(15);
-    d : decimal = 1.5;
-    e : decimal = d + (d = 2.5);
+    d : double = 1.5;
+    e : double = d + (d = 2.5);
     show_decimal(e);
     d = 1.5;
     e = (d = 2.5) + d;
@@ -154,7 +154,7 @@ def main() {
  */
 
 /** a whole number, then a line end */
-def show(n: _int64) {
+def show(n: long) {
     asm {
         loadl ebx, [n]
         put ebx
@@ -164,7 +164,7 @@ def show(n: _int64) {
 }
 
 /** a decimal, then a line end */
-def show_decimal(d: decimal) {
+def show_decimal(d: double) {
     asm {
         loadl ebx, [d]
         dput ebx

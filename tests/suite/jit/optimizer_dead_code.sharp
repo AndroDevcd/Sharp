@@ -16,7 +16,7 @@ import ( std.testing )
  */
 
 class counter_box {
-    hits : _int64 = 0;
+    hits : long = 0;
     def hit() { hits++; }
 }
 
@@ -24,65 +24,65 @@ class animal { }
 class dog base animal { }
 
 /** a loop whose sum is thrown away: may go entirely */
-def unused_sum(rounds: _int64) : _int64 {
+def unused_sum(rounds: long) : long {
     a := 7;
-    for(i : _int64 = 0; i < rounds; i++) {
+    for(i : long = 0; i < rounds; i++) {
         a += i + 3;
     }
     return 1;
 }
 
 /** the same sum, read afterwards: must be computed */
-def used_sum(rounds: _int64) : _int64 {
+def used_sum(rounds: long) : long {
     a := 7;
-    for(i : _int64 = 0; i < rounds; i++) {
+    for(i : long = 0; i < rounds; i++) {
         a += i + 3;
     }
-    return a.value;
+    return a;
 }
 
 /** the counter is read after the loop: the loop may not be skipped */
-def counter_after(rounds: _int64) : _int64 {
-    i : _int64 = 0;
+def counter_after(rounds: long) : long {
+    i : long = 0;
     for(; i < rounds; i++) { }
     return i;
 }
 
 /** the counter starts above the bound: zero rounds, and the counter keeps its start */
-def counter_after_no_rounds() : _int64 {
-    i : _int64 = 50;
+def counter_after_no_rounds() : long {
+    i : long = 50;
     for(; i < 10; i++) { }
     return i;
 }
 
 /** a call in the body: an effect, the loop stays */
-def calls_in_loop(rounds: _int64) : _int64 {
+def calls_in_loop(rounds: long) : long {
     box := new counter_box();
-    for(i : _int64 = 0; i < rounds; i++) { box.hit(); }
+    for(i : long = 0; i < rounds; i++) { box.hit(); }
     return box.hits;
 }
 
 /** a field written in the body: an effect */
-def field_in_loop(rounds: _int64) : _int64 {
+def field_in_loop(rounds: long) : long {
     box := new counter_box();
-    for(i : _int64 = 0; i < rounds; i++) { box.hits = box.hits + 2; }
+    for(i : long = 0; i < rounds; i++) { box.hits = box.hits + 2; }
     return box.hits;
 }
 
 /** a division by zero in the body: it raises, the loop must run */
-def raising_loop(rounds: _int64) : _int64 {
-    zero : _int64 = 0;
-    for(i : _int64 = 0; i < rounds; i++) {
-        unused : _int64 = 10 / zero;
+def raising_loop(rounds: long) : long {
+    zero : long = 0;
+    for(i : long = 0; i < rounds; i++) {
+        unused : long = 10 / zero;
     }
     return 5;
 }
 
 /** the bound changes in the body */
-def moving_bound() : _int64 {
-    n : _int64 = 10;
-    rounds : _int64 = 0;
-    for(i : _int64 = 0; i < n; i++) {
+def moving_bound() : long {
+    n : long = 10;
+    rounds : long = 0;
+    for(i : long = 0; i < n; i++) {
         n = n - 1;
         rounds++;
     }
@@ -100,10 +100,10 @@ def failing_cast(thing: animal) : bool {
 }
 
 /** a reused temporary: a dead value and a needed one in turn */
-def reused(rounds: _int64) : _int64 {
-    total : _int64 = 0;
-    waste : _int64 = 0;
-    for(i : _int64 = 0; i < rounds; i++) {
+def reused(rounds: long) : long {
+    total : long = 0;
+    waste : long = 0;
+    for(i : long = 0; i < rounds; i++) {
         waste = waste + i * 3;
         total = total + i;
     }

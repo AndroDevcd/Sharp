@@ -23,7 +23,7 @@ def text_log(out: string_writer) : slog {
 def lines_of_log() : list<string> {
     out : list<string> = new list<string>();
     parts : list<string> = io_strings.split_lines(served.out.to_string()!!);
-    for(i : _int64 = 0; i < parts.size(); i++) {
+    for(i : long = 0; i < parts.size(); i++) {
         if(sizeof(parts.at(i).data) > 0) { out.add(parts.at(i)); }
     }
     return out;
@@ -32,12 +32,12 @@ def lines_of_log() : list<string> {
 /** the value of `key=` in a logfmt line (up to the next space; "" when it is not there) */
 def field(line: string, key: string) : string {
     marker : string = " " + key + "=";
-    start : _int64 = -1;
-    for(i : _int64 = 0; i + sizeof(marker.data) <= sizeof(line.data); i++) {
+    start : long = -1;
+    for(i : long = 0; i + sizeof(marker.data) <= sizeof(line.data); i++) {
         if(line.substring(i, i + sizeof(marker.data)) == marker) { start = i + sizeof(marker.data); break; }
     }
     if(start < 0) { return ""; }
-    end : _int64 = start;
+    end : long = start;
     while(end < sizeof(line.data) && line.data[end] != ' ') { end++; }
     return line.substring(start, end);
 }
@@ -62,7 +62,7 @@ def build_server(configure: (access_log)()) : http_server {
     server.GET("/fail") { throw new http_error(404, "no such thing"); };
     server.GET("/big") {
         big := new char_buffer(5000);
-        for(i : _int64 = 0; i < 5000; i++) { big.append_char('x'); }
+        for(i : long = 0; i < 5000; i++) { big.append_char('x'); }
         it.text(big.build());
     };
     server.GET("/query") { it.text(it.query_or("q", "-")); };
@@ -71,17 +71,17 @@ def build_server(configure: (access_log)()) : http_server {
 
 class thread_job {
     root : string;
-    number : _int64;
+    number : long;
     ids := new list<string>();
-    thread_job(root: string, number: _int64) {
+    thread_job(root: string, number: long) {
         self->root = root;
         self->number = number;
     }
 }
 
-def ask_many(args: object[]) : int_ref {
+def ask_many(args: object[]) : int {
     job := args[0] as thread_job;
-    for(i : _int64 = 0; i < 15; i++) {
+    for(i : long = 0; i < 15; i++) {
         answer := http.GET(job.root + "/hello?n=" + job.number + "-" + i);
         id : string? = answer.header("X-Request-Id");
         if(id != null) { job.ids.add(id!!); }
@@ -141,7 +141,7 @@ tests "suite.library.log.log_http" {
     }
     test "an id that is too long is replaced" {
         longer := new char_buffer(300);
-        for(i : _int64 = 0; i < 200; i++) { longer.append_char('a'); }
+        for(i : long = 0; i < 200; i++) { longer.append_char('a'); }
         sent : string = longer.build();
         answer := http.GET(root + "/hello") { it.header("X-Request-Id", sent); };
         expect(sizeof(answer.header("X-Request-Id")!!.data)).should_be(15);
@@ -209,23 +209,23 @@ tests "suite.library.log.log_http" {
     test "many threads at once: every request has its own id and its own line" {
         jobs := new list<thread_job>();
         workers := new list<thread>();
-        for(k : _int64 = 0; k < 4; k++) {
+        for(k : long = 0; k < 4; k++) {
             job := new thread_job(root, k);
             jobs.add(job);
             w := new thread("ask" + k, 1, ask_many);
             w.start(new object[] { job });
             workers.add(w);
         }
-        for(k : _int64 = 0; k < 4; k++) { workers.at(k).join(); }
-        seen := new hash_map<string, _int64>();
-        for(k : _int64 = 0; k < 4; k++) {
-            for(i : _int64 = 0; i < jobs.at(k).ids.size(); i++) { seen.put(jobs.at(k).ids.at(i), 1); }
+        for(k : long = 0; k < 4; k++) { workers.at(k).join(); }
+        seen := new hash_map<string, long>();
+        for(k : long = 0; k < 4; k++) {
+            for(i : long = 0; i < jobs.at(k).ids.size(); i++) { seen.put(jobs.at(k).ids.at(i), 1); }
         }
         expect(seen.size()).should_be(60);
         lines := lines_of_log();
         expect(lines.size()).should_be(60);
-        missing : _int64 = 0;
-        for(i : _int64 = 0; i < lines.size(); i++) {
+        missing : long = 0;
+        for(i : long = 0; i < lines.size(); i++) {
             if(!seen.contains_key(field(lines.at(i), "request_id"))) { missing++; }
         }
         expect(missing).should_be(0);

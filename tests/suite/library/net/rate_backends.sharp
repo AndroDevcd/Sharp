@@ -14,7 +14,7 @@ import ( std.testing, std.io, std.json, std.net, std.net.api, std.net.redis, std
 base_dir : string = "/tmp/sharp_suite_rate_backends";
 
 class backend_time {
-    static now : _int64 = 5000000;
+    static now : long = 5000000;
 }
 
 /** where a connector of the tests connects to: the test moves it */
@@ -23,7 +23,7 @@ class first_address {
 }
 
 /** a rule: `limit` in `window_ms`, with or without a burst window */
-def rule_of(limit: _int64, window_ms: _int64, burst_max: _int64, burst_window_ms: _int64) : rate_rule {
+def rule_of(limit: long, window_ms: long, burst_max: long, burst_window_ms: long) : rate_rule {
     rule := new rate_rule();
     rule.limit = limit;
     rule.window_ms = window_ms;
@@ -36,9 +36,9 @@ def rule_of(limit: _int64, window_ms: _int64, burst_max: _int64, burst_window_ms
 }
 
 /** how many of `n` calls at `now` the store lets through */
-def through(store: rate_store, rule: rate_rule, key: string, now: _int64, n: _int64) : _int64 {
-    let_through : _int64 = 0;
-    for(i : _int64 = 0; i < n; i++) {
+def through(store: rate_store, rule: rate_rule, key: string, now: long, n: long) : long {
+    let_through : long = 0;
+    for(i : long = 0; i < n; i++) {
         if(store.check("b", key, rule, 1, now).allowed) { let_through++; }
     }
     return let_through;
@@ -53,23 +53,23 @@ def through(store: rate_store, rule: rate_rule, key: string, now: _int64, n: _in
  */
 class sql_cas_backend : rate_cas_backend {
     private db : sqlite;
-    private clock : ()(_int64);
+    private clock : ()(long);
 
-    sql_cas_backend(connection: sqlite, clock: ()(_int64)) {
+    sql_cas_backend(connection: sqlite, clock: ()(long)) {
         db = connection;
         self->clock = clock;
         db.run("create table if not exists shared_values (k text primary key, v text not null, version integer not null, expires integer not null)");
     }
 
-    override def update(key: string, ttl_ms: _int64, change: (string?)(string)) : string {
+    override def update(key: string, ttl_ms: long, change: (string?)(string)) : string {
         while(true) {
-            now : _int64 = clock();
+            now : long = clock();
             row := db.sql("select v, version from shared_values where k = ? and expires > ?").with(key).with(now).first_row();
             old : string? = null;
-            version : _int64 = 0;
+            version : long = 0;
             if(row != null) { old = row!!.text("v"); version = row!!.whole("version"); }
             made : string = change(old);
-            changed : _int64 = 0;
+            changed : long = 0;
             if(row == null) {
                 db.sql("delete from shared_values where k = ? and expires <= ?").with(key).with(now).run();
                 try {
@@ -84,7 +84,7 @@ class sql_cas_backend : rate_cas_backend {
         return "";
     }
 
-    override def clock_ms() : _int64 { return clock(); }
+    override def clock_ms() : long { return clock(); }
     override def close() { db.close(); }
 }
 
@@ -92,18 +92,18 @@ class sql_cas_backend : rate_cas_backend {
 
 class fake_value {
     text : string = "";
-    expires_ms : _int64 = 0;
-    version : _int64 = 0;
+    expires_ms : long = 0;
+    version : long = 0;
 }
 
 /** what the fake server keeps, and the one lock every command runs under */
 class fake_data {
     values := new hash_map<string, fake_value>();
-    versions : _int64 = 0;
+    versions : long = 0;
     password : string = "";
-    clock : ()(_int64)? = null;
-    commands : _int64 = 0;
-    refused_execs : _int64 = 0;
+    clock : ()(long)? = null;
+    commands : long = 0;
+    refused_execs : long = 0;
     lines := new list<tcp_socket>();
 }
 
@@ -117,12 +117,12 @@ class fake_redis {
         listener = new tcp_server(0, true);
     }
 
-    def port() : _int64 { return listener.port(); }
+    def port() : long { return listener.port(); }
     def address() : string { return "redis://127.0.0.1:" + listener.port(); }
     def require_password(password: string) { data.password = password; }
-    def use_clock(milliseconds: ()(_int64)) { data.clock = milliseconds; }
-    def refused_execs() : _int64 { return data.refused_execs; }
-    def commands() : _int64 { return data.commands; }
+    def use_clock(milliseconds: ()(long)) { data.clock = milliseconds; }
+    def refused_execs() : long { return data.refused_execs; }
+    def commands() : long { return data.commands; }
 
     def start() {
         accepter := new thread("fake redis", 1, fake_redis.accept_loop);
@@ -138,12 +138,12 @@ class fake_redis {
         }
     }
 
-    static def now_of(data: fake_data) : _int64 {
+    static def now_of(data: fake_data) : long {
         if(data.clock != null) { return data.clock!!(); }
         return system_clock.instance.nanos() / 1000000;
     }
 
-    static def accept_loop(args: object[]) : int_ref {
+    static def accept_loop(args: object[]) : int {
         listener := args[0] as tcp_server;
         data := args[1] as fake_data;
         while(true) {
@@ -157,10 +157,10 @@ class fake_redis {
     }
 
     /** one connection: read an array of bulk strings, answer it */
-    static def serve(args: object[]) : int_ref {
+    static def serve(args: object[]) : int {
         line := args[0] as tcp_socket;
         data := args[1] as fake_data;
-        watched := new hash_map<string, _int64>();
+        watched := new hash_map<string, long>();
         queued := new list<list<string>>();
         multi : bool = false;
         lock(data) { data.lines.add(line); }
@@ -169,11 +169,11 @@ class fake_redis {
                 header : string? = line.read_line();
                 if(header == null) { break; }
                 if(!header!!.starts_with("*")) { line.write_text("-ERR protocol error\r\n"); break; }
-                count : _int64 = io_strings.parse_int(header!!.substring(1, header!!.size()));
+                count : long = io_strings.parse_int(header!!.substring(1, header!!.size()));
                 words := new list<string>();
-                for(i : _int64 = 0; i < count; i++) {
+                for(i : long = 0; i < count; i++) {
                     size_line : string = line.read_line()!!;
-                    length : _int64 = io_strings.parse_int(size_line.substring(1, size_line.size()));
+                    length : long = io_strings.parse_int(size_line.substring(1, size_line.size()));
                     raw := line.read_exactly(length + 2);
                     words.add(length == 0 ? "" : new string(raw, 0, length));
                 }
@@ -206,7 +206,7 @@ class fake_redis {
         return found;
     }
 
-    private static def write(data: fake_data, key: string, text: string, expires_ms: _int64) {
+    private static def write(data: fake_data, key: string, text: string, expires_ms: long) {
         data.versions++;
         made := new fake_value();
         made.text = text;
@@ -216,7 +216,7 @@ class fake_redis {
     }
 
     /** one command's reply as RESP text. `multi`: the connection is between MULTI and EXEC (the caller keeps the flag) */
-    static def run(data: fake_data, words: list<string>, watched: hash_map<string, _int64>, queued: list<list<string>>, multi: bool) : string {
+    static def run(data: fake_data, words: list<string>, watched: hash_map<string, long>, queued: list<list<string>>, multi: bool) : string {
         name : string = io_strings.to_upper(words.at(0));
         if(data.password != "" && name != "AUTH" && name != "PING") {
             if(!watched.contains_key("__authed")) { return "-NOAUTH Authentication required.\r\n"; }
@@ -243,20 +243,20 @@ class fake_redis {
             foreach(key in watched.keys()) {
                 if(key == "__authed") { continue; }
                 current := live(data, key);
-                version : _int64 = current == null ? 0 : current!!.version;
+                version : long = current == null ? 0 : current!!.version;
                 if(version != watched.at(key)!!) {
                     data.refused_execs++;
                     return "*-1\r\n";
                 }
             }
             out := new string_builder("*" + queued.size() + "\r\n");
-            for(i : _int64 = 0; i < queued.size(); i++) { out.append(run(data, queued.at(i), watched, queued, false)); }
+            for(i : long = 0; i < queued.size(); i++) { out.append(run(data, queued.at(i), watched, queued, false)); }
             return out.build();
         }
         if(name == "PING") { return "+PONG\r\n"; }
         if(name == "SELECT") { return "+OK\r\n"; }
         if(name == "TIME") {
-            millis : _int64 = now_of(data);
+            millis : long = now_of(data);
             return "*2\r\n" + bulk("" + (millis / 1000)) + bulk("" + ((millis % 1000) * 1000));
         }
         if(name == "GET") {
@@ -265,23 +265,23 @@ class fake_redis {
             return bulk(found!!.text);
         }
         if(name == "SET") {
-            expires : _int64 = 0;
-            for(i : _int64 = 3; i + 1 < words.size(); i++) {
+            expires : long = 0;
+            for(i : long = 3; i + 1 < words.size(); i++) {
                 if(io_strings.to_upper(words.at(i)) == "PX") { expires = now_of(data) + io_strings.parse_int(words.at(i + 1)); }
             }
             write(data, words.at(1), words.at(2), expires);
             return "+OK\r\n";
         }
         if(name == "DEL") {
-            removed : _int64 = live(data, words.at(1)) == null ? 0 : 1;
+            removed : long = live(data, words.at(1)) == null ? 0 : 1;
             data.values.remove(words.at(1));
             data.versions++;
             return ":" + removed + "\r\n";
         }
         if(name == "INCRBY") {
             current := live(data, words.at(1));
-            total : _int64 = io_strings.parse_int(words.at(2));
-            expires : _int64 = 0;
+            total : long = io_strings.parse_int(words.at(2));
+            expires : long = 0;
             if(current != null) {
                 if(!io_strings.is_int(current!!.text)) { return "-ERR value is not an integer or out of range\r\n"; }
                 total += io_strings.parse_int(current!!.text);
@@ -315,21 +315,21 @@ class fake_redis {
 
 class canned_line : connection {
     private pieces : list<string>;
-    private at : _int64 = 0;
+    private at : long = 0;
     written := new list<string>();
 
     canned_line(pieces: list<string>) {
         self->pieces = pieces;
     }
 
-    override def read(most: _int64) : _int8[] {
-        if(at >= pieces.size()) { return new _int8[0]; }
+    override def read(most: long) : char[] {
+        if(at >= pieces.size()) { return new char[0]; }
         text : string = pieces.at(at);
         at++;
         return text.data!!;
     }
 
-    override def write(data: _int8[], count: _int64) : _int64 {
+    override def write(data: char[], count: long) : long {
         written.add(new string(data, 0, count));
         return count;
     }
@@ -346,7 +346,7 @@ def one_piece(text: string) : list<string> {
 /** the text split into pieces of one character: a reply that arrives a byte at a time */
 def by_character(text: string) : list<string> {
     l := new list<string>();
-    for(i : _int64 = 0; i < text.size(); i++) { l.add(text.substring(i, i + 1)); }
+    for(i : long = 0; i < text.size(); i++) { l.add(text.substring(i, i + 1)); }
     return l;
 }
 
@@ -380,7 +380,7 @@ tests "suite.library.net.rate_backends" {
         }
         test "a SQL backend written in this file conforms" {
             if(!sqlite.available()) { skip_test("this machine has no SQLite library: nothing to test"); }
-            backend := new sql_cas_backend(sqlite.open(base_dir + "/shared.db"), { -> (_int64) return system_clock.instance.nanos() / 1000000; });
+            backend := new sql_cas_backend(sqlite.open(base_dir + "/shared.db"), { -> (long) return system_clock.instance.nanos() / 1000000; });
             problems := rate_backend_kit.check_cas(backend, true, 4, 25);
             expect(problems_text(problems)).should_be("");
             backend.close();
@@ -401,14 +401,14 @@ tests "suite.library.net.rate_backends" {
     // ================================================================ cas_rate_store: the exact limit
     tests "cas_store" {
         test "it gives the same answers as the memory store, rule for rule" {
-            for(variant : _int64 = 0; variant < 4; variant++) {
+            for(variant : long = 0; variant < 4; variant++) {
                 rule := rule_of(20, 3600000, variant == 0 ? 0 : 5, 1000);
                 rule.sliding = variant >= 2;
                 alone := new memory_rate_store(1000);
                 shared := new cas_rate_store(new memory_backend().use_clock({ -> backend_time.now }).exact(), "t:", false);
                 same : bool = true;
-                for(i : _int64 = 0; i < 80; i++) {
-                    now : _int64 = 5000000 + i * 211;
+                for(i : long = 0; i < 80; i++) {
+                    now : long = 5000000 + i * 211;
                     a := alone.check("x", "ip:1", rule, 1 + i % 3, now);
                     b := shared.check("x", "ip:1", rule, 1 + i % 3, now);
                     if(a.allowed != b.allowed || a.scope != b.scope || a.count != b.count || a.reset_at_ms != b.reset_at_ms || a.remaining != b.remaining) { same = false; }
@@ -441,16 +441,16 @@ tests "suite.library.net.rate_backends" {
             stores.add(new cas_rate_store(backend.exact(), "t:", false));
             rule := rule_of(60, 3600000, 0, 0);
             workers := new list<thread>();
-            counted := new list<list<_int64>>();
-            for(w : _int64 = 0; w < 4; w++) {
-                mine := new list<_int64>();
+            counted := new list<list<long>>();
+            for(w : long = 0; w < 4; w++) {
+                mine := new list<long>();
                 counted.add(mine);
                 worker := new thread("hammer " + w, 1, shared_hammer);
                 workers.add(worker);
                 worker.start(new object[] { stores.at(w % 2), rule, mine });
             }
             foreach(worker in workers) { worker.join(); }
-            total : _int64 = 0;
+            total : long = 0;
             foreach(mine in counted) { total += mine.size(); }
             expect(total).should_be(60);
         }
@@ -514,7 +514,7 @@ tests "suite.library.net.rate_backends" {
         test "a call at the reset time is let through" {
             rule := rule_of(2, 60000, 0, 0);
             through(counters, rule, "ip:1", 5000000, 2);
-            at : _int64 = counters.check("b", "ip:1", rule, 1, 5010000).reset_at_ms;
+            at : long = counters.check("b", "ip:1", rule, 1, 5010000).reset_at_ms;
             expect_true(counters.check("b", "ip:1", rule, 1, at).allowed);
         }
         test "no boundary double spend" {
@@ -559,16 +559,16 @@ tests "suite.library.net.rate_backends" {
         }
         test "a burst hit is reported once for each slice" {
             rule := rule_of(100, 3600000, 3, 1000);
-            reported : _int64 = 0;
-            for(i : _int64 = 0; i < 20; i++) {
+            reported : long = 0;
+            for(i : long = 0; i < 20; i++) {
                 if(counters.check("b", "ip:1", rule, 1, 5000000 + i).burst_report) { reported++; }
             }
             expect(reported).should_be(1);
         }
         test "the first call over 90 percent is said once" {
             rule := rule_of(10, 60000, 0, 0);
-            said : _int64 = 0;
-            for(i : _int64 = 0; i < 10; i++) {
+            said : long = 0;
+            for(i : long = 0; i < 10; i++) {
                 if(counters.check("b", "ip:1", rule, 1, 5000000).near_limit) { said++; }
             }
             expect(said).should_be(1);
@@ -576,9 +576,9 @@ tests "suite.library.net.rate_backends" {
         test "shadow lets everything through and says what it would have refused" {
             rule := rule_of(2, 60000, 0, 0);
             rule.mode = rate_rule.SHADOW;
-            let_through : _int64 = 0;
-            would : _int64 = 0;
-            for(i : _int64 = 0; i < 5; i++) {
+            let_through : long = 0;
+            would : long = 0;
+            for(i : long = 0; i < 5; i++) {
                 r := counters.check("b", "ip:1", rule, 1, 5000000);
                 if(r.allowed) { let_through++; }
                 if(r.would_block) { would++; }
@@ -621,16 +621,16 @@ tests "suite.library.net.rate_backends" {
             stores.add(new counter_rate_store(backend2.counters(), "t:", false));
             rule := rule_of(60, 3600000, 0, 0);
             workers := new list<thread>();
-            counted := new list<list<_int64>>();
-            for(w : _int64 = 0; w < 4; w++) {
-                mine := new list<_int64>();
+            counted := new list<list<long>>();
+            for(w : long = 0; w < 4; w++) {
+                mine := new list<long>();
                 counted.add(mine);
                 worker := new thread("hammer " + w, 1, shared_hammer);
                 workers.add(worker);
                 worker.start(new object[] { stores.at(w % 2), rule, mine });
             }
             foreach(worker in workers) { worker.join(); }
-            total : _int64 = 0;
+            total : long = 0;
             foreach(mine in counted) { total += mine.size(); }
             // never more than the limit; at least what one call at a time would let through minus what the race took back
             expect_true(total <= 60);
@@ -644,7 +644,7 @@ tests "suite.library.net.rate_backends" {
             expect(redis_client.encode(redis_client.words3("SET", "k", "v"))).should_be("*3\r\n$3\r\nSET\r\n$1\r\nk\r\n$1\r\nv\r\n");
         }
         test "the length is in bytes, not characters" {
-            word : string = new string(new _int8[] { 0 - 61, 0 - 87 });
+            word : string = new string(new char[] { 0 - 61, 0 - 87 });
             expect(redis_client.encode(redis_client.words2("GET", word))).should_be("*2\r\n$3\r\nGET\r\n$2\r\n" + word + "\r\n");
         }
         test "an empty word" { expect(redis_client.encode(redis_client.words2("SET", ""))).should_be("*2\r\n$3\r\nSET\r\n$0\r\n\r\n"); }
@@ -719,7 +719,7 @@ tests "suite.library.net.rate_backends" {
         test "an array of absurd length is refused" { expect_throws<redis_exception>() { parsed("*99999999999\r\n"); }; }
         test "nesting too deep is refused" {
             deep : string = "";
-            for(i : _int64 = 0; i < 40; i++) { deep = deep + "*1\r\n"; }
+            for(i : long = 0; i < 40; i++) { deep = deep + "*1\r\n"; }
             expect_throws<redis_exception>() { parsed(deep + ":1\r\n"); };
         }
         test "an address that is none" { expect_throws<illegal_argument_exception>() { redis_client.open("http://x"); }; }
@@ -748,7 +748,7 @@ tests "suite.library.net.rate_backends" {
         }
         test "a value with bytes of every kind comes back as it went" {
             client := redis_client.open(server.address());
-            odd : string = "a\r\nb\a " + new string(new _int8[] { 0 - 61, 0 - 87 }) + "|,";
+            odd : string = "a\r\nb\a " + new string(new char[] { 0 - 61, 0 - 87 }) + "|,";
             client.store("odd", odd);
             expect(client.fetch("odd")!!).should_be(odd);
             client.close();
@@ -840,16 +840,16 @@ tests "suite.library.net.rate_backends" {
             stores.add(new cas_rate_store(redis_backend.at(server.address(), 2).exact(), "t:", false));
             rule := rule_of(40, 3600000, 0, 0);
             workers := new list<thread>();
-            counted := new list<list<_int64>>();
-            for(w : _int64 = 0; w < 4; w++) {
-                mine := new list<_int64>();
+            counted := new list<list<long>>();
+            for(w : long = 0; w < 4; w++) {
+                mine := new list<long>();
                 counted.add(mine);
                 worker := new thread("hammer " + w, 1, shared_hammer);
                 workers.add(worker);
                 worker.start(new object[] { stores.at(w % 2), rule, mine });
             }
             foreach(worker in workers) { worker.join(); }
-            total : _int64 = 0;
+            total : long = 0;
             foreach(mine in counted) { total += mine.size(); }
             expect(total).should_be(40);
             foreach(store in stores) { store.close(); }
@@ -895,18 +895,18 @@ tests "suite.library.net.rate_backends" {
     // making thousands of calls to reach it.
     tests "overflow" {
         test "a caller filled to the limit is refused, again and again" {
-            for(kind : _int64 = 0; kind < 4; kind++) {
+            for(kind : long = 0; kind < 4; kind++) {
                 if(!kind_usable(kind)) { continue; }
                 store := store_of_kind(kind);
                 rule := rule_of(5, 60000, 0, 0);
                 filled(store).fill("b", "ip:1", rule, 5, 0, 5000000);
-                refused : _int64 = 0;
-                for(i : _int64 = 0; i < 20; i++) { if(!store.check("b", "ip:1", rule, 1, 5000000).allowed) { refused++; } }
+                refused : long = 0;
+                for(i : long = 0; i < 20; i++) { if(!store.check("b", "ip:1", rule, 1, 5000000).allowed) { refused++; } }
                 expect(refused).named(kind_name(kind)).should_be(20);
             }
         }
         test "a caller filled to one below the limit gets exactly one more" {
-            for(kind : _int64 = 0; kind < 4; kind++) {
+            for(kind : long = 0; kind < 4; kind++) {
                 if(!kind_usable(kind)) { continue; }
                 store := store_of_kind(kind);
                 rule := rule_of(5, 60000, 0, 0);
@@ -915,7 +915,7 @@ tests "suite.library.net.rate_backends" {
             }
         }
         test "a caller filled far over the limit stays refused: the count does not wrap, nothing slips through" {
-            for(kind : _int64 = 0; kind < 4; kind++) {
+            for(kind : long = 0; kind < 4; kind++) {
                 if(!kind_usable(kind)) { continue; }
                 store := store_of_kind(kind);
                 rule := rule_of(5, 60000, 0, 0);
@@ -925,7 +925,7 @@ tests "suite.library.net.rate_backends" {
             }
         }
         test "a caller filled to the limit has it back when the windows have passed" {
-            for(kind : _int64 = 0; kind < 4; kind++) {
+            for(kind : long = 0; kind < 4; kind++) {
                 if(!kind_usable(kind)) { continue; }
                 store := store_of_kind(kind);
                 rule := rule_of(5, 60000, 0, 0);
@@ -934,7 +934,7 @@ tests "suite.library.net.rate_backends" {
             }
         }
         test "a refusal says when to come back, and a call at that time is let through" {
-            for(kind : _int64 = 0; kind < 4; kind++) {
+            for(kind : long = 0; kind < 4; kind++) {
                 if(!kind_usable(kind)) { continue; }
                 store := store_of_kind(kind);
                 rule := rule_of(5, 60000, 0, 0);
@@ -947,7 +947,7 @@ tests "suite.library.net.rate_backends" {
             }
         }
         test "a call that is heavier than what is left is refused whole" {
-            for(kind : _int64 = 0; kind < 4; kind++) {
+            for(kind : long = 0; kind < 4; kind++) {
                 if(!kind_usable(kind)) { continue; }
                 store := store_of_kind(kind);
                 rule := rule_of(5, 60000, 0, 0);
@@ -958,7 +958,7 @@ tests "suite.library.net.rate_backends" {
             }
         }
         test "the burst window refuses a caller that has used the burst allowance, with the long window nearly empty" {
-            for(kind : _int64 = 0; kind < 4; kind++) {
+            for(kind : long = 0; kind < 4; kind++) {
                 if(!kind_usable(kind)) { continue; }
                 store := store_of_kind(kind);
                 rule := rule_of(100, 3600000, 5, 1000);
@@ -969,7 +969,7 @@ tests "suite.library.net.rate_backends" {
             }
         }
         test "the burst allowance comes back by itself while the long window stays used" {
-            for(kind : _int64 = 0; kind < 4; kind++) {
+            for(kind : long = 0; kind < 4; kind++) {
                 if(!kind_usable(kind)) { continue; }
                 store := store_of_kind(kind);
                 rule := rule_of(100, 3600000, 5, 1000);
@@ -978,7 +978,7 @@ tests "suite.library.net.rate_backends" {
             }
         }
         test "a caller over the long window is refused by it even with the burst window empty" {
-            for(kind : _int64 = 0; kind < 4; kind++) {
+            for(kind : long = 0; kind < 4; kind++) {
                 if(!kind_usable(kind)) { continue; }
                 store := store_of_kind(kind);
                 rule := rule_of(20, 3600000, 5, 1000);
@@ -989,7 +989,7 @@ tests "suite.library.net.rate_backends" {
             }
         }
         test "a filled caller does not touch another caller or another bucket" {
-            for(kind : _int64 = 0; kind < 4; kind++) {
+            for(kind : long = 0; kind < 4; kind++) {
                 if(!kind_usable(kind)) { continue; }
                 store := store_of_kind(kind);
                 rule := rule_of(5, 60000, 0, 0);
@@ -1000,7 +1000,7 @@ tests "suite.library.net.rate_backends" {
             }
         }
         test "fill replaces what the caller had" {
-            for(kind : _int64 = 0; kind < 4; kind++) {
+            for(kind : long = 0; kind < 4; kind++) {
                 if(!kind_usable(kind)) { continue; }
                 store := store_of_kind(kind);
                 rule := rule_of(5, 60000, 0, 0);
@@ -1010,7 +1010,7 @@ tests "suite.library.net.rate_backends" {
             }
         }
         test "a caller filled to nothing has the whole limit" {
-            for(kind : _int64 = 0; kind < 4; kind++) {
+            for(kind : long = 0; kind < 4; kind++) {
                 if(!kind_usable(kind)) { continue; }
                 store := store_of_kind(kind);
                 rule := rule_of(5, 60000, 0, 0);
@@ -1020,7 +1020,7 @@ tests "suite.library.net.rate_backends" {
             }
         }
         test "a sliding long window filled to the limit is refused too" {
-            for(kind : _int64 = 0; kind < 3; kind++) {
+            for(kind : long = 0; kind < 3; kind++) {
                 if(!kind_usable(kind)) { continue; }
                 store := store_of_kind(kind);
                 rule := rule_of(5, 60000, 0, 0);
@@ -1030,7 +1030,7 @@ tests "suite.library.net.rate_backends" {
             }
         }
         test "shadow mode filled over the limit still lets everything through and says it would have refused" {
-            for(kind : _int64 = 0; kind < 4; kind++) {
+            for(kind : long = 0; kind < 4; kind++) {
                 if(!kind_usable(kind)) { continue; }
                 store := store_of_kind(kind);
                 rule := rule_of(5, 60000, 0, 0);
@@ -1042,7 +1042,7 @@ tests "suite.library.net.rate_backends" {
             }
         }
         test "a rule that is off lets a filled caller through" {
-            for(kind : _int64 = 0; kind < 4; kind++) {
+            for(kind : long = 0; kind < 4; kind++) {
                 if(!kind_usable(kind)) { continue; }
                 store := store_of_kind(kind);
                 rule := rule_of(5, 60000, 0, 0);
@@ -1052,22 +1052,22 @@ tests "suite.library.net.rate_backends" {
             }
         }
         test "threads racing for the last calls cannot let more through than are left" {
-            for(kind : _int64 = 0; kind < 4; kind++) {
+            for(kind : long = 0; kind < 4; kind++) {
                 if(!kind_usable(kind)) { continue; }
                 store := store_of_kind(kind);
                 rule := rule_of(50, 3600000, 0, 0);
                 filled(store).fill("hammer", "ip:1", rule, 40, 0, 5000000);
                 workers := new list<thread>();
-                counted := new list<list<_int64>>();
-                for(w : _int64 = 0; w < 4; w++) {
-                    mine := new list<_int64>();
+                counted := new list<list<long>>();
+                for(w : long = 0; w < 4; w++) {
+                    mine := new list<long>();
                     counted.add(mine);
                     worker := new thread("last calls " + w, 1, shared_hammer);
                     workers.add(worker);
                     worker.start(new object[] { store, rule, mine });
                 }
                 foreach(worker in workers) { worker.join(); }
-                total : _int64 = 0;
+                total : long = 0;
                 foreach(mine in counted) { total += mine.size(); }
                 // 10 are left: the exact stores let exactly 10 through, the sliding one never more (a race can take calls back)
                 if(kind == 3) { expect_true(total <= 10); }
@@ -1076,7 +1076,7 @@ tests "suite.library.net.rate_backends" {
         }
         test "the same through the shared stores on a SQL backend and on Redis" {
             if(!sqlite.available()) { skip_test("this machine has no SQLite library: nothing to test"); }
-            sql := new cas_rate_store(new sql_cas_backend(sqlite.memory(), { -> (_int64) return 5000000; }), "t:", false);
+            sql := new cas_rate_store(new sql_cas_backend(sqlite.memory(), { -> (long) return 5000000; }), "t:", false);
             rule := rule_of(5, 60000, 0, 0);
             filled(sql).fill("b", "ip:1", rule, 5, 0, 5000000);
             expect(through(sql, rule, "ip:1", 5000000, 5)).should_be(0);
@@ -1165,7 +1165,7 @@ tests "suite.library.net.rate_backends" {
 // ---------------------------------------------------------------- the pieces the tests above use
 
 /** the stores that are in our hands, by number: 0 memory, 1 SQLite, 2 exact shared (cas on the memory backend), 3 sliding shared (counters) */
-def store_of_kind(kind: _int64) : rate_store {
+def store_of_kind(kind: long) : rate_store {
     if(kind == 0) { return new memory_rate_store(1000); }
     if(kind == 1) { return new sqlite_rate_store(sqlite.memory(), true); }
     if(kind == 2) { return new cas_rate_store(new memory_backend().exact(), "t:", false); }
@@ -1173,11 +1173,11 @@ def store_of_kind(kind: _int64) : rate_store {
 }
 
 /** the SQLite store needs the SQLite library, which a small machine may not have */
-def kind_usable(kind: _int64) : bool {
+def kind_usable(kind: long) : bool {
     return kind != 1 || sqlite.available();
 }
 
-def kind_name(kind: _int64) : string {
+def kind_name(kind: long) : string {
     if(kind == 0) { return "the memory store"; }
     if(kind == 1) { return "the SQLite store"; }
     if(kind == 2) { return "the exact shared store"; }
@@ -1199,18 +1199,18 @@ class shared_routes : shared_service {
     override def shared() : string { return "shared"; }
 }
 
-def commands_of(n: _int64) : list<list<string>> {
+def commands_of(n: long) : list<list<string>> {
     l := new list<list<string>>();
-    for(i : _int64 = 0; i < n; i++) { l.add(redis_client.words1("PING")); }
+    for(i : long = 0; i < n; i++) { l.add(redis_client.words1("PING")); }
     return l;
 }
 
 /** what a thread of the tests does: 40 calls against a store, counting those let through */
-def shared_hammer(args: object[]) : int_ref {
+def shared_hammer(args: object[]) : int {
     store := args[0] as rate_store;
     rule := args[1] as rate_rule;
-    mine := args[2] as list<_int64>;
-    for(i : _int64 = 0; i < 40; i++) {
+    mine := args[2] as list<long>;
+    for(i : long = 0; i < 40; i++) {
         if(store.check("hammer", "ip:1", rule, 1, 5000000).allowed) { mine.add(1); }
     }
     return 0;
@@ -1220,7 +1220,7 @@ def shared_hammer(args: object[]) : int_ref {
 class lossy_backend : rate_cas_backend {
     private values := new hash_map<string, string>();
 
-    override def update(key: string, ttl_ms: _int64, change: (string?)(string)) : string {
+    override def update(key: string, ttl_ms: long, change: (string?)(string)) : string {
         old : string? = null;
         lock(self) { old = values.at(key); }
         made : string = change(old);
@@ -1229,16 +1229,16 @@ class lossy_backend : rate_cas_backend {
         return made;
     }
 
-    override def clock_ms() : _int64 { return 0 - 1; }
+    override def clock_ms() : long { return 0 - 1; }
     override def close() { }
 }
 
 /** a counter backend whose counters never expire */
 class immortal_backend : rate_counter_backend {
-    private counters := new hash_map<string, _int64>();
+    private counters := new hash_map<string, long>();
 
-    override def add(key: string, delta: _int64, ttl_ms: _int64) : _int64 {
-        total : _int64 = 0;
+    override def add(key: string, delta: long, ttl_ms: long) : long {
+        total : long = 0;
         lock(self) {
             total = counters.at_or_default(key, 0) + delta;
             counters.put(key, total);
@@ -1246,23 +1246,23 @@ class immortal_backend : rate_counter_backend {
         return total;
     }
 
-    override def read(key: string) : _int64 {
-        total : _int64 = 0;
+    override def read(key: string) : long {
+        total : long = 0;
         lock(self) { total = counters.at_or_default(key, 0); }
         return total;
     }
 
-    override def clock_ms() : _int64 { return 0 - 1; }
+    override def clock_ms() : long { return 0 - 1; }
     override def close() { }
 }
 
 /** a cas backend that writes down what it is asked and has no clock */
 class spying_backend : rate_cas_backend {
     keys := new list<string>();
-    ttls := new list<_int64>();
+    ttls := new list<long>();
     private values := new hash_map<string, string>();
 
-    override def update(key: string, ttl_ms: _int64, change: (string?)(string)) : string {
+    override def update(key: string, ttl_ms: long, change: (string?)(string)) : string {
         made : string = "";
         lock(self) {
             keys.add(key);
@@ -1273,25 +1273,25 @@ class spying_backend : rate_cas_backend {
         return made;
     }
 
-    override def clock_ms() : _int64 { return 0 - 1; }
+    override def clock_ms() : long { return 0 - 1; }
     override def close() { }
 }
 
 /** a counter backend that counts how often it is called */
 class spying_counter_backend : rate_counter_backend {
-    calls : _int64 = 0;
+    calls : long = 0;
 
-    override def add(key: string, delta: _int64, ttl_ms: _int64) : _int64 { calls++; return delta; }
-    override def read(key: string) : _int64 { calls++; return 0; }
-    override def clock_ms() : _int64 { calls++; return 0 - 1; }
+    override def add(key: string, delta: long, ttl_ms: long) : long { calls++; return delta; }
+    override def read(key: string) : long { calls++; return 0; }
+    override def clock_ms() : long { calls++; return 0 - 1; }
     override def close() { }
 }
 
 /** a cas backend that is down */
 class failing_backend : rate_cas_backend {
-    override def update(key: string, ttl_ms: _int64, change: (string?)(string)) : string {
+    override def update(key: string, ttl_ms: long, change: (string?)(string)) : string {
         throw new illegal_state_exception("the platform is down");
     }
-    override def clock_ms() : _int64 { return 0 - 1; }
+    override def clock_ms() : long { return 0 - 1; }
     override def close() { }
 }

@@ -133,7 +133,7 @@ compiler/
         function_types.sharp          the function-type table (3.5), VM type numbers (3.4)
         synthesized.sharp             __srt_global classes, @static_init_flag, init<C>, static_init<C>, the classes of
                                       closure records, a `localized` local's fiber field, a component's function (5.6)
-        tables.sharp                  strings, decimal constants, file names; a decimal as exact text (3.6)
+        tables.sharp                  strings, double constants, file names; a double as exact text (3.6)
       ir/                           THE INTERMEDIATE FORM (5.1, 5.2)
         ir.sharp                      front door: kinds of instruction and of slot, operation codes
         ir_instruction.sharp          one instruction
@@ -204,7 +204,7 @@ compiler/
       verify/                       THE VERIFIER (5.7)
         verify.sharp                  front door: decoding, jumps, slots, addresses, `ret` at the end
         stack_heights.sharp           the operand stack's height along every path
-        slot_kinds.sharp              the kind of every slot an IR instruction touches (whole number, decimal, reference)
+        slot_kinds.sharp              the kind of every slot an IR instruction touches (whole number, double, reference)
         try_records.sharp             the try records: ranges on whole instructions, handlers, slots, R1 and R2 (4.7)
       output/                       THE EXECUTABLE FILE (section 3)
         output.sharp                  front door: write_executable
@@ -277,7 +277,7 @@ compiler/
     suite_program.sh                what the scripts share to build the suite and judge a run (read, not run)
     kindcheck.sh                    the program suite_runner.sh built, run on the kind-check runtime: no report (13.5);
                                     first builds that runtime again when runtime is newer, and runs the probe
-    kindcheck_probe.sharp           a program wrong on purpose (a decimal added as a whole number in asm): the
+    kindcheck_probe.sharp           a program wrong on purpose (a double added as a whole number in asm): the
                                     kind-check runtime MUST report it, or its silence means nothing
     programs.sh                     benchmark/kostya and examples/ built by both compilers: the same output and
                                     the same exit code (13.5); the bootstrap's -O build of each as well (13.6)
@@ -457,9 +457,9 @@ int32 for two of them:
 
 | type | number | followed by |
 |---|---|---|
-| `_int8 _int16 _int32 _int64` | 0 1 2 3 | - |
-| `_uint8 _uint16 _uint32 _uint64` | 4 5 6 7 | - |
-| `decimal` (`type_var`) | 9 | - |
+| `char short int long` | 0 1 2 3 | - |
+| `uchar ushort uint ulong` | 4 5 6 7 | - |
+| `double` (`type_var`) | 9 | - |
 | `object` | 10 | - |
 | a class | 11 | int32 class address |
 | a function type | 12 | int32 index into the function-type table (3.5) |
@@ -570,7 +570,7 @@ The bootstrap's `FLAG_` numbers are not the VM's. The generator translates
 
 The VM reads `static` (in checked builds), `native`, and reflection reads all of
 them. `@static_init_flag` is written `private excuse static` (0x92) with type
-`_int8`, as the C++ compiler writes it.
+`char`, as the C++ compiler writes it.
 
 ### 3.6 String and constant sections
 
@@ -798,8 +798,8 @@ reachable by `ldc` at most 262,143; field slots for `getf` / `putf` at most
 
 | kind | in the language | in a cell |
 |---|---|---|
-| integer | `_int8` .. `_int64`, `_uint8` .. `_uint64` (and everything that is one: `true`, `'c'`) | `int64_t`, wraps around |
-| decimal | `decimal` | IEEE `double` |
+| integer | `char` .. `long`, `uchar` .. `ulong` (and everything that is one: `true`, `'c'`) | `int64_t`, wraps around |
+| decimal | `double` | IEEE `double` |
 
 - Moving a cell (register <-> slot <-> stack <-> number field) is the same
   instruction for both kinds.
@@ -826,10 +826,10 @@ When a value is stored into a place of a narrower integer type - a local, a
 field, a fiber local, an array element, a function's result - the C++
 generator narrows it with `movN` first (array stores cut anyway), and it
 narrows an argument in the CALLER before pushing it (`loadl egx, 0; mov8 egx,
-egx; rstore egx` for an `_int64` handed to an `_int8` parameter). The
+egx; rstore egx` for an `long` handed to an `char` parameter). The
 bootstrap narrows wherever a `CONV_NUMERIC` narrows and at every store into a
 narrower place (6.2, 6.3). Probed (Q3): `take8(300)`, `return 300` from a
-function `: _int8`, `x as _int8`, and stores into an `_int8` local, field and
+function `: char`, `x as char`, and stores into an `char` local, field and
 array element all give 44.
 
 ### 4.4 Frames and the calling convention
@@ -879,7 +879,7 @@ in a slot `prepare_method` never made sure exists (it grows the stack by
 "stack size" = 0). With stack size 1 the frame stack offset becomes 1 and the
 result slot is inside the frame; everything else is unchanged.
 
-Example: `def add(a: _int64, b: _int64) : _int64` (static, P = 2) with one more
+Example: `def add(a: long, b: long) : long` (static, P = 2) with one more
 local and three generator slots: stack size 6, fp offset 1, sp offset 1, frame
 stack offset 4. The caller pushes 3 and 4 (`sp` on the 4); `fp = sp - 1` is the
 3 (`a`), `fp+1` is `b`; slots 2-5 are made. After `ret` the caller's `sp` is
@@ -911,16 +911,16 @@ object alive until the slot is overwritten or the frame is gone - harmless.
   r, C` and `newobjarray r` (references) push a new array. An element: `ptr` on
   the array, the index in `adx`, `checklen adx` (bounds; also null), then for a
   number array `aloadN r, adx` / `astoreN adx, r` - the width and sign are the
-  element type's (`_int8` `aload8`, `_uint8` `aloadu8` ... `_int64`, `_uint64`
-  and `decimal` all `aload64` / `astore64`) - and for a reference array
+  element type's (`char` `aload8`, `uchar` `aloadu8` ... `long`, `ulong`
+  and `double` all `aload64` / `astore64`) - and for a reference array
   `movnd adx` then as for a reference field. `sizeof r` gives the length (0 for
   null: it does NOT raise).
 - **Text**: `newstring k` pushes a new STRING holding string k: one object, its
   header (kind string, class std#string) and its bytes - also for "" (never
-  null). A string is read as the `_int8[]` of its bytes by every array
-  instruction and every native, so a literal typed `_int8[]` is the same object;
+  null). A string is read as the `char[]` of its bytes by every array
+  instruction and every native, so a literal typed `char[]` is the same object;
   where a `string` is wanted nothing more is done (a literal given to the
-  `string(_int8[])` constructor is not copied). With a NEGATIVE operand,
+  `string(char[])` constructor is not copied). With a NEGATIVE operand,
   `-(k + 1)`, it pushes the one SHARED string of the text instead, made the
   first time and permanent. Only the optimizer writes it, for a literal it
   proved is never written into, kept or compared by identity (7.2,
@@ -1283,7 +1283,7 @@ code; the JIT turns those into single memory moves, and `-O` removes most.
 A worked example. The typed tree of
 
 ```
-def add_twice(a: _int64, b: _int64) : _int64 {
+def add_twice(a: long, b: long) : long {
     total := a + b;
     return total * 2;
 }
@@ -1321,7 +1321,7 @@ ecx -> ebx  returnval ebx  ret`.
 |---|---|
 | `function` | the `sharp_function` (or the synthesized one) it is the code of |
 | `instructions : list<ir_instruction>` | in order |
-| `slot_kinds : list<_int64>` | `SLOT_INT`, `SLOT_DEC`, `SLOT_REF` per slot; slots 0 .. are self, parameters, locals in `locals` order, then the generator's |
+| `slot_kinds : list<long>` | `SLOT_INT`, `SLOT_DEC`, `SLOT_REF` per slot; slots 0 .. are self, parameters, locals in `locals` order, then the generator's |
 | `labels` | label k -> its position (filled by lowering) |
 | `tries : list<ir_try>` | one per `try` statement, in the order they start (`ir_function.sharp`): its ranges as LABELS - `start`, `block_end`, `end` (one past the range they close), one handler label, exception slot and class address per catch clause, and for a finally `finally_start`, `finally_end`, `finally_slot` |
 | `record_slot` | the slot holding this call's closure record (6.12), -1 when none |
@@ -1333,7 +1333,7 @@ family (their lowering is section 6):
 
 | family | instructions |
 |---|---|
-| constants | `int_constant d, k` · `decimal_constant d, x` · `null d` · `text d, string` (an `_int8[]`) |
+| constants | `int_constant d, k` · `decimal_constant d, x` · `null d` · `text d, string` (an `char[]`) |
 | moves | `copy d, s` (same kind) · `store_local d, s, narrow` |
 | numbers | `int_binary op d, a, b` (add sub mul rem and or xor shl shr) · `int_immediate op d, a, k` (add sub mul with a 32-bit constant; only the optimizer makes it, 7.2) · `decimal_binary op d, a, b` (add sub mul div pow) · `int_compare op d, a, b` · `decimal_compare op d, a, b` (lt gt le ge eq ne) · `negate d, a` · `not d, a` · `convert how d, s` (int->decimal, decimal->int, narrow to 8/16/32 signed/unsigned, truth of a decimal) |
 | references | `same_object d, a, b` · `is_null d, a` |
@@ -1421,7 +1421,7 @@ with two fields of which the program names one has `sizeof` 1). A required
 class keeps all its fields (analysis already counts them reached).
 
 **A field that is not kept is not given its value either - and that can be
-seen.** Probed: with the C++ compiler `static v : _int64 = say("hello");`
+seen.** Probed: with the C++ compiler `static v : long = say("hello");`
 prints nothing when no code names `v`, although its class is used (`x is c`,
 `new c()`); the same for an instance field and for a global. A field that is
 only WRITTEN (`c.v = 5;`) counts as named: its value runs. So "kept" for a
@@ -1527,7 +1527,7 @@ since stage 4:
   now, and a node the generator still meets without one is a bug of the
   compiler, `E0970` ("internal error: code generation has no code for ...").
 - **Printing without the library**: `tests/codegen/print.sharp` has
-  `show(n: _int64)` and `show_decimal(d: decimal)` written as `asm` blocks
+  `show(n: long)` and `show_decimal(d: double)` written as `asm` blocks
   (`loadl ebx, [n]  put ebx`). Stage 1 lowered `asm` first for this reason;
   the cases still print with them, and with `println` where a text is shown.
 - **`tests/codegen/cases/<name>.sharp`**: a program with a `main` and the
@@ -1634,7 +1634,7 @@ stand for its value").
 | any expression with `constant != null` (a number or a text) | the constant instead of the computation - but only when the operand parts have no effect (no call, `new`, assignment, increment); otherwise they are evaluated and dropped first | |
 | `bound_literal` integer, char, bool | `int_constant %d, k` | `istorel d, k` (k fits 32 bits), else the wide sequence of 4.3 then `smovr_2` |
 | `bound_literal` decimal | `decimal_constant %d, x` | `distorel d, k` (whole, fits 32 bits), else `ldc ebx, index; smovr_2 ebx, d` |
-| `bound_literal` text (type `_int8[]`) | `text %d, s` | `newstring s; popl d` (`text %d, s (shared)`, made by the optimizer: `newstring -(s + 1)`) |
+| `bound_literal` text (type `char[]`) | `text %d, s` | `newstring s; popl d` (`text %d, s (shared)`, made by the optimizer: `newstring -(s + 1)`) |
 | text as a `string` | a `CONV_CONSTRUCT` of the text (6.3) | |
 | `bound_null` | `null %d` | `pushnull; popl d` |
 | `bound_local`, own and not captured | the variable's slot itself (no instruction) | |
@@ -1670,10 +1670,10 @@ Storing (the target of `=`, `+=`, `++`; the `STORE_` kind says which):
 | `STORE_ELEMENT` | `set_element %array, %index, %v, element` | 6.7 |
 
 "narrow" is the field's / local's own type when it is an integer narrower than
-64 bits: `_int8` -> `mov8` ... `_uint32` -> `movu32`. The C++ generator narrows
+64 bits: `char` -> `mov8` ... `uint` -> `movu32`. The C++ generator narrows
 at stores into locals, fields, static fields and array elements, at arguments
 and at `return`; it does NOT narrow a store into a fiber local (probed, Q11:
-`localized tiny : _int8; tiny = 300;` then reads 300). That is a slip of the
+`localized tiny : char; tiny = 300;` then reads 300). That is a slip of the
 C++ generator, not a rule: the bootstrap narrows there like everywhere else
 (10, G16).
 
@@ -1687,8 +1687,8 @@ C++ generator, not a rule: the bootstrap narrows there like everywhere else
 | `CONV_NUMERIC` integer -> decimal | `convert int_to_decimal` -> `i2d ebx, ebx` |
 | `CONV_NUMERIC` decimal -> integer | `convert decimal_to_int` (-> `d2i`), then narrow when the target is narrower |
 | `CONV_DOWNCAST`, `how.checked` = 1, to a class or interface | `cast %d, %s, C` -> `movl s; cast C` (the value stays in `s`: `d` is `s`) |
-| `CONV_DOWNCAST` to an array of a class (`copy(...) as T[]`) | `cast %d, %s, C` with C the element's class: the C++ compiler checks the class and ignores the `[]` (probed: an object of the class itself passes too; an `_int64[]` raises class_cast_exception) |
-| `CONV_DOWNCAST` to a number array (`args[0] as _int8[]`) | `cast %d, %s, type` -> `movl s; varcast type, 1` |
+| `CONV_DOWNCAST` to an array of a class (`copy(...) as T[]`) | `cast %d, %s, C` with C the element's class: the C++ compiler checks the class and ignores the `[]` (probed: an object of the class itself passes too; an `long[]` raises class_cast_exception) |
+| `CONV_DOWNCAST` to a number array (`args[0] as char[]`) | `cast %d, %s, type` -> `movl s; varcast type, 1` |
 | `CONV_DOWNCAST` to `object[]` (`x as object[]`) | nothing: every array of objects is one, and the VM has no test that tells one from any other object. The C++ compiler emits nothing either (`create_cast_operation`: "ignore var and object casts"; probed) |
 | `CONV_DOWNCAST` unchecked | nothing |
 | `CONV_UNBOX` | `get_field %d, %s, how.field` (the box's `value`; a null box raises in `getf`, as in the C++ output) |
@@ -1728,7 +1728,7 @@ ebx; not ebx, ebx`. `-0.0` is false that way, as in the C++-built program
 ```
 parts of the target -> slots            (the object of a field; the array and the index of an element)
 %old = read the target                  (a property: call the getter; else as 6.2)
-%new = %old + 1                         (integer: add with a constant 1; decimal: dinc; - 1 for --)
+%new = %old + 1                         (integer: add with a constant 1; double: dinc; - 1 for --)
 store %new into the target (narrowed)   (a property with a setter: call the setter; else as 6.2)
 value: %new, or %old for the postfix form
 ```
@@ -1765,7 +1765,7 @@ generates a navigation's `rest`, which slot holds its receiver
 slot.
 
 Two shapes have no null to give. A chain that ends in a plain NUMBER field
-(`next?.value`, `value : _int64`; analysis warns, W1027) is read as if `!!.`
+(`next?.value`, `value : long`; analysis warns, W1027) is read as if `!!.`
 were written: no test, and a null receiver raises nullptr_exception at the
 field read - which is what the C++-built program does. A chain used as a
 statement (`listener?.notify();`) generates its rest as a statement: the
@@ -1849,7 +1849,7 @@ direct` (6.16).
 | `bound_is` against an array of a class (`x is shape[]`) | `is %d, %x, shape` | as against the class: the C++ compiler ignores the `[]` (`create_is_operation`) |
 | `bound_is` with `constant` | 6.1; when the operand has an effect it is evaluated first, then the answer written (G25) | |
 | `bound_is` of a plain number against a number type | always the constant 1 (analysis: backend.md 12.4.2) - as in the C++-built program; a number in a register carries no type | |
-| `bound_is` of a plain number against anything else (`n is string`, `n is object`), or of an object against a plain number type (`thing is _int64`) | always the constant 0 (analysis: backend.md 12.4.3; 0 in the C++-built program too) | |
+| `bound_is` of a plain number against anything else (`n is string`, `n is object`), or of an object against a plain number type (`thing is long`) | always the constant 0 (analysis: backend.md 12.4.3; 0 in the C++-built program too) | |
 | `bound_is` against `object` or `object[]` | `is_null %d, %x; not %d, %d`: "is there an object". The constant 1 when the value cannot be null (analysis). `object` is every object and every array, and the VM has no test for "an array of objects" (G29) | `movl x; checknull ebx; smovr_2 ebx, d`, then `not` |
 | `bound_cast` | its `how`, as 6.3 (a numeric `as` is a `CONV_NUMERIC`) | |
 
@@ -2113,7 +2113,7 @@ store and one read of the same field.
 Nothing special: every instance is its own class in `analysed.classes`
 (`list<string>`), with its own functions (`analysed.functions`) whose types are
 the real ones. A blueprint is never generated. Names: `std#list<std#string>`,
-the arguments as the C++ compiler writes them (`_int32`, `std#int`, nested
+the arguments as the C++ compiler writes them (`int`, `std#int`, nested
 instances in full), separated by `, ` - only reflection and stack traces see
 them.
 
@@ -2147,7 +2147,7 @@ module global class with a static part:
 if @static_init_flag != 0: return
 @static_init_flag = 1
 for each entry of static_initializers (a module: global_initializers), in order:
-    an enum value:   new std#_enum_(name, number) - `newstring` the name, the number as a decimal -
+    an enum value:   new std#_enum_(name, number) - `newstring` the name, the number as a double -
                      stored into the value's static field (the number: sharp_enum_value.constant,
                      else bound_value computed now, else a number the generator picks, 10 G7)
     a static field:  its value
@@ -2781,13 +2781,13 @@ The observable behaviour is the same in every case; the bytes are not.
 | G13 | static parts run in class address order, and the addresses follow the source files sorted by SIZE | modules in dependency order (imports first), a module's globals before its classes, classes as declared (6.15) | an order a reader can predict and that does not change when a comment is added |
 | G14 | a `try` that begins right after a call catches that call's exception (4.7, reproduced) | a `nop` before every try; ranges end in a jump | the VM looks a call's exception up one word late; the C++ result is plainly wrong |
 | G15 | `throw` of a null value crashes the VM (reproduced) - also a null the type does not show: `throw e!!;`, a local `e : oops;` never given a value, a field never set | raises `nullptr_exception` (6.11): every thrown value that is not a `new` object is tested | a crash is never wanted |
-| G16 | a store into a `localized` `_int8` .. `_uint32` is not narrowed (reproduced: holds 300) | narrowed like every other store | a slip, not a rule |
+| G16 | a store into a `localized` `char` .. `uint` is not narrowed (reproduced: holds 300) | narrowed like every other store | a slip, not a rule |
 | G17 | every class has `static_init<C>` and `@static_init_flag`, used or not | only a class with a static part (5.6) | less code; cannot be seen by a program |
 | G18 | a function type written inside another function type gets index -1 in the file | listed and numbered (3.5) | the loader would read "the last function" |
 | G19 | stack size 0 for a static function without parameters or locals that returns a value | at least 1 (4.4) | the result slot must be inside the frame |
 | G20 | class addresses follow the files; `x is c` can be wrong for a number array when `c` has an address below 10 (11.6) | `__srt_global` classes take the lowest addresses | no object is ever an instance of one |
 
-| G21 | an `init(x)` conversion runs only its base call and its body: no static check, no init<C> (decoded: `init<double>(decimal)`), so the fields of an object made by one keep 0 / null | the same prologue as a constructor (6.14) | an object made by a conversion is an object like any other |
+| G21 | an `init(x)` conversion runs only its base call and its body: no static check, no init<C> (decoded: `init<double>(double)`), so the fields of an object made by one keep 0 / null | the same prologue as a constructor (6.14) | an object made by a conversion is an object like any other |
 | G22 | every override of a kept family root is kept ("a delegate function marks all its impls") | only the overrides in kept classes (5.5) | the textbook refinement (rapid type analysis): no object of a class that is not kept can exist |
 
 | G23 | a field of a number class or `string` written without a value (`count : int;`) is NULL in the C++-built program (reproduced: `k.count == null` is 1; backend.md, "C++ compiler bugs found" of the initializers stage, item 3 - its `preInitScheme` is never run), although its own field compiler means it to start as an object, as a local `n : int;` does | the field starts as an object made by the constructor without parameters (`sharp_field.default_constructor`, set by analysis; `field_start_value`, generation/setup/setup.sharp) | the rule the language states, and the same for a field as for a local. EXCEPT a field WRITTEN with a type parameter (`value : T;` of a generic class): it starts null in every instance, also where `T` is `string`, as in the C++-built program - the library's `deferred_init<T>` tests it against null, and the suite case std_misc_fixes failed on the default object (13.3) |
@@ -2812,20 +2812,20 @@ The observable behaviour is the same in every case; the bytes are not.
 | G40 | no nesting limit of its own: the parser recurses until the C++ stack ends (about 300 levels) | counted limits - 256 open statements and expressions in the parser (E0103), 150 statements deep in the analysis (E0992) - and, below them, the VM's stack (the same messages, with the hint to start the compiler with `-istack 1mb`); 13.7 | how far the stack reaches depends on how the compiler itself was built (stage 1, stage 2, `-O`) and started; a count is the same in every build, which self-hosting needs: every build accepts and refuses the same files |
 | G41 | `settings.json`: `"release": true` obfuscates and takes the debug flag out; `"target_api"` picks the installed library | the same two, plus settings the C++ compiler does not have (`optimize_level`, `obfuscate`, `cache_files`, `output_file`, `extern_libs`, `ignore_extern_files`, `ignore_extern_folders`, and `version`, which `--new-project` writes but the C++ compiler never reads); a name that is not a setting is ignored there and is a warning with the nearest names here; a file that is not JSON stops the build here (13.7, the verifier's pass) | a project can say everything the command line can; a misspelt setting or a broken file must not silently build something else |
 
-| G42 | a CONSTANT decimal out of the 64-bit range stored in a whole number (`n : _int64 = 1e30;`, `(1.0e30 as _int64)`, `2 ** 63`, `3 ** 40`) is folded with a C++ cast: -9223372036854775808 for every one, positive ones included - while the same conversion when the program runs (`d2i`, `decimal_to_integer`) gives the nearest end, so `pw(2, 63)` computed at run time gives 9223372036854775807 (probed by the completeness critics) | folded as `d2i` does it while the program runs: the nearest end (9223372036854775807 for a positive number); a constant and the same value computed agree. W1037 names the value stored (backend.md D97) | a fold must give what running the code gives; the C++ result is undefined behaviour of a C++ cast |
-| G43 | a hexadecimal literal of 2^63 or more (`0x8000000000000000`, `0xFFFFFFFFFFFFFFFF`) goes through a decimal and saturates: 9223372036854775807 (and `>> 60` of it is 7) | the 64 bits written, as two's complement: `0xFFFFFFFFFFFFFFFF` is -1, `0x8000000000000000` is -9223372036854775808, `>> 63` of it is -1 (shifts are arithmetic); used as a decimal it is the decimal of that `_int64` (-1) (`integer_value`, literal_expression.sharp) | hexadecimal writes bits, as in C, Java and C#; it is the only way to write the top half of a `_uint64`. W1037's help for a big `_uint64` gives the hexadecimal and says the first compiler reads it differently |
-| G44 | `foreach(d : decimal in nums)` over an `_int64[]`, or `foreach(b : _int8 in nums)`: the item is not converted: `d / 2` prints 0, 7.4e-322 and -nan for 1, 300 and -2 (the integer's bits read as a decimal), and the `_int8` loop prints 1, 0, 0 (probed again in the completeness stage) | the item is converted to the variable's type, as a declaration `d : decimal = nums[i];` converts it (backend.md 12.3, 6.10): 150 and -1 for the decimals, 44 and -2 for the `_int8` | a typed loop variable is a declaration |
+| G42 | a CONSTANT decimal out of the 64-bit range stored in a whole number (`n : long = 1e30;`, `(1.0e30 as long)`, `2 ** 63`, `3 ** 40`) is folded with a C++ cast: -9223372036854775808 for every one, positive ones included - while the same conversion when the program runs (`d2i`, `decimal_to_integer`) gives the nearest end, so `pw(2, 63)` computed at run time gives 9223372036854775807 (probed by the completeness critics) | folded as `d2i` does it while the program runs: the nearest end (9223372036854775807 for a positive number); a constant and the same value computed agree. W1037 names the value stored (backend.md D97) | a fold must give what running the code gives; the C++ result is undefined behaviour of a C++ cast |
+| G43 | a hexadecimal literal of 2^63 or more (`0x8000000000000000`, `0xFFFFFFFFFFFFFFFF`) goes through a decimal and saturates: 9223372036854775807 (and `>> 60` of it is 7) | the 64 bits written, as two's complement: `0xFFFFFFFFFFFFFFFF` is -1, `0x8000000000000000` is -9223372036854775808, `>> 63` of it is -1 (shifts are arithmetic); used as a decimal it is the decimal of that `long` (-1) (`integer_value`, literal_expression.sharp) | hexadecimal writes bits, as in C, Java and C#; it is the only way to write the top half of a `ulong`. W1037's help for a big `ulong` gives the hexadecimal and says the first compiler reads it differently |
+| G44 | `foreach(d : double in nums)` over an `long[]`, or `foreach(b : char in nums)`: the item is not converted: `d / 2` prints 0, 7.4e-322 and -nan for 1, 300 and -2 (the integer's bits read as a decimal), and the `char` loop prints 1, 0, 0 (probed again in the completeness stage) | the item is converted to the variable's type, as a declaration `d : double = nums[i];` converts it (backend.md 12.3, 6.10): 150 and -1 for the decimals, 44 and -2 for the `char` | a typed loop variable is a declaration |
 | G45 | `asm`: `mov8`, `mov16`, `mov32`, `mov64`, `movu8` .. `movu64`, `d2i` and `i2d` with two registers encode the FIRST register twice (`asm_statement.cpp` asks `getSubAst(ast_assembly_register)` twice), and `dmovi` swallows the instruction after it (probed: `mov8 ecx, ebx` with ebx = 300 leaves ecx unchanged, and a `dput` after a `dmovi` is lost) | what is written (asm_table.sharp): `mov8 ecx, ebx` puts 44 in ecx, `dmovi` is one instruction | the instruction table of the VM; the library writes none of these ten with two different registers |
 | G46 | a lambda's write to a captured object local is lost: `b := new box(1); run({ -> b = new box(2); });` leaves `b.n` 1 (the closure has a copy, G11); suite-like programs that accumulate in a lambda (`grand = grand + o.total()`, `biggest = o`) end with wrong totals or `nullptr_exception` | the variable is shared (it lives only in the closure record, G11, 6.12): `b.n` is 2 | the rule of closures in every language that has them |
 
 One more difference shows through an ANALYSIS decision, not through the
-generator: the C++ compiler types every whole-number result as `_int32`
-(backend.md D13), so its `(big * big) as _int32` is a cast of an `_int32` to
-`_int32` and cuts nothing - the program prints 4900000000 for a 64-bit `big`
-of 70000. Here the product is an `_int64` and the cast cuts it to 32 bits
+generator: the C++ compiler types every whole-number result as `int`
+(backend.md D13), so its `(big * big) as int` is a cast of an `int` to
+`int` and cuts nothing - the program prints 4900000000 for a 64-bit `big`
+of 70000. Here the product is an `long` and the cast cuts it to 32 bits
 (605032704), which is what the cast says. The same decision (D13) shows in a
-string template: `${n + 1}` with `n : _int64 = 3000000000` prints
--1294967295 from the C++-built program (the sum is an `_int32` there) and
+string template: `${n + 1}` with `n : long = 3000000000` prints
+-1294967295 from the C++-built program (the sum is an `int` there) and
 3000000001 from the bootstrap's.
 
 G13 - G16, G21, G23 - G35, G38 and G42 - G46 are the only ones a program can see (G35, G36 and G38 only through reflection and stack traces): G24 only as a
@@ -2856,7 +2856,7 @@ the record. For a function whose last try record has a `finally`, that int32 is
 the finally's exception slot: if the slot is 5, 261, 517 ..., the loader thinks
 the data section ended and fails with "data section may be corrupt" (for the
 very last function it does not fail there but reads the code section one byte
-off). Reproduced: `def five(a, b, c, d, e: _int64) { try { .. } finally { .. } }`
+off). Reproduced: `def five(a, b, c, d, e: long) { try { .. } finally { .. } }`
 compiled by the C++ compiler - its hidden exception local gets slot 5 - gives a
 file the VM refuses: "data section may be corrupt. Could not start the Sharp
 virtual machine". The bootstrap never gives a finally's exception slot a number
@@ -2935,9 +2935,9 @@ no function value is made of the function at 0.
 `is r, x` (`types/sharp_type.cpp`, `is_type`) looks only at the object: for a
 number array it compares the array's element type with x, for an object it
 takes x as a class address. The compiler knows which it meant; the VM does
-not. So `value is c` answers 1 for an `_int8[]` when `c` is the class at
-address 0 (an `_int64[]` and address 3, a `decimal[]` and address 9 ...), and
-`value is _int8[]` answers 1 for an object of the class at address 0 or below
+not. So `value is c` answers 1 for an `char[]` when `c` is the class at
+address 0 (an `long[]` and address 3, a `double[]` and address 9 ...), and
+`value is char[]` answers 1 for an object of the class at address 0 or below
 it. Both need a value typed `object`. The bootstrap gives the addresses 0 - 9
 to `__srt_global` classes (6.15): nothing is an instance of one and no program
 can name one after `is`, so both wrong answers become impossible. (A program
@@ -2972,7 +2972,7 @@ slots (4.4), so how deep a program can recurse is 4096 divided by the frame
 size of the recursing function. Measured with
 
 ```
-def depth(n: _int64) : _int64 { if(n == 0) { return 0; } return 1 + depth(n - 1); }
+def depth(n: long) : long { if(n == 0) { return 0; } return 1 + depth(n - 1); }
 ```
 
 | built by | frame of `depth` | deepest `depth(n)` that returns |
@@ -3045,7 +3045,7 @@ Compile one with `~/sharp_work/sharpc_cl/sharpc <file> -o <out> -L
 |---|---|---|---|
 | Q1 | In which order do the static parts of classes and the globals of modules run? | Enum values first, then the `main` value, then `static_init<C>` in class address order; the addresses follow the source files sorted by size. Nothing initialises on demand except a constructor: `static b = 1 + gamma.g` reads 0 when `gamma` comes later. The module order on the command line does not matter | 6.15: the same three steps; the bootstrap's own, predictable order (imports first). Difference G13 |
 | Q2 | Does `y := x!!` with a null `x` raise anything? | No | 6.5: nothing emitted. backend.md 6.4 / 12.3 corrected |
-| Q3 | Is an argument narrowed for an `_int8` parameter, and at other narrowing conversions? | Yes, everywhere: argument (in the caller), return, `as`, stores into locals, fields, array elements all give 44 for 300 | 4.3, 6.2, 6.3: narrow at every narrowing `CONV_NUMERIC` and store. No difference from the C++ compiler |
+| Q3 | Is an argument narrowed for an `char` parameter, and at other narrowing conversions? | Yes, everywhere: argument (in the caller), return, `as`, stores into locals, fields, array elements all give 44 for 300 | 4.3, 6.2, 6.3: narrow at every narrowing `CONV_NUMERIC` and store. No difference from the C++ compiler |
 | Q4 | `foreach` over a null array? | No rounds, no exception | 6.10 as written. backend.md 12.3 corrected |
 | Q5 | `throw null`? | The VM crashes (SIGSEGV) | 6.11: raise `nullptr_exception`. Difference G15 |
 | Q6 | The order of evaluation where the parts have effects | 6.0 has the whole table. The two surprises: the RIGHT operand of a number operator runs first, and the VALUE of an assignment runs before the parts of its target | 6.0: follow it exactly; it is a rule of the language (suite case `operators_evaluation_order`) |
@@ -3053,7 +3053,7 @@ Compile one with `~/sharp_work/sharpc_cl/sharpc <file> -o <out> -L
 | Q8 | Does a C++-built program whose finally has its exception local in slot 5 fail to load? | YES: "data section may be corrupt" | 11.1: a real VM bug; the bootstrap skips such slot numbers. Reported to the owner |
 | Q9 | The owner the C++ writes for a top-level class, and the class records' order | The owner is the address of the module's `__srt_global` class; only those have -1. Records are in address order (any order loads) | 3.5 corrected |
 | Q10 | Does `sizeof(object)` count only the fields the program uses? | Yes: 1 for a class with two fields, one of them never named | 5.5: kept fields only - and "kept" must equal the C++ compiler's "used" (Q14) |
-| Q11 | Is a value stored into a `localized` `_int8` narrowed? | No: it then reads 300 | 6.2: the bootstrap narrows. Difference G16 |
+| Q11 | Is a value stored into a `localized` `char` narrowed? | No: it then reads 300 | 6.2: the bootstrap narrows. Difference G16 |
 | Q12 | Is `-0.0` true or false as a condition? | False | 6.3 as written |
 | Q13 | What exit code does a program get? | 0 in all three cases: `main() : int` returning 3, `main()`, and an uncaught exception (which prints `Unhandled exception on thread Main` and a stack trace) | 5.8: the tests compare output only. (A VM bug, fixed in the completeness stage, 13.8: the runtime now ends with main's result, and with 1 after an uncaught exception - for C++-built programs as well) |
 | Q14 | Does the bootstrap's `reached_fields` name exactly the fields the C++ compiler calls used? | No: analysis reaches every field of a reached class that has a value. The C++ side (5.5): a field no reached code names gets no value, even with side effects | stage 1: kept.sharp walks the program itself and keeps a field only when kept code names it; tests/codegen/cases/kept_fields.sharp gives the same output as the C++-built program |
@@ -3186,7 +3186,7 @@ begins with the static parts srt_init would have run (5.8).
 through the library needs, and a little more because each piece was small
 once the IR was there): literals (integer, wide integer - G3 -, decimal with
 the literal's own digits or the exact hexadecimal form, char, bool, text as
-`_int8[]`), `null`, locals, `self`, fields (instance, static, global, fiber
+`char[]`), `null`, locals, `self`, fields (instance, static, global, fiber
 local), every `CONV_` kind but `CONV_NONE` / `CONV_ERROR` (checked downcasts
 to a class or a number array), `as`, `!!` (nothing, Q2), calls of every
 dispatch (static, direct, `base->f()`, constructor, virtual through the
@@ -3324,7 +3324,7 @@ budget of 8.3. A program like hello: about 20 ms for all of code generation.
 - A FIX in analysis, `backend/postprocessor/names/type_names.sharp`
   (`base_class_of`): the stage-3 lookup of a class's written base no longer
   overwrites the real base of a generic instance that resolve_bases already
-  worked out. Before it, `number<_int8, bool>` had the BLUEPRINT
+  worked out. Before it, `number<char, bool>` had the BLUEPRINT
   `base_number<NT>` as its base, and its constructors called the blueprint's
   constructor (found because code generation has to call a real function;
   analysis printed `call base_number() (constructor)`). The gates show no
@@ -3353,15 +3353,15 @@ budget of 8.3. A program like hello: about 20 ms for all of code generation.
 - A box or `string` field without a value is null in the C++-built program
   and an object in the bootstrap's (G23): for the owner to decide.
 - The VM's `class_cast_exception` names the class at address 0 as the target
-  whatever the cast was to (`casting from _int64[] to <class 0>`); the two
+  whatever the cast was to (`casting from long[] to <class 0>`); the two
   builds differ in which class that is (G13, G20), so that one line of an
   uncaught cast differs.
 - Three places where ANALYSIS and the C++ compiler disagree, seen because the
   programs now run (not code generation's; for the leftovers stages):
-  `x : c = 3;` with `init(d: decimal)` written before `init(n: _int64)` runs
+  `x : c = 3;` with `init(d: double)` written before `init(n: long)` runs
   the decimal one in the C++-built program (the first that takes the value)
-  and the `_int64` one here (the closer type); `f(3)` with `f(d: decimal)` and
-  `f(n: _int64)` is "ambiguous" to the C++ compiler and accepted here; `x =
+  and the `long` one here (the closer type); `f(3)` with `f(d: double)` and
+  `f(n: long)` is "ambiguous" to the C++ compiler and accepted here; `x =
   2.5;` (an assignment, not a declaration) through an `init(x)` conversion is
   refused by the C++ compiler (S8026) and accepted here.
 
@@ -3390,7 +3390,7 @@ Write a case in tests/codegen/cases for each construct (its output block is
 checked against the C++-built program too). `--bytecode` shows the code;
 `-ir` the IR. A construct without a lowering must call `g.stop(...)`, never
 emit something approximate. Analysis leaves the integer side of a decimal
-operation unconverted (`d * 4`: the 4 is still an `_int32`), so operators
+operation unconverted (`d * 4`: the 4 is still an `int`), so operators
 convert their operands themselves (`as_operand`, operators.sharp).
 
 ### 13.2 Expressions and calls
@@ -3435,7 +3435,7 @@ function value with `make_function_value` (calls/function_values.sharp).
 - assignment/places.sharp: PROPERTIES as storage places: `+=`, `-=` ...,
   `++` and `--` on a field with a getter and / or a setter read through the
   getter and write through the setter, on the object evaluated once; the
-  value is cut to an `_int8` ... property's type in the caller before the
+  value is cut to an `char` ... property's type in the caller before the
   setter gets it, as every argument is (4.3).
 - null_safety/: `?.` with its receivers and chains, `?:`, `!!` (6.5).
 - calls/function_values.sharp: a function named as a value
@@ -3453,9 +3453,9 @@ function value with `make_function_value` (calls/function_values.sharp).
 **Rules followed, each checked against the C++-built program** (the cases
 below hold every one):
 
-- numbers: the 64-bit value of `_int8` / `_uint8` arithmetic until it is
-  stored (`a + b` with two `_int8` 100s prints 200; stored into an `_int8`,
-  -56); wrap-around; `_uint64` and `_uint32` compared signed, as the VM
+- numbers: the 64-bit value of `char` / `uchar` arithmetic until it is
+  stored (`a + b` with two `char` 100s prints 200; stored into an `char`,
+  -56); wrap-around; `ulong` and `uint` compared signed, as the VM
   compares; `%` with negative operands; `>>` arithmetic, shift counts of 64
   and more as the VM takes them; `/` and `**` on decimals; decimals to whole
   numbers. Stage 1's code was already right on all of it - the case
@@ -3559,7 +3559,7 @@ found and changed:
    compile (about 60 ms on the library's 11306 functions) and found nothing
    else in the library or the suite.
 3. `x is object`, `x is object[]` and `x as object[]` stopped with E0974;
-   `n is string` and `thing is _int64` stopped too ("`is` on a plain
+   `n is string` and `thing is long` stopped too ("`is` on a plain
    number"). The C++ compiler was probed for each and they are generated now
    (6.3, 6.8; backend.md 12.4.3): number against non-number is the constant
    0; `object` / `object[]` is "is there an object"; the cast checks nothing.
@@ -3582,7 +3582,7 @@ found and changed:
    own/null_and_known_tests.sharp (G25, G27, G29). The codegen step is 30
    checks.
 8. A native function HAS run now, as far as it can without a native library:
-   `static native def ticks(scale: _int64) : _int64;` called from `main`
+   `static native def ticks(scale: long) : long;` called from `main`
    raises `unsatisfied_link_error (native function could not be linked)` at
    the same line in both builds - the call reaches the VM's linker with the
    right function. (No case holds it: a case cannot end in a stack trace,
@@ -3823,7 +3823,7 @@ it was reported done; what it found and changed):
 - Probed and found the same as the C++-built program, JIT and `-nojit`
   (about 900 lines, `tmp/v3` of the build's scratch folder): a return from a
   catch handler through two finally blocks; a returned expression that
-  throws inside its own try; `_int8` / `_uint16` results through a finally;
+  throws inside its own try; `char` / `ushort` results through a finally;
   a finally that throws, and one that catches, while a return is on its way;
   break / continue of inner and outer loops from nested tries; a clause for a
   class no object is made of; an exception thrown by an exit stub's finally
@@ -3972,7 +3972,7 @@ their names.
   captured parameters, three lambdas deep, recursion, `foreach` items, `self`
   one and two lambdas deep, an `init { }` block, a constructor),
   cases/components.sharp, cases/localized_locals.sharp (two fibers);
-- own/closure_rules.sharp (captured numbers of every kind, `_int8` cut to its
+- own/closure_rules.sharp (captured numbers of every kind, `char` cut to its
   width, a field value using `self`, a static init block, a captured `catch`
   variable, `base->` in a lambda, try / lock inside a capturing lambda,
   lambdas kept in a list, recursion; the C++ compiler refuses or miscompiles
@@ -4262,7 +4262,7 @@ without their addresses):
   differed except what section 10 already lists: the recursion depth (G24,
   11.8: `depth(3000)` runs in the C++-built program and overflows here) and
   whole numbers above 32 bits in a text (`"${a + 1}"` - the C++ compiler
-  types the sum `_int32`, backend.md D13);
+  types the sum `int`, backend.md D13);
 - **the bootstrap compiled by itself** - not this stage's job (13.7), tried
   because it is the largest Sharp program there is: the C++-built bootstrap
   compiles the bootstrap's sources in 7 s (the file is 2.8 MB; the C++
@@ -4886,7 +4886,7 @@ out to be and what was done.
 | 6 | `E0908` "a circle" for three component definitions written in dependency order (config, repository, service); the reverse order compiled | analysing one definition's `get()` searches EVERY definition, so it analysed a later one whose own `get()` then waited for the first, still in progress; the waiting request was then called a circle whatever it really needed | backend.md 7.20 "analysed too early": a definition analysed inside another's analysis whose request waits is put back and analysed afresh later; a waiting request is a circle only when its answer needs, along `type_definition.needs`, the request's own definition (`path_of_needs`, components/requests.sharp); the message's places are that path. tests: backend pass/components.sharp, codegen own/component_chains.sharp (the C++ compiler crashes on every such program) |
 | 5 | `movi ebx, 5000000000`: E0972 "`main` is too large", no place | the 32-bit raw word found too wide only when encoding | new `E0926` in analysis, at the number, with the value the C++ compiler would silently keep and a fix (asm_operands.sharp); E0972 (left for operands the encoder alone can see) says "does not fit the VM's instructions" and how to fix it. test: backend fail/statements.sharp |
 | 16 | `E0975`'s help said "without -o", which now writes `out`; a `main` of the wrong form got W1015 and then "has no `main`" | - | the help names `-c`; with a global `main` of a wrong form E0975 points at it and says so (`report_no_main`, finalizer.sharp). test: codegen refused/main_of_wrong_form.sharp |
-| 8 | W1037 said `18446744073709551615` "does not fit `_uint64`" | it fits; written in digits it is a decimal, stored as 9223372036854775807 | the headline names the value stored (exactly: `"" + n` is lossy in a C++-built compiler, D13, so the two ends are written out); the label says why; for a `_uint64` the help gives the bits in hexadecimal, worked out from the digits by long division with small numbers (`hexadecimal_of_digits`, the same in every build) |
+| 8 | W1037 said `18446744073709551615` "does not fit `ulong`" | it fits; written in digits it is a decimal, stored as 9223372036854775807 | the headline names the value stored (exactly: `"" + n` is lossy in a C++-built compiler, D13, so the two ends are written out); the label says why; for a `ulong` the help gives the bits in hexadecimal, worked out from the digits by long division with small numbers (`hexadecimal_of_digits`, the same in every build) |
 | 2 | W1037's help sent users to `0xFFFFFFFFFFFFFFFF`, which the C++ compiler reads as 9223372036854775807 | hexadecimal literals of 2^63 and above differ (G43) | the help says so; G43 written down |
 | 10, 17, 18 | an empty option value crashed (VM, below); `-o -c` and `-v -c` swallowed the `-c`; `-j 00` and `-j 99999999999999999999` were accepted; `-errlmt 99999999999999999999` said "limit of 0"; `-target` named no valid platform | value-taking options read the next argument blindly; numbers went through `int.parse` | one checked reader, `value_after` (configuration/command_line.sharp): missing, empty and option-looking values are refused naming the option; `whole_number` reads a count in digits (no sign, no point, at most 9 digits); `-target` lists `alpha` / `alpha-cr4` / 3 |
 | 11 | `-ir` printed nothing and `-analysis` the last LIBRARY file whenever `-L` was used | "the last file given" was taken after the library's files were added | `options.inspected_file`: the program's last file, noted before the library is added (main.sharp, executable.sharp, finalizer.sharp) |
@@ -4919,7 +4919,7 @@ out to be and what was done.
 
 **Written down, not changed** (the bootstrap is right; the C++ build differs)
 
-- 1: backend.md D97 said "the same values" for `n : _int64 = 1e30;`. Wrong:
+- 1: backend.md D97 said "the same values" for `n : long = 1e30;`. Wrong:
   the C++ fold gives -9223372036854775808 for every constant out of range,
   while `d2i` at run time gives the nearest end. The bootstrap folds as `d2i`
   does. D97 corrected, G42 added.

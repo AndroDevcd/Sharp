@@ -61,7 +61,7 @@ class reach_walk {
         found : sharp_declaration = declared!!;
         if(found.reached == 1) { return; }
         found.reached = 1;
-        kind : _int64 = found.kind;
+        kind : long = found.kind;
         if(kind == D_FIELD) { analysed.reached_fields.add(found as sharp_field); }
         else if(kind == D_CLASS || kind == D_INTERFACE || kind == D_ENUM) { analysed.reached_classes.add(found as sharp_class); }
         else if(kind == D_FUNCTION || kind == D_CONSTRUCTOR || kind == D_INIT || kind == D_GETTER || kind == D_SETTER) {
@@ -73,7 +73,7 @@ class reach_walk {
     /** reach every declaration of a list */
     def reach_all(declarations: list<sharp_declaration>?) {
         if(declarations == null) { return; }
-        for(i : _int64 = 0; i < declarations!!.size(); i++) { reach(declarations!!.at(i)); }
+        for(i : long = 0; i < declarations!!.size(); i++) { reach(declarations!!.at(i)); }
     }
 }
 
@@ -90,7 +90,7 @@ def reach_from_roots(session: analysis_session, analysed: analysed_program) {
     follow_until_done(walk);
 
     required : list<sharp_class> = analysed.required_classes;
-    for(i : _int64 = 0; i < required.size(); i++) {
+    for(i : long = 0; i < required.size(); i++) {
         if(required.at(i).reached == 0) { analysed.reached_for_runtime++; }
         reach_whole_object(walk, required.at(i));
     }
@@ -105,10 +105,10 @@ def reach_from_roots(session: analysis_session, analysed: analysed_program) {
  */
 def reach_whole_object(walk: reach_walk, needed: sharp_class) {
     current : sharp_class? = needed;
-    for(depth : _int64 = 0; current != null && depth < 64; depth++) {
+    for(depth : long = 0; current != null && depth < 64; depth++) {
         walk.reach(current);
         fields := current!!.fields;
-        for(i : _int64 = 0; i < fields.size(); i++) { walk.reach(fields.at(i)); }
+        for(i : long = 0; i < fields.size(); i++) { walk.reach(fields.at(i)); }
         current = current!!.base_class;
     }
 }
@@ -127,12 +127,12 @@ def follow(walk: reach_walk, declared: sharp_declaration) {
     walk.reach(declared.owner);
     reach_module(walk, declared.module);
 
-    kind : _int64 = declared.kind;
+    kind : long = declared.kind;
     if(kind == D_FUNCTION || kind == D_CONSTRUCTOR || kind == D_INIT || kind == D_GETTER || kind == D_SETTER) {
         function := declared as sharp_function;
         walk.reach(function.field);
         if(function.overridden_by != null) {
-            for(i : _int64 = 0; i < function.overridden_by!!.size(); i++) { walk.reach(function.overridden_by!!.at(i)); }
+            for(i : long = 0; i < function.overridden_by!!.size(); i++) { walk.reach(function.overridden_by!!.at(i)); }
         }
     } else if(kind == D_FIELD) {
         field := declared as sharp_field;
@@ -141,11 +141,11 @@ def follow(walk: reach_walk, declared: sharp_declaration) {
     } else if(kind == D_CLASS || kind == D_INTERFACE || kind == D_ENUM) {
         made := declared as sharp_class;
         walk.reach(made.base_class);
-        for(i : _int64 = 0; i < made.interfaces.size(); i++) { walk.reach(made.interfaces.at(i)); }
+        for(i : long = 0; i < made.interfaces.size(); i++) { walk.reach(made.interfaces.at(i)); }
         walk.reach_all(made.static_initializers);
         walk.reach_all(made.instance_initializers);
         walk.reach_all(made.fiber_initializers);
-        for(i : _int64 = 0; i < made.enum_values.size(); i++) { walk.reach(made.enum_values.at(i)); }
+        for(i : long = 0; i < made.enum_values.size(); i++) { walk.reach(made.enum_values.at(i)); }
     }
 }
 

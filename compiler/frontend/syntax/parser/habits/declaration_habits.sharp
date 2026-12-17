@@ -35,19 +35,19 @@ import (
  *
  * @return 1 when it was reported and parsed (as a function with the body that follows)
  */
-def parse_c_function(p: parse_state, parent: _int64) : _int64 {
+def parse_c_function(p: parse_state, parent: long) : long {
     if(!(p.at(T_IDENTIFIER) || is_native_type(p.kind())) || p.peek(1) != T_IDENTIFIER || p.peek(2) != P_LPAREN) { return 0; }
     word := p.current_text();
-    introduces : _int64 = 0;
+    introduces : long = 0;
     if(word == "function" || word == "fn" || word == "func" || word == "fun" || word == "sub" || word == "void") { introduces = 1; }
 
-    first : _int64 = p.position;
+    first : long = p.position;
     name := token_text(p.source, p.table, first + 1);
     // the parameters, as Sharp writes them
-    closing : _int64 = first + 2;
-    depth : _int64 = 0;
+    closing : long = first + 2;
+    depth : long = 0;
     while(closing < p.count) {
-        kind : _int64 = p.kinds[closing];
+        kind : long = p.kinds[closing];
         if(kind == P_LPAREN) { depth++; }
         else if(kind == P_RPAREN) { depth--; if(depth == 0) { break; } }
         else if(kind == P_LBRACE || kind == P_SEMICOLON) { return 0; }
@@ -73,7 +73,7 @@ def parse_c_function(p: parse_state, parent: _int64) : _int64 {
 
     // read on as the function it is: the name, the parameters skipped (they
     // may be in the C form), the body as usual
-    function : _int64 = p.child(parent, N_FUNCTION);
+    function : long = p.child(parent, N_FUNCTION);
     p.advance();
     p.tree.tokens!![function] = p.position;
     p.advance();
@@ -88,11 +88,11 @@ def parse_c_function(p: parse_state, parent: _int64) : _int64 {
  * The parameters between tokens first..last in Sharp's form: `int_ref a, string b`
  * becomes `a: int_ref, b: string`; parameters already written `a: int_ref` are kept.
  */
-def sharp_parameters(p: parse_state, first: _int64, last: _int64) : string {
+def sharp_parameters(p: parse_state, first: long, last: long) : string {
     if(last < first) { return ""; }
     text := new string_builder("");
-    start : _int64 = first;
-    for(i : _int64 = first; i <= last + 1; i++) {
+    start : long = first;
+    for(i : long = first; i <= last + 1; i++) {
         if(i <= last && p.kinds[i] != P_COMMA) { continue; }
         // one parameter: start..i-1
         if(text.size() > 0) { text.append(", "); }
@@ -112,14 +112,14 @@ def sharp_parameters(p: parse_state, first: _int64, last: _int64) : string {
  * class and the interfaces. The current token is the word.
  * @return 1 when it was one (reported, and the type after it read in its place)
  */
-def parse_java_base_word(p: parse_state, declaration: _int64) : _int64 {
-    extends_word : _int64 = token_is_word(p, p.position, "extends");
-    implements_word : _int64 = token_is_word(p, p.position, "implements");
+def parse_java_base_word(p: parse_state, declaration: long) : long {
+    extends_word : long = token_is_word(p, p.position, "extends");
+    implements_word : long = token_is_word(p, p.position, "implements");
     if(extends_word == 0 && implements_word == 0) { return 0; }
-    word : _int64 = p.position;
+    word : long = p.position;
     class_name := token_text(p.source, p.table, p.tree.tokens!![declaration]);
     p.advance();
-    holder : _int64 = 0;
+    holder : long = 0;
     if(extends_word == 1) { holder = p.child(declaration, N_BASE); }
     else { holder = p.child(declaration, N_INTERFACES); }
     parse_type_name(p, holder);
@@ -143,12 +143,12 @@ def parse_java_base_word(p: parse_state, declaration: _int64) : _int64 {
  * whatever else it is, it is listed after `:` (an interface). The current
  * token is the second `base`; `first_base` the node of the first.
  */
-def parse_second_base(p: parse_state, declaration: _int64, first_base: _int64) {
-    word : _int64 = p.position;
+def parse_second_base(p: parse_state, declaration: long, first_base: long) {
+    word : long = p.position;
     class_name := token_text(p.source, p.table, p.tree.tokens!![declaration]);
     base_text := tokens_text(p, first_token_in(p.tree, first_base) + 1, last_token_in(p.tree, first_base));
     p.advance();
-    holder : _int64 = p.child(declaration, N_INTERFACES);
+    holder : long = p.child(declaration, N_INTERFACES);
     parse_type_name(p, holder);
     second := tokens_text(p, word + 1, p.position - 1);
     d := report_habit(p, word, word, "a class has one base class");
@@ -162,10 +162,10 @@ def parse_second_base(p: parse_state, declaration: _int64, first_base: _int64) {
  * The current token is the `->`, `super` follows.
  * @return 1 when it was this habit (parsed as `-> base(1)`)
  */
-def parse_super_call(p: parse_state, parent: _int64) : _int64 {
+def parse_super_call(p: parse_state, parent: long) : long {
     if(!p.at(P_ARROW) || !token_is_word(p, p.position + 1, "super") || p.peek(2) != P_LPAREN) { return 0; }
-    word : _int64 = p.position + 1;
-    call : _int64 = p.child(parent, N_BASE_CALL);
+    word : long = p.position + 1;
+    call : long = p.child(parent, N_BASE_CALL);
     p.advance();
     p.advance();
     parse_arguments(p, call);
@@ -182,12 +182,12 @@ def parse_super_call(p: parse_state, parent: _int64) : _int64 {
  * when it is worked out - never both. The current token is the `:=`;
  * `function` the N_FUNCTION node.
  */
-def parse_typed_infer_body(p: parse_state, function: _int64) {
-    infer : _int64 = p.position;
-    head_start : _int64 = p.tree.tokens!![function];
+def parse_typed_infer_body(p: parse_state, function: long) {
+    infer : long = p.position;
+    head_start : long = p.tree.tokens!![function];
     if(head_start > 0 && p.kinds[head_start - 1] == K_DEF) { head_start--; }
     parse_expression_body(p, function);
-    value_end : _int64 = p.position - 1;
+    value_end : long = p.position - 1;
     if(value_end >= 0 && p.kinds[value_end] == P_SEMICOLON) { value_end--; }
     corrected := tokens_text(p, head_start, infer - 1) + " = " + tokens_text(p, infer + 1, value_end) + ";";
     d := report_habit(p, infer, infer, "with a result type, a one-expression body is written with `=`");
@@ -197,26 +197,26 @@ def parse_typed_infer_body(p: parse_state, function: _int64) {
 }
 
 /**
- * `x : _int64 = 0; get { return 1; }` inside a function: a getter or a
+ * `x : long = 0; get { return 1; }` inside a function: a getter or a
  * setter after a LOCAL variable. Fields and globals can have them; a local
  * cannot. The current token is `get` (with `{` after it) or `set` (with a
  * name and `->`); `block` is the block the statements are in.
  * @return 1 when it was one (reported, and the accessor read and dropped)
  */
-def parse_local_accessor(p: parse_state, block: _int64) : _int64 {
-    is_getter : _int64 = p.at(K_GET) && p.peek(1) == P_LBRACE;
-    is_setter : _int64 = p.at(K_SET) && p.peek(1) == T_IDENTIFIER && p.peek(2) == P_ARROW;
+def parse_local_accessor(p: parse_state, block: long) : long {
+    is_getter : long = p.at(K_GET) && p.peek(1) == P_LBRACE;
+    is_setter : long = p.at(K_SET) && p.peek(1) == T_IDENTIFIER && p.peek(2) == P_ARROW;
     if(is_getter == 0 && is_setter == 0) { return 0; }
-    variable : _int64 = p.tree.last_child!![block];
+    variable : long = p.tree.last_child!![block];
     if(variable < 0 || p.tree.kinds!![variable] != N_VARIABLE) { return 0; }
 
-    word : _int64 = p.position;
+    word : long = p.position;
     name := token_text(p.source, p.table, p.tree.tokens!![variable]);
     type_text := "";
-    type_node : _int64 = p.tree.child_of_kind(variable, N_TYPE);
+    type_node : long = p.tree.child_of_kind(variable, N_TYPE);
     if(type_node >= 0) { type_text = tokens_text(p, first_token_in(p.tree, type_node), last_token_in(p.tree, type_node)); }
 
-    holder : _int64 = p.node(N_ERROR);
+    holder : long = p.node(N_ERROR);
     p.advance();
     if(is_setter == 1) { p.advance(); p.advance(); }
     parse_body(p, holder);
@@ -250,14 +250,14 @@ def parse_local_accessor(p: parse_state, block: _int64) : _int64 {
 def sharp_variable_text(p: parse_state) : string {
     type_word := p.current_text();
     name := token_text(p.source, p.table, p.position + 1);
-    after : _int64 = p.position + 2;
+    after : long = p.position + 2;
     if(after >= p.count) { return ""; }
     if(p.kinds[after] == P_SEMICOLON) {
         if(type_word == "var" || type_word == "let" || type_word == "auto") { return ""; }
         return name + " : " + type_word + ";";
     }
     if(p.kinds[after] != P_ASSIGN) { return ""; }
-    last : _int64 = after + 1;
+    last : long = after + 1;
     while(last < p.count && p.kinds[last] != P_SEMICOLON && p.same_line(after, last)) { last++; }
     if(last >= p.count || p.kinds[last] != P_SEMICOLON || last == after + 1) { return ""; }
     value := tokens_text(p, after + 1, last - 1);

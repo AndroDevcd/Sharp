@@ -22,50 +22,50 @@ class address {
 }
 
 class record {
-    id : _int64 = 0;
+    id : long = 0;
 }
 
 // Classes whose fields NO code names: they only have the values they are declared with. (The
 // compiler leaves a field nothing names out of a program - unless the program lists the fields
 // of objects, as json.of does: then every class keeps them all.)
 class only_declared {
-    number : _int64 = 42;
+    number : long = 42;
     label : string = "widget";
-    price : decimal = 19.5;
+    price : double = 19.5;
     on : bool = true;
 }
 class only_declared_below base only_declared {
-    extra : _int64 = 7;
+    extra : long = 7;
 }
 class set_when_made {
-    number : _int64 = 0;
+    number : long = 0;
     label : string = "";
     set_when_made() { number = 42; label = "widget"; }
 }
 class zeros_and_a_default {
-    nothing : _int64 = 0;
+    nothing : long = 0;
     empty : string = "";
-    flag : _int64 = 5;
+    flag : long = 5;
 }
 
 class user base record {
     name : string = "";
-    age : _int64 = 0;
-    height : decimal = 0;
+    age : long = 0;
+    height : double = 0;
     admin : bool = false;
     home : address?;
     tags : list<string> = new list<string>();
     photo_url : string?;
-    scores : _int64[]?;
-    ratios : decimal[]?;
+    scores : long[]?;
+    ratios : double[]?;
     friends : list<user>?;
     places : address[]?;
     nicknames : string[]?;
     extra : json_value?;
     level : int_ref = 1;
     weight : double_ref = 2.5;
-    small : _int8 = 0;
-    made_with_constructor : _int64 = 0;
+    small : char = 0;
+    made_with_constructor : long = 0;
 
     user() { made_with_constructor = 42; }
 }
@@ -73,12 +73,12 @@ class user base record {
 class page<t> {
     items : list<t> = new list<t>();
     next : string?;
-    total : _int64 = 0;
+    total : long = 0;
 }
 
 class needs_arguments {
-    value : _int64;
-    needs_arguments(v: _int64) { value = v; }
+    value : long;
+    needs_arguments(v: long) { value = v; }
 }
 
 class holder {
@@ -87,14 +87,14 @@ class holder {
 
 class plain {
     text : string = "none";
-    number : _int64 = 5;
+    number : long = 5;
     plain() { number = 9; }
 }
 
 class account {
     name : string = "";
     private token : string = "none";
-    const version : _int64 = 2;
+    const version : long = 2;
     def shown() : string { return token; }
 }
 
@@ -269,12 +269,12 @@ tests "suite.library.data.json_objects" {
     // ---------------------------------------------------------------- writing
     test "an object as json" { expect(json.of(quoted_street())).should_be("{\"street\":\"a \\\"quoted\\\" st\",\"city\":\"nowhere\"}"); }
     test "a list of plain numbers is written as numbers" {
-        whole := new list<_int64>();
+        whole := new list<long>();
         whole.add(5);
         whole.add(7);
-        parts := new list<decimal>();
+        parts := new list<double>();
         parts.add(2.5);
-        expect(json.value_of(whole).to_string()).named("list<_int64>").should_be("[5,7]");
+        expect(json.value_of(whole).to_string()).named("list<long>").should_be("[5,7]");
         expect(json.value_of(parts).to_string()).named("list<decimal>").should_be("[2.5]");
         expect(whole).named("and so expect() can compare them").should_be({ 5, 7 });
     }
@@ -308,7 +308,7 @@ tests "suite.library.data.json_objects" {
         expect(json.of(many)).should_be(json.of(json.to<list<user> >(json.of(many))));
     }
     test "a number array, written" {
-        numbers := new _int64[3];
+        numbers := new long[3];
         numbers[0] = 4; numbers[1] = 5; numbers[2] = 6;
         expect(json.of(numbers)).should_be("[4,5,6]");
     }

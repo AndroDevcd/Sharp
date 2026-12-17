@@ -11,8 +11,8 @@ import (
  * (part of the optimization `compile-time-calls`, with backend/evaluator)
  *
  *      def report(name: string) {
- *          total : _int64 = 0;
- *          for(i : _int64 = 1; i <= 1000; i++) { total += i * i % 7; }
+ *          total : long = 0;
+ *          for(i : long = 1; i <= 1000; i++) { total += i * i % 7; }
  *          println(name + total);
  *      }
  *
@@ -54,7 +54,7 @@ import (
  *
  * One loop a call: the instructions move, and what was found is stale.
  */
-def evaluate_loops(analyses: function_analyses, calls: known_calls) : _int64 {
+def evaluate_loops(analyses: function_analyses, calls: known_calls) : long {
     code := analyses.code;
     if(code.tries.size() > 0) { return 0; }
     graph := analyses.graph();
@@ -63,37 +63,37 @@ def evaluate_loops(analyses: function_analyses, calls: known_calls) : _int64 {
     known := find_constant_facts(analyses, 1);
     if(known == null) { return 0; }
     facts : constant_facts = known!!;
-    slots : _int64 = code.slot_count();
-    total : _int64 = code.instructions.size();
-    carried_count : _int64 = facts.carried_count;
+    slots : long = code.slot_count();
+    total : long = code.instructions.size();
+    carried_count : long = facts.carried_count;
     // per followed slot: which of the carried ones it is, -1 when it is not carried between blocks
-    carried_place := new _int64[sizeof(facts.state.kinds) + 1];
-    for(k : _int64 = 0; k < sizeof(carried_place); k++) { carried_place[k] = 0 - 1; }
-    for(k : _int64 = 0; k < carried_count; k++) { carried_place[facts.tables.carried[k]] = k; }
+    carried_place := new long[sizeof(facts.state.kinds) + 1];
+    for(k : long = 0; k < sizeof(carried_place); k++) { carried_place[k] = 0 - 1; }
+    for(k : long = 0; k < carried_count; k++) { carried_place[facts.tables.carried[k]] = k; }
 
-    wholes := new _int64[slots + 1];
-    reals := new decimal[slots + 1];
-    holds := new _int8[slots + 1];
-    before_wholes := new _int64[slots + 1];
-    before_reals := new decimal[slots + 1];
-    before_holds := new _int8[slots + 1];
-    for(l : _int64 = 0; l < forest.count; l++) {
-        header : _int64 = forest.headers.at(l);
+    wholes := new long[slots + 1];
+    reals := new double[slots + 1];
+    holds := new char[slots + 1];
+    before_wholes := new long[slots + 1];
+    before_reals := new double[slots + 1];
+    before_holds := new char[slots + 1];
+    for(l : long = 0; l < forest.count; l++) {
+        header : long = forest.headers.at(l);
         if(facts.reached[header] == 0) { continue; }
 
         // ---- what is known on the way in: the same in every predecessor that is not of the loop
-        ways_in : _int64 = 0;
-        for(s : _int64 = 0; s <= slots; s++) { holds[s] = VALUE_UNKNOWN; }
-        for(e : _int64 = graph.first_predecessor[header]; e < graph.first_predecessor[header + 1]; e++) {
-            from : _int64 = graph.predecessors[e];
+        ways_in : long = 0;
+        for(s : long = 0; s <= slots; s++) { holds[s] = VALUE_UNKNOWN; }
+        for(e : long = graph.first_predecessor[header]; e < graph.first_predecessor[header + 1]; e++) {
+            from : long = graph.predecessors[e];
             if(forest.has(l, from) == 1 || facts.reached[from] == 0) { continue; }
-            for(s : _int64 = 0; s < slots; s++) {
-                place : _int64 = facts.index[s];
-                is_known : _int64 = 0;
-                whole : _int64 = 0;
-                real : decimal = 0;
+            for(s : long = 0; s < slots; s++) {
+                place : long = facts.index[s];
+                is_known : long = 0;
+                whole : long = 0;
+                real : double = 0;
                 if(place >= 0 && carried_place[place] >= 0) {
-                    at : _int64 = from * carried_count + carried_place[place];
+                    at : long = from * carried_count + carried_place[place];
                     if(facts.tables.out_kinds[at] == KNOWN) {
                         is_known = 1;
                         whole = facts.tables.out_wholes[at];
@@ -113,8 +113,8 @@ def evaluate_loops(analyses: function_analyses, calls: known_calls) : _int64 {
             ways_in++;
         }
         if(ways_in == 0) { continue; }
-        any_known : _int64 = 0;
-        for(s : _int64 = 0; s < slots; s++) {
+        any_known : long = 0;
+        for(s : long = 0; s < slots; s++) {
             before_holds[s] = holds[s];
             before_wholes[s] = wholes[s];
             before_reals[s] = reals[s];
@@ -123,20 +123,20 @@ def evaluate_loops(analyses: function_analyses, calls: known_calls) : _int64 {
         if(any_known == 0) { continue; }
 
         // ---- the loop, run
-        inside := new _int8[total + 1];
-        for(m : _int64 = forest.first_member.at(l); m < forest.first_member.at(l + 1); m++) {
-            block : _int64 = forest.members.at(m);
-            for(i : _int64 = graph.starts[block]; i < graph.ends[block]; i++) { inside[i] = 1; }
+        inside := new char[total + 1];
+        for(m : long = forest.first_member.at(l); m < forest.first_member.at(l + 1); m++) {
+            block : long = forest.members.at(m);
+            for(i : long = graph.starts[block]; i < graph.ends[block]; i++) { inside[i] = 1; }
         }
-        left : _int64 = calls.stretch_result(code, graph.starts[header], inside, wholes, reals, holds);
+        left : long = calls.stretch_result(code, graph.starts[header], inside, wholes, reals, holds);
         if(left < 0 || left >= total || inside[left] == 1) { continue; }
 
         // ---- what it left behind
         after := new list<ir_instruction>();
-        fits : _int64 = 1;
-        for(s : _int64 = 0; s < slots && fits == 1; s++) {
+        fits : long = 1;
+        for(s : long = 0; s < slots && fits == 1; s++) {
             if(holds[s] == before_holds[s] && wholes[s] == before_wholes[s] && reals[s] == before_reals[s]) { continue; }
-            kind : _int64 = code.slot_kinds.at(s);
+            kind : long = code.slot_kinds.at(s);
             if(holds[s] == VALUE_WHOLE && kind == SLOT_INT) {
                 known_now := new ir_instruction(IR_INT_CONSTANT);
                 known_now.target = s;
@@ -158,7 +158,7 @@ def evaluate_loops(analyses: function_analyses, calls: known_calls) : _int64 {
         if(fits == 0) { continue; }
 
         // ---- the loop becomes that, and a jump to where it was left
-        to_label : _int64 = 0 - 1;
+        to_label : long = 0 - 1;
         if(code.instructions.at(left).kind == IR_LABEL) {
             to_label = code.instructions.at(left).number;
         } else {
@@ -169,18 +169,18 @@ def evaluate_loops(analyses: function_analyses, calls: known_calls) : _int64 {
         leave.number = to_label;
         after.add(leave);
         // (behind the marks the header begins with: its label is where every way in arrives)
-        put_at : _int64 = graph.starts[header];
+        put_at : long = graph.starts[header];
         while(put_at < graph.ends[header] && (code.instructions.at(put_at).kind == IR_LABEL || code.instructions.at(put_at).kind == IR_LINE)) { put_at++; }
         if(put_at >= graph.ends[header]) { continue; }      // (a header of marks only: there is no place for it)
         made := new list<ir_instruction>();
-        for(i : _int64 = 0; i < total; i++) {
+        for(i : long = 0; i < total; i++) {
             if(i == left && code.instructions.at(left).kind != IR_LABEL) {
                 placed := new ir_instruction(IR_LABEL);
                 placed.number = to_label;
                 made.add(placed);
             }
             if(i == put_at) {
-                for(k : _int64 = 0; k < after.size(); k++) { made.add(after.at(k)); }
+                for(k : long = 0; k < after.size(); k++) { made.add(after.at(k)); }
             }
             made.add(code.instructions.at(i));
         }

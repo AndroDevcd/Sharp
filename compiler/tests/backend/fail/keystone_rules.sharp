@@ -14,26 +14,26 @@ class no_key { name : string = ""; }
 
 @entity
 class odd_field {
-    @primary_key id : _int64 = 0;
+    @primary_key id : long = 0;
     names : list<string>? = null;               // no column holds a list
 }
 
 @entity
 class person {
-    @primary_key(auto: true) id : _int64 = 0;
+    @primary_key(auto: true) id : long = 0;
     name : string = "";
-    age : _int64 = 0;
+    age : long = 0;
 }
 
-class not_an_entity { n : _int64 = 0; }
+class not_an_entity { n : long = 0; }
 
 @dao
 class person_dao {
     @query("select * from person where id = :id") def missing_parameter() : person?;
-    @query("select * from person") def unused_parameter(extra: _int64) : list<person>;
+    @query("select * from person") def unused_parameter(extra: long) : list<person>;
     @query("select * from person where id = ?") def positional() : person?;
     @query("select * from person; select * from person") def two_statements() : list<person>;
-    @insert def add_wrong(thing: not_an_entity) : _int64;
+    @insert def add_wrong(thing: not_an_entity) : long;
     @insert def add_nothing();
 }
 
@@ -42,7 +42,7 @@ class sql_dao {
     @query("select nope from person") def broken_column() : list<person>;
     @query("select * from persons") def broken_table() : list<person>;
     @query("select id, name from person") def two_columns() : list<string>;
-    @query("select 1") def nothing_to_watch() : flow<_int64>;
+    @query("select 1") def nothing_to_watch() : flow<long>;
 }
 
 @keystone(version: 1, entities: { person }, daos: { sql_dao }, schema_dir: "")

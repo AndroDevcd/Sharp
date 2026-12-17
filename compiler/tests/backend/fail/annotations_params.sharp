@@ -5,31 +5,31 @@ mod app;
  * Annotations on parameters (`on param`) and values that are arrays: what is refused.
  */
 enum level { low, high }
-class point { x : decimal; }
+class point { x : double; }
 
 annotation path(name: string) on param
 annotation column(name: string) on field
-annotation tags(names: string[], weights: _int64[] = { 1, 2 })
+annotation tags(names: string[], weights: long[] = { 1, 2 })
 
 annotation holds_objects(p: point[])                        // E0988: an array of what an annotation cannot hold
 annotation maybe_items(names: string[]?)                    // E0988: an array that may be null
-annotation worked_out(n: _int64[] = { 1, count() })         // E0987: an item of the default is not a constant
-annotation wrong_items(n: _int64[] = { 1, "two" })          // E0410: an item of the default does not fit
+annotation worked_out(n: long[] = { 1, count() })         // E0987: an item of the default is not a constant
+annotation wrong_items(n: long[] = { 1, "two" })          // E0410: an item of the default does not fit
 
 alias column as stored;
 alias point as spot;
 
-def count() : _int64 { return 3; }
+def count() : long { return 3; }
 
 class api {
     @path("id")                                             // E0981: `on param` does not go on a field
-    a : _int64 = 0;
+    a : long = 0;
 
-    def user(@column("id") id: _int64) { }                  // E0981: `on field` does not go on a parameter
+    def user(@column("id") id: long) { }                  // E0981: `on field` does not go on a parameter
 
-    def twice(@path("a") @path("b") id: _int64) { }         // E0982: twice
+    def twice(@path("a") @path("b") id: long) { }         // E0982: twice
 
-    def a_class(@spot id: _int64) { }                       // E0980: an alias of a class, not of an annotation
+    def a_class(@spot id: long) { }                       // E0980: an alias of a class, not of an annotation
 
     @tags({ "a", "b" + count() })                           // E0987: an item is not a constant
     def not_constant() { }

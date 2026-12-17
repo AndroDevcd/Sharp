@@ -38,7 +38,7 @@ mod std.testing;
  */
 
 /** a number to check: expect(n).should_be(...) */
-def expect(value: decimal) : number_check {
+def expect(value: double) : number_check {
     return new number_check(value);
 }
 
@@ -48,7 +48,7 @@ def expect(value: string) : text_check {
 }
 
 /** ... written in quotes: expect("a-b".replace('-', ' ')) is the one above; expect("as it is") is this one */
-def expect(value: _int8[]) : text_check {
+def expect(value: char[]) : text_check {
     return new text_check(new string(value));
 }
 
@@ -84,7 +84,7 @@ def expect(condition: bool) {
  * as a whole number however large it is (never through a decimal, which
  * holds a whole number exactly only up to 2^53).
  */
-def expect_compared(left: _int64, right: _int64, operation: _int64) {
+def expect_compared(left: long, right: long, operation: long) {
     held : bool = false;
     if(operation == 1) { held = left == right; }
     else if(operation == 2) { held = left != right; }
@@ -95,7 +95,7 @@ def expect_compared(left: _int64, right: _int64, operation: _int64) {
     if(!held) { throw new test_failure(compared_message(operation, "" + left, "" + right)); }
 }
 
-def expect_compared(left: _uint64, right: _uint64, operation: _int64) {
+def expect_compared(left: ulong, right: ulong, operation: long) {
     held : bool = false;
     if(operation == 1) { held = left == right; }
     else if(operation == 2) { held = left != right; }
@@ -106,7 +106,7 @@ def expect_compared(left: _uint64, right: _uint64, operation: _int64) {
     if(!held) { throw new test_failure(compared_message(operation, "" + left, "" + right)); }
 }
 
-def expect_compared(left: decimal, right: decimal, operation: _int64) {
+def expect_compared(left: double, right: double, operation: long) {
     held : bool = false;
     if(operation == 1) { held = left == right; }
     else if(operation == 2) { held = left != right; }
@@ -117,13 +117,13 @@ def expect_compared(left: decimal, right: decimal, operation: _int64) {
     if(!held) { throw new test_failure(compared_message(operation, "" + left, "" + right)); }
 }
 
-def expect_compared(left: bool, right: bool, operation: _int64) {
+def expect_compared(left: bool, right: bool, operation: long) {
     held : bool = left == right;
     if(operation == 2) { held = left != right; }
     if(!held) { throw new test_failure(compared_message(operation, truth_word(left), truth_word(right))); }
 }
 
-def expect_compared(left: string, right: string?, operation: _int64) {
+def expect_compared(left: string, right: string?, operation: long) {
     held : bool = left == right;
     if(operation == 2) { held = left != right; }
     if(held) { return; }
@@ -136,7 +136,7 @@ local def truth_word(value: bool) : string {
     return "false";
 }
 
-local def comparison_sign(operation: _int64) : string {
+local def comparison_sign(operation: long) : string {
     if(operation == 2) { return "!="; }
     if(operation == 3) { return "<"; }
     if(operation == 4) { return "<="; }
@@ -145,7 +145,7 @@ local def comparison_sign(operation: _int64) : string {
     return "==";
 }
 
-local def compared_message(operation: _int64, left: string, right: string) : string {
+local def compared_message(operation: long, left: string, right: string) : string {
     return "expected left " + comparison_sign(operation) + " right\nleft:   " + left + "\nright:  " + right;
 }
 
@@ -195,12 +195,38 @@ def expect_not_null(value: object?) {
     }
 }
 
+/** a number that may be null (`int?`, `long?` ...): null */
+def expect_null(value: long?) {
+    if(value != null) { throw new test_failure("expected null\nbut was  " + value!!); }
+}
+
+def expect_null(value: double?) {
+    if(value != null) { throw new test_failure("expected null\nbut was  " + value!!); }
+}
+
+def expect_null(value: bool?) {
+    if(value != null) { throw new test_failure("expected null\nbut was  " + value!!); }
+}
+
+/** a number that may be null (`int?`, `long?` ...): there */
+def expect_not_null(value: long?) {
+    if(value == null) { throw new test_failure("expected a number\nbut was  null"); }
+}
+
+def expect_not_null(value: double?) {
+    if(value == null) { throw new test_failure("expected a number\nbut was  null"); }
+}
+
+def expect_not_null(value: bool?) {
+    if(value == null) { throw new test_failure("expected a value\nbut was  null"); }
+}
+
 /** what expect(number) gives back */
 stable class number_check {
-    private value : decimal;
+    private value : double;
     private about : string = "";
 
-    number_check(actual: decimal) {
+    number_check(actual: double) {
         value = actual;
     }
 
@@ -216,32 +242,32 @@ stable class number_check {
         throw new test_failure(words + "expected " + expected + "\nbut was  " + value);
     }
 
-    def should_be(wanted: decimal) {
+    def should_be(wanted: double) {
         if(value != wanted) { miss("" + wanted); }
     }
 
-    def should_not_be(unwanted: decimal) {
+    def should_not_be(unwanted: double) {
         if(value == unwanted) { miss("anything but " + unwanted); }
     }
 
-    def should_be_above(limit: decimal) {
+    def should_be_above(limit: double) {
         if(!(value > limit)) { miss("more than " + limit); }
     }
 
-    def should_be_below(limit: decimal) {
+    def should_be_below(limit: double) {
         if(!(value < limit)) { miss("less than " + limit); }
     }
 
-    def should_be_at_least(limit: decimal) {
+    def should_be_at_least(limit: double) {
         if(value < limit) { miss("at least " + limit); }
     }
 
-    def should_be_at_most(limit: decimal) {
+    def should_be_at_most(limit: double) {
         if(value > limit) { miss("at most " + limit); }
     }
 
     /** from `low` to `high`, both included */
-    def should_be_between(low: decimal, high: decimal) {
+    def should_be_between(low: double, high: double) {
         if(value < low || value > high) { miss("between " + low + " and " + high); }
     }
 
@@ -249,8 +275,8 @@ stable class number_check {
      * Equal, give or take `slack`. For numbers that came out of arithmetic
      * with fractions: 0.1 + 0.2 is not exactly 0.3 on any computer.
      */
-    def should_be_near(wanted: decimal, slack: decimal) {
-        off : decimal = value - wanted;
+    def should_be_near(wanted: double, slack: double) {
+        off : double = value - wanted;
         if(off < 0) { off = 0 - off; }
         if(off > slack) { miss("" + wanted + " (give or take " + slack + ")"); }
     }
@@ -281,8 +307,8 @@ stable class text_check {
         if(value == wanted) { return; }
         // two long texts that differ in one place: say where, so nobody has to compare them by eye
         if(value.size() < 40 && wanted.size() < 40) { miss("\"" + wanted + "\""); }
-        at : _int64 = 0;
-        while(at < value.size() && at < wanted.size() && value.at(at).value == wanted.at(at).value) { at++; }
+        at : long = 0;
+        while(at < value.size() && at < wanted.size() && value.at(at) == wanted.at(at)) { at++; }
         words : string = "";
         if(about.size() > 0) { words = about + "\n"; }
         throw new test_failure(words + "expected \"" + wanted + "\"\nbut was  \"" + value + "\"\nthey differ from character "
@@ -290,8 +316,8 @@ stable class text_check {
     }
 
     /** up to 20 characters of `text` from `at` on (three dots after it when there is more) */
-    private def piece_from(text: string, at: _int64) : string {
-        end : _int64 = at + 20;
+    private def piece_from(text: string, at: long) : string {
+        end : long = at + 20;
         if(end >= text.size()) { return text.substring(at, text.size()); }
         return text.substring(at, end) + "...";
     }
@@ -318,13 +344,13 @@ stable class text_check {
     }
 
     /** where `piece` first appears in the text, or -1 */
-    private def find(piece: string) : _int64 {
-        length : _int64 = value.size();
-        wide : _int64 = piece.size();
-        for(at : _int64 = 0; at + wide <= length; at++) {
+    private def find(piece: string) : long {
+        length : long = value.size();
+        wide : long = piece.size();
+        for(at : long = 0; at + wide <= length; at++) {
             same : bool = true;
-            for(i : _int64 = 0; i < wide && same; i++) {
-                if(value.at(at + i).value != piece.at(i).value) { same = false; }
+            for(i : long = 0; i < wide && same; i++) {
+                if(value.at(at + i) != piece.at(i)) { same = false; }
             }
             if(same) { return at; }
         }

@@ -23,13 +23,13 @@ class index_commands {
 
     private def say(line: string) { context.out.say(line); }
 
-    private def pad(text: string, width: _int64) : string {
+    private def pad(text: string, width: long) : string {
         padded : string = text;
         while(padded.size() < width) { padded = padded + " "; }
         return padded;
     }
 
-    private def size_text(bytes: decimal) : string {
+    private def size_text(bytes: double) : string {
         return data_size.of_bytes(bytes).to_string() ?: "";
     }
 
@@ -50,14 +50,14 @@ class index_commands {
         if(store.exists()) {
             foreach(row in store.rows().shards()) { have.put(row.name, row); }
         }
-        applied : _int64 = 0;
-        unchanged : _int64 = 0;
+        applied : long = 0;
+        unchanged : long = 0;
         problems := new list<string>();
         foreach(shard in manifest.shards) {
             known := have.at(shard.name);
             if(known != null && known!!.sha256 == shard.sha256) { unchanged++; continue; }
             try {
-                bytes : _int8[] = context.index_source.shard(shard.file);
+                bytes : char[] = context.index_source.shard(shard.file);
                 fingerprint : string = sha256.hex_of(bytes);
                 if(fingerprint != shard.sha256) {
                     throw new hone_error("the shard `" + shard.name + "` does not match its sha256: not applied");
@@ -71,7 +71,7 @@ class index_commands {
                 say("  " + pad(shard.name, 6) + "FAILED: " + refused.get_message());
             }
         }
-        gone : _int64 = 0;
+        gone : long = 0;
         foreach(name in have.keys()) {
             if(manifest.find(name) == null) {
                 store.drop(name);
@@ -81,7 +81,7 @@ class index_commands {
         }
         if(problems.size() == 0) { store.remember(manifest); }
         if(unchanged > 0) { say("  " + unchanged + " shards unchanged"); }
-        total : _int64 = store.exists() ? store.rows().how_many() : 0;
+        total : long = store.exists() ? store.rows().how_many() : 0;
         store.close();
         if(problems.size() > 0) {
             throw new hone_error("" + problems.size() + " shards could not be applied; " + applied + " were, " + total + " packages indexed")
@@ -106,7 +106,7 @@ class index_commands {
         }
     }
 
-    private def footer(count: _int64) {
+    private def footer(count: long) {
         say("");
         say("" + count + (count == 1 ? " package" : " packages") + "; the index is from " + when_text(store.built()) + " (hone index update refreshes it)");
     }
@@ -142,17 +142,17 @@ class index_commands {
     }
 
     /** by how well the name matches, then stars, then the address */
-    private static def order(a: package_row, b: package_row, words: list<string>) : _int64 {
-        ra : _int64 = rank(a, words);
-        rb : _int64 = rank(b, words);
+    private static def order(a: package_row, b: package_row, words: list<string>) : long {
+        ra : long = rank(a, words);
+        rb : long = rank(b, words);
         if(ra != rb) { return ra - rb; }
         if(a.stars != b.stars) { return b.stars - a.stars; }
         return io_strings.compare(a.package, b.package);
     }
 
     /** 0: the name is a word; 1: the name holds a word; 2: the match is elsewhere */
-    private static def rank(row: package_row, words: list<string>) : _int64 {
-        best : _int64 = 2;
+    private static def rank(row: package_row, words: list<string>) : long {
+        best : long = 2;
         foreach(word in words) {
             if(row.name == word) { return 0; }
             if(row.name.contains(word)) { best = 1; }
@@ -161,8 +161,8 @@ class index_commands {
     }
 
     private def show(rows: list<package_row>) {
-        name_width : _int64 = 0;
-        version_width : _int64 = 0;
+        name_width : long = 0;
+        version_width : long = 0;
         foreach(row in rows) {
             if(row.short_name().size() > name_width) { name_width = row.short_name().size(); }
             if(row.version.size() > version_width) { version_width = row.version.size(); }

@@ -34,10 +34,10 @@ class sharp_module {
     // program starts. `localized` globals are run once per fiber instead.
     global_initializers : list<sharp_declaration>?;
     fiber_initializers : list<sharp_declaration>?;
-    reached : _int64 = 0;                       // 1 once the whole-program walk found something of it is used from main (backend/compiler/program/usage)
+    reached : long = 0;                       // 1 once the whole-program walk found something of it is used from main (backend/compiler/program/usage)
     // 1 once the globals of its library files that were left for later have their values and
     // their order (backend/compiler/program/library_on_demand.sharp)
-    globals_settled : _int64 = 0;
+    globals_settled : long = 0;
 
     sharp_module(name: string) {
         self->name = name;
@@ -47,7 +47,7 @@ class sharp_module {
      * Is this a module of the standard library (`std`, `std.io`, `platform.kernel` ...)?
      * Messages use it so that a help never suggests editing a library class.
      */
-    def is_library() : _int64 {
+    def is_library() : long {
         return name == "std" || name.starts_with("std.") || name == "platform" || name.starts_with("platform.");
     }
 }
@@ -65,14 +65,14 @@ class sharp_file {
     // postprocessor). The type names of a file are resolved in the order they
     // are written, so hundreds in a row are inside the same class:
     // remembering one answer saves nearly every one of those lookups.
-    recent_class_node : _int64 = 0 - 1;
+    recent_class_node : long = 0 - 1;
     recent_class : sharp_declaration?;
 
     // One entry per node of the file's tree: 1 once the type name at that node
     // has been looked up. A type name that belongs to a sharp_type is looked
     // up through that object; this stops it being looked up (and a mistake in
     // it being reported) a second time when the whole tree is checked.
-    checked : _int8[]?;
+    checked : char[]?;
 
     // `import (a.b, c.*) as g`: the groups this file named, in order (file_rules.sharp)
     import_groups := new list<import_group>();
@@ -100,7 +100,7 @@ class sharp_file {
     sharp_file(unit: source_unit, module: sharp_module) {
         self->unit = unit;
         self->module = module;
-        checked = new _int8[unit.parsed!!.tree.count];
+        checked = new char[unit.parsed!!.tree.count];
     }
 
     /**
@@ -117,8 +117,8 @@ class sharp_file {
      *
      * @param types_only  1: only a type of that name counts (the name stands where a type is written)
      */
-    def brought_by_a_misspelt_import(name: string, types_only: _int64) : _int64 {
-        for(i : _int64 = 0; i < meant_imports.size(); i++) {
+    def brought_by_a_misspelt_import(name: string, types_only: long) : long {
+        for(i : long = 0; i < meant_imports.size(); i++) {
             meant := meant_imports.at(i);
             if(imports_module(meant)) { continue; }
             if(types_only == 1) {
@@ -133,7 +133,7 @@ class sharp_file {
 
     /** the group `import (...) as name` of this file; null when there is none */
     def import_group_named(name: string) : import_group? {
-        for(i : _int64 = 0; i < import_groups.size(); i++) {
+        for(i : long = 0; i < import_groups.size(); i++) {
             if(import_groups.at(i).name == name) { return import_groups.at(i); }
         }
         return null;
@@ -141,17 +141,17 @@ class sharp_file {
 
     /** the group `import (...) as g` of this file that lists `module`; null when none does */
     def group_importing(module: sharp_module) : import_group? {
-        for(i : _int64 = 0; i < import_groups.size(); i++) {
+        for(i : long = 0; i < import_groups.size(); i++) {
             group := import_groups.at(i);
-            for(j : _int64 = 0; j < group.modules.size(); j++) {
+            for(j : long = 0; j < group.modules.size(); j++) {
                 if(group.modules.at(j) == module) { return group; }
             }
         }
         return null;
     }
 
-    def imports_module(wanted: sharp_module) : _int64 {
-        for(i : _int64 = 0; i < imports.size(); i++) {
+    def imports_module(wanted: sharp_module) : long {
+        for(i : long = 0; i < imports.size(); i++) {
             if(imports.at(i) == wanted) { return 1; }
         }
         return 0;
@@ -162,50 +162,50 @@ class sharp_file {
 class import_group {
     name : string;
     modules := new list<sharp_module>();
-    node : _int64;                  // the N_IMPORT node
+    node : long;                  // the N_IMPORT node
 
-    import_group(name: string, node: _int64) {
+    import_group(name: string, node: long) {
         self->name = name;
         self->node = node;
     }
 }
 
 // whose code a file is (sharp_program.side_of)
-const SIDE_LIBRARY : _int64 = 0;
-const SIDE_PROGRAM : _int64 = 1;
-const SIDE_TESTS   : _int64 = 2;
+const SIDE_LIBRARY : long = 0;
+const SIDE_PROGRAM : long = 1;
+const SIDE_TESTS   : long = 2;
 
 /** is the file in the folder (or below it)? Either slash separates folders; on Windows the letters' case does not count. */
-def is_in_folder(file_path: string, folder: string) : _int64 {
-    wide : _int64 = sizeof(folder.data);
+def is_in_folder(file_path: string, folder: string) : long {
+    wide : long = sizeof(folder.data);
     if(sizeof(file_path.data) <= wide) { return 0; }
-    for(i : _int64 = 0; i < wide; i++) {
-        a : _int64 = file_path.data!![i];
-        b : _int64 = folder.data!![i];
+    for(i : long = 0; i < wide; i++) {
+        a : long = file_path.data!![i];
+        b : long = folder.data!![i];
         if(a == '\\') { a = '/'; }
         if(b == '\\') { b = '/'; }
         if(a >= 'A' && a <= 'Z') { a = a + ('a' - 'A'); }
         if(b >= 'A' && b <= 'Z') { b = b + ('a' - 'A'); }
         if(a != b) { return 0; }
     }
-    next : _int64 = file_path.data!![wide];
+    next : long = file_path.data!![wide];
     return next == '/' || next == '\\';
 }
 
 // what a test_place is (sharp_program.test_places)
-const TEST_PLACE_GROUP  : _int64 = 0;   // tests "ui" { } / tests "ui.login" { } at the top of a file
-const TEST_PLACE_NESTED : _int64 = 1;   // tests "login" { } inside another group
-const TEST_PLACE_FILE   : _int64 = 2;   // the group of a file's loose tests, named after the file (at its first loose test)
-const TEST_PLACE_TEST   : _int64 = 3;   // a test with a written name; its full name is "<group> > <name>"
+const TEST_PLACE_GROUP  : long = 0;   // tests "ui" { } / tests "ui.login" { } at the top of a file
+const TEST_PLACE_NESTED : long = 1;   // tests "login" { } inside another group
+const TEST_PLACE_FILE   : long = 2;   // the group of a file's loose tests, named after the file (at its first loose test)
+const TEST_PLACE_TEST   : long = 3;   // a test with a written name; its full name is "<group> > <name>"
 
 /** one group or test of a build that collects tests, by its full name (an editor lists them: -ide) */
 class test_place {
     full : string;
-    kind : _int64;              // TEST_PLACE_...
+    kind : long;              // TEST_PLACE_...
     unit : source_unit;
-    node : _int64;              // the declaration (its token is the name's first string token)
+    node : long;              // the declaration (its token is the name's first string token)
 
-    test_place(full: string, kind: _int64, unit: source_unit, node: _int64) {
+    test_place(full: string, kind: long, unit: source_unit, node: long) {
         self->full = full;
         self->kind = kind;
         self->unit = unit;
@@ -221,7 +221,7 @@ class used_package {
     address : string;
     version : string;
     folder : string;            // absolute: where its files are (the cache, or the folder a link names)
-    linked : _int64 = 0;        // 1: a link - the user's working copy
+    linked : long = 0;        // 1: a link - the user's working copy
 
     used_package(address: string, version: string, folder: string) {
         self->address = address;
@@ -239,9 +239,9 @@ class sharp_program {
     // ---- tests written as declarations (backend/compiler/testing, doc/tests.md)
     // 1: the build collects `tests "g" { }` / `test "t" { }` declarations (-tests, or -ide): they
     // become functions and are analysed. 0: they are left out, as if they were not written.
-    collects_tests : _int64 = 0;
+    collects_tests : long = 0;
     // 1: a tests build (-tests): the compiler writes the entry point that runs them
-    runs_tests : _int64 = 0;
+    runs_tests : long = 0;
     // the project's tests folder, absolute, whether or not this build is one of tests ("" for
     // files named on the command line): a declaration outside it is W1047, a `main` in it W1046
     project_tests_folder : string = "";
@@ -257,10 +257,10 @@ class sharp_program {
     // the entry point of a tests build (`test_run@entry`); null in every other build
     tests_entry_function : sharp_function?;
     // 1: std.testing has every function the declarations become calls of (E0934 otherwise): they are lowered
-    tests_library_ready : _int64 = 0;
+    tests_library_ready : long = 0;
     // a build that does not collect tests: how many declarations of the program's own files it
     // left out, and the first one's name - said with E0975 when the program then has no `main`
-    left_out_test_declarations : _int64 = 0;
+    left_out_test_declarations : long = 0;
     left_out_test_example : string = "";
 
     // the folders of the libraries the program is built with (-L, "extern_lib", the standard
@@ -271,13 +271,13 @@ class sharp_program {
     // 1: the bodies of the standard library are not analysed up front. The library is known
     // to be sound, so a body of it is analysed when the program needs it - for a type, or
     // because code generation keeps it (backend/compiler/driver/left_for_later.sharp)
-    library_on_demand : _int64 = 0;
+    library_on_demand : long = 0;
     // 1: the program asks for `mock<t>()` / `subject<t>()` classes, and they were NOT written, because its
     // declarations had mistakes (backend/stand_ins/stand_ins.sharp): a call of one then says nothing more
-    stand_ins_not_written : _int64 = 0;
+    stand_ins_not_written : long = 0;
     // 1: the build writes an editor's files (-ide), which show the type of every declaration:
     // the library's declarations written without a type are analysed although the rest is left
-    types_for_editor : _int64 = 0;
+    types_for_editor : long = 0;
     // the functions the compiler writes for a function value whose result nobody takes, one per
     // shape of parameters (backend/compiler/conversions/conversion_messages.sharp, `result_dropper_for`)
     result_droppers := new list<sharp_function>();
@@ -290,9 +290,9 @@ class sharp_program {
      *      SIDE_PROGRAM    the program's own files
      *      SIDE_LIBRARY    in a library folder
      */
-    def side_of(file_path: string) : _int64 {
+    def side_of(file_path: string) : long {
         if(sizeof(tests_folder.data) > 0 && is_in_folder(file_path, tests_folder)) { return SIDE_TESTS; }
-        for(i : _int64 = 0; i < library_folders.size(); i++) {
+        for(i : long = 0; i < library_folders.size(); i++) {
             if(is_in_folder(file_path, library_folders.at(i))) { return SIDE_LIBRARY; }
         }
         return SIDE_PROGRAM;
@@ -303,7 +303,7 @@ class sharp_program {
 
     /** the package a file belongs to, or null (the program's own files, and the standard library) */
     def package_of(file_path: string) : used_package? {
-        for(i : _int64 = 0; i < packages.size(); i++) {
+        for(i : long = 0; i < packages.size(); i++) {
             if(is_in_folder(file_path, packages.at(i).folder) == 1) { return packages.at(i); }
         }
         return null;
@@ -332,7 +332,7 @@ class sharp_program {
     // grows. A stage that must visit every class walks all_classes and then
     // this list UNTIL ITS END - handling one may add more (a work list).
     generic_instances := new list<sharp_class>();
-    instances_completed : _int64 = 0;                   // stage 5 has given members to the instances before this index
+    instances_completed : long = 0;                   // stage 5 has given members to the instances before this index
     pending_functions := new list<sharp_function>();    // instances of generic functions, for the body stages
     generic_functions := new list<sharp_function>();    // every generic function as written (the blueprints)
     components := new list<sharp_component>();          // every component of the program
@@ -343,14 +343,14 @@ class sharp_program {
     // 1: this build runs the program's generators (classes that extend std.generate#generator<t>) itself,
     // while it compiles - so the program does not make one (E0719). 0 in the build of the program
     // AROUND the generators, which is where they are made and run.
-    runs_generators : _int64 = 0;
+    runs_generators : long = 0;
     annotation_declarations := new list<annotation_declaration>();  // every `annotation` declared (backend/compiler/annotations)
     annotation_uses_made := new list<annotation_use>();             // every `@name(...)` that stands for an object, in the order met
     annotation_put : sharp_function?;                               // std.reflect#annotation_lists.put: what the start-up code calls for each
     obfuscation_rules := new list<obfuscation_rule>();  // every name listed in an `obfuscate` block, resolved (backend/compiler/obfuscation)
     instance_extensions := new list<sharp_function>();  // def box<string>.f(): for ONE instance; attached once it exists (extension_functions.sharp)
     problems := new list<diagnostic>();                 // where work done on demand (a generic instance met late) reports; main.sharp makes it the build's list
-    unresolved_in_real_class : _int64 = 0;              // types stage 5 could not pin down (shown by -declarations)
+    unresolved_in_real_class : long = 0;              // types stage 5 could not pin down (shown by -declarations)
     lambdas := new list<sharp_function>();              // every lambda the body stages analysed, as a function (backend/compiler/lambdas)
     main_function : sharp_function?;                    // the entry point, once the whole-program checks found it (backend/compiler/program)
 
@@ -385,9 +385,9 @@ class sharp_program {
 /** a `mutate target { members }` block that has not been carried out yet */
 class pending_mutation {
     file : sharp_file;
-    node : _int64;                  // the N_MUTATE node
+    node : long;                  // the N_MUTATE node
 
-    pending_mutation(file: sharp_file, node: _int64) {
+    pending_mutation(file: sharp_file, node: long) {
         self->file = file;
         self->node = node;
     }

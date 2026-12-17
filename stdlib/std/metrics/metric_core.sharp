@@ -29,9 +29,9 @@ class metric_sample {
     suffix : string = "";
     label_names : list<string> = new list<string>();
     label_values : list<string> = new list<string>();
-    value : decimal = 0;
+    value : double = 0;
 
-    metric_sample(suffix: string, value: decimal) {
+    metric_sample(suffix: string, value: double) {
         self->suffix = suffix;
         self->value = value;
     }
@@ -66,10 +66,10 @@ interface metric_family {
 class metric_rules {
     /** is `name` a metric name (letters, digits, '_' and ':', not beginning with a digit)? */
     static def is_metric_name(name: string) : bool {
-        n : _int64 = sizeof(name.data);
+        n : long = sizeof(name.data);
         if(n == 0) { return false; }
-        for(i : _int64 = 0; i < n; i++) {
-            c : _int64 = name.data!![i] & 0xff;
+        for(i : long = 0; i < n; i++) {
+            c : long = name.data!![i] & 0xff;
             letter : bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == ':';
             digit : bool = c >= '0' && c <= '9';
             if(!letter && !(digit && i > 0)) { return false; }
@@ -79,11 +79,11 @@ class metric_rules {
 
     /** is `name` a label name (letters, digits, '_', not beginning with a digit or with "__")? */
     static def is_label_name(name: string) : bool {
-        n : _int64 = sizeof(name.data);
+        n : long = sizeof(name.data);
         if(n == 0) { return false; }
         if(n >= 2 && name.data!![0] == '_' && name.data!![1] == '_') { return false; }
-        for(i : _int64 = 0; i < n; i++) {
-            c : _int64 = name.data!![i] & 0xff;
+        for(i : long = 0; i < n; i++) {
+            c : long = name.data!![i] & 0xff;
             letter : bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
             digit : bool = c >= '0' && c <= '9';
             if(!letter && !(digit && i > 0)) { return false; }
@@ -94,7 +94,7 @@ class metric_rules {
     /** the names of an array as a list */
     static def names_of(items: string[]) : list<string> {
         made := new list<string>();
-        for(i : _int64 = 0; i < sizeof(items); i++) { made.add(items[i]); }
+        for(i : long = 0; i < sizeof(items); i++) { made.add(items[i]); }
         return made;
     }
 
@@ -107,7 +107,7 @@ class metric_rules {
 
     /** throws metrics_exception unless the labels are fine: valid, not twice, none of `reserved` */
     static def check_label_names(names: list<string>, reserved: string) {
-        for(i : _int64 = 0; i < names.size(); i++) {
+        for(i : long = 0; i < names.size(); i++) {
             one : string = names.at(i);
             if(!is_label_name(one)) {
                 throw new metrics_exception("`" + one + "` is not a label name: letters, digits and '_', not beginning with a digit or with \"__\"");
@@ -115,7 +115,7 @@ class metric_rules {
             if(one == reserved) {
                 throw new metrics_exception("the label name `" + one + "` is the one this kind of metric uses itself");
             }
-            for(j : _int64 = 0; j < i; j++) {
+            for(j : long = 0; j < i; j++) {
                 if(names.at(j) == one) { throw new metrics_exception("the label `" + one + "` is given twice"); }
             }
         }
@@ -125,7 +125,7 @@ class metric_rules {
      * A number as the exposition writes it: "NaN", "+Inf", "-Inf", else the shortest text that reads back as the
      * number ("3", "0.005", "1e+21").
      */
-    static def number(value: decimal) : string {
+    static def number(value: double) : string {
         if(value != value) { return "NaN"; }
         if(value > 1.7976931348623157e308) { return "+Inf"; }
         if(value < 0 - 1.7976931348623157e308) { return "-Inf"; }
@@ -134,16 +134,16 @@ class metric_rules {
 
     /** the bytes with `\`, newline (and, when `quotes`, `"`) written as `\\`, `\n` (and `\"`): the escapes of HELP and of label values */
     static def escape(text: string, quotes: bool) : string {
-        n : _int64 = sizeof(text.data);
+        n : long = sizeof(text.data);
         needs : bool = false;
-        for(i : _int64 = 0; i < n; i++) {
-            c : _int64 = text.data!![i];
+        for(i : long = 0; i < n; i++) {
+            c : long = text.data!![i];
             if(c == '\\' || c == 10 || (quotes && c == '"')) { needs = true; break; }
         }
         if(!needs) { return text; }
         out := new char_buffer(n + 8);
-        for(i : _int64 = 0; i < n; i++) {
-            c : _int64 = text.data!![i];
+        for(i : long = 0; i < n; i++) {
+            c : long = text.data!![i];
             if(c == '\\') { out.append("\\\\"); }
             else if(c == 10) { out.append("\\n"); }
             else if(quotes && c == '"') { out.append("\\\""); }

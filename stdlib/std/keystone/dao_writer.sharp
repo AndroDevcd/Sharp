@@ -59,13 +59,13 @@ class dao_writer {
         return io_strings.join(names, ", ");
     }
 
-    private static def marks(count: _int64) : string {
+    private static def marks(count: long) : string {
         found := new list<string>();
-        for(i : _int64 = 0; i < count; i++) { found.add("?"); }
+        for(i : long = 0; i < count; i++) { found.add("?"); }
         return io_strings.join(found, ", ");
     }
 
-    private static def row_number(entity: entity_model, rows: list<entity_model>) : _int64 {
+    private static def row_number(entity: entity_model, rows: list<entity_model>) : long {
         return row_set.index_of(rows, entity.entity.full_name);
     }
 
@@ -80,7 +80,7 @@ class dao_writer {
 
     private static def insert_function(item: dao_function, rows: list<entity_model>, mapping: string) : string {
         model := item.entity!!;
-        number : _int64 = row_number(model, rows);
+        number : long = row_number(model, rows);
         sql : string = "insert or " + io_strings.to_lower(item.conflict) + " into `" + model.table.name + "` (" + names_of(model.columns) + ") values (" + marks(model.columns.size()) + ")";
         if(item.conflict == "ABORT") { sql = "insert into `" + model.table.name + "` (" + names_of(model.columns) + ") values (" + marks(model.columns.size()) + ")"; }
         literal : string = generated_code.literal(sql);
@@ -110,7 +110,7 @@ class dao_writer {
         return `
             $signature {
                 __connection := __db.connection();
-                __ids := new std#list<_int64>();
+                __ids := new std#list<long>();
                 __db.transaction {
                     foreach(__each in $given) {
                         __statement := __connection.sql($literal);
@@ -133,7 +133,7 @@ class dao_writer {
 
     private static def update_function(item: dao_function, rows: list<entity_model>, mapping: string) : string {
         model := item.entity!!;
-        number : _int64 = row_number(model, rows);
+        number : long = row_number(model, rows);
         sets := new list<string>();
         foreach(one in model.columns) {
             is_key : bool = false;
@@ -147,7 +147,7 @@ class dao_writer {
 
     private static def delete_function(item: dao_function, rows: list<entity_model>, mapping: string) : string {
         model := item.entity!!;
-        number : _int64 = row_number(model, rows);
+        number : long = row_number(model, rows);
         literal : string = generated_code.literal("delete from `" + model.table.name + "` where " + where_key(model));
         given : string = item.function.parameters.at(0).name;
         return counting_function(item, given, literal, `$mapping.bind_key_$number(__statement, SHARP_E);`);
@@ -166,7 +166,7 @@ class dao_writer {
                     __connection := __db.connection();
                     __statement := __connection.sql($literal);
                     $one_entity
-                    __total : _int64 = __statement.run();
+                    __total : long = __statement.run();
                     $changed
                     $tail
                 }
@@ -176,7 +176,7 @@ class dao_writer {
         return `
             $signature {
                 __connection := __db.connection();
-                __total : _int64 = 0;
+                __total : long = 0;
                 __db.transaction {
                     foreach(__each in $given) {
                         __statement := __connection.sql($literal);
@@ -196,7 +196,7 @@ class dao_writer {
      */
     private static def upsert_function(item: dao_function, rows: list<entity_model>, mapping: string) : string {
         model := item.entity!!;
-        number : _int64 = row_number(model, rows);
+        number : long = row_number(model, rows);
         non_key := new list<stored_column>();
         sets := new list<string>();
         foreach(one in model.columns) {
@@ -214,7 +214,7 @@ class dao_writer {
         auto : bool = model.auto_key;
         // the body for one entity: leaves the id in __id
         body : string = `
-            __id : _int64 = 0 - 1;
+            __id : long = 0 - 1;
             __done : bool = false;
             ${upsert_guard(model, number, mapping, update_literal, sets.size() > 0)}
             if(!__done) {
@@ -244,7 +244,7 @@ class dao_writer {
         return `
             $signature {
                 __connection := __db.connection();
-                __ids := new std#list<_int64>();
+                __ids := new std#list<long>();
                 __db.transaction {
                     foreach(__each in $given) {
                         $each
@@ -258,7 +258,7 @@ class dao_writer {
     }
 
     /** the update that comes first: not for an automatic key that is 0 (that row is new), and not when every column is in the key (the insert says it all) */
-    private static def upsert_guard(model: entity_model, number: _int64, mapping: string, update_literal: string, has_sets: bool) : string {
+    private static def upsert_guard(model: entity_model, number: long, mapping: string, update_literal: string, has_sets: bool) : string {
         if(!has_sets) {
             return `
                 __check := __connection.sql(${generated_code.literal("select count(*) from `" + model.table.name + "` where " + where_key(model))});
@@ -295,7 +295,7 @@ class dao_writer {
             sql_text = generated_code.literal(parsed.with_marks());
         } else {
             built := new list<string>();
-            for(i : _int64 = 0; i < parsed.pieces.size(); i++) {
+            for(i : long = 0; i < parsed.pieces.size(); i++) {
                 built.add(generated_code.literal(parsed.pieces.at(i)));
                 if(i < parsed.names.size()) {
                     name : string = parsed.names.at(i);
@@ -320,8 +320,8 @@ class dao_writer {
         if(item.result_kind == "none") {
             body = `__statement.run();`;
         } else if(item.result_kind == "count") {
-            if(parsed.kind == "insert") { body = `__statement.run(); __result : _int64 = __connection.last_id();`; }
-            else { body = `__result : _int64 = __statement.run();`; }
+            if(parsed.kind == "insert") { body = `__statement.run(); __result : long = __connection.last_id();`; }
+            else { body = `__result : long = __statement.run();`; }
         } else if(item.result_kind == "scalar") {
             body = scalar_one(item);
         } else if(item.result_kind == "scalars") {
@@ -436,7 +436,7 @@ class dao_writer {
         converting : converter_pair? = converter_table.find(type);
         if(converting != null) { held = `${converting!!.to_fn}($held)`; }
         value : string = "";
-        if(kind == "int") { value = `__statement.with($held as _int64);`; }
+        if(kind == "int") { value = `__statement.with($held as long);`; }
         else if(kind == "real" || kind == "text" || kind == "bool") { value = `__statement.with($held);`; }
         else if(kind == "bytes") { value = `__statement.with_bytes($held);`; }
         else { value = `__statement.with($held.to_string()!!);`; }
@@ -446,7 +446,7 @@ class dao_writer {
 
     // ------------------------------------------------------------------------ results
 
-    /** how a value is read from the first column of a row: `row.whole_at(0) as _int64` ... */
+    /** how a value is read from the first column of a row: `row.whole_at(0) as long` ... */
     private static def read_cell(type: declared_type) : string {
         converting : converter_pair? = converter_table.find(type);
         if(converting != null) {
@@ -462,7 +462,7 @@ class dao_writer {
         if(kind == "real") { return `__row.number_at(0)`; }
         if(kind == "text") { return `__row.text_at(0)`; }
         if(kind == "bool") { return `__row.number_at(0) != 0`; }
-        if(kind == "bytes") { return `(__row.bytes_at(0) ?: new _int8[0])`; }
+        if(kind == "bytes") { return `(__row.bytes_at(0) ?: new char[0])`; }
         if(kind == "time") { return `${type.class_name}.parse(__row.text_at(0))`; }
         return `${type.class_name}.from_name(__row.text_at(0))!!`;
     }
@@ -494,7 +494,7 @@ class dao_writer {
         return `
             __rows := __statement.rows();
             __result := new std#list<${type.source}>();
-            for(__at : _int64 = 0; __at < __rows.size(); __at++) {
+            for(__at : long = 0; __at < __rows.size(); __at++) {
                 __row := __rows.at(__at);
                 __result.add($value);
             }
@@ -502,7 +502,7 @@ class dao_writer {
     }
 
     private static def row_one(item: dao_function, rows: list<entity_model>, mapping: string) : string {
-        number : _int64 = row_number(item.row!!, rows);
+        number : long = row_number(item.row!!, rows);
         shown : string = item.row!!.entity.full_name;
         empty : string = `__result = null;`;
         if(!item.optional) { empty = `throw new std.keystone#keystone_exception(${generated_code.literal("The query result was empty, but expected a single row to return of type " + item.row!!.entity.name + " in " + item.function.name)});`; }
@@ -530,14 +530,14 @@ class dao_writer {
     }
 
     private static def row_many(item: dao_function, rows: list<entity_model>, mapping: string) : string {
-        number : _int64 = row_number(item.row!!, rows);
+        number : long = row_number(item.row!!, rows);
         shown : string = item.row!!.entity.full_name;
         loading : string = "";
         if(item.row!!.relations.size() > 0) { loading = `$mapping.load_$number(__connection, __rows, __result);`; }
         return `
             __rows := __statement.rows();
             __result := new std#list<$shown>();
-            for(__at : _int64 = 0; __at < __rows.size(); __at++) {
+            for(__at : long = 0; __at < __rows.size(); __at++) {
                 __result.add($mapping.read_$number(__rows.at(__at)));
             }
             $loading

@@ -11,7 +11,7 @@ import ( std.testing )
  *
  * had the type of the whole array (decimal[]) instead of one element (decimal):
  *
- *     error S8017: could not resolve symbol `expect(_int8[], decimal[], _int32): unknown`
+ *     error S8017: could not resolve symbol `expect(char[], double[], int): unknown`
  *
  * (the error was also reported on the line ABOVE the one that was wrong).
  * These always worked and give 6:
@@ -20,14 +20,14 @@ import ( std.testing )
  */
 
 class holder {
-    numbers : decimal[]?;
+    numbers : double[]?;
 }
 
 tests "suite.language.non_null_index_field" {
     x : holder;
     before_each {
         x = new holder();
-        x.numbers = new decimal[] { 5, 6 };
+        x.numbers = new double[] { 5, 6 };
     }
 
     test "index without !!" { expect(x.numbers[1]).should_be(6); }        // always compiled

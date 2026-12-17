@@ -56,7 +56,7 @@ class security_headers {
     /** a header of any name; the same name set twice keeps the last value */
     def header(name: string, value: string) : self {
         mail_mime.check_header(name, value);
-        for(i : _int64 = 0; i < names.size(); i++) {
+        for(i : long = 0; i < names.size(); i++) {
             if(io_strings.equals_ignore_case(names.at(i), name)) { values.put(i, value); return self; }
         }
         names.add(name);
@@ -73,7 +73,7 @@ class security_headers {
     def cross_origin_embedder_policy(value: string) : self { return header("Cross-Origin-Embedder-Policy", value); }
 
     /** Strict-Transport-Security (see the top of this class for when it is written) */
-    def hsts(max_age_seconds: _int64, include_subdomains: bool, preload: bool) : self {
+    def hsts(max_age_seconds: long, include_subdomains: bool, preload: bool) : self {
         if(max_age_seconds < 0) { throw new illegal_argument_exception("hsts: max age is not negative"); }
         if(preload && (max_age_seconds < 31536000 || !include_subdomains)) { throw new illegal_argument_exception("hsts: preload needs max-age of at least 31536000 and include_subdomains"); }
         hsts_value = "max-age=" + max_age_seconds + (include_subdomains ? "; includeSubDomains" : "") + (preload ? "; preload" : "");
@@ -99,7 +99,7 @@ class security_headers {
     def apply(call: http_exchange) {
         if(!call.is_answered()) { return; }
         out : http_headers = call.answered_headers();
-        for(i : _int64 = 0; i < names.size(); i++) {
+        for(i : long = 0; i < names.size(); i++) {
             if(force || !out.has(names.at(i))) { out.put(names.at(i), values.at(i)); }
         }
         if(sizeof(hsts_value.data) > 0 && (force || !out.has("Strict-Transport-Security"))) {
@@ -128,22 +128,22 @@ class security_headers {
  * server for the rest. Request ids and access logs are not here: std.log's access_log does them.
  */
 class request_limits {
-    private path_limit : _int64 = 8192;
-    private headers_limit : _int64 = 200;
-    private header_size_limit : _int64 = 16384;
-    private body_default : _int64 = 0 - 1;
+    private path_limit : long = 8192;
+    private headers_limit : long = 200;
+    private header_size_limit : long = 16384;
+    private body_default : long = 0 - 1;
     private body_prefixes := new list<string>();
-    private body_limits := new list<_int64>();
+    private body_limits := new list<long>();
     private allowed := new list<string>();
     private allowed_text : string = "";
 
-    def most_path(characters: _int64) : self { path_limit = characters; return self; }
-    def most_headers(count: _int64) : self { headers_limit = count; return self; }
-    def most_header_size(characters: _int64) : self { header_size_limit = characters; return self; }
+    def most_path(characters: long) : self { path_limit = characters; return self; }
+    def most_headers(count: long) : self { headers_limit = count; return self; }
+    def most_header_size(characters: long) : self { header_size_limit = characters; return self; }
     /** the largest body of every request (below 0: no limit of this class) */
-    def most_body(bytes: _int64) : self { body_default = bytes; return self; }
+    def most_body(bytes: long) : self { body_default = bytes; return self; }
     /** the largest body of the requests whose path begins with `prefix` */
-    def most_body(prefix: string, bytes: _int64) : self {
+    def most_body(prefix: string, bytes: long) : self {
         body_prefixes.add(prefix);
         body_limits.add(bytes);
         return self;
@@ -154,7 +154,7 @@ class request_limits {
         mail_mime.check_value(list_text, "the method list");
         allowed.clear();
         items := io_strings.split(list_text, ',');
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             item : string = io_strings.to_upper(io_strings.trim(items.at(i)));
             if(sizeof(item.data) > 0) { allowed.add(item); }
         }
@@ -169,10 +169,10 @@ class request_limits {
     }
 
     /** the limit of the body for a path: the longest prefix that fits, else the general one */
-    def body_limit_for(where: string) : _int64 {
-        best : _int64 = 0 - 1;
-        best_length : _int64 = 0 - 1;
-        for(i : _int64 = 0; i < body_prefixes.size(); i++) {
+    def body_limit_for(where: string) : long {
+        best : long = 0 - 1;
+        best_length : long = 0 - 1;
+        for(i : long = 0; i < body_prefixes.size(); i++) {
             prefix : string = body_prefixes.at(i);
             if(io_strings.starts_with(where, prefix) && sizeof(prefix.data) > best_length) { best = body_limits.at(i); best_length = sizeof(prefix.data); }
         }
@@ -185,22 +185,22 @@ class request_limits {
         if(call.is_answered()) { return; }
         if(allowed.size() > 0) {
             ok : bool = false;
-            for(i : _int64 = 0; i < allowed.size(); i++) { if(allowed.at(i) == call.method()) { ok = true; } }
+            for(i : long = 0; i < allowed.size(); i++) { if(allowed.at(i) == call.method()) { ok = true; } }
             if(!ok) { call.status(405).header("Allow", allowed_text).text("method not allowed"); return; }
         }
         if(path_limit > 0 && sizeof(call.path().data) > path_limit) { call.status(414).text("the address is too long"); return; }
         heads : http_headers = call.headers();
         if(headers_limit > 0 && heads.size() > headers_limit) { call.status(431).text("too many headers"); return; }
         if(header_size_limit > 0) {
-            for(i : _int64 = 0; i < heads.size(); i++) {
+            for(i : long = 0; i < heads.size(); i++) {
                 if(sizeof(heads.value_at(i).data) > header_size_limit) { call.status(431).text("a header is too large"); return; }
             }
         }
-        wanted : _int64 = body_limit_for(call.path());
+        wanted : long = body_limit_for(call.path());
         if(wanted >= 0) {
             declared : string = io_strings.trim(heads.find_or("Content-Length", "0"));
-            size : _int64 = sizeof(call.body_bytes());
-            if(io_strings.is_int(declared) && io_strings.parse_int(declared) > size) { size = io_strings.parse_int(declared) as _int64; }
+            size : long = sizeof(call.body_bytes());
+            if(io_strings.is_int(declared) && io_strings.parse_int(declared) > size) { size = io_strings.parse_int(declared) as long; }
             if(size > wanted) { call.status(413).text("the body is too large for this address (" + wanted + " bytes at most)"); }
         }
     }

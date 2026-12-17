@@ -48,18 +48,18 @@ class well_known_classes {
 
     // the boxes: the class that holds one number of each kind
     bool_class : sharp_class?;
-    char_class : sharp_class?;          // _int8
-    uchar_class : sharp_class?;         // _uint8
+    char_class : sharp_class?;          // char
+    uchar_class : sharp_class?;         // uchar
     byte_class : sharp_class?;
-    short_class : sharp_class?;         // _int16
-    ushort_class : sharp_class?;        // _uint16
-    int_class : sharp_class?;           // _int32
-    uint_class : sharp_class?;          // _uint32
-    long_class : sharp_class?;          // _int64
-    ulong_class : sharp_class?;         // _uint64
+    short_class : sharp_class?;         // short
+    ushort_class : sharp_class?;        // ushort
+    int_class : sharp_class?;           // int
+    uint_class : sharp_class?;          // uint
+    long_class : sharp_class?;          // long
+    ulong_class : sharp_class?;         // ulong
     double_class : sharp_class?;        // decimal
 
-    /** the box class for a number type (`int_ref` for `_int32`); null for anything that is not a plain number */
+    /** the box class for a number type (`int_ref` for `int`); null for anything that is not a plain number */
     def box_of(type: resolved_type) : sharp_class? {
         if(type.is_array == 1) { return null; }
         if(type.kind == RT_DECIMAL) { return double_class; }
@@ -77,12 +77,12 @@ class well_known_classes {
         return ulong_class;
     }
 
-    // what a number that may be null (`_int64?`) is carried in: std#nullable_whole, std#nullable_decimal.
+    // what a number that may be null (`long?`) is carried in: std#nullable_whole, std#nullable_decimal.
     // A program cannot name them (they are `local` to their file); only conversions made here do.
     nullable_whole_class : sharp_class?;
     nullable_decimal_class : sharp_class?;
 
-    /** the class a `_int64?` / `bool?` (nullable_whole) or a `decimal?` (nullable_decimal) is carried in; null when the library has none */
+    /** the class a `long?` / `bool?` (nullable_whole) or a `double?` (nullable_decimal) is carried in; null when the library has none */
     def nullable_box_of(type: resolved_type) : sharp_class? {
         if(type.kind == RT_DECIMAL) { return nullable_decimal_class; }
         if(type.kind == RT_INTEGER) { return nullable_whole_class; }
@@ -90,7 +90,7 @@ class well_known_classes {
     }
 
     /** is this one of the classes that hold a single number (int, boolean, double ...)? */
-    def is_box(declared: sharp_class) : _int64 {
+    def is_box(declared: sharp_class) : long {
         return declared == int_class || declared == long_class || declared == double_class || declared == bool_class
             || declared == char_class || declared == byte_class || declared == short_class || declared == uchar_class
             || declared == ushort_class || declared == uint_class || declared == ulong_class;
@@ -112,17 +112,17 @@ def find_well_known_classes(prog: sharp_program, problems: list<diagnostic>) : w
     known.pair_class = library_class(prog, library, "pair", problems);
     known.dictionary_class = library_class(prog, library, "dictionary", problems);
 
-    known.bool_class = number_class(prog, library, "bool_ref", "boolean", problems);
-    known.char_class = number_class(prog, library, "char_ref", "char", problems);
-    known.uchar_class = number_class(prog, library, "uchar_ref", "uchar", problems);
-    known.byte_class = number_class(prog, library, "byte_ref", "byte", problems);
-    known.short_class = number_class(prog, library, "short_ref", "short", problems);
-    known.ushort_class = number_class(prog, library, "ushort_ref", "ushort", problems);
-    known.int_class = number_class(prog, library, "int_ref", "int", problems);
-    known.uint_class = number_class(prog, library, "uint_ref", "uint", problems);
-    known.long_class = number_class(prog, library, "long_ref", "long", problems);
-    known.ulong_class = number_class(prog, library, "ulong_ref", "ulong", problems);
-    known.double_class = number_class(prog, library, "double_ref", "double", problems);
+    known.bool_class = library_class(prog, library, "bool_ref", problems);
+    known.char_class = library_class(prog, library, "char_ref", problems);
+    known.uchar_class = library_class(prog, library, "uchar_ref", problems);
+    known.byte_class = library_class(prog, library, "byte_ref", problems);
+    known.short_class = library_class(prog, library, "short_ref", problems);
+    known.ushort_class = library_class(prog, library, "ushort_ref", problems);
+    known.int_class = library_class(prog, library, "int_ref", problems);
+    known.uint_class = library_class(prog, library, "uint_ref", problems);
+    known.long_class = library_class(prog, library, "long_ref", problems);
+    known.ulong_class = library_class(prog, library, "ulong_ref", problems);
+    known.double_class = library_class(prog, library, "double_ref", problems);
     known.nullable_whole_class = library_class(prog, library, "nullable_whole", problems);
     known.nullable_decimal_class = library_class(prog, library, "nullable_decimal", problems);
 
@@ -131,13 +131,6 @@ def find_well_known_classes(prog: sharp_program, problems: list<diagnostic>) : w
         known.function_value_class = library_class(prog, kernel!!, "function_value", problems);
     }
     return known;
-}
-
-/** a number class (the box): `name`, or while the library still has the name it had before, `before` */
-def number_class(prog: sharp_program, library: sharp_module, name: string, before: string, problems: list<diagnostic>) : sharp_class? {
-    found := library.declared.find_type(before);
-    if(library.declared.find_type(name) == null && found != null && found!!.kind == D_CLASS) { return found as sharp_class; }
-    return library_class(prog, library, name, problems);
 }
 
 /** the class `name` of a library module; reported (E0395) and null when the library does not have it */

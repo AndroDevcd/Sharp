@@ -56,7 +56,7 @@ bool frame_at(fiber *task, Int index, frame_view &frame);
 
 enum value_kind {
     VALUE_INTEGER = 0,
-    VALUE_UNSIGNED,             // an _uint64: the same 64 bits, read without a sign
+    VALUE_UNSIGNED,             // a ulong: the same 64 bits, read without a sign
     VALUE_DECIMAL,
     VALUE_BOOL,
     VALUE_OBJECT                // an object, an array, or null

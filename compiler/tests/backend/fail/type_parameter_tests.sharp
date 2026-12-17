@@ -11,9 +11,9 @@ class keyed<t> {
         self->item = item;
     }
 
-    def code() : _int64 {
-        if(t is _int64) {
-            return item.hash_code();        // E0405: kept in keyed<_int64>, where `item` is a plain number
+    def code() : long {
+        if(t is long) {
+            return item.hash_code();        // E0405: kept in keyed<long>, where `item` is a plain number
         } else {
             return 0;
         }
@@ -21,7 +21,7 @@ class keyed<t> {
 
     def label() : string {
         if(t is string) {
-            return item + "!";              // left out of keyed<_int64>: no message, though it could not compile there
+            return item + "!";              // left out of keyed<long>: no message, though it could not compile there
         } else {
             return "";
         }
@@ -37,13 +37,13 @@ class unused<t> {
         self->item = item;
     }
 
-    def code() : _int64 {
-        if(t is _int64) return item * 2;
+    def code() : long {
+        if(t is long) return item * 2;
         else return item.hash_code();
     }
 
-    def broken() : _int64 {
-        if(t is decimal) {
+    def broken() : long {
+        if(t is double) {
             return no_such_function();      // W1039: a mistake in generic code nothing uses yet
         } else {
             return 0;
@@ -51,9 +51,9 @@ class unused<t> {
     }
 }
 
-// A condition that still depends on the running program keeps both parts: for _int32, `ready()`
+// A condition that still depends on the running program keeps both parts: for int, `ready()`
 // decides, so the else part is compiled - and a plain number has no hash_code (E0405, with a note
-// that says why the part is there). For _int64 the condition is true whatever ready() gives, so
+// that says why the part is there). For long the condition is true whatever ready() gives, so
 // the else part is left out and gives no message.
 class depends<t> {
     item : t;
@@ -66,22 +66,22 @@ class depends<t> {
         return true;
     }
 
-    def code() : _int64 {
-        if(ready() || t is _int64) {
+    def code() : long {
+        if(ready() || t is long) {
             return 1;
         } else {
-            return item.hash_code();        // E0405 for depends<_int32>
+            return item.hash_code();        // E0405 for depends<int>
         }
     }
 }
 
 def main(args: string[]) {
-    numbers := new keyed<_int64>(1);
+    numbers := new keyed<long>(1);
     numbers.code();
     numbers.label();
     words := new keyed<string>("a");
     words.code();
     words.label();
-    new depends<_int64>(1).code();
-    new depends<_int32>(1).code();
+    new depends<long>(1).code();
+    new depends<int>(1).code();
 }

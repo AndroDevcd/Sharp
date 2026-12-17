@@ -9,7 +9,7 @@ import (std.io, platform.kernel)/**
  *     hashing.fnv1a("hello")              // 1335831723
  *     hashing.crc32("123456789")          // 3421780262 (0xCBF43926)
  *     hashing.to_hex(hashing.crc32("123456789"))      // "cbf43926"
- *     code : _int64 = hashing.combine(name_hash, age);    // a hash for an object with two fields
+ *     code : long = hashing.combine(name_hash, age);    // a hash for an object with two fields
  *
  * Which one to use:
  *
@@ -24,7 +24,7 @@ import (std.io, platform.kernel)/**
  *
  * All results are whole numbers in 0 .. 4294967295 (an unsigned 32-bit
  * word) and are the same on every machine. Every function exists for a
- * string and for a byte array (_int8[]); characters above 127 are treated
+ * string and for a byte array (char[]); characters above 127 are treated
  * as the unsigned bytes 128 .. 255, so a string and its bytes hash the same.
  *
  * The arithmetic is done in 64-bit whole numbers: a word times a number
@@ -32,13 +32,13 @@ import (std.io, platform.kernel)/**
  * 2^32 in 16-bit halves.
  */
 class hashing {
-    private static const WORD : _int64 = 4294967296;            // 2^32
-    private static const LOW_32 : _int64 = 4294967295;          // 0xFFFFFFFF
-    private static const FNV_OFFSET : _int64 = 2166136261;      // 0x811C9DC5
-    private static const FNV_PRIME : _int64 = 16777619;         // 0x01000193
+    private static const WORD : long = 4294967296;            // 2^32
+    private static const LOW_32 : long = 4294967295;          // 0xFFFFFFFF
+    private static const FNV_OFFSET : long = 2166136261;      // 0x811C9DC5
+    private static const FNV_PRIME : long = 16777619;         // 0x01000193
     /** the 256 numbers of crc32, made at its first call */
-    private static crc_table : _int64[]?;
-    private static const ADLER_MODULUS : _int64 = 65521;        // the largest prime below 2^16
+    private static crc_table : long[]?;
+    private static const ADLER_MODULUS : long = 65521;        // the largest prime below 2^16
 
     /**
      * (a * b) modulo 2^32 for two words in 0 .. 4294967295, exactly.
@@ -49,13 +49,13 @@ class hashing {
      * low 16 bits survive the shift, so every intermediate value stays
      * below 2^34.
      */
-    static def multiply(a: _int64, b: _int64): _int64 {
-        a_high : _int64 = (a >> 16) & 65535;
-        a_low : _int64 = a & 65535;
-        b_high : _int64 = (b >> 16) & 65535;
-        b_low : _int64 = b & 65535;
+    static def multiply(a: long, b: long): long {
+        a_high : long = (a >> 16) & 65535;
+        a_low : long = a & 65535;
+        b_high : long = (b >> 16) & 65535;
+        b_low : long = b & 65535;
 
-        middle : _int64 = (a_high * b_low + a_low * b_high) & 65535;
+        middle : long = (a_high * b_low + a_low * b_high) & 65535;
         return ((middle << 16) + a_low * b_low) & LOW_32;
     }
 
@@ -64,10 +64,10 @@ class hashing {
      * 2166136261; for every byte: XOR the byte in, then multiply by the FNV
      * prime 16777619 (modulo 2^32). The hash of no bytes is 2166136261.
      */
-    static def fnv1a(data: _int8[]): _int64 {
-        result : _int64 = FNV_OFFSET;
-        size : _int64 = sizeof(data);
-        for(i : _int64 = 0; i < size; i++) {
+    static def fnv1a(data: char[]): long {
+        result : long = FNV_OFFSET;
+        size : long = sizeof(data);
+        for(i : long = 0; i < size; i++) {
             // a word times the prime (< 2^25) stays below 2^57: no overflow
             result = ((result ^ (data[i] & 0xFF)) * FNV_PRIME) & LOW_32;
         }
@@ -75,7 +75,7 @@ class hashing {
     }
 
     /** FNV-1a of the characters of a text (see fnv1a for bytes); 2166136261 for "" */
-    static def fnv1a(text: string): _int64 {
+    static def fnv1a(text: string): long {
         if(text.size() == 0) return FNV_OFFSET;
         return fnv1a(text.data!!);
     }
@@ -84,17 +84,17 @@ class hashing {
      * djb2 (Daniel J. Bernstein): start with 5381; for every byte
      * hash = hash * 33 + byte (modulo 2^32). The hash of no bytes is 5381.
      */
-    static def djb2(data: _int8[]): _int64 {
-        result : _int64 = 5381;
-        size : _int64 = sizeof(data);
-        for(i : _int64 = 0; i < size; i++) {
+    static def djb2(data: char[]): long {
+        result : long = 5381;
+        size : long = sizeof(data);
+        for(i : long = 0; i < size; i++) {
             result = (result * 33 + (data[i] & 0xFF)) & LOW_32;
         }
         return result;
     }
 
     /** djb2 of the characters of a text (see djb2 for bytes); 5381 for "" */
-    static def djb2(text: string): _int64 {
+    static def djb2(text: string): long {
         if(text.size() == 0) return 5381;
         return djb2(text.data!!);
     }
@@ -108,16 +108,16 @@ class hashing {
      * give); finally all bits are inverted. The CRC of no bytes is 0; the
      * CRC of "123456789" is 0xCBF43926.
      */
-    static def crc32(data: _int8[]?): _int64 {
+    static def crc32(data: char[]?): long {
         // the VM's native library does it eight bytes a step, when the VM has one (runtime/native_library)
         if(sizeof(data) >= 64 && native_library.is_used()) {
             return native_door.crc32(data!!, 0) & 0xFFFFFFFF;
         }
         if(crc_table == null) {
-            made := new _int64[256];
-            for(i : _int64 = 0; i < 256; i++) {
-                value : _int64 = i;
-                for(j : _int64 = 0; j < 8; j++) {
+            made := new long[256];
+            for(i : long = 0; i < 256; i++) {
+                value : long = i;
+                for(j : long = 0; j < 8; j++) {
                     if((value & 1) != 0) { value = (value >> 1) ^ 0xEDB88320; }
                     else { value = value >> 1; }
                 }
@@ -125,12 +125,12 @@ class hashing {
             }
             crc_table = made;
         }
-        numbers : _int64[] = crc_table!!;
-        sum : _int64 = 0xFFFFFFFF;
-        size : _int64 = sizeof(data);
+        numbers : long[] = crc_table!!;
+        sum : long = 0xFFFFFFFF;
+        size : long = sizeof(data);
         if(size > 0) {
-            bytes : _int8[] = data!!;
-            for(i : _int64 = 0; i < size; i++) {
+            bytes : char[] = data!!;
+            for(i : long = 0; i < size; i++) {
                 sum = numbers[(sum ^ bytes[i]) & 0xFF] ^ (sum >> 8);
             }
         }
@@ -138,7 +138,7 @@ class hashing {
     }
 
     /** CRC-32 of the characters of a text (see crc32 for bytes); 0 for "" */
-    static def crc32(text: string): _int64 {
+    static def crc32(text: string): long {
         return crc32(text.data);
     }
 
@@ -147,17 +147,17 @@ class hashing {
      * a = 1 + the sum of all bytes, b = the sum of all values a has had.
      * The result is b * 65536 + a. The checksum of no bytes is 1.
      */
-    static def adler32(data: _int8[]?): _int64 {
-        a : _int64 = 1;
-        b : _int64 = 0;
-        size : _int64 = sizeof(data);
-        at : _int64 = 0;
+    static def adler32(data: char[]?): long {
+        a : long = 1;
+        b : long = 0;
+        size : long = sizeof(data);
+        at : long = 0;
         while(at < size) {
             // the remainders are taken once per 5552 bytes, not once per byte: the sums have room for that many
-            stop : _int64 = at + 5552;
+            stop : long = at + 5552;
             if(stop > size) { stop = size; }
-            bytes : _int8[] = data!!;
-            for(i : _int64 = at; i < stop; i++) {
+            bytes : char[] = data!!;
+            for(i : long = at; i < stop; i++) {
                 a = a + (bytes[i] & 0xFF);
                 b = b + a;
             }
@@ -169,7 +169,7 @@ class hashing {
     }
 
     /** Adler-32 of the characters of a text (see adler32 for bytes); 1 for "" */
-    static def adler32(text: string): _int64 {
+    static def adler32(text: string): long {
         return adler32(text.data);
     }
 
@@ -177,30 +177,30 @@ class hashing {
      * Mix a further value into a hash code, for hashing an object field by
      * field: start with seed 17 (or any number) and combine every field in.
      *
-     *     code : _int64 = hashing.combine(hashing.combine(17, x), y);
+     *     code : long = hashing.combine(hashing.combine(17, x), y);
      *
      * Formula: (seed * 31 + value) modulo 2^32, the scheme of Java's
      * Objects.hash. `seed` and `value` may be any numbers: the sign and the
      * fraction are dropped and they are reduced modulo 2^32 first. The order
      * of the values matters.
      */
-    static def combine(seed: decimal, value: decimal): _int64 {
+    static def combine(seed: double, value: double): long {
         return (to_word(seed) * 31 + to_word(value)) & LOW_32;
     }
 
     /** combine() over all values of an array, starting from 17; 17 for an empty array */
-    static def combine_all(values: decimal[]): _int64 {
-        result : _int64 = 17;
-        size : _int64 = sizeof(values);
-        for(i : _int64 = 0; i < size; i++) {
+    static def combine_all(values: double[]): long {
+        result : long = 17;
+        size : long = sizeof(values);
+        for(i : long = 0; i < size; i++) {
             result = (result * 31 + to_word(values[i])) & LOW_32;
         }
         return result;
     }
 
     /** reduce any finite number to a word 0 .. 4294967295: drop sign and fraction, then modulo 2^32 */
-    private static def to_word(value: decimal): _int64 {
-        size : decimal = value;
+    private static def to_word(value: double): long {
+        size : double = value;
         if(size < 0) size = 0 - size;
         if(size >= 9007199254740992) {
             // too large to have a fraction or to convert to a 64-bit integer: scale down by 2^32 steps
@@ -209,7 +209,7 @@ class hashing {
                 size = size / 4294967296.0;
             }
         }
-        whole : _int64 = size as _int64;
+        whole : long = size as long;
         return whole & LOW_32;
     }
 
@@ -219,8 +219,8 @@ class hashing {
      * Throws illegal_argument_exception when the value is not a whole
      * number in 0 .. 4294967295.
      */
-    static def to_hex(word: decimal): string {
-        if(word < 0 || word >= WORD || word != (word as _int64))
+    static def to_hex(word: double): string {
+        if(word < 0 || word >= WORD || word != (word as long))
             throw new illegal_argument_exception("hashing.to_hex: expected a whole number in 0 .. 4294967295");
 
         return io_strings.int_to_hex(word, 8);

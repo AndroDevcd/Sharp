@@ -21,104 +21,104 @@ import ( std, std.io, std.json, std.math, std.time, std.guikit.* )
 /** a line of server.jsonl */
 @json
 class server_sample {
-    t : _int64 = 0;                         // milliseconds since 1970, when the line was written
-    up : decimal = 0;                       // seconds the server has been running
-    requests : _int64 = 0;                  // total
-    errors : _int64 = 0;                    // total
-    memory_mb : decimal = 0;                // objects of the program (gc memory in use)
-    memory_limit_mb : decimal = 0;
-    pressure : decimal = 0;                 // memory in use divided by the limit
-    rss_mb : decimal = 0 - 1;               // what the system gave the process; -1: not known
-    threads : _int64 = 0;
-    open_files : _int64 = 0 - 1;            // -1: not known
-    gc_collections : _int64 = 0;            // total, young and full
-    gc_full : _int64 = 0;                   // total, the full ones
-    gc_longest_ms : decimal = 0;            // the longest pause so far
-    gc_last_ms : decimal = 0;
-    gc_total_ms : decimal = 0;
-    cpu_s : decimal = 0;                    // processor seconds used so far
-    users : _int64 = 0;
-    posts : _int64 = 0;
-    follows : _int64 = 0;
-    comments : _int64 = 0;
-    likes : _int64 = 0;
-    sessions : _int64 = 0;
+    t : long = 0;                         // milliseconds since 1970, when the line was written
+    up : double = 0;                       // seconds the server has been running
+    requests : long = 0;                  // total
+    errors : long = 0;                    // total
+    memory_mb : double = 0;                // objects of the program (gc memory in use)
+    memory_limit_mb : double = 0;
+    pressure : double = 0;                 // memory in use divided by the limit
+    rss_mb : double = 0 - 1;               // what the system gave the process; -1: not known
+    threads : long = 0;
+    open_files : long = 0 - 1;            // -1: not known
+    gc_collections : long = 0;            // total, young and full
+    gc_full : long = 0;                   // total, the full ones
+    gc_longest_ms : double = 0;            // the longest pause so far
+    gc_last_ms : double = 0;
+    gc_total_ms : double = 0;
+    cpu_s : double = 0;                    // processor seconds used so far
+    users : long = 0;
+    posts : long = 0;
+    follows : long = 0;
+    comments : long = 0;
+    likes : long = 0;
+    sessions : long = 0;
 
     // optional (-1: the line does not say)
-    gc_window_max_ms : decimal = 0 - 1;     // the worst collector pause seen in this window (sampled: a lower bound)
-    gc_slow_pauses : _int64 = 0 - 1;        // pauses over 10 ms seen in the window
-    srv_p50 : decimal = 0 - 1;              // the server's own handler time per request in the window, milliseconds
-    srv_p90 : decimal = 0 - 1;
-    srv_p99 : decimal = 0 - 1;
-    srv_p999 : decimal = 0 - 1;
-    srv_max : decimal = 0 - 1;
-    status : hash_map<string, _int64> = new hash_map<string, _int64>();     // running totals by status code ("200", ..., "5xx", "other")
+    gc_window_max_ms : double = 0 - 1;     // the worst collector pause seen in this window (sampled: a lower bound)
+    gc_slow_pauses : long = 0 - 1;        // pauses over 10 ms seen in the window
+    srv_p50 : double = 0 - 1;              // the server's own handler time per request in the window, milliseconds
+    srv_p90 : double = 0 - 1;
+    srv_p99 : double = 0 - 1;
+    srv_p999 : double = 0 - 1;
+    srv_max : double = 0 - 1;
+    status : hash_map<string, long> = new hash_map<string, long>();     // running totals by status code ("200", ..., "5xx", "other")
 
     // worked out (not in the file): the change since the line before
-    window_s : decimal = 0;                 // seconds between the two lines
-    client_total : _int64 = 0;              // the total of the 4xx answers, and of the 5xx ones, in `status`
-    server_total : _int64 = 0;
-    client_in : _int64 = 0;                 // ... and what came in this window
-    server_in : _int64 = 0;
-    requests_in : _int64 = 0;
-    errors_in : _int64 = 0;
-    young_in : _int64 = 0;                  // young collections
-    full_in : _int64 = 0;                   // full collections
-    cpu_in : decimal = 0;
+    window_s : double = 0;                 // seconds between the two lines
+    client_total : long = 0;              // the total of the 4xx answers, and of the 5xx ones, in `status`
+    server_total : long = 0;
+    client_in : long = 0;                 // ... and what came in this window
+    server_in : long = 0;
+    requests_in : long = 0;
+    errors_in : long = 0;
+    young_in : long = 0;                  // young collections
+    full_in : long = 0;                   // full collections
+    cpu_in : double = 0;
 }
 
 /** a line of load.jsonl */
 @json
 class load_sample {
-    t : _int64 = 0;
-    elapsed : decimal = 0;                  // seconds since the load began
+    t : long = 0;
+    elapsed : double = 0;                  // seconds since the load began
     phase : string = "";                    // "steady", "burst", "quiet", and "done" in the last line of a run that ended
-    target : decimal = 0;                   // requests a second it tries for
-    rate : decimal = 0;                     // completed a second in the last window
-    sent : _int64 = 0;                      // totals
-    ok : _int64 = 0;
-    failed : _int64 = 0;
-    timeouts : _int64 = 0;
-    wrong : _int64 = 0;                     // answers that disagreed with the load generator's model
-    behind_ms : decimal = 0;                // how far behind its schedule the load generator was, at most, in the window
-    p50 : decimal = 0;                      // milliseconds
-    p90 : decimal = 0;
-    p99 : decimal = 0;
-    p999 : decimal = 0;
-    max : decimal = 0;
-    users : _int64 = 0;
-    actions : hash_map<string, _int64> = new hash_map<string, _int64>();    // the window's count of each action
+    target : double = 0;                   // requests a second it tries for
+    rate : double = 0;                     // completed a second in the last window
+    sent : long = 0;                      // totals
+    ok : long = 0;
+    failed : long = 0;
+    timeouts : long = 0;
+    wrong : long = 0;                     // answers that disagreed with the load generator's model
+    behind_ms : double = 0;                // how far behind its schedule the load generator was, at most, in the window
+    p50 : double = 0;                      // milliseconds
+    p90 : double = 0;
+    p99 : double = 0;
+    p999 : double = 0;
+    max : double = 0;
+    users : long = 0;
+    actions : hash_map<string, long> = new hash_map<string, long>();    // the window's count of each action
 
     // optional (-1 / empty: the line does not say): the load generator's OWN health, so a slow window is blamed on the right process
-    own_memory_mb : decimal = 0 - 1;
-    own_rss_mb : decimal = 0 - 1;
-    own_threads : _int64 = 0 - 1;
-    own_cpu_s : decimal = 0 - 1;            // processor seconds used so far
-    own_gc_window_max_ms : decimal = 0 - 1;
-    own_gc_longest_ms : decimal = 0 - 1;    // the longest pause since the generator started (all time)
-    action_p50 : hash_map<string, decimal> = new hash_map<string, decimal>();      // milliseconds, this window, by action
-    action_p99 : hash_map<string, decimal> = new hash_map<string, decimal>();
+    own_memory_mb : double = 0 - 1;
+    own_rss_mb : double = 0 - 1;
+    own_threads : long = 0 - 1;
+    own_cpu_s : double = 0 - 1;            // processor seconds used so far
+    own_gc_window_max_ms : double = 0 - 1;
+    own_gc_longest_ms : double = 0 - 1;    // the longest pause since the generator started (all time)
+    action_p50 : hash_map<string, double> = new hash_map<string, double>();      // milliseconds, this window, by action
+    action_p99 : hash_map<string, double> = new hash_map<string, double>();
 
     // worked out (not in the file)
-    window_s : decimal = 0;
-    failed_in : _int64 = 0;
-    timeouts_in : _int64 = 0;
-    wrong_in : _int64 = 0;
-    own_cpu_in : decimal = 0 - 1;           // processor seconds of the generator in this window (-1: not known)
+    window_s : double = 0;
+    failed_in : long = 0;
+    timeouts_in : long = 0;
+    wrong_in : long = 0;
+    own_cpu_in : double = 0 - 1;           // processor seconds of the generator in this window (-1: not known)
 }
 
 /** an action of the last window, with what is known of it */
 class action_row {
     name : string = "";
-    count : _int64 = 0;
-    p50 : decimal = 0 - 1;                  // -1: not known
-    p99 : decimal = 0 - 1;
+    count : long = 0;
+    p50 : double = 0 - 1;                  // -1: not known
+    p99 : double = 0 - 1;
 }
 
 /** a line of events.jsonl */
 @json
 class event_line {
-    t : _int64 = 0;
+    t : long = 0;
     kind : string = "";                     // "error", "wrong", "info", "chaos"
     text : string = "";
 }
@@ -129,7 +129,7 @@ class event_line {
  */
 class lines_tail {
     private path : string = "";
-    private offset : _int64 = 0;            // bytes of the file that were handed out
+    private offset : long = 0;            // bytes of the file that were handed out
 
     lines_tail(path: string) {
         self->path = path;
@@ -146,20 +146,20 @@ class lines_tail {
         stream : file_stream? = null;
         try {
             stream = file_stream.open(path, "r");
-            size : _int64 = stream!!.size();
+            size : long = stream!!.size();
             if(size < offset) { offset = 0; }                       // the file was made anew
             if(size > offset) {
                 stream!!.seek(offset);
                 bytes := stream!!.read(size - offset);
-                count : _int64 = sizeof(bytes);
-                last : _int64 = 0 - 1;                              // the last line end
-                for(i : _int64 = count - 1; i >= 0 && last < 0; i--) {
+                count : long = sizeof(bytes);
+                last : long = 0 - 1;                              // the last line end
+                for(i : long = count - 1; i >= 0 && last < 0; i--) {
                     if(bytes[i] == 10) { last = i; }
                 }
-                start : _int64 = 0;
-                for(i : _int64 = 0; i <= last; i++) {
+                start : long = 0;
+                for(i : long = 0; i <= last; i++) {
                     if(bytes[i] == 10) {
-                        end : _int64 = i;
+                        end : long = i;
                         if(end > start && bytes[end - 1] == 13) { end = end - 1; }
                         if(end > start) { found.add(new string(bytes, start, end)); }
                         start = i + 1;
@@ -180,20 +180,20 @@ class lines_tail {
  * (it ended, or it crashed - the lines up to then are all there).
  */
 class run_status {
-    static const WAITING : _int64 = 0;      // no line yet
-    static const RUNNING : _int64 = 1;
-    static const STALE : _int64 = 2;        // no new line for STALE_AFTER_MS
-    static const ENDED : _int64 = 3;        // the load generator wrote its last line ("done")
-    static const STALE_AFTER_MS : _int64 = 30000;
+    static const WAITING : long = 0;      // no line yet
+    static const RUNNING : long = 1;
+    static const STALE : long = 2;        // no new line for STALE_AFTER_MS
+    static const ENDED : long = 3;        // the load generator wrote its last line ("done")
+    static const STALE_AFTER_MS : long = 30000;
 
-    static def of(newest: _int64, now: _int64, done: bool) : _int64 {
+    static def of(newest: long, now: long, done: bool) : long {
         if(newest <= 0) { return WAITING; }
         if(done) { return ENDED; }
         if(now - newest > STALE_AFTER_MS) { return STALE; }
         return RUNNING;
     }
 
-    static def words(status: _int64, newest: _int64, now: _int64) : string {
+    static def words(status: long, newest: long, now: long) : string {
         if(status == WAITING) { return "WAITING for the first line"; }
         if(status == RUNNING) { return "RUNNING"; }
         if(status == ENDED) { return "RUN ENDED"; }
@@ -202,34 +202,34 @@ class run_status {
 }
 
 /** "45s", "12m", "3h20", "2d04" - short, for an axis or a header */
-def duration_text(seconds: _int64) : string {
+def duration_text(seconds: long) : string {
     if(seconds < 0) { seconds = 0; }
     if(seconds < 60) { return "" + seconds + "s"; }
     if(seconds < 3600) { return "" + (seconds / 60) + "m" + (seconds % 60 > 0 ? "" + (seconds % 60) + "s" : ""); }
-    hours : _int64 = seconds / 3600;
-    minutes : _int64 = (seconds % 3600) / 60;
+    hours : long = seconds / 3600;
+    minutes : long = (seconds % 3600) / 60;
     if(hours < 48) { return "" + hours + "h" + (minutes < 10 ? "0" : "") + minutes; }
     return "" + (hours / 24) + "d" + ((hours % 24) < 10 ? "0" : "") + (hours % 24) + "h";
 }
 
 /** the time axis of the charts: `count` buckets of `width` milliseconds, the first one beginning at `start` */
 class timeline {
-    start : _int64 = 0;
-    width : _int64 = 10000;
-    count : _int64 = 1;
+    start : long = 0;
+    width : long = 10000;
+    count : long = 1;
 
     /**
      * The buckets for the data between `first` and `last`, of which the newest `range` milliseconds are shown (0: all). A bucket is
      * never narrower than the time between two lines (`interval`), so none of them is empty for that reason, and there are at most
      * `most` of them: a day of lines is drawn as 150 marks.
      */
-    static def of(first: _int64, last: _int64, range: _int64, interval: _int64, most: _int64) : timeline {
+    static def of(first: long, last: long, range: long, interval: long, most: long) : timeline {
         line := new timeline();
         if(last <= 0 || last < first) { return line; }
-        begin : _int64 = first;
+        begin : long = first;
         if(range > 0 && last - range > begin) { begin = last - range; }
-        span : _int64 = last - begin;
-        width : _int64 = interval;
+        span : long = last - begin;
+        width : long = interval;
         if(width < 1000) { width = 1000; }
         if(span / width + 1 > most) { width = (span + most - 1) / most; }
         line.start = begin;
@@ -239,19 +239,19 @@ class timeline {
     }
 
     /** the bucket of a moment, -1 when it is outside */
-    def place(t: _int64) : _int64 {
+    def place(t: long) : long {
         if(t < start) { return 0 - 1; }
-        i : _int64 = (t - start) / width;
+        i : long = (t - start) / width;
         if(i >= count) { return 0 - 1; }
         return i;
     }
 
     /** the words under each place of an axis: the time since `origin`, on about `labels` of the places, the others empty */
-    def names(origin: _int64, labels: _int64) : string[] {
+    def names(origin: long, labels: long) : string[] {
         words := new string[count];
-        every : _int64 = count / labels;
+        every : long = count / labels;
         if(every < 1) { every = 1; }
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             if(i % every == 0) { words[i] = duration_text((start + i * width - origin) / 1000); }
             else { words[i] = ""; }
         }
@@ -261,37 +261,37 @@ class timeline {
 
 /** how the numbers that fall into one bucket become one */
 class how_to_join {
-    static const MEAN : _int64 = 0;
-    static const MAX : _int64 = 1;
-    static const SUM : _int64 = 2;
-    static const LAST : _int64 = 3;
+    static const MEAN : long = 0;
+    static const MAX : long = 1;
+    static const SUM : long = 2;
+    static const LAST : long = 3;
     /** a bucket without a line: the number before it goes on ... */
-    static const HOLD : _int64 = 0;
+    static const HOLD : long = 0;
     /** ... or it is 0 (a rate: nothing came in that time) */
-    static const ZERO : _int64 = 1;
+    static const ZERO : long = 1;
     /** a value that says "not known": it is left out */
-    static const NO_VALUE : _int64 = 0 - 999999999;
+    static const NO_VALUE : long = 0 - 999999999;
 }
 
 /** the numbers of one chart line, bucket by bucket */
 class bucket_series {
     private line : timeline = new timeline();
-    private total : decimal[] = new decimal[1];
-    private most : decimal[] = new decimal[1];
-    private last : decimal[] = new decimal[1];
-    private seen : _int64[] = new _int64[1];
+    private total : double[] = new double[1];
+    private most : double[] = new double[1];
+    private last : double[] = new double[1];
+    private seen : long[] = new long[1];
 
     bucket_series(line: timeline) {
         self->line = line;
-        total = new decimal[line.count];
-        most = new decimal[line.count];
-        last = new decimal[line.count];
-        seen = new _int64[line.count];
+        total = new double[line.count];
+        most = new double[line.count];
+        last = new double[line.count];
+        seen = new long[line.count];
     }
 
-    def add(t: _int64, value: decimal) {
+    def add(t: long, value: double) {
         if(value == how_to_join.NO_VALUE) { return; }
-        i : _int64 = line.place(t);
+        i : long = line.place(t);
         if(i < 0) { return; }
         if(seen[i] == 0 || value > most[i]) { most[i] = value; }
         total[i] = total[i] + value;
@@ -300,10 +300,10 @@ class bucket_series {
     }
 
     /** one number for each bucket */
-    def values(how: _int64, gap: _int64) : decimal[] {
-        out := new decimal[line.count];
-        before : decimal = 0;
-        for(i : _int64 = 0; i < line.count; i++) {
+    def values(how: long, gap: long) : double[] {
+        out := new double[line.count];
+        before : double = 0;
+        for(i : long = 0; i < line.count; i++) {
             if(seen[i] == 0) {
                 // (the newest bucket is still filling: empty, it is not a stop, it only has not got its line yet)
                 out[i] = (gap == how_to_join.HOLD || i == line.count - 1) ? before : 0;
@@ -325,8 +325,8 @@ class bucket_series {
 /** every second of a list is kept: for what is older than the newest half of a list that grew too long */
 def thinned<t>(items: list<t>) : list<t> {
     kept := new list<t>();
-    half : _int64 = items.size() / 2;
-    for(i : _int64 = 0; i < items.size(); i++) {
+    half : long = items.size() / 2;
+    for(i : long = 0; i < items.size(); i++) {
         if(i >= half || i % 2 == 0) { kept.add(items.at(i)); }
     }
     return kept;
@@ -338,15 +338,15 @@ def thinned<t>(items: list<t>) : list<t> {
  */
 class soak_run {
     /** a list longer than this is thinned (its older half loses every second line): five days of lines */
-    static const MOST_KEPT : _int64 = 50000;
-    static const MOST_EVENTS : _int64 = 400;
-    static const CHART_PLACES : _int64 = 150;
+    static const MOST_KEPT : long = 50000;
+    static const MOST_EVENTS : long = 400;
+    static const CHART_PLACES : long = 150;
 
     folder : string = "";
     servers : list<server_sample> = new list<server_sample>();
     loads : list<load_sample> = new list<load_sample>();
     events : list<event_line> = new list<event_line>();
-    skipped : _int64 = 0;                   // lines that could not be read (not JSON, or not what the file holds)
+    skipped : long = 0;                   // lines that could not be read (not JSON, or not what the file holds)
 
     private server_tail : lines_tail;
     private load_tail : lines_tail;
@@ -366,7 +366,7 @@ class soak_run {
 
     /** read what was added to the files; true when there was anything */
     def refresh() : bool {
-        before : _int64 = servers.size() + loads.size() + events.size() + skipped;
+        before : long = servers.size() + loads.size() + events.size() + skipped;
         take_servers(server_tail.read_new());
         take_loads(load_tail.read_new());
         take_events(event_tail.read_new());
@@ -374,7 +374,7 @@ class soak_run {
     }
 
     private def take_servers(lines: list<string>) {
-        for(i : _int64 = 0; i < lines.size(); i++) {
+        for(i : long = 0; i < lines.size(); i++) {
             one : server_sample;
             try { one = server_sample.from_json(lines.at(i)); } catch(bad: throwable) { skipped++; continue; }
             before : server_sample? = servers.size() > 0 ? servers.at(servers.size() - 1) : null;
@@ -385,7 +385,7 @@ class soak_run {
     }
 
     private def take_loads(lines: list<string>) {
-        for(i : _int64 = 0; i < lines.size(); i++) {
+        for(i : long = 0; i < lines.size(); i++) {
             one : load_sample;
             try { one = load_sample.from_json(lines.at(i)); } catch(bad: throwable) { skipped++; continue; }
             before : load_sample? = loads.size() > 0 ? loads.at(loads.size() - 1) : null;
@@ -396,23 +396,23 @@ class soak_run {
     }
 
     private def take_events(lines: list<string>) {
-        for(i : _int64 = 0; i < lines.size(); i++) {
+        for(i : long = 0; i < lines.size(); i++) {
             try { events.add(event_line.from_json(lines.at(i))); } catch(bad: throwable) { skipped++; }
         }
         if(events.size() > MOST_EVENTS * 2) {
             recent := new list<event_line>();
-            for(i : _int64 = events.size() - MOST_EVENTS; i < events.size(); i++) { recent.add(events.at(i)); }
+            for(i : long = events.size() - MOST_EVENTS; i < events.size(); i++) { recent.add(events.at(i)); }
             events = recent;
         }
     }
 
     /** the change since the line before; a total that went DOWN (the program was started again) counts from 0 */
-    static def difference(now: _int64, before: _int64) : _int64 {
+    static def difference(now: long, before: long) : long {
         if(now < before) { return now; }
         return now - before;
     }
 
-    static def difference(now: decimal, before: decimal) : decimal {
+    static def difference(now: double, before: double) : double {
         if(now < before) { return now; }
         return now - before;
     }
@@ -448,10 +448,10 @@ class soak_run {
     }
 
     /** the total of the codes of a status object that begin with `first` ("4": 400, 404, ...; "5": 500, "5xx") */
-    static def status_total(codes: hash_map<string, _int64>, first: string) : _int64 {
-        sum : _int64 = 0;
+    static def status_total(codes: hash_map<string, long>, first: string) : long {
+        sum : long = 0;
         names := codes.keys();
-        for(i : _int64 = 0; i < names.size(); i++) {
+        for(i : long = 0; i < names.size(); i++) {
             if(names.at(i).starts_with(first)) { sum = sum + codes.at_or_default(names.at(i), 0); }
         }
         return sum;
@@ -476,24 +476,24 @@ class soak_run {
 
     // ---- the whole run
 
-    def first_t() : _int64 {
-        first : _int64 = 0;
+    def first_t() : long {
+        first : long = 0;
         if(servers.size() > 0) { first = servers.at(0).t; }
         if(loads.size() > 0 && (first == 0 || loads.at(0).t < first)) { first = loads.at(0).t; }
         return first;
     }
 
     /** the time of the newest line of the two big files (0: none yet) */
-    def last_t() : _int64 {
-        last : _int64 = 0;
+    def last_t() : long {
+        last : long = 0;
         if(servers.size() > 0) { last = servers.at(servers.size() - 1).t; }
         if(loads.size() > 0 && loads.at(loads.size() - 1).t > last) { last = loads.at(loads.size() - 1).t; }
         return last;
     }
 
     /** the newest line of any of the files, events too */
-    def newest_t() : _int64 {
-        newest : _int64 = last_t();
+    def newest_t() : long {
+        newest : long = last_t();
         if(events.size() > 0 && events.at(events.size() - 1).t > newest) { newest = events.at(events.size() - 1).t; }
         return newest;
     }
@@ -513,7 +513,7 @@ class soak_run {
         return last != null && last!!.phase == "done";
     }
 
-    def status(now: _int64) : _int64 {
+    def status(now: long) : long {
         return run_status.of(last_t(), now, is_done());
     }
 
@@ -521,45 +521,45 @@ class soak_run {
      * The time between two lines: the MIDDLE one of the gaps between the newest lines (10 seconds when there are too few), so a
      * stall in the middle of the run is not taken for the rhythm, and a run that changed its rhythm is drawn at the slower one.
      */
-    def interval() : _int64 {
-        gaps := new _int64[200];
-        n : _int64 = 0;
+    def interval() : long {
+        gaps := new long[200];
+        n : long = 0;
         if(loads.size() > 4) {
-            for(i : _int64 = (loads.size() > 200 ? loads.size() - 199 : 1); i < loads.size(); i++) { gaps[n] = loads.at(i).t - loads.at(i - 1).t; n++; }
+            for(i : long = (loads.size() > 200 ? loads.size() - 199 : 1); i < loads.size(); i++) { gaps[n] = loads.at(i).t - loads.at(i - 1).t; n++; }
         } else if(servers.size() > 4) {
-            for(i : _int64 = (servers.size() > 200 ? servers.size() - 199 : 1); i < servers.size(); i++) { gaps[n] = servers.at(i).t - servers.at(i - 1).t; n++; }
+            for(i : long = (servers.size() > 200 ? servers.size() - 199 : 1); i < servers.size(); i++) { gaps[n] = servers.at(i).t - servers.at(i - 1).t; n++; }
         }
         if(n == 0) { return 10000; }
-        for(i : _int64 = 1; i < n; i++) {
-            for(k : _int64 = i; k > 0 && gaps[k - 1] > gaps[k]; k--) {
-                held : _int64 = gaps[k];
+        for(i : long = 1; i < n; i++) {
+            for(k : long = i; k > 0 && gaps[k - 1] > gaps[k]; k--) {
+                held : long = gaps[k];
                 gaps[k] = gaps[k - 1];
                 gaps[k - 1] = held;
             }
         }
-        middle : _int64 = gaps[n / 2];
+        middle : long = gaps[n / 2];
         return middle < 1000 ? 1000 : middle;
     }
 
     /** the buckets for a time range (0: all of the run) */
-    def timeline_for(range_ms: _int64) : timeline {
+    def timeline_for(range_ms: long) : timeline {
         return timeline.of(first_t(), last_t(), range_ms, interval(), CHART_PLACES);
     }
 
     // ---- a number for every bucket
 
-    def server_series(line: timeline, pick: (server_sample)(decimal), how: _int64, gap: _int64) : decimal[] {
+    def server_series(line: timeline, pick: (server_sample)(double), how: long, gap: long) : double[] {
         made := new bucket_series(line);
-        for(i : _int64 = first_server_from(line.start); i < servers.size(); i++) {
+        for(i : long = first_server_from(line.start); i < servers.size(); i++) {
             one := servers.at(i);
             made.add(one.t, pick(one));
         }
         return made.values(how, gap);
     }
 
-    def load_series(line: timeline, pick: (load_sample)(decimal), how: _int64, gap: _int64) : decimal[] {
+    def load_series(line: timeline, pick: (load_sample)(double), how: long, gap: long) : double[] {
         made := new bucket_series(line);
-        for(i : _int64 = first_load_from(line.start); i < loads.size(); i++) {
+        for(i : long = first_load_from(line.start); i < loads.size(); i++) {
             one := loads.at(i);
             made.add(one.t, pick(one));
         }
@@ -589,7 +589,7 @@ class soak_run {
     }
 
     /** a number, or "not known" for a chart that leaves it out (-1 in a line is a number that was not given) */
-    static def or_unknown(value: decimal) : decimal {
+    static def or_unknown(value: double) : double {
         if(value < 0) { return how_to_join.NO_VALUE * 1.0; }
         return value;
     }
@@ -600,25 +600,25 @@ class soak_run {
     }
 
     /** like log_ms, and "not known" for a time that was not given (-1) */
-    static def log_known(ms: decimal) : decimal {
+    static def log_known(ms: double) : double {
         if(ms < 0) { return how_to_join.NO_VALUE * 1.0; }
         return log_ms(ms);
     }
 
     /** the totals by status code as words, "200: 1,204   404: 12   5xx: 0", the codes in order */
-    static def status_words(codes: hash_map<string, _int64>) : string {
+    static def status_words(codes: hash_map<string, long>) : string {
         names := codes.keys();
         ordered := new string[names.size()];
-        for(i : _int64 = 0; i < names.size(); i++) { ordered[i] = names.at(i); }
-        for(i : _int64 = 1; i < sizeof(ordered); i++) {
-            for(k : _int64 = i; k > 0 && io_strings.compare(ordered[k - 1], ordered[k]) > 0; k--) {
+        for(i : long = 0; i < names.size(); i++) { ordered[i] = names.at(i); }
+        for(i : long = 1; i < sizeof(ordered); i++) {
+            for(k : long = i; k > 0 && io_strings.compare(ordered[k - 1], ordered[k]) > 0; k--) {
                 held : string = ordered[k];
                 ordered[k] = ordered[k - 1];
                 ordered[k - 1] = held;
             }
         }
         said : string = "";
-        for(i : _int64 = 0; i < sizeof(ordered); i++) {
+        for(i : long = 0; i < sizeof(ordered); i++) {
             said = said + (i > 0 ? "   " : "") + ordered[i] + ": " + chart_text.number(codes.at_or_default(ordered[i], 0));
         }
         return said;
@@ -628,13 +628,13 @@ class soak_run {
     static def action_rows(last: load_sample) : list<action_row> {
         names := new list<string>();
         keys := last.actions.keys();
-        for(i : _int64 = 0; i < keys.size(); i++) { names.add(keys.at(i)); }
+        for(i : long = 0; i < keys.size(); i++) { names.add(keys.at(i)); }
         slow := last.action_p99.keys();
-        for(i : _int64 = 0; i < slow.size(); i++) {
+        for(i : long = 0; i < slow.size(); i++) {
             if(!last.actions.contains_key(slow.at(i))) { names.add(slow.at(i)); }
         }
         rows := new action_row[names.size()];
-        for(i : _int64 = 0; i < names.size(); i++) {
+        for(i : long = 0; i < names.size(); i++) {
             row := new action_row();
             row.name = names.at(i);
             row.count = last.actions.at_or_default(row.name, 0);
@@ -642,15 +642,15 @@ class soak_run {
             row.p99 = last.action_p99.at_or_default(row.name, 0 - 1);
             rows[i] = row;
         }
-        for(i : _int64 = 1; i < sizeof(rows); i++) {
-            for(k : _int64 = i; k > 0 && comes_before(rows[k], rows[k - 1]); k--) {
+        for(i : long = 1; i < sizeof(rows); i++) {
+            for(k : long = i; k > 0 && comes_before(rows[k], rows[k - 1]); k--) {
                 held := rows[k];
                 rows[k] = rows[k - 1];
                 rows[k - 1] = held;
             }
         }
         sorted := new list<action_row>();
-        for(i : _int64 = 0; i < sizeof(rows); i++) { sorted.add(rows[i]); }
+        for(i : long = 0; i < sizeof(rows); i++) { sorted.add(rows[i]); }
         return sorted;
     }
 
@@ -661,28 +661,28 @@ class soak_run {
     }
 
     /** the place of the first line at or after `t` (the lines are in the order of their times): a short range need not look at a day */
-    def first_server_from(t: _int64) : _int64 {
-        low : _int64 = 0;
-        high : _int64 = servers.size();
+    def first_server_from(t: long) : long {
+        low : long = 0;
+        high : long = servers.size();
         while(low < high) {
-            middle : _int64 = (low + high) / 2;
+            middle : long = (low + high) / 2;
             if(servers.at(middle).t < t) { low = middle + 1; } else { high = middle; }
         }
         return low;
     }
 
-    def first_load_from(t: _int64) : _int64 {
-        low : _int64 = 0;
-        high : _int64 = loads.size();
+    def first_load_from(t: long) : long {
+        low : long = 0;
+        high : long = loads.size();
         while(low < high) {
-            middle : _int64 = (low + high) / 2;
+            middle : long = (low + high) / 2;
             if(loads.at(middle).t < t) { low = middle + 1; } else { high = middle; }
         }
         return low;
     }
 
     /** the base-ten logarithm of a time in milliseconds, for a chart that has no logarithmic scale of its own (0.01 ms is the floor) */
-    static def log_ms(ms: decimal) : decimal {
+    static def log_ms(ms: double) : double {
         return log10(ms < 0.01 ? 0.01 : ms);
     }
 }

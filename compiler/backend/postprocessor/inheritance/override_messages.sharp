@@ -20,7 +20,7 @@ import (
  *      E0346   a function of an interface the class lists, declared again without a body
  *
  * and the texts they share: a function as the class below must write it
- * (`compare(other: money) : _int64`, type parameters replaced by what they
+ * (`compare(other: money) : long`, type parameters replaced by what they
  * stand for there), "interface `printable`" / "class `shape`".
  *
  *      C++ comparison: "delegate function `draw(): nil` must be defined in
@@ -35,7 +35,7 @@ import (
  */
 def function_text(function: sharp_function, bindings: type_bindings?) : string {
     text := new string_builder(function.name + "(");
-    for(i : _int64 = 0; i < function.parameters.size(); i++) {
+    for(i : long = 0; i < function.parameters.size(); i++) {
         if(i > 0) { text.append(", "); }
         parameter := function.parameters.at(i);
         text.append(parameter.name);
@@ -67,7 +67,7 @@ def type_text_with(type: sharp_type, bindings: type_bindings?) : string {
 
             if(type.arguments.size() > 0) {
                 text.append("<");
-                for(i : _int64 = 0; i < type.arguments.size(); i++) {
+                for(i : long = 0; i < type.arguments.size(); i++) {
                     if(i > 0) { text.append(", "); }
                     text.append(type_text_with(type.arguments.at(i), bindings));
                 }
@@ -76,7 +76,7 @@ def type_text_with(type: sharp_type, bindings: type_bindings?) : string {
         }
     } else if(type.form == TYPE_FUNCTION) {
         text.append("(");
-        for(i : _int64 = 0; i < type.parameters.size(); i++) {
+        for(i : long = 0; i < type.parameters.size(); i++) {
             if(i > 0) { text.append(", "); }
             text.append(type_text_with(type.parameters.at(i), bindings));
         }
@@ -100,7 +100,7 @@ def kind_and_name(declared: sharp_class) : string {
 
 /** E0341: one message for the class, listing everything it lacks */
 def report_missing(declared: sharp_class, missing: list<inherited_function>, problems: list<diagnostic>) {
-    count : _int64 = missing.size();
+    count : long = missing.size();
     title : string = "`" + declared.name + "` does not define `" + missing.at(0).function.name + "`, which "
                      + kind_and_name(missing.at(0).from) + " requires";
     if(count > 1) {
@@ -113,7 +113,7 @@ def report_missing(declared: sharp_class, missing: list<inherited_function>, pro
     else { d.with_label("" + count + " functions are missing"); }
 
     stubs := new string_builder("add to `" + declared.name + "`:");
-    for(i : _int64 = 0; i < count; i++) {
+    for(i : long = 0; i < count; i++) {
         wanted := missing.at(i);
         signature := function_text(wanted.function, wanted.bindings);
 
@@ -126,7 +126,7 @@ def report_missing(declared: sharp_class, missing: list<inherited_function>, pro
         // is there a function of this name that does not fit? say what it has instead
         near := declared.members!!.find(wanted.function.name);
         if(near != null) {
-            for(j : _int64 = 0; j < near!!.size(); j++) {
+            for(j : long = 0; j < near!!.size(); j++) {
                 if(near!!.at(j).kind == D_FUNCTION && near!!.at(j).owner == declared) {
                     d.with_note("`" + declared.name + "` has `" + function_text(near!!.at(j) as sharp_function, null)
                                 + "`, but the parameters must be those of `" + signature + "`");
@@ -169,8 +169,8 @@ def report_overrides_nothing(declared: sharp_class, function: sharp_function, in
 
     // 1. the name is right, the parameters are not
     names := new list<string>();
-    same_name : _int64 = 0;
-    for(i : _int64 = 0; i < inherited.size(); i++) {
+    same_name : long = 0;
+    for(i : long = 0; i < inherited.size(); i++) {
         wanted := inherited.at(i);
         if(wanted.function.name == function.name) {
             if(same_name < 3) {
@@ -190,9 +190,9 @@ def report_overrides_nothing(declared: sharp_class, function: sharp_function, in
     } else {
         d.with_label("no base class or interface of `" + declared.name + "` declares a function `" + function.name + "` without a body");
 
-        // the library's `hash() : int_ref` became `hash_code() : _int64`
+        // the library's `hash() : int_ref` became `hash_code() : long`
         if(function.name == "hash") {
-            d.with_help("the hash of an object is `hash_code`, a plain number; write:  override def hash_code() : _int64");
+            d.with_help("the hash of an object is `hash_code`, a plain number; write:  override def hash_code() : long");
         }
 
         // 2. a name that is close
@@ -218,10 +218,10 @@ def report_overrides_nothing(declared: sharp_class, function: sharp_function, in
 /** a function called `name` with a body somewhere up the base chain, or null */
 def defined_in_base(declared: sharp_class, name: string) : sharp_declaration? {
     up : sharp_class? = declared.base_class;
-    for(depth : _int64 = 0; up != null && depth < 256; depth++) {
+    for(depth : long = 0; up != null && depth < 256; depth++) {
         found := up!!.members!!.find(name);
         if(found != null) {
-            for(i : _int64 = 0; i < found!!.size(); i++) {
+            for(i : long = 0; i < found!!.size(); i++) {
                 if(found!!.at(i).kind == D_FUNCTION) { return found!!.at(i); }
             }
         }
@@ -234,8 +234,8 @@ def defined_in_base(declared: sharp_class, name: string) : sharp_declaration? {
  * E0346: a class lists an interface and declares one of its functions
  * again, without a body.
  *
- *      interface drawable { def draw(n: _int64); }
- *      class shape : drawable { def draw(n: _int64); }     E0346
+ *      interface drawable { def draw(n: long); }
+ *      class shape : drawable { def draw(n: long); }     E0346
  *
  * The interface is a promise the CLASS that lists it keeps (rule 1). Written
  * again without a body, the promise would quietly become a function of

@@ -34,27 +34,27 @@ class rate_codec {
 /** the clock of a shared backend, as the difference to this machine's clock, looked at again each minute */
 class rate_clock_offset {
     private uses : bool;
-    private offset_ms : _int64 = 0;
-    private synced_at : _int64 = 0;
+    private offset_ms : long = 0;
+    private synced_at : long = 0;
 
     rate_clock_offset(uses_backend_clock: bool) {
         uses = uses_backend_clock;
     }
 
     /** this machine's `now_ms` brought to the backend's clock (as it is when the backend has none, or it is not used) */
-    def adjust(now_ms: _int64, backend_clock: ()(_int64)) : _int64 {
+    def adjust(now_ms: long, backend_clock: ()(long)) : long {
         if(!uses) { return now_ms; }
         stale : bool = false;
         lock(self) { stale = synced_at == 0 || now_ms - synced_at > 60000 || now_ms < synced_at; }
         if(stale) {
-            theirs : _int64 = backend_clock();
+            theirs : long = backend_clock();
             lock(self) {
                 if(theirs < 0) { uses = false; }
                 else { offset_ms = theirs - now_ms; }
                 synced_at = now_ms;
             }
         }
-        shift : _int64 = 0;
+        shift : long = 0;
         lock(self) { shift = offset_ms; }
         return now_ms + shift;
     }
@@ -92,10 +92,10 @@ class cas_rate_store : rate_store, rate_fillable {
         time = new rate_clock_offset(backend_clock);
     }
 
-    override def check(bucket: string, key: string, rule: rate_rule, weight: _int64, now_ms: _int64) : rate_result {
+    override def check(bucket: string, key: string, rule: rate_rule, weight: long, now_ms: long) : rate_result {
         id : string = prefix + bucket + ":" + rate_key.stored(key);
-        now : _int64 = time.adjust(now_ms, { -> (_int64) return backend.clock_ms(); });
-        keep : _int64 = rule.window_ms > rule.burst_window_ms ? rule.window_ms : rule.burst_window_ms;
+        now : long = time.adjust(now_ms, { -> (long) return backend.clock_ms(); });
+        keep : long = rule.window_ms > rule.burst_window_ms ? rule.window_ms : rule.burst_window_ms;
         answer := new rate_answer();
         backend.update(id, keep + 1000, { old: string? -> (string)
             entry : rate_entry = old == null ? new rate_entry() : rate_codec.decode(old!!);
@@ -106,10 +106,10 @@ class cas_rate_store : rate_store, rate_fillable {
         return answer.result!!;
     }
 
-    override def fill(bucket: string, key: string, rule: rate_rule, used: _int64, burst_used: _int64, now_ms: _int64) {
+    override def fill(bucket: string, key: string, rule: rate_rule, used: long, burst_used: long, now_ms: long) {
         id : string = prefix + bucket + ":" + rate_key.stored(key);
-        now : _int64 = time.adjust(now_ms, { -> (_int64) return backend.clock_ms(); });
-        keep : _int64 = rule.window_ms > rule.burst_window_ms ? rule.window_ms : rule.burst_window_ms;
+        now : long = time.adjust(now_ms, { -> (long) return backend.clock_ms(); });
+        keep : long = rule.window_ms > rule.burst_window_ms ? rule.window_ms : rule.burst_window_ms;
         backend.update(id, keep + 1000, { old: string? -> (string)
             entry := new rate_entry();
             rate_fill.apply(entry, rule, used, burst_used, now);
@@ -118,12 +118,12 @@ class cas_rate_store : rate_store, rate_fillable {
     }
 
     /** the backend forgets idle callers by itself (their keys expire): nothing is done here, 0 */
-    override def forget_idle(now_ms: _int64) : _int64 {
+    override def forget_idle(now_ms: long) : long {
         return 0;
     }
 
     /** a cas backend cannot be asked how many keys it holds: 0 */
-    override def size() : _int64 {
+    override def size() : long {
         return 0;
     }
 

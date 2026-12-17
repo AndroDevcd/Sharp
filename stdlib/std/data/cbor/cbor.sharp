@@ -5,7 +5,7 @@ import ( std.io )
 /**
  * CBOR (RFC 8949) in one place: a json_value to bytes and back.
  *
- *     bytes := cbor.encode(doc);                       // _int8[]
+ *     bytes := cbor.encode(doc);                       // char[]
  *     doc := cbor.decode(bytes);
  *     cbor.save(doc, new file("data.cbor"));
  *     doc := cbor.load(new file("data.cbor"));
@@ -20,17 +20,17 @@ import ( std.io )
  */
 class cbor {
     /** the CBOR bytes of `value` */
-    static def encode(value: json_value) : _int8[] {
+    static def encode(value: json_value) : char[] {
         return cbor_writer.encode(value);
     }
 
     /** the one item in `bytes`. Throws cbor_exception for bytes that are not CBOR, or when more than one item is there. */
-    static def decode(bytes: _int8[]) : json_value {
+    static def decode(bytes: char[]) : json_value {
         return cbor_reader.decode(bytes);
     }
 
     /** all the items in `bytes` (a CBOR sequence), in order */
-    static def decode_all(bytes: _int8[]) : list<json_value> {
+    static def decode_all(bytes: char[]) : list<json_value> {
         return cbor_reader.decode_all(bytes);
     }
 

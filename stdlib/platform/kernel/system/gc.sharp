@@ -36,8 +36,8 @@ mutate gc {
         }
     }
 
-    private static def memory_hook(command: _int64, millis: _int64) : _int64 {
-        answer : _int64 = 0;
+    private static def memory_hook(command: long, millis: long) : long {
+        answer : long = 0;
         asm {
             loadl ebx, [command]
             loadl ecx, [millis]
@@ -48,8 +48,8 @@ mutate gc {
     }
 
     /** bytes of memory the program's objects take now */
-    static def memory_in_use() : _int64 {
-        bytes : _int64 = 0;
+    static def memory_in_use() : long {
+        bytes : long = 0;
         asm {
             int 0x1f
             smovr2 [bytes], cmt
@@ -58,8 +58,8 @@ mutate gc {
     }
 
     /** the most bytes they may take: a `new` past this is out of memory */
-    static def memory_limit() : _int64 {
-        bytes : _int64 = 0;
+    static def memory_limit() : long {
+        bytes : long = 0;
         asm {
             int 0x1e
             smovr2 [bytes], cmt
@@ -67,8 +67,8 @@ mutate gc {
         return bytes;
     }
 
-    private static def fact(which: _int64) : _int64 {
-        number : _int64 = 0;
+    private static def fact(which: long) : long {
+        number : long = 0;
         asm {
             loadl ebx, [which]
             int 0x67
@@ -80,8 +80,8 @@ mutate gc {
 
 mutate gc {
     /** the mode the collector is in: 1 manual, else normal (the VM, interrupt 0x9) */
-    private static def collector_state() : _int64 {
-        state : _int64 = 0;
+    private static def collector_state() : long {
+        state : long = 0;
         asm {
             int 0x9
             smovr2 [state], cmt

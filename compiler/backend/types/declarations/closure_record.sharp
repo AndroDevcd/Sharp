@@ -56,7 +56,7 @@ class closure_record {
     function : sharp_function?;
     field : sharp_field?;
     variables : list<local_variable>;
-    captures_self : _int64 = 0;
+    captures_self : long = 0;
     parent : closure_record?;               // set after analysis, once every record is known (`wire_closure_records`)
 
     // ---- A LOOP'S RECORD (`is_loop`): the variables a loop declares - in its head (`for(i ...)`, the
@@ -65,7 +65,7 @@ class closure_record {
     // JavaScript's `let`); a `for` copies its variables into the next pass's record before its step.
     // Made by the function's frame like its own record; `function` is that function. A loop whose
     // record captures nothing makes none (`is_used`).
-    is_loop : _int64 = 0;
+    is_loop : long = 0;
     outer_loop : closure_record?;           // the record of the loop around this one in the same function
 
     // ---- set by code generation (backend/finalizer/layout/synthesized.sharp, doc/codegen.md 6.12):
@@ -86,7 +86,7 @@ class closure_record {
 
     /** `variable` lives in this record from now on (once, however often it is used) */
     def add(variable: local_variable) {
-        for(i : _int64 = 0; i < variables.size(); i++) {
+        for(i : long = 0; i < variables.size(); i++) {
             if(variables.at(i) == variable) { return; }
         }
         variables.add(variable);
@@ -126,7 +126,7 @@ def wire_closure_records(function: sharp_function) {
     if(outward == null) { outward = record_handed_to(function); }
     if(function.closure != null && function.takes_record == 1) { function.closure!!.parent = record_handed_to(function); }
     if(function.loop_records == null) { return; }
-    for(i : _int64 = 0; i < function.loop_records!!.size(); i++) {
+    for(i : long = 0; i < function.loop_records!!.size(); i++) {
         record := function.loop_records!!.at(i);
         if(!record.is_used()) { continue; }
         parent : closure_record? = record.outer_loop;

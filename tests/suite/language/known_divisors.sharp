@@ -10,13 +10,13 @@ import ( std.testing )
  * compared with the same operation on a divisor the compiler cannot know.
  */
 
-def rem(a: _int64, b: _int64) : _int64 { return a % b; }
-def div(a: _int64, b: _int64) : _int64 { return a / b; }
-def band(a: _int64, b: _int64) : _int64 { return a & b; }
+def rem(a: long, b: long) : long { return a % b; }
+def div(a: long, b: long) : long { return a / b; }
+def band(a: long, b: long) : long { return a & b; }
 
 /** how many of the remainders by written numbers differ from the remainder by the same number in a variable */
-def wrong_remainders(n: _int64) : _int64 {
-    wrong : _int64 = 0;
+def wrong_remainders(n: long) : long {
+    wrong : long = 0;
     if(n % 2 != rem(n, 2)) { wrong++; }
     if(n % 3 != rem(n, 3)) { wrong++; }
     if(n % 5 != rem(n, 5)) { wrong++; }
@@ -37,8 +37,8 @@ def wrong_remainders(n: _int64) : _int64 {
     return wrong;
 }
 
-def wrong_quotients(n: _int64) : _int64 {
-    wrong : _int64 = 0;
+def wrong_quotients(n: long) : long {
+    wrong : long = 0;
     if(n / 2 != div(n, 2)) { wrong++; }
     if(n / 4 != div(n, 4)) { wrong++; }
     if(n / 8 != div(n, 8)) { wrong++; }
@@ -61,9 +61,9 @@ def wrong_quotients(n: _int64) : _int64 {
     return wrong;
 }
 
-def wrong_cuts(n: _int64) : _int64 {
-    wrong : _int64 = 0;
-    all_bits : _int64 = 0xFFFFFFFF;
+def wrong_cuts(n: long) : long {
+    wrong : long = 0;
+    all_bits : long = 0xFFFFFFFF;
     if((n & 0xFFFFFFFF) != band(n, all_bits)) { wrong++; }
     if((0xFFFFFFFF & n) != band(all_bits, n)) { wrong++; }
     if(((n + 1) & 0xFFFFFFFF) != band(n + 1, all_bits)) { wrong++; }
@@ -72,17 +72,17 @@ def wrong_cuts(n: _int64) : _int64 {
 }
 
 /** the numbers to try: the ends, the small ones of both signs, and `count` scattered over all 64 bits */
-def numbers_to_try(count: _int64) : _int64[] {
-    lowest : _int64 = 1 << 63;
-    edges := new _int64[] { 0, 1, -1, 2, -2, 3, -3, 7, -7, 99, 100, 101, -100, 1023, 1024, -1024, -1025,
+def numbers_to_try(count: long) : long[] {
+    lowest : long = 1 << 63;
+    edges := new long[] { 0, 1, -1, 2, -2, 3, -3, 7, -7, 99, 100, 101, -100, 1023, 1024, -1024, -1025,
                             2147483647, 2147483648, -2147483648, 4294967295, 4294967296, -4294967296,
                             lowest, lowest + 1, lowest - 1, lowest - 2 };
-    made := new _int64[sizeof(edges) + 601 + count];
-    at : _int64 = 0;
-    for(i : _int64 = 0; i < sizeof(edges); i++) { made[at] = edges[i]; at++; }
-    for(i : _int64 = -300; i <= 300; i++) { made[at] = i; at++; }
-    seed : _int64 = 88172645463325252;
-    for(i : _int64 = 0; i < count; i++) {
+    made := new long[sizeof(edges) + 601 + count];
+    at : long = 0;
+    for(i : long = 0; i < sizeof(edges); i++) { made[at] = edges[i]; at++; }
+    for(i : long = -300; i <= 300; i++) { made[at] = i; at++; }
+    seed : long = 88172645463325252;
+    for(i : long = 0; i < count; i++) {
         seed = seed ^ (seed << 13);
         seed = seed ^ (seed >> 7);
         seed = seed ^ (seed << 17);
@@ -95,27 +95,27 @@ def numbers_to_try(count: _int64) : _int64[] {
 tests "suite.language.known_divisors" {
     test "a remainder by a written number is the remainder" {
         numbers := numbers_to_try(40000);
-        wrong : _int64 = 0;
-        for(i : _int64 = 0; i < sizeof(numbers); i++) { wrong += wrong_remainders(numbers[i]); }
+        wrong : long = 0;
+        for(i : long = 0; i < sizeof(numbers); i++) { wrong += wrong_remainders(numbers[i]); }
         expect(wrong).should_be(0);
     }
 
     test "a division by a written number is the division" {
         numbers := numbers_to_try(40000);
-        wrong : _int64 = 0;
-        for(i : _int64 = 0; i < sizeof(numbers); i++) { wrong += wrong_quotients(numbers[i]); }
+        wrong : long = 0;
+        for(i : long = 0; i < sizeof(numbers); i++) { wrong += wrong_quotients(numbers[i]); }
         expect(wrong).should_be(0);
     }
 
     test "& 0xFFFFFFFF keeps the low 32 bits" {
         numbers := numbers_to_try(40000);
-        wrong : _int64 = 0;
-        for(i : _int64 = 0; i < sizeof(numbers); i++) { wrong += wrong_cuts(numbers[i]); }
+        wrong : long = 0;
+        for(i : long = 0; i < sizeof(numbers); i++) { wrong += wrong_cuts(numbers[i]); }
         expect(wrong).should_be(0);
     }
 
     test "the remainder has the sign of the number divided" {
-        n : _int64 = -7;
+        n : long = -7;
         expect(n % 2).should_be(-1);
         expect(n % -2).should_be(-1);
         expect(n % 4).should_be(-3);
@@ -124,7 +124,7 @@ tests "suite.language.known_divisors" {
     }
 
     test "a division by a power of two goes toward zero" {
-        n : _int64 = -7;
+        n : long = -7;
         expect(n / 2).should_be(-3);
         expect(n / 4).should_be(-1);
         expect(n / 8).should_be(0);
@@ -132,10 +132,10 @@ tests "suite.language.known_divisors" {
     }
 
     test "numbers of 32 bits without a sign" {
-        a : _int64 = 0xFFFFFFFF;
-        b : _int64 = 0x80000000;
-        c : _int64 = 0x100000000;
-        d : _int64 = 3000000000;
+        a : long = 0xFFFFFFFF;
+        b : long = 0x80000000;
+        c : long = 0x100000000;
+        d : long = 3000000000;
         expect(a).should_be(4294967295);
         expect(a + 1).should_be(4294967296);
         expect(b).should_be(2147483648);
@@ -146,7 +146,7 @@ tests "suite.language.known_divisors" {
     }
 
     test "by 1" {
-        n : _int64 = -12345;
+        n : long = -12345;
         expect(n % 1).should_be(0);
         expect(n / 1).should_be(-12345);
     }

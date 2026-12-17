@@ -6,7 +6,7 @@ mod app;
  * annotation twice is one when the values are the same; with other values it is E0982 - written
  * twice, or reached through a carrier.
  */
-annotation level(n: _int64 = 1)
+annotation level(n: long = 1)
 annotation mark
 annotation column(name: string) on field
 annotation for_classes on class
@@ -44,16 +44,16 @@ annotation fine_field on field                              // fine: both on fie
 
 class user {
     @level(1) @level                                        // fine: the same values, one annotation
-    a : _int64 = 0;
+    a : long = 0;
 
     @both @level @mark                                      // fine: carried and written, the same values
-    b : _int64 = 0;
+    b : long = 0;
 
     @level(4) @level(5)                                     // E0982: written twice with other values
-    c : _int64 = 0;
+    c : long = 0;
 
     @level(7) @both                                         // E0982: `both` carries `level(1)`
-    d : _int64 = 0;
+    d : long = 0;
 
     @both @second_level                                     // E0982: carried by two, with other values
     def e() { }

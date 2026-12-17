@@ -36,46 +36,46 @@ import ( std.io, platform.kernel )
  */
 class unicode_text {
     /** the normalization forms (see normalize) */
-    static const NFC : _int64 = 0;
-    static const NFD : _int64 = 1;
-    static const NFKC : _int64 = 2;
-    static const NFKD : _int64 = 3;
+    static const NFC : long = 0;
+    static const NFD : long = 1;
+    static const NFKC : long = 2;
+    static const NFKD : long = 3;
 
     // ---------------------------------------------------------------------------------------- helpers
 
     /** true when every byte of `text` is below 128 */
     static def is_ascii(text: string) : bool {
         data := utf8.bytes_of(text);
-        n : _int64 = sizeof(data);
-        for(i : _int64 = 0; i < n; i++) {
+        n : long = sizeof(data);
+        for(i : long = 0; i < n; i++) {
             if(data[i] < 0) { return false; }
         }
         return true;
     }
 
     /** one class for each of the code points `points` from the tables: 0 word break, 1 sentence break, 2 script, 3 category, 4 width, 5 all properties packed (see unicode#packed) */
-    static def classes_of(points: _int64[], kind: _int64) : _int64[] {
-        if(sizeof(points) == 0) { return new _int64[0]; }
+    static def classes_of(points: long[], kind: long) : long[] {
+        if(sizeof(points) == 0) { return new long[0]; }
         unicode.require();
         done : native_answer = text_door.from_points(259, points, kind);
-        return done.made as _int64[];
+        return done.made as long[];
     }
 
-    private static def map_points(points: _int64[], kind: _int64) : _int64[] {
-        if(sizeof(points) == 0) { return new _int64[0]; }
+    private static def map_points(points: long[], kind: long) : long[] {
+        if(sizeof(points) == 0) { return new long[0]; }
         unicode.require();
         done : native_answer = text_door.from_points(258, points, kind);
-        return done.made as _int64[];
+        return done.made as long[];
     }
 
-    private static def normalized(text: string, form: _int64) : string {
+    private static def normalized(text: string, form: long) : string {
         if(sizeof(utf8.bytes_of(text)) == 0) { return text; }
         clean := utf8.scrub(text);
         unicode.require();
         done : native_answer = text_door.from_bytes(256, utf8.bytes_of(clean), form);
         if(done.answer < 0) { throw new illegal_state_exception("the text area could not normalize the text"); }
         if(done.made == null) { return ""; }
-        made := done.made as _int8[];
+        made := done.made as char[];
         return new string(made, 0, sizeof(made));
     }
 
@@ -88,7 +88,7 @@ class unicode_text {
      * "Ａ" to "A", "²" to "2"), which loses information - use them to search and compare, not to store.
      * Throws illegal_argument_exception for another number.
      */
-    static def normalize(text: string, form: _int64) : string {
+    static def normalize(text: string, form: long) : string {
         if(form < 0 || form > 3) { throw new illegal_argument_exception("a normalization form is NFC, NFD, NFKC or NFKD, not " + form); }
         return normalized(text, form);
     }
@@ -103,7 +103,7 @@ class unicode_text {
     static def nfkd(text: string) : string { return normalize(text, 3); }
 
     /** true when `text` is in the form `form` already (an ill-formed text is not) */
-    static def is_normalized(text: string, form: _int64) : bool {
+    static def is_normalized(text: string, form: long) : bool {
         if(!utf8.is_valid(text)) { return false; }
         return normalize(text, form) == text;
     }
@@ -128,33 +128,33 @@ class unicode_text {
 
     // ---------------------------------------------------------------------------------------- case
 
-    private static def case_ignorable(category: _int64, word_class: _int64) : bool {
-        w : _int64 = word_class & 31;
+    private static def case_ignorable(category: long, word_class: long) : bool {
+        w : long = word_class & 31;
         return category == 6 || category == 8 || category == 27 || category == 4 || category == 21 || w == 13 || w == 14 || w == 11;
     }
 
-    private static def cased(category: _int64) : bool {
+    private static def cased(category: long) : bool {
         return category >= 1 && category <= 3;
     }
 
     /** the code points of `points` in lower case, with the final sigma rule: "Σ" at the end of a word is "ς", elsewhere "σ" */
-    private static def lower_points(points: _int64[]) : _int64[] {
-        n : _int64 = sizeof(points);
+    private static def lower_points(points: long[]) : long[] {
+        n : long = sizeof(points);
         has_sigma : bool = false;
-        for(i : _int64 = 0; i < n; i++) {
+        for(i : long = 0; i < n; i++) {
             if(points[i] == 931) { has_sigma = true; }
         }
         if(!has_sigma) { return map_points(points, 0); }
         cats := classes_of(points, 3);
         words := classes_of(points, 0);
-        work := new _int64[n];
-        for(i : _int64 = 0; i < n; i++) { work[i] = points[i]; }
-        for(i : _int64 = 0; i < n; i++) {
+        work := new long[n];
+        for(i : long = 0; i < n; i++) { work[i] = points[i]; }
+        for(i : long = 0; i < n; i++) {
             if(points[i] == 931) {
-                j : _int64 = i - 1;
+                j : long = i - 1;
                 while(j >= 0 && case_ignorable(cats[j], words[j])) { j--; }
                 before : bool = j >= 0 && cased(cats[j]);
-                k : _int64 = i + 1;
+                k : long = i + 1;
                 while(k < n && case_ignorable(cats[k], words[k])) { k++; }
                 after : bool = k < n && cased(cats[k]);
                 if(before && !after) { work[i] = 962; }
@@ -183,26 +183,26 @@ class unicode_text {
     static def to_title(text: string) : string {
         clean := utf8.scrub(text);
         points := utf8.code_points(clean);
-        n : _int64 = sizeof(points);
+        n : long = sizeof(points);
         if(n == 0) { return clean; }
         breaks := unicode_boundaries.word_breaks(classes_of(points, 0));
         cats := classes_of(points, 3);
         out := new list<string>();
-        start : _int64 = 0;
-        for(i : _int64 = 1; i <= n; i++) {
+        start : long = 0;
+        for(i : long = 1; i <= n; i++) {
             if(breaks[i] == 1) {
-                first : _int64 = points[start];
-                length : _int64 = i - start;
-                piece := new _int64[length];
-                for(k : _int64 = 0; k < length; k++) { piece[k] = points[start + k]; }
+                first : long = points[start];
+                length : long = i - start;
+                piece := new long[length];
+                for(k : long = 0; k < length; k++) { piece[k] = points[start + k]; }
                 if(cased(cats[start])) {
-                    rest := new _int64[length - 1];
-                    for(k : _int64 = 1; k < length; k++) { rest[k - 1] = points[start + k]; }
-                    head := map_points(new _int64[] { first }, 1);
+                    rest := new long[length - 1];
+                    for(k : long = 1; k < length; k++) { rest[k - 1] = points[start + k]; }
+                    head := map_points(new long[] { first }, 1);
                     tail := lower_points(rest);
-                    joined := new _int64[sizeof(head) + sizeof(tail)];
-                    for(k : _int64 = 0; k < sizeof(head); k++) { joined[k] = head[k]; }
-                    for(k : _int64 = 0; k < sizeof(tail); k++) { joined[sizeof(head) + k] = tail[k]; }
+                    joined := new long[sizeof(head) + sizeof(tail)];
+                    for(k : long = 0; k < sizeof(head); k++) { joined[k] = head[k]; }
+                    for(k : long = 0; k < sizeof(tail); k++) { joined[sizeof(head) + k] = tail[k]; }
                     out.add(utf8.from_code_points(joined));
                 } else {
                     out.add(utf8.from_code_points(lower_points(piece)));
@@ -240,21 +240,21 @@ class unicode_text {
      * an empty array. This is what a person calls a character: "e" + accent is one cluster, so is a flag (two code points) and a family emoji
      * joined by zero width joiners, "각" in its decomposed Hangul form, a Devanagari conjunct.
      */
-    static def grapheme_offsets(text: string) : _int64[] {
-        if(sizeof(utf8.bytes_of(text)) == 0) { return new _int64[0]; }
+    static def grapheme_offsets(text: string) : long[] {
+        if(sizeof(utf8.bytes_of(text)) == 0) { return new long[0]; }
         unicode.require();
         done : native_answer = text_door.from_bytes(257, utf8.bytes_of(text), 0);
-        return done.made as _int64[];
+        return done.made as long[];
     }
 
     /** how many grapheme clusters `text` has */
-    static def grapheme_count(text: string) : _int64 {
+    static def grapheme_count(text: string) : long {
         if(is_ascii(text)) {
             // CR LF is one cluster
-            n : _int64 = sizeof(utf8.bytes_of(text));
-            count : _int64 = n;
+            n : long = sizeof(utf8.bytes_of(text));
+            count : long = n;
             data := utf8.bytes_of(text);
-            for(i : _int64 = 1; i < n; i++) {
+            for(i : long = 1; i < n; i++) {
                 if(data[i] == 10 && data[i - 1] == 13) { count--; }
             }
             return count;
@@ -268,7 +268,7 @@ class unicode_text {
     static def graphemes(text: string) : list<string> {
         out := new list<string>();
         offsets := grapheme_offsets(text);
-        for(i : _int64 = 0; i + 1 < sizeof(offsets); i++) {
+        for(i : long = 0; i + 1 < sizeof(offsets); i++) {
             out.add(text.substring(offsets[i], offsets[i + 1]));
         }
         return out;
@@ -278,19 +278,19 @@ class unicode_text {
      * The clusters `from` up to (not including) `to` of `text`, counting clusters: slice_graphemes("a" + accent + "bc", 0, 2) is the
      * "á" and "b". `to` beyond the end is the end. Throws illegal_argument_exception for a negative `from` or a `to` before `from`.
      */
-    static def slice_graphemes(text: string, from: _int64, to: _int64) : string {
+    static def slice_graphemes(text: string, from: long, to: long) : string {
         if(from < 0 || to < from) { throw new illegal_argument_exception("slice_graphemes needs 0 <= from <= to, not " + from + " and " + to); }
         offsets := grapheme_offsets(text);
-        count : _int64 = 0;
+        count : long = 0;
         if(sizeof(offsets) > 0) { count = sizeof(offsets) - 1; }
         if(from >= count) { return ""; }
-        end : _int64 = to;
+        end : long = to;
         if(end > count) { end = count; }
         return text.substring(offsets[from], offsets[end]);
     }
 
     /** the first `count` grapheme clusters of `text`, or all of it when it has fewer: a cut that never splits a character ("🇯🇵" or "e" + accent) */
-    static def truncate_graphemes(text: string, count: _int64) : string {
+    static def truncate_graphemes(text: string, count: long) : string {
         if(count < 0) { throw new illegal_argument_exception("truncate_graphemes needs a count of 0 or more, not " + count); }
         return slice_graphemes(text, 0, count);
     }
@@ -299,7 +299,7 @@ class unicode_text {
     static def reverse_graphemes(text: string) : string {
         offsets := grapheme_offsets(text);
         out := new list<string>();
-        k : _int64 = sizeof(offsets) - 1;
+        k : long = sizeof(offsets) - 1;
         while(k >= 1) {
             out.add(text.substring(offsets[k - 1], offsets[k]));
             k--;
@@ -310,15 +310,15 @@ class unicode_text {
     // ---------------------------------------------------------------------------------------- words and sentences
 
     /** the pieces of `text` that the boundaries `breaks` (one flag before each code point of `points` and one at the end) cut it into */
-    private static def pieces(points: _int64[], breaks: _int8[]) : list<string> {
+    private static def pieces(points: long[], breaks: char[]) : list<string> {
         out := new list<string>();
-        n : _int64 = sizeof(points);
-        start : _int64 = 0;
-        for(i : _int64 = 1; i <= n; i++) {
+        n : long = sizeof(points);
+        start : long = 0;
+        for(i : long = 1; i <= n; i++) {
             if(breaks[i] == 1) {
-                length : _int64 = i - start;
-                piece := new _int64[length];
-                for(k : _int64 = 0; k < length; k++) { piece[k] = points[start + k]; }
+                length : long = i - start;
+                piece := new long[length];
+                for(k : long = 0; k < length; k++) { piece[k] = points[start + k]; }
                 out.add(utf8.from_code_points(piece));
                 start = i;
             }
@@ -341,13 +341,13 @@ class unicode_text {
     static def word_tokens(text: string) : list<string> {
         out := new list<string>();
         all := words(text);
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             piece := all.at(i);
             points := utf8.code_points(piece);
             cats := classes_of(points, 3);
             keep : bool = false;
-            for(k : _int64 = 0; k < sizeof(cats); k++) {
-                c : _int64 = cats[k];
+            for(k : long = 0; k < sizeof(cats); k++) {
+                c : long = cats[k];
                 if((c >= 1 && c <= 5) || (c >= 9 && c <= 11)) { keep = true; }
             }
             if(keep) { out.add(piece); }
@@ -356,7 +356,7 @@ class unicode_text {
     }
 
     /** how many words `text` has (word_tokens) */
-    static def word_count(text: string) : _int64 {
+    static def word_count(text: string) : long {
         return word_tokens(text).size();
     }
 
@@ -374,22 +374,22 @@ class unicode_text {
      * emoji presentation (U+FE0F after a one-column symbol) and a pair of regional indicators (a flag) two columns. With `ambiguous_wide`
      * the East Asian "ambiguous" characters take two.
      */
-    private static def cluster_widths(clean: string, offsets: _int64[], ambiguous_wide: bool) : _int64[] {
-        clusters : _int64 = 0;
+    private static def cluster_widths(clean: string, offsets: long[], ambiguous_wide: bool) : long[] {
+        clusters : long = 0;
         if(sizeof(offsets) > 0) { clusters = sizeof(offsets) - 1; }
-        widths := new _int64[clusters];
+        widths := new long[clusters];
         if(clusters == 0) { return widths; }
         points := utf8.code_points(clean);
         packed := classes_of(points, 5);
-        at : _int64 = 0;
-        byte_at : _int64 = 0;
-        for(k : _int64 = 0; k < clusters; k++) {
-            best : _int64 = 0;
+        at : long = 0;
+        byte_at : long = 0;
+        for(k : long = 0; k < clusters; k++) {
+            best : long = 0;
             selector : bool = false;
-            indicators : _int64 = 0;
+            indicators : long = 0;
             while(byte_at < offsets[k + 1] && at < sizeof(points)) {
-                p : _int64 = points[at];
-                w : _int64 = (packed[at] >> 5) & 3;
+                p : long = points[at];
+                w : long = (packed[at] >> 5) & 3;
                 if(ambiguous_wide && ((packed[at] >> 7) & 1) == 1) { w = 2; }
                 if(w > best) { best = w; }
                 if(p == 65039) { selector = true; }
@@ -410,31 +410,31 @@ class unicode_text {
      * written, a flag is 2. The East Asian "ambiguous" characters (Greek, Cyrillic, box drawing) are 1: use display_width_east_asian
      * for a terminal that draws them wide.
      */
-    static def display_width(text: string) : _int64 {
+    static def display_width(text: string) : long {
         if(is_ascii(text)) { return ascii_width(text); }
         return total_width(text, false);
     }
 
     /** display_width where the East Asian "ambiguous" characters are two columns wide */
-    static def display_width_east_asian(text: string) : _int64 {
+    static def display_width_east_asian(text: string) : long {
         if(is_ascii(text)) { return ascii_width(text); }
         return total_width(text, true);
     }
 
-    private static def ascii_width(text: string) : _int64 {
+    private static def ascii_width(text: string) : long {
         data := utf8.bytes_of(text);
-        total : _int64 = 0;
-        for(i : _int64 = 0; i < sizeof(data); i++) {
+        total : long = 0;
+        for(i : long = 0; i < sizeof(data); i++) {
             if(data[i] >= 32 && data[i] < 127) { total++; }
         }
         return total;
     }
 
-    private static def total_width(text: string, ambiguous_wide: bool) : _int64 {
+    private static def total_width(text: string, ambiguous_wide: bool) : long {
         clean := utf8.scrub(text);
         widths := cluster_widths(clean, grapheme_offsets(clean), ambiguous_wide);
-        total : _int64 = 0;
-        for(i : _int64 = 0; i < sizeof(widths); i++) { total += widths[i]; }
+        total : long = 0;
+        for(i : long = 0; i < sizeof(widths); i++) { total += widths[i]; }
         return total;
     }
 
@@ -442,13 +442,13 @@ class unicode_text {
      * The longest start of `text` that is at most `max_width` columns wide, cut between grapheme clusters: truncate_width("日本語", 5) is "日本".
      * A text that fits is returned as it is.
      */
-    static def truncate_width(text: string, max_width: _int64) : string {
+    static def truncate_width(text: string, max_width: long) : string {
         if(max_width < 0) { throw new illegal_argument_exception("truncate_width needs a width of 0 or more, not " + max_width); }
         clean := utf8.scrub(text);
         offsets := grapheme_offsets(clean);
         widths := cluster_widths(clean, offsets, false);
-        used : _int64 = 0;
-        k : _int64 = 0;
+        used : long = 0;
+        k : long = 0;
         while(k < sizeof(widths) && used + widths[k] <= max_width) {
             used += widths[k];
             k++;
@@ -461,63 +461,63 @@ class unicode_text {
      * `text` made to fit in `max_width` columns: when it is wider, it is cut so that the text and `ellipsis` together fit, and the ellipsis
      * ("…" or "...") follows. A text that fits is returned as it is. When even the ellipsis is wider than `max_width` it is cut itself.
      */
-    static def truncate_width(text: string, max_width: _int64, ellipsis: string) : string {
+    static def truncate_width(text: string, max_width: long, ellipsis: string) : string {
         if(max_width < 0) { throw new illegal_argument_exception("truncate_width needs a width of 0 or more, not " + max_width); }
         if(display_width(text) <= max_width) { return utf8.scrub(text); }
-        room : _int64 = max_width - display_width(ellipsis);
+        room : long = max_width - display_width(ellipsis);
         if(room < 0) { return truncate_width(ellipsis, max_width); }
         return truncate_width(text, room) + ellipsis;
     }
 
     /** `text` `count` times one after the other (an empty text for 0). Throws illegal_argument_exception for a negative count */
-    static def repeat(text: string, count: _int64) : string {
+    static def repeat(text: string, count: long) : string {
         if(count < 0) { throw new illegal_argument_exception("repeat needs a count of 0 or more, not " + count); }
         out := new list<string>();
-        for(i : _int64 = 0; i < count; i++) { out.add(text); }
+        for(i : long = 0; i < count; i++) { out.add(text); }
         return io_strings.join(out, "");
     }
 
     /** `fill` repeated to take `columns` columns (cut in the middle of a fill that is wider than one column: filled up with spaces) */
-    private static def filling(fill: string, columns: _int64) : string {
+    private static def filling(fill: string, columns: long) : string {
         if(columns <= 0) { return ""; }
-        unit : _int64 = display_width(fill);
+        unit : long = display_width(fill);
         if(unit <= 0) { throw new illegal_argument_exception("the fill of a padding must take at least one column"); }
         out := repeat(fill, columns / unit);
-        rest : _int64 = columns - (columns / unit) * unit;
+        rest : long = columns - (columns / unit) * unit;
         if(rest > 0) { out = out + repeat(" ", rest); }
         return out;
     }
 
     /** `text` with `fill` in front until it is `width` columns wide (it is not cut when it is wider already): pad_left("日本", 6, ".") is "..日本" */
-    static def pad_left(text: string, width: _int64, fill: string) : string {
+    static def pad_left(text: string, width: long, fill: string) : string {
         return filling(fill, width - display_width(text)) + text;
     }
 
     /** pad_left with spaces */
-    static def pad_left(text: string, width: _int64) : string {
+    static def pad_left(text: string, width: long) : string {
         return pad_left(text, width, " ");
     }
 
     /** `text` with `fill` after it until it is `width` columns wide */
-    static def pad_right(text: string, width: _int64, fill: string) : string {
+    static def pad_right(text: string, width: long, fill: string) : string {
         return text + filling(fill, width - display_width(text));
     }
 
     /** pad_right with spaces */
-    static def pad_right(text: string, width: _int64) : string {
+    static def pad_right(text: string, width: long) : string {
         return pad_right(text, width, " ");
     }
 
     /** `text` in the middle of `width` columns; when the rest does not divide evenly the extra column goes to the right */
-    static def center(text: string, width: _int64, fill: string) : string {
-        missing : _int64 = width - display_width(text);
+    static def center(text: string, width: long, fill: string) : string {
+        missing : long = width - display_width(text);
         if(missing <= 0) { return text; }
-        left : _int64 = missing / 2;
+        left : long = missing / 2;
         return filling(fill, left) + text + filling(fill, missing - left);
     }
 
     /** center with spaces */
-    static def center(text: string, width: _int64) : string {
+    static def center(text: string, width: long) : string {
         return center(text, width, " ");
     }
 
@@ -526,18 +526,18 @@ class unicode_text {
      * inside a paragraph runs of white space count as one space and are dropped at the line ends. A word wider than a line is cut between
      * grapheme clusters at the width. Throws illegal_argument_exception for a width below 1.
      */
-    static def wrap(text: string, width: _int64) : list<string> {
+    static def wrap(text: string, width: long) : list<string> {
         if(width < 1) { throw new illegal_argument_exception("wrap needs a width of 1 or more, not " + width); }
         lines := new list<string>();
         paragraphs := io_strings.split(utf8.scrub(text), 10);
-        for(p : _int64 = 0; p < paragraphs.size(); p++) {
+        for(p : long = 0; p < paragraphs.size(); p++) {
             current : string = "";
-            current_width : _int64 = 0;
+            current_width : long = 0;
             parts := words(paragraphs.at(p));
             pending := new list<string>();
             // the words: pieces without white space, found by the word boundaries and joined where no space lies between them
             token : string = "";
-            for(i : _int64 = 0; i <= parts.size(); i++) {
+            for(i : long = 0; i <= parts.size(); i++) {
                 is_gap : bool = true;
                 if(i < parts.size()) {
                     piece := parts.at(i);
@@ -550,9 +550,9 @@ class unicode_text {
                     token = "";
                 }
             }
-            for(i : _int64 = 0; i < pending.size(); i++) {
+            for(i : long = 0; i < pending.size(); i++) {
                 word := pending.at(i);
-                w : _int64 = display_width(word);
+                w : long = display_width(word);
                 if(current_width > 0 && current_width + 1 + w <= width) {
                     current = current + " " + word;
                     current_width += 1 + w;
@@ -577,7 +577,7 @@ class unicode_text {
     }
 
     /** wrap() as one text, the lines joined by line feeds */
-    static def fill(text: string, width: _int64) : string {
+    static def fill(text: string, width: long) : string {
         return io_strings.join(wrap(text, width), "\n");
     }
 }

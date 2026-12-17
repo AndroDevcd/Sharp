@@ -14,12 +14,12 @@ import ( std.math )
  */
 class msgpack_floats {
     /** the 32 bits of the float32 nearest to `value`, as a number from 0 to 4294967295 */
-    static def bits_of_float32(value: decimal) : _int64 {
+    static def bits_of_float32(value: double) : long {
         if(value != value) {
             return 0x7FC00000;
         }
-        sign : _int64 = 0;
-        a : decimal = value;
+        sign : long = 0;
+        a : double = value;
         if(value < 0 || (value == 0 && 1 / value < 0)) {
             sign = 0x80000000;
             a = 0 - value;
@@ -34,7 +34,7 @@ class msgpack_floats {
         if(a >= 3.4028235677973366e38) {
             return sign | 0x7F800000;
         }
-        exponent : _int64 = floor(log(a) / log(2));
+        exponent : long = floor(log(a) / log(2));
         while(a < pow(2, exponent)) {
             exponent--;
         }
@@ -45,7 +45,7 @@ class msgpack_floats {
             // subnormal: a multiple of 2^-149
             return sign | round_even(a / pow(2, 0 - 149));
         }
-        mantissa : _int64 = round_even((a / pow(2, exponent) - 1) * 8388608);
+        mantissa : long = round_even((a / pow(2, exponent) - 1) * 8388608);
         if(mantissa >= 8388608) {
             mantissa = 0;
             exponent++;
@@ -57,12 +57,12 @@ class msgpack_floats {
     }
 
     /** the 16 bits of the half precision number (IEEE 754 binary16, CBOR's float16) nearest to `value`, 0 to 65535 */
-    static def bits_of_float16(value: decimal) : _int64 {
+    static def bits_of_float16(value: double) : long {
         if(value != value) {
             return 0x7E00;
         }
-        sign : _int64 = 0;
-        a : decimal = value;
+        sign : long = 0;
+        a : double = value;
         if(value < 0 || (value == 0 && 1 / value < 0)) {
             sign = 0x8000;
             a = 0 - value;
@@ -73,7 +73,7 @@ class msgpack_floats {
         if(a - a != 0 || a >= 65520) {
             return sign | 0x7C00;
         }
-        exponent : _int64 = floor(log(a) / log(2));
+        exponent : long = floor(log(a) / log(2));
         while(a < pow(2, exponent)) {
             exponent--;
         }
@@ -83,7 +83,7 @@ class msgpack_floats {
         if(exponent < 0 - 14) {
             return sign | round_even(a / pow(2, 0 - 24));
         }
-        mantissa : _int64 = round_even((a / pow(2, exponent) - 1) * 1024);
+        mantissa : long = round_even((a / pow(2, exponent) - 1) * 1024);
         if(mantissa >= 1024) {
             mantissa = 0;
             exponent++;
@@ -95,13 +95,13 @@ class msgpack_floats {
     }
 
     /** the number that the 16 bits `bits` (0 to 65535) stand for */
-    static def float16_of_bits(bits: _int64) : decimal {
-        sign : decimal = 1;
+    static def float16_of_bits(bits: long) : double {
+        sign : double = 1;
         if((bits & 0x8000) != 0) {
             sign = 0 - 1;
         }
-        exponent : _int64 = (bits >> 10) & 31;
-        mantissa : _int64 = bits & 1023;
+        exponent : long = (bits >> 10) & 31;
+        mantissa : long = bits & 1023;
         if(exponent == 31) {
             if(mantissa == 0) {
                 return sign * (1.0 / 0.0);
@@ -114,10 +114,10 @@ class msgpack_floats {
         return sign * (1 + mantissa / 1024.0) * pow(2, exponent - 15);
     }
 
-    private static def round_even(v: decimal) : _int64 {
-        whole : decimal = floor(v);
-        diff : decimal = v - whole;
-        result : _int64 = whole;
+    private static def round_even(v: double) : long {
+        whole : double = floor(v);
+        diff : double = v - whole;
+        result : long = whole;
         if(diff > 0.5 || (diff == 0.5 && result % 2 == 1)) {
             result = result + 1;
         }
@@ -125,13 +125,13 @@ class msgpack_floats {
     }
 
     /** the number that the 32 bits `bits` (0 to 4294967295) stand for */
-    static def float32_of_bits(bits: _int64) : decimal {
-        sign : decimal = 1;
+    static def float32_of_bits(bits: long) : double {
+        sign : double = 1;
         if((bits & 0x80000000) != 0) {
             sign = 0 - 1;
         }
-        exponent : _int64 = (bits >> 23) & 255;
-        mantissa : _int64 = bits & 8388607;
+        exponent : long = (bits >> 23) & 255;
+        mantissa : long = bits & 8388607;
         if(exponent == 255) {
             if(mantissa == 0) {
                 return sign * (1.0 / 0.0);

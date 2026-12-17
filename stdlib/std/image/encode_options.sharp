@@ -16,18 +16,18 @@ mod std.image;
  *   BMP    nothing: a 32-bit BMP with alpha.
  */
 class encode_options {
-    quality_value : _int64 = 90;
-    chroma_value : _int64 = -1;
+    quality_value : long = 90;
+    chroma_value : long = -1;
     gray_value : bool = false;
-    background_value : _int64 = 0xFFFFFF;
-    level_value : _int64 = 6;
-    filter_value : _int64 = -1;
-    color_value : _int64 = -1;
-    colors_value : _int64 = 256;
+    background_value : long = 0xFFFFFF;
+    level_value : long = 6;
+    filter_value : long = -1;
+    color_value : long = -1;
+    colors_value : long = 256;
     dither_value : bool = false;
 
     /** JPEG quality 1 (smallest) to 100 (best); 90 */
-    def quality(n: _int64) : self {
+    def quality(n: long) : self {
         if(n < 1 || n > 100) { throw new illegal_argument_exception("encode_options.quality: 1 to 100, not " + n); }
         quality_value = n;
         return self;
@@ -46,20 +46,20 @@ class encode_options {
     }
 
     /** JPEG: the colour a transparent picture is laid over, 0xRRGGBB; white */
-    def background(rgb: _int64) : self {
+    def background(rgb: long) : self {
         background_value = rgb & 0xFFFFFF;
         return self;
     }
 
     /** PNG: how hard the compressor works, 1 (quick) to 9 (small); 6 */
-    def png_level(n: _int64) : self {
+    def png_level(n: long) : self {
         if(n < 1 || n > 9) { throw new illegal_argument_exception("encode_options.png_level: 1 to 9, not " + n); }
         level_value = n;
         return self;
     }
 
     /** PNG: one filter for every row: 0 none, 1 sub, 2 up, 3 average, 4 paeth; -1 (the way it starts) picks the best for each row */
-    def png_filter(n: _int64) : self {
+    def png_filter(n: long) : self {
         if(n < -1 || n > 4) { throw new illegal_argument_exception("encode_options.png_filter: -1 to 4, not " + n); }
         filter_value = n;
         return self;
@@ -79,7 +79,7 @@ class encode_options {
     def png_palette() : self { color_value = 3; return self; }
 
     /** GIF: most colours of a frame, 2 to 256; 256 */
-    def gif_colors(n: _int64) : self {
+    def gif_colors(n: long) : self {
         if(n < 2 || n > 256) { throw new illegal_argument_exception("encode_options.gif_colors: 2 to 256, not " + n); }
         colors_value = n;
         return self;

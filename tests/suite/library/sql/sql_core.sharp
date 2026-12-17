@@ -8,15 +8,15 @@ import ( std.testing, std.io, std.data, std.sql, std.time, suite.library.sql.fak
  */
 
 class item {
-    id : _int64 = 0;
+    id : long = 0;
     name : string = "";
-    price : decimal = 0;
+    price : double = 0;
     in_stock : bool = false;
 }
 
 class echo_driver : db_driver {
     private label : string;
-    opens := new _int64[1];
+    opens := new long[1];
 
     echo_driver(label: string) { self->label = label; }
     override def name() : string { return label; }
@@ -241,7 +241,7 @@ tests "suite.library.sql.sql_core" {
         }
 
         test "as_bytes reads bytes and text" {
-            expect(hex.encode_bytes(db_value.of_bytes(new _int8[] { 1, 2 }).as_bytes())).should_be("0102");
+            expect(hex.encode_bytes(db_value.of_bytes(new char[] { 1, 2 }).as_bytes())).should_be("0102");
             expect(hex.encode_bytes(db_value.of_text("A").as_bytes())).should_be("41");
             expect_throws<db_error>() { db_value.of_whole(1).as_bytes(); };
             expect_throws<db_error>() { db_value.nothing().as_bytes(); };
@@ -265,8 +265,8 @@ tests "suite.library.sql.sql_core" {
             expect_true(db_value.of_whole(1).same_as(db_value.of_whole(1)));
             expect_false(db_value.of_whole(1).same_as(db_value.of_real(1)));
             expect_true(db_value.nothing().same_as(db_value.nothing()));
-            expect_true(db_value.of_bytes(new _int8[] { 1 }).same_as(db_value.of_bytes(new _int8[] { 1 })));
-            expect_false(db_value.of_bytes(new _int8[] { 1 }).same_as(db_value.of_bytes(new _int8[] { 2 })));
+            expect_true(db_value.of_bytes(new char[] { 1 }).same_as(db_value.of_bytes(new char[] { 1 })));
+            expect_false(db_value.of_bytes(new char[] { 1 }).same_as(db_value.of_bytes(new char[] { 2 })));
             expect_true(db_value.of_text("a").same_as(db_value.of_text("a")));
             expect_false(db_value.of_text("a").same_as(db_value.of_kind(db_value.JSON, "a")));
         }
@@ -275,7 +275,7 @@ tests "suite.library.sql.sql_core" {
             expect(db_value.of_whole(1).kind_name()).should_be("whole number");
             expect(db_value.nothing().kind_name()).should_be("NULL");
             expect(db_value.of_text("x").shown()).should_be("'x'");
-            expect(db_value.of_bytes(new _int8[] { 1, 2, 3 }).shown()).should_be("<3 bytes>");
+            expect(db_value.of_bytes(new char[] { 1, 2, 3 }).shown()).should_be("<3 bytes>");
             expect(db_value.nothing().shown()).should_be("null");
             expect_true(db_value.of_bool(true).to_json().as_bool());
             expect(db_value.of_kind(db_value.EXACT, "12.5").to_json().as_number()).should_be(12.5);
@@ -401,7 +401,7 @@ tests "suite.library.sql.sql_core" {
             server := new fake_pg();
             server.start();
             server.add(fake_rule.of("select 1").column("n", 23).row(one_value("1")));
-            clock := new _int64[1];
+            clock := new long[1];
             clock[0] = 100000;
             pool := databases.open(server.address(), new db_pool_settings().health_check_after(1000).set_clock({ -> clock[0] }));
             expect(pool.sql("select 1").whole()).should_be(1);
@@ -437,7 +437,7 @@ tests "suite.library.sql.sql_core" {
             server.start();
             server.add(my_rule.of("insert into t (v) values (?)").changes(1, 41));
             pool := databases.open("mysql://app:secret@127.0.0.1:" + server.port() + "/shop?tls=disable");
-            last : _int64 = 0;
+            last : long = 0;
             pool.transaction { tx ->
                 last = tx.sql("insert into t (v) values (?)").with("a").execute().last_id;
                 tx.savepoint { tx.sql("insert into t (v) values (?)").with("b").run(); };
@@ -455,7 +455,7 @@ tests "suite.library.sql.sql_core" {
             server.start();
             server.add(my_rule.of("update a set x = ?").fails(1213, "40001", "Deadlock found when trying to get lock; try restarting transaction"));
             pool := databases.open("mysql://app:secret@127.0.0.1:" + server.port() + "/shop?tls=disable");
-            attempts := new _int64[1];
+            attempts := new long[1];
             expect_throws<db_error>() {
                 pool.transaction_retrying(3, db_isolation.DEFAULT, { tx ->
                     attempts[0] = attempts[0] + 1;

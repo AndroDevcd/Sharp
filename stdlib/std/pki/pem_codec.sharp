@@ -36,23 +36,23 @@ class pem_exception base crypto_exception {
  */
 class pem_codec {
     /** the most blocks one text may hold (a bundle of trusted roots has about 150) */
-    static const most_blocks : _int64 = 10000;
+    static const most_blocks : long = 10000;
 
     /** the PEM text of `bytes` with this label: lines of 64 characters */
-    static def encode(label: string, bytes: _int8[]?) : string {
+    static def encode(label: string, bytes: char[]?) : string {
         return encode(label, bytes, 64);
     }
 
     /** the same with lines of `width` characters (4 to 1000, a multiple of 4 is not needed) */
-    static def encode(label: string, bytes: _int8[]?, width: _int64) : string {
+    static def encode(label: string, bytes: char[]?, width: long) : string {
         if(width < 4 || width > 1000) { throw new illegal_argument_exception("pem line width must be between 4 and 1000"); }
         if(!label_ok(label)) { throw new pem_exception("not a PEM label: " + label); }
         body : string = base64.encode_bytes(bytes);
         out := new string_builder("");
         out.append("-----BEGIN " + label + "-----\n");
-        at : _int64 = 0;
+        at : long = 0;
         while(at < body.size()) {
-            stop : _int64 = at + width;
+            stop : long = at + width;
             if(stop > body.size()) { stop = body.size(); }
             out.append(body.substring(at, stop));
             out.append("\n");
@@ -72,7 +72,7 @@ class pem_codec {
         found := new list<pem_block>();
         if(strict && text.contains("\r") && !crlf_only(text)) { throw new pem_exception("a line break that is a lone CR"); }
         lines : list<string> = io_strings.split(io_strings.replace_text(text, "\r\n", "\n"), '\n');
-        i : _int64 = 0;
+        i : long = 0;
         while(i < lines.size()) {
             raw : string = lines.at(i);
             i++;
@@ -98,7 +98,7 @@ class pem_codec {
             body := new string_builder("");
             closed : bool = false;
             previous_short : bool = false;
-            lines_in_body : _int64 = 0;
+            lines_in_body : long = 0;
             while(i < lines.size() && !closed) {
                 inner_raw : string = lines.at(i);
                 inner : string = io_strings.trim(inner_raw);
@@ -132,7 +132,7 @@ class pem_codec {
     }
 
     /** the one block of a text that must hold exactly one block with this label */
-    static def decode_one(text: string, label: string) : _int8[] {
+    static def decode_one(text: string, label: string) : char[] {
         blocks : list<pem_block> = decode_all(text);
         if(blocks.size() == 0) { throw new pem_exception("no PEM block in the text (wanted " + label + ")"); }
         if(blocks.size() > 1) { throw new pem_exception("" + blocks.size() + " PEM blocks where one " + label + " was wanted"); }
@@ -144,7 +144,7 @@ class pem_codec {
     static def blocks_with_label(text: string, label: string) : list<pem_block> {
         made := new list<pem_block>();
         blocks : list<pem_block> = decode_all(text);
-        for(i : _int64 = 0; i < blocks.size(); i++) {
+        for(i : long = 0; i < blocks.size(); i++) {
             if(blocks.at(i).label == label) { made.add(blocks.at(i)); }
         }
         return made;
@@ -152,10 +152,10 @@ class pem_codec {
 
     /** is this a label RFC 7468 allows (printable ASCII, no "-" at either end, 1 to 64 characters)? */
     static def label_ok(label: string) : bool {
-        n : _int64 = label.size();
+        n : long = label.size();
         if(n < 1 || n > 64) { return false; }
-        for(i : _int64 = 0; i < n; i++) {
-            c : _int64 = label.data[i] & 0xFF;
+        for(i : long = 0; i < n; i++) {
+            c : long = label.data[i] & 0xFF;
             if(c < 32 || c > 126) { return false; }
         }
         if(label.data[0] == 45 || label.data[n - 1] == 45 || label.data[0] == 32 || label.data[n - 1] == 32) { return false; }
@@ -163,20 +163,20 @@ class pem_codec {
     }
 
     private static def crlf_only(text: string) : bool {
-        chars : _int8[] = text.data ?: new _int8[0];
-        for(i : _int64 = 0; i < sizeof(chars); i++) {
+        chars : char[] = text.data ?: new char[0];
+        for(i : long = 0; i < sizeof(chars); i++) {
             if(chars[i] == 13 && (i + 1 >= sizeof(chars) || chars[i + 1] != 10)) { return false; }
         }
         return true;
     }
 
-    private static def decode_body(body: string, label: string, strict: bool) : _int8[] {
-        chars : _int8[] = body.data ?: new _int8[0];
-        n : _int64 = sizeof(chars);
+    private static def decode_body(body: string, label: string, strict: bool) : char[] {
+        chars : char[] = body.data ?: new char[0];
+        n : long = sizeof(chars);
         clean := new string_builder("");
-        padding : _int64 = 0;
-        for(i : _int64 = 0; i < n; i++) {
-            c : _int64 = chars[i] & 0xFF;
+        padding : long = 0;
+        for(i : long = 0; i < n; i++) {
+            c : long = chars[i] & 0xFF;
             if(c == 32 || c == 9) {
                 if(strict) { throw new pem_exception("strict PEM: a space inside the Base64 of " + label); }
                 continue;
@@ -189,10 +189,10 @@ class pem_codec {
         }
         text : string = clean.build();
         if(strict && text.size() % 4 != 0) { throw new pem_exception("strict PEM: the Base64 of " + label + " lacks its padding"); }
-        if(text.size() == 0) { return new _int8[0]; }
+        if(text.size() == 0) { return new char[0]; }
         try {
-            made : _int8[]? = base64.decode_bytes(text);
-            if(made == null) { return new _int8[0]; }
+            made : char[]? = base64.decode_bytes(text);
+            if(made == null) { return new char[0]; }
             return made!!;
         } catch(e: parse_exception) {
             throw new pem_exception("the body of the block " + label + " is not Base64: " + e.get_message());

@@ -22,24 +22,24 @@ import ( std.testing )
  * helpers (lists<T>) instead of adding them to list with mutate.
  */
 
-class card { rank : decimal; }
+class card { rank : double; }
 
 class shelf { label : string = "empty"; }
 
 mutate list {
     // a field the class did not have, private to it like any of its own
-    private touched : decimal = 0;
+    private touched : double = 0;
 
-    def is_blank() : decimal { return size() == 0; }
+    def is_blank() : double { return size() == 0; }
     def touch() { touched = touched + 1; }
-    def touches() : decimal { return touched; }
+    def touches() : double { return touched; }
 }
 
 // the same on a class that is not generic
 mutate shelf {
-    private opened : decimal = 0;
+    private opened : double = 0;
 
-    def open() : decimal { opened = opened + 1; return opened; }
+    def open() : double { opened = opened + 1; return opened; }
 }
 
 tests "suite.library.collections.mutate_generic" {

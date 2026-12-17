@@ -54,16 +54,16 @@ import (
  */
 def order_initializers(session: analysis_session) {
     prog : sharp_program = session.prog;
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) { order_module(session, prog.module_list.at(i)); }
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) { order_class(session, prog.all_classes.at(i)); }
-    for(i : _int64 = 0; i < prog.generic_instances.size(); i++) { order_class(session, prog.generic_instances.at(i)); }
+    for(i : long = 0; i < prog.module_list.size(); i++) { order_module(session, prog.module_list.at(i)); }
+    for(i : long = 0; i < prog.all_classes.size(); i++) { order_class(session, prog.all_classes.at(i)); }
+    for(i : long = 0; i < prog.generic_instances.size(); i++) { order_class(session, prog.generic_instances.at(i)); }
 }
 
 /** the globals of one module: what runs when the program starts, and per fiber */
 def order_module(session: analysis_session, module: sharp_module) {
     plain := new list<sharp_field>();
     per_fiber := new list<sharp_declaration>();
-    for(i : _int64 = 0; i < module.fields.size(); i++) {
+    for(i : long = 0; i < module.fields.size(); i++) {
         field := module.fields.at(i);
         set_default_object(session, field);
         if(!runs_at_start(field)) { continue; }
@@ -82,7 +82,7 @@ def order_class(session: analysis_session, declared: sharp_class) {
     instance_fields := new list<sharp_field>();
     static_fields := new list<sharp_field>();
     per_fiber := new list<sharp_declaration>();
-    for(i : _int64 = 0; i < declared.fields.size(); i++) {
+    for(i : long = 0; i < declared.fields.size(); i++) {
         field := declared.fields.at(i);
         set_default_object(session, field);
         if(!runs_at_start(field)) { continue; }
@@ -93,11 +93,11 @@ def order_class(session: analysis_session, declared: sharp_class) {
 
     instance := as_declarations(in_reading_order(session, instance_fields, 1));
     statics := new list<sharp_declaration>();
-    for(i : _int64 = 0; i < declared.enum_values.size(); i++) { statics.add(declared.enum_values.at(i)); }
+    for(i : long = 0; i < declared.enum_values.size(); i++) { statics.add(declared.enum_values.at(i)); }
     ordered_statics := in_reading_order(session, static_fields, 0);
-    for(i : _int64 = 0; i < ordered_statics.size(); i++) { statics.add(ordered_statics.at(i)); }
+    for(i : long = 0; i < ordered_statics.size(); i++) { statics.add(ordered_statics.at(i)); }
 
-    for(i : _int64 = 0; i < declared.init_blocks.size(); i++) {
+    for(i : long = 0; i < declared.init_blocks.size(); i++) {
         block := declared.init_blocks.at(i);
         if(block.parameters.size() > 0) { continue; }          // init(x): a conversion function, not part of setting up
         if(block.has(FLAG_STATIC)) { statics.add(block); }
@@ -113,7 +113,7 @@ def order_class(session: analysis_session, declared: sharp_class) {
  * a value, a default object, or - `inject db : database;` - what a component
  * definition provides (`sharp_field.injected_from`, components/injections.sharp)?
  */
-def runs_at_start(field: sharp_field) : _int64 {
+def runs_at_start(field: sharp_field) : long {
     return field.bound_initializer != null || field.default_constructor != null || field.injected_from != null;
 }
 
@@ -147,6 +147,6 @@ def set_default_object(session: analysis_session, field: sharp_field) {
 /** the fields as declarations (the lists also hold init blocks and enum values) */
 def as_declarations(fields: list<sharp_field>) : list<sharp_declaration> {
     made := new list<sharp_declaration>();
-    for(i : _int64 = 0; i < fields.size(); i++) { made.add(fields.at(i)); }
+    for(i : long = 0; i < fields.size(); i++) { made.add(fields.at(i)); }
     return made;
 }

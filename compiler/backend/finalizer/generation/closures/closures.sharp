@@ -94,7 +94,7 @@ def open_field_record(g: generator, field: sharp_field) {
  * their values where they are declared.
  */
 def fill_new_record(g: generator, record: closure_record, function: sharp_function?) {
-    slot : _int64 = own_record_slot(g, record);
+    slot : long = own_record_slot(g, record);
     if(slot < 0 || record.record_class == null) {
         at := g.made.of;
         g.stop("a closure record this frame has no slot for", at.unit, at.node);
@@ -106,7 +106,7 @@ def fill_new_record(g: generator, record: closure_record, function: sharp_functi
         g.b.set_field(slot, record.self_field!!, g.self_slot, NARROW_NONE);
     }
     if(function == null) { return; }
-    for(i : _int64 = 0; i < record.variables.size(); i++) {
+    for(i : long = 0; i < record.variables.size(); i++) {
         variable := record.variables.at(i);
         if(variable.is_parameter == 1 && variable.function == function && variable.storage != null) {
             g.b.set_field(slot, variable.storage!!, variable.slot, NARROW_NONE);
@@ -119,10 +119,10 @@ def fill_new_record(g: generator, record: closure_record, function: sharp_functi
  * (closure_record.sharp, wire_closure_records) - this frame's own (a loop's
  * record inside its function's), or the one the frame was handed.
  */
-def link_to_parent(g: generator, record: closure_record, slot: _int64) {
+def link_to_parent(g: generator, record: closure_record, slot: long) {
     if(record.parent_field == null) { return; }
     if(record.parent == null) { g.stop("a closure record whose parent was never worked out", g.made.of.unit, g.made.of.node); }
-    holder : _int64 = own_record_slot(g, record.parent!!);
+    holder : long = own_record_slot(g, record.parent!!);
     if(holder < 0) {
         if(g.record_parameter < 0 || g.handed != record.parent) {
             g.stop("a closure record whose parent was never handed in", g.made.of.unit, g.made.of.node);
@@ -141,7 +141,7 @@ def link_to_parent(g: generator, record: closure_record, slot: _int64) {
  * their own `i`.
  */
 def open_loop_record(g: generator, record: closure_record, carry_over: bool) {
-    slot : _int64 = own_record_slot(g, record);
+    slot : long = own_record_slot(g, record);
     if(slot < 0 || record.record_class == null) {
         g.stop("a loop's closure record this frame has no slot for", g.made.of.unit, g.made.of.node);
     }
@@ -150,14 +150,14 @@ def open_loop_record(g: generator, record: closure_record, carry_over: bool) {
         link_to_parent(g, record, slot);
         return;
     }
-    before : _int64 = g.b.temp(SLOT_REF);
+    before : long = g.b.temp(SLOT_REF);
     g.b.copy(before, slot, NARROW_NONE);
     g.b.new_object(slot, record.record_class!!);
     link_to_parent(g, record, slot);
-    for(i : _int64 = 0; i < record.variables.size(); i++) {
+    for(i : long = 0; i < record.variables.size(); i++) {
         field := record.variables.at(i).storage;
         if(field == null) { continue; }
-        value : _int64 = g.temp_for(record.variables.at(i).type);
+        value : long = g.temp_for(record.variables.at(i).type);
         g.b.get_field(value, before, field!!);
         g.b.set_field(slot, field!!, value, NARROW_NONE);
         g.b.release(value);
@@ -172,7 +172,7 @@ def open_loop_record(g: generator, record: closure_record, carry_over: bool) {
  * agree - `calld` pushes a record only when the value carries one, and a
  * lambda that takes none must never get one (4.6).
  */
-def record_for_lambda(g: generator, e: bound_lambda) : _int64 {
+def record_for_lambda(g: generator, e: bound_lambda) : long {
     handed : closure_record? = record_handed_to(e.function);
     if(handed == null) {
         if(e.function.takes_record == 1) { g.stop("a lambda that takes a record its value does not carry", e.unit, e.node); }

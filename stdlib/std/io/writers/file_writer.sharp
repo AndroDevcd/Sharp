@@ -75,7 +75,7 @@ class file_writer : text_writer {
     }
 
     /** add one character given as its code. Throws io_exception when closed. */
-    override def write_char(ch: _int64) {
+    override def write_char(ch: long) {
         check_open();
         buf.append_char(ch);
         dirty = true;
@@ -97,14 +97,14 @@ class file_writer : text_writer {
     }
 
     /** add a whole number in decimal ("42", "-7"). Throws io_exception when closed. */
-    def write_int(value: decimal) {
+    def write_int(value: double) {
         check_open();
         buf.append_int(value);
         dirty = true;
     }
 
     /** add a number the short way ("3", "0.5" - see io_strings.number_to_string). Throws io_exception when closed. */
-    def write_number(value: decimal) {
+    def write_number(value: double) {
         check_open();
         buf.append_number(value);
         dirty = true;
@@ -155,7 +155,7 @@ class file_writer : text_writer {
     }
 
     /** the number of characters the file will have when it is written now (in append mode that includes what was there before) */
-    def length() : _int64 {
+    def length() : long {
         return buf.length();
     }
 }

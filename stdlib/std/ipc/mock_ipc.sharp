@@ -25,15 +25,15 @@ class mock_ipc {
     private fakes : list<mock_ipc_service> = new list<mock_ipc_service>();
     private hosts : list<ipc_host> = new list<ipc_host>();
     private made : list<mock_ipc_call> = new list<mock_ipc_call>();
-    private acting : list<_int64> = new list<_int64>();       // threads inside calls { } ...
-    private acting_as : list<_int64> = new list<_int64>();    // ... and the pretend program each one is
-    private next : _int64 = 10000;
-    private given : list<_int64> = new list<_int64>();
+    private acting : list<long> = new list<long>();       // threads inside calls { } ...
+    private acting_as : list<long> = new list<long>();    // ... and the pretend program each one is
+    private next : long = 10000;
+    private given : list<long> = new list<long>();
 
     /** the pretend program that serves `name`: say with on(...) what it answers */
     def service(name: string) : mock_ipc_service {
         lock(guard) {
-            for(i : _int64 = 0; i < fakes.size(); i++) {
+            for(i : long = 0; i < fakes.size(); i++) {
                 if(fakes.at(i).name == name) { return fakes.at(i); }
             }
         }
@@ -66,10 +66,10 @@ class mock_ipc {
 
     // (with the guard held)
     private def drop(name: string) {
-        for(i : _int64 = 0; i < fakes.size(); i++) {
+        for(i : long = 0; i < fakes.size(); i++) {
             if(fakes.at(i).name == name) { fakes.remove_at(i); break; }
         }
-        for(i : _int64 = 0; i < hosts.size(); i++) {
+        for(i : long = 0; i < hosts.size(); i++) {
             if(hosts.at(i).service_name() == name) { hosts.remove_at(i); break; }
         }
     }
@@ -77,8 +77,8 @@ class mock_ipc {
     /** does somebody serve `name` (a pretend service, or a host)? */
     def is_served(name: string) : bool {
         lock(guard) {
-            for(i : _int64 = 0; i < fakes.size(); i++) { if(fakes.at(i).name == name) { return true; } }
-            for(i : _int64 = 0; i < hosts.size(); i++) { if(hosts.at(i).service_name() == name) { return true; } }
+            for(i : long = 0; i < fakes.size(); i++) { if(fakes.at(i).name == name) { return true; } }
+            for(i : long = 0; i < hosts.size(); i++) { if(hosts.at(i).service_name() == name) { return true; } }
         }
         return false;
     }
@@ -90,16 +90,16 @@ class mock_ipc {
     def calls() : list<mock_ipc_call> {
         copy := new list<mock_ipc_call>();
         lock(guard) {
-            for(i : _int64 = 0; i < made.size(); i++) { copy.add(made.at(i)); }
+            for(i : long = 0; i < made.size(); i++) { copy.add(made.at(i)); }
         }
         return copy;
     }
 
     /** how many calls of the function `method` there were */
-    def count(method: string) : _int64 {
-        total : _int64 = 0;
+    def count(method: string) : long {
+        total : long = 0;
         lock(guard) {
-            for(i : _int64 = 0; i < made.size(); i++) { if(made.at(i).method() == method) { total++; } }
+            for(i : long = 0; i < made.size(); i++) { if(made.at(i).method() == method) { total++; } }
         }
         return total;
     }
@@ -115,15 +115,15 @@ class mock_ipc {
     // ---------------------------------------------------------------- for the library
 
     /** (std.ipc's client) a call to `name`: 'C' asks, 'O' is @oneway, 'S' a stream into `taking` */
-    def ask(name: string, kind: _int64, method: string, args: string, taking: (string)(bool)?) : string {
-        caller : _int64 = caller_id();
+    def ask(name: string, kind: long, method: string, args: string, taking: (string)(bool)?) : string {
+        caller : long = caller_id();
         call := new mock_ipc_call(name, method, args, caller, kind, taking);
         fake : mock_ipc_service? = null;
         host : ipc_host? = null;
         lock(guard) {
             made.add(call);
-            for(i : _int64 = 0; i < fakes.size(); i++) { if(fakes.at(i).name == name) { fake = fakes.at(i); } }
-            for(i : _int64 = 0; i < hosts.size(); i++) { if(hosts.at(i).service_name() == name) { host = hosts.at(i); } }
+            for(i : long = 0; i < fakes.size(); i++) { if(fakes.at(i).name == name) { fake = fakes.at(i); } }
+            for(i : long = 0; i < hosts.size(); i++) { if(hosts.at(i).service_name() == name) { host = hosts.at(i); } }
         }
         if(host != null) {
             return host!!.answer_here(kind, method, args, new ipc_caller(caller, null), taking);
@@ -147,22 +147,22 @@ class mock_ipc {
     }
 
     /** (mock_ipc_client) the block's calls are made as the pretend program `id` */
-    def as_program(id: _int64, block: ()()) {
-        me : _int64 = thread.current().get_id().value;
+    def as_program(id: long, block: ()()) {
+        me : long = thread.current().get_id();
         lock(guard) { acting.insert(0, me); acting_as.insert(0, id); }
         try { block(); }
         finally {
             lock(guard) {
-                at : _int64 = acting.index_of(me);
+                at : long = acting.index_of(me);
                 if(at >= 0) { acting.remove_at(at); acting_as.remove_at(at); }
             }
         }
     }
 
-    private def caller_id() : _int64 {
-        me : _int64 = thread.current().get_id().value;
+    private def caller_id() : long {
+        me : long = thread.current().get_id();
         lock(guard) {
-            at : _int64 = acting.index_of(me);
+            at : long = acting.index_of(me);
             if(at >= 0) { return acting_as.at(at); }
         }
         return process.id();
@@ -175,7 +175,7 @@ class mock_ipc {
      *      ipc := test_ipc().next_id(4242);
      *      caller := ipc.client("adder_service");          // 4242
      */
-    def next_id(id: _int64) : self {
+    def next_id(id: long) : self {
         procs := replacements.find<mock_processes>();
         if(procs != null) {
             procs!!.next_id(id);
@@ -190,12 +190,12 @@ class mock_ipc {
         return self;
     }
 
-    private def take_id() : _int64 {
+    private def take_id() : long {
         procs := replacements.find<mock_processes>();
         if(procs != null) { return procs!!.take_id(); }
         lock(guard) {
             while(given.contains(next)) { next++; }
-            id : _int64 = next;
+            id : long = next;
             given.add(id);
             next++;
             return id;
@@ -206,12 +206,12 @@ class mock_ipc {
 /** a pretend other program (test_ipc().service(name)) */
 class mock_ipc_service {
     name : string;
-    process_id : _int64;
+    process_id : long;
     private guard : object = new _object_();
     private methods : list<string> = new list<string>();
     private handlers : list<(mock_ipc_call)()> = new list<(mock_ipc_call)()>();
 
-    mock_ipc_service(name: string, process_id: _int64) {
+    mock_ipc_service(name: string, process_id: long) {
         self->name = name;
         self->process_id = process_id;
     }
@@ -219,7 +219,7 @@ class mock_ipc_service {
     /** what a call of the function `method` does: `it.respond(...)`, `it.emit(...)`, `it.fail(...)` */
     def on(method: string, handler: (mock_ipc_call)()) : self {
         lock(guard) {
-            at : _int64 = methods.index_of(method);
+            at : long = methods.index_of(method);
             if(at >= 0) { handlers.put(at, handler); }
             else { methods.add(method); handlers.add(handler); }
         }
@@ -229,7 +229,7 @@ class mock_ipc_service {
     /** (mock_ipc) null when there is no on(...) for it */
     def handler_of(method: string) : (mock_ipc_call)()? {
         lock(guard) {
-            at : _int64 = methods.index_of(method);
+            at : long = methods.index_of(method);
             if(at >= 0) { return handlers.at(at); }
         }
         return null;
@@ -241,14 +241,14 @@ class mock_ipc_call {
     private service_name : string;
     private method_name : string;
     private args_text : string;
-    private caller : _int64;
-    private kind : _int64;
+    private caller : long;
+    private kind : long;
     private taking : (string)(bool)? = null;
     private wanted : bool = true;
     private answer_text : string = "[]";
     failure : ipc_exception? = null;
 
-    mock_ipc_call(service: string, method: string, args: string, caller: _int64, kind: _int64, taking: (string)(bool)?) {
+    mock_ipc_call(service: string, method: string, args: string, caller: long, kind: long, taking: (string)(bool)?) {
         service_name = service;
         method_name = method;
         args_text = args;
@@ -266,11 +266,11 @@ class mock_ipc_call {
     /** the arguments, as the JSON array they were sent as: `[2,3]`, `["cat.png",200]` */
     def args() : string { return args_text; }
 
-    /** the argument at `at` (from 0), read as a `t`: `arg<_int64>(1)`, `arg<picture>(0)` */
-    def arg<t>(at: _int64) : t {
+    /** the argument at `at` (from 0), read as a `t`: `arg<long>(1)`, `arg<picture>(0)` */
+    def arg<t>(at: long) : t {
         from := new json_reader(args_text);
         from.begin_array();
-        for(i : _int64 = 0; i < at; i++) {
+        for(i : long = 0; i < at; i++) {
             if(!from.next_item()) { throw new illegal_argument_exception("arg(" + at + "): " + method_name + " was sent " + i + " arguments"); }
             from.skip();
         }
@@ -279,7 +279,7 @@ class mock_ipc_call {
     }
 
     /** the process id of the program that called (this program's own, or a test_ipc().client(...)'s) */
-    def caller_id() : _int64 { return caller; }
+    def caller_id() : long { return caller; }
 
     /** was it @oneway (nobody waited for an answer)? */
     def is_oneway() : bool { return kind == 'O'; }
@@ -300,7 +300,7 @@ class mock_ipc_call {
         out.begin_array();
         out.next_item();
         out.begin_array();
-        for(i : _int64 = 0; i < values.size(); i++) {
+        for(i : long = 0; i < values.size(); i++) {
             out.next_item();
             ipc_value<t>.write(out, values.at(i));
         }
@@ -342,11 +342,11 @@ class mock_ipc_call {
 
 /** another program that calls a service in the test (test_ipc().client(name)) */
 class mock_ipc_client {
-    process_id : _int64;
+    process_id : long;
     private owner : mock_ipc;
     private name : string;
 
-    mock_ipc_client(owner: mock_ipc, name: string, process_id: _int64) {
+    mock_ipc_client(owner: mock_ipc, name: string, process_id: long) {
         self->owner = owner;
         self->name = name;
         self->process_id = process_id;
@@ -370,9 +370,9 @@ class mock_ipc_client {
 class ipc_value<t> {
     static def write(out: json_output, value: t) {
         if(t is string) { out.text(value); }
-        else if(t is _int64 || t is _int32 || t is _int16 || t is _int8
-                || t is _uint32 || t is _uint16 || t is _uint8) { out.text("" + value); }
-        else if(t is decimal) { out.number(value); }
+        else if(t is long || t is int || t is short || t is char
+                || t is uint || t is ushort || t is uchar) { out.text("" + value); }
+        else if(t is double) { out.number(value); }
         else if(t is bool) { out.flag(value); }
         else if(t is int_ref || t is long_ref || t is short_ref || t is uint_ref || t is ulong_ref
                 || t is ushort_ref || t is char_ref || t is uchar_ref || t is byte_ref) { out.text("" + value.value); }
@@ -384,9 +384,9 @@ class ipc_value<t> {
 
     static def read(from: json_reader) : t {
         if(t is string) { return from.text(); }
-        else if(t is _int64 || t is _int32 || t is _int16 || t is _int8
-                || t is _uint32 || t is _uint16 || t is _uint8) { return io_strings.parse_int(from.text()); }
-        else if(t is decimal) { return from.number(); }
+        else if(t is long || t is int || t is short || t is char
+                || t is uint || t is ushort || t is uchar) { return io_strings.parse_int(from.text()); }
+        else if(t is double) { return from.number(); }
         else if(t is bool) { return from.flag(); }
         else if(t is int_ref) { return new int_ref(io_strings.parse_int(from.text())); }
         else if(t is long_ref) { return new long_ref(io_strings.parse_int(from.text())); }

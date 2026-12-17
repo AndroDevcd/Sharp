@@ -18,7 +18,7 @@ import (
 /**
  * THE LAMBDA AS A FUNCTION OF ITS OWN
  *
- *      def total(items: int[]) : _int64 {
+ *      def total(items: int[]) : long {
  *          sum := 0;
  *          each(items, { n: int -> sum += n.value; });
  *          return sum;
@@ -88,8 +88,8 @@ def build_lambda(context: analysis_context, form: lambda_form, signature: lambda
 /** the sharp_function of a lambda: its parameters as written / expected, its result if known */
 def new_lambda_function(context: analysis_context, form: lambda_form, signature: lambda_signature) : sharp_function {
     p : parse_state = context.state;
-    token : _int64 = context.tree.tokens!![form.node];
-    offset : _int64 = p.start_of(token);
+    token : long = context.tree.tokens!![form.node];
+    offset : long = p.start_of(token);
     name := "lambda@" + line_of(p.table, offset) + ":" + column_of(p.table, offset);
     function := new sharp_function(D_FUNCTION, name, context.unit, form.node, context.class_of, context.file.module);
     function.flags = FLAG_STATIC;
@@ -100,7 +100,7 @@ def new_lambda_function(context: analysis_context, form: lambda_form, signature:
     function.environment = context.environment;
     function.body = form.body;
 
-    for(i : _int64 = 0; i < signature.names.size(); i++) {
+    for(i : long = 0; i < signature.names.size(); i++) {
         parameter := new sharp_parameter(signature.names.at(i), null, signature.nodes[i]);
         parameter.value_type = signature.types.at(i);
         function.parameters.add(parameter);
@@ -146,7 +146,7 @@ def lambda_context(context: analysis_context, function: sharp_function) : analys
 
 /** the parameters, as the lambda's first locals; the `it` nobody wrote is hidden but has its name */
 def declare_lambda_parameters(inner: analysis_context, function: sharp_function, signature: lambda_signature) {
-    for(i : _int64 = 0; i < signature.names.size(); i++) {
+    for(i : long = 0; i < signature.names.size(); i++) {
         variable := new local_variable(signature.names.at(i), signature.types.at(i), inner.unit, signature.nodes[i]);
         variable.is_parameter = 1;
         if(signature.hidden_it == 1) {
@@ -184,8 +184,8 @@ def analyse_lambda_body(inner: analysis_context, form: lambda_form, function: sh
  */
 def single_expression_body(inner: analysis_context, form: lambda_form, function: sharp_function) : bound_block {
     session : analysis_session = inner.session;
-    statement : _int64 = form.single_expression;
-    expression : _int64 = inner.tree.first_child!![statement];
+    statement : long = form.single_expression;
+    expression : long = inner.tree.first_child!![statement];
     block := new bound_block(inner.unit, form.body);
     inner.open_scope();
 
@@ -231,7 +231,7 @@ def settle_result(inner: analysis_context, function: sharp_function) {
     session : analysis_session = inner.session;
     returns : list<bound_statement> = inner.returns!!;
     result : resolved_type = session.types.nil_type;
-    for(i : _int64 = 0; i < returns.size(); i++) {
+    for(i : long = 0; i < returns.size(); i++) {
         value := (returns.at(i) as bound_return).value;
         if(value != null && value!!.type.kind != RT_NIL) {
             result = lambda_result_of(session, value!!);
@@ -242,7 +242,7 @@ def settle_result(inner: analysis_context, function: sharp_function) {
     function.type_state = TYPE_KNOWN;
     if(result.kind == RT_NIL) { return; }
 
-    for(i : _int64 = 0; i < returns.size(); i++) {
+    for(i : long = 0; i < returns.size(); i++) {
         returned := returns.at(i) as bound_return;
         if(returned.value == null) {
             inner.expected_result = result;
@@ -268,7 +268,7 @@ def lambda_result_of(session: analysis_session, value: bound_expression) : resol
 /** the function type of a lambda: its parameters and its result */
 def function_type_of_lambda(session: analysis_session, function: sharp_function) : resolved_type {
     parameters := new list<resolved_type>();
-    for(i : _int64 = 0; i < function.parameters.size(); i++) {
+    for(i : long = 0; i < function.parameters.size(); i++) {
         type := function.parameters.at(i).value_type;
         if(type != null) { parameters.add(type!!); } else { parameters.add(session.types.error_type); }
     }

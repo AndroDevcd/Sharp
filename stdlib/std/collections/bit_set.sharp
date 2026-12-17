@@ -19,7 +19,7 @@ mod std.collections;
  * xor_with / and_not, which makes a bit_set a fast set of small integers
  * (intersection, union, difference).
  *
- * Storage: an array of `_int64` ("words"), all 64 bits used in each. Bit 63
+ * Storage: an array of `long` ("words"), all 64 bits used in each. Bit 63
  * is the sign bit, so a word with it on is negative; only the bit operators
  * (`&`, `|`, `^`, `<<`, `>>`) touch the words, so that does not matter.
  *
@@ -27,15 +27,15 @@ mod std.collections;
  */
 class bit_set {
     /** words[i] holds the bits i*64 .. i*64 + 63; bit b of the word is index i*64 + b */
-    private words : _int64[];
+    private words : long[];
 
-    private static const bits_per_word : _int64 = 64;
+    private static const bits_per_word : long = 64;
     /** a word with all 64 bits on (in two's complement that is -1) */
-    private static const full_word : _int64 = -1;
+    private static const full_word : long = -1;
 
     /** Create an empty bit set (all bits off). */
     bit_set() {
-        words = new _int64[2];
+        words = new long[2];
     }
 
     /**
@@ -47,7 +47,7 @@ class bit_set {
     bit_set(bit_count: int_ref) {
         if(bit_count.value < 0)
             throw new illegal_argument_exception("bit_set: negative size");
-        words = new _int64[word_index(bit_count.value) + 1];
+        words = new long[word_index(bit_count.value) + 1];
     }
 
     /**
@@ -57,7 +57,7 @@ class bit_set {
      */
     def set_bit(index: int_ref) {
         check_index(index.value);
-        w : _int64 = word_index(index.value);
+        w : long = word_index(index.value);
         ensure_words(w + 1);
         words[w] = words[w] | bit_mask(index.value);
     }
@@ -69,7 +69,7 @@ class bit_set {
      */
     def clear_bit(index: int_ref) {
         check_index(index.value);
-        w : _int64 = word_index(index.value);
+        w : long = word_index(index.value);
         if(w >= sizeof(words)) return;      // beyond the stored words everything is off already
         words[w] = words[w] & (full_word ^ bit_mask(index.value));
     }
@@ -79,7 +79,7 @@ class bit_set {
      *
      * @throws out_of_bounds_exception when index is negative
      */
-    def assign(index: int_ref, value: _int64) {
+    def assign(index: int_ref, value: long) {
         if(value) set_bit(index);
         else clear_bit(index);
     }
@@ -100,9 +100,9 @@ class bit_set {
      * @return 1 when the bit is on, 0 when it is off
      * @throws out_of_bounds_exception when index is negative
      */
-    def test(index: int_ref) : _int64 {
+    def test(index: int_ref) : long {
         check_index(index.value);
-        w : _int64 = word_index(index.value);
+        w : long = word_index(index.value);
         if(w >= sizeof(words)) return 0;
         return (words[w] >> (index.value & 63)) & 1;
     }
@@ -114,7 +114,7 @@ class bit_set {
      */
     def set_range(from: int_ref, to: int_ref) {
         check_range(from.value, to.value);
-        for(i : _int64 = from.value; i < to.value; i++)
+        for(i : long = from.value; i < to.value; i++)
             set_bit(i);
     }
 
@@ -125,21 +125,21 @@ class bit_set {
      */
     def clear_range(from: int_ref, to: int_ref) {
         check_range(from.value, to.value);
-        for(i : _int64 = from.value; i < to.value; i++)
+        for(i : long = from.value; i < to.value; i++)
             clear_bit(i);
     }
 
     /** Turn every bit off. O(n). */
     def clear() {
-        for(i : _int64 = 0; i < sizeof(words); i++)
+        for(i : long = 0; i < sizeof(words); i++)
             words[i] = 0;
     }
 
     /** Number of bits that are on. O(n) in the number of words. */
-    def cardinality() : _int64 {
-        total : _int64 = 0;
-        for(i : _int64 = 0; i < sizeof(words); i++) {
-            word : _int64 = words[i];
+    def cardinality() : long {
+        total : long = 0;
+        for(i : long = 0; i < sizeof(words); i++) {
+            word : long = words[i];
             // clearing the lowest bit that is on, once per such bit
             while(word != 0) {
                 word = word & (word - 1);
@@ -151,7 +151,7 @@ class bit_set {
 
     /** true when no bit is on. O(n) in the number of words. */
     def is_empty() : bool {
-        for(i : _int64 = 0; i < sizeof(words); i++) {
+        for(i : long = 0; i < sizeof(words); i++) {
             if(words[i] != 0) return false;
         }
         return true;
@@ -161,10 +161,10 @@ class bit_set {
      * Index of the highest bit that is on, plus one; 0 when no bit is on.
      * (So all bits at index >= length() are off.)
      */
-    def length() : _int64 {
-        for(w : _int64 = sizeof(words) - 1; w >= 0; w--) {
+    def length() : long {
+        for(w : long = sizeof(words) - 1; w >= 0; w--) {
             if(words[w] != 0) {
-                for(b : _int64 = bits_per_word - 1; b >= 0; b--) {
+                for(b : long = bits_per_word - 1; b >= 0; b--) {
                     if((words[w] >> b) & 1) return w * bits_per_word + b + 1;
                 }
             }
@@ -176,16 +176,16 @@ class bit_set {
      * Index of the first bit that is ON at or after `from`, or -1 when there
      * is none. Loop over all bits that are on with:
      *
-     *     for(i : _int64 = bits.next_set_bit(0); i >= 0; i = bits.next_set_bit(i + 1)) ...
+     *     for(i : long = bits.next_set_bit(0); i >= 0; i = bits.next_set_bit(i + 1)) ...
      *
      * @throws out_of_bounds_exception when from is negative
      */
-    def next_set_bit(from: int_ref) : _int64 {
+    def next_set_bit(from: int_ref) : long {
         check_index(from.value);
-        limit : _int64 = sizeof(words) * bits_per_word;
-        i : _int64 = from.value;
+        limit : long = sizeof(words) * bits_per_word;
+        i : long = from.value;
         while(i < limit) {
-            w : _int64 = word_index(i);
+            w : long = word_index(i);
             if(words[w] == 0) {
                 i = (w + 1) * bits_per_word;        // nothing in this word: skip it whole
             } else {
@@ -202,12 +202,12 @@ class bit_set {
      *
      * @throws out_of_bounds_exception when from is negative
      */
-    def next_clear_bit(from: int_ref) : _int64 {
+    def next_clear_bit(from: int_ref) : long {
         check_index(from.value);
-        limit : _int64 = sizeof(words) * bits_per_word;
-        i : _int64 = from.value;
+        limit : long = sizeof(words) * bits_per_word;
+        i : long = from.value;
         while(i < limit) {
-            w : _int64 = word_index(i);
+            w : long = word_index(i);
             if(words[w] == full_word) {
                 i = (w + 1) * bits_per_word;        // this word is all on: skip it whole
             } else {
@@ -220,7 +220,7 @@ class bit_set {
 
     /** Keep only the bits that are also on in `other` (intersection). `other` is not changed. */
     def and_with(other: bit_set) {
-        for(i : _int64 = 0; i < sizeof(words); i++) {
+        for(i : long = 0; i < sizeof(words); i++) {
             if(i < sizeof(other.words)) words[i] = words[i] & other.words[i];
             else words[i] = 0;
         }
@@ -229,20 +229,20 @@ class bit_set {
     /** Also turn on every bit that is on in `other` (union). `other` is not changed. */
     def or_with(other: bit_set) {
         ensure_words(sizeof(other.words));
-        for(i : _int64 = 0; i < sizeof(other.words); i++)
+        for(i : long = 0; i < sizeof(other.words); i++)
             words[i] = words[i] | other.words[i];
     }
 
     /** Switch every bit that is on in `other` (afterwards a bit is on when it was on in exactly one of the two). */
     def xor_with(other: bit_set) {
         ensure_words(sizeof(other.words));
-        for(i : _int64 = 0; i < sizeof(other.words); i++)
+        for(i : long = 0; i < sizeof(other.words); i++)
             words[i] = words[i] ^ other.words[i];
     }
 
     /** Turn off every bit that is on in `other` (difference). `other` is not changed. */
     def and_not(other: bit_set) {
-        for(i : _int64 = 0; i < sizeof(words); i++) {
+        for(i : long = 0; i < sizeof(words); i++) {
             if(i < sizeof(other.words))
                 words[i] = words[i] & (full_word ^ other.words[i]);
         }
@@ -250,7 +250,7 @@ class bit_set {
 
     /** true when at least one bit is on in both sets. */
     def intersects(other: bit_set) : bool {
-        for(i : _int64 = 0; i < sizeof(words); i++) {
+        for(i : long = 0; i < sizeof(words); i++) {
             if(i < sizeof(other.words)) {
                 if((words[i] & other.words[i]) != 0) return true;
             }
@@ -260,12 +260,12 @@ class bit_set {
 
     /** true when exactly the same bits are on in both sets (their capacities may differ). */
     def same_bits(other: bit_set) : bool {
-        longest : _int64 = sizeof(words);
+        longest : long = sizeof(words);
         if(sizeof(other.words) > longest) longest = sizeof(other.words);
 
-        for(i : _int64 = 0; i < longest; i++) {
-            mine : _int64 = 0;
-            theirs : _int64 = 0;
+        for(i : long = 0; i < longest; i++) {
+            mine : long = 0;
+            theirs : long = 0;
             if(i < sizeof(words)) mine = words[i];
             if(i < sizeof(other.words)) theirs = other.words[i];
             if(mine != theirs) return false;
@@ -283,7 +283,7 @@ class bit_set {
     /** The indexes of all bits that are on, in ascending order. */
     def to_list() : list<int_ref> {
         result := new list<int_ref>();
-        for(i : _int64 = next_set_bit(0); i >= 0; i = next_set_bit(i + 1))
+        for(i : long = next_set_bit(0); i >= 0; i = next_set_bit(i + 1))
             result.add(new int_ref(i));
         return result;
     }
@@ -292,7 +292,7 @@ class bit_set {
     def to_string() : string {
         text := "{";
         first : bool = true;
-        for(i : _int64 = next_set_bit(0); i >= 0; i = next_set_bit(i + 1)) {
+        for(i : long = next_set_bit(0); i >= 0; i = next_set_bit(i + 1)) {
             if(!first) text = text + ", ";
             first = false;
             text = text + new int_ref(i);
@@ -301,36 +301,36 @@ class bit_set {
     }
 
     /** Which word holds the bit: index / 64 (the index is never negative). */
-    private def word_index(index: _int64) : _int64 {
+    private def word_index(index: long) : long {
         return index >> 6;
     }
 
     /** A word with only the bit for `index` on: bit index % 64. */
-    private def bit_mask(index: _int64) : _int64 {
-        one : _int64 = 1;
+    private def bit_mask(index: long) : long {
+        one : long = 1;
         return one << (index & 63);
     }
 
     /** Grow the word array (keeping its contents) so that it has at least `wanted` words. */
-    private def ensure_words(wanted: _int64) {
+    private def ensure_words(wanted: long) {
         if(wanted <= sizeof(words)) return;
 
-        length : _int64 = sizeof(words) * 2;
+        length : long = sizeof(words) * 2;
         if(length < wanted) length = wanted;
-        bigger := new _int64[length];
-        for(i : _int64 = 0; i < sizeof(words); i++)
+        bigger := new long[length];
+        for(i : long = 0; i < sizeof(words); i++)
             bigger[i] = words[i];
         words = bigger;
     }
 
-    private def check_index(index: _int64) {
+    private def check_index(index: long) {
         if(index < 0) {
             i : int_ref = index;
             throw new out_of_bounds_exception("bit_set: negative index $i");
         }
     }
 
-    private def check_range(from: _int64, to: _int64) {
+    private def check_range(from: long, to: long) {
         if(from < 0 || from > to) {
             a : int_ref = from;
             b : int_ref = to;

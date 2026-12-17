@@ -20,33 +20,33 @@ import ( std.io, std.math )
  *      Prometheus' own summaries use a CKMS sketch; this one answers the same questions.
  */
 class quantile_digest {
-    private compression : decimal;
-    private means : decimal[];
-    private weights : decimal[];
-    private used : _int64 = 0;
-    private buffer : decimal[];
-    private buffered : _int64 = 0;
-    private weight_total : decimal = 0;
-    private lowest : decimal = 0;
-    private highest : decimal = 0;
+    private compression : double;
+    private means : double[];
+    private weights : double[];
+    private used : long = 0;
+    private buffer : double[];
+    private buffered : long = 0;
+    private weight_total : double = 0;
+    private lowest : double = 0;
+    private highest : double = 0;
 
     /** a digest of `compression` (the error and the memory: 100 is the usual; 20 to 1000 are allowed) */
-    quantile_digest(compression: decimal) {
+    quantile_digest(compression: double) {
         if(compression < 20 || compression > 1000) {
             throw new metrics_exception("the compression of a quantile_digest is 20 to 1000, not " + compression);
         }
         self->compression = compression;
-        size : _int64 = floor(compression) as _int64;
-        means = new decimal[size * 2 + 8];
-        weights = new decimal[size * 2 + 8];
-        buffer = new decimal[size * 4];
+        size : long = floor(compression) as long;
+        means = new double[size * 2 + 8];
+        weights = new double[size * 2 + 8];
+        buffer = new double[size * 4];
     }
 
     /** how many values were added (not the number of points kept) */
-    def count() : decimal { return weight_total + buffered; }
+    def count() : double { return weight_total + buffered; }
 
     /** how many points are kept right now - never more than about twice the compression */
-    def points() : _int64 {
+    def points() : long {
         flush();
         return used;
     }
@@ -61,7 +61,7 @@ class quantile_digest {
     }
 
     /** one more value (NaN is left out) */
-    def add(value: decimal) {
+    def add(value: double) {
         if(value != value) { return; }
         if(is_empty()) { lowest = value; highest = value; }
         else {
@@ -76,10 +76,10 @@ class quantile_digest {
     /** every point of `other` is added here (how the windows of a summary are put together) */
     def merge(other: quantile_digest) {
         other.flush();
-        for(i : _int64 = 0; i < other.used; i++) { add_weighted(other.means[i], other.weights[i]); }
+        for(i : long = 0; i < other.used; i++) { add_weighted(other.means[i], other.weights[i]); }
     }
 
-    private def add_weighted(mean: decimal, weight: decimal) {
+    private def add_weighted(mean: double, weight: double) {
         if(is_empty()) { lowest = mean; highest = mean; }
         else {
             if(mean < lowest) { lowest = mean; }
@@ -97,23 +97,23 @@ class quantile_digest {
     /** the buffered values and the points are merged into at most about compression / 2 points (the k-scale of the merging digest) */
     def flush() {
         if(buffered == 0 && used <= sizeof(means) / 2) { return; }
-        total : _int64 = used + buffered;
-        m := new decimal[total];
-        w := new decimal[total];
-        for(i : _int64 = 0; i < used; i++) { m[i] = means[i]; w[i] = weights[i]; }
-        for(i : _int64 = 0; i < buffered; i++) { m[used + i] = buffer[i]; w[used + i] = 1; }
+        total : long = used + buffered;
+        m := new double[total];
+        w := new double[total];
+        for(i : long = 0; i < used; i++) { m[i] = means[i]; w[i] = weights[i]; }
+        for(i : long = 0; i < buffered; i++) { m[used + i] = buffer[i]; w[used + i] = 1; }
         weight_total = weight_total + buffered;
         buffered = 0;
         sort_pairs(m, w, total);
         // merge neighbours while a point stays small enough for where it lies in the distribution
         used = 0;
-        so_far : decimal = 0;                       // the weight before the point being built
-        at_mean : decimal = m[0];
-        at_weight : decimal = w[0];
-        for(i : _int64 = 1; i < total; i++) {
+        so_far : double = 0;                       // the weight before the point being built
+        at_mean : double = m[0];
+        at_weight : double = w[0];
+        for(i : long = 1; i < total; i++) {
             // a point may take its neighbour while the two together span at most 1 on the scale k(q) = compression / 2pi * asin(2q - 1)
             // (which is steep at both ends, so the tails keep small points and the middle large ones)
-            q_right : decimal = (so_far + at_weight + w[i]) / weight_total;
+            q_right : double = (so_far + at_weight + w[i]) / weight_total;
             if(q_right > 1) { q_right = 1; }
             if(scale(q_right) - scale(so_far / weight_total) <= 1) {
                 at_mean = at_mean + (m[i] - at_mean) * w[i] / (at_weight + w[i]);
@@ -132,27 +132,27 @@ class quantile_digest {
         used++;
     }
 
-    private def scale(q: decimal) : decimal {
+    private def scale(q: double) : double {
         return compression / TAU * asin(2 * q - 1);
     }
 
     /** bottom-up merge sort of the means with their weights */
-    private static def sort_pairs(m: decimal[], w: decimal[], count: _int64) {
+    private static def sort_pairs(m: double[], w: double[], count: long) {
         if(count < 2) { return; }
         src_m := m;
         src_w := w;
-        dst_m := new decimal[count];
-        dst_w := new decimal[count];
+        dst_m := new double[count];
+        dst_w := new double[count];
         flipped : bool = false;
-        for(width : _int64 = 1; width < count; width = width * 2) {
-            for(low : _int64 = 0; low < count; low = low + width * 2) {
-                middle : _int64 = low + width;
+        for(width : long = 1; width < count; width = width * 2) {
+            for(low : long = 0; low < count; low = low + width * 2) {
+                middle : long = low + width;
                 if(middle > count) { middle = count; }
-                high : _int64 = low + width * 2;
+                high : long = low + width * 2;
                 if(high > count) { high = count; }
-                left : _int64 = low;
-                right : _int64 = middle;
-                out : _int64 = low;
+                left : long = low;
+                right : long = middle;
+                out : long = low;
                 while(left < middle && right < high) {
                     if(src_m[left] <= src_m[right]) { dst_m[out] = src_m[left]; dst_w[out] = src_w[left]; left++; }
                     else { dst_m[out] = src_m[right]; dst_w[out] = src_w[right]; right++; }
@@ -167,7 +167,7 @@ class quantile_digest {
             flipped = !flipped;
         }
         if(flipped) {
-            for(i : _int64 = 0; i < count; i++) { m[i] = src_m[i]; w[i] = src_w[i]; }
+            for(i : long = 0; i < count; i++) { m[i] = src_m[i]; w[i] = src_w[i]; }
         }
     }
 
@@ -175,33 +175,33 @@ class quantile_digest {
      * The value that `q` (0 to 1) of what was added lies at or below: 0.5 the median, 0.99 the 99th percentile.
      * NaN when nothing was added. Throws metrics_exception for a q outside 0 to 1.
      */
-    def quantile(q: decimal) : decimal {
+    def quantile(q: double) : double {
         if(q != q || q < 0 || q > 1) { throw new metrics_exception("a quantile is 0 to 1, not " + q); }
         flush();
         if(used == 0) { return 0.0 / 0.0; }
         if(used == 1) { return means[0]; }
-        target : decimal = q * weight_total;
+        target : double = q * weight_total;
         // the first point sits at half its weight, so the lowest value is the minimum and the highest the maximum
-        before : decimal = weights[0] / 2;
+        before : double = weights[0] / 2;
         if(target <= before) {
             if(before <= 0) { return lowest; }
             return lowest + (means[0] - lowest) * (target / before);
         }
-        cumulative : decimal = 0;
-        for(i : _int64 = 0; i < used - 1; i++) {
-            centre : decimal = cumulative + weights[i] / 2;
-            next_centre : decimal = cumulative + weights[i] + weights[i + 1] / 2;
+        cumulative : double = 0;
+        for(i : long = 0; i < used - 1; i++) {
+            centre : double = cumulative + weights[i] / 2;
+            next_centre : double = cumulative + weights[i] + weights[i + 1] / 2;
             if(target <= next_centre) {
-                span : decimal = next_centre - centre;
+                span : double = next_centre - centre;
                 if(span <= 0) { return means[i + 1]; }
                 return means[i] + (means[i + 1] - means[i]) * ((target - centre) / span);
             }
             cumulative = cumulative + weights[i];
         }
-        last_centre : decimal = weight_total - weights[used - 1] / 2;
-        tail : decimal = weight_total - last_centre;
+        last_centre : double = weight_total - weights[used - 1] / 2;
+        tail : double = weight_total - last_centre;
         if(tail <= 0) { return highest; }
-        part : decimal = (target - last_centre) / tail;
+        part : double = (target - last_centre) / tail;
         if(part > 1) { part = 1; }
         return means[used - 1] + (highest - means[used - 1]) * part;
     }

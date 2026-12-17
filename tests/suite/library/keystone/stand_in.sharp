@@ -10,14 +10,14 @@ import ( std.testing, std.io, std.data, std.keystone )
 
 @entity
 class note {
-    @primary_key(auto: true) id : _int64 = 0;
+    @primary_key(auto: true) id : long = 0;
     text : string = "";
 }
 
 @dao
 class note_dao {
-    @insert def add(entry: note) : _int64;
-    @query("select count(*) from note") def how_many() : _int64;
+    @insert def add(entry: note) : long;
+    @query("select count(*) from note") def how_many() : long;
     @query("select * from note order by id") def all() : list<note>;
 }
 
@@ -36,9 +36,9 @@ class diary {
         data.close();
     }
 
-    def count() : _int64 {
+    def count() : long {
         data := notebook.open("diary.db");
-        found : _int64 = data.notes().how_many();
+        found : long = data.notes().how_many();
         data.close();
         return found;
     }

@@ -8,7 +8,7 @@ def c_serve_other_threads() {
     asm {
         int 0x5b
     };
-    server := new thread("c callbacks", true, { args: object[] -> (int_ref)
+    server := new thread("c callbacks", true, { args: object[] -> (int)
         while(c_serve_one_call()) { }
         return 0;
     });
@@ -17,7 +17,7 @@ def c_serve_other_threads() {
 
 /** the serving thread's step: wait for one call and run it; false when the program is ending */
 private def c_serve_one_call() : bool {
-    more : _int8[];
+    more : char[];
     try {
         asm {
             int 0x5a

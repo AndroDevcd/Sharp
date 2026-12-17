@@ -8,15 +8,15 @@ import ( std.testing, std.resilience, std.time, std.io )
  */
 
 class counter {
-    n : _int64 = 0;
+    n : long = 0;
     log := new list<string>();
-    def next() : _int64 {
-        v : _int64 = 0;
+    def next() : long {
+        v : long = 0;
         lock(self) { n++; v = n; }
         return v;
     }
-    def count() : _int64 {
-        v : _int64 = 0;
+    def count() : long {
+        v : long = 0;
         lock(self) { v = n; }
         return v;
     }
@@ -32,7 +32,7 @@ def waits_text(sleeps: recording_sleeper) : string {
 }
 
 /** work that fails `failures` times with an io_exception and then gives "done" */
-def failing_then_fine(attempts: counter, failures: _int64) : ()(string) {
+def failing_then_fine(attempts: counter, failures: long) : ()(string) {
     return { -> (string)
         attempts.next();
         if(attempts.count() <= failures) { throw new io_exception("try " + attempts.count()); }
@@ -69,9 +69,9 @@ class box_for_threads {
     static rejected := new counter();
     static outcome : string = "";
 
-    static def slow_user(args: object[]) : int_ref {
+    static def slow_user(args: object[]) : int {
         try {
-            gate.call({ -> (_int64) thread.sleep(300); return 0; });
+            gate.call({ -> (long) thread.sleep(300); return 0; });
             counts.next();
         } catch(e: bulkhead_full_exception) {
             rejected.next();
@@ -79,7 +79,7 @@ class box_for_threads {
         return 0;
     }
 
-    static def reset(limit: _int64, wait: _int64) {
+    static def reset(limit: long, wait: long) {
         gate = new bulkhead(limit).wait_up_to(wait);
         counts = new counter();
         rejected = new counter();
@@ -90,10 +90,10 @@ class box_for_threads {
     static bad_calls := new counter();
     static refused_calls := new counter();
 
-    static def hammer(args: object[]) : int_ref {
-        for(i : _int64 = 0; i < 200; i++) {
+    static def hammer(args: object[]) : int {
+        for(i : long = 0; i < 200; i++) {
             try {
-                breaker.call({ -> (_int64) if(i % 3 == 0) { throw new io_exception("x"); } return 1; });
+                breaker.call({ -> (long) if(i % 3 == 0) { throw new io_exception("x"); } return 1; });
                 good_calls.next();
             } catch(e: io_exception) {
                 bad_calls.next();
@@ -186,7 +186,7 @@ tests "suite.library.misc2.resilience" {
             attempts := new counter();
             retry.times(40).fixed(1000).jitter(retry_jitter.full).seed(3).use_sleeper(sleeps).call(failing_then_fine(attempts, 38));
             ok := true;
-            distinct := new hash_map<_int64, bool>();
+            distinct := new hash_map<long, bool>();
             foreach(w in sleeps.waits) { if(w < 0 || w > 1000) { ok = false; } distinct.put(w, true); }
             expect_true(ok);
             expect_true(distinct.size() > 20);
@@ -253,13 +253,13 @@ tests "suite.library.misc2.resilience" {
         }
         test "call_until retries a result that is not good enough" {
             attempts := new counter();
-            result := retry.times(5).fixed(1).use_sleeper(new recording_sleeper()).call_until<_int64>({ -> attempts.next() }, { v: _int64 -> v >= 3 });
+            result := retry.times(5).fixed(1).use_sleeper(new recording_sleeper()).call_until<long>({ -> attempts.next() }, { v: long -> v >= 3 });
             expect(result).should_be(3);
         }
         test "call_until ends with retry_exhausted_exception" {
             attempts := new counter();
             expect_throws<retry_exhausted_exception>() {
-                retry.times(3).fixed(1).use_sleeper(new recording_sleeper()).call_until<_int64>({ -> attempts.next() }, { v: _int64 -> v > 100 });
+                retry.times(3).fixed(1).use_sleeper(new recording_sleeper()).call_until<long>({ -> attempts.next() }, { v: long -> v > 100 });
             };
             expect(attempts.count()).should_be(3);
         }
@@ -273,8 +273,8 @@ tests "suite.library.misc2.resilience" {
             attempts := new counter();
             ok := new counter();
             threads := new list<thread>();
-            for(i : _int64 = 0; i < 4; i++) {
-                t := new thread("retrier", 1, { args: object[] -> (int_ref)
+            for(i : long = 0; i < 4; i++) {
+                t := new thread("retrier", 1, { args: object[] -> (int)
                     mine := new counter();
                     policy.call(failing_then_fine(mine, 2));
                     ok.next();
@@ -313,9 +313,9 @@ tests "suite.library.misc2.resilience" {
             w.bad();
             w.bad();
             ran := new counter();
-            wait : _int64 = -1;
+            wait : long = -1;
             try {
-                w.breaker.call<_int64>({ -> ran.next() });
+                w.breaker.call<long>({ -> ran.next() });
             } catch(e: circuit_open_exception) {
                 wait = e.retry_after_ms;
             }
@@ -323,7 +323,7 @@ tests "suite.library.misc2.resilience" {
             expect(wait).should_be(5000);
             w.clock.advance_millis(1200);
             try {
-                w.breaker.call<_int64>({ -> ran.next() });
+                w.breaker.call<long>({ -> ran.next() });
             } catch(e: circuit_open_exception) {
                 wait = e.retry_after_ms;
             }
@@ -406,7 +406,7 @@ tests "suite.library.misc2.resilience" {
         }
         test "exceptions that are not failures are neither counted nor hidden" {
             w := new breaker_world({ b: circuit_breaker -> b.window(2).minimum_calls(2).failure_if({ e: throwable -> e is io_exception }); });
-            for(i : _int64 = 0; i < 6; i++) {
+            for(i : long = 0; i < 6; i++) {
                 expect_throws<illegal_argument_exception>() { w.breaker.call({ -> (string) throw new illegal_argument_exception("caller's fault"); }); };
             }
             expect(w.breaker.state()).should_be(circuit_state.closed);
@@ -462,7 +462,7 @@ tests "suite.library.misc2.resilience" {
             w.clock.advance_millis(100000);
             expect(w.breaker.state()).should_be(circuit_state.open);
             w.breaker.force_closed();
-            for(i : _int64 = 0; i < 10; i++) { w.bad(); }
+            for(i : long = 0; i < 10; i++) { w.bad(); }
             expect(w.breaker.state()).should_be(circuit_state.closed);
             w.breaker.reset();
             w.bad();
@@ -487,7 +487,7 @@ tests "suite.library.misc2.resilience" {
         test "threads using one breaker leave the numbers consistent" {
             box_for_threads.breaker = new circuit_breaker("threads").window(50).minimum_calls(20).failure_rate(90).open_for(5);
             threads := new list<thread>();
-            for(i : _int64 = 0; i < 6; i++) {
+            for(i : long = 0; i < 6; i++) {
                 t := new thread("hammer " + i, 1, box_for_threads.hammer);
                 threads.add(t);
                 t.start(new object[0]);
@@ -506,7 +506,7 @@ tests "suite.library.misc2.resilience" {
         test "calls within the limit run, one more is refused at once" {
             box_for_threads.reset(2, 0);
             threads := new list<thread>();
-            for(i : _int64 = 0; i < 3; i++) {
+            for(i : long = 0; i < 3; i++) {
                 t := new thread("user " + i, 1, box_for_threads.slow_user);
                 threads.add(t);
                 t.start(new object[0]);
@@ -521,7 +521,7 @@ tests "suite.library.misc2.resilience" {
         test "a call can wait for room" {
             box_for_threads.reset(1, 1500);
             threads := new list<thread>();
-            for(i : _int64 = 0; i < 3; i++) {
+            for(i : long = 0; i < 3; i++) {
                 t := new thread("user " + i, 1, box_for_threads.slow_user);
                 threads.add(t);
                 t.start(new object[0]);
@@ -534,7 +534,7 @@ tests "suite.library.misc2.resilience" {
         test "a wait that is too short is refused" {
             box_for_threads.reset(1, 50);
             threads := new list<thread>();
-            for(i : _int64 = 0; i < 2; i++) {
+            for(i : long = 0; i < 2; i++) {
                 t := new thread("user " + i, 1, box_for_threads.slow_user);
                 threads.add(t);
                 t.start(new object[0]);
@@ -551,7 +551,7 @@ tests "suite.library.misc2.resilience" {
         }
         test "active counts while running" {
             b := new bulkhead(3);
-            seen : _int64 = -1;
+            seen : long = -1;
             b.run({ -> seen = b.active(); });
             expect(seen).should_be(1);
             expect(b.active()).should_be(0);
@@ -567,9 +567,9 @@ tests "suite.library.misc2.resilience" {
             expect(timeout_guard.call<string>(2000, { -> "quick" })).should_be("quick");
         }
         test "work that takes too long gives timeout_exception" {
-            started := nano_time().value;
+            started := nano_time();
             expect_throws<timeout_exception>() { timeout_guard.call(100, { -> (string) thread.sleep(5000); return "late"; }); };
-            expect_true((nano_time().value - started) / 1000000 < 2500);
+            expect_true((nano_time() - started) / 1000000 < 2500);
         }
         test "an exception of the work is thrown to the caller" {
             message := "";
@@ -594,14 +594,14 @@ tests "suite.library.misc2.resilience" {
     tests "hedge" {
         test "the second try wins when the first is slow" {
             tries := new counter();
-            started := nano_time().value;
+            started := nano_time();
             result := hedge.call(50, 3, { -> (string)
                 number := tries.next();
                 if(number == 1) { thread.sleep(1500); return "slow"; }
                 return "fast " + number;
             });
             expect(result).should_be("fast 2");
-            expect_true((nano_time().value - started) / 1000000 < 1200);
+            expect_true((nano_time() - started) / 1000000 < 1200);
         }
         test "a quick first try needs no second" {
             tries := new counter();
@@ -611,14 +611,14 @@ tests "suite.library.misc2.resilience" {
         }
         test "a failure starts the next try at once" {
             tries := new counter();
-            started := nano_time().value;
+            started := nano_time();
             result := hedge.call(5000, 3, { -> (string)
                 number := tries.next();
                 if(number < 3) { throw new io_exception("failed " + number); }
                 return "third";
             });
             expect(result).should_be("third");
-            expect_true((nano_time().value - started) / 1000000 < 3000);
+            expect_true((nano_time() - started) / 1000000 < 3000);
         }
         test "when every try fails the last exception is thrown" {
             tries := new counter();

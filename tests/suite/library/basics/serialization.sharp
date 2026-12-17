@@ -16,9 +16,9 @@ import ( std.testing, std.export )
 
 class address {
     street : string = "";
-    number : decimal = 0;
+    number : double = 0;
 
-    address(s: string, n: decimal) {
+    address(s: string, n: double) {
         street = s;
         number = n;
     }
@@ -26,12 +26,12 @@ class address {
 
 class person {
     name : string = "";
-    age : decimal = 0;
-    height : decimal = 0;
+    age : double = 0;
+    height : double = 0;
     excuse home : address;                 // a nested object
     work : address?;                // stays null in most tests
     lucky : int_ref = 0;                // a number box
-    excuse scores : decimal[];                 // an array of numbers
+    excuse scores : double[];                 // an array of numbers
 }
 
 class team {
@@ -42,35 +42,35 @@ class team {
 
 /** a list node: objects that point at each other */
 class node {
-    id : decimal = 0;
+    id : double = 0;
     next : node?;
 
-    node(n: decimal) { id = n; }
+    node(n: double) { id = n; }
 }
 
 class empty_thing {
 }
 
 class numbers_only {
-    whole : decimal = 0;
-    negative : decimal = 0;
-    fraction : decimal = 0;
-    large : decimal = 0;
-    tiny : decimal = 0;
+    whole : double = 0;
+    negative : double = 0;
+    fraction : double = 0;
+    large : double = 0;
+    tiny : double = 0;
 }
 
 def round_trip(original: object): object {
     return deserialize(serialize(original).to_string());
 }
 
-def make_person(name: string, age: decimal): person {
+def make_person(name: string, age: double): person {
     p := new person();
     p.name = name;
     p.age = age;
     p.height = 1.75;
     p.home = new address("Main Street", 12);
     p.lucky = 7;
-    p.scores = new decimal[3];
+    p.scores = new double[3];
     p.scores[0] = 90;
     p.scores[1] = 85.5;
     p.scores[2] = 0 - 4;
@@ -160,7 +160,7 @@ tests "suite.library.basics.serialization" {
     }
     test "a 1000 character string" {
         long_name : string = "";
-        for(i : decimal = 0; i < 100; i++) {
+        for(i : double = 0; i < 100; i++) {
             long_name = long_name + "0123456789";
         }
         long_copy := round_trip(new address(long_name, 9)) as address;
@@ -246,7 +246,7 @@ tests "suite.library.basics.serialization" {
         test "bytes cut off at any place throw, and the whole bytes still read afterwards" {
             ann.work = new address("Office Park", 3);   // every field set, the nullable one too
             kept := serialize(ann).to_string();
-            for(cut : _int64 = 1; cut < kept.size(); cut = cut + 7) {
+            for(cut : long = 1; cut < kept.size(); cut = cut + 7) {
                 expect_throws<exception>() { deserialize(kept.substring(0, cut)); };
             }
             expect((deserialize(kept) as person).name).should_be("Ann");
@@ -329,14 +329,14 @@ tests "suite.library.basics.serialization" {
     test "200 nodes: length, and the ids 0..199 added up" {
         head := new node(0);
         tail := head;
-        for(i : decimal = 1; i < 200; i++) {
+        for(i : double = 1; i < 200; i++) {
             fresh := new node(i);
             tail.next = fresh;
             tail = fresh;
         }
         long_chain := round_trip(head) as node;
-        length : decimal = 0;
-        id_sum : decimal = 0;
+        length : double = 0;
+        id_sum : double = 0;
         walker : node? = long_chain;
         while(walker != null) {
             length++;
@@ -363,13 +363,13 @@ tests "suite.library.basics.serialization" {
     test "a chain of 300 000 objects: all of them come back, in order" {
         chain_first := new node(0);
         chain_last := chain_first;
-        for(i : _int64 = 1; i < 300000; i++) {
+        for(i : long = 1; i < 300000; i++) {
             link := new node(i);
             chain_last.next = link;
             chain_last = link;
         }
         chain_copy := round_trip(chain_first) as node;
-        links : _int64 = 0;
+        links : long = 0;
         in_order : bool = true;
         at : node? = chain_copy;
         while(at != null) {
@@ -384,8 +384,8 @@ tests "suite.library.basics.serialization" {
     // ---- a large array of numbers, and many small objects in one array
     test "an array of 200 000 numbers" {
         many_scores := make_person("scores", 1);
-        many_scores.scores = new decimal[200000];
-        for(i : _int64 = 0; i < 200000; i++) { many_scores.scores[i] = i * 0.5; }
+        many_scores.scores = new double[200000];
+        for(i : long = 0; i < 200000; i++) { many_scores.scores[i] = i * 0.5; }
         scores_copy := round_trip(many_scores) as person;
         expect(sizeof(scores_copy.scores)).named("its length").should_be(200000);
         expect(scores_copy.scores[199999]).named("the last one").should_be(99999.5);
@@ -394,7 +394,7 @@ tests "suite.library.basics.serialization" {
         crowd := new team();
         crowd.title = "crowd";
         crowd.members = new person[20000];
-        for(i : _int64 = 0; i < 20000; i++) { crowd.members[i] = make_person("member " + i, i); }
+        for(i : long = 0; i < 20000; i++) { crowd.members[i] = make_person("member " + i, i); }
         crowd.lead = crowd.members[19999];
         crowd_copy := round_trip(crowd) as team;
         expect(crowd_copy.members[19999].name).named("the last one").should_be("member 19999");
@@ -404,7 +404,7 @@ tests "suite.library.basics.serialization" {
 
     // ---- many round trips
     test "200 round trips in a loop" {
-        for(i : decimal = 0; i < 200; i++) {
+        for(i : double = 0; i < 200; i++) {
             p := make_person("loop", i);
             back := round_trip(p) as person;
             expect(back.age).named("round " + i + ": age").should_be(i);

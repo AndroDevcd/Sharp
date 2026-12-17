@@ -10,28 +10,28 @@ import ( std.testing, std.io, std.data, std.keystone )
 
 @entity
 class item {
-    @primary_key(auto: true) id : _int64 = 0;
+    @primary_key(auto: true) id : long = 0;
     name : string = "";
 }
 
 @entity
 class other {
-    @primary_key(auto: true) id : _int64 = 0;
+    @primary_key(auto: true) id : long = 0;
 }
 
 @dao
 class item_dao {
-    @insert def add(entry: item) : _int64;
+    @insert def add(entry: item) : long;
     @delete def remove(entry: item);
     @query("select * from item order by id") def everyone() : flow<list<item>>;
-    @query("select count(*) from item") def how_many() : flow<_int64>;
-    @query("select * from item where id = :id") def one(id: _int64) : flow<item?>;
-    @query("select count(*) from item where name = :name") def named(name: string) : flow<_int64>;
+    @query("select count(*) from item") def how_many() : flow<long>;
+    @query("select * from item where id = :id") def one(id: long) : flow<item?>;
+    @query("select count(*) from item where name = :name") def named(name: string) : flow<long>;
 }
 
 @dao
 class other_dao {
-    @insert def add(entry: other) : _int64;
+    @insert def add(entry: other) : long;
 }
 
 @keystone(version: 1, entities: { item, other }, daos: { item_dao, other_dao }, schema_dir: "")
@@ -66,7 +66,7 @@ tests "suite.library.keystone.flows" {
     }
 
     test "watch runs at once, and again after each write to the table" {
-        seen := new list<_int64>();
+        seen := new list<long>();
         data.items().everyone().watch { found -> seen.add(found.size()); };
         expect(seen.size()).should_be(1);
         expect(seen.at(0)).should_be(0);
@@ -78,7 +78,7 @@ tests "suite.library.keystone.flows" {
     }
 
     test "a write to another table does not wake it" {
-        count : _int64 = 0;
+        count : long = 0;
         data.items().everyone().watch { found -> count = count + 1; };
         data.others().add(new other());
         data.others().add(new other());
@@ -88,7 +88,7 @@ tests "suite.library.keystone.flows" {
     test "a delete wakes it too" {
         mine := thing("a");
         mine.id = data.items().add(mine);
-        last : _int64 = 99;
+        last : long = 99;
         data.items().how_many().watch { found -> last = found; };
         expect(last).should_be(1);
         data.items().remove(mine);
@@ -96,7 +96,7 @@ tests "suite.library.keystone.flows" {
     }
 
     test "stop ends the watch" {
-        count : _int64 = 0;
+        count : long = 0;
         watching := data.items().how_many().watch { found -> count = count + 1; };
         data.items().add(thing("a"));
         expect(count).should_be(2);
@@ -108,8 +108,8 @@ tests "suite.library.keystone.flows" {
     }
 
     test "a transaction runs it once, when it has committed" {
-        count : _int64 = 0;
-        sizes := new list<_int64>();
+        count : long = 0;
+        sizes := new list<long>();
         data.items().everyone().watch { found -> count = count + 1; sizes.add(found.size()); };
         data.transaction {
             data.items().add(thing("a"));
@@ -122,7 +122,7 @@ tests "suite.library.keystone.flows" {
     }
 
     test "a transaction that is rolled back runs nothing" {
-        count : _int64 = 0;
+        count : long = 0;
         data.items().everyone().watch { found -> count = count + 1; };
         try {
             data.transaction {
@@ -146,7 +146,7 @@ tests "suite.library.keystone.flows" {
     }
 
     test "a flow with a value asks again with the same value" {
-        total : _int64 = 0;
+        total : long = 0;
         data.items().named("a").watch { found -> total = found; };
         data.items().add(thing("a"));
         expect(total).should_be(1);
@@ -166,7 +166,7 @@ tests "suite.library.keystone.flows" {
         reader := shop.open("a.db");
         writer := shop.open("a.db");
         elsewhere := shop.open("b.db");
-        count : _int64 = -1;
+        count : long = -1;
         reader.items().how_many().watch { found -> count = found; };
         expect(count).should_be(0);
         writer.items().add(thing("x"));
@@ -177,7 +177,7 @@ tests "suite.library.keystone.flows" {
 
     test "two databases in memory are two databases" {
         other := shop.memory();
-        count : _int64 = -1;
+        count : long = -1;
         data.items().how_many().watch { found -> count = found; };
         other.items().add(thing("x"));
         expect(count).should_be(0);
@@ -185,7 +185,7 @@ tests "suite.library.keystone.flows" {
     }
 
     test "closing the database ends every watch" {
-        count : _int64 = 0;
+        count : long = 0;
         watching := data.items().how_many().watch { found -> count = count + 1; };
         data.close();
         expect(!watching.is_active());

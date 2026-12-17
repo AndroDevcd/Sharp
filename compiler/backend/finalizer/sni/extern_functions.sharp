@@ -31,7 +31,7 @@ import (
  *
  * THE SIGNATURE is made from the types the declaration is written with:
  *
- *      _int8 ... _uint64, bool      i8 ... u64, u8      (c_int, c_uint, c_short ... are other names for these)
+ *      char ... ulong, bool      i8 ... u64, u8      (c_int, c_uint, c_short ... are other names for these)
  *      decimal                      f64                 (c_double)
  *      c_float                      f32                 a decimal in Sharp, a float in C
  *      c_long c_ulong c_size        long ulong size     as wide as C has them on the machine that runs the program
@@ -40,7 +40,7 @@ import (
  *      a number array               buf                 its items, in place: C reads and writes the array itself
  *      a class based on c_struct    {x:i32 y:i32}       a C struct BY VALUE: the class's fields, in order, are its members
  *        a field `name : c_char[] = new c_char[32];`    name:i8[32]     a member that is an array of that many
- *        `static const c_bytes : _int64 = 16;`          {...}=16        how many bytes C has for the struct: checked when the function is linked
+ *        `static const c_bytes : long = 16;`          {...}=16        how many bytes C has for the struct: checked when the function is linked
  *      ... written with a `?`       *{x:i32 y:i32}      a POINTER to that struct (null is C's NULL)
  *      a function type              fn(i32,i32)i32      a Sharp function C can call: (c_int, c_int)(c_int)
  *      `...` among the parameters   ...                 where the variable arguments of a C function begin (printf)
@@ -49,7 +49,7 @@ import (
  * The names c_float, c_long, c_ulong, c_size, c_ssize and pointer are aliases
  * of the library (std/c/types.sharp). An alias is the type it stands for
  * everywhere else in the compiler; HERE the name that was written decides,
- * because `c_float` and `decimal` are the same to Sharp and not to C.
+ * because `c_float` and `double` are the same to Sharp and not to C.
  *
  *      Java comparison: the function descriptors of the Foreign Function &
  *      Memory API (FunctionDescriptor.of(JAVA_INT, ADDRESS)), written by the
@@ -77,10 +77,10 @@ def written_alias_name(written: sharp_type?) : string {
 }
 
 /** does `declared` derive from the library's `c_struct` (std/c/struct.sharp)? */
-def is_c_struct(declared: sharp_class?) : _int64 {
+def is_c_struct(declared: sharp_class?) : long {
     if(declared == null) { return 0; }
     above : sharp_class? = declared!!.base_class;
-    steps : _int64 = 0;
+    steps : long = 0;
     while(above != null && steps < 64) {
         if(above!!.name == "c_struct") { return 1; }
         above = above!!.base_class;
@@ -90,15 +90,15 @@ def is_c_struct(declared: sharp_class?) : _int64 {
 }
 
 /** the whole number a literal node writes ("32"); -1 when the node is not one */
-def literal_number(unit: source_unit, node: _int64) : _int64 {
+def literal_number(unit: source_unit, node: long) : long {
     if(node < 0) { return 0 - 1; }
     tree : syntax_tree = unit.parsed!!.tree;
     if(tree.kinds!![node] != N_LITERAL) { return 0 - 1; }
     text : string = node_text(unit, node);
-    value : _int64 = 0;
+    value : long = 0;
     if(sizeof(text.data) == 0) { return 0 - 1; }
-    for(i : _int64 = 0; i < sizeof(text.data); i++) {
-        ch : _int64 = text.data!![i];
+    for(i : long = 0; i < sizeof(text.data); i++) {
+        ch : long = text.data!![i];
         if(ch == '_') { continue; }
         if(ch < '0' || ch > '9') { return 0 - 1; }
         value = value * 10 + (ch - '0');
@@ -107,16 +107,16 @@ def literal_number(unit: source_unit, node: _int64) : _int64 {
 }
 
 /** `= new c_char[32]`: the 32 of a field's value; -1 when the value is not an array of a written count */
-def array_count_of(field: sharp_field) : _int64 {
+def array_count_of(field: sharp_field) : long {
     if(field.initializer < 0) { return 0 - 1; }
     tree : syntax_tree = field.unit.parsed!!.tree;
     if(tree.kinds!![field.initializer] != N_NEW_ARRAY) { return 0 - 1; }
     return literal_number(field.unit, tree.child_of_kind(field.initializer, N_LITERAL));
 }
 
-/** `static const c_bytes : _int64 = 16;` in a struct class (or one above it): the 16; -1 when it has none */
-def declared_bytes_of(declared: sharp_class) : _int64 {
-    for(i : _int64 = 0; i < declared.fields.size(); i++) {
+/** `static const c_bytes : long = 16;` in a struct class (or one above it): the 16; -1 when it has none */
+def declared_bytes_of(declared: sharp_class) : long {
+    for(i : long = 0; i < declared.fields.size(); i++) {
         field := declared.fields.at(i);
         if(field.name == "c_bytes" && field.has(FLAG_STATIC)) { return literal_number(field.unit, field.initializer); }
     }
@@ -124,24 +124,24 @@ def declared_bytes_of(declared: sharp_class) : _int64 {
 }
 
 /** a struct class as the signature spells it: "{x:i32 y:i32}", with "=16" behind it when the class says its size */
-def c_struct_text(declared: sharp_class, depth: _int64) : string {
+def c_struct_text(declared: sharp_class, depth: long) : string {
     members : string = c_struct_members(declared, depth);
     if(sizeof(members.data) > 0 && members.data!![0] == '!') { return members; }
     if(sizeof(members.data) == 0) { return "!the struct `" + declared.name + "` has no fields: a C struct has at least one member"; }
     // (@ and the class's name first: for a struct C hands to a Sharp function, the VM makes an object of that class)
     text : string = "{@" + declared.full_name() + " " + members + "}";
-    bytes : _int64 = declared_bytes_of(declared);
+    bytes : long = declared_bytes_of(declared);
     if(bytes > 0) { text = text + "=" + bytes; }
     return text;
 }
 
 /** the members of a struct class as the signature spells them, those of its base classes first: "x:i32 y:i32" */
-def c_struct_members(declared: sharp_class, depth: _int64) : string {
+def c_struct_members(declared: sharp_class, depth: long) : string {
     text := new string_builder("");
     if(declared.base_class != null && declared.base_class!!.name != "c_struct") {
         text.append(c_struct_members(declared.base_class!!, depth));
     }
-    for(i : _int64 = 0; i < declared.fields.size(); i++) {
+    for(i : long = 0; i < declared.fields.size(); i++) {
         field := declared.fields.at(i);
         if(field.has(FLAG_STATIC)) { continue; }
         piece : string = c_member_text(field, depth);
@@ -154,7 +154,7 @@ def c_struct_members(declared: sharp_class, depth: _int64) : string {
     return text.build();
 }
 
-/** the item of an array member as the signature spells it: `c_float[]` is f32, `_int8[]` is i8 */
+/** the item of an array member as the signature spells it: `c_float[]` is f32, `char[]` is i8 */
 def c_item_text(written: sharp_type?, found: resolved_type) : string {
     if(written != null && written!!.form == TYPE_NAMED && written!!.declaration != null && written!!.declaration!!.kind == D_ALIAS) {
         name : string = written!!.declaration!!.name;
@@ -173,14 +173,14 @@ def c_item_text(written: sharp_type?, found: resolved_type) : string {
 }
 
 /** one field of a struct class */
-def c_member_text(field: sharp_field, depth: _int64) : string {
+def c_member_text(field: sharp_field, depth: long) : string {
     where : string = "the field `" + field.name + "` of the struct `" + field.owner!!.name + "`";
     if(field.value_type == null) { return "!" + where + " has no type C could know: write it, `" + field.name + " : c_int;`"; }
     found : resolved_type = field.value_type!!;
     if(found.is_array == 1) {
         // name : c_char[] = new c_char[32];   - an array member: its count is the count its value is made with
         if(found.kind != RT_INTEGER && found.kind != RT_DECIMAL) { return "!" + where + " is an array of objects: an array member of a C struct is an array of numbers"; }
-        count : _int64 = array_count_of(field);
+        count : long = array_count_of(field);
         if(count < 1) {
             return "!" + where + " is an array, and C has to know how many items it has: give the field its value, `" + field.name + " : c_char[] = new c_char[32];`";
         }
@@ -211,9 +211,9 @@ def c_function_text(written: sharp_type?, found: resolved_type) : string {
         written_result = written!!.result;
     }
     text := new string_builder("fn(");
-    count : _int64 = 0;
+    count : long = 0;
     if(found.parameters != null) { count = found.parameters!!.size(); }
-    for(i : _int64 = 0; i < count; i++) {
+    for(i : long = 0; i < count; i++) {
         one : sharp_type? = null;
         if(written_parameters != null && i < written_parameters!!.size()) { one = written_parameters!!.at(i); }
         piece : string = c_type_text(one, found.parameters!!.at(i), 0);
@@ -238,7 +238,7 @@ def c_function_text(written: sharp_type?, found: resolved_type) : string {
  * One type as the signature spells it. A type C cannot be handed comes back
  * as "!" and the reason.
  */
-def c_type_text(written: sharp_type?, type: resolved_type?, is_result: _int64) : string {
+def c_type_text(written: sharp_type?, type: resolved_type?, is_result: long) : string {
     name : string = written_alias_name(written);
     if(name == "c_float") { return "f32"; }
     if(name == "c_long") { return "long"; }
@@ -250,7 +250,7 @@ def c_type_text(written: sharp_type?, type: resolved_type?, is_result: _int64) :
     if(type == null) { return "void"; }
     found : resolved_type = type!!;
     if(found.kind == RT_NIL) { return "void"; }
-    is_number : _int64 = 0;
+    is_number : long = 0;
     if(found.kind == RT_INTEGER || found.kind == RT_DECIMAL) { is_number = 1; }
 
     if(found.is_array == 1) {
@@ -285,7 +285,7 @@ def c_type_text(written: sharp_type?, type: resolved_type?, is_result: _int64) :
  */
 def extern_functions_of(layout: program_layout) : list<extern_function> {
     found := new list<extern_function>();
-    for(i : _int64 = 0; i < layout.functions.size(); i++) {
+    for(i : long = 0; i < layout.functions.size(); i++) {
         made := layout.functions.at(i);
         if(!made.of.has(FLAG_NATIVE) || sizeof(made.of.extern_library.data) == 0) { continue; }
 
@@ -298,7 +298,7 @@ def extern_functions_of(layout: program_layout) : list<extern_function> {
         }
 
         text := new string_builder("(");
-        for(j : _int64 = 0; j < made.of.parameters.size(); j++) {
+        for(j : long = 0; j < made.of.parameters.size(); j++) {
             parameter := made.of.parameters.at(j);
             if(j > 0) { text.append(","); }
             if(j == made.of.variadic_from) { text.append("...,"); }

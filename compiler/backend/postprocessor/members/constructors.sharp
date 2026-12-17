@@ -37,10 +37,10 @@ import (
  *      E0372   `static init` with parameters
  */
 def check_constructors(prog: sharp_program, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) {
+    for(i : long = 0; i < prog.all_classes.size(); i++) {
         declared := prog.all_classes.at(i);
 
-        for(j : _int64 = 0; j < declared.constructors.size(); j++) {
+        for(j : long = 0; j < declared.constructors.size(); j++) {
             constructor := declared.constructors.at(j);
             if(constructor.name != declared.name) {
                 report_constructor_name(declared, constructor, problems);
@@ -50,7 +50,7 @@ def check_constructors(prog: sharp_program, problems: list<diagnostic>) {
             }
         }
 
-        for(j : _int64 = 0; j < declared.init_blocks.size(); j++) {
+        for(j : long = 0; j < declared.init_blocks.size(); j++) {
             check_init_block(declared, declared.init_blocks.at(j), problems);
         }
 
@@ -66,14 +66,14 @@ def check_constructors(prog: sharp_program, problems: list<diagnostic>) {
 }
 
 /** does this init block have a parameter list - `init(x: t) { }` rather than `init { }`? */
-def has_parameter_list(function: sharp_function) : _int64 {
+def has_parameter_list(function: sharp_function) : long {
     return function.unit.parsed!!.tree.child_of_kind(function.node, N_PARAMETERS) >= 0;
 }
 
 /** E0371 / E0372: the forms `init(...)` may not have */
 def check_init_block(declared: sharp_class, block: sharp_function, problems: list<diagnostic>) {
     if(!has_parameter_list(block)) { return; }
-    count : _int64 = block.parameters.size();
+    count : long = block.parameters.size();
 
     if(block.has(FLAG_STATIC)) {
         problems.add(error_at_node("E0372", "a `static init` cannot have parameters", block.unit, block.node)
@@ -98,7 +98,7 @@ def check_init_block(declared: sharp_class, block: sharp_function, problems: lis
     }
 }
 
-/** E0370: `pont(x: decimal) { }` in class point */
+/** E0370: `pont(x: double) { }` in class point */
 def report_constructor_name(declared: sharp_class, constructor: sharp_function, problems: list<diagnostic>) {
     d := error_at_node("E0370", "`" + constructor.name + "` looks like a constructor, but the class is called `" + declared.name + "`",
                        constructor.unit, constructor.node)

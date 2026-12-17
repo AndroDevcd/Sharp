@@ -7,9 +7,9 @@ import ( std.testing, std.io, std.data, std.crypto, std.time, std.pki, suite.lib
  * OpenSSL's requests; names from text.
  */
 
-def now() : _int64 { return pki_util.epoch_of(2026, 12, 10, 12, 0, 0); }
+def now() : long { return pki_util.epoch_of(2026, 12, 10, 12, 0, 0); }
 
-def to_hex(data: _int8[]?) : string { return hex.encode_bytes(data); }
+def to_hex(data: char[]?) : string { return hex.encode_bytes(data); }
 
 def root_builder() : x509_builder {
     return new x509_builder().subject("CN=Built Root,O=Test,C=US").valid_for_days(now() - 86400, 3650);
@@ -69,9 +69,9 @@ tests "suite.library.pki.x509_build" {
             expect(root.signature_algorithm_name()).should_be("sha256WithRSAEncryption");
             expect_true(root.is_self_signed());
             leaf_key := ec_private_key.generate(ec_curve.P256);
-            kinds := new _int64[] { hash_kind.SHA256, hash_kind.SHA384, hash_kind.SHA512 };
+            kinds := new long[] { hash_kind.SHA256, hash_kind.SHA384, hash_kind.SHA512 };
             names := new string[] { "sha256WithRSAEncryption", "sha384WithRSAEncryption", "sha512WithRSAEncryption" };
-            for(i : _int64 = 0; i < 3; i++) {
+            for(i : long = 0; i < 3; i++) {
                 leaf : x509_certificate = new x509_builder().subject("CN=rsa.test").public_key(leaf_key.public_part()).dns_name("rsa.test").valid_for_days(now(), 30).server_certificate().hash(kinds[i]).sign(root, ca_key);
                 expect(leaf.signature_algorithm_name()).should_be(names[i]);
                 expect(reason_of(verifier_for(root).hostname("rsa.test"), leaf)).should_be("ok");
@@ -120,10 +120,10 @@ tests "suite.library.pki.x509_build" {
             expect_false((a.serial_number()[0] & 0x80) != 0);
             c : x509_certificate = root_builder().serial(4660).self_sign(key);
             expect(c.serial_hex()).should_be("1234");
-            d : x509_certificate = root_builder().serial(new _int8[] { 0xFF - 256, 1 }).self_sign(key);
+            d : x509_certificate = root_builder().serial(new char[] { 0xFF - 256, 1 }).self_sign(key);
             expect(d.serial_hex()).should_be("00ff01".substring(2, 6));
-            expect_throws<certificate_exception>() { root_builder().serial(new _int8[21]); };
-            expect_throws<certificate_exception>() { root_builder().serial(new _int8[0]); };
+            expect_throws<certificate_exception>() { root_builder().serial(new char[21]); };
+            expect_throws<certificate_exception>() { root_builder().serial(new char[0]); };
         }
         test "times before 2050 are UTCTime, after that GeneralizedTime, and both read back" {
             key := ec_private_key.generate(ec_curve.P256);
@@ -242,9 +242,9 @@ tests "suite.library.pki.x509_build" {
         test "a request whose bytes were changed does not verify" {
             key := ec_private_key.generate(ec_curve.P256);
             request : x509_request = x509_request.create(key, "CN=abc.test", new list<general_name>());
-            bytes : _int8[] = request.to_der();
-            at : _int64 = 0;
-            for(i : _int64 = 0; i < sizeof(bytes) - 4; i++) { if(bytes[i] == 'a' && bytes[i + 1] == 'b' && bytes[i + 2] == 'c') { at = i; } }
+            bytes : char[] = request.to_der();
+            at : long = 0;
+            for(i : long = 0; i < sizeof(bytes) - 4; i++) { if(bytes[i] == 'a' && bytes[i + 1] == 'b' && bytes[i + 2] == 'c') { at = i; } }
             bytes[at] = 'x';
             changed : x509_request = x509_request.parse_der(bytes);
             expect(changed.subject().common_name()!!).should_be("xbc.test");
@@ -264,10 +264,10 @@ tests "suite.library.pki.x509_build" {
         }
         test "garbage and certificates are not requests" {
             expect_throws<certificate_exception>() { x509_request.parse_pem(pki_fixtures.rsa_leaf); };
-            expect_throws<certificate_exception>() { x509_request.parse_der(new _int8[] { 0x30, 0 }); };
+            expect_throws<certificate_exception>() { x509_request.parse_der(new char[] { 0x30, 0 }); };
             expect_throws<certificate_exception>() { x509_request.parse_der(null); };
-            full : _int8[] = pem_codec.decode_one(pki_fixtures.csr, "CERTIFICATE REQUEST");
-            for(n : _int64 = 0; n < sizeof(full); n = n + 5) {
+            full : char[] = pem_codec.decode_one(pki_fixtures.csr, "CERTIFICATE REQUEST");
+            for(n : long = 0; n < sizeof(full); n = n + 5) {
                 expect_throws<certificate_exception>() { x509_request.parse_der(native_crypto.slice(full, 0, n)); };
             }
         }
@@ -343,7 +343,7 @@ tests "suite.library.pki.x509_build" {
         }
         test "a name with too many parts" {
             parts := new string_builder("");
-            for(i : _int64 = 0; i < 70; i++) { if(i > 0) { parts.append(","); } parts.append("OU=x"); }
+            for(i : long = 0; i < 70; i++) { if(i > 0) { parts.append(","); } parts.append("OU=x"); }
             expect_throws<certificate_exception>() { x509_name.parse(parts.build()); };
         }
         test "reading a name with an empty relative name or a wrong shape fails" {
@@ -373,7 +373,7 @@ tests "suite.library.pki.x509_build" {
     }
 }
 
-def from_hex(text: string) : _int8[] {
-    if(text.size() == 0) { return new _int8[0]; }
+def from_hex(text: string) : char[] {
+    if(text.size() == 0) { return new char[0]; }
     return hex.decode_bytes(text)!!;
 }

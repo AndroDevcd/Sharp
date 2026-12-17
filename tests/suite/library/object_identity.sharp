@@ -8,9 +8,9 @@ import ( std.testing )
  * place (IR_IDENTITY), with -O and without, in the interpreter and in machine code.
  */
 
-class holder { n : _int64 = 0; }
+class holder { n : long = 0; }
 
-def identity_of(of: holder) : _int64 { return of.identity_hash(); }
+def identity_of(of: holder) : long { return of.identity_hash(); }
 
 tests "suite.library.object_identity" {
     test "one object always gives the same number" {
@@ -32,10 +32,10 @@ tests "suite.library.object_identity" {
 
     test "in a loop run often enough to be compiled to machine code" {
         kept := new holder[64];
-        for(i : _int64 = 0; i < 64; i++) { kept[i] = new holder(); }
-        differ : _int64 = 0;
-        for(round : _int64 = 0; round < 20000; round++) {
-            at : _int64 = round % 64;
+        for(i : long = 0; i < 64; i++) { kept[i] = new holder(); }
+        differ : long = 0;
+        for(round : long = 0; round < 20000; round++) {
+            at : long = round % 64;
             if(identity_of(kept[at]) != identity_of(kept[(at + 1) % 64])) { differ++; }
             if(kept[at].identity_hash() != identity_of(kept[at])) { differ = 0 - 1000000; }
         }
@@ -44,7 +44,7 @@ tests "suite.library.object_identity" {
 
     test "called through a function value: the library's own body" {
         made := new holder();
-        asked : (holder)(_int64) = identity_of;
+        asked : (holder)(long) = identity_of;
         expect(asked(made)).should_be(made.identity_hash());
     }
 }

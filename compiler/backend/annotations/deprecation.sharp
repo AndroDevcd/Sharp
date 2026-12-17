@@ -53,11 +53,11 @@ def deprecation_text(prog: sharp_program, declared: sharp_declaration) : string?
  * Is code of the class `around` (null: code of no class) one of the quiet
  * places for a use of `declared`?
  */
-def deprecation_is_quiet_in(prog: sharp_program, declared: sharp_declaration, around: sharp_class?) : _int64 {
+def deprecation_is_quiet_in(prog: sharp_program, declared: sharp_declaration, around: sharp_class?) : long {
     if(around == null) { return 0; }
     written : sharp_declaration = as_written(declared);
     current : sharp_class? = around!!.written;
-    for(depth : _int64 = 0; current != null && depth < 64; depth++) {
+    for(depth : long = 0; current != null && depth < 64; depth++) {
         if(current!! == written) { return 1; }                                 // the deprecated class itself
         if(written.owner != null && written.owner!!.written == current!!) { return 1; }     // the class the member belongs to
         if(has_library_mark(prog, current!!, MARK_DEPRECATED) == 1) { return 1; }    // code that is deprecated too

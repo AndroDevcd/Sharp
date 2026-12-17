@@ -97,9 +97,9 @@ mkdir -p "$WORK/src" "$WORK/my lib/sub/deeper" "$WORK/my lib/folder.sharp" "$WOR
 cd "$WORK" || exit 1
 
 printf 'mod main;\nimport (helper)\ndef main() { println("sum " + (top_value() + helper_value() + deep_value())); }\n' > src/prog.sharp
-printf 'mod helper;\ndef top_value() : _int64 { return 100; }\n' > "my lib/top.sharp"
-printf 'mod helper;\ndef helper_value() : _int64 { return 20; }\n' > "my lib/sub/helper.sharp"
-printf 'mod helper;\ndef deep_value() : _int64 { return 3; }\n' > "my lib/sub/deeper/deep.sharp"
+printf 'mod helper;\ndef top_value() : long { return 100; }\n' > "my lib/top.sharp"
+printf 'mod helper;\ndef helper_value() : long { return 20; }\n' > "my lib/sub/helper.sharp"
+printf 'mod helper;\ndef deep_value() : long { return 3; }\n' > "my lib/sub/deeper/deep.sharp"
 printf 'this is not Sharp\n' > "my lib/notes.txt"
 printf 'mod helper;\ndef broken( { this does not parse\n' > "my lib/.hidden/broken.sharp"
 
@@ -184,7 +184,7 @@ printf 'mod main;
 def main() { println("ran"); }
 ' > src/hello.sharp
 printf 'mod main;
-def main() { count : _int64 = "text"; }
+def main() { count : long = "text"; }
 ' > src/wrong.sharp
 # exits_with <name> <code> <arguments...>
 exits_with() {
@@ -313,11 +313,11 @@ done
 #     that take two locks in opposite order are named as a deadlock, with where each waits, and again when the program ends
 printf 'mod main;
 import ( std.io )
-class box { n : decimal = 0; }
+class box { n : double = 0; }
 first := new box();
 second := new box();
 def counts(args: object[]) : int {
-    for(i : decimal = 0; i < 30; i++) { lock(first) { thread.sleep(1); first.n++; } }
+    for(i : double = 0; i < 30; i++) { lock(first) { thread.sleep(1); first.n++; } }
     return 0;
 }
 def one_way(args: object[]) : int { lock(first) { thread.sleep(150); lock(second) { first.n++; } } return 0; }
@@ -370,12 +370,12 @@ if [ ! -e no_table.tsv ]; then pass; else fail "profile_file_plain" "a program b
 #     imports, `module#name(...)` says which, a function that fits better is simply called, and the file's own
 #     module wins over what it imports
 mkdir -p src/two
-printf 'mod first;\ndef nearest(x: decimal) : decimal { return 111; }\ndef widest(x: decimal) : decimal { return 1; }\n' > src/two/first.sharp
-printf 'mod second;\ndef nearest(x: decimal) : decimal { return 222; }\ndef widest(x: string) : decimal { return 2; }\n' > src/two/second.sharp
+printf 'mod first;\ndef nearest(x: double) : double { return 111; }\ndef widest(x: double) : double { return 1; }\n' > src/two/first.sharp
+printf 'mod second;\ndef nearest(x: double) : double { return 222; }\ndef widest(x: string) : double { return 2; }\n' > src/two/second.sharp
 printf 'mod main;\nimport ( std.io, std.io.console, first, second )\ndef main() { println("" + nearest(2.5)); }\n' > src/two/plain.sharp
 printf 'mod main;\nimport ( std.io, std.io.console, second, first )\ndef main() { println("" + nearest(2.5)); }\n' > src/two/turned.sharp
 printf 'mod main;\nimport ( std.io, std.io.console, first, second )\ndef main() { println("" + first#nearest(2.5) + " " + second#nearest(2.5) + " " + widest(4) + " " + widest("four")); }\n' > src/two/named.sharp
-printf 'mod main;\nimport ( std.io, std.io.console, first, second )\ndef nearest(x: decimal) : decimal { return 333; }\ndef main() { println("" + nearest(2.5)); }\n' > src/two/own.sharp
+printf 'mod main;\nimport ( std.io, std.io.console, first, second )\ndef nearest(x: double) : double { return 333; }\ndef main() { println("" + nearest(2.5)); }\n' > src/two/own.sharp
 refused same_name_two_imports "E0520" src/two/first.sharp src/two/second.sharp src/two/plain.sharp -L "$LIBRARY"
 if grep -q "first#nearest(...)\` or \`second#nearest(...)" same_name_two_imports.txt; then pass; else fail "same_name_help" "the help does not name both modules:" "$(grep -m1 help same_name_two_imports.txt)"; fi
 refused same_name_imports_turned "E0520" src/two/first.sharp src/two/second.sharp src/two/turned.sharp -L "$LIBRARY"
@@ -398,7 +398,7 @@ refused missing_source_hint "did you mean \`hello.sharp\`" src/helo.sharp -L "$L
 compile errlmt_syntax.txt src/many.sharp -L "$LIBRARY" -errlmt 3 -c
 if [ "$(grep -c '^error\[' errlmt_syntax.txt)" = 3 ] && grep -q "27 more error(s) not shown" errlmt_syntax.txt; then pass; else fail "errlmt_syntax" "-errlmt 3 did not limit the syntax errors to 3:" "$(grep -c '^error\[' errlmt_syntax.txt) shown"; fi
 # 18. -ir and -analysis show the program's last file, not the library's
-printf 'mod main;\ndef twice_it(x: _int64) : _int64 { return x * 2; }\ndef main() { println("" + twice_it(4)); }\n' > src/inspect.sharp
+printf 'mod main;\ndef twice_it(x: long) : long { return x * 2; }\ndef main() { println("" + twice_it(4)); }\n' > src/inspect.sharp
 compile inspect_ir.txt src/inspect.sharp -L "$LIBRARY" -o inspect.exe -ir
 grep -q "^ir of main#__srt_global.twice_it" inspect_ir.txt && pass || fail "ir_with_library" "-ir did not print the program's function"
 compile inspect_analysis.txt src/inspect.sharp -L "$LIBRARY" -c -analysis
@@ -442,7 +442,7 @@ if [ -f demo/tests/main_tests.sharp ] && "$SHARP" demo/build/outputs/demo_tests 
 mkdir -p market/src market/tests
 printf '{ "output": "market", "extern_lib": [ "%s" ] }\n' "$LIBRARY" > market/settings.json
 printf 'mod main;
-def price(count: _int64) : _int64 { return count * 3; }
+def price(count: long) : long { return count * 3; }
 def main() { println("the program"); }
 ' > market/src/main.sharp
 cat > market/tests/price_tests.sharp <<'EOF'
@@ -618,13 +618,13 @@ else fail "declarations_test_only" "-test-only of a test of ui.login did not run
 cat > src/decl_file.sharp <<'EOF'
 mod main;
 import ( std.testing )
-def double(n: _int64) : _int64 { return n * 2; }
-def broken() : _int64 { throw new illegal_state_exception("the till is closed"); }
+def twice(n: long) : long { return n * 2; }
+def broken() : long { throw new illegal_state_exception("the till is closed"); }
 def main() { println("the program"); }
 tests "doubling" {
-    test "twice two" { expect(double(2) == 4); }
+    test "twice two" { expect(twice(2) == 4); }
 }
-test "a loose one" { expect(double(0) == 0); }
+test "a loose one" { expect(twice(0) == 0); }
 EOF
 compile decl_file.txt src/decl_file.sharp -j 1 -L "$LIBRARY" -tests -o file_tests.exe
 "$SHARP" file_tests.exe > decl_file_run.txt 2>&1
@@ -636,8 +636,8 @@ builds_and_prints declarations_file_program "the program" src/decl_file.sharp -j
 cat > src/decl_fails.sharp <<'EOF'
 mod decl_fails;
 import ( std.testing )
-def total(a: _int64, b: _int64) : _int64 { return a + b; }
-def broken() : _int64 { throw new illegal_state_exception("the till is closed"); }
+def total(a: long, b: long) : long { return a + b; }
+def broken() : long { throw new illegal_state_exception("the till is closed"); }
 tests "sums" {
     test "adds" { expect(total(1, 2) == 4); }
     test "throws" { broken(); }
@@ -693,7 +693,7 @@ cat > common_lib/store.sharp <<'EOF'
 mod common;
 import ( std.testing )
 interface vault { def open() : bool; }
-def stored() : _int64 { return 4; }
+def stored() : long { return 4; }
 test "saves" { s := subject<vault>(); expect(true); }
 EOF
 printf 'mod main;\nimport ( common )\ndef main() { println("stored " + stored()); }\n' > uses_lib/src/main.sharp
@@ -767,7 +767,7 @@ else fail "declarations_group_twice_words" "E0941 for a file's group of loose te
 # the note says the folder was left out, and the help names -tests
 mkdir -p nomain/src nomain/tests
 printf '{ "output": "nomain", "extern_lib": [ "%s" ] }\n' "$LIBRARY" > nomain/settings.json
-printf 'mod lib;\ndef answer() : _int64 { return 42; }\n' > nomain/src/lib.sharp
+printf 'mod lib;\ndef answer() : long { return 42; }\n' > nomain/src/lib.sharp
 printf 'mod lib_tests;\nimport ( std.testing, lib )\ntests "lib" { test "answers" { expect(answer() == 42); } }\n' > nomain/tests/lib_tests.sharp
 exits_with declarations_folder_left_out 1 -P nomain
 if grep -q "error\[E0975\]" declarations_folder_left_out.txt && grep -q 'the tests folder (`tests/`) is left out of a build that is not a tests build' declarations_folder_left_out.txt \
@@ -810,8 +810,8 @@ mkdir -p parts_lib asks_parts/src two_clocks_lib two_clocks/src
 cat > parts_lib/parts.sharp <<'EOF'
 mod parts;
 import ( std.di )
-interface clock { def now() : _int64; }
-class wall_clock : clock { override def now() : _int64 { return 7; } }
+interface clock { def now() : long; }
+class wall_clock : clock { override def now() : long { return 7; } }
 component { single { replacable<clock>() { return new wall_clock(); } } }
 EOF
 cat > asks_parts/src/main.sharp <<'EOF'
@@ -829,12 +829,12 @@ else fail "broken_component" "a mistake in a component of another file was not t
 
 cat > two_clocks_lib/one.sharp <<'EOF'
 mod one;
-interface clock { def now() : _int64; }
+interface clock { def now() : long; }
 EOF
 cat > two_clocks_lib/two.sharp <<'EOF'
 mod two;
-interface clock { def now() : _int64; }
-class ticking : clock { override def now() : _int64 { return 7; } }
+interface clock { def now() : long; }
+class ticking : clock { override def now() : long { return 7; } }
 component { single { new ticking() as clock } }
 EOF
 cat > two_clocks/src/main.sharp <<'EOF'
@@ -888,14 +888,14 @@ grep -q "takes a class or an interface" mock_enum.txt && pass || fail "mock_enum
 cat > src/mock_number.sharp <<'EOF'
 mod main;
 import ( std.testing )
-tests "m" { test "t" { made := mock<_int64>(); } }
+tests "m" { test "t" { made := mock<long>(); } }
 EOF
 refused mock_number "takes a class or an interface" src/mock_number.sharp -j 1 -stdlib "$LIBRARY" -tests
 # a function without a written result type whose value is nothing a mock can answer with: E0716, at the function
 cat > src/mock_no_answer.sharp <<'EOF'
 mod main;
 import ( std.testing )
-class gauge { level : _int64? = null; def read() := level; }
+class gauge { level : long? = null; def read() := level; }
 tests "m" { test "t" { made := mock<gauge>(); } }
 EOF
 refused mock_no_answer "E0716" src/mock_no_answer.sharp -j 1 -stdlib "$LIBRARY" -tests
@@ -910,9 +910,9 @@ cat > src/mock_names.sharp <<'EOF'
 mod main;
 import ( std.io, std.testing )
 class engine {
-    made : _int64 = 4;
-    def mock_state() : _int64 { return 1; }
-    def mock_made() : _int64 { return 2; }
+    made : long = 4;
+    def mock_state() : long { return 1; }
+    def mock_made() : long { return 2; }
 }
 tests "m" {
     test "t" { e := mock<engine>(); given { e.mock_state(); }.returns(7); expect(e.mock_state() + e.mock_made()).should_be(7); }
@@ -941,26 +941,26 @@ grep -q "^1 error(s)" function_fit.txt && pass || fail "function_fit" "the safe 
 # constructor, and says what to write
 cat > src/field_value.sharp <<'EOF'
 mod main;
-class wheel { size : _int64 = 0; }
-class cart { front : wheel; cart() { front = new wheel(); } cart(n: _int64) { } }
+class wheel { size : long = 0; }
+class cart { front : wheel; cart() { front = new wheel(); } cart(n: long) { } }
 def main(args: string[]) { c := new cart(1); }
 EOF
 refused field_value "E0727.: the field .front. of .cart. is not given a value" src/field_value.sharp -j 1 -stdlib "$LIBRARY"
-if grep -q "the constructor .cart(_int64). does not assign it on every path" field_value.txt && grep -q "front : wheel = ...;" field_value.txt \
+if grep -q "the constructor .cart(long). does not assign it on every path" field_value.txt && grep -q "front : wheel = ...;" field_value.txt \
    && grep -q "front : wheel?;" field_value.txt; then pass
 else fail "field_value_words" "E0727 does not name the constructor or say what to write:" "$(grep "= note\|= help" field_value.txt | head -4)"; fi
 # a function that gives back a function value: a mock has nothing it could cast to one
 cat > src/mock_function_value.sharp <<'EOF'
 mod main;
 import ( std.testing )
-class gauge { def reader() : ()(_int64) { return { -> (_int64) return 1; }; } }
+class gauge { def reader() : ()(long) { return { -> (long) return 1; }; } }
 tests "m" { test "t" { made := mock<gauge>(); } }
 EOF
 refused mock_function_value "gives back a function value" src/mock_function_value.sharp -j 1 -stdlib "$LIBRARY" -tests
 cat > src/mock_generic_function.sharp <<'EOF'
 mod main;
 import ( std.testing )
-class gauge { def read<t>(x: t) : _int64 { return 12; } }
+class gauge { def read<t>(x: t) : long { return 12; } }
 tests "m" { test "t" { made := mock<gauge>(); } }
 EOF
 refused mock_generic_function "gauge.read. has type parameters" src/mock_generic_function.sharp -j 1 -stdlib "$LIBRARY" -tests
@@ -975,14 +975,14 @@ refused mock_nothing "there is no type named .nowhere." src/mock_nothing.sharp -
 cat > src/subject_nothing.sharp <<'EOF'
 mod main;
 import ( std.testing )
-interface clock { def now() : _int64; }
+interface clock { def now() : long; }
 tests "m" { test "t" { made := subject<clock>(); } }
 EOF
 refused subject_nothing "subject<...>() makes a CLASS" src/subject_nothing.sharp -j 1 -stdlib "$LIBRARY" -tests
 cat > src/subject_field.sharp <<'EOF'
 mod main;
 import ( std.testing )
-class gauge { def read<t>(x: t) : _int64 { return 12; } }
+class gauge { def read<t>(x: t) : long { return 12; } }
 class car { inject dial : gauge; }
 component parts { factory { new gauge() } }
 tests "m" { test "t" { made := subject<car>(); } }
@@ -991,8 +991,8 @@ refused subject_field "its field .car.dial. injects a .gauge., and a mock cannot
 # a class of the program that is NAMED subject or mock is still a class: `new subject<...>(...)` is not the built-in
 cat > src/subject_named.sharp <<'EOF'
 mod main;
-class subject<t> { held : _int64 = 0; subject(held: _int64) { self->held = held; } }
-class mock<t> { held : _int64 = 5; }
+class subject<t> { held : long = 0; subject(held: long) { self->held = held; } }
+class mock<t> { held : long = 5; }
 def main(args: string[]) {
     one := new subject<string>(37);
     other := new mock<string>();
@@ -1005,7 +1005,7 @@ builds_and_prints subject_named "held 42" src/subject_named.sharp -j 1 -stdlib "
 cat > src/mock_cached.sharp <<'EOF'
 mod main;
 import ( std.io, std.testing )
-interface clock { def now() : _int64; }
+interface clock { def now() : long; }
 tests "m" {
     test "t" { c := mock<clock>(); given { c.now(); }.returns(5); expect(c.now()).should_be(5); }
 }
@@ -1024,8 +1024,8 @@ import ( std.io, std.testing )
 class till {
     open : bool = false;
     helper : till? = null;
-    def sell() : _int64 { if(!open) { throw new illegal_state_exception("the till is closed"); } return 1; }
-    def ask_helper() : _int64 { return helper!!.sell(); }
+    def sell() : long { if(!open) { throw new illegal_state_exception("the till is closed"); } return 1; }
+    def ask_helper() : long { return helper!!.sell(); }
 }
 tests "m" {
     test "says something" { new till().sell(); }
@@ -1052,7 +1052,7 @@ else pass; fi
 cat > src/verify_nothing.sharp <<'EOF'
 mod main;
 import ( std.io, std.testing )
-interface clock { def now() : _int64; }
+interface clock { def now() : long; }
 def check_nothing() {
     verify { }.once();
 }
@@ -1069,7 +1069,7 @@ else fail "verify_nothing" "an exception thrown inside the framework does not sh
 cat > src/uncaught.sharp <<'EOF'
 mod main;
 import ( std.io )
-def sell() : _int64 { throw new illegal_state_exception("the till is closed"); }
+def sell() : long { throw new illegal_state_exception("the till is closed"); }
 def main(args: string[]) { sell(); }
 EOF
 compile uncaught.txt src/uncaught.sharp -j 1 -stdlib "$LIBRARY" -o uncaught.exe

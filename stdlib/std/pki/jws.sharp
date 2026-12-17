@@ -5,9 +5,9 @@ import ( std.io, std.data, std.crypto )
 /** The limits a token check applies before it reads anything: how big a token may be and how small an RSA key. */
 class jws_limits {
     /** the longest compact token in characters (16 KiB); a longer one is refused before any decoding */
-    most_size : _int64 = 16384;
+    most_size : long = 16384;
     /** the smallest RSA key in bits that signs or verifies (2048, as RFC 7518 says) */
-    min_rsa_bits : _int64 = 2048;
+    min_rsa_bits : long = 2048;
 
     jws_limits() {}
 }
@@ -15,11 +15,11 @@ class jws_limits {
 /** What a good signature check found: the header, the payload bytes, the algorithm, and the key that verified. */
 class jws_result {
     header : json_value;
-    payload : _int8[];
+    payload : char[];
     algorithm : string;
     key : jwk;
 
-    jws_result(header: json_value, payload: _int8[], algorithm: string, key: jwk) {
+    jws_result(header: json_value, payload: char[], algorithm: string, key: jwk) {
         self->header = header;
         self->payload = payload;
         self->algorithm = algorithm;
@@ -65,12 +65,12 @@ class jws {
     static def algorithms() : list<string> {
         made := new list<string>();
         names := new string[] { "HS256", "HS384", "HS512", "RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA" };
-        for(i : _int64 = 0; i < sizeof(names); i++) { made.add(names[i]); }
+        for(i : long = 0; i < sizeof(names); i++) { made.add(names[i]); }
         return made;
     }
 
     /** the hash of an algorithm name; 0 for EdDSA and unknown names */
-    static def hash_of(algorithm: string) : _int64 {
+    static def hash_of(algorithm: string) : long {
         if(algorithm == "HS256" || algorithm == "RS256" || algorithm == "PS256" || algorithm == "ES256") { return hash_kind.SHA256; }
         if(algorithm == "HS384" || algorithm == "RS384" || algorithm == "PS384" || algorithm == "ES384") { return hash_kind.SHA384; }
         if(algorithm == "HS512" || algorithm == "RS512" || algorithm == "PS512" || algorithm == "ES512") { return hash_kind.SHA512; }
@@ -84,7 +84,7 @@ class jws {
     // ---------------------------------------------------------------- signing
 
     /** a token for `payload` signed with `key` (a private key, or a symmetric key for HS*). The header is {"alg":...} and {"kid":...} when the key has one. */
-    static def sign(algorithm: string, key: jwk, payload: _int8[]?) : string {
+    static def sign(algorithm: string, key: jwk, payload: char[]?) : string {
         header := json_value.new_object();
         header.put_string("alg", algorithm);
         if(key.kid != null) { header.put_string("kid", key.kid!!); }
@@ -92,20 +92,20 @@ class jws {
     }
 
     /** the same with a header of the caller ("typ", "cty" ...); its "alg" names the algorithm */
-    static def sign(header: json_value, key: jwk, payload: _int8[]?) : string {
+    static def sign(header: json_value, key: jwk, payload: char[]?) : string {
         if(!header.has("alg") || !header.member("alg").is_string()) { throw new token_exception("algorithm", "the header has no alg"); }
         algorithm : string = header.member("alg").as_string();
         if(algorithm == "none" || !is_known(algorithm)) { throw new token_exception("algorithm", "the algorithm " + algorithm + " is not offered"); }
         if(header.has("crit") || header.has("b64")) { throw new token_exception("unsupported", "crit and b64 headers are not supported"); }
         input : string = pki_util.base64url_encode(header.to_string()!!.data) + "." + pki_util.base64url_encode(payload);
-        signature : _int8[] = sign_input(algorithm, key, input.data!!, new jws_limits());
+        signature : char[] = sign_input(algorithm, key, input.data!!, new jws_limits());
         return input + "." + pki_util.base64url_encode(signature);
     }
 
     /** the signature of `input` (the ASCII bytes of header.payload) */
-    static def sign_input(algorithm: string, key: jwk, input: _int8[], limits: jws_limits) : _int8[] {
+    static def sign_input(algorithm: string, key: jwk, input: char[], limits: jws_limits) : char[] {
         if(!key.suits(algorithm)) { throw new token_exception("key", "this " + key.kty + " key does not suit " + algorithm); }
-        kind : _int64 = hash_of(algorithm);
+        kind : long = hash_of(algorithm);
         try {
             if(key.kty == jwk.OCT) {
                 check_secret(key.secret()!!, kind);
@@ -135,9 +135,9 @@ class jws {
         parts : list<string> = io_strings.split(token, '.');
         if(parts.size() == 5) { throw new token_exception("malformed", "this is an encrypted token (JWE), not a signed one"); }
         if(parts.size() != 3) { throw new token_exception("malformed", "a signed token has three parts separated by dots"); }
-        header_bytes : _int8[] = pki_util.base64url_decode(parts.at(0), "the header");
-        payload_bytes : _int8[] = pki_util.base64url_decode(parts.at(1), "the payload");
-        signature : _int8[] = pki_util.base64url_decode(parts.at(2), "the signature");
+        header_bytes : char[] = pki_util.base64url_decode(parts.at(0), "the header");
+        payload_bytes : char[] = pki_util.base64url_decode(parts.at(1), "the payload");
+        signature : char[] = pki_util.base64url_decode(parts.at(2), "the signature");
         header_text : string? = pki_util.text_of(header_bytes);
         if(header_text == null || sizeof(header_bytes) == 0) { throw new token_exception("malformed", "the header is not UTF-8 JSON"); }
         header : json_value = jws_json.parse_object(header_text!!, "the header");
@@ -158,7 +158,7 @@ class jws {
         }
 
         candidates := new list<jwk>();
-        for(i : _int64 = 0; i < keys.size(); i++) {
+        for(i : long = 0; i < keys.size(); i++) {
             k : jwk = keys.at(i);
             if(wanted != null && (k.kid == null || k.kid!! != wanted!!)) { continue; }
             if(!k.suits(algorithm)) { continue; }
@@ -171,9 +171,9 @@ class jws {
             if(wanted != null) { throw new token_exception("key", "no key with kid " + shown(wanted!!) + " that suits " + algorithm); }
             throw new token_exception("key", "no key that suits " + algorithm);
         }
-        input : _int8[] = (parts.at(0) + "." + parts.at(1)).data!!;
+        input : char[] = (parts.at(0) + "." + parts.at(1)).data!!;
         refusal : token_exception? = null;
-        for(i : _int64 = 0; i < candidates.size(); i++) {
+        for(i : long = 0; i < candidates.size(); i++) {
             try {
                 if(check_signature(algorithm, candidates.at(i), input, signature, limits)) {
                     return new jws_result(header, payload_bytes, algorithm, candidates.at(i));
@@ -189,16 +189,16 @@ class jws {
     /** a key id as a short safe text for a message (no control characters, at most 40 characters) */
     private static def shown(text: string) : string {
         out := new string_builder("\"");
-        for(i : _int64 = 0; i < sizeof(text.data) && i < 40; i++) {
-            c : _int64 = text.data[i] & 0xFF;
+        for(i : long = 0; i < sizeof(text.data) && i < 40; i++) {
+            c : long = text.data[i] & 0xFF;
             if(c < 32 || c > 126) { out.append("?"); } else { out.append(io_strings.from_char(c)); }
         }
         out.append("\"");
         return out.build();
     }
 
-    private static def check_signature(algorithm: string, key: jwk, input: _int8[], signature: _int8[], limits: jws_limits) : bool {
-        kind : _int64 = hash_of(algorithm);
+    private static def check_signature(algorithm: string, key: jwk, input: char[], signature: char[], limits: jws_limits) : bool {
+        kind : long = hash_of(algorithm);
         try {
             if(key.kty == jwk.OCT) {
                 check_secret(key.secret()!!, kind);
@@ -220,7 +220,7 @@ class jws {
         }
     }
 
-    private static def check_secret(secret: _int8[], kind: _int64) {
+    private static def check_secret(secret: char[], kind: long) {
         if(sizeof(secret) < hash_kind.size_of(kind)) {
             throw new token_exception("key", "an HMAC key must be at least as long as the hash (" + hash_kind.size_of(kind) + " bytes), this one has " + sizeof(secret));
         }

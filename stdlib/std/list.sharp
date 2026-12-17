@@ -30,19 +30,19 @@ import (
 * Elements are compared with `==` (index_of, remove): numbers and strings by
 * value, other objects by identity.
 *
-* The elements may be plain numbers: `list<_int64>`, `list<decimal>`,
+* The elements may be plain numbers: `list<long>`, `list<double>`,
 * `list<bool>` keep the numbers themselves, and what gives "an element or
-* null" (first_or_null, find ...) gives a number that may be null (`_int64?`).
+* null" (first_or_null, find ...) gives a number that may be null (`long?`).
 *
 * Not thread safe: see synced_list for a list that several threads may use.
 */
 class list<T> : loopable<T> {
     /** number of elements in use; data[0 .. n_elements - 1] are the elements */
-    private n_elements : _int64;
+    private n_elements : long;
     /** the storage; usually longer than n_elements so that add() has room */
     private data : T[]?;
-    private static const default_capacity := 10;
-    private static const min_capacity := 128;
+    private static const default_capacity : int = 10;
+    private static const min_capacity : int = 128;
 
     /** Create an empty list. */
     list() {
@@ -109,11 +109,11 @@ class list<T> : loopable<T> {
      * `int_ref` object, and no object is created for the call - which is what
      * makes a loop over a list cheap:
      *
-     *     for(i : _int64 = 0; i < count; i++) { total += items.at(i).value; }
+     *     for(i : long = 0; i < count; i++) { total += items.at(i).value; }
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def at(index: _int64): T {
+    def at(index: long): T {
         if(index >= n_elements || index < 0)
             fail_out_of_bounds(index);
         return data[index];
@@ -162,8 +162,8 @@ class list<T> : loopable<T> {
      * places is no array): it gets its first one here.
      */
     private def expand() {
-        more : _int64 = sizeof(data);
-        if(more < min_capacity.value) { more = min_capacity.value; }
+        more : long = sizeof(data);
+        if(more < min_capacity) { more = min_capacity; }
         if(sizeof(data) == 0) {
             data = new T[more];
             return;
@@ -211,8 +211,8 @@ class list<T> : loopable<T> {
      */
     def add_all(lst: list<T>) {
        // (count first: this also makes my_list.add_all(my_list) terminate)
-       n : _int64 = lst.size();
-       for(i : _int64 = 0; i < n; i++)
+       n : long = lst.size();
+       for(i : long = 0; i < n; i++)
            add(lst.at(i));
     }
 
@@ -224,8 +224,8 @@ class list<T> : loopable<T> {
     }
 
     /** Position of the first element that equals `element`, or -1. O(n). */
-    def index_of(element: T) : _int64 {
-       for(i : _int64 = 0; i < n_elements; i++) {
+    def index_of(element: T) : long {
+       for(i : long = 0; i < n_elements; i++) {
            if(element == data[i]) {
                return i;
            }
@@ -243,7 +243,7 @@ class list<T> : loopable<T> {
     }
 
     /** Number of elements (a plain number). O(1). */
-    def size() : _int64 {
+    def size() : long {
        return n_elements;
     }
 
@@ -264,7 +264,7 @@ class list<T> : loopable<T> {
           if(n_elements >= sizeof(data))
               expand();
           n_elements++;
-           for(i : _int64 = n_elements - 1; i > index.value; i--)
+           for(i : long = n_elements - 1; i > index.value; i--)
               data[i] = data[i-1];
            data[index.value] = element;
        }
@@ -273,7 +273,7 @@ class list<T> : loopable<T> {
 
     /** Remove the first element that equals `val`; does nothing when there is none. O(n). */
     def remove(val: T) {
-       for(i : _int64 = 0; i < n_elements; i++) {
+       for(i : long = 0; i < n_elements; i++) {
            if(val == data[i]) {
                remove_at(i);
                return;
@@ -286,7 +286,7 @@ class list<T> : loopable<T> {
      * true; does nothing when there is none. O(n).
      */
     def remove(val: T, compare_fun: (T, T)(bool)) {
-       for(i : _int64 = 0; i < n_elements; i++) {
+       for(i : long = 0; i < n_elements; i++) {
            if(compare_fun(val, data[i])) {
                remove_at(i);
                return;
@@ -314,8 +314,8 @@ class list<T> : loopable<T> {
      * Position of the first element for which find_func(element, comparer)
      * answers true, or -1. O(n).
      */
-    def index_of(comparer: T, find_func: (T, T)(bool)) : _int64 {
-       for(i : _int64 = 0; i < n_elements; i++) {
+    def index_of(comparer: T, find_func: (T, T)(bool)) : long {
+       for(i : long = 0; i < n_elements; i++) {
            if(find_func(data[i], comparer)) {
                return i;
            }
@@ -329,7 +329,7 @@ class list<T> : loopable<T> {
      * or null when there is none. O(n).
      */
     def find(comparer : T, find_func: (T, T)(bool)) : T? {
-       for(i : _int64 = 0; i < n_elements; i++) {
+       for(i : long = 0; i < n_elements; i++) {
            if(find_func(data[i], comparer)) {
                return data[i];
            }
@@ -344,8 +344,8 @@ class list<T> : loopable<T> {
      *
      * @return true when an element was replaced, false when none matched
      */
-    def replace(val: T, compare_fun: (T, T)(decimal)) : bool {
-       for(i : _int64 = 0; i < n_elements; i++) {
+    def replace(val: T, compare_fun: (T, T)(double)) : bool {
+       for(i : long = 0; i < n_elements; i++) {
            if(compare_fun(val, data[i])) {
                data[i] = val;
                return true;
@@ -360,7 +360,7 @@ class list<T> : loopable<T> {
         return item_text<T>.of_items(get_elements(), self);
     }
 
-//    override def hash_code() : _int64 {
+//    override def hash_code() : long {
 //       i : decimal = 0;
 //       hash_value := 0;
 //       multiplier : decimal = 0;
@@ -381,15 +381,15 @@ class list<T> : loopable<T> {
 
     /** true when an element equals `element` (compared with `==`). O(n). */
     def contains(element: T) : bool {
-        for(i : _int64 = 0; i < n_elements; i++) {
+        for(i : long = 0; i < n_elements; i++) {
             if(element == data[i]) return true;
         }
         return false;
     }
 
     /** Position of the last element that equals `element`, or -1 (index_of gives the first). O(n). */
-    def last_index_of(element: T) : _int64 {
-        for(i : _int64 = n_elements - 1; i >= 0; i--) {
+    def last_index_of(element: T) : long {
+        for(i : long = n_elements - 1; i >= 0; i--) {
             if(element == data[i]) return i;
         }
         return -1;
@@ -401,7 +401,7 @@ class list<T> : loopable<T> {
      */
     def to_array() : T[] {
         result := new T[n_elements];
-        for(i : _int64 = 0; i < n_elements; i++)
+        for(i : long = 0; i < n_elements; i++)
             result[i] = data[i];
         return result;
     }
@@ -417,15 +417,15 @@ class list<T> : loopable<T> {
             throw new out_of_bounds_exception("sub_list: range $from..$to is out of bounds");
 
         result := new list<T>();
-        for(i : _int64 = from.value; i < to.value; i++)
+        for(i : long = from.value; i < to.value; i++)
             result.add(data[i]);
         return result;
     }
 
     /** Reverse the order of the elements in place. O(n). */
     def reverse() {
-        low : _int64 = 0;
-        high : _int64 = n_elements - 1;
+        low : long = 0;
+        high : long = n_elements - 1;
         while(low < high) {
             held := data[low];
             data[low] = data[high];
@@ -445,7 +445,7 @@ class list<T> : loopable<T> {
      * O(n log n) for any input, and stable - elements that compare as equal
      * keep their order (see sort_array).
      */
-    def sort(compare: (T, T)(decimal)) {
+    def sort(compare: (T, T)(double)) {
         if(n_elements < 2) return;
         sort_array(data!!, n_elements, compare);
     }
@@ -460,23 +460,23 @@ class list<T> : loopable<T> {
      * Always O(n log n) comparisons, also for input that is sorted or
      * reversed, and stable. Uses one spare array of `count` elements.
      */
-    static def sort_array(items: T[], count: _int64, compare: (T, T)(decimal)) {
+    static def sort_array(items: T[], count: long, compare: (T, T)(double)) {
         if(count < 2) return;
 
         source := items;            // the array the current runs are in
         target := new T[count];     // the array they are merged into
-        in_spare : _int64 = 0;      // 1 while `source` is the spare array
-        for(width : _int64 = 1; width < count; width = width * 2) {
-            for(low : _int64 = 0; low < count; low = low + width * 2) {
-                middle : _int64 = low + width;
+        in_spare : long = 0;      // 1 while `source` is the spare array
+        for(width : long = 1; width < count; width = width * 2) {
+            for(low : long = 0; low < count; low = low + width * 2) {
+                middle : long = low + width;
                 if(middle > count) middle = count;
-                high : _int64 = low + width * 2;
+                high : long = low + width * 2;
                 if(high > count) high = count;
 
                 // merge source[low, middle) and source[middle, high) into target[low, high)
-                left : _int64 = low;
-                right : _int64 = middle;
-                out : _int64 = low;
+                left : long = low;
+                right : long = middle;
+                out : long = low;
                 while(left < middle && right < high) {
                     // "<=" takes from the left run on a tie: that keeps the sort stable
                     if(compare(source[left], source[right]) <= 0) target[out++] = source[left++];
@@ -494,7 +494,7 @@ class list<T> : loopable<T> {
 
         // the last pass may have written the spare array: its elements go back
         if(in_spare) {
-            for(i : _int64 = 0; i < count; i++) items[i] = source[i];
+            for(i : long = 0; i < count; i++) items[i] = source[i];
         }
     }
 

@@ -32,7 +32,7 @@ import (
  *      a number, an array,         nothing: E0405. (An array has no members; its length
  *      `object`, a function value  is `sizeof(a)`.)
  *      a text literal              the members of `string`: "abc".size() makes a string first
- *      a string                    also `data`: the string itself, read as the `_int8[]` of its
+ *      a string                    also `data`: the string itself, read as the `char[]` of its
  *                                  characters (a string IS its characters: std/string.sharp).
  *                                  Nothing is copied, and nothing may be written through it.
  *
@@ -55,10 +55,10 @@ import (
  *      C++ comparison: `compile_dotted_identifier` in
  *      primary/dotted_identifier.cpp and `resolve_item` in dependency.cpp.
  */
-def analyse_member(context: analysis_context, node: _int64, is_called: _int64) : bound_expression {
+def analyse_member(context: analysis_context, node: long, is_called: long) : bound_expression {
     tree : syntax_tree = context.tree;
-    object_node : _int64 = tree.first_child!![node];
-    name_node : _int64 = tree.next_sibling!![object_node];
+    object_node : long = tree.first_child!![node];
+    name_node : long = tree.next_sibling!![object_node];
     error_type : resolved_type = context.session.types.error_type;
     if(name_node < 0) { return new bound_error(context.unit, node, error_type); }    // the parser reported the missing name
 
@@ -121,7 +121,7 @@ def analyse_member(context: analysis_context, node: _int64, is_called: _int64) :
  * that name), read from the object `receiver`.
  */
 def member_of_value(context: analysis_context, receiver: bound_expression, found: lookup_result, name: string,
-                    name_node: _int64) : bound_expression {
+                    name_node: long) : bound_expression {
     if(found.kind == FOUND_FIELD) {
         field : sharp_field = found.field!!;
         check_access(context, field, name_node);
@@ -149,7 +149,7 @@ def member_of_value(context: analysis_context, receiver: bound_expression, found
 }
 
 /** `type.name`: a member reached through the class itself */
-def member_of_type(context: analysis_context, type: resolved_type, name: string, name_node: _int64) : bound_expression {
+def member_of_type(context: analysis_context, type: resolved_type, name: string, name_node: long) : bound_expression {
     error_type : resolved_type = context.session.types.error_type;
     if(type.kind == RT_ERROR || type.is_open_type == 1) { return new bound_error(context.unit, name_node, error_type); }
     if(type.kind != RT_CLASS || type.is_array == 1) {

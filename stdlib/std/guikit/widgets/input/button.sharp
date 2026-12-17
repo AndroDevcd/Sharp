@@ -5,10 +5,10 @@ import (
 )
 
 /** the looks a button can have (button.style) */
-const BUTTON_FILLED  : _int64 = 0;      // solid in the theme's primary colour: the main action
-const BUTTON_OUTLINE : _int64 = 1;      // a border and no fill: a secondary action
-const BUTTON_PLAIN   : _int64 = 2;      // just the words: the quietest
-const BUTTON_DANGER  : _int64 = 3;      // solid in the theme's danger colour: delete, discard
+const BUTTON_FILLED  : long = 0;      // solid in the theme's primary colour: the main action
+const BUTTON_OUTLINE : long = 1;      // a border and no fill: a secondary action
+const BUTTON_PLAIN   : long = 2;      // just the words: the quietest
+const BUTTON_DANGER  : long = 3;      // solid in the theme's danger colour: delete, discard
 
 /**
  * button - words you can click. Made with button(...).
@@ -31,7 +31,7 @@ const BUTTON_DANGER  : _int64 = 3;      // solid in the theme's danger colour: d
  */
 stable class button base widget : behavior, shows_words {
     private words : string = "";
-    private look : _int64 = BUTTON_FILLED;
+    private look : long = BUTTON_FILLED;
 
     button(caption: string, action: ()()) {
         attach(self);
@@ -62,7 +62,7 @@ stable class button base widget : behavior, shows_words {
     /** the words it shows (asked by UI tests: behavior.sharp, WHAT A WIDGET TELLS ABOUT ITSELF) */
     override def words_shown() : string { return words; }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
         host := ui_host.current!!;
         f : font = host.font_of(host.look.text_size);
         // the words, with room to breathe; never shorter than the theme's control height
@@ -77,7 +77,7 @@ stable class button base widget : behavior, shows_words {
         host := ui_host.current!!;
         t : theme = host.look;
         f : font = host.font_of(t.text_size);
-        radius : decimal = t.radius;
+        radius : double = t.radius;
         if(me.corner > 0) { radius = me.corner; }
 
         // the colours for this look, then adjusted for hovered / pressed / disabled
@@ -113,7 +113,7 @@ stable class button base widget : behavior, shows_words {
         }
 
         // the words in the middle
-        text_w : decimal = f.width_of(words);
+        text_w : double = f.width_of(words);
         p.text(words, me.x + (me.w - text_w) / 2, me.y + (me.h - f.line_height) / 2, f, ink);
     }
 }

@@ -12,7 +12,7 @@ import (
  * USAGE
  *     downloads := new semaphore(4);           // at most 4 at once
  *
- *     for(i : _int64 = 0; i < 100; i++) {
+ *     for(i : long = 0; i < 100; i++) {
  *         launch(downloads) { limit ->
  *             limit.acquire();
  *             try { fetch_next(); } finally { limit.release(); }
@@ -42,14 +42,14 @@ import (
 class semaphore {
 
     private lk : object = lock_stripes.next();
-    private permits : _int64 = 0;
+    private permits : long = 0;
     private waiters : wait_queue = new wait_queue();
 
     /**
      * @param permits how many permits are available at the start (0 or more)
      * @throws illegal_argument_exception for a negative number
      */
-    semaphore(permits: _int64) {
+    semaphore(permits: long) {
         if(permits < 0) {
             throw new illegal_argument_exception("a semaphore cannot start with a negative number of permits");
         }
@@ -96,7 +96,7 @@ class semaphore {
      * SUSPENDS for at most `ms`. A cancellation point.
      * Java: tryAcquire(timeout, MILLISECONDS)
      */
-    def acquire_for(ms: decimal) : bool {
+    def acquire_for(ms: double) : bool {
         ensure_active();
 
         w : waiter? = null;
@@ -113,7 +113,7 @@ class semaphore {
             return true;
         }
 
-        outcome : _int64 = await_waiter(w!!, ms);
+        outcome : long = await_waiter(w!!, ms);
         if(outcome == 1) {
             return true;
         }
@@ -133,7 +133,7 @@ class semaphore {
      * Never suspends, not a cancellation point. Kotlin: Semaphore.tryAcquire()
      */
     def try_acquire() : bool {
-        got : _int64 = 0;
+        got : long = 0;
         lock(lk) {
             if(permits > 0) {
                 permits--;
@@ -193,8 +193,8 @@ class semaphore {
     }
 
     /** number of permits that can be taken without waiting. Kotlin: availablePermits */
-    def available_permits() : _int64 {
-        count : _int64 = 0;
+    def available_permits() : long {
+        count : long = 0;
         lock(lk) {
             count = permits;
         }
@@ -202,8 +202,8 @@ class semaphore {
     }
 
     /** number of coroutines waiting for a permit right now */
-    def waiting_count() : _int64 {
-        count : _int64 = 0;
+    def waiting_count() : long {
+        count : long = 0;
         lock(lk) {
             count = waiters.size();
         }

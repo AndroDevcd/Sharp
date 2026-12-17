@@ -40,13 +40,13 @@ class sharp_class base sharp_declaration {
     interface_types := new list<sharp_type>();              // `: printable, comparable`
     base_class : sharp_class?;                              // resolved from base_type
     interfaces := new list<sharp_class>();                  // resolved from interface_types
-    base_known : _int64 = 0;                                // 1 once base_class has been worked out (it may be null)
+    base_known : long = 0;                                // 1 once base_class has been worked out (it may be null)
 
     // `class mixin<T> base T` / `class tagged<T> : T` - what the class inherits from is one
     // of its type parameters, so it is different in every instance and only known there
     // (class_bases.sharp). The blueprint has `_object_` as its base meanwhile.
-    base_is_parameter : _int64 = 0;                         // 1: the name after `base` is a type parameter
-    inherits_from_parameter : _int64 = 0;                   // 1: the base, or a name after the `:`, is a type parameter
+    base_is_parameter : long = 0;                         // 1: the name after `base` is a type parameter
+    inherits_from_parameter : long = 0;                   // 1: the base, or a name after the `:`, is a type parameter
 
     // What the type parameters of the base class / of each interface stand for
     // in this class: `class money : comparable<money>` -> comparable's T is money
@@ -82,7 +82,7 @@ class sharp_class base sharp_declaration {
     //      first_use       on an instance: the written type that made it - the first place
     //                      in the source that names it. A mistake that only this instance
     //                      shows is reported inside the generic class; this is the place
-    //                      a reader has to be sent to as well ("`box<_int64>` is used here")
+    //                      a reader has to be sent to as well ("`box<long>` is used here")
     written : sharp_class;
     // on the class the compiler wrote for an `annotation` declaration: that declaration, an
     // annotation_declaration (backend/types/program/annotation_use.sharp); null on every other class
@@ -90,37 +90,37 @@ class sharp_class base sharp_declaration {
     blueprint : sharp_class?;
     type_arguments : list<resolved_type>?;      // (null for everything that is not an instance: most classes are not)
     instance_key : string = "";
-    is_generic_instance : _int64 = 0;
+    is_generic_instance : long = 0;
     environment : type_environment?;
     instances : hash_map<string, sharp_class>?;
     instance_list : list<sharp_class>?;         // (null until the first instance is made)
     first_use : sharp_type?;
-    nesting_depth : _int64 = 0;         // box<box<string>>: 2. Stops instances that nest without end (E0352)
-    failed_constraint : _int64 = 0 - 1; // on an instance: the first type argument that breaks its `T base x`; -1 none
-    inside_refused_instance : _int64 = 0;   // on an instance: 1 when it was made while resolving the members of an instance whose
+    nesting_depth : long = 0;         // box<box<string>>: 2. Stops instances that nest without end (E0352)
+    failed_constraint : long = 0 - 1; // on an instance: the first type argument that breaks its `T base x`; -1 none
+    inside_refused_instance : long = 0;   // on an instance: 1 when it was made while resolving the members of an instance whose
                                             // type arguments were refused (E0351) - its bodies are not analysed either
-    constraints_checked : _int64 = 0;
+    constraints_checked : long = 0;
 
     // ---- what stage 5 works out (backend/postprocessor/members/members.sharp) ----
-    members_resolved : _int64 = 0;      // 1 once its members have their resolved types (for an instance: once they exist)
-    bases_resolved : _int64 = 0;        // 1 once base_class / interfaces are the classes this class really has
-    families_linked : _int64 = 0;       // 1 once its override functions know what they override (override_families.sharp)
-    open_state : _int64 = 0;            // 0 not asked yet, 1 a real class, 2 "open": a blueprint or inside one
+    members_resolved : long = 0;      // 1 once its members have their resolved types (for an instance: once they exist)
+    bases_resolved : long = 0;        // 1 once base_class / interfaces are the classes this class really has
+    families_linked : long = 0;       // 1 once its override functions know what they override (override_families.sharp)
+    open_state : long = 0;            // 0 not asked yet, 1 a real class, 2 "open": a blueprint or inside one
     plain_type : resolved_type?;        // the type "an object of this class" (resolved_type.sharp)
     canonical_name : string?;           // class_key(), remembered
-    missing_reported : _int64 = 0;      // E0341 was reported for this class (once is enough)
+    missing_reported : long = 0;      // E0341 was reported for this class (once is enough)
     // 1 when a declaration error means the list of its members cannot be trusted: the class is
     // declared twice (which one has the member?), or a name after `base` / `:` is not a class
     // that was found. "`x` has no member named ..." about such a class would be a follow-on of
     // that error, so it is not said (compiler/names/no_member.sharp).
-    members_uncertain : _int64 = 0;
+    members_uncertain : long = 0;
     // 1 when the base class is only ASSUMED: `class job_failed : exception` (E0324) is checked as
     // if `base exception` were written (inheritance/interfaces.sharp). What that base requires
     // (E0341) is not asked: the assumption must not make messages of its own.
-    base_assumed : _int64 = 0;
+    base_assumed : long = 0;
     default_constructor : sharp_function?;  // the constructor without parameters, written or added (constructors.sharp)
 
-    sharp_class(kind: _int64, name: string, unit: source_unit, node: _int64, owner: sharp_class?,
+    sharp_class(kind: long, name: string, unit: source_unit, node: long, owner: sharp_class?,
                 module: sharp_module) -> base(kind, name, unit, node, owner, module) {
         members = new scope();
         written = self;
@@ -133,8 +133,8 @@ class sharp_class base sharp_declaration {
     // (backend/compiler/names/class_members.sharp); null until then.
     interface_only_names : hash_map<string, sharp_function>?;
     remembered_members : name_table<remembered_name>?;    // answers of member lookup by name (sharp_declaration.sharp)
-    bodies_analysed : _int64 = 0;           // 1 once the body stages have been through its members (backend/compiler/driver)
-    promise_checked : _int64 = 0;          // 1 once `unkept_promise` was worked out (expressions/calls/new_expression.sharp)
+    bodies_analysed : long = 0;           // 1 once the body stages have been through its members (backend/compiler/driver)
+    promise_checked : long = 0;          // 1 once `unkept_promise` was worked out (expressions/calls/new_expression.sharp)
     unkept_promise : sharp_function?;       // a function without a body that this class still has (E0519 on `new`); null: none
     field_names : name_table<sharp_field>?;  // its fields and those above it, by name, nearest first (program/usage, W1036); made on first use
 
@@ -153,14 +153,14 @@ class sharp_class base sharp_declaration {
     fiber_initializers : list<sharp_declaration>?;
 
     /** made from a generic class with type arguments: box<string> */
-    def is_instance() : _int64 { return is_generic_instance; }
+    def is_instance() : long { return is_generic_instance; }
 
     /**
      * Is this a class whose types are not all known - a generic class as
      * written, or a class inside one? Nothing can have an object of an open
      * class; its declarations are checked and its bodies are not analysed.
      */
-    def is_open() : _int64 {
+    def is_open() : long {
         if(open_state == 0) {
             open_state = 1;
             if(type_parameters.size() > 0) { open_state = 2; }
@@ -169,8 +169,8 @@ class sharp_class base sharp_declaration {
         return open_state == 2;
     }
 
-    def is_interface() : _int64 { return kind == D_INTERFACE; }
-    def is_enum() : _int64 { return kind == D_ENUM; }
+    def is_interface() : long { return kind == D_INTERFACE; }
+    def is_enum() : long { return kind == D_ENUM; }
 
     /**
      * Is what this class inherits not known for sure - it, or a class above it,
@@ -179,41 +179,41 @@ class sharp_class base sharp_declaration {
      * a `point` for `T base point`, the constructors of its base) cannot be
      * judged, and saying it fails would repeat the declaration error.
      */
-    def inherits_uncertainly() : _int64 {
+    def inherits_uncertainly() : long {
         up : sharp_class? = self;
-        for(depth : _int64 = 0; up != null && depth < 256; depth++) {
+        for(depth : long = 0; up != null && depth < 256; depth++) {
             if(up!!.members_uncertain == 1 || up!!.written.members_uncertain == 1) { return 1; }
             up = up!!.base_class;
         }
         return 0;
     }
-    def is_generic() : _int64 { return type_parameters.size() > 0; }
+    def is_generic() : long { return type_parameters.size() > 0; }
 }
 
 /** the T of `class box<T base number>`: a name that stands for a type inside the class or function */
 class sharp_type_parameter base sharp_declaration {
     constraint : sharp_type?;       // `base number`: what the type must inherit from; null when anything goes
     plain_type : resolved_type?;    // the type "whatever this stands for" (resolved_type.sharp)
-    endless_nesting_reported : _int64 = 0;     // 1: E0352 was reported for the class or function this parameter belongs to
+    endless_nesting_reported : long = 0;     // 1: E0352 was reported for the class or function this parameter belongs to
 
-    sharp_type_parameter(name: string, unit: source_unit, node: _int64, owner: sharp_class?, module: sharp_module)
+    sharp_type_parameter(name: string, unit: source_unit, node: long, owner: sharp_class?, module: sharp_module)
             -> base(D_TYPE_PARAMETER, name, unit, node, owner, module) {
     }
 }
 
 /** one value of an enum: `green = 5` */
 class sharp_enum_value base sharp_declaration {
-    value_node : _int64 = 0 - 1;    // the expression after `=`; -1 when the value is the next number
+    value_node : long = 0 - 1;    // the expression after `=`; -1 when the value is the next number
     value_type : resolved_type?;    // the type of the value: its enum (set by stage 5)
-    has_number : _int64 = 0;        // 1: the declaration fixes its number (enum_values.sharp)
-    number : _int64 = 0;            // ... which is this
+    has_number : long = 0;        // 1: the declaration fixes its number (enum_values.sharp)
+    number : long = 0;            // ... which is this
     origin : sharp_enum_value?;     // on a value of an enum inside a generic instance: the value it was copied from
 
     // ---- set by the body stages (backend/compiler/initializers/enum_values.sharp)
     bound_value : bound_expression?;    // the expression written after `=`, analysed (a whole number); null when none
     constant : constant_value?;         // its number when the program fixes it (written, or one more than a fixed one before it)
 
-    sharp_enum_value(name: string, unit: source_unit, node: _int64, owner: sharp_class?, module: sharp_module)
+    sharp_enum_value(name: string, unit: source_unit, node: long, owner: sharp_class?, module: sharp_module)
             -> base(D_ENUM_VALUE, name, unit, node, owner, module) {
     }
 }

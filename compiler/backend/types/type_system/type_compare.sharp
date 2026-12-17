@@ -54,7 +54,7 @@ class type_bindings {
 
     /** what `parameter` stands for; null when these bindings say nothing about it */
     def bound_to(parameter: sharp_declaration) : sharp_type? {
-        for(i : _int64 = 0; i < parameters.size(); i++) {
+        for(i : long = 0; i < parameters.size(); i++) {
             if(parameters.at(i) == parameter) {
                 if(i < arguments.size()) { return arguments.at(i); }
                 return null;
@@ -70,20 +70,20 @@ class type_bindings {
  */
 class seen_type {
     type : sharp_type;
-    is_array : _int64 = 0;
-    is_nullable : _int64 = 0;
+    is_array : long = 0;
+    is_nullable : long = 0;
 
     seen_type(type: sharp_type) {
         self->type = type;
     }
 
     /** a name that was never found: nothing can be said about it */
-    def is_unknown() : _int64 {
+    def is_unknown() : long {
         return type.form == TYPE_NAMED && type.declaration == null;
     }
 
     /** a type parameter that nothing is bound to: it could be any type */
-    def is_open() : _int64 {
+    def is_open() : long {
         return type.form == TYPE_NAMED && type.declaration != null && type.declaration!!.kind == D_TYPE_PARAMETER;
     }
 }
@@ -92,7 +92,7 @@ def look_through(written: sharp_type, bindings: type_bindings?) : seen_type {
     seen := new seen_type(written);
 
     // (16: an alias that stands for itself must not go round forever)
-    for(step : _int64 = 0; step < 16; step++) {
+    for(step : long = 0; step < 16; step++) {
         current : sharp_type = seen.type;
         if(current.is_array == 1) { seen.is_array = 1; }
         if(current.is_nullable == 1) { seen.is_nullable = 1; }
@@ -113,7 +113,7 @@ def look_through(written: sharp_type, bindings: type_bindings?) : seen_type {
     return seen;
 }
 
-def same_type(a: sharp_type?, b: sharp_type?, bindings: type_bindings?, lenient: _int64) : _int64 {
+def same_type(a: sharp_type?, b: sharp_type?, bindings: type_bindings?, lenient: long) : long {
     return compare_types(a, b, bindings, lenient, 0);
 }
 
@@ -123,8 +123,8 @@ def same_type(a: sharp_type?, b: sharp_type?, bindings: type_bindings?, lenient:
  *                          is promised, a function that always returns a
  *                          string keeps the promise.
  */
-def compare_types(a: sharp_type?, b: sharp_type?, bindings: type_bindings?, lenient: _int64,
-                  may_promise_more: _int64) : _int64 {
+def compare_types(a: sharp_type?, b: sharp_type?, bindings: type_bindings?, lenient: long,
+                  may_promise_more: long) : long {
     if(a == null && b == null) { return 1; }
     if(a == null || b == null) { return lenient; }     // one of them has no type written (`x := value`)
 
@@ -140,7 +140,7 @@ def compare_types(a: sharp_type?, b: sharp_type?, bindings: type_bindings?, leni
     if(left.is_array != right.is_array) { return 0; }
     if(left.is_nullable != right.is_nullable) {
         if(!(may_promise_more == 1 && left.is_nullable == 1)) { return 0; }
-        // (not a number: `_int64?` is a reference to a small object, `_int64` the number itself -
+        // (not a number: `long?` is a reference to a small object, `long` the number itself -
         // a caller that expects the one cannot be handed the other)
         if(left.type.form == TYPE_NATIVE && left.type.native_kind != K_OBJECT && left.is_array == 0) { return 0; }
     }
@@ -155,7 +155,7 @@ def compare_types(a: sharp_type?, b: sharp_type?, bindings: type_bindings?, leni
 
     if(x.form == TYPE_FUNCTION) {
         if(x.parameters.size() != y.parameters.size()) { return 0; }
-        for(i : _int64 = 0; i < x.parameters.size(); i++) {
+        for(i : long = 0; i < x.parameters.size(); i++) {
             if(!same_type(x.parameters.at(i), y.parameters.at(i), bindings, lenient)) { return 0; }
         }
         if(x.result == null || y.result == null) {
@@ -167,7 +167,7 @@ def compare_types(a: sharp_type?, b: sharp_type?, bindings: type_bindings?, leni
     if(x.form == TYPE_NAMED) {
         if(x.declaration != y.declaration) { return 0; }
         if(x.arguments.size() != y.arguments.size()) { return 0; }
-        for(i : _int64 = 0; i < x.arguments.size(); i++) {
+        for(i : long = 0; i < x.arguments.size(); i++) {
             if(!same_type(x.arguments.at(i), y.arguments.at(i), bindings, lenient)) { return 0; }
         }
     }
@@ -175,9 +175,9 @@ def compare_types(a: sharp_type?, b: sharp_type?, bindings: type_bindings?, leni
 }
 
 /** do two functions take the same parameters: as many, with the same types in the same order? */
-def same_parameters(a: sharp_function, b: sharp_function, bindings: type_bindings?, lenient: _int64) : _int64 {
+def same_parameters(a: sharp_function, b: sharp_function, bindings: type_bindings?, lenient: long) : long {
     if(a.parameters.size() != b.parameters.size()) { return 0; }
-    for(i : _int64 = 0; i < a.parameters.size(); i++) {
+    for(i : long = 0; i < a.parameters.size(); i++) {
         if(!same_type(a.parameters.at(i).type, b.parameters.at(i).type, bindings, lenient)) { return 0; }
     }
     return 1;
@@ -188,7 +188,7 @@ def same_parameters(a: sharp_function, b: sharp_function, bindings: type_binding
  * sharp_function.sharp.) `a` is the function from above, `b` the one that
  * overrides it; `b` may return `string` where `a` says `string?`.
  */
-def same_result(a: sharp_function, b: sharp_function, bindings: type_bindings?) : _int64 {
+def same_result(a: sharp_function, b: sharp_function, bindings: type_bindings?) : long {
     // `: self` on one of them: on both, or the results differ
     if(a.returns_self == 1 || b.returns_self == 1) { return a.returns_self == b.returns_self; }
 

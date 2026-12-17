@@ -31,12 +31,12 @@ import (
  * built left to right starting from a `string`: the first piece becomes a
  * string object, and every further piece is appended by the
  * `string.operator+` that overload resolution picks for its type - a number
- * is appended as text, an _int8 as a CHARACTER, an object through its
+ * is appended as text, an char as a CHARACTER, an object through its
  * `to_string` (every class is `printable` through `_object_`). Empty pieces
  * of text are left out.
  *
  *      E0423   a piece that no `string.operator+` takes (a function value, an array of
- *              numbers other than `_int8[]`)
+ *              numbers other than `char[]`)
  *
  * IN A TEXT BLOCK (a string between backticks) a value that stands alone on
  * its line is put in line by line, each at the place the `${ }` stands, and
@@ -51,10 +51,10 @@ import (
  *      the `+` chain before the parser sees it, so the overload chosen for a
  *      piece is the one a hand-written `+` chain would choose - as here.
  */
-def analyse_string_template(context: analysis_context, node: _int64) : bound_expression {
+def analyse_string_template(context: analysis_context, node: long) : bound_expression {
     string_type : resolved_type = context.session.string_type();
     pieces := new list<bound_expression>();
-    piece : _int64 = context.tree.first_child!![node];
+    piece : long = context.tree.first_child!![node];
     while(piece >= 0) {
         pieces.add(analyse_value(context, piece, null));
         piece = context.tree.next_sibling!![piece];
@@ -63,8 +63,8 @@ def analyse_string_template(context: analysis_context, node: _int64) : bound_exp
     if(string_type.kind == RT_ERROR || pieces.size() == 0) { return made; }
 
     made.start = convert(context, pieces.at(0), string_type, "the start of a string template");
-    failed : _int64 = 0;
-    for(i : _int64 = 1; i < pieces.size(); i++) {
+    failed : long = 0;
+    for(i : long = 1; i < pieces.size(); i++) {
         value := pieces.at(i);
         if(value.type.kind == RT_ERROR) {
             failed = 1;
@@ -73,10 +73,10 @@ def analyse_string_template(context: analysis_context, node: _int64) : bound_exp
         if(value.literal == LIT_TEXT && value.constant != null && value.constant!!.text!!.size() == 0) { continue; }
 
         // a value alone on its line in a text block (the pieces are text, value, text ...: the odd ones are values)
-        spaces : _int64 = 0 - 1;
-        ends_line : _int64 = 0;
+        spaces : long = 0 - 1;
+        ends_line : long = 0;
         if(i % 2 == 1 && context.tree.kinds!![pieces.at(i - 1).node] == N_LITERAL) {
-            before : _int64 = context.tree.tokens!![pieces.at(i - 1).node];
+            before : long = context.tree.tokens!![pieces.at(i - 1).node];
             spaces = block_hole_indent(context.state, before);
             if(spaces >= 0) { ends_line = block_hole_ends_line(context.state, before); }
         }
@@ -109,13 +109,13 @@ def analyse_string_template(context: analysis_context, node: _int64) : bound_exp
 }
 
 /** a piece of text the compiler puts in itself */
-def text_piece(context: analysis_context, node: _int64, text: string) : bound_expression {
+def text_piece(context: analysis_context, node: long, text: string) : bound_expression {
     return new bound_literal(context.unit, node, context.session.types.int8.array_of(), text_constant(text), LIT_TEXT);
 }
 
-def spaces_text(count: _int64) : string {
+def spaces_text(count: long) : string {
     text := new string_builder("");
-    for(i : _int64 = 0; i < count; i++) { text.append_char(' '); }
+    for(i : long = 0; i < count; i++) { text.append_char(' '); }
     return text.build();
 }
 
@@ -124,7 +124,7 @@ def spaces_text(count: _int64) : string {
  * alone on its line in a text block; null for a value of another type (it has
  * one line) and when the library has no such function.
  */
-def block_lines_of(context: analysis_context, value: bound_expression, spaces: _int64, ends_line: _int64) : bound_expression? {
+def block_lines_of(context: analysis_context, value: bound_expression, spaces: long, ends_line: long) : bound_expression? {
     type : resolved_type = value.type;
     if(type.kind != RT_CLASS || type.is_array == 1 || type.is_nullable == 1 || type.class_of == null) { return null; }
     if(type.class_of!!.written.full_name() != "std#string") { return null; }
@@ -136,7 +136,7 @@ def block_lines_of(context: analysis_context, value: bound_expression, spaces: _
     declared : sharp_declaration = found!!;
     library := declared as sharp_class;
     functions := new list<sharp_function>();
-    for(i : _int64 = 0; i < library.functions.size(); i++) {
+    for(i : long = 0; i < library.functions.size(); i++) {
         if(library.functions.at(i).name == "lines") { functions.add(library.functions.at(i)); }
     }
     if(functions.size() == 0) { return null; }

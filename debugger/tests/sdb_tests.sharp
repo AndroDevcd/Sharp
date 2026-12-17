@@ -45,11 +45,11 @@ def answers(program: string, commands: string) : string {
 }
 
 /** sdb's exit code for these arguments, with nothing typed */
-def exit_code_of(arguments: string[]) : _int64 {
+def exit_code_of(arguments: string[]) : long {
     child := subprocess.start_program(sdb_program, arguments, true);
     child.close_input();
     child.read_all_text();
-    code : _int64 = child.wait();
+    code : long = child.wait();
     child.close();
     return code;
 }
@@ -199,7 +199,7 @@ tests "sdb" {
             expect(said).should_contain("`numbers` has 4 elements: the last is [3]");
         }
         test "an array shows its first 15 elements, then ..." {
-            expect(said).should_contain("big = _int64[40] [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, ...]");
+            expect(said).should_contain("big = long[40] [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, ...]");
         }
         test "a list shows its elements and takes an index" {
             expect(said).should_contain("notes = std#list<std#string> (2) [\"milk\", \"bread\"]");
@@ -231,7 +231,7 @@ tests "sdb" {
             expect(said).should_contain("ready = false");
         }
         test "an element, a field, an object to null" {
-            expect(said).should_contain("numbers = _int64[4] [10, 20, 99, 40]");
+            expect(said).should_contain("numbers = long[4] [10, 20, 99, 40]");
             expect(said).should_contain("  x = 7");
             expect(said).should_contain("points = app#point[2] [null, null]");
         }
@@ -324,7 +324,7 @@ tests "sdb" {
         // (It used to hang there: main waited for a worker that was held, and sdb for main.)
         many := new string_builder();
         many.append("break app#tick\n");
-        for(i : _int64 = 0; i < 400; i++) { many.append("continue\n"); }
+        for(i : long = 0; i < 400; i++) { many.append("continue\n"); }
         ending := answers("main_ends_first.dbg", many.to_string()!!);
         test "a program whose main returns while another thread is stopped ends, and sdb with it" {
             expect(ending).should_contain("breakpoint 1: app#tick");

@@ -12,8 +12,8 @@ import ( std.testing, std.io, std.net, std.data, std.time, suite.library.net.htt
  */
 
 class web_rig {
-    static seen : decimal = 0;
-    static ok : decimal = 0;
+    static seen : double = 0;
+    static ok : double = 0;
     static problem : string = "";
     static guard : object = new _object_();
 }
@@ -73,17 +73,17 @@ def read_everything(line: connection) : string {
         }
     } catch(gone: socket_exception) { }
     if(whole.size() == 0) { return ""; }
-    bytes : _int8[] = whole.to_array()!!;
+    bytes : char[] = whole.to_array()!!;
     return new string(bytes, 0, sizeof(bytes));
 }
 
 /** where `needle` first is in `text` from `from` on; -1 when it is not */
-def index_of_text(text: string, needle: string, from: _int64) : _int64 {
-    n : _int64 = sizeof(text.data);
-    m : _int64 = sizeof(needle.data);
-    for(i : _int64 = from; i + m <= n; i++) {
+def index_of_text(text: string, needle: string, from: long) : long {
+    n : long = sizeof(text.data);
+    m : long = sizeof(needle.data);
+    for(i : long = from; i + m <= n; i++) {
         found : bool = true;
-        for(j : _int64 = 0; j < m; j++) {
+        for(j : long = 0; j < m; j++) {
             if(text.data!![i + j] != needle.data!![j]) { found = false; break; }
         }
         if(found) { return i; }
@@ -98,16 +98,16 @@ def read_answer(line: connection) : string {
         part := line.read(8192);
         if(sizeof(part) == 0) { break; }
         whole.put_bytes(part);
-        bytes : _int8[] = whole.to_array()!!;
+        bytes : char[] = whole.to_array()!!;
         text : string = new string(bytes, 0, sizeof(bytes));
-        end : _int64 = index_of_text(text, "\r\n\r\n", 0);
+        end : long = index_of_text(text, "\r\n\r\n", 0);
         if(end < 0) { continue; }
-        length : _int64 = 0;
+        length : long = 0;
         lower : string = text.to_lower();
-        at : _int64 = index_of_text(lower, "content-length:", 0);
+        at : long = index_of_text(lower, "content-length:", 0);
         if(at >= 0) {
-            stop : _int64 = index_of_text(lower, "\r\n", at);
-            length = io_strings.parse_int(io_strings.trim(text.substring(at + 15, stop))) as _int64;
+            stop : long = index_of_text(lower, "\r\n", at);
+            length = io_strings.parse_int(io_strings.trim(text.substring(at + 15, stop))) as long;
         }
         if(sizeof(bytes) >= end + 4 + length) { return text; }
     }
@@ -118,12 +118,12 @@ def request_text(path: string, extra: string) : string {
     return "GET " + path + " HTTP/1.1\r\nHost: localhost\r\n" + extra + "\r\n";
 }
 
-def milliseconds() : decimal { return system_clock.instance.millis(); }
+def milliseconds() : double { return system_clock.instance.millis(); }
 
-def one_get(args: object[]) : int_ref {
+def one_get(args: object[]) : int {
     address : string = (args[0] as web_text).text;
-    count : _int64 = (args[1] as web_count).n;
-    for(i : _int64 = 0; i < count; i++) {
+    count : long = (args[1] as web_count).n;
+    for(i : long = 0; i < count; i++) {
         try {
             answer := http.GET(address);
             if(answer.status == 200 && answer.text() == "hello") { lock(web_rig.guard) { web_rig.ok++; } }
@@ -140,11 +140,11 @@ class web_text {
 }
 
 class web_count {
-    n : _int64;
-    web_count(n: _int64) { self->n = n; }
+    n : long;
+    web_count(n: long) { self->n = n; }
 }
 
-def slow_get(args: object[]) : int_ref {
+def slow_get(args: object[]) : int {
     address : string = (args[0] as web_text).text;
     try {
         answer := new http_client().send(new http_request("GET", address));
@@ -155,7 +155,7 @@ def slow_get(args: object[]) : int_ref {
     return 0;
 }
 
-def stop_in_thread(args: object[]) : int_ref {
+def stop_in_thread(args: object[]) : int {
     web := args[0] as http_server;
     web_rig.seen = web.shutdown((args[1] as web_count).n) ? 1 : 0;
     return 0;
@@ -167,16 +167,16 @@ def check_slowloris(secure: bool) {
     web.limits.header_wait = 700;
     web.start(0, true);
     line := open_raw(web, secure);
-    started : decimal = milliseconds();
+    started : double = milliseconds();
     send_text(line, "GET /hello HTTP/1.1\r\nHost: localhost\r\nX-Slow: ");
     try {
-        for(i : _int64 = 0; i < 40; i++) {
+        for(i : long = 0; i < 40; i++) {
             send_text(line, "a");
             thread.sleep(150);
         }
     } catch(dropped: socket_exception) { }
     answer : string = read_everything(line);
-    took : decimal = milliseconds() - started;
+    took : double = milliseconds() - started;
     line.close();
     expect_true(took < 4000);
     expect_true(answer == "" || answer.contains("408"));
@@ -196,7 +196,7 @@ def check_head_too_large(secure: bool) {
     // many small headers that add up
     line = open_raw(web, secure);
     extra := new char_buffer();
-    for(i : _int64 = 0; i < 200; i++) { extra.append("X-H" + i + ": " + io_strings.repeat("v", 40) + "\r\n"); }
+    for(i : long = 0; i < 200; i++) { extra.append("X-H" + i + ": " + io_strings.repeat("v", 40) + "\r\n"); }
     send_text(line, request_text("/hello", extra.build()));
     expect_true(read_everything(line).starts_with("HTTP/1.1 431"));
     line.close();
@@ -210,7 +210,7 @@ def check_too_many_headers(secure: bool) {
     web.start(0, true);
     line := open_raw(web, secure);
     extra := new char_buffer();
-    for(i : _int64 = 0; i < 60; i++) { extra.append("X-H" + i + ": v\r\n"); }
+    for(i : long = 0; i < 60; i++) { extra.append("X-H" + i + ": v\r\n"); }
     send_text(line, request_text("/hello", extra.build()));
     expect_true(read_everything(line).starts_with("HTTP/1.1 400"));
     line.close();
@@ -236,10 +236,10 @@ def check_body_stalls(secure: bool) {
     web.limits.body_wait = 300;
     web.start(0, true);
     line := open_raw(web, secure);
-    started : decimal = milliseconds();
+    started : double = milliseconds();
     send_text(line, "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n\r\n0123456789");
     answer : string = read_everything(line);
-    took : decimal = milliseconds() - started;
+    took : double = milliseconds() - started;
     line.close();
     expect_true(answer.starts_with("HTTP/1.1 408"));
     expect_true(took < 4000);
@@ -253,28 +253,28 @@ def check_idle_closed(secure: bool) {
     line := open_raw(web, secure);
     send_text(line, request_text("/hello", "Connection: keep-alive\r\n"));
     expect_true(read_answer(line).contains("hello"));
-    started : decimal = milliseconds();
+    started : double = milliseconds();
     rest : string = read_everything(line);                  // silence: the server closes
-    took : decimal = milliseconds() - started;
+    took : double = milliseconds() - started;
     line.close();
     expect(rest).should_be("");
     expect_true(took < 4000);
     web.stop();
 }
 
-def check_many_connections(secure: bool, threads: _int64, each: _int64) {
+def check_many_connections(secure: bool, threads: long, each: long) {
     web := make_web(secure);
     web.start(0, true);
     tls_socket.trust_everyone(true);
     web_rig.ok = 0;
     web_rig.problem = "";
     started := new list<thread>();
-    for(i : _int64 = 0; i < threads; i++) {
+    for(i : long = 0; i < threads; i++) {
         t := new thread("web client " + i, 1, one_get);
         t.start(new object[] { new web_text(root_of(web, secure) + "/hello"), new web_count(each) });
         started.add(t);
     }
-    for(i : _int64 = 0; i < started.size(); i++) { started.at(i).join(); }
+    for(i : long = 0; i < started.size(); i++) { started.at(i).join(); }
     web.stop();
     expect(web_rig.problem).should_be("");
     expect(web_rig.ok).should_be(threads * each);
@@ -287,7 +287,7 @@ def check_graceful(secure: bool) {
     web_rig.problem = "";
     web_rig.seen = 0;
     address : string = root_of(web, secure);
-    taken : _int64 = web.port();
+    taken : long = web.port();
     asker := new thread("slow asker", 1, slow_get);
     asker.start(new object[] { new web_text(address + "/slow") });
     thread.sleep(150);                                      // the request is being answered now
@@ -313,7 +313,7 @@ def check_graceful_deadline(secure: bool) {
     asker := new thread("very slow asker", 1, slow_get);
     asker.start(new object[] { new web_text(root_of(web, secure) + "/very_slow") });
     thread.sleep(150);
-    started : decimal = milliseconds();
+    started : double = milliseconds();
     finished : bool = web.shutdown(300);
     expect_false(finished);                                 // it was not done in time: stop() ended it
     expect_true(milliseconds() - started < 2300);
@@ -341,7 +341,7 @@ tests "suite.library.net.https_server" {
             web := make_web(true);
             web.start(0, true);
             client := new http_client();
-            for(i : _int64 = 0; i < 30; i++) {
+            for(i : long = 0; i < 30; i++) {
                 expect(client.send(new http_request("GET", root_of(web, true) + "/hello")).text()).named("request " + i).should_be("hello");
             }
             client.close();
@@ -409,7 +409,7 @@ tests "suite.library.net.https_server" {
             web.tls(context);
             web.start(0, true);
             silent := tcp_socket.connect("127.0.0.1", web.port()).set_timeout(5000);
-            started : decimal = milliseconds();
+            started : double = milliseconds();
             expect(silent.read_all_text()).should_be("");        // the server gave up on it and closed
             expect_true(milliseconds() - started < 4000);
             silent.close();
@@ -425,7 +425,7 @@ tests "suite.library.net.https_server" {
         test "start_tls and the server is https" {
             web := new http_server();
             web.GET("/hello") { it.text("hello"); };
-            port : _int64 = web.start_tls(0, secure_context());
+            port : long = web.start_tls(0, secure_context());
             expect(new http_client().send(new http_request("GET", "https://127.0.0.1:" + port + "/hello")).text()).should_be("hello");
             web.stop();
         }
@@ -458,7 +458,7 @@ tests "suite.library.net.https_server" {
             web.most_connections = 3;
             web.start(0, true);
             held := new list<connection>();
-            for(i : _int64 = 0; i < 3; i++) {
+            for(i : long = 0; i < 3; i++) {
                 line := open_raw(web, false);
                 send_text(line, request_text("/hello", "Connection: keep-alive\r\n"));
                 expect_true(read_answer(line).contains("hello"));
@@ -472,7 +472,7 @@ tests "suite.library.net.https_server" {
             held.at(0).close();
             thread.sleep(400);
             expect(http.GET(root_of(web, false) + "/hello").text()).should_be("hello");
-            for(i : _int64 = 1; i < 3; i++) { held.at(i).close(); }
+            for(i : long = 1; i < 3; i++) { held.at(i).close(); }
             web.stop();
         }
         test "more connections than most_connections are dropped - https" {
@@ -480,7 +480,7 @@ tests "suite.library.net.https_server" {
             web.most_connections = 2;
             web.start(0, true);
             held := new list<connection>();
-            for(i : _int64 = 0; i < 2; i++) {
+            for(i : long = 0; i < 2; i++) {
                 line := open_raw(web, true);
                 send_text(line, request_text("/hello", "Connection: keep-alive\r\n"));
                 expect_true(read_answer(line).contains("hello"));
@@ -495,7 +495,7 @@ tests "suite.library.net.https_server" {
                 dropped = true;
             }
             expect_true(dropped);
-            for(i : _int64 = 0; i < 2; i++) { held.at(i).close(); }
+            for(i : long = 0; i < 2; i++) { held.at(i).close(); }
             web.stop();
         }
         test "forty clients at once, three requests each - http" { check_many_connections(false, 40, 3); }

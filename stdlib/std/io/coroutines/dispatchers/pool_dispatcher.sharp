@@ -46,23 +46,23 @@ import (
 class pool_dispatcher : coroutine_dispatcher {
 
     private guard : object = new _object_();
-    private started : _int64 = 0;
-    private parallelism : _int64 = 0;
+    private started : long = 0;
+    private parallelism : long = 0;
 
     /**
      * @param threads number of worker threads; 0 or less means the automatic
      *                size (cores - 1, at most 4, see the class comment)
      */
-    pool_dispatcher(threads: _int64) {
+    pool_dispatcher(threads: long) {
         parallelism = threads;
     }
 
     /** number of worker threads this dispatcher has, or will start */
-    def get_parallelism() : _int64 {
-        count : _int64 = 0;
+    def get_parallelism() : long {
+        count : long = 0;
         lock(guard) {
             if(parallelism <= 0) {
-                cores : _int64 = vm.hardware_concurrency().value;
+                cores : long = vm.hardware_concurrency();
                 parallelism = cores - 1;
                 if(parallelism < 1) {
                     parallelism = 1;
@@ -82,8 +82,8 @@ class pool_dispatcher : coroutine_dispatcher {
      * coroutine was dispatched.
      * @return true when the new value was taken
      */
-    def set_parallelism(threads: _int64) : bool {
-        changed : _int64 = 0;
+    def set_parallelism(threads: long) : bool {
+        changed : long = 0;
         lock(guard) {
             if(started == 0 && threads >= 1) {
                 parallelism = threads;
@@ -107,8 +107,8 @@ class pool_dispatcher : coroutine_dispatcher {
     }
 
     private def start_workers() {
-        first : _int64 = 0;
-        count : _int64 = get_parallelism();
+        first : long = 0;
+        count : long = get_parallelism();
         lock(guard) {
             if(started == 0) {
                 started = 1;
@@ -117,7 +117,7 @@ class pool_dispatcher : coroutine_dispatcher {
         }
 
         if(first != 0) {
-            for(i : _int64 = 0; i < count; i++) {
+            for(i : long = 0; i < count; i++) {
                 worker := new thread("coroutine-worker", pool_dispatcher.keep_alive);
                 worker.start();
             }
@@ -129,7 +129,7 @@ class pool_dispatcher : coroutine_dispatcher {
      * it sleeps the thread is free, and a free thread is given the unbound
      * fibers that are ready. One timer per hour is the whole cost.
      */
-    static def keep_alive(args: object[]) : int_ref {
+    static def keep_alive(args: object[]) : int {
         for( ;; ) {
             waiter.sleep_raw(3600000);
         }

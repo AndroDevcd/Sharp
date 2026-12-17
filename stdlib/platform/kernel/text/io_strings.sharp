@@ -8,11 +8,11 @@ mutate io_strings {
      * or -1 when it does not occur. An empty needle is found at `from`
      * (as long as from is not past the end).
      */
-    static def index_of_text(s: string, needle: string, from: _int64) : _int64 {
-        text : _int8[]? = s.data;
-        wanted : _int8[]? = needle.data;
-        first : _int64 = from;
-        found : _int64 = 0;
+    static def index_of_text(s: string, needle: string, from: long) : long {
+        text : char[]? = s.data;
+        wanted : char[]? = needle.data;
+        first : long = from;
+        found : long = 0;
         asm {
             pushl [text]
             pushl [wanted]
@@ -24,12 +24,12 @@ mutate io_strings {
     }
 
     /** where the character `ch` first is at or after `from`, or -1 */
-    private static def find_char(characters: _int8[]?, ch: _int64, from: _int64) : _int64 {
-        text : _int8[]? = characters;
-        wanted : _int64 = ch;
-        first : _int64 = from;
-        up_to : _int64 = 0 - 1;         // (to the end)
-        found : _int64 = 0;
+    private static def find_char(characters: char[]?, ch: long, from: long) : long {
+        text : char[]? = characters;
+        wanted : long = ch;
+        first : long = from;
+        up_to : long = 0 - 1;         // (to the end)
+        found : long = 0;
         asm {
             pushl [text]
             loadl ebx, [wanted]
@@ -42,9 +42,9 @@ mutate io_strings {
     }
 
     /** a new string: the characters with A-Z as a-z (`upper` 0) or a-z as A-Z (1) */
-    private static def in_case(characters: _int8[]?, upper: _int64) : string {
-        text : _int8[]? = characters;
-        which : _int64 = upper;
+    private static def in_case(characters: char[]?, upper: long) : string {
+        text : char[]? = characters;
+        which : long = upper;
         made : string? = null;
         asm {
             pushl [text]
@@ -67,9 +67,9 @@ mutate io_strings {
         if((b as object) == null) {
             return false;
         }
-        left : _int8[]? = a.data;
-        right : _int8[]? = b.data;
-        same : _int64 = 0;
+        left : char[]? = a.data;
+        right : char[]? = b.data;
+        same : long = 0;
         asm {
             streq ecx, [left], [right]
             smovr2 [same], ecx
@@ -82,12 +82,12 @@ mutate io_strings {
      * accepted form). Throws number_format_exception for anything else,
      * including "" and text with spaces around the number.
      */
-    static def parse_int(s: string) : decimal {
+    static def parse_int(s: string) : double {
         // the VM reads it (runtime interrupts/text_numbers.cpp): 1 it is a whole number, 2 one of
         // more than 18 digits (counted below, in decimals), 0 it is none
-        characters : _int8[]? = s.data;
-        whole : _int64 = 0;
-        kind : _int64 = 0;
+        characters : char[]? = s.data;
+        whole : long = 0;
+        kind : long = 0;
         asm {
             pushl [characters]
             int 0x6f
@@ -98,8 +98,8 @@ mutate io_strings {
         if(kind == 0) {
             throw new number_format_exception("not a whole number: \"" + s + "\"");
         }
-        n : _int64 = sizeof(s.data);
-        i : _int64 = 0;
+        n : long = sizeof(s.data);
+        i : long = 0;
         negative : bool = false;
         if(s.data[0] == '-') {
             negative = true;
@@ -107,7 +107,7 @@ mutate io_strings {
         } else if(s.data[0] == '+') {
             i = 1;
         }
-        value : decimal = 0;
+        value : double = 0;
         for(; i < n; i++) {
             value = value * 10 + (s.data[i] - '0');
         }

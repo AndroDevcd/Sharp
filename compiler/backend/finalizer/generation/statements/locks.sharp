@@ -34,8 +34,8 @@ import (
  *      (codegen.md 10, G32).
  */
 def generate_lock(g: generator, statement: bound_lock) {
-    held : _int64 = g.slot_of(statement.held, statement.unit, statement.node);
-    value : _int64 = value_of(g, statement.locked);
+    held : long = g.slot_of(statement.held, statement.unit, statement.node);
+    value : long = value_of(g, statement.locked);
     g.b.copy(held, value, NARROW_NONE);
     g.b.release(value);
     g.b.lock_object(IR_LOCK, held);

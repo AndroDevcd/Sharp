@@ -12,38 +12,38 @@ alias json as as_json;
 
 @json
 class point {
-    x : _int64 = 3;
-    y : _int64 = 4;
+    x : long = 3;
+    y : long = 4;
 }
 
 @json
 class account {
     @json("user") name : string = "ana";
-    balance : decimal = 12.5;
+    balance : double = 12.5;
     @json("is_open") open : bool = true;
     @skip password : string = "hunter2";
-    private visits : _int64 = 7;
-    static made : _int64 = 0;
+    private visits : long = 7;
+    static made : long = 0;
 
-    def raise(by: decimal) { balance = balance + by; }
+    def raise(by: double) { balance = balance + by; }
 }
 
 @as_json
-class through_an_alias { n : _int64 = 1; }
+class through_an_alias { n : long = 1; }
 
 @stored("items")
-class through_a_carrier { n : _int64 = 2; }
+class through_a_carrier { n : long = 2; }
 
 @json
 class no_fields { }
 
-class left_alone { n : _int64 = 9; }
+class left_alone { n : long = 9; }
 
 /** nothing on the class: functions of it, and a parameter, have the annotation */
 class api {
     @listed def users() { }
     @listed("everyone") static def all() { }
-    def find(@listed id: _int64, name: string) { }
+    def find(@listed id: long, name: string) { }
     def not_listed() { }
 }
 
@@ -58,7 +58,7 @@ def plain_function() { }
 
 tests "suite.library.generate.generated" {
     test "a class is handed to a generator when a function of it has the annotation, or a parameter of one" {
-        expect(api.listed()).should_be("class api: users everyone! find(id: _int64)");
+        expect(api.listed()).should_be("class api: users everyone! find(id: long)");
     }
 
     test "functions outside every class: their module is handed over, and plain functions are written for it" {

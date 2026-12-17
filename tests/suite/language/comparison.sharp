@@ -8,12 +8,12 @@ import ( std.testing )
  * if, stored in a variable, returned from a function and used in arithmetic.
  */
 
-def less(a: decimal, b: decimal): decimal { return a < b; }
-def same(a: decimal, b: decimal): decimal { return a == b; }
-def at_least(a: decimal, b: decimal): decimal { return a >= b; }
+def less(a: double, b: double): double { return a < b; }
+def same(a: double, b: double): double { return a == b; }
+def at_least(a: double, b: double): double { return a >= b; }
 
 /** the larger of two numbers */
-def max(a: decimal, b: decimal): decimal {
+def max(a: double, b: double): double {
     if(a > b) {
         return a;
     }
@@ -21,14 +21,14 @@ def max(a: decimal, b: decimal): decimal {
 }
 
 tests "suite.language.comparison" {
-    a : decimal;
-    b : decimal;
-    c : decimal;
-    n : decimal;
-    m : decimal;
-    half : decimal;
-    third : decimal;
-    big : decimal;
+    a : double;
+    b : double;
+    c : double;
+    n : double;
+    m : double;
+    half : double;
+    third : double;
+    big : double;
     i : int_ref;
     j : int_ref;
     before_each {
@@ -139,20 +139,20 @@ tests "suite.language.comparison" {
     test "4 < 3 is 0" { expect_false(4 < 3); }
     test "a == c is 1" { expect(a == c); }
     test "a == b is 0" { expect_false(a == b); }
-    test "counting true comparisons" { expect(((a < b) as _int32) + ((b < a) as _int32) + ((a == c) as _int32) + ((a != c) as _int32)).should_be(2); }
-    test "multiplying by a comparison" { expect(7 * ((a < b) as _int32)).should_be(7); }
+    test "counting true comparisons" { expect(((a < b) as int) + ((b < a) as int) + ((a == c) as int) + ((a != c) as int)).should_be(2); }
+    test "multiplying by a comparison" { expect(7 * ((a < b) as int)).should_be(7); }
 
     // ---- stored in a variable
     test "smaller" {
-        smaller : decimal = a < b;
+        smaller : double = a < b;
         expect(smaller).should_be(1);
     }
     test "equal" {
-        equal : decimal = a == b;
+        equal : double = a == b;
         expect(equal).should_be(0);
     }
     test "smaller, assigned again" {
-        smaller : decimal = a < b;
+        smaller : double = a < b;
         smaller = b < a;
         expect(smaller).should_be(0);
     }
@@ -185,7 +185,7 @@ tests "suite.language.comparison" {
         }
     }
     test "if(smaller)" {
-        smaller : decimal = b < a;
+        smaller : double = b < a;
         if(smaller) {
             fail_test("a stored false ran the if branch");
         }

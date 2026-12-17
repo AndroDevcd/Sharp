@@ -35,15 +35,15 @@ import ( std.io, std.data, std.math )
  * Not thread safe.
  */
 class proto_writer {
-    static const varint : _int64 = 0;
-    static const fixed64 : _int64 = 1;
-    static const length_delimited : _int64 = 2;
-    static const start_group : _int64 = 3;
-    static const end_group : _int64 = 4;
-    static const fixed32 : _int64 = 5;
+    static const varint : long = 0;
+    static const fixed64 : long = 1;
+    static const length_delimited : long = 2;
+    static const start_group : long = 3;
+    static const end_group : long = 4;
+    static const fixed32 : long = 5;
 
-    private data : _int8[] = new _int8[128];
-    private count : _int64 = 0;
+    private data : char[] = new char[128];
+    private count : long = 0;
     private scratch : byte_buffer = new byte_buffer().little_endian();
     private validate_utf8 : bool = true;
 
@@ -58,8 +58,8 @@ class proto_writer {
     }
 
     /** the bytes written so far, as a new array */
-    def to_bytes() : _int8[] {
-        result := new _int8[count];
+    def to_bytes() : char[] {
+        result := new char[count];
         if(count > 0) {
             memcopy(data, result, 0, 0, count);
         }
@@ -67,7 +67,7 @@ class proto_writer {
     }
 
     /** how many bytes have been written */
-    def size() : _int64 {
+    def size() : long {
         return count;
     }
 
@@ -76,14 +76,14 @@ class proto_writer {
         count = 0;
     }
 
-    private def reserve(extra: _int64) {
-        needed : _int64 = count + extra;
+    private def reserve(extra: long) {
+        needed : long = count + extra;
         if(needed > sizeof(data)) {
-            bigger : _int64 = sizeof(data) * 2;
+            bigger : long = sizeof(data) * 2;
             if(bigger < needed) {
                 bigger = needed;
             }
-            grown := new _int8[bigger];
+            grown := new char[bigger];
             if(count > 0) {
                 memcopy(data, grown, 0, 0, count);
             }
@@ -91,11 +91,11 @@ class proto_writer {
         }
     }
 
-    private def put(b: _int64) {
+    private def put(b: long) {
         if(count >= sizeof(data)) {
             reserve(1);
         }
-        v : _int64 = b & 255;
+        v : long = b & 255;
         if(v > 127) {
             v = v - 256;
         }
@@ -103,8 +103,8 @@ class proto_writer {
     }
 
     /** the 64 bits of `value` as a varint: seven bits at a time, least significant first (ten bytes for a negative number) */
-    def put_varint(value: _int64) {
-        u : _int64 = value;
+    def put_varint(value: long) {
+        u : long = value;
         while(true) {
             if((u & (0 - 128)) == 0) {
                 put(u);
@@ -115,14 +115,14 @@ class proto_writer {
         }
     }
 
-    private def put_fixed(value: _int64, width: _int64) {
-        for(i : _int64 = 0; i < width; i++) {
+    private def put_fixed(value: long, width: long) {
+        for(i : long = 0; i < width; i++) {
             put((value >> (i * 8)) & 255);
         }
     }
 
-    private def put_bytes(bytes: _int8[], from: _int64, to: _int64) {
-        length : _int64 = to - from;
+    private def put_bytes(bytes: char[], from: long, to: long) {
+        length : long = to - from;
         if(length > 0) {
             reserve(length);
             memcopy(bytes, data, count, from, to);
@@ -130,14 +130,14 @@ class proto_writer {
         }
     }
 
-    private def check_field(number: _int64) {
+    private def check_field(number: long) {
         if(number < 1 || number > 536870911) {
             throw new proto_exception("protobuf: a field number is 1 to 536870911, not " + io_strings.int_to_string(number));
         }
     }
 
     /** the tag of a field: its number and wire type, as one varint */
-    def write_tag(number: _int64, wire_type: _int64) {
+    def write_tag(number: long, wire_type: long) {
         check_field(number);
         put_varint((number << 3) | wire_type);
     }
@@ -145,44 +145,44 @@ class proto_writer {
     /* ---- varints ---- */
 
     /** an int32 (a negative number takes ten bytes) */
-    def write_int32(number: _int64, value: _int64) {
+    def write_int32(number: long, value: long) {
         write_tag(number, varint);
         put_varint(wrap32(value));
     }
 
     /** an int64 */
-    def write_int64(number: _int64, value: _int64) {
+    def write_int64(number: long, value: long) {
         write_tag(number, varint);
         put_varint(value);
     }
 
     /** a uint32 (the low 32 bits of `value`) */
-    def write_uint32(number: _int64, value: _int64) {
+    def write_uint32(number: long, value: long) {
         write_tag(number, varint);
         put_varint(value & 0xFFFFFFFF);
     }
 
     /** a uint64 (the 64 bits of `value`) */
-    def write_uint64(number: _int64, value: _int64) {
+    def write_uint64(number: long, value: long) {
         write_tag(number, varint);
         put_varint(value);
     }
 
     /** a sint32: zigzag, so that -1 is the varint 1 */
-    def write_sint32(number: _int64, value: _int64) {
+    def write_sint32(number: long, value: long) {
         write_tag(number, varint);
-        v : _int64 = wrap32(value);
+        v : long = wrap32(value);
         put_varint((v << 1) ^ (v >> 63));
     }
 
     /** a sint64: zigzag */
-    def write_sint64(number: _int64, value: _int64) {
+    def write_sint64(number: long, value: long) {
         write_tag(number, varint);
         put_varint((value << 1) ^ (value >> 63));
     }
 
     /** a bool: 0 or 1 */
-    def write_bool(number: _int64, value: bool) {
+    def write_bool(number: long, value: bool) {
         write_tag(number, varint);
         if(value) {
             put(1);
@@ -192,12 +192,12 @@ class proto_writer {
     }
 
     /** an enum: its number, as an int32 */
-    def write_enum(number: _int64, value: _int64) {
+    def write_enum(number: long, value: long) {
         write_int32(number, value);
     }
 
-    private static def wrap32(value: _int64) : _int64 {
-        v : _int64 = value & 0xFFFFFFFF;
+    private static def wrap32(value: long) : long {
+        v : long = value & 0xFFFFFFFF;
         if(v >= 2147483648) {
             v = v - 4294967296;
         }
@@ -207,43 +207,43 @@ class proto_writer {
     /* ---- fixed width ---- */
 
     /** a fixed32: four bytes, the low 32 bits of `value` */
-    def write_fixed32(number: _int64, value: _int64) {
+    def write_fixed32(number: long, value: long) {
         write_tag(number, fixed32);
         put_fixed(value, 4);
     }
 
     /** an sfixed32: four bytes of a signed number */
-    def write_sfixed32(number: _int64, value: _int64) {
+    def write_sfixed32(number: long, value: long) {
         write_fixed32(number, value);
     }
 
     /** a fixed64: eight bytes */
-    def write_fixed64(number: _int64, value: _int64) {
+    def write_fixed64(number: long, value: long) {
         write_tag(number, fixed64);
         put_fixed(value, 8);
     }
 
     /** an sfixed64: eight bytes of a signed number */
-    def write_sfixed64(number: _int64, value: _int64) {
+    def write_sfixed64(number: long, value: long) {
         write_fixed64(number, value);
     }
 
     /** a float: the IEEE 754 single precision number nearest to `value` (four bytes) */
-    def write_float(number: _int64, value: decimal) {
+    def write_float(number: long, value: double) {
         write_tag(number, fixed32);
         put_fixed(msgpack_floats.bits_of_float32(value), 4);
     }
 
     /** a double: eight bytes, exact */
-    def write_double(number: _int64, value: decimal) {
+    def write_double(number: long, value: double) {
         write_tag(number, fixed64);
         put_double(value);
     }
 
-    private def put_double(value: decimal) {
+    private def put_double(value: double) {
         scratch.clear();
         scratch.put_float64(value);
-        for(i : _int64 = 0; i < 8; i++) {
+        for(i : long = 0; i < 8; i++) {
             put(scratch.byte_at(i));
         }
     }
@@ -251,9 +251,9 @@ class proto_writer {
     /* ---- length-delimited ---- */
 
     /** a string (UTF-8 bytes; throws proto_exception for bytes that are not UTF-8, see set_validate_utf8) */
-    def write_string(number: _int64, value: string) {
-        bytes : _int8[] = value.data!!;
-        length : _int64 = sizeof(bytes);
+    def write_string(number: long, value: string) {
+        bytes : char[] = value.data!!;
+        length : long = sizeof(bytes);
         if(validate_utf8) {
             bad := format_text.invalid_utf8_at(bytes, length);
             if(bad >= 0) {
@@ -266,12 +266,12 @@ class proto_writer {
     }
 
     /** bytes */
-    def write_bytes(number: _int64, value: _int8[]) {
+    def write_bytes(number: long, value: char[]) {
         write_bytes_range(number, value, 0, sizeof(value));
     }
 
     /** bytes[from] .. bytes[to - 1] */
-    def write_bytes_range(number: _int64, value: _int8[], from: _int64, to: _int64) {
+    def write_bytes_range(number: long, value: char[], from: long, to: long) {
         if(from < 0 || to < from || to > sizeof(value)) {
             throw new illegal_argument_exception("write_bytes_range: the range is outside the array");
         }
@@ -281,7 +281,7 @@ class proto_writer {
     }
 
     /** bytes[from] .. bytes[to - 1] written as they are, with no tag and no length (the values of a packed run) */
-    def write_raw_bytes(bytes: _int8[], from: _int64, to: _int64) {
+    def write_raw_bytes(bytes: char[], from: long, to: long) {
         if(from < 0 || to < from || to > sizeof(bytes)) {
             throw new illegal_argument_exception("write_raw_bytes: the range is outside the array");
         }
@@ -289,7 +289,7 @@ class proto_writer {
     }
 
     /** a message that was written into its own writer: the field holds its bytes */
-    def write_message(number: _int64, inner: proto_writer) {
+    def write_message(number: long, inner: proto_writer) {
         write_tag(number, length_delimited);
         put_varint(inner.count);
         put_bytes(inner.data, 0, inner.count);
@@ -298,17 +298,17 @@ class proto_writer {
     /* ---- packed ---- */
 
     /** a repeated numeric field as one run: the values of `items` as varints of `kind` ("int32", "int64", "uint32", "uint64", "sint32", "sint64", "bool", "enum") */
-    def write_packed_varints(number: _int64, kind: string, items: list<_int64>) {
+    def write_packed_varints(number: long, kind: string, items: list<long>) {
         if(items.size() == 0) {
             return;
         }
         run := new proto_writer();
-        for(i : _int64 = 0; i < items.size(); i++) {
-            v : _int64 = items.at(i);
+        for(i : long = 0; i < items.size(); i++) {
+            v : long = items.at(i);
             if(kind == "int32" || kind == "enum") { run.put_varint(wrap32(v)); }
             else if(kind == "int64" || kind == "uint64") { run.put_varint(v); }
             else if(kind == "uint32") { run.put_varint(v & 0xFFFFFFFF); }
-            else if(kind == "sint32") { w : _int64 = wrap32(v); run.put_varint((w << 1) ^ (w >> 63)); }
+            else if(kind == "sint32") { w : long = wrap32(v); run.put_varint((w << 1) ^ (w >> 63)); }
             else if(kind == "sint64") { run.put_varint((v << 1) ^ (v >> 63)); }
             else if(kind == "bool") { if(v != 0) { run.put(1); } else { run.put(0); } }
             else { throw new illegal_argument_exception("write_packed_varints: no varint kind " + kind); }
@@ -317,49 +317,49 @@ class proto_writer {
     }
 
     /** a repeated fixed32 / sfixed32 field as one run */
-    def write_packed_fixed32(number: _int64, items: list<_int64>) {
+    def write_packed_fixed32(number: long, items: list<long>) {
         if(items.size() == 0) {
             return;
         }
         write_tag(number, length_delimited);
         put_varint(items.size() * 4);
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             put_fixed(items.at(i), 4);
         }
     }
 
     /** a repeated fixed64 / sfixed64 field as one run */
-    def write_packed_fixed64(number: _int64, items: list<_int64>) {
+    def write_packed_fixed64(number: long, items: list<long>) {
         if(items.size() == 0) {
             return;
         }
         write_tag(number, length_delimited);
         put_varint(items.size() * 8);
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             put_fixed(items.at(i), 8);
         }
     }
 
     /** a repeated float field as one run */
-    def write_packed_floats(number: _int64, items: list<decimal>) {
+    def write_packed_floats(number: long, items: list<double>) {
         if(items.size() == 0) {
             return;
         }
         write_tag(number, length_delimited);
         put_varint(items.size() * 4);
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             put_fixed(msgpack_floats.bits_of_float32(items.at(i)), 4);
         }
     }
 
     /** a repeated double field as one run */
-    def write_packed_doubles(number: _int64, items: list<decimal>) {
+    def write_packed_doubles(number: long, items: list<double>) {
         if(items.size() == 0) {
             return;
         }
         write_tag(number, length_delimited);
         put_varint(items.size() * 8);
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             put_double(items.at(i));
         }
     }
@@ -367,12 +367,12 @@ class proto_writer {
     /* ---- groups and fields that were kept ---- */
 
     /** the start of a group (the old way to nest, before length-delimited messages) */
-    def write_group_start(number: _int64) {
+    def write_group_start(number: long) {
         write_tag(number, start_group);
     }
 
     /** the end of the group that started with `number` */
-    def write_group_end(number: _int64) {
+    def write_group_end(number: long) {
         write_tag(number, end_group);
     }
 
@@ -380,7 +380,7 @@ class proto_writer {
      * A field as proto_unknown keeps it: `wire_type` says what `varint_value` (for a varint) or `payload` (for the
      * others: the 4 or 8 bytes of a fixed value, the bytes of a length-delimited value, the inside of a group) is.
      */
-    def write_raw_field(number: _int64, wire_type: _int64, varint_value: _int64, payload: _int8[]) {
+    def write_raw_field(number: long, wire_type: long, varint_value: long, payload: char[]) {
         write_tag(number, wire_type);
         if(wire_type == varint) {
             put_varint(varint_value);

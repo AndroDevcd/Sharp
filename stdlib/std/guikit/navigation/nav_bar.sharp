@@ -37,7 +37,7 @@ import (
  */
 stable class nav_bar base widget : behavior, pointer_target {
     private nav : navigator;
-    private stays : _int64 = 0;             // 1: shown also while a screen is open on top of a tab
+    private stays : long = 0;             // 1: shown also while a screen is open on top of a tab
 
     nav_bar(owner: navigator) {
         attach(self);
@@ -62,7 +62,7 @@ stable class nav_bar base widget : behavior, pointer_target {
 
     override def kind() : string { return "nav_bar"; }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
         t : theme = ui_host.current!!.look;
         me.content_w = 200;
         me.content_h = t.control_height + 20;
@@ -72,8 +72,8 @@ stable class nav_bar base widget : behavior, pointer_target {
     }
 
     /** the width of one item: the bar, split evenly */
-    private def item_wide() : decimal {
-        count : _int64 = nav.tab_count();
+    private def item_wide() : double {
+        count : long = nav.tab_count();
         if(count == 0) {
             return me.w;
         }
@@ -81,20 +81,20 @@ stable class nav_bar base widget : behavior, pointer_target {
     }
 
     /** which item the window point x is over (-1: none) */
-    private def item_at(x: decimal) : _int64 {
-        count : _int64 = nav.tab_count();
+    private def item_at(x: double) : long {
+        count : long = nav.tab_count();
         if(count == 0 || x < me.x || x >= me.x + me.w) {
             return 0 - 1;
         }
-        index : _int64 = num.whole_int((x - me.x) / item_wide());
+        index : long = num.whole_int((x - me.x) / item_wide());
         if(index >= count) { index = count - 1; }
         return index;
     }
 
     /** a press that is released over the same item switches to that tab */
-    override def pointer(what: _int64, x: decimal, y: decimal) {
+    override def pointer(what: long, x: double, y: double) {
         if(what == POINTER_RELEASE && me.contains(x, y) == 1) {
-            index : _int64 = item_at(x);
+            index : long = item_at(x);
             if(index >= 0) {
                 nav.open_tab(index);
             }
@@ -104,24 +104,24 @@ stable class nav_bar base widget : behavior, pointer_target {
     override def paint(p: painter) {
         host := ui_host.current!!;
         t : theme = host.look;
-        count : _int64 = nav.tab_count();
-        wide : decimal = item_wide();
+        count : long = nav.tab_count();
+        wide : double = item_wide();
 
         p.rect(me.x, me.y, me.w, me.h, t.surface);
         p.rect(me.x, me.y, me.w, 1, t.border);             // the line between the screens and the bar
 
-        over : _int64 = 0 - 1;
+        over : long = 0 - 1;
         if(me.hovered == 1) { over = item_at(host.mouse_x); }
 
-        for(i : _int64 = 0; i < count; i++) {
-            left : decimal = me.x + wide * i;
-            chosen : _int64 = 0;
+        for(i : long = 0; i < count; i++) {
+            left : double = me.x + wide * i;
+            chosen : long = 0;
             if(i == nav.tab_showing()) { chosen = 1; }
 
             // the pill behind the item: solid tint for the tab that is showing, a faint one under the mouse
-            pill_w : decimal = num.smaller(wide - 16, 132);
-            pill_h : decimal = me.h - 16;
-            pill_x : decimal = left + (wide - pill_w) / 2;
+            pill_w : double = num.smaller(wide - 16, 132);
+            pill_h : double = me.h - 16;
+            pill_x : double = left + (wide - pill_w) / 2;
             if(chosen == 1) {
                 p.rect(pill_x, me.y + 8, pill_w, pill_h, pill_h / 2, t.primary.with_alpha(46));
             } else if(i == over) {

@@ -23,23 +23,23 @@ class book : titled {
 }
 
 /** one bit for each test that holds for the thing */
-def what_it_is(thing: object?) : _int64 {
-    bits : _int64 = 0;
+def what_it_is(thing: object?) : long {
+    bits : long = 0;
     if(thing is shape) { bits += 1; }
     if(thing is circle) { bits += 2; }
     if(thing is ring) { bits += 4; }
     if(thing is named) { bits += 8; }
     if(thing is titled) { bits += 16; }
     if(thing is string) { bits += 32; }
-    if(thing is _int64[]) { bits += 64; }
-    if(thing is _int8[]) { bits += 128; }
+    if(thing is long[]) { bits += 64; }
+    if(thing is char[]) { bits += 128; }
     return bits;
 }
 
-def as_shapes(things: object[], rounds: _int64) : _int64 {
-    counted : _int64 = 0;
-    for(round : _int64 = 0; round < rounds; round++) {
-        for(i : _int64 = 0; i < sizeof(things); i++) {
+def as_shapes(things: object[], rounds: long) : long {
+    counted : long = 0;
+    for(round : long = 0; round < rounds; round++) {
+        for(i : long = 0; i < sizeof(things); i++) {
             one := things[i] as shape;
             if(one is circle) { counted += 2; } else { counted += 1; }
         }
@@ -47,9 +47,9 @@ def as_shapes(things: object[], rounds: _int64) : _int64 {
     return counted;
 }
 
-def refused_casts(thing: object, rounds: _int64) : _int64 {
-    refused : _int64 = 0;
-    for(round : _int64 = 0; round < rounds; round++) {
+def refused_casts(thing: object, rounds: long) : long {
+    refused : long = 0;
+    for(round : long = 0; round < rounds; round++) {
         try {
             one := thing as ring;
         } catch(wrong: class_cast_exception) {
@@ -61,9 +61,9 @@ def refused_casts(thing: object, rounds: _int64) : _int64 {
 
 tests "suite.jit.type_tests_in_machine_code" {
     test "is: every kind of thing, the same answer after many rounds" {
-        bytes := new _int8[2];
-        numbers := new _int64[2];
-        for(round : _int64 = 0; round < 20000; round++) {
+        bytes := new char[2];
+        numbers := new long[2];
+        for(round : long = 0; round < 20000; round++) {
             expect(what_it_is(new shape())).should_be(1);
             expect(what_it_is(new circle())).should_be(3);
             expect(what_it_is(new ring())).should_be(7);

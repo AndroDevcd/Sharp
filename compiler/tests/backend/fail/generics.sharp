@@ -16,14 +16,14 @@ b : string<int_ref>?;                       // E0353  string is not generic
 c : text_box<int_ref>?;                     // E0353  neither is an alias
 class d<T> { x : T<int_ref>?; }             // E0353  nor a type parameter
 e : box?;                               // E0354  which box?
-f : _int64?;                            // fine: a number that may be null (pass/nullable_numbers.sharp)
+f : long?;                            // fine: a number that may be null (pass/nullable_numbers.sharp)
 g : string??;                           // E0356  nullable items, but no array
-h : _int64[]??;                         // E0356  nullable items of numbers
+h : long[]??;                         // E0356  nullable items of numbers
 i : row[]?;                             // E0357  an array of arrays, through an alias
 
 // ---- constraints
 j : only_shapes<string>?;               // E0351  string is not a shape
-k : only_shapes<_int64>?;               // E0351  a number is not a shape
+k : only_shapes<long>?;               // E0351  a number is not a shape
 l : only_shapes<circle>?;               // fine: a class below shape
 
 // ---- inside a blueprint that is never used: still checked
@@ -39,7 +39,7 @@ p : endless<int_ref>?;                      // E0352  an instance of an instance
 
 class optional<T> { value : T?; }
 q : optional<string>?;                  // fine
-r : optional<_int64>?;                  // fine: T? with T a number is a number that may be null
+r : optional<long>?;                  // fine: T? with T a number is a number that may be null
 
 // ---- overriding compared with the real types
 interface comparable_to<T> { def compare(other: T) : int_ref; }
@@ -104,7 +104,7 @@ class heir base outer<int_ref> { mine : inner?; }           // E0368  also throu
 enum color { red }
 class mixin<T> base T { }
 class tagged<T> : T { }
-m1 : mixin<_int64>?;                    // E0320  not a class
+m1 : mixin<long>?;                    // E0320  not a class
 m2 : mixin<described_thing>?;           // E0321  an interface
 m3 : mixin<color>?;                     // E0322  an enum
 class loop_back base mixin<loop_back> { }               // E0323  mixin<loop_back> inherits from loop_back, which inherits from it

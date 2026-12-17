@@ -40,7 +40,7 @@ def asked_for(request: component_request) : string {
 /** "a `database`", "an `engine`" */
 def a_type(type: resolved_type) : string {
     text := type.to_text();
-    first : _int64 = 0;
+    first : long = 0;
     if(sizeof(text.data) > 0) { first = text.data[0]; }
     if(first == 'a' || first == 'e' || first == 'i' || first == 'o' || first == 'u') { return "an `" + text + "`"; }
     return "a `" + text + "`";
@@ -80,7 +80,7 @@ def report_nothing_answers(context: analysis_context, request: component_request
     // (one that is being analysed right now stays unknown and is passed over)
     analyse_definitions(context.session);
     if(search.unknown_by_waiting.size() > 0) { add_asks_for_itself(d, request, search.unknown_by_waiting); }
-    hint : _int64 = add_near_miss(context, d, request, search);
+    hint : long = add_near_miss(context, d, request, search);
     if(hint == 0) { hint = add_same_name_other_type(d, request, search.searched); }
     if(hint == 0) {
         d.with_note(what_is_provided(search.searched, request));
@@ -115,12 +115,12 @@ def report_nothing_answers(context: analysis_context, request: component_request
  *
  * Returns 1 when it found one and said so.
  */
-def add_same_name_other_type(d: diagnostic, request: component_request, searched: list<sharp_component>) : _int64 {
+def add_same_name_other_type(d: diagnostic, request: component_request, searched: list<sharp_component>) : long {
     if(request.type == null || request.name != null) { return 0; }
     wanted : resolved_type = request.type!!.as_non_null();
-    for(c : _int64 = 0; c < searched.size(); c++) {
+    for(c : long = 0; c < searched.size(); c++) {
         definitions := searched.at(c).definitions;
-        for(i : _int64 = 0; i < definitions.size(); i++) {
+        for(i : long = 0; i < definitions.size(); i++) {
             definition := definitions.at(i);
             if(definition.name != null || !provides_a_type(definition)) { continue; }
             given : resolved_type = definition.provides!!;
@@ -138,7 +138,7 @@ def add_same_name_other_type(d: diagnostic, request: component_request, searched
 }
 
 /** can the type a request asks for be made with `new`? (not an interface, not a number or an array) */
-def can_be_made_with_new(request: component_request) : _int64 {
+def can_be_made_with_new(request: component_request) : long {
     if(request.type == null) { return 1; }
     type : resolved_type = request.type!!;
     if(type.kind != RT_CLASS || type.class_of == null) { return 1; }
@@ -152,7 +152,7 @@ def can_be_made_with_new(request: component_request) : _int64 {
  * count - but it is almost always the definition that was meant, and `as`
  * makes it provide the type asked for.
  */
-def provided_below(context: analysis_context, definition: type_definition, request: component_request) : _int64 {
+def provided_below(context: analysis_context, definition: type_definition, request: component_request) : long {
     if(definition.name != null || request.name != null || request.type == null) { return 0; }
     given : resolved_type = definition.provides!!;
     wanted : resolved_type = request.type!!.as_non_null();
@@ -180,7 +180,7 @@ def explain_provided_below(d: diagnostic, definition: type_definition, request: 
  * definition that looks like the answer is not one.
  */
 def add_asks_for_itself(d: diagnostic, request: component_request, definitions: list<type_definition>) {
-    for(i : _int64 = 0; i < definitions.size(); i++) {
+    for(i : long = 0; i < definitions.size(); i++) {
         link := definitions.at(i);
         d.with_related_place(place_of_node(link.unit, link.node, "this definition gets its type from a `get` - it provides nothing of its own"));
     }
@@ -189,10 +189,10 @@ def add_asks_for_itself(d: diagnostic, request: component_request, definitions: 
 }
 
 /** 1 when some definition of the program has a name */
-def has_named_definitions(all: list<sharp_component>) : _int64 {
-    for(c : _int64 = 0; c < all.size(); c++) {
+def has_named_definitions(all: list<sharp_component>) : long {
+    for(c : long = 0; c < all.size(); c++) {
         definitions := all.at(c).definitions;
-        for(i : _int64 = 0; i < definitions.size(); i++) {
+        for(i : long = 0; i < definitions.size(); i++) {
             if(definitions.at(i).name != null) { return 1; }
         }
     }
@@ -210,13 +210,13 @@ def type_word(request: component_request) : string {
  * under a name, the name or type in another component, a name one slip
  * away. Adds the note and help for it; returns 1 when it did.
  */
-def add_near_miss(context: analysis_context, d: diagnostic, request: component_request, search: definition_search) : _int64 {
+def add_near_miss(context: analysis_context, d: diagnostic, request: component_request, search: definition_search) : long {
     all : list<sharp_component> = context.prog.components;
     names := new list<string>();
     under_a_name : type_definition? = null;
-    for(c : _int64 = 0; c < all.size(); c++) {
+    for(c : long = 0; c < all.size(); c++) {
         definitions := all.at(c).definitions;
-        for(i : _int64 = 0; i < definitions.size(); i++) {
+        for(i : long = 0; i < definitions.size(); i++) {
             definition := definitions.at(i);
             if(definition.name != null) { names.add(definition.name!!); }
             if(!provides_a_type(definition)) { continue; }
@@ -261,7 +261,7 @@ def add_near_miss(context: analysis_context, d: diagnostic, request: component_r
 }
 
 /** would `definition` answer the request if the request had not named a component? */
-def fits_apart_from_component(definition: type_definition, request: component_request) : _int64 {
+def fits_apart_from_component(definition: type_definition, request: component_request) : long {
     if(request.name != null) {
         if(definition.name == null) { return 0; }
         if(!(definition.name!! == request.name!!)) { return 0; }
@@ -276,12 +276,12 @@ def fits_apart_from_component(definition: type_definition, request: component_re
 def what_is_provided(searched: list<sharp_component>, request: component_request) : string {
     by_type := new string_builder("");
     by_name := new string_builder("");
-    types : _int64 = 0;
-    names : _int64 = 0;
+    types : long = 0;
+    names : long = 0;
     listed := new list<string>();           // each type and name is said once
-    for(c : _int64 = 0; c < searched.size(); c++) {
+    for(c : long = 0; c < searched.size(); c++) {
         definitions := searched.at(c).definitions;
-        for(i : _int64 = 0; i < definitions.size(); i++) {
+        for(i : long = 0; i < definitions.size(); i++) {
             definition := definitions.at(i);
             if(definition.name != null) {
                 word := "\"" + definition.name!! + "\"";
@@ -312,8 +312,8 @@ def what_is_provided(searched: list<sharp_component>, request: component_request
 }
 
 /** is the word in the list already? */
-def already_listed(listed: list<string>, word: string) : _int64 {
-    for(i : _int64 = 0; i < listed.size(); i++) {
+def already_listed(listed: list<string>, word: string) : long {
+    for(i : long = 0; i < listed.size(); i++) {
         if(listed.at(i) == word) { return 1; }
     }
     return 0;
@@ -337,7 +337,7 @@ def report_no_such_component(context: analysis_context, request: component_reque
     d.with_label("looks in `" + wanted + "`");
     names := new list<string>();
     all : list<sharp_component> = context.prog.components;
-    for(i : _int64 = 0; i < all.size(); i++) {
+    for(i : long = 0; i < all.size(); i++) {
         if(!all.at(i).is_main()) { names.add(all.at(i).name); }
     }
     close := closest_names(wanted, names, 3);
@@ -355,7 +355,7 @@ def report_no_such_component(context: analysis_context, request: component_reque
 def warn_several_components(context: analysis_context, request: component_request, search: definition_search) {
     found : type_definition = search.found!!;
     others := new string_builder("");
-    for(i : _int64 = 0; i < search.also_in.size(); i++) {
+    for(i : long = 0; i < search.also_in.size(); i++) {
         if(i > 0) { others.append(", "); }
         others.append(search.also_in.at(i).described());
     }
@@ -377,11 +377,11 @@ def warn_several_components(context: analysis_context, request: component_reques
  * A request written in a lambda is reported only in that last form.
  */
 def report_circle(context: analysis_context, request: component_request, chain: list<type_definition>) {
-    start : _int64 = 0;
+    start : long = 0;
 
     d := problem_over(context, "E0908", "component definitions need each other in a circle", request.node);
     d.with_label("asks for " + asked_for(request) + ", whose definition is the one that needs this");
-    for(i : _int64 = start; i < chain.size(); i++) {
+    for(i : long = start; i < chain.size(); i++) {
         link := chain.at(i);
         text := "... and making that needs this definition";
         if(start + 1 == chain.size()) { text = "making " + provided_words(link) + " asks for the very thing this definition makes"; }

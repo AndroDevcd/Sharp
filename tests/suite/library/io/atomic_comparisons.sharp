@@ -10,8 +10,8 @@ import ( std.testing, std.io )
 
 class settings {
     name : string = "";
-    version : _int64 = 0;
-    settings(name: string, version: _int64) { self->name = name; self->version = version; }
+    version : long = 0;
+    settings(name: string, version: long) { self->name = name; self->version = version; }
 }
 
 class shared {
@@ -25,27 +25,27 @@ class shared {
     static high : atomic_int = new atomic_int();
 }
 
-def count_up(args: object[]) : int_ref {
-    for(i : _int64 = 0; i < 5000; i++) { shared.count.increment(); }
+def count_up(args: object[]) : int {
+    for(i : long = 0; i < 5000; i++) { shared.count.increment(); }
     return 0;
 }
 
-def count_with_operators(args: object[]) : int_ref {
-    for(i : _int64 = 0; i < 2500; i++) {
+def count_with_operators(args: object[]) : int {
+    for(i : long = 0; i < 2500; i++) {
         shared.count++;
         shared.count += 1;
     }
     return 0;
 }
 
-def add_halves(args: object[]) : int_ref {
-    for(i : _int64 = 0; i < 4000; i++) { shared.total.add(0.5); }
+def add_halves(args: object[]) : int {
+    for(i : long = 0; i < 4000; i++) { shared.total.add(0.5); }
     return 0;
 }
 
-def double_then_halve(args: object[]) : int_ref {
+def double_then_halve(args: object[]) : int {
     // each pair leaves the value where it was - when no update is lost
-    for(i : _int64 = 0; i < 2000; i++) {
+    for(i : long = 0; i < 2000; i++) {
         shared.count.update { it + 3 };
         shared.count.update { it - 3 };
     }
@@ -53,8 +53,8 @@ def double_then_halve(args: object[]) : int_ref {
 }
 
 /** only the thread that turns the gate from false to true is inside; it counts how many are */
-def through_the_gate(args: object[]) : int_ref {
-    for(i : _int64 = 0; i < 3000; i++) {
+def through_the_gate(args: object[]) : int {
+    for(i : long = 0; i < 3000; i++) {
         if(shared.gate.compare_and_set(false, true)) {
             shared.most_inside.raise_to(shared.inside.increment());
             shared.entered.increment();
@@ -65,26 +65,26 @@ def through_the_gate(args: object[]) : int_ref {
     return 0;
 }
 
-def newer_settings(args: object[]) : int_ref {
-    for(i : _int64 = 0; i < 2000; i++) {
+def newer_settings(args: object[]) : int {
+    for(i : long = 0; i < 2000; i++) {
         shared.latest.update { new settings(it.name, it.version + 1) };
     }
     return 0;
 }
 
-def raise_high(args: object[]) : int_ref {
-    from : _int64 = (args[0] as long_ref).value;
-    for(i : _int64 = 0; i < 2000; i++) { shared.high.raise_to(from + i); }
+def raise_high(args: object[]) : int {
+    from : long = (args[0] as long_ref).value;
+    for(i : long = 0; i < 2000; i++) { shared.high.raise_to(from + i); }
     return 0;
 }
 
-def run_four(work: (object[])(int_ref)) {
+def run_four(work: (object[])(int)) {
     threads := new thread[4];
-    for(i : _int64 = 0; i < 4; i++) {
+    for(i : long = 0; i < 4; i++) {
         threads[i] = new thread("atomic " + i, work);
         threads[i].start(new object[] { new long_ref(i * 10000) });
     }
-    for(i : _int64 = 0; i < 4; i++) { threads[i].join(); }
+    for(i : long = 0; i < 4; i++) { threads[i].join(); }
 }
 
 tests "suite.library.io.atomic_comparisons" {

@@ -81,7 +81,7 @@ class reflect {
 
     /** the class with a full name: "std#string", "app.models#user", "std#list<std#string>"; null when the program has none */
     static def find(full_name: string) : class_info? {
-        id : _int64 = reflect_vm.find(full_name);
+        id : long = reflect_vm.find(full_name);
         if(id < 0) { return null; }
         return by_number(id);
     }
@@ -89,8 +89,8 @@ class reflect {
     /** every class the program holds */
     static def classes() : list<class_info> {
         all := new list<class_info>();
-        count : _int64 = reflect_vm.facts(0, 0, 0)[0];
-        for(id : _int64 = 0; id < count; id++) { all.add(by_number(id)); }
+        count : long = reflect_vm.facts(0, 0, 0)[0];
+        for(id : long = 0; id < count; id++) { all.add(by_number(id)); }
         return all;
     }
 
@@ -122,7 +122,7 @@ class reflect {
     }
 
     /** the class with a number (the VM's number for it; class_info.id) */
-    static def by_number(id: _int64) : class_info {
+    static def by_number(id: long) : class_info {
         lock(keeper) {
             if(known == null) { known = new object[reflect_vm.facts(0, 0, 0)[0]]; }
             found : object? = known[id];
@@ -145,7 +145,7 @@ class reflect {
         if(held[1] == type_info.CLASS && held[3] == 0 && held[2] >= 0) { return by_number(held[2]); }
         name : string = reflect_vm.text(1, said[1], 0);
         inner : string = reflect_names.inside(name);
-        id : _int64 = reflect_vm.find(inner);
+        id : long = reflect_vm.find(inner);
         if(id < 0) { throw new reflect_exception("`" + inner + "` is not a class of this program (a number or an array has no class)"); }
         return by_number(id);
     }
@@ -199,9 +199,9 @@ class reflect_exception base exception {
 class reflect_names {
     /** what stands between the first `<` and the last `>` ("" when there is none) */
     static def inside(name: string) : string {
-        first : _int64 = 0 - 1;
-        last : _int64 = 0 - 1;
-        for(i : _int64 = 0; i < sizeof(name.data); i++) {
+        first : long = 0 - 1;
+        last : long = 0 - 1;
+        for(i : long = 0; i < sizeof(name.data); i++) {
             if(name.data!![i] == '<' && first < 0) { first = i; }
             if(name.data!![i] == '>') { last = i; }
         }
@@ -212,9 +212,9 @@ class reflect_names {
     /** the parts of "a, b<c, d>, e" between the commas that are not inside `<...>` */
     static def parts(text: string) : list<string> {
         found := new list<string>();
-        depth : _int64 = 0;
-        start : _int64 = 0;
-        for(i : _int64 = 0; i <= sizeof(text.data); i++) {
+        depth : long = 0;
+        start : long = 0;
+        for(i : long = 0; i <= sizeof(text.data); i++) {
             at_end : bool = i == sizeof(text.data);
             if(!at_end && text.data!![i] == '<') { depth++; }
             if(!at_end && text.data!![i] == '>') { depth--; }
@@ -229,15 +229,15 @@ class reflect_names {
     /** a full name without its modules: "std#list<app.models#user>" -> "list<user>" */
     static def short_name(full_name: string) : string {
         made := new string_builder();
-        start : _int64 = 0;         // where the name being read began
-        for(i : _int64 = 0; i <= sizeof(full_name.data); i++) {
+        start : long = 0;         // where the name being read began
+        for(i : long = 0; i <= sizeof(full_name.data); i++) {
             at_end : bool = i == sizeof(full_name.data);
-            ch : _int64 = at_end ? 0 : full_name.data!![i];
+            ch : long = at_end ? 0 : full_name.data!![i];
             if(ch == '#') { start = i + 1; continue; }
             if(at_end || ch == '<' || ch == '>' || ch == ',' || ch == ' ') {
                 if(i > start) { made.append(new string(full_name.data!!, start, i)); }
                 if(ch == ',') { made.append(", "); }
-                else if(ch == '<' || ch == '>') { made.append(ch as _int8); }
+                else if(ch == '<' || ch == '>') { made.append(ch as char); }
                 start = i + 1;
             }
         }
@@ -247,8 +247,8 @@ class reflect_names {
     /** "home.city" -> home, city */
     static def steps(path: string) : list<string> {
         found := new list<string>();
-        start : _int64 = 0;
-        for(i : _int64 = 0; i <= sizeof(path.data); i++) {
+        start : long = 0;
+        for(i : long = 0; i <= sizeof(path.data); i++) {
             if(i == sizeof(path.data) || path.data!![i] == '.') {
                 if(i > start) { found.add(new string(path.data!!, start, i)); }
                 start = i + 1;
@@ -259,7 +259,7 @@ class reflect_names {
 
     /** "app.models#user" -> "app.models" ("" for a name without a module) */
     static def module_of(full_name: string) : string {
-        for(i : _int64 = 0; i < sizeof(full_name.data); i++) {
+        for(i : long = 0; i < sizeof(full_name.data); i++) {
             if(full_name.data!![i] == '<') { break; }
             if(full_name.data!![i] == '#') { return new string(full_name.data!!, 0, i); }
         }

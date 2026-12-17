@@ -5,8 +5,8 @@ import (
 )
 
 /** how a scrolling area's rows behave while it scrolls (.scroll_feel) */
-const SCROLL_PLAIN   : _int64 = 0;      // everything moves as one rigid sheet
-const SCROLL_STAGGER : _int64 = 1;      // rows trail a little behind, so gaps open while moving and close when it stops
+const SCROLL_PLAIN   : long = 0;      // everything moves as one rigid sheet
+const SCROLL_STAGGER : long = 1;      // rows trail a little behind, so gaps open while moving and close when it stops
 
 /**
  * stagger - the "loose" scrolling feel: while a list is moving, each row lags
@@ -34,14 +34,14 @@ const SCROLL_STAGGER : _int64 = 1;      // rows trail a little behind, so gaps o
  * translation driven by scroll velocity.)
  */
 stable class stagger {
-    private speed : decimal = 0;                        // pixels the content moved lately (down is positive)
+    private speed : double = 0;                        // pixels the content moved lately (down is positive)
 
-    private static const MOST : decimal = 44;           // a row never lags further than this
-    private static const PULL : decimal = 0.34;         // how much of the speed becomes lag at the trailing edge
-    private static const DRAIN : decimal = 9;           // the share of the speed lost per second (higher: settles sooner)
+    private static const MOST : double = 44;           // a row never lags further than this
+    private static const PULL : double = 0.34;         // how much of the speed becomes lag at the trailing edge
+    private static const DRAIN : double = 9;           // the share of the speed lost per second (higher: settles sooner)
 
     /** the content moved by `distance` pixels (positive: down) */
-    def push(distance: decimal) {
+    def push(distance: double) {
         speed = num.between(speed + distance, 0 - 240, 240);
     }
 
@@ -50,19 +50,19 @@ stable class stagger {
      * describe the visible window the rows scroll through. Called while the
      * scrolling area is painted, before its rows are.
      */
-    def sway(rows: view, top: decimal, tall: decimal) {
-        count : _int64 = rows.kid_count();
-        moving : _int64 = 0;
+    def sway(rows: view, top: double, tall: double) {
+        count : long = rows.kid_count();
+        moving : long = 0;
         if(speed > 0.4 || speed < 0 - 0.4) { moving = 1; }
 
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             line : view = rows.kids.at(i);
             if(moving == 0) {
                 line.sway_y = 0;
             } else {
                 // 0 at the top of the window, 1 at the bottom
-                place : decimal = num.between((line.y + line.h / 2 - top) / num.larger(1, tall), 0, 1);
-                trailing : decimal = place;                 // moving up: the bottom trails
+                place : double = num.between((line.y + line.h / 2 - top) / num.larger(1, tall), 0, 1);
+                trailing : double = place;                 // moving up: the bottom trails
                 if(speed > 0) { trailing = 1 - place; }     // moving down: the top trails
                 line.sway_y = num.between(0 - speed * PULL * trailing, 0 - MOST, MOST);
             }

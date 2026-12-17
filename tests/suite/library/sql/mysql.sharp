@@ -8,11 +8,11 @@ import ( std.testing, std.io, std.net, std.sql, std.crypto, std.data, std.time )
  * conversations with the fake server.) Nothing here talks to a real MySQL or MariaDB.
  */
 
-def bytes_of_hex(text: string) : _int8[] {
+def bytes_of_hex(text: string) : char[] {
     return hex.decode_bytes(text)!!;
 }
 
-def my_column_of(type: _int64, flags: _int64, charset: _int64) : my_column {
+def my_column_of(type: long, flags: long, charset: long) : my_column {
     made := new my_column();
     made.name = "c";
     made.type = type;
@@ -21,31 +21,31 @@ def my_column_of(type: _int64, flags: _int64, charset: _int64) : my_column {
     return made;
 }
 
-def scramble_bytes() : _int8[] {
-    made := new _int8[20];
-    for(i : _int64 = 0; i < 20; i++) { made[i] = i + 1; }
+def scramble_bytes() : char[] {
+    made := new char[20];
+    for(i : long = 0; i < 20; i++) { made[i] = i + 1; }
     return made;
 }
 
 /** a wire that plays back what a server says and keeps what the client writes */
 class canned_wire : connection {
     private pieces : list<string>;
-    private at : _int64 = 0;
+    private at : long = 0;
     written := new byte_buffer();
 
     canned_wire(pieces: list<string>) {
         self->pieces = pieces;
     }
 
-    override def read(most: _int64) : _int8[] {
-        if(at >= pieces.size()) { return new _int8[0]; }
+    override def read(most: long) : char[] {
+        if(at >= pieces.size()) { return new char[0]; }
         piece := pieces.at(at);
         at++;
-        if(piece.size() == 0) { return new _int8[0]; }
+        if(piece.size() == 0) { return new char[0]; }
         return bytes_of_hex(piece);
     }
 
-    override def write(data: _int8[], count: _int64) : _int64 {
+    override def write(data: char[], count: long) : long {
         written.put_bytes(copy(data, 0, count));
         return count;
     }
@@ -172,7 +172,7 @@ tests "suite.library.sql.mysql" {
 
         test "a column definition is read field by field" {
             b := new byte_buffer();
-            for(i : _int64 = 0; i < 4; i++) { b.put_int8(3); b.put_string(i == 0 ? "def" : "abc"); }
+            for(i : long = 0; i < 4; i++) { b.put_int8(3); b.put_string(i == 0 ? "def" : "abc"); }
             b.put_int8(5); b.put_string("price");
             b.put_int8(5); b.put_string("price");
             b.put_int8(0x0c);
@@ -361,8 +361,8 @@ tests "suite.library.sql.mysql" {
         test "a payload of 0xFFFFFF bytes is sent as a full packet and an empty one" {
             wire := new canned_wire(pieces_of(greeting_hex(), ok_hex()));
             c := mysql_connection.over(wire, my_settings());
-            before : _int64 = wire.written.size();
-            payload := new _int8[16777215];
+            before : long = wire.written.size();
+            payload := new char[16777215];
             payload[0] = 7;
             c.write_packet(payload);
             all := wire.written.to_array()!!;
@@ -374,8 +374,8 @@ tests "suite.library.sql.mysql" {
         test "a payload of 0xFFFFFF + 3 bytes is two packets" {
             wire := new canned_wire(pieces_of(greeting_hex(), ok_hex()));
             c := mysql_connection.over(wire, my_settings());
-            before : _int64 = wire.written.size();
-            c.write_packet(new _int8[16777218]);
+            before : long = wire.written.size();
+            c.write_packet(new char[16777218]);
             all := wire.written.to_array()!!;
             expect(sizeof(all) - before).should_be(4 + 16777215 + 4 + 3);
             expect(hex.encode_bytes(copy(all, sizeof(all) - 7, sizeof(all) - 3))).should_be("03000004");
@@ -388,7 +388,7 @@ tests "suite.library.sql.mysql" {
             c := mysql_connection.over(first, my_settings());
             longer := new byte_buffer(16777300);
             longer.put_int8(0xFF); longer.put_int8(0xFF); longer.put_int8(0xFF); longer.put_int8(3);
-            longer.put_bytes(new _int8[16777215]);
+            longer.put_bytes(new char[16777215]);
             longer.put_int8(5); longer.put_int8(0); longer.put_int8(0); longer.put_int8(4);
             longer.put_bytes(bytes_of_hex("0102030405"));
             first.add(longer.to_array()!!);
@@ -413,31 +413,31 @@ tests "suite.library.sql.mysql" {
 
 /** a wire that serves the chunks it is given, as many bytes at a time as are asked for */
 class byte_chunk {
-    data : _int8[];
-    at : _int64 = 0;
+    data : char[];
+    at : long = 0;
 
-    byte_chunk(data: _int8[]) { self->data = data; }
+    byte_chunk(data: char[]) { self->data = data; }
 }
 
 class chunk_wire : connection {
     private chunks := new list<byte_chunk>();
-    private current : _int64 = 0;
+    private current : long = 0;
     written := new byte_buffer();
 
-    def add(data: _int8[]) { chunks.add(new byte_chunk(data)); }
+    def add(data: char[]) { chunks.add(new byte_chunk(data)); }
 
-    override def read(most: _int64) : _int8[] {
+    override def read(most: long) : char[] {
         while(current < chunks.size() && chunks.at(current).at >= sizeof(chunks.at(current).data)) { current++; }
-        if(current >= chunks.size()) { return new _int8[0]; }
+        if(current >= chunks.size()) { return new char[0]; }
         chunk := chunks.at(current);
-        take : _int64 = sizeof(chunk.data) - chunk.at;
+        take : long = sizeof(chunk.data) - chunk.at;
         if(take > most) { take = most; }
-        made := new _int8[take];
+        made := new char[take];
         memcopy(chunk.data, made, 0, chunk.at, chunk.at + take);
         chunk.at = chunk.at + take;
         return made;
     }
 
-    override def write(data: _int8[], count: _int64) : _int64 { written.put_bytes(copy(data, 0, count)); return count; }
+    override def write(data: char[], count: long) : long { written.put_bytes(copy(data, 0, count)); return count; }
     override def close() { }
 }

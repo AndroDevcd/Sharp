@@ -9,23 +9,23 @@ import ( std.io )
 
 // ---- modifiers, in the order the language wants them
 public stable class settings {
-    public static const limit : decimal = 10;
+    public static const limit : double = 10;
     private excuse static cache : settings?;
     protected const name : string = "";
     public excuse helper : settings?;
-    localized turn : decimal;
+    localized turn : double;
 
     private static def reset() { }
     protected def rename(to: string) { }
-    public static native def clock() : _int64;
-    native def ticks() : _int64;
+    public static native def clock() : long;
+    native def ticks() : long;
 }
 
 local class only_here { }
 private class hidden { }
 ext class made_by_the_compiler { }
 
-local counter : decimal = 0;
+local counter : double = 0;
 const greeting : string = "";
 private def helper() { }
 local def file_only() { }
@@ -33,11 +33,11 @@ private alias list<string> as names;
 
 // ---- constructors and init blocks
 class point {
-    x : decimal = 0;
-    y : decimal = 0;
+    x : double = 0;
+    y : double = 0;
 
-    point(x: decimal, y: decimal) { self->x = x; self->y = y; }     // (the constructor without parameters is added)
-    private point(both: decimal) { x = both; y = both; }
+    point(x: double, y: double) { self->x = x; self->y = y; }     // (the constructor without parameters is added)
+    private point(both: double) { x = both; y = both; }
 
     init { x = 1; }                     // runs for every new object
     static init { }                     // runs once for the class
@@ -45,14 +45,14 @@ class point {
 }
 
 class point3 base point {
-    z : decimal = 0;
+    z : double = 0;
     point3() -> base(0, 0) { }
-    protected point3(z: decimal) -> base(z, z) { self->z = z; }
+    protected point3(z: double) -> base(z, z) { self->z = z; }
 }
 
 // ---- getters and setters
 class account {
-    balance : decimal = 0;
+    balance : double = 0;
         get { return balance; }
         private set amount -> { balance = amount; }     // read by everybody, changed by the class
 
@@ -60,29 +60,29 @@ class account {
         get { return owner; }
         set who -> { owner = who; }
 
-    static total : decimal = 0;
+    static total : double = 0;
         get { return total; }
 }
 
-rate : decimal = 1;
+rate : double = 1;
     get { return rate; }
     set value -> { rate = value; }
 
 // ---- operators
 class money {
-    amount : decimal = 0;
+    amount : double = 0;
 
     def operator+(other: money) : money { return self; }
-    def operator+(other: decimal) : money { return self; }
+    def operator+(other: double) : money { return self; }
     def operator-(other: money) : money { return self; }
     def operator-() : money { return self; }
-    def operator!() : _int64 { return amount == 0; }
+    def operator!() : long { return amount == 0; }
     def operator++() : money { return self; }
-    def operator++(marker: _int64) : money { return self; }
-    def operator==(other: money) : _int64 { return amount == other.amount; }
-    def operator[](index: int_ref) : decimal { return amount; }
-    def operator=(value: decimal) { amount = value; }
-    def operator+=(value: decimal) { amount = amount + value; }
+    def operator++(marker: long) : money { return self; }
+    def operator==(other: money) : long { return amount == other.amount; }
+    def operator[](index: int_ref) : double { return amount; }
+    def operator=(value: double) { amount = value; }
+    def operator+=(value: double) { amount = amount + value; }
 }
 
 // ---- interfaces; inherited members; shadowing
@@ -91,24 +91,24 @@ interface printable2 {
 }
 
 class base_thing {
-    id : decimal = 0;
+    id : double = 0;
     label : string = "";
     def id_text() : string { return ""; }
-    def area() : decimal { return 0; }
-    def outline() : decimal;            // left for the classes below
+    def area() : double { return 0; }
+    def outline() : double;            // left for the classes below
 }
 
 class thing base base_thing : printable2 {
     label : string = "";                // shadows the field of base_thing
-    def area(scale: decimal) : decimal { return scale; }    // an overload beside the inherited one
-    override def outline() : decimal { return 0; }
+    def area(scale: double) : double { return scale; }    // an overload beside the inherited one
+    override def outline() : double { return 0; }
     override def show() : string { return label; }
 }
 
 // ---- extension functions: on a library class, on a class of our own, an operator
 def string.shout() : string { return self; }
 def point.swapped() : point { return new point(y, x); }
-def money.operator*(by: decimal) : money { return self; }
+def money.operator*(by: double) : money { return self; }
 
 // ---- enums
 enum color { red, green = 5, blue }
@@ -119,10 +119,10 @@ class palette {
 }
 
 // ---- mutate: members, and an interface
-interface counted { def count() : decimal; }
+interface counted { def count() : double; }
 mutate thing : counted {
-    extra : decimal = 0;
-    override def count() : decimal { return extra; }
+    extra : double = 0;
+    override def count() : double { return extra; }
 }
 
 // ---- components and injection

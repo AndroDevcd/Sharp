@@ -12,7 +12,7 @@ import (
  * THE EVALUATOR: a function run while compiling, when what it is called with is known
  * (this is the front door of backend/evaluator; the optimization is `compile-time-calls`)
  *
- *      def greatest(a: _int64, b: _int64) : _int64 { while(b != 0) { t := a % b; a = b; b = t; } return a; }
+ *      def greatest(a: long, b: long) : long { while(b != 0) { t := a % b; a = b; b = t; } return a; }
  *      ...
  *      columns := greatest(12, 18);                ->      columns := 6;
  *
@@ -67,68 +67,68 @@ import (
  */
 
 /** instructions one evaluation may run, the calls inside it included */
-const STEPS_FOR_ONE_CALL : _int64 = 100000;
+const STEPS_FOR_ONE_CALL : long = 100000;
 /** ... and all the evaluations of one build together */
-const STEPS_FOR_ONE_BUILD : _int64 = 50000000;
+const STEPS_FOR_ONE_BUILD : long = 50000000;
 /** how deep the calls inside one evaluation may go */
-const DEEPEST_CALL : _int64 = 200;
+const DEEPEST_CALL : long = 200;
 
 /** a result that is an object may be made of this many objects and arrays, and of this many fields and elements with a value */
-const MOST_RESULT_OBJECTS : _int64 = 16;
-const MOST_RESULT_CELLS : _int64 = 64;
+const MOST_RESULT_OBJECTS : long = 16;
+const MOST_RESULT_CELLS : long = 64;
 
 /** an argument that is a text (object_result: `decimals[a]`; 0 is a whole number, 1 a decimal): wholes[a] is its number in the string table */
-const ARGUMENT_TEXT : _int64 = 2;
+const ARGUMENT_TEXT : long = 2;
 
 /** an answer that is kept: the number, or that there is none */
 class kept_answer {
-    known : _int64 = 0;
-    is_decimal : _int64 = 0;
-    whole : _int64 = 0;
-    real : decimal = 0;
+    known : long = 0;
+    is_decimal : long = 0;
+    whole : long = 0;
+    real : double = 0;
 }
 
 class call_evaluator : known_calls {
     layout : program_layout;
     machine : evaluation_machine;
     answers : hash_map<string, kept_answer>;
-    steps_left : _int64 = STEPS_FOR_ONE_BUILD;
+    steps_left : long = STEPS_FOR_ONE_BUILD;
 
     // ---- for -Oreport
-    asked : _int64 = 0;             // calls with every argument known
-    worked_out : _int64 = 0;        // ... that became their result
-    functions_worked_out : _int64 = 0;      // how many different functions those were calls of
-    was_worked_out : _int8[];       // per function address: 1 once a call of it became its result
-    given_up : _int64 = 0;          // evaluations that were given up (a function the machine cannot run, or the limits)
-    objects_asked : _int64 = 0;     // calls with known arguments that give an object
-    objects_worked_out : _int64 = 0;        // ... that became "make this object"
-    math_worked_out : _int64 = 0;   // math functions of known numbers that became their result (written in the code, not inside an evaluation)
-    texts_asked : _int64 = 0;       // calls with a text among their known arguments
-    texts_worked_out : _int64 = 0;  // ... that became their result (a number, a text, an object)
-    text_facts : _int64 = 0;        // lengths of text literals and tests of them for null that became numbers (known_objects.sharp)
-    stretches_asked : _int64 = 0;   // loops asked about
-    stretches_worked_out : _int64 = 0;      // ... that became their result (counted by who replaced them: the optimizer)
-    evaluations : _int64 = 0;       // functions actually run (the rest were answered from what was kept)
-    steps : _int64 = 0;             // instructions run
-    nanoseconds : _int64 = 0;
+    asked : long = 0;             // calls with every argument known
+    worked_out : long = 0;        // ... that became their result
+    functions_worked_out : long = 0;      // how many different functions those were calls of
+    was_worked_out : char[];       // per function address: 1 once a call of it became its result
+    given_up : long = 0;          // evaluations that were given up (a function the machine cannot run, or the limits)
+    objects_asked : long = 0;     // calls with known arguments that give an object
+    objects_worked_out : long = 0;        // ... that became "make this object"
+    math_worked_out : long = 0;   // math functions of known numbers that became their result (written in the code, not inside an evaluation)
+    texts_asked : long = 0;       // calls with a text among their known arguments
+    texts_worked_out : long = 0;  // ... that became their result (a number, a text, an object)
+    text_facts : long = 0;        // lengths of text literals and tests of them for null that became numbers (known_objects.sharp)
+    stretches_asked : long = 0;   // loops asked about
+    stretches_worked_out : long = 0;      // ... that became their result (counted by who replaced them: the optimizer)
+    evaluations : long = 0;       // functions actually run (the rest were answered from what was kept)
+    steps : long = 0;             // instructions run
+    nanoseconds : long = 0;
 
     call_evaluator(layout: program_layout) {
         self->layout = layout;
         machine = new evaluation_machine(layout);
         answers = new hash_map<string, kept_answer>();
-        was_worked_out = new _int8[layout.functions.size() + 1];
+        was_worked_out = new char[layout.functions.size() + 1];
     }
 
-    override def result_of(call: ir_instruction, wholes: _int64[], reals: decimal[], decimals: _int8[], count: _int64, out: folded) : _int64 {
+    override def result_of(call: ir_instruction, wholes: long[], reals: double[], decimals: char[], count: long, out: folded) : long {
         if(call.kind != IR_CALL || call.number != CALL_HOW_DIRECT || call.declaration == null) { return 0; }
-        address : _int64 = call.declaration!!.address;
+        address : long = call.declaration!!.address;
         if(address < 0 || address >= layout.functions.size()) { return 0; }
         asked++;
-        started : _int64 = vm.time_in_nanoseconds().value;
-        only_wholes : _int64 = 1;
+        started : long = vm.time_in_nanoseconds();
+        only_wholes : long = 1;
         name := new string_builder("");
         name.append("" + address);
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             if(decimals[i] == 1) { only_wholes = 0; }
             name.append(" " + wholes[i]);
         }
@@ -139,7 +139,7 @@ class call_evaluator : known_calls {
             answer = evaluate(layout.functions.at(address), wholes, reals, decimals, count);
             if(only_wholes == 1) { answers.put(key, answer!!); }
         }
-        nanoseconds = nanoseconds + (vm.time_in_nanoseconds().value - started);
+        nanoseconds = nanoseconds + (vm.time_in_nanoseconds() - started);
         if(answer!!.known == 0) { return 0; }
         if(answer!!.is_decimal == 1) { out.set_real(answer!!.real); } else { out.set_whole(answer!!.whole); }
         if(out.known == 1) {
@@ -153,19 +153,19 @@ class call_evaluator : known_calls {
     }
 
     /** run the function on these numbers, within the limits: what it gave, or that it was given up */
-    def evaluate(called: function_layout, wholes: _int64[], reals: decimal[], decimals: _int8[], count: _int64) : kept_answer {
+    def evaluate(called: function_layout, wholes: long[], reals: double[], decimals: char[], count: long) : kept_answer {
         answer := new kept_answer();
-        allowed : _int64 = STEPS_FOR_ONE_CALL;
+        allowed : long = STEPS_FOR_ONE_CALL;
         if(steps_left < allowed) { allowed = steps_left; }
         if(allowed <= 0) { return answer; }
-        holds := new _int8[count + 1];
-        for(i : _int64 = 0; i < count; i++) {
+        holds := new char[count + 1];
+        for(i : long = 0; i < count; i++) {
             if(decimals[i] == 1) { holds[i] = HOLDS_DECIMAL; } else { holds[i] = HOLDS_WHOLE; }
         }
         evaluations++;
         machine.start(allowed);
-        ended : _int64 = machine.run(called, wholes, reals, holds, count, 0);
-        used : _int64 = allowed - machine.steps_left;
+        ended : long = machine.run(called, wholes, reals, holds, count, 0);
+        used : long = allowed - machine.steps_left;
         if(machine.steps_left < 0) { used = allowed; }
         steps = steps + used;
         steps_left = steps_left - used;
@@ -182,30 +182,30 @@ class call_evaluator : known_calls {
         return answer;
     }
 
-    override def stretch_result(code: ir_function, start: _int64, inside: _int8[], wholes: _int64[], reals: decimal[], holds: _int8[]) : _int64 {
-        allowed : _int64 = STEPS_FOR_ONE_CALL;
+    override def stretch_result(code: ir_function, start: long, inside: char[], wholes: long[], reals: double[], holds: char[]) : long {
+        allowed : long = STEPS_FOR_ONE_CALL;
         if(steps_left < allowed) { allowed = steps_left; }
         if(allowed <= 0 || code.tries.size() > 0) { return 0 - 1; }
         stretches_asked++;
-        started : _int64 = vm.time_in_nanoseconds().value;
+        started : long = vm.time_in_nanoseconds();
         evaluations++;
         machine.start(allowed);
-        ended : _int64 = machine.execute(code, machine.label_places_of(code), wholes, reals, holds, start, inside, 0);
-        used : _int64 = allowed - machine.steps_left;
+        ended : long = machine.execute(code, machine.label_places_of(code), wholes, reals, holds, start, inside, 0);
+        used : long = allowed - machine.steps_left;
         if(machine.steps_left < 0) { used = allowed; }
         steps = steps + used;
         steps_left = steps_left - used;
-        left : _int64 = 0 - 1;
+        left : long = 0 - 1;
         if(ended == ENDED_OUTSIDE) {
             left = machine.left_at;
             // an object of the machine cannot leave it: a slot that still names one makes the run useless
-            for(s : _int64 = 0; s < sizeof(holds); s++) {
+            for(s : long = 0; s < sizeof(holds); s++) {
                 if(holds[s] == HOLDS_OBJECT && wholes[s] != 0) { left = 0 - 1; }
             }
         }
         if(left < 0) { given_up++; }
         machine.finish();
-        nanoseconds = nanoseconds + (vm.time_in_nanoseconds().value - started);
+        nanoseconds = nanoseconds + (vm.time_in_nanoseconds() - started);
         return left;
     }
 
@@ -236,25 +236,25 @@ class call_evaluator : known_calls {
      *
      * null: not known, or more than MOST_RESULT_OBJECTS objects / MOST_RESULT_CELLS values.
      */
-    def object_result(called: function_layout, wholes: _int64[], reals: decimal[], decimals: _int8[], count: _int64,
-                      code: ir_function, target: _int64) : list<ir_instruction>? {
-        allowed : _int64 = STEPS_FOR_ONE_CALL;
+    def object_result(called: function_layout, wholes: long[], reals: double[], decimals: char[], count: long,
+                      code: ir_function, target: long) : list<ir_instruction>? {
+        allowed : long = STEPS_FOR_ONE_CALL;
         if(steps_left < allowed) { allowed = steps_left; }
         if(allowed <= 0) { return null; }
         objects_asked++;
-        started : _int64 = vm.time_in_nanoseconds().value;
-        holds := new _int8[count + 1];
-        handed := new _int64[count + 1];
+        started : long = vm.time_in_nanoseconds();
+        holds := new char[count + 1];
+        handed := new long[count + 1];
         evaluations++;
         machine.start(allowed);
-        texts : _int64 = 0;
-        fits : _int64 = 1;
-        for(i : _int64 = 0; i < count; i++) {
+        texts : long = 0;
+        fits : long = 1;
+        for(i : long = 0; i < count; i++) {
             handed[i] = wholes[i];
             if(decimals[i] == 1) { holds[i] = HOLDS_DECIMAL; }
             else if(decimals[i] == ARGUMENT_TEXT) {
                 // (after start: it empties the heap)
-                text : _int64 = 0;
+                text : long = 0;
                 if(wholes[i] >= 0 && wholes[i] < layout.strings.count()) { text = machine.heap.text_from(layout.strings.texts.at(wholes[i])); }
                 if(text == 0) { fits = 0; }
                 else {
@@ -267,9 +267,9 @@ class call_evaluator : known_calls {
             }
             else { holds[i] = HOLDS_WHOLE; }
         }
-        ended : _int64 = GIVEN_UP;
+        ended : long = GIVEN_UP;
         if(fits == 1) { ended = machine.run(called, handed, reals, holds, count, 0); }
-        used : _int64 = allowed - machine.steps_left;
+        used : long = allowed - machine.steps_left;
         if(machine.steps_left < 0) { used = allowed; }
         steps = steps + used;
         steps_left = steps_left - used;
@@ -297,54 +297,54 @@ class call_evaluator : known_calls {
         }
         if(made == null) { given_up++; } else if(texts == 0) { objects_worked_out++; }
         machine.finish();
-        nanoseconds = nanoseconds + (vm.time_in_nanoseconds().value - started);
+        nanoseconds = nanoseconds + (vm.time_in_nanoseconds() - started);
         return made;
     }
 
     /** the instructions that make object `root` of the machine's heap, and all it holds, again (object_result) */
-    def made_again(root: _int64, code: ir_function, target: _int64) : list<ir_instruction>? {
+    def made_again(root: long, code: ir_function, target: long) : list<ir_instruction>? {
         heap := machine.heap;
         // ---- everything the result reaches
         reached := new number_list();
         reached.add(root);
-        values : _int64 = 0;
-        for(r : _int64 = 0; r < reached.count; r++) {
+        values : long = 0;
+        for(r : long = 0; r < reached.count; r++) {
             from := heap.objects.at(reached.at(r) - 1);
             if(from.outside == 1) { return null; }      // a text of the program's own: it is not ours to make again
             if(from.text == 1) {                        // a string: one value, however long
                 values++;
                 continue;
             }
-            cells : _int64 = from.length;
+            cells : long = from.length;
             if(from.element < 0) { cells = sizeof(from.holds); }
-            for(c : _int64 = 0; c < cells; c++) {
+            for(c : long = 0; c < cells; c++) {
                 if(from.holds[c] == HOLDS_NOTHING) { continue; }
                 values++;
                 if(from.holds[c] != HOLDS_OBJECT || from.wholes[c] == 0) { continue; }
-                known : _int64 = 0;
-                for(k : _int64 = 0; k < reached.count; k++) { if(reached.at(k) == from.wholes[c]) { known = 1; } }
+                known : long = 0;
+                for(k : long = 0; k < reached.count; k++) { if(reached.at(k) == from.wholes[c]) { known = 1; } }
                 if(known == 0) { reached.add(from.wholes[c]); }
             }
             if(reached.count > MOST_RESULT_OBJECTS || values > MOST_RESULT_CELLS) { return null; }
         }
         // ---- a slot for each, and the slots the values pass through
         slots := new number_list();
-        for(r : _int64 = 0; r < reached.count; r++) {
+        for(r : long = 0; r < reached.count; r++) {
             slots.add(code.slot_kinds.count);
             code.slot_kinds.add(SLOT_REF);
         }
-        whole_slot : _int64 = code.slot_kinds.count;
+        whole_slot : long = code.slot_kinds.count;
         code.slot_kinds.add(SLOT_INT);
-        index_slot : _int64 = code.slot_kinds.count;
+        index_slot : long = code.slot_kinds.count;
         code.slot_kinds.add(SLOT_INT);
-        decimal_slot : _int64 = code.slot_kinds.count;
+        decimal_slot : long = code.slot_kinds.count;
         code.slot_kinds.add(SLOT_DEC);
-        null_slot : _int64 = code.slot_kinds.count;
+        null_slot : long = code.slot_kinds.count;
         code.slot_kinds.add(SLOT_REF);
 
         out := new list<ir_instruction>();
         // ---- first every object is made (they may hold one another, in any order)
-        for(r : _int64 = 0; r < reached.count; r++) {
+        for(r : long = 0; r < reached.count; r++) {
             from := heap.objects.at(reached.at(r) - 1);
             if(from.text == 1) {
                 characters : string? = heap.text_of(reached.at(r));
@@ -374,18 +374,18 @@ class call_evaluator : known_calls {
             }
         }
         // ---- then what each holds
-        for(r : _int64 = 0; r < reached.count; r++) {
+        for(r : long = 0; r < reached.count; r++) {
             from := heap.objects.at(reached.at(r) - 1);
             if(from.text == 1) { continue; }            // (its characters came with the `text`)
-            is_array : _int64 = from.element >= 0;
-            cells : _int64 = from.field_cells.count;
+            is_array : long = from.element >= 0;
+            cells : long = from.field_cells.count;
             if(is_array == 1) { cells = from.length; }
-            for(k : _int64 = 0; k < cells; k++) {
-                cell : _int64 = k;
+            for(k : long = 0; k < cells; k++) {
+                cell : long = k;
                 if(is_array == 0) { cell = from.field_cells.at(k); }
-                held : _int64 = from.holds[cell];
+                held : long = from.holds[cell];
                 if(held == HOLDS_NOTHING) { continue; }
-                value_slot : _int64 = whole_slot;
+                value_slot : long = whole_slot;
                 if(held == HOLDS_WHOLE) {
                     value := new ir_instruction(IR_INT_CONSTANT);
                     value.target = whole_slot;
@@ -404,7 +404,7 @@ class call_evaluator : known_calls {
                     out.add(value);
                     value_slot = null_slot;
                 } else {
-                    for(o : _int64 = 0; o < reached.count; o++) { if(reached.at(o) == from.wholes[cell]) { value_slot = slots.at(o); } }
+                    for(o : long = 0; o < reached.count; o++) { if(reached.at(o) == from.wholes[cell]) { value_slot = slots.at(o); } }
                 }
                 if(is_array == 1) {
                     index := new ir_instruction(IR_INT_CONSTANT);

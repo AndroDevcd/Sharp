@@ -30,19 +30,19 @@ import ( std.io, std.math )
  * Java's analogue is Jackson's CBOR module, Python's is cbor2, Go's is fxamacker/cbor. Not thread safe.
  */
 class cbor_writer {
-    private data : _int8[] = new _int8[256];
-    private count : _int64 = 0;
+    private data : char[] = new char[256];
+    private count : long = 0;
     private scratch : byte_buffer = new byte_buffer();
     private validate_utf8 : bool = true;
-    private max_depth : _int64 = 512;
-    private depth : _int64 = 0;
+    private max_depth : long = 512;
+    private depth : long = 0;
 
     /** an empty writer */
     cbor_writer() {
     }
 
     /** `value` as CBOR bytes */
-    static def encode(value: json_value) : _int8[] {
+    static def encode(value: json_value) : char[] {
         w := new cbor_writer();
         w.write_value(value);
         return w.to_bytes();
@@ -55,7 +55,7 @@ class cbor_writer {
     }
 
     /** the deepest nesting write_value() follows (512 by default). Returns this writer. */
-    def set_max_depth(levels: _int64) : cbor_writer {
+    def set_max_depth(levels: long) : cbor_writer {
         if(levels < 1) {
             throw new illegal_argument_exception("set_max_depth: at least 1");
         }
@@ -64,8 +64,8 @@ class cbor_writer {
     }
 
     /** the bytes written so far, as a new array */
-    def to_bytes() : _int8[] {
-        result := new _int8[count];
+    def to_bytes() : char[] {
+        result := new char[count];
         if(count > 0) {
             memcopy(data, result, 0, 0, count);
         }
@@ -73,7 +73,7 @@ class cbor_writer {
     }
 
     /** how many bytes have been written */
-    def size() : _int64 {
+    def size() : long {
         return count;
     }
 
@@ -83,14 +83,14 @@ class cbor_writer {
         depth = 0;
     }
 
-    private def reserve(extra: _int64) {
-        needed : _int64 = count + extra;
+    private def reserve(extra: long) {
+        needed : long = count + extra;
         if(needed > sizeof(data)) {
-            bigger : _int64 = sizeof(data) * 2;
+            bigger : long = sizeof(data) * 2;
             if(bigger < needed) {
                 bigger = needed;
             }
-            grown := new _int8[bigger];
+            grown := new char[bigger];
             if(count > 0) {
                 memcopy(data, grown, 0, 0, count);
             }
@@ -98,26 +98,26 @@ class cbor_writer {
         }
     }
 
-    private def put(b: _int64) {
+    private def put(b: long) {
         if(count >= sizeof(data)) {
             reserve(1);
         }
-        v : _int64 = b & 255;
+        v : long = b & 255;
         if(v > 127) {
             v = v - 256;
         }
         data[count++] = v;
     }
 
-    private def put_big(value: _int64, width: _int64) {
-        for(i : _int64 = width - 1; i >= 0; i--) {
+    private def put_big(value: long, width: long) {
+        for(i : long = width - 1; i >= 0; i--) {
             put((value >> (i * 8)) & 255);
         }
     }
 
     /** the head of an item: the major type (0 to 7) and its argument, in the shortest form (argument: the 64 bits of a number) */
-    def write_head(major: _int64, argument: _int64) {
-        m : _int64 = major << 5;
+    def write_head(major: long, argument: long) {
+        m : long = major << 5;
         if(argument >= 0 && argument <= 23) {
             put(m | argument);
         } else if(argument >= 0 && argument <= 255) {
@@ -136,7 +136,7 @@ class cbor_writer {
     }
 
     /** a whole number: major type 0 for 0 and up, 1 for below 0 */
-    def write_int(value: _int64) : cbor_writer {
+    def write_int(value: long) : cbor_writer {
         if(value >= 0) {
             write_head(0, value);
         } else {
@@ -146,13 +146,13 @@ class cbor_writer {
     }
 
     /** an unsigned number of 64 bits (`bits` is its 64 bits: 2^63 and more come in as negative numbers) */
-    def write_uint64(bits: _int64) : cbor_writer {
+    def write_uint64(bits: long) : cbor_writer {
         write_head(0, bits);
         return self;
     }
 
     /** a negative number of 64 bits: the number -1 - `bits` (bits as the 64 bit unsigned number, 2^63 and more as negative ones) */
-    def write_negative_uint64(bits: _int64) : cbor_writer {
+    def write_negative_uint64(bits: long) : cbor_writer {
         write_head(1, bits);
         return self;
     }
@@ -161,23 +161,23 @@ class cbor_writer {
      * A number: an integer when it is whole and fits 64 bits, else a float in the shortest form that holds it exactly.
      * A whole number of 2^63 or more is written as a float (write_uint64() writes the unsigned form).
      */
-    def write_number(value: decimal) : cbor_writer {
+    def write_number(value: double) : cbor_writer {
         if(value == floor(value) && value >= 0 - 9223372036854775808.0 && value < 9223372036854775808.0) {
-            whole : _int64 = value;
+            whole : long = value;
             return write_int(whole);
         }
         return write_float(value);
     }
 
     /** a float in the shortest of float16, float32 and float64 that holds the number exactly (NaN as float16) */
-    def write_float(value: decimal) : cbor_writer {
-        half : _int64 = msgpack_floats.bits_of_float16(value);
+    def write_float(value: double) : cbor_writer {
+        half : long = msgpack_floats.bits_of_float16(value);
         if(value != value || msgpack_floats.float16_of_bits(half) == value) {
             put(0xf9);
             put_big(half, 2);
             return self;
         }
-        short_bits : _int64 = msgpack_floats.bits_of_float32(value);
+        short_bits : long = msgpack_floats.bits_of_float32(value);
         if(msgpack_floats.float32_of_bits(short_bits) == value) {
             put(0xfa);
             put_big(short_bits, 4);
@@ -187,25 +187,25 @@ class cbor_writer {
     }
 
     /** a float64, whatever the number */
-    def write_float64(value: decimal) : cbor_writer {
+    def write_float64(value: double) : cbor_writer {
         put(0xfb);
         scratch.clear();
         scratch.put_float64(value);
-        for(i : _int64 = 0; i < 8; i++) {
+        for(i : long = 0; i < 8; i++) {
             put(scratch.byte_at(i));
         }
         return self;
     }
 
     /** a float32, whatever the number (rounded to float32) */
-    def write_float32(value: decimal) : cbor_writer {
+    def write_float32(value: double) : cbor_writer {
         put(0xfa);
         put_big(msgpack_floats.bits_of_float32(value), 4);
         return self;
     }
 
     /** a float16, whatever the number (rounded to float16) */
-    def write_float16(value: decimal) : cbor_writer {
+    def write_float16(value: double) : cbor_writer {
         put(0xf9);
         put_big(msgpack_floats.bits_of_float16(value), 2);
         return self;
@@ -234,7 +234,7 @@ class cbor_writer {
     }
 
     /** a simple value that has no name here, 0 to 19 and 32 to 255 (20 to 23 are false, true, null and undefined; 24 to 31 cannot be written) */
-    def write_simple(value: _int64) : cbor_writer {
+    def write_simple(value: long) : cbor_writer {
         if(value < 0 || value > 255 || (value >= 20 && value <= 31)) {
             throw new cbor_exception("cbor: " + io_strings.int_to_string(value) + " is not a simple value that can be written");
         }
@@ -249,8 +249,8 @@ class cbor_writer {
 
     /** a text (major type 3); throws cbor_exception for bytes that are not UTF-8 (see set_validate_utf8) */
     def write_text(text: string) : cbor_writer {
-        bytes : _int8[] = text.data!!;
-        length : _int64 = sizeof(bytes);
+        bytes : char[] = text.data!!;
+        length : long = sizeof(bytes);
         if(validate_utf8) {
             bad := format_text.invalid_utf8_at(bytes, length);
             if(bad >= 0) {
@@ -263,14 +263,14 @@ class cbor_writer {
     }
 
     /** bytes (major type 2) */
-    def write_bytes(bytes: _int8[]) : cbor_writer {
+    def write_bytes(bytes: char[]) : cbor_writer {
         write_head(2, sizeof(bytes));
         put_bytes(bytes, 0, sizeof(bytes));
         return self;
     }
 
-    private def put_bytes(bytes: _int8[], from: _int64, to: _int64) {
-        length : _int64 = to - from;
+    private def put_bytes(bytes: char[], from: long, to: long) {
+        length : long = to - from;
         if(length > 0) {
             reserve(length);
             memcopy(bytes, data, count, from, to);
@@ -279,13 +279,13 @@ class cbor_writer {
     }
 
     /** the start of an array of `length` items, which the caller writes next */
-    def write_array_header(length: _int64) : cbor_writer {
+    def write_array_header(length: long) : cbor_writer {
         write_head(4, length);
         return self;
     }
 
     /** the start of a map of `length` pairs (a key, then its value) */
-    def write_map_header(length: _int64) : cbor_writer {
+    def write_map_header(length: long) : cbor_writer {
         write_head(5, length);
         return self;
     }
@@ -321,7 +321,7 @@ class cbor_writer {
     }
 
     /** a tag: a number that says what the next item means (0 date-time text, 1 epoch time, 2 and 3 big numbers, 24 encoded CBOR, 32 URI ...) */
-    def write_tag(tag: _int64) : cbor_writer {
+    def write_tag(tag: long) : cbor_writer {
         write_head(6, tag);
         return self;
     }
@@ -342,15 +342,15 @@ class cbor_writer {
         } else if(value.is_string()) {
             write_text(value.as_string());
         } else if(value.is_array()) {
-            total : _int64 = value.size();
+            total : long = value.size();
             write_array_header(total);
-            for(i : _int64 = 0; i < total; i++) {
+            for(i : long = 0; i < total; i++) {
                 write_value(value.at(i));
             }
         } else {
-            total : _int64 = value.size();
+            total : long = value.size();
             write_map_header(total);
-            for(i : _int64 = 0; i < total; i++) {
+            for(i : long = 0; i < total; i++) {
                 write_text(value.shared_key_at(i));
                 write_value(value.value_at(i));
             }

@@ -24,16 +24,16 @@ mod main;
  *      extension of one generic instance; an extension of the number class `int_ref`
  */
 class counter {
-    n : _int64 = 1;
+    n : long = 1;
 }
 
 mutate counter {
-    step : _int64 = 10;
-    def bump() : _int64 { n += step; return n; }
+    step : long = 10;
+    def bump() : long { n += step; return n; }
 }
 
 def string.shout() : string { return self + "!"; }
-def counter.twice() : _int64 { return n * 2; }
+def counter.twice() : long { return n * 2; }
 
 class pair<A> {
     first : A;
@@ -41,7 +41,7 @@ class pair<A> {
 }
 def pair<string>.describe() : string { return "pair of " + first; }
 
-def int_ref.plus_two() : _int64 { return value + 2; }
+def int_ref.plus_two() : long { return value + 2; }
 
 def main() {
     c := new counter();
@@ -68,7 +68,7 @@ def main() {
  */
 
 /** a whole number, then a line end */
-def show(n: _int64) {
+def show(n: long) {
     asm {
         loadl ebx, [n]
         put ebx
@@ -78,7 +78,7 @@ def show(n: _int64) {
 }
 
 /** a decimal, then a line end */
-def show_decimal(d: decimal) {
+def show_decimal(d: double) {
     asm {
         loadl ebx, [d]
         dput ebx

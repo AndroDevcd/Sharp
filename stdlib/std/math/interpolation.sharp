@@ -12,7 +12,7 @@ mod std.math;
  *
  * Formula: a + (b - a) * t.
  */
-def lerp(a: decimal, b: decimal, t: decimal): decimal {
+def lerp(a: double, b: double, t: double): double {
     return a + (b - a) * t;
 }
 
@@ -23,7 +23,7 @@ def lerp(a: decimal, b: decimal, t: decimal): decimal {
  * Throws arithmetic_exception when a == b (every v is then "nowhere" on a
  * line of length 0).
  */
-def inverse_lerp(a: decimal, b: decimal, v: decimal): decimal {
+def inverse_lerp(a: double, b: double, v: double): double {
     if(a == b)
         throw new arithmetic_exception("inverse_lerp: a and b are equal");
     return (v - a) / (b - a);
@@ -38,7 +38,7 @@ def inverse_lerp(a: decimal, b: decimal, v: decimal): decimal {
  *
  * Throws arithmetic_exception when in_low == in_high.
  */
-def map_range(v: decimal, in_low: decimal, in_high: decimal, out_low: decimal, out_high: decimal): decimal {
+def map_range(v: double, in_low: double, in_high: double, out_low: double, out_high: double): double {
     if(in_low == in_high)
         throw new arithmetic_exception("map_range: the input range is empty");
     return out_low + (v - in_low) * (out_high - out_low) / (in_high - in_low);
@@ -52,11 +52,11 @@ def map_range(v: decimal, in_low: decimal, in_high: decimal, out_low: decimal, o
  * Formula: t = clamp((x - edge0) / (edge1 - edge0), 0, 1); t * t * (3 - 2 t).
  * Throws arithmetic_exception when edge0 == edge1.
  */
-def smoothstep(edge0: decimal, edge1: decimal, x: decimal): decimal {
+def smoothstep(edge0: double, edge1: double, x: double): double {
     if(edge0 == edge1)
         throw new arithmetic_exception("smoothstep: the edges are equal");
 
-    t : decimal = (x - edge0) / (edge1 - edge0);
+    t : double = (x - edge0) / (edge1 - edge0);
     if(t < 0) t = 0;
     if(t > 1) t = 1;
     return t * t * (3 - 2 * t);
@@ -68,10 +68,10 @@ def smoothstep(edge0: decimal, edge1: decimal, x: decimal): decimal {
  *
  * Throws illegal_argument_exception when low >= high.
  */
-def wrap(v: decimal, low: decimal, high: decimal): decimal {
+def wrap(v: double, low: double, high: double): double {
     if(low >= high)
         throw new illegal_argument_exception("wrap: low must be less than high");
 
-    span : decimal = high - low;
+    span : double = high - low;
     return low + ((v - low) - floor((v - low) / span) * span);
 }

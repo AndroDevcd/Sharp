@@ -9,9 +9,9 @@ import ( std.testing, std.io, std.crypto )
  */
 
 /** `count` times the letter a */
-def a_times(count: _int64) : string {
+def a_times(count: long) : string {
     made : string = "";
-    for(i : _int64 = 0; i < count; i++) { made = made + "a"; }
+    for(i : long = 0; i < count; i++) { made = made + "a"; }
     return made;
 }
 
@@ -32,8 +32,8 @@ tests "suite.library.crypto" {
     test "sha256: hello" { expect(sha256.hex("hello")).should_be("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"); }
     test "sha256: 32 bytes" { expect(sizeof(sha256.bytes("abc"))).should_be(32); }
     test "sha256: a thousand a" {
-        many := new _int8[1000];
-        for(i : _int64 = 0; i < 1000; i++) { many[i] = 'a'; }
+        many := new char[1000];
+        for(i : long = 0; i < 1000; i++) { many[i] = 'a'; }
         expect(sha256.hex_of(many)).should_be("41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3");
     }
     test "sha256: in pieces" { expect(sha256_in_pieces().hex()).should_be("248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"); }
@@ -74,8 +74,8 @@ tests "suite.library.crypto" {
         expect(hmac.sha256_hex("Jefe", "what do ya want for nothing?")).should_be("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
     }
     test "hmac sha256: a key longer than a block (RFC 4231, case 6)" {
-        long_key := new _int8[131];
-        for(i : _int64 = 0; i < 131; i++) { long_key[i] = (0xaa) as _int8; }
+        long_key := new char[131];
+        for(i : long = 0; i < 131; i++) { long_key[i] = (0xaa) as char; }
         long_message : string = "Test Using Larger Than Block-Size Key - Hash Key First";
         expect(crypto.hex(hmac.sha256(long_key, long_message.data))).should_be("60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54");
     }
@@ -119,8 +119,8 @@ tests "suite.library.crypto" {
     test "random: two draws differ" { expect_false(crypto.same(secure_random.bytes(32), secure_random.bytes(32))); }
     test "random: not all zero" {
         first := secure_random.bytes(32);
-        zeros : decimal = 0;
-        for(i : _int64 = 0; i < 32; i++) { if(first[i] == 0) { zeros++; } }
+        zeros : double = 0;
+        for(i : long = 0; i < 32; i++) { if(first[i] == 0) { zeros++; } }
         expect(zeros).should_be_below(16);
     }
     test "random: a thousand bytes" { expect(sizeof(secure_random.bytes(1000))).should_be(1000); }
@@ -129,15 +129,15 @@ tests "suite.library.crypto" {
     test "random: a token of 24 bytes is 32 characters" { expect(sizeof(secure_random.token(24).data)).should_be(32); }
     test "random: a token is letters, digits, - and _" {
         token := secure_random.token(24);
-        for(i : _int64 = 0; i < sizeof(token.data); i++) {
-            ch : _int64 = token.data!![i];
+        for(i : long = 0; i < sizeof(token.data); i++) {
+            ch : long = token.data!![i];
             expect_true(character.is_letter(ch) || character.is_digit(ch) || ch == '-' || ch == '_');
         }
     }
     test "random: below stays below, and every face turns up" {
-        seen := new _int64[6];
-        for(i : _int64 = 0; i < 600; i++) {
-            roll : _int64 = secure_random.below(6);
+        seen := new long[6];
+        for(i : long = 0; i < 600; i++) {
+            roll : long = secure_random.below(6);
             expect(roll).named("roll " + i).should_be_between(0, 5);
             seen[roll]++;
         }

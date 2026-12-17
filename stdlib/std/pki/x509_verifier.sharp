@@ -17,7 +17,7 @@ import ( std.io, std.data, std.crypto, std.time )
  */
 class trust_store {
     private certificates : list<x509_certificate> = new list<x509_certificate>();
-    private skipped_count : _int64 = 0;
+    private skipped_count : long = 0;
 
     trust_store() {}
 
@@ -36,23 +36,23 @@ class trust_store {
     }
 
     private static def streams_text(files: fs, path: string) : string {
-        bytes : _int8[] = files.read_file(path);
+        bytes : char[] = files.read_file(path);
         if(sizeof(bytes) == 0) { return ""; }
         return new string(bytes);
     }
 
     /** adds a certificate (unless the same one is there); returns the store */
     def add(cert: x509_certificate) : self {
-        for(i : _int64 = 0; i < certificates.size(); i++) { if(certificates.at(i).same_as(cert)) { return self; } }
+        for(i : long = 0; i < certificates.size(); i++) { if(certificates.at(i).same_as(cert)) { return self; } }
         certificates.add(cert);
         return self;
     }
 
     /** adds the CERTIFICATE blocks of a PEM text; returns how many were added or already there */
-    def add_pem(text: string, strict: bool) : _int64 {
+    def add_pem(text: string, strict: bool) : long {
         blocks : list<pem_block> = pem_codec.blocks_with_label(text, "CERTIFICATE");
-        found : _int64 = 0;
-        for(i : _int64 = 0; i < blocks.size(); i++) {
+        found : long = 0;
+        for(i : long = 0; i < blocks.size(); i++) {
             try {
                 add(x509_certificate.parse_der(blocks.at(i).bytes));
                 found++;
@@ -64,25 +64,25 @@ class trust_store {
         return found;
     }
 
-    def add_pem(text: string) : _int64 { return add_pem(text, false); }
+    def add_pem(text: string) : long { return add_pem(text, false); }
 
     /** how many certificates are in the store */
-    def size() : _int64 { return certificates.size(); }
+    def size() : long { return certificates.size(); }
 
     /** how many CERTIFICATE blocks of the PEM texts added were not readable certificates */
-    def skipped() : _int64 { return skipped_count; }
+    def skipped() : long { return skipped_count; }
 
     /** the certificates (a copy of the list) */
     def roots() : list<x509_certificate> {
         made := new list<x509_certificate>();
-        for(i : _int64 = 0; i < certificates.size(); i++) { made.add(certificates.at(i)); }
+        for(i : long = 0; i < certificates.size(); i++) { made.add(certificates.at(i)); }
         return made;
     }
 
     /** the certificates of the store whose subject is the issuer of `cert` */
     def issuers_of(cert: x509_certificate) : list<x509_certificate> {
         made := new list<x509_certificate>();
-        for(i : _int64 = 0; i < certificates.size(); i++) {
+        for(i : long = 0; i < certificates.size(); i++) {
             if(x509_verifier.could_issue(certificates.at(i), cert)) { made.add(certificates.at(i)); }
         }
         return made;
@@ -90,7 +90,7 @@ class trust_store {
 
     /** is exactly this certificate in the store? */
     def contains(cert: x509_certificate) : bool {
-        for(i : _int64 = 0; i < certificates.size(); i++) { if(certificates.at(i).same_as(cert)) { return true; } }
+        for(i : long = 0; i < certificates.size(); i++) { if(certificates.at(i).same_as(cert)) { return true; } }
         return false;
     }
 }
@@ -106,18 +106,18 @@ class x509_chain {
     /** the certificates, the leaf first and the trust anchor last */
     def certificates() : list<x509_certificate> {
         made := new list<x509_certificate>();
-        for(i : _int64 = 0; i < links.size(); i++) { made.add(links.at(i)); }
+        for(i : long = 0; i < links.size(); i++) { made.add(links.at(i)); }
         return made;
     }
 
     def leaf() : x509_certificate { return links.at(0); }
     def root() : x509_certificate { return links.at(links.size() - 1); }
-    def size() : _int64 { return links.size(); }
+    def size() : long { return links.size(); }
 
     /** one line per certificate: its subject */
     override def to_string() : string? {
         out := new string_builder("");
-        for(i : _int64 = 0; i < links.size(); i++) {
+        for(i : long = 0; i < links.size(); i++) {
             if(i > 0) { out.append(" <- "); }
             out.append(links.at(i).subject().to_string()!!);
         }
@@ -156,11 +156,11 @@ class x509_chain {
 class x509_verifier {
     private store : trust_store;
     private pool : list<x509_certificate> = new list<x509_certificate>();
-    private moment : _int64 = 0 - 1;
+    private moment : long = 0 - 1;
     private source : clock = system_clock.instance;
     private host : string? = null;
     private purpose : string = x509_certificate.SERVER_AUTH;
-    private depth_limit : _int64 = 10;
+    private depth_limit : long = 10;
     private sha1_ok : bool = false;
 
     /** a verifier that trusts these roots */
@@ -175,7 +175,7 @@ class x509_verifier {
     }
 
     def add_intermediates(certs: list<x509_certificate>) : self {
-        for(i : _int64 = 0; i < certs.size(); i++) { pool.add(certs.at(i)); }
+        for(i : long = 0; i < certs.size(); i++) { pool.add(certs.at(i)); }
         return self;
     }
 
@@ -185,7 +185,7 @@ class x509_verifier {
     }
 
     /** check the certificates at this time (seconds since 1970) instead of now */
-    def at_time(seconds: _int64) : self {
+    def at_time(seconds: long) : self {
         moment = seconds;
         return self;
     }
@@ -215,7 +215,7 @@ class x509_verifier {
     }
 
     /** the most intermediate certificates between the leaf and the root (10 by default) */
-    def most_depth(count: _int64) : self {
+    def most_depth(count: long) : self {
         depth_limit = count;
         return self;
     }
@@ -228,7 +228,7 @@ class x509_verifier {
 
     /** the chain from `leaf` to a trusted root; certificate_exception (see its reason) when there is none */
     def verify(leaf: x509_certificate) : x509_chain {
-        now : _int64 = moment;
+        now : long = moment;
         if(now < 0) { now = pki_util.seconds_of(source); }
         state := new search_state();
         links := new list<x509_certificate>();
@@ -255,17 +255,17 @@ class x509_verifier {
 
     // ---------------------------------------------------------------- building
 
-    private def extend(links: list<x509_certificate>, now: _int64, state: search_state) : list<x509_certificate>? {
+    private def extend(links: list<x509_certificate>, now: long, state: search_state) : list<x509_certificate>? {
         current : x509_certificate = links.at(links.size() - 1);
         state.steps++;
         if(state.steps > 5000) { return null; }
         roots : list<x509_certificate> = store.issuers_of(current);
-        for(i : _int64 = 0; i < roots.size(); i++) {
+        for(i : long = 0; i < roots.size(); i++) {
             root : x509_certificate = roots.at(i);
             if(in_chain(links, root)) { continue; }
             if(!signature_ok(current, root, state)) { continue; }
             made := new list<x509_certificate>();
-            for(k : _int64 = 0; k < links.size(); k++) { made.add(links.at(k)); }
+            for(k : long = 0; k < links.size(); k++) { made.add(links.at(k)); }
             made.add(root);
             try {
                 check_chain(made, now);
@@ -278,7 +278,7 @@ class x509_verifier {
             state.note(new certificate_exception("too_deep", "the chain is longer than " + depth_limit + " intermediate certificates"));
             return null;
         }
-        for(i : _int64 = 0; i < pool.size(); i++) {
+        for(i : long = 0; i < pool.size(); i++) {
             candidate : x509_certificate = pool.at(i);
             if(!could_issue(candidate, current)) { continue; }
             if(in_chain(links, candidate)) { continue; }
@@ -304,29 +304,29 @@ class x509_verifier {
     }
 
     private static def in_chain(links: list<x509_certificate>, cert: x509_certificate) : bool {
-        for(i : _int64 = 0; i < links.size(); i++) { if(links.at(i).same_as(cert)) { return true; } }
+        for(i : long = 0; i < links.size(); i++) { if(links.at(i).same_as(cert)) { return true; } }
         return false;
     }
 
     /** could `issuer` have issued `cert` (its subject is the other's issuer, and the key identifiers agree when both are there)? */
     static def could_issue(issuer: x509_certificate, cert: x509_certificate) : bool {
         if(!issuer.subject().matches(cert.issuer())) { return false; }
-        wanted : _int8[]? = cert.authority_key_id();
-        have : _int8[]? = issuer.subject_key_id();
+        wanted : char[]? = cert.authority_key_id();
+        have : char[]? = issuer.subject_key_id();
         if(wanted != null && have != null && !crypto.same(wanted, have)) { return false; }
         return true;
     }
 
     // ---------------------------------------------------------------- checking a whole chain
 
-    private def check_chain(chain: list<x509_certificate>, now: _int64) {
-        last : _int64 = chain.size() - 1;
-        for(i : _int64 = 0; i <= last; i++) {
+    private def check_chain(chain: list<x509_certificate>, now: long) {
+        last : long = chain.size() - 1;
+        for(i : long = 0; i <= last; i++) {
             cert : x509_certificate = chain.at(i);
             if(now < cert.not_before()) { throw new certificate_exception("not_yet_valid", "the certificate of " + cert.subject().to_string()!! + " is valid from " + pki_util.iso_of(cert.not_before())); }
             if(now > cert.not_after()) { throw new certificate_exception("expired", "the certificate of " + cert.subject().to_string()!! + " expired on " + pki_util.iso_of(cert.not_after())); }
             exts : list<x509_extension> = cert.extensions();
-            for(k : _int64 = 0; k < exts.size(); k++) {
+            for(k : long = 0; k < exts.size(); k++) {
                 if(exts.at(k).critical && !is_known(exts.at(k).oid)) {
                     throw new certificate_exception("critical_extension", "the certificate of " + cert.subject().to_string()!! + " has a critical extension nobody here understands: " + exts.at(k).oid);
                 }
@@ -354,7 +354,7 @@ class x509_verifier {
     }
 
     /** the checks of the certificate at `index` in its role as an issuer of the one before it */
-    private def check_authority(chain: list<x509_certificate>, index: _int64) {
+    private def check_authority(chain: list<x509_certificate>, index: long) {
         cert : x509_certificate = chain.at(index);
         is_anchor : bool = index == chain.size() - 1;
         // a version 1 root has no extensions at all: it is what its place in the store says
@@ -366,8 +366,8 @@ class x509_verifier {
             throw new certificate_exception("key_usage", "the certificate of " + cert.subject().to_string()!! + " signed another certificate but its key usage lacks keyCertSign");
         }
         if(cert.path_length() >= 0) {
-            between : _int64 = 0;
-            for(j : _int64 = 1; j < index; j++) { if(!chain.at(j).is_self_issued()) { between++; } }
+            between : long = 0;
+            for(j : long = 1; j < index; j++) { if(!chain.at(j).is_self_issued()) { between++; } }
             if(between > cert.path_length()) {
                 throw new certificate_exception("path_length", "the certificate of " + cert.subject().to_string()!! + " allows " + cert.path_length() + " intermediate certificates below it, the chain has " + between);
             }
@@ -388,10 +388,10 @@ class x509_verifier {
     }
 
     private def check_name_constraints(chain: list<x509_certificate>) {
-        for(i : _int64 = 1; i < chain.size(); i++) {
+        for(i : long = 1; i < chain.size(); i++) {
             ca : x509_certificate = chain.at(i);
             if(!ca.has_constraints()) { continue; }
-            for(j : _int64 = 0; j < i; j++) {
+            for(j : long = 0; j < i; j++) {
                 below : x509_certificate = chain.at(j);
                 if(j > 0 && below.is_self_issued()) { continue; }
                 x509_constraints.check(ca, below);
@@ -403,14 +403,14 @@ class x509_verifier {
 /** What the chain search remembers: the best failure so far and how much work it has done. */
 class search_state {
     failure : certificate_exception? = null;
-    rank : _int64 = 0;
-    steps : _int64 = 0;
+    rank : long = 0;
+    steps : long = 0;
 
     search_state() {}
 
     /** keeps the failure that says most: a check that failed on a complete path beats a bad signature, which beats nothing found */
     def note(e: certificate_exception) {
-        score : _int64 = 1;
+        score : long = 1;
         if(e.reason == "signature" || e.reason == "weak_algorithm" || e.reason == "unsupported") { score = 2; }
         else if(e.reason != "too_deep") { score = 3; }
         if(score > rank) { rank = score; failure = e; }
@@ -435,15 +435,15 @@ class x509_hostname {
     /** does the certificate vouch for this host name or IP address? */
     static def matches(cert: x509_certificate, host: string) : bool {
         if(host.size() == 0) { return false; }
-        address : _int8[]? = pki_ip.parse(host);
+        address : char[]? = pki_ip.parse(host);
         names : list<general_name> = cert.alternative_names();
         if(address != null) {
-            for(i : _int64 = 0; i < names.size(); i++) {
+            for(i : long = 0; i < names.size(); i++) {
                 if(names.at(i).kind == general_name.IP && crypto.same(names.at(i).data, address)) { return true; }
             }
             return false;
         }
-        for(i : _int64 = 0; i < names.size(); i++) {
+        for(i : long = 0; i < names.size(); i++) {
             if(names.at(i).kind == general_name.DNS && pattern_matches(names.at(i).text!!, host)) { return true; }
         }
         return false;
@@ -458,7 +458,7 @@ class x509_hostname {
         pl : list<string> = io_strings.split(p, '.');
         hl : list<string> = io_strings.split(h, '.');
         if(pl.size() != hl.size()) { return false; }
-        for(i : _int64 = 0; i < pl.size(); i++) {
+        for(i : long = 0; i < pl.size(); i++) {
             part : string = pl.at(i);
             if(part.size() == 0 || hl.at(i).size() == 0) { return false; }
             if(part.contains("*")) {
@@ -476,8 +476,8 @@ class x509_hostname {
     }
 
     private static def plain_host(text: string) : bool {
-        for(i : _int64 = 0; i < sizeof(text.data); i++) {
-            c : _int64 = text.data[i] & 0xFF;
+        for(i : long = 0; i < sizeof(text.data); i++) {
+            c : long = text.data[i] & 0xFF;
             ok : bool = (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 45 || c == 46 || c == 95;
             if(!ok) { return false; }
         }
@@ -492,22 +492,22 @@ class x509_constraints {
         permitted : list<general_name> = ca.permitted_subtrees();
         excluded : list<general_name> = ca.excluded_subtrees();
         names : list<general_name> = below.alternative_names();
-        for(i : _int64 = 0; i < names.size(); i++) { check_name(ca, names.at(i), permitted, excluded); }
+        for(i : long = 0; i < names.size(); i++) { check_name(ca, names.at(i), permitted, excluded); }
         if(!below.subject().is_empty()) { check_name(ca, general_name.directory(below.subject()), permitted, excluded); }
         // an e-mail address in the subject (the old place for it)
         mails : list<string> = below.subject().values(x509_name.EMAIL_ADDRESS);
-        for(i : _int64 = 0; i < mails.size(); i++) { check_name(ca, general_name.email(mails.at(i)), permitted, excluded); }
+        for(i : long = 0; i < mails.size(); i++) { check_name(ca, general_name.email(mails.at(i)), permitted, excluded); }
     }
 
     private static def check_name(ca: x509_certificate, name: general_name, permitted: list<general_name>, excluded: list<general_name>) {
-        for(i : _int64 = 0; i < excluded.size(); i++) {
+        for(i : long = 0; i < excluded.size(); i++) {
             if(excluded.at(i).kind == name.kind && inside(name, excluded.at(i), true)) {
                 throw new certificate_exception("name_constraint", "the name " + name.to_string()!! + " is excluded by the constraints of " + ca.subject().to_string()!!);
             }
         }
         any_of_kind : bool = false;
         found : bool = false;
-        for(i : _int64 = 0; i < permitted.size(); i++) {
+        for(i : long = 0; i < permitted.size(); i++) {
             if(permitted.at(i).kind != name.kind) { continue; }
             any_of_kind = true;
             if(inside(name, permitted.at(i), false)) { found = true; }
@@ -519,7 +519,7 @@ class x509_constraints {
 
     /** is the name in the subtree? `excluding`: a wildcard counts when ANY name it stands for could be inside */
     private static def inside(name: general_name, tree: general_name, excluding: bool) : bool {
-        kind : _int64 = name.kind;
+        kind : long = name.kind;
         if(kind == general_name.DNS) {
             host : string = pki_util.lower(name.text!!);
             if(host.starts_with("*.")) {
@@ -537,7 +537,7 @@ class x509_constraints {
         if(kind == general_name.EMAIL) {
             mail : string = name.text!!;
             constraint : string = tree.text!!;
-            at : _int64 = io_strings.last_index_of(mail, 64);
+            at : long = io_strings.last_index_of(mail, 64);
             if(at < 0) { return false; }
             if(constraint.contains("@")) { return same_mailbox(mail, constraint); }
             return host_inside(pki_util.lower(mail.substring(at + 1, mail.size())), pki_util.lower(constraint));
@@ -548,11 +548,11 @@ class x509_constraints {
             return host_inside(pki_util.lower(host!!), pki_util.lower(tree.text!!));
         }
         if(kind == general_name.IP) {
-            address : _int8[] = name.data!!;
-            range : _int8[] = tree.data!!;
-            half : _int64 = sizeof(range) / 2;
+            address : char[] = name.data!!;
+            range : char[] = tree.data!!;
+            half : long = sizeof(range) / 2;
             if(sizeof(address) != half) { return false; }
-            for(i : _int64 = 0; i < half; i++) {
+            for(i : long = 0; i < half; i++) {
                 if(((address[i] ^ range[i]) & range[half + i]) != 0) { return false; }
             }
             return true;
@@ -564,8 +564,8 @@ class x509_constraints {
     }
 
     private static def same_mailbox(mail: string, constraint: string) : bool {
-        at : _int64 = io_strings.last_index_of(mail, 64);
-        cat : _int64 = io_strings.last_index_of(constraint, 64);
+        at : long = io_strings.last_index_of(mail, 64);
+        cat : long = io_strings.last_index_of(constraint, 64);
         if(at < 0 || cat < 0) { return false; }
         return mail.substring(0, at) == constraint.substring(0, cat) && pki_util.lower(mail.substring(at + 1, mail.size())) == pki_util.lower(constraint.substring(cat + 1, constraint.size()));
     }
@@ -587,19 +587,19 @@ class x509_constraints {
 
     /** the host of a URI; null when it has none or is an IP literal */
     private static def uri_host(uri: string) : string? {
-        marker : _int64 = pki_util.find(uri, "://");
+        marker : long = pki_util.find(uri, "://");
         if(marker < 0) { return null; }
         rest : string = uri.substring(marker + 3, uri.size());
-        stop : _int64 = rest.size();
-        for(i : _int64 = 0; i < rest.size(); i++) {
-            c : _int64 = rest.data!![i] & 0xFF;
+        stop : long = rest.size();
+        for(i : long = 0; i < rest.size(); i++) {
+            c : long = rest.data!![i] & 0xFF;
             if(c == 47 || c == 63 || c == 35) { stop = i; break; }
         }
         authority : string = rest.substring(0, stop);
-        at : _int64 = io_strings.last_index_of(authority, 64);
+        at : long = io_strings.last_index_of(authority, 64);
         if(at >= 0) { authority = authority.substring(at + 1, authority.size()); }
         if(authority.starts_with("[")) { return null; }
-        colon : _int64 = io_strings.index_of(authority, 58);
+        colon : long = io_strings.index_of(authority, 58);
         if(colon >= 0) { authority = authority.substring(0, colon); }
         if(authority.size() == 0 || pki_ip.parse(authority) != null) { return null; }
         return authority;

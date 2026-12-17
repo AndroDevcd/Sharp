@@ -26,32 +26,32 @@ class source_unit {
     text : string = "";
     parsed : parse_state?;
     problem : string = "";      // why there is no `parsed`: the file is missing, unreadable ...
-    from_cache : decimal = 0;   // 1 when it was read back from the build cache instead of parsed
-    unchanged : decimal = 0;    // 1 when the build cache says the file is the same as in the last build
-    size : decimal = 0 - 1;     // the file's size and last-change time when it was read (the build cache
-    modified : decimal = 0 - 1; //   stores them; -1: not looked at)
+    from_cache : double = 0;   // 1 when it was read back from the build cache instead of parsed
+    unchanged : double = 0;    // 1 when the build cache says the file is the same as in the last build
+    size : double = 0 - 1;     // the file's size and last-change time when it was read (the build cache
+    modified : double = 0 - 1; //   stores them; -1: not looked at)
     // 1: a file of the standard library in a build that leaves the library's bodies for later -
     // what it declares is analysed only when something needs it (backend/compiler/driver/left_for_later.sharp)
-    on_demand : _int64 = 0;
+    on_demand : long = 0;
     // 1: the class in it was written by the compiler to stand in for a CLASS (`mock<t>()` of a class):
     // its `override` functions may name functions that have a body (backend/postprocessor/inheritance/class_stand_ins.sharp)
-    stands_in_for_class : _int64 = 0;
+    stands_in_for_class : long = 0;
     // 1: the compiler wrote this unit itself (backend/written/written_code.sharp: the classes of
     // `annotation` declarations, of `mock<t>()` and `subject<t>()`): nobody's source file, so its warnings
     // are not given and a coverage report leaves it out (backend/finalizer/output/sections.sharp, write_meta)
-    written_by_compiler : _int64 = 0;
+    written_by_compiler : long = 0;
     // 1: a unit one of the PROGRAM'S generators wrote (std.generate; backend/written/generators): what it declares
     // is a place for the generators of a later round, as a typed file is (annotated/annotated_places.sharp)
-    written_by_generator : _int64 = 0;
+    written_by_generator : long = 0;
     // ... and that generator's name as a message says it ("json_generator for point"): who wrote the unit
     written_by_generator_name : string = "";
     // 1: written in a generator's `on_finish` - after the rounds: no generator runs over it, a class with a generator's
     // annotation in it is an error (std.generate: repeat.sharp)
-    written_in_finish : _int64 = 0;
+    written_in_finish : long = 0;
     // 1: a written unit that is part of the LANGUAGE, not anybody's code (values() and from_name(name)
     // of every enum, backend/written/enums): `private`, `protected` and `local` do not keep it from
     // naming a thing. Never set for what a generator of a library wrote: that obeys every rule
-    names_anything : _int64 = 0;
+    names_anything : long = 0;
     // ... and the name of the file its text is put in for reading, in the project's build/generated
     // ("mock_note_store__store.sharp"; written_code.sharp)
     written_name : string = "";
@@ -77,13 +77,13 @@ class source_unit {
     }
 
     /** 1 when the file was read and has no syntax error */
-    def is_good() : decimal {
+    def is_good() : double {
         if(parsed == null) { return 0; }
         return parsed!!.error_count == 0;
     }
 
     /** how many problems the file has (not being readable counts as one) */
-    def problem_count() : decimal {
+    def problem_count() : double {
         if(parsed == null) { return 1; }
         return parsed!!.error_count;
     }
@@ -117,9 +117,9 @@ def parse_file_unit(path: string) : source_unit {
         }
 
         unit.text = text!!;
-        characters : _int8[]? = unit.text.data;
+        characters : char[]? = unit.text.data;
         if(characters == null) {
-            characters = new _int8[0];
+            characters = new char[0];
         }
         unit.parsed = parse_source(path, characters!!);
     } catch(e: throwable) {

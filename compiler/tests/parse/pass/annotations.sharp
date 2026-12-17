@@ -7,8 +7,8 @@ annotation since(version: string)
 annotation json(name: string = "", optional: bool = false)
 annotation ignore on field
 annotation table(name: string) on class
-annotation route(path: string, method: string = "GET", weight: _int64 = 0 - 1) on function
-annotation both(ratio: decimal = 1.5) on class, function;
+annotation route(path: string, method: string = "GET", weight: long = 0 - 1) on function
+annotation both(ratio: double = 1.5) on class, function;
 annotation everywhere on field, class, function
 annotation sides on interface, enum
 
@@ -25,10 +25,10 @@ class user {
     nickname : string = "";
 
     @json(name: "n", optional: false)
-    private static count : _int64 = 0;
+    private static count : long = 0;
 
     @plain
-    age : _int64 = 0;
+    age : long = 0;
 
     @graded(level.high)
     @route("/users", "POST")
@@ -47,11 +47,11 @@ def helper() { }
 
 // on a parameter of a function, of a constructor, of a function with no body; values that are arrays
 annotation path(name: string) on param
-annotation tags(names: string[], weights: _int64[] = { 1, 2 }, none: bool[] = { }) on function, param
+annotation tags(names: string[], weights: long[] = { 1, 2 }, none: bool[] = { }) on function, param
 
 class api {
-    api(@path("made") with: string, plain: _int64) { }
-    def user(@path("id") id: _int64, quick: bool, @plain @tests.pass#path(name: "t") text: string) : string { return text; }
+    api(@path("made") with: string, plain: long) { }
+    def user(@path("id") id: long, quick: bool, @plain @tests.pass#path(name: "t") text: string) : string { return text; }
     @tags({ "slow", "net" }) def tagged(@tags(names: { }, weights: { 7, }) first: string) { }
 }
 interface reader { def read(@path("from") from: string) : string; }
@@ -75,7 +75,7 @@ def names() {
 }
 
 class holder {
-    annotation : _int64 = 0;
-    on : _int64 = 0;
-    def annotation_of() : _int64 { return annotation + on; }
+    annotation : long = 0;
+    on : long = 0;
+    def annotation_of() : long { return annotation + on; }
 }

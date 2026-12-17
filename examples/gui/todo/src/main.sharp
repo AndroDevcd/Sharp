@@ -40,11 +40,11 @@ class todo_app base composable {
             }.gap(8);
 
             column(card) {
-                count : _int64 = tasks.value.size();
+                count : long = tasks.value.size();
                 if(count == 0) {
                     text("Nothing yet. Type a task above and press Enter.").dim();
                 }
-                for(i : _int64 = 0; i < count; i++) {
+                for(i : long = 0; i < count; i++) {
                     task_row(i);
                     if(i < count - 1) { divider(); }
                 }
@@ -56,7 +56,7 @@ class todo_app base composable {
     }
 
     /** one task: its words, and a button that ticks it off. Made inside whichever block calls this. */
-    def task_row(index: _int64) {
+    def task_row(index: long) {
         row {
             text(tasks.value.at(index), modifier().grow(1));
             button("Done") { finish(index); }.plain();
@@ -72,7 +72,7 @@ class todo_app base composable {
         draft.value = "";
     }
 
-    def finish(index: _int64) {
+    def finish(index: long) {
         tasks.value.remove_at(index);
         tasks.touch();
         finished.value += 1;

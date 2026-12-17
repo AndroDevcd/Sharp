@@ -20,24 +20,24 @@ import ( std.io, std.data )
  * off the connection, which is free for the next request.
  */
 class http_response {
-    status : _int64 = 0;
+    status : long = 0;
     /** the words after the number in the first line ("OK", "Not Found") */
     reason : string = "";
     headers : http_headers = new http_headers();
     /** the address that answered: the one asked for, or where its redirects led */
     address : string = "";
     /** how many times the request was sent for this answer: more than 1 when it was tried again (http_service.retry) */
-    attempts : _int64 = 1;
-    private body : _int8[] = new _int8[0];
+    attempts : long = 1;
+    private body : char[] = new char[0];
 
-    http_response(status: _int64, reason: string) {
+    http_response(status: long, reason: string) {
         self->status = status;
         self->reason = reason;
     }
 
     /** (for the client, and for a fake server in a test) */
-    def set_body(data: _int8[]?) : http_response {
-        if(data == null) { body = new _int8[0]; }
+    def set_body(data: char[]?) : http_response {
+        if(data == null) { body = new char[0]; }
         else { body = data!!; }
         return self;
     }
@@ -51,7 +51,7 @@ class http_response {
         return status >= 200 && status <= 299;
     }
 
-    def bytes() : _int8[] {
+    def bytes() : char[] {
         return body;
     }
 
@@ -92,7 +92,7 @@ class http_response {
  */
 class http_exception base io_exception {
     /** how many times the request was sent before this was thrown (an http_service's retries count) */
-    attempts : _int64 = 1;
+    attempts : long = 1;
 
     public http_exception(message : string?) -> base(message) {}
 }
@@ -112,7 +112,7 @@ class http_timeout base http_exception {
  */
 class http_status_exception base http_exception {
     response : http_response;
-    status : _int64;
+    status : long;
 
     public http_status_exception(response: http_response) -> base(describe(response)) {
         self->response = response;

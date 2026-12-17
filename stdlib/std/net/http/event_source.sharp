@@ -64,22 +64,22 @@ import ( std.io, std.data, std.text )
  */
 class event_source {
     /** milliseconds to wait before connecting again after the connection dropped (3000); the server's `retry:` field sets it */
-    retry : _int64 = 3000;
+    retry : long = 3000;
     /** how many connections in a row may fail (no connection, no answer) before next() gives up with an http_exception; 0: never gives up */
-    most_retries : _int64 = 0;
+    most_retries : long = 0;
 
     private asked : http_request;
     private line : http_line? = null;
     private parser : sse_parser = new sse_parser();
     private ready : list<server_event> = new list<server_event>();
-    private taken : _int64 = 0;
+    private taken : long = 0;
     private closed : bool = false;
-    private failures : _int64 = 0;
+    private failures : long = 0;
     private chunked : bool = false;
-    private left : _int64 = 0;                  // bytes left of the piece being read (chunked) or of the body (a length was said); -1: until the server closes
+    private left : long = 0;                  // bytes left of the piece being read (chunked) or of the body (a length was said); -1: until the server closes
     private names : list<string> = new list<string>();
     private handlers : list<event_handler> = new list<event_handler>();
-    private static const MOST_REDIRECTS : _int64 = 10;
+    private static const MOST_REDIRECTS : long = 10;
 
     private event_source(asked: http_request) {
         self->asked = asked;
@@ -119,7 +119,7 @@ class event_source {
         while(true) {
             event : server_event? = next();
             if(event == null) { return; }
-            for(i : _int64 = 0; i < names.size(); i++) {
+            for(i : long = 0; i < names.size(); i++) {
                 if(names.at(i) == event!!.name) {
                     run_it := handlers.at(i).run;
                     run_it(event!!);
@@ -156,11 +156,11 @@ class event_source {
                 reconnect();
                 continue;
             }
-            piece : _int8[] = new _int8[0];
+            piece : char[] = new char[0];
             try {
                 piece = read_piece();
             } catch(broken: throwable) {
-                piece = new _int8[0];
+                piece = new char[0];
             }
             if(sizeof(piece) == 0) {
                 // the stream ended (or broke): what was not finished is dropped, and the connection made again
@@ -184,9 +184,9 @@ class event_source {
 
     /** wait `retry` milliseconds, a little at a time, so that close() is not kept waiting */
     private def wait_to_retry() {
-        waited : _int64 = 0;
+        waited : long = 0;
         while(waited < retry && !closed) {
-            step : _int64 = retry - waited;
+            step : long = retry - waited;
             if(step > 50) { step = 50; }
             thread.sleep_real(step);
             waited = waited + step;
@@ -226,7 +226,7 @@ class event_source {
      */
     private def open_connection() : bool {
         where : url = url.parse(asked.resolved_address());
-        for(hop : _int64 = 0; hop <= MOST_REDIRECTS; hop++) {
+        for(hop : long = 0; hop <= MOST_REDIRECTS; hop++) {
             made : http_line? = null;
             try {
                 if(where.is_secure()) {
@@ -242,12 +242,12 @@ class event_source {
                 throw new http_exception(where.origin() + ": " + unreachable.get_message());
             }
             opened : http_line = made!!;
-            status : _int64 = 0;
+            status : long = 0;
             headers := new http_headers();
             try {
-                wait : _int64 = asked.wait < 0 ? 30000 : asked.wait;
+                wait : long = asked.wait < 0 ? 30000 : asked.wait;
                 opened.set_timeout(wait);
-                request : _int8[] = request_bytes(where);
+                request : char[] = request_bytes(where);
                 opened.wire.write(request, sizeof(request));
                 status = read_head(opened, headers);
             } catch(broken: socket_exception) {
@@ -280,7 +280,7 @@ class event_source {
             if(chunked) { left = 0; }
             else if(headers.has("Content-Length")) {
                 length : string = io_strings.trim(headers.find_or("Content-Length", "0"));
-                if(io_strings.is_int(length)) { left = io_strings.parse_int(length) as _int64; }
+                if(io_strings.is_int(length)) { left = io_strings.parse_int(length) as long; }
             }
             line = opened;
             if(closed) { dropped(); }       // (closed while connecting)
@@ -292,12 +292,12 @@ class event_source {
     /** is a Content-Type that of an event stream? "text/event-stream", in any case, with or without parameters after a `;` */
     static def is_event_stream(content_type: string) : bool {
         essence : string = content_type;
-        semicolon : _int64 = io_strings.index_of(essence, ';') as _int64;
+        semicolon : long = io_strings.index_of(essence, ';') as long;
         if(semicolon >= 0) { essence = io_strings.slice(essence, 0, semicolon); }
         return io_strings.to_lower(io_strings.trim(essence)) == "text/event-stream";
     }
 
-    private def request_bytes(where: url) : _int8[] {
+    private def request_bytes(where: url) : char[] {
         head := new char_buffer();
         head.append("GET ").append(where.target()).append(" HTTP/1.1\r\n");
         if(!asked.headers.has("Host")) { head.append("Host: ").append(where.host_and_port()).append("\r\n"); }
@@ -306,7 +306,7 @@ class event_source {
         if(!asked.headers.has("User-Agent")) { head.append("User-Agent: sharp-http/1.0\r\n"); }
         id : string = parser.last_id();
         if(sizeof(id.data) > 0) { head.append("Last-Event-ID: ").append(id).append("\r\n"); }
-        for(i : _int64 = 0; i < asked.headers.size(); i++) {
+        for(i : long = 0; i < asked.headers.size(); i++) {
             name : string = asked.headers.name_at(i);
             if(io_strings.equals_ignore_case(name, "Last-Event-ID")) { continue; }
             head.append(name).append(": ").append(asked.headers.value_at(i)).append("\r\n");
@@ -316,21 +316,21 @@ class event_source {
     }
 
     /** the answer's status line and headers; its status */
-    private static def read_head(from: http_line, into: http_headers) : _int64 {
+    private static def read_head(from: http_line, into: http_headers) : long {
         while(true) {
             first : string? = from.read_line();
             if(first == null) { throw new http_exception("the server closed the connection without answering"); }
             text : string = first!!;
-            space : _int64 = io_strings.index_of(text, ' ') as _int64;
+            space : long = io_strings.index_of(text, ' ') as long;
             if(!io_strings.starts_with(text, "HTTP/") || space < 0 || sizeof(text.data) < space + 4 || !io_strings.is_int(io_strings.slice(text, space + 1, space + 4))) {
                 throw new http_exception("what the server sent is not HTTP: `" + http_line.shown(text) + "`");
             }
-            status : _int64 = io_strings.parse_int(io_strings.slice(text, space + 1, space + 4)) as _int64;
+            status : long = io_strings.parse_int(io_strings.slice(text, space + 1, space + 4)) as long;
             while(true) {
                 one : string? = from.read_line();
                 if(one == null) { throw new http_exception("the server closed the connection in the middle of its headers"); }
                 if(sizeof(one!!.data) == 0) { break; }
-                colon : _int64 = io_strings.index_of(one!!, ':') as _int64;
+                colon : long = io_strings.index_of(one!!, ':') as long;
                 if(colon > 0) { into.add(io_strings.trim(io_strings.slice(one!!, 0, colon)), io_strings.trim(io_strings.slice_from(one!!, colon + 1))); }
             }
             if(status >= 100 && status < 200) { continue; }       // "go on": the real answer follows
@@ -340,33 +340,33 @@ class event_source {
     }
 
     /** what has arrived of the body; empty when the stream has ended */
-    private def read_piece() : _int8[] {
+    private def read_piece() : char[] {
         from : http_line = line!!;
         if(chunked) {
             if(left == 0) {
                 size_line : string? = from.read_line();
-                if(size_line == null) { return new _int8[0]; }
-                size : _int64 = 0;
-                digits : _int64 = 0;
-                for(i : _int64 = 0; i < sizeof(size_line!!.data); i++) {
-                    value : _int64 = character.digit_value(size_line!!.data!![i], 16);
+                if(size_line == null) { return new char[0]; }
+                size : long = 0;
+                digits : long = 0;
+                for(i : long = 0; i < sizeof(size_line!!.data); i++) {
+                    value : long = character.digit_value(size_line!!.data!![i], 16);
                     if(value < 0) { break; }
                     size = size * 16 + value;
                     digits++;
                 }
-                if(digits == 0 || size == 0) { return new _int8[0]; }
+                if(digits == 0 || size == 0) { return new char[0]; }
                 left = size;
             }
-            piece : _int8[] = from.read_some(left);
+            piece : char[] = from.read_some(left);
             if(sizeof(piece) == 0) { return piece; }
             left = left - sizeof(piece);
             if(left == 0) { from.read_line(); }         // the end of line after a piece
             return piece;
         }
-        if(left == 0) { return new _int8[0]; }
-        most : _int64 = 16384;
+        if(left == 0) { return new char[0]; }
+        most : long = 16384;
         if(left > 0 && left < most) { most = left; }
-        piece : _int8[] = from.read_some(most);
+        piece : char[] = from.read_some(most);
         if(left > 0) { left = left - sizeof(piece); }
         return piece;
     }
@@ -442,12 +442,12 @@ class sse_parser {
     private name : string = "";
     private id_buffer : string = "";
     private last : string = "";
-    private retry_said : _int64 = 0 - 1;
+    private retry_said : long = 0 - 1;
     private handed : list<server_event>? = null;
     private block : (server_event)()? = null;
 
     /** the events completed by this piece of the stream (bytes) */
-    def feed(piece: _int8[]) : list<server_event> {
+    def feed(piece: char[]) : list<server_event> {
         made := new list<server_event>();
         feed(piece, made);
         return made;
@@ -461,7 +461,7 @@ class sse_parser {
     }
 
     /** add the events completed by this piece to `into` */
-    def feed(piece: _int8[], into: list<server_event>) {
+    def feed(piece: char[], into: list<server_event>) {
         handed = into;
         block = null;
         read(piece);
@@ -469,7 +469,7 @@ class sse_parser {
     }
 
     /** hand each event completed by this piece to `each` */
-    def feed(piece: _int8[], each: (server_event)()) {
+    def feed(piece: char[], each: (server_event)()) {
         handed = null;
         block = each;
         read(piece);
@@ -494,20 +494,20 @@ class sse_parser {
     def last_id() : string { return last; }
 
     /** the reconnection time the stream asked for with `retry:`, in milliseconds; -1 when it said none */
-    def retry() : _int64 { return retry_said; }
+    def retry() : long { return retry_said; }
 
     // ================================================================ inside
 
-    private def read(piece: _int8[]) {
+    private def read(piece: char[]) {
         if(at_start) {
             // the byte order mark, EF BB BF, possibly in pieces: held until it is known whether it is one
             pending.put_bytes(piece);
-            held : _int64 = pending.size();
-            matched : _int64 = 0;
+            held : long = pending.size();
+            matched : long = 0;
             while(matched < held && matched < 3 && pending.byte_at(matched) == bom_byte(matched)) { matched++; }
             if(matched == held && held < 3) { return; }         // (all of it so far could be a byte order mark)
             at_start = false;
-            whole : _int8[] = pending.to_array()!!;
+            whole : char[] = pending.to_array()!!;
             pending.clear();
             if(matched == 3) { scan(whole, 3); } else { scan(whole, 0); }
             return;
@@ -515,25 +515,25 @@ class sse_parser {
         scan(piece, 0);
     }
 
-    private static def bom_byte(place: _int64) : _int64 {
+    private static def bom_byte(place: long) : long {
         if(place == 0) { return 0xEF; }
         if(place == 1) { return 0xBB; }
         return 0xBF;
     }
 
     /** the lines of `piece` from `from` on: each finished one is read, the rest is kept for the next piece */
-    private def scan(piece: _int8[], from: _int64) {
-        n : _int64 = sizeof(piece);
-        i : _int64 = from;
+    private def scan(piece: char[], from: long) {
+        n : long = sizeof(piece);
+        i : long = from;
         if(after_cr && i < n && piece[i] == 10) { i++; }       // the LF of a CR LF that was cut between two pieces
         after_cr = false;
-        start : _int64 = i;
+        start : long = i;
         while(i < n) {
-            b : _int64 = piece[i];
+            b : long = piece[i];
             if(b == 13 || b == 10) {
                 if(pending.size() > 0) {
                     pending.put_bytes(copy(piece, start, i));
-                    whole : _int8[] = pending.to_array()!!;
+                    whole : char[] = pending.to_array()!!;
                     pending.clear();
                     line(whole, 0, sizeof(whole));
                 } else {
@@ -553,12 +553,12 @@ class sse_parser {
     }
 
     /** one line: piece[from, to) */
-    private def line(piece: _int8[], from: _int64, to: _int64) {
+    private def line(piece: char[], from: long, to: long) {
         if(from == to) { send(); return; }
         if(piece[from] == ':') { return; }
-        colon : _int64 = from;
+        colon : long = from;
         while(colon < to && piece[colon] != ':') { colon++; }
-        value_from : _int64 = to;
+        value_from : long = to;
         if(colon < to) {
             value_from = colon + 1;
             if(value_from < to && piece[value_from] == ' ') { value_from++; }
@@ -570,13 +570,13 @@ class sse_parser {
         } else if(is_field(piece, from, colon, "event")) {
             name = text_of(piece, value_from, to);
         } else if(is_field(piece, from, colon, "id")) {
-            for(i : _int64 = value_from; i < to; i++) { if(piece[i] == 0) { return; } }
+            for(i : long = value_from; i < to; i++) { if(piece[i] == 0) { return; } }
             id_buffer = text_of(piece, value_from, to);
         } else if(is_field(piece, from, colon, "retry")) {
             if(value_from == to) { return; }
-            value : _int64 = 0;
-            for(i : _int64 = value_from; i < to; i++) {
-                digit : _int64 = piece[i];
+            value : long = 0;
+            for(i : long = value_from; i < to; i++) {
+                digit : long = piece[i];
                 if(digit < '0' || digit > '9') { return; }
                 if(value < 100000000000) { value = value * 10 + (digit - '0'); }      // (a number past this is held there)
             }
@@ -584,16 +584,16 @@ class sse_parser {
         }
     }
 
-    private static def is_field(piece: _int8[], from: _int64, to: _int64, field: string) : bool {
+    private static def is_field(piece: char[], from: long, to: long, field: string) : bool {
         if(to - from != sizeof(field.data)) { return false; }
-        for(i : _int64 = 0; i < to - from; i++) {
+        for(i : long = 0; i < to - from; i++) {
             if(piece[from + i] != field.data!![i]) { return false; }
         }
         return true;
     }
 
     /** bytes as text; what is not well-formed UTF-8 becomes U+FFFD */
-    private static def text_of(piece: _int8[], from: _int64, to: _int64) : string {
+    private static def text_of(piece: char[], from: long, to: long) : string {
         if(to <= from) { return ""; }
         made : string = new string(piece, from, to);
         return utf8.scrub(made);
@@ -603,7 +603,7 @@ class sse_parser {
     private def send() {
         last = id_buffer;
         if(!has_data) { name = new string(); return; }
-        bytes : _int8[] = data.to_array()!!;
+        bytes : char[] = data.to_array()!!;
         text : string = text_of(bytes, 0, sizeof(bytes) - 1);           // without the last line feed
         made : server_event? = null;
         if(sizeof(name.data) == 0) { made = new server_event("message", text, last); }

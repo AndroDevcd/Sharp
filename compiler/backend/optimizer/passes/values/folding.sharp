@@ -15,7 +15,7 @@ import (
  *
  * The rule that makes this safe: the result must be EXACTLY what the VM
  * computes at run time, on every input. The compiler runs on the same VM, so
- * an `_int64` `+` here is the VM's `add` there - the same 64-bit wrap-around,
+ * an `long` `+` here is the VM's `add` there - the same 64-bit wrap-around,
  * the same signed comparisons, the same IEEE decimals. What is folded is only
  * what is the same everywhere; everything else is left to run:
  *
@@ -35,20 +35,20 @@ import (
  *      (`evaluate`), which folds the VM's register operations.
  */
 class folded {
-    known : _int64 = 0;         // 1: the value is known
-    is_decimal : _int64 = 0;    // 1: it is `real`, else `whole`
-    whole : _int64 = 0;
-    real : decimal = 0;
+    known : long = 0;         // 1: the value is known
+    is_decimal : long = 0;    // 1: it is `real`, else `whole`
+    whole : long = 0;
+    real : double = 0;
 
     /** the value is a whole number */
-    def set_whole(value: _int64) {
+    def set_whole(value: long) {
         known = 1;
         is_decimal = 0;
         whole = value;
     }
 
     /** the value is a decimal - when it is one the constant table can hold exactly */
-    def set_real(value: decimal) {
+    def set_real(value: double) {
         if(!can_be_a_constant(value)) { known = 0; return; }
         known = 1;
         is_decimal = 1;
@@ -62,7 +62,7 @@ class folded {
 }
 
 /** can a decimal be a constant of the file: not NaN, not infinite, not -0.0 */
-def can_be_a_constant(value: decimal) : _int64 {
+def can_be_a_constant(value: double) : long {
     if(value != value) { return 0; }                    // NaN
     if(value - value != value - value) { return 0; }    // infinite: inf - inf is NaN
     if(value - value != 0) { return 0; }
@@ -71,19 +71,19 @@ def can_be_a_constant(value: decimal) : _int64 {
 }
 
 /** an integer cut to a narrower type and extended back to 64 bits, as mov8 ... movu32 do (NARROW_...) */
-def narrowed(value: _int64, narrow: _int64) : _int64 {
+def narrowed(value: long, narrow: long) : long {
     if(narrow == NARROW_I8) {
-        cut : _int64 = value & 0xff;
+        cut : long = value & 0xff;
         if(cut >= 128) { return cut - 256; }
         return cut;
     }
     if(narrow == NARROW_I16) {
-        cut : _int64 = value & 0xffff;
+        cut : long = value & 0xffff;
         if(cut >= 32768) { return cut - 65536; }
         return cut;
     }
     if(narrow == NARROW_I32) {
-        cut : _int64 = value & 0xffffffff;
+        cut : long = value & 0xffffffff;
         if(cut >= 2147483648) { return cut - 4294967296; }
         return cut;
     }
@@ -94,7 +94,7 @@ def narrowed(value: _int64, narrow: _int64) : _int64 {
 }
 
 /** a op b on integers (ARITH_...); `out` says whether it could be folded */
-def fold_whole_operation(operation: _int64, a: _int64, b: _int64, out: folded) {
+def fold_whole_operation(operation: long, a: long, b: long, out: folded) {
     if(operation == ARITH_ADD) { out.set_whole(a + b); return; }
     if(operation == ARITH_SUB) { out.set_whole(a - b); return; }
     if(operation == ARITH_MUL) { out.set_whole(a * b); return; }
@@ -111,7 +111,7 @@ def fold_whole_operation(operation: _int64, a: _int64, b: _int64, out: folded) {
         // (Written with `%` so that it is exact whichever way the compiler that builds this divides.)
         if(b == 0 || b == 0 - 1) { out.unknown(); return; }
         if(a > 4503599627370496 || a < 0 - 4503599627370496) { out.unknown(); return; }
-        quotient : _int64 = (a - a % b) / b;
+        quotient : long = (a - a % b) / b;
         out.set_whole(quotient);
         return;
     }
@@ -124,7 +124,7 @@ def fold_whole_operation(operation: _int64, a: _int64, b: _int64, out: folded) {
 }
 
 /** a op b on decimals (ARITH_...) */
-def fold_decimal_operation(operation: _int64, a: decimal, b: decimal, out: folded) {
+def fold_decimal_operation(operation: long, a: double, b: double, out: folded) {
     if(operation == ARITH_ADD) { out.set_real(a + b); return; }
     if(operation == ARITH_SUB) { out.set_real(a - b); return; }
     if(operation == ARITH_MUL) { out.set_real(a * b); return; }
@@ -133,7 +133,7 @@ def fold_decimal_operation(operation: _int64, a: decimal, b: decimal, out: folde
 }
 
 /** a op b compared as integers (CMP_...): 1 or 0 */
-def whole_comparison(operation: _int64, a: _int64, b: _int64) : _int64 {
+def whole_comparison(operation: long, a: long, b: long) : long {
     if(operation == CMP_LT) { return a < b; }
     if(operation == CMP_GT) { return a > b; }
     if(operation == CMP_LE) { return a <= b; }
@@ -143,7 +143,7 @@ def whole_comparison(operation: _int64, a: _int64, b: _int64) : _int64 {
 }
 
 /** a op b compared as decimals (CMP_...): 1 or 0 (NaN compares false, except `!=`) */
-def decimal_comparison(operation: _int64, a: decimal, b: decimal) : _int64 {
+def decimal_comparison(operation: long, a: double, b: double) : long {
     if(operation == CMP_LT) { return a < b; }
     if(operation == CMP_GT) { return a > b; }
     if(operation == CMP_LE) { return a <= b; }
@@ -157,9 +157,9 @@ def decimal_comparison(operation: _int64, a: decimal, b: decimal) : _int64 {
  * `whole` / `real` is the operand: a whole number, except for decimal -> int
  * and the truth of a decimal.
  */
-def fold_conversion(how: _int64, narrow: _int64, whole: _int64, real: decimal, out: folded) {
+def fold_conversion(how: long, narrow: long, whole: long, real: double, out: folded) {
     if(how == CONVERT_INT_TO_DECIMAL) {
-        made : decimal = whole;
+        made : double = whole;
         out.set_real(made);
         return;
     }
@@ -167,13 +167,13 @@ def fold_conversion(how: _int64, narrow: _int64, whole: _int64, real: decimal, o
         // d2i: the fraction is dropped, NaN is 0, beyond the range the nearest end (`decimal_to_integer`);
         // only a value well inside the range is folded, where all of that agrees with a plain cut
         if(real != real || real > 9000000000000000000.0 || real < 0 - 9000000000000000000.0) { out.unknown(); return; }
-        cut : _int64 = real as _int64;
+        cut : long = real as long;
         out.set_whole(narrowed(cut, narrow));
         return;
     }
     if(how == CONVERT_NARROW) { out.set_whole(narrowed(whole, narrow)); return; }
     if(how == CONVERT_TRUTH) {
-        truth : _int64 = 1;
+        truth : long = 1;
         if(real == 0) { truth = 0; }        // 0.0 and -0.0 are false; NaN is true (dnot gives 0, not gives 1)
         out.set_whole(narrowed(truth, narrow));
         return;

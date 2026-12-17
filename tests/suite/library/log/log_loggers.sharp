@@ -9,20 +9,20 @@ import ( std.testing, std.io, std.io.console, std.log, std.system )
  */
 
 class fake_time {
-    static now : _int64 = 1790000000000;
+    static now : long = 1790000000000;
 }
 
 /** a handler of our own: keeps the records it is given (and says what it holds) */
 class collecting_handler : log_handler {
-    least : _int64 = 0;
+    least : long = 0;
     seen := new list<log_record>();
 
-    override def enabled(level: _int64) : bool { return level >= least; }
+    override def enabled(level: long) : bool { return level >= least; }
     override def handle(record: log_record) { lock(seen) { seen.add(record); } }
     override def flush() {}
     override def close() {}
 
-    def count() : _int64 { return seen.size(); }
+    def count() : long { return seen.size(); }
     def last() : log_record { return seen.at(seen.size() - 1); }
 }
 
@@ -43,7 +43,7 @@ def contents(out: string_writer) : string {
     return out.to_string()!!;
 }
 
-def counting_lazy(counter: list<_int64>, key: string) : attr {
+def counting_lazy(counter: list<long>, key: string) : attr {
     return attr.lazy(key, { ->
         counter.add(1);
         return attr.text("ignored_key", "computed");
@@ -173,14 +173,14 @@ tests "suite.library.log.log_loggers" {
     tests "lazy" {
         test "a lazy attribute is not worked out for a line that is dropped" {
             out := new string_writer();
-            counter := new list<_int64>();
+            counter := new list<long>();
             l := new slog(plain_text(out));
             l.debug("no", counting_lazy(counter, "k"));
             expect(counter.size()).should_be(0);
         }
         test "a lazy attribute is worked out once for a line that is written, and takes the key it was given" {
             out := new string_writer();
-            counter := new list<_int64>();
+            counter := new list<long>();
             l := new slog(plain_text(out));
             l.info("yes", counting_lazy(counter, "k"));
             expect(counter.size()).should_be(1);
@@ -188,7 +188,7 @@ tests "suite.library.log.log_loggers" {
         }
         test "lazy attributes inside groups and with() are worked out too" {
             out := new string_writer();
-            counter := new list<_int64>();
+            counter := new list<long>();
             l := new slog(plain_text(out)).with(counting_lazy(counter, "w")).group("g");
             l.info("m", attr.group("inner", new attr[] { counting_lazy(counter, "x") }));
             expect(contents(out)).should_be("level=INFO msg=m w=computed g.inner.x=computed\n");
@@ -201,7 +201,7 @@ tests "suite.library.log.log_loggers" {
             expect(contents(out)).should_be("level=INFO msg=m obj.a=1 obj.b=2\n");
         }
         test "a handler that is stricter than the logger's level stops the work too" {
-            counter := new list<_int64>();
+            counter := new list<long>();
             h := plain_text(new string_writer());
             h.set_level(log_level.error);
             new slog(h).warn("no", counting_lazy(counter, "k"));
@@ -377,7 +377,7 @@ tests "suite.library.log.log_loggers" {
             out := new string_writer();
             fake_time.now = 1000;
             l := new slog(new sampling_handler(plain_text(out), 3, 1000)).set_clock({ -> fake_time.now });
-            for(i : _int64 = 0; i < 10; i++) { l.warn("again"); }
+            for(i : long = 0; i < 10; i++) { l.warn("again"); }
             expect(contents(out)).should_be("level=WARN msg=again\nlevel=WARN msg=again\nlevel=WARN msg=again\n");
         }
         test "the next window starts with a record that says how many were dropped" {
@@ -385,7 +385,7 @@ tests "suite.library.log.log_loggers" {
             fake_time.now = 1000;
             s := new sampling_handler(plain_text(out), 2, 1000);
             l := new slog(s).set_clock({ -> fake_time.now });
-            for(i : _int64 = 0; i < 5; i++) { l.warn("again"); }
+            for(i : long = 0; i < 5; i++) { l.warn("again"); }
             fake_time.now = 2500;
             l.warn("again");
             l.warn("again");
@@ -408,7 +408,7 @@ tests "suite.library.log.log_loggers" {
             out := new string_writer();
             fake_time.now = 0;
             l := new slog(new sampling_handler(plain_text(out), 1, 1000)).set_clock({ -> fake_time.now });
-            for(i : _int64 = 0; i < 4; i++) { l.error("boom"); }
+            for(i : long = 0; i < 4; i++) { l.error("boom"); }
             expect(line_total(contents(out))).should_be(4);
         }
         test "pass_from moves what is never thinned" {
@@ -416,15 +416,15 @@ tests "suite.library.log.log_loggers" {
             fake_time.now = 0;
             s := new sampling_handler(plain_text(out), 1, 1000).pass_from(log_level.warn);
             l := new slog(s).set_clock({ -> fake_time.now });
-            for(i : _int64 = 0; i < 4; i++) { l.warn("w"); }
-            for(i : _int64 = 0; i < 4; i++) { l.info("i"); }
+            for(i : long = 0; i < 4; i++) { l.warn("w"); }
+            for(i : long = 0; i < 4; i++) { l.info("i"); }
             expect(line_total(contents(out))).should_be(5);
         }
         test "the attributes do not make a message a different kind" {
             out := new string_writer();
             fake_time.now = 0;
             l := new slog(new sampling_handler(plain_text(out), 2, 1000)).set_clock({ -> fake_time.now });
-            for(i : _int64 = 0; i < 6; i++) { l.warn("same", attr.integer("n", i)); }
+            for(i : long = 0; i < 6; i++) { l.warn("same", attr.integer("n", i)); }
             expect(contents(out)).should_be("level=WARN msg=same n=0\nlevel=WARN msg=same n=1\n");
         }
         test "a clock that goes backwards starts a new window" {
@@ -442,7 +442,7 @@ tests "suite.library.log.log_loggers" {
             fake_time.now = 0;
             s := new sampling_handler(plain_text(out), 1, 1000).remember(10);
             l := new slog(s).set_clock({ -> fake_time.now });
-            for(i : _int64 = 0; i < 100; i++) { l.warn("kind " + i); }
+            for(i : long = 0; i < 100; i++) { l.warn("kind " + i); }
             expect(line_total(contents(out))).should_be(100);
         }
         test "the settings are checked" {
@@ -547,7 +547,7 @@ tests "suite.library.log.log_loggers" {
             expect(contents(out)).should_be("level=INFO msg=m\n");
         }
         test "the context is per thread: another thread sees none and sets its own" {
-            seen : _int64 = 0;
+            seen : long = 0;
             log_context.set_request_id("main");
             worker := new thread("ctx", 1, context_worker);
             worker.start(new object[0]);
@@ -558,8 +558,8 @@ tests "suite.library.log.log_loggers" {
             log_context.set_request_id(null);
         }
         test "request ids are unique and well formed" {
-            seen := new hash_map<string, _int64>();
-            for(i : _int64 = 0; i < 2000; i++) {
+            seen := new hash_map<string, long>();
+            for(i : long = 0; i < 2000; i++) {
                 id : string = log_context.new_request_id();
                 expect_false(seen.contains_key(id));
                 seen.put(id, 1);
@@ -664,20 +664,20 @@ tests "suite.library.log.log_loggers" {
 }
 
 class context_result {
-    static seen_other : _int64 = 0;
-    static own : _int64 = 0;
+    static seen_other : long = 0;
+    static own : long = 0;
 }
 
-def context_worker(args: object[]) : int_ref {
+def context_worker(args: object[]) : int {
     if(log_context.request_id() == null) { context_result.seen_other = 1; }
     log_context.set_request_id("worker");
     if(log_context.request_id()!! == "worker") { context_result.own = 1; }
     return 0;
 }
 
-def line_total(text: string) : _int64 {
-    n : _int64 = 0;
-    for(i : _int64 = 0; i < sizeof(text.data); i++) {
+def line_total(text: string) : long {
+    n : long = 0;
+    for(i : long = 0; i < sizeof(text.data); i++) {
         if(text.data[i] == '\n') { n++; }
     }
     return n;

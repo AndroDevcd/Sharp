@@ -117,7 +117,7 @@ class MissingImportsTest {
         assertNull("a class of an imported module", typed("n : file"))
         assertNull("a local", typed("x := count", back = 0))
         assertNull("a name nothing declares", typed("n := new no_such_thing_anywhere"))
-        assertNull("a number type", typed("n : _int64"))
+        assertNull("a number type", typed("n : long"))
     }
 
     @Test

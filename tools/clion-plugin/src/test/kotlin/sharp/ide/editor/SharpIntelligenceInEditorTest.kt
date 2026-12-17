@@ -252,7 +252,7 @@ class SharpIntelligenceInEditorTest : BasePlatformTestCase() {
         open(typed("// "))
         val items = myFixture.complete(CompletionType.BASIC)?.map { it.lookupString } ?: emptyList()
         // the platform may offer plain words of the file in a comment; nothing of ours (keywords, types, members) comes
-        assertTrue("no Sharp items in a comment: $items", items.none { it in setOf("foreach", "sizeof", "_int8", "static", "operator") })
+        assertTrue("no Sharp items in a comment: $items", items.none { it in setOf("foreach", "sizeof", "char", "static", "operator") })
     }
 
     fun testWithoutAnIndexOnlyKeywordsComeAndNothingThrows() {
@@ -285,7 +285,7 @@ class SharpIntelligenceInEditorTest : BasePlatformTestCase() {
         val targets = SharpDocumentationTargetProvider().documentationTargets(myFixture.file, offset)
         assertEquals(1, targets.size)
         val target = targets.single()
-        assertEquals("function size : _int64", target.computeDocumentationHint())
+        assertEquals("function size : long", target.computeDocumentationHint())
         assertEquals("size", target.computePresentation().presentableText)
         assertNotNull(target.computeDocumentation())
     }
@@ -392,7 +392,7 @@ class SharpIntelligenceInEditorTest : BasePlatformTestCase() {
         assertTrue(top.toString(), top.any { it.startsWith("probe(") } && top.any { it.startsWith("make_book(") })
         assertTrue("the extension function", top.any { it.startsWith("string.shout(") })
         val book = root.children.first { it.presentation.presentableText == "book base item" }
-        assertEquals(listOf("pages : _int64", "book(title: string)", "summary() : string"), book.children.map { it.presentation.presentableText })
+        assertEquals(listOf("pages : long", "book(title: string)", "summary() : string"), book.children.map { it.presentation.presentableText })
         val color = root.children.first { it.presentation.presentableText == "color" }
         assertEquals(listOf("red", "green", "blue"), color.children.map { it.presentation.presentableText })
     }

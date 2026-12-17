@@ -8,10 +8,10 @@ import (
 )
 
 // what a mesh is made of, as the graphics side reads it (g3_part_look)
-const MADE_TWO_SIDED : _int64 = 1;      // seen from the back too
-const MADE_CUT_OUT   : _int64 = 2;      // the see-through pixels of its texture are holes (leaves, a fence)
-const MADE_BLENDED   : _int64 = 4;      // see-through, mixed with what is behind it (glass, water)
-const MADE_UNLIT     : _int64 = 8;      // its own colour whatever the light (a sign, a flame)
+const MADE_TWO_SIDED : long = 1;      // seen from the back too
+const MADE_CUT_OUT   : long = 2;      // the see-through pixels of its texture are holes (leaves, a fence)
+const MADE_BLENDED   : long = 4;      // see-through, mixed with what is behind it (glass, water)
+const MADE_UNLIT     : long = 8;      // its own colour whatever the light (a sign, a flame)
 
 /**
  * mesh - a shape you make yourself: corners in space and triangles between them.
@@ -58,29 +58,29 @@ const MADE_UNLIT     : _int64 = 8;      // its own colour whatever the light (a 
  */
 stable class mesh {
     // the lists the graphics side reads (native/g3_core.cpp, g3_model_part)
-    points : decimal[];             // x y z for every corner
-    normals : decimal[];            // its facing: nx ny nz
-    uvs : decimal[];                // its texture point: u v
-    tints : _int64[];               // its colour, 0xRRGGBBAA
-    faces : _int32[];               // three corner numbers for every triangle
-    corner_count : _int64 = 0;
-    face_count : _int64 = 0;
+    points : double[];             // x y z for every corner
+    normals : double[];            // its facing: nx ny nz
+    uvs : double[];                // its texture point: u v
+    tints : long[];               // its colour, 0xRRGGBBAA
+    faces : int[];               // three corner numbers for every triangle
+    corner_count : long = 0;
+    face_count : long = 0;
 
     // what it is made of
-    paint : _int64 = 0xFFFFFFFF;
-    picture : _int64 = 0;           // its texture's id (0: none)
-    shine : decimal = 0;
-    light : decimal = 0;
+    paint : long = 0xFFFFFFFF;
+    picture : long = 0;           // its texture's id (0: none)
+    shine : double = 0;
+    light : double = 0;
     both_sides : bool = false;      // two_sided()
     holes : bool = false;           // cut_out()
     blended : bool = false;         // see_through()
     plain : bool = false;           // unlit()
 
-    private corner_room : _int64 = 0;
-    private face_room : _int64 = 0;
+    private corner_room : long = 0;
+    private face_room : long = 0;
     private faced : bool = true;    // did every corner get a facing when it was made?
-    private model_id : _int64 = 0;  // the model on the graphics card (0: not sent yet)
-    private part : _int64 = 0 - 1;  // which part of that model this mesh is
+    private model_id : long = 0;  // the model on the graphics card (0: not sent yet)
+    private part : long = 0 - 1;  // which part of that model this mesh is
     private stale : bool = true;    // the lists changed since they were sent
     private look_stale : bool = true;
     private more : list<mesh>? = null;      // the other parts of the same model (also)
@@ -88,32 +88,32 @@ stable class mesh {
     mesh() {
         corner_room = 64;
         face_room = 128;
-        points = new decimal[corner_room * 3];
-        normals = new decimal[corner_room * 3];
-        uvs = new decimal[corner_room * 2];
-        tints = new _int64[corner_room];
-        faces = new _int32[face_room * 3];
+        points = new double[corner_room * 3];
+        normals = new double[corner_room * 3];
+        uvs = new double[corner_room * 2];
+        tints = new long[corner_room];
+        faces = new int[face_room * 3];
     }
 
     // ---------------------------------------------------------------- building
 
     /** a new corner at (x, y, z); gives its number. Its facing is worked out by smooth(). */
-    def corner(x: decimal, y: decimal, z: decimal) : _int64 {
+    def corner(x: double, y: double, z: double) : long {
         faced = false;
         return put(x, y, z, 0, 0, 0, 0, 0);
     }
 
     /** a new corner with its facing */
-    def corner(x: decimal, y: decimal, z: decimal, nx: decimal, ny: decimal, nz: decimal) : _int64 {
+    def corner(x: double, y: double, z: double, nx: double, ny: double, nz: double) : long {
         return put(x, y, z, nx, ny, nz, 0, 0);
     }
 
     /** a new corner with its facing and its point of the texture */
-    def corner(x: decimal, y: decimal, z: decimal, nx: decimal, ny: decimal, nz: decimal, u: decimal, v: decimal) : _int64 {
+    def corner(x: double, y: double, z: double, nx: double, ny: double, nz: double, u: double, v: double) : long {
         return put(x, y, z, nx, ny, nz, u, v);
     }
 
-    private def put(x: decimal, y: decimal, z: decimal, nx: decimal, ny: decimal, nz: decimal, u: decimal, v: decimal) : _int64 {
+    private def put(x: double, y: double, z: double, nx: double, ny: double, nz: double, u: double, v: double) : long {
         if(corner_count == corner_room) {
             corner_room = corner_room * 2;
             points = resized(points, corner_room * 3);
@@ -121,7 +121,7 @@ stable class mesh {
             uvs = resized(uvs, corner_room * 2);
             tints = resized(tints, corner_room);
         }
-        at : _int64 = corner_count * 3;
+        at : long = corner_count * 3;
         points[at] = x;
         points[at + 1] = y;
         points[at + 2] = z;
@@ -137,25 +137,25 @@ stable class mesh {
     }
 
     /** where of the texture is at this corner */
-    def texture_point(corner: _int64, u: decimal, v: decimal) {
+    def texture_point(corner: long, u: double, v: double) {
         uvs[corner * 2] = u;
         uvs[corner * 2 + 1] = v;
         stale = true;
     }
 
     /** this corner's own colour (0xRRGGBBAA), multiplied into the surface there */
-    def tint(corner: _int64, packed: _int64) {
+    def tint(corner: long, packed: long) {
         tints[corner] = packed;
         stale = true;
     }
 
     /** a triangle between three corners, counter-clockwise as seen from the side that shows */
-    def triangle(a: _int64, b: _int64, c: _int64) {
+    def triangle(a: long, b: long, c: long) {
         if(face_count == face_room) {
             face_room = face_room * 2;
             faces = resized(faces, face_room * 3);
         }
-        at : _int64 = face_count * 3;
+        at : long = face_count * 3;
         faces[at] = a;
         faces[at + 1] = b;
         faces[at + 2] = c;
@@ -164,7 +164,7 @@ stable class mesh {
     }
 
     /** a four-cornered face (two triangles), counter-clockwise as seen from the side that shows */
-    def quad(a: _int64, b: _int64, c: _int64, d: _int64) {
+    def quad(a: long, b: long, c: long, d: long) {
         triangle(a, b, c);
         triangle(a, c, d);
     }
@@ -185,15 +185,15 @@ stable class mesh {
 
     /** every corner and triangle of another mesh, added to this one (the other is not changed). Returns this mesh. */
     def add(other: mesh) : self {
-        first : _int64 = corner_count;
+        first : long = corner_count;
         was_faced : bool = faced;
-        for(i : _int64 = 0; i < other.corner_count; i++) {
-            at : _int64 = put(other.points[i * 3], other.points[i * 3 + 1], other.points[i * 3 + 2],
+        for(i : long = 0; i < other.corner_count; i++) {
+            at : long = put(other.points[i * 3], other.points[i * 3 + 1], other.points[i * 3 + 2],
                               other.normals[i * 3], other.normals[i * 3 + 1], other.normals[i * 3 + 2],
                               other.uvs[i * 2], other.uvs[i * 2 + 1]);
             tints[at] = other.tints[i];
         }
-        for(i : _int64 = 0; i < other.face_count; i++) {
+        for(i : long = 0; i < other.face_count; i++) {
             triangle(first + other.faces[i * 3], first + other.faces[i * 3 + 1], first + other.faces[i * 3 + 2]);
         }
         faced = was_faced && other.faced;
@@ -208,29 +208,29 @@ stable class mesh {
      * themselves; call it yourself after moving corners by hand.
      */
     def smooth() : self {
-        for(i : _int64 = 0; i < corner_count * 3; i++) {
+        for(i : long = 0; i < corner_count * 3; i++) {
             normals[i] = 0;
         }
-        for(f : _int64 = 0; f < face_count; f++) {
-            a : _int64 = faces[f * 3] * 3;
-            b : _int64 = faces[f * 3 + 1] * 3;
-            c : _int64 = faces[f * 3 + 2] * 3;
-            ux : decimal = points[b] - points[a];
-            uy : decimal = points[b + 1] - points[a + 1];
-            uz : decimal = points[b + 2] - points[a + 2];
-            vx : decimal = points[c] - points[a];
-            vy : decimal = points[c + 1] - points[a + 1];
-            vz : decimal = points[c + 2] - points[a + 2];
-            nx : decimal = uy * vz - uz * vy;                   // straight out of the triangle, longer for a larger one
-            ny : decimal = uz * vx - ux * vz;
-            nz : decimal = ux * vy - uy * vx;
+        for(f : long = 0; f < face_count; f++) {
+            a : long = faces[f * 3] * 3;
+            b : long = faces[f * 3 + 1] * 3;
+            c : long = faces[f * 3 + 2] * 3;
+            ux : double = points[b] - points[a];
+            uy : double = points[b + 1] - points[a + 1];
+            uz : double = points[b + 2] - points[a + 2];
+            vx : double = points[c] - points[a];
+            vy : double = points[c + 1] - points[a + 1];
+            vz : double = points[c + 2] - points[a + 2];
+            nx : double = uy * vz - uz * vy;                   // straight out of the triangle, longer for a larger one
+            ny : double = uz * vx - ux * vz;
+            nz : double = ux * vy - uy * vx;
             normals[a] = normals[a] + nx;       normals[a + 1] = normals[a + 1] + ny;       normals[a + 2] = normals[a + 2] + nz;
             normals[b] = normals[b] + nx;       normals[b + 1] = normals[b + 1] + ny;       normals[b + 2] = normals[b + 2] + nz;
             normals[c] = normals[c] + nx;       normals[c + 1] = normals[c + 1] + ny;       normals[c + 2] = normals[c + 2] + nz;
         }
-        for(i : _int64 = 0; i < corner_count; i++) {
-            at : _int64 = i * 3;
-            length : decimal = sqrt(normals[at] * normals[at] + normals[at + 1] * normals[at + 1] + normals[at + 2] * normals[at + 2]);
+        for(i : long = 0; i < corner_count; i++) {
+            at : long = i * 3;
+            length : double = sqrt(normals[at] * normals[at] + normals[at + 1] * normals[at + 1] + normals[at + 2] * normals[at + 2]);
             if(length > 0) {
                 normals[at] = normals[at] / length;
                 normals[at + 1] = normals[at + 1] / length;
@@ -253,35 +253,35 @@ stable class mesh {
         old_uvs := uvs;
         old_tints := tints;
         old_faces := faces;
-        count : _int64 = face_count;
+        count : long = face_count;
 
         corner_room = count * 3;
         if(corner_room < 3) { corner_room = 3; }
-        points = new decimal[corner_room * 3];
-        normals = new decimal[corner_room * 3];
-        uvs = new decimal[corner_room * 2];
-        tints = new _int64[corner_room];
+        points = new double[corner_room * 3];
+        normals = new double[corner_room * 3];
+        uvs = new double[corner_room * 2];
+        tints = new long[corner_room];
         corner_count = 0;
         face_count = 0;
-        for(f : _int64 = 0; f < count; f++) {
-            a : _int64 = old_faces[f * 3];
-            b : _int64 = old_faces[f * 3 + 1];
-            c : _int64 = old_faces[f * 3 + 2];
-            ux : decimal = old_points[b * 3] - old_points[a * 3];
-            uy : decimal = old_points[b * 3 + 1] - old_points[a * 3 + 1];
-            uz : decimal = old_points[b * 3 + 2] - old_points[a * 3 + 2];
-            vx : decimal = old_points[c * 3] - old_points[a * 3];
-            vy : decimal = old_points[c * 3 + 1] - old_points[a * 3 + 1];
-            vz : decimal = old_points[c * 3 + 2] - old_points[a * 3 + 2];
-            nx : decimal = uy * vz - uz * vy;
-            ny : decimal = uz * vx - ux * vz;
-            nz : decimal = ux * vy - uy * vx;
-            length : decimal = sqrt(nx * nx + ny * ny + nz * nz);
+        for(f : long = 0; f < count; f++) {
+            a : long = old_faces[f * 3];
+            b : long = old_faces[f * 3 + 1];
+            c : long = old_faces[f * 3 + 2];
+            ux : double = old_points[b * 3] - old_points[a * 3];
+            uy : double = old_points[b * 3 + 1] - old_points[a * 3 + 1];
+            uz : double = old_points[b * 3 + 2] - old_points[a * 3 + 2];
+            vx : double = old_points[c * 3] - old_points[a * 3];
+            vy : double = old_points[c * 3 + 1] - old_points[a * 3 + 1];
+            vz : double = old_points[c * 3 + 2] - old_points[a * 3 + 2];
+            nx : double = uy * vz - uz * vy;
+            ny : double = uz * vx - ux * vz;
+            nz : double = ux * vy - uy * vx;
+            length : double = sqrt(nx * nx + ny * ny + nz * nz);
             if(length > 0) { nx = nx / length; ny = ny / length; nz = nz / length; }
-            first : _int64 = corner_count;
-            for(k : _int64 = 0; k < 3; k++) {
-                from : _int64 = old_faces[f * 3 + k];
-                at : _int64 = put(old_points[from * 3], old_points[from * 3 + 1], old_points[from * 3 + 2], nx, ny, nz,
+            first : long = corner_count;
+            for(k : long = 0; k < 3; k++) {
+                from : long = old_faces[f * 3 + k];
+                at : long = put(old_points[from * 3], old_points[from * 3 + 1], old_points[from * 3 + 2], nx, ny, nz,
                                   old_uvs[from * 2], old_uvs[from * 2 + 1]);
                 tints[at] = old_tints[from];
             }
@@ -292,8 +292,8 @@ stable class mesh {
     }
 
     /** move every corner */
-    def moved(dx: decimal, dy: decimal, dz: decimal) : self {
-        for(i : _int64 = 0; i < corner_count; i++) {
+    def moved(dx: double, dy: double, dz: double) : self {
+        for(i : long = 0; i < corner_count; i++) {
             points[i * 3] = points[i * 3] + dx;
             points[i * 3 + 1] = points[i * 3 + 1] + dy;
             points[i * 3 + 2] = points[i * 3 + 2] + dz;
@@ -303,8 +303,8 @@ stable class mesh {
     }
 
     /** stretch along each axis (1: unchanged). Facings are worked out again by smooth() when the stretch is uneven. */
-    def stretched(sx: decimal, sy: decimal, sz: decimal) : self {
-        for(i : _int64 = 0; i < corner_count; i++) {
+    def stretched(sx: double, sy: double, sz: double) : self {
+        for(i : long = 0; i < corner_count; i++) {
             points[i * 3] = points[i * 3] * sx;
             points[i * 3 + 1] = points[i * 3 + 1] * sy;
             points[i * 3 + 2] = points[i * 3 + 2] * sz;
@@ -314,34 +314,34 @@ stable class mesh {
     }
 
     /** turn round (0, 0, 0), in degrees, as a thing is turned: heading, then nose up, then rolled */
-    def turned(yaw: decimal, pitch: decimal, roll: decimal) : self {
-        cy : decimal = cos(0 - yaw * PI_VALUE / 180);
-        sy : decimal = sin(0 - yaw * PI_VALUE / 180);
-        cp : decimal = cos(pitch * PI_VALUE / 180);
-        sp : decimal = sin(pitch * PI_VALUE / 180);
-        cr : decimal = cos(0 - roll * PI_VALUE / 180);
-        sr : decimal = sin(0 - roll * PI_VALUE / 180);
+    def turned(yaw: double, pitch: double, roll: double) : self {
+        cy : double = cos(0 - yaw * PI_VALUE / 180);
+        sy : double = sin(0 - yaw * PI_VALUE / 180);
+        cp : double = cos(pitch * PI_VALUE / 180);
+        sp : double = sin(pitch * PI_VALUE / 180);
+        cr : double = cos(0 - roll * PI_VALUE / 180);
+        sr : double = sin(0 - roll * PI_VALUE / 180);
         // heading * pitch * roll, as nine numbers
-        r00 : decimal = cy * cr + sy * sp * sr;
-        r01 : decimal = sy * sp * cr - cy * sr;
-        r02 : decimal = sy * cp;
-        r10 : decimal = cp * sr;
-        r11 : decimal = cp * cr;
-        r12 : decimal = 0 - sp;
-        r20 : decimal = cy * sp * sr - sy * cr;
-        r21 : decimal = sy * sr + cy * sp * cr;
-        r22 : decimal = cy * cp;
-        for(i : _int64 = 0; i < corner_count; i++) {
-            at : _int64 = i * 3;
-            px : decimal = points[at];
-            py : decimal = points[at + 1];
-            pz : decimal = points[at + 2];
+        r00 : double = cy * cr + sy * sp * sr;
+        r01 : double = sy * sp * cr - cy * sr;
+        r02 : double = sy * cp;
+        r10 : double = cp * sr;
+        r11 : double = cp * cr;
+        r12 : double = 0 - sp;
+        r20 : double = cy * sp * sr - sy * cr;
+        r21 : double = sy * sr + cy * sp * cr;
+        r22 : double = cy * cp;
+        for(i : long = 0; i < corner_count; i++) {
+            at : long = i * 3;
+            px : double = points[at];
+            py : double = points[at + 1];
+            pz : double = points[at + 2];
             points[at] = r00 * px + r01 * py + r02 * pz;
             points[at + 1] = r10 * px + r11 * py + r12 * pz;
             points[at + 2] = r20 * px + r21 * py + r22 * pz;
-            nx : decimal = normals[at];
-            ny : decimal = normals[at + 1];
-            nz : decimal = normals[at + 2];
+            nx : double = normals[at];
+            ny : double = normals[at + 1];
+            nz : double = normals[at + 2];
             normals[at] = r00 * nx + r01 * ny + r02 * nz;
             normals[at + 1] = r10 * nx + r11 * ny + r12 * nz;
             normals[at + 2] = r20 * nx + r21 * ny + r22 * nz;
@@ -353,7 +353,7 @@ stable class mesh {
     // ---------------------------------------------------------------- what it is made of (each returns the mesh)
 
     /** its colour, 0xRRGGBBAA; with a texture, the colour the texture is tinted with (white: as it is) */
-    def color(packed: _int64) : self {
+    def color(packed: long) : self {
         paint = packed;
         look_stale = true;
         return self;
@@ -367,21 +367,21 @@ stable class mesh {
     }
 
     /** a texture that is already loaded or made (texture ids come from three.texture_of and three.make_texture) */
-    def texture(id: _int64) : self {
+    def texture(id: long) : self {
         picture = id;
         look_stale = true;
         return self;
     }
 
     /** how strongly it shows the sun's glint: 0 chalk .. 1 polished */
-    def shiny(amount: decimal) : self {
+    def shiny(amount: double) : self {
         shine = amount;
         look_stale = true;
         return self;
     }
 
     /** how much of its own colour it gives off whatever the light: 0 none, 1 fully (a lamp, a screen, lava) */
-    def glow(amount: decimal) : self {
+    def glow(amount: double) : self {
         light = amount;
         look_stale = true;
         return self;
@@ -417,8 +417,8 @@ stable class mesh {
     }
 
     /** the MADE_... flags the graphics side reads */
-    private def made() : _int64 {
-        flags : _int64 = 0;
+    private def made() : long {
+        flags : long = 0;
         if(both_sides) { flags = flags + MADE_TWO_SIDED; }
         if(holes) { flags = flags + MADE_CUT_OUT; }
         if(blended) { flags = flags + MADE_BLENDED; }
@@ -441,15 +441,15 @@ stable class mesh {
      * asked for, and again after it changed. (The framework asks; a program
      * needs this only to hand the model to something that takes model ids.)
      */
-    def ready() : _int64 {
+    def ready() : long {
         if(model_id == 0) {
             model_id = g3_model();
             part = 0 - 1;
         }
         send(model_id);
         if(more != null) {
-            count : _int64 = more!!.size();
-            for(i : _int64 = 0; i < count; i++) {
+            count : long = more!!.size();
+            for(i : long = 0; i < count; i++) {
                 more!!.at(i).send(model_id);
             }
         }
@@ -470,7 +470,7 @@ stable class mesh {
     }
 
     /** put this mesh on the card as a part of that model (its own part number is kept for the next time) */
-    def send(into: _int64) {
+    def send(into: long) {
         if(stale && corner_count > 0 && face_count > 0) {
             if(!faced) { smooth(); }
             part = g3_model_part(into, part, points, normals, uvs, tints, faces, corner_count, face_count);

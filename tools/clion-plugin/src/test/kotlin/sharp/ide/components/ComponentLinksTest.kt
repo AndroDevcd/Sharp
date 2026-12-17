@@ -143,7 +143,7 @@ class ComponentLinksTest {
         }
         assertEquals(": clock", hints["now"])
         assertEquals(": engine", hints["motor"])
-        assertEquals(": _int64", hints["length"])
+        assertEquals(": long", hints["length"])
         assertTrue("a written type gets no hint", !hints.containsKey("width"))
     }
 }

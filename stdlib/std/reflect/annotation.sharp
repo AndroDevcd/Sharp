@@ -98,18 +98,18 @@ interface annotation_values {
 
 class annotation : annotation_values {
     /** where an annotation may go: what `on class, field` adds up */
-    static const on_class : _int64 = 1;
-    static const on_field : _int64 = 2;
-    static const on_function : _int64 = 4;
-    static const on_test : _int64 = 8;          // a `test "..." { }`: read by the running test (std.testing's current_test())
-    static const on_param : _int64 = 16;        // a parameter of a function or a constructor (parameter_info)
-    static const on_interface : _int64 = 64;    // (32 is the compiler's own: what an annotation carries)
-    static const on_enum : _int64 = 128;
+    static const on_class : long = 1;
+    static const on_field : long = 2;
+    static const on_function : long = 4;
+    static const on_test : long = 8;          // a `test "..." { }`: read by the running test (std.testing's current_test())
+    static const on_param : long = 16;        // a parameter of a function or a constructor (parameter_info)
+    static const on_interface : long = 64;    // (32 is the compiler's own: what an annotation carries)
+    static const on_enum : long = 128;
 
-    private _placed_on : _int64;
+    private _placed_on : long;
 
     /** @param places  the places of the declaration's `on`, added up; 0 for everywhere */
-    protected annotation(places: _int64) {
+    protected annotation(places: long) {
         _placed_on = places;
     }
 
@@ -118,7 +118,7 @@ class annotation : annotation_values {
      * a function (on_function), a test (on_test), a parameter (on_param)? `on class` is classes alone: an interface and an
      * enum are places of their own.
      */
-    def goes_on(place: _int64) : bool {
+    def goes_on(place: long) : bool {
         return _placed_on == 0 || (_placed_on & place) != 0;
     }
 
@@ -170,26 +170,26 @@ class annotation_lists {
      * Put an annotation on, unchecked: what the program's start-up code calls
      * for every annotation written in the source (the compiler checked them).
      */
-    static def put(kind: _int64, a: _int64, b: _int64, note: object) {
+    static def put(kind: long, a: long, b: long, note: object) {
         had : object[]? = reflect_vm.notes(kind, a, b);
-        count : _int64 = sizeof(had);
+        count : long = sizeof(had);
         grown := new object[count + 1];
-        for(i : _int64 = 0; i < count; i++) { grown[i] = had!![i]; }
+        for(i : long = 0; i < count; i++) { grown[i] = had!![i]; }
         grown[count] = note;
         reflect_vm.note(kind, a, b, grown);
     }
 
     /** the one of the annotation t - put on, or carried by one that is - or null */
-    static def find<t>(kind: _int64, a: _int64, b: _int64) : t? {
+    static def find<t>(kind: long, a: long, b: long) : t? {
         had : object[]? = reflect_vm.notes(kind, a, b);
-        count : _int64 = sizeof(had);
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = sizeof(had);
+        for(i : long = 0; i < count; i++) {
             note : object = had!![i];
             if(note is t) { return note as t; }
         }
         if(count == 0) { return null; }
         all := spread(as_list(had));
-        for(i : _int64 = count; i < all.size(); i++) {
+        for(i : long = count; i < all.size(); i++) {
             note : object = all.at(i);
             if(note is t) { return note as t; }
         }
@@ -197,7 +197,7 @@ class annotation_lists {
     }
 
     /** all of them: the ones put on, in that order, then what they carry */
-    static def all(kind: _int64, a: _int64, b: _int64) : list<annotation> {
+    static def all(kind: long, a: long, b: long) : list<annotation> {
         return spread(as_list(reflect_vm.notes(kind, a, b)));
     }
 
@@ -210,12 +210,12 @@ class annotation_lists {
      * @param owner_id  the class the annotated thing is, or is part of (-1: a function of no class)
      * @param what      "the field `app#user.name`": for the messages
      */
-    static def add(place: _int64, kind: _int64, a: _int64, b: _int64, note: annotation, owner_id: _int64, what: string) {
-        note_class : _int64 = reflect_vm.class_of(note)[1];
+    static def add(place: long, kind: long, a: long, b: long, note: annotation, owner_id: long, what: string) {
+        note_class : long = reflect_vm.class_of(note)[1];
         note_name : string = reflect_vm.text(1, note_class, 0);
         // (the class every annotation extends is the one above the annotation's own: it has no number of its own to ask for)
-        base_class : _int64 = reflect_vm.facts(1, note_class, 0)[0];
-        for(above : _int64 = owner_id; above >= 0; above = reflect_vm.facts(1, above, 0)[0]) {
+        base_class : long = reflect_vm.facts(1, note_class, 0)[0];
+        for(above : long = owner_id; above >= 0; above = reflect_vm.facts(1, above, 0)[0]) {
             if(above == base_class) {
                 throw new illegal_state_exception(what + " is part of an annotation: what an annotation carries is written in front of "
                                                   + "its declaration, and is not changed while the program runs");
@@ -232,7 +232,7 @@ class annotation_lists {
     }
 
     /** take the one of t off, with what it carries; false when there was none */
-    static def take<t>(kind: _int64, a: _int64, b: _int64) : bool {
+    static def take<t>(kind: long, a: long, b: long) : bool {
         lock(guard) {
             placed := as_list(reflect_vm.notes(kind, a, b));
             if(!take_from<t>(placed)) { return false; }
@@ -241,7 +241,7 @@ class annotation_lists {
                 return true;
             }
             left := new object[placed.size()];
-            for(i : _int64 = 0; i < placed.size(); i++) { left[i] = placed.at(i); }
+            for(i : long = 0; i < placed.size(); i++) { left[i] = placed.at(i); }
             reflect_vm.note(kind, a, b, left);
         }
         return true;
@@ -252,8 +252,8 @@ class annotation_lists {
     /** a list of the VM as a list (null: an empty one) */
     static def as_list(had: object[]?) : list<annotation> {
         found := new list<annotation>();
-        count : _int64 = sizeof(had);
-        for(i : _int64 = 0; i < count; i++) { found.add(had!![i] as annotation); }
+        count : long = sizeof(had);
+        for(i : long = 0; i < count; i++) { found.add(had!![i] as annotation); }
         return found;
     }
 
@@ -265,11 +265,11 @@ class annotation_lists {
      */
     static def spread(placed: list<annotation>) : list<annotation> {
         found := new list<annotation>();
-        for(i : _int64 = 0; i < placed.size(); i++) { found.add(placed.at(i)); }
-        for(at : _int64 = 0; at < found.size(); at++) {
+        for(i : long = 0; i < placed.size(); i++) { found.add(placed.at(i)); }
+        for(at : long = 0; at < found.size(); at++) {
             carried : object[]? = reflect_vm.notes(annotation.on_class, reflect_vm.class_of(found.at(at))[1], 0);
-            count : _int64 = sizeof(carried);
-            for(j : _int64 = 0; j < count; j++) {
+            count : long = sizeof(carried);
+            for(j : long = 0; j < count; j++) {
                 one : object = carried!![j];
                 if(of_class(found, reflect_vm.class_of(one)[1]) == null) { found.add(one as annotation); }
             }
@@ -279,13 +279,13 @@ class annotation_lists {
 
     /** the one of the annotation t among what `placed` brings, or null */
     static def find_among<t>(placed: list<annotation>) : t? {
-        for(i : _int64 = 0; i < placed.size(); i++) {
+        for(i : long = 0; i < placed.size(); i++) {
             note : object = placed.at(i);
             if(note is t) { return note as t; }
         }
         if(placed.size() == 0) { return null; }
         all := spread(placed);
-        for(i : _int64 = placed.size(); i < all.size(); i++) {
+        for(i : long = placed.size(); i < all.size(); i++) {
             note : object = all.at(i);
             if(note is t) { return note as t; }
         }
@@ -303,7 +303,7 @@ class annotation_lists {
         alone := new list<annotation>();
         alone.add(note);
         brings := spread(alone);
-        for(i : _int64 = 0; i < brings.size(); i++) {
+        for(i : long = 0; i < brings.size(); i++) {
             coming := brings.at(i);
             there := of_class(have, reflect_vm.class_of(coming)[1]);
             if(there == null || there!!.same_as(coming)) { continue; }
@@ -324,7 +324,7 @@ class annotation_lists {
      * @throws illegal_state_exception  it is there because another one carries it: that one is what is taken off
      */
     static def take_from<t>(placed: list<annotation>) : bool {
-        for(i : _int64 = 0; i < placed.size(); i++) {
+        for(i : long = 0; i < placed.size(); i++) {
             note : object = placed.at(i);
             if(note is t) {
                 placed.remove_at(i);
@@ -333,7 +333,7 @@ class annotation_lists {
         }
         if(placed.size() == 0) { return false; }
         all := spread(placed);
-        for(i : _int64 = placed.size(); i < all.size(); i++) {
+        for(i : long = placed.size(); i < all.size(); i++) {
             note : object = all.at(i);
             if(note is t) {
                 carrier := carrier_of(placed, all.at(i));
@@ -350,8 +350,8 @@ class annotation_lists {
     }
 
     /** the one whose class has this number, or null */
-    private static def of_class(among: list<annotation>, id: _int64) : annotation? {
-        for(i : _int64 = 0; i < among.size(); i++) {
+    private static def of_class(among: list<annotation>, id: long) : annotation? {
+        for(i : long = 0; i < among.size(); i++) {
             if(reflect_vm.class_of(among.at(i))[1] == id) { return among.at(i); }
         }
         return null;
@@ -359,21 +359,21 @@ class annotation_lists {
 
     /** the one in `placed` that brings `carried`; null when `carried` was put on itself */
     private static def carrier_of(placed: list<annotation>, carried: annotation) : annotation? {
-        for(i : _int64 = 0; i < placed.size(); i++) {
+        for(i : long = 0; i < placed.size(); i++) {
             if(placed.at(i) == carried) { return null; }
         }
-        for(i : _int64 = 0; i < placed.size(); i++) {
+        for(i : long = 0; i < placed.size(); i++) {
             alone := new list<annotation>();
             alone.add(placed.at(i));
             brought := spread(alone);
-            for(j : _int64 = 1; j < brought.size(); j++) {
+            for(j : long = 1; j < brought.size(); j++) {
                 if(brought.at(j) == carried) { return placed.at(i); }
             }
         }
         return null;
     }
 
-    private static def place_name(place: _int64) : string {
+    private static def place_name(place: long) : string {
         if(place == annotation.on_class) { return "a class"; }
         if(place == annotation.on_interface) { return "an interface"; }
         if(place == annotation.on_enum) { return "an enum"; }

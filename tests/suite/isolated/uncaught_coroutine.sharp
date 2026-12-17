@@ -13,9 +13,9 @@ import ( std.io, std.io.coroutines, std.testing, std.system, platform )
  */
 
 class till {
-    sold : _int64 = 0;
+    sold : long = 0;
     def sell() { throw new illegal_state_exception("the till is closed"); }
-    def sold_so_far() : _int64 { return sold; }
+    def sold_so_far() : long { return sold; }
 }
 
 def nothing() : till? { return null; }
@@ -48,8 +48,8 @@ def be_the_child(what: string) {
     } else if(what == "several") {
         // six at once, while this thread prints lines of its own
         all := new job[6];
-        for(i : _int64 = 0; i < 6; i++) { all[i] = launch({ -> delay(5); new till().sell(); }); }
-        for(i : _int64 = 0; i < 200; i++) { println("a line of the program"); }
+        for(i : long = 0; i < 6; i++) { all[i] = launch({ -> delay(5); new till().sell(); }); }
+        for(i : long = 0; i < 200; i++) { println("a line of the program"); }
         join_all(all);
         println("after the join");
     }
@@ -71,15 +71,15 @@ def all_of(what: string) : string {
 def without_calls(text: string) : string {
     kept := new char_buffer(text.size() + 16);
     foreach(line in io_strings.split_lines(text)) {
-        if(line.size() > 0 && line.at(0).value == 9) { continue; }
+        if(line.size() > 0 && line.at(0) == 9) { continue; }
         kept.append(line).append_char('\n');
     }
     return kept.build();
 }
 
 /** how many lines of the text are exactly `wanted` */
-def lines_that_are(text: string, wanted: string) : _int64 {
-    count : _int64 = 0;
+def lines_that_are(text: string, wanted: string) : long {
+    count : long = 0;
     foreach(line in io_strings.split_lines(text)) {
         if(line == wanted) { count++; }
     }
@@ -92,10 +92,10 @@ def lines_that_are(text: string, wanted: string) : _int64 {
  */
 def reports_are_whole(text: string) : bool {
     lines := io_strings.split_lines(text);
-    for(i : _int64 = 0; i < lines.size(); i++) {
+    for(i : long = 0; i < lines.size(); i++) {
         if(lines.at(i) != "Unhandled exception in a coroutine (most recent call last):") { continue; }
-        next : _int64 = i + 1;
-        while(next < lines.size() && lines.at(next).size() > 0 && lines.at(next).at(0).value == 9) { next++; }
+        next : long = i + 1;
+        while(next < lines.size() && lines.at(next).size() > 0 && lines.at(next).at(0) == 9) { next++; }
         if(next == i + 1 || next + 1 >= lines.size()) { return false; }
         if(lines.at(next) != "" || lines.at(next + 1) != "illegal_state_exception: the till is closed") { return false; }
     }
@@ -121,7 +121,7 @@ tests "uncaught_coroutine" {
         said := all_of("said");
         calls := new list<string>();
         foreach(line in io_strings.split_lines(said)) {
-            if(line.size() > 0 && line.at(0).value == 9) { calls.add(line); }
+            if(line.size() > 0 && line.at(0) == 9) { calls.add(line); }
         }
         expect_true(calls.size() >= 2);
         expect(calls.last()).should_contain("uncaught_coroutine.sharp\", line 17, in suite.isolated.uncaught_coroutine#till.sell()");
@@ -132,7 +132,7 @@ tests "uncaught_coroutine" {
             "Unhandled exception in a coroutine (most recent call last):\n\nnullptr_exception\nafter the join\n");
     }
     test "ten times over: never late, never lost" {
-        for(i : _int64 = 0; i < 10; i++) {
+        for(i : long = 0; i < 10; i++) {
             expect(without_calls(all_of("said"))).should_be(
                 "Unhandled exception in a coroutine (most recent call last):\n\nillegal_state_exception: the till is closed\nafter the join\n");
         }

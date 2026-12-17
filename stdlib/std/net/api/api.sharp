@@ -7,9 +7,9 @@ import ( std.io, std.data, std.net )
  *
  *      import ( std.json, std.net.api )
  *
- *      @json class user_info { login : string = ""; name : string = ""; public_repos : _int64 = 0; }
+ *      @json class user_info { login : string = ""; name : string = ""; public_repos : long = 0; }
  *      @json class new_issue { title : string = ""; body : string = ""; }
- *      @json class issue { number : _int64 = 0; title : string = ""; }
+ *      @json class issue { number : long = 0; title : string = ""; }
  *
  *      @api(base_url: "https://api.github.com")
  *      interface github {
@@ -17,7 +17,7 @@ import ( std.io, std.data, std.net )
  *          def user(name: string) : user_info;
  *
  *          @GET("/users/{name}/repos")
- *          def repos(name: string, @query("per_page") count: _int64) : list<repo>;
+ *          def repos(name: string, @query("per_page") count: long) : list<repo>;
  *
  *          @POST("/repos/{owner}/{repo}/issues")
  *          def open_issue(owner: string, repo: string, @body issue: new_issue) : issue;
@@ -160,9 +160,9 @@ class api_call {
     /** the request as it stands: an interceptor may add to it before proceed() */
     request : http_request;
     private client : api_client;
-    private next : _int64;
+    private next : long;
 
-    api_call(client: api_client, request: http_request, next: _int64) {
+    api_call(client: api_client, request: http_request, next: long) {
         self->client = client;
         self->request = request;
         self->next = next;
@@ -209,16 +209,16 @@ class api_client {
      * How long the server may be SILENT, in milliseconds: a server that keeps sending a little never
      * runs out of it. A limit on a whole try is retry(retry.times(n).per_try(ms)).
      */
-    def silence_timeout(milliseconds: _int64) { service.silence_timeout(milliseconds); }
+    def silence_timeout(milliseconds: long) { service.silence_timeout(milliseconds); }
     /** try again when there is no answer or the server says 502, 503 or 504 (http_service.retry) */
     @deprecated("retry(retry.times(times + 1).exponential(wait, 2, 0)): one way to retry")
-    def retry(times: _int64, wait: _int64) { service.retry(times, wait); }
+    def retry(times: long, wait: long) { service.retry(times, wait); }
     /** try again as a std.resilience policy says: its tries, its waits (http_service.retry) */
     def retry(policy: std.resilience#retry) { service.retry(policy); }
     /** the statuses tried again (429, 500, 502, 503, 504 unless said) */
-    def retry_statuses(codes: _int32[]) { service.retry_statuses(codes); }
+    def retry_statuses(codes: int[]) { service.retry_statuses(codes); }
     /** print each request and answer: http_log.basic, headers, body */
-    def log(level: _int64) { service.log(level); }
+    def log(level: long) { service.log(level); }
     /** send through another engine: a client with other settings */
     def use(engine: http_engine) { service.use(engine); }
 
@@ -274,7 +274,7 @@ class api_client {
     }
 
     /** the interceptor at `next`, or - behind the last - the server */
-    def api_proceed(asked: http_request, next: _int64) : http_response {
+    def api_proceed(asked: http_request, next: long) : http_response {
         if(next >= interceptors.size()) { return service.send_request(asked, false); }
         work := interceptors.at(next).work;
         return work(new api_call(self, asked, next + 1));

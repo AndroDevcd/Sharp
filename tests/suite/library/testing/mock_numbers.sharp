@@ -10,29 +10,29 @@ import ( std.testing )
  */
 
 class accounts {
-    def name_of(id: _int64) : string { return "real"; }
-    def part(n: decimal) : _int64 { return 1; }
-    def tiny(n: _int8) : _int64 { return 1; }
-    def small(n: _int16) : _int64 { return 1; }
-    def wide(n: _int32) : _int64 { return 1; }
-    def tiny_unsigned(n: _uint8) : _int64 { return 1; }
-    def small_unsigned(n: _uint16) : _int64 { return 1; }
-    def wide_unsigned(n: _uint32) : _int64 { return 1; }
-    def big_unsigned(n: _uint64) : _int64 { return 1; }
-    def pair(a: _int8, b: _int8) : _int64 { return 1; }
-    def named(name: string, n: _int16) : _int64 { return 1; }
-    def letter(c: char_ref) : _int64 { return 1; }
-    def level(n: int_ref) : _int64 { return 1; }
-    def ratio(n: double_ref) : _int64 { return 1; }
-    def maybe(n: _int64?) : _int64 { return 1; }
-    def maybe_part(n: decimal?) : _int64 { return 1; }
-    def maybe_on(b: bool?) : _int64 { return 1; }
+    def name_of(id: long) : string { return "real"; }
+    def part(n: double) : long { return 1; }
+    def tiny(n: char) : long { return 1; }
+    def small(n: short) : long { return 1; }
+    def wide(n: int) : long { return 1; }
+    def tiny_unsigned(n: uchar) : long { return 1; }
+    def small_unsigned(n: ushort) : long { return 1; }
+    def wide_unsigned(n: uint) : long { return 1; }
+    def big_unsigned(n: ulong) : long { return 1; }
+    def pair(a: char, b: char) : long { return 1; }
+    def named(name: string, n: short) : long { return 1; }
+    def letter(c: char_ref) : long { return 1; }
+    def level(n: int_ref) : long { return 1; }
+    def ratio(n: double_ref) : long { return 1; }
+    def maybe(n: long?) : long { return 1; }
+    def maybe_part(n: double?) : long { return 1; }
+    def maybe_on(b: bool?) : long { return 1; }
 }
 
 /** a mock written by hand, on the library's functions for what a function gives back */
 class hand_ledger<t> base mock {
-    def next_id() : _int64 { return mock_whole("next_id", new mock_args()); }
-    def share() : decimal { return mock_number("share", new mock_args()); }
+    def next_id() : long { return mock_whole("next_id", new mock_args()); }
+    def share() : double { return mock_number("share", new mock_args()); }
     def open() : bool { return mock_truth("open", new mock_args()); }
     def bolt(on: bool) : bool { return mock_truth("bolt", new mock_args().truth(on)); }
     def total() : long_ref {
@@ -51,11 +51,11 @@ class coin { def side() : string { return "heads"; } }
 
 /** classes the COMPILER writes the mock of (written_mocks): the same answers as the mock written by hand above */
 class vault {
-    def next_id() : _int64 { return 1; }
-    def share() : decimal { return 1; }
+    def next_id() : long { return 1; }
+    def share() : double { return 1; }
     def open() : bool { return false; }
     def bolt(flag: bool) : bool { return flag; }
-    def maybe_id() : _int64? { return null; }
+    def maybe_id() : long? { return null; }
     def maybe_open() : bool? { return null; }
     def total() : long_ref { return new long_ref(0); }
     def half() : double_ref { return new double_ref(0); }
@@ -80,7 +80,7 @@ tests "suite.library.testing.mock_numbers" {
         test "two ids that differ by one are two ids" {
             m := mock<accounts>();
             given { m.name_of(9007199254740992); }.returns("ann");
-            other : _int64 = 9007199254740993;
+            other : long = 9007199254740993;
             expect(m.name_of(9007199254740992)).should_be("ann");
             expect(m.name_of(other)).should_be("");
         }
@@ -181,7 +181,7 @@ tests "suite.library.testing.mock_numbers" {
         }
         test "written outside a block it changes nothing" {
             m := mock<accounts>();
-            unused : decimal = any_number();
+            unused : double = any_number();
             m.tiny(0 - 109);
             verify { m.tiny(0 - 109); }.once();
             verify { m.tiny(4); }.never();
@@ -223,7 +223,7 @@ tests "suite.library.testing.mock_numbers" {
         test "a whole number given back arrives whole" {
             ledger := new hand_ledger<int_ref>();
             given { ledger.next_id(); }.returns(9007199254740993);
-            got : _int64 = ledger.next_id();
+            got : long = ledger.next_id();
             expect(got == 9007199254740993);
             given { ledger.total(); }.returns(9007199254740993);
             expect(ledger.total().value == 9007199254740993);

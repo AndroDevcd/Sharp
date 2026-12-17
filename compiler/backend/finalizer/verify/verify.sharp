@@ -60,11 +60,11 @@ def verify_function(made: function_layout, layout: program_layout) : string? {
     if(code.stack_size < 0 || code.frame_stack_offset < 0) { return "a negative frame size"; }
 
     starts := new number_list();
-    for(i : _int64 = 0; i < words.count; i++) { starts.add(0); }
-    last : _int64 = 0 - 1;
-    pc : _int64 = 0;
+    for(i : long = 0; i < words.count; i++) { starts.add(0); }
+    last : long = 0 - 1;
+    pc : long = 0;
     while(pc < words.count) {
-        opcode : _int64 = words.at(pc) & 0xff;
+        opcode : long = words.at(pc) & 0xff;
         if(opcode > OP_LAST) { return "word " + pc + " holds no instruction (" + opcode + ")"; }
         starts.replace(pc, 1);
         last = pc;
@@ -89,83 +89,83 @@ def verify_function(made: function_layout, layout: program_layout) : string? {
 }
 
 /** does the function contain an asm block? */
-def has_asm(ir: ir_function) : _int64 {
-    for(i : _int64 = 0; i < ir.instructions.size(); i++) {
-        kind : _int64 = ir.instructions.at(i).kind;
+def has_asm(ir: ir_function) : long {
+    for(i : long = 0; i < ir.instructions.size(); i++) {
+        kind : long = ir.instructions.at(i).kind;
         if(kind == IR_ASM) { return 1; }
     }
     return 0;
 }
 
 /** the "a" field of a class-D word (sign and magnitude) */
-def field_d(word: _int64) : _int64 {
-    magnitude : _int64 = (word >> 9) & 0x7fffff;
+def field_d(word: long) : long {
+    magnitude : long = (word >> 9) & 0x7fffff;
     if(((word >> 8) & 1) == 0) { return 0 - magnitude; }
     return magnitude;
 }
 
 /** the "a" and "b" fields of a class-C word */
-def field_ca(word: _int64) : _int64 {
-    magnitude : _int64 = (word >> 10) & 0xf;
+def field_ca(word: long) : long {
+    magnitude : long = (word >> 10) & 0xf;
     if(((word >> 8) & 1) == 0) { return 0 - magnitude; }
     return magnitude;
 }
 
 /** the "b" field of a class-C word (sign and magnitude) */
-def field_cb(word: _int64) : _int64 {
-    magnitude : _int64 = (word >> 14) & 0x3ffff;
+def field_cb(word: long) : long {
+    magnitude : long = (word >> 14) & 0x3ffff;
     if(((word >> 9) & 1) == 0) { return 0 - magnitude; }
     return magnitude;
 }
 
 /** a raw second word as a signed 32-bit number */
-def raw_value(word: _int64) : _int64 {
+def raw_value(word: long) : long {
     if(word > 2147483647) { return word - 4294967296; }
     return word;
 }
 
 /** the checks of one instruction (the list at the top of this file) */
-def check_instruction(words: number_list, pc: _int64, starts: number_list, code: function_code,
+def check_instruction(words: number_list, pc: long, starts: number_list, code: function_code,
                       layout: program_layout) : string? {
-    word : _int64 = words.at(pc);
-    opcode : _int64 = word & 0xff;
+    word : long = words.at(pc);
+    opcode : long = word & 0xff;
     name := opcode_name(opcode);
     if(opcode == OP_JMP || opcode == OP_JE || opcode == OP_JNE) {
-        target : _int64 = field_d(word);
+        target : long = field_d(word);
         if(target < 0 || target >= words.count || starts.at(target) == 0) {
             return "`" + name + "` at " + pc + " jumps to " + target + ", which is not the start of an instruction";
         }
     }
     if(is_slot_jump(opcode)) {
-        target : _int64 = words.at(pc + 1);
+        target : long = words.at(pc + 1);
         if(target < 0 || target >= words.count || starts.at(target) == 0) {
             return "`" + name + "` at " + pc + " jumps to " + target + ", which is not the start of an instruction";
         }
     }
     if(opcode == OP_VTAB_S) {
         // the `count` words behind it are its numbers: nops, and the slots it names are in the frame
-        entries : _int64 = words.at(pc + 3);
+        entries : long = words.at(pc + 3);
         if(entries < 1 || pc + 5 + entries > words.count) { return "`vtab_s` at " + pc + " has a table of " + entries + " that runs past the end"; }
-        for(entry : _int64 = 0; entry < entries; entry++) {
+        for(entry : long = 0; entry < entries; entry++) {
             if((words.at(pc + 5 + entry) & 0xff) != OP_NOP) { return "`vtab_s` at " + pc + ": number " + entry + " of its table is no `nop`"; }
         }
-        from : _int64 = raw_value(words.at(pc + 1));
+        from : long = raw_value(words.at(pc + 1));
         if(field_d(word) < 0 || field_d(word) >= code.stack_size || from < 0 || from >= code.stack_size) {
             return "`vtab_s` at " + pc + " names a slot outside the frame";
         }
     }
     if(opcode == OP_JTAB_S) {
         // the `count` instructions behind it are its table: jumps, one word each, and something comes after them
-        entries : _int64 = words.at(pc + 2);
+        entries : long = words.at(pc + 2);
         if(entries < 1 || pc + 3 + entries >= words.count) { return "`jtab_s` at " + pc + " has a table of " + entries + " that runs past the end"; }
-        for(entry : _int64 = 0; entry < entries; entry++) {
+        for(entry : long = 0; entry < entries; entry++) {
             if((words.at(pc + 3 + entry) & 0xff) != OP_JMP) { return "`jtab_s` at " + pc + ": entry " + entry + " of its table is no `jmp`"; }
         }
         if(field_d(word) < 0 || field_d(word) >= code.stack_size) {
             return "`jtab_s` at " + pc + " names slot " + field_d(word) + " of a frame of " + code.stack_size;
         }
     }
-    slot : _int64 = 0 - 1;
+    slot : long = 0 - 1;
     if(opcode == OP_MOVL || opcode == OP_POPL || opcode == OP_IPUSHL || opcode == OP_PUSHL || opcode == OP_IPOPL
        || opcode == OP_SMOVR_3 || opcode == OP_ISTOREL || opcode == OP_DISTOREL) {
         slot = field_d(word);
@@ -175,29 +175,29 @@ def check_instruction(words: number_list, pc: _int64, starts: number_list, code:
         return "`" + name + "` at " + pc + " names slot " + slot + " of a frame of " + code.stack_size;
     }
     if(opcode == OP_SMOVR_4) {
-        first : _int64 = field_d(word);
-        second : _int64 = raw_value(words.at(pc + 1));
+        first : long = field_d(word);
+        second : long = raw_value(words.at(pc + 1));
         if(first < 0 || first >= code.stack_size || second < 0 || second >= code.stack_size) {
             return "`smovr_4` at " + pc + " names a slot outside the frame";
         }
     }
     if(opcode == OP_CALL) {
-        address : _int64 = field_d(word);
+        address : long = field_d(word);
         if(address < 0 || address >= layout.functions.size()) { return "`call` at " + pc + " names function " + address; }
     }
     if(opcode == OP_INVOKE_DELEGATE) {
-        address : _int64 = field_d(word);
+        address : long = field_d(word);
         if(address < 0 || address >= layout.functions.size()) {
             return "`invoke_delegate` at " + pc + " names function " + address;
         }
         if((words.at(pc + 1) & 0xff) != OP_ILL) { return "the second word of `invoke_delegate` at " + pc + " is not FF"; }
     }
     if(opcode == OP_NEWCLASS) {
-        address : _int64 = raw_value(words.at(pc + 1));
+        address : long = raw_value(words.at(pc + 1));
         if(address < 0 || address >= layout.classes.size()) { return "`newclass` at " + pc + " names class " + address; }
     }
     if(opcode == OP_MOVG) {
-        address : _int64 = field_d(word);
+        address : long = field_d(word);
         if(address < 0 || address >= layout.classes.size()) { return "`movg` at " + pc + " names class " + address; }
     }
     return null;

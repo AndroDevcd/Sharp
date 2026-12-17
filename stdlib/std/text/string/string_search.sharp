@@ -22,7 +22,7 @@ mutate string {
      * Position of the first occurrence of `text`, or -1 if it does not occur.
      * "banana".index_of("an") is 1.
      */
-    def index_of(text: string): decimal {
+    def index_of(text: string): double {
         return string_support.find_forward(data, text.data, 0);
     }
 
@@ -32,7 +32,7 @@ mutate string {
      * (except the empty text, which is found at length).
      * "banana".index_of("an", 2) is 3.
      */
-    def index_of(text: string, start: int_ref): decimal {
+    def index_of(text: string, start: int_ref): double {
         return string_support.find_forward(data, text.data, start.value);
     }
 
@@ -40,7 +40,7 @@ mutate string {
      * Position of the last occurrence of `text`, or -1 if it does not occur.
      * "banana".last_index_of("an") is 3.
      */
-    def last_index_of(text: string): decimal {
+    def last_index_of(text: string): double {
         return string_support.find_backward(data, text.data, sizeof(data));
     }
 
@@ -49,20 +49,20 @@ mutate string {
      * position `start`, or -1. A negative start finds nothing.
      * "banana".last_index_of("an", 2) is 1.
      */
-    def last_index_of(text: string, start: int_ref): decimal {
+    def last_index_of(text: string, start: int_ref): double {
         return string_support.find_backward(data, text.data, start.value);
     }
 
     /** Position of the first character equal to `c`, or -1. */
-    def index_of_char(c: char_ref): decimal {
+    def index_of_char(c: char_ref): double {
         return index_of_char(c, 0);
     }
 
     /** Position of the first character equal to `c` at or after `start`, or -1. A negative start counts as 0. */
-    def index_of_char(c: char_ref, start: int_ref): decimal {
-        n : decimal = sizeof(data);
-        wanted : decimal = c.value;
-        i : decimal = start.value;
+    def index_of_char(c: char_ref, start: int_ref): double {
+        n : double = sizeof(data);
+        wanted : double = c.value;
+        i : double = start.value;
         if(i < 0) i = 0;
         for(; i < n; i++) {
             if(data[i] == wanted) return i;
@@ -71,15 +71,15 @@ mutate string {
     }
 
     /** Position of the last character equal to `c`, or -1. */
-    def last_index_of_char(c: char_ref): decimal {
+    def last_index_of_char(c: char_ref): double {
         return last_index_of_char(c, sizeof(data) - 1);
     }
 
     /** Position of the last character equal to `c` at or before `start`, or -1. */
-    def last_index_of_char(c: char_ref, start: int_ref): decimal {
-        n : decimal = sizeof(data);
-        wanted : decimal = c.value;
-        i : decimal = start.value;
+    def last_index_of_char(c: char_ref, start: int_ref): double {
+        n : double = sizeof(data);
+        wanted : double = c.value;
+        i : double = start.value;
         if(i >= n) i = n - 1;
         for(; i >= 0; i--) {
             if(data[i] == wanted) return i;
@@ -91,14 +91,14 @@ mutate string {
      * Position of the first character that is one of the characters in `chars`, or -1.
      * "a=b;c".index_of_any(";=") is 1. An empty set finds nothing.
      */
-    def index_of_any(chars: string): decimal {
+    def index_of_any(chars: string): double {
         return index_of_any(chars, 0);
     }
 
     /** index_of_any, starting the search at position `start` (negative counts as 0). */
-    def index_of_any(chars: string, start: int_ref): decimal {
-        n : decimal = sizeof(data);
-        i : decimal = start.value;
+    def index_of_any(chars: string, start: int_ref): double {
+        n : double = sizeof(data);
+        i : double = start.value;
         if(i < 0) i = 0;
         for(; i < n; i++) {
             if(string_support.in_set(data[i], chars.data)) return i;
@@ -107,17 +107,17 @@ mutate string {
     }
 
     /** Position of the last character that is one of the characters in `chars`, or -1. */
-    def last_index_of_any(chars: string): decimal {
-        for(i : decimal = sizeof(data) - 1; i >= 0; i--) {
+    def last_index_of_any(chars: string): double {
+        for(i : double = sizeof(data) - 1; i >= 0; i--) {
             if(string_support.in_set(data[i], chars.data)) return i;
         }
         return -1;
     }
 
     /** Position of the first character that is NOT one of the characters in `chars`, or -1. */
-    def index_of_none(chars: string): decimal {
-        n : decimal = sizeof(data);
-        for(i : decimal = 0; i < n; i++) {
+    def index_of_none(chars: string): double {
+        n : double = sizeof(data);
+        for(i : double = 0; i < n; i++) {
             if(!string_support.in_set(data[i], chars.data)) return i;
         }
         return -1;
@@ -127,9 +127,9 @@ mutate string {
      * index_of(text) that treats ASCII capital and small letters as equal.
      * "Hello World".index_of_ignore_case("WORLD") is 6.
      */
-    def index_of_ignore_case(text: string): decimal {
-        last_start : decimal = sizeof(data) - sizeof(text.data);
-        for(i : decimal = 0; i <= last_start; i++) {
+    def index_of_ignore_case(text: string): double {
+        last_start : double = sizeof(data) - sizeof(text.data);
+        for(i : double = 0; i <= last_start; i++) {
             if(string_support.region_equals_ignore_case(data, i, text.data)) return i;
         }
         return -1;
@@ -162,12 +162,12 @@ mutate string {
      * How many times `text` occurs, not counting overlapping occurrences:
      * "aaaa".count("aa") is 2. count("") is 0.
      */
-    def count(text: string): decimal {
-        m : decimal = sizeof(text.data);
+    def count(text: string): double {
+        m : double = sizeof(text.data);
         if(m == 0) return 0;
 
-        total : decimal = 0;
-        at : decimal = string_support.find_forward(data, text.data, 0);
+        total : double = 0;
+        at : double = string_support.find_forward(data, text.data, 0);
         while(at >= 0) {
             total++;
             at = string_support.find_forward(data, text.data, at + m);
@@ -176,11 +176,11 @@ mutate string {
     }
 
     /** How many characters of the string equal `c`. */
-    def count_char(c: char_ref): decimal {
-        n : decimal = sizeof(data);
-        wanted : decimal = c.value;
-        total : decimal = 0;
-        for(i : decimal = 0; i < n; i++) {
+    def count_char(c: char_ref): double {
+        n : double = sizeof(data);
+        wanted : double = c.value;
+        total : double = 0;
+        for(i : double = 0; i < n; i++) {
             if(data[i] == wanted) total++;
         }
         return total;

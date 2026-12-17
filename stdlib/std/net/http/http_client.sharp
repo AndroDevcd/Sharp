@@ -39,8 +39,8 @@ import ( std.io, std.data, std.compress )
  * Not done: HTTP/2, proxies, cookies kept between requests.
  */
 class http_client : http_engine {
-    wait : _int64 = 30000;
-    most_redirects : _int64 = 10;
+    wait : long = 30000;
+    most_redirects : long = 10;
     agent : string = "sharp-http/1.0";
     /** keep connections for the next request to the same server */
     keep : bool = true;
@@ -52,31 +52,31 @@ class http_client : http_engine {
     refuse_downgrade : bool = true;
 
     private idle : list<http_line> = new list<http_line>();
-    private static const MOST_IDLE : _int64 = 16;
+    private static const MOST_IDLE : long = 16;
 
     override def send(asked: http_request) : http_response {
         where : url = url.parse(asked.resolved_address());
-        body : _int8[]? = asked.resolved_body();
+        body : char[]? = asked.resolved_body();
         // (a string of its own: `method = ...` below must not change the request's)
         method : string = new string(io_strings.to_upper(asked.method));
         headers : http_headers = asked.headers.copy_all();
-        patience : _int64 = asked.wait;
+        patience : long = asked.wait;
         if(patience < 0) { patience = wait; }
-        limit : _int64 = asked.most_redirects;
+        limit : long = asked.most_redirects;
         if(limit < 0) { limit = most_redirects; }
 
-        started : _int64 = nano_time().value as _int64;
-        hops : _int64 = 0;
+        started : long = nano_time() as long;
+        hops : long = 0;
         while(true) {
             // (the time limit is for the whole request, its redirects included)
-            left : _int64 = 0;
+            left : long = 0;
             if(asked.time_limit > 0) {
-                left = asked.time_limit - (nano_time().value as _int64 - started) / 1000000;
+                left = asked.time_limit - (nano_time() as long - started) / 1000000;
                 if(left <= 0) { throw new http_timeout("" + asked.method + " " + where.to_string()!! + ": no whole answer within " + asked.time_limit + " ms"); }
             }
             answer : http_response = exchange(where, method, headers, body, patience, left);
             answer.address = where.to_string()!!;
-            status : _int64 = answer.status;
+            status : long = answer.status;
             is_redirect : bool = status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
             link : string? = answer.header("Location");
             if(!asked.redirects || !is_redirect || link == null) { return answer; }
@@ -104,7 +104,7 @@ class http_client : http_engine {
     /** close the connections that are kept for later */
     def close() {
         lock(self) {
-            for(i : _int64 = 0; i < idle.size(); i++) { idle.at(i).close(); }
+            for(i : long = 0; i < idle.size(); i++) { idle.at(i).close(); }
             idle.clear();
         }
     }
@@ -124,14 +124,14 @@ class http_client : http_engine {
         return found;
     }
 
-    private def exchange(where: url, method: string, headers: http_headers, body: _int8[]?, patience: _int64, limit: _int64) : http_response {
+    private def exchange(where: url, method: string, headers: http_headers, body: char[]?, patience: long, limit: long) : http_response {
         via : http_proxy? = proxy_for(where);
         if(via != null && !where.is_secure() && sizeof(via!!.authorization().data) > 0 && !headers.has("Proxy-Authorization")) {
             headers = headers.copy_all();
             headers.put("Proxy-Authorization", via!!.authorization());
         }
-        message : _int8[] = request_bytes(where, method, headers, body, via != null && !where.is_secure());
-        attempt : _int64 = 0;
+        message : char[] = request_bytes(where, method, headers, body, via != null && !where.is_secure());
+        attempt : long = 0;
         while(true) {
             attempt++;
             line : http_line? = null;
@@ -201,7 +201,7 @@ class http_client : http_engine {
     private def take(origin: string) : http_line? {
         found : http_line? = null;
         lock(self) {
-            for(i : _int64 = (idle.size() - 1); i >= 0; i--) {
+            for(i : long = (idle.size() - 1); i >= 0; i--) {
                 if(idle.at(i).origin == origin) {
                     found = idle.at(i);
                     idle.remove_at(i);
@@ -222,7 +222,7 @@ class http_client : http_engine {
     }
 
     /** the request as it goes over the wire: the first line, the headers, an empty line, the body */
-    private def request_bytes(where: url, method: string, headers: http_headers, body: _int8[]?, absolute: bool) : _int8[] {
+    private def request_bytes(where: url, method: string, headers: http_headers, body: char[]?, absolute: bool) : char[] {
         head := new char_buffer();
         // (to a proxy a plain http request names the whole address)
         head.append(method).append(" ").append(absolute ? where.scheme + "://" + where.host_and_port() + where.target() : where.target()).append(" HTTP/1.1\r\n");
@@ -230,7 +230,7 @@ class http_client : http_engine {
         if(!headers.has("User-Agent")) { head.append("User-Agent: ").append(agent).append("\r\n"); }
         if(!headers.has("Accept")) { head.append("Accept: */*\r\n"); }
         if(!headers.has("Accept-Encoding")) { head.append("Accept-Encoding: gzip\r\n"); }
-        for(i : _int64 = 0; i < headers.size(); i++) {
+        for(i : long = 0; i < headers.size(); i++) {
             name : string = headers.name_at(i);
             if(io_strings.equals_ignore_case(name, "Content-Length")) { continue; }        // counted here
             head.append(name).append(": ").append(headers.value_at(i)).append("\r\n");
@@ -242,7 +242,7 @@ class http_client : http_engine {
         whole := new byte_buffer();
         whole.put_bytes(head.to_array());
         if(sizeof(body) > 0) { whole.put_bytes(body); }
-        return whole.to_array() ?: new _int8[0];
+        return whole.to_array() ?: new char[0];
     }
 
     private def read_answer(line: http_line, method: string) : http_response {
@@ -257,23 +257,23 @@ class http_client : http_engine {
                 throw new http_exception("what the server sent is not HTTP: `" + http_line.shown(text) + "`");
             }
             version_one_zero = io_strings.starts_with(text, "HTTP/1.0");
-            space : _int64 = io_strings.index_of(text, ' ') as _int64;
+            space : long = io_strings.index_of(text, ' ') as long;
             number : string = io_strings.slice(text, space + 1, space + 4);
             if(space < 0 || !io_strings.is_int(number)) {
                 throw new http_exception("what the server sent is not HTTP: `" + http_line.shown(text) + "`");
             }
             reason : string = "";
             if(sizeof(text.data) > space + 5) { reason = io_strings.slice_from(text, space + 5); }
-            answer = new http_response(io_strings.parse_int(number) as _int64, reason);
+            answer = new http_response(io_strings.parse_int(number) as long, reason);
 
-            lines : _int64 = 0;
+            lines : long = 0;
             while(true) {
                 one : string? = line.read_line();
                 if(one == null) { throw new http_exception("the server closed the connection in the middle of its headers"); }
                 if(sizeof(one!!.data) == 0) { break; }
                 lines++;
                 if(lines > 500) { throw new http_exception("the server sent more than 500 headers"); }
-                colon : _int64 = io_strings.index_of(one!!, ':') as _int64;
+                colon : long = io_strings.index_of(one!!, ':') as long;
                 if(colon <= 0) { continue; }
                 answer!!.headers.add(io_strings.trim(io_strings.slice(one!!, 0, colon)), io_strings.trim(io_strings.slice_from(one!!, colon + 1)));
             }
@@ -293,7 +293,7 @@ class http_client : http_engine {
         } else if(made.headers.has("Content-Length")) {
             length : string = io_strings.trim(made.headers.find_or("Content-Length", "0"));
             if(!io_strings.is_int(length)) { throw new http_exception("the server's Content-Length is not a number: `" + length + "`"); }
-            made.set_body(line.read_exactly(io_strings.parse_int(length) as _int64));
+            made.set_body(line.read_exactly(io_strings.parse_int(length) as long));
         } else {
             // no length said: the body is everything until the server closes
             made.set_body(line.read_rest());
@@ -312,7 +312,7 @@ class http_client : http_engine {
                 made.set_body(gzip.decompress(made.bytes()));
             } else if(how == "deflate") {
                 // the name says deflate and means zlib; some servers send the bare stream all the same
-                packed : _int8[] = made.bytes();
+                packed : char[] = made.bytes();
                 if(sizeof(packed) > 1 && (packed[0] & 0x0F) == 8 && (((packed[0] & 0xFF) << 8) | (packed[1] & 0xFF)) % 31 == 0) {
                     made.set_body(zlib.decompress(packed));
                 } else {
@@ -330,15 +330,15 @@ class http_client : http_engine {
     }
 
     /** a body in pieces: each a line with its size in hex, then that many bytes; a piece of size 0 ends it */
-    private def read_chunks(line: http_line) : _int8[] {
+    private def read_chunks(line: http_line) : char[] {
         whole := new byte_buffer();
         while(true) {
             head : string? = line.read_line();
             if(head == null) { throw new http_exception("the server closed the connection in the middle of the body"); }
-            size : _int64 = 0;
-            digits : _int64 = 0;
-            for(i : _int64 = 0; i < sizeof(head!!.data); i++) {
-                value : _int64 = character.digit_value(head!!.data!![i], 16);
+            size : long = 0;
+            digits : long = 0;
+            for(i : long = 0; i < sizeof(head!!.data); i++) {
+                value : long = character.digit_value(head!!.data!![i], 16);
                 if(value < 0) { break; }
                 size = size * 16 + value;
                 digits++;
@@ -353,7 +353,7 @@ class http_client : http_engine {
             after : string? = line.read_line();
             if(after == null || sizeof(after!!.data) == 0) { break; }
         }
-        return whole.to_array() ?: new _int8[0];
+        return whole.to_array() ?: new char[0];
     }
 }
 
@@ -367,12 +367,12 @@ class http_line {
     arrived : bool = false;
     private plain : tcp_socket?;
     private secure : tls_socket?;
-    private held : _int8[] = new _int8[0];
-    private at : _int64 = 0;
+    private held : char[] = new char[0];
+    private at : long = 0;
     private unsent : byte_buffer?;      // what write_later() took and the connection has not been given yet
-    private patience : _int64 = 0;      // the timeout of one read, as set_timeout() said
-    private deadline : _int64 = 0;      // when the reads must be done (nano_time); 0: no deadline (the server's limits, http_tls.sharp)
-    private longest : _int64 = 65536;   // the most characters of a line
+    private patience : long = 0;      // the timeout of one read, as set_timeout() said
+    private deadline : long = 0;      // when the reads must be done (nano_time); 0: no deadline (the server's limits, http_tls.sharp)
+    private longest : long = 65536;   // the most characters of a line
 
     http_line(wire: connection, plain: tcp_socket?, secure: tls_socket?, origin: string) {
         self->wire = wire;
@@ -381,13 +381,13 @@ class http_line {
         self->origin = origin;
     }
 
-    def set_timeout(milliseconds: _int64) {
+    def set_timeout(milliseconds: long) {
         arrived = false;
         patience = milliseconds;
         apply_timeout(milliseconds);
     }
 
-    private def apply_timeout(milliseconds: _int64) {
+    private def apply_timeout(milliseconds: long) {
         if(plain != null) { plain!!.set_timeout(milliseconds); }
         if(secure != null) { secure!!.set_timeout(milliseconds); }
     }
@@ -396,13 +396,13 @@ class http_line {
      * Everything read from now on must be there `milliseconds` from now (0: no deadline): a read that would pass it gives up with
      * socket_timeout, however the single reads are timed. The defence against a peer that sends a byte at a time.
      */
-    def set_deadline(milliseconds: _int64) {
+    def set_deadline(milliseconds: long) {
         if(milliseconds <= 0) { deadline = 0; return; }
-        deadline = nano_time().value as _int64 + milliseconds * 1000000;
+        deadline = nano_time() as long + milliseconds * 1000000;
     }
 
     /** the most characters a line may have before read_line throws http_exception (65536 unless said) */
-    def set_longest_line(characters: _int64) {
+    def set_longest_line(characters: long) {
         longest = characters < 1 ? 65536 : characters;
     }
 
@@ -421,7 +421,7 @@ class http_line {
      * (which never happens with an answer still unsent). Many small answers
      * to requests that came together leave as one write.
      */
-    def write_later(data: _int8[]) {
+    def write_later(data: char[]) {
         if(unsent == null) { unsent = new byte_buffer(); }
         unsent!!.put_bytes(data);
         if(unsent!!.size() >= 65536) { flush(); }
@@ -432,11 +432,11 @@ class http_line {
      * `now`, the two leave as one write, each copied once into a buffer of
      * the exact size; else they are kept like write_later().
      */
-    def write_answer(head: _int8[], body: _int8[], now: bool) {
+    def write_answer(head: char[], body: char[], now: bool) {
         if(now && (unsent == null || unsent!!.size() == 0)) {
-            a : _int64 = sizeof(head);
-            b : _int64 = sizeof(body);
-            whole := new _int8[a + b];
+            a : long = sizeof(head);
+            b : long = sizeof(body);
+            whole := new char[a + b];
             memcopy(head, whole, 0, 0, a);
             if(b > 0) { memcopy(body, whole, a, 0, b); }
             wire.write(whole, a + b);
@@ -450,7 +450,7 @@ class http_line {
     /** send what write_later() kept */
     def flush() {
         if(unsent == null || unsent!!.size() == 0) { return; }
-        bytes : _int8[] = unsent!!.to_array()!!;
+        bytes : char[] = unsent!!.to_array()!!;
         unsent!!.clear();
         wire.write(bytes, sizeof(bytes));
     }
@@ -459,7 +459,7 @@ class http_line {
     private def more() : bool {
         flush();
         if(deadline != 0) {
-            left : _int64 = (deadline - nano_time().value as _int64) / 1000000;
+            left : long = (deadline - nano_time() as long) / 1000000;
             if(left <= 0) { throw new socket_timeout("the peer did not send what was expected in time"); }
             apply_timeout(patience > 0 && patience < left ? patience : left);
         }
@@ -473,12 +473,12 @@ class http_line {
     def read_line() : string? {
         // the whole line already read (the usual case): found, and made in one piece
         if(at < sizeof(held)) {
-            data : _int8[] = held;
-            n : _int64 = sizeof(data);
-            end : _int64 = at;
+            data : char[] = held;
+            n : long = sizeof(data);
+            end : long = at;
             while(end < n && data[end] != '\n') { end++; }
             if(end < n && end - at <= longest) {
-                stop : _int64 = end;
+                stop : long = end;
                 if(stop > at && data[stop - 1] == '\r') { stop--; }
                 made : string = new string(data, at, stop);
                 at = end + 1;
@@ -495,7 +495,7 @@ class http_line {
                 }
             }
             any = true;
-            ch : _int64 = held[at];
+            ch : long = held[at];
             at++;
             if(ch == '\n') { break; }
             if(ch != '\r') { text.append_char(ch); }
@@ -504,16 +504,16 @@ class http_line {
         return text.build();
     }
 
-    def read_exactly(count: _int64) : _int8[] {
-        whole := new _int8[count];
-        have : _int64 = 0;
+    def read_exactly(count: long) : char[] {
+        whole := new char[count];
+        have : long = 0;
         while(have < count) {
             if(at >= sizeof(held)) {
                 if(!more()) { throw new http_exception("the server closed the connection after " + have + " of the body's " + count + " bytes"); }
             }
-            take : _int64 = sizeof(held) - at;
+            take : long = sizeof(held) - at;
             if(take > count - have) { take = count - have; }
-            for(i : _int64 = 0; i < take; i++) { whole[have + i] = held[at + i]; }
+            for(i : long = 0; i < take; i++) { whole[have + i] = held[at + i]; }
             have = have + take;
             at = at + take;
         }
@@ -521,7 +521,7 @@ class http_line {
     }
 
     /** everything until the server closes */
-    def read_rest() : _int8[] {
+    def read_rest() : char[] {
         whole := new byte_buffer();
         while(true) {
             if(at >= sizeof(held)) {
@@ -531,21 +531,21 @@ class http_line {
             else { whole.put_bytes(copy(held, at, sizeof(held))); }
             at = sizeof(held);
         }
-        return whole.to_array() ?: new _int8[0];
+        return whole.to_array() ?: new char[0];
     }
 
     /**
      * What has arrived, at most `most` bytes: what was read and not taken yet, or else what the next read brings
      * (waiting for it). Empty when the other side has closed. (A stream read as it comes: event_source.sharp.)
      */
-    def read_some(most: _int64) : _int8[] {
+    def read_some(most: long) : char[] {
         if(at >= sizeof(held)) {
-            if(!more()) { return new _int8[0]; }
+            if(!more()) { return new char[0]; }
         }
-        end : _int64 = sizeof(held);
+        end : long = sizeof(held);
         if(end - at > most) { end = at + most; }
         if(at == 0 && end == sizeof(held)) { at = end; return held; }
-        taken : _int8[] = copy(held, at, end)!!;
+        taken : char[] = copy(held, at, end)!!;
         at = end;
         return taken;
     }
@@ -553,8 +553,8 @@ class http_line {
     /** a line for an error message: its first 60 characters, nothing unprintable */
     static def shown(text: string) : string {
         made := new char_buffer();
-        for(i : _int64 = 0; i < sizeof(text.data) && i < 60; i++) {
-            ch : _int64 = text.data!![i];
+        for(i : long = 0; i < sizeof(text.data) && i < 60; i++) {
+            ch : long = text.data!![i];
             if(ch < 32 || ch > 126) { made.append_char('?'); }
             else { made.append_char(ch); }
         }

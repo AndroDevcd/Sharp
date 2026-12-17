@@ -27,7 +27,7 @@ class index_world {
     def said() : string { return fx.said(); }
 
     /** one package's line of a shard */
-    static def entry(address: string, description: string, tags: string, version: string, stars: _int64) : string {
+    static def entry(address: string, description: string, tags: string, version: string, stars: long) : string {
         return "{ \"package\": \"" + address + "\", \"description\": \"" + description + "\", \"tags\": [" + tags + "], \"license\": \"MIT\""
             + ", \"version\": \"" + version + "\", \"sharp\": \"0.7.0\"" + (stars >= 0 ? ", \"stars\": " + stars : "") + ", \"updated\": \"2026-12-10\" }";
     }
@@ -43,14 +43,14 @@ class index_world {
     /** write the shards and the manifest as build_index.py would (the manifest hashes the shard files); `format` for a wrong one */
     def publish() { publish_as(1, false); }
 
-    def publish_as(format: _int64, lie_about_hashes: bool) {
+    def publish_as(format: long, lie_about_hashes: bool) {
         lines := new list<string>();
-        count : _int64 = 0;
+        count : long = 0;
         foreach(name in shards.keys()) {
             text : string = shards.at(name)!!;
             file_utils.write_text(site + "/shards/" + name + ".json", text);
             hash : string = lie_about_hashes ? "0000000000000000000000000000000000000000000000000000000000000000" : sha256.hex_of(text.data);
-            packages : _int64 = json_parser.parse(text).size();
+            packages : long = json_parser.parse(text).size();
             count = count + packages;
             lines.add("\"" + name + "\": { \"file\": \"shards/" + name + ".json\", \"sha256\": \"" + hash + "\", \"packages\": " + packages + " }");
         }

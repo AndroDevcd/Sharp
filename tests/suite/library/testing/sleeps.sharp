@@ -8,7 +8,7 @@ import ( std, std.testing, std.io, std.io.coroutines, std.resilience, platform.k
  * time by its length; every sleep and delay is written down (sleeps()).
  */
 
-tries : _int64 = 0;
+tries : long = 0;
 
 def fails_twice() {
     tries++;
@@ -18,8 +18,8 @@ def fails_twice() {
 tests "suite.library.testing.sleeps" {
     test "a thread's sleep moves the test's time and is over at once" {
         time := test_time();
-        before : decimal = time.millis();
-        started : _int64 = real_millis();
+        before : double = time.millis();
+        started : long = real_millis();
         thread.sleep(60000);
         expect(time.millis() - before).named("the time moved").should_be(60000);
         expect(real_millis() - started).named("no real wait").should_be_below(5000);
@@ -29,7 +29,7 @@ tests "suite.library.testing.sleeps" {
     test "the waits of a retry are written down, in order, with no real wait" {
         time := test_time();
         tries = 0;
-        started : _int64 = real_millis();
+        started : long = real_millis();
         retry.times(4).exponential(200, 2, 0).run({ -> fails_twice(); });
         expect(tries).named("tries").should_be(3);
         expect(time.sleeps()).named("waits").should_be({ 200, 400 });
@@ -44,9 +44,9 @@ tests "suite.library.testing.sleeps" {
 
     test "per_thread: each thread's sleeps move its own time, and latest_millis is the furthest" {
         time := test_time().per_thread();
-        start : decimal = time.millis();
+        start : double = time.millis();
         workers := new list<thread>();
-        for(i : _int64 = 0; i < 4; i++) {
+        for(i : long = 0; i < 4; i++) {
             one := new thread("worker", retrying_worker);
             one.start();
             workers.add(one);
@@ -59,7 +59,7 @@ tests "suite.library.testing.sleeps" {
 }
 
 /** a worker that waits as a retry would: 200, 400, 800 ms */
-def retrying_worker(args: object[]) : int_ref {
+def retrying_worker(args: object[]) : int {
     thread.sleep(200);
     thread.sleep(400);
     thread.sleep(800);
@@ -67,6 +67,6 @@ def retrying_worker(args: object[]) : int_ref {
 }
 
 /** the real clock, to show that nothing waited for real */
-def real_millis() : _int64 {
-    return vm.time_in_nanoseconds().value / 1000000;
+def real_millis() : long {
+    return vm.time_in_nanoseconds() / 1000000;
 }

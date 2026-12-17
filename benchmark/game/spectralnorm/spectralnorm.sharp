@@ -10,15 +10,15 @@ import ( std.math, std.text )
  *      sharp spectralnorm <n>
  */
 
-def a(i: _int64, j: _int64) : decimal {
+def a(i: long, j: long) : double {
     return 1.0 / ((i + j) * (i + j + 1) / 2 + i + 1);
 }
 
 /** to = A * from */
-def times(n: _int64, from: decimal[], to: decimal[]) {
-    for(i : _int64 = 0; i < n; i++) {
-        sum : decimal = 0;
-        for(j : _int64 = 0; j < n; j++) {
+def times(n: long, from: double[], to: double[]) {
+    for(i : long = 0; i < n; i++) {
+        sum : double = 0;
+        for(j : long = 0; j < n; j++) {
             sum += a(i, j) * from[j];
         }
         to[i] = sum;
@@ -26,10 +26,10 @@ def times(n: _int64, from: decimal[], to: decimal[]) {
 }
 
 /** to = A transposed * from */
-def times_transposed(n: _int64, from: decimal[], to: decimal[]) {
-    for(i : _int64 = 0; i < n; i++) {
-        sum : decimal = 0;
-        for(j : _int64 = 0; j < n; j++) {
+def times_transposed(n: long, from: double[], to: double[]) {
+    for(i : long = 0; i < n; i++) {
+        sum : double = 0;
+        for(j : long = 0; j < n; j++) {
             sum += a(j, i) * from[j];
         }
         to[i] = sum;
@@ -37,15 +37,15 @@ def times_transposed(n: _int64, from: decimal[], to: decimal[]) {
 }
 
 def main(args: string[]) {
-    n : _int64 = 100;
+    n : long = 100;
     if(sizeof(args) > 0) { n = args[0].to_int(); }
 
-    u := new decimal[n];
-    v := new decimal[n];
-    t := new decimal[n];
+    u := new double[n];
+    v := new double[n];
+    t := new double[n];
 
-    for(i : _int64 = 0; i < n; i++) { u[i] = 1; }
-    for(i : _int64 = 0; i < 10; i++) {
+    for(i : long = 0; i < n; i++) { u[i] = 1; }
+    for(i : long = 0; i < 10; i++) {
         // v = At A u, then u = At A v
         times(n, u, t);
         times_transposed(n, t, v);
@@ -53,9 +53,9 @@ def main(args: string[]) {
         times_transposed(n, t, u);
     }
 
-    vbv : decimal = 0;
-    vv : decimal = 0;
-    for(i : _int64 = 0; i < n; i++) {
+    vbv : double = 0;
+    vv : double = 0;
+    for(i : long = 0; i < n; i++) {
         vbv += u[i] * v[i];
         vv += v[i] * v[i];
     }

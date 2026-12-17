@@ -106,23 +106,23 @@ enum gc_mode {
  */
 class gc {
     /* the numbers the VM answers gc_fact (int 0x67) with */
-    private static const COLLECTIONS : _int64 = 0;
-    private static const FULL_COLLECTIONS : _int64 = 1;
-    private static const LAST_PAUSE : _int64 = 2;
-    private static const LONGEST_PAUSE : _int64 = 3;
-    private static const TOTAL_PAUSE : _int64 = 4;
-    private static const ALLOCATED : _int64 = 5;
+    private static const COLLECTIONS : long = 0;
+    private static const FULL_COLLECTIONS : long = 1;
+    private static const LAST_PAUSE : long = 2;
+    private static const LONGEST_PAUSE : long = 3;
+    private static const TOTAL_PAUSE : long = 4;
+    private static const ALLOCATED : long = 5;
 
     private static guard : string = "gc mode";          // locked while the mode is worked out and changed
     private static chosen : gc_mode = gc_mode.normal;   // what set_mode() said last
-    private static manual_blocks : _int64 = 0;          // blocks of during(manual) that are running
-    private static normal_blocks : _int64 = 0;          // ... of during(normal)
+    private static manual_blocks : long = 0;          // blocks of during(manual) that are running
+    private static normal_blocks : long = 0;          // ... of during(normal)
 
     /* what the VM's memory_hook (int 0x68) is told */
-    private static const HOOK_FORGET : _int64 = 0;
-    private static const HOOK_WATCH : _int64 = 1;
-    private static const HOOK_WAIT : _int64 = 2;
-    private static const HOOK_DONE : _int64 = 3;
+    private static const HOOK_FORGET : long = 0;
+    private static const HOOK_WATCH : long = 1;
+    private static const HOOK_WAIT : long = 2;
+    private static const HOOK_DONE : long = 3;
 
     private static hooks : list<gc_hook> = new list<gc_hook>();
     private static hooks_guard : string = "gc hooks";   // locked while the hooks are changed
@@ -130,7 +130,7 @@ class gc {
 
     /** the mode the collector is in now */
     static def mode() : gc_mode {
-        state : _int64 = collector_state();
+        state : long = collector_state();
         if(state == 1) { return gc_mode.manual; }
         return gc_mode.normal;
     }
@@ -186,11 +186,11 @@ class gc {
     }
 
     /** the watcher thread: wait for an out of memory, run the hooks, tell the VM they are done */
-    private static def wait_for_out_of_memory(args: object[]) : int_ref {
+    private static def wait_for_out_of_memory(args: object[]) : int {
         while(true) {
             if(memory_hook(HOOK_WAIT, 200) == 1) {
                 // (no copy of the list, no lock: memory is what there is least of right now)
-                for(i : _int64 = 0; i < hooks.size(); i++) {
+                for(i : long = 0; i < hooks.size(); i++) {
                     try {
                         hooks.at(i).run();
                     } catch(problem: throwable) {
@@ -207,39 +207,39 @@ class gc {
 
 
     /** how full memory is: 0 is empty, 1 is at the limit */
-    static def pressure() : decimal {
-        limit : decimal = memory_limit();
+    static def pressure() : double {
+        limit : double = memory_limit();
         if(limit <= 0) { return 0; }
         return memory_in_use() / limit;
     }
 
     /** bytes of new objects made since the last collection, of either kind */
-    static def allocated_since_collection() : _int64 {
+    static def allocated_since_collection() : long {
         return fact(ALLOCATED);
     }
 
     /** how many collections have run since the program started, young and full */
-    static def collections() : _int64 {
+    static def collections() : long {
         return fact(COLLECTIONS);
     }
 
     /** how many of them looked at everything */
-    static def full_collections() : _int64 {
+    static def full_collections() : long {
         return fact(FULL_COLLECTIONS);
     }
 
     /** how long the last collection stopped the program, in milliseconds */
-    static def last_pause() : decimal {
+    static def last_pause() : double {
         return fact(LAST_PAUSE) / 1000.0;
     }
 
     /** the longest any collection stopped it, in milliseconds */
-    static def longest_pause() : decimal {
+    static def longest_pause() : double {
         return fact(LONGEST_PAUSE) / 1000.0;
     }
 
     /** how long all collections together stopped it, in milliseconds */
-    static def total_pause() : decimal {
+    static def total_pause() : double {
         return fact(TOTAL_PAUSE) / 1000.0;
     }
 
@@ -305,19 +305,19 @@ class gc_hook {
 /** what the collector has been doing, at the moment gc.stats() was called */
 class gc_stats {
     mode : gc_mode = gc_mode.normal;
-    memory_in_use : _int64 = 0;                 // bytes
-    memory_limit : _int64 = 0;
-    allocated_since_collection : _int64 = 0;
-    collections : _int64 = 0;
-    full_collections : _int64 = 0;
-    last_pause : decimal = 0;                   // milliseconds
-    longest_pause : decimal = 0;
-    total_pause : decimal = 0;
+    memory_in_use : long = 0;                 // bytes
+    memory_limit : long = 0;
+    allocated_since_collection : long = 0;
+    collections : long = 0;
+    full_collections : long = 0;
+    last_pause : double = 0;                   // milliseconds
+    longest_pause : double = 0;
+    total_pause : double = 0;
 
     /** how full memory was: 0 is empty, 1 is at the limit */
-    def pressure() : decimal {
+    def pressure() : double {
         if(memory_limit <= 0) { return 0; }
-        limit : decimal = memory_limit;
+        limit : double = memory_limit;
         return memory_in_use / limit;
     }
 }

@@ -6,7 +6,7 @@ import com.intellij.psi.tree.IElementType
  * THE KEYWORDS OF SHARP, BY GROUP
  *
  * The list is copied from `keyword_list()` in
- * compiler/frontend/lexer/lexer.sharp (67 words today). A test
+ * compiler/frontend/lexer/lexer.sharp, and `keyword_aliases()` (`byte`, a second name of `uchar`). A test
  * (SharpKeywordsTest) reads that function out of the repository and compares it
  * with the words below, so a keyword added to the compiler turns a test red until
  * it is added here too, in the group where it belongs.
@@ -33,8 +33,8 @@ object SharpKeywords {
         "local", "stable", "override", "obfuscate", "single", "inline",
     )
     private val builtInTypes = listOf(
-        "decimal", "object", "bool", "_int8", "_int16", "_int32", "_int64",
-        "_uint8", "_uint16", "_uint32", "_uint64",
+        "double", "object", "bool", "char", "short", "int", "long",
+        "uchar", "ushort", "uint", "ulong", "byte",
     )
     private val valueWords = listOf("true", "false", "null", "nil", "self", "base")
     private val operatorWords = listOf("new", "as", "is", "in", "sizeof")

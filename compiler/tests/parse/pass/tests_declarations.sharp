@@ -44,7 +44,7 @@ tests "basket" {
     open_screen("a call with a block, as a group line") { };
 
     // table-driven: a name made from the loop's values
-    for(i : _int64 = 0; i < 3; i++) {
+    for(i : long = 0; i < 3; i++) {
         test "adds $i" { expect(i + 1 > i); }
     }
     foreach(name in names()) {
@@ -53,8 +53,8 @@ tests "basket" {
             test "pass ${name.size()}" { }
         }
     }
-    for(i : _int64 = 0; i < 2; i++) test "no braces $i" { }
-    for(i : _int64 = 0; i < 2; i++) { test "$i" { } }     // only a value: legal
+    for(i : long = 0; i < 2; i++) test "no braces $i" { }
+    for(i : long = 0; i < 2; i++) { test "$i" { } }     // only a value: legal
 }
 
 tests "ui.login" {                              // top level: a dotted name
@@ -82,7 +82,7 @@ test "a body that uses it" { it := 1; expect(it == 1); }
 def test(index: int_ref) : int_ref { return index; }
 def tests() : list<string> { return new list<string>(); }
 def before_each(step: ()()) { step(); }
-def f(test: (decimal)(bool)) : bool { return test(1); }
+def f(test: (double)(bool)) : bool { return test(1); }
 
 class holder {
     test : int_ref = 0;

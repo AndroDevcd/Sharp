@@ -27,7 +27,7 @@ class migration {
     migration(connection: sqlite) { self->connection = connection; }
 
     /** SQL that gives no rows: "alter table ...", "update ...". Several statements are run one after the other. */
-    def run(text: string) : _int64 { return connection.run(text); }
+    def run(text: string) : long { return connection.run(text); }
 
     /** a statement with values: migration.sql("update user set name = ? where id = ?").with("x").with(1).run() */
     def sql(text: string) : sql_statement { return connection.sql(text); }
@@ -37,11 +37,11 @@ class migration {
 
 /** one hand-written step */
 class migration_step {
-    from : _int64 = 0;
-    to : _int64 = 0;
+    from : long = 0;
+    to : long = 0;
     work : (migration)();
 
-    migration_step(from: _int64, to: _int64, work: (migration)()) {
+    migration_step(from: long, to: long, work: (migration)()) {
         self->from = from;
         self->to = to;
         self->work = work;
@@ -51,7 +51,7 @@ class migration_step {
 /** everything the opening needs to know, as the compiler writes it */
 class keystone_plan {
     name : string = "";
-    version : _int64 = 1;
+    version : long = 1;
     shape : schema_shape = new schema_shape();
     steps : list<migration_step> = new list<migration_step>();
     /** migrate what no step covers: new tables, columns and indices, renames, relaxed columns */
@@ -63,13 +63,13 @@ class keystone_plan {
     /** write-ahead mode for files */
     wal : bool = true;
 
-    keystone_plan(name: string, version: _int64, shape: schema_shape) {
+    keystone_plan(name: string, version: long, shape: schema_shape) {
         self->name = name;
         self->version = version;
         self->shape = shape;
     }
 
-    def step(from: _int64, to: _int64, work: (migration)()) : self {
+    def step(from: long, to: long, work: (migration)()) : self {
         steps.add(new migration_step(from, to, work));
         return self;
     }
@@ -102,9 +102,9 @@ class keystone_opening {
     private static def make_ready(db: sqlite, path: string, plan: keystone_plan) {
         db.run("pragma foreign_keys = off");                    // (not while a transaction is open: so it is said here)
         if(plan.wal && path != ":memory:") { db.run("pragma journal_mode = wal"); }
-        stored_version : _int64 = db.sql("pragma user_version").first_row()!!.whole_at(0);
+        stored_version : long = db.sql("pragma user_version").first_row()!!.whole_at(0);
         stored_identity : string? = read_identity(db);
-        tables : _int64 = db.sql("select count(*) from sqlite_master where type = 'table' and name not like 'sqlite_%' and name != '" + MASTER + "'").first_row()!!.whole_at(0);
+        tables : long = db.sql("select count(*) from sqlite_master where type = 'table' and name not like 'sqlite_%' and name != '" + MASTER + "'").first_row()!!.whole_at(0);
         identity : string = plan.shape.identity();
         if(stored_version == 0 && stored_identity == null && tables == 0) {
             create(db, plan, identity);
@@ -137,12 +137,12 @@ class keystone_opening {
     private static def create(db: sqlite, plan: keystone_plan, identity: string) {
         db.transaction {
             statements := plan.shape.create_statements();
-            for(i : _int64 = 0; i < statements.size(); i++) { db.run(statements.at(i)); }
+            for(i : long = 0; i < statements.size(); i++) { db.run(statements.at(i)); }
             stamp(db, plan.version, identity);
         };
     }
 
-    private static def stamp(db: sqlite, version: _int64, identity: string) {
+    private static def stamp(db: sqlite, version: long, identity: string) {
         db.run("create table if not exists " + MASTER + " (id integer primary key, identity_hash text)");
         db.sql("insert or replace into " + MASTER + " (id, identity_hash) values (42, ?)").with(identity).run();
         db.run("pragma user_version = " + version);
@@ -152,9 +152,9 @@ class keystone_opening {
     private static def rebuild(db: sqlite, plan: keystone_plan, identity: string) {
         db.transaction {
             names := user_tables(db);
-            for(i : _int64 = 0; i < names.size(); i++) { db.run("drop table " + quoted_name(names.at(i))); }
+            for(i : long = 0; i < names.size(); i++) { db.run("drop table " + quoted_name(names.at(i))); }
             statements := plan.shape.create_statements();
-            for(i : _int64 = 0; i < statements.size(); i++) { db.run(statements.at(i)); }
+            for(i : long = 0; i < statements.size(); i++) { db.run(statements.at(i)); }
             stamp(db, plan.version, identity);
         };
     }
@@ -162,16 +162,16 @@ class keystone_opening {
     private static def user_tables(db: sqlite) : list<string> {
         names := new list<string>();
         rows := db.sql("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name != '" + MASTER + "'").rows();
-        for(i : _int64 = 0; i < rows.size(); i++) { names.add(rows.at(i).text_at(0)); }
+        for(i : long = 0; i < rows.size(); i++) { names.add(rows.at(i).text_at(0)); }
         return names;
     }
 
     // ------------------------------------------------------------------------------------ migrating
 
-    private static def migrate(db: sqlite, plan: keystone_plan, from: _int64, identity: string) {
-        target : _int64 = plan.version;
+    private static def migrate(db: sqlite, plan: keystone_plan, from: long, identity: string) {
+        target : long = plan.version;
         route : list<migration_step>? = shortest_route(plan.steps, from, target);
-        reached : _int64 = from;
+        reached : long = from;
         if(route == null) {
             // no chain of steps ends at the version: how far do the steps go?
             reached = furthest(plan.steps, from, target);
@@ -187,7 +187,7 @@ class keystone_opening {
         }
         done : list<migration_step> = route ?: new list<migration_step>();
         db.transaction {
-            for(i : _int64 = 0; i < done.size(); i++) {
+            for(i : long = 0; i < done.size(); i++) {
                 done.at(i).work(new migration(db));
             }
             if(reached < target) { automatic(db, plan); }
@@ -205,29 +205,29 @@ class keystone_opening {
     }
 
     /** the fewest steps from version `from` to version `to` (breadth first); null when there is no chain */
-    static def shortest_route(steps: list<migration_step>, from: _int64, to: _int64) : list<migration_step>? {
+    static def shortest_route(steps: list<migration_step>, from: long, to: long) : list<migration_step>? {
         if(from == to) { return new list<migration_step>(); }
-        seen := new list<_int64>();
+        seen := new list<long>();
         came_by := new list<migration_step>();         // came_by[i]: the step that reached seen[i]
-        parents := new list<_int64>();                 // the index in seen of where that step started
+        parents := new list<long>();                 // the index in seen of where that step started
         seen.add(from);
         parents.add(0 - 1);
         came_by.add(new migration_step(from, from, { m: migration -> }));
-        at : _int64 = 0;
+        at : long = 0;
         while(at < seen.size()) {
-            here : _int64 = seen.at(at);
-            for(i : _int64 = 0; i < steps.size(); i++) {
+            here : long = seen.at(at);
+            for(i : long = 0; i < steps.size(); i++) {
                 step := steps.at(i);
                 if(step.from != here || step.to <= here || step.to > to) { continue; }
                 known : bool = false;
-                for(k : _int64 = 0; k < seen.size(); k++) { if(seen.at(k) == step.to) { known = true; } }
+                for(k : long = 0; k < seen.size(); k++) { if(seen.at(k) == step.to) { known = true; } }
                 if(known) { continue; }
                 seen.add(step.to);
                 parents.add(at);
                 came_by.add(step);
                 if(step.to == to) {
                     path := new list<migration_step>();
-                    walk : _int64 = seen.size() - 1;
+                    walk : long = seen.size() - 1;
                     while(parents.at(walk) >= 0) {
                         path.insert(0, came_by.at(walk));
                         walk = parents.at(walk);
@@ -241,15 +241,15 @@ class keystone_opening {
     }
 
     /** the highest version the steps reach from `from` without going past `limit` */
-    private static def furthest(steps: list<migration_step>, from: _int64, limit: _int64) : _int64 {
-        best : _int64 = from;
-        for(v : _int64 = from + 1; v <= limit; v++) {
+    private static def furthest(steps: list<migration_step>, from: long, limit: long) : long {
+        best : long = from;
+        for(v : long = from + 1; v <= limit; v++) {
             if(shortest_route(steps, from, v) != null) { best = v; }
         }
         return best;
     }
 
-    private static def describe_steps(steps: list<migration_step>, from: _int64, reached: _int64, target: _int64) : string {
+    private static def describe_steps(steps: list<migration_step>, from: long, reached: long, target: long) : string {
         if(steps.size() == 0) {
             return "there is no @migrate step at all. Write `@migrate(from: " + from + ", to: " + target + ")`, or use `auto_migrate: true`.";
         }
@@ -268,9 +268,9 @@ class keystone_opening {
 /** what the code written for a query calls while it runs */
 class keystone_text {
     /** `?, ?, ?` for a list of three: the places of the values of `in (:ids)`; nothing for an empty list (`in ()` is valid SQL and matches no row) */
-    static def marks(count: _int64) : string {
+    static def marks(count: long) : string {
         found := new list<string>();
-        for(i : _int64 = 0; i < count; i++) { found.add("?"); }
+        for(i : long = 0; i < count; i++) { found.add("?"); }
         return io_strings.join(found, ", ");
     }
 
@@ -284,13 +284,13 @@ class keystone_text {
             give(asked);
             plan := asked.rows();
             pages := db.sql("select rootpage, tbl_name from sqlite_master where rootpage > 0").rows();
-            for(i : _int64 = 0; i < plan.size(); i++) {
+            for(i : long = 0; i < plan.size(); i++) {
                 opcode : string = plan.at(i).text("opcode");
                 is_read : bool = opcode == "OpenRead";
                 is_write : bool = opcode == "OpenWrite";
                 if(!is_read && !is_write) { continue; }
-                page : _int64 = plan.at(i).whole("p2");
-                for(k : _int64 = 0; k < pages.size(); k++) {
+                page : long = plan.at(i).whole("p2");
+                for(k : long = 0; k < pages.size(); k++) {
                     if(pages.at(k).whole_at(0) != page) { continue; }
                     table : string = pages.at(k).text_at(1);
                     if(is_write) { add_once(writing, table); }
@@ -331,8 +331,8 @@ class raw_sql {
     raw_sql(text: string) { self->text = text; }
 
     def with(value: string) : self { values.add(sql_value.of_text(value)); return self; }
-    def with(value: decimal) : self { values.add(sql_value.of_number(value)); return self; }
-    def with(value: _int64) : self { values.add(sql_value.of_whole(value)); return self; }
+    def with(value: double) : self { values.add(sql_value.of_number(value)); return self; }
+    def with(value: long) : self { values.add(sql_value.of_whole(value)); return self; }
     def with(value: bool) : self {
         if(value) { values.add(sql_value.of_whole(1)); } else { values.add(sql_value.of_whole(0)); }
         return self;
@@ -355,12 +355,12 @@ class raw_sql {
             throw new keystone_exception("a flow needs a query that reads at least one table to watch, and `" + text + "` reads none (a view? name its table with `reading(\"table\")`)");
         }
         names := new string[found.size()];
-        for(i : _int64 = 0; i < found.size(); i++) { names[i] = found.at(i); }
+        for(i : long = 0; i < found.size(); i++) { names[i] = found.at(i); }
         return names;
     }
 
     /** (for the written code) give the statement the values, in order */
     def bind(statement: sql_statement) {
-        for(i : _int64 = 0; i < values.size(); i++) { statement.with_value(values.at(i)); }
+        for(i : long = 0; i < values.size(); i++) { statement.with_value(values.at(i)); }
     }
 }

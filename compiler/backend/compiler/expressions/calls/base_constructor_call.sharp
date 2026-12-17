@@ -24,7 +24,7 @@ import (
  *          animal(name: string) { ... }
  *      }
  *      class dog base animal {
- *          dog(name: string, age: _int64) -> base(name) { ... }
+ *          dog(name: string, age: long) -> base(name) { ... }
  *      }
  *
  * Before a constructor's own body runs, the part of the object that belongs
@@ -48,7 +48,7 @@ import (
  *      compiler/functions/function_compiler.cpp ("could not resolve base
  *      class constructor in class `animal`").
  */
-def bind_base_constructor_call(context: analysis_context, function: sharp_function, node: _int64) : bound_expression? {
+def bind_base_constructor_call(context: analysis_context, function: sharp_function, node: long) : bound_expression? {
     arguments := arguments_of(context, node);
     owner : sharp_class? = function.owner;
     if(owner == null) { return null; }
@@ -78,7 +78,7 @@ def bind_base_constructor_call(context: analysis_context, function: sharp_functi
     chosen : call_candidate = result.best!!;
     check_function_access(context, chosen.function, node);      // a `private` constructor is the base class's alone (E0700)
     call := new bound_call(context.unit, node, chosen.function, null, context.session.types.nil_type);
-    for(i : _int64 = 0; i < arguments.size(); i++) {
+    for(i : long = 0; i < arguments.size(); i++) {
         argument := arguments.at(i);
         call.add_argument(argument_for(context, argument, chosen.conversions.at(i), chosen.function.parameters.at(i).value_type,
                                        i, chosen.function.name));
@@ -88,7 +88,7 @@ def bind_base_constructor_call(context: analysis_context, function: sharp_functi
 }
 
 /** E0509, with the base class's constructors and why each does not fit */
-def report_no_base_constructor(context: analysis_context, owner: sharp_class, base_class: sharp_class, node: _int64,
+def report_no_base_constructor(context: analysis_context, owner: sharp_class, base_class: sharp_class, node: long,
                                rejected: list<call_candidate>, arguments: list<call_argument>) {
     // `class oops base exeption`: the base class was not found (E0301) and `_object_` stands in
     // for it - its constructors say nothing about what `-> base(...)` was written for

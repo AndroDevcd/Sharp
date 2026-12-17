@@ -14,11 +14,11 @@ class number_error base parse_error {
     public number_error(message: string) -> base(message) {}
 }
 
-class shape { sides : decimal = 0; }
-class dog { legs : decimal = 4; }
-class cat { lives : decimal = 9; }
+class shape { sides : double = 0; }
+class dog { legs : double = 4; }
+class cat { lives : double = 9; }
 
-def remainder(a: decimal, b: decimal): decimal {
+def remainder(a: double, b: double): double {
     return a % b;
 }
 
@@ -26,7 +26,7 @@ tests "suite.exceptions.fixes" {
     // ---- a catch clause for a user-defined base class catches its subclasses
     // (used to be wrong: a clause only matched the EXACT class of the exception)
     test "number_error is caught by catch(parse_error)" {
-        where : decimal = 0;
+        where : double = 0;
         try {
             try {
                 throw new number_error("x");
@@ -42,7 +42,7 @@ tests "suite.exceptions.fixes" {
     // ---- catch(e: error) only catches errors
     // (used to be wrong: it caught EVERY exception; illegal_state_exception does not derive from error)
     test "catch(error) leaves an illegal_state_exception alone" {
-        where : decimal = 0;
+        where : double = 0;
         try {
             throw new illegal_state_exception("x");
         } catch(e: error) {
@@ -55,7 +55,7 @@ tests "suite.exceptions.fixes" {
 
     // ...and still catches what is one
     test "catch(error) catches an assertion_error" {
-        where : decimal = 0;
+        where : double = 0;
         try {
             throw new assertion_error("x");
         } catch(e: error) {
@@ -69,7 +69,7 @@ tests "suite.exceptions.fixes" {
     // ---- a cast between two unrelated classes throws
     // (used to be wrong: no check at all, the result was a `cat` reference to a dog)
     test "casting a dog to cat throws" {
-        where : decimal = 0;
+        where : double = 0;
         try {
             anything : object = new dog();
             c := anything as cat;
@@ -83,7 +83,7 @@ tests "suite.exceptions.fixes" {
     // ---- storing to a number field of a null ARRAY ELEMENT throws
     // (used to be wrong: no exception, the store went somewhere)
     test "storing to a field of a null array element throws" {
-        where : decimal = 0;
+        where : double = 0;
         shapes := new shape[3];                     // three null elements
         try {
             shapes[1].sides = 5;
@@ -97,9 +97,9 @@ tests "suite.exceptions.fixes" {
     // ---- remainder by zero throws
     // (used to be wrong: it killed the whole VM with SIGFPE)
     test "5 % 0 throws an exception" {
-        where : decimal = 0;
+        where : double = 0;
         try {
-            r : decimal = remainder(5, 0);
+            r : double = remainder(5, 0);
             where = 1;
         } catch(e: exception) {
             where = 2;
@@ -107,7 +107,7 @@ tests "suite.exceptions.fixes" {
         expect(where).should_be(2);
     }
     test "the program carries on after it" {
-        expect_throws<exception>() { r : decimal = remainder(5, 0); };
+        expect_throws<exception>() { r : double = remainder(5, 0); };
         expect(remainder(17, 5)).should_be(2);
     }
 

@@ -20,13 +20,13 @@ import ( std, std.io )
  */
 
 class bag {
-    def operator[](i: _int64) : _int64 { return 0; }
-    def put(i: _int64, v: _int64) { }
+    def operator[](i: long) : long { return 0; }
+    def put(i: long, v: long) { }
 }
 class k { }
-class node { value : _int64 = 0; after : node?; }
-interface visitor<T> { def visit(n: _int64) : T; }
-class evaluator : visitor<decimal> { override def visit(n: _int64) : decimal { return 1.0; } }
+class node { value : long = 0; after : node?; }
+interface visitor<T> { def visit(n: long) : T; }
+class evaluator : visitor<double> { override def visit(n: long) : double { return 1.0; } }
 def show(v: visitor<string>) { }
 
 def take(n: int_ref) { }
@@ -38,7 +38,7 @@ def indexes() {
     a[0] = "s";                                         // E0410: list<int>.put takes an int
     a[0] = new k();                                     // E0410
     b := new bag();
-    b[0] = "s";                                         // E0410: bag.put takes an _int64
+    b[0] = "s";                                         // E0410: bag.put takes an long
     a[0] = 5;                                           // fine
 }
 
@@ -60,19 +60,19 @@ def library_classes() {
 }
 
 def one_mistake() {
-    ages : _int64 = { "ann": 31, "bob": 42 };           // E0410
+    ages : long = { "ann": 31, "bob": 42 };           // E0410
     println(ages.map);                                  // quiet: the declaration was refused
     ages.put("cy", 3);                                  // quiet
     foreach(name in ages) { }                           // quiet: `ages` is read as the error type
     ages = "text";                                      // quiet
     first := ages[0];                                   // quiet
-    count : _int64 = nothing_here;                      // E0400: here the VALUE is broken; the type stands,
+    count : long = nothing_here;                      // E0400: here the VALUE is broken; the type stands,
     count.size();                                       // E0405: and a use against it is reported
 }
 
-def walk(first: node?) : _int64 {
+def walk(first: node?) : long {
     current := first;
-    total : _int64 = current.value;                     // E0722
+    total : long = current.value;                     // E0722
     after := current.after;                             // quiet: the same mistake
     return total;
 }

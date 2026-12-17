@@ -29,11 +29,11 @@ stable class font {
     /** true while the window is one that is not there: fonts measure by rule (set by window) */
     static by_rule : bool = false;
 
-    id : _int64;                // the native side's number for this font (0: it measures by rule)
-    size : decimal;             // the size it was made at, in pixels
-    line_height : decimal;      // pixels from one line of text down to the next
+    id : long;                // the native side's number for this font (0: it measures by rule)
+    size : double;             // the size it was made at, in pixels
+    line_height : double;      // pixels from one line of text down to the next
 
-    font(path: string, pixels: decimal) {
+    font(path: string, pixels: double) {
         size = pixels;
         if(by_rule) {
             id = 0;
@@ -45,7 +45,7 @@ stable class font {
     }
 
     /** how many pixels wide this text is in this font (one line) */
-    def width_of(words: string) : decimal {
+    def width_of(words: string) : double {
         if(id == 0) {
             return words.size() * size * 0.5;
         }

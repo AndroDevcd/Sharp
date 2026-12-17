@@ -20,7 +20,7 @@ import (
  *      call        %3, length_of(%1)
  *
  * It has to be new when the program may write into it - a literal can be
- * taken as an `_int8[]` (`buffer : _int8[] = "    "; buffer[0] = 'x'`), and the
+ * taken as an `char[]` (`buffer : char[] = "    "; buffer[0] = 'x'`), and the
  * next run of the line must see the text as written. Most literals are only
  * looked at - compared, searched for, printed - and for those the instruction
  * asks the VM for the ONE shared string of that text (`text %a, string n
@@ -63,7 +63,7 @@ import (
  */
 
 /** how many arguments have a bit (as in escape_analysis.sharp) */
-const MAX_READ_ONLY_ARGUMENTS : _int64 = 60;
+const MAX_READ_ONLY_ARGUMENTS : long = 60;
 
 /**
  * One value followed forward through one function: the slots that may hold
@@ -74,9 +74,9 @@ class value_walk {
     code : ir_function;
     graph : flow_graph;
     state : slot_set;                   // the slots that hold it, at the instruction being looked at
-    width : _int64;
-    at_start : _int64[];                // per block: the slots that hold it when the block is entered (a row each)
-    reached : _int64[];                 // per block: 1 when a path with the value gets there
+    width : long;
+    at_start : long[];                // per block: the slots that hold it when the block is entered (a row each)
+    reached : long[];                 // per block: 1 when a path with the value gets there
     waiting : number_list;
     callees : number_list;              // the direct calls it is handed to: the address of the function ...
     positions : number_list;            // ... and which argument it is there
@@ -86,8 +86,8 @@ class value_walk {
         self->graph = graph;
         state = new slot_set(code.slot_count());
         width = state.width();
-        at_start = new _int64[(graph.blocks + 1) * width];
-        reached = new _int64[graph.blocks + 1];
+        at_start = new long[(graph.blocks + 1) * width];
+        reached = new long[graph.blocks + 1];
         waiting = new number_list();
         callees = new number_list();
         positions = new number_list();
@@ -101,16 +101,16 @@ class value_walk {
      *
      *      born_at     the instruction that makes it (it may run again in a loop), -1 for an argument
      */
-    def only_read(from: _int64, slot: _int64, born_at: _int64) : _int64 {
+    def only_read(from: long, slot: long, born_at: long) : long {
         callees.count = 0;
         positions.count = 0;
         waiting.count = 0;
-        for(b : _int64 = 0; b < graph.blocks; b++) { reached[b] = 0; }
-        total : _int64 = code.instructions.size();
+        for(b : long = 0; b < graph.blocks; b++) { reached[b] = 0; }
+        total : long = code.instructions.size();
         if(from >= total) { return 1; }
         state.clear();
         state.add(slot);
-        block : _int64 = graph.block_of[from];
+        block : long = graph.block_of[from];
         if(!through_block(block, from, born_at)) { return 0; }
         hand_on(block);
         while(waiting.count > 0) {
@@ -123,9 +123,9 @@ class value_walk {
     }
 
     /** the state at the end of `block` joins what its successors start with */
-    def hand_on(block: _int64) {
-        for(k : _int64 = 0; k < graph.successor_count(block); k++) {
-            next : _int64 = graph.successor(block, k);
+    def hand_on(block: long) {
+        for(k : long = 0; k < graph.successor_count(block); k++) {
+            next : long = graph.successor(block, k);
             if(next < 0) { continue; }
             if(reached[next] == 0) {
                 reached[next] = 1;
@@ -138,18 +138,18 @@ class value_walk {
     }
 
     /** the instructions of `block` from `from` on, with `state`; 0 at the first use that is more than a read */
-    def through_block(block: _int64, from: _int64, born_at: _int64) : _int64 {
-        for(i : _int64 = from; i < graph.ends[block]; i++) {
+    def through_block(block: long, from: long, born_at: long) : long {
+        for(i : long = from; i < graph.ends[block]; i++) {
             made := code.instructions.at(i);
             if(i == born_at) {
                 state.add(made.target);
                 continue;
             }
-            kind : _int64 = made.kind;
+            kind : long = made.kind;
             if(kind == IR_CALL) {
-                count : _int64 = 0;
+                count : long = 0;
                 if(made.arguments != null) { count = made.arguments!!.count; }
-                for(k : _int64 = 0; k < count; k++) {
+                for(k : long = 0; k < count; k++) {
                     if(state.has(made.arguments!!.at(k)) == 0) { continue; }
                     if(made.number != CALL_HOW_DIRECT || made.declaration == null || k >= MAX_READ_ONLY_ARGUMENTS) { return 0; }
                     callees.add(made.declaration!!.address);
@@ -158,9 +158,9 @@ class value_walk {
                 state.remove(made.target);
                 continue;
             }
-            goes_on : _int64 = 0;           // 1: what it writes is the value again, or something reached through it
-            k : _int64 = 0;
-            read : _int64 = slot_read(made, 0);
+            goes_on : long = 0;           // 1: what it writes is the value again, or something reached through it
+            k : long = 0;
+            read : long = slot_read(made, 0);
             while(read >= 0) {
                 if(state.has(read) == 1) {
                     if((kind == IR_GET_FIELD || kind == IR_GET_ELEMENT || kind == IR_COPY) && k == 0) {
@@ -172,7 +172,7 @@ class value_walk {
                 k++;
                 read = slot_read(made, k);
             }
-            written : _int64 = slot_written(made);
+            written : long = slot_written(made);
             if(written >= 0) {
                 if(goes_on == 1 && code.slot_kinds.at(written) == SLOT_REF) { state.add(written); }
                 else { state.remove(written); }
@@ -186,17 +186,17 @@ class value_walk {
  * Which arguments every function only reads: per function address, bit k
  * set for argument k (`self` is argument 0 of a function that has one).
  */
-def find_read_only_arguments(layout: program_layout) : _int64[] {
-    count : _int64 = layout.functions.size();
-    read_only := new _int64[count + 1];
-    one : _int64 = 1;
+def find_read_only_arguments(layout: program_layout) : long[] {
+    count : long = layout.functions.size();
+    read_only := new long[count + 1];
+    one : long = 1;
 
     // ---- each function alone: the arguments its own instructions only read, and the calls they go to
     site_function := new number_list();
     site_bit := new number_list();
     site_callee := new number_list();
     site_position := new number_list();
-    for(f : _int64 = 0; f < count; f++) {
+    for(f : long = 0; f < count; f++) {
         made := layout.functions.at(f);
         if(made.name == "memcopy" && made.owner.full_name == "std.io#__srt_global" && made.is_static == 1) {
             read_only[f] = 1;
@@ -205,16 +205,16 @@ def find_read_only_arguments(layout: program_layout) : _int64[] {
         if(made.ir == null) { continue; }
         code : ir_function = made.ir!!;
         if(code.tries.size() > 0 || !can_be_optimized(code)) { continue; }
-        arguments : _int64 = (1 - made.is_static) + made.parameter_count();
+        arguments : long = (1 - made.is_static) + made.parameter_count();
         if(arguments > MAX_READ_ONLY_ARGUMENTS) { arguments = MAX_READ_ONLY_ARGUMENTS; }
         if(arguments > code.slot_count()) { arguments = code.slot_count(); }
         walk : value_walk? = null;
-        for(k : _int64 = 0; k < arguments; k++) {
+        for(k : long = 0; k < arguments; k++) {
             if(code.slot_kinds.at(k) != SLOT_REF) { continue; }
             if(walk == null) { walk = new value_walk(code, build_flow_graph(code)); }
             if(!walk!!.only_read(0, k, 0 - 1)) { continue; }
             read_only[f] = read_only[f] | (one << k);
-            for(s : _int64 = 0; s < walk!!.callees.count; s++) {
+            for(s : long = 0; s < walk!!.callees.count; s++) {
                 site_function.add(f);
                 site_bit.add(one << k);
                 site_callee.add(walk!!.callees.at(s));
@@ -224,14 +224,14 @@ def find_read_only_arguments(layout: program_layout) : _int64[] {
     }
 
     // ---- all together: an argument handed to a function that does more than read it is not only read
-    changed : _int64 = 1;
+    changed : long = 1;
     while(changed == 1) {
         changed = 0;
-        for(s : _int64 = 0; s < site_function.count; s++) {
-            f : _int64 = site_function.at(s);
+        for(s : long = 0; s < site_function.count; s++) {
+            f : long = site_function.at(s);
             if((read_only[f] & site_bit.at(s)) == 0) { continue; }
-            callee : _int64 = site_callee.at(s);
-            theirs : _int64 = 0;
+            callee : long = site_callee.at(s);
+            theirs : long = 0;
             if(callee >= 0 && callee < count) { theirs = read_only[callee]; }
             if((theirs & (one << site_position.at(s))) == 0) {
                 read_only[f] = read_only[f] - site_bit.at(s);
@@ -243,21 +243,21 @@ def find_read_only_arguments(layout: program_layout) : _int64[] {
 }
 
 /** the pass on one function: returns how many literals it made shared */
-def share_literals(analyses: function_analyses, read_only: _int64[]) : _int64 {
+def share_literals(analyses: function_analyses, read_only: long[]) : long {
     code := analyses.code;
     if(code.tries.size() > 0) { return 0; }
-    total : _int64 = code.instructions.size();
+    total : long = code.instructions.size();
     walk : value_walk? = null;
-    one : _int64 = 1;
-    done : _int64 = 0;
-    for(i : _int64 = 0; i < total; i++) {
+    one : long = 1;
+    done : long = 0;
+    for(i : long = 0; i < total; i++) {
         text := code.instructions.at(i);
         if(text.kind != IR_TEXT || text.detail != TEXT_FRESH || text.target < 0) { continue; }
         if(walk == null) { walk = new value_walk(code, analyses.graph()); }
         if(!walk!!.only_read(i + 1, text.target, i)) { continue; }
-        all : _int64 = 1;
-        for(s : _int64 = 0; s < walk!!.callees.count && all == 1; s++) {
-            callee : _int64 = walk!!.callees.at(s);
+        all : long = 1;
+        for(s : long = 0; s < walk!!.callees.count && all == 1; s++) {
+            callee : long = walk!!.callees.at(s);
             if(callee < 0 || callee >= sizeof(read_only) || (read_only[callee] & (one << walk!!.positions.at(s))) == 0) { all = 0; }
         }
         if(all == 0) { continue; }

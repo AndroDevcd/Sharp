@@ -37,10 +37,10 @@ interface published_var {
 class var_integer : published_var {
     private cell : atomic_int = new atomic_int(0);
 
-    def read() : _int64 { return cell.read(); }
-    def write(value: _int64) { cell.write(value); }
-    def add(amount: _int64) : _int64 { return cell.add(amount); }
-    def increment() : _int64 { return cell.increment(); }
+    def read() : long { return cell.read(); }
+    def write(value: long) { cell.write(value); }
+    def add(amount: long) : long { return cell.add(amount); }
+    def increment() : long { return cell.increment(); }
 
     override def to_json_value() : json_value { return json_value.of_number(cell.read()); }
 }
@@ -49,9 +49,9 @@ class var_integer : published_var {
 class var_decimal : published_var {
     private cell : atomic_decimal = new atomic_decimal(0);
 
-    def read() : decimal { return cell.read(); }
-    def write(value: decimal) { cell.write(value); }
-    def add(amount: decimal) : decimal { return cell.add(amount); }
+    def read() : double { return cell.read(); }
+    def write(value: double) { cell.write(value); }
+    def add(amount: double) : double { return cell.add(amount); }
 
     override def to_json_value() : json_value { return json_value.of_number(cell.read()); }
 }
@@ -84,14 +84,14 @@ class var_counts : published_var {
     }
 
     /** `amount` more under `name` (made at 0 when new); gives the new value */
-    def add(name: string, amount: _int64) : _int64 { return counter_for(name).add(amount); }
+    def add(name: string, amount: long) : long { return counter_for(name).add(amount); }
 
-    def increment(name: string) : _int64 { return counter_for(name).increment(); }
+    def increment(name: string) : long { return counter_for(name).increment(); }
 
-    def write(name: string, value: _int64) { counter_for(name).write(value); }
+    def write(name: string, value: long) { counter_for(name).write(value); }
 
     /** the count under `name`; 0 when there is none */
-    def read(name: string) : _int64 {
+    def read(name: string) : long {
         found : atomic_int? = null;
         lock(guard) { found = table.at(name); }
         if(found == null) { return 0; }
@@ -99,8 +99,8 @@ class var_counts : published_var {
     }
 
     /** how many names there are */
-    def size() : _int64 {
-        count : _int64 = 0;
+    def size() : long {
+        count : long = 0;
         lock(guard) { count = table.size(); }
         return count;
     }
@@ -137,7 +137,7 @@ class vars {
     private names : list<string> = new list<string>();
     private published : hash_map<string, published_var> = new hash_map<string, published_var>();
     private guard : object = new _object_();
-    private began : _int64 = nano_time().value;
+    private began : long = nano_time();
 
     vars() {}
 
@@ -222,7 +222,7 @@ class vars {
             }
         }
         made.put("runtime", runtime_json());
-        made.put_number("uptime_seconds", (nano_time().value - began) / 1000000000.0);
+        made.put_number("uptime_seconds", (nano_time() - began) / 1000000000.0);
         return made;
     }
 

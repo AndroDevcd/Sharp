@@ -40,7 +40,7 @@ interface fs {
     def list(dir: string) : list<fs_entry>;
 
     /** the whole content of a file. fs_not_found_exception / fs_wrong_kind_exception */
-    def read_file(path: string) : _int8[];
+    def read_file(path: string) : char[];
 
     /** a reader of the file's bytes; closing it frees what it holds. fs_not_found_exception / fs_wrong_kind_exception */
     def open(path: string) : byte_reader;
@@ -49,7 +49,7 @@ interface fs {
 /** the file systems that can be changed too */
 interface writable_fs {
     /** make the file (and the directories above it) or replace its content */
-    def write_file(path: string, content: _int8[]);
+    def write_file(path: string, content: char[]);
 
     /** make the directory and those above it; fine when it is there */
     def make_dirs(path: string);
@@ -66,11 +66,11 @@ class fs_entry {
     path : string;
     is_directory : bool;
     /** the size of a file in bytes (0 for a directory) */
-    size : _int64;
+    size : long;
     /** when it was changed, milliseconds since 1970 (0 when the file system does not know) */
-    modified : _int64;
+    modified : long;
 
-    fs_entry(path: string, is_directory: bool, size: _int64, modified: _int64) {
+    fs_entry(path: string, is_directory: bool, size: long, modified: long) {
         self->path = path;
         self->name = fs_utils.base_name(path);
         self->is_directory = is_directory;
@@ -104,11 +104,11 @@ class fs_utils {
      */
     static def clean(path: string) : string {
         parts := new list<string>();
-        from : _int64 = 0;
-        for(i : _int64 = 0; i <= path.size(); i++) {
-            ch : _int64 = 47;
+        from : long = 0;
+        for(i : long = 0; i <= path.size(); i++) {
+            ch : long = 47;
             if(i < path.size()) {
-                ch = path.at(i).value;
+                ch = path.at(i);
                 if(ch == 92 || ch == 0) {
                     throw new illegal_argument_exception("a path of a file system has no backslash or 0 byte: " + show(path));
                 }
@@ -136,7 +136,7 @@ class fs_utils {
 
     private static def join_parts(parts: list<string>) : string {
         made := new string_builder("");
-        for(i : _int64 = 0; i < parts.size(); i++) {
+        for(i : long = 0; i < parts.size(); i++) {
             if(i > 0) { made.append("/"); }
             made.append(parts.at(i));
         }
@@ -150,15 +150,15 @@ class fs_utils {
 
     /** the last part of a cleaned path ("" for the root) */
     static def base_name(path: string) : string {
-        at : _int64 = path.size() - 1;
-        while(at >= 0 && path.at(at).value != 47) { at--; }
+        at : long = path.size() - 1;
+        while(at >= 0 && path.at(at) != 47) { at--; }
         return path.substring(at + 1, path.size());
     }
 
     /** the directory of a cleaned path ("" for the root and for a name in it) */
     static def parent_of(path: string) : string {
-        at : _int64 = path.size() - 1;
-        while(at >= 0 && path.at(at).value != 47) { at--; }
+        at : long = path.size() - 1;
+        while(at >= 0 && path.at(at) != 47) { at--; }
         if(at < 0) { return ""; }
         return path.substring(0, at);
     }
@@ -180,7 +180,7 @@ class fs_utils {
 
     /** the file as text (its bytes as characters) */
     static def read_text(files: fs, path: string) : string {
-        bytes : _int8[] = files.read_file(path);
+        bytes : char[] = files.read_file(path);
         if(sizeof(bytes) == 0) { return ""; }
         return new string(bytes, 0, sizeof(bytes));
     }
@@ -198,7 +198,7 @@ class fs_utils {
     }
 
     /** the file's bytes, or an io_exception (limit_exceeded_exception) when it is larger than `most` - for a file named by someone else */
-    static def read_limited(files: fs, path: string, most: _int64) : _int8[] {
+    static def read_limited(files: fs, path: string, most: long) : char[] {
         entry : fs_entry? = files.stat(path);
         if(entry != null && !entry!!.is_directory && entry!!.size > most) {
             throw new limit_exceeded_exception("`" + path + "` is " + entry!!.size + " bytes, more than " + most);
@@ -216,7 +216,7 @@ class fs_utils {
      * them, each directory's content in name order. `visit` answers true to go on; a directory it answers false for is
      * not entered. Returns how many entries were visited.
      */
-    static def walk(files: fs, start: string, visit: (fs_entry)(bool)) : _int64 {
+    static def walk(files: fs, start: string, visit: (fs_entry)(bool)) : long {
         root : string = clean(start);
         entry : fs_entry? = files.stat(root);
         if(entry == null) { throw new fs_not_found_exception("no such directory: \"" + root + "\""); }
@@ -224,8 +224,8 @@ class fs_utils {
         return walk_in(files, root, visit);
     }
 
-    private static def walk_in(files: fs, dir: string, visit: (fs_entry)(bool)) : _int64 {
-        count : _int64 = 0;
+    private static def walk_in(files: fs, dir: string, visit: (fs_entry)(bool)) : long {
+        count : long = 0;
         foreach(entry in files.list(dir)) {
             count++;
             enter : bool = visit(entry);
@@ -242,16 +242,16 @@ class fs_utils {
     }
 
     /** the number of bytes of all the files below `start` */
-    static def total_size(files: fs, start: string) : _int64 {
-        sum : _int64 = 0;
+    static def total_size(files: fs, start: string) : long {
+        sum : long = 0;
         walk(files, start, { e: fs_entry -> (bool) sum = sum + e.size; return true; });
         return sum;
     }
 
     /** copy every file and directory below `from_dir` of `source` into `target` under `to_dir`; returns the number of files */
-    static def copy_tree(source: fs, from_dir: string, target: writable_fs, to_dir: string) : _int64 {
+    static def copy_tree(source: fs, from_dir: string, target: writable_fs, to_dir: string) : long {
         from_root : string = clean(from_dir);
-        copied : _int64 = 0;
+        copied : long = 0;
         target.make_dirs(to_dir);
         walk(source, from_root, { e: fs_entry -> (bool)
             relative : string = e.path;
@@ -292,7 +292,7 @@ class fs_utils {
         return unique_sorted(found);
     }
 
-    private static def walk_glob(files: fs, dir: string, parts: list<string>, index: _int64, found: list<string>) {
+    private static def walk_glob(files: fs, dir: string, parts: list<string>, index: long, found: list<string>) {
         if(index == parts.size()) { return; }
         part : string = parts.at(index);
         last : bool = index == parts.size() - 1;
@@ -324,9 +324,9 @@ class fs_utils {
 
     private static def split_pattern(pattern: string) : list<string> {
         parts := new list<string>();
-        from : _int64 = 0;
-        for(i : _int64 = 0; i <= pattern.size(); i++) {
-            if(i < pattern.size() && pattern.at(i).value != 47) { continue; }
+        from : long = 0;
+        for(i : long = 0; i <= pattern.size(); i++) {
+            if(i < pattern.size() && pattern.at(i) != 47) { continue; }
             part : string = pattern.substring(from, i);
             from = i + 1;
             if(part != "" && part != ".") { parts.add(part); }
@@ -337,17 +337,17 @@ class fs_utils {
     /** `a{b,c}d` as `abd` and `acd` (the first group is expanded, then the rest again: groups after one another work; groups inside one do not) */
     private static def expand_braces(pattern: string) : list<string> {
         result := new list<string>();
-        open : _int64 = 0 - 1;
-        for(i : _int64 = 0; i < pattern.size(); i++) {
-            ch : _int64 = pattern.at(i).value;
+        open : long = 0 - 1;
+        for(i : long = 0; i < pattern.size(); i++) {
+            ch : long = pattern.at(i);
             if(ch == 92) { i++; continue; }
             if(ch == 123 && open < 0) { open = i; }
             if(ch == 125 && open >= 0) {
                 before : string = pattern.substring(0, open);
                 after : string = pattern.substring(i + 1, pattern.size());
-                from : _int64 = open + 1;
-                for(k : _int64 = open + 1; k <= i; k++) {
-                    if(k < i && pattern.at(k).value != 44) { continue; }
+                from : long = open + 1;
+                for(k : long = open + 1; k <= i; k++) {
+                    if(k < i && pattern.at(k) != 44) { continue; }
                     choice : string = pattern.substring(from, k);
                     from = k + 1;
                     result.add_all(expand_braces(before + choice + after));
@@ -364,37 +364,37 @@ class fs_utils {
         return match_from(pattern, 0, name, 0);
     }
 
-    private static def match_from(pattern: string, p: _int64, name: string, n: _int64) : bool {
+    private static def match_from(pattern: string, p: long, name: string, n: long) : bool {
         while(p < pattern.size()) {
-            ch : _int64 = pattern.at(p).value;
+            ch : long = pattern.at(p);
             if(ch == 42) {
-                while(p < pattern.size() && pattern.at(p).value == 42) { p++; }
+                while(p < pattern.size() && pattern.at(p) == 42) { p++; }
                 if(p == pattern.size()) { return true; }
-                for(k : _int64 = n; k <= name.size(); k++) {
+                for(k : long = n; k <= name.size(); k++) {
                     if(match_from(pattern, p, name, k)) { return true; }
                 }
                 return false;
             }
             if(n >= name.size()) { return false; }
-            have : _int64 = name.at(n).value;
+            have : long = name.at(n);
             if(ch == 63) {
                 p++; n++;
             } else if(ch == 91) {
-                close : _int64 = p + 1;
-                if(close < pattern.size() && (pattern.at(close).value == 33 || pattern.at(close).value == 94)) { close++; }
+                close : long = p + 1;
+                if(close < pattern.size() && (pattern.at(close) == 33 || pattern.at(close) == 94)) { close++; }
                 if(close < pattern.size()) { close++; }              // a first `]` belongs to the set
-                while(close < pattern.size() && pattern.at(close).value != 93) { close++; }
+                while(close < pattern.size() && pattern.at(close) != 93) { close++; }
                 if(close >= pattern.size()) { throw new illegal_argument_exception("glob pattern has a [ without a ]: " + pattern); }
-                negate : bool = pattern.at(p + 1).value == 33 || pattern.at(p + 1).value == 94;
+                negate : bool = pattern.at(p + 1) == 33 || pattern.at(p + 1) == 94;
                 inside : bool = false;
-                k : _int64 = p + 1;
+                k : long = p + 1;
                 if(negate) { k++; }
                 while(k < close) {
-                    low : _int64 = pattern.at(k).value;
-                    if(low == 92 && k + 1 < close) { k++; low = pattern.at(k).value; }
-                    high : _int64 = low;
-                    if(k + 2 < close && pattern.at(k + 1).value == 45) {
-                        high = pattern.at(k + 2).value;
+                    low : long = pattern.at(k);
+                    if(low == 92 && k + 1 < close) { k++; low = pattern.at(k); }
+                    high : long = low;
+                    if(k + 2 < close && pattern.at(k + 1) == 45) {
+                        high = pattern.at(k + 2);
                         k = k + 2;
                     }
                     if(have >= low && have <= high) { inside = true; }
@@ -404,7 +404,7 @@ class fs_utils {
                 p = close + 1;
                 n++;
             } else {
-                if(ch == 92 && p + 1 < pattern.size()) { p++; ch = pattern.at(p).value; }
+                if(ch == 92 && p + 1 < pattern.size()) { p++; ch = pattern.at(p); }
                 if(ch != have) { return false; }
                 p++; n++;
             }
@@ -414,12 +414,12 @@ class fs_utils {
 
     /** sort texts by character code (in place) */
     static def sort_strings(items: list<string>) {
-        items.sort({ a: string, b: string -> (decimal) return io_strings.compare(a, b); });
+        items.sort({ a: string, b: string -> (double) return io_strings.compare(a, b); });
     }
 
     private static def unique_sorted(items: list<string>) : list<string> {
         result := new list<string>();
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             if(i == 0 || items.at(i) != items.at(i - 1)) { result.add(items.at(i)); }
         }
         return result;

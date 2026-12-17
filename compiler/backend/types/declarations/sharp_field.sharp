@@ -28,31 +28,31 @@ import (
  */
 
 // ---- how far the type of a field or function result has been worked out
-const TYPE_UNKNOWN     : _int64 = 0;    // not yet (`x := value;` before its value is analysed)
-const TYPE_IN_PROGRESS : _int64 = 1;    // being worked out right now: meeting it again is a circle
-const TYPE_KNOWN       : _int64 = 2;
+const TYPE_UNKNOWN     : long = 0;    // not yet (`x := value;` before its value is analysed)
+const TYPE_IN_PROGRESS : long = 1;    // being worked out right now: meeting it again is a circle
+const TYPE_KNOWN       : long = 2;
 
 class sharp_field base sharp_declaration {
     type : sharp_type?;
-    initializer : _int64 = 0 - 1;
+    initializer : long = 0 - 1;
     getter : sharp_function?;
     setter : sharp_function?;
-    inject_node : _int64 = 0 - 1;       // `inject` / `inject(component)` in front of it; -1 when none
+    inject_node : long = 0 - 1;       // `inject` / `inject(component)` in front of it; -1 when none
 
     // ---- set by stage 5 (backend/postprocessor/generics/member_types.sharp)
     // What a value of this field is. Null for `name := value;` until the
     // value has been analysed (type_state says how far that is).
     value_type : resolved_type?;
-    type_state : _int64 = 0;            // TYPE_UNKNOWN, TYPE_IN_PROGRESS, TYPE_KNOWN
+    type_state : long = 0;            // TYPE_UNKNOWN, TYPE_IN_PROGRESS, TYPE_KNOWN
     origin : sharp_field?;              // on a field of a generic instance: the blueprint's field it was made from
 
-    sharp_field(name: string, unit: source_unit, node: _int64, owner: sharp_class?, module: sharp_module)
+    sharp_field(name: string, unit: source_unit, node: long, owner: sharp_class?, module: sharp_module)
             -> base(D_FIELD, name, unit, node, owner, module) {
     }
 
     // ---- set by the body stages (backend/compiler) ----
     bound_initializer : bound_expression?;  // its value as a typed tree, already converted to the field's type
-    value_state : _int64 = 0;               // TYPE_UNKNOWN / TYPE_IN_PROGRESS / TYPE_KNOWN: has the value been analysed
+    value_state : long = 0;               // TYPE_UNKNOWN / TYPE_IN_PROGRESS / TYPE_KNOWN: has the value been analysed
     // A field written without a value whose type is a number class or `string`
     // (`count : int_ref;`) starts as an object made by this constructor (the one
     // without parameters), as a local does. Null for every other field.
@@ -72,8 +72,8 @@ class sharp_field base sharp_declaration {
     // gives (backend/compiler/components/subject_fields.sharp); null for every other field
     filled_by : sharp_function?;
 
-    def is_global() : _int64 { return owner == null; }
-    def has_initializer() : _int64 { return initializer >= 0; }
+    def is_global() : long { return owner == null; }
+    def has_initializer() : long { return initializer >= 0; }
 }
 
 /**
@@ -81,9 +81,9 @@ class sharp_field base sharp_declaration {
  */
 class sharp_alias base sharp_declaration {
     target : sharp_type?;           // the type the alias stands for
-    being_resolved : _int64 = 0;    // 1 while its target is looked through: meeting it again is a circle (E0310, reported)
+    being_resolved : long = 0;    // 1 while its target is looked through: meeting it again is a circle (E0310, reported)
 
-    sharp_alias(name: string, unit: source_unit, node: _int64, owner: sharp_class?, module: sharp_module)
+    sharp_alias(name: string, unit: source_unit, node: long, owner: sharp_class?, module: sharp_module)
             -> base(D_ALIAS, name, unit, node, owner, module) {
     }
 }

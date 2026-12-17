@@ -8,19 +8,19 @@ mod app;
 // (`new account(5)` from outside: function_access.sharp.)
 
 class account {
-    balance : _int64 = 0;
+    balance : long = 0;
 
-    private account(start: _int64) { balance = start; }
+    private account(start: long) { balance = start; }
     protected account(name: string) { }
     account() { }
 
-    static def opened(start: _int64) : account { return new account(start); }      // the class itself may
+    static def opened(start: long) : account { return new account(start); }      // the class itself may
 }
 
 class savings base account {
     savings() -> base(5) { }                // E0700: the private constructor of the class above
     savings(name: string) -> base(name) { } // protected: a class below may
-    savings(a: _int64, b: _int64) { }       // the public constructor without parameters
+    savings(a: long, b: long) { }       // the public constructor without parameters
 }
 
 class sealed {
@@ -32,7 +32,7 @@ class below_added base sealed { }           // E0700: the constructor the compil
 
 class below_written base sealed {
     below_written() { }                     // E0700: so does a constructor that writes no `-> base(...)`
-    below_written(a: _int64) -> base() { }  // E0700: and one that writes it
+    below_written(a: long) -> base() { }  // E0700: and one that writes it
 }
 
 def main() {

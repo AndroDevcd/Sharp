@@ -17,162 +17,162 @@ mod frontend.syntax.tree;
  */
 
 // ---- the file ------------------------------------------------------------
-const N_FILE            : _int64 = 1;   // children: declarations...
-const N_MODULE          : _int64 = 2;   // mod a.b;                  children: N_NAME...
-const N_IMPORT          : _int64 = 3;   // import (a.b, c.*)         children: N_IMPORT_ITEM..., [N_NAME alias]
-const N_IMPORT_ITEM     : _int64 = 4;   // a.b  or  a.b.*            children: N_NAME..., [N_STAR]
-const N_STAR            : _int64 = 5;   // the `*` of a.b.*
-const N_NAME            : _int64 = 6;   // an identifier; token: the identifier
+const N_FILE            : long = 1;   // children: declarations...
+const N_MODULE          : long = 2;   // mod a.b;                  children: N_NAME...
+const N_IMPORT          : long = 3;   // import (a.b, c.*)         children: N_IMPORT_ITEM..., [N_NAME alias]
+const N_IMPORT_ITEM     : long = 4;   // a.b  or  a.b.*            children: N_NAME..., [N_STAR]
+const N_STAR            : long = 5;   // the `*` of a.b.*
+const N_NAME            : long = 6;   // an identifier; token: the identifier
 
 // ---- declarations ----------------------------------------------------------
-const N_MODIFIERS       : _int64 = 10;  // public static ...         children: N_MODIFIER...
-const N_MODIFIER        : _int64 = 11;  // token: the keyword
-const N_CLASS           : _int64 = 12;  // token: the name.  children: [N_MODIFIERS] [N_GENERIC_PARAMETERS] [N_BASE] [N_INTERFACES] N_MEMBERS
-const N_INTERFACE       : _int64 = 13;  // like N_CLASS
-const N_MUTATE          : _int64 = 14;  // token: `mutate`.  children: N_TYPE_NAME [N_BASE] [N_INTERFACES] N_MEMBERS
-const N_ENUM            : _int64 = 15;  // token: the name.  children: [N_MODIFIERS] N_ENUM_VALUE...
-const N_ENUM_VALUE      : _int64 = 16;  // token: the name.  children: [expression]
-const N_GENERIC_PARAMETERS : _int64 = 17; // <T, U base x>   children: N_GENERIC_PARAMETER...
-const N_GENERIC_PARAMETER  : _int64 = 18; // token: the name. children: [type]
-const N_BASE            : _int64 = 19;  // base x            children: N_TYPE_NAME
-const N_INTERFACES      : _int64 = 20;  // : a, b            children: N_TYPE_NAME...
-const N_MEMBERS         : _int64 = 21;  // { ... } of a class        children: declarations...
-const N_FUNCTION        : _int64 = 22;  // def name(...)     token: the name (or `operator`).
+const N_MODIFIERS       : long = 10;  // public static ...         children: N_MODIFIER...
+const N_MODIFIER        : long = 11;  // token: the keyword
+const N_CLASS           : long = 12;  // token: the name.  children: [N_MODIFIERS] [N_GENERIC_PARAMETERS] [N_BASE] [N_INTERFACES] N_MEMBERS
+const N_INTERFACE       : long = 13;  // like N_CLASS
+const N_MUTATE          : long = 14;  // token: `mutate`.  children: N_TYPE_NAME [N_BASE] [N_INTERFACES] N_MEMBERS
+const N_ENUM            : long = 15;  // token: the name.  children: [N_MODIFIERS] N_ENUM_VALUE...
+const N_ENUM_VALUE      : long = 16;  // token: the name.  children: [expression]
+const N_GENERIC_PARAMETERS : long = 17; // <T, U base x>   children: N_GENERIC_PARAMETER...
+const N_GENERIC_PARAMETER  : long = 18; // token: the name. children: [type]
+const N_BASE            : long = 19;  // base x            children: N_TYPE_NAME
+const N_INTERFACES      : long = 20;  // : a, b            children: N_TYPE_NAME...
+const N_MEMBERS         : long = 21;  // { ... } of a class        children: declarations...
+const N_FUNCTION        : long = 22;  // def name(...)     token: the name (or `operator`).
                                         //   children: [N_MODIFIERS] [N_TYPE_NAME owner] [N_OPERATOR_NAME] [N_GENERIC_PARAMETERS]
                                         //             N_PARAMETERS [N_RETURN_TYPE] [body]
                                         //   body: N_BLOCK, or N_EXPRESSION_BODY, or nothing (`def f();`)
-const N_CONSTRUCTOR     : _int64 = 23;  // name(...) { }     children: [N_MODIFIERS] N_PARAMETERS [N_BASE_CALL] body
-const N_INIT            : _int64 = 24;  // init { }          children: [N_MODIFIERS] [N_PARAMETERS] [N_BASE_CALL] body
-const N_PARAMETERS      : _int64 = 25;  // (a: int, b: int)  children: N_PARAMETER...
-const N_PARAMETER       : _int64 = 26;  // token: the name (or the first token of the type when unnamed). children: [type]
-const N_RETURN_TYPE     : _int64 = 27;  // : type  or  : nil children: [type]   (no child: nil; N_SELF_RESULT: `: self`)
-const N_EXPRESSION_BODY : _int64 = 28;  // := e;  or  : t = e;       children: expression
-const N_BASE_CALL       : _int64 = 29;  // -> base(args)     children: N_ARGUMENTS
-const N_OPERATOR_NAME   : _int64 = 30;  // operator+         token: the operator
-const N_VARIABLE        : _int64 = 31;  // name : type = e;  token: the name.
+const N_CONSTRUCTOR     : long = 23;  // name(...) { }     children: [N_MODIFIERS] N_PARAMETERS [N_BASE_CALL] body
+const N_INIT            : long = 24;  // init { }          children: [N_MODIFIERS] [N_PARAMETERS] [N_BASE_CALL] body
+const N_PARAMETERS      : long = 25;  // (a: int, b: int)  children: N_PARAMETER...
+const N_PARAMETER       : long = 26;  // token: the name (or the first token of the type when unnamed). children: [type]
+const N_RETURN_TYPE     : long = 27;  // : type  or  : nil children: [type]   (no child: nil; N_SELF_RESULT: `: self`)
+const N_EXPRESSION_BODY : long = 28;  // := e;  or  : t = e;       children: expression
+const N_BASE_CALL       : long = 29;  // -> base(args)     children: N_ARGUMENTS
+const N_OPERATOR_NAME   : long = 30;  // operator+         token: the operator
+const N_VARIABLE        : long = 31;  // name : type = e;  token: the name.
                                         //   children: [N_MODIFIERS] [N_INJECT] [type] [N_INITIALIZER] [N_GETTER] [N_SETTER]
-const N_INITIALIZER     : _int64 = 32;  // = e  or  := e     token: the `=` / `:=`. children: expression
-const N_GETTER          : _int64 = 33;  // get { }           children: [N_MODIFIERS] body
-const N_SETTER          : _int64 = 34;  // set v -> { }      children: [N_MODIFIERS] N_NAME body
-const N_ALIAS           : _int64 = 35;  // alias type as name;   token: the name. children: type
-const N_INJECT          : _int64 = 36;  // inject  or  inject(component)   children: [N_NAME]
-const N_COMPONENT       : _int64 = 37;  // component name { }    children: [N_NAME] N_COMPONENT_TYPE...
-const N_COMPONENT_TYPE  : _int64 = 38;  // single("n") { e }     token: `single` / `factory`. children: [N_LITERAL] expression
-const N_OBFUSCATE       : _int64 = 39;  // obfuscate -keep { }   children: [N_NAME option] N_OBFUSCATE_ELEMENT...
-const N_OBFUSCATE_ELEMENT : _int64 = 40; // children: N_LITERAL, or type [N_PARAMETERS]
+const N_INITIALIZER     : long = 32;  // = e  or  := e     token: the `=` / `:=`. children: expression
+const N_GETTER          : long = 33;  // get { }           children: [N_MODIFIERS] body
+const N_SETTER          : long = 34;  // set v -> { }      children: [N_MODIFIERS] N_NAME body
+const N_ALIAS           : long = 35;  // alias type as name;   token: the name. children: type
+const N_INJECT          : long = 36;  // inject  or  inject(component)   children: [N_NAME]
+const N_COMPONENT       : long = 37;  // component name { }    children: [N_NAME] N_COMPONENT_TYPE...
+const N_COMPONENT_TYPE  : long = 38;  // single("n") { e }     token: `single` / `factory`. children: [N_LITERAL] expression
+const N_OBFUSCATE       : long = 39;  // obfuscate -keep { }   children: [N_NAME option] N_OBFUSCATE_ELEMENT...
+const N_OBFUSCATE_ELEMENT : long = 40; // children: N_LITERAL, or type [N_PARAMETERS]
 
 // ---- types -----------------------------------------------------------------
-const N_TYPE            : _int64 = 50;  // a type as written.  children: N_TYPE_NAME | N_NATIVE_TYPE | N_FUNCTION_TYPE,
+const N_TYPE            : long = 50;  // a type as written.  children: N_TYPE_NAME | N_NATIVE_TYPE | N_FUNCTION_TYPE,
                                         //                               [N_ARRAY_SUFFIX] [N_NULLABLE] [N_NULLABLE]
-const N_TYPE_NAME       : _int64 = 51;  // std.x#list<int>.node   children: [N_MODULE_PATH] N_TYPE_PART...
-const N_MODULE_PATH     : _int64 = 52;  // std.x  before the #    children: N_NAME...
-const N_TYPE_PART       : _int64 = 53;  // list<int>              token: the name. children: types (the generic arguments)...
-const N_NATIVE_TYPE     : _int64 = 54;  // decimal, _int32, object    token: the keyword
-const N_FUNCTION_TYPE   : _int64 = 55;  // (int, a: string)(decimal)  children: N_PARAMETERS N_RETURN_TYPE
-const N_ARRAY_SUFFIX    : _int64 = 56;  // []
-const N_NULLABLE        : _int64 = 57;  // ?
+const N_TYPE_NAME       : long = 51;  // std.x#list<int>.node   children: [N_MODULE_PATH] N_TYPE_PART...
+const N_MODULE_PATH     : long = 52;  // std.x  before the #    children: N_NAME...
+const N_TYPE_PART       : long = 53;  // list<int>              token: the name. children: types (the generic arguments)...
+const N_NATIVE_TYPE     : long = 54;  // decimal, int, object    token: the keyword
+const N_FUNCTION_TYPE   : long = 55;  // (int, a: string)(decimal)  children: N_PARAMETERS N_RETURN_TYPE
+const N_ARRAY_SUFFIX    : long = 56;  // []
+const N_NULLABLE        : long = 57;  // ?
 
 // ---- statements ------------------------------------------------------------
-const N_BLOCK           : _int64 = 60;  // { ... }           children: statements...
-const N_RETURN          : _int64 = 61;  // children: [expression]
-const N_IF              : _int64 = 62;  // children: expression, statement, [statement]   (the else part; an `else if` is an N_IF there)
-const N_WHILE           : _int64 = 63;  // children: expression, statement
-const N_DO_WHILE        : _int64 = 64;  // children: statement, expression
-const N_FOR             : _int64 = 65;  // children: N_FOR_INIT, N_FOR_CONDITION, N_FOR_STEP, statement
-const N_FOR_INIT        : _int64 = 66;  // children: N_VARIABLE... (may be none)
-const N_FOR_CONDITION   : _int64 = 67;  // children: [expression]
-const N_FOR_STEP        : _int64 = 68;  // children: [expression]
-const N_FOREACH         : _int64 = 69;  // children: N_PARAMETER, expression, statement
-const N_THROW           : _int64 = 70;  // children: expression
-const N_BREAK           : _int64 = 71;
-const N_CONTINUE        : _int64 = 72;
-const N_LOCK            : _int64 = 73;  // children: expression, statement
-const N_TRY             : _int64 = 74;  // children: statement, N_CATCH..., [N_FINALLY]
-const N_CATCH           : _int64 = 75;  // children: N_PARAMETER, statement
-const N_FINALLY         : _int64 = 76;  // children: statement
-const N_WHEN            : _int64 = 77;  // children: [N_WHEN_SUBJECT] N_WHEN_CLAUSE... [N_WHEN_ELSE]
-const N_WHEN_SUBJECT    : _int64 = 78;  // children: expression
-const N_WHEN_CLAUSE     : _int64 = 79;  // a, b -> statement     children: expression..., statement (the last child)
-const N_WHEN_ELSE       : _int64 = 80;  // else -> statement     children: statement
-const N_ASM             : _int64 = 81;  // asm { ... }       children: N_ASM_INSTRUCTION and N_ASM_LABEL, in order (parse_asm.sharp)
-const N_ASM_INSTRUCTION : _int64 = 82;  // movi ebx, 5       token: the mnemonic. children: its operands
-const N_ASM_LABEL       : _int64 = 85;  // .name:            token: the name
-const N_ASM_REGISTER    : _int64 = 86;  // ebx               token: the register
-const N_ASM_NEGATIVE    : _int64 = 87;  // -1                children: N_LITERAL
-const N_ASM_LABEL_REF   : _int64 = 88;  // @name             token: the name
-const N_ASM_MEMBER      : _int64 = 89;  // [name]            token: the name
-const N_ASM_TYPE        : _int64 = 90;  // $type  $type[m]   children: N_TYPE [N_ASM_MEMBER]
-const N_EXPRESSION_STATEMENT : _int64 = 83; // children: expression
-const N_EMPTY_STATEMENT : _int64 = 84;  // ;
+const N_BLOCK           : long = 60;  // { ... }           children: statements...
+const N_RETURN          : long = 61;  // children: [expression]
+const N_IF              : long = 62;  // children: expression, statement, [statement]   (the else part; an `else if` is an N_IF there)
+const N_WHILE           : long = 63;  // children: expression, statement
+const N_DO_WHILE        : long = 64;  // children: statement, expression
+const N_FOR             : long = 65;  // children: N_FOR_INIT, N_FOR_CONDITION, N_FOR_STEP, statement
+const N_FOR_INIT        : long = 66;  // children: N_VARIABLE... (may be none)
+const N_FOR_CONDITION   : long = 67;  // children: [expression]
+const N_FOR_STEP        : long = 68;  // children: [expression]
+const N_FOREACH         : long = 69;  // children: N_PARAMETER, expression, statement
+const N_THROW           : long = 70;  // children: expression
+const N_BREAK           : long = 71;
+const N_CONTINUE        : long = 72;
+const N_LOCK            : long = 73;  // children: expression, statement
+const N_TRY             : long = 74;  // children: statement, N_CATCH..., [N_FINALLY]
+const N_CATCH           : long = 75;  // children: N_PARAMETER, statement
+const N_FINALLY         : long = 76;  // children: statement
+const N_WHEN            : long = 77;  // children: [N_WHEN_SUBJECT] N_WHEN_CLAUSE... [N_WHEN_ELSE]
+const N_WHEN_SUBJECT    : long = 78;  // children: expression
+const N_WHEN_CLAUSE     : long = 79;  // a, b -> statement     children: expression..., statement (the last child)
+const N_WHEN_ELSE       : long = 80;  // else -> statement     children: statement
+const N_ASM             : long = 81;  // asm { ... }       children: N_ASM_INSTRUCTION and N_ASM_LABEL, in order (parse_asm.sharp)
+const N_ASM_INSTRUCTION : long = 82;  // movi ebx, 5       token: the mnemonic. children: its operands
+const N_ASM_LABEL       : long = 85;  // .name:            token: the name
+const N_ASM_REGISTER    : long = 86;  // ebx               token: the register
+const N_ASM_NEGATIVE    : long = 87;  // -1                children: N_LITERAL
+const N_ASM_LABEL_REF   : long = 88;  // @name             token: the name
+const N_ASM_MEMBER      : long = 89;  // [name]            token: the name
+const N_ASM_TYPE        : long = 90;  // $type  $type[m]   children: N_TYPE [N_ASM_MEMBER]
+const N_EXPRESSION_STATEMENT : long = 83; // children: expression
+const N_EMPTY_STATEMENT : long = 84;  // ;
 
 // ---- expressions -----------------------------------------------------------
-const N_LITERAL         : _int64 = 100; // 12, 1.5, 0xff, "text", 'c', true, false    token: the literal
-const N_NULL            : _int64 = 101;
-const N_SELF            : _int64 = 102;
-const N_BASE_VALUE      : _int64 = 103; // base  or  base@type       children: [type]
-const N_IDENTIFIER      : _int64 = 104; // a name used as a value    token: the name. children: types (generic arguments)...
+const N_LITERAL         : long = 100; // 12, 1.5, 0xff, "text", 'c', true, false    token: the literal
+const N_NULL            : long = 101;
+const N_SELF            : long = 102;
+const N_BASE_VALUE      : long = 103; // base  or  base@type       children: [type]
+const N_IDENTIFIER      : long = 104; // a name used as a value    token: the name. children: types (generic arguments)...
                                         //   `operator+` used as a name: token `operator`, one N_OPERATOR_NAME child
-const N_MODULE_NAME     : _int64 = 105; // std.io#name               children: N_MODULE_PATH, N_IDENTIFIER
-const N_BINARY          : _int64 = 106; // a + b             token: the operator. children: left, right
-const N_UNARY           : _int64 = 107; // -a  !a  ++a  --a  token: the operator. children: operand
-const N_POSTFIX         : _int64 = 108; // a++  a--          token: the operator. children: operand
-const N_ASSIGN          : _int64 = 109; // a = b  a += b     token: the operator. children: target, value
-const N_TERNARY         : _int64 = 110; // c ? a : b         children: condition, when true, when false
-const N_ELVIS           : _int64 = 111; // a ?: b            children: value, fallback
-const N_NOT_NULL        : _int64 = 112; // a!!               children: operand
-const N_CAST            : _int64 = 113; // a as t            children: operand, type
-const N_IS              : _int64 = 114; // a is t            children: operand, type
-const N_MEMBER          : _int64 = 115; // a.b  a?.b  a!!.b  self->b   token: the dot. children: object, N_IDENTIFIER
-const N_CALL            : _int64 = 116; // f(a, b) { lambda }        children: callee, N_ARGUMENTS, [N_LAMBDA trailing]
-const N_ARGUMENTS       : _int64 = 117; // children: expressions...
-const N_INDEX           : _int64 = 118; // a[i]              children: object, expressions (the index items)...
-const N_NEW             : _int64 = 119; // new t(args)       children: type, N_ARGUMENTS
-const N_NEW_ARRAY       : _int64 = 120; // new t[n]  or  new t[] { a, b }   children: type, (expression | N_ARRAY_LITERAL)
-const N_ARRAY_LITERAL   : _int64 = 121; // { a, b }          children: expressions...
-const N_DICTIONARY      : _int64 = 122; // { k : v }  { as <k, v> : }   children: [N_DICTIONARY_TYPE] N_DICTIONARY_PAIR...
-const N_DICTIONARY_TYPE : _int64 = 123; // children: type, type
-const N_DICTIONARY_PAIR : _int64 = 124; // children: key, value
-const N_LAMBDA          : _int64 = 125; // { a, b -> (t) body }      children: N_PARAMETERS [N_RETURN_TYPE] N_BLOCK
-const N_SIZEOF          : _int64 = 126; // sizeof(e)         children: expression
-const N_PAREN           : _int64 = 127; // (e)               children: expression
-const N_GET_COMPONENT   : _int64 = 128; // get<t>("name", component)   children: [type] [N_LITERAL] [N_NAME]
-const N_STRING_TEMPLATE : _int64 = 130; // "a ${x + 1} b $name c"     children, alternating: N_LITERAL (a piece of text,
+const N_MODULE_NAME     : long = 105; // std.io#name               children: N_MODULE_PATH, N_IDENTIFIER
+const N_BINARY          : long = 106; // a + b             token: the operator. children: left, right
+const N_UNARY           : long = 107; // -a  !a  ++a  --a  token: the operator. children: operand
+const N_POSTFIX         : long = 108; // a++  a--          token: the operator. children: operand
+const N_ASSIGN          : long = 109; // a = b  a += b     token: the operator. children: target, value
+const N_TERNARY         : long = 110; // c ? a : b         children: condition, when true, when false
+const N_ELVIS           : long = 111; // a ?: b            children: value, fallback
+const N_NOT_NULL        : long = 112; // a!!               children: operand
+const N_CAST            : long = 113; // a as t            children: operand, type
+const N_IS              : long = 114; // a is t            children: operand, type
+const N_MEMBER          : long = 115; // a.b  a?.b  a!!.b  self->b   token: the dot. children: object, N_IDENTIFIER
+const N_CALL            : long = 116; // f(a, b) { lambda }        children: callee, N_ARGUMENTS, [N_LAMBDA trailing]
+const N_ARGUMENTS       : long = 117; // children: expressions...
+const N_INDEX           : long = 118; // a[i]              children: object, expressions (the index items)...
+const N_NEW             : long = 119; // new t(args)       children: type, N_ARGUMENTS
+const N_NEW_ARRAY       : long = 120; // new t[n]  or  new t[] { a, b }   children: type, (expression | N_ARRAY_LITERAL)
+const N_ARRAY_LITERAL   : long = 121; // { a, b }          children: expressions...
+const N_DICTIONARY      : long = 122; // { k : v }  { as <k, v> : }   children: [N_DICTIONARY_TYPE] N_DICTIONARY_PAIR...
+const N_DICTIONARY_TYPE : long = 123; // children: type, type
+const N_DICTIONARY_PAIR : long = 124; // children: key, value
+const N_LAMBDA          : long = 125; // { a, b -> (t) body }      children: N_PARAMETERS [N_RETURN_TYPE] N_BLOCK
+const N_SIZEOF          : long = 126; // sizeof(e)         children: expression
+const N_PAREN           : long = 127; // (e)               children: expression
+const N_GET_COMPONENT   : long = 128; // get<t>("name", component)   children: [type] [N_LITERAL] [N_NAME]
+const N_STRING_TEMPLATE : long = 130; // "a ${x + 1} b $name c"     children, alternating: N_LITERAL (a piece of text,
                                         //   possibly empty) and an expression; it starts and ends with a piece
-const N_NATIVE_LIBRARY  : _int64 = 131; // "sensors" of `native "sensors" { ... }`: a child of every N_FUNCTION declared in the block
-const N_EXTERN_LIBRARY  : _int64 = 132; // "sdl" of `extern "sdl" { ... }`: a child of every N_FUNCTION declared in the block
-const N_VARIADIC        : _int64 = 133; // `...` in the parameters of an extern function: a child of N_PARAMETERS, where C's variable arguments begin
-const N_WITH            : _int64 = 134; // with(value) as name { } else { }    children: expression, N_PARAMETER (the name), N_BLOCK [N_BLOCK]
-const N_SELF_RESULT     : _int64 = 135; // `self` after the `:` of a function (def at(x: int) : self): a child of N_RETURN_TYPE, in place of the type
-const N_ERROR           : _int64 = 129; // where something could not be parsed (an error was reported)
+const N_NATIVE_LIBRARY  : long = 131; // "sensors" of `native "sensors" { ... }`: a child of every N_FUNCTION declared in the block
+const N_EXTERN_LIBRARY  : long = 132; // "sdl" of `extern "sdl" { ... }`: a child of every N_FUNCTION declared in the block
+const N_VARIADIC        : long = 133; // `...` in the parameters of an extern function: a child of N_PARAMETERS, where C's variable arguments begin
+const N_WITH            : long = 134; // with(value) as name { } else { }    children: expression, N_PARAMETER (the name), N_BLOCK [N_BLOCK]
+const N_SELF_RESULT     : long = 135; // `self` after the `:` of a function (def at(x: int) : self): a child of N_RETURN_TYPE, in place of the type
+const N_ERROR           : long = 129; // where something could not be parsed (an error was reported)
 
 // ---- tests, written as declarations (parse_tests.sharp) ----------------------
 // `tests "basket" { }` and `test "a new basket is empty" { }`. Shaped like a call with a trailing
 // lambda, so whatever reads a call's arguments reads these unchanged; the lambda has no parameters
 // (not even an implied `it`) and is the boundary of `return`, `break` and captures as any lambda is.
-const N_TESTS           : _int64 = 136; // tests "g" { }    token: the name's first string token.
+const N_TESTS           : long = 136; // tests "g" { }    token: the name's first string token.
                                         //   children: N_ARGUMENTS [N_LITERAL | N_STRING_TEMPLATE], N_LAMBDA
-const N_TEST            : _int64 = 137; // test "t" { }     like N_TESTS
-const N_TEST_HOOK       : _int64 = 138; // before_all / before_each / after_each / after_all { }
+const N_TEST            : long = 137; // test "t" { }     like N_TESTS
+const N_TEST_HOOK       : long = 138; // before_all / before_each / after_each / after_all { }
                                         //   token: the word. children: N_LAMBDA
 
 // ---- annotations (parse_annotations.sharp) -----------------------------------
-const N_ANNOTATION_DECL   : _int64 = 139; // annotation json(name: string = "") on field    token: the name.
+const N_ANNOTATION_DECL   : long = 139; // annotation json(name: string = "") on field    token: the name.
                                           //   children: [N_PARAMETERS] [N_ANNOTATION_PLACES]; an N_PARAMETER here may end in an N_INITIALIZER
-const N_ANNOTATION_PLACES : _int64 = 140; // on class, field    children: N_NAME...
-const N_ANNOTATIONS       : _int64 = 141; // the annotations in front of a declaration: a child of its N_CLASS, N_FUNCTION, N_VARIABLE ...
+const N_ANNOTATION_PLACES : long = 140; // on class, field    children: N_NAME...
+const N_ANNOTATIONS       : long = 141; // the annotations in front of a declaration: a child of its N_CLASS, N_FUNCTION, N_VARIABLE ...
                                           //   children: N_ANNOTATION...
-const N_ANNOTATION        : _int64 = 142; // @std.net#route("/users")    token: the `@`.   children: N_TYPE_NAME [N_ARGUMENTS]
+const N_ANNOTATION        : long = 142; // @std.net#route("/users")    token: the `@`.   children: N_TYPE_NAME [N_ARGUMENTS]
                                           //   (the arguments: expressions, or N_ANNOTATION_VALUE when the values are named)
-const N_ANNOTATION_VALUE  : _int64 = 143; // path: "/users"    token: the name.   children: the expression
+const N_ANNOTATION_VALUE  : long = 143; // path: "/users"    token: the name.   children: the expression
 
 /**
  * Is `node` part of a test written as a declaration (`tests` / `test` / set-up)? A build that does
  * not run tests leaves those out whole: nothing in them is declared, checked or compiled.
  */
-def inside_test_declaration(tree: syntax_tree, node: _int64) : _int64 {
-    at : _int64 = tree.parents!![node];
+def inside_test_declaration(tree: syntax_tree, node: long) : long {
+    at : long = tree.parents!![node];
     while(at >= 0) {
-        kind : _int64 = tree.kinds!![at];
+        kind : long = tree.kinds!![at];
         if(kind == N_TESTS || kind == N_TEST || kind == N_TEST_HOOK) { return 1; }
         at = tree.parents!![at];
     }
@@ -180,7 +180,7 @@ def inside_test_declaration(tree: syntax_tree, node: _int64) : _int64 {
 }
 
 /** the name of a node kind, for tree dumps and messages about the tree itself */
-def node_kind_name(kind: _int64) : string {
+def node_kind_name(kind: long) : string {
     if(kind == N_FILE) { return "file"; }
     if(kind == N_MODULE) { return "module"; }
     if(kind == N_IMPORT) { return "import"; }

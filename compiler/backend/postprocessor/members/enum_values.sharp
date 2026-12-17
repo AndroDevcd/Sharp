@@ -39,7 +39,7 @@ import (
  * until then that value and the ones after it have no known number.
  */
 def number_enum_values(prog: sharp_program, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) {
+    for(i : long = 0; i < prog.all_classes.size(); i++) {
         declared := prog.all_classes.at(i);
         if(declared.kind != D_ENUM) { continue; }
 
@@ -54,14 +54,14 @@ def number_enum_values(prog: sharp_program, problems: list<diagnostic>) {
 
         p : parse_state = declared.unit.parsed!!;
         tree : syntax_tree = p.tree;
-        is_known : _int64 = 0;
-        next : _int64 = 0;
+        is_known : long = 0;
+        next : long = 0;
 
-        for(j : _int64 = 0; j < declared.enum_values.size(); j++) {
+        for(j : long = 0; j < declared.enum_values.size(); j++) {
             value := declared.enum_values.at(j);
             if(value.value_node >= 0) {
-                token : _int64 = tree.tokens!![value.value_node];
-                is_literal : _int64 = tree.kinds!![value.value_node] == N_LITERAL;
+                token : long = tree.tokens!![value.value_node];
+                is_literal : long = tree.kinds!![value.value_node] == N_LITERAL;
                 is_known = 0;
                 if(is_literal == 1 && (p.kinds[token] == T_INTEGER || p.kinds[token] == T_HEX)) {
                     is_known = 1;

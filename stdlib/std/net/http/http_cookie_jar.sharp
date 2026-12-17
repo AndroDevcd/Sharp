@@ -10,10 +10,10 @@ class jar_cookie {
     domain : string;
     path : string;
     /** seconds since 1970; below 0: until the jar is dropped (a session cookie) */
-    expires : _int64;
-    order : _int64;
+    expires : long;
+    order : long;
 
-    jar_cookie(cookie: http_cookie, host_only: bool, domain: string, path: string, expires: _int64, order: _int64) {
+    jar_cookie(cookie: http_cookie, host_only: bool, domain: string, path: string, expires: long, order: long) {
         self->cookie = cookie;
         self->host_only = host_only;
         self->domain = domain;
@@ -49,24 +49,24 @@ class jar_cookie {
  */
 class cookie_jar {
     private kept := new list<jar_cookie>();
-    private counter : _int64 = 0;
-    private time_source : ()(_int64)? = null;
-    private static const MOST_PER_DOMAIN : _int64 = 50;
-    private static const MOST : _int64 = 3000;
+    private counter : long = 0;
+    private time_source : ()(long)? = null;
+    private static const MOST_PER_DOMAIN : long = 50;
+    private static const MOST : long = 3000;
 
     /** the clock in seconds since 1970 (the system's without saying): for tests */
-    def set_clock(seconds: ()(_int64)) : self {
+    def set_clock(seconds: ()(long)) : self {
         time_source = seconds;
         return self;
     }
 
-    private def now() : _int64 {
+    private def now() : long {
         if(time_source != null) { return time_source!!(); }
         return net_dates.now_seconds();
     }
 
-    def size() : _int64 {
-        total : _int64 = 0;
+    def size() : long {
+        total : long = 0;
         lock(kept) { total = kept.size(); }
         return total;
     }
@@ -80,7 +80,7 @@ class cookie_jar {
         copy := new list<jar_cookie>();
         lock(kept) {
             purge();
-            for(i : _int64 = 0; i < kept.size(); i++) { copy.add(kept.at(i)); }
+            for(i : long = 0; i < kept.size(); i++) { copy.add(kept.at(i)); }
         }
         return copy;
     }
@@ -106,21 +106,21 @@ class cookie_jar {
     /** RFC 6265 5.1.4: the directory of a request path ("/a/b" is "/a", "/a" and "/" are "/") */
     static def default_path(request_path: string) : string {
         if(sizeof(request_path.data) == 0 || request_path.data!![0] != '/') { return "/"; }
-        last : _int64 = io_strings.last_index_of(request_path, '/') as _int64;
+        last : long = io_strings.last_index_of(request_path, '/') as long;
         if(last == 0) { return "/"; }
         return io_strings.slice(request_path, 0, last);
     }
 
     /** put the `Set-Cookie` header values of an answer from `address` in the jar; returns how many cookies were kept */
-    def store_all(address: url, header_values: list<string>) : _int64 {
-        count : _int64 = 0;
-        for(i : _int64 = 0; i < header_values.size(); i++) { if(store(address, header_values.at(i))) { count++; } }
+    def store_all(address: url, header_values: list<string>) : long {
+        count : long = 0;
+        for(i : long = 0; i < header_values.size(); i++) { if(store(address, header_values.at(i))) { count++; } }
         return count;
     }
 
     /** one `Set-Cookie` header value from an answer from `address`; true when a cookie was kept (or deleted by it) */
     def store(address: url, header_value: string) : bool {
-        current : _int64 = now();
+        current : long = now();
         parsed : http_cookie? = http_cookie.parse_set_cookie(header_value, current);
         if(parsed == null) { return false; }
         c : http_cookie = parsed!!;
@@ -137,10 +137,10 @@ class cookie_jar {
         if(io_strings.starts_with(c.name, "__Secure-") && (!c.secure || !address.is_secure())) { return false; }
         if(io_strings.starts_with(c.name, "__Host-") && (!c.secure || !address.is_secure() || !host_only || where != "/")) { return false; }
         if(io_strings.to_lower(c.same_site) == "none" && !c.secure) { /* kept: a client has no sites */ }
-        ends : _int64 = c.expires;
+        ends : long = c.expires;
         gone : bool = c.max_age == 0 || (ends >= 0 && ends <= current);
         lock(kept) {
-            for(i : _int64 = kept.size() - 1; i >= 0; i--) {
+            for(i : long = kept.size() - 1; i >= 0; i--) {
                 other : jar_cookie = kept.at(i);
                 if(other.cookie.name == c.name && other.domain == domain && other.path == where) { kept.remove_at(i); }
             }
@@ -149,10 +149,10 @@ class cookie_jar {
             counter++;
             kept.add(new jar_cookie(c, host_only, domain, where, ends, counter));
             // the limits: the oldest of a domain go first, then the oldest of all
-            same : _int64 = 0;
-            for(i : _int64 = 0; i < kept.size(); i++) { if(kept.at(i).domain == domain) { same++; } }
+            same : long = 0;
+            for(i : long = 0; i < kept.size(); i++) { if(kept.at(i).domain == domain) { same++; } }
             while(same > MOST_PER_DOMAIN) {
-                for(i : _int64 = 0; i < kept.size(); i++) { if(kept.at(i).domain == domain) { kept.remove_at(i); same--; break; } }
+                for(i : long = 0; i < kept.size(); i++) { if(kept.at(i).domain == domain) { kept.remove_at(i); same--; break; } }
             }
             while(kept.size() > MOST) { kept.remove_at(0); }
         }
@@ -161,8 +161,8 @@ class cookie_jar {
 
     /** (under the lock) the expired cookies go */
     private def purge() {
-        current : _int64 = now();
-        for(i : _int64 = kept.size() - 1; i >= 0; i--) {
+        current : long = now();
+        for(i : long = kept.size() - 1; i >= 0; i--) {
             if(kept.at(i).expires >= 0 && kept.at(i).expires <= current) { kept.remove_at(i); }
         }
     }
@@ -173,20 +173,20 @@ class cookie_jar {
         matches := new list<jar_cookie>();
         lock(kept) {
             purge();
-            for(i : _int64 = 0; i < kept.size(); i++) {
+            for(i : long = 0; i < kept.size(); i++) {
                 entry : jar_cookie = kept.at(i);
                 if(entry.host_only ? entry.domain != host : !domain_matches(host, entry.domain)) { continue; }
                 if(!path_matches(address.path, entry.path)) { continue; }
                 if(entry.cookie.secure && !address.is_secure()) { continue; }
                 // longer paths first, then the older first
-                at : _int64 = matches.size();
+                at : long = matches.size();
                 while(at > 0 && (sizeof(matches.at(at - 1).path.data) < sizeof(entry.path.data)
                     || (sizeof(matches.at(at - 1).path.data) == sizeof(entry.path.data) && matches.at(at - 1).order > entry.order))) { at--; }
                 matches.insert(at, entry);
             }
         }
         parts := new list<string>();
-        for(i : _int64 = 0; i < matches.size(); i++) { parts.add(matches.at(i).cookie.name + "=" + matches.at(i).cookie.value); }
+        for(i : long = 0; i < matches.size(); i++) { parts.add(matches.at(i).cookie.name + "=" + matches.at(i).cookie.value); }
         return io_strings.join(parts, "; ");
     }
 }
@@ -211,12 +211,12 @@ class cookie_jar {
  * https to http while `refuse_downgrade` is true, the default); jar_http uses this policy for its loop, which can be tuned.
  */
 class redirect_policy {
-    most : _int64 = 10;
+    most : long = 10;
     allow_downgrade : bool = false;
     same_origin_only : bool = false;
 
     /** throws http_exception when the redirect from `from` to `to` (the `hops`th) is not allowed */
-    def check(from: url, to: url, hops: _int64) {
+    def check(from: url, to: url, hops: long) {
         if(hops > most) { throw new http_exception("more than " + most + " redirects (the last one to " + to.to_string()!! + ")"); }
         if(from.scheme == "https" && to.scheme == "http" && !allow_downgrade) {
             throw new http_exception("redirect from " + from.to_string()!! + " to " + to.to_string()!! + " refused: it would leave https");
@@ -241,8 +241,8 @@ class redirect_policy {
 
     /** the scheme a link names ("file" for "file:///x", "javascript" for "javascript:f()"), lower case; "" for a link with none ("/x", "a/b:c", "?q=1:2") */
     static def scheme_of(link: string) : string {
-        for(i : _int64 = 0; i < sizeof(link.data); i++) {
-            ch : _int64 = link.data!![i];
+        for(i : long = 0; i < sizeof(link.data); i++) {
+            ch : long = link.data!![i];
             letter : bool = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z');
             if(ch == ':') { return i == 0 ? "" : io_strings.to_lower(io_strings.slice(link, 0, i)); }
             if(letter || (i > 0 && ((ch >= '0' && ch <= '9') || ch == '+' || ch == '-' || ch == '.'))) { continue; }
@@ -257,13 +257,13 @@ class redirect_policy {
     }
 
     /** the method of the request after a redirect with this status */
-    def method_after(status: _int64, method: string) : string {
+    def method_after(status: long, method: string) : string {
         if(status == 303) { return method == "HEAD" ? "HEAD" : "GET"; }
         if((status == 301 || status == 302) && method != "GET" && method != "HEAD") { return "GET"; }
         return method;
     }
 
-    static def is_redirect(status: _int64) : bool {
+    static def is_redirect(status: long) : bool {
         return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
     }
 }
@@ -293,8 +293,8 @@ class jar_http : http_engine {
         where : url = url.parse(asked.resolved_address());
         method : string = new string(io_strings.to_upper(asked.method));
         headers : http_headers = asked.headers.copy_all();
-        body : _int8[]? = asked.resolved_body();
-        hops : _int64 = 0;
+        body : char[]? = asked.resolved_body();
+        hops : long = 0;
         while(true) {
             request := new http_request(method, where.to_string()!!);
             request.headers = headers.copy_all();

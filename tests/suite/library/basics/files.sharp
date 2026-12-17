@@ -36,8 +36,8 @@ def suite_dir(name: string): string {
 FOLDER : string = suite_dir("sharp_suite_std_files");
 
 /** how many entries of `names` are exactly `name` */
-def count_named(names: list<string>, name: string): decimal {
-    found : decimal = 0;
+def count_named(names: list<string>, name: string): double {
+    found : double = 0;
     foreach(entry in names) {
         if(entry == name) found++;
     }
@@ -165,7 +165,7 @@ tests "suite.library.basics.files" {
             test "a 10000 character file is read back whole" {
                 chunk : string = "0123456789";
                 long_text : string = "";
-                for(i : decimal = 0; i < 1000; i++) {
+                for(i : double = 0; i < 1000; i++) {
                     long_text = long_text + chunk;
                 }
                 notes.write_text(long_text);
@@ -173,7 +173,7 @@ tests "suite.library.basics.files" {
                 read_back := notes.read_text();
                 expect(read_back.size()).named("characters read back").should_be(10000);
                 expect_true((read_back == long_text));
-                expect(read_back.at(9999).value).named("character 9999 of what was read").should_be('9');
+                expect(read_back.at(9999)).named("character 9999 of what was read").should_be('9');
             }
 
             // ---- text built at run time, with punctuation

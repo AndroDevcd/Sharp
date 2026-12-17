@@ -31,9 +31,9 @@ import ( std.io, std.data )
  *      Python: hmac.new(key, msg, "sha256"), hashlib.pbkdf2_hmac.
  */
 class hmac {
-    static def sha256(key: _int8[]?, message: _int8[]?) : _int8[] { return of(hash_work.SHA256, key, message); }
-    static def sha1(key: _int8[]?, message: _int8[]?) : _int8[] { return of(hash_work.SHA1, key, message); }
-    static def md5(key: _int8[]?, message: _int8[]?) : _int8[] { return of(hash_work.MD5, key, message); }
+    static def sha256(key: char[]?, message: char[]?) : char[] { return of(hash_work.SHA256, key, message); }
+    static def sha1(key: char[]?, message: char[]?) : char[] { return of(hash_work.SHA1, key, message); }
+    static def md5(key: char[]?, message: char[]?) : char[] { return of(hash_work.MD5, key, message); }
 
     static def sha256_hex(key: string, message: string) : string { return hex.encode_bytes(of(hash_work.SHA256, key.data, message.data)); }
     static def sha1_hex(key: string, message: string) : string { return hex.encode_bytes(of(hash_work.SHA1, key.data, message.data)); }
@@ -44,17 +44,17 @@ class hmac {
      * twice, with two fixed patterns, so that knowing hash(message) helps
      * nobody. A key longer than a block (64 bytes) is hashed first.
      */
-    static def of(kind: _int64, key: _int8[]?, message: _int8[]?) : _int8[] {
-        short_key : _int8[]? = key;
+    static def of(kind: long, key: char[]?, message: char[]?) : char[] {
+        short_key : char[]? = key;
         if(sizeof(key) > 64) {
             first := new hash_work(kind);
             first.add(key);
             short_key = first.finish();
         }
-        inner_pad := new _int8[64];
-        outer_pad := new _int8[64];
-        for(i : _int64 = 0; i < 64; i++) {
-            part : _int64 = 0;
+        inner_pad := new char[64];
+        outer_pad := new char[64];
+        for(i : long = 0; i < 64; i++) {
+            part : long = 0;
             if(i < sizeof(short_key)) { part = short_key!![i] & 0xFF; }
             inner_pad[i] = part ^ 0x36;
             outer_pad[i] = part ^ 0x5c;
@@ -75,27 +75,27 @@ class pbkdf2 {
      * hmac-sha256. More rounds: slower for you once, slower for an attacker
      * every guess (100000 or more).
      */
-    static def sha256(password: string, salt: _int8[]?, rounds: _int64, length: _int64) : _int8[] {
+    static def sha256(password: string, salt: char[]?, rounds: long, length: long) : char[] {
         if(rounds < 1) { throw new illegal_argument_exception("pbkdf2: at least one round"); }
         if(length < 1) { throw new illegal_argument_exception("pbkdf2: the length has to be at least 1"); }
-        made := new _int8[length];
-        have : _int64 = 0;
-        number : _int64 = 1;
-        salted := new _int8[sizeof(salt) + 4];
-        for(i : _int64 = 0; i < sizeof(salt); i++) { salted[i] = salt!![i]; }
+        made := new char[length];
+        have : long = 0;
+        number : long = 1;
+        salted := new char[sizeof(salt) + 4];
+        for(i : long = 0; i < sizeof(salt); i++) { salted[i] = salt!![i]; }
         while(have < length) {
             // the salt with the number of this piece behind it
             salted[sizeof(salt)] = (number >> 24) & 0xFF;
             salted[sizeof(salt) + 1] = (number >> 16) & 0xFF;
             salted[sizeof(salt) + 2] = (number >> 8) & 0xFF;
             salted[sizeof(salt) + 3] = number & 0xFF;
-            round : _int8[] = hmac.of(hash_work.SHA256, password.data, salted);
-            piece : _int8[] = copy(round, 0, sizeof(round))!!;
-            for(r : _int64 = 1; r < rounds; r++) {
+            round : char[] = hmac.of(hash_work.SHA256, password.data, salted);
+            piece : char[] = copy(round, 0, sizeof(round))!!;
+            for(r : long = 1; r < rounds; r++) {
                 round = hmac.of(hash_work.SHA256, password.data, round);
-                for(i : _int64 = 0; i < sizeof(piece); i++) { piece[i] = piece[i] ^ round[i]; }
+                for(i : long = 0; i < sizeof(piece); i++) { piece[i] = piece[i] ^ round[i]; }
             }
-            for(i : _int64 = 0; i < sizeof(piece) && have < length; i++) {
+            for(i : long = 0; i < sizeof(piece) && have < length; i++) {
                 made[have] = piece[i];
                 have++;
             }
@@ -104,7 +104,7 @@ class pbkdf2 {
         return made;
     }
 
-    static def sha256_hex(password: string, salt: _int8[]?, rounds: _int64, length: _int64) : string {
+    static def sha256_hex(password: string, salt: char[]?, rounds: long, length: long) : string {
         return hex.encode_bytes(sha256(password, salt, rounds, length));
     }
 }
@@ -115,10 +115,10 @@ class crypto {
      * `==` stops at the first byte that is wrong, and how long it took tells
      * an attacker how many bytes of a guess were right.
      */
-    static def same(a: _int8[]?, b: _int8[]?) : bool {
+    static def same(a: char[]?, b: char[]?) : bool {
         if(sizeof(a) != sizeof(b)) { return false; }
-        different : _int64 = 0;
-        for(i : _int64 = 0; i < sizeof(a); i++) {
+        different : long = 0;
+        for(i : long = 0; i < sizeof(a); i++) {
             different = different | (a!![i] ^ b!![i]);
         }
         return different == 0;
@@ -129,7 +129,7 @@ class crypto {
     }
 
     /** bytes as text, two characters each (0 to 9, a to f) */
-    static def hex(bytes: _int8[]?) : string {
+    static def hex(bytes: char[]?) : string {
         return hex.encode_bytes(bytes);
     }
 }

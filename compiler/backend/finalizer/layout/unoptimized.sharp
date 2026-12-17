@@ -38,7 +38,7 @@ import (
  */
 def decide_unoptimized(layout: program_layout, warnings: list<diagnostic>) {
     prog : sharp_program = layout.analysed.prog;
-    for(i : _int64 = 0; i < layout.functions.size(); i++) {
+    for(i : long = 0; i < layout.functions.size(); i++) {
         made := layout.functions.at(i);
         if(made.made_from != MADE_FROM_BODY) { continue; }
         said : sharp_declaration? = unoptimized_by(prog, made.of);
@@ -58,14 +58,14 @@ def decide_unoptimized(layout: program_layout, warnings: list<diagnostic>) {
 /** the declaration whose `@unoptimized` covers this function (its own, its field's, a function around it, a class around it); null for none */
 def unoptimized_by(prog: sharp_program, function: sharp_function) : sharp_declaration? {
     current : sharp_function? = function;
-    for(depth : _int64 = 0; depth < 64 && current != null; depth++) {
+    for(depth : long = 0; depth < 64 && current != null; depth++) {
         if(has_library_mark(prog, current!!, MARK_UNOPTIMIZED) == 1) { return current; }
         if(current!!.field != null && has_library_mark(prog, current!!.field!!, MARK_UNOPTIMIZED) == 1) { return current!!.field; }
         if(current!!.enclosing == null && current!!.enclosing_field != null
            && has_library_mark(prog, current!!.enclosing_field!!, MARK_UNOPTIMIZED) == 1) { return current!!.enclosing_field; }
         // a lambda is covered by the function it is written in, and that one by its own class
         around : sharp_class? = current!!.owner;
-        for(up : _int64 = 0; up < 64 && around != null; up++) {
+        for(up : long = 0; up < 64 && around != null; up++) {
             if(has_library_mark(prog, around!!, MARK_UNOPTIMIZED) == 1) { return around; }
             around = around!!.owner;
         }

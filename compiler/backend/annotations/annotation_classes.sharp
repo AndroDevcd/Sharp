@@ -64,14 +64,14 @@ import (
  * A value may be an array (`names: string[]`, written `@tags({"slow", "net"})`):
  * the class holds it as the array it is.
  */
-const ANNOTATION_ON_CLASS     : _int64 = 1;
-const ANNOTATION_ON_FIELD     : _int64 = 2;
-const ANNOTATION_ON_FUNCTION  : _int64 = 4;
-const ANNOTATION_ON_TEST      : _int64 = 8;
-const ANNOTATION_ON_PARAM     : _int64 = 16;
-const ANNOTATION_ON_INTERFACE : _int64 = 64;
-const ANNOTATION_ON_ENUM      : _int64 = 128;
-const ANNOTATION_ON_ALL       : _int64 = 223;
+const ANNOTATION_ON_CLASS     : long = 1;
+const ANNOTATION_ON_FIELD     : long = 2;
+const ANNOTATION_ON_FUNCTION  : long = 4;
+const ANNOTATION_ON_TEST      : long = 8;
+const ANNOTATION_ON_PARAM     : long = 16;
+const ANNOTATION_ON_INTERFACE : long = 64;
+const ANNOTATION_ON_ENUM      : long = 128;
+const ANNOTATION_ON_ALL       : long = 223;
 
 /** the class every annotation extends, as the written text names it */
 const ANNOTATION_BASE : string = "std.reflect#annotation";
@@ -83,7 +83,7 @@ const ANNOTATION_BASE : string = "std.reflect#annotation";
  */
 def write_annotation_classes(units: list<source_unit>) : list<source_unit> {
     written := new list<source_unit>();
-    for(u : _int64 = 0; u < units.size(); u++) {
+    for(u : long = 0; u < units.size(); u++) {
         unit := units.at(u);
         if(unit.parsed == null || !unit.is_good()) { continue; }
         // (most files declare none: those are not walked)
@@ -102,11 +102,11 @@ def write_annotation_classes(units: list<source_unit>) : list<source_unit> {
 def annotation_classes_text(unit: source_unit) : string {
     p : parse_state = unit.parsed!!;
     tree : syntax_tree = p.tree;
-    classes : _int64 = 0;
+    classes : long = 0;
 
     // `mod` and the imports first, as the file has them; then one class per declaration
     text := new string_builder(module_and_imports_as_written(unit));
-    for(node : _int64 = tree.first_child!![0]; node >= 0; node = tree.next_sibling!![node]) {
+    for(node : long = tree.first_child!![0]; node >= 0; node = tree.next_sibling!![node]) {
         if(tree.kinds!![node] != N_ANNOTATION_DECL) { continue; }
         write_annotation_class(p, node, text);
         classes++;
@@ -120,19 +120,19 @@ class annotation_class_generator : code_generator {
     override def name() : string { return "the classes of `annotation` declarations"; }
 
     /** the syntax tree says everything the class needs: it is written right after parsing */
-    override def needs_declarations() : _int64 { return 0; }
+    override def needs_declarations() : long { return 0; }
 
     /** (a file that declares none is not walked: write_annotation_classes looks for the word first) */
-    override def has_work(build: code_generation) : _int64 { return 1; }
+    override def has_work(build: code_generation) : long { return 1; }
 
     override def write(build: code_generation) {
         units := write_annotation_classes(build.units);
-        for(i : _int64 = 0; i < units.size(); i++) { build.add(units.at(i)); }
+        for(i : long = 0; i < units.size(); i++) { build.add(units.at(i)); }
     }
 }
 
 /** the class of one declaration */
-def write_annotation_class(p: parse_state, declaration: _int64, text: string_builder) {
+def write_annotation_class(p: parse_state, declaration: long, text: string_builder) {
     tree : syntax_tree = p.tree;
     name : string = token_text(p.source, p.table, tree.tokens!![declaration]);
 
@@ -142,10 +142,10 @@ def write_annotation_class(p: parse_state, declaration: _int64, text: string_bui
     same := new list<string>();                 // if(!(self->name == (other as json).name)) { return false; }
     that : string = "(other as " + name + ")";
     names : string = "|";
-    list : _int64 = tree.child_of_kind(declaration, N_PARAMETERS);
+    list : long = tree.child_of_kind(declaration, N_PARAMETERS);
     if(list >= 0) {
-        for(parameter : _int64 = tree.first_child!![list]; parameter >= 0; parameter = tree.next_sibling!![parameter]) {
-            type : _int64 = tree.first_child!![parameter];
+        for(parameter : long = tree.first_child!![list]; parameter >= 0; parameter = tree.next_sibling!![parameter]) {
+            type : long = tree.first_child!![parameter];
             if(type < 0) { continue; }                      // (not read to the end: the file has a syntax error)
             value : string = token_text(p.source, p.table, tree.tokens!![parameter]);
             // (a value declared twice is reported with the declarations: the class gets the first)
@@ -161,14 +161,14 @@ def write_annotation_class(p: parse_state, declaration: _int64, text: string_bui
             if(written_type.ends_with("]")) {
                 // an array: as many items, and each the same
                 same.add(`if(sizeof(self->$value) != sizeof($that.$value)) { return false; }`);
-                same.add(`for(at_ : _int64 = 0; at_ < sizeof(self->$value); at_++) { if(!(self->$value[at_] == $that.$value[at_])) { return false; } }`);
+                same.add(`for(at_ : long = 0; at_ < sizeof(self->$value); at_++) { if(!(self->$value[at_] == $that.$value[at_])) { return false; } }`);
             } else {
                 same.add(`if(!(self->$value == $that.$value)) { return false; }`);
             }
         }
     }
 
-    places : _int64 = annotation_places_of(p, declaration);
+    places : long = annotation_places_of(p, declaration);
     text.append(`
         /** written by the compiler for \`annotation $name\` (compiler backend/annotations/annotation_classes.sharp) */
         class $name base $ANNOTATION_BASE {
@@ -188,11 +188,11 @@ def write_annotation_class(p: parse_state, declaration: _int64, text: string_bui
  * The type of a value as it is written: from its first token to the `=` of
  * the default, the `,` before the next value or the `)` of the list.
  */
-def annotation_type_text(p: parse_state, from: _int64) : string {
-    depth : _int64 = 0;
-    last : _int64 = from;
-    for(at : _int64 = from; at < p.count; at++) {
-        kind : _int64 = p.kinds[at];
+def annotation_type_text(p: parse_state, from: long) : string {
+    depth : long = 0;
+    last : long = from;
+    for(at : long = from; at < p.count; at++) {
+        kind : long = p.kinds[at];
         if(depth == 0 && (kind == P_ASSIGN || kind == P_COMMA || kind == P_RPAREN)) { break; }
         if(kind == P_LPAREN || kind == P_LESS || kind == P_LBRACKET) { depth++; }
         if(kind == P_RPAREN || kind == P_GREATER || kind == P_RBRACKET) { depth--; }
@@ -207,19 +207,19 @@ def annotation_type_text(p: parse_state, from: _int64) : string {
  * hands to its base: the places after `on` added up, 0 without `on`. A word
  * that is no place adds nothing here (it is reported with the declarations).
  */
-def annotation_places_of(p: parse_state, declaration: _int64) : _int64 {
+def annotation_places_of(p: parse_state, declaration: long) : long {
     tree : syntax_tree = p.tree;
-    places : _int64 = tree.child_of_kind(declaration, N_ANNOTATION_PLACES);
+    places : long = tree.child_of_kind(declaration, N_ANNOTATION_PLACES);
     if(places < 0) { return 0; }
-    found : _int64 = 0;
-    for(place : _int64 = tree.first_child!![places]; place >= 0; place = tree.next_sibling!![place]) {
+    found : long = 0;
+    for(place : long = tree.first_child!![places]; place >= 0; place = tree.next_sibling!![place]) {
         found = found | annotation_place_named(token_text(p.source, p.table, tree.tokens!![place]));
     }
     return found;
 }
 
 /** the number of a place word; 0 for any other word */
-def annotation_place_named(word: string) : _int64 {
+def annotation_place_named(word: string) : long {
     if(word == "class") { return ANNOTATION_ON_CLASS; }
     if(word == "interface") { return ANNOTATION_ON_INTERFACE; }
     if(word == "enum") { return ANNOTATION_ON_ENUM; }

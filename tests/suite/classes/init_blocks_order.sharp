@@ -21,7 +21,7 @@ import ( std.testing )
  *
  * BUG 3 (fixed) - the compiler crashed (segmentation fault, no message) when
  *         a class had two init blocks and the FIRST one declared a local
- *         variable (also a `for(i : decimal = 0; ...)` counter):
+ *         variable (also a `for(i : double = 0; ...)` counter):
  *       class c {
  *           a : decimal;
  *           b : decimal;
@@ -41,9 +41,9 @@ import ( std.testing )
  */
 
 class order {
-    width : decimal = 80;
-    seen_width : decimal;
-    doubled : decimal = 1;
+    width : double = 80;
+    seen_width : double;
+    doubled : double = 1;
 
     init {
         seen_width = width;         // 80 (before the fix: 0)
@@ -55,8 +55,8 @@ class order {
 }
 
 class static_order {
-    static level : decimal = 5;
-    static seen_level : decimal;
+    static level : double = 5;
+    static seen_level : double;
 
     static init {
         seen_level = level;         // 5 (before the fix: 0)

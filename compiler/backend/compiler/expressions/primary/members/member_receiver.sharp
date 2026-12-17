@@ -42,10 +42,10 @@ import (
  * for `.`, the receiver of a safe navigation for `?.`, the asserted value
  * for `!!.`.
  */
-def receiver_of(context: analysis_context, target: bound_expression, node: _int64, name: string) : bound_expression {
-    mark : _int64 = token_kind_at(context, node);
+def receiver_of(context: analysis_context, target: bound_expression, node: long, name: string) : bound_expression {
+    mark : long = token_kind_at(context, node);
     type : resolved_type = target.type;
-    may_be_null : _int64 = type.is_nullable;
+    may_be_null : long = type.is_nullable;
 
     if(mark == P_SAFE_DOT) {
         if(may_be_null == 1) { return begin_safe_navigation(context, target, node); }
@@ -93,7 +93,7 @@ def receiver_of(context: analysis_context, target: bound_expression, node: _int6
 }
 
 /** W1005: `?.` or `!!.` on something that is never null */
-def warn_unneeded_mark(context: analysis_context, target: bound_expression, node: _int64, mark: string) {
+def warn_unneeded_mark(context: analysis_context, target: bound_expression, node: long, mark: string) {
     if(target.type.kind == RT_ERROR) { return; }
     d := problem_at(context, "W1005", "`" + mark + "` is not needed: `" + source_text_of(context, target.node) + "` is never null", node);
     d.with_label("`" + target.type.to_text() + "` cannot be null");

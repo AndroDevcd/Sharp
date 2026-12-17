@@ -9,14 +9,14 @@ import ( std.testing, std.collections )
  */
 
 class point {
-    x : decimal;
-    y : decimal;
+    x : double;
+    y : double;
     point() { x = 0; y = 0; }
-    point(a: decimal, b: decimal) { x = a; y = b; }
+    point(a: double, b: double) { x = a; y = b; }
     point(other: point) { x = other.x; y = other.y; }
 
-    def sum() : decimal { return x + y; }
-    def moved(dx: decimal) : point { return point(x + dx, y); }      // inside its own class
+    def sum() : double { return x + y; }
+    def moved(dx: double) : point { return point(x + dx, y); }      // inside its own class
     def twin() : point { return point(self); }
     def operator+(o: point) : point { return point(x + o.x, y + o.y); }
 }
@@ -25,17 +25,17 @@ class named {
     text : string;
     count : int_ref = 0;
     named(t: string) { text = t; }
-    named(t: string, c: decimal) { text = t; count = c; }
+    named(t: string, c: double) { text = t; count = c; }
 }
 
 class shape {
-    def area() : decimal { return 0; }
+    def area() : double { return 0; }
 }
 
 class square base shape {
-    side : decimal;
-    square(s: decimal) { side = s; }
-    def scaled(by: decimal) : square { return square(side * by); }
+    side : double;
+    square(s: double) { side = s; }
+    def scaled(by: double) : square { return square(side * by); }
 }
 
 class holder {
@@ -45,10 +45,10 @@ class holder {
 }
 
 // a function with the same name as a class wins over the class
-class gadget { size : decimal = 1; gadget() { } gadget(s: decimal) { size = s; } }
-def gadget(a: decimal, b: decimal, c: decimal) : decimal { return a + b + c; }
+class gadget { size : double = 1; gadget() { } gadget(s: double) { size = s; } }
+def gadget(a: double, b: double, c: double) : double { return a + b + c; }
 
-def take(p: point) : decimal { return p.sum(); }
+def take(p: point) : double { return p.sum(); }
 def make() : point { return point(4, 5); }
 
 tests "suite.classes.objects_without_new" {
@@ -122,8 +122,8 @@ tests "suite.classes.objects_without_new" {
     }
 
     test "in a loop" {
-        total : decimal = 0;
-        for(i : decimal = 0; i < 1000; i++) {
+        total : double = 0;
+        for(i : double = 0; i < 1000; i++) {
             total += point(i, 1).sum();
         }
         expect(total).should_be(500500);

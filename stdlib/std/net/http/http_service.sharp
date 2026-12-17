@@ -5,8 +5,8 @@ import ( std.io, std.data, std.reflect, std.di, std.resilience )
 /**
  * A SERVER YOU TALK TO, DESCRIBED ONCE
  *
- *      class user { login : string = ""; name : string = ""; public_repos : _int64 = 0; }
- *      class repo { name : string = ""; stargazers_count : _int64 = 0; }
+ *      class user { login : string = ""; name : string = ""; public_repos : long = 0; }
+ *      class repo { name : string = ""; stargazers_count : long = 0; }
  *
  *      class github base http_service {
  *          github() {
@@ -18,7 +18,7 @@ import ( std.io, std.data, std.reflect, std.di, std.resilience )
  *              return GET<user>("/users/{name}") { path("name", name); };
  *          }
  *
- *          def repos(name: string, page: _int64) : list<repo> {
+ *          def repos(name: string, page: long) : list<repo> {
  *              return GET<list<repo> >("/users/{name}/repos") { path("name", name); query("page", page); };
  *          }
  *      }
@@ -88,12 +88,12 @@ class http_service {
     private root : string = "";
     private defaults : http_headers = new http_headers();
     private engine : http_engine?;
-    private patience : _int64 = 0 - 1;
-    private tries : _int64 = 1;
-    private retry_wait : _int64 = 200;
+    private patience : long = 0 - 1;
+    private tries : long = 1;
+    private retry_wait : long = 200;
     private policy : std.resilience#retry?;
-    private busy_statuses : _int32[] = { 429, 500, 502, 503, 504 };
-    private shown : _int64 = 0;
+    private busy_statuses : int[] = { 429, 500, 502, 503, 504 };
+    private shown : long = 0;
     private before_hooks : list<http_request_hook> = new list<http_request_hook>();
     private after_hooks : list<http_response_hook> = new list<http_response_hook>();
     /** the request whose block is running (the words below go to it); null outside a block */
@@ -111,7 +111,7 @@ class http_service {
     }
 
     @deprecated("retry(retry.times(times + 1).exponential(wait, 2, 0)): one way to retry")
-    def retry(times: _int64, wait: _int64) {
+    def retry(times: long, wait: long) {
         if(times < 0) { times = 0; }
         tries = times + 1;
         retry_wait = wait;
@@ -124,11 +124,11 @@ class http_service {
     }
 
     /** the statuses retry(policy) tries again */
-    def retry_statuses(codes: _int32[]) {
+    def retry_statuses(codes: int[]) {
         busy_statuses = codes;
     }
 
-    def log(level: _int64) {
+    def log(level: long) {
         shown = level;
     }
 
@@ -152,7 +152,7 @@ class http_service {
     def basic(user: string, password: string) { header("Authorization", "Basic " + base64.encode(user + ":" + password)); }
 
     /** how long the server may be silent, in milliseconds - not how long a request may take (retry(...).per_try) */
-    def silence_timeout(milliseconds: _int64) {
+    def silence_timeout(milliseconds: long) {
         if(building != null) { building!!.silence_timeout(milliseconds); }
         else { patience = milliseconds; }
     }
@@ -163,20 +163,20 @@ class http_service {
     }
 
     def path(name: string, value: string) { current("path").path(name, value); }
-    def path(name: string, value: decimal) { current("path").path(name, value); }
+    def path(name: string, value: double) { current("path").path(name, value); }
     def query(name: string, value: string?) { current("query").query(name, value); }
-    def query(name: string, value: decimal) { current("query").query(name, value); }
+    def query(name: string, value: double) { current("query").query(name, value); }
     def query(name: string, value: bool) { current("query").query(name, value); }
     def body(text: string) { current("body").body(text); }
     def body(text: string, type: string) { current("body").body(text, type); }
-    def body(data: _int8[], type: string) { current("body").body(data, type); }
+    def body(data: char[], type: string) { current("body").body(data, type); }
     def body(value: json_value) { current("body").body(value); }
     def json(name: string, value: string) { current("json").json(name, value); }
-    def json(name: string, value: decimal) { current("json").json(name, value); }
+    def json(name: string, value: double) { current("json").json(name, value); }
     def json(name: string, value: bool) { current("json").json(name, value); }
     def json(name: string, value: json_value) { current("json").json(name, value); }
     def form(name: string, value: string) { current("form").form(name, value); }
-    def form(name: string, value: decimal) { current("form").form(name, value); }
+    def form(name: string, value: double) { current("form").form(name, value); }
     def part(name: string, value: string) { current("part").part(name, value); }
     def part(name: string, source: file, type: string) { current("part").part(name, source, type); }
 
@@ -291,11 +291,11 @@ class http_service {
 
     /** send it: the service's headers under the request's, the hooks, the retries; `strict`: only 200 to 299 comes back */
     private def perform(asked: http_request, strict: bool) : http_response {
-        for(i : _int64 = 0; i < defaults.size(); i++) {
+        for(i : long = 0; i < defaults.size(); i++) {
             if(!asked.headers.has(defaults.name_at(i))) { asked.headers.add(defaults.name_at(i), defaults.value_at(i)); }
         }
         if(asked.wait < 0 && patience >= 0) { asked.wait = patience; }
-        for(i : _int64 = 0; i < before_hooks.size(); i++) {
+        for(i : long = 0; i < before_hooks.size(); i++) {
             run := before_hooks.at(i).run;
             run(asked);
         }
@@ -313,12 +313,12 @@ class http_service {
         method : string = io_strings.to_upper(asked.method);
         repeatable : bool = method == "GET" || method == "HEAD" || method == "PUT" || method == "DELETE";
         if(policy != null && repeatable) { return finish(by_policy(through, asked), strict); }
-        attempt : _int64 = 0;
-        pause : _int64 = retry_wait;
+        attempt : long = 0;
+        pause : long = retry_wait;
         answer : http_response? = null;
         while(true) {
             attempt++;
-            started : _int64 = utc_mills().value;
+            started : long = utc_mills();
             if(shown >= http_log.basic) { show_request(asked); }
             try {
                 answer = through.send(asked);
@@ -328,7 +328,7 @@ class http_service {
                 silent.attempts = attempt;
                 throw silent;
             }
-            if(shown >= http_log.basic) { show_response(answer!!, utc_mills().value - started); }
+            if(shown >= http_log.basic) { show_response(answer!!, utc_mills() - started); }
             busy : bool = answer!!.status == 502 || answer!!.status == 503 || answer!!.status == 504;
             if(busy && repeatable && attempt < tries) { thread.sleep(pause); pause = pause * 2; continue; }
             break;
@@ -339,7 +339,7 @@ class http_service {
 
     /** the after hooks, then (strict) only 200 to 299 comes back */
     private def finish(answer: http_response, strict: bool) : http_response {
-        for(i : _int64 = 0; i < after_hooks.size(); i++) {
+        for(i : long = 0; i < after_hooks.size(); i++) {
             run := after_hooks.at(i).run;
             run(answer);
         }
@@ -353,15 +353,15 @@ class http_service {
      */
     private def by_policy(through: http_engine, asked: http_request) : http_response {
         count := new counted_tries();
-        whole : _int64 = policy!!.per_try_limit();
+        whole : long = policy!!.per_try_limit();
         if(whole > 0 && asked.time_limit <= 0) { asked.time_limit = whole; }
         try {
             answer : http_response = policy!!.call_keeping_limit<http_response>({ ->
                 count.made++;
                 if(shown >= http_log.basic) { show_request(asked); }
-                started : _int64 = utc_mills().value;
+                started : long = utc_mills();
                 got : http_response = through.send(asked);
-                if(shown >= http_log.basic) { show_response(got, utc_mills().value - started); }
+                if(shown >= http_log.basic) { show_response(got, utc_mills() - started); }
                 if(is_busy(got.status)) { throw new busy_answer(got); }
                 return got;
             });
@@ -376,8 +376,8 @@ class http_service {
         }
     }
 
-    private def is_busy(status: _int64) : bool {
-        for(i : _int64 = 0; i < sizeof(busy_statuses); i++) {
+    private def is_busy(status: long) : bool {
+        for(i : long = 0; i < sizeof(busy_statuses); i++) {
             if(busy_statuses[i] == status) { return true; }
         }
         return false;
@@ -387,12 +387,12 @@ class http_service {
         print("--> " + asked.method + " " + asked.resolved_address() + "\n");
         if(shown >= http_log.headers) { print(indented(asked.headers.to_string()!!)); }
         if(shown >= http_log.body) {
-            sent : _int8[]? = asked.resolved_body();
+            sent : char[]? = asked.resolved_body();
             if(sizeof(sent) > 0) { print("    " + new string(sent!!, 0, sizeof(sent)) + "\n"); }
         }
     }
 
-    private def show_response(answer: http_response, took: _int64) {
+    private def show_response(answer: http_response, took: long) {
         print("<-- " + answer.status + " " + answer.reason + " (" + sizeof(answer.bytes()) + " bytes, " + took + " ms)\n");
         if(shown >= http_log.headers) { print(indented(answer.headers.to_string()!!)); }
         if(shown >= http_log.body && sizeof(answer.bytes()) > 0) { print("    " + answer.text() + "\n"); }
@@ -406,13 +406,13 @@ class http_service {
 
 /** how much log(...) of an http_service prints */
 class http_log {
-    static const none : _int64 = 0;
+    static const none : long = 0;
     /** one line per request and one per answer */
-    static const basic : _int64 = 1;
+    static const basic : long = 1;
     /** and their headers */
-    static const headers : _int64 = 2;
+    static const headers : long = 2;
     /** and their bodies */
-    static const body : _int64 = 3;
+    static const body : long = 3;
 }
 
 class http_request_hook {
@@ -427,7 +427,7 @@ class http_response_hook {
 
 /** (http_service, retry(policy)) how many times a request was sent */
 class counted_tries {
-    made : _int64 = 0;
+    made : long = 0;
 }
 
 /** (http_service, retry(policy)) a busy status, thrown so the policy tries again; its answer is the last one when none was better */

@@ -50,8 +50,8 @@ import (
  *      C++ comparison: compiler/functions/statements/return_statement.cpp
  *      ("returning `X` from a function returning `Y`").
  */
-def analyse_return(context: analysis_context, node: _int64) : bound_statement {
-    value_node : _int64 = context.tree.first_child!![node];
+def analyse_return(context: analysis_context, node: long) : bound_statement {
+    value_node : long = context.tree.first_child!![node];
     expected : resolved_type? = context.expected_result;
     value : bound_expression? = null;
 
@@ -85,7 +85,7 @@ def analyse_return(context: analysis_context, node: _int64) : bound_statement {
     made := new bound_return(context.unit, node, value);
     if(context.inferring_result == 1) { context.returns!!.add(made); }
     path := passed_on_the_way(context, 0);
-    for(i : _int64 = 0; i < path.leaves.size(); i++) { made.leaves.add(path.leaves.at(i)); }
+    for(i : long = 0; i < path.leaves.size(); i++) { made.leaves.add(path.leaves.at(i)); }
     if(path.finally_crossed != null) {
         report_leaving_finally(context, node, "return", path.finally_crossed!!);
         made.broken = 1;
@@ -105,7 +105,7 @@ def analyse_return(context: analysis_context, node: _int64) : bound_statement {
  * (A caller is told `a_flock.at(3)` is a flock; that holds only while the
  * function hands back the very object.)
  */
-def check_returns_the_object(context: analysis_context, node: _int64, value: bound_expression) {
+def check_returns_the_object(context: analysis_context, node: long, value: bound_expression) {
     if(context.function == null || context.function!!.returns_self == 0) { return; }
     if(is_the_object_itself(value) == 1) { return; }
     name : string = context.function!!.name;
@@ -129,7 +129,7 @@ def result_owner_text(context: analysis_context) : string {
 }
 
 /** E0606: `return 5;` in a function that returns nothing */
-def report_value_from_nothing(context: analysis_context, value_node: _int64, value: bound_expression) {
+def report_value_from_nothing(context: analysis_context, value_node: long, value: bound_expression) {
     d := problem_over(context, "E0606", result_owner_text(context) + " returns nothing, but this `return` gives a value", value_node);
     d.with_label(described_value(value));
     function : sharp_function? = context.function;
@@ -151,28 +151,28 @@ def report_value_from_nothing(context: analysis_context, value_node: _int64, val
 
 /**
  * The head of `function` as it would read with a result type, ready to
- * paste over the one written: `def total(n: _int64) : _int64`. The type is
+ * paste over the one written: `def total(n: long) : long`. The type is
  * that of the value returned - for a literal the type a declared variable
- * would take: a whole number is the everyday `_int64` (not the `_int32` a
+ * would take: a whole number is the everyday `long` (not the `int` a
  * literal is), a text literal a `string`.
  */
 def declaration_with_result(function: sharp_function, value: bound_expression) : string {
     text := new string_builder("def " + function.name + "(");
-    for(i : _int64 = 0; i < function.parameters.size(); i++) {
+    for(i : long = 0; i < function.parameters.size(); i++) {
         if(i > 0) { text.append(", "); }
         parameter := function.parameters.at(i);
         text.append(parameter.name);
         if(parameter.type != null) { text.append(": " + parameter.type!!.to_text()); }
     }
     result := value.type.to_text();
-    if(value.literal == LIT_INTEGER) { result = "_int64"; }
+    if(value.literal == LIT_INTEGER) { result = "long"; }
     else if(value.literal == LIT_TEXT) { result = "string"; }
     text.append(") : " + result);
     return text.build();
 }
 
 /** E0607: `return;` in a function that returns a value */
-def report_no_value(context: analysis_context, node: _int64, expected: resolved_type) {
+def report_no_value(context: analysis_context, node: long, expected: resolved_type) {
     d := problem_at(context, "E0607", "`return;` without a value, but " + result_owner_text(context) + " returns `" + expected.to_text() + "`", node);
     d.with_label("a value is missing");
     d.with_note("every way out of a function that returns a value must give one");

@@ -10,34 +10,34 @@ import ( std.testing, std.math )
  * optimizer's version - also in a loop long enough for the JIT to take over.
  */
 
-def close(a: decimal, b: decimal) : bool {
+def close(a: double, b: double) : bool {
     return abs(a - b) < 0.000000001;
 }
 
-def sum_of_floors(count: _int64) : decimal {
-    sum : decimal = 0;
-    at : decimal = 0 - 1000.5;
-    for(i : _int64 = 0; i < count; i++) {
+def sum_of_floors(count: long) : double {
+    sum : double = 0;
+    at : double = 0 - 1000.5;
+    for(i : long = 0; i < count; i++) {
         at = at + 0.75;
         sum += floor(at);
     }
     return sum;
 }
 
-def sum_of_ceils(count: _int64) : decimal {
-    sum : decimal = 0;
-    at : decimal = 0 - 1000.5;
-    for(i : _int64 = 0; i < count; i++) {
+def sum_of_ceils(count: long) : double {
+    sum : double = 0;
+    at : double = 0 - 1000.5;
+    for(i : long = 0; i < count; i++) {
         at = at + 0.75;
         sum += ceil(at);
     }
     return sum;
 }
 
-def sum_of_distances(count: _int64) : decimal {
-    sum : decimal = 0;
-    at : decimal = 0 - 1000.5;
-    for(i : _int64 = 0; i < count; i++) {
+def sum_of_distances(count: long) : double {
+    sum : double = 0;
+    at : double = 0 - 1000.5;
+    for(i : long = 0; i < count; i++) {
         at = at + 0.75;
         sum += abs(at);
     }
@@ -45,18 +45,18 @@ def sum_of_distances(count: _int64) : decimal {
 }
 
 /** sin squared + cos squared is 1 for every angle: 100000 of them */
-def circle_holds(count: _int64) : bool {
-    angle : decimal = 0;
-    for(i : _int64 = 0; i < count; i++) {
+def circle_holds(count: long) : bool {
+    angle : double = 0;
+    for(i : long = 0; i < count; i++) {
         angle = angle + 0.001;
         if(!close(sin(angle) * sin(angle) + cos(angle) * cos(angle), 1)) { return false; }
     }
     return true;
 }
 
-def sum_of_powers(count: _int64) : decimal {
-    sum : decimal = 0;
-    for(i : _int64 = 1; i <= count; i++) {
+def sum_of_powers(count: long) : double {
+    sum : double = 0;
+    for(i : long = 1; i <= count; i++) {
         sum += pow(i, 2);
     }
     return sum;
@@ -93,8 +93,8 @@ tests "suite.library.math.instructions" {
         expect_true(is_infinite(abs(NEGATIVE_INFINITY)));
     }
     test "abs of a variable, a whole number, inside an expression" {
-        v : decimal = 0 - 81;
-        n : _int64 = 0 - 7;
+        v : double = 0 - 81;
+        n : long = 0 - 7;
         expect(abs(v)).should_be(81);
         expect(abs(n)).should_be(7);
         expect(abs(v) + abs(n) * 2).should_be(95);
@@ -126,8 +126,8 @@ tests "suite.library.math.instructions" {
         expect(ldexp(3, 4)).should_be(48);
     }
     test "the two numbers are not mixed up: pow(2, 3) and pow(3, 2)" {
-        a : decimal = 2;
-        b : decimal = 3;
+        a : double = 2;
+        b : double = 3;
         expect(pow(a, b)).should_be(8);
         expect(pow(b, a)).should_be(9);
         expect(fmod(b, a)).should_be(1);

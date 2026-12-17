@@ -21,8 +21,8 @@ import ( std.io, std.data, std.time )
 class health_check {
     private check_name : string;
     private work : ()(check_result);
-    private limit_ms : _int64 = 5000;
-    private keep_ms : _int64 = 0;
+    private limit_ms : long = 5000;
+    private keep_ms : long = 0;
     private critical : bool = true;
     private probes : list<string> = new list<string>();
     private needs : list<string> = new list<string>();
@@ -30,8 +30,8 @@ class health_check {
     // ---- what happened last (under `guard`)
     private guard : object = new _object_();
     private last : check_result? = null;
-    private last_at : _int64 = 0;                   // when `last` was made (ms)
-    private last_took : _int64 = 0;
+    private last_at : long = 0;                   // when `last` was made (ms)
+    private last_took : long = 0;
     private current : check_run? = null;            // the run that has not ended
 
     health_check(name: string, work: ()(check_result)) {
@@ -43,14 +43,14 @@ class health_check {
     def name() : string { return check_name; }
 
     /** the check is down when it takes longer than this many milliseconds (at least 1) */
-    def timeout(milliseconds: _int64) : health_check {
+    def timeout(milliseconds: long) : health_check {
         if(milliseconds < 1) { throw new illegal_argument_exception("a check's timeout is at least 1 millisecond"); }
         limit_ms = milliseconds;
         return self;
     }
 
     /** an answer is used again for this many milliseconds (0: the check runs for every report) */
-    def cache_for(milliseconds: _int64) : health_check {
+    def cache_for(milliseconds: long) : health_check {
         if(milliseconds < 0) { throw new illegal_argument_exception("cache_for cannot be negative"); }
         keep_ms = milliseconds;
         return self;
@@ -63,7 +63,7 @@ class health_check {
 
     def kinds(names: string[]) : health_check {
         probes.clear();
-        for(i : _int64 = 0; i < sizeof(names); i++) {
+        for(i : long = 0; i < sizeof(names); i++) {
             if(names[i] != "live" && names[i] != "ready" && names[i] != "startup") {
                 throw new illegal_argument_exception("a check kind is \"live\", \"ready\" or \"startup\", not `" + names[i] + "`");
             }
@@ -85,11 +85,11 @@ class health_check {
     }
 
     def is_critical() : bool { return critical; }
-    def timeout_ms() : _int64 { return limit_ms; }
+    def timeout_ms() : long { return limit_ms; }
     def dependencies() : list<string> { return needs; }
     def is_for(kind: string) : bool { return probes.contains(kind); }
 
-    private static def now_ms() : _int64 { return nano_time().value / 1000000; }
+    private static def now_ms() : long { return nano_time() / 1000000; }
 
     /**
      * Run the check, or use what it said lately (cache_for), and give what it said: the result, how long it took, and whether it is an old
@@ -99,7 +99,7 @@ class health_check {
         started : check_run? = null;
         cached : check_outcome? = null;
         lock(guard) {
-            now : _int64 = now_ms();
+            now : long = now_ms();
             if(keep_ms > 0 && last != null && now - last_at < keep_ms) {
                 cached = new check_outcome(check_name, last!!, last_took, true, critical);
             } else if(current != null) {
@@ -115,7 +115,7 @@ class health_check {
         // wait for it, but never longer than its own deadline
         while(!run_in_flight.is_done()) {
             if(now_ms() - run_in_flight.began() >= limit_ms) {
-                took : _int64 = now_ms() - run_in_flight.began();
+                took : long = now_ms() - run_in_flight.began();
                 return new check_outcome(check_name, check_result.down("timed out after " + limit_ms + " ms"), took, false, critical);
             }
             thread.sleep_real(1);
@@ -138,21 +138,21 @@ class health_check {
 class check_run {
     private owner : health_check;
     private work : ()(check_result);
-    private began_at : _int64;
+    private began_at : long;
     private ended : atomic_bool = new atomic_bool(false);
     private outcome : check_result? = null;
-    private ran_ms : _int64 = 0;
+    private ran_ms : long = 0;
 
-    check_run(owner: health_check, work: ()(check_result), began_at: _int64) {
+    check_run(owner: health_check, work: ()(check_result), began_at: long) {
         self->owner = owner;
         self->work = work;
         self->began_at = began_at;
     }
 
-    def began() : _int64 { return began_at; }
+    def began() : long { return began_at; }
     def is_done() : bool { return ended.read(); }
     def result() : check_result { return outcome!!; }
-    def took() : _int64 { return ran_ms; }
+    def took() : long { return ran_ms; }
 
     def start() {
         runner := new thread("health check " + owner.name(), 1, check_run.main);
@@ -160,7 +160,7 @@ class check_run {
     }
 
     /** (the thread's function) */
-    static def main(args: object[]) : int_ref {
+    static def main(args: object[]) : int {
         (args[0] as check_run).execute();
         return 0;
     }
@@ -175,7 +175,7 @@ class check_run {
             got = check_result.down("threw: " + problem.get_message());
         }
         outcome = got;
-        ran_ms = nano_time().value / 1000000 - began_at;
+        ran_ms = nano_time() / 1000000 - began_at;
         // (kept before `ended` says it is over, so whoever sees it over also finds it kept)
         owner.finished(self);
         ended.write(true);
@@ -186,14 +186,14 @@ class check_run {
 class check_outcome {
     name : string;
     result : check_result;
-    took_ms : _int64;
+    took_ms : long;
     /** true: an answer from an earlier run (cache_for), not a new one */
     cached : bool;
     critical : bool;
     /** true: not run at all because a check it depends on is down */
     skipped : bool = false;
 
-    check_outcome(name: string, result: check_result, took_ms: _int64, cached: bool, critical: bool) {
+    check_outcome(name: string, result: check_result, took_ms: long, cached: bool, critical: bool) {
         self->name = name;
         self->result = result;
         self->took_ms = took_ms;
@@ -219,7 +219,7 @@ class health_report {
 
     health_report(outcomes: list<check_outcome>) {
         all = outcomes;
-        for(i : _int64 = 0; i < outcomes.size(); i++) {
+        for(i : long = 0; i < outcomes.size(); i++) {
             one : check_outcome = outcomes.at(i);
             if(one.result.status == check_result.DOWN) {
                 if(one.critical) { overall = check_result.DOWN; }
@@ -231,13 +231,13 @@ class health_report {
     }
 
     def status() : string { return overall; }
-    def http_status() : _int64 { return overall == check_result.DOWN ? 503 : 200; }
+    def http_status() : long { return overall == check_result.DOWN ? 503 : 200; }
     def is_up() : bool { return overall == check_result.UP; }
     def checks() : list<check_outcome> { return all; }
 
     /** the outcome of the check called `name`; null when it was not run */
     def find(name: string) : check_outcome? {
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             if(all.at(i).name == name) { return all.at(i); }
         }
         return null;
@@ -255,7 +255,7 @@ class health_report {
         made := json_value.new_object();
         made.put_string("status", overall);
         listed := json_value.new_object();
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             one : check_outcome = all.at(i);
             entry := json_value.new_object();
             entry.put_string("status", one.result.status);
@@ -321,7 +321,7 @@ class health {
         if(sizeof(name.data) == 0) { throw new illegal_argument_exception("a check needs a name"); }
         made := new health_check(name, work);
         lock(guard) {
-            for(i : _int64 = 0; i < checks.size(); i++) {
+            for(i : long = 0; i < checks.size(); i++) {
                 if(checks.at(i).name() == name) { throw new illegal_argument_exception("there is a check called `" + name + "` already"); }
             }
             checks.add(made);
@@ -342,7 +342,7 @@ class health {
     }
 
     def find(name: string) : health_check? {
-        for(i : _int64 = 0; i < checks.size(); i++) {
+        for(i : long = 0; i < checks.size(); i++) {
             if(checks.at(i).name() == name) { return checks.at(i); }
         }
         return null;
@@ -396,7 +396,7 @@ class health {
     }
 
     private static def is_wanted(list_of: list<health_check>, name: string) : bool {
-        for(i : _int64 = 0; i < list_of.size(); i++) {
+        for(i : long = 0; i < list_of.size(); i++) {
             if(list_of.at(i).name() == name) { return true; }
         }
         return false;
@@ -440,7 +440,7 @@ class round_item {
         runner!!.start(new object[] { self });
     }
 
-    static def main(args: object[]) : int_ref {
+    static def main(args: object[]) : int {
         (args[0] as round_item).work();
         return 0;
     }

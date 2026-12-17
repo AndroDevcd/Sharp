@@ -25,18 +25,18 @@ import (std.io)
  * crash with a segmentation fault.)
  */
 class money {
-    cents : _int64;
-    money(cents: _int64) { self->cents = cents; }
+    cents : long;
+    money(cents: long) { self->cents = cents; }
     def operator+(other: money) : money { return new money(cents + other.cents); }
     def operator-(other: money) : money { return new money(cents - other.cents); }
     def operator==(other: money) : bool { return cents == other.cents; }
     def operator<(other: money) : bool { return cents < other.cents; }
-    def operator+=(more: _int64) : money { cents += more; return self; }
+    def operator+=(more: long) : money { cents += more; return self; }
 }
 
 class grid {
-    cells : _int64[] = new _int64[4];
-    def operator[](i: _int64) : _int64 { return cells[i]; }
+    cells : long[] = new long[4];
+    def operator[](i: long) : long { return cells[i]; }
 }
 
 def main() {
@@ -55,15 +55,15 @@ def main() {
     show(g[2]);
     total : int_ref = 5;
     total += 3;
-    show(total.value as _int64);
+    show(total.value as long);
     count : int_ref = 7;
     more : int_ref = count + 1;
-    show(more.value as _int64);
-    n : _int64 = count.value;
+    show(more.value as long);
+    n : long = count.value;
     show(n);
     k : long_ref = 3;
     k++;
-    show(k.value as _int64);
+    show(k.value as long);
 }
 
 // ---- the printing these programs use (compiler/tests/codegen/print.sharp, as it was)
@@ -81,7 +81,7 @@ def main() {
  */
 
 /** a whole number, then a line end */
-def show(n: _int64) {
+def show(n: long) {
     asm {
         loadl ebx, [n]
         put ebx
@@ -91,7 +91,7 @@ def show(n: _int64) {
 }
 
 /** a decimal, then a line end */
-def show_decimal(d: decimal) {
+def show_decimal(d: double) {
     asm {
         loadl ebx, [d]
         dput ebx

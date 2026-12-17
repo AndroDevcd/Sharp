@@ -59,19 +59,19 @@ class use_walker {
  * One entry into the file's table. Two entries never start at the same byte: the first one
  * wins (a field read through a getter is met as a call and as a field).
  */
-def add_use(bodies: file_bodies, token: _int64, kind: _int64, target_file: _int64, target_node: _int64, type_id: _int64) {
+def add_use(bodies: file_bodies, token: long, kind: long, target_file: long, target_node: long, type_id: long) {
     table := bodies.file.unit.parsed!!.table;
-    from_byte : _int64 = table.starts!![token];
-    if(bodies.seen == null) { bodies.seen = new _int8[sizeof(bodies.file.source()) + 1]; }
+    from_byte : long = table.starts!![token];
+    if(bodies.seen == null) { bodies.seen = new char[sizeof(bodies.file.source()) + 1]; }
     if(bodies.seen!![from_byte] == 1) { return; }
     bodies.seen!![from_byte] = 1;
 
     if(bodies.use_count * 6 + 6 > sizeof(bodies.use_data)) {
-        bigger := new _int32[sizeof(bodies.use_data) * 2];
+        bigger := new int[sizeof(bodies.use_data) * 2];
         memcopy(bodies.use_data, bigger, 0, 0, bodies.use_count * 6);
         bodies.use_data = bigger;
     }
-    at : _int64 = bodies.use_count * 6;
+    at : long = bodies.use_count * 6;
     bodies.use_data[at] = from_byte;
     bodies.use_data[at + 1] = table.ends!![token];
     bodies.use_data[at + 2] = kind;
@@ -132,7 +132,7 @@ private def drain_expressions(walker: use_walker, bodies: file_bodies) {
 }
 
 /** the identity of a declaration: its file's number, and its node */
-private def target_file_of(walker: use_walker, declared: sharp_declaration) : _int64 {
+private def target_file_of(walker: use_walker, declared: sharp_declaration) : long {
     return walker.job.files.index_of(declared.unit);
 }
 
@@ -157,7 +157,7 @@ private def target_file_of(walker: use_walker, declared: sharp_declaration) : _i
 private def add_expression_use(walker: use_walker, bodies: file_bodies, expression: bound_expression) {
     if(expression.unit != bodies.file.unit) { return; }         // from another file: its positions are not this file's
     tree := expression.unit.parsed!!.tree;
-    kind : _int64 = expression.kind;
+    kind : long = expression.kind;
 
     if(kind == BX_LOCAL) {
         add_local_use(walker, bodies, tree, expression as bound_local);
@@ -183,15 +183,15 @@ private def add_expression_use(walker: use_walker, bodies: file_bodies, expressi
         if(named != null) { add_named_use(walker, bodies, tree, expression, 1, named!!.written); }
     } else if(kind == BX_SELF || kind == BX_BASE) {
         if(kind == BX_SELF && (expression as bound_self).is_implied == 1) { return; }
-        token : _int64 = tree.tokens!![expression.node];
+        token : long = tree.tokens!![expression.node];
         add_use(bodies, token, 7, 0 - 1, 0 - 1, resolved_type_id(walker.types, expression.type));
     }
 }
 
 /** a use whose target is a declaration: the name token of the expression's syntax node */
 private def add_named_use(walker: use_walker, bodies: file_bodies, tree: syntax_tree, expression: bound_expression,
-                          kind: _int64, declared: sharp_declaration) {
-    token : _int64 = name_token_of(tree, expression.node);
+                          kind: long, declared: sharp_declaration) {
+    token : long = name_token_of(tree, expression.node);
     if(token < 0) { return; }
     add_use(bodies, token, kind, target_file_of(walker, declared), declared.node, resolved_type_id(walker.types, expression.type));
 }
@@ -208,10 +208,10 @@ private def add_local_use(walker: use_walker, bodies: file_bodies, tree: syntax_
     }
     owner := walker.recent_entry;
     if(owner == null || owner!!.local_numbers == null) { return; }
-    number : _int64 = owner!!.local_numbers!![variable.index];
+    number : long = owner!!.local_numbers!![variable.index];
     if(number < 0) { return; }
 
-    token : _int64 = name_token_of(tree, use.node);
+    token : long = name_token_of(tree, use.node);
     if(token < 0) { return; }
     add_use(bodies, token, 6, 0 - 1, number, resolved_type_id(walker.types, use.type));
 }
@@ -219,8 +219,8 @@ private def add_local_use(walker: use_walker, bodies: file_bodies, tree: syntax_
 /** a call: a function, the getter or setter of a field, an operator, an index; or nothing the programmer named */
 private def add_call_use(walker: use_walker, bodies: file_bodies, tree: syntax_tree, call: bound_call) {
     function := call.function;
-    how : _int64 = call.written_as;
-    syntax_kind : _int64 = tree.kinds!![call.node];
+    how : long = call.written_as;
+    syntax_kind : long = tree.kinds!![call.node];
 
     if(function.field != null) {
         // the `get` or `set` block of a field: the use is of the FIELD, read or written by name
@@ -253,10 +253,10 @@ private def add_call_use(walker: use_walker, bodies: file_bodies, tree: syntax_t
  */
 private def function_as_written(bodies: file_bodies, tree: syntax_tree, call: bound_call) : sharp_function {
     bound : sharp_function = call.function;
-    token : _int64 = name_token_of(tree, call.node);
+    token : long = name_token_of(tree, call.node);
     if(token < 0 || bound.owner != null || token_reads(bodies.file, token, bound.name) == 1) { return bound; }
     functions := bound.module.functions;
-    for(i : _int64 = 0; i < functions.size(); i++) {
+    for(i : long = 0; i < functions.size(); i++) {
         written := functions.at(i);
         if(written.owner == null && token_reads(bodies.file, token, written.name) == 1) { return written; }
     }
@@ -271,38 +271,38 @@ private def function_as_written(bodies: file_bodies, tree: syntax_tree, call: bo
  * it READS as the class's name - so `base_class.member` written as `derived.member`, and anything
  * else that is not plainly the class, is left alone rather than guessed at.
  */
-private def add_class_name_before_dot(walker: use_walker, bodies: file_bodies, tree: syntax_tree, node: _int64, owner: sharp_class?) {
+private def add_class_name_before_dot(walker: use_walker, bodies: file_bodies, tree: syntax_tree, node: long, owner: sharp_class?) {
     if(owner == null) { return; }
-    member : _int64 = node;
+    member : long = node;
     if(tree.kinds!![member] == N_CALL) {
         member = tree.first_child!![member];                    // the callee
         if(member < 0) { return; }
     }
     if(tree.kinds!![member] != N_MEMBER) {
         // the node of the name itself: the `a.b` it is the `b` of is its parent
-        parent : _int64 = tree.parents!![member];
+        parent : long = tree.parents!![member];
         if(parent < 0 || tree.kinds!![parent] != N_MEMBER || tree.last_child!![parent] != member) { return; }
         member = parent;
     }
-    before : _int64 = tree.first_child!![member];
+    before : long = tree.first_child!![member];
     if(before < 0 || before == tree.last_child!![member]) { return; }
-    before_kind : _int64 = tree.kinds!![before];
+    before_kind : long = tree.kinds!![before];
     if(before_kind != N_IDENTIFIER && before_kind != N_MEMBER) { return; }     // `outer.inner.make()`: the `inner`
-    token : _int64 = name_token_of(tree, before);
+    token : long = name_token_of(tree, before);
     declared : sharp_class = owner!!.written;
     if(token < 0 || token_reads(bodies.file, token, declared.name) == 0) { return; }
     add_use(bodies, token, 1, target_file_of(walker, declared), declared.node, resolved_type_id(walker.types, type_of_class(owner!!)));
 }
 
 /** 1 when the text of token `token` is exactly `text` */
-private def token_reads(file: ide_file, token: _int64, text: string) : _int64 {
+private def token_reads(file: ide_file, token: long, text: string) : long {
     table := file.unit.parsed!!.table;
-    source : _int8[] = file.source();
-    from : _int64 = table.starts!![token];
-    wanted : _int8[]? = text.data;
-    length : _int64 = sizeof(wanted);
+    source : char[] = file.source();
+    from : long = table.starts!![token];
+    wanted : char[]? = text.data;
+    length : long = sizeof(wanted);
     if(table.ends!![token] - from != length) { return 0; }
-    for(i : _int64 = 0; i < length; i++) {
+    for(i : long = 0; i < length; i++) {
         if(source[from + i] != wanted!![i]) { return 0; }
     }
     return 1;

@@ -81,7 +81,7 @@ import (
 class native_returns_result {
     twins := new list<function_layout>();   // the functions added, in the order they were first needed
     rewritten := new number_list();         // the positions in `chosen` of the callers that were changed
-    sites : _int64 = 0;                     // how many calls now go to a twin
+    sites : long = 0;                     // how many calls now go to a twin
 }
 
 /** a twin, and what it is the twin of */
@@ -107,24 +107,24 @@ def make_native_returns(layout: program_layout, chosen: list<function_layout>) :
     made := new list<native_twin>();
 
     // asked once per function: -1 not asked yet, 0 no, 1 yes (by address)
-    fresh := new _int64[layout.functions.size() + 1];
-    for(i : _int64 = 0; i < sizeof(fresh); i++) { fresh[i] = 0 - 1; }
-    known_functions : _int64 = layout.functions.size();     // twins are added behind these
+    fresh := new long[layout.functions.size() + 1];
+    for(i : long = 0; i < sizeof(fresh); i++) { fresh[i] = 0 - 1; }
+    known_functions : long = layout.functions.size();     // twins are added behind these
 
     // ---- 1. the callers: every call that qualifies is redirected to a twin (made empty for now)
-    for(c : _int64 = 0; c < chosen.size(); c++) {
+    for(c : long = 0; c < chosen.size(); c++) {
         caller := chosen.at(c);
         code : ir_function = caller.ir!!;
         if(code.tries.size() > 0) { continue; }         // (the slots a `try` names are written by the VM: left alone)
         graph : flow_graph? = null;                     // made when the first call that might qualify is met
         live : liveness? = null;
         reads := new number_list();
-        changed : _int64 = 0;
-        total : _int64 = code.instructions.size();
-        for(i : _int64 = 0; i < total; i++) {
+        changed : long = 0;
+        total : long = code.instructions.size();
+        for(i : long = 0; i < total; i++) {
             call := code.instructions.at(i);
             if(call.kind != IR_CALL || call.number != CALL_HOW_DIRECT || call.declaration == null || call.target < 0) { continue; }
-            address : _int64 = call.declaration!!.address;
+            address : long = call.declaration!!.address;
             if(address < 0 || address >= known_functions) { continue; }
             callee := layout.functions.at(address);
             if(fresh[address] < 0) { fresh[address] = returns_fresh_boxes(callee); }
@@ -139,7 +139,7 @@ def make_native_returns(layout: program_layout, chosen: list<function_layout>) :
             if(field == null) { continue; }
 
             twin := twin_for(layout, made, callee, field!!);
-            number_slot : _int64 = code.slot_kinds.count;
+            number_slot : long = code.slot_kinds.count;
             code.slot_kinds.add(kind_of_field(field!!));
             redirect(code, call, twin.of, number_slot, reads);
             result.sites++;
@@ -149,7 +149,7 @@ def make_native_returns(layout: program_layout, chosen: list<function_layout>) :
     }
 
     // ---- 2. the twins get their code: the original's as it is NOW (it may have been a caller above)
-    for(t : _int64 = 0; t < made.size(); t++) {
+    for(t : long = 0; t < made.size(); t++) {
         entry := made.at(t);
         entry.twin.ir = code_of_twin(entry.original.ir!!, entry.field, entry.twin.full_name);
         result.twins.add(entry.twin);
@@ -168,21 +168,21 @@ def make_native_returns(layout: program_layout, chosen: list<function_layout>) :
  * those objects go (reaching_definitions and object_stays_here, both in
  * object_paths.sharp).
  */
-def returns_fresh_boxes(callee: function_layout) : _int64 {
+def returns_fresh_boxes(callee: function_layout) : long {
     if(callee.ir == null || callee.returns_value() == 0) { return 0; }
     if(callee.of.takes_record != 0 || callee.of.closure != null || callee.of.is_lambda == 1) { return 0; }
     code : ir_function = callee.ir!!;
     if(code.tries.size() > 0 || !can_be_optimized(code)) { return 0; }
 
     // looked at first without the graph: most functions do not return a slot `new_object` ever writes
-    count : _int64 = code.instructions.size();
-    news := new _int64[code.slot_count() + 1];
-    for(i : _int64 = 0; i < count; i++) {
+    count : long = code.instructions.size();
+    news := new long[code.slot_count() + 1];
+    for(i : long = 0; i < count; i++) {
         made := code.instructions.at(i);
         if(made.kind == IR_NEW_OBJECT && made.target >= 0) { news[made.target] = 1; }
     }
-    returns : _int64 = 0;
-    for(i : _int64 = 0; i < count; i++) {
+    returns : long = 0;
+    for(i : long = 0; i < count; i++) {
         made := code.instructions.at(i);
         if(made.kind != IR_RETURN_VALUE) { continue; }
         if(made.first < 0 || news[made.first] == 0) { return 0; }
@@ -192,12 +192,12 @@ def returns_fresh_boxes(callee: function_layout) : _int64 {
 
     graph := build_flow_graph(code);
     definitions := new number_list();
-    for(i : _int64 = 0; i < count; i++) {
+    for(i : long = 0; i < count; i++) {
         made := code.instructions.at(i);
         if(made.kind != IR_RETURN_VALUE) { continue; }
         definitions.count = 0;
         if(!reaching_definitions(code, graph, i, made.first, definitions)) { return 0; }
-        for(d : _int64 = 0; d < definitions.count; d++) {
+        for(d : long = 0; d < definitions.count; d++) {
             if(code.instructions.at(definitions.at(d)).kind != IR_NEW_OBJECT) { return 0; }
             if(!object_stays_here(code, graph, definitions.at(d), made.first, 1, null)) { return 0; }
         }
@@ -215,12 +215,12 @@ def returns_fresh_boxes(callee: function_layout) : _int64 {
  * with the object still in its slot, nobody may read it afterwards (liveness).
  * Null when the result is used in any other way, or not at all.
  */
-def site_field(code: ir_function, graph: flow_graph, live: liveness, at: _int64, reads: number_list) : sharp_declaration? {
-    slot : _int64 = code.instructions.at(at).target;
-    block : _int64 = graph.block_of[at];
+def site_field(code: ir_function, graph: flow_graph, live: liveness, at: long, reads: number_list) : sharp_declaration? {
+    slot : long = code.instructions.at(at).target;
+    block : long = graph.block_of[at];
     field : sharp_declaration? = null;
     reads.count = 0;
-    for(i : _int64 = at + 1; i < graph.ends[block]; i++) {
+    for(i : long = at + 1; i < graph.ends[block]; i++) {
         made := code.instructions.at(i);
         if(reads_slot(made, slot)) {
             if(made.kind != IR_GET_FIELD || made.first != slot || made.declaration == null) { return null; }
@@ -241,10 +241,10 @@ def site_field(code: ir_function, graph: flow_graph, live: liveness, at: _int64,
 }
 
 /** the call now goes to the twin and gives its number into `number_slot`; the field reads become copies of it */
-def redirect(code: ir_function, call: ir_instruction, twin: sharp_function, number_slot: _int64, reads: number_list) {
+def redirect(code: ir_function, call: ir_instruction, twin: sharp_function, number_slot: long, reads: number_list) {
     call.declaration = twin;
     call.target = number_slot;
-    for(r : _int64 = 0; r < reads.count; r++) {
+    for(r : long = 0; r < reads.count; r++) {
         made := code.instructions.at(reads.at(r));
         made.kind = IR_COPY;
         made.first = number_slot;
@@ -256,7 +256,7 @@ def redirect(code: ir_function, call: ir_instruction, twin: sharp_function, numb
 /** the twin of `original` for `field`: the one made before, or a new one (without code yet) */
 def twin_for(layout: program_layout, made: list<native_twin>, original: function_layout,
              field: sharp_declaration) : function_layout {
-    for(i : _int64 = 0; i < made.size(); i++) {
+    for(i : long = 0; i < made.size(); i++) {
         known := made.at(i);
         if(known.original == original && (known.field == field
                 || (known.field.address >= 0 && known.field.address == field.address
@@ -328,11 +328,11 @@ def code_of_twin(original: ir_function, field: sharp_declaration, name: string) 
     code.slot_kinds.add_all(original.slot_kinds);
     code.fixed_slots = original.fixed_slots;
     code.label_count = original.label_count;
-    number_slot : _int64 = code.slot_kinds.count;
+    number_slot : long = code.slot_kinds.count;
     code.slot_kinds.add(kind_of_field(field));
 
-    total : _int64 = original.instructions.size();
-    for(i : _int64 = 0; i < total; i++) {
+    total : long = original.instructions.size();
+    for(i : long = 0; i < total; i++) {
         copied := copy_of_instruction(original.instructions.at(i));
         if(copied.kind == IR_RETURN_VALUE) {
             read := new ir_instruction(IR_GET_FIELD);

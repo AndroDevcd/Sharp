@@ -18,7 +18,7 @@ import ( std.io, std.testing, std.system, platform )
 /** how a child ended, and what it printed */
 class child_run {
     said : string = "";
-    code : _int64 = 0;
+    code : long = 0;
 }
 
 /** run the test program `name` (built beside this one) with `arguments`, to its end */
@@ -282,7 +282,7 @@ tests "testing_ide" {
     // ---- a group's name is one word. Declared, a bad one is the compiler's E0107 (compiler/tests/parse/fail);
     // a group made as the program runs (test_run.group) is refused by the run, before its lines run
     tests "group_names" {
-        reached : _int64 = 0;
+        reached : long = 0;
         bad : string = refusal_of() { test_run.group("a bad name!") { reached = 1; }; };
 
         test "a group's name with a space or a sign in it is refused, with the name to write" {

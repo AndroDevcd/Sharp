@@ -16,7 +16,7 @@ import (
 /**
  * WHY A VALUE DOES NOT FIT, AND WHAT TO WRITE INSTEAD
  *
- * "expected `decimal[]`, found `_int32[]`" says what is wrong. This file adds
+ * "expected `double[]`, found `int[]`" says what is wrong. This file adds
  * the two lines that make the message useful: the RULE that is in the way
  * (a note) and the TEXT that would be right (a help), chosen by the reason
  * the conversion table gave (`conversion.problem`, the WHY_ kinds) and by
@@ -37,8 +37,8 @@ import (
  *
  * Used by `report_no_conversion` (conversion_messages.sharp) for E0410.
  */
-def whole_of_constant(value: constant_value) : _int64 {
-    if(value.kind == CONST_DECIMAL) { return value.number as _int64; }
+def whole_of_constant(value: constant_value) : long {
+    if(value.kind == CONST_DECIMAL) { return value.number as long; }
     return value.integer;
 }
 
@@ -52,7 +52,7 @@ def explain_mismatch(context: analysis_context, d: diagnostic, value: bound_expr
         d.with_note("a text literal is ONE piece of text; it becomes one `string`, never an array of them");
         if(to.kind == RT_CLASS) { d.with_help("make an array with one item: `{ " + written + " }`"); }
     } else if(value.literal == LIT_TEXT && to.is_number()) {
-        // n : _int64 = "5";
+        // n : long = "5";
         d.with_note("text in quotes is text, also when it spells a number");
         d.with_help("write the number without the quotes; for ONE character as its number use single quotes: `'a'`");
     } else if(value.literal == LIT_TEXT && to.is_array == 0 && (to.kind == RT_CLASS || to.kind == RT_OBJECT)) {
@@ -104,7 +104,7 @@ def explain_number_for_object(context: analysis_context, d: diagnostic, from: re
         d.with_note("a plain number is not an object; `object` holds objects and arrays");
         d.with_help("wrap it: `new " + box_name_of(from) + "(" + written + ")`");
     } else if(to.as_non_null() == context.session.string_type()) {
-        d.with_note("a number is not text. (A single CHARACTER - an `_int8` - does become a `string`; a wider number does not.)");
+        d.with_note("a number is not text. (A single CHARACTER - an `char` - does become a `string`; a wider number does not.)");
         d.with_help("to write the number out as text: `\"\" + " + operand + "`");
     } else {
         d.with_note("a plain number is not an object, and `" + to.to_text() + "` has no constructor that takes one");
@@ -120,7 +120,7 @@ def explain_number_for_object(context: analysis_context, d: diagnostic, from: re
  *      s.equals("y")       equals(o: _object_)     a string object is one: new string("y")
  *      paint("red")        paint(c: color)         text is never a `color`: no fix to offer
  *
- * A text literal is an `_int8[]`; it becomes a `string` only where a
+ * A text literal is an `char[]`; it becomes a `string` only where a
  * `string` is wanted (7.5). It is ONE value, so "use one of its items"
  * (the help for arrays in general) would be the wrong advice.
  */
@@ -138,7 +138,7 @@ def explain_text_for_object(context: analysis_context, d: diagnostic, to: resolv
         }
         return;
     }
-    d.with_note("a text literal is an array of characters (`_int8[]`); it becomes a `string` only where a `string` is wanted");
+    d.with_note("a text literal is an array of characters (`char[]`); it becomes a `string` only where a `string` is wanted");
     if(find_conversion(session, session.string_type(), to.as_non_null(), 0).converts()) {
         // a `string` object would do here (the class `_object_`, an interface string has)
         d.with_help("to give it as a `string` object, write `new string(" + written + ")`");
@@ -149,40 +149,39 @@ def explain_text_for_object(context: analysis_context, d: diagnostic, to: resolv
 
 /** `"5"` -> `5`: the text between the quotes (the text itself when it has none) */
 def without_quotes(written: string) : string {
-    chars : _int8[]? = written.data;
-    count : _int64 = sizeof(chars);
+    chars : char[]? = written.data;
+    count : long = sizeof(chars);
     if(count >= 2 && chars!![0] == '"' && chars!![count - 1] == '"') { return new string(chars!!, 1, count - 1); }
     return written;
 }
 
 /** "42", "-7", "1.5": a number written in digits, with at most one `.` between them */
-def is_number_text(text: string) : _int64 {
-    chars : _int8[]? = text.data;
-    count : _int64 = sizeof(chars);
-    start : _int64 = 0;
-    points : _int64 = 0;
+def is_number_text(text: string) : long {
+    chars : char[]? = text.data;
+    count : long = sizeof(chars);
+    start : long = 0;
+    points : long = 0;
     if(count > 0 && chars!![0] == '-') { start = 1; }
     if(count <= start) { return 0; }
-    for(i : _int64 = start; i < count; i++) {
+    for(i : long = start; i < count; i++) {
         if(chars!![i] == '.' && i > start && i < count - 1 && points == 0) { points++; }
         else if(chars!![i] < '0' || chars!![i] > '9') { return 0; }
     }
     return 1;
 }
 
-/** `n : _int64 = an_int;`  `n : _int64 = color.red;`  `n : _int64 = account.total;` */
+/** `n : long = an_int;`  `n : long = color.red;`  `n : long = account.total;` */
 def explain_object_for_number(context: analysis_context, d: diagnostic, value: bound_expression, from: resolved_type) {
     written := as_operand_text(context, value.node);
     if(is_box_value(context.session, from.as_non_null())) {
         d.with_note("`" + from.to_text() + "` is an object that holds a number; it is used as its number only in conditions and as an index");
         if(from.is_nullable == 1) { d.with_help("read the number: `" + written + "!!.value` (it may be null: `!!` says it is not)"); }
         else { d.with_help("read the number: `" + written + ".value`"); }
-        add_inferred_box_help(context, d, value);
     } else if(from.kind == RT_CLASS && from.class_of!!.is_enum()) {
         d.with_note("an enum value is an object, not a number");
         d.with_help("read its number: `" + written + ".ordinal`");
     } else if(add_call_it(context, d, value)) {
-        // `x : _int64 = account.total;` - the `()` is missing
+        // `x : long = account.total;` - the `()` is missing
     } else {
         d.with_note("an object does not become a number by itself");
     }
@@ -209,45 +208,12 @@ def call_meant_by(context: analysis_context, value: bound_expression) : string {
  * stands: a declaration, an operand, an argument.
  * @return 1 when `value` is such a name and the help was added
  */
-def add_call_it(context: analysis_context, d: diagnostic, value: bound_expression) : _int64 {
+def add_call_it(context: analysis_context, d: diagnostic, value: bound_expression) : long {
     call := call_meant_by(context, value);
     if(sizeof(call.data) == 0) { return 0; }
     d.with_note("`" + source_text_of(context, value.node) + "` names the function; only calling it gives its result");
     d.with_help("call it: `" + call + "`");
     return 1;
-}
-
-/**
- * `r := 0;` makes `r` an `int_ref` OBJECT (7.3) - the most common way to end up
- * with an object where a plain number is wanted. When the value reads such
- * a local, say so: declaring it with its type keeps it a plain number.
- */
-def add_inferred_box_help(context: analysis_context, d: diagnostic, value: bound_expression) {
-    found : local_variable? = inferred_box_local_in(context, value);
-    if(found == null) { return; }
-    // (`a < b` is a `bool` object because of BOTH its sides: naming one variable would not fix it)
-    if(found!!.type.as_non_null() != value.type.as_non_null()) { return; }
-    name := found!!.name;
-    d.with_help("or declare `" + name + "` as a plain number where it is made: `" + name + " : _int64 = ...` (`"
-                + name + " := 0` makes an `int` object)");
-}
-
-/** a local read in `value` whose type is a number class and was not written (`r := 0`); null when none */
-def inferred_box_local_in(context: analysis_context, value: bound_expression) : local_variable? {
-    work := new list<bound_expression>();
-    work.add(value);
-    for(steps : _int64 = 0; work.size() > 0 && steps < 64; steps++) {
-        next : bound_expression = work.pop_last();
-        if(next.kind == BX_LOCAL) {
-            variable : local_variable = (next as bound_local).variable;
-            if(variable.is_parameter == 0 && variable.unit == context.unit && is_box_value(context.session, variable.type.as_non_null())
-               && context.tree.kinds!![variable.node] == N_VARIABLE && context.tree.child_of_kind(variable.node, N_TYPE) < 0) {
-                return variable;
-            }
-        }
-        add_parts(next, work);
-    }
-    return null;
 }
 
 /** `c : cat = a_dog;`  `w : walker = a_rock;`  `a : list<animal> = dogs;` */
@@ -288,8 +254,8 @@ def explain_unrelated_classes(d: diagnostic, from: resolved_type, to: resolved_t
 def other_instance_listed(declared: sharp_class, wanted: sharp_class) : sharp_class? {
     if(wanted.blueprint == null) { return null; }
     current : sharp_class? = declared;
-    for(depth : _int64 = 0; current != null && depth < 64; depth++) {
-        for(i : _int64 = 0; i < current!!.interfaces.size(); i++) {
+    for(depth : long = 0; current != null && depth < 64; depth++) {
+        for(i : long = 0; i < current!!.interfaces.size(); i++) {
             listed := current!!.interfaces.at(i);
             if(listed != wanted && listed.blueprint == wanted.blueprint) { return listed; }
         }
@@ -298,7 +264,7 @@ def other_instance_listed(declared: sharp_class, wanted: sharp_class) : sharp_cl
     return null;
 }
 
-/** `d : decimal[] = { 1, 2 };`  `d : decimal[] = whole_numbers;`  `a : animal[] = words;` */
+/** `d : double[] = { 1, 2 };`  `d : double[] = whole_numbers;`  `a : animal[] = words;` */
 def explain_array_mismatch(d: diagnostic, value: bound_expression, from: resolved_type, to: resolved_type) {
     element : resolved_type = to.element_type().as_non_null();
     if(value.kind == BX_ARRAY_LITERAL) {

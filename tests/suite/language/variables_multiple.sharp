@@ -6,10 +6,10 @@ import ( std.testing )
  * THE BUGS THIS GUARDS (fixed): variable declarations. Declaring several
  * LOCAL variables in one statement went wrong as soon as a later variable
  * had a value of its own. (Globals were right, and so was
- * `a : decimal = 1, b;` where only the first has a value.)
+ * `a : double = 1, b;` where only the first has a value.)
  *
  * Not in this file because it does not compile at all: unary plus,
- * `y : decimal = +x;` gives "expected expression".
+ * `y : double = +x;` gives "expected expression".
  */
 
 tests "suite.language.variables_multiple" {
@@ -17,25 +17,25 @@ tests "suite.language.variables_multiple" {
     //      before the fix: a was 2 and b was never assigned
     //      (b is whatever was in its slot: 0 or a leftover number)
     test "a of `a : var = 1, b = 2;`" {
-        a : decimal = 1, b = 2;
+        a : double = 1, b = 2;
         expect(a).should_be(1);
     }
     test "b of `a : var = 1, b = 2;`" {
-        a : decimal = 1, b = 2;
+        a : double = 1, b = 2;
         expect(b).should_be(2);
     }
 
     //      before the fix: c was 7, d and e were never assigned
     test "c of `c : var = 5, d = 6, e = 7;`" {
-        c : decimal = 5, d = 6, e = 7;
+        c : double = 5, d = 6, e = 7;
         expect(c).should_be(5);
     }
     test "d of `c : var = 5, d = 6, e = 7;`" {
-        c : decimal = 5, d = 6, e = 7;
+        c : double = 5, d = 6, e = 7;
         expect(d).should_be(6);
     }
     test "e of `c : var = 5, d = 6, e = 7;`" {
-        c : decimal = 5, d = 6, e = 7;
+        c : double = 5, d = 6, e = 7;
         expect(e).should_be(7);
     }
 
@@ -44,7 +44,7 @@ tests "suite.language.variables_multiple" {
     test "p of `p := 1, q;`" {
         p := 1, q;
         q = 2;
-        expect(p.value).should_be(1);
+        expect(p).should_be(1);
     }
     test "q of `p := 1, q;` after q = 2" {
         p := 1, q;

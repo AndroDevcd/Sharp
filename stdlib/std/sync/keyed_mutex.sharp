@@ -60,13 +60,13 @@ class keyed_mutex {
 
     keyed_mutex() {
         shards = new keyed_shard[16];
-        for(i : _int64 = 0; i < 16; i++) {
+        for(i : long = 0; i < 16; i++) {
             shards[i] = new keyed_shard();
         }
     }
 
     private def shard_of(key: string) : keyed_shard {
-        h : _int64 = key.hash_code();
+        h : long = key.hash_code();
         if(h < 0) {
             h = 0 - h;
         }
@@ -82,7 +82,7 @@ class keyed_mutex {
     }
 
     /** acquire() that gives up after `ms` milliseconds (negative: never); true when the caller holds the key now */
-    def acquire_for(key: string, ms: decimal) : bool {
+    def acquire_for(key: string, ms: double) : bool {
         ensure_active();
         part := shard_of(key);
         lk := part.lk;
@@ -105,7 +105,7 @@ class keyed_mutex {
             return true;
         }
 
-        outcome : _int64 = await_waiter(w!!, ms);
+        outcome : long = await_waiter(w!!, ms);
         if(outcome == 1) {
             return true;       // release() handed the key to us
         }
@@ -127,7 +127,7 @@ class keyed_mutex {
     def try_acquire(key: string) : bool {
         part := shard_of(key);
         lk := part.lk;
-        got : _int64 = 0;
+        got : long = 0;
         lock(lk) {
             existing := part.entries.at(key);
             if(existing == null) {
@@ -148,7 +148,7 @@ class keyed_mutex {
         part := shard_of(key);
         lk := part.lk;
         next : waiter? = null;
-        bad : _int64 = 0;
+        bad : long = 0;
         lock(lk) {
             entry := part.entries.at(key);
             if(entry == null) {
@@ -207,10 +207,10 @@ class keyed_mutex {
         check_scope_nesting(sync_support.WITH_KEY, "keyed_mutex.with_keys");
         ordered := sorted_unique(keys);
 
-        taken : _int64 = 0;
+        taken : long = 0;
         failure : throwable? = null;
         try {
-            for(i : _int64 = 0; i < ordered.size(); i++) {
+            for(i : long = 0; i < ordered.size(); i++) {
                 acquire(ordered.at(i));
                 taken++;
             }
@@ -228,7 +228,7 @@ class keyed_mutex {
             unmark_scope(sync_support.WITH_KEY);
         }
 
-        for(i : _int64 = taken - 1; i >= 0; i--) {
+        for(i : long = taken - 1; i >= 0; i--) {
             release(ordered.at(i));
         }
         if(failure != null) {
@@ -239,12 +239,12 @@ class keyed_mutex {
     /** the keys in byte order, each once */
     private def sorted_unique(keys: string[]) : list<string> {
         result := new list<string>();
-        for(i : _int64 = 0; i < sizeof(keys); i++) {
+        for(i : long = 0; i < sizeof(keys); i++) {
             k := keys[i];
-            at : _int64 = 0;
+            at : long = 0;
             found : bool = false;
             while(at < result.size() && !found) {
-                order : _int64 = compare_text(result.at(at), k);
+                order : long = compare_text(result.at(at), k);
                 if(order == 0) {
                     found = true;
                 } else if(order > 0) {
@@ -261,16 +261,16 @@ class keyed_mutex {
     }
 
     /** < 0, 0, > 0 like a byte-wise strcmp */
-    private def compare_text(a: string, b: string) : _int64 {
+    private def compare_text(a: string, b: string) : long {
         x := a.data;
         y := b.data;
-        n : _int64 = sizeof(x);
+        n : long = sizeof(x);
         if(sizeof(y) < n) {
             n = sizeof(y);
         }
-        for(i : _int64 = 0; i < n; i++) {
-            p : _int64 = x[i];
-            q : _int64 = y[i];
+        for(i : long = 0; i < n; i++) {
+            p : long = x[i];
+            q : long = y[i];
             if(p < 0) { p = p + 256; }
             if(q < 0) { q = q + 256; }
             if(p != q) {
@@ -284,7 +284,7 @@ class keyed_mutex {
     def is_locked(key: string) : bool {
         part := shard_of(key);
         lk := part.lk;
-        seen : _int64 = 0;
+        seen : long = 0;
         lock(lk) {
             if(part.entries.at(key) != null) {
                 seen = 1;
@@ -294,9 +294,9 @@ class keyed_mutex {
     }
 
     /** number of keys that are held or waited for right now (a memory check: 0 when nothing is going on) */
-    def key_count() : _int64 {
-        total : _int64 = 0;
-        for(i : _int64 = 0; i < 16; i++) {
+    def key_count() : long {
+        total : long = 0;
+        for(i : long = 0; i < 16; i++) {
             part := shards[i];
             lk := part.lk;
             lock(lk) {
@@ -315,6 +315,6 @@ class keyed_shard {
 
 /** the holder count and the waiters of one key; `users` = the holder plus the waiters */
 class key_entry {
-    users : _int64 = 0;
+    users : long = 0;
     waiters : wait_queue = new wait_queue();
 }

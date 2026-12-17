@@ -5,9 +5,9 @@ import (
 )
 
 /** how animated_show brings its content in and takes it away */
-const SHOW_EXPAND : _int64 = 0;     // it grows open from nothing (pushing what is below it down) and fades in
-const SHOW_FADE   : _int64 = 1;     // it keeps its room and only fades
-const SHOW_SLIDE  : _int64 = 2;     // it grows open, and the content rises into it from below
+const SHOW_EXPAND : long = 0;     // it grows open from nothing (pushing what is below it down) and fades in
+const SHOW_FADE   : long = 1;     // it keeps its room and only fades
+const SHOW_SLIDE  : long = 2;     // it grows open, and the content rises into it from below
 
 /**
  * revealer - content that appears and disappears with a movement instead of
@@ -40,11 +40,11 @@ const SHOW_SLIDE  : _int64 = 2;     // it grows open, and the content rises into
  * shrink away). Keep heavy things out of it, or behind an `if` of their own.
  */
 stable class revealer base widget : behavior, clipper, stateful {
-    private wanted : _int64 = 0;            // 1: should be showing
-    private style : _int64 = SHOW_EXPAND;
-    private progress : decimal = 0;         // 0 gone .. 1 fully there
+    private wanted : long = 0;            // 1: should be showing
+    private style : long = SHOW_EXPAND;
+    private progress : double = 0;         // 0 gone .. 1 fully there
 
-    revealer(visible: _int64, how: _int64) {
+    revealer(visible: long, how: long) {
         attach(self);
         if(visible != 0) { wanted = 1; }
         style = how;
@@ -64,16 +64,16 @@ stable class revealer base widget : behavior, clipper, stateful {
         if(wanted == 0 && progress <= 0) { me.shown = 0; }
     }
 
-    override def clips() : _int64 { return 1; }
+    override def clips() : long { return 1; }
 
     override def kind() : string { return "revealer"; }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
         advance();
-        widest : decimal = 0;
-        tall : decimal = 0;
-        count : _int64 = me.kid_count();
-        for(i : _int64 = 0; i < count; i++) {           // (one child is usual; several are stacked like a column's)
+        widest : double = 0;
+        tall : double = 0;
+        count : long = me.kid_count();
+        for(i : long = 0; i < count; i++) {           // (one child is usual; several are stacked like a column's)
             kid : view = me.kids.at(i);
             kid.measure(min_w, max_w, 0, UNBOUNDED);
             widest = num.larger(widest, kid.want_w);
@@ -87,13 +87,13 @@ stable class revealer base widget : behavior, clipper, stateful {
     }
 
     override def arrange() {
-        eased : decimal = glide.ease(progress);
-        top : decimal = me.inner_y();
+        eased : double = glide.ease(progress);
+        top : double = me.inner_y();
         if(style == SHOW_SLIDE) {
             top = top + (1 - eased) * 24;               // the content rises the last stretch into place
         }
-        count : _int64 = me.kid_count();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = me.kid_count();
+        for(i : long = 0; i < count; i++) {
             kid : view = me.kids.at(i);
             kid.arrange(me.inner_x(), num.nearest(top), kid.want_w, kid.want_h);
             kid.veil = eased;
@@ -114,7 +114,7 @@ stable class revealer base widget : behavior, clipper, stateful {
         }
         host := ui_host.current!!;
         if(moved_at < 0) { moved_at = host.now; }           // the first frame of the movement: no time has passed yet
-        amount : decimal = num.smaller(host.now - moved_at, 0.05) / glide.TIME;
+        amount : double = num.smaller(host.now - moved_at, 0.05) / glide.TIME;
         moved_at = host.now;                                // measured twice in one frame: the second time adds nothing
         if(wanted == 1) { progress = num.smaller(1, progress + amount); }
         else { progress = num.larger(0, progress - amount); }
@@ -124,7 +124,7 @@ stable class revealer base widget : behavior, clipper, stateful {
         host.relayout();
     }
 
-    private moved_at : decimal = 0 - 1;     // the host's clock when the progress was last moved (-1: not moving)
+    private moved_at : double = 0 - 1;     // the host's clock when the progress was last moved (-1: not moving)
 
     override def paint(p: painter) {
     }

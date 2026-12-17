@@ -53,7 +53,7 @@ class call_search {
 
     /** keep what a scope that had the name but nothing fitting said */
     def remember(result: overload_result) {
-        for(i : _int64 = 0; i < result.rejected.size(); i++) { rejected.add(result.rejected.at(i)); }
+        for(i : long = 0; i < result.rejected.size(); i++) { rejected.add(result.rejected.at(i)); }
         if(type_argument_problem.size() == 0) { type_argument_problem = result.type_argument_problem; }
     }
 }
@@ -63,7 +63,7 @@ class call_search {
  *
  * @param callee_node  the name (an N_IDENTIFIER, with the type arguments written after it)
  */
-def call_by_name(context: analysis_context, node: _int64, callee_node: _int64, arguments: list<call_argument>) : bound_expression {
+def call_by_name(context: analysis_context, node: long, callee_node: long, arguments: list<call_argument>) : bound_expression {
     name := name_at(context, callee_node);
     type_arguments := type_arguments_at(context, callee_node);
     if(has_error_type(type_arguments) == 1) { return failed_call(context, node, null, arguments); }
@@ -151,7 +151,7 @@ def call_by_name(context: analysis_context, node: _int64, callee_node: _int64, a
  * a parameter, and there is none). The block of that lambda is then analysed
  * as an ordinary block of this function.
  */
-def built_in_apply(context: analysis_context, node: _int64, arguments: list<call_argument>) : bound_expression? {
+def built_in_apply(context: analysis_context, node: long, arguments: list<call_argument>) : bound_expression? {
     tree : syntax_tree = context.tree;
     if(arguments.size() != 2) { return null; }
     value : call_argument = arguments.at(0);
@@ -160,9 +160,9 @@ def built_in_apply(context: analysis_context, node: _int64, arguments: list<call
     if(block.is_lambda == 0 || block.lambda_parameters >= 0) { return null; }
 
     // the lambda must be the block written AFTER the parentheses, not a second argument inside them
-    lambda_node : _int64 = lambda_node_of(context, block.node);
+    lambda_node : long = lambda_node_of(context, block.node);
     if(lambda_node < 0 || tree.parents!![lambda_node] != node) { return null; }
-    then_node : _int64 = tree.child_of_kind(lambda_node, N_BLOCK);
+    then_node : long = tree.child_of_kind(lambda_node, N_BLOCK);
     if(then_node < 0) { return null; }
     return apply_block(context, node, value.value, value.node, then_node, tree.child_of_kind(node, N_BLOCK));
 }
@@ -173,13 +173,13 @@ def built_in_apply(context: analysis_context, node: _int64, arguments: list<call
  * functions; the first module with something that fits decides.
  */
 def call_in_modules(context: analysis_context, modules: list<sharp_module>, name: string, arguments: list<call_argument>,
-                    type_arguments: list<resolved_type>?, node: _int64, callee_node: _int64, search: call_search) : bound_expression? {
-    for(i : _int64 = 0; i < modules.size(); i++) {
+                    type_arguments: list<resolved_type>?, node: long, callee_node: long, search: call_search) : bound_expression? {
+    for(i : long = 0; i < modules.size(); i++) {
         module := modules.at(i);
         same_name := module.declared.find(name);
         if(same_name == null) { continue; }
         functions := new list<sharp_function>();
-        for(j : _int64 = 0; j < same_name!!.size(); j++) {
+        for(j : long = 0; j < same_name!!.size(); j++) {
             declared := same_name!!.at(j);
             if(declared.kind == D_FIELD && field_holds_function(context, declared as sharp_field)) {
                 found := new lookup_result();
@@ -210,17 +210,17 @@ def call_in_modules(context: analysis_context, modules: list<sharp_module>, name
  *
  * @param at  the place in `modules` of the module whose `functions` these are
  */
-def same_call_in_a_later_module(context: analysis_context, modules: list<sharp_module>, at: _int64, functions: list<sharp_function>,
+def same_call_in_a_later_module(context: analysis_context, modules: list<sharp_module>, at: long, functions: list<sharp_function>,
                                 name: string, arguments: list<call_argument>, type_arguments: list<resolved_type>?,
-                                callee_node: _int64) : _int64 {
+                                callee_node: long) : long {
     here : overload_result? = null;
-    for(i : _int64 = at + 1; i < modules.size(); i++) {
+    for(i : long = at + 1; i < modules.size(); i++) {
         other := modules.at(i);
         if(other == modules.at(at)) { continue; }
         same_name := other.declared.find(name);
         if(same_name == null) { continue; }
         others := new list<sharp_function>();
-        for(j : _int64 = 0; j < same_name!!.size(); j++) {
+        for(j : long = 0; j < same_name!!.size(); j++) {
             declared := same_name!!.at(j);
             if(declared.kind == D_FUNCTION && declared.owner == null) { others.add(declared as sharp_function); }
         }
@@ -246,7 +246,7 @@ def same_call_in_a_later_module(context: analysis_context, modules: list<sharp_m
 }
 
 /** does the field hold a function value? (its type is worked out now if it is written `name := ...`) */
-def field_holds_function(context: analysis_context, field: sharp_field) : _int64 {
+def field_holds_function(context: analysis_context, field: sharp_field) : long {
     if(field.value_type != null) { return field.value_type!!.kind == RT_FUNCTION; }
     if(field.type != null) { return field.type!!.form == TYPE_FUNCTION; }
     return 0;
@@ -264,7 +264,7 @@ def field_holds_function(context: analysis_context, field: sharp_field) : _int64
  */
 def call_in_scope(context: analysis_context, functions: list<sharp_function>, arguments: list<call_argument>,
                   type_arguments: list<resolved_type>?, receiver_class: sharp_class?, on: bound_expression?,
-                  by_plain_name: _int64, node: _int64, name_node: _int64, name: string, search: call_search) : bound_expression? {
+                  by_plain_name: long, node: long, name_node: long, name: string, search: call_search) : bound_expression? {
     result := resolve_overload(context, functions, arguments, type_arguments, receiver_class);
     if(result.tied.size() > 0) {
         if(has_error_argument(arguments) == 0) { report_ambiguous(context, name, name_node, result.tied, arguments); }
@@ -294,8 +294,8 @@ def call_in_scope(context: analysis_context, functions: list<sharp_function>, ar
  * function (E0504), something that cannot be called at all (E0500), or
  * nothing of the name (E0400, with the closest names).
  */
-def report_failed_search(context: analysis_context, search: call_search, named: lookup_result, name: string, node: _int64,
-                         callee_node: _int64, arguments: list<call_argument>) : bound_expression {
+def report_failed_search(context: analysis_context, search: call_search, named: lookup_result, name: string, node: long,
+                         callee_node: long, arguments: list<call_argument>) : bound_expression {
     if(search.rejected.size() > 0) {
         if(has_error_argument(arguments) == 0) { report_rejected(context, search, name, callee_node, arguments); }
         return failed_call(context, node, null, arguments);
@@ -316,7 +316,7 @@ def report_failed_search(context: analysis_context, search: call_search, named: 
 }
 
 /** E0501, or E0515 / E0516 / E0517 / E0518 when the type arguments are all that is wrong */
-def report_rejected(context: analysis_context, search: call_search, name: string, name_node: _int64, arguments: list<call_argument>) {
+def report_rejected(context: analysis_context, search: call_search, name: string, name_node: long, arguments: list<call_argument>) {
     problem := search.type_argument_problem;
     if(problem.size() > 0 && only_type_argument_problems(search)) {
         report_type_arguments(context, problem, name, name_node, search.rejected, arguments);
@@ -329,15 +329,15 @@ def report_rejected(context: analysis_context, search: call_search, name: string
 /**
  * One function of that name, and the argument that does not fit it is a
  * lambda written right there: `apply({ x: string -> ... }, 9)` where
- * `apply(f: (decimal)(decimal), x: decimal)`. "No `apply` takes ..." would
+ * `apply(f: (double)(double), x: double)`. "No `apply` takes ..." would
  * send the reader to the overload list; the useful message is the lambda
  * rule's own - E0801 / E0802 at the parameter of the lambda that is wrong,
  * with what to write. So the lambda is analysed against the parameter's
  * function type, which reports it. Returns 1 when that reported something;
  * 0 leaves the E0501.
  */
-def report_lambda_against_parameter(context: analysis_context, candidate: call_candidate, arguments: list<call_argument>, name: string) : _int64 {
-    position : _int64 = candidate.failed_argument;
+def report_lambda_against_parameter(context: analysis_context, candidate: call_candidate, arguments: list<call_argument>, name: string) : long {
+    position : long = candidate.failed_argument;
     if(position < 0 || position >= arguments.size() || position >= candidate.function.parameters.size()) { return 0; }
     argument := arguments.at(position);
     wanted : resolved_type? = candidate.function.parameters.at(position).value_type;
@@ -348,14 +348,14 @@ def report_lambda_against_parameter(context: analysis_context, candidate: call_c
     }
     if(argument.is_lambda == 0 || argument.named != null || argument.request_node >= 0) { return 0; }
 
-    before : decimal = count_errors(context.session.problems);
+    before : double = count_errors(context.session.problems);
     finish_argument(context, argument, wanted!!, "argument " + (position + 1) + " of `" + name + "`");
     return count_errors(context.session.problems) > before;
 }
 
 /** did every candidate fail on its type arguments (and none on its arguments)? */
-def only_type_argument_problems(search: call_search) : _int64 {
-    for(i : _int64 = 0; i < search.rejected.size(); i++) {
+def only_type_argument_problems(search: call_search) : long {
+    for(i : long = 0; i < search.rejected.size(); i++) {
         if(search.rejected.at(i).type_argument_code.size() == 0) { return 0; }
     }
     return 1;

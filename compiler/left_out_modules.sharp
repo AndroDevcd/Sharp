@@ -53,7 +53,7 @@ def explain_modules_left_out(shown: list<diagnostic>) {
     // the module of each left-out file, read once, and only when the first E0303 is met
     modules : list<string>? = null;
 
-    for(i : _int64 = 0; i < shown.size(); i++) {
+    for(i : long = 0; i < shown.size(); i++) {
         d := shown.at(i);
         if(d.code != "E0303") { continue; }
         if(modules == null) {
@@ -61,7 +61,7 @@ def explain_modules_left_out(shown: list<diagnostic>) {
             foreach(path in left_out_files) { modules!!.add(declared_module_of(path)); }
         }
         missing : string = name_in_backticks(d.message);
-        for(k : _int64 = 0; k < left_out_files.size(); k++) {
+        for(k : long = 0; k < left_out_files.size(); k++) {
             if(modules!!.at(k) != missing) { continue; }
             d.with_note("`" + left_out_files.at(k) + "` declares module `" + missing + "`, but it was left out of this build "
                         + "(`-ignore` / `-ignoredir`, or \"ignore_files\" / \"ignore_folders\" in settings.json)");
@@ -84,18 +84,18 @@ def declared_module_of(path: string) : string {
     } catch(e: throwable) {
         return "";
     }
-    size : _int64 = sizeof(text.data);
+    size : long = sizeof(text.data);
     if(size == 0) { return ""; }
-    characters : _int8[] = text.data!!;
+    characters : char[] = text.data!!;
 
-    at : _int64 = 0;
+    at : long = 0;
     while(at < size) {
         // the first character of the line that is not a space
         while(at < size && (characters[at] == ' ' || characters[at] == '\t')) { at++; }
         if(at + 3 < size && characters[at] == 'm' && characters[at + 1] == 'o' && characters[at + 2] == 'd'
            && (characters[at + 3] == ' ' || characters[at + 3] == '\t')) {
             name := new string_builder("");
-            for(k : _int64 = at + 4; k < size && characters[k] != ';' && characters[k] != '\n'; k++) {
+            for(k : long = at + 4; k < size && characters[k] != ';' && characters[k] != '\n'; k++) {
                 if(characters[k] != ' ' && characters[k] != '\t' && characters[k] != '\r') { name.append(characters[k]); }
             }
             return name.build();
@@ -113,9 +113,9 @@ def declared_module_of(path: string) : string {
  */
 def name_in_backticks(message: string) : string {
     name := new string_builder("");
-    size : _int64 = sizeof(message.data);
-    inside : _int64 = 0;
-    for(i : _int64 = 0; i < size; i++) {
+    size : long = sizeof(message.data);
+    inside : long = 0;
+    for(i : long = 0; i < size; i++) {
         if(message.data[i] == '`') {
             if(inside == 1) { return name.build(); }
             inside = 1;

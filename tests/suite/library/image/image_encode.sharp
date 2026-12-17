@@ -7,37 +7,37 @@ import ( std.testing, std.image, std.io, std.compress, std.util )
  * that reads it), JPEG, GIF (also animated), BMP, and save / load by file name.
  */
 
-def be32(b: _int8[], at: _int64) : _int64 {
+def be32(b: char[], at: long) : long {
     return ((b[at] & 0xff) << 24) | ((b[at + 1] & 0xff) << 16) | ((b[at + 2] & 0xff) << 8) | (b[at + 3] & 0xff);
 }
 
-def le32(b: _int8[], at: _int64) : _int64 {
+def le32(b: char[], at: long) : long {
     return (b[at] & 0xff) | ((b[at + 1] & 0xff) << 8) | ((b[at + 2] & 0xff) << 16) | ((b[at + 3] & 0xff) << 24);
 }
 
-def le16(b: _int8[], at: _int64) : _int64 {
+def le16(b: char[], at: long) : long {
     return (b[at] & 0xff) | ((b[at + 1] & 0xff) << 8);
 }
 
-def slice(b: _int8[], from: _int64, count: _int64) : _int8[] {
-    out := new _int8[count];
-    for(i : _int64 = 0; i < count; i++) { out[i] = b[from + i]; }
+def slice(b: char[], from: long, count: long) : char[] {
+    out := new char[count];
+    for(i : long = 0; i < count; i++) { out[i] = b[from + i]; }
     return out;
 }
 
-def type_at(b: _int8[], at: _int64) : string {
+def type_at(b: char[], at: long) : string {
     return new string(slice(b, at, 4), 0, 4);
 }
 
 /** "" when the PNG is well made, else what is wrong: signature, chunk order, every CRC, the zlib header and its Adler-32, the size of the data */
-def png_problem(b: _int8[]) : string {
+def png_problem(b: char[]) : string {
     if(sizeof(b) < 45) { return "too short"; }
-    sig := new _int64[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
-    for(i : _int64 = 0; i < 8; i++) { if((b[i] & 0xff) != sig[i]) { return "signature"; } }
-    at : _int64 = 8;
+    sig := new long[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+    for(i : long = 0; i < 8; i++) { if((b[i] & 0xff) != sig[i]) { return "signature"; } }
+    at : long = 8;
     first := true;
     seen_end := false;
-    total : _int64 = 0;
+    total : long = 0;
     while(at < sizeof(b)) {
         if(seen_end) { return "bytes after IEND"; }
         if(at + 12 > sizeof(b)) { return "cut chunk"; }
@@ -54,13 +54,13 @@ def png_problem(b: _int8[]) : string {
     }
     if(!seen_end) { return "no IEND"; }
     if(total < 6) { return "no data"; }
-    zlib := new _int8[total];
-    put : _int64 = 0;
-    position : _int64 = 8;
+    zlib := new char[total];
+    put : long = 0;
+    position : long = 8;
     while(position < sizeof(b)) {
         length := be32(b, position);
         if(type_at(b, position + 4) == "IDAT") {
-            for(k : _int64 = 0; k < length; k++) { zlib[put] = b[position + 8 + k]; put++; }
+            for(k : long = 0; k < length; k++) { zlib[put] = b[position + 8 + k]; put++; }
         }
         position = position + 12 + length;
     }
@@ -75,33 +75,33 @@ def png_problem(b: _int8[]) : string {
     h := be32(b, 20);
     depth := b[24] & 0xff;
     ctype := b[25] & 0xff;
-    channels : _int64 = ctype == 0 ? 1 : ctype == 2 ? 3 : ctype == 3 ? 1 : ctype == 4 ? 2 : 4;
+    channels : long = ctype == 0 ? 1 : ctype == 2 ? 3 : ctype == 3 ? 1 : ctype == 4 ? 2 : 4;
     stride := (w * channels * depth + 7) / 8;
     if(sizeof(raw) != (stride + 1) * h) { return "data is " + sizeof(raw) + " bytes, " + ((stride + 1) * h) + " expected"; }
     return "";
 }
 
-def filter_types(b: _int8[]) : _int8[] {
+def filter_types(b: char[]) : char[] {
     // the filter byte of every row (the data of the first IDAT, one chunk is what the encoder makes)
     w := be32(b, 16);
     h := be32(b, 20);
     depth := b[24] & 0xff;
     ctype := b[25] & 0xff;
-    channels : _int64 = ctype == 0 ? 1 : ctype == 2 ? 3 : ctype == 3 ? 1 : ctype == 4 ? 2 : 4;
+    channels : long = ctype == 0 ? 1 : ctype == 2 ? 3 : ctype == 3 ? 1 : ctype == 4 ? 2 : 4;
     stride := (w * channels * depth + 7) / 8;
-    at : _int64 = 8;
+    at : long = 8;
     while(type_at(b, at + 4) != "IDAT") { at = at + 12 + be32(b, at); }
     length := be32(b, at);
     raw := deflate.decompress(slice(b, at + 10, length - 6));
-    out := new _int8[h];
-    for(y : _int64 = 0; y < h; y++) { out[y] = raw[y * (stride + 1)]; }
+    out := new char[h];
+    for(y : long = 0; y < h; y++) { out[y] = raw[y * (stride + 1)]; }
     return out;
 }
 
-def gradient(w: _int64, h: _int64) : image {
+def gradient(w: long, h: long) : image {
     pic := new image(w, h);
-    for(y : _int64 = 0; y < h; y++) {
-        for(x : _int64 = 0; x < w; x++) {
+    for(y : long = 0; y < h; y++) {
+        for(x : long = 0; x < w; x++) {
             pic.put(x, y, image.rgba((x * 255) / (w > 1 ? w - 1 : 1), (y * 255) / (h > 1 ? h - 1 : 1), ((x * 7 + y * 3) % 256), 255));
         }
     }
@@ -109,10 +109,10 @@ def gradient(w: _int64, h: _int64) : image {
 }
 
 /** a picture of `count` different colours */
-def colors_of(w: _int64, h: _int64, count: _int64, alpha: _int64) : image {
+def colors_of(w: long, h: long, count: long, alpha: long) : image {
     pic := new image(w, h);
-    for(y : _int64 = 0; y < h; y++) {
-        for(x : _int64 = 0; x < w; x++) {
+    for(y : long = 0; y < h; y++) {
+        for(x : long = 0; x < w; x++) {
             k := (x + y * w) % count;
             pic.put(x, y, image.rgba((k * 37) % 256, (k * 91 + 5) % 256, (k * 13 + k / 256 * 100) % 256, alpha));
         }
@@ -120,11 +120,11 @@ def colors_of(w: _int64, h: _int64, count: _int64, alpha: _int64) : image {
     return pic;
 }
 
-def noise(w: _int64, h: _int64, seed: _int64, levels: _int64) : image {
+def noise(w: long, h: long, seed: long, levels: long) : image {
     pic := new image(w, h);
     state := seed;
-    for(y : _int64 = 0; y < h; y++) {
-        for(x : _int64 = 0; x < w; x++) {
+    for(y : long = 0; y < h; y++) {
+        for(x : long = 0; x < w; x++) {
             state = (state * 1103515245 + 12345) & 0x7fffffff;
             k := (state >> 8) % levels;
             pic.put(x, y, image.rgba((k * 37) % 256, (k * 91 + 5) % 256, (k * 13) % 256, 255));
@@ -133,10 +133,10 @@ def noise(w: _int64, h: _int64, seed: _int64, levels: _int64) : image {
     return pic;
 }
 
-def worst(a: image, b: image) : _int64 {
+def worst(a: image, b: image) : long {
     if(a.width != b.width || a.height != b.height) { return 1000000; }
-    w : _int64 = 0;
-    for(i : _int64 = 0; i < sizeof(a.pixels); i++) {
+    w : long = 0;
+    for(i : long = 0; i < sizeof(a.pixels); i++) {
         d := (a.pixels[i] & 0xff) - (b.pixels[i] & 0xff);
         if(d < 0) { d = 0 - d; }
         if(d > w) { w = d; }
@@ -147,15 +147,15 @@ def worst(a: image, b: image) : _int64 {
 tests "suite.library.image.encode" {
     tests "png" {
         test "the file is well made: every CRC, the zlib header, the Adler-32, the size of the data" {
-            sizes := new _int64[] { 1, 2, 3, 7, 8, 9, 16, 33 };
-            for(i : _int64 = 0; i < sizeof(sizes); i++) {
+            sizes := new long[] { 1, 2, 3, 7, 8, 9, 16, 33 };
+            for(i : long = 0; i < sizeof(sizes); i++) {
                 pic := gradient(sizes[i], sizes[(i + 3) % sizeof(sizes)]);
                 expect(png_problem(pic.to_png())).named("gradient " + pic.width + "x" + pic.height).should_be("");
             }
         }
         test "an opaque gray picture is written as 8-bit gray" {
             pic := new image(5, 4);
-            for(i : _int64 = 0; i < 20; i++) { pic.put(i % 5, i / 5, image.rgba(i * 12, i * 12, i * 12, 255)); }
+            for(i : long = 0; i < 20; i++) { pic.put(i % 5, i / 5, image.rgba(i * 12, i * 12, i * 12, 255)); }
             bytes := pic.to_png();
             expect(bytes[25] & 0xff).should_be(0);
             expect(bytes[24] & 0xff).should_be(8);
@@ -163,9 +163,9 @@ tests "suite.library.image.encode" {
             expect(image.decode(bytes).same_as(pic));
         }
         test "a picture with at most 256 colours becomes a palette, 1 2 4 or 8 bits by the number of colours" {
-            counts := new _int64[] { 2, 3, 4, 5, 16, 17, 256 };
-            depths := new _int64[] { 1, 2, 2, 4, 4, 8, 8 };
-            for(i : _int64 = 0; i < sizeof(counts); i++) {
+            counts := new long[] { 2, 3, 4, 5, 16, 17, 256 };
+            depths := new long[] { 1, 2, 2, 4, 4, 8, 8 };
+            for(i : long = 0; i < sizeof(counts); i++) {
                 pic := colors_of(23, 12, counts[i], 255);
                 bytes := pic.to_png();
                 expect(bytes[25] & 0xff).named("" + counts[i] + " colours: colour type").should_be(3);
@@ -196,7 +196,7 @@ tests "suite.library.image.encode" {
         }
         test "gray with many alpha levels is gray with alpha" {
             pic := new image(30, 30);
-            for(i : _int64 = 0; i < 900; i++) { pic.put(i % 30, i / 30, image.rgba(i % 256, i % 256, i % 256, 255 - (i * 7) % 250)); }
+            for(i : long = 0; i < 900; i++) { pic.put(i % 30, i / 30, image.rgba(i % 256, i % 256, i % 256, 255 - (i * 7) % 250)); }
             bytes := pic.to_png();
             expect(bytes[25] & 0xff).should_be(4);
             expect(png_problem(bytes)).should_be("");
@@ -209,7 +209,7 @@ tests "suite.library.image.encode" {
             expect(png_problem(gray)).should_be("");
             back := image.decode(gray);
             // (the brightness of Rec. 601)
-            for(i : _int64 = 0; i < 108; i++) {
+            for(i : long = 0; i < 108; i++) {
                 expect(back.pixels[i * 4] & 0xff).should_be(back.pixels[i * 4 + 1] & 0xff);
             }
             rgb := pic.to_png(new encode_options().png_rgb());
@@ -234,12 +234,12 @@ tests "suite.library.image.encode" {
         }
         test "every filter gives the same picture, and a forced one is used for every row" {
             pic := gradient(31, 20);
-            for(f : _int64 = 0; f < 5; f++) {
+            for(f : long = 0; f < 5; f++) {
                 bytes := pic.to_png(new encode_options().png_filter(f).png_rgb());
                 expect(png_problem(bytes)).named("filter " + f).should_be("");
                 expect(image.decode(bytes).same_as(pic), "filter " + f + " round trip");
                 kinds := filter_types(bytes);
-                for(y : _int64 = 0; y < 20; y++) { expect(kinds[y] & 0xff).named("filter " + f + " row " + y).should_be(f); }
+                for(y : long = 0; y < 20; y++) { expect(kinds[y] & 0xff).named("filter " + f + " row " + y).should_be(f); }
             }
         }
         test "the adaptive filter uses more than one kind on a varied picture and is not larger than none" {
@@ -247,16 +247,16 @@ tests "suite.library.image.encode" {
             adaptive := pic.to_png(new encode_options().png_rgb());
             none := pic.to_png(new encode_options().png_filter(0).png_rgb());
             kinds := filter_types(adaptive);
-            seen := new _int64[5];
-            for(y : _int64 = 0; y < 64; y++) { seen[kinds[y] & 0xff] = 1; }
+            seen := new long[5];
+            for(y : long = 0; y < 64; y++) { seen[kinds[y] & 0xff] = 1; }
             expect(seen[0] + seen[1] + seen[2] + seen[3] + seen[4] >= 1);
             expect(sizeof(adaptive) <= sizeof(none));
             expect(image.decode(adaptive).same_as(pic));
         }
         test "a higher level is not larger on compressible data" {
             pic := new image(200, 100);
-            for(y : _int64 = 0; y < 100; y++) {
-                for(x : _int64 = 0; x < 200; x++) { pic.put(x, y, ((x / 10 + y / 10) % 2 == 0) ? image.rgba(10, 200, 30, 255) : image.rgba(250, 20, 90, 255)); }
+            for(y : long = 0; y < 100; y++) {
+                for(x : long = 0; x < 200; x++) { pic.put(x, y, ((x / 10 + y / 10) % 2 == 0) ? image.rgba(10, 200, 30, 255) : image.rgba(250, 20, 90, 255)); }
             }
             quick := pic.to_png(new encode_options().png_level(1).png_rgb());
             small := pic.to_png(new encode_options().png_level(9).png_rgb());
@@ -269,7 +269,7 @@ tests "suite.library.image.encode" {
         }
         test "every level gives the same picture" {
             pic := noise(50, 40, 3, 300);
-            for(level : _int64 = 1; level <= 9; level++) {
+            for(level : long = 1; level <= 9; level++) {
                 bytes := pic.to_png(new encode_options().png_level(level));
                 expect(image.decode(bytes).same_as(pic), "level " + level);
             }
@@ -334,8 +334,8 @@ tests "suite.library.image.encode" {
         }
         test "4:4:4 keeps a hard colour edge that 4:2:0 smears" {
             pic := new image(32, 16);
-            for(y : _int64 = 0; y < 16; y++) {
-                for(x : _int64 = 0; x < 32; x++) { pic.put(x, y, x % 2 == 0 ? image.rgba(255, 0, 0, 255) : image.rgba(0, 0, 255, 255)); }
+            for(y : long = 0; y < 16; y++) {
+                for(x : long = 0; x < 32; x++) { pic.put(x, y, x % 2 == 0 ? image.rgba(255, 0, 0, 255) : image.rgba(0, 0, 255, 255)); }
             }
             full := image.decode(pic.to_jpeg(new encode_options().quality(100).chroma_subsampled(false)));
             half := image.decode(pic.to_jpeg(new encode_options().quality(100).chroma_subsampled(true)));
@@ -347,7 +347,7 @@ tests "suite.library.image.encode" {
             gray := pic.to_jpeg(new encode_options().jpeg_gray(true));
             expect(sizeof(gray) < sizeof(color));
             back := image.decode(gray);
-            for(i : _int64 = 0; i < 1024; i++) {
+            for(i : long = 0; i < 1024; i++) {
                 expect(back.pixels[i * 4] & 0xff).should_be(back.pixels[i * 4 + 1] & 0xff);
                 expect(back.pixels[i * 4] & 0xff).should_be(back.pixels[i * 4 + 2] & 0xff);
             }
@@ -363,8 +363,8 @@ tests "suite.library.image.encode" {
             expect(image.green_of(white.pixel(8, 8)) > 240);
         }
         test "odd sizes work: 1 x 1, 1 x 17, 17 x 1, 15 x 15" {
-            sizes := new _int64[] { 1, 1, 1, 17, 17, 1, 15, 15 };
-            for(i : _int64 = 0; i < sizeof(sizes); i = i + 2) {
+            sizes := new long[] { 1, 1, 1, 17, 17, 1, 15, 15 };
+            for(i : long = 0; i < sizeof(sizes); i = i + 2) {
                 pic := gradient(sizes[i], sizes[i + 1]);
                 back := image.decode(pic.to_jpeg());
                 expect(back.width).named("width of " + sizes[i] + "x" + sizes[i + 1]).should_be(sizes[i]);
@@ -386,8 +386,8 @@ tests "suite.library.image.encode" {
             expect(image.decode(bytes).same_as(pic));
         }
         test "up to 256 exact colours are kept exactly, including the string table running full" {
-            counts := new _int64[] { 3, 4, 5, 17, 100, 255, 256 };
-            for(i : _int64 = 0; i < sizeof(counts); i++) {
+            counts := new long[] { 3, 4, 5, 17, 100, 255, 256 };
+            for(i : long = 0; i < sizeof(counts); i++) {
                 pic := colors_of(61, 53, counts[i], 255);
                 expect(image.decode(pic.to_gif()).same_as(pic), "" + counts[i] + " colours");
             }
@@ -411,14 +411,14 @@ tests "suite.library.image.encode" {
             // (the gradient has 64 * 64 colours: a median cut of 5 bits a channel is within 8 or so of each channel)
             expect(worst(pic, back) <= 40, "worst " + worst(pic, back));
             seen := new hash_map<string, bool>();
-            for(i : _int64 = 0; i < 4096; i++) { seen.put("" + back.pixel(i % 64, i / 64), true); }
+            for(i : long = 0; i < 4096; i++) { seen.put("" + back.pixel(i % 64, i / 64), true); }
             expect(seen.size() <= 256, "colours " + seen.size());
         }
         test "gif_colors limits the palette" {
             pic := colors_of(40, 40, 200, 255);
             few := image.decode(pic.to_gif(new encode_options().gif_colors(8)));
             seen := new hash_map<string, bool>();
-            for(i : _int64 = 0; i < 1600; i++) { seen.put("" + few.pixel(i % 40, i / 40), true); }
+            for(i : long = 0; i < 1600; i++) { seen.put("" + few.pixel(i % 40, i / 40), true); }
             expect(seen.size() <= 8, "colours " + seen.size());
             two := image.decode(colors_of(8, 8, 2, 255).to_gif(new encode_options().gif_colors(2)));
             expect(two.same_as(colors_of(8, 8, 2, 255)));
@@ -429,10 +429,10 @@ tests "suite.library.image.encode" {
             dithered := image.decode(pic.to_gif(new encode_options().gif_colors(8).gif_dither(true)));
             expect(!plain.same_as(dithered));
             // the mean brightness of a row is nearer the original with dither than the banded picture, or at least not far from it
-            sum_a : _int64 = 0;
-            sum_b : _int64 = 0;
-            sum_o : _int64 = 0;
-            for(x : _int64 = 0; x < 64; x++) {
+            sum_a : long = 0;
+            sum_b : long = 0;
+            sum_o : long = 0;
+            for(x : long = 0; x < 64; x++) {
                 sum_a = sum_a + image.green_of(plain.pixel(x, 8));
                 sum_b = sum_b + image.green_of(dithered.pixel(x, 8));
                 sum_o = sum_o + image.green_of(pic.pixel(x, 8));
@@ -515,7 +515,7 @@ tests "suite.library.image.encode" {
         }
         test "many frames" {
             movie := new animated_image();
-            for(i : _int64 = 0; i < 60; i++) {
+            for(i : long = 0; i < 60; i++) {
                 frame := new image(16, 16);
                 frame.fill_rect(i % 16, 0, 1, 16, image.rgba(255, 255, 0, 255));
                 movie.add_frame(frame, 40);
@@ -558,7 +558,7 @@ tests "suite.library.image.encode" {
             expect(bytes[122 + 11] & 0xff).should_be(4);
         }
         test "a BMP round trips with alpha, whatever the width" {
-            for(w : _int64 = 1; w <= 9; w++) {
+            for(w : long = 1; w <= 9; w++) {
                 pic := colors_of(w, 5, 7, 255);
                 pic.put(0, 0, image.rgba(9, 9, 9, 33));
                 expect(image.decode(pic.to_bmp()).same_as(pic), "width " + w);
@@ -570,7 +570,7 @@ tests "suite.library.image.encode" {
         test "save and load by the ending of the name" {
             pic := colors_of(20, 10, 5, 255);
             names := new string[] { "/tmp/sharp_image_test_a.png", "/tmp/sharp_image_test_b.gif", "/tmp/sharp_image_test_c.bmp", "/tmp/sharp_image_test_d.PNG" };
-            for(i : _int64 = 0; i < sizeof(names); i++) {
+            for(i : long = 0; i < sizeof(names); i++) {
                 pic.save(names[i]);
                 expect(image.load(names[i]).same_as(pic), names[i]);
                 expect(image.info_of_file(names[i]).width).should_be(20);

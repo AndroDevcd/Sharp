@@ -57,26 +57,26 @@ stable class main_queue {
      * window's loop calls it every turn; a program without a window calls it
      * itself. Gives how many were run.
      */
-    static def run_waiting() : _int64 {
+    static def run_waiting() : long {
         // take the whole batch out under the lock, run it outside: an action may hand over more
         batch : list<queued_action> = new list<queued_action>();
         lock(guard) {
-            count : _int64 = waiting.size();
-            for(i : _int64 = 0; i < count; i++) {
+            count : long = waiting.size();
+            for(i : long = 0; i < count; i++) {
                 batch.add(waiting.at(i));
             }
             waiting.clear();
         }
-        ran : _int64 = batch.size();
-        for(i : _int64 = 0; i < ran; i++) {
+        ran : long = batch.size();
+        for(i : long = 0; i < ran; i++) {
             batch.at(i).run();
         }
         return ran;
     }
 
     /** how many blocks are waiting to be run */
-    static def waiting_count() : _int64 {
-        count : _int64 = 0;
+    static def waiting_count() : long {
+        count : long = 0;
         lock(guard) {
             count = waiting.size();
         }

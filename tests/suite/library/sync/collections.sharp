@@ -25,17 +25,17 @@ class state {
 }
 
 class page {
-    n : _int64 = 0;
-    page(n: _int64) { self->n = n; }
+    n : long = 0;
+    page(n: long) { self->n = n; }
 }
 
-warmed_up : decimal = 0;
+warmed_up : double = 0;
 
 def warm_up() {
     if(warmed_up == 1) { return; }
     warmed_up = 1;
     run_blocking({ ->
-        for(i : decimal = 0; i < 20; i++) {
+        for(i : double = 0; i < 20; i++) {
             w := deferred { delay(1); return 10; };
             w.await();
             k := launch({ -> yield(); delay(1); });
@@ -53,7 +53,7 @@ def spawn(g: wait_group, block: ()()) {
 }
 
 /** a caller of the flight for `key`; the result goes into `seen` (an array of objects) at `at` */
-def call_flight(g: wait_group, f: single_flight<page>, s: state, key: string, seen: page[], at: _int64, ms: decimal) {
+def call_flight(g: wait_group, f: single_flight<page>, s: state, key: string, seen: page[], at: long, ms: double) {
     spawn(g, { ->
         seen[at] = f.call(key, { -> (page) s.ran.increment(); delay(ms); return new page(1); });
     });
@@ -71,7 +71,7 @@ def failing_flight(g: wait_group, f: single_flight<page>, s: state, key: string)
 
 def use_pool(g: wait_group, p: object_pool<page>, s: state) {
     spawn(g, { ->
-        for(i : decimal = 0; i < 40; i++) {
+        for(i : double = 0; i < 40; i++) {
             p.with_item({ x: page ->
                 now_inside := s.inside.increment();
                 s.peak.raise_to(now_inside);
@@ -83,9 +83,9 @@ def use_pool(g: wait_group, p: object_pool<page>, s: state) {
     });
 }
 
-def bump_map(g: wait_group, m: sharded_map<string, int_ref>, key: string, times: decimal) {
+def bump_map(g: wait_group, m: sharded_map<string, int_ref>, key: string, times: double) {
     spawn(g, { ->
-        for(i : decimal = 0; i < times; i++) {
+        for(i : double = 0; i < times; i++) {
             m.compute(key, { old: int_ref? -> (int_ref?) if(old == null) return 1; return old!!.value + 1; });
         }
     });
@@ -113,10 +113,10 @@ tests "suite.library.sync.collections" {
             s := new state();
             g := new wait_group();
             seen := new page[40];
-            for(i : _int64 = 0; i < 40; i++) { call_flight(g, f, s, "page", seen, i, 80); }
+            for(i : long = 0; i < 40; i++) { call_flight(g, f, s, "page", seen, i, 80); }
             expect_true(g.wait_for(20000));
             expect(s.ran.read()).should_be(1);
-            for(i : _int64 = 0; i < 40; i++) {
+            for(i : long = 0; i < 40; i++) {
                 if(seen[i] == null || (seen[i] as object) != (seen[0] as object)) { s.wrong.increment(); }
             }
             expect(s.wrong.read()).should_be(0);
@@ -139,7 +139,7 @@ tests "suite.library.sync.collections" {
             f := new single_flight<page>();
             s := new state();
             g := new wait_group();
-            for(i : decimal = 0; i < 10; i++) { failing_flight(g, f, s, "bad"); }
+            for(i : double = 0; i < 10; i++) { failing_flight(g, f, s, "bad"); }
             expect_true(g.wait_for(20000));
             expect(s.ran.read()).should_be(1);
             expect(s.count.read()).should_be(10);
@@ -220,15 +220,15 @@ tests "suite.library.sync.collections" {
             f := new single_flight<page>();
             s := new state();
             threads := new thread[6];
-            for(t : decimal = 0; t < 6; t++) {
-                threads[t] = new thread("caller", { args: object[] -> (int_ref)
+            for(t : double = 0; t < 6; t++) {
+                threads[t] = new thread("caller", { args: object[] -> (int)
                     r := f.call("shared", { -> (page) s.ran.increment(); delay(100); return new page(1); });
                     if(r.n != 1) { s.wrong.increment(); }
                     return 0;
                 });
                 threads[t].start();
             }
-            for(t : decimal = 0; t < 6; t++) { threads[t].join(); }
+            for(t : double = 0; t < 6; t++) { threads[t].join(); }
             expect(s.wrong.read()).should_be(0);
             expect_true(s.ran.read() >= 1);
             expect_true(s.ran.read() <= 3);
@@ -237,10 +237,10 @@ tests "suite.library.sync.collections" {
         test "no lost wake-up: 200 flights of 5 callers each" {
             f := new single_flight<page>();
             s := new state();
-            for(round : decimal = 0; round < 200; round++) {
+            for(round : double = 0; round < 200; round++) {
                 g := new wait_group();
                 seen := new page[5];
-                for(i : _int64 = 0; i < 5; i++) { call_flight(g, f, s, "k", seen, i, 1); }
+                for(i : long = 0; i < 5; i++) { call_flight(g, f, s, "k", seen, i, 1); }
                 if(!g.wait_for(10000)) { s.wrong.increment(); }
             }
             expect(s.wrong.read()).should_be(0);
@@ -263,8 +263,8 @@ tests "suite.library.sync.collections" {
         test "more than max_idle given back are dropped" {
             p := new object_pool<page>({ -> (page) return new page(0); }, 2);
             items := new page[5];
-            for(i : decimal = 0; i < 5; i++) { items[i] = p.take(); }
-            for(i : decimal = 0; i < 5; i++) { p.give(items[i]); }
+            for(i : double = 0; i < 5; i++) { items[i] = p.take(); }
+            for(i : double = 0; i < 5; i++) { p.give(items[i]); }
             expect(p.idle_count()).should_be(2);
         }
 
@@ -324,7 +324,7 @@ tests "suite.library.sync.collections" {
             g := new wait_group();
             s := new state();
             served := new atomic_int[3];
-            for(i : _int64 = 0; i < 3; i++) {
+            for(i : long = 0; i < 3; i++) {
                 served[i] = new atomic_int();
                 taker_in_order(g, p, s, served[i]);
                 delay(20);
@@ -370,13 +370,13 @@ tests "suite.library.sync.collections" {
             s := new state();
             p := object_pool<page>.bounded({ -> (page) s.ran.increment(); return new page(0); }, 4);
             g := new wait_group();
-            for(i : decimal = 0; i < 30; i++) { use_pool(g, p, s); }
+            for(i : double = 0; i < 30; i++) { use_pool(g, p, s); }
             expect_true(g.wait_for(60000));
             expect_true(s.peak.read() <= 4);
             expect(s.ran.read()).should_be(4);
             expect(p.idle_count()).should_be(4);
-            total : _int64 = 0;
-            for(i : decimal = 0; i < 4; i++) { total = total + p.take().n; }
+            total : long = 0;
+            for(i : double = 0; i < 4; i++) { total = total + p.take().n; }
             expect(total).named("every use counted on some object").should_be(30 * 40);
         }
 
@@ -384,9 +384,9 @@ tests "suite.library.sync.collections" {
             s := new state();
             p := object_pool<page>.bounded({ -> (page) s.ran.increment(); return new page(0); }, 3);
             threads := new thread[6];
-            for(t : decimal = 0; t < 6; t++) {
-                threads[t] = new thread("user", { args: object[] -> (int_ref)
-                    for(i : decimal = 0; i < 100; i++) {
+            for(t : double = 0; t < 6; t++) {
+                threads[t] = new thread("user", { args: object[] -> (int)
+                    for(i : double = 0; i < 100; i++) {
                         x := p.take();
                         n := s.inside.increment();
                         s.peak.raise_to(n);
@@ -398,7 +398,7 @@ tests "suite.library.sync.collections" {
                 });
                 threads[t].start();
             }
-            for(t : decimal = 0; t < 6; t++) { threads[t].join(); }
+            for(t : double = 0; t < 6; t++) { threads[t].join(); }
             expect_true(s.peak.read() <= 3);
             expect_true(s.ran.read() >= 1);
             expect_true(s.ran.read() <= 3);
@@ -429,14 +429,14 @@ tests "suite.library.sync.collections" {
 
         test "a shard count of 1 works, 0 is refused" {
             m := new sharded_map<string, int_ref>(1);
-            for(i : decimal = 0; i < 100; i++) { m.put("k" + i, 1); }
+            for(i : double = 0; i < 100; i++) { m.put("k" + i, 1); }
             expect(m.size()).should_be(100);
             expect_throws<illegal_argument_exception>() { new sharded_map<string, int_ref>(0); };
         }
 
         test "whole-number keys" {
             m := new sharded_map<int_ref, string>();
-            for(i : decimal = 0; i < 500; i++) { m.put(i, "v" + i); }
+            for(i : double = 0; i < 500; i++) { m.put(i, "v" + i); }
             expect(m.size()).should_be(500);
             expect(m.at(123)!!).should_be("v123");
             expect(m.keys().size()).should_be(500);
@@ -483,8 +483,8 @@ tests "suite.library.sync.collections" {
 
         test "entries, keys, for_each and clear" {
             m := new sharded_map<string, int_ref>();
-            for(i : decimal = 0; i < 50; i++) { m.put("k" + i, i); }
-            sum : decimal = 0;
+            for(i : double = 0; i < 50; i++) { m.put("k" + i, i); }
+            sum : double = 0;
             m.for_each({ k: string, v: int_ref -> sum = sum + v.value; });
             expect(sum).should_be(1225);
             expect(m.entries().size()).should_be(50);
@@ -495,7 +495,7 @@ tests "suite.library.sync.collections" {
         test "8 coroutines add to the same 4 keys with compute: not one increment is lost" {
             m := new sharded_map<string, int_ref>();
             g := new wait_group();
-            for(i : decimal = 0; i < 8; i++) {
+            for(i : double = 0; i < 8; i++) {
                 bump_map(g, m, "a", 250);
                 bump_map(g, m, "b", 250);
                 bump_map(g, m, "c", 250);
@@ -511,11 +511,11 @@ tests "suite.library.sync.collections" {
         test "plain threads put 400 keys each into one map and remove half of them: the final contents are exact" {
             m := new sharded_map<int_ref, int_ref>();
             threads := new thread[6];
-            for(t : decimal = 0; t < 6; t++) {
+            for(t : double = 0; t < 6; t++) {
                 threads[t] = writer_thread(m, t);
                 threads[t].start();
             }
-            for(t : decimal = 0; t < 6; t++) { threads[t].join(); }
+            for(t : double = 0; t < 6; t++) { threads[t].join(); }
             expect(m.size()).should_be(1200);
             expect_true(m.contains_key(7));
             expect_false(m.contains_key(0));
@@ -525,16 +525,16 @@ tests "suite.library.sync.collections" {
             m := new sharded_map<string, page>();
             s := new state();
             threads := new thread[6];
-            for(t : decimal = 0; t < 6; t++) {
-                threads[t] = new thread("creator", { args: object[] -> (int_ref)
-                    for(i : decimal = 0; i < 200; i++) {
+            for(t : double = 0; t < 6; t++) {
+                threads[t] = new thread("creator", { args: object[] -> (int)
+                    for(i : double = 0; i < 200; i++) {
                         m.get_or_create("key" + i, { -> (page) s.ran.increment(); return new page(1); });
                     }
                     return 0;
                 });
                 threads[t].start();
             }
-            for(t : decimal = 0; t < 6; t++) { threads[t].join(); }
+            for(t : double = 0; t < 6; t++) { threads[t].join(); }
             expect(s.ran.read()).should_be(200);
             expect(m.size()).should_be(200);
         }
@@ -544,11 +544,11 @@ tests "suite.library.sync.collections" {
             s := new state();
             m.put("k", new page(0));
             g := new wait_group();
-            for(w : decimal = 0; w < 2; w++) {
-                spawn(g, { -> for(i : decimal = 0; i < 300; i++) { m.put("k", new page(i)); } });
+            for(w : double = 0; w < 2; w++) {
+                spawn(g, { -> for(i : double = 0; i < 300; i++) { m.put("k", new page(i)); } });
             }
-            for(r : decimal = 0; r < 4; r++) {
-                spawn(g, { -> for(i : decimal = 0; i < 300; i++) { x := m.at("k"); if(x == null) { s.wrong.increment(); } } });
+            for(r : double = 0; r < 4; r++) {
+                spawn(g, { -> for(i : double = 0; i < 300; i++) { x := m.at("k"); if(x == null) { s.wrong.increment(); } } });
             }
             expect_true(g.wait_for(60000));
             expect(s.wrong.read()).should_be(0);
@@ -566,12 +566,12 @@ def taker_in_order(g: wait_group, p: object_pool<page>, s: state, position: atom
 }
 
 /** a thread that puts 400 keys offset, offset + 6, ... and removes every second of them */
-def writer_thread(m: sharded_map<int_ref, int_ref>, offset: decimal) : thread {
-    return new thread("writer", { args: object[] -> (int_ref)
-        for(i : decimal = 0; i < 400; i++) {
+def writer_thread(m: sharded_map<int_ref, int_ref>, offset: double) : thread {
+    return new thread("writer", { args: object[] -> (int)
+        for(i : double = 0; i < 400; i++) {
             m.put((i * 6) + offset, 1);
         }
-        for(i : decimal = 0; i < 400; i += 2) {
+        for(i : double = 0; i < 400; i += 2) {
             m.remove((i * 6) + offset);
         }
         return 0;

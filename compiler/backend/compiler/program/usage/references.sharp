@@ -37,7 +37,7 @@ import (
  */
 class use_collector {
     uses : list<sharp_declaration>;         // of the owner being walked, each once
-    stamp : _int64 = 0;                     // marks what is already in `uses`
+    stamp : long = 0;                     // marks what is already in `uses`
     expressions : list<bound_expression>;   // the walk's work lists, shared by every tree
     statements : list<bound_statement>;
     definitions : list<type_definition>;    // component definitions walked for this owner (a circle is possible)
@@ -50,7 +50,7 @@ class use_collector {
     }
 
     /** start collecting for another owner */
-    def start(next_stamp: _int64) {
+    def start(next_stamp: long) {
         uses = new list<sharp_declaration>();       // the list before now belongs to its owner
         if(definitions.size() > 0) { definitions = new list<type_definition>(); }   // nearly always empty: keep it
         stamp = next_stamp;
@@ -74,7 +74,7 @@ class use_collector {
     /** what a conversion runs: a constructor or `init(x)`, the `value` field of a number class */
     def note_conversion(how: conversion?) {
         current : conversion? = how;
-        for(depth : _int64 = 0; current != null && depth < 8; depth++) {
+        for(depth : long = 0; current != null && depth < 8; depth++) {
             note(current!!.function);
             note(current!!.field);
             current = current!!.inner;
@@ -118,7 +118,7 @@ def drain(collector: use_collector) {
 
 /** what a statement itself names, beside its parts: a start object, a caught class, asm operands */
 def note_statement(statement: bound_statement, collector: use_collector) {
-    kind : _int64 = statement.kind;
+    kind : long = statement.kind;
     if(kind == BS_LOCAL_DECLARATION) {
         declaration := statement as bound_local_declaration;
         collector.note(declaration.default_constructor);
@@ -127,12 +127,12 @@ def note_statement(statement: bound_statement, collector: use_collector) {
         collector.note_conversion((statement as bound_foreach).item_conversion);
     } else if(kind == BS_TRY) {
         catches := (statement as bound_try).catches;
-        for(i : _int64 = 0; i < catches.size(); i++) { collector.note(catches.at(i).caught); }
+        for(i : long = 0; i < catches.size(); i++) { collector.note(catches.at(i).caught); }
     } else if(kind == BS_ASM) {
         instructions := (statement as bound_asm).instructions;
-        for(i : _int64 = 0; i < instructions.size(); i++) {
+        for(i : long = 0; i < instructions.size(); i++) {
             operands := instructions.at(i).operands;
-            for(j : _int64 = 0; j < operands.size(); j++) {
+            for(j : long = 0; j < operands.size(); j++) {
                 operand := operands.at(j);
                 collector.note(operand.field);
                 collector.note(operand.function);
@@ -144,7 +144,7 @@ def note_statement(statement: bound_statement, collector: use_collector) {
 
 /** what one expression itself names (its parts are walked by the caller) */
 def note_expression(expression: bound_expression, collector: use_collector) {
-    kind : _int64 = expression.kind;
+    kind : long = expression.kind;
     if(kind == BX_CALL) { collector.note((expression as bound_call).function); }
     else if(kind == BX_FIELD) { collector.note((expression as bound_field).field); }
     else if(kind == BX_NEW) {
@@ -189,7 +189,7 @@ def note_expression(expression: bound_expression, collector: use_collector) {
  * walk must still end).
  */
 def note_definition(definition: type_definition, collector: use_collector) {
-    for(i : _int64 = 0; i < collector.definitions.size(); i++) {
+    for(i : long = 0; i < collector.definitions.size(); i++) {
         if(collector.definitions.at(i) == definition) { return; }
     }
     collector.definitions.add(definition);

@@ -34,7 +34,7 @@ class stopwatch {
     /** the elapsed() value at the moment of the last lap (or zero) */
     private last_lap_mark : duration;
     private lap_times : duration[];
-    private lap_total : _int64 = 0;
+    private lap_total : long = 0;
 
     /** a stopped stopwatch on the system clock, showing zero */
     stopwatch() {
@@ -126,7 +126,7 @@ class stopwatch {
     }
 
     /** `elapsed()` in whole milliseconds */
-    def elapsed_millis(): decimal {
+    def elapsed_millis(): double {
         return elapsed().to_millis();
     }
 
@@ -152,7 +152,7 @@ class stopwatch {
 
         if(lap_total >= sizeof(lap_times)) {
             bigger : duration[] = new duration[sizeof(lap_times) * 2];
-            for(i : _int64 = 0; i < lap_total; i++) {
+            for(i : long = 0; i < lap_total; i++) {
                 bigger[i] = lap_times[i];
             }
             lap_times = bigger;
@@ -163,7 +163,7 @@ class stopwatch {
     }
 
     /** how many laps have been recorded since the last reset */
-    def lap_count(): decimal {
+    def lap_count(): double {
         return lap_total;
     }
 
@@ -171,7 +171,7 @@ class stopwatch {
      * The time of lap number `index` (0 is the first lap).
      * @throws out_of_bounds_exception when there is no such lap
      */
-    def lap_at(index: decimal): duration {
+    def lap_at(index: double): duration {
         if(index < 0 || index >= lap_total) {
             throw new out_of_bounds_exception("lap " + time_math.whole_text(index) + " does not exist, there are "
                 + time_math.whole_text(lap_total) + " laps");
@@ -182,7 +182,7 @@ class stopwatch {
     /** all recorded lap times in order, as a new array (empty when there are none) */
     def laps(): duration[] {
         result : duration[] = new duration[lap_total];
-        for(i : _int64 = 0; i < lap_total; i++) {
+        for(i : long = 0; i < lap_total; i++) {
             result[i] = lap_times[i];
         }
         return result;

@@ -29,12 +29,12 @@ class temp_files {
     /** the temporary directory once it is known, "" before */
     private static directory_path : string = "";
     /** counts the names handed out, so two names made in the same millisecond differ */
-    private static counter : _int64 = 0;
+    private static counter : long = 0;
     /**
      * Differs from one running program to the next, so two programs started at the same
      * moment do not pick the same name between looking for it and creating it (0: not made yet).
      */
-    private static run_token : _int64 = 0;
+    private static run_token : long = 0;
     /** the paths created through this class that cleanup() still has to delete */
     private static created := new list<string>();
 
@@ -64,7 +64,7 @@ class temp_files {
     /** look for the temporary directory of the system (see the class comment) */
     private static def find_directory() : string {
         if(build.is_windows()) {
-            probe := new file("sharp_tmpdir_probe_" + io_strings.int_to_string(utc_mills().value) + ".tmp");
+            probe := new file("sharp_tmpdir_probe_" + io_strings.int_to_string(utc_mills()) + ".tmp");
             found : string = ".";
             command : string = "echo %TEMP%> " + io_strings.shell_quote(probe.path);
             status := sys(command);
@@ -106,9 +106,9 @@ class temp_files {
      * the temporary directory.
      */
     static def new_path_in(dir: string, prefix: string, suffix: string) : string {
-        sep : _int64 = std.io#path.separator();
+        sep : long = std.io#path.separator();
         if(run_token == 0) {
-            run_token = vm.time_in_nanoseconds().value % 1000000000000 + 1;
+            run_token = vm.time_in_nanoseconds() % 1000000000000 + 1;
         }
         while(true) {
             counter++;
@@ -118,7 +118,7 @@ class temp_files {
                 buf.append_char(sep);
             }
             buf.append(prefix);
-            buf.append(io_strings.int_to_hex(utc_mills().value, 0));
+            buf.append(io_strings.int_to_hex(utc_mills(), 0));
             buf.append_char('_');
             buf.append(io_strings.int_to_hex(run_token, 0));
             buf.append_char('_');
@@ -179,7 +179,7 @@ class temp_files {
     }
 
     /** how many files and directories created through this class cleanup() would try to delete */
-    static def pending() : _int64 {
+    static def pending() : long {
         return created.size();
     }
 
@@ -188,10 +188,10 @@ class temp_files {
      * through this class and still exists. Returns how many were deleted.
      * Things that were already deleted by the program are skipped quietly.
      */
-    static def cleanup() : _int64 {
-        deleted : _int64 = 0;
-        count : _int64 = created.size();
-        for(i : _int64 = 0; i < count; i++) {
+    static def cleanup() : long {
+        deleted : long = 0;
+        count : long = created.size();
+        for(i : long = 0; i < count; i++) {
             f := new file(created.at(i));
             if(f.exists()) {
                 if(f.delete_recursively()) {

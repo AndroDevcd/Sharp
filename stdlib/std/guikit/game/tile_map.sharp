@@ -30,86 +30,86 @@ import (
  */
 stable class tile_map {
     sheet : sprite_sheet;
-    columns : _int64 = 0;           // tiles across
-    rows : _int64 = 0;              // tiles down
-    tiles : _int32[];               // row after row: the tile at (column, row) is tiles[row * columns + column]
-    tile_width : decimal = 0;       // the size a tile is painted at
-    tile_height : decimal = 0;
+    columns : long = 0;           // tiles across
+    rows : long = 0;              // tiles down
+    tiles : int[];               // row after row: the tile at (column, row) is tiles[row * columns + column]
+    tile_width : double = 0;       // the size a tile is painted at
+    tile_height : double = 0;
 
     private walls : bool[];         // walls[n]: is tile n solid?
 
-    tile_map(tile_set: sprite_sheet, across: _int64, down: _int64) {
+    tile_map(tile_set: sprite_sheet, across: long, down: long) {
         sheet = tile_set;
         columns = across;
         rows = down;
-        tiles = new _int32[across * down];
+        tiles = new int[across * down];
         tile_width = tile_set.frame_width;
         tile_height = tile_set.frame_height;
         walls = new bool[tile_set.frames() + 1];
     }
 
     /** paint every tile at this size instead of the sheet's own. Returns the map. */
-    def tile_size(w: decimal, h: decimal) : tile_map {
+    def tile_size(w: double, h: double) : tile_map {
         tile_width = w;
         tile_height = h;
         return self;
     }
 
     /** the whole map's size, in painted pixels */
-    def width() : decimal { return columns * tile_width; }
-    def height() : decimal { return rows * tile_height; }
+    def width() : double { return columns * tile_width; }
+    def height() : double { return rows * tile_height; }
 
     /** put a tile at (column, row); outside the map nothing happens */
-    def put(column: _int64, row: _int64, tile: _int32) {
+    def put(column: long, row: long, tile: int) {
         if(column < 0 || row < 0 || column >= columns || row >= rows) { return; }
         tiles[row * columns + column] = tile;
     }
 
     /** the tile at (column, row); 0 outside the map */
-    def at(column: _int64, row: _int64) : _int32 {
+    def at(column: long, row: long) : int {
         if(column < 0 || row < 0 || column >= columns || row >= rows) { return 0; }
         return tiles[row * columns + column];
     }
 
     /** the same tile over a block: `across` columns and `down` rows from (column, row) */
-    def fill(column: _int64, row: _int64, across: _int64, down: _int64, tile: _int32) {
-        for(r : _int64 = row; r < row + down; r++) {
-            for(c : _int64 = column; c < column + across; c++) {
+    def fill(column: long, row: long, across: long, down: long, tile: int) {
+        for(r : long = row; r < row + down; r++) {
+            for(c : long = column; c < column + across; c++) {
                 put(c, r, tile);
             }
         }
     }
 
     /** the tile under the point (x, y) of the map, in painted pixels; 0 outside the map */
-    def tile_at(x: decimal, y: decimal) : _int32 {
+    def tile_at(x: double, y: double) : int {
         if(x < 0 || y < 0) { return 0; }
-        column : _int64 = x / tile_width;
-        row : _int64 = y / tile_height;
+        column : long = x / tile_width;
+        row : long = y / tile_height;
         return at(column, row);
     }
 
     /** from now on tile number `tile` is solid: a wall or a floor (blocked). Returns the map. */
-    def solid(tile: _int32) : tile_map {
+    def solid(tile: int) : tile_map {
         if(tile > 0 && tile < sizeof(walls)) { walls[tile] = true; }
         return self;
     }
 
     /** is this tile number solid? */
-    def is_solid(tile: _int32) : bool {
+    def is_solid(tile: int) : bool {
         if(tile <= 0 || tile >= sizeof(walls)) { return false; }
         return walls[tile];
     }
 
     /** would the box (x, y, w, h), in the map's painted pixels, be inside a solid tile? */
-    def blocked(x: decimal, y: decimal, w: decimal, h: decimal) : bool {
-        first_column : _int64 = x / tile_width;
-        first_row : _int64 = y / tile_height;
-        last_column : _int64 = (x + w - 0.001) / tile_width;
-        last_row : _int64 = (y + h - 0.001) / tile_height;
+    def blocked(x: double, y: double, w: double, h: double) : bool {
+        first_column : long = x / tile_width;
+        first_row : long = y / tile_height;
+        last_column : long = (x + w - 0.001) / tile_width;
+        last_row : long = (y + h - 0.001) / tile_height;
         if(x < 0) { first_column = 0; }
         if(y < 0) { first_row = 0; }
-        for(r : _int64 = first_row; r <= last_row; r++) {
-            for(c : _int64 = first_column; c <= last_column; c++) {
+        for(r : long = first_row; r <= last_row; r++) {
+            for(c : long = first_column; c <= last_column; c++) {
                 if(is_solid(at(c, r))) { return true; }
             }
         }

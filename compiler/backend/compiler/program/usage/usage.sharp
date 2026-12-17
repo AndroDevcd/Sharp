@@ -52,17 +52,17 @@ def record_usage(session: analysis_session, analysed: analysed_program) {
     collector := new use_collector();
     // (the stamps go on where they stopped: what is left for later is collected after this pass,
     //  backend/compiler/program/library_on_demand.sharp)
-    stamp : _int64 = analysed.usage_stamp;
-    on_demand : _int64 = session.prog.library_on_demand;
+    stamp : long = analysed.usage_stamp;
+    on_demand : long = session.prog.library_on_demand;
 
     functions : list<sharp_function> = analysed.functions;
-    for(i : _int64 = 0; i < functions.size(); i++) {
+    for(i : long = 0; i < functions.size(); i++) {
         stamp++;
         collect_for_function(functions.at(i), collector, stamp);
     }
-    for(i : _int64 = 0; i < analysed.modules.size(); i++) {
+    for(i : long = 0; i < analysed.modules.size(); i++) {
         fields := analysed.modules.at(i).fields;
-        for(j : _int64 = 0; j < fields.size(); j++) {
+        for(j : long = 0; j < fields.size(); j++) {
             // a global of the library that was left for later has no value yet: its uses are
             // recorded when code generation keeps it
             if(on_demand == 1 && fields.at(j).unit.on_demand == 1) { continue; }
@@ -70,13 +70,13 @@ def record_usage(session: analysis_session, analysed: analysed_program) {
             collect_for_field(fields.at(j), collector, stamp);
         }
     }
-    for(i : _int64 = 0; i < analysed.classes.size(); i++) {
+    for(i : long = 0; i < analysed.classes.size(); i++) {
         declared := analysed.classes.at(i);
-        for(j : _int64 = 0; j < declared.fields.size(); j++) {
+        for(j : long = 0; j < declared.fields.size(); j++) {
             stamp++;
             collect_for_field(declared.fields.at(j), collector, stamp);
         }
-        for(j : _int64 = 0; j < declared.enum_values.size(); j++) {
+        for(j : long = 0; j < declared.enum_values.size(); j++) {
             stamp++;
             collect_for_enum_value(declared.enum_values.at(j), collector, stamp);
         }
@@ -89,14 +89,14 @@ def record_usage(session: analysis_session, analysed: analysed_program) {
     if(analysed.annotation_init != null && made_objects.size() > 0) {
         stamp++;
         collector.start(stamp);
-        for(i : _int64 = 0; i < made_objects.size(); i++) {
+        for(i : long = 0; i < made_objects.size(); i++) {
             if(made_objects.at(i).made != null) { collect_in_expression(made_objects.at(i).made!!, collector); }
         }
         collector.note(session.prog.annotation_put);
         // (kept beside the function, not as its `uses`: in a build that leaves the library's bodies
         //  for later the function's own - empty - uses are collected again when it is kept)
         analysed.annotation_needs = collector.uses;
-        for(i : _int64 = 0; i < collector.uses.size(); i++) { mark_used(collector.uses.at(i)); }
+        for(i : long = 0; i < collector.uses.size(); i++) { mark_used(collector.uses.at(i)); }
     }
     analysed.usage_stamp = stamp;
     // The VM calls the start-up function and `main` itself: they are used although no code names them
@@ -107,7 +107,7 @@ def record_usage(session: analysis_session, analysed: analysed_program) {
 }
 
 /** the uses of a function: its body and its base call */
-def collect_for_function(function: sharp_function, collector: use_collector, stamp: _int64) {
+def collect_for_function(function: sharp_function, collector: use_collector, stamp: long) {
     collector.start(stamp);
     if(function.bound_body != null) { collect_in_statement(function.bound_body!!, collector); }
     if(function.bound_base_call != null) { collect_in_expression(function.bound_base_call!!, collector); }
@@ -115,14 +115,14 @@ def collect_for_function(function: sharp_function, collector: use_collector, sta
 }
 
 /** the uses of an enum value: its `= e` */
-def collect_for_enum_value(value: sharp_enum_value, collector: use_collector, stamp: _int64) {
+def collect_for_enum_value(value: sharp_enum_value, collector: use_collector, stamp: long) {
     collector.start(stamp);
     if(value.bound_value != null) { collect_in_expression(value.bound_value!!, collector); }
     keep_uses(value, collector);
 }
 
 /** the uses of a field: its value, the object it starts as, what it is injected from */
-def collect_for_field(field: sharp_field, collector: use_collector, stamp: _int64) {
+def collect_for_field(field: sharp_field, collector: use_collector, stamp: long) {
     collector.start(stamp);
     if(field.bound_initializer != null) { collect_in_expression(field.bound_initializer!!, collector); }
     collector.note(field.default_constructor);
@@ -143,8 +143,8 @@ def keep_uses(owner: sharp_declaration, collector: use_collector) {
     owner.uses = collector.uses;
     // the component definitions it receives a value from (directly, or through another definition's
     // value): code generation makes each such definition's function only when one of these is kept
-    for(i : _int64 = 0; i < collector.definitions.size(); i++) { collector.definitions.at(i).requested_by.add(owner); }
-    for(i : _int64 = 0; i < collector.uses.size(); i++) {
+    for(i : long = 0; i < collector.definitions.size(); i++) { collector.definitions.at(i).requested_by.add(owner); }
+    for(i : long = 0; i < collector.uses.size(); i++) {
         used : sharp_declaration = collector.uses.at(i);
         if(used == owner) { continue; }         // a function calling itself is not a use of it
         mark_used(used);
@@ -155,14 +155,14 @@ def keep_uses(owner: sharp_declaration, collector: use_collector) {
 }
 
 /** is it the constructor without parameters the compiler adds to a class (7.7.5)? */
-def is_added_constructor(declared: sharp_declaration) : _int64 {
+def is_added_constructor(declared: sharp_declaration) : long {
     return declared.kind == D_CONSTRUCTOR && (declared as sharp_function).is_synthesized == 1;
 }
 
 /** `used_anywhere` on a declaration and on what it was copied from */
 def mark_used(used: sharp_declaration) {
     current : sharp_declaration? = used;
-    for(depth : _int64 = 0; current != null && depth < 64; depth++) {
+    for(depth : long = 0; current != null && depth < 64; depth++) {
         if(current!!.used_anywhere == 1) { return; }
         current!!.used_anywhere = 1;
         current = origin_of(current!!);

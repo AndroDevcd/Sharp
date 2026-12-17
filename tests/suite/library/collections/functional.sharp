@@ -11,9 +11,9 @@ import ( std.testing, std.collections )
  */
 
 /** a list<int> with the numbers from..to (both included) */
-def numbers(from: decimal, to: decimal) : list<int_ref> {
+def numbers(from: double, to: double) : list<int_ref> {
     result := new list<int_ref>();
-    for(i : decimal = from; i <= to; i++) result.add(new int_ref(i));
+    for(i : double = from; i <= to; i++) result.add(new int_ref(i));
     return result;
 }
 
@@ -66,7 +66,7 @@ tests "suite.library.collections.functional" {
         expect(join(collections<int_ref>.windowed(ring, 2).at(2))).should_be("3,4");
     }
     test "chunked of a tree_set: in its order" {
-        sorted := new tree_set<int_ref>({ a: int_ref, b: int_ref -> (decimal) return a.value - b.value; });
+        sorted := new tree_set<int_ref>({ a: int_ref, b: int_ref -> (double) return a.value - b.value; });
         foreach(x in numbers(1, 4)) sorted.add(new int_ref(5 - x.value));
         expect(join(collections<int_ref>.chunked(sorted, 4).at(0))).should_be("1,2,3,4");
     }

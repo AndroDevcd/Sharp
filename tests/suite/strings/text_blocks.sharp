@@ -20,10 +20,10 @@ tests "suite.strings.text_blocks" {
     test "the lines, without the indentation the block has in the source" {
         text := `
             class point {
-                x : _int64 = 0;
+                x : long = 0;
             }
         `;
-        expect(text).should_be("class point {\n    x : _int64 = 0;\n}");
+        expect(text).should_be("class point {\n    x : long = 0;\n}");
     }
 
     test "no line end at the start or at the end" {
@@ -70,15 +70,15 @@ tests "suite.strings.text_blocks" {
         count := 3;
         text := `
             class ${name} {
-                cost : _int64 = ${count + 1};
+                cost : long = ${count + 1};
                 label : string = "$name";
             }
         `;
-        expect(text).should_be("class point {\n    cost : _int64 = 4;\n    label : string = \"point\";\n}");
+        expect(text).should_be("class point {\n    cost : long = 4;\n    label : string = \"point\";\n}");
     }
 
     test "what is put in keeps its own lines" {
-        expect(wrapped("box", "    a : _int64 = 0;\n    b : _int64 = 0;\n")).should_be("class box {\n    a : _int64 = 0;\n    b : _int64 = 0;\n}");
+        expect(wrapped("box", "    a : long = 0;\n    b : long = 0;\n")).should_be("class box {\n    a : long = 0;\n    b : long = 0;\n}");
     }
 
     test "on one line it is a string like any other" {
@@ -122,13 +122,13 @@ tests "suite.strings.text_blocks" {
     }
 
     test "a value alone on its line: every line of it stands where the value stands" {
-        fields := "x : _int64;\ny : _int64;";
+        fields := "x : long;\ny : long;";
         text := `
             class point {
                 ${fields}
             }
         `;
-        expect(text).should_be("class point {\n    x : _int64;\n    y : _int64;\n}");
+        expect(text).should_be("class point {\n    x : long;\n    y : long;\n}");
     }
 
     test "... and an empty one takes its line with it" {

@@ -11,34 +11,34 @@ import ( std.testing, std.io, std.reflect )
 
 /** bf's tape: `move` grows the cells on its rare way (a loop) */
 class tape {
-    cells : _int64[];
-    pos : _int64 = 0;
+    cells : long[];
+    pos : long = 0;
 
-    tape() { cells = new _int64[2]; }
+    tape() { cells = new long[2]; }
 
-    def move(x: _int64) {
+    def move(x: long) {
         pos += x;
         while(pos >= sizeof(cells)) {
-            bigger := new _int64[sizeof(cells) * 2];
-            for(i : _int64 = 0; i < sizeof(cells); i++) { bigger[i] = cells[i]; }
+            bigger := new long[sizeof(cells) * 2];
+            for(i : long = 0; i < sizeof(cells); i++) { bigger[i] = cells[i]; }
             cells = bigger;
         }
     }
 
-    def put(value: _int64) { cells[pos] = value; }
-    def cell() : _int64 { return cells[pos]; }
+    def put(value: long) { cells[pos] = value; }
+    def cell() : long { return cells[pos]; }
 }
 
 /** a getter that throws on its rare way */
 class checked_list {
-    data : _int64[];
+    data : long[];
 
-    checked_list(count: _int64) {
-        data = new _int64[count];
-        for(i : _int64 = 0; i < count; i++) { data[i] = i * 10; }
+    checked_list(count: long) {
+        data = new long[count];
+        for(i : long = 0; i < count; i++) { data[i] = i * 10; }
     }
 
-    def at(i: _int64) : _int64 {
+    def at(i: long) : long {
         if(i < 0 || i >= sizeof(data)) {
             throw new out_of_bounds_exception("no element " + i);
         }
@@ -47,25 +47,25 @@ class checked_list {
 }
 
 /** two rare ways, both throws (two rare parts) */
-def pick(a: _int64[], i: _int64) : _int64 {
+def pick(a: long[], i: long) : long {
     if(i < 0) { throw new illegal_argument_exception("below 0"); }
     if(i >= sizeof(a)) { throw new illegal_argument_exception("past the end"); }
     return a[i];
 }
 
 /** a value from each way: at once on the common way, from a loop on the rare one */
-def round_up(n: _int64, step: _int64) : _int64 {
+def round_up(n: long, step: long) : long {
     if(n % step == 0) { return n; }
-    r : _int64 = n;
+    r : long = n;
     while(r % step != 0) { r++; }
     return r;
 }
 
 /** a parameter changed before the rare way begins: the rare part must get the changed value */
-def scaled_count(x: _int64, limit: _int64) : _int64 {
+def scaled_count(x: long, limit: long) : long {
     x = x * 3;
     if(x < limit) { return x; }
-    count : _int64 = 0;
+    count : long = 0;
     while(x >= limit) {
         x = x - limit;
         count++;
@@ -74,18 +74,18 @@ def scaled_count(x: _int64, limit: _int64) : _int64 {
 }
 
 /** recursion through the rare way */
-def depth_sum(n: _int64) : _int64 {
+def depth_sum(n: long) : long {
     if(n <= 0) { return 0; }
-    total : _int64 = 0;
-    for(k : _int64 = 0; k < 2; k++) { total = total + depth_sum(n - 1) + 1; }
+    total : long = 0;
+    for(k : long = 0; k < 2; k++) { total = total + depth_sum(n - 1) + 1; }
     return total;
 }
 
 /** the rare way needs a value that is not a parameter (`half`): left whole */
-def halves(n: _int64) : _int64 {
-    half : _int64 = n / 2;
+def halves(n: long) : long {
+    half : long = n / 2;
     if(half < 3) { return half; }
-    steps : _int64 = 0;
+    steps : long = 0;
     while(half > 1) {
         half = half / 2;
         steps++;
@@ -94,7 +94,7 @@ def halves(n: _int64) : _int64 {
 }
 
 /** a lock on the common way: left whole */
-def locked_move(t: tape, x: _int64) : _int64 {
+def locked_move(t: tape, x: long) : long {
     lock(t) { t.pos = t.pos + 0; }
     if(x > 1000) { throw new illegal_argument_exception("too far"); }
     t.move(x);
@@ -103,13 +103,13 @@ def locked_move(t: tape, x: _int64) : _int64 {
 
 /** called through the object's class: the whole function runs (the hot part is only for direct calls) */
 interface stepper {
-    def step(x: _int64) : _int64;
+    def step(x: long) : long;
 }
 
 class mover : stepper {
-    moved : _int64 = 0;
+    moved : long = 0;
 
-    override def step(x: _int64) : _int64 {
+    override def step(x: long) : long {
         moved = moved + x;
         while(moved > 100) { moved = moved - 100; }
         return moved;
@@ -117,18 +117,18 @@ class mover : stepper {
 }
 
 class double_mover : stepper {
-    moved : _int64 = 0;
+    moved : long = 0;
 
-    override def step(x: _int64) : _int64 {
+    override def step(x: long) : long {
         moved = moved + 2 * x;
         while(moved > 100) { moved = moved - 100; }
         return moved;
     }
 }
 
-def step_through(m: stepper, x: _int64) : _int64 { return m.step(x); }
+def step_through(m: stepper, x: long) : long { return m.step(x); }
 
-def trace_of(i: _int64) : string {
+def trace_of(i: long) : string {
     list := new checked_list(3);
     try {
         list.at(i);
@@ -139,7 +139,7 @@ def trace_of(i: _int64) : string {
 }
 
 /** the message of what `at` throws (its own, not the VM's for a bad index - which would mean the check was skipped) */
-def message_of_at(count: _int64, i: _int64) : string {
+def message_of_at(count: long, i: long) : string {
     list := new checked_list(count);
     try {
         list.at(i);
@@ -149,7 +149,7 @@ def message_of_at(count: _int64, i: _int64) : string {
     return "";
 }
 
-def message_of_pick(a: _int64[], i: _int64) : string {
+def message_of_pick(a: long[], i: long) : string {
     try {
         pick(a, i);
     } catch(e: illegal_argument_exception) {
@@ -161,12 +161,12 @@ def message_of_pick(a: _int64[], i: _int64) : string {
 tests "suite.jit.optimizer_split_functions" {
     test "a tape that grows on the rare way keeps its cells" {
         t := new tape();
-        for(k : _int64 = 0; k < 100; k++) {
+        for(k : long = 0; k < 100; k++) {
             t.move(1);
             t.put(k);
         }
-        total : _int64 = 0;
-        for(k : _int64 = 0; k < 100; k++) {
+        total : long = 0;
+        for(k : long = 0; k < 100; k++) {
             total = total + t.cell();
             t.move(0 - 1);
         }
@@ -191,7 +191,7 @@ tests "suite.jit.optimizer_split_functions" {
         expect_false(trace.find("$$rare"));
     }
     test "two rare ways, each its own message" {
-        a := new _int64[3];
+        a := new long[3];
         a[2] = 8;
         expect(pick(a, 2)).should_be(8);
         expect(message_of_pick(a, 0 - 1) + "|" + message_of_pick(a, 3)).should_be("below 0|past the end");
@@ -222,7 +222,7 @@ tests "suite.jit.optimizer_split_functions" {
     test "reflection lists the functions the program wrote, and no rare part" {
         names := new string_builder();
         all := reflect.of<tape>().functions();
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             if(all.at(i).name.find("$$")) { names.append(all.at(i).name).append(" "); }
         }
         expect(names.build()).should_be("");

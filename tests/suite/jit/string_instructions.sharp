@@ -10,17 +10,17 @@ import ( std.testing, std.collections )
  * equal to the empty text.
  */
 
-def hash_of(text: _int8[]?) : _int64 {
-    held : _int8[]? = text;
-    code : _int64 = 0;
+def hash_of(text: char[]?) : long {
+    held : char[]? = text;
+    code : long = 0;
     asm { strhash ebx, [held]  smovr2 [code], ebx }
     return code;
 }
 
-def same_text(left: _int8[]?, right: _int8[]?) : bool {
-    first : _int8[]? = left;
-    second : _int8[]? = right;
-    same : _int64 = 0;
+def same_text(left: char[]?, right: char[]?) : bool {
+    first : char[]? = left;
+    second : char[]? = right;
+    same : long = 0;
     asm { streq ecx, [first], [second]  smovr2 [same], ecx }
     return same != 0;
 }
@@ -36,20 +36,20 @@ def hash_against_the_library(text: string) {
 }
 
 /** many comparisons in one loop: long enough for the JIT to take the function over */
-def equal_texts_in_a_loop(count: _int64) : _int64 {
+def equal_texts_in_a_loop(count: long) : long {
     left : string = made("sha", "rp language");
     right : string = made("sharp ", "language");
-    found : _int64 = 0;
-    for(i : _int64 = 0; i < count; i++) {
+    found : long = 0;
+    for(i : long = 0; i < count; i++) {
         if(same_text(left.data, right.data)) { found++; }
     }
     return found;
 }
 
-def hashes_in_a_loop(count: _int64) : _int64 {
+def hashes_in_a_loop(count: long) : long {
     text : string = made("a text to ", "hash again and again");
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < count; i++) { total += hash_of(text.data) % 1000; }
+    total : long = 0;
+    for(i : long = 0; i < count; i++) { total += hash_of(text.data) % 1000; }
     return total;
 }
 
@@ -64,17 +64,17 @@ tests "suite.jit.string_instructions" {
     }
     test "a hash is worked out the first time and read after" {
         fresh : string = made("never hashed ", "before");
-        first : _int64 = hash_of(fresh.data);
-        second : _int64 = hash_of(fresh.data);
+        first : long = hash_of(fresh.data);
+        second : long = hash_of(fresh.data);
         expect(first).should_be(second);
         expect(first).should_be(fresh.hash_code());
     }
     test "the hash of null is the hash of no characters" {
-        nothing : _int8[]? = null;
+        nothing : char[]? = null;
         expect(hash_of(nothing)).should_be("".hash_code());
     }
     test "the hash of a number array" {
-        bytes := new _int8[3];
+        bytes := new char[3];
         bytes[0] = 'a';
         bytes[1] = 'b';
         bytes[2] = 'c';
@@ -85,7 +85,7 @@ tests "suite.jit.string_instructions" {
         expect(same_text(text.data, text.data));
     }
     test "null is the same text as no characters, and as itself" {
-        nothing : _int8[]? = null;
+        nothing : char[]? = null;
         empty : string = "";
         expect(same_text(nothing, empty.data));
         expect(same_text(empty.data, nothing));
@@ -121,7 +121,7 @@ tests "suite.jit.string_instructions" {
         expect(!same_text(made("café", "").data, made("cafè", "").data));
     }
     test "a string against a number array of the same characters" {
-        bytes := new _int8[3];
+        bytes := new char[3];
         bytes[0] = 'a';
         bytes[1] = 'b';
         bytes[2] = 'c';
@@ -150,11 +150,11 @@ tests "suite.jit.string_instructions" {
     }
     test "the instructions give the same answers in a loop the JIT takes over" {
         expect(equal_texts_in_a_loop(20000)).should_be(20000);
-        total : _int64 = hashes_in_a_loop(20000);
+        total : long = hashes_in_a_loop(20000);
         expect(total).should_be(20000 * (made("a text to ", "hash again and again").hash_code() % 1000));
     }
     test "a map of texts keeps listing its entries in the order the hashes give" {
-        names := new hash_map<string, _int64>();
+        names := new hash_map<string, long>();
         names.put("pear", 1);
         names.put("apple", 2);
         names.put("fig", 3);

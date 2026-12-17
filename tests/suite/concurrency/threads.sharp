@@ -23,18 +23,18 @@ import ( std.testing, std.io )
 
 /** a place for one thread to leave its result */
 class slot {
-    value : decimal = 0;
+    value : double = 0;
     text : string = "";
 }
 
 class tally {
-    count : decimal = 0;
+    count : double = 0;
 }
 
 /** remembers the exception a thread died of */
 class catcher : uncaught_exception_handler {
     message : string = "";
-    calls : decimal = 0;
+    calls : double = 0;
 
     override def uncaught_exception(err: throwable) {
         calls++;
@@ -53,7 +53,7 @@ def wait_for(t: thread) {
 }
 
 def wait_for_all(threads: thread[]) {
-    for(i : decimal = 0; i < sizeof(threads); i++) {
+    for(i : double = 0; i < sizeof(threads); i++) {
         wait_for(threads[i]);
     }
 }
@@ -61,10 +61,10 @@ def wait_for_all(threads: thread[]) {
 // ---- thread bodies. A thread body takes object[] and returns a number.
 
 /** args[0] is a slot: leaves 1 + 2 + ... + 1000 in it */
-def sum_to_thousand(args: object[]) : int_ref {
+def sum_to_thousand(args: object[]) : int {
     out := args[0] as slot;
-    total : decimal = 0;
-    for(i : decimal = 1; i <= 1000; i++) {
+    total : double = 0;
+    for(i : double = 1; i <= 1000; i++) {
         total += i;
     }
     out.value = total;
@@ -72,24 +72,24 @@ def sum_to_thousand(args: object[]) : int_ref {
 }
 
 /** args[0] is a slot holding n: replaces it by n * n */
-def square_own_slot(args: object[]) : int_ref {
+def square_own_slot(args: object[]) : int {
     own := args[0] as slot;
     own.value = own.value * own.value;
     return 0;
 }
 
 /** args[0] is a slot: adds 1 to it 10000 times (nobody else touches that slot) */
-def count_in_own_slot(args: object[]) : int_ref {
+def count_in_own_slot(args: object[]) : int {
     own := args[0] as slot;
-    for(i : decimal = 0; i < 10000; i++) {
+    for(i : double = 0; i < 10000; i++) {
         own.value++;
     }
     return 0;
 }
 
 /** adds 1 to the shared tally 20000 times, each time inside the lock */
-def count_in_shared(args: object[]) : int_ref {
-    for(i : decimal = 0; i < 20000; i++) {
+def count_in_shared(args: object[]) : int {
+    for(i : double = 0; i < 20000; i++) {
         lock(shared) {
             shared.count++;
         }
@@ -98,23 +98,23 @@ def count_in_shared(args: object[]) : int_ref {
 }
 
 /** the same, but the lock is taken by a function that is called, and left by return */
-def bump_shared(): decimal {
+def bump_shared(): double {
     lock(shared) {
         shared.count += 2;
         return shared.count;
     }
 }
 
-def count_in_shared_through_calls(args: object[]) : int_ref {
-    for(i : decimal = 0; i < 5000; i++) {
+def count_in_shared_through_calls(args: object[]) : int {
+    for(i : double = 0; i < 5000; i++) {
         bump_shared();
     }
     return 0;
 }
 
 /** an exception thrown and caught inside the lock, on every trip */
-def count_in_shared_with_exceptions(args: object[]) : int_ref {
-    for(i : decimal = 0; i < 2000; i++) {
+def count_in_shared_with_exceptions(args: object[]) : int {
+    for(i : double = 0; i < 2000; i++) {
         try {
             lock(shared) {
                 shared.count++;
@@ -127,7 +127,7 @@ def count_in_shared_with_exceptions(args: object[]) : int_ref {
 }
 
 /** args: a slot, then two strings; joins the strings into the slot */
-def join_words(args: object[]) : int_ref {
+def join_words(args: object[]) : int {
     out := args[0] as slot;
     first := args[1] as string;
     second := args[2] as string;
@@ -136,19 +136,19 @@ def join_words(args: object[]) : int_ref {
     return 0;
 }
 
-def count_with_atomic(args: object[]) : int_ref {
-    for(i : decimal = 0; i < 5000; i++) {
+def count_with_atomic(args: object[]) : int {
+    for(i : double = 0; i < 5000; i++) {
         hits++;
     }
     return 0;
 }
 
-def always_fails(args: object[]) : int_ref {
+def always_fails(args: object[]) : int {
     throw new illegal_state_exception("thread failed on purpose");
 }
 
 /** a thread that handles its own exception and still leaves a result */
-def recovers(args: object[]) : int_ref {
+def recovers(args: object[]) : int {
     out := args[0] as slot;
     try {
         throw new illegal_argument_exception("inside the thread");
@@ -190,8 +190,8 @@ tests "suite.concurrency.threads" {
         worker := new thread("worker", sum_to_thousand);
         worker.start(one_argument(new slot()));
         wait_for(worker);
-        own : decimal = 0;
-        for(i : decimal = 1; i <= 100; i++) {
+        own : double = 0;
+        for(i : double = 1; i <= 100; i++) {
             own += i;
         }
         expect(own).should_be(5050);
@@ -201,7 +201,7 @@ tests "suite.concurrency.threads" {
     test "a lambda as the thread body" {
         unguarded.value = 0;
         unguarded.text = "";
-        inline_thread := new thread("inline", { args: object[] -> (int_ref)
+        inline_thread := new thread("inline", { args: object[] -> (int)
             unguarded.value = 77;
             unguarded.text = "from a lambda";
             return 0;
@@ -232,7 +232,7 @@ tests "suite.concurrency.threads" {
     test "four threads in a row, each squaring: 2 -> 4 -> 16 -> 256 -> 65536" {
         chain := new slot();
         chain.value = 2;
-        for(i : decimal = 0; i < 4; i++) {
+        for(i : double = 0; i < 4; i++) {
             t := new thread("squarer", square_own_slot);
             t.start(one_argument(chain));
             wait_for(t);                            // the next one starts only after this one is done
@@ -241,8 +241,8 @@ tests "suite.concurrency.threads" {
     }
 
     test "20 short threads one after the other, all with the right result" {
-        finished : decimal = 0;
-        for(i : decimal = 0; i < 20; i++) {
+        finished : double = 0;
+        for(i : double = 0; i < 20; i++) {
             t := new thread("short", sum_to_thousand);
             s := new slot();
             t.start(one_argument(s));
@@ -256,11 +256,11 @@ tests "suite.concurrency.threads" {
     test "four threads at once, each counting in its own slot" {
         slots := new slot[4];
         counters := new thread[4];
-        for(i : decimal = 0; i < 4; i++) {
+        for(i : double = 0; i < 4; i++) {
             slots[i] = new slot();
             counters[i] = new thread("counter", count_in_own_slot);
         }
-        for(i : decimal = 0; i < 4; i++) {
+        for(i : double = 0; i < 4; i++) {
             counters[i].start(one_argument(slots[i]));
         }
         wait_for_all(counters);
@@ -274,7 +274,7 @@ tests "suite.concurrency.threads" {
     test "five threads at once, each squaring its own number" {
         numbers := new slot[5];
         squarers := new thread[5];
-        for(i : decimal = 0; i < 5; i++) {
+        for(i : double = 0; i < 5; i++) {
             numbers[i] = new slot();
             numbers[i].value = i + 1;               // 1 2 3 4 5
             squarers[i] = new thread("squarer", square_own_slot);
@@ -293,7 +293,7 @@ tests "suite.concurrency.threads" {
 
         test "4 threads x 20000 increments inside lock" {
             lockers := new thread[4];
-            for(i : decimal = 0; i < 4; i++) {
+            for(i : double = 0; i < 4; i++) {
                 lockers[i] = new thread("locker", count_in_shared);
                 lockers[i].start();
             }
@@ -303,11 +303,11 @@ tests "suite.concurrency.threads" {
 
         test "2 threads and the main thread, 20000 each" {
             helpers := new thread[2];
-            for(i : decimal = 0; i < 2; i++) {
+            for(i : double = 0; i < 2; i++) {
                 helpers[i] = new thread("helper", count_in_shared);
                 helpers[i].start();
             }
-            for(i : decimal = 0; i < 20000; i++) {
+            for(i : double = 0; i < 20000; i++) {
                 lock(shared) {
                     shared.count++;
                 }
@@ -318,7 +318,7 @@ tests "suite.concurrency.threads" {
 
         test "3 threads x 5000 calls adding 2, lock left by return" {
             callers := new thread[3];
-            for(i : decimal = 0; i < 3; i++) {
+            for(i : double = 0; i < 3; i++) {
                 callers[i] = new thread("caller", count_in_shared_through_calls);
                 callers[i].start();
             }
@@ -328,7 +328,7 @@ tests "suite.concurrency.threads" {
 
         test "3 threads x 2000 increments, lock left by an exception: the main thread can still take the lock afterwards" {
             throwers := new thread[3];
-            for(i : decimal = 0; i < 3; i++) {
+            for(i : double = 0; i < 3; i++) {
                 throwers[i] = new thread("thrower", count_in_shared_with_exceptions);
                 throwers[i].start();
             }
@@ -345,7 +345,7 @@ tests "suite.concurrency.threads" {
     test "4 threads x 5000 increments of an atomic" {
         hits = new atomic_int();
         atomics := new thread[4];
-        for(i : decimal = 0; i < 4; i++) {
+        for(i : double = 0; i < 4; i++) {
             atomics[i] = new thread("atomic", count_with_atomic);
             atomics[i].start();
         }

@@ -31,8 +31,8 @@ class thread_dispatcher : coroutine_dispatcher {
 
     private target : thread?;
     /** 1 when this dispatcher created the thread and may end it */
-    private owned : _int64 = 0;
-    private closed : _int64 = 0;
+    private owned : long = 0;
+    private closed : long = 0;
 
     /** Coroutines run on `target`, a thread that exists already. close() will not stop it. */
     thread_dispatcher(target: thread) {
@@ -81,7 +81,7 @@ class thread_dispatcher : coroutine_dispatcher {
      * id, so it cannot be parked and woken like other fibers (see
      * waiter.polling); it looks at `closed` four times a second instead.
      */
-    static def keep_alive(args: object[]) : int_ref {
+    static def keep_alive(args: object[]) : int {
         owner := args[0] as thread_dispatcher;
         while(owner.closed == 0) {
             waiter.sleep_raw(250);

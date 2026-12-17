@@ -9,14 +9,14 @@ import ( std.testing, std.io, std.io.coroutines, std.net, std.data, std.trace, s
 
 /** an exporter that takes its time and watches that it is never called twice at once */
 class slow_exporter : span_exporter {
-    pause_ms : _int64;
+    pause_ms : long;
     taken : atomic_int = new atomic_int(0);
     inside : atomic_int = new atomic_int(0);
     overlaps : atomic_int = new atomic_int(0);
     batches : atomic_int = new atomic_int(0);
     closed : atomic_bool = new atomic_bool(false);
 
-    slow_exporter(pause_ms: _int64) { self->pause_ms = pause_ms; }
+    slow_exporter(pause_ms: long) { self->pause_ms = pause_ms; }
 
     override def export(batch: list<span>) {
         if(inside.increment() > 1) { overlaps.increment(); }
@@ -56,12 +56,12 @@ def make_span(t: tracer, name: string) : span {
     return t.start(name);
 }
 
-def feed(args: object[]) : int_ref {
+def feed(args: object[]) : int {
     (args[0] as tracer).in_span("child in a thread") { it.attribute("where", "thread"); };
     return 0;
 }
 
-def feed_carried(args: object[]) : int_ref {
+def feed_carried(args: object[]) : int {
     var_box := args[0] as span_work;
     run := var_box.work;
     run();
@@ -114,7 +114,7 @@ tests "suite.library.observability.trace_spans" {
         test "at most 128 attributes, the rest are counted" {
             k := new kept();
             one := k.t.start("work");
-            for(i : _int64 = 0; i < 200; i++) { one.attribute("a" + i, i); }
+            for(i : long = 0; i < 200; i++) { one.attribute("a" + i, i); }
             expect(one.attributes.size()).should_be(128);
             expect(one.dropped_attributes).should_be(72);
             one.attribute("a0", 999);                       // a name that is there is still replaced
@@ -131,7 +131,7 @@ tests "suite.library.observability.trace_spans" {
             k := new kept();
             one := k.t.start("work");
             one.event("cache miss").attribute("key", "user:7");
-            for(i : _int64 = 0; i < 200; i++) { one.event("e" + i); }
+            for(i : long = 0; i < 200; i++) { one.event("e" + i); }
             expect(one.events.size()).should_be(128);
             expect(one.dropped_events).should_be(73);
             expect(one.events.at(0).name).should_be("cache miss");
@@ -143,7 +143,7 @@ tests "suite.library.observability.trace_spans" {
             one := k.t.start("batch");
             other := trace_context.create(true);
             one.link(other).attribute("why", "same message");
-            for(i : _int64 = 0; i < 40; i++) { one.link(trace_context.create(true)); }
+            for(i : long = 0; i < 40; i++) { one.link(trace_context.create(true)); }
             expect(one.links.size()).should_be(32);
             expect(one.dropped_links).should_be(9);
             expect(one.links.at(0).context.trace_id).should_be(other.trace_id);
@@ -300,12 +300,12 @@ tests "suite.library.observability.trace_spans" {
             k := new kept();
             wrong := new atomic_int(0);
             started := new list<thread>();
-            for(i : _int64 = 0; i < 16; i++) {
+            for(i : long = 0; i < 16; i++) {
                 one := new thread("mine", 1, work_in_own_span);
                 one.start(new object[] { k.t, wrong, new atomic_int(i) });
                 started.add(one);
             }
-            for(i : _int64 = 0; i < started.size(); i++) { started.at(i).join(); }
+            for(i : long = 0; i < started.size(); i++) { started.at(i).join(); }
             expect(wrong.read()).should_be(0);
             expect_true(k.t.current() == null);
             expect(k.mem.size()).should_be(16 * 40 * 2);
@@ -361,7 +361,7 @@ tests "suite.library.observability.trace_spans" {
         test "always records every trace" {
             k := new kept();
             k.t.use_sampler(new always_sampler());
-            for(i : _int64 = 0; i < 20; i++) { k.t.in_span("s") { }; }
+            for(i : long = 0; i < 20; i++) { k.t.in_span("s") { }; }
             expect(k.mem.size()).should_be(20);
         }
         test "never records none, and the spans still have ids and a context with the flag off" {
@@ -395,8 +395,8 @@ tests "suite.library.observability.trace_spans" {
         }
         test "a ratio of a quarter picks about a quarter of the traces, by their ids" {
             sampler_of := new ratio_sampler(0.25);
-            picked : _int64 = 0;
-            for(i : _int64 = 0; i < 8000; i++) {
+            picked : long = 0;
+            for(i : long = 0; i < 8000; i++) {
                 if(sampler_of.should_sample(null, trace_ids.trace_id(), "x")) { picked++; }
             }
             expect_true(picked > 1700);
@@ -404,7 +404,7 @@ tests "suite.library.observability.trace_spans" {
         }
         test "a ratio gives the same answer for the same trace id" {
             sampler_of := new ratio_sampler(0.5);
-            for(i : _int64 = 0; i < 50; i++) {
+            for(i : long = 0; i < 50; i++) {
                 id := trace_ids.trace_id();
                 expect(sampler_of.should_sample(null, id, "a") == sampler_of.should_sample(null, id, "b"));
             }
@@ -514,7 +514,7 @@ tests "suite.library.observability.trace_spans" {
         server : http_server?;
         bodies : list<string>;
         headers_seen : list<string>;
-        status_to_give : _int64 = 200;
+        status_to_give : long = 200;
         before_each {
             bodies = new list<string>();
             headers_seen = new list<string>();
@@ -627,9 +627,9 @@ tests "suite.library.observability.trace_spans" {
         test "an unreachable collector fails quickly and does not block the program" {
             t := new tracer("x");
             processor := t.add_exporter(new otlp_http_exporter("http://127.0.0.1:1/v1/traces", "shop").timeout(500));
-            began : _int64 = nano_time().value / 1000000;
-            for(i : _int64 = 0; i < 100; i++) { t.in_span("s") { }; }
-            expect_true(nano_time().value / 1000000 - began < 500);       // ending a span only queues it
+            began : long = nano_time() / 1000000;
+            for(i : long = 0; i < 100; i++) { t.in_span("s") { }; }
+            expect_true(nano_time() / 1000000 - began < 500);       // ending a span only queues it
             t.flush();
             expect_true(processor.failed_batches() >= 1);
             t.shutdown();
@@ -638,10 +638,10 @@ tests "suite.library.observability.trace_spans" {
             at := "http://127.0.0.1:" + server!!.start(0, true) + "/v1/traces";
             t := new tracer("x");
             t.add_exporter(new otlp_http_exporter(at, "shop"));
-            for(i : _int64 = 0; i < 5; i++) { t.in_span("s" + i) { }; }
+            for(i : long = 0; i < 5; i++) { t.in_span("s" + i) { }; }
             t.shutdown();
-            total : _int64 = 0;
-            for(i : _int64 = 0; i < bodies.size(); i++) {
+            total : long = 0;
+            for(i : long = 0; i < bodies.size(); i++) {
                 total = total + json_parser.parse(bodies.at(i)).member("resourceSpans").at(0).member("scopeSpans").at(0).member("spans").size();
             }
             expect(total).should_be(5);
@@ -655,9 +655,9 @@ tests "suite.library.observability.trace_spans" {
             t := new tracer("x");
             processor := new batch_processor(sink, 100, 10, 5000);
             t.add_processor(processor);
-            began : _int64 = nano_time().value / 1000000;
-            for(i : _int64 = 0; i < 50; i++) { t.in_span("s") { }; }
-            expect_true(nano_time().value / 1000000 - began < 250);
+            began : long = nano_time() / 1000000;
+            for(i : long = 0; i < 50; i++) { t.in_span("s") { }; }
+            expect_true(nano_time() / 1000000 - began < 250);
             t.shutdown();
         }
         test "a full queue drops the span instead of waiting" {
@@ -665,9 +665,9 @@ tests "suite.library.observability.trace_spans" {
             processor := new batch_processor(sink, 10, 5, 60000);
             t := new tracer("x");
             t.add_processor(processor);
-            began : _int64 = nano_time().value / 1000000;
-            for(i : _int64 = 0; i < 100; i++) { t.start("s").end(); }
-            expect_true(nano_time().value / 1000000 - began < 400);
+            began : long = nano_time() / 1000000;
+            for(i : long = 0; i < 100; i++) { t.start("s").end(); }
+            expect_true(nano_time() / 1000000 - began < 400);
             expect_true(processor.dropped() >= 80);
             expect_true(processor.queued() <= 10);
             t.shutdown();
@@ -679,7 +679,7 @@ tests "suite.library.observability.trace_spans" {
             processor := new batch_processor(sink, 1000, 10, 60000);
             t := new tracer("x");
             t.add_processor(processor);
-            for(i : _int64 = 0; i < 95; i++) { t.start("s").end(); }
+            for(i : long = 0; i < 95; i++) { t.start("s").end(); }
             processor.flush();
             expect(sink.taken.read()).should_be(95);
             expect(processor.queued()).should_be(0);
@@ -691,8 +691,8 @@ tests "suite.library.observability.trace_spans" {
             processor := new batch_processor(sink, 1000, 10, 60000);
             t := new tracer("x");
             t.add_processor(processor);
-            for(i : _int64 = 0; i < 10; i++) { t.start("s").end(); }
-            waited : _int64 = 0;
+            for(i : long = 0; i < 10; i++) { t.start("s").end(); }
+            waited : long = 0;
             while(sink.taken.read() < 10 && waited < 3000) { thread.sleep(10); waited = waited + 10; }
             expect(sink.taken.read()).should_be(10);
             t.shutdown();
@@ -704,7 +704,7 @@ tests "suite.library.observability.trace_spans" {
             t.add_processor(processor);
             t.start("s").end();
             t.start("s").end();
-            waited : _int64 = 0;
+            waited : long = 0;
             while(sink.taken.read() < 2 && waited < 3000) { thread.sleep(10); waited = waited + 10; }
             expect(sink.taken.read()).should_be(2);
             t.shutdown();
@@ -715,12 +715,12 @@ tests "suite.library.observability.trace_spans" {
             t := new tracer("x");
             t.add_processor(processor);
             workers := new list<thread>();
-            for(i : _int64 = 0; i < 4; i++) {
+            for(i : long = 0; i < 4; i++) {
                 one := new thread("ending", 1, end_many);
                 one.start(new object[] { t });
                 workers.add(one);
             }
-            for(i : _int64 = 0; i < workers.size(); i++) {
+            for(i : long = 0; i < workers.size(); i++) {
                 workers.at(i).join();
                 processor.flush();
             }
@@ -733,7 +733,7 @@ tests "suite.library.observability.trace_spans" {
             processor := new batch_processor(sink, 1000, 100, 60000);
             t := new tracer("x");
             t.add_processor(processor);
-            for(i : _int64 = 0; i < 7; i++) { t.start("s").end(); }
+            for(i : long = 0; i < 7; i++) { t.start("s").end(); }
             t.shutdown();
             expect(sink.taken.read()).should_be(7);
             expect_true(sink.closed.read());
@@ -743,7 +743,7 @@ tests "suite.library.observability.trace_spans" {
             processor := new batch_processor(sink, 100, 10, 60000);
             t := new tracer("x");
             t.add_processor(processor);
-            for(i : _int64 = 0; i < 25; i++) { t.start("s").end(); }
+            for(i : long = 0; i < 25; i++) { t.start("s").end(); }
             processor.flush();
             expect(processor.failed_batches()).should_be(3);
             expect(processor.exported()).should_be(0);
@@ -759,7 +759,7 @@ tests "suite.library.observability.trace_spans" {
             processor := new batch_processor(sink, 5, 500, 60000);
             t := new tracer("x");
             t.add_processor(processor);
-            for(i : _int64 = 0; i < 5; i++) { t.start("s").end(); }
+            for(i : long = 0; i < 5; i++) { t.start("s").end(); }
             processor.flush();
             expect(sink.taken.read()).should_be(5);
             t.shutdown();
@@ -921,20 +921,20 @@ tests "suite.library.observability.trace_spans" {
             first := trace_http.instrument(k.t, a!!);
             first.GET("/n") { it.text("n"); };
             a_at := "http://127.0.0.1:" + a!!.start(0, true);
-            for(i : _int64 = 0; i < 50; i++) { http.GET(a_at + "/n"); }
+            for(i : long = 0; i < 50; i++) { http.GET(a_at + "/n"); }
             expect(k.mem.size()).should_be(50);
             seen := new hash_map<string, bool>();
-            for(i : _int64 = 0; i < 50; i++) { seen.put(k.mem.spans().at(i).trace_id, true); }
+            for(i : long = 0; i < 50; i++) { seen.put(k.mem.spans().at(i).trace_id, true); }
             expect(seen.size()).should_be(50);
         }
     }
 }
 
-def work_in_own_span(args: object[]) : int_ref {
+def work_in_own_span(args: object[]) : int {
     t := args[0] as tracer;
     wrong := args[1] as atomic_int;
     mine : string = "span" + (args[2] as atomic_int).read();
-    for(round : _int64 = 0; round < 40; round++) {
+    for(round : long = 0; round < 40; round++) {
         t.in_span(mine) {
             thread.yield();
             if(t.current() == null || t.current()!!.name != mine) { wrong.increment(); }
@@ -947,8 +947,8 @@ def work_in_own_span(args: object[]) : int_ref {
     return 0;
 }
 
-def end_many(args: object[]) : int_ref {
+def end_many(args: object[]) : int {
     t := args[0] as tracer;
-    for(i : _int64 = 0; i < 500; i++) { t.start("s").end(); }
+    for(i : long = 0; i < 500; i++) { t.start("s").end(); }
     return 0;
 }

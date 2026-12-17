@@ -1,0 +1,190 @@
+mod backend.compiler.program.usage;
+
+import (
+    std.io,
+    frontend.syntax.tree,
+    frontend.diagnostics,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system,
+    backend.types.typed_tree,
+    backend.types.typed_tree.statements,
+    backend.compiler.context
+)
+
+/**
+ * A NUMBER OBJECT NOTHING SHARES
+ *
+ *      total : long_ref = 0;           W1053: `total` is never shared: use `long`
+ *      for(i := 0; i < 10; i++) { total += i; }
+ *      println(total.value);
+ *
+ * A `long_ref` (an `int_ref`, a `double_ref` ...) is an object: two variables
+ * can hold the same one and see each other's changes. A local that never
+ * hands its object on gains nothing from that and pays an object for every
+ * value; a plain `long` does the same.
+ *
+ * The warning is given only when sharing is impossible:
+ *   - the local is declared with its type written, is not a parameter and
+ *     no lambda uses it (a captured local is shared with the lambda);
+ *   - every value it is given is a new object: a number, or `new long_ref(...)`;
+ *   - every time it is read, only its number is taken (`total.value`,
+ *     arithmetic, a comparison of numbers), or it is the target of `++`,
+ *     `--`, `=` or `+=`.
+ * Anything else - passed to a function, returned, assigned to another
+ * variable, a function of the object called - may share it: no warning.
+ *
+ *      W1053   a local of a number class whose object nothing shares
+ */
+def report_unshared_boxes(session: analysis_session, analysed: analysed_program) {
+    for(i : long = 0; i < analysed.functions.size(); i++) { check_shared_boxes(session, analysed.functions.at(i)); }
+}
+
+/** what is known of one candidate while its function is walked */
+class box_local_uses {
+    variable : local_variable;
+    shared : bool = false;
+
+    box_local_uses(variable: local_variable) { self->variable = variable; }
+}
+
+def check_shared_boxes(session: analysis_session, function: sharp_function) {
+    if(function.locals == null || function.bound_body == null) { return; }
+    candidates := new list<box_local_uses>();
+    locals : list<local_variable> = function.locals!!;
+    for(i : long = 0; i < locals.size(); i++) {
+        variable := locals.at(i);
+        if(variable.is_parameter == 1 || variable.is_hidden == 1 || variable.is_captured == 1 || variable.is_injected == 1) { continue; }
+        if(variable.function != function || variable.asm_operand >= 0) { continue; }
+        type : resolved_type = variable.type;
+        if(type.kind != RT_CLASS || type.is_array == 1 || type.is_nullable == 1 || session.known.is_box(type.class_of!!) == 0) { continue; }
+        tree := variable.unit.parsed!!.tree;
+        if(tree.kinds!![variable.node] != N_VARIABLE || tree.child_of_kind(variable.node, N_TYPE) < 0) { continue; }
+        candidates.add(new box_local_uses(variable));
+    }
+    if(candidates.size() == 0) { return; }
+
+    // every statement and expression of the body, each expression with the one it is part of
+    statements := new list<bound_statement>();
+    expressions := new list<bound_expression>();
+    parents := new list<bound_expression?>();
+    statements.add(function.bound_body!!);
+    while(statements.size() > 0) {
+        next : bound_statement = statements.pop_last();
+        found := new list<bound_expression>();
+        statement_parts(next, found, statements);
+        if(next.kind == BS_LOCAL_DECLARATION) { note_declared_value(next as bound_local_declaration, candidates); }
+        for(j : long = 0; j < found.size(); j++) { expressions.add(found.at(j)); parents.add(null); }
+    }
+    parts := new list<bound_expression>();
+    at : long = 0;
+    while(at < expressions.size()) {
+        expression : bound_expression = expressions.at(at);
+        statements_inside(expression, statements);
+        while(statements.size() > 0) {
+            next : bound_statement = statements.pop_last();
+            found := new list<bound_expression>();
+            statement_parts(next, found, statements);
+            if(next.kind == BS_LOCAL_DECLARATION) { note_declared_value(next as bound_local_declaration, candidates); }
+            for(j : long = 0; j < found.size(); j++) { expressions.add(found.at(j)); parents.add(null); }
+        }
+        parts.clear();
+        add_parts(expression, parts);
+        for(j : long = 0; j < parts.size(); j++) { expressions.add(parts.at(j)); parents.add(expression); }
+        at++;
+    }
+
+    for(i : long = 0; i < expressions.size(); i++) {
+        expression : bound_expression = expressions.at(i);
+        if(expression.kind == BX_ASSIGN) {
+            assigned := expression as bound_assign;
+            if(assigned.target.kind == BX_LOCAL && assigned.operation == 0 && !is_new_box(assigned.value)) {
+                mark_shared(candidates, (assigned.target as bound_local).variable);
+            }
+        }
+        if(expression.kind != BX_LOCAL) { continue; }
+        variable : local_variable = (expression as bound_local).variable;
+        if(!only_its_number(expression, parents.at(i))) { mark_shared(candidates, variable); }
+    }
+
+    for(i : long = 0; i < candidates.size(); i++) {
+        if(candidates.at(i).shared) { continue; }
+        report_unshared_box(session, function, candidates.at(i).variable);
+    }
+}
+
+/** the value a declaration gives: a number or a new object keeps the local a candidate */
+def note_declared_value(declared: bound_local_declaration, candidates: list<box_local_uses>) {
+    if(declared.value != null && !is_new_box(declared.value!!)) { mark_shared(candidates, declared.variable); }
+}
+
+/** is this value a new number object: a number made into one, or `new ...(...)`? */
+def is_new_box(value: bound_expression) : bool {
+    if(value.kind == BX_NEW) { return true; }
+    if(value.kind == BX_CONVERSION) {
+        kind : long = (value as bound_conversion).how.kind;
+        return kind == CONV_CONSTRUCT;
+    }
+    return false;
+}
+
+/** is this read of a local one that only takes its number (or changes the local itself)? */
+def only_its_number(read: bound_expression, parent: bound_expression?) : bool {
+    if(parent == null) { return false; }
+    up : bound_expression = parent!!;
+    if(up.kind == BX_CONVERSION) { return (up as bound_conversion).how.kind == CONV_UNBOX; }
+    if(up.kind == BX_FIELD) { return (up as bound_field).field.name == "value"; }
+    if(up.kind == BX_INCREMENT) { return true; }
+    if(up.kind == BX_ASSIGN) { return (up as bound_assign).target == read; }
+    return false;
+}
+
+def mark_shared(candidates: list<box_local_uses>, variable: local_variable) {
+    for(i : long = 0; i < candidates.size(); i++) {
+        if(candidates.at(i).variable == variable) { candidates.at(i).shared = true; }
+    }
+}
+
+/** W1053 */
+def report_unshared_box(session: analysis_session, function: sharp_function, variable: local_variable) {
+    context := declaration_context(session, function);
+    if(context == null) { return; }
+    boxed : string = variable.type.to_text();
+    plain : string = plain_name_of(boxed);
+    d := problem_at(context!!, "W1053", "`" + variable.name + "` is " + a_or_an(boxed) + " `" + boxed + "` object that nothing shares: use `" + plain + "`", variable.node);
+    d.with_label("only its number is ever used");
+    d.with_note(capital(a_or_an(boxed)) + " `" + boxed + "` is shared by every variable that holds it; a plain `" + plain + "` is a value of its own and needs no object");
+    d.with_help("declare it `" + variable.name + " : " + plain + "`");
+    // the quick fix: the type as written becomes the plain one
+    tree := variable.unit.parsed!!.tree;
+    written : long = tree.child_of_kind(variable.node, N_TYPE);
+    if(written >= 0) {
+        p := context!!.state;
+        token : long = tree.tokens!![written];
+        d.with_repair("Use `" + plain + "`", p.start_of(token), p.end_of(token), plain);
+    }
+    report(context!!, d);
+}
+
+/** long_ref -> long, bool_ref -> bool */
+def plain_name_of(boxed: string) : string {
+    names : string[] = { "int_ref", "long_ref", "short_ref", "char_ref", "byte_ref", "double_ref", "uint_ref", "ulong_ref",
+                         "ushort_ref", "uchar_ref", "bool_ref" };
+    plain : string[] = { "int", "long", "short", "char", "byte", "double", "uint", "ulong", "ushort", "uchar", "bool" };
+    for(i : long = 0; i < sizeof(names); i++) {
+        if(names[i] == boxed) { return plain[i]; }
+    }
+    return boxed;
+}
+
+/** "an" before int_ref and uint_ref ..., "a" before the others */
+def a_or_an(word: string) : string {
+    first : long = word.data!![0];
+    if(first == 'i' || first == 'u') { return "an"; }
+    return "a";
+}
+
+def capital(word: string) : string {
+    if(word == "an") { return "An"; }
+    return "A";
+}

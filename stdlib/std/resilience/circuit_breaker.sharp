@@ -5,9 +5,9 @@ import ( std.time, std.io, std.io.coroutines.sync )
 /** thrown by a circuit_breaker that is open (or half open and full of probes) instead of making the call */
 class circuit_open_exception base exception {
     /** milliseconds until the breaker lets a probe through (0 when it is half open) */
-    retry_after_ms : _int64;
+    retry_after_ms : long;
 
-    public circuit_open_exception(message : string?, retry_after_ms: _int64) -> base(message) {
+    public circuit_open_exception(message : string?, retry_after_ms: long) -> base(message) {
         self->retry_after_ms = retry_after_ms;
     }
 }
@@ -47,19 +47,19 @@ class circuit_event {
 class circuit_stats {
     state : circuit_state;
     /** calls in the window now */
-    window_calls : _int64;
-    window_failures : _int64;
+    window_calls : long;
+    window_failures : long;
     /** failures / calls of the window, in percent (0 when empty) */
-    failure_percent : decimal;
+    failure_percent : double;
     /** since the breaker was made (or reset) */
-    total_successes : _int64;
-    total_failures : _int64;
-    total_rejected : _int64;
+    total_successes : long;
+    total_failures : long;
+    total_rejected : long;
     /** how many times it went from closed or half open to open */
-    times_opened : _int64;
+    times_opened : long;
 
-    circuit_stats(state: circuit_state, window_calls: _int64, window_failures: _int64, total_successes: _int64, total_failures: _int64,
-                  total_rejected: _int64, times_opened: _int64) {
+    circuit_stats(state: circuit_state, window_calls: long, window_failures: long, total_successes: long, total_failures: long,
+                  total_rejected: long, times_opened: long) {
         self->state = state;
         self->window_calls = window_calls;
         self->window_failures = window_failures;
@@ -104,13 +104,13 @@ class circuit_stats {
  */
 class circuit_breaker {
     private label : string;
-    private window_size : _int64 = 20;
-    private window_time : _int64 = 0;
-    private min_calls : _int64 = 10;
-    private threshold : decimal = 50;
-    private open_time : _int64 = 30000;
-    private probe_count : _int64 = 3;
-    private slow_limit : _int64 = 0;
+    private window_size : long = 20;
+    private window_time : long = 0;
+    private min_calls : long = 10;
+    private threshold : double = 50;
+    private open_time : long = 30000;
+    private probe_count : long = 3;
+    private slow_limit : long = 0;
     private counts : (throwable)(bool)? = null;
     private watcher : (circuit_event)()? = null;
     private time_source : clock = system_clock.instance;
@@ -118,49 +118,49 @@ class circuit_breaker {
     // state (inside lock(self))
     private current : circuit_state = circuit_state.closed;
     private outcomes_ok := new list<bool>();
-    private outcomes_at := new list<_int64>();
-    private opened_at : _int64 = 0;
-    private probes_running : _int64 = 0;
-    private probes_succeeded : _int64 = 0;
+    private outcomes_at := new list<long>();
+    private opened_at : long = 0;
+    private probes_running : long = 0;
+    private probes_succeeded : long = 0;
     private pinned : bool = false;
-    private good_total : _int64 = 0;
-    private bad_total : _int64 = 0;
-    private refused_total : _int64 = 0;
-    private opened_total : _int64 = 0;
+    private good_total : long = 0;
+    private bad_total : long = 0;
+    private refused_total : long = 0;
+    private opened_total : long = 0;
 
     circuit_breaker(name: string) { label = name; }
 
     def name() : string { return label; }
 
     /** how many calls the rolling window keeps (at least 1) */
-    def window(calls: _int64) : self {
+    def window(calls: long) : self {
         if(calls < 1) { throw new illegal_argument_exception("circuit_breaker: the window holds at least 1 call"); }
         window_size = calls;
         return self;
     }
 
     /** also forget outcomes older than this (0: by count only) */
-    def window_ms(milliseconds: _int64) : self { window_time = milliseconds; return self; }
+    def window_ms(milliseconds: long) : self { window_time = milliseconds; return self; }
 
     /** the window must hold this many calls before the failure rate counts (at least 1) */
-    def minimum_calls(calls: _int64) : self {
+    def minimum_calls(calls: long) : self {
         if(calls < 1) { throw new illegal_argument_exception("circuit_breaker: the minimum is at least 1 call"); }
         min_calls = calls;
         return self;
     }
 
     /** open when this percent (1-100) of the window failed */
-    def failure_rate(percent: decimal) : self {
+    def failure_rate(percent: double) : self {
         if(percent <= 0 || percent > 100) { throw new illegal_argument_exception("circuit_breaker: the failure rate is above 0 and at most 100"); }
         threshold = percent;
         return self;
     }
 
     /** stay open this long before a probe is allowed */
-    def open_for(milliseconds: _int64) : self { open_time = milliseconds; return self; }
+    def open_for(milliseconds: long) : self { open_time = milliseconds; return self; }
 
     /** how many probes may run at once in the half open state, and how many must succeed (at least 1) */
-    def probes(count: _int64) : self {
+    def probes(count: long) : self {
         if(count < 1) { throw new illegal_argument_exception("circuit_breaker: at least 1 probe"); }
         probe_count = count;
         return self;
@@ -170,12 +170,12 @@ class circuit_breaker {
     def failure_if(which: (throwable)(bool)) : self { counts = which; return self; }
 
     /** a successful call that takes longer than this counts as a failure (0: off) */
-    def slow_after(milliseconds: _int64) : self { slow_limit = milliseconds; return self; }
+    def slow_after(milliseconds: long) : self { slow_limit = milliseconds; return self; }
 
     def on_event(told: (circuit_event)()) : self { watcher = told; return self; }
     def use_clock(source: clock) : self { time_source = source; return self; }
 
-    private def now_ms() : _int64 { return time_source.now().to_epoch_milli() as _int64; }
+    private def now_ms() : long { return time_source.now().to_epoch_milli() as long; }
 
     /** the state now (an open breaker whose time is up reads as half open) */
     def state() : circuit_state {
@@ -190,7 +190,7 @@ class circuit_breaker {
     }
 
     /** an open breaker whose time has passed becomes half open (inside the lock) */
-    private def move_on(now: _int64, events: list<circuit_event>) {
+    private def move_on(now: long, events: list<circuit_event>) {
         if(current == circuit_state.open && !pinned && now - opened_at >= open_time) {
             change(circuit_state.half_open, events);
         }
@@ -204,7 +204,7 @@ class circuit_breaker {
         events.add(new circuit_event(label, "state", from, to));
         if(to == circuit_state.open) { opened_at = now_ms(); opened_total++; }
         if(to == circuit_state.half_open) { probes_running = 0; probes_succeeded = 0; }
-        if(to == circuit_state.closed) { outcomes_ok = new list<bool>(); outcomes_at = new list<_int64>(); }
+        if(to == circuit_state.closed) { outcomes_ok = new list<bool>(); outcomes_at = new list<long>(); }
     }
 
     private def tell(events: list<circuit_event>) {
@@ -215,17 +215,17 @@ class circuit_breaker {
 
     /** run `work` through the breaker; circuit_open_exception when it is refused */
     def run(work: ()()) {
-        call({ -> (_int64) work(); return 0; });
+        call({ -> (long) work(); return 0; });
     }
 
     /** run `work` through the breaker and give its value */
     def call<t>(work: ()(t)) : t {
         events := new list<circuit_event>();
         refused : bool = false;
-        wait_ms : _int64 = 0;
+        wait_ms : long = 0;
         probe : bool = false;
         lock(self) {
-            now : _int64 = now_ms();
+            now : long = now_ms();
             move_on(now, events);
             if(current == circuit_state.open) {
                 refused = true;
@@ -247,7 +247,7 @@ class circuit_breaker {
         tell(events);
         if(refused) { throw new circuit_open_exception("circuit \"" + label + "\" is open", wait_ms); }
 
-        started : _int64 = now_ms();
+        started : long = now_ms();
         problem : throwable? = null;
         made : t? = null;
         try {
@@ -255,7 +255,7 @@ class circuit_breaker {
         } catch(e: throwable) {
             problem = e;
         }
-        took : _int64 = now_ms() - started;
+        took : long = now_ms() - started;
         failed : bool = false;
         ignored : bool = false;
         if(problem != null) {
@@ -271,7 +271,7 @@ class circuit_breaker {
     private def record(failed: bool, ignored: bool, probe: bool) {
         events := new list<circuit_event>();
         lock(self) {
-            now : _int64 = now_ms();
+            now : long = now_ms();
             if(probe) { probes_running--; }
             if(ignored) {
                 events.add(new circuit_event(label, "ignored", current, current));
@@ -293,7 +293,7 @@ class circuit_breaker {
                         while(outcomes_at.size() > 0 && now - outcomes_at.at(0) > window_time) { outcomes_ok.remove_at(0); outcomes_at.remove_at(0); }
                     }
                     if(outcomes_ok.size() >= min_calls) {
-                        bad : _int64 = 0;
+                        bad : long = 0;
                         foreach(ok in outcomes_ok) { if(!ok) { bad++; } }
                         if(bad * 100.0 / outcomes_ok.size() >= threshold) { change(circuit_state.open, events); }
                     }
@@ -331,7 +331,7 @@ class circuit_breaker {
             pinned = false;
             change(circuit_state.closed, events);
             outcomes_ok = new list<bool>();
-            outcomes_at = new list<_int64>();
+            outcomes_at = new list<long>();
         }
         tell(events);
     }
@@ -341,7 +341,7 @@ class circuit_breaker {
         events := new list<circuit_event>();
         lock(self) {
             move_on(now_ms(), events);
-            bad : _int64 = 0;
+            bad : long = 0;
             foreach(ok in outcomes_ok) { if(!ok) { bad++; } }
             snapshot = new circuit_stats(current, outcomes_ok.size(), bad, good_total, bad_total, refused_total, opened_total);
         }
@@ -362,43 +362,43 @@ class circuit_breaker {
  */
 class bulkhead {
     private gate : semaphore;
-    private limit : _int64;
-    private wait_ms : _int64 = 0;
-    private active_now : _int64 = 0;
-    private accepted_total : _int64 = 0;
-    private rejected_total : _int64 = 0;
+    private limit : long;
+    private wait_ms : long = 0;
+    private active_now : long = 0;
+    private accepted_total : long = 0;
+    private rejected_total : long = 0;
 
-    bulkhead(max_concurrent: _int64) {
+    bulkhead(max_concurrent: long) {
         if(max_concurrent < 1) { throw new illegal_argument_exception("bulkhead: at least 1 call at a time"); }
         limit = max_concurrent;
         gate = new semaphore(max_concurrent);
     }
 
     /** a call that finds no room waits up to this long (0: not at all) */
-    def wait_up_to(milliseconds: _int64) : self { wait_ms = milliseconds; return self; }
+    def wait_up_to(milliseconds: long) : self { wait_ms = milliseconds; return self; }
 
-    def max_concurrent() : _int64 { return limit; }
+    def max_concurrent() : long { return limit; }
 
-    def active() : _int64 {
-        n : _int64 = 0;
+    def active() : long {
+        n : long = 0;
         lock(self) { n = active_now; }
         return n;
     }
 
-    def accepted() : _int64 {
-        n : _int64 = 0;
+    def accepted() : long {
+        n : long = 0;
         lock(self) { n = accepted_total; }
         return n;
     }
 
-    def rejected() : _int64 {
-        n : _int64 = 0;
+    def rejected() : long {
+        n : long = 0;
         lock(self) { n = rejected_total; }
         return n;
     }
 
     def run(work: ()()) {
-        call({ -> (_int64) work(); return 0; });
+        call({ -> (long) work(); return 0; });
     }
 
     def call<t>(work: ()(t)) : t {

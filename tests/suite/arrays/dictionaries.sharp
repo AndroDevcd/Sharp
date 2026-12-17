@@ -17,22 +17,22 @@ import ( std.testing )
 
 /** a class of our own used as a key: hash_code() says which slot of the table it goes in */
 class badge {
-    id : decimal;
-    badge(i: decimal) { id = i; }
-    override def hash_code() : _int64 { return id; }
+    id : double;
+    badge(i: double) { id = i; }
+    override def hash_code() : long { return id; }
 }
 
 /** a class of our own used as a value */
 class person {
     name : string;
-    age : decimal;
-    person(n: string, a: decimal) { name = n; age = a; }
+    age : double;
+    person(n: string, a: double) { name = n; age = a; }
 }
 
-def count_pairs(d: dictionary<string, int_ref>) : decimal { return d.size(); }
+def count_pairs(d: dictionary<string, int_ref>) : double { return d.size(); }
 
-def sum_values(d: dictionary<string, int_ref>) : decimal {
-    total : decimal = 0;
+def sum_values(d: dictionary<string, int_ref>) : double {
+    total : double = 0;
     foreach(entry in d) {
         total += entry.second.value;
     }
@@ -56,7 +56,7 @@ tests "suite.arrays.dictionaries" {
         test "second value" { expect(ages.values().at(1).value).should_be(45); }
         test "[] with a key" { expect(ages["bob"].value).should_be(45); }
         test "foreach over the pairs: 31 + 45" {
-            total : decimal = 0;
+            total : double = 0;
             foreach(entry in ages) {
                 total += entry.second;
             }
@@ -84,7 +84,7 @@ tests "suite.arrays.dictionaries" {
 
     // values can be any expression
     test "expression values: 4 * 4 and 4 + 1" {
-        x : decimal = 4;
+        x : double = 4;
         computed := { "square" : x * x, "next" : x + 1 };
         expect(computed.values().at(0).value).named("4 * 4").should_be(16);
         expect(computed.values().at(1).value).named("4 + 1").should_be(5);
@@ -138,14 +138,14 @@ tests "suite.arrays.dictionaries" {
         many : dictionary<int_ref, int_ref>;
         before_each {
             many = { as <int_ref, int_ref> : };
-            for(i : _int64 = 0; i < 2000; i++) { many[i] = i * 3; }
+            for(i : long = 0; i < 2000; i++) { many[i] = i * 3; }
         }
 
         test "2000 keys" { expect(many.size()).should_be(2000); }
         test "the last one" { expect(many[1999].value).should_be(5997); }
         test "the first key is still first" { expect(many.keys().at(0).value).should_be(0); }
         test "half removed: the odd keys stay, in order" {
-            for(i : _int64 = 0; i < 2000; i = i + 2) { many.remove(i); }
+            for(i : long = 0; i < 2000; i = i + 2) { many.remove(i); }
             expect(many.size()).named("half removed").should_be(1000);
             expect(many[1001].value).named("an odd key is still there").should_be(3003);
             expect(many.keys().at(0).value).named("the first key is now 1").should_be(1);

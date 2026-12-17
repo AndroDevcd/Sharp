@@ -48,9 +48,9 @@ annotation graded(at: level = level.low)
 class user {
     @json("user_name") name : string = "";
     @json(optional: true) @ignore nickname : string = "";
-    @ignore private secret : _int64 = 7;
-    @json("n") static count : _int64 = 0;
-    plain : _int64 = 0;
+    @ignore private secret : long = 7;
+    @json("n") static count : long = 0;
+    plain : long = 0;
 
     @route("/users", "POST") static def create() : user { return new user(); }
     @route("/find") def find() : string { return name; }
@@ -62,8 +62,8 @@ def main() {
     show(shape.find<table>()!!.name == "users" ? 1 : 0);                // 1
     show(shape.find<graded>()!!.at == level.high ? 1 : 0);              // 1
 
-    ignored : _int64 = 0;
-    with_json : _int64 = 0;
+    ignored : long = 0;
+    with_json : long = 0;
     foreach(field in shape.fields()) {
         if(field.has<ignore>()) { ignored++; }
         with(field.find<json>()) as how {
@@ -76,8 +76,8 @@ def main() {
     show(ignored);                                                      // 2
     show(with_json);                                                    // 3
 
-    posts : _int64 = 0;
-    routes : _int64 = 0;
+    posts : long = 0;
+    routes : long = 0;
     foreach(function in shape.functions()) {
         with(function.find<route>()) as found {
             routes++;
@@ -91,7 +91,7 @@ def main() {
     // (two annotations that say the same are one), and the two refusals
     first := shape.fields().at(0);
     first.annotate(new ignore());
-    refused : _int64 = 0;
+    refused : long = 0;
     try { first.annotate(new ignore()); } catch(twice: illegal_state_exception) { refused++; }
     show(refused);                                                      // 0
     refused = 0;

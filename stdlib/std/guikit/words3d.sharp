@@ -86,65 +86,65 @@ def add(shape: mesh) : thing {
 // ==================================================================== shapes
 
 /** a cube `size` metres along every edge, round its own middle */
-def cube(size: decimal) : thing {
+def cube(size: double) : thing {
     return cube(size, size, size);
 }
 
 /** a box `w` wide, `h` high and `d` deep */
-def cube(w: decimal, h: decimal, d: decimal) : thing {
+def cube(w: double, h: double, d: double) : thing {
     key : string = "cube " + w + " " + h + " " + d;
-    id : _int64 = shape_store.find(key);
+    id : long = shape_store.find(key);
     if(id == 0) { id = shape_store.keep(key, shapes.cube(w, h, d)); }
     return shape_store.thing_of(id);
 }
 
 /** a ball of this radius */
-def sphere(radius: decimal) : thing {
+def sphere(radius: double) : thing {
     return sphere(radius, 32, 20);
 }
 
 /** a ball cut into `around` pieces round its middle and `down` bands: few of them for a faceted look */
-def sphere(radius: decimal, around: _int64, down: _int64) : thing {
+def sphere(radius: double, around: long, down: long) : thing {
     key : string = "sphere " + radius + " " + around + " " + down;
-    id : _int64 = shape_store.find(key);
+    id : long = shape_store.find(key);
     if(id == 0) { id = shape_store.keep(key, shapes.sphere(radius, around, down)); }
     return shape_store.thing_of(id);
 }
 
 /** a round post of this radius and height, standing on its own middle */
-def cylinder(radius: decimal, height: decimal) : thing {
+def cylinder(radius: double, height: double) : thing {
     return cylinder(radius, radius, height, 24);
 }
 
 /** `bottom` and `top` its two radii, `sides` how many flat sides: a funnel, a pillar, a pyramid */
-def cylinder(bottom: decimal, top: decimal, height: decimal, sides: _int64) : thing {
+def cylinder(bottom: double, top: double, height: double, sides: long) : thing {
     key : string = "cylinder " + bottom + " " + top + " " + height + " " + sides;
-    id : _int64 = shape_store.find(key);
+    id : long = shape_store.find(key);
     if(id == 0) { id = shape_store.keep(key, shapes.cylinder(bottom, top, height, sides)); }
     return shape_store.thing_of(id);
 }
 
 /** a cone: `radius` at the bottom, a point at the top */
-def cone(radius: decimal, height: decimal) : thing {
+def cone(radius: double, height: double) : thing {
     return cylinder(radius, 0, height, 24);
 }
 
 /** flat ground, `size` metres square, round (0, 0, 0) */
-def ground(size: decimal) : thing {
+def ground(size: double) : thing {
     return ground(size, size);
 }
 
-def ground(w: decimal, d: decimal) : thing {
+def ground(w: double, d: double) : thing {
     key : string = "ground " + w + " " + d;
-    id : _int64 = shape_store.find(key);
+    id : long = shape_store.find(key);
     if(id == 0) { id = shape_store.keep(key, shapes.plane(w, d, 16, 16)); }
     return shape_store.thing_of(id);
 }
 
 /** a ring lying flat: `radius` to the middle of its tube, the tube `thickness` in radius */
-def ring(radius: decimal, thickness: decimal) : thing {
+def ring(radius: double, thickness: double) : thing {
     key : string = "ring " + radius + " " + thickness;
-    id : _int64 = shape_store.find(key);
+    id : long = shape_store.find(key);
     if(id == 0) { id = shape_store.keep(key, shapes.ring(radius, thickness, 40, 12)); }
     return shape_store.thing_of(id);
 }
@@ -155,9 +155,9 @@ def ring(radius: decimal, thickness: decimal) : thing {
  * Chain .face_camera() for one that always looks at the eye (a name tag, a
  * far-off tree).
  */
-def sign(path: string, w: decimal, h: decimal) : thing {
+def sign(path: string, w: double, h: double) : thing {
     key : string = "sign " + path + " " + w + " " + h;
-    id : _int64 = shape_store.find(key);
+    id : long = shape_store.find(key);
     if(id == 0) { id = shape_store.keep(key, shapes.card(w, h).texture(path).cut_out().unlit()); }
     return shape_store.thing_of(id);
 }
@@ -176,12 +176,12 @@ def model(path: string) : thing {
 // ==================================================================== land and plants
 
 /** land `size` metres square, its height at (x, z) given by your function (three/terrain.sharp) */
-def terrain(size: decimal, rise: (decimal, decimal)(decimal)) : terrain {
+def terrain(size: double, rise: (double, double)(double)) : terrain {
     return new terrain(size, 128, rise);
 }
 
 /** the same cut into `cells` squares along each edge: more for finer land, fewer for a faster start */
-def terrain(size: decimal, cells: _int64, rise: (decimal, decimal)(decimal)) : terrain {
+def terrain(size: double, cells: long, rise: (double, double)(double)) : terrain {
     return new terrain(size, cells, rise);
 }
 
@@ -190,17 +190,17 @@ def terrain(size: decimal, cells: _int64, rise: (decimal, decimal)(decimal)) : t
  * piece `tile` metres along its edge and cut into `cells` squares, its height
  * asked of your function (three/endless.sharp)
  */
-def endless(tile: decimal, cells: _int64, rise: (decimal, decimal)(decimal)) : endless {
+def endless(tile: double, cells: long, rise: (double, double)(double)) : endless {
     return new endless(tile, cells, rise);
 }
 
 /** a broad-leaved tree, grown from this number: another number, another tree (three/plant.sharp) */
-def tree(seed: decimal) : plant {
+def tree(seed: double) : plant {
     return plants.whole("tree", seed);
 }
 
 /** a conifer, grown from this number */
-def pine(seed: decimal) : plant {
+def pine(seed: double) : plant {
     return plants.whole("pine", seed);
 }
 
@@ -209,22 +209,22 @@ def pine(seed: decimal) : plant {
  * files: "bark", "leaves", "needles", "grass", "rock" or "sand". The number
  * picks one of each kind. Gives its id, for .texture(id).
  */
-def made_texture(kind: string, which: _int64) : _int64 {
+def made_texture(kind: string, which: long) : long {
     return g3_texture_made(kind, which);
 }
 
 /** `count` copies of a thing, strewn about (three/terrain.sharp: scattering) */
-def scatter(what: thing, count: _int64) : scattering {
+def scatter(what: thing, count: long) : scattering {
     return new scattering(what, count);
 }
 
 /** `count` copies of a thing moving together round one place: a school, a flight (three/moving.sharp: flock) */
-def flock(what: thing, count: _int64) : flock {
+def flock(what: thing, count: long) : flock {
     return new flock(what, count);
 }
 
 /** `count` small things adrift all round the eye: specks, bubbles, snow (three/moving.sharp: motes) */
-def motes(count: _int64) : motes {
+def motes(count: long) : motes {
     return new motes(count);
 }
 
@@ -251,7 +251,7 @@ def lamp() : lamp {
 }
 
 /** the sky: its colour overhead, and at the horizon */
-def sky(top: _int64, horizon: _int64) {
+def sky(top: long, horizon: long) {
     on := stage.the_scene("sky(...)");
     on.sky_shown = true;
     on.sky_top = top;
@@ -270,7 +270,7 @@ def sky(top: _int64, horizon: _int64) {
  * It takes the place of the sky and of fog(...). The sun still decides where
  * the light comes from, and its shadows fall as on land.
  */
-def underwater(shallow: _int64, deep: _int64) : water {
+def underwater(shallow: long, deep: long) : water {
     on := stage.the_scene("underwater(...)");
     wet := new water(shallow, deep);
     on.sea = wet;
@@ -286,21 +286,21 @@ def underwater(shallow: _int64, deep: _int64) : water {
  *
  * (It works on the finished picture: nothing in the scene need be told.)
  */
-def bloom(amount: decimal) {
+def bloom(amount: double) {
     on := stage.the_scene("bloom(...)");
     on.bloom_amount = amount;
     thing.changes = thing.changes + 1;
 }
 
 /** one flat colour behind everything, instead of a sky */
-def backdrop(color: _int64) {
+def backdrop(color: long) {
     on := stage.the_scene("backdrop(...)");
     on.sky_shown = false;
     on.behind = color;
 }
 
 /** far things fade into this colour: none of it at `from` metres, nothing but it at `to` */
-def fog(color: _int64, from: decimal, to: decimal) {
+def fog(color: long, from: double, to: double) {
     on := stage.the_scene("fog(...)");
     on.fog_color = color;
     on.fog_from = from;
@@ -312,7 +312,7 @@ def fog(color: _int64, from: decimal, to: decimal) {
  * `from_ground` on what faces down. Darker for a moody scene, both the same
  * for flat light.
  */
-def daylight(from_sky: _int64, from_ground: _int64) {
+def daylight(from_sky: long, from_ground: long) {
     on := stage.the_scene("daylight(...)");
     on.sky_light = from_sky;
     on.ground_light = from_ground;
@@ -346,7 +346,7 @@ def hud(block: ()()) {
 // ==================================================================== textures by hand
 
 /** a picture file as a texture: its id, for mesh.texture(id) and thing.texture(id) */
-def texture_of(path: string) : _int64 {
+def texture_of(path: string) : long {
     return g3_texture(path);
 }
 
@@ -355,7 +355,7 @@ def texture_of(path: string) : _int64 {
  * after row from the top. `name` is what it is remembered by: asking again
  * under the same name gives the one made first.
  */
-def make_texture(name: string, pixels: _int64[], width: _int64, height: _int64) : _int64 {
+def make_texture(name: string, pixels: long[], width: long, height: long) : long {
     return g3_texture_pixels(name, pixels, width, height);
 }
 

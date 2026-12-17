@@ -31,9 +31,9 @@ import ( std.c, std.di, platform )
 class environment {
     /** a name is at least one character, none of them `=` or the 0 byte */
     private static def check(name: string) {
-        count : _int64 = sizeof(name.data);
+        count : long = sizeof(name.data);
         bad : bool = count == 0;
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             if(name.data!![i] == '=' || name.data!![i] == 0) { bad = true; }
         }
         if(bad) { throw new illegal_argument_exception("environment: not a name of a variable: \"" + name + "\""); }
@@ -103,7 +103,7 @@ class environment_hal : system_environment {
     }
 
     extern "windows:kernel32" {
-        static def GetEnvironmentVariableA(name: string, into: _int8[], size: c_uint) : c_uint;
+        static def GetEnvironmentVariableA(name: string, into: char[], size: c_uint) : c_uint;
         static def SetEnvironmentVariableA(name: string, value: string) : c_int;
     }
 
@@ -114,10 +114,10 @@ class environment_hal : system_environment {
             return value;
         }
         // Windows says how much room the value needs when it does not fit
-        room : _int64 = 512;
+        room : long = 512;
         while(true) {
-            into := new _int8[room];
-            length : _int64 = GetEnvironmentVariableA(name, into, room);
+            into := new char[room];
+            length : long = GetEnvironmentVariableA(name, into, room);
             if(length == 0) { return null; }
             if(length < room) { return new string(into, 0, length); }
             room = length + 1;
@@ -177,7 +177,7 @@ class mock_environment_hal : system_environment {
     }
 
     override def value(name: string) : string? {
-        at : _int64 = set_names.index_of(name);
+        at : long = set_names.index_of(name);
         if(at >= 0) {
             if(values.at(at).size() == 0) { return null; }
             return values.at(at);
@@ -187,7 +187,7 @@ class mock_environment_hal : system_environment {
     }
 
     override def put(name: string, value: string) : bool {
-        at : _int64 = set_names.index_of(name);
+        at : long = set_names.index_of(name);
         if(at >= 0) { values.put(at, value); }
         else { set_names.add(name); values.add(value); }
         taken_out.remove(name);
@@ -195,7 +195,7 @@ class mock_environment_hal : system_environment {
     }
 
     override def remove(name: string) {
-        at : _int64 = set_names.index_of(name);
+        at : long = set_names.index_of(name);
         if(at >= 0) { set_names.remove_at(at); values.remove_at(at); }
         if(!taken_out.contains(name)) { taken_out.add(name); }
     }

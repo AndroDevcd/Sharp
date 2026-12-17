@@ -82,7 +82,7 @@ import (
  * question can be asked again when the parser or the file format changes:
  * set it to true and compare the two build times.
  */
-const cache_syntax_trees : decimal = false;
+const cache_syntax_trees : double = false;
 
 project_cache_directory : string = "/build/cache";       // inside the project
 cache_files_directory : string = "/files";                  // inside the cache directory
@@ -104,11 +104,11 @@ def cache_directory() : string {
 index : file_lookup? = null;        // open_cache() loads it
 
 // what the cache found in this build, for the summary main prints
-unchanged_files : decimal = 0;      // the same as in the last build
-changed_files : decimal = 0;        // new, or different from the last build
+unchanged_files : double = 0;      // the same as in the last build
+changed_files : double = 0;        // new, or different from the last build
 
 /** is the cache in use for this build? */
-def cache_enabled() : decimal {
+def cache_enabled() : double {
     // (`-cacheoff` and "cache_files": false switch it off; a project has a folder to keep it
     // in, and so has a compile that was given one with `-cache <folder>`)
     if(!options.file_caching) { return false; }
@@ -159,8 +159,8 @@ def load_or_parse(path: string) : source_unit {
 
     // what the file looks like now, taken BEFORE it is read: if it is saved
     // again while we parse, the next build sees a different date and redoes it
-    size : decimal = 0 - 1;
-    modified : decimal = 0 - 1;
+    size : double = 0 - 1;
+    modified : double = 0 - 1;
     try {
         source := new file(path);
         size = source.size();
@@ -170,7 +170,7 @@ def load_or_parse(path: string) : source_unit {
     }
 
     entry := index!!.find(path);
-    unchanged : decimal = entry != null && entry!!.size == size && entry!!.last_update == modified;
+    unchanged : double = entry != null && entry!!.size == size && entry!!.last_update == modified;
 
     unit : source_unit? = null;
     if(unchanged && cache_syntax_trees) {
@@ -269,7 +269,7 @@ def write_object(what: object, path: string) {
 
 /** the object write_object() wrote; throws when the file is missing or is not one */
 def read_object(path: string) : object {
-    bytes : _int8[]? = new file(path).read_bytes();
+    bytes : char[]? = new file(path).read_bytes();
     if(bytes == null) {
         throw new io_exception("could not read cache file: " + path);
     }

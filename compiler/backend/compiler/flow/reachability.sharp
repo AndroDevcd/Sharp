@@ -43,12 +43,12 @@ import (
  *
  * @param reachable  1: execution can get to this statement
  */
-def flow_of(context: analysis_context, statement: bound_statement, reachable: _int64) : _int64 {
+def flow_of(context: analysis_context, statement: bound_statement, reachable: long) : long {
     // (each kind has its own small function, and this one keeps no locals but
     // one: it recurses once per level of nesting, and small frames let deeply
     // nested code through on the VM's stack)
-    kind : _int64 = statement.kind;
-    completes : _int64 = 1;
+    kind : long = statement.kind;
+    completes : long = 1;
     if(kind == BS_BLOCK) { completes = flow_of_block(context, statement as bound_block, reachable); }
     else if(kind == BS_IF) { completes = flow_of_if(context, statement as bound_if, reachable); }
     else if(kind == BS_THROW) { completes = 0; }
@@ -78,13 +78,13 @@ def flow_of(context: analysis_context, statement: bound_statement, reachable: _i
  * with one exception: `with(...) as x { } else { }` standing alone as a
  * statement goes on only when one of its blocks does - like an `if`.
  */
-def flow_of_held_blocks(context: analysis_context, statement: bound_statement, reachable: _int64, was: _int64) : _int64 {
+def flow_of_held_blocks(context: analysis_context, statement: bound_statement, reachable: long, was: long) : long {
     expressions := new list<bound_expression>();
     below := new list<bound_statement>();           // (the statements inside it are walked by their own rules)
     statement_parts(statement, expressions, below);
-    for(i : _int64 = 0; i < expressions.size(); i++) {
+    for(i : long = 0; i < expressions.size(); i++) {
         every := all_expressions_in(expressions.at(i));
-        for(j : _int64 = 0; j < every.size(); j++) {
+        for(j : long = 0; j < every.size(); j++) {
             if(every.at(j).kind != BX_WITH) { continue; }
             held := every.at(j) as bound_with;
             flow_of(context, held.then_part, reachable);
@@ -102,13 +102,13 @@ def flow_of_held_blocks(context: analysis_context, statement: bound_statement, r
 }
 
 /** `break`: the loop it leaves is left by a break (when this one can run) */
-def flow_of_break(jump: bound_break, reachable: _int64) : _int64 {
+def flow_of_break(jump: bound_break, reachable: long) : long {
     if(reachable == 1 && jump.broken == 0) { jump.loop!!.left_by_break = 1; }
     return jump.broken;
 }
 
 /** `continue`: the loop it belongs to reaches its condition through it */
-def flow_of_continue(jump: bound_continue, reachable: _int64) : _int64 {
+def flow_of_continue(jump: bound_continue, reachable: long) : long {
     if(reachable == 1 && jump.broken == 0) { jump.loop!!.continued = 1; }
     return jump.broken;
 }
@@ -124,11 +124,11 @@ def flow_of_continue(jump: bound_continue, reachable: _int64) : _int64 {
  * there back up the chain each `if` gets its answer - "my then part
  * completes, or the rest of the chain does".
  */
-def flow_of_if(context: analysis_context, branch: bound_if, reachable: _int64) : _int64 {
-    then_completes : _int64 = flow_of(context, branch.then_part, reachable);
+def flow_of_if(context: analysis_context, branch: bound_if, reachable: long) : long {
+    then_completes : long = flow_of(context, branch.then_part, reachable);
     if(branch.else_part == null) { return 1; }
     if(branch.else_part!!.kind != BS_IF) {
-        else_completes : _int64 = flow_of(context, branch.else_part!!, reachable);
+        else_completes : long = flow_of(context, branch.else_part!!, reachable);
         return then_completes == 1 || else_completes == 1;
     }
 
@@ -142,9 +142,9 @@ def flow_of_if(context: analysis_context, branch: bound_if, reachable: _int64) :
         flow_of(context, link.then_part, reachable);
         last_else = link.else_part;
     }
-    rest_completes : _int64 = 1;                // (a chain without a final `else` can fall through)
+    rest_completes : long = 1;                // (a chain without a final `else` can fall through)
     if(last_else != null) { rest_completes = flow_of(context, last_else!!, reachable); }
-    for(i : _int64 = chain.size() - 1; i >= 0; i--) {
+    for(i : long = chain.size() - 1; i >= 0; i--) {
         link := chain.at(i);
         if(link.then_part.completes == 1) { rest_completes = 1; }
         link.completes = rest_completes;
@@ -153,31 +153,31 @@ def flow_of_if(context: analysis_context, branch: bound_if, reachable: _int64) :
 }
 
 /** `while`, `for`, `foreach`: they complete unless they never end and nothing breaks out (a foreach always ends) */
-def flow_of_loop(context: analysis_context, loop: bound_loop, kind: _int64, reachable: _int64) : _int64 {
+def flow_of_loop(context: analysis_context, loop: bound_loop, kind: long, reachable: long) : long {
     flow_of(context, loop.body, reachable);
     if(kind == BS_FOREACH) { return 1; }
     return loop.is_endless == 0 || loop.left_by_break == 1;
 }
 
 /** `do { } while(c)`: the condition is reached when the body completes or continues */
-def flow_of_do_while(context: analysis_context, loop: bound_loop, reachable: _int64) : _int64 {
-    body_completes : _int64 = flow_of(context, loop.body, reachable);
-    reaches_condition : _int64 = body_completes == 1 || loop.continued == 1;
+def flow_of_do_while(context: analysis_context, loop: bound_loop, reachable: long) : long {
+    body_completes : long = flow_of(context, loop.body, reachable);
+    reaches_condition : long = body_completes == 1 || loop.continued == 1;
     return (reaches_condition == 1 && loop.is_endless == 0) || loop.left_by_break == 1;
 }
 
 /** a block: its statements in order; W1002 at the first one that cannot be reached */
-def flow_of_block(context: analysis_context, block: bound_block, reachable: _int64) : _int64 {
-    can_go_on : _int64 = 1;
+def flow_of_block(context: analysis_context, block: bound_block, reachable: long) : long {
+    can_go_on : long = 1;
     stopper : bound_statement? = null;          // the statement after which execution does not go on
-    warned : _int64 = 0;
-    for(i : _int64 = 0; i < block.statements.size(); i++) {
+    warned : long = 0;
+    for(i : long = 0; i < block.statements.size(); i++) {
         statement := block.statements.at(i);
         if(can_go_on == 0 && reachable == 1 && warned == 0 && statement.kind != BS_EMPTY) {
             if(!is_return_the_old_compiler_asks_for(context, block, i, stopper!!)) { report_unreachable(context, statement, stopper!!); }
             warned = 1;
         }
-        statement_reachable : _int64 = reachable == 1 && can_go_on == 1;
+        statement_reachable : long = reachable == 1 && can_go_on == 1;
         if(flow_of(context, statement, statement_reachable) == 0 && can_go_on == 1) {
             can_go_on = 0;
             stopper = statement;
@@ -200,7 +200,7 @@ def flow_of_block(context: analysis_context, block: bound_block, reachable: _int
  * `when` whose every branch returns, the C++ compiler does see that every
  * path returns: a `return` there is dead code, and W1002 says so.)
  */
-def is_return_the_old_compiler_asks_for(context: analysis_context, block: bound_block, index: _int64, stopper: bound_statement) : _int64 {
+def is_return_the_old_compiler_asks_for(context: analysis_context, block: bound_block, index: long, stopper: bound_statement) : long {
     if(stopper.kind != BS_WHILE && stopper.kind != BS_DO_WHILE && stopper.kind != BS_FOR) { return 0; }
     if(context.function == null || context.function!!.bound_body != block) { return 0; }
     if(index != block.statements.size() - 1) { return 0; }
@@ -208,9 +208,9 @@ def is_return_the_old_compiler_asks_for(context: analysis_context, block: bound_
 }
 
 /** try: (the body or any catch completes) and the finally, if there is one, completes */
-def flow_of_try(context: analysis_context, statement: bound_try, reachable: _int64) : _int64 {
-    any : _int64 = flow_of(context, statement.body, reachable);
-    for(i : _int64 = 0; i < statement.catches.size(); i++) {
+def flow_of_try(context: analysis_context, statement: bound_try, reachable: long) : long {
+    any : long = flow_of(context, statement.body, reachable);
+    for(i : long = 0; i < statement.catches.size(); i++) {
         if(flow_of(context, statement.catches.at(i).body, reachable) == 1) { any = 1; }
     }
     if(statement.finally_part != null) {
@@ -220,9 +220,9 @@ def flow_of_try(context: analysis_context, statement: bound_try, reachable: _int
 }
 
 /** when: without an else it always completes; with one, when any clause or the else does */
-def flow_of_when(context: analysis_context, statement: bound_when, reachable: _int64) : _int64 {
-    any : _int64 = 0;
-    for(i : _int64 = 0; i < statement.clauses.size(); i++) {
+def flow_of_when(context: analysis_context, statement: bound_when, reachable: long) : long {
+    any : long = 0;
+    for(i : long = 0; i < statement.clauses.size(); i++) {
         if(flow_of(context, statement.clauses.at(i).body, reachable) == 1) { any = 1; }
     }
     if(statement.else_part == null) { return 1; }
@@ -241,7 +241,7 @@ def report_unreachable(context: analysis_context, statement: bound_statement, st
 
 /** "`return` leaves the function" ...: why execution does not go on after `stopper` */
 def why_it_stops(stopper: bound_statement) : string {
-    kind : _int64 = stopper.kind;
+    kind : long = stopper.kind;
     if(kind == BS_RETURN) { return "`return` leaves the function here"; }
     if(kind == BS_THROW) { return "`throw` leaves here"; }
     if(kind == BS_BREAK) { return "`break` leaves the loop here"; }

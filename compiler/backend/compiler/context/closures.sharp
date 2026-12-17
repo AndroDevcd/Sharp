@@ -47,7 +47,7 @@ import (
  */
 
 /** `variable` is used `depth` function boundaries away from where it is declared (depth > 0) */
-def note_local_capture(context: analysis_context, variable: local_variable, depth: _int64) {
+def note_local_capture(context: analysis_context, variable: local_variable, depth: long) {
     // an asm block of its own function named it before this lambda was read: E0925, once
     if(variable.is_captured == 0 && variable.asm_operand >= 0) {
         report_asm_local_without_frame_slot(context, variable, variable.asm_operand);
@@ -65,7 +65,7 @@ def note_local_capture(context: analysis_context, variable: local_variable, dept
  * variable a lambda captures lives in the closure record instead, and a
  * `localized` one in its fiber, so there is no slot to name.
  *
- *      n : _int64 = 5;
+ *      n : long = 5;
  *      run({ -> n++; });           `n` is captured: it lives in the closure record
  *      asm { loadl ebx, [n] }      E0925
  *
@@ -80,7 +80,7 @@ def note_local_capture(context: analysis_context, variable: local_variable, dept
  *      frame AND in the record (doc/codegen.md 10, G11), so `[n]` names the
  *      frame's copy - which a lambda's writes never reach.
  */
-def report_asm_local_without_frame_slot(context: analysis_context, variable: local_variable, operand: _int64) {
+def report_asm_local_without_frame_slot(context: analysis_context, variable: local_variable, operand: long) {
     name := variable.name;
     where := "a lambda uses it, so it lives in the closure record of the function";
     if(variable.is_localized == 1) { where = "it is `localized`, so it lives in its fiber"; }
@@ -97,11 +97,11 @@ def report_asm_local_without_frame_slot(context: analysis_context, variable: loc
  * many lambdas lie between this code and the function whose object it is:
  * 0 outside a lambda. The object is kept in that function's record.
  */
-def note_self_capture(context: analysis_context) : _int64 {
+def note_self_capture(context: analysis_context) : long {
     current : sharp_function? = context.function;
     if(current == null || current!!.is_lambda == 0) { return 0; }
 
-    depth : _int64 = 0;
+    depth : long = 0;
     while(current != null && current!!.is_lambda == 1) {
         lambda : sharp_function = current!!;
         lambda.takes_record = 1;
@@ -131,9 +131,9 @@ def note_self_capture(context: analysis_context) : _int64 {
  * a loop it is written in - and how the records link to the ones further
  * out is settled once every capture is known (`wire_closure_records`).
  */
-def link_records(start: sharp_function?, depth: _int64) {
+def link_records(start: sharp_function?, depth: long) {
     current : sharp_function? = start;
-    for(k : _int64 = 0; k < depth && current != null; k++) {
+    for(k : long = 0; k < depth && current != null; k++) {
         lambda : sharp_function = current!!;
         lambda.takes_record = 1;
         outer : sharp_function? = lambda.enclosing;

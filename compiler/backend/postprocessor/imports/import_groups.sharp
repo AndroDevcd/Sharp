@@ -33,7 +33,7 @@ import (
  *      E0393   two groups with one name in a file
  *      W1008   the same module named twice in one import list
  */
-def add_import_group(prog: sharp_program, file: sharp_file, statement: _int64, name_node: _int64,
+def add_import_group(prog: sharp_program, file: sharp_file, statement: long, name_node: long,
                      problems: list<diagnostic>) {
     unit := file.unit;
     tree : syntax_tree = unit.parsed!!.tree;
@@ -50,7 +50,7 @@ def add_import_group(prog: sharp_program, file: sharp_file, statement: _int64, n
     }
 
     group := new import_group(name, statement);
-    item : _int64 = tree.first_child!![statement];
+    item : long = tree.first_child!![statement];
     while(item >= 0) {
         if(tree.kinds!![item] == N_IMPORT_ITEM) {
             add_modules_of_item(prog, unit, item, group.modules, problems);
@@ -61,13 +61,13 @@ def add_import_group(prog: sharp_program, file: sharp_file, statement: _int64, n
 }
 
 /** the modules one entry of an import list names (`a.b`, or `a.b.*`), added to `modules` once each */
-def add_modules_of_item(prog: sharp_program, unit: source_unit, item: _int64, modules: list<sharp_module>,
+def add_modules_of_item(prog: sharp_program, unit: source_unit, item: long, modules: list<sharp_module>,
                         problems: list<diagnostic>) {
     tree : syntax_tree = unit.parsed!!.tree;
     name := dotted_name(unit, item);
-    everything_under : _int64 = tree.child_of_kind(item, N_STAR) >= 0;
+    everything_under : long = tree.child_of_kind(item, N_STAR) >= 0;
 
-    found_any : _int64 = 0;
+    found_any : long = 0;
     exact := prog.find_module(name);
     if(exact != null) {
         found_any = 1;
@@ -75,7 +75,7 @@ def add_modules_of_item(prog: sharp_program, unit: source_unit, item: _int64, mo
     }
     if(everything_under == 1) {
         prefix := name + ".";
-        for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+        for(i : long = 0; i < prog.module_list.size(); i++) {
             candidate := prog.module_list.at(i);
             if(candidate.name.starts_with(prefix)) {
                 found_any = 1;
@@ -90,7 +90,7 @@ def add_modules_of_item(prog: sharp_program, unit: source_unit, item: _int64, mo
 
 /** add a module to a list unless it is in it already */
 def add_module_once(modules: list<sharp_module>, wanted: sharp_module) {
-    for(i : _int64 = 0; i < modules.size(); i++) {
+    for(i : long = 0; i < modules.size(); i++) {
         if(modules.at(i) == wanted) { return; }
     }
     modules.add(wanted);
@@ -101,12 +101,12 @@ def add_module_once(modules: list<sharp_module>, wanted: sharp_module) {
  * import list has named so far (entries with `.*` are not counted: they are
  * meant to overlap with what is there).
  */
-def report_if_imported_twice(unit: source_unit, item: _int64, named: list<string>, problems: list<diagnostic>) {
+def report_if_imported_twice(unit: source_unit, item: long, named: list<string>, problems: list<diagnostic>) {
     tree : syntax_tree = unit.parsed!!.tree;
     if(tree.child_of_kind(item, N_STAR) >= 0) { return; }
 
     name := dotted_name(unit, item);
-    for(i : _int64 = 0; i < named.size(); i++) {
+    for(i : long = 0; i < named.size(); i++) {
         if(named.at(i) == name) {
             problems.add(error_at_names("W1008", "module `" + name + "` is imported twice", unit, item)
                 .with_label("already in this import list")
@@ -119,14 +119,14 @@ def report_if_imported_twice(unit: source_unit, item: _int64, named: list<string
 }
 
 /** `gfx#crcle`: none of the modules of the group has that type */
-def report_not_in_group(file: sharp_file, part: _int64, name: string, group: import_group, problems: list<diagnostic>) {
+def report_not_in_group(file: sharp_file, part: long, name: string, group: import_group, problems: list<diagnostic>) {
     d := error_at_node("E0304", "none of the modules imported as `" + group.name + "` has a type named `" + name + "`",
                        file.unit, part)
         .with_label("not declared in any module of `" + group.name + "`");
 
     names := new list<string>();
     listed := new string_builder("");
-    for(i : _int64 = 0; i < group.modules.size(); i++) {
+    for(i : long = 0; i < group.modules.size(); i++) {
         add_type_names(group.modules.at(i).declared, names);
         if(i > 0) { listed.append(", "); }
         listed.append(group.modules.at(i).name);

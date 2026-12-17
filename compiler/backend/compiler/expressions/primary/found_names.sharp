@@ -31,8 +31,8 @@ import (
  * Fields, classes, aliases and enums are checked for `private` /
  * `protected` / `local` here (names/access_rules.sharp).
  */
-def expression_for_found(context: analysis_context, found: lookup_result, node: _int64, name: string) : bound_expression {
-    kind : _int64 = found.kind;
+def expression_for_found(context: analysis_context, found: lookup_result, node: long, name: string) : bound_expression {
+    kind : long = found.kind;
 
     if(found.applied != null) {
         // a member of the object of an `apply(...) { }`: `wheels` there is `<the object>.wheels`
@@ -94,7 +94,7 @@ def expression_for_found(context: analysis_context, found: lookup_result, node: 
  *      C++ comparison: `resolve_normal_item` looks for fields and classes
  *      before functions, whatever scope they are in.
  */
-def type_hidden_by_function(context: analysis_context, node: _int64) : resolved_type? {
+def type_hidden_by_function(context: analysis_context, node: long) : resolved_type? {
     name := name_at(context, node);
     declared := find_in_modules(context.file, name);
     if(declared == null) {
@@ -106,7 +106,7 @@ def type_hidden_by_function(context: analysis_context, node: _int64) : resolved_
 }
 
 /** the object of an `apply(...) { }`, read from the hidden variable that holds it inside the block */
-def applied_object(context: analysis_context, variable: local_variable, depth: _int64, node: _int64) : bound_expression {
+def applied_object(context: analysis_context, variable: local_variable, depth: long, node: long) : bound_expression {
     variable.reads++;
     used := new bound_local(context.unit, node, variable);
     used.depth = depth;
@@ -115,7 +115,7 @@ def applied_object(context: analysis_context, variable: local_variable, depth: _
 }
 
 /** the `self` the programmer did not write: `x` meaning `self->x` */
-def implied_self(context: analysis_context, node: _int64) : bound_expression {
+def implied_self(context: analysis_context, node: long) : bound_expression {
     made := new bound_self(context.unit, node, context.self_type());
     made.is_implied = 1;
     made.depth = note_self_capture(context);
@@ -130,8 +130,8 @@ def type_of_enum_value(context: analysis_context, value: sharp_enum_value) : res
 }
 
 /** is any of the functions an instance function (one that needs `self`)? */
-def has_instance_function(functions: list<sharp_function>) : _int64 {
-    for(i : _int64 = 0; i < functions.size(); i++) {
+def has_instance_function(functions: list<sharp_function>) : long {
+    for(i : long = 0; i < functions.size(); i++) {
         if(!functions.at(i).has(FLAG_STATIC)) { return 1; }
     }
     return 0;

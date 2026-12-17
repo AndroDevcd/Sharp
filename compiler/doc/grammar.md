@@ -20,7 +20,7 @@ parser only:
 - "No component, inject or `get<>` use exists in `tests/suite/cases` or `stdlib`": that folder
   is gone, and the library has components now (`stdlib/std/io/files/file_system.sharp` and others).
 - Not here at all: `with ... as`, `apply`, `native "group" { }` and `extern "library" { }`
-  blocks, numbers that may be null (`_int64?`), and the built-in calls `mock<t>()`,
+  blocks, numbers that may be null (`long?`), and the built-in calls `mock<t>()`,
   `subject<t>()`, `provide<t>() { }`, `replaceable<t>() { }`.
 - Not here either: tests written as declarations, `tests "group" { }`, `test "name" { }` and
   `before_each { }` & co (`tests_decl`, `test_decl`, `hook_decl`). The words are not keywords: the
@@ -86,14 +86,14 @@ def operator init get set
 public private protected static local const ext stable native excuse override localized
 if else while do for foreach when try catch finally throw return break continue goto lock asm
 new self base null nil true false sizeof as is in
-object decimal _int8 _int16 _int32 _int64 _uint8 _uint16 _uint32 _uint64
+object double char short int long uchar ushort uint ulong
 ```
 
 Notes:
 
 - `goto` is reserved but has no statement. `nil` is only valid as a return type.
-- `self` as a return type (`def at(x: decimal) : self`) says the function returns the object it was called on: a call has the type of that object, so `a_flock.at(3)` is a flock although `at` is declared in the class above. Only for a function of a class or interface that is called on an object (not static, not an extension function, not a lambda or a function type), and it may return only `self` or what another `: self` function gives on the same object.
-- `bool` is a keyword: the built-in type of `true` and `false`, like `_int64` or `decimal`.
+- `self` as a return type (`def at(x: double) : self`) says the function returns the object it was called on: a call has the type of that object, so `a_flock.at(3)` is a flock although `at` is declared in the class above. Only for a function of a class or interface that is called on an object (not static, not an extension function, not a lambda or a function type), and it may return only `self` or what another `: self` function gives on the same object.
+- `bool` is a keyword: the built-in type of `true` and `false`, like `long` or `double`.
 - `int`, `string`, `var`, `boolean`, `long`, `char` and so on are NOT keywords. They are library classes and aliases.
 - `keep`, `keep_inclusive`, `inclusive` (obfuscate options) and `it` (implicit lambda parameter) are not keywords. `switch`, `case`, `default` are not keywords either (the predicates `isSwitchStatement` / `isSwitchDeclarator` exist but nothing calls them).
 - The native types are the last line of the list (`isNativeType`, line 4245).
@@ -374,7 +374,7 @@ init_decl = "init" [ utype_arg_list [ base_class_constructor ] ] block ;
 - Body forms: `def f() { }`, `def f(): t { }`, `def f(): t = expr;`, `def f() := expr;`, `def f();`, `def f(): t;`. There is no `def f() = expr;` (compiled: "expected `{`").
 - A `def` body must start with `{` (error "expected `{`" otherwise, compiled). Constructor and `init` bodies are a plain `block`, which also accepts one statement without braces: `box(v: int) self->v = v;` and `init v = 1;` compile.
 - Parameters always have a name and a type. No default values, no trailing comma, no varargs (compiled).
-- `native def f(x: decimal): decimal;` is the `;` form with the `native` access type. A `;`-form function outside a class parses and is rejected later ("delegate function missing enclosing class", compiled).
+- `native def f(x: double): double;` is the `;` form with the `native` access type. A `;`-form function outside a class parses and is rejected later ("delegate function missing enclosing class", compiled).
 - `init(args) { }` becomes `ast_init_func_decl`. The comment says it must have exactly one parameter; the parser does not check.
 
 ### 2.4 Variables, properties, aliases
@@ -452,7 +452,7 @@ annotation_values = expression { "," expression } | named_value { "," named_valu
 named_value       = identifier ":" expression ;
 ```
 
-- `annotations` stand in front of a class, interface, enum, function or variable declaration, before its modifiers. In the tree they are the FIRST child of that declaration (`N_ANNOTATIONS`). In front of a parameter (`def user(@path("id") id: _int64)`), a test, a group of tests or an `annotation` declaration (what that annotation carries) they are its LAST child.
+- `annotations` stand in front of a class, interface, enum, function or variable declaration, before its modifiers. In the tree they are the FIRST child of that declaration (`N_ANNOTATIONS`). In front of a parameter (`def user(@path("id") id: long)`), a test, a group of tests or an `annotation` declaration (what that annotation carries) they are its LAST child.
 - `annotation` is a word only in front of an identifier where a declaration starts, `on` only after the declaration's name or `)`. Both stay names everywhere else. `@` inside an expression keeps its meaning (`base@type`).
 - The parser accepts any identifier after `on` and either form of values; a wrong place word and mixed values are reported with the declarations (compiler/doc/annotations.md).
 - Parser errors: `E0123` annotations in front of something that takes none, `E0124` an `annotation` declared inside a class or a function, `E0125` modifiers in front of `annotation`.
@@ -467,8 +467,8 @@ utype_naked = type_identifier ;
 <!-- Parser.cpp: parseUtypeNaked, line 2057 -->
 type_identifier = native_type | function_ptr | reference_pointer ;
 <!-- Parser.cpp: parseTypeIdentifier, line 2007 -->
-native_type = "decimal" | "object" | "_int8" | "_int16" | "_int32" | "_int64"
-            | "_uint8" | "_uint16" | "_uint32" | "_uint64" ;
+native_type = "double" | "object" | "char" | "short" | "int" | "long"
+            | "uchar" | "ushort" | "uint" | "ulong" ;
 <!-- Parser.cpp: isNativeType, line 4245 -->
 function_ptr = utype_arg_list_opt "(" [ "nil" | utype ] ")" ;
 <!-- Parser.cpp: parseFunctionPtr, line 1983 -->
@@ -498,9 +498,9 @@ assign_expr = "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" ;
 
 Notes:
 
-- Suffix order is fixed: array brackets first, then the question marks. `string[]?` is a nullable array. `string[]??` is a nullable array with nullable items (backend `parse_utype`). `string?[]` does not parse (compiled). `decimal??` parses; the backend rejects two `?` on a non-array.
+- Suffix order is fixed: array brackets first, then the question marks. `string[]?` is a nullable array. `string[]??` is a nullable array with nullable items (backend `parse_utype`). `string?[]` does not parse (compiled). `double??` parses; the backend rejects two `?` on a non-array.
 - `[` is taken as the array suffix only when `]` is the very next token.
-- Function types: `(decimal)(decimal)`, `()()`, `()(nil)`, `(a: decimal, b: decimal)(decimal)`, `(string[])(int)`. An empty second pair and `nil` both mean "returns nothing". The usual suffixes apply after it: `(decimal)(decimal)[]`.
+- Function types: `(double)(double)`, `()()`, `()(nil)`, `(a: double, b: double)(double)`, `(string[])(int)`. An empty second pair and `nil` both mean "returns nothing". The usual suffixes apply after it: `(double)(double)[]`.
 - `reference_pointer`, exactly as coded: an identifier, then `dot identifier` repeated; then an optional `# identifier` (everything before the `#` becomes the module name, and `?.` / `!!.` before it is an error); then an optional generic list on the last name; then `dot identifier [generic list]` repeated. After any `dot`, the word `operator` plus an operator ends the reference. In effect every name after the module part may carry a generic list.
 - Examples: `string`, `std#string`, `std.collections#first_or<int>`, `pair2<T, U>`, `holder.inner.on`, `a?.b`, `a!!.b`, `operator+`, `operator[]`.
 - The reference pointer is used for types AND for names in expressions; `?.` and `!!.` are therefore accepted syntactically inside a type.
@@ -590,7 +590,7 @@ Individual statements:
 
 - `expression_statement`: any expression is accepted. The `;` is required except when the statement's last token is the `}` of a trailing lambda (`launch { work(); }`); then it is optional (section 4.7).
 - `if`: `else if` is recognised as the two tokens together and becomes an `ast_elseif_statement` of the same `if`. After a plain `else` the chain ends. A dangling `else` goes to the nearest `if`.
-- `for`: three shapes. `for (init; cond; step)`: `init` is a `variable_decl` including its own `;` (so `for (i := 0; ...)`, `for (i : decimal = 0, j = 5; ...)`), or just `;`. An assignment such as `for (i = 0; ...)` is a syntax error (compiled). No access types and no expression are possible in `init`. `cond` and `step` are optional expressions; there is no comma list in `step`. `for () block` and `for block` produce `ast_for_style_2_statement` ("for {}").
+- `for`: three shapes. `for (init; cond; step)`: `init` is a `variable_decl` including its own `;` (so `for (i := 0; ...)`, `for (i : double = 0, j = 5; ...)`), or just `;`. An assignment such as `for (i = 0; ...)` is a syntax error (compiled). No access types and no expression are possible in `init`. `cond` and `step` are optional expressions; there is no comma list in `step`. `for () block` and `for block` produce `ast_for_style_2_statement` ("for {}").
   UNCERTAIN: `for { break; }` parses, but the current compiler answers "attempt to call `break` outside of an enclosing loop" and then crashes (compiled). I did not look into what style 2 is meant to do.
 - `foreach`: `foreach (x in e)` or `foreach (x: t in e)`.
 - `try`: at least one `catch` or a `finally`, otherwise "expected `catch` or `finally`". The catch parameter is `name: type` or a type alone (`catch (exception)`).
@@ -721,7 +721,7 @@ cast_suffix = ( "as" | "is" ) utype ;
 
 `dot_notation_call_expr` is the workhorse: a name, a call, a member chain.
 
-- The name is a `utype_naked`: normally a `reference_pointer`, so the whole dotted path `a.b.c`, with `?.`, `!!.`, generic arguments and `module#name`, is consumed as ONE reference before any call is looked at. Because it is a type, a native type name (`_int8`) and even a function type (`(decimal)(decimal)`) are also accepted as a primary expression (compiled; rejected later as "must evaluate to a value").
+- The name is a `utype_naked`: normally a `reference_pointer`, so the whole dotted path `a.b.c`, with `?.`, `!!.`, generic arguments and `module#name`, is consumed as ONE reference before any call is looked at. Because it is a type, a native type name (`char`) and even a function type (`(double)(double)`) are also accepted as a primary expression (compiled; rejected later as "must evaluate to a value").
 - Then, optionally, the call: `name(args)`, `name(args) { lambda }`, or `name { lambda }`.
 - Then the suffix loop: another call `f()()`, `++`/`--`, an index `[i]` (which may be followed by one `.chain` or by a call of the element, `fns[0](4)`), repeated.
 - Then, optionally, a continuation `.name...` / `?.name...` / `!!.name...`, which is a nested `dot_notation_call_expr` and ends the current one.
@@ -747,7 +747,7 @@ Which suffixes may follow which head (anything else in that position is either r
 - `as` and `is` end the primary. They do not chain: `a as x as y` is an error (compiled); write `(a as x) as y`. Nothing may follow them except a binary operator.
 - `!!` is not a `primary_suffix`. It is applied one level up (`non_null_operand`), so `s!! as string` is an error (compiled); `s!!.name` uses the single token `!!.` and is part of the reference.
 - `new`: `new t(args)`, `new t[size]`, `new t[] { a, b }`. No trailing lambda, no `new t { field = value }`.
-- Lambda: `{ -> body }`, `{ a, b -> body }`, `{ a: decimal -> (decimal) return a + 1; }`. The return type, when given, is written in parentheses right after the arrow. The body is statements up to the closing `}`.
+- Lambda: `{ -> body }`, `{ a, b -> body }`, `{ a: double -> (double) return a + 1; }`. The return type, when given, is written in parentheses right after the arrow. The body is statements up to the closing `}`.
 - Trailing lambda: the three forms of the rule, tried in that order: explicit (with an arrow); implicit single expression with no `;` before the `}` (it becomes `return expr;` with the marker token `@implicit`); implicit statement list. An implicit lambda takes no parameter, or one called `it` if the body uses that name (decided by the compiler).
 - `get`: `get<t>()`, `get<t>("name")`, `get("name", component)`, `get(component)`.
 - `base@type->f()` selects which base. It parses; no example exists in the tests or library.
@@ -820,7 +820,7 @@ Consequences: the first element of every array or dictionary literal is parsed t
 
 - So `name < types >` is a generic argument list whenever it CAN be one. `g(a < b, c > d)` is a syntax error (compiled) and `a < b > (c)` is a call of `a<b>` (compiled). `a < b && c > d` is fine because `&&` follows the "type" `b`.
 - `>>` closes two lists: the inner list takes the first half and leaves the token in place (`halfConsumedShr`), the outer list consumes it (`consumeGenericClose`, 4086). A `>>` is accepted as a close only when the list is nested inside another generic list of a reference pointer (`genericDepth > 0`) or the token is already half used. `x < y >> 2` stays a comparison.
-- The `<` `>` of `get<t>` and of `dict_type` are plain `expect` calls and do not count as depth: `{ as <string, list<decimal>> : }` fails with "expected `>`" (compiled), while `get<list<list<decimal>>>()` parses, because there the inner two lists pair up and the last `>` is a separate token (compiled).
+- The `<` `>` of `get<t>` and of `dict_type` are plain `expect` calls and do not count as depth: `{ as <string, list<double>> : }` fails with "expected `>`" (compiled), while `get<list<list<double>>>()` parses, because there the inner two lists pair up and the last `>` is a separate token (compiled).
 - Declarations: after `class name` / `interface name` a `<` always starts the parameter list. After `def`, `genericFunctionDeclFollows` (225) scans ahead up to 64 tokens: `identifier` `<` ... `>` `(`, giving up at the first `(`, `{`, `;` or end of file.
 
 ### 4.5 `(`: function type or parenthesised expression (and casts)
@@ -831,7 +831,7 @@ Every primary that starts with `(` is first tried as a NAME, because `dot_notati
 
 - `(a + b)`, `(a)`, `(a).b`: the type list fails or no `(` follows, the attempt is undone, and `paren_expr` is used.
 - `(f)(x)`: taken as the function TYPE `(f)(x)`. `(f)(3)` is the error "expected identifier" (compiled): once the second `(` is seen, `parseFunctionPtr` returns true whatever happens inside it, and `parseTypeIdentifier` then reports the collected errors. A parenthesised expression cannot be called. Assign it to a variable first.
-- In a type position (`x : (decimal)(decimal)`, `as ()()`) the same code is what makes function types work.
+- In a type position (`x : (double)(double)`, `as ()()`) the same code is what makes function types work.
 
 ### 4.6 Calls, indexes and chains: `a[i](x)`, `f()()`, `a.b().c`
 
@@ -852,7 +852,7 @@ Inside (`parseTrailingLambda`, 3072), up to three attempts: `->` right after the
 
 `parseStatement` (1683) remembers the `}` of the last trailing lambda in `trailingLambdaEnd`. If the expression statement ends exactly on that token and no `;` follows, none is required.
 
-Trap: a call followed by a block on the next line is one statement. `f(1)` newline `{ ... }` passes the block to `f` (compiled: "could not resolve symbol `f(_int32, @anonymous_fun...)`").
+Trap: a call followed by a block on the next line is one statement. `f(1)` newline `{ ... }` passes the block to `f` (compiled: "could not resolve symbol `f(int, @anonymous_fun...)`").
 
 ### 4.8 `new t[`
 
@@ -882,13 +882,13 @@ Trap: a call followed by a block on the next line is one statement. `f(1)` newli
 
 ### 5.1 Things that parse and should not
 
-- Stray braces in class and interface bodies are counted, not rejected: `class A { { } v : decimal; }` compiles (`parseClassBlock`, 4021-4040; `parseInterfaceBlock`, 1786-1805).
+- Stray braces in class and interface bodies are counted, not rejected: `class A { { } v : double; }` compiles (`parseClassBlock`, 4021-4040; `parseInterfaceBlock`, 1786-1805).
 - An expression may begin with a dot: `x := .a;` and `c := ?.a;` compile (the optional leading `dot` of `parseDotNotCallExpr`).
-- A primary may be an index with nothing in front: `x := [1, 2];` parses (fall-through into the `arrayExpr` label; rejected later). Likewise `x := as _int8;` and `is t` parse with an empty operand (fall-through into `asExpr` / `isExpr`; compiled).
+- A primary may be an index with nothing in front: `x := [1, 2];` parses (fall-through into the `arrayExpr` label; rejected later). Likewise `x := as char;` and `is t` parse with an empty operand (fall-through into `asExpr` / `isExpr`; compiled).
 - Postfix `++` on anything: `5++`, `true++`, `sizeof(a)++`, `a++ ++` all parse (compiled).
-- A native type or a function type as a value: `x := _int8;` (section 2.9).
+- A native type or a function type as a value: `x := char;` (section 2.9).
 - `-{ 1, 2 }` parses (compiled).
-- `c[0, 1]` parses (section 2.9). `decimal??` parses (section 2.6).
+- `c[0, 1]` parses (section 2.9). `double??` parses (section 2.6).
 - All eleven access types in front of anything, in any order (section 2.1). Access types in front of `alias`, `component`, `obfuscate` vanish without a message.
 - `for (i; ...)` declares a variable (section 2.4).
 - `mod` twice, `import` after declarations: accepted by the parser.
@@ -946,7 +946,7 @@ The access-type list is not cleared between a getter and the setter that follows
 
 ### 5.8 Parses, then rejected or broken later (not parser errors)
 
-- A second `mod`; a `;`-form `def` outside a class; `{}`; `c[0, 1]`; `decimal??`; a misordered or disallowed access type; a `get` block on a local; a name used as a value that is a type.
+- A second `mod`; a `;`-form `def` outside a class; `{}`; `c[0, 1]`; `double??`; a misordered or disallowed access type; a `get` block on a local; a name used as a value that is a type.
 - `obfuscate -keep { A, "main", A.v }` inside a class body parses and then crashes the compiler (segmentation fault, compiled). At the top level the same form is used by the library and works.
 - `for { break; }` (section 2.7) and the dotted `def a.b()` at the top level (section 2.3).
 
@@ -1109,7 +1109,7 @@ The draft's names are kept above in snake_case. This section lists where the dra
 
 ### 7.2 Changed (old form -> current form)
 
-- `nativetype`: `var`, `object` -> `decimal`, `object`, `_int8` ... `_uint64`. `var` is now a library name.
+- `nativetype`: `var`, `object` -> `double`, `object`, `char` ... `ulong`. `var` is now a library name.
 - `identifier`: "first character is a letter" -> letter or `_`, with at least one letter somewhere.
 - `number-literal`: digits, underscores, one fraction -> also exponents and hex (1.3).
 - `string-literal`: `{name}` interpolation -> `$name`, `${expr}`, `$$`; more escapes.

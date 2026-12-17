@@ -20,35 +20,35 @@ mod main;
  */
 
 interface movable {
-    def moved(by: _int64) : self;
+    def moved(by: long) : self;
 }
 
 class thing : movable {
-    x : _int64 = 0;
-    tint : _int64 = 0;
+    x : long = 0;
+    tint : long = 0;
 
-    def at(px: _int64) : self { x = px; return self; }
-    def color(packed: _int64) : self { tint = packed; return touched(); }
+    def at(px: long) : self { x = px; return self; }
+    def color(packed: long) : self { tint = packed; return touched(); }
     def home() : self = at(0);
     private def touched() : self { return self; }
-    override def moved(by: _int64) : self { x = x + by; return self; }
+    override def moved(by: long) : self { x = x + by; return self; }
 }
 
 class flock base thing {
-    gap : _int64 = 0;
-    def spread(distance: _int64) : self { gap = distance; return self; }
+    gap : long = 0;
+    def spread(distance: long) : self { gap = distance; return self; }
     def far() : self { return at(100).spread(50); }
     def reset() : self { base->at(1); return base->home(); }
 }
 
 class box<t> {
     last : t;
-    count : _int64 = 0;
+    count : long = 0;
     def put(value: t) : self { last = value; count = count + 1; return self; }
 }
 
 class labelled<t> base box<t> {
-    marks : _int64 = 0;
+    marks : long = 0;
     def marked() : self { marks = marks + 1; return self; }
 }
 
@@ -71,7 +71,7 @@ def main() {
     n : flock? = maybe?.at(5);
     show(n!!.x);
 
-    b := new labelled<_int64>().put(1).marked().put(2).put(3);
+    b := new labelled<long>().put(1).marked().put(2).put(3);
     show(b.count);
     show(b.marks);
 

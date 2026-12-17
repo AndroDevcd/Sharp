@@ -17,12 +17,12 @@ mod std;
  */
 stable class program_exit base throwable {
     /** the code the program asked to end with */
-    code : _int64;
+    code : long;
 
-    program_exit(code: _int64) -> base("exit(" + code + ") was called: in a test it ends the test, not the program (exit_code_of { ... } reads the code)") {
+    program_exit(code: long) -> base("exit(" + code + ") was called: in a test it ends the test, not the program (exit_code_of { ... } reads the code)") {
         self->code = code;
     }
 
     /** 1 while a test runs (std.testing sets it): exit() throws a program_exit then */
-    static ends_the_test : _int64 = 0;
+    static ends_the_test : long = 0;
 }

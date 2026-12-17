@@ -31,7 +31,7 @@ has made: that only helps whoever is trying to stay just under it.
 ## The annotation
 
 ```
-annotation rate_limit(limit: _int64, per_ms: _int64, bucket: string = "", config: (rate_settings)() = no_rate_config)
+annotation rate_limit(limit: long, per_ms: long, bucket: string = "", config: (rate_settings)() = no_rate_config)
 ```
 
 | | |

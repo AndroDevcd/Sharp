@@ -31,10 +31,10 @@ import (
  */
 interface console_device {
     /** `text` (null: nothing), a line end after it when `line_end` - to the error output when `to_error` */
-    def write(text: _int8[]?, line_end: bool, to_error: bool);
+    def write(text: char[]?, line_end: bool, to_error: bool);
 
     /** the next character of the input, shown on the screen when `echo`; -1 when the input has ended */
-    def read_char(echo: bool) : _int64;
+    def read_char(echo: bool) : long;
 
     /** is a character waiting to be read, without waiting for one? */
     def key_waiting() : bool;
@@ -45,14 +45,14 @@ interface console_device {
 
 /** the real console: the runtime's output, error output and input */
 class console_hal : console_device {
-    override def write(text: _int8[]?, line_end: bool, to_error: bool) {
-        how : _int64 = 0;
+    override def write(text: char[]?, line_end: bool, to_error: bool) {
+        how : long = 0;
         if(line_end) { how = how + 1; }
         if(to_error) { how = how + 2; }
         vm_write(text, how);
     }
 
-    override def read_char(echo: bool) : _int64 {
+    override def read_char(echo: bool) : long {
         if(echo) { return vm_read_char(1); }
         return vm_read_char(0);
     }

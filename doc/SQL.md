@@ -18,10 +18,10 @@ pool := databases.open("postgres://app:s3cret@db.internal:5432/shop?sslmode=requ
 
 pool.sql("insert into items (name, price) values (?, ?)").with("lamp").with(19.5).run();
 
-class item { id : _int64 = 0; name : string = ""; price : decimal = 0; in_stock : bool = false; }
+class item { id : long = 0; name : string = ""; price : double = 0; in_stock : bool = false; }
 cheap := pool.sql("select * from items where price < ?").with(20).all<item>();          // list<item>
 one   := pool.sql("select * from items where id = ?").with(7).first<item>();            // item? (null: no such row)
-count := pool.sql("select count(*) from items").whole();                                // _int64
+count := pool.sql("select count(*) from items").whole();                                // long
 
 pool.transaction { tx ->                                    // all of it, or - when the block throws - none of it
     tx.sql("update accounts set balance = balance - ? where id = ?").with(50).with(1).run();
@@ -82,7 +82,7 @@ connection (libpq's `require` does not check). For a server with a self-made cer
 
 ## Values, rows and NULL
 
-A `db_value` has a *kind*: `NOTHING` (NULL), `BOOL`, `WHOLE` (exact `_int64`), `REAL`, `EXACT` (a decimal as its digits),
+A `db_value` has a *kind*: `NOTHING` (NULL), `BOOL`, `WHOLE` (exact `long`), `REAL`, `EXACT` (a decimal as its digits),
 `TEXT`, `BYTES`, `DATE`, `TIME`, `TIMESTAMP`, `TIMESTAMP_ZONE`, `UUID`, `JSON`, `INTERVAL`, `ARRAY`. Dates and times are ISO
 text that `std.time` reads (`row.date_value("born")`, `date_time_value`, `offset_date_time_value`).
 
@@ -110,7 +110,7 @@ Mapping to classes: `all<t>()`, `first<t>()`, `row.to_object<t>()` fill an objec
 of its name (`created_at` fills `created_at` or `createdAt`); a `string?` field takes NULL. It goes through `std.data`'s json
 mapping, so a NUMERIC with more than 15 digits is read as a decimal there: read such a column with `text()`.
 
-Values going in: `with(text | decimal | _int64 | bool | date | date_time | offset_date_time)`, `with_bytes`, `with_null`,
+Values going in: `with(text | double | long | bool | date | date_time | offset_date_time)`, `with_bytes`, `with_null`,
 `with_maybe(string?)`, `with_json(text)`, `with_array(list<db_value>)` (PostgreSQL: `where id = any(?)`), `with_value(db_value)`.
 Arrays have no MySQL or SQLite form (`db_error`).
 

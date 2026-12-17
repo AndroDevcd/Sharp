@@ -13,8 +13,8 @@ import ( std.io, std.generate )
  *
  *      @data
  *      class point {
- *          x : _int64 = 0;
- *          y : _int64 = 0;
+ *          x : long = 0;
+ *          y : long = 0;
  *      }
  *
  * The fields are the class's own, not `static` ones. A field that is another object is compared
@@ -82,7 +82,7 @@ class data_class_generator base generator<data> {
             }
 
             /** from to_string(): two equal ${target.name}s give the same number */
-            override def hash_code() : _int64 {
+            override def hash_code() : long {
                 return to_string()!!.hash_code();
             }
 
@@ -99,7 +99,7 @@ class data_class_generator base generator<data> {
             // an array: as many elements, and each the same
             return `
                 if(sizeof($mine) != sizeof($theirs)) { return false; }
-                for(__at : _int64 = 0; __at < sizeof($mine); __at++) {
+                for(__at : long = 0; __at < sizeof($mine); __at++) {
                     if(!($mine[__at] == $theirs[__at])) { return false; }
                 }
             `;
@@ -124,7 +124,7 @@ class data_class_generator base generator<data> {
             // an array: its elements between [ ]
             return `
                 __text.append(${generated_code.literal(name + "[")});
-                for(__at : _int64 = 0; __at < sizeof($value); __at++) {
+                for(__at : long = 0; __at < sizeof($value); __at++) {
                     if(__at > 0) { __text.append(", "); }
                     __text.append("" + $value[__at]);
                 }

@@ -55,15 +55,15 @@ class barrier_broken_exception base illegal_state_exception {
 class cyclic_barrier {
 
     private lk : object = lock_stripes.next();
-    private parties : _int64 = 0;
-    private arrived : _int64 = 0;
-    private generation : _int64 = 0;
+    private parties : long = 0;
+    private arrived : long = 0;
+    private generation : long = 0;
     private broken : bool = false;
     private waiters : wait_queue = new wait_queue();
     private action : ()()?;
 
     /** @throws illegal_argument_exception for fewer than one party */
-    cyclic_barrier(parties: _int64) {
+    cyclic_barrier(parties: long) {
         if(parties < 1) {
             throw new illegal_argument_exception("a barrier needs at least one party");
         }
@@ -71,7 +71,7 @@ class cyclic_barrier {
     }
 
     /** a barrier whose last arrival runs `action` before the round is released */
-    cyclic_barrier(parties: _int64, action: ()()) {
+    cyclic_barrier(parties: long, action: ()()) {
         if(parties < 1) {
             throw new illegal_argument_exception("a barrier needs at least one party");
         }
@@ -80,7 +80,7 @@ class cyclic_barrier {
     }
 
     /** Wait for the other parties; returns the arrival number (see the top). SUSPENDS. */
-    def arrive_and_wait() : _int64 {
+    def arrive_and_wait() : long {
         return arrive(0 - 1);
     }
 
@@ -88,18 +88,18 @@ class cyclic_barrier {
      * arrive_and_wait() with a time limit.
      * @return the arrival number, or -1 when the time ran out (the barrier is broken then)
      */
-    def arrive_and_wait_for(ms: decimal) : _int64 {
+    def arrive_and_wait_for(ms: double) : long {
         return arrive(ms);
     }
 
-    private def arrive(ms: decimal) : _int64 {
+    private def arrive(ms: double) : long {
         ensure_active();
 
         w : waiter? = null;
-        index : _int64 = 0;
-        my_round : _int64 = 0;
-        last : _int64 = 0;
-        failed : _int64 = 0;
+        index : long = 0;
+        my_round : long = 0;
+        last : long = 0;
+        failed : long = 0;
 
         lock(lk) {
             if(broken) {
@@ -148,7 +148,7 @@ class cyclic_barrier {
             return 0;
         }
 
-        outcome : _int64 = await_waiter(w!!, ms);
+        outcome : long = await_waiter(w!!, ms);
         if(outcome == 1) {
             return index;
         }
@@ -158,7 +158,7 @@ class cyclic_barrier {
 
         // time out or cancelled: break the round - unless it was completed while we were giving up
         chain : waiter? = null;
-        broke : _int64 = 0;
+        broke : long = 0;
         lock(lk) {
             waiters.remove(w!!);
             if(generation == my_round && !broken) {
@@ -199,15 +199,15 @@ class cyclic_barrier {
     }
 
     /** number of parties that wait right now */
-    def waiting_count() : _int64 {
-        seen : _int64 = 0;
+    def waiting_count() : long {
+        seen : long = 0;
         lock(lk) {
             seen = arrived;
         }
         return seen;
     }
 
-    def get_parties() : _int64 {
+    def get_parties() : long {
         return parties;
     }
 }

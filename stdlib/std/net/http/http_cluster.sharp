@@ -36,15 +36,15 @@ class http_cluster {
     private static const SETTING : string = "SHARP_HTTP_CLUSTER";
     private static looked : bool = false;
     private static told : string = "";
-    private static servers : _int64 = 0;        // clustered servers this process has started, to tell them apart
+    private static servers : long = 0;        // clustered servers this process has started, to tell them apart
 
     // ---- the main program's side
     private owner : http_server;
     private listener : tcp_server?;             // Windows: the port. Linux: not used (the copies listen)
-    private reserved : _int64 = 0 - 1;          // Linux: a socket that holds the port's number and never listens
-    private application_port : _int64 = 0;
+    private reserved : long = 0 - 1;          // Linux: a socket that holds the port's number and never listens
+    private application_port : long = 0;
     private copies : list<ipc_child> = new list<ipc_child>();
-    private turn : _int64 = 0;
+    private turn : long = 0;
     private running : bool = false;
 
     http_cluster(owner: http_server) { self->owner = owner; }
@@ -66,26 +66,26 @@ class http_cluster {
     static def is_copy() : bool { return sizeof(setting().data) > 0; }
 
     /** (for http_server.start) the number of the clustered server being started, 1 for the first */
-    static def next_server() : _int64 {
+    static def next_server() : long {
         servers = servers + 1;
         return servers;
     }
 
     /** in a copy: is server number `which` the one this copy was started for? */
-    static def serves(which: _int64) : bool {
+    static def serves(which: long) : bool {
         if(!is_copy()) { return false; }
         return io_strings.parse_int(io_strings.split(setting(), '|').at(1)) == which;
     }
 
     // ================================================================ the main program
 
-    def port() : _int64 { return running ? application_port : 0; }
+    def port() : long { return running ? application_port : 0; }
 
     /** take the port, start the copies, and wait until each is serving */
-    def start(port: _int64, local_only: bool, count: _int64, which: _int64) : _int64 {
+    def start(port: long, local_only: bool, count: long, which: long) : long {
         try {
             take_port(port, local_only);
-            for(i : _int64 = 0; i < count; i++) {
+            for(i : long = 0; i < count; i++) {
                 file : string = ipc_system.path_of("http-" + process.id() + "-" + which + "-" + i);
                 copy := new ipc_child("http cluster", SETTING, file + "|" + which + "|" + application_port, file);
                 copy.link.timeout(5000);
@@ -101,7 +101,7 @@ class http_cluster {
         return application_port;
     }
 
-    private def take_port(port: _int64, local_only: bool) {
+    private def take_port(port: long, local_only: bool) {
         if(socket_system.is_windows()) {
             listener = new tcp_server(port, local_only);
             application_port = listener!!.port();
@@ -112,7 +112,7 @@ class http_cluster {
         application_port = probe.port();
         probe.close();
         reserved = socket_system.open();
-        yes := new _int32[1];
+        yes := new int[1];
         yes[0] = 1;
         posix_sockets.setsockopt(reserved, 1, 2, yes, 4);       // SO_REUSEADDR
         posix_sockets.setsockopt(reserved, 1, 15, yes, 4);      // SO_REUSEPORT
@@ -124,11 +124,11 @@ class http_cluster {
 
     /** wait until every copy listens: it does when it has come to start() and serves */
     private def greet() {
-        waited : _int64 = 0;
-        joined : _int64 = 0;
+        waited : long = 0;
+        joined : long = 0;
         while(joined < copies.size()) {
             if(copies.at(joined).attach()) { joined++; continue; }
-            for(i : _int64 = 0; i < copies.size(); i++) {
+            for(i : long = 0; i < copies.size(); i++) {
                 if(!copies.at(i).program.is_running()) {
                     throw new illegal_state_exception("http_server: a copy of the program ended before it was serving (what it printed is above)");
                 }
@@ -149,12 +149,12 @@ class http_cluster {
         while(running) {
             ready.clear();
             if(windows) { ready.add(listener!!.system_handle()); }
-            first : _int64 = windows ? 1 : 0;
-            count : _int64 = copies.size();
+            first : long = windows ? 1 : 0;
+            count : long = copies.size();
             if(count == 0) { break; }                       // every copy is gone
-            for(i : _int64 = 0; i < count; i++) { ready.add(copies.at(i).life!!.system_handle()); }
+            for(i : long = 0; i < count; i++) { ready.add(copies.at(i).life!!.system_handle()); }
             if(ready.wait(200) <= 0 || !running) { continue; }
-            for(i : _int64 = count - 1; i >= 0; i--) {
+            for(i : long = count - 1; i >= 0; i--) {
                 if(!ready.is_ready(first + i)) { continue; }
                 said := copies.at(i).heard();
                 if(said == null) { lose(i); }
@@ -170,9 +170,9 @@ class http_cluster {
     /** Windows: accept one connection and give it to the next copy */
     private def hand_on() {
         from := new socket_address();
-        length := new _int32[1];
+        length := new int[1];
         length[0] = 16;
-        came : _int64 = windows_sockets.accept(listener!!.system_handle(), from, length);
+        came : long = windows_sockets.accept(listener!!.system_handle(), from, length);
         if(came == socket_system.NONE || came < 0) { return; }
         while(copies.size() > 0) {
             if(turn >= copies.size()) { turn = 0; }
@@ -184,7 +184,7 @@ class http_cluster {
     }
 
     /** false when the copy cannot take it. The call returns once the copy holds the connection itself. */
-    private def give(copy: ipc_child, connection: _int64) : bool {
+    private def give(copy: ipc_child, connection: long) : bool {
         info := ipc_system.hand_over(connection, copy.program.id());
         if(info == null) { return false; }
         try {
@@ -195,7 +195,7 @@ class http_cluster {
         }
     }
 
-    private def lose(i: _int64) {
+    private def lose(i: long) {
         gone := copies.at(i);
         copies.remove_at(i);
         gone.end();
@@ -207,8 +207,8 @@ class http_cluster {
     private def close_all() {
         if(listener != null) { listener!!.close(); }
         if(reserved >= 0) { socket_system.close(reserved); reserved = 0 - 1; }
-        for(i : _int64 = 0; i < copies.size(); i++) { copies.at(i).hang_up(); }     // all told first, then waited for
-        for(i : _int64 = 0; i < copies.size(); i++) { copies.at(i).end(); }
+        for(i : long = 0; i < copies.size(); i++) { copies.at(i).hang_up(); }     // all told first, then waited for
+        for(i : long = 0; i < copies.size(); i++) { copies.at(i).end(); }
         copies.clear();
     }
 
@@ -226,7 +226,7 @@ class http_cluster {
                              { -> member.tell_parent('q', ""); });
         // (listening says "I serve": only after the server does)
         member.listen_at(words.at(0));
-        waited : _int64 = 0;
+        waited : long = 0;
         while(server.is_running() && !member.has_lost_parent(waited)) {
             thread.sleep_real(20);
             waited = waited + 20;
@@ -243,7 +243,7 @@ class http_cluster_member base ipc_host {
 
     override def answer(method: string, args: json_reader, call: ipc_call) : bool {
         if(method != "adopt" || !args.next_item()) { return false; }
-        handle : _int64 = ipc_system.take_over(args.text());
+        handle : long = ipc_system.take_over(args.text());
         if(handle >= 0) { server!!.adopt(handle); }
         return true;
     }

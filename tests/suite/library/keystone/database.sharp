@@ -12,51 +12,51 @@ enum role { guest, member, admin }
 
 @entity
 class user {
-    @primary_key(auto: true) id : _int64 = 0;
+    @primary_key(auto: true) id : long = 0;
     name : string = "";
     @index(unique: true) email : string? = null;
-    age : _int32 = 0;
+    age : int = 0;
     active : bool = true;
-    score : decimal = 0;
+    score : double = 0;
     level : role = role.guest;
-    avatar : _int8[]? = null;
+    avatar : char[]? = null;
     @ignore note : string = "";
 }
 
 @entity
 class post {
-    @primary_key(auto: true) id : _int64 = 0;
-    @foreign_key(parent: user, on_delete: foreign_action.cascade) @index owner_id : _int64 = 0;
+    @primary_key(auto: true) id : long = 0;
+    @foreign_key(parent: user, on_delete: foreign_action.cascade) @index owner_id : long = 0;
     title : string = "";
     @column(name: "body_text", default_value: "''") body : string = "";
 }
 
 /** some of the columns of a user */
 class user_card {
-    id : _int64 = 0;
+    id : long = 0;
     name : string = "";
 }
 
 @dao(results: { user_card })
 class user_dao base keystone_dao {
-    @insert def add(person: user) : _int64;
-    @insert def add_all(people: list<user>) : list<_int64>;
+    @insert def add(person: user) : long;
+    @insert def add_all(people: list<user>) : list<long>;
     @insert(on_conflict: conflict.ignore) def add_quietly(person: user);
-    @update def change(person: user) : _int64;
-    @delete def remove(person: user) : _int64;
-    @upsert def save(person: user) : _int64;
+    @update def change(person: user) : long;
+    @delete def remove(person: user) : long;
+    @upsert def save(person: user) : long;
 
-    @query("select * from user where id = :id") def find(id: _int64) : user?;
-    @query("select * from user where id = :id") def must_find(id: _int64) : user;
+    @query("select * from user where id = :id") def find(id: long) : user?;
+    @query("select * from user where id = :id") def must_find(id: long) : user;
     @query("select * from user where name like :pattern order by name") def named(pattern: string) : list<user>;
-    @query("select * from user where id in (:ids) order by id") def by_ids(ids: list<_int64>) : list<user>;
-    @query("select count(*) from user") def how_many() : _int64;
+    @query("select * from user where id in (:ids) order by id") def by_ids(ids: list<long>) : list<user>;
+    @query("select count(*) from user") def how_many() : long;
     @query("select name from user order by name") def names() : list<string>;
-    @query("select max(age) from user") def oldest() : _int32?;
-    @query("select id, name from user where id = :id") def card(id: _int64) : user_card?;
-    @query("select * from user where age >= :least and age <= :most and active = :active") def between(least: _int32, most: _int32, active: bool) : list<user>;
+    @query("select max(age) from user") def oldest() : int?;
+    @query("select id, name from user where id = :id") def card(id: long) : user_card?;
+    @query("select * from user where age >= :least and age <= :most and active = :active") def between(least: int, most: int, active: bool) : list<user>;
     @query("select * from user where level = :level order by id") def with_level(level: role) : list<user>;
-    @query("delete from user where name = :name") def remove_named(name: string) : _int64;
+    @query("delete from user where name = :name") def remove_named(name: string) : long;
     @query("select * from user where name = :name or email = :name") def by_name_or_email(name: string) : list<user>;
 
     def rename_both(from: user, to: user) {
@@ -66,14 +66,14 @@ class user_dao base keystone_dao {
         };
     }
 
-    @transaction @query("select count(*) from user where age > :age") def count_older(age: _int32) : _int64;
+    @transaction @query("select count(*) from user where age > :age") def count_older(age: int) : long;
 }
 
 @dao
 class post_dao {
-    @insert def add(entry: post) : _int64;
-    @query("select * from post where owner_id = :owner order by id") def of(owner: _int64) : list<post>;
-    @query("select count(*) from post") def how_many() : _int64;
+    @insert def add(entry: post) : long;
+    @query("select * from post where owner_id = :owner order by id") def of(owner: long) : list<post>;
+    @query("select count(*) from post") def how_many() : long;
 }
 
 @keystone(version: 1, entities: { user, post }, daos: { user_dao, post_dao }, schema_dir: "")
@@ -91,7 +91,7 @@ def sqlite_there() : bool {
     return true;
 }
 
-def person(name: string, age: _int32) : user {
+def person(name: string, age: int) : user {
     made := new user();
     made.name = name;
     made.age = age;
@@ -105,8 +105,8 @@ def users_of(a: user, b: user) : list<user> {
     return found;
 }
 
-def numbers(a: _int64, b: _int64) : list<_int64> {
-    found := new list<_int64>();
+def numbers(a: long, b: long) : list<long> {
+    found := new list<long>();
     found.add(a);
     found.add(b);
     return found;
@@ -135,7 +135,7 @@ tests "suite.library.keystone.database" {
         ann.score = 9.5;
         ann.level = role.admin;
         ann.active = false;
-        ann.avatar = new _int8[] { 1, 2, 3 };
+        ann.avatar = new char[] { 1, 2, 3 };
         ann.id = data.users().add(ann);
         expect(ann.id).should_be(1);
         back := data.users().find(ann.id)!!;
@@ -219,7 +219,7 @@ tests "suite.library.keystone.database" {
         expect(data.users().named("%o%").size()).should_be(1);
         expect(data.users().named("%").size()).should_be(3);
         expect(data.users().by_ids(numbers(1, 3)).size()).should_be(2);
-        expect(data.users().by_ids(new list<_int64>()).size()).should_be(0);
+        expect(data.users().by_ids(new list<long>()).size()).should_be(0);
         expect(data.users().between(18, 35, true).size()).should_be(1);
         expect(data.users().oldest()!!).should_be(40);
         names := data.users().names();

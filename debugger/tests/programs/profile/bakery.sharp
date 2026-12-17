@@ -16,53 +16,53 @@ import ( std.io, std.io.coroutines, std.io.coroutines.sync )
  *                      time after a collection is still time crumbs RAN
  */
 class counter {
-    value : _int64 = 0;
+    value : long = 0;
 }
 
-def knead(turns: _int64) : _int64 {
-    sum : _int64 = 0;
-    for(i : _int64 = 0; i < turns; i++) {
+def knead(turns: long) : long {
+    sum : long = 0;
+    for(i : long = 0; i < turns; i++) {
         sum += i;
     }
     return sum;
 }
 
-def bake(loaves: _int64) : _int64 {
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < loaves; i++) {
+def bake(loaves: long) : long {
+    total : long = 0;
+    for(i : long = 0; i < loaves; i++) {
         total += knead(25);
     }
     return total;
 }
 
-def count_down(from: _int64) : _int64 {
+def count_down(from: long) : long {
     if(from == 0) {
         return 0;
     }
     return 1 + count_down(from - 1);
 }
 
-def weigh(grams: _int64) : _int64 {
+def weigh(grams: long) : long {
     if(grams % 2 == 1) {
         throw new exception("an odd weight");
     }
     return grams;
 }
 
-def sift(grams: _int64) : _int64 {
+def sift(grams: long) : long {
     return weigh(grams) + 1;
 }
 
 def rest(shared: counter, guard: mutex) {
     delay(30);
-    for(i : _int64 = 0; i < 20; i++) {
+    for(i : long = 0; i < 20; i++) {
         guard.with_lock({ -> shared.value++; });
     }
 }
 
-def crumbs(amount: _int64) : _int64 {
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < amount; i++) {
+def crumbs(amount: long) : long {
+    total : long = 0;
+    for(i : long = 0; i < amount; i++) {
         crumb := new counter();
         crumb.value = i % 7;
         total += crumb.value;
@@ -71,14 +71,14 @@ def crumbs(amount: _int64) : _int64 {
 }
 
 def main() {
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < 3; i++) {
+    total : long = 0;
+    for(i : long = 0; i < 3; i++) {
         total += bake(100);
     }
     total += count_down(20);
 
-    odd : _int64 = 0;
-    for(i : _int64 = 0; i < 10; i++) {
+    odd : long = 0;
+    for(i : long = 0; i < 10; i++) {
         try {
             total += sift(i);
         } catch(e: exception) {
@@ -90,7 +90,7 @@ def main() {
     guard := new mutex();
     pool := dispatchers.default_pool();
     run_blocking({ ->
-        for(i : _int64 = 0; i < 3; i++) {
+        for(i : long = 0; i < 3; i++) {
             launch_on(pool, { -> rest(shared, guard); });
         }
     });

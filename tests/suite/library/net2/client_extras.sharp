@@ -6,14 +6,14 @@ import ( std.testing, std.io, std.net, std.system, std.data )
 class fake_engine : http_engine {
     seen := new list<http_request>();
     seen_headers := new list<http_headers>();
-    private statuses := new list<_int64>();
+    private statuses := new list<long>();
     private extra_names := new list<string>();
     private extra_values := new list<string>();
     private problems := new list<string>();
 
-    def answer(status: _int64) : fake_engine { return answer_with(status, "", ""); }
+    def answer(status: long) : fake_engine { return answer_with(status, "", ""); }
 
-    def answer_with(status: _int64, name: string, value: string) : fake_engine {
+    def answer_with(status: long, name: string, value: string) : fake_engine {
         statuses.add(status);
         extra_names.add(name);
         extra_values.add(value);
@@ -32,7 +32,7 @@ class fake_engine : http_engine {
     override def send(asked: http_request) : http_response {
         seen.add(asked);
         seen_headers.add(asked.headers.copy_all());
-        at : _int64 = seen.size() - 1;
+        at : long = seen.size() - 1;
         if(at >= statuses.size()) { at = statuses.size() - 1; }
         if(sizeof(problems.at(at).data) > 0) { throw new http_exception(problems.at(at)); }
         made := new http_response(statuses.at(at), "");
@@ -41,10 +41,10 @@ class fake_engine : http_engine {
         return made;
     }
 
-    def count() : _int64 { return seen.size(); }
-    def method_at(i: _int64) : string { return seen.at(i).method; }
-    def address_at(i: _int64) : string { return seen.at(i).address; }
-    def header_at(i: _int64, name: string) : string { return seen_headers.at(i).find_or(name, "(none)"); }
+    def count() : long { return seen.size(); }
+    def method_at(i: long) : string { return seen.at(i).method; }
+    def address_at(i: long) : string { return seen.at(i).address; }
+    def header_at(i: long, name: string) : string { return seen_headers.at(i).find_or(name, "(none)"); }
 }
 
 /** two headers on the answer: for the redirects that set a cookie */
@@ -68,11 +68,11 @@ class two_headers_engine : http_engine {
 }
 
 class jar_clock {
-    static now : _int64 = 1000000;
+    static now : long = 1000000;
 }
 
 class waits {
-    static list_of := new list<_int64>();
+    static list_of := new list<long>();
 }
 
 def fresh_jar() : cookie_jar {
@@ -101,23 +101,23 @@ def get_request(address: string) : http_request {
 
 /** a connection that gives its bytes one at a time, so a test can see how many of them were taken */
 class scripted_wire : connection {
-    private data : _int8[];
-    at : _int64 = 0;
+    private data : char[];
+    at : long = 0;
     written := new char_buffer();
 
     scripted_wire(text: string) {
         data = text.data!!;
     }
 
-    override def read(most: _int64) : _int8[] {
-        if(at >= sizeof(data)) { return new _int8[0]; }
-        taken := new _int8[1];
+    override def read(most: long) : char[] {
+        if(at >= sizeof(data)) { return new char[0]; }
+        taken := new char[1];
         taken[0] = data[at];
         at++;
         return taken;
     }
 
-    override def write(bytes: _int8[], count: _int64) : _int64 {
+    override def write(bytes: char[], count: long) : long {
         written.append(new string(bytes, 0, count));
         return count;
     }
@@ -454,7 +454,7 @@ tests "suite.library.net2.client_extras" {
         }
         test "the limits per domain and in all" {
             jar : cookie_jar = fresh_jar();
-            for(i : _int64 = 0; i < 80; i++) { put(jar, "https://h.example/", "c" + i + "=v"); }
+            for(i : long = 0; i < 80; i++) { put(jar, "https://h.example/", "c" + i + "=v"); }
             expect(jar.size()).should_be(50);
             header : string = sent(jar, "https://h.example/");
             expect_false(io_strings.contains(header, "c0=v;"));
@@ -563,7 +563,7 @@ tests "suite.library.net2.client_extras" {
         test "a redirect to another kind of address is refused" {
             targets := new list<string>();
             targets.add("file:///etc/passwd"); targets.add("ftp://h.example/x"); targets.add("javascript:alert(1)"); targets.add("gopher://h.example/");
-            for(i : _int64 = 0; i < targets.size(); i++) {
+            for(i : long = 0; i < targets.size(); i++) {
                 engine := new fake_engine().answer_with(302, "Location", targets.at(i)).answer(200);
                 expect_throws<http_exception>() { new jar_http(engine, fresh_jar()).send(get_request("https://h.example/")); };
             }
@@ -638,7 +638,7 @@ tests "suite.library.net2.client_extras" {
             client.jitter = 0.5;
             client.attempts = 2;
             client.first_wait = 1000;
-            for(i : _int64 = 0; i < 40; i++) {
+            for(i : long = 0; i < 40; i++) {
                 waits.list_of.clear();
                 engine = new fake_engine().answer(503);
                 client = retrying(engine);

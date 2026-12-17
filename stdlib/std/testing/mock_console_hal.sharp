@@ -29,10 +29,10 @@ class mock_console_hal : console_device {
     private out : string_builder = new string_builder();
     private err : string_builder = new string_builder();
     private typed : string_builder = new string_builder();
-    private read_so_far : _int64 = 0;
+    private read_so_far : long = 0;
     private guard : object = new _object_();        // the program may print from several threads at once
 
-    override def write(text: _int8[]?, line_end: bool, to_error: bool) {
+    override def write(text: char[]?, line_end: bool, to_error: bool) {
         lock(guard) {
             into : string_builder = out;
             if(to_error) { into = err; }
@@ -41,10 +41,10 @@ class mock_console_hal : console_device {
         }
     }
 
-    override def read_char(echo: bool) : _int64 {
+    override def read_char(echo: bool) : long {
         lock(guard) {
             if(read_so_far < typed.size()) {
-                ch : _int64 = typed.at(read_so_far).value;
+                ch : long = typed.at(read_so_far);
                 read_so_far++;
                 return ch;
             }
@@ -92,8 +92,8 @@ class mock_console_hal : console_device {
     private def lines_of(text: string) : list<string> {
         made := new list<string>();
         if(text.size() == 0) { return made; }
-        start : _int64 = 0;
-        for(i : _int64 = 0; i < text.size(); i++) {
+        start : long = 0;
+        for(i : long = 0; i < text.size(); i++) {
             if(text.at(i) == 10) {
                 made.add(text.substring(start, i));
                 start = i + 1;

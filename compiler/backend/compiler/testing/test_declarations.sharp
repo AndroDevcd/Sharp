@@ -63,7 +63,7 @@ def test_run_class(prog: sharp_program) : sharp_class? {
     module := prog.find_module("std.testing");
     if(module == null) { return null; }
     classes := module!!.classes;
-    for(i : _int64 = 0; i < classes.size(); i++) {
+    for(i : long = 0; i < classes.size(); i++) {
         if(classes.at(i).name == "test_run") { return classes.at(i); }
     }
     return null;
@@ -74,15 +74,15 @@ def test_run_class(prog: sharp_program) : sharp_class? {
  * tests, what it becomes (the table at the top); in any other, nothing - where it may not stand
  * the parser has said so already.
  */
-def analyse_test_declaration(context: analysis_context, node: _int64, into: list<bound_statement>) {
+def analyse_test_declaration(context: analysis_context, node: long, into: list<bound_statement>) {
     prog : sharp_program = context.prog;
     if(prog.collects_tests == 0 || prog.tests_library_ready == 0) {
         into.add(new bound_empty(context.unit, node));
         return;
     }
     tree : syntax_tree = context.tree;
-    kind : _int64 = tree.kinds!![node];
-    lambda_node : _int64 = tree.child_of_kind(node, N_LAMBDA);
+    kind : long = tree.kinds!![node];
+    lambda_node : long = tree.child_of_kind(node, N_LAMBDA);
     if(lambda_node < 0) {
         into.add(new bound_empty(context.unit, node));     // (no body: the parser said so)
         return;
@@ -100,13 +100,13 @@ def analyse_test_declaration(context: analysis_context, node: _int64, into: list
         return;
     }
 
-    name_node : _int64 = name_node_of(tree, node);
+    name_node : long = name_node_of(tree, node);
     if(name_node < 0) {
         into.add(new bound_empty(context.unit, node));
         return;
     }
     function : sharp_function? = context.function;
-    at_top : _int64 = function != null && function!!.is_test_declaration == 1 && function!!.body == node;
+    at_top : long = function != null && function!!.is_test_declaration == 1 && function!!.body == node;
     file_text := text_literal(context, name_node, context.unit.file);
     line_value := whole_literal(context, name_node, line_of_node(context, node));
 
@@ -170,11 +170,11 @@ def analyse_test_declaration(context: analysis_context, node: _int64, into: list
  * read like any program would - `current_test().find<flaky>()`, `current_group().has<slow>()`,
  * and std.testing itself for `@flaky`.
  */
-def hand_over_annotations(context: analysis_context, node: _int64, notes: list<bound_expression>, into: list<bound_statement>) {
+def hand_over_annotations(context: analysis_context, node: long, notes: list<bound_expression>, into: list<bound_statement>) {
     if(notes.size() == 0) { return; }
     runner := test_run_class(context.prog);
-    has : _int64 = 0;
-    for(i : _int64 = 0; runner != null && i < runner!!.functions.size(); i++) {
+    has : long = 0;
+    for(i : long = 0; runner != null && i < runner!!.functions.size(); i++) {
         if(runner!!.functions.at(i).name == "annotated") { has = 1; }
     }
     if(has == 0) {
@@ -183,7 +183,7 @@ def hand_over_annotations(context: analysis_context, node: _int64, notes: list<b
         report(context, d);
         return;
     }
-    for(i : _int64 = 0; i < notes.size(); i++) {
+    for(i : long = 0; i < notes.size(); i++) {
         arguments := new list<call_argument>();
         arguments.add(new call_argument(notes.at(i), notes.at(i).node));
         add_test_run_call(context, node, "annotated", arguments, into);
@@ -191,16 +191,16 @@ def hand_over_annotations(context: analysis_context, node: _int64, notes: list<b
 }
 
 /** the line a declaration's name stands on */
-def line_of_node(context: analysis_context, node: _int64) : _int64 {
+def line_of_node(context: analysis_context, node: long) : long {
     p : parse_state = context.state;
     return line_of(p.table, p.start_of(context.tree.tokens!![node]));
 }
 
 /** "ui.login" -> "login": the group's own name, the part after its parent's */
 def last_segment(name: string) : string {
-    from : _int64 = 0;
-    for(i : _int64 = 0; i < name.size(); i++) {
-        if(name.at(i).value == '.') { from = i + 1; }
+    from : long = 0;
+    for(i : long = 0; i < name.size(); i++) {
+        if(name.at(i) == '.') { from = i + 1; }
     }
     if(from == 0) { return name; }
     return name.substring(from, name.size());
@@ -211,7 +211,7 @@ def last_segment(name: string) : string {
  * overload resolution among test_run's functions of that name, so a lambda argument is analysed
  * against its parameter exactly as one written in a call would be.
  */
-def add_test_run_call(context: analysis_context, node: _int64, word: string, arguments: list<call_argument>,
+def add_test_run_call(context: analysis_context, node: long, word: string, arguments: list<call_argument>,
                       into: list<bound_statement>) {
     made := test_run_call(context, node, word, arguments);
     if(made == null) {
@@ -222,11 +222,11 @@ def add_test_run_call(context: analysis_context, node: _int64, word: string, arg
 }
 
 /** the call of `test_run.<word>` with these arguments; null when nothing of that name fits (checked first: E0934) */
-def test_run_call(context: analysis_context, node: _int64, word: string, arguments: list<call_argument>) : bound_expression? {
+def test_run_call(context: analysis_context, node: long, word: string, arguments: list<call_argument>) : bound_expression? {
     runner := test_run_class(context.prog);
     if(runner == null) { return null; }
     functions := new list<sharp_function>();
-    for(i : _int64 = 0; i < runner!!.functions.size(); i++) {
+    for(i : long = 0; i < runner!!.functions.size(); i++) {
         if(runner!!.functions.at(i).name == word) { functions.add(runner!!.functions.at(i)); }
     }
     if(functions.size() == 0) { return null; }

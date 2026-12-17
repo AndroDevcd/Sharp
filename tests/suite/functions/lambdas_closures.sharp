@@ -10,7 +10,7 @@ import ( std.testing )
  *     { -> n += 3; }                        no parameters, no result
  *
  * A closure used to capture OBJECTS only - int boxes, strings, class
- * instances, arrays - and not native `decimal` locals (a native local can be
+ * instances, arrays - and not native `double` locals (a native local can be
  * captured now: see "the block runs once" in library/time/measure.sharp). The
  * tests here capture objects. What a closure captures is the object itself:
  * the closure and the code around it see each other's changes, and the
@@ -18,18 +18,18 @@ import ( std.testing )
  */
 
 class point {
-    x : decimal;
-    y : decimal;
+    x : double;
+    y : double;
 }
 
 /** a class with lambdas in its fields */
 class machine {
-    excuse step : (decimal)(decimal);
-    excuse check : (decimal)(bool);
+    excuse step : (double)(double);
+    excuse check : (double)(bool);
 
-    def run(start: decimal, times: decimal) : decimal {
-        value : decimal = start;
-        for(i : decimal = 0; i < times; i++) {
+    def run(start: double, times: double) : double {
+        value : double = start;
+        for(i : double = 0; i < times; i++) {
             value = step(value);
         }
         return value;
@@ -37,17 +37,17 @@ class machine {
 }
 
 // ---- functions that take lambdas
-def apply(f: (decimal)(decimal), x: decimal) : decimal { return f(x); }
-def apply_twice(f: (decimal)(decimal), x: decimal) : decimal { return f(f(x)); }
-def combine(f: (decimal, decimal)(decimal), a: decimal, b: decimal) : decimal { return f(a, b); }
+def apply(f: (double)(double), x: double) : double { return f(x); }
+def apply_twice(f: (double)(double), x: double) : double { return f(f(x)); }
+def combine(f: (double, double)(double), a: double, b: double) : double { return f(a, b); }
 def run(work: ()()) { work(); }
-def run_times(work: ()(), n: decimal) {
-    for(i : decimal = 0; i < n; i++) {
+def run_times(work: ()(), n: double) {
+    for(i : double = 0; i < n; i++) {
         work();
     }
 }
-def count_matching(numbers: decimal[], wanted: (decimal)(bool)) : decimal {
-    count : decimal = 0;
+def count_matching(numbers: double[], wanted: (double)(bool)) : double {
+    count : double = 0;
     foreach(n in numbers) {
         if(wanted(n)) { count++; }
     }
@@ -58,32 +58,32 @@ def count_matching(numbers: decimal[], wanted: (decimal)(bool)) : decimal {
 // ---- outlive the call that created them.
 
 /** every call makes a new counter that starts at 0 */
-def make_counter() : ()(decimal) {
+def make_counter() : ()(double) {
     count := new int_ref(0);
-    next : ()(decimal) = { -> (decimal) count += 1; return count.value; };
+    next : ()(double) = { -> (double) count += 1; return count.value; };
     return next;
 }
 
 /** a function that adds `amount` to its argument */
-def make_adder(amount: decimal) : (decimal)(decimal) {
+def make_adder(amount: double) : (double)(double) {
     kept := new int_ref(amount);
-    add : (decimal)(decimal) = { x: decimal -> (decimal) return x + kept.value; };
+    add : (double)(double) = { x: double -> (double) return x + kept.value; };
     return add;
 }
 
 /** a function that moves the given point to the right */
-def make_mover(target: point) : (decimal)() {
+def make_mover(target: point) : (double)() {
     p := target;
-    move : (decimal)() = { distance: decimal -> p.x += distance; };
+    move : (double)() = { distance: double -> p.x += distance; };
     return move;
 }
 
 /** a function that hands out the numbers of its own private array, one by one */
-def make_reader() : ()(decimal) {
-    values := new decimal[] { 10, 20, 30 };
+def make_reader() : ()(double) {
+    values := new double[] { 10, 20, 30 };
     position := new int_ref(0);
-    read : ()(decimal) = { -> (decimal)
-        current : decimal = values[position.value];
+    read : ()(double) = { -> (double)
+        current : double = values[position.value];
         position += 1;
         return current;
     };
@@ -93,18 +93,18 @@ def make_reader() : ()(decimal) {
 /** a machine whose step doubles */
 def doubling_machine() : machine {
     m := new machine();
-    m.step = { x: decimal -> (decimal) return x * 2; };
+    m.step = { x: double -> (double) return x * 2; };
     return m;
 }
 
 tests "suite.functions.lambdas_closures" {
     // ---- lambdas in variables
     tests "in_variables" {
-        double_it : (decimal)(decimal);
-        add : (decimal, decimal)(decimal);
+        double_it : (double)(double);
+        add : (double, double)(double);
         before_each {
-            double_it = { x: decimal -> (decimal) return x * 2; };
-            add = { x: decimal, y: decimal -> (decimal) return x + y; };
+            double_it = { x: double -> (double) return x * 2; };
+            add = { x: double, y: double -> (double) return x + y; };
         }
 
         test "one parameter" { expect(double_it(21)).should_be(42); }
@@ -116,25 +116,25 @@ tests "suite.functions.lambdas_closures" {
 
         // a variable can be given another lambda
         test "after assigning a different lambda" {
-            double_it = { x: decimal -> (decimal) return x * 2 + 1; };
+            double_it = { x: double -> (double) return x * 2 + 1; };
             expect(double_it(21)).should_be(43);
         }
     }
 
     test "no parameters" {
-        constant : ()(decimal) = { -> (decimal) return 99; };
+        constant : ()(double) = { -> (double) return 99; };
         expect(constant()).should_be(99);
     }
 
     test "the variable's type taken from the lambda" {
-        inferred := { x: decimal -> (decimal) return x + 100; };
+        inferred := { x: double -> (double) return x + 100; };
         expect(inferred(1)).should_be(101);
     }
 
     // several statements, with an early return
     test "body with several statements, and taking the early return" {
-        capped : (decimal)(decimal) = { x: decimal -> (decimal)
-            doubled : decimal = x * 2;
+        capped : (double)(double) = { x: double -> (double)
+            doubled : double = x * 2;
             if(doubled > 10) { return 10; }
             return doubled;
         };
@@ -144,7 +144,7 @@ tests "suite.functions.lambdas_closures" {
 
     // objects as parameters and results
     test "returns a bool object" {
-        is_big : (decimal)(bool) = { x: decimal -> (bool) return x > 3; };
+        is_big : (double)(bool) = { x: double -> (bool) return x > 3; };
         expect_true(is_big(5));
         expect_false(is_big(1));
     }
@@ -155,39 +155,39 @@ tests "suite.functions.lambdas_closures" {
 
     // a lambda inside a lambda
     test "lambda defined and called inside a lambda" {
-        outer : (decimal)(decimal) = { x: decimal -> (decimal)
-            inner : (decimal)(decimal) = { y: decimal -> (decimal) return y * 10; };
+        outer : (double)(double) = { x: double -> (double)
+            inner : (double)(double) = { y: double -> (double) return y * 10; };
             return inner(x) + 1;
         };
         expect(outer(2)).should_be(21);
     }
 
     // ---- lambdas as arguments
-    test "lambda as argument" { expect(apply({ x: decimal -> (decimal) return x * x; }, 9)).should_be(81); }
-    test "lambda applied twice" { expect(apply_twice({ x: decimal -> (decimal) return x + 5; }, 1)).should_be(11); }
+    test "lambda as argument" { expect(apply({ x: double -> (double) return x * x; }, 9)).should_be(81); }
+    test "lambda applied twice" { expect(apply_twice({ x: double -> (double) return x + 5; }, 1)).should_be(11); }
     test "lambda variable as argument" { expect(apply(add_100(), 1)).should_be(101); }
-    test "two parameter lambda as argument" { expect(combine({ a: decimal, b: decimal -> (decimal) return a * b; }, 6, 7)).should_be(42); }
-    test "the same function with another lambda" { expect(combine({ a: decimal, b: decimal -> (decimal) return a - b; }, 6, 7)).should_be(0 - 1); }
+    test "two parameter lambda as argument" { expect(combine({ a: double, b: double -> (double) return a * b; }, 6, 7)).should_be(42); }
+    test "the same function with another lambda" { expect(combine({ a: double, b: double -> (double) return a - b; }, 6, 7)).should_be(0 - 1); }
     tests "counting" {
-        numbers : decimal[];
-        before_each { numbers = new decimal[] { 1, 5, 2, 8, 3, 9 }; }
+        numbers : double[];
+        before_each { numbers = new double[] { 1, 5, 2, 8, 3, 9 }; }
 
         test "count numbers > 3" {
-            is_big : (decimal)(bool) = { x: decimal -> (bool) return x > 3; };
+            is_big : (double)(bool) = { x: double -> (bool) return x > 3; };
             expect(count_matching(numbers, is_big)).should_be(3);
         }
-        test "count numbers < 3" { expect(count_matching(numbers, { x: decimal -> (bool) return x < 3; })).should_be(2); }
-        test "count numbers == 100" { expect(count_matching(numbers, { x: decimal -> (bool) return x == 100; })).should_be(0); }
+        test "count numbers < 3" { expect(count_matching(numbers, { x: double -> (bool) return x < 3; })).should_be(2); }
+        test "count numbers == 100" { expect(count_matching(numbers, { x: double -> (bool) return x == 100; })).should_be(0); }
     }
 
     // ---- lambdas in an array
     tests "in_an_array" {
-        first : (decimal)(decimal);
-        second : (decimal)(decimal);
+        first : (double)(double);
+        second : (double)(double);
         before_each {
-            steps := new (decimal)(decimal)[2];
-            steps[0] = { x: decimal -> (decimal) return x + 1; };
-            steps[1] = { x: decimal -> (decimal) return x * 5; };
+            steps := new (double)(double)[2];
+            steps[0] = { x: double -> (double) return x + 1; };
+            steps[1] = { x: double -> (double) return x * 5; };
             first = steps[0];
             second = steps[1];
         }
@@ -201,20 +201,20 @@ tests "suite.functions.lambdas_closures" {
     test "field lambda called directly" { expect(doubling_machine().step(10)).should_be(20); }
     test "field given another lambda: 20 - 3 - 3" {
         m := doubling_machine();
-        m.step = { x: decimal -> (decimal) return x - 3; };
+        m.step = { x: double -> (double) return x - 3; };
         expect(m.run(20, 2)).should_be(14);
     }
     test "second field" {
         m := doubling_machine();
-        m.step = { x: decimal -> (decimal) return x - 3; };
-        m.check = { x: decimal -> (bool) return x == 14; };
+        m.step = { x: double -> (double) return x - 3; };
+        m.check = { x: double -> (bool) return x == 14; };
         expect_true(m.check(m.run(20, 2)));
     }
     test "each object has its own lambda" {
         m := doubling_machine();
-        m.step = { x: decimal -> (decimal) return x - 3; };
+        m.step = { x: double -> (double) return x - 3; };
         other := new machine();
-        other.step = { x: decimal -> (decimal) return x + 1; };
+        other.step = { x: double -> (double) return x + 1; };
         expect(m.run(10, 1) + other.run(10, 1)).should_be(18);
     }
 
@@ -254,7 +254,7 @@ tests "suite.functions.lambdas_closures" {
         shared := new int_ref(0);
         up : ()() = { -> shared += 1; };
         down : ()() = { -> shared -= 1; };
-        read : ()(decimal) = { -> (decimal) return shared.value; };
+        read : ()(double) = { -> (double) return shared.value; };
         up();
         up();
         up();
@@ -270,26 +270,26 @@ tests "suite.functions.lambdas_closures" {
     // ---- capturing a class instance
     test "a closure changes the fields of a captured object, and reads the current ones" {
         p := new point();
-        move : (decimal)() = { d: decimal -> p.x += d; p.y -= d; };
+        move : (double)() = { d: double -> p.x += d; p.y -= d; };
         move(3);
         move(4);
         expect(p.x).named("x").should_be(7);
         expect(p.y).named("y").should_be(0 - 7);
         p.x = 100;
-        where : ()(decimal) = { -> (decimal) return p.x + p.y; };
+        where : ()(double) = { -> (double) return p.x + p.y; };
         expect(where()).named("read by a closure after x changed").should_be(93);
     }
 
     // ---- capturing an array
     test "a closure writes the elements of a captured array, and reads the current ones" {
-        slots := new decimal[3];
-        store : (decimal)() = { v: decimal -> slots[0] = v; slots[2] = v * 2; };
+        slots := new double[3];
+        store : (double)() = { v: double -> slots[0] = v; slots[2] = v * 2; };
         store(6);
         expect(slots[0]).named("element written by the closure").should_be(6);
         expect(slots[2]).named("another element").should_be(12);
         expect(slots[1]).named("an element it did not touch").should_be(0);
         slots[1] = 50;
-        sum_slots : ()(decimal) = { -> (decimal) return slots[0] + slots[1] + slots[2]; };
+        sum_slots : ()(double) = { -> (double) return slots[0] + slots[1] + slots[2]; };
         expect(sum_slots()).named("read by a closure").should_be(68);
     }
 
@@ -314,7 +314,7 @@ tests "suite.functions.lambdas_closures" {
     }
 
     tests "make_adder" {
-        add_ten : (decimal)(decimal);
+        add_ten : (double)(double);
         before_each { add_ten = make_adder(10); }
 
         test "make_adder(10)" { expect(add_ten(5)).should_be(15); }
@@ -352,7 +352,7 @@ tests "suite.functions.lambdas_closures" {
 }
 
 /** returns a lambda that captures nothing */
-def add_100() : (decimal)(decimal) {
-    f : (decimal)(decimal) = { x: decimal -> (decimal) return x + 100; };
+def add_100() : (double)(double) {
+    f : (double)(double) = { x: double -> (double) return x + 100; };
     return f;
 }

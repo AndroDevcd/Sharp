@@ -20,8 +20,8 @@ def reset_runs() {
     runs.slow.write(0);
 }
 
-def now_ms() : _int64 {
-    return nano_time().value / 1000000;
+def now_ms() : long {
+    return nano_time() / 1000000;
 }
 
 tests "suite.library.observability.health" {
@@ -187,9 +187,9 @@ tests "suite.library.observability.health" {
         test "a check that takes too long is down and the report does not wait for it" {
             h := new health();
             h.check("stuck", { -> (check_result) thread.sleep(1500); return check_result.up(); }).timeout(100);
-            began : _int64 = now_ms();
+            began : long = now_ms();
             report := h.run("all");
-            took : _int64 = now_ms() - began;
+            took : long = now_ms() - began;
             expect(report.status()).should_be("down");
             expect(report.find("stuck")!!.result.message).should_contain("timed out after 100 ms");
             expect_true(took < 1000);
@@ -230,7 +230,7 @@ tests "suite.library.observability.health" {
             h.check("b", { -> (check_result) thread.sleep(250); return check_result.up(); });
             h.check("c", { -> (check_result) thread.sleep(250); return check_result.up(); });
             h.check("d", { -> (check_result) thread.sleep(250); return check_result.up(); });
-            began : _int64 = now_ms();
+            began : long = now_ms();
             expect(h.run("all").status()).should_be("up");
             expect_true(now_ms() - began < 900);
         }
@@ -324,7 +324,7 @@ tests "suite.library.observability.health" {
             h.check("root", { -> check_result.up() });
             h.check("slow1", { -> (check_result) thread.sleep(250); return check_result.up(); }).depends_on("root");
             h.check("slow2", { -> (check_result) thread.sleep(250); return check_result.up(); }).depends_on("root");
-            began : _int64 = now_ms();
+            began : long = now_ms();
             h.run("all");
             expect_true(now_ms() - began < 450);
         }
@@ -445,7 +445,7 @@ tests "suite.library.observability.health" {
             mine!!.check("db", { -> (check_result) thread.sleep(1500); return check_result.up(); }).timeout(100);
             health_http.mount(server!!, mine!!, false);
             root = "http://127.0.0.1:" + server!!.start(0, true);
-            began : _int64 = now_ms();
+            began : long = now_ms();
             answer := http.GET(root + "/ready");
             expect(answer.status).should_be(503);
             expect_true(now_ms() - began < 1000);

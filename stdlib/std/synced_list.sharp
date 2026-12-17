@@ -107,7 +107,7 @@ class synced_list<T base _object_> : loopable<T> {
         lock(self) { items.remove_at(index); }
     }
 
-    def size() : _int64 {
+    def size() : long {
         lock(self) { return items.size(); }
     }
 
@@ -120,17 +120,17 @@ class synced_list<T base _object_> : loopable<T> {
     }
 
     /** Position of the first element that equals `element`, or -1. */
-    def index_of(element: T) : _int64 {
+    def index_of(element: T) : long {
         lock(self) { return items.index_of(element); }
     }
 
     /** Position of the first element for which find_func(element, comparer) answers true, or -1. */
-    def index_of(comparer: T, find_func: (T, T)(bool)) : _int64 {
+    def index_of(comparer: T, find_func: (T, T)(bool)) : long {
         lock(self) { return items.index_of(comparer, find_func); }
     }
 
     /** Position of the last element that equals `element`, or -1. */
-    def last_index_of(element: T) : _int64 {
+    def last_index_of(element: T) : long {
         lock(self) { return items.last_index_of(element); }
     }
 
@@ -140,12 +140,12 @@ class synced_list<T base _object_> : loopable<T> {
     }
 
     /** Replace the first element for which compare_fun(val, element) answers true with `val`. */
-    def replace(val: T, compare_fun: (T, T)(decimal)) : bool {
+    def replace(val: T, compare_fun: (T, T)(double)) : bool {
         lock(self) { return items.replace(val, compare_fun); }
     }
 
     /** Sort in place (see list.sort): no other thread sees the list half sorted. */
-    def sort(compare: (T, T)(decimal)) {
+    def sort(compare: (T, T)(double)) {
         lock(self) { items.sort(compare); }
     }
 
@@ -159,15 +159,15 @@ class synced_list<T base _object_> : loopable<T> {
         return item_text<T>.of_items(get_elements(), self);
     }
 
-    override def hash_code() : _int64 {
+    override def hash_code() : long {
         elements := to_array();
-        hash_value : _int32 = 0;
-        multiplier : _int32 = 0;
+        hash_value : int = 0;
+        multiplier : int = 0;
         const m := 1e9 + 9;
 
         // (each sum is cut to 32 bits before the remainder: the numbers stay the ones this function always gave)
-        for(i : _int64 = 0; i < sizeof(elements); i++) {
-            sum : _int32 = hash_value + elements[i].hash_code();
+        for(i : long = 0; i < sizeof(elements); i++) {
+            sum : int = hash_value + elements[i].hash_code();
             sum = sum + multiplier;
             hash_value = sum % m;
             multiplier = (i + 1) * ((i + 1) % 10);

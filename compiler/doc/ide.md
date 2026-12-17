@@ -649,7 +649,7 @@ errors).
     UTF-8 counts one unit (the editor shows one U+FFFD); this is right for the
     common cases and not promised for every broken sequence (limit 8).
   - What the compiler has to start from: the source is the file's BYTES
-    (`_int8[]`), and every position it keeps - `token_table.starts` / `ends`,
+    (`char[]`), and every position it keeps - `token_table.starts` / `ends`,
     `diagnostic.from` / `to`, `line_starts` - is a byte index. It has no
     character offsets and no columns in characters; `backend/ide/positions`
     makes them (5.2).
@@ -909,16 +909,16 @@ lookup.)
     { "text": "string" , "class": "std#string" },
     { "text": "list<string>?", "class": "std#list", "args": [0], "nullable": true },
     { "text": "T", "param": true },
-    { "text": "_int64" },
+    { "text": "long" },
     { "text": "string[]", "class": "std#string", "array": true, "element": 0 },
-    { "text": "(int)(decimal)", "function": true }
+    { "text": "(int)(double)", "function": true }
   ]
 }
 ```
 
 | field | meaning |
 |---|---|
-| `text` | the type as a programmer writes it, for display: `list<string>?`, `int[]`, `(int)(decimal)` |
+| `text` | the type as a programmer writes it, for display: `list<string>?`, `int[]`, `(int)(double)` |
 | `class` | the class id (4.1) of the class, interface or enum the type is an object of (for an array: of its items); absent for a built-in number, `object`, a function type and a type parameter |
 | `args` | for a generic class: the type ids of the type arguments, in order |
 | `array` | `true` for `t[]`; then `element` is the type id of the item |
@@ -1052,7 +1052,7 @@ class's (a member added by `mutate`, an extension function).
 
 ```json
 { "name": "area", "flags": "public", "file": 4, "node": 41, "at": [120, 124, 6, 9],
-  "sig": "area(scale: decimal) : decimal",
+  "sig": "area(scale: double) : double",
   "params": [ { "name": "scale", "type": 3 } ],
   "result": 3,
   "tparams": [ { "name": "T", "node": 43, "at": [129, 130, 6, 18] } ],
@@ -1159,7 +1159,7 @@ setters, **lambdas** (each its own entry, with `"lambda": true`):
 | `static` | there is no `self` in it. For a lambda: there is none in the function AROUND it (a lambda is a static function of its own to the compiler, but `self` written in it means the object of the function it stands in) | `owner == null` or `has(FLAG_STATIC)`; for a lambda the same question asked of `enclosing` (or of `enclosing_field`), followed outwards |
 | `node` | its declaration node (together with the file, its identity); the `N_LAMBDA` node for a lambda | `node` |
 | `body` | `[from, to]` of its `{ ... }`; for a constructor or `init` block with a base call, from the `->` of `-> base(...)` to the `}` (the parameters are used in that call, so it belongs to the function's text); for the one-line forms (`def f() := e;`) from the `=` / `:=` to the `;` that ends the declaration | `body` (an `N_BLOCK`), the `N_BASE_CALL` child of the declaration, or `expression`; and `block_ends` (5.2) |
-| `instance` | present when the data below was worked out for one INSTANCE of a generic class or function: its text - `box<string>` for a function of a generic class, `first_of<_int64>` for a generic function. The compiler writes ONE entry per declaration: the first instance (limit 5) | the instance class's `name`; for a function instance its `name` and its `type_arguments` (not `signature()`: an instance keeps the parameter types as written, `first_of(T[])`) |
+| `instance` | present when the data below was worked out for one INSTANCE of a generic class or function: its text - `box<string>` for a function of a generic class, `first_of<long>` for a generic function. The compiler writes ONE entry per declaration: the first instance (limit 5) | the instance class's `name`; for a function instance its `name` and its `type_arguments` (not `signature()`: an instance keeps the parameter types as written, `first_of(T[])`) |
 | `lambda` | `true` for a lambda | `is_lambda` |
 | `in` | for a lambda: the index in this list of the function it is written in; absent for a lambda in the value of a field | `enclosing` |
 
@@ -1413,7 +1413,7 @@ that nothing outside `backend/ide` has to change):
 ### 5.2 Positions (`positions/`)
 
 The compiler's tokens hold byte positions (`token_table.starts` / `ends`:
-the source is a `_int8[]`, the file's UTF-8 bytes; a byte above 127 reads as
+the source is a `char[]`, the file's UTF-8 bytes; a byte above 127 reads as
 a negative number). `place_of(source, table, from_byte, to_byte)` turns two
 byte positions into the editor convention. It takes the bytes and the token
 table rather than a unit because a `diagnostic` and a `related_place` carry
@@ -1421,7 +1421,7 @@ exactly those two; the maps it makes are remembered per `table` object.
 
 1. **Offset map, built once per file and only when needed.** A file with only
    ASCII bytes and no `\r` needs no map: offset = byte position. Otherwise one
-   pass makes `_int32[] units` where `units[i]` is the offset of byte `i`:
+   pass makes `int[] units` where `units[i]` is the offset of byte `i`:
    a lead byte `0xxxxxxx` adds 1; `110xxxxx` starts a 2-byte character (adds 1
    at the lead, 0 at continuation bytes); `1110xxxx` 3 bytes (1); `11110xxx` 4
    bytes (2 units: one at the lead and one at its LAST byte, so that a
@@ -1509,7 +1509,7 @@ one by one, not per class:
    (file and node): the FIRST instance met makes the entry, the later ones
    find it taken. The record gets `instance` = the instance class's `name`
    (`box<string>`), or the function's name and type arguments
-   (`first_of<_int64>`). A blueprint nothing instantiates has no entry
+   (`first_of<long>`). A blueprint nothing instantiates has no entry
    (limit 5).
 4. A function is written when `bound_body != null`. The lambdas come last
    (`prog.lambdas`, each a function of its own), and each is given `in`: the
@@ -1792,7 +1792,7 @@ over a `RunIndex`, tested without the platform:
   4.6), enum values; then `base` (the written base class, or `std#_object_`)
   and each interface, **following links**, nearest first, each name once per
   signature (a function overridden in a subclass hides the one above), with
-  cycle and depth guards (64). An array, a number (`_int64`, `decimal`), a
+  cycle and depth guards (64). An array, a number (`long`, `double`), a
   function type and `object` have no members: the answer is empty. `filter`
   is "instance members" (after a value), "static members, nested classes and
   enum values" (after a class name) or "everything" (plain names inside the
@@ -1907,7 +1907,7 @@ tokens (pure, tested):
 | `mod ` | module name | the module names of the program |
 | `.` `?.` `!!.` after an expression; `->` after `self` or `base` (any other `->` is a lambda or a `when` arrow) | **member of a receiver** | `membersOf(receiverType)` (below) |
 | `#` after a module path (`std.io#`) or a group name (`g#`) | module member | the classes, globals, functions of that module (of the modules of the group) |
-| `as`, `is`, `new`, `base`, `catch (`; `<` or `,` inside the `< >` of a type; `:` after a name or after `)` | **a type** | classes, interfaces, enums, aliases of the file's module and imports (own module first), the built-in type words (`decimal`, `object`, `_int8` ...), the type parameters of the class and function around the caret. After `new`, classes only, and choosing one adds `()` |
+| `as`, `is`, `new`, `base`, `catch (`; `<` or `,` inside the `< >` of a type; `:` after a name or after `)` | **a type** | classes, interfaces, enums, aliases of the file's module and imports (own module first), the built-in type words (`double`, `object`, `char` ...), the type parameters of the class and function around the caret. After `new`, classes only, and choosing one adds `()` |
 | `:` when a `?` stands earlier in the same statement (it may be the `:` of `c ? a : b`), or inside `{ }` of a dictionary | a type OR a plain name | both lists, names first |
 | anything else | **a plain name** | `scopeAt`: locals and parameters visible at the caret, then the locals read from the text (below); fields (with inherited) and functions of the enclosing class; globals and functions of the file's module and of `importsOf(file, text)`; classes (for `Type.static_member` and calls without `new`); `self`, `base`, `true`, `false`, `null`; keywords |
 
@@ -1999,7 +1999,7 @@ parameter whose type is not written, a call through a function value.
 `withIcon` (the platform's `AllIcons.Nodes`: Method, Field, Class, Interface,
 Enum, Variable, Parameter, Property, Module, Annotation for keywords);
 `withTypeText(typeText)` (the member's type or result type); `withTailText`
-(for a function, its parameters: `(scale: decimal)`); `withInsertHandler`
+(for a function, its parameters: `(scale: double)`); `withInsertHandler`
 (a function: type `(` and `)` and leave the caret inside when it has
 parameters - `ParenthesesInsertHandler`; a class in `new`: same; a module in
 `import`: nothing). Items are marked `bold` when declared in the class
@@ -2326,8 +2326,8 @@ checks, the table in 5.5).
    blueprint's. True for classes (`box<string>.get_item` is written once, with
    `"instance": "box<string>"`, and a use of it points at the blueprint's node)
    and for generic FUNCTIONS (`corners.sharp`, tested: `first_of` is written
-   once with `"instance": "first_of<_int64>"`, its parameter has the instance's
-   type `_int64[]`, and the call points at the declaration).
+   once with `"instance": "first_of<long>"`, its parameter has the instance's
+   type `long[]`, and the call points at the declaration).
 3. `file.rename` onto an existing file works; the writer still deletes and renames
    again if it ever reports a failure. A byte-order mark: the compiler's lexer has
    NO rule for one, a file that starts with it is a syntax error ("expected a
@@ -2384,7 +2384,7 @@ code as it is; this is the list of what changed against the first design)
   was switched off. It has one now (a cast that does nothing, `W1003`), with
   its severity, count and marked text checked.
 - *The `instance` of a generic function said nothing*: `first_of(T[])` (the
-  instance keeps its written parameter types). It says `first_of<_int64>` now.
+  instance keeps its written parameter types). It says `first_of<long>` now.
 - *The class name before a dot was nothing to the editor*: `counter` in
   `counter.describe()`, `color` in `color.green`. It is a use of kind 1 now.
 - *The items of an aliased array were called by the alias's name*: with
@@ -2986,7 +2986,7 @@ c. Settings > Languages & Frameworks > Sharp. Check the fields are filled in as 
 **The list.**
 
 1. **File type and colours.** Open `main.sharp`. The tab has the Sharp icon; `class`, `def`, `return` look like
-   keywords, `string` / `decimal` like types, numbers, strings and `//` comments each in their own colour. In
+   keywords, `string` / `double` like types, numbers, strings and `//` comments each in their own colour. In
    `println("done: " + ...)` nothing is wrong; write `"total: ${1 + 2} $unit"` anywhere in a function: the
    `${ }` part is coloured as code, `$unit` as a name. Settings > Editor > Color Scheme > Sharp lists every
    colour with a demo text.

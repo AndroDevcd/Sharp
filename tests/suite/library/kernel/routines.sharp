@@ -7,8 +7,8 @@ import ( std.testing, std.io, std.io.console, std.math, std.system, std.time )
  * function people call - math, text, the console's helpers, the collector, signals, the clocks, threads.
  */
 
-def near(a: decimal, b: decimal) : bool {
-    difference : decimal = a - b;
+def near(a: double, b: double) : bool {
+    difference : double = a - b;
     if(difference < 0) { difference = 0 - difference; }
     return difference < 0.000000001;
 }
@@ -35,7 +35,7 @@ tests "suite.library.kernel.routines" {
             expect(io_strings.parse_int("42")).should_be(42);
             expect(io_strings.parse_int("-17")).should_be(0 - 17);
             expect(io_strings.parse_int("0")).should_be(0);
-            big : decimal = io_strings.parse_int("1234567890123456789");        // (19 digits: more than a decimal holds exactly)
+            big : double = io_strings.parse_int("1234567890123456789");        // (19 digits: more than a decimal holds exactly)
             expect_true(big > 1234567890000000000 && big < 1234567891000000000);
             expect_throws<number_format_exception>() { io_strings.parse_int("12x"); };
             expect_throws<number_format_exception>() { io_strings.parse_int(""); };
@@ -102,32 +102,32 @@ tests "suite.library.kernel.routines" {
 
     tests "clocks" {
         test "the clocks tell the time, and what is not measured (no -profile) is an empty table" {
-            expect_true(nano_time().value > 0 && utc_mills() > 0);
+            expect_true(nano_time() > 0 && utc_mills() > 0);
             timings.reset();
             report : string = timings.text();
             expect_true(report.size() >= 0);
         }
         test "sleep waits at least what it was told, a negative time is refused, yield comes back" {
-            before : decimal = nano_time().value;
+            before : double = nano_time();
             thread.sleep(8);
-            expect_true((nano_time().value - before) >= 7000000);
+            expect_true((nano_time() - before) >= 7000000);
             thread.sleep_micros(1500);
             expect_throws<error>() { thread.sleep_micros(0 - 1); };
             thread.yield();
             expect_true(true);
         }
         test "a thread of its own: sleeping in it does not stop this one" {
-            began : decimal = nano_time().value;
+            began : double = nano_time();
             sleeper := new thread("kernel sleeper", sleep_a_while);
             sleeper.start();
-            expect_true((nano_time().value - began) < 150000000);       // (the thread sleeps 200 ms)
+            expect_true((nano_time() - began) < 150000000);       // (the thread sleeps 200 ms)
             sleeper.join();
-            expect_true((nano_time().value - began) >= 190000000);
+            expect_true((nano_time() - began) >= 190000000);
         }
     }
 }
 
-def sleep_a_while(args: object[]) : int_ref {
+def sleep_a_while(args: object[]) : int {
     thread.sleep(200);
     return 0;
 }

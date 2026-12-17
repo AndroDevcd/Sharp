@@ -38,9 +38,9 @@ import (
  * by its name (`a.operator+(b, c)`), so the program has a meaning.
  */
 def check_operator_functions(prog: sharp_program, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) {
+    for(i : long = 0; i < prog.all_classes.size(); i++) {
         declared := prog.all_classes.at(i);
-        for(j : _int64 = 0; j < declared.functions.size(); j++) {
+        for(j : long = 0; j < declared.functions.size(); j++) {
             function := declared.functions.at(j);
             if(function.is_operator == 1) { check_operator_function(declared, function, problems); }
         }
@@ -49,11 +49,11 @@ def check_operator_functions(prog: sharp_program, problems: list<diagnostic>) {
 
 /** W1025 for one operator function whose number of parameters no use of the operator has */
 def check_operator_function(declared: sharp_class, function: sharp_function, problems: list<diagnostic>) {
-    count : _int64 = function.parameters.size();
+    count : long = function.parameters.size();
     name := function.name;
     symbol := operator_symbol(name);
 
-    fits : _int64 = count == 1;
+    fits : long = count == 1;
     takes : string = "one parameter: what stands on the right of `" + symbol + "`";
     if(name == "operator!") {
         fits = count == 0;
@@ -80,9 +80,9 @@ def check_operator_function(declared: sharp_class, function: sharp_function, pro
 
 /** "+" for "operator+" */
 def operator_symbol(name: string) : string {
-    chars : _int8[]? = name.data;
+    chars : char[]? = name.data;
     symbol := new string_builder("");
-    for(i : _int64 = 8; i < sizeof(chars); i++) {
+    for(i : long = 8; i < sizeof(chars); i++) {
         symbol.append(chars!![i]);
     }
     return symbol.build();

@@ -15,8 +15,8 @@ import ( std.io, std.time, std.keystone, hone )
  */
 @entity(table: "index_meta")
 class index_meta_row {
-    @primary_key id : _int64 = 1;
-    format : _int64 = 0;
+    @primary_key id : long = 1;
+    format : long = 0;
     built : string = "";
 }
 
@@ -24,7 +24,7 @@ class index_meta_row {
 class shard_row {
     @primary_key name : string = "";
     sha256 : string = "";
-    packages : _int64 = 0;
+    packages : long = 0;
     synced_at : string = "";
 }
 
@@ -41,7 +41,7 @@ class package_row {
     version : string = "";
     sharp : string = "";
     /** -1: not known */
-    stars : _int64 = -1;
+    stars : long = -1;
     updated : string = "";
 
     /** the tags as a list again */
@@ -78,16 +78,16 @@ class package_row {
 @dao
 class index_dao base keystone_dao {
     @query("select * from index_meta where id = 1") def meta() : index_meta_row?;
-    @upsert def save_meta(row: index_meta_row) : _int64;
+    @upsert def save_meta(row: index_meta_row) : long;
 
     @query("select * from shards order by name") def shards() : list<shard_row>;
     @query("select * from shards where name = :name") def shard(name: string) : shard_row?;
-    @upsert def save_shard(row: shard_row) : _int64;
-    @query("delete from shards where name = :name") def forget_shard(name: string) : _int64;
+    @upsert def save_shard(row: shard_row) : long;
+    @query("delete from shards where name = :name") def forget_shard(name: string) : long;
 
-    @query("delete from packages where shard = :shard") def clear_shard(shard: string) : _int64;
+    @query("delete from packages where shard = :shard") def clear_shard(shard: string) : long;
     @insert def add_all(rows: list<package_row>);
-    @query("select count(*) from packages") def how_many() : _int64;
+    @query("select count(*) from packages") def how_many() : long;
     @query("select * from packages where package = :address") def find(address: string) : package_row?;
     /** a word anywhere: in the address, the description or the tags (`pattern` is `%word%`) */
     @query("select * from packages where package like :pattern or description like :pattern or tags like :pattern") def matching(pattern: string) : list<package_row>;
@@ -178,7 +178,7 @@ class index_store {
 
     def remember(manifest: index_manifest) {
         row := new index_meta_row();
-        row.format = index_manifest.understood as _int64;
+        row.format = index_manifest.understood as long;
         row.built = manifest.built;
         rows().save_meta(row);
     }

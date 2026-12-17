@@ -110,7 +110,7 @@ def outer_calls_thrower() {
 }
 
 // ---- return inside try
-def return_in_try(): decimal {
+def return_in_try(): double {
     try {
         mark("t");
         return 10;
@@ -120,8 +120,8 @@ def return_in_try(): decimal {
 }
 
 /** the returned value is computed BEFORE the finally block runs */
-def return_value_is_computed_first(): decimal {
-    x : decimal = 1;
+def return_value_is_computed_first(): double {
+    x : double = 1;
     try {
         return x;                               // 1 ...
     } finally {
@@ -130,9 +130,9 @@ def return_value_is_computed_first(): decimal {
     }
 }
 
-counter : decimal = 0;
+counter : double = 0;
 
-def return_reads_global_first(): decimal {
+def return_reads_global_first(): double {
     try {
         return counter;                         // the value at this moment
     } finally {
@@ -140,7 +140,7 @@ def return_reads_global_first(): decimal {
     }
 }
 
-def return_expression_in_try(a: decimal, b: decimal): decimal {
+def return_expression_in_try(a: double, b: double): double {
     try {
         return a * b + 1;
     } finally {
@@ -149,9 +149,9 @@ def return_expression_in_try(a: decimal, b: decimal): decimal {
 }
 
 class tag {
-    number : decimal = 0;
+    number : double = 0;
 
-    tag(n: decimal) { number = n; }
+    tag(n: double) { number = n; }
 }
 
 /** the same for an object: the one that was in the variable at the return is returned */
@@ -166,7 +166,7 @@ def return_object_in_try(): tag {
 }
 
 /** return or fall through, depending on the argument; the finally runs either way */
-def maybe_return(early: decimal): decimal {
+def maybe_return(early: double): double {
     try {
         mark("t");
         if(early == 1) return 1;
@@ -179,7 +179,7 @@ def maybe_return(early: decimal): decimal {
 }
 
 // ---- return from a catch block that has a finally
-def return_in_catch(): decimal {
+def return_in_catch(): double {
     try {
         mark("t");
         throw new exception("e");
@@ -205,9 +205,9 @@ def throw_in_catch() {
 }
 
 // ---- loops
-def break_in_try(): decimal {
-    count : decimal = 0;
-    for(i : decimal = 0; i < 10; i++) {
+def break_in_try(): double {
+    count : double = 0;
+    for(i : double = 0; i < 10; i++) {
         try {
             if(i == 3) break;
             mark("t");
@@ -219,9 +219,9 @@ def break_in_try(): decimal {
     return count;                               // i = 0, 1, 2 and the one that broke out
 }
 
-def continue_in_try(): decimal {
-    sum : decimal = 0;
-    for(i : decimal = 0; i < 5; i++) {
+def continue_in_try(): double {
+    sum : double = 0;
+    for(i : double = 0; i < 5; i++) {
         try {
             if(i % 2 == 1) continue;            // i = 1, 3
             mark("t");
@@ -234,9 +234,9 @@ def continue_in_try(): decimal {
     return sum;
 }
 
-def while_with_break(): decimal {
-    i : decimal = 0;
-    finals : decimal = 0;
+def while_with_break(): double {
+    i : double = 0;
+    finals : double = 0;
     while(i < 100) {
         try {
             i++;
@@ -248,8 +248,8 @@ def while_with_break(): decimal {
     return i * 10 + finals;                     // i = 4, finals = 4
 }
 
-def return_from_loop(): decimal {
-    for(i : decimal = 0; i < 10; i++) {
+def return_from_loop(): double {
+    for(i : double = 0; i < 10; i++) {
         try {
             mark("t");
             if(i == 2) return i;
@@ -261,9 +261,9 @@ def return_from_loop(): decimal {
 }
 
 /** a loop around a whole try/catch/finally: every second trip throws */
-def loop_around(trips: decimal): decimal {
-    total : decimal = 0;
-    for(i : decimal = 1; i <= trips; i++) {
+def loop_around(trips: double): double {
+    total : double = 0;
+    for(i : double = 1; i <= trips; i++) {
         try {
             if(i % 2 == 0) throw new exception("even");
             total += 1;
@@ -277,10 +277,10 @@ def loop_around(trips: decimal): decimal {
 }
 
 /** try/finally around a whole loop */
-def loop_inside(): decimal {
-    sum : decimal = 0;
+def loop_inside(): double {
+    sum : double = 0;
     try {
-        for(i : decimal = 1; i <= 4; i++) {
+        for(i : double = 1; i <= 4; i++) {
             sum += i;
         }
         mark("t");
@@ -343,7 +343,7 @@ def nested_exception_caught_inside() {
     mark("6");
 }
 
-def nested_return(): decimal {
+def nested_return(): double {
     try {
         try {
             mark("1");
@@ -407,8 +407,8 @@ def one_after_the_other() {
 }
 
 /** the finally block can see what the try block did */
-def finally_sees_try_work(): decimal {
-    x : decimal = 0;
+def finally_sees_try_work(): double {
+    x : double = 0;
     try {
         x = 5;
     } finally {
@@ -418,8 +418,8 @@ def finally_sees_try_work(): decimal {
 }
 
 /** ...also when the try block was cut short by an exception */
-def finally_sees_partial_work(): decimal {
-    x : decimal = 0;
+def finally_sees_partial_work(): double {
+    x : double = 0;
     try {
         x = 5;
         throw new exception("e");
@@ -468,7 +468,7 @@ tests "suite.exceptions.finally_blocks" {
 
     // ---- caught in the caller
     test "caught in the caller: the finally runs before the caller's catch" {
-        caught : decimal = 0;
+        caught : double = 0;
         message : string = "nothing caught";
         try {
             not_caught_here();
@@ -483,7 +483,7 @@ tests "suite.exceptions.finally_blocks" {
     }
 
     test "a catch for another class does not stop it, but the finally still runs" {
-        caught : decimal = 0;
+        caught : double = 0;
         try {
             wrong_catch_here();
         } catch(e: illegal_state_exception) {
@@ -495,7 +495,7 @@ tests "suite.exceptions.finally_blocks" {
     }
 
     test "exception from a call inside try" {
-        caught : decimal = 0;
+        caught : double = 0;
         message : string = "nothing caught";
         try {
             calls_thrower();
@@ -510,7 +510,7 @@ tests "suite.exceptions.finally_blocks" {
     }
 
     test "exception through two functions: the inner function's finally runs before the outer one's" {
-        caught : decimal = 0;
+        caught : double = 0;
         try {
             outer_calls_thrower();
         } catch(e: illegal_state_exception) {
@@ -567,7 +567,7 @@ tests "suite.exceptions.finally_blocks" {
 
     // ---- throw from a catch with a finally
     test "throw in catch reaches the caller, after the finally" {
-        caught : decimal = 0;
+        caught : double = 0;
         message : string = "nothing caught";
         try {
             throw_in_catch();
@@ -633,7 +633,7 @@ tests "suite.exceptions.finally_blocks" {
     }
 
     test "nested, exception for the caller: both finally blocks, once each" {
-        caught : decimal = 0;
+        caught : double = 0;
         try {
             nested_exception_for_caller();
         } catch(e: illegal_state_exception) {
@@ -665,8 +665,8 @@ tests "suite.exceptions.finally_blocks" {
 
     // ---- the same function many times: nothing is left behind by a finally
     test "500 calls of two functions with finally" {
-        total : decimal = 0;
-        for(i : decimal = 0; i < 500; i++) {
+        total : double = 0;
+        for(i : double = 0; i < 500; i++) {
             total += return_in_try();               // 10 each
             total += return_in_catch();             // 7 each
         }
@@ -675,7 +675,7 @@ tests "suite.exceptions.finally_blocks" {
 
     // ---- finally right in the test, with an exception from three shapes in a row
     test "order written as digits" {
-        order : decimal = 0;
+        order : double = 0;
         try {
             order = order * 10 + 1;
             try {

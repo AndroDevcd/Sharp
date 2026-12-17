@@ -110,14 +110,14 @@ object SharpBuiltInWords {
 
         if (word == "extern") return if (next == '"') SharpTokenKinds.CONTEXT_KEYWORD else null
         if (previous == '.') return null
-        // `static const c_bytes : _int64 = 16;` in a struct class: the size C has for it (std/c/struct.sharp)
+        // `static const c_bytes : long = 16;` in a struct class: the size C has for it (std/c/struct.sharp)
         if (word == "c_bytes") return if (next == ':') SharpTokenKinds.CONTEXT_KEYWORD else null
         if (word in cTypes) return SharpTokenKinds.C_TYPE
 
         // `pointer`: only where a type stands
         if (previous == ':') return SharpTokenKinds.C_TYPE
         if (before >= 1 && buffer[before] == 's' && buffer[before - 1] == 'a' && (before - 2 < 0 || !isNameChar(buffer[before - 2]))) {
-            return SharpTokenKinds.C_TYPE                                   // alias _int64 as pointer, x as pointer
+            return SharpTokenKinds.C_TYPE                                   // alias long as pointer, x as pointer
         }
         // one of the types of a function type, `(pointer, pointer)(c_int)` - and not an argument of a call, `free(pointer)`
         if ((previous == '(' || previous == ',') && (next == ',' || next == ')')) {
@@ -157,7 +157,7 @@ object SharpBuiltInWords {
      *                                                     nothing but white space stands before the `@`
      *                                                     or another annotation does (`base@type` in an
      *                                                     expression is not one)
-     *     def user(@path("id") id: _int64, @body b: t)    ... and in front of a parameter: after `(` or `,`
+     *     def user(@path("id") id: long, @body b: t)    ... and in front of a parameter: after `(` or `,`
      *     @slow @flaky(2) annotation slow_network on test what an annotation carries may stand on its line
      */
     private fun annotationWordAt(word: String, buffer: CharSequence, start: Int, end: Int, bufferEnd: Int): IElementType? {

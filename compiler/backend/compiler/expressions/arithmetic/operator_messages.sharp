@@ -28,7 +28,7 @@ import (
  */
 
 /** E0511 for `left <text> right` where the left side's class has no operator function that takes the right side */
-def report_no_operator(context: analysis_context, node: _int64, left: bound_expression, right: bound_expression) {
+def report_no_operator(context: analysis_context, node: long, left: bound_expression, right: bound_expression) {
     text := name_at(context, node);
     owner : sharp_class = left.type.class_of!!;
     if(reported_as_misdeclared(context, node, owner, "operator" + text, 1)) { return; }
@@ -66,7 +66,7 @@ def report_no_operator(context: analysis_context, node: _int64, left: bound_expr
 def add_compare_to(context: analysis_context, d: diagnostic, owner: sharp_class, left: bound_expression, right: bound_expression, text: string) {
     if(!(text == "<" || text == ">" || text == "<=" || text == ">=")) { return; }
     functions := operator_functions(context, owner, "compare_to");
-    for(i : _int64 = 0; i < functions.size(); i++) {
+    for(i : long = 0; i < functions.size(); i++) {
         function := functions.at(i);
         if(function.parameters.size() != 1 || function.parameters.at(0).value_type == null) { continue; }
         if(!find_conversion(context.session, right.type, function.parameters.at(0).value_type!!, 1).converts()) { continue; }
@@ -91,17 +91,17 @@ def add_compare_to(context: analysis_context, d: diagnostic, owner: sharp_class,
  * @return 1 when the operator is declared, but only with the wrong number of
  *         parameters - the use was then reported (or added to the report)
  */
-def reported_as_misdeclared(context: analysis_context, node: _int64, owner: sharp_class, name: string, wanted: _int64) : _int64 {
+def reported_as_misdeclared(context: analysis_context, node: long, owner: sharp_class, name: string, wanted: long) : long {
     functions := operator_functions(context, owner, name);
     if(functions.size() == 0) { return 0; }
-    for(i : _int64 = 0; i < functions.size(); i++) {
+    for(i : long = 0; i < functions.size(); i++) {
         if(functions.at(i).parameters.size() == wanted) { return 0; }
     }
 
     key := "misdeclared:" + owner.qualified_name() + ":" + name;
     first : diagnostic? = context.session.unknown_names.at(key);
     p : parse_state = context.state;
-    token : _int64 = context.tree.tokens!![node];
+    token : long = context.tree.tokens!![node];
     if(first != null) {
         if(first!!.related.size() < 4) { first!!.with_related(p.start_of(token), p.end_of(token), "used here too"); }
         return 1;
@@ -127,9 +127,9 @@ def reported_as_misdeclared(context: analysis_context, node: _int64, owner: shar
 }
 
 /** does the right operand's class have the operator for the left operand's type? (for the "other order" help) */
-def call_would_work_the_other_way(context: analysis_context, right: bound_expression, left: bound_expression, text: string) : _int64 {
+def call_would_work_the_other_way(context: analysis_context, right: bound_expression, left: bound_expression, text: string) : long {
     functions := operator_functions(context, right.type.class_of!!, "operator" + text);
-    for(i : _int64 = 0; i < functions.size(); i++) {
+    for(i : long = 0; i < functions.size(); i++) {
         function := functions.at(i);
         if(function.parameters.size() != 1 || function.parameters.at(0).value_type == null) { continue; }
         if(find_conversion(context.session, left.type, function.parameters.at(0).value_type!!, 1).converts()) { return 1; }
@@ -138,7 +138,7 @@ def call_would_work_the_other_way(context: analysis_context, right: bound_expres
 }
 
 /** E0511 for an operator that has no meaning for this pair of operands at all */
-def report_operands_do_not_fit(context: analysis_context, node: _int64, left: bound_expression, right: bound_expression,
+def report_operands_do_not_fit(context: analysis_context, node: long, left: bound_expression, right: bound_expression,
                                note: string, help: string) {
     text := name_at(context, node);
     d := problem_at(context, "E0511", "`" + text + "` cannot be used with " + described_value(left) + " and "
@@ -168,13 +168,13 @@ def add_number_in_text_help(context: analysis_context, d: diagnostic, operand: b
 }
 
 /** E0512: `x + 1` with `x : object` */
-def report_operator_on_object(context: analysis_context, node: _int64, operand: bound_expression) {
+def report_operator_on_object(context: analysis_context, node: long, operand: bound_expression) {
     text := name_at(context, node);
     written := source_text_of(context, operand.node);
     d := problem_at(context, "E0512", "`" + text + "` cannot be used on `object`: it could be anything", node);
     d.with_label("`" + written + "` is an `object`");
     d.with_note("on an `object` only `==` and `!=` work (\"the same object?\"); every other operator needs to know what it is");
-    kind : _int64 = context.tree.kinds!![node];
+    kind : long = context.tree.kinds!![node];
     if(kind == N_BINARY) { d.with_help("say what it is first: `(" + written + " as <type>) " + text + " ...`"); }
     else if(text == "++" || text == "--") { d.with_help("say what it is first, in a variable of that type: `n := " + written + " as <type>;` then `n" + text + "`"); }
     else { d.with_help("say what it is first: `" + text + "(" + written + " as <type>)`"); }
@@ -182,7 +182,7 @@ def report_operator_on_object(context: analysis_context, node: _int64, operand: 
 }
 
 /** E0513: `a + b` with `a` an array */
-def report_operator_on_array(context: analysis_context, node: _int64, operand: bound_expression) {
+def report_operator_on_array(context: analysis_context, node: long, operand: bound_expression) {
     text := name_at(context, node);
     written := source_text_of(context, operand.node);
     d := problem_at(context, "E0513", "`" + text + "` cannot be used on an array (`" + operand.type.to_text() + "`)", node);
@@ -192,7 +192,7 @@ def report_operator_on_array(context: analysis_context, node: _int64, operand: b
 }
 
 /** E0514: `-`, `!`, `++`, `--` on something they do not apply to */
-def report_unary_does_not_apply(context: analysis_context, node: _int64, operand: bound_expression) {
+def report_unary_does_not_apply(context: analysis_context, node: long, operand: bound_expression) {
     text := name_at(context, node);
     d := problem_at(context, "E0514", "`" + text + "` cannot be used on " + described_value(operand), node);
     d.with_label("`" + text + "` needs a number, or an object whose class has `operator" + text + "`");
@@ -202,7 +202,7 @@ def report_unary_does_not_apply(context: analysis_context, node: _int64, operand
 }
 
 /** W1010: `!5`, `!true` - the answer is known while compiling */
-def warn_not_on_literal(context: analysis_context, node: _int64, value: _int64) {
+def warn_not_on_literal(context: analysis_context, node: long, value: long) {
     answer := "false";
     if(value != 0) { answer = "true"; }
     d := problem_at(context, "W1010", "this is always `" + answer + "`", node);

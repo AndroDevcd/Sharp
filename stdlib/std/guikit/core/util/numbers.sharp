@@ -7,7 +7,7 @@ import (
 /**
  * num - small number helpers for layout code: num.larger(a, b), num.between(x, low, high) ...
  *
- * They work on plain `decimal` and `_int64` numbers on purpose. The library's
+ * They work on plain `double` and `long` numbers on purpose. The library's
  * std.math functions take and return `double_ref` OBJECTS, and layout runs these
  * thousands of times a frame - plain numbers make no garbage.
  *
@@ -17,55 +17,55 @@ import (
  */
 
 /** "As much room as you like": what a container passes when it does not limit a child (a column's height). */
-const UNBOUNDED : decimal = 10000000;
+const UNBOUNDED : double = 10000000;
 
 stable class num {
 
     /** the smaller of two numbers */
-    static def smaller(a: decimal, b: decimal) : decimal {
+    static def smaller(a: double, b: double) : double {
         if(a < b) { return a; }
         return b;
     }
 
     /** the larger of two numbers */
-    static def larger(a: decimal, b: decimal) : decimal {
+    static def larger(a: double, b: double) : double {
         if(a > b) { return a; }
         return b;
     }
 
     /** `value` kept inside low .. high */
-    static def between(value: decimal, low: decimal, high: decimal) : decimal {
+    static def between(value: double, low: double, high: double) : double {
         if(value < low) { return low; }
         if(value > high) { return high; }
         return value;
     }
 
     /** the whole number at or below `value` (3.7 -> 3, -3.2 -> -4) */
-    static def whole(value: decimal) : decimal {
-        cut : _int64 = value;               // drops the part after the point: toward 0
+    static def whole(value: double) : double {
+        cut : long = value;               // drops the part after the point: toward 0
         if(cut > value) { cut = cut - 1; }  // a negative number was cut upward: step back down
         return cut;
     }
 
     /** the nearest whole number */
-    static def nearest(value: decimal) : decimal {
+    static def nearest(value: double) : double {
         return whole(value + 0.5);
     }
 
     /** whole(value) as a plain whole number, for an index or a count: which cell a point is over (3.7 -> 3, -3.2 -> -4) */
-    static def whole_int(value: decimal) : _int64 {
-        cut : _int64 = value;               // drops the part after the point: toward 0
+    static def whole_int(value: double) : long {
+        cut : long = value;               // drops the part after the point: toward 0
         if(cut > value) { cut = cut - 1; }  // a negative number was cut upward: step back down
         return cut;
     }
 
     /** nearest(value) as a plain whole number */
-    static def nearest_int(value: decimal) : _int64 {
+    static def nearest_int(value: double) : long {
         return whole_int(value + 0.5);
     }
 
     /** is this room limited at all? (see UNBOUNDED) */
-    static def is_bounded(room: decimal) : _int64 {
+    static def is_bounded(room: double) : long {
         if(room < UNBOUNDED / 2) { return 1; }
         return 0;
     }

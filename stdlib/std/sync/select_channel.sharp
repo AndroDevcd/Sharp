@@ -61,24 +61,24 @@ import (
 class select_channel<t> : send_channel<t>, receive_channel<t> {
 
     /** capacity for a channel that never blocks a sender */
-    static const UNLIMITED : _int64 = 0 - 1;
+    static const UNLIMITED : long = 0 - 1;
 
     /** returned by enter_receive / enter_send: the case was queued, wait for it */
-    static const QUEUED : _int64 = 0;
+    static const QUEUED : long = 0;
     /** the case completed (the ticket is claimed for it) */
-    static const READY : _int64 = 1;
+    static const READY : long = 1;
     /** the ticket was claimed by another case before this one could complete */
-    static const LOST : _int64 = 2;
+    static const LOST : long = 2;
     /** not ready and not queued (a poll) */
-    static const NOT_READY : _int64 = 3;
+    static const NOT_READY : long = 3;
 
     private lk : object = lock_stripes.next();
-    private capacity : _int64 = 0;
+    private capacity : long = 0;
     private buffer : deque<t> = new deque<t>();
     private senders : node_queue;
     private receivers : node_queue;
-    private closed : _int64 = 0;
-    private cancelled : _int64 = 0;
+    private closed : long = 0;
+    private cancelled : long = 0;
     private lost_marker : chan_node = new chan_node(null, 0 - 1);
 
     /** a rendezvous channel */
@@ -91,7 +91,7 @@ class select_channel<t> : send_channel<t>, receive_channel<t> {
      * @param capacity 0 (rendezvous), a buffer size, or select_channel.UNLIMITED
      * @throws illegal_argument_exception for any other negative number
      */
-    select_channel(capacity: _int64) {
+    select_channel(capacity: long) {
         if(capacity < UNLIMITED) {
             throw new illegal_argument_exception("channel capacity must be 0, positive or select_channel.UNLIMITED");
         }
@@ -100,11 +100,11 @@ class select_channel<t> : send_channel<t>, receive_channel<t> {
         receivers = new node_queue(lk);
     }
 
-    def get_capacity() : _int64 { return capacity; }
+    def get_capacity() : long { return capacity; }
 
     /** number of elements waiting in the buffer right now */
-    def size() : _int64 {
-        count : _int64 = 0;
+    def size() : long {
+        count : long = 0;
         lock(lk) {
             count = buffer.size();
         }
@@ -131,7 +131,7 @@ class select_channel<t> : send_channel<t>, receive_channel<t> {
                 return null;
             }
             n!!.item = value;
-            outcome : _int64 = chan_node.claim_queued(arrival, n!!, 1);
+            outcome : long = chan_node.claim_queued(arrival, n!!, 1);
             if(outcome == 2) {
                 return lost_marker;
             }
@@ -150,7 +150,7 @@ class select_channel<t> : send_channel<t>, receive_channel<t> {
             if(n == null) {
                 return null;
             }
-            outcome : _int64 = chan_node.claim_queued(arrival, n!!, 1);
+            outcome : long = chan_node.claim_queued(arrival, n!!, 1);
             if(outcome == 2) {
                 return lost_marker;
             }
@@ -178,7 +178,7 @@ class select_channel<t> : send_channel<t>, receive_channel<t> {
 
         node : chan_node? = null;
         taker : chan_node? = null;
-        refused : _int64 = 0;
+        refused : long = 0;
 
         lock(lk) {
             if(closed != 0) {
@@ -207,7 +207,7 @@ class select_channel<t> : send_channel<t>, receive_channel<t> {
             return;
         }
 
-        outcome : _int64 = await_waiter(node!!.w!!, -1);
+        outcome : long = await_waiter(node!!.w!!, -1);
         if(outcome == 1) {
             return;
         }
@@ -222,7 +222,7 @@ class select_channel<t> : send_channel<t>, receive_channel<t> {
     /** send() that never waits: false when the channel is full or closed. Never suspends. */
     override def try_send(value: t) : bool {
         taker : chan_node? = null;
-        accepted : _int64 = 0;
+        accepted : long = 0;
 
         lock(lk) {
             if(closed == 0) {
@@ -248,12 +248,12 @@ class select_channel<t> : send_channel<t>, receive_channel<t> {
      * SUSPENDS for at most `ms`. A cancellation point.
      * @throws closed_channel_exception when the channel is closed
      */
-    def send_for(value: t, ms: decimal) : bool {
+    def send_for(value: t, ms: double) : bool {
         ensure_active();
 
         node : chan_node? = null;
         taker : chan_node? = null;
-        refused : _int64 = 0;
+        refused : long = 0;
 
         lock(lk) {
             if(closed != 0) {
@@ -282,7 +282,7 @@ class select_channel<t> : send_channel<t>, receive_channel<t> {
             return true;
         }
 
-        outcome : _int64 = await_waiter(node!!.w!!, ms);
+        outcome : long = await_waiter(node!!.w!!, ms);
         if(outcome == 1) {
             return true;
         }
@@ -320,18 +320,18 @@ class select_channel<t> : send_channel<t>, receive_channel<t> {
      * out or the channel is closed and empty (is_closed_for_receive() tells
      * which). SUSPENDS for at most `ms`. A cancellation point.
      */
-    def receive_for(ms: decimal) : t? {
+    def receive_for(ms: double) : t? {
         return take(0, ms);
     }
 
-    private def take(strict: _int64, ms: decimal) : t? {
+    private def take(strict: long, ms: double) : t? {
         ensure_active();
 
         node : chan_node? = null;
         giver : chan_node? = null;
         element : object? = null;
-        have : _int64 = 0;
-        finished : _int64 = 0;
+        have : long = 0;
+        finished : long = 0;
 
         lock(lk) {
             if(buffer.size() > 0) {
@@ -368,7 +368,7 @@ class select_channel<t> : send_channel<t>, receive_channel<t> {
             return null;
         }
 
-        outcome : _int64 = await_waiter(node!!.w!!, ms);
+        outcome : long = await_waiter(node!!.w!!, ms);
         if(outcome == 1) {
             return node!!.item as t;
         }
@@ -390,7 +390,7 @@ class select_channel<t> : send_channel<t>, receive_channel<t> {
     override def try_receive() : t? {
         giver : chan_node? = null;
         element : object? = null;
-        have : _int64 = 0;
+        have : long = 0;
 
         lock(lk) {
             if(buffer.size() > 0) {
@@ -508,7 +508,7 @@ class select_channel<t> : send_channel<t>, receive_channel<t> {
 
     /** true when the channel is closed and nothing is left to receive */
     override def is_closed_for_receive() : bool {
-        done : _int64 = 0;
+        done : long = 0;
         lock(lk) {
             if(closed != 0 && buffer.size() == 0 && senders.is_empty()) {
                 done = 1;
@@ -527,8 +527,8 @@ class select_channel<t> : send_channel<t>, receive_channel<t> {
      * @return READY (n.result is 1 and n.item the element, or 4 for "closed
      *         and empty"), QUEUED, LOST or NOT_READY
      */
-    def enter_receive(n: chan_node, queue: bool) : _int64 {
-        status : _int64 = NOT_READY;
+    def enter_receive(n: chan_node, queue: bool) : long {
+        status : long = NOT_READY;
         giver : chan_node? = null;
 
         lock(lk) {
@@ -583,8 +583,8 @@ class select_channel<t> : send_channel<t>, receive_channel<t> {
      * A select asks to send `n.item`: complete the case now, or queue `n`.
      * READY with n.result 1 means it was sent, with 4 that the channel is closed.
      */
-    def enter_send(n: chan_node, queue: bool) : _int64 {
-        status : _int64 = NOT_READY;
+    def enter_send(n: chan_node, queue: bool) : long {
+        status : long = NOT_READY;
         taker : chan_node? = null;
 
         lock(lk) {

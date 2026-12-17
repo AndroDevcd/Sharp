@@ -69,14 +69,14 @@ class selection_context {
     }
 
     /** does this slot hold a reference (and not a number)? */
-    def is_reference(slot: _int64) : _int64 {
+    def is_reference(slot: long) : long {
         return code.slot_kinds.at(slot) == SLOT_REF;
     }
 }
 
 /** the VM code of one IR instruction */
 def select_instruction(out: code_emitter, made: ir_instruction, context: selection_context) {
-    kind : _int64 = made.kind;
+    kind : long = made.kind;
     if(kind == IR_LINE) { out.line(made.number); return; }
     if(kind == IR_LABEL) { return; }
     if(kind == IR_INT_CONSTANT) { select_int_constant(out, made.target, made.number); return; }
@@ -89,7 +89,7 @@ def select_instruction(out: code_emitter, made: ir_instruction, context: selecti
     if(kind == IR_TEXT) {
         // a shared text is the same instruction with a negative operand, -(string + 1): the one string
         // the VM keeps for that text (codegen.md 4.10)
-        operand : _int64 = made.number;
+        operand : long = made.number;
         if(made.detail == TEXT_SHARED) { operand = 0 - (made.number + 1); }
         out.class_d(OP_NEWSTRING, operand);
         out.class_d(OP_POPL, made.target);
@@ -190,8 +190,8 @@ def select_instruction(out: code_emitter, made: ir_instruction, context: selecti
         out.raw(made.number);
         out.raw(numbers.count);
         out.raw(made.detail);
-        for(i : _int64 = 0; i < numbers.count; i++) {
-            word : _int64 = OP_NOP | ((numbers.at(i) & 0xffffff) << 8);
+        for(i : long = 0; i < numbers.count; i++) {
+            word : long = OP_NOP | ((numbers.at(i) & 0xffffff) << 8);
             if(word > 2147483647) { word = word - 4294967296; }
             out.raw(word);
         }
@@ -203,7 +203,7 @@ def select_instruction(out: code_emitter, made: ir_instruction, context: selecti
         out.class_d(OP_JTAB_S, made.first);
         out.raw(made.number);
         out.raw(labels.count);
-        for(i : _int64 = 0; i < labels.count; i++) { out.class_d(OP_JMP, out.label_pc(labels.at(i))); }
+        for(i : long = 0; i < labels.count; i++) { out.class_d(OP_JMP, out.label_pc(labels.at(i))); }
         return;
     }
     if(kind == IR_JUMP_IF || kind == IR_JUMP_UNLESS) {

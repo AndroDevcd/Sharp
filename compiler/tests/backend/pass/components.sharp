@@ -34,7 +34,7 @@ component app {
     single("port") { 8080 }                                 // a number (an `int_ref` object), by name
     single("greeting") { "hello" }                          // a string
     single { new registry<string>() }                       // a generic class: the instance is made here
-    single { { x: decimal -> (decimal) return x * 2; } }    // a function value
+    single { { x: double -> (double) return x * 2; } }    // a function value
     single { new car(get()) }                               // the parameter is `engine?`: an engine fits
     single("first") { get<database>() }                     // the value of another definition, under a name
 }
@@ -76,10 +76,10 @@ def main() {
     a := get<database>(app);                                // by type, in one component
     b := get<worker>("worker");                             // by name
     c := get("worker", app);                                // name and component decide: no type needed
-    d := get<int_ref>("port", backup);                          // `{ 9090 }` is an `int_ref`, as `x := 9090;` would be
+    d := get<int>("port", backup);                          // `{ 9090 }` is an `int`, as `x := 9090;` would be
     e := get<logger>();                                     // only the main component has one
     f := get<registry<string>>();
-    g := get<(decimal)(decimal)>();
+    g := get<(double)(double)>();
     h := g(4);
     i := get<string>("greeting");
     j := get<engine>("spare");
@@ -95,22 +95,22 @@ def main() {
 
 // ---- obfuscate blocks: every kind of name
 class point {
-    x : decimal;
-    def move(a: decimal, b: decimal) { }
+    x : double;
+    def move(a: double, b: double) { }
     def move(a: string) { }
     static def origin() : point { return new point(0); }
-    point(a: decimal) { x = a; }
-    class inner { depth : decimal; }
+    point(a: double) { x = a; }
+    class inner { depth : double; }
 }
 enum color { red, green }
 def start(args: string[]) { }
-total : decimal = 0;
+total : double = 0;
 
 obfuscate -keep {
     "std", "std.io",
-    point, point.x, point.move(decimal, decimal), point.move(string), point.origin(), point(decimal),
+    point, point.x, point.move(double, double), point.move(string), point.origin(), point(double),
     point.inner, point.inner.depth, color, color.red,
-    start(string[]), total, app#total, std#string, std#string.at(int_ref), list<int_ref>,
+    start(string[]), total, app#total, std#string, std#string.at(long), list<int_ref>,
     list.add(T), dictionary<string, int_ref>
 }
 obfuscate -keep_inclusive { list, point }

@@ -22,9 +22,9 @@ import (
 /** `mock_of_` or `subject_of_` and the class's name; a class inside another is `outer_inner` */
 def stand_in_class_name(front: string, declared: sharp_class) : string {
     made := new string_builder(front);
-    chars : _int8[]? = declared.written.qualified_name().data;
+    chars : char[]? = declared.written.qualified_name().data;
     if(chars != null) {
-        for(i : _int64 = 0; i < sizeof(chars!!); i++) {
+        for(i : long = 0; i < sizeof(chars!!); i++) {
             if(chars!![i] == '.') { made.append_char('_'); }
             else { made.append_char(chars!![i]); }
         }
@@ -53,7 +53,7 @@ def class_named_by(type: resolved_type) : sharp_class? {
 }
 
 /** is `declared` the class `name` of the module `std` itself? */
-def is_std_class(declared: sharp_class?, name: string) : _int64 {
+def is_std_class(declared: sharp_class?, name: string) : long {
     return declared != null && declared!!.owner == null && declared!!.module.name == "std" && declared!!.name == name;
 }
 
@@ -67,10 +67,10 @@ def number_classes() : list<string> {
 }
 
 /** is `declared` one of the number classes of the module `std`? */
-def is_number_class(declared: sharp_class?) : _int64 {
+def is_number_class(declared: sharp_class?) : long {
     if(declared == null || declared!!.owner != null || declared!!.module.name != "std") { return 0; }
     classes : list<string> = number_classes();
-    for(i : _int64 = 0; i < classes.size(); i++) {
+    for(i : long = 0; i < classes.size(); i++) {
         if(classes.at(i) == declared!!.name) { return 1; }
     }
     return 0;

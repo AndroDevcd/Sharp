@@ -103,7 +103,7 @@ tests "suite.library.formats.toml_reading" {
             expect(t("a = \"x\ty\"\nb = 'x\ty'")).should_be(`{"a":"x\ty","b":"x\ty"}`);
         }
         test "text outside ASCII is kept" {
-            text := toml.parse("a = \"caf" + new string(new _int8[] { 0 - 61, 0 - 87 }, 0, 2) + "\"").member("a").as_string();
+            text := toml.parse("a = \"caf" + new string(new char[] { 0 - 61, 0 - 87 }, 0, 2) + "\"").member("a").as_string();
             expect(text.size()).should_be(5);
         }
         test "a hash inside a string is no comment" {
@@ -273,14 +273,14 @@ tests "suite.library.formats.toml_reading" {
             expect(t("a = 1\r\n[b]\r\nc = [1,\r\n2]\r\n")).should_be(`{"a":1,"b":{"c":[1,2]}}`);
         }
         test "a byte order mark" {
-            expect(t(new string(new _int8[] { 0 - 17, 0 - 69, 0 - 65 }, 0, 3) + "a = 1")).should_be(`{"a":1}`);
+            expect(t(new string(new char[] { 0 - 17, 0 - 69, 0 - 65 }, 0, 3) + "a = 1")).should_be(`{"a":1}`);
         }
         test "comments with odd characters" {
-            expect(t("# a\ttab, caf" + new string(new _int8[] { 0 - 61, 0 - 87 }, 0, 2) + ", \"quotes\", 'x', [y]\na = 1 # ]\n")).should_be(`{"a":1}`);
+            expect(t("# a\ttab, caf" + new string(new char[] { 0 - 61, 0 - 87 }, 0, 2) + ", \"quotes\", 'x', [y]\na = 1 # ]\n")).should_be(`{"a":1}`);
         }
         test "a long document" {
             text := new char_buffer(1000);
-            for(i : _int64 = 0; i < 5000; i++) {
+            for(i : long = 0; i < 5000; i++) {
                 text.append("[t").append_int(i).append("]\nk = ").append_int(i).append("\ns = \"v").append_int(i).append("\"\n");
             }
             doc := toml.parse(text.build());
@@ -388,8 +388,8 @@ tests "suite.library.formats.toml_reading" {
             must_fail("a = 'line\nbreak'");
             must_fail("a = \"\"\"never");
             must_fail("a = '''never");
-            must_fail("a = \"ctrl" + new string(new _int8[] { 1 }, 0, 1) + "\"");
-            must_fail("a = 'ctrl" + new string(new _int8[] { 127 }, 0, 1) + "'");
+            must_fail("a = \"ctrl" + new string(new char[] { 1 }, 0, 1) + "\"");
+            must_fail("a = 'ctrl" + new string(new char[] { 127 }, 0, 1) + "'");
             must_fail("a = \"\"\"x\"\"\"\"\"\"");
             must_fail("a = '''x''''''");
             must_fail("a = \"\"\"a \\ b\"\"\"");
@@ -466,16 +466,16 @@ tests "suite.library.formats.toml_reading" {
         test "bad white space and comments" {
             must_fail("a = 1\r");
             must_fail("a = 1\rb = 2");
-            must_fail("# comment" + new string(new _int8[] { 1 }, 0, 1) + "\na = 1");
-            must_fail("a = 1 # comment" + new string(new _int8[] { 127 }, 0, 1));
+            must_fail("# comment" + new string(new char[] { 1 }, 0, 1) + "\na = 1");
+            must_fail("a = 1 # comment" + new string(new char[] { 127 }, 0, 1));
             must_fail("a = 1 # bare\rcr");
         }
         test "text that is not valid UTF-8" {
-            must_fail("a = \"" + new string(new _int8[] { 0 - 1 }, 0, 1) + "\"");
-            must_fail("a = \"" + new string(new _int8[] { 0 - 61 }, 0, 1) + "\"");
-            must_fail("a = \"" + new string(new _int8[] { 0 - 64, 0 - 128 }, 0, 2) + "\"");
-            must_fail("a = \"" + new string(new _int8[] { 0 - 19, 0 - 96, 0 - 128 }, 0, 3) + "\"");
-            must_fail("# " + new string(new _int8[] { 0 - 12, 0 - 112, 0 - 128 }, 0, 3));
+            must_fail("a = \"" + new string(new char[] { 0 - 1 }, 0, 1) + "\"");
+            must_fail("a = \"" + new string(new char[] { 0 - 61 }, 0, 1) + "\"");
+            must_fail("a = \"" + new string(new char[] { 0 - 64, 0 - 128 }, 0, 2) + "\"");
+            must_fail("a = \"" + new string(new char[] { 0 - 19, 0 - 96, 0 - 128 }, 0, 3) + "\"");
+            must_fail("# " + new string(new char[] { 0 - 12, 0 - 112, 0 - 128 }, 0, 3));
         }
     }
 
@@ -522,8 +522,8 @@ tests "suite.library.formats.toml_reading" {
             expect(doc.member("a").size()).should_be(50001);
         }
         test "binary garbage does not crash" {
-            bytes := new _int8[64];
-            for(i : _int64 = 0; i < 64; i++) {
+            bytes := new char[64];
+            for(i : long = 0; i < 64; i++) {
                 bytes[i] = (i * 37 + 11) % 256 - 128;
             }
             try {

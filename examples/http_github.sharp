@@ -16,15 +16,15 @@ import (
 class repo {
     full_name : string = "";
     description : string = "";
-    stargazers_count : _int64 = 0;
-    forks_count : _int64 = 0;
+    stargazers_count : long = 0;
+    forks_count : long = 0;
     language : string = "";
 }
 
 class owner {
     login : string = "";
     name : string = "";
-    public_repos : _int64 = 0;
+    public_repos : long = 0;
 }
 
 // GitHub, described once: every function is one request, and the rest of the
@@ -45,7 +45,7 @@ class github base http_service {
         return GET<owner>("/users/{login}") { path("login", login); };
     }
 
-    def repos(login: string, count: _int64) : list<repo> {
+    def repos(login: string, count: long) : list<repo> {
         return GET<list<repo> >("/users/{login}/repos") {
             path("login", login);
             query("per_page", count);
@@ -83,7 +83,7 @@ def main() {
         who := hub.user("torvalds");
         println(who.login + " (" + who.name + ") has " + who.public_repos + " public repositories; the last three changed:");
         recent := hub.repos("torvalds", 3);
-        for(i : _int64 = 0; i < recent.size(); i++) {
+        for(i : long = 0; i < recent.size(); i++) {
             println("    " + recent.at(i).full_name);
         }
     } catch(refused: http_status_exception) {

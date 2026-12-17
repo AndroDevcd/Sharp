@@ -32,19 +32,19 @@ import (
  *
  *      C++ comparison: passes/pass_dead_stores.cpp.
  */
-def remove_dead_stores(analyses: function_analyses) : _int64 {
+def remove_dead_stores(analyses: function_analyses) : long {
     code := analyses.code;
     graph := analyses.graph();
     live := analyses.live();
     walking := new slot_set(code.slot_count());
     removed := new number_list();
-    changes : _int64 = 0;
-    for(b : _int64 = graph.block_count() - 1; b >= 0; b--) {
+    changes : long = 0;
+    for(b : long = graph.block_count() - 1; b >= 0; b--) {
         live.load_out(b, walking);
         into_handlers := live.live_into_handlers(b);
-        for(i : _int64 = graph.ends[b] - 1; i >= graph.starts[b]; i--) {
+        for(i : long = graph.ends[b] - 1; i >= graph.starts[b]; i--) {
             made := code.instructions.at(i);
-            written : _int64 = slot_written(made);
+            written : long = slot_written(made);
             if(made.kind == IR_COPY && made.target == made.first && made.number == NARROW_NONE) {
                 removed.add(i);         // `copy %a, %a` (what `x + 0` becomes): it changes nothing
                 changes++;
@@ -73,6 +73,6 @@ def remove_dead_stores(analyses: function_analyses) : _int64 {
 /** a list of indexes noted from the end towards the start, turned around */
 def in_increasing_order(backwards: number_list) : number_list {
     turned := new number_list();
-    for(i : _int64 = backwards.count - 1; i >= 0; i--) { turned.add(backwards.at(i)); }
+    for(i : long = backwards.count - 1; i >= 0; i--) { turned.add(backwards.at(i)); }
     return turned;
 }

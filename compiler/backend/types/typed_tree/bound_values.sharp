@@ -25,7 +25,7 @@ import (
 
 /** 5, 'a', "text", true: the value is in `constant`, the form in `literal` */
 class bound_literal base bound_expression {
-    bound_literal(unit: source_unit, node: _int64, type: resolved_type, value: constant_value, written_as: _int64)
+    bound_literal(unit: source_unit, node: long, type: resolved_type, value: constant_value, written_as: long)
             -> base(BX_LITERAL, unit, node, type) {
         constant = value;
         literal = written_as;
@@ -34,7 +34,7 @@ class bound_literal base bound_expression {
 
 /** the word `null` */
 class bound_null base bound_expression {
-    bound_null(unit: source_unit, node: _int64, null_type: resolved_type) -> base(BX_NULL, unit, node, null_type) {
+    bound_null(unit: source_unit, node: long, null_type: resolved_type) -> base(BX_NULL, unit, node, null_type) {
     }
 }
 
@@ -45,9 +45,9 @@ class bound_null base bound_expression {
  */
 class bound_local base bound_expression {
     variable : local_variable;
-    depth : _int64 = 0;
+    depth : long = 0;
 
-    bound_local(unit: source_unit, node: _int64, variable: local_variable) -> base(BX_LOCAL, unit, node, variable.type) {
+    bound_local(unit: source_unit, node: long, variable: local_variable) -> base(BX_LOCAL, unit, node, variable.type) {
         self->variable = variable;
         storage = STORE_LOCAL;
     }
@@ -62,7 +62,7 @@ class bound_field base bound_expression {
     on : bound_expression?;
     field : sharp_field;
 
-    bound_field(unit: source_unit, node: _int64, on: bound_expression?, field: sharp_field, type: resolved_type)
+    bound_field(unit: source_unit, node: long, on: bound_expression?, field: sharp_field, type: resolved_type)
             -> base(BX_FIELD, unit, node, type) {
         self->on = on;
         self->field = field;
@@ -74,7 +74,7 @@ class bound_field base bound_expression {
 class bound_enum_value base bound_expression {
     value : sharp_enum_value;
 
-    bound_enum_value(unit: source_unit, node: _int64, value: sharp_enum_value, type: resolved_type)
+    bound_enum_value(unit: source_unit, node: long, value: sharp_enum_value, type: resolved_type)
             -> base(BX_ENUM_VALUE, unit, node, type) {
         self->value = value;
     }
@@ -82,19 +82,19 @@ class bound_enum_value base bound_expression {
 
 /** the object a function was called on. `is_implied`: the programmer wrote `x`, not `self->x` */
 class bound_self base bound_expression {
-    depth : _int64 = 0;
-    is_implied : _int64 = 0;
+    depth : long = 0;
+    is_implied : long = 0;
 
-    bound_self(unit: source_unit, node: _int64, type: resolved_type) -> base(BX_SELF, unit, node, type) {
+    bound_self(unit: source_unit, node: long, type: resolved_type) -> base(BX_SELF, unit, node, type) {
     }
 }
 
 /** `base`: the object seen as its base class, so `base->f()` reaches the function the class overrides */
 class bound_base base bound_expression {
     class_of : sharp_class;
-    depth : _int64 = 0;     // as for bound_self: lambdas between this use and the function whose object it is
+    depth : long = 0;     // as for bound_self: lambdas between this use and the function whose object it is
 
-    bound_base(unit: source_unit, node: _int64, class_of: sharp_class, type: resolved_type)
+    bound_base(unit: source_unit, node: long, class_of: sharp_class, type: resolved_type)
             -> base(BX_BASE, unit, node, type) {
         self->class_of = class_of;
     }
@@ -106,7 +106,7 @@ class bound_base base bound_expression {
  * not a value, and anything but `.` or `(` after it is an error (E0404).
  */
 class bound_type_name base bound_expression {
-    bound_type_name(unit: source_unit, node: _int64, named: resolved_type) -> base(BX_TYPE_NAME, unit, node, named) {
+    bound_type_name(unit: source_unit, node: long, named: resolved_type) -> base(BX_TYPE_NAME, unit, node, named) {
     }
 }
 
@@ -121,7 +121,7 @@ class bound_functions base bound_expression {
     on : bound_expression?;
     candidates : list<sharp_function>;
 
-    bound_functions(unit: source_unit, node: _int64, name: string, candidates: list<sharp_function>,
+    bound_functions(unit: source_unit, node: long, name: string, candidates: list<sharp_function>,
                     error_type: resolved_type) -> base(BX_FUNCTIONS, unit, node, error_type) {
         self->name = name;
         self->candidates = candidates;

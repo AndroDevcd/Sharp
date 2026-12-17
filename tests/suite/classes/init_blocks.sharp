@@ -9,7 +9,7 @@ import ( std.testing )
  * class's own init blocks, its own constructor.
  *
  * `static init { }` runs once for the class, before main() starts.
- * `init(x: decimal) { }` is something else: it lets a variable of the class be
+ * `init(x: double) { }` is something else: it lets a variable of the class be
  * declared with a number as its value (`m : money = 250;`).
  *
  * To show the order, every block and constructor here appends a digit to
@@ -21,8 +21,8 @@ import ( std.testing )
  */
 
 class steps {
-    trace : decimal;
-    ready : decimal;
+    trace : double;
+    ready : double;
 
     init {
         trace = trace * 10 + 1;
@@ -33,12 +33,12 @@ class steps {
         trace = trace * 10 + 3;
     }
 
-    steps(extra: decimal) {
+    steps(extra: double) {
         trace = trace * 10 + 4;
         ready = ready + extra;
     }
 
-    steps(a: decimal, b: decimal) {
+    steps(a: double, b: double) {
         trace = trace * 10 + 5;
         ready = ready * a + b;
     }
@@ -50,7 +50,7 @@ class steps {
 }
 
 class lower_steps base steps {
-    lower_ready : decimal;
+    lower_ready : double;
 
     init {
         trace = trace * 10 + 6;
@@ -61,7 +61,7 @@ class lower_steps base steps {
         trace = trace * 10 + 7;
     }
 
-    lower_steps(extra: decimal) -> base(extra) {
+    lower_steps(extra: double) -> base(extra) {
         trace = trace * 10 + 8;
     }
 }
@@ -78,8 +78,8 @@ class lowest_steps base lower_steps {
 
 /* an init block and no constructor at all */
 class only_init {
-    value : decimal;
-    half : decimal;
+    value : double;
+    half : double;
 
     init {
         value = 42;
@@ -89,15 +89,15 @@ class only_init {
 
 /* init blocks can do anything a method can */
 class table {
-    cells : decimal[]?;
-    total : decimal;
-    size : decimal;
+    cells : double[]?;
+    total : double;
+    size : double;
     origin : marker?;
 
     init {
         size = 5;
-        cells = new decimal[5];
-        for(i : decimal = 0; i < 5; i++) {
+        cells = new double[5];
+        for(i : double = 0; i < 5; i++) {
             cells[i] = (i + 1) * (i + 1);
         }
         fill_total();
@@ -106,7 +106,7 @@ class table {
 
     /* a method called from an init block */
     def fill_total() {
-        for(i : decimal = 0; i < size; i++) {
+        for(i : double = 0; i < size; i++) {
             total = total + cells[i];
         }
     }
@@ -116,14 +116,14 @@ class table {
 }
 
 class marker {
-    number : decimal;
-    doubled : decimal;
+    number : double;
+    doubled : double;
 
     init {
         doubled = 0 - 1;
     }
 
-    marker(n: decimal) {
+    marker(n: double) {
         number = n;
         doubled = n * 2;
     }
@@ -131,8 +131,8 @@ class marker {
 
 /* a constructor sees what the init block left, and can replace it */
 class defaults {
-    width : decimal;
-    height : decimal;
+    width : double;
+    height : double;
 
     init {
         width = 80;
@@ -142,19 +142,19 @@ class defaults {
     defaults() {
     }
 
-    defaults(w: decimal) {
+    defaults(w: double) {
         width = w;
     }
 
-    def area(): decimal {
+    def area(): double {
         return width * height;
     }
 }
 
 /* init blocks run once per object: this one counts them in a static field */
 class counted {
-    static made : decimal = 0;
-    serial : decimal;
+    static made : double = 0;
+    serial : double;
 
     init {
         made++;
@@ -167,20 +167,20 @@ class counted {
 
 /* static init: once for the class, before main */
 class settings {
-    static level : decimal;
-    static squares : decimal[]?;
-    static runs : decimal;
+    static level : double;
+    static squares : double[]?;
+    static runs : double;
 
     static init {
         level = 3;
-        squares = new decimal[4];
-        for(i : decimal = 0; i < 4; i++) {
+        squares = new double[4];
+        for(i : double = 0; i < 4; i++) {
             squares[i] = i * i;
         }
         runs = runs + 1;
     }
 
-    value : decimal;
+    value : double;
 
     settings() {
         value = level * 10;
@@ -189,8 +189,8 @@ class settings {
 
 /* a static init block and an init block in one class */
 class both_kinds {
-    static shared : decimal;
-    own : decimal;
+    static shared : double;
+    own : double;
 
     static init {
         shared = 100;
@@ -207,20 +207,20 @@ class both_kinds {
 
 /* init(x): a money variable can be declared with a number as its value */
 class money {
-    cents : decimal;
-    made_from_number : decimal;
+    cents : double;
+    made_from_number : double;
 
-    init(c: decimal) {
+    init(c: double) {
         cents = c;
         made_from_number = 1;
     }
 
-    def dollars(): decimal {
+    def dollars(): double {
         return cents / 100;
     }
 }
 
-def cents_of(m: money): decimal {
+def cents_of(m: money): double {
     return m.cents;
 }
 
@@ -304,7 +304,7 @@ tests "suite.classes.init_blocks" {
         expect(c1.serial).named("first object's number").should_be(1);
         expect(c2.serial).named("second object's number").should_be(2);
         expect(c3.serial).named("third object's number").should_be(3);
-        for(i : decimal = 0; i < 10; i++) {
+        for(i : double = 0; i < 10; i++) {
             extra := new counted();
         }
         expect(counted.made).named("ten more in a loop").should_be(13);
@@ -359,7 +359,7 @@ tests "suite.classes.init_blocks" {
         expect(m.cents).named("the first one").should_be(250);
     }
     test "from a var variable, passed on like any other object" {
-        amount : decimal = 75;
+        amount : double = 75;
         from_variable : money = amount;
         expect(from_variable.cents).named("cents").should_be(75);
         expect(cents_of(from_variable)).named("passed on").should_be(75);

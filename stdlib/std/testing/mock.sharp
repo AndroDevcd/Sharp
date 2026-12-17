@@ -104,7 +104,7 @@ import ( std.di, std.io, std.reflect )
  *      given { store.load(); }.throws(io_exception("disk is full"));
  *
  * any_number() stands for ONE WHOLE ARGUMENT that is a number, of any number
- * type (`_int8` ... `_uint64`, `decimal`, and the number classes: `int_ref`,
+ * type (`char` ... `ulong`, `double`, and the number classes: `int_ref`,
  * `char_ref` ...). Whole numbers are compared
  * as whole numbers - two ids that differ by one are two ids, however large -
  * and decimals as decimals.
@@ -211,7 +211,7 @@ class mock : mock_holder {
         answer : mock_stub? = null;
         lock(self) {
             calls.add(arrived);
-            for(i : _int64 = stubs.size() - 1; i >= 0; i--) {
+            for(i : long = stubs.size() - 1; i >= 0; i--) {
                 if(stubs.at(i).fits(arrived)) {
                     answer = stubs.at(i);
                     break;
@@ -236,7 +236,7 @@ class mock : mock_holder {
     }
 
     /** the same for a function that gives back a number: 0 when nothing was set up */
-    def mock_number(function: string, args: mock_args) : decimal {
+    def mock_number(function: string, args: mock_args) : double {
         found : object? = mock_call(function, args);
         if(found == null) {
             return 0;
@@ -244,8 +244,8 @@ class mock : mock_holder {
         return number_in(function, found!!);
     }
 
-    /** the same for a function that gives back a WHOLE number (`_int8` ... `_uint64`): it arrives whole, however large */
-    def mock_whole(function: string, args: mock_args) : _int64 {
+    /** the same for a function that gives back a WHOLE number (`char` ... `ulong`): it arrives whole, however large */
+    def mock_whole(function: string, args: mock_args) : long {
         found : object? = mock_call(function, args);
         if(found == null) {
             return 0;
@@ -289,7 +289,7 @@ class mock : mock_holder {
      * object. (A function that gives back a number OBJECT - `int_ref`, `long_ref`
      * ... - makes its object from this.)
      */
-    def number_in(function: string, found: object) : decimal {
+    def number_in(function: string, found: object) : double {
         held := new held_number(found);
         if(!held.is_one) {
             throw new test_failure("`" + function + "` gives back a number, but its given { } was told to return something that is not one");
@@ -298,7 +298,7 @@ class mock : mock_holder {
     }
 
     /** the same as a WHOLE number: one that was given whole arrives whole, a decimal without what follows its point */
-    def whole_in(function: string, found: object) : _int64 {
+    def whole_in(function: string, found: object) : long {
         held := new held_number(found);
         if(!held.is_one) {
             throw new test_failure("`" + function + "` gives back a number, but its given { } was told to return something that is not one");
@@ -421,10 +421,10 @@ class mock : mock_holder {
     // ========================================================================
 
     /** how many times a function of this name was called */
-    def times_called(function: string) : _int64 {
-        count : _int64 = 0;
+    def times_called(function: string) : long {
+        count : long = 0;
         lock(self) {
-            for(i : _int64 = 0; i < calls.size(); i++) {
+            for(i : long = 0; i < calls.size(); i++) {
                 if(calls.at(i).function == function) { count = count + 1; }
             }
         }
@@ -435,7 +435,7 @@ class mock : mock_holder {
     def last_argument(function: string) : object? {
         found : object? = null;
         lock(self) {
-            for(i : _int64 = calls.size() - 1; i >= 0; i--) {
+            for(i : long = calls.size() - 1; i >= 0; i--) {
                 if(calls.at(i).function == function) {
                     found = calls.at(i).args.first();
                     break;
@@ -449,7 +449,7 @@ class mock : mock_holder {
     def story() : string {
         words : string = "";
         lock(self) {
-            for(i : _int64 = 0; i < calls.size(); i++) {
+            for(i : long = 0; i < calls.size(); i++) {
                 if(i > 0) { words = words + ", "; }
                 words = words + calls.at(i).words();
             }
@@ -477,13 +477,13 @@ class mock : mock_holder {
 
     /** how many calls fit `wanted`; each one that does is marked as checked */
     /** the number of the first call that fits and was made after call number `after`; -1: there is none */
-    def first_fitting_after(wanted: mock_stub, after: _int64) : _int64 {
+    def first_fitting_after(wanted: mock_stub, after: long) : long {
         // (calls are in the order they were written down, which two threads may make differ from
         //  the order of their numbers: the earliest that fits is looked for, not the first met)
-        found : _int64 = 0 - 1;
+        found : long = 0 - 1;
         lock(self) {
-            at : _int64 = 0 - 1;
-            for(i : _int64 = 0; i < calls.size(); i++) {
+            at : long = 0 - 1;
+            for(i : long = 0; i < calls.size(); i++) {
                 if(calls.at(i).number > after && wanted.fits(calls.at(i)) && (found < 0 || calls.at(i).number < found)) {
                     found = calls.at(i).number;
                     at = i;
@@ -494,10 +494,10 @@ class mock : mock_holder {
         return found;
     }
 
-    def count_fitting(wanted: mock_stub) : _int64 {
-        count : _int64 = 0;
+    def count_fitting(wanted: mock_stub) : long {
+        count : long = 0;
         lock(self) {
-            for(i : _int64 = 0; i < calls.size(); i++) {
+            for(i : long = 0; i < calls.size(); i++) {
                 if(wanted.fits(calls.at(i))) {
                     calls.at(i).checked = 1;
                     count = count + 1;
@@ -511,7 +511,7 @@ class mock : mock_holder {
     def unchecked_story() : string {
         words : string = "";
         lock(self) {
-            for(i : _int64 = 0; i < calls.size(); i++) {
+            for(i : long = 0; i < calls.size(); i++) {
                 if(calls.at(i).checked == 0) {
                     if(words.size() > 0) { words = words + ", "; }
                     words = words + calls.at(i).words();
@@ -542,13 +542,13 @@ interface mock_holder {
 stable class mock_args {
     private items : list<mock_arg> = new list<mock_arg>();
 
-    def number(value: decimal) : mock_args {
+    def number(value: double) : mock_args {
         items.add(new mock_arg(1, value, null));
         return self;
     }
 
-    /** a WHOLE number (what a parameter of `_int8` ... `_uint64` hands over): kept whole, so that it is exact however large */
-    def number(value: _int64) : mock_args {
+    /** a WHOLE number (what a parameter of `char` ... `ulong` hands over): kept whole, so that it is exact however large */
+    def number(value: long) : mock_args {
         items.add(new mock_arg(value));
         return self;
     }
@@ -564,16 +564,16 @@ stable class mock_args {
         return self;
     }
 
-    /** a number that may be null (`_int64?`, `decimal?`, `bool?`): the number it is, or null */
-    def thing(value: _int64?) : mock_args {
+    /** a number that may be null (`long?`, `double?`, `bool?`): the number it is, or null */
+    def thing(value: long?) : mock_args {
         if(value == null) { return nothing(); }
-        whole : _int64 = value!!;
+        whole : long = value!!;
         return number(whole);
     }
 
-    def thing(value: decimal?) : mock_args {
+    def thing(value: double?) : mock_args {
         if(value == null) { return nothing(); }
-        fraction : decimal = value!!;
+        fraction : double = value!!;
         return number(fraction);
     }
 
@@ -588,12 +588,12 @@ stable class mock_args {
         return self;
     }
 
-    def count() : _int64 {
+    def count() : long {
         return items.size();
     }
 
     /** the argument at a place (0 is the first); the caller checked that there is one */
-    def at(index: _int64) : mock_arg {
+    def at(index: long) : mock_arg {
         return items.at(index);
     }
 
@@ -623,13 +623,13 @@ stable class mock_args {
      * any_number() was written `written` times in the block that made this
      * call: say WHICH arguments it stands for. Its value comes through the
      * parameter it is written for, which may be narrower than the value
-     * (`_int8`), so an argument is told by holding that value as some number
+     * (`char`), so an argument is told by holding that value as some number
      * type carries it - and the count must come out, or the block is refused
      * with what was found.
      */
-    def mark_any_numbers(written: _int64, call: string) {
-        found : _int64 = 0;
-        for(i : _int64 = 0; i < items.size(); i++) {
+    def mark_any_numbers(written: long, call: string) {
+        found : long = 0;
+        for(i : long = 0; i < items.size(); i++) {
             if(items.at(i).may_be_any_number()) { found = found + 1; }
         }
         if(found < written) {
@@ -643,7 +643,7 @@ stable class mock_args {
                 + " arguments of " + call + " could be it: another argument has the very value any_number() hands over"
                 + "\nwrite another number there, or any_number() for each of them");
         }
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             if(items.at(i).may_be_any_number()) { items.at(i).is_any_number = 1; }
         }
     }
@@ -657,7 +657,7 @@ stable class mock_args {
         if(items.size() != wanted.items.size()) {
             return false;
         }
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             if(!wanted.items.at(i).accepts(items.at(i))) {
                 return false;
             }
@@ -667,7 +667,7 @@ stable class mock_args {
 
     def words() : string {
         made : string = "";
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             if(i > 0) { made = made + ", "; }
             made = made + items.at(i).words();
         }
@@ -677,21 +677,21 @@ stable class mock_args {
 
 /** one argument of a call: a plain number, true or false, or an object (text and number objects included) */
 stable class mock_arg {
-    is_number : _int64 = 0;
-    number : decimal = 0;
-    whole : _int64 = 0;             // a whole number - and true (1) or false (0) - as it is: a decimal is exact up to 2^53 only
-    is_whole : _int64 = 0;          // 1: a whole number, `whole` is its value (and `number` the nearest decimal)
-    is_truth : _int64 = 0;          // 1: true or false, in `whole`
-    is_any_number : _int64 = 0;     // 1, in a PATTERN: any_number() was written here
+    is_number : long = 0;
+    number : double = 0;
+    whole : long = 0;             // a whole number - and true (1) or false (0) - as it is: a decimal is exact up to 2^53 only
+    is_whole : long = 0;          // 1: a whole number, `whole` is its value (and `number` the nearest decimal)
+    is_truth : long = 0;          // 1: true or false, in `whole`
+    is_any_number : long = 0;     // 1, in a PATTERN: any_number() was written here
     thing : object?;
 
-    mock_arg(as_number: _int64, value: decimal, other: object?) {
+    mock_arg(as_number: long, value: double, other: object?) {
         is_number = as_number;
         number = value;
         thing = other;
     }
 
-    mock_arg(value: _int64) {
+    mock_arg(value: long) {
         is_number = 1;
         is_whole = 1;
         whole = value;
@@ -710,8 +710,8 @@ stable class mock_arg {
      * `char_ref` ... - was made from that value.)
      */
     def may_be_any_number() : bool {
-        mark : _int64 = mock_recorder.ANY_NUMBER;
-        value : _int64 = whole;
+        mark : long = mock_recorder.ANY_NUMBER;
+        value : long = whole;
         if(is_truth == 1) {
             return false;
         }
@@ -727,9 +727,9 @@ stable class mock_arg {
         if(value == mark) {
             return true;
         }
-        size : _int64 = 256;
-        for(bits : _int64 = 8; bits <= 32; bits = bits * 2) {
-            low : _int64 = ((mark % size) + size) % size;
+        size : long = 256;
+        for(bits : long = 8; bits <= 32; bits = bits * 2) {
+            low : long = ((mark % size) + size) % size;
             if(value == low || value == low - size) { return true; }
             size = size * size;
         }
@@ -831,8 +831,8 @@ stable class mock_call {
     owner : mock;
     function : string = "";
     args : mock_args;
-    checked : _int64 = 0;           // 1 once a verify has counted it
-    number : _int64 = 0;            // which call of the whole program it was, counted over every mock (0: only noted)
+    checked : long = 0;           // 1 once a verify has counted it
+    number : long = 0;            // which call of the whole program it was, counted over every mock (0: only noted)
 
     mock_call(on: mock, name: string, given_args: mock_args) {
         owner = on;
@@ -851,23 +851,23 @@ stable class mock_call {
     // ------------------------------------------------------------------------
 
     /** how many arguments the call has */
-    def count() : _int64 {
+    def count() : long {
         return args.count();
     }
 
     /** the argument at `place`, a whole number */
-    def integer_at(place: _int64) : _int64 {
+    def integer_at(place: long) : long {
         found : mock_arg = argument(place, "integer_at");
         if(found.is_truth == 0 && found.is_number == 1 && found.is_whole == 1) { return found.whole; }
         if(found.is_number == 0 && found.thing != null && !(found.thing is bool_ref) && !(found.thing is double_ref)) {
             held := new held_number(found.thing!!);
             if(held.is_one) { return held.whole; }
         }
-        return mismatch(place, "integer_at", "a whole number", found) as _int64;
+        return mismatch(place, "integer_at", "a whole number", found) as long;
     }
 
     /** the argument at `place`, a decimal; a whole number is given as a decimal too */
-    def decimal_at(place: _int64) : decimal {
+    def decimal_at(place: long) : double {
         found : mock_arg = argument(place, "decimal_at");
         if(found.is_truth == 0 && found.is_number == 1) { return found.number; }
         if(found.is_number == 0 && found.thing != null && !(found.thing is bool_ref)) {
@@ -878,7 +878,7 @@ stable class mock_call {
     }
 
     /** the argument at `place`, a text */
-    def text_at(place: _int64) : string {
+    def text_at(place: long) : string {
         found : mock_arg = argument(place, "text_at");
         if(found.is_number == 0 && found.is_truth == 0 && found.thing != null && found.thing is string) {
             return found.thing as string;
@@ -888,7 +888,7 @@ stable class mock_call {
     }
 
     /** the argument at `place`, true or false */
-    def bool_at(place: _int64) : bool {
+    def bool_at(place: long) : bool {
         found : mock_arg = argument(place, "bool_at");
         if(found.is_truth == 1) { return found.whole != 0; }
         if(found.is_number == 0 && found.thing != null && found.thing is bool_ref) {
@@ -902,7 +902,7 @@ stable class mock_call {
      * null, a whole number as a `long_ref`, a decimal as a `double_ref`, true or
      * false as a `bool_ref`.
      */
-    def object_at(place: _int64) : object? {
+    def object_at(place: long) : object? {
         found : mock_arg = argument(place, "object_at");
         if(found.is_truth == 1) { return new bool_ref(found.whole != 0); }
         if(found.is_whole == 1) { return new long_ref(found.whole); }
@@ -911,7 +911,7 @@ stable class mock_call {
     }
 
     /** the argument at a place, or the failure that says the call has none there */
-    private def argument(place: _int64, asked: string) : mock_arg {
+    private def argument(place: long, asked: string) : mock_arg {
         if(place < 0 || place >= args.count()) {
             has : string = "" + args.count() + " arguments (0 to " + (args.count() - 1) + ")";
             if(args.count() == 0) { has = "no arguments"; }
@@ -923,7 +923,7 @@ stable class mock_call {
     }
 
     /** the failure for an argument that is not what was asked for */
-    private def mismatch(place: _int64, asked: string, wanted: string, found: mock_arg) : decimal {
+    private def mismatch(place: long, asked: string, wanted: string, found: mock_arg) : double {
         throw new test_failure("`" + asked + "(" + place + ")`: argument " + place + " of the call `" + words() + "` is "
             + found.kind_words() + ", not " + wanted
             + "\nread it with " + reader_for(found) + "(" + place + ")");
@@ -942,7 +942,7 @@ stable class mock_call {
 /** one given: the call it is for, and what that call gives back (or throws) */
 stable class mock_stub {
     pattern : mock_call;
-    any_arguments : _int64 = 0;     // 1: whatever the arguments are
+    any_arguments : long = 0;     // 1: whatever the arguments are
     value : object?;
     failure : throwable?;
     action : (mock_call)()?;        // given { }.does { }: run when the call is made (it gives nothing back)
@@ -971,8 +971,8 @@ stable class mock_stub {
  */
 local stable class held_number {
     is_one : bool = false;
-    whole : _int64 = 0;         // as a whole number (a decimal: without what follows its point)
-    number : decimal = 0;       // as a decimal (a whole number beyond 2^53: the nearest one)
+    whole : long = 0;         // as a whole number (a decimal: without what follows its point)
+    number : double = 0;       // as a decimal (a whole number beyond 2^53: the nearest one)
 
     held_number(found: object) {
         is_one = true;
@@ -1007,11 +1007,11 @@ stable class mock_noted base exception {
  * ever. One block runs at a time (`turn`): `noted` is that block's.
  */
 stable class mock_recorder {
-    static noting : _int64 = 0;
+    static noting : long = 0;
     static noting_on : thread? = null;          // the thread whose block is running
     static noted : list<mock_call> = new list<mock_call>();
-    static any_numbers : _int64 = 0;            // how many times the running block has asked for any_number() so far
-    static made : _int64 = 0;       // how many calls every mock together has been asked so far
+    static any_numbers : long = 0;            // how many times the running block has asked for any_number() so far
+    static made : long = 0;       // how many calls every mock together has been asked so far
     private static turn : object = new _object_();          // held while a block runs
     private static counting : object = new _object_();      // protects `made`
 
@@ -1025,8 +1025,8 @@ stable class mock_recorder {
     }
 
     /** the number of the next call: one count over every mock and every thread */
-    static def next_number() : _int64 {
-        number : _int64 = 0;
+    static def next_number() : long {
+        number : long = 0;
         lock(counting) {
             made = made + 1;
             number = made;
@@ -1036,12 +1036,12 @@ stable class mock_recorder {
 
     /**
      * What any_number() gives: a number no test would write. It is not the
-     * value that says "any" - a parameter narrower than it (`_int8`) cuts it
+     * value that says "any" - a parameter narrower than it (`char`) cuts it
      * on the way - but that any_number() was ASKED FOR in the block: the
      * block's call is then told which of its arguments came from it
      * (mock_args.mark_any_numbers).
      */
-    static const ANY_NUMBER : decimal = 0 - 918273645;
+    static const ANY_NUMBER : double = 0 - 918273645;
 
     /** any_number() was written: counted when the thread that asks is inside a given / verify block */
     static def note_any_number() {
@@ -1059,8 +1059,8 @@ stable class mock_recorder {
             throw new illegal_state_exception("a `" + word + " { ... }` was written inside another given / verify block");
         }
         failed : throwable? = null;
-        count : _int64 = 0;
-        any : _int64 = 0;
+        count : long = 0;
+        any : long = 0;
         first : mock_call? = null;
         found : string = "";
         lock(turn) {
@@ -1081,7 +1081,7 @@ stable class mock_recorder {
             any = any_numbers;
             count = noted.size();
             if(count > 0) { first = noted.at(0); }
-            for(i : _int64 = 0; i < count; i++) {
+            for(i : long = 0; i < count; i++) {
                 found = found + "\n    " + noted.at(i).words();
             }
         }
@@ -1124,13 +1124,13 @@ stable class stubbing {
     }
 
     /** the call gives back this number */
-    def returns(value: decimal) {
+    def returns(value: double) {
         stub.value = new double_ref(value);
         stub.pattern.owner.add_stub(stub);
     }
 
     /** the same for a whole number: kept whole, so that it arrives exact however large */
-    def returns(value: _int64) {
+    def returns(value: long) {
         stub.value = new long_ref(value);
         stub.pattern.owner.add_stub(stub);
     }
@@ -1148,7 +1148,7 @@ stable class stubbing {
     }
 
     /** the same for text written in quotes (which is a plain row of characters until something makes a string of it) */
-    def returns(value: _int8[]) {
+    def returns(value: char[]) {
         stub.value = new string(value);
         stub.pattern.owner.add_stub(stub);
     }
@@ -1191,13 +1191,13 @@ stable class stubbing {
      * (One word `returns { }` for all of them is not possible: the compiler
      * does not choose between functions by what a block returns.)
      */
-    def returns_integer(answer: (mock_call)(_int64)) {
+    def returns_integer(answer: (mock_call)(long)) {
         stub.maker = { call: mock_call -> (object?) return new long_ref(answer(call)); };
         stub.pattern.owner.add_stub(stub);
     }
 
     /** the same for a decimal */
-    def returns_decimal(answer: (mock_call)(decimal)) {
+    def returns_decimal(answer: (mock_call)(double)) {
         stub.maker = { call: mock_call -> (object?) return new double_ref(answer(call)); };
         stub.pattern.owner.add_stub(stub);
     }
@@ -1235,7 +1235,7 @@ stable class call_check {
         return self;
     }
 
-    private def miss(expected: string, found: _int64) {
+    private def miss(expected: string, found: long) {
         asked : string = wanted.pattern.words();
         if(wanted.any_arguments == 1) { asked = wanted.pattern.function + "(any arguments)"; }
         throw new test_failure("expected " + asked + " to be called " + expected
@@ -1244,26 +1244,26 @@ stable class call_check {
     }
 
     /** exactly this many times */
-    def times(count: _int64) {
-        found : _int64 = wanted.pattern.owner.count_fitting(wanted);
+    def times(count: long) {
+        found : long = wanted.pattern.owner.count_fitting(wanted);
         if(found != count) { miss("" + count + " time(s)", found); }
     }
 
     /** exactly once */
     def once() {
-        found : _int64 = wanted.pattern.owner.count_fitting(wanted);
+        found : long = wanted.pattern.owner.count_fitting(wanted);
         if(found != 1) { miss("once", found); }
     }
 
     /** not at all */
     def never() {
-        found : _int64 = wanted.pattern.owner.count_fitting(wanted);
+        found : long = wanted.pattern.owner.count_fitting(wanted);
         if(found != 0) { miss("never", found); }
     }
 
     /** this many times or more */
-    def at_least(count: _int64) {
-        found : _int64 = wanted.pattern.owner.count_fitting(wanted);
+    def at_least(count: long) {
+        found : long = wanted.pattern.owner.count_fitting(wanted);
         if(found < count) { miss("at least " + count + " time(s)", found); }
     }
 }
@@ -1284,13 +1284,13 @@ def verify(block: ()()) : call_check {
 
 /** what verify_order { } gives back: the next call that must have come after */
 stable class call_order {
-    private reached : _int64 = 0;       // the number of the call the order has come to
+    private reached : long = 0;       // the number of the call the order has come to
     private so_far : string = "";       // the calls found so far, for the message
 
     /** the call in the block must have been made - after the ones before it in this order */
     def then(block: ()()) : call_order {
         wanted := new mock_stub(mock_recorder.the_call_of(block, "verify_order"));
-        found : _int64 = wanted.pattern.owner.first_fitting_after(wanted, reached);
+        found : long = wanted.pattern.owner.first_fitting_after(wanted, reached);
         if(found < 0) {
             after : string = "it was never called";
             if(so_far != "") { after = "it was not called after " + so_far; }
@@ -1335,7 +1335,7 @@ def any_text() : string {
 }
 
 /** in a given / verify block: "any number here" - for a parameter of any number type */
-def any_number() : decimal {
+def any_number() : double {
     mock_recorder.note_any_number();
     return mock_recorder.ANY_NUMBER;
 }

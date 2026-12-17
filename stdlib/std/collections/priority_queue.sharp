@@ -32,31 +32,31 @@ mod std.collections;
  * sorted copy is made.
  *
  * Limitation: the element type has to be an object type; native types such
- * as `decimal` cannot be used as T.
+ * as `double` cannot be used as T.
  */
 class priority_queue<T> : loopable<T>, iterable<T> {
     /** the heap; heap[0] is the smallest element */
     private heap : T[]?;
     /** number of elements */
-    private count : _int64;
+    private count : long;
     /** negative: first argument comes out first; see the class comment */
-    private compare : (T, T)(decimal);
+    private compare : (T, T)(double);
 
-    private static const default_capacity : _int64 = 16;
+    private static const default_capacity : long = 16;
 
     /**
      * Create an empty priority queue.
      *
      * @param compare the ordering, see the class comment
      */
-    priority_queue(compare: (T, T)(decimal)) {
+    priority_queue(compare: (T, T)(double)) {
         heap = new T[default_capacity];
         count = 0;
         self->compare = compare;
     }
 
     /** Number of elements. O(1). */
-    def size() : _int64 {
+    def size() : long {
         return count;
     }
 
@@ -69,7 +69,7 @@ class priority_queue<T> : loopable<T>, iterable<T> {
     def add(element: T) {
         if(count == sizeof(heap)) {
             bigger := new T[count * 2];
-            for(i : _int64 = 0; i < count; i++)
+            for(i : long = 0; i < count; i++)
                 bigger[i] = heap[i];
             heap = bigger;
         }
@@ -81,8 +81,8 @@ class priority_queue<T> : loopable<T>, iterable<T> {
 
     /** Add every element of a `list`. O(m log n) for m new elements. */
     def add_all(elements: list<T>) {
-        n : _int64 = elements.size();
-        for(i : _int64 = 0; i < n; i++)
+        n : long = elements.size();
+        for(i : long = 0; i < n; i++)
             add(elements.at(i));
     }
 
@@ -126,7 +126,7 @@ class priority_queue<T> : loopable<T>, iterable<T> {
      * @return true when an element was removed, false when there was none
      */
     def remove(element: T) : bool {
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             if(heap[i] == element) {
                 remove_slot(i);
                 return true;
@@ -137,7 +137,7 @@ class priority_queue<T> : loopable<T>, iterable<T> {
 
     /** true when an element equals `element`. O(n). */
     def contains(element: T) : bool {
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             if(heap[i] == element) return true;
         }
         return false;
@@ -156,12 +156,12 @@ class priority_queue<T> : loopable<T>, iterable<T> {
     def to_sorted_array() : T[] {
         // work on a copy of the heap: take the smallest off n times
         scratch := new T[count];
-        for(i : _int64 = 0; i < count; i++)
+        for(i : long = 0; i < count; i++)
             scratch[i] = heap[i];
 
         result := new T[count];
-        remaining : _int64 = count;
-        for(i : _int64 = 0; i < count; i++) {
+        remaining : long = count;
+        for(i : long = 0; i < count; i++) {
             result[i] = scratch[0];
             remaining--;
             scratch[0] = scratch[remaining];
@@ -174,7 +174,7 @@ class priority_queue<T> : loopable<T>, iterable<T> {
     def to_list() : list<T> {
         sorted := to_sorted_array();
         result := new list<T>();
-        for(i : _int64 = 0; i < sizeof(sorted); i++)
+        for(i : long = 0; i < sizeof(sorted); i++)
             result.add(sorted[i]);
         return result;
     }
@@ -202,7 +202,7 @@ class priority_queue<T> : loopable<T>, iterable<T> {
      * Take the element at heap index `index` out: the last element takes its
      * place and is then moved up or down until the heap rule holds again.
      */
-    private def remove_slot(index: _int64) : T {
+    private def remove_slot(index: long) : T {
         removed := heap[index];
         count--;
         if(index < count) {
@@ -216,10 +216,10 @@ class priority_queue<T> : loopable<T>, iterable<T> {
     }
 
     /** Move the element at `index` towards the root while it is smaller than its parent. */
-    private def sift_up(items: T[], index: _int64) {
+    private def sift_up(items: T[], index: long) {
         element := items[index];
         while(index > 0) {
-            parent : _int64 = (index - 1) >> 1;
+            parent : long = (index - 1) >> 1;
             if(compare(element, items[parent]) >= 0) break;
             items[index] = items[parent];
             index = parent;
@@ -228,11 +228,11 @@ class priority_queue<T> : loopable<T>, iterable<T> {
     }
 
     /** Move the element at `index` towards the leaves while a child is smaller; `length` = used part of the array. */
-    private def sift_down(items: T[], length: _int64, index: _int64) {
+    private def sift_down(items: T[], length: long, index: long) {
         if(index >= length) return;
         element := items[index];
         while(true) {
-            child : _int64 = index * 2 + 1;
+            child : long = index * 2 + 1;
             if(child >= length) break;
             // pick the smaller of the two children
             if(child + 1 < length && compare(items[child + 1], items[child]) < 0)

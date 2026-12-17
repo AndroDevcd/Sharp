@@ -74,22 +74,22 @@ class generation_request {
     output : string = "";               // -o: where the executable goes
     application : string = "";          // the name in the manifest (the C++ compiler writes the -o text)
     version : string = "1.0";           // -v
-    target : _int64 = 2;                // -target (2: alpha, the C++ default)
-    debug : _int64 = 0;                 // -dbg: the debug flag of the manifest, and the source text in the meta section
-    eager : _int64 = 0;                 // -eager: keep everything analysis has, reached or not; -coverage: KEEP_THE_PROGRAMS_OWN (layout/kept.sharp)
-    listing : _int64 = 0;               // --bytecode: write <output>.bytecode
-    show_ir : _int64 = 0;               // -ir: print the IR of the functions of the last file given
+    target : long = 2;                // -target (2: alpha, the C++ default)
+    debug : long = 0;                 // -dbg: the debug flag of the manifest, and the source text in the meta section
+    eager : long = 0;                 // -eager: keep everything analysis has, reached or not; -coverage: KEEP_THE_PROGRAMS_OWN (layout/kept.sharp)
+    listing : long = 0;               // --bytecode: write <output>.bytecode
+    show_ir : long = 0;               // -ir: print the IR of the functions of the last file given
     inspected_file : string = "";       // ... that file: the program's last, never a library file (empty: the last in file_order)
-    rename_names : _int64 = 0;          // -obf: rename everything the `obfuscate` blocks do not keep (6.17)
+    rename_names : long = 0;          // -obf: rename everything the `obfuscate` blocks do not keep (6.17)
     file_order : list<string>;          // the source files, as the command line gave them
-    max_errors : _int64 = 10;           // how many functions without code (E0970) to show before "and n more"
+    max_errors : long = 10;           // how many functions without code (E0970) to show before "and n more"
     optimizer : optimizer_settings;     // -O, -n<name>, -Oreport (backend/optimizer)
     sni_folder : string = "";           // -sni: where the C++ files of the native functions go ("": not written)
     c_library_places : list<string>?;   // the ready-made libraries of "native": triples of library, system, place (null: none)
     project_folder : string = "";       // the folder of the project being built ("": not a project)
-    sni_only_when_native : _int64 = 0;  // 1 (a project's automatic folder): write nothing for a program without native functions
-    profile : _int64 = 0;               // -profile: 2 everything is timed, 1 (-profile marked) what `@profile` marks, 0 no function is timed (layout/profiled.sharp)
-    profile_locks : _int64 = 0;         // -profile (all, locks): 1 the locks are watched
+    sni_only_when_native : long = 0;  // 1 (a project's automatic folder): write nothing for a program without native functions
+    profile : long = 0;               // -profile: 2 everything is timed, 1 (-profile marked) what `@profile` marks, 0 no function is timed (layout/profiled.sharp)
+    profile_locks : long = 0;         // -profile (all, locks): 1 the locks are watched
 
     generation_request() {
         file_order = new list<string>();
@@ -102,22 +102,22 @@ class generation_result {
     problems : list<diagnostic>;
     warnings : list<diagnostic>;        // what only this stage can say and is no error (W1049: annotations_left_out.sharp)
     plain_errors : list<string>;        // messages without a place in the source (E0975, E0970 ...)
-    written : _int64 = 0;               // 1: the file was written
-    functions : _int64 = 0;
-    classes : _int64 = 0;
-    not_generated : _int64 = 0;         // functions with a node the generator has no code for (E0970)
-    too_deep : _int64 = 0;              // functions whose body nests deeper than the generator can follow (E0978)
-    renamed : _int64 = 0;               // names obfuscation replaced (listed in <output>.names)
-    native_groups : _int64 = 0;         // groups of native functions whose C++ files were written (-sni, or a project)
+    written : long = 0;               // 1: the file was written
+    functions : long = 0;
+    classes : long = 0;
+    not_generated : long = 0;         // functions with a node the generator has no code for (E0970)
+    too_deep : long = 0;              // functions whose body nests deeper than the generator can follow (E0978)
+    renamed : long = 0;               // names obfuscation replaced (listed in <output>.names)
+    native_groups : long = 0;         // groups of native functions whose C++ files were written (-sni, or a project)
     native_group_names : list<string>?; // ... the PROGRAM'S OWN of them (not the standard library's), by the name their files have (foo -> foo_sni.cpp)
     native_group_files : list<string>?; // ... and, for each of them, the source file of its first function (which package it belongs to: executable.sharp)
-    layout_ms : decimal = 0;
-    obfuscation_ms : decimal = 0;
-    generation_ms : decimal = 0;
-    optimizer_ms : decimal = 0;
-    bytecode_ms : decimal = 0;
+    layout_ms : double = 0;
+    obfuscation_ms : double = 0;
+    generation_ms : double = 0;
+    optimizer_ms : double = 0;
+    bytecode_ms : double = 0;
     optimized : optimizer_report?;      // what the optimizer did (with -O)
-    write_ms : decimal = 0;
+    write_ms : double = 0;
 
     generation_result() {
         problems = new list<diagnostic>();
@@ -126,14 +126,14 @@ class generation_result {
     }
 
     /** how many messages code generation has: with a place in the source, and without */
-    def error_count() : _int64 {
+    def error_count() : long {
         return problems.size() + plain_errors.size();
     }
 }
 
 /** the time now, in milliseconds (for the `time:` line) */
-def clock_ms() : decimal {
-    return vm.time_in_nanoseconds().value / 1000000.0;
+def clock_ms() : double {
+    return vm.time_in_nanoseconds() / 1000000.0;
 }
 
 /** generate the executable for an analysed program without errors */
@@ -147,14 +147,14 @@ def generate_program(analysed: analysed_program, request: generation_request) : 
     }
 
     // ---- 1. layout
-    started : decimal = clock_ms();
+    started : double = clock_ms();
     layout := lay_out_program(analysed, request.eager, request.file_order);
     result.layout_ms = clock_ms() - started;
     // (a body of the library that was left for later turned out to have an error: analysed_program.sharp)
     if(analysed.late != null) {
         late : list<diagnostic> = analysed.late!!.late_errors();
         if(late.size() > 0) {
-            for(i : _int64 = 0; i < late.size(); i++) { result.problems.add(late.at(i)); }
+            for(i : long = 0; i < late.size(); i++) { result.problems.add(late.at(i)); }
             result.plain_errors.add("the standard library has " + late.size() + " error(s) in code this program uses\n");
             return result;
         }
@@ -176,14 +176,14 @@ def generate_program(analysed: analysed_program, request: generation_request) : 
     renamed := rename_for_obfuscation(layout, request.rename_names);
     result.obfuscation_ms = clock_ms() - started;
     if(renamed.problems.size() > 0) {
-        for(i : _int64 = 0; i < renamed.problems.size(); i++) { result.problems.add(renamed.problems.at(i)); }
+        for(i : long = 0; i < renamed.problems.size(); i++) { result.problems.add(renamed.problems.at(i)); }
         return result;
     }
 
     // ---- 2. generation
     started = clock_ms();
-    shown : _int64 = 0;
-    for(i : _int64 = 0; i < layout.functions.size(); i++) {
+    shown : long = 0;
+    for(i : long = 0; i < layout.functions.size(); i++) {
         made := layout.functions.at(i);
         problem := generate_function(made, layout);
         if(problem == null) { continue; }
@@ -222,7 +222,7 @@ def generate_program(analysed: analysed_program, request: generation_request) : 
 
     // ---- 3. bytecode, 4. verify
     started = clock_ms();
-    for(i : _int64 = 0; i < layout.functions.size(); i++) {
+    for(i : long = 0; i < layout.functions.size(); i++) {
         made := layout.functions.at(i);
         // The compiler must never END with a stack trace of its own: whatever goes wrong while the code of
         // one function is made is reported as an internal error that names the function, and the others go on.
@@ -255,8 +255,8 @@ def generate_program(analysed: analysed_program, request: generation_request) : 
     }
     result.bytecode_ms = clock_ms() - started;
     if(result.optimized != null) {
-        words : _int64 = 0;
-        for(i : _int64 = 0; i < layout.functions.size(); i++) {
+        words : long = 0;
+        for(i : long = 0; i < layout.functions.size(); i++) {
             made := layout.functions.at(i);
             if(made.code != null) { words = words + made.code!!.words.count; }
         }
@@ -270,7 +270,7 @@ def generate_program(analysed: analysed_program, request: generation_request) : 
 
     // an extern function C cannot have (a parameter that is an object, a function of an object)
     externs := extern_functions_of(layout);
-    for(i : _int64 = 0; i < externs.size(); i++) {
+    for(i : long = 0; i < externs.size(); i++) {
         if(sizeof(externs.at(i).problem.data) > 0) { result.plain_errors.add("error: " + externs.at(i).problem + "\n"); }
     }
     if(result.plain_errors.size() > 0) { return result; }
@@ -300,7 +300,7 @@ def generate_program(analysed: analysed_program, request: generation_request) : 
     if(sizeof(request.sni_folder.data) > 0) {
         // -sni (or a project, by itself): sni.h, and per group of native functions its prototypes
         // and its glue (sni/native_files.sharp)
-        groups : _int64 = native_libraries_of(layout).size();
+        groups : long = native_libraries_of(layout).size();
         if(groups > 0 || request.sni_only_when_native == 0) {
             native_problem := write_native_files(layout, request.sni_folder);
             if(sizeof(native_problem.data) > 0) { result.plain_errors.add("error: " + native_problem + "\n"); }
@@ -311,7 +311,7 @@ def generate_program(analysed: analysed_program, request: generation_request) : 
                 names := new list<string>();
                 places := new list<string>();
                 written_groups := native_libraries_of(layout);
-                for(i : _int64 = 0; i < written_groups.size(); i++) {
+                for(i : long = 0; i < written_groups.size(); i++) {
                     if(written_groups.at(i).from_library == 0) {
                         names.add(written_groups.at(i).identifier);
                         places.add(written_groups.at(i).functions.at(0).made.of.unit.file);
@@ -343,15 +343,15 @@ def generate_program(analysed: analysed_program, request: generation_request) : 
  * library file): without `-o` the compiler still writes `out`.
  */
 def report_no_main(analysed: analysed_program, result: generation_result) {
-    for(m : _int64 = 0; m < analysed.modules.size(); m++) {
+    for(m : long = 0; m < analysed.modules.size(); m++) {
         functions := analysed.modules.at(m).functions;
-        for(i : _int64 = 0; i < functions.size(); i++) {
+        for(i : long = 0; i < functions.size(); i++) {
             candidate := functions.at(i);
             if(candidate.owner != null || candidate.name != "main") { continue; }
             d := error_at_node("E0975", "this program has no `main` it can start at: this `main` has a form the runtime cannot call",
                                candidate.unit, candidate.node);
             d.with_label("not one of the four forms of `main` (warning W1015 above)");
-            d.with_note("the runtime starts a program by calling `main` in one of these forms: `def main()`, `def main() : int_ref`, `def main(args: string[])`, `def main(args: string[]) : int_ref`");
+            d.with_note("the runtime starts a program by calling `main` in one of these forms: `def main()`, `def main() : int`, `def main(args: string[])`, `def main(args: string[]) : int`");
             d.with_help("give it one of those forms, or compile without making an executable: `-c`");
             left_out : string = left_out_tests_note(analysed);
             if(sizeof(left_out.data) > 0) {
@@ -378,7 +378,7 @@ def report_no_main(analysed: analysed_program, result: generation_result) {
  * preprocessor/declare.sharp): "" when it left none out.
  */
 def left_out_tests_note(analysed: analysed_program) : string {
-    count : _int64 = analysed.prog.left_out_test_declarations;
+    count : long = analysed.prog.left_out_test_declarations;
     if(count == 0) { return left_out_tests_folder_note(analysed.prog); }
     words : string = "this build left out " + count + " test declaration";
     if(count > 1) { words = words + "s"; }
@@ -418,12 +418,12 @@ def left_out_tests_folder_note(prog: sharp_program) : string {
  * compiler takes a random number; here it is a fixed function of the
  * program, so that the same input gives the same bytes (codegen.md 8.1, G6).
  */
-def application_id_of(name: string, functions: _int64) : _int64 {
-    hash : _int64 = 5381;
-    raw : _int8[]? = name.data;
+def application_id_of(name: string, functions: long) : long {
+    hash : long = 5381;
+    raw : char[]? = name.data;
     if(raw != null) {
-        characters : _int8[] = raw!!;
-        for(i : _int64 = 0; i < sizeof(characters); i++) { hash = ((hash * 33) + (characters[i] & 0xff)) & 1073741823; }
+        characters : char[] = raw!!;
+        for(i : long = 0; i < sizeof(characters); i++) { hash = ((hash * 33) + (characters[i] & 0xff)) & 1073741823; }
     }
     return (hash + functions * 7919) & 1073741823;
 }
@@ -462,7 +462,7 @@ def nested_too_deeply_message(made: function_layout, problem: not_generated) : d
 
 /** -ir: the IR of every generated function written in the last file given */
 def print_ir_of_file(layout: program_layout, file: string) {
-    for(i : _int64 = 0; i < layout.functions.size(); i++) {
+    for(i : long = 0; i < layout.functions.size(); i++) {
         made := layout.functions.at(i);
         if(made.ir != null && made.of.unit.file == file) { print(ir_text(made.ir!!)); }
     }

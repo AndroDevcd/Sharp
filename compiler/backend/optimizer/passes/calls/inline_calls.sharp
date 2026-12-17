@@ -81,21 +81,21 @@ import (
  *      benchmark faster, bench.b and base64 about 5% slower, executables 7-12% bigger.)
  */
 
-const MAX_INLINED_INSTRUCTIONS : _int64 = 14;
-const MAX_INLINED_SLOTS : _int64 = 24;
+const MAX_INLINED_INSTRUCTIONS : long = 14;
+const MAX_INLINED_SLOTS : long = 24;
 /** a function that only computes may be this long when it is called in a loop */
-const MAX_INLINED_ARITHMETIC : _int64 = 40;
-const MAX_INLINED_ARITHMETIC_SLOTS : _int64 = 48;
+const MAX_INLINED_ARITHMETIC : long = 40;
+const MAX_INLINED_ARITHMETIC_SLOTS : long = 48;
 /** a caller that has grown past this many instructions takes in no more */
-const MAX_CALLER_INSTRUCTIONS : _int64 = 3000;
+const MAX_CALLER_INSTRUCTIONS : long = 3000;
 /** ... of a function written with `inline`, which the programmer asked for: this many */
-const MAX_CALLER_INSTRUCTIONS_WHEN_TOLD : _int64 = 20000;
+const MAX_CALLER_INSTRUCTIONS_WHEN_TOLD : long = 20000;
 
 /** what can_be_inlined answers: no, the whole body, or the hot part (split_functions.sharp) */
-const INLINE_NOTHING  : _int64 = 0;
-const INLINE_WHOLE    : _int64 = 1;
-const INLINE_HOT_PART : _int64 = 2;
-const INLINE_IN_LOOPS_ONLY : _int64 = 3;     // the whole body, at a call in a loop only (a function that only computes)
+const INLINE_NOTHING  : long = 0;
+const INLINE_WHOLE    : long = 1;
+const INLINE_HOT_PART : long = 2;
+const INLINE_IN_LOOPS_ONLY : long = 3;     // the whole body, at a call in a loop only (a function that only computes)
 
 /** the extra slots of a caller that inlined bodies use, per kind of slot; shared by every place */
 class inline_slots {
@@ -103,11 +103,11 @@ class inline_slots {
 
     inline_slots() {
         by_kind = new list<number_list>();
-        for(k : _int64 = 0; k < 4; k++) { by_kind.add(new number_list()); }
+        for(k : long = 0; k < 4; k++) { by_kind.add(new number_list()); }
     }
 
     /** the `n`-th extra slot of `kind`, made in the caller when there are not that many yet */
-    def slot(code: ir_function, kind: _int64, n: _int64) : _int64 {
+    def slot(code: ir_function, kind: long, n: long) : long {
         slots := by_kind.at(kind);
         while(slots.count <= n) {
             slots.add(code.slot_kinds.count);
@@ -124,16 +124,16 @@ class inline_slots {
  */
 class inline_choices {
     layout : program_layout;
-    known : _int64[];               // per function address: -1 not asked yet, else what can_be_inlined answered
+    known : long[];               // per function address: -1 not asked yet, else what can_be_inlined answered
 
     inline_choices(layout: program_layout) {
         self->layout = layout;
-        known = new _int64[layout.functions.size() + 1];
-        for(i : _int64 = 0; i < sizeof(known); i++) { known[i] = 0 - 1; }
+        known = new long[layout.functions.size() + 1];
+        for(i : long = 0; i < sizeof(known); i++) { known[i] = 0 - 1; }
     }
 
     /** is the function at `address` one whose body may be copied into its callers (the rules in the header)? */
-    def is_inlinable(address: _int64) : _int64 {
+    def is_inlinable(address: long) : long {
         if(address >= sizeof(known)) { return 0; }
         if(known[address] < 0) {
             known[address] = can_be_inlined(layout.functions.at(address));
@@ -148,34 +148,34 @@ class inline_choices {
     }
 
     /** is the function at `address` one that is only copied into a call in a loop (is_inlinable said yes)? */
-    def in_loops_only(address: _int64) : bool {
+    def in_loops_only(address: long) : bool {
         return address >= 0 && address < sizeof(known) && known[address] == INLINE_IN_LOOPS_ONLY;
     }
 
     /** the function at `address` has changed: the answer for it is asked again */
-    def forget(address: _int64) {
+    def forget(address: long) {
         known[address] = 0 - 1;
     }
 }
 
 /** replace the calls of small functions in `caller` by their bodies; the number of calls replaced */
-def inline_calls(caller: function_layout, choices: inline_choices) : _int64 {
+def inline_calls(caller: function_layout, choices: inline_choices) : long {
     code : ir_function = caller.ir!!;
     // first only looked for: most functions call nothing that is inlined, and then nothing is made
-    wanted : _int64 = 0;
-    total : _int64 = code.instructions.size();
-    in_loop : _int64[]? = loops_of_calls(code, caller, choices);
-    for(i : _int64 = 0; i < total && wanted == 0; i++) {
+    wanted : long = 0;
+    total : long = code.instructions.size();
+    in_loop : long[]? = loops_of_calls(code, caller, choices);
+    for(i : long = 0; i < total && wanted == 0; i++) {
         if(callee_to_inline(code.instructions.at(i), caller, choices, in_loop, i) != null) { wanted = 1; }
     }
     if(wanted == 0) { return 0; }
     shared := new inline_slots();
     made := new list<ir_instruction>();
-    inlined : _int64 = 0;
-    for(i : _int64 = 0; i < total; i++) {
+    inlined : long = 0;
+    for(i : long = 0; i < total; i++) {
         instruction := code.instructions.at(i);
         callee := callee_to_inline(instruction, caller, choices, in_loop, i);
-        most : _int64 = MAX_CALLER_INSTRUCTIONS;
+        most : long = MAX_CALLER_INSTRUCTIONS;
         if(callee != null && callee!!.of.has(FLAG_INLINE)) { most = MAX_CALLER_INSTRUCTIONS_WHEN_TOLD; }
         if(callee == null || made.size() > most) {
             made.add(instruction);
@@ -195,33 +195,33 @@ def inline_calls(caller: function_layout, choices: inline_choices) : _int64 {
  * Per instruction of `code`: 1 when it is in a loop. Made only when the function calls one that is copied in only in a loop
  * (INLINE_IN_LOOPS_ONLY); null otherwise.
  */
-def loops_of_calls(code: ir_function, caller: function_layout, choices: inline_choices) : _int64[]? {
-    total : _int64 = code.instructions.size();
-    wanted : _int64 = 0;
-    for(i : _int64 = 0; i < total && wanted == 0; i++) {
+def loops_of_calls(code: ir_function, caller: function_layout, choices: inline_choices) : long[]? {
+    total : long = code.instructions.size();
+    wanted : long = 0;
+    for(i : long = 0; i < total && wanted == 0; i++) {
         made := code.instructions.at(i);
         if(made.kind != IR_CALL || made.number != CALL_HOW_DIRECT || made.declaration == null) { continue; }
-        address : _int64 = made.declaration!!.address;
+        address : long = made.declaration!!.address;
         if(address < 0 || address >= choices.layout.functions.size() || address == caller.address) { continue; }
         if(choices.is_inlinable(address) == 1 && choices.in_loops_only(address)) { wanted = 1; }
     }
     if(wanted == 0) { return null; }
     graph := build_flow_graph(code);
     forest := find_loops(graph);
-    inside := new _int64[total + 1];
+    inside := new long[total + 1];
     if(forest.valid == 0) { return inside; }
-    in_a_loop := new _int64[graph.blocks + 1];
-    for(m : _int64 = 0; m < forest.members.count; m++) { in_a_loop[forest.members.at(m)] = 1; }
-    for(i : _int64 = 0; i < total; i++) {
+    in_a_loop := new long[graph.blocks + 1];
+    for(m : long = 0; m < forest.members.count; m++) { in_a_loop[forest.members.at(m)] = 1; }
+    for(i : long = 0; i < total; i++) {
         if(i < sizeof(graph.block_of) && graph.block_of[i] >= 0) { inside[i] = in_a_loop[graph.block_of[i]]; }
     }
     return inside;
 }
 
 /** the function a call instruction calls, when it is one to inline (the rules in the header); else null */
-def callee_to_inline(instruction: ir_instruction, caller: function_layout, choices: inline_choices, in_loop: _int64[]?, at: _int64) : function_layout? {
+def callee_to_inline(instruction: ir_instruction, caller: function_layout, choices: inline_choices, in_loop: long[]?, at: long) : function_layout? {
     if(instruction.kind != IR_CALL || instruction.number != CALL_HOW_DIRECT || instruction.declaration == null) { return null; }
-    address : _int64 = instruction.declaration!!.address;
+    address : long = instruction.declaration!!.address;
     if(address < 0 || address >= choices.layout.functions.size() || address == caller.address) { return null; }
     if(choices.is_inlinable(address) == 0) { return null; }
     // (a function that only computes, and is longer than the usual limit: copied in only where the call is in a loop)
@@ -237,7 +237,7 @@ def callee_to_inline(instruction: ir_instruction, caller: function_layout, choic
  * (the rules in the header, except the caller's own)? INLINE_NOTHING,
  * INLINE_WHOLE or INLINE_HOT_PART.
  */
-def can_be_inlined(callee: function_layout) : _int64 {
+def can_be_inlined(callee: function_layout) : long {
     // (a lambda that is handed a record can only be called by name once closure elimination has
     // made its `call_value` a `call`, with the record as the last argument: closure_calls.sharp)
     if(callee.ir == null) { return 0; }
@@ -270,14 +270,14 @@ def can_be_inlined(callee: function_layout) : _int64 {
  * A body that only computes (the header, "arithmetic in a loop"): at most MAX_INLINED_ARITHMETIC instructions of the kinds that
  * calculate and read, jumps only forward, nothing else.
  */
-def only_computes_in_a_few(body: ir_function) : _int64 {
+def only_computes_in_a_few(body: ir_function) : long {
     if(body.tries.size() > 0 || body.slot_count() > MAX_INLINED_ARITHMETIC_SLOTS) { return 0; }
     places := places_of_labels(body);
-    real : _int64 = 0;
-    total : _int64 = body.instructions.size();
-    for(i : _int64 = 0; i < total; i++) {
+    real : long = 0;
+    total : long = body.instructions.size();
+    for(i : long = 0; i < total; i++) {
         made := body.instructions.at(i);
-        kind : _int64 = made.kind;
+        kind : long = made.kind;
         if(kind == IR_LINE || kind == IR_LABEL) { continue; }
         real++;
         if(kind == IR_JUMP || kind == IR_JUMP_IF || kind == IR_JUMP_UNLESS) {
@@ -298,13 +298,13 @@ def only_computes_in_a_few(body: ir_function) : _int64 {
  * callers? Not with a `try`, a `lock` or `asm` in it, and not when it calls
  * itself (the copy would hold the call again, without end).
  */
-def can_be_taken_in_when_told(callee: function_layout) : _int64 {
+def can_be_taken_in_when_told(callee: function_layout) : long {
     body : ir_function = callee.ir!!;
     if(body.tries.size() > 0) { return 0; }
-    total : _int64 = body.instructions.size();
-    for(i : _int64 = 0; i < total; i++) {
+    total : long = body.instructions.size();
+    for(i : long = 0; i < total; i++) {
         made := body.instructions.at(i);
-        kind : _int64 = made.kind;
+        kind : long = made.kind;
         if(kind == IR_ASM || kind == IR_LOCK || kind == IR_UNLOCK) { return 0; }
         if(kind == IR_CALL && made.declaration != null && made.declaration!!.address == callee.address) { return 0; }
     }
@@ -312,16 +312,16 @@ def can_be_taken_in_when_told(callee: function_layout) : _int64 {
 }
 
 /** a body of at most MAX_INLINED_INSTRUCTIONS that jumps only forwards and has none of the excluded kinds */
-def is_small_body(body: ir_function) : _int64 {
-    real : _int64 = 0;
+def is_small_body(body: ir_function) : long {
+    real : long = 0;
     places := places_of_labels(body);
-    total : _int64 = body.instructions.size();
-    for(i : _int64 = 0; i < total; i++) {
+    total : long = body.instructions.size();
+    for(i : long = 0; i < total; i++) {
         made := body.instructions.at(i);
-        kind : _int64 = made.kind;
+        kind : long = made.kind;
         // (a lock is tied to its frame: the VM gives it back by call depth when an exception leaves it)
         if(kind == IR_ASM || kind == IR_THROW || kind == IR_LOCK || kind == IR_UNLOCK) { return 0; }
-        for(k : _int64 = 0; k < targets_of(made); k++) {
+        for(k : long = 0; k < targets_of(made); k++) {
             if(places.at(target_of(made, k)) <= i) { return 0; }
         }
         if(kind != IR_LINE && kind != IR_LABEL) { real++; }
@@ -339,29 +339,29 @@ def copy_body(code: ir_function, made: list<ir_instruction>, call: ir_instructio
     // ---- the body's slots: each one an extra slot of the caller of the same kind
     renumbered := new number_list();
     taken := new number_list();
-    for(k : _int64 = 0; k < 4; k++) { taken.add(0); }
-    for(s : _int64 = 0; s < body.slot_count(); s++) {
-        kind : _int64 = body.slot_kinds.at(s);
+    for(k : long = 0; k < 4; k++) { taken.add(0); }
+    for(s : long = 0; s < body.slot_count(); s++) {
+        kind : long = body.slot_kinds.at(s);
         renumbered.add(shared.slot(code, kind, taken.at(kind)));
         taken.replace(kind, taken.at(kind) + 1);
     }
     // ---- its labels: new ones of the caller, and one for the end of the body
-    first_label : _int64 = code.label_count;
+    first_label : long = code.label_count;
     code.label_count = code.label_count + body.label_count;
-    end_label : _int64 = code.label_count;
+    end_label : long = code.label_count;
     code.label_count++;
 
     // ---- the arguments into the parameters (`self` first)
     arguments : number_list = call.arguments!!;
-    for(a : _int64 = 0; a < arguments.count; a++) {
+    for(a : long = 0; a < arguments.count; a++) {
         into := new ir_instruction(IR_COPY);
         into.target = renumbered.at(a);
         into.first = arguments.at(a);
         made.add(into);
     }
     // ---- the body
-    total : _int64 = body.instructions.size();
-    for(i : _int64 = 0; i < total; i++) {
+    total : long = body.instructions.size();
+    for(i : long = 0; i < total; i++) {
         original := body.instructions.at(i);
         if(original.kind == IR_LINE) { continue; }
         if(original.kind == IR_RETURN || original.kind == IR_RETURN_VALUE) {
@@ -384,10 +384,10 @@ def copy_body(code: ir_function, made: list<ir_instruction>, call: ir_instructio
         if(copied.kind == IR_SET_ELEMENT) { copied.detail = renumbered.at(copied.detail); }
         if((copied.kind == IR_CALL || copied.kind == IR_CALL_VALUE) && copied.arguments != null) {
             called_with : number_list = copied.arguments!!;
-            for(a : _int64 = 0; a < called_with.count; a++) { called_with.replace(a, renumbered.at(called_with.at(a))); }
+            for(a : long = 0; a < called_with.count; a++) { called_with.replace(a, renumbered.at(called_with.at(a))); }
         }
         if(copied.kind == IR_LABEL) { copied.number = first_label + copied.number; }
-        for(k : _int64 = 0; k < targets_of(copied); k++) { set_target(copied, k, first_label + target_of(copied, k)); }
+        for(k : long = 0; k < targets_of(copied); k++) { set_target(copied, k, first_label + target_of(copied, k)); }
         made.add(copied);
     }
     end := new ir_instruction(IR_LABEL);

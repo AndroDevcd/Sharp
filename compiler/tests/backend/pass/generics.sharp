@@ -22,7 +22,7 @@ class shape : described {
 }
 
 class circle base shape {
-    radius : decimal = 1;
+    radius : double = 1;
 }
 
 // ---- a generic class that uses its type parameter in every position
@@ -30,7 +30,7 @@ class box<T> {
     excuse item : T;
     items : T[]?;
     next : box<T>?;                     // a class that uses itself with its own parameter
-    static made : _int64 = 0;           // one per instance of the class
+    static made : long = 0;           // one per instance of the class
 
     box(first: T) { item = first; }
 
@@ -74,10 +74,10 @@ class pair_of<A, B base list<A> > {
 }
 
 // ---- an ordinary class below a generic one, and one that implements a generic interface
-class numbers base cell<_int64> { }     // a plain number as type argument: `value` is a number field there
+class numbers base cell<long> { }     // a plain number as type argument: `value` is a number field there
 
 class money : comparable_to<money> {
-    amount : decimal = 0;
+    amount : double = 0;
     override def compare(other: money) : int_ref { return 0; }
 }
 
@@ -115,7 +115,7 @@ class named_thing {
     def label() : string;
 }
 class counted<T> base T {
-    count : _int64 = 0;
+    count : long = 0;
     override def label() : string { return ""; }       // overrides what T has: known per instance
 }
 class also<T> : T {
@@ -142,7 +142,7 @@ b : text_box?;                          // the same class as `a`
 c : same_box[]?;
 d : shape_box<circle>?;
 e : box<box<string> >?;                 // type arguments that are generic themselves
-f : (box<int_ref>, string)(decimal)?;
+f : (box<int_ref>, string)(double)?;
 g : cell<string[]>?;
 h : string[]??;                         // an array whose items may be null
 i : cell<shape?>?;

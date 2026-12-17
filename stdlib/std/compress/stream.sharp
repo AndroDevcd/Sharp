@@ -32,42 +32,42 @@ import ( std.io, std.util, platform.kernel )
  */
 interface stream_compressor {
     /** hand on more bytes to compress; the compressed bytes that are ready (possibly none: the codec keeps some back to compress them better) */
-    def write(data: _int8[]?) : _int8[];
+    def write(data: char[]?) : char[];
 
     /** make everything handed on so far readable by a decompressor, as far as the format allows; the bytes that are ready */
-    def flush() : _int8[];
+    def flush() : char[];
 
     /** end the stream: the last bytes (with the trailer and checksum the format has). Once only; nothing may be written after it */
-    def finish() : _int8[];
+    def finish() : char[];
 
     /** was finish() called */
     def is_finished() : bool;
 
     /** the bytes given to write() so far */
-    def bytes_in() : _int64;
+    def bytes_in() : long;
 
     /** the compressed bytes given back so far */
-    def bytes_out() : _int64;
+    def bytes_out() : long;
 }
 
 interface stream_decompressor {
     /** hand on more compressed bytes; the decompressed bytes that are ready (possibly none) */
-    def feed(data: _int8[]?) : _int8[];
+    def feed(data: char[]?) : char[];
 
     /** the data has ended: check that the stream is complete (throws compress_exception when it was cut off) and give what is left */
-    def finish() : _int8[];
+    def finish() : char[];
 
     /** is the stream complete (its trailer read, its checksum right)? More data after a complete stream is kept in `unused()` */
     def is_done() : bool;
 
     /** bytes that came after the end of the stream (the start of whatever follows it in a file or on a socket) */
-    def unused() : _int8[];
+    def unused() : char[];
 
     /** the bytes given to feed() so far */
-    def bytes_in() : _int64;
+    def bytes_in() : long;
 
     /** the decompressed bytes given back so far */
-    def bytes_out() : _int64;
+    def bytes_out() : long;
 }
 
 /** thrown for data that is bigger than a limit allows once decompressed (a decompression bomb, or just a large file and a small limit) */
@@ -78,39 +78,39 @@ class compress_limit_exception base compress_exception {
 /** the limits the one-shot functions of std.compress put on what they decompress */
 class compress_limits {
     /** the most bytes a one-shot decompress gives back; 256 MiB. Raise it for data you trust and need big, lower it for a server */
-    static output : _int64 = 268435456;
+    static output : long = 268435456;
 
     /** the most bytes a window (what a decoder keeps of earlier output) may take for Zstandard: 64 MiB */
-    static zstd_window : _int64 = 67108864;
+    static zstd_window : long = 67108864;
 }
 
 /** counts what goes in and comes out of a decompressor and throws when a limit is crossed */
 class output_guard {
-    private limit_value : _int64 = -1;
-    private ratio_value : _int64 = 0;
-    private in_total : _int64 = 0;
-    private out_total : _int64 = 0;
+    private limit_value : long = -1;
+    private ratio_value : long = 0;
+    private in_total : long = 0;
+    private out_total : long = 0;
 
     /** the most output bytes allowed (-1: no limit) */
-    def limit(most: _int64) : self { limit_value = most; return self; }
+    def limit(most: long) : self { limit_value = most; return self; }
 
     /** the most output bytes for each input byte (0: no limit); 65536 bytes of output are always allowed to begin with */
-    def ratio(most: _int64) : self { ratio_value = most; return self; }
+    def ratio(most: long) : self { ratio_value = most; return self; }
 
-    def limit_value_of() : _int64 { return limit_value; }
-    def put_in(count: _int64) { in_total = in_total + count; }
-    def input() : _int64 { return in_total; }
-    def output() : _int64 { return out_total; }
+    def limit_value_of() : long { return limit_value; }
+    def put_in(count: long) { in_total = in_total + count; }
+    def input() : long { return in_total; }
+    def output() : long { return out_total; }
 
     /** how many output bytes may still come before the limit (a large number when there is none) */
-    def room() : _int64 {
+    def room() : long {
         if(limit_value < 0) { return 1073741824; }
         if(out_total >= limit_value) { return 0; }
         return limit_value - out_total;
     }
 
     /** `count` output bytes were made: count them, throw when this is more than allowed */
-    def put_out(count: _int64) {
+    def put_out(count: long) {
         out_total = out_total + count;
         if(limit_value >= 0 && out_total > limit_value) {
             throw new compress_limit_exception("the data decompresses to more than " + limit_value + " bytes, the limit set for it");
@@ -123,42 +123,42 @@ class output_guard {
 
 /** small things every codec needs with arrays of bytes */
 class compress_bytes {
-    static def empty() : _int8[] { return new _int8[0]; }
+    static def empty() : char[] { return new char[0]; }
 
     /** a copy of data[from .. to) */
-    static def slice(data: _int8[], from: _int64, to: _int64) : _int8[] {
+    static def slice(data: char[], from: long, to: long) : char[] {
         if(to > sizeof(data)) { to = sizeof(data); }
-        if(to <= from) { return new _int8[0]; }
-        made := new _int8[to - from];
+        if(to <= from) { return new char[0]; }
+        made := new char[to - from];
         memcopy(data, made, 0, from, to);
         return made;
     }
 
     /** a copy of the first and then the second */
-    static def join(first: _int8[], second: _int8[]) : _int8[] {
-        made := new _int8[sizeof(first) + sizeof(second)];
+    static def join(first: char[], second: char[]) : char[] {
+        made := new char[sizeof(first) + sizeof(second)];
         if(sizeof(first) > 0) { memcopy(first, made, 0, 0, sizeof(first)); }
         if(sizeof(second) > 0) { memcopy(second, made, sizeof(first), 0, sizeof(second)); }
         return made;
     }
 
     /** the last `count` bytes of `first` followed by `second`: what a window of that size keeps */
-    static def tail_of(first: _int8[], second: _int8[], count: _int64) : _int8[] {
-        total : _int64 = sizeof(first) + sizeof(second);
+    static def tail_of(first: char[], second: char[], count: long) : char[] {
+        total : long = sizeof(first) + sizeof(second);
         if(total <= count) { return join(first, second); }
-        made := new _int8[count];
+        made := new char[count];
         if(sizeof(second) >= count) {
             memcopy(second, made, 0, sizeof(second) - count, sizeof(second));
         } else {
-            from_first : _int64 = count - sizeof(second);
+            from_first : long = count - sizeof(second);
             memcopy(first, made, 0, sizeof(first) - from_first, sizeof(first));
             if(sizeof(second) > 0) { memcopy(second, made, from_first, 0, sizeof(second)); }
         }
         return made;
     }
 
-    static def or_empty(data: _int8[]?) : _int8[] {
-        if(data == null) { return new _int8[0]; }
+    static def or_empty(data: char[]?) : char[] {
+        if(data == null) { return new char[0]; }
         return data!!;
     }
 }
@@ -179,21 +179,21 @@ class native_compress {
 
 /** the CRC-32 of gzip, zip and png, over bytes that come in pieces */
 class crc32_running {
-    private sum : _int64 = 0;
-    private static table : _int64[]?;
+    private sum : long = 0;
+    private static table : long[]?;
 
-    def update(data: _int8[]?) {
-        size : _int64 = sizeof(data);
+    def update(data: char[]?) {
+        size : long = sizeof(data);
         if(size == 0) { return; }
         if(size >= 64 && native_library.is_used()) {
             sum = native_door.crc32(data!!, sum) & 0xFFFFFFFF;
             return;
         }
         if(table == null) {
-            made := new _int64[256];
-            for(i : _int64 = 0; i < 256; i++) {
-                value : _int64 = i;
-                for(j : _int64 = 0; j < 8; j++) {
+            made := new long[256];
+            for(i : long = 0; i < 256; i++) {
+                value : long = i;
+                for(j : long = 0; j < 8; j++) {
                     if((value & 1) != 0) { value = (value >> 1) ^ 0xEDB88320; }
                     else { value = value >> 1; }
                 }
@@ -201,32 +201,32 @@ class crc32_running {
             }
             table = made;
         }
-        numbers : _int64[] = table!!;
-        bytes : _int8[] = data!!;
-        state : _int64 = sum ^ 0xFFFFFFFF;
-        for(i : _int64 = 0; i < size; i++) {
+        numbers : long[] = table!!;
+        bytes : char[] = data!!;
+        state : long = sum ^ 0xFFFFFFFF;
+        for(i : long = 0; i < size; i++) {
             state = numbers[(state ^ bytes[i]) & 0xFF] ^ (state >> 8);
         }
         sum = state ^ 0xFFFFFFFF;
     }
 
     /** the CRC-32 of everything given so far (0 for nothing) */
-    def value() : _int64 { return sum; }
+    def value() : long { return sum; }
 }
 
 /** the Adler-32 of zlib, over bytes that come in pieces */
 class adler32_running {
-    private a : _int64 = 1;
-    private b : _int64 = 0;
+    private a : long = 1;
+    private b : long = 0;
 
-    def update(data: _int8[]?) {
-        size : _int64 = sizeof(data);
-        at : _int64 = 0;
+    def update(data: char[]?) {
+        size : long = sizeof(data);
+        at : long = 0;
         while(at < size) {
-            stop : _int64 = at + 5552;
+            stop : long = at + 5552;
             if(stop > size) { stop = size; }
-            bytes : _int8[] = data!!;
-            for(i : _int64 = at; i < stop; i++) {
+            bytes : char[] = data!!;
+            for(i : long = at; i < stop; i++) {
                 a = a + (bytes[i] & 0xFF);
                 b = b + a;
             }
@@ -237,7 +237,7 @@ class adler32_running {
     }
 
     /** the Adler-32 of everything given so far (1 for nothing) */
-    def value() : _int64 { return (b << 16) | a; }
+    def value() : long { return (b << 16) | a; }
 }
 
 /** a byte_writer that compresses what is written to it and writes the result on (to a file, a socket, a pipe) */
@@ -251,18 +251,18 @@ class compressing_writer : byte_writer {
         self->engine = engine;
     }
 
-    override def write(from: _int8[], offset: _int64, count: _int64) {
+    override def write(from: char[], offset: long, count: long) {
         if(closed) { throw new io_exception("the compressing writer is closed"); }
         if(count <= 0) { return; }
-        piece : _int8[] = compress_bytes.slice(from, offset, offset + count);
-        out : _int8[] = engine.write(piece);
+        piece : char[] = compress_bytes.slice(from, offset, offset + count);
+        out : char[] = engine.write(piece);
         if(sizeof(out) > 0) { target.write(out, 0, sizeof(out)); }
     }
 
     /** every byte written so far is readable by a decompressor after this (what the format allows) */
     override def flush() {
         if(closed) { return; }
-        out : _int8[] = engine.flush();
+        out : char[] = engine.flush();
         if(sizeof(out) > 0) { target.write(out, 0, sizeof(out)); }
         target.flush();
     }
@@ -271,7 +271,7 @@ class compressing_writer : byte_writer {
     override def close() {
         if(closed) { return; }
         closed = true;
-        out : _int8[] = engine.finish();
+        out : char[] = engine.finish();
         if(sizeof(out) > 0) { target.write(out, 0, sizeof(out)); }
         target.close();
     }
@@ -281,9 +281,9 @@ class compressing_writer : byte_writer {
 class decompressing_reader : byte_reader {
     private source : byte_reader;
     private engine : stream_decompressor;
-    private ready : _int8[] = new _int8[0];
-    private ready_at : _int64 = 0;
-    private input := new _int8[65536];
+    private ready : char[] = new char[0];
+    private ready_at : long = 0;
+    private input := new char[65536];
     private ended : bool = false;
 
     decompressing_reader(source: byte_reader, engine: stream_decompressor) {
@@ -291,11 +291,11 @@ class decompressing_reader : byte_reader {
         self->engine = engine;
     }
 
-    override def read(into: _int8[], offset: _int64, count: _int64) : _int64 {
+    override def read(into: char[], offset: long, count: long) : long {
         if(count <= 0) { return 0; }
         while(ready_at >= sizeof(ready)) {
             if(ended) { return -1; }
-            got : _int64 = source.read(input, 0, sizeof(input));
+            got : long = source.read(input, 0, sizeof(input));
             if(got < 0) {
                 ended = true;
                 ready = engine.finish();
@@ -304,7 +304,7 @@ class decompressing_reader : byte_reader {
             }
             ready_at = 0;
         }
-        n : _int64 = sizeof(ready) - ready_at;
+        n : long = sizeof(ready) - ready_at;
         if(n > count) { n = count; }
         memcopy(ready, into, offset, ready_at, ready_at + n);
         ready_at = ready_at + n;
@@ -312,7 +312,7 @@ class decompressing_reader : byte_reader {
     }
 
     /** the engine's `unused()`: what followed the end of the compressed stream, once the stream is read to its end */
-    def unused() : _int8[] { return engine.unused(); }
+    def unused() : char[] { return engine.unused(); }
 
     override def close() { source.close(); }
 }

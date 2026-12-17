@@ -26,7 +26,7 @@ interface pages {
     def fetch(@address link: string) : http_response;
 }
 
-tries : _int64 = 0;
+tries : long = 0;
 
 tests "suite.library.net.client_settings" {
     net : mock_network_hal;
@@ -53,7 +53,7 @@ tests "suite.library.net.client_settings" {
         hub := net.server("https://hops.example");
         hub.GET("/start") { it.respond.after(15000).text("late"); };
         time := test_time();
-        before : decimal = time.millis();
+        before : double = time.millis();
         expect(new hops_api().start().text()).named("waits 30 s: it comes").should_be("late");
         expect(time.millis() - before).named("15 s of the test's time went by").should_be(15000);
         hasty := new hops_api();
@@ -83,7 +83,7 @@ tests "suite.library.net.client_settings" {
         time := test_time();
         client := new hops_api();
         client.retry(retry.times(3).fixed(100).per_try(10000));
-        made : _int64 = 0;
+        made : long = 0;
         try { client.start(); } catch(late: http_timeout) { made = late.attempts; }
         expect(made).named("timed-out tries").should_be(3);
         expect(time.sleeps()).named("waits").should_be({ 100, 100 });

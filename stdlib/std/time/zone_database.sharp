@@ -25,7 +25,7 @@ import ( std.io )
  */
 class zone_database {
     /** the zone name -> where its body starts in zone_database_data.bodies; built on the first use */
-    private static positions : hash_map<string, _int64>?;
+    private static positions : hash_map<string, long>?;
     /** the abbreviations CET, EST, +0530 ... ; built on the first use */
     private static abbreviation_list : string[]?;
     /** Windows zone name -> IANA zone */
@@ -38,17 +38,17 @@ class zone_database {
         return zone_database_data.release;
     }
 
-    private static def index() : hash_map<string, _int64> {
-        found : hash_map<string, _int64>? = positions;
+    private static def index() : hash_map<string, long> {
+        found : hash_map<string, long>? = positions;
         if(found != null) {
             return found!!;
         }
         lock(decoded) {
             if(positions == null) {
-                map := new hash_map<string, _int64>();
+                map := new hash_map<string, long>();
                 text : string = zone_database_data.index;
                 parts : list<string> = io_strings.split(text, ',');
-                for(i : _int64 = 0; i < parts.size(); i++) {
+                for(i : long = 0; i < parts.size(); i++) {
                     pair : list<string> = io_strings.split(parts.at(i), '=');
                     map.put(pair.at(0), io_strings.parse_int(pair.at(1)));
                 }
@@ -68,7 +68,7 @@ class zone_database {
     static def zone_names() : list<string> {
         names := new list<string>();
         keys : list<string> = index().keys();
-        for(i : _int64 = 0; i < keys.size(); i++) {
+        for(i : long = 0; i < keys.size(); i++) {
             names.add(keys.at(i));
         }
         sort_names(names);
@@ -77,12 +77,12 @@ class zone_database {
 
     private static def sort_names(names: list<string>) {
         // insertion sort over merged runs is overkill for 600 names: a plain shell sort by bytes
-        n : _int64 = names.size();
-        gap : _int64 = n / 2;
+        n : long = names.size();
+        gap : long = n / 2;
         while(gap > 0) {
-            for(i : _int64 = gap; i < n; i++) {
+            for(i : long = gap; i < n; i++) {
                 held : string = names.at(i);
-                j : _int64 = i;
+                j : long = i;
                 while(j >= gap && compare_text(names.at(j - gap), held) > 0) {
                     names.put(j, names.at(j - gap));
                     j -= gap;
@@ -94,14 +94,14 @@ class zone_database {
     }
 
     /** -1, 0 or 1: byte by byte order of two texts */
-    static def compare_text(a: string, b: string) : _int64 {
-        na : _int64 = sizeof(a.data);
-        nb : _int64 = sizeof(b.data);
-        common : _int64 = na;
+    static def compare_text(a: string, b: string) : long {
+        na : long = sizeof(a.data);
+        nb : long = sizeof(b.data);
+        common : long = na;
         if(nb < na) { common = nb; }
-        for(i : _int64 = 0; i < common; i++) {
-            x : _int64 = a.data!![i];
-            y : _int64 = b.data!![i];
+        for(i : long = 0; i < common; i++) {
+            x : long = a.data!![i];
+            y : long = b.data!![i];
             if(x != y) {
                 if(x < y) { return 0 - 1; }
                 return 1;
@@ -113,14 +113,14 @@ class zone_database {
     }
 
     /** the abbreviation with this number (the data refers to them by number) */
-    static def abbreviation(number: _int64) : string {
+    static def abbreviation(number: long) : string {
         list_of : string[]? = abbreviation_list;
         if(list_of == null) {
             lock(decoded) {
                 if(abbreviation_list == null) {
                     parts : list<string> = io_strings.split(zone_database_data.abbreviations, '|');
                     made := new string[parts.size()];
-                    for(i : _int64 = 0; i < parts.size(); i++) {
+                    for(i : long = 0; i < parts.size(); i++) {
                         made[i] = parts.at(i);
                     }
                     abbreviation_list = made;
@@ -137,7 +137,7 @@ class zone_database {
      */
     static def rules_of(id: string) : zone_rules? {
         cached : zone_rules? = null;
-        position : _int64 = index().at_or_default(id, 0 - 1);
+        position : long = index().at_or_default(id, 0 - 1);
         if(position < 0) {
             return null;
         }
@@ -162,7 +162,7 @@ class zone_database {
                 if(windows_names == null) {
                     made := new hash_map<string, string>();
                     parts : list<string> = io_strings.split(zone_database_data.windows, ';');
-                    for(i : _int64 = 0; i < parts.size(); i++) {
+                    for(i : long = 0; i < parts.size(); i++) {
                         pair : list<string> = io_strings.split(parts.at(i), '=');
                         if(pair.size() == 2) {
                             made.put(pair.at(0), pair.at(1));
@@ -182,16 +182,16 @@ class zone_database {
  * the library: a zone_digits is a cursor on one of the data strings.
  */
 class zone_digits {
-    private bytes : _int8[]?;
-    private at : _int64;
+    private bytes : char[]?;
+    private at : long;
 
-    zone_digits(text: string, start: _int64) {
+    zone_digits(text: string, start: long) {
         bytes = text.data;
         at = start;
     }
 
     /** the value of a digit character: A-Z 0-25, a-z 26-51, 0-9 52-61, + 62, - 63 */
-    private static def digit_value(ch: _int64) : _int64 {
+    private static def digit_value(ch: long) : long {
         if(ch >= 'A' && ch <= 'Z') { return ch - 'A'; }
         if(ch >= 'a' && ch <= 'z') { return ch - 'a' + 26; }
         if(ch >= '0' && ch <= '9') { return ch - '0' + 52; }
@@ -200,11 +200,11 @@ class zone_digits {
     }
 
     /** the next number, not negative */
-    def unsigned() : _int64 {
-        total : _int64 = 0;
-        scale : _int64 = 1;
+    def unsigned() : long {
+        total : long = 0;
+        scale : long = 1;
         while(true) {
-            d : _int64 = digit_value(bytes!![at]);
+            d : long = digit_value(bytes!![at]);
             at++;
             total += (d % 32) * scale;
             if(d < 32) {
@@ -216,8 +216,8 @@ class zone_digits {
     }
 
     /** the next number, zig-zag coded: 0, -1, 1, -2, 2 ... are 0, 1, 2, 3, 4 ... */
-    def signed() : _int64 {
-        u : _int64 = unsigned();
+    def signed() : long {
+        u : long = unsigned();
         if(u % 2 == 0) {
             return u / 2;
         }

@@ -41,15 +41,15 @@ import (
  */
 stable class chart_axis {
     words : list<string> = new list<string>();
-    wanted : _int64 = 5;
-    writer : (decimal)(string)?;
+    wanted : long = 5;
+    writer : (double)(string)?;
     tint : color?;
 
     /** the word for each place (the front door calls this: x_axis(months)) */
     def name_places(names: string[]) : chart_axis {
         words.clear();
-        count : _int64 = sizeof(names);
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = sizeof(names);
+        for(i : long = 0; i < count; i++) {
             words.add(names[i]);
         }
         return self;
@@ -57,20 +57,20 @@ stable class chart_axis {
 
     def name_places(names: list<string>) : chart_axis {
         words.clear();
-        count : _int64 = names.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = names.size();
+        for(i : long = 0; i < count; i++) {
             words.add(names.at(i));
         }
         return self;
     }
 
-    def ticks(about: _int64) : chart_axis {
+    def ticks(about: long) : chart_axis {
         wanted = about;
         if(wanted < 1) { wanted = 1; }
         return self;
     }
 
-    def format(write: (decimal)(string)) : chart_axis {
+    def format(write: (double)(string)) : chart_axis {
         writer = write;
         return self;
     }
@@ -99,7 +99,7 @@ stable class chart_axis {
     viewer : (axis_label)()?;
 
     /** label `index` as it is to be painted: as the axis writes it, then as for_each left it */
-    def dressed(index: _int64, value: decimal, words: string) : axis_label {
+    def dressed(index: long, value: double, words: string) : axis_label {
         shown.index = index;
         shown.value = value;
         shown.words = words;
@@ -120,12 +120,12 @@ stable class chart_axis {
  * change its fields to change how the label is painted.
  */
 stable class axis_label {
-    index : _int64 = 0;                 // x axis: the place, 0 the first. y axis: which number, 0 the lowest
-    value : decimal = 0;                // y axis: the number it stands for (x axis: 0)
+    index : long = 0;                 // x axis: the place, 0 the first. y axis: which number, 0 the lowest
+    value : double = 0;                // y axis: the number it stands for (x axis: 0)
     words : string = "";                // what is written
     tint : color?;                      // its colour (null: the axis' own)
-    bold : _int64 = 0;                  // 1: bold
-    hidden : _int64 = 0;                // 1: not painted
+    bold : long = 0;                  // 1: bold
+    hidden : long = 0;                // 1: not painted
 }
 
 /**
@@ -135,7 +135,7 @@ stable class axis_label {
  *      grid_lines().dashed()
  */
 stable class chart_grid {
-    broken : _int64 = 0;
+    broken : long = 0;
     tint : color?;
 
     def dashed() : chart_grid {
@@ -150,9 +150,9 @@ stable class chart_grid {
 }
 
 /** the sign beside a name in the legend */
-const LEGEND_SQUARE : _int64 = 0;       // a small square with round corners (the default)
-const LEGEND_DOT    : _int64 = 1;       // a dot
-const LEGEND_LINE   : _int64 = 2;       // a short thick line
+const LEGEND_SQUARE : long = 0;       // a small square with round corners (the default)
+const LEGEND_DOT    : long = 1;       // a dot
+const LEGEND_LINE   : long = 2;       // a short thick line
 
 /**
  * chart_legend - the name of every named series beside a sign in its colour.
@@ -183,26 +183,26 @@ stable class chart_legend {
     /** what builds each entry from widgets (the block given to legend); null: a sign and the name are painted */
     viewer : (legend_entry)()?;
 
-    below : _int64 = 0;
-    sideways : _int64 = ALIGN_START;
-    mark_kind : _int64 = LEGEND_SQUARE;
-    boxed : _int64 = 0;
+    below : long = 0;
+    sideways : long = ALIGN_START;
+    mark_kind : long = LEGEND_SQUARE;
+    boxed : long = 0;
     tint : color?;
-    pixels : decimal = 0;               // 0: the theme's small text
-    heavy : _int64 = 0;
-    apart : decimal = 18;
+    pixels : double = 0;               // 0: the theme's small text
+    heavy : long = 0;
+    apart : double = 18;
 
     def bottom() : chart_legend {
         below = 1;
         return self;
     }
 
-    def align(how: _int64) : chart_legend {
+    def align(how: long) : chart_legend {
         sideways = how;
         return self;
     }
 
-    def sign(which: _int64) : chart_legend {
+    def sign(which: long) : chart_legend {
         mark_kind = which;
         return self;
     }
@@ -217,7 +217,7 @@ stable class chart_legend {
         return self;
     }
 
-    def size(px: decimal) : chart_legend {
+    def size(px: double) : chart_legend {
         pixels = px;
         return self;
     }
@@ -227,7 +227,7 @@ stable class chart_legend {
         return self;
     }
 
-    def gap(px: decimal) : chart_legend {
+    def gap(px: double) : chart_legend {
         apart = px;
         return self;
     }
@@ -235,16 +235,16 @@ stable class chart_legend {
 
 /** legend_entry - one named series: `it` in the block of legend { } */
 stable class legend_entry {
-    index : _int64 = 0;                 // which series of the chart: 0 is the first
+    index : long = 0;                 // which series of the chart: 0 is the first
     name : string = "";
     tint : color?;                      // the series' colour
 }
 
 /** what marks the place the mouse points at, behind the marks */
-const GUIDE_AUTO : _int64 = 0;          // an upright line - or, in a chart with bars, nothing (the bar itself lights up)
-const GUIDE_LINE : _int64 = 1;          // an upright line through the place
-const GUIDE_BAND : _int64 = 2;          // the whole place tinted, from top to bottom
-const GUIDE_NONE : _int64 = 3;          // nothing
+const GUIDE_AUTO : long = 0;          // an upright line - or, in a chart with bars, nothing (the bar itself lights up)
+const GUIDE_LINE : long = 1;          // an upright line through the place
+const GUIDE_BAND : long = 2;          // the whole place tinted, from top to bottom
+const GUIDE_NONE : long = 3;          // nothing
 
 /**
  * chart_hover - which place the mouse points at: `it` in the block of
@@ -253,16 +253,16 @@ const GUIDE_NONE : _int64 = 3;          // nothing
  * on the screen, for a function that paints (.draw).
  */
 stable class chart_hover {
-    index : _int64 = 0;                 // the place: 0 is the first
+    index : long = 0;                 // the place: 0 is the first
     name : string = "";                 // its word on the x axis
 
-    x : decimal = 0;                    // the middle of the place, across
-    left : decimal = 0;                 // the area the marks are in
-    top : decimal = 0;
-    width : decimal = 0;
-    height : decimal = 0;
-    mouse_x : decimal = 0;
-    mouse_y : decimal = 0;
+    x : double = 0;                    // the middle of the place, across
+    left : double = 0;                 // the area the marks are in
+    top : double = 0;
+    width : double = 0;
+    height : double = 0;
+    mouse_x : double = 0;
+    mouse_y : double = 0;
 }
 
 /**
@@ -277,9 +277,9 @@ stable class chart_hover {
  *      };
  */
 stable class chart_tip {
-    static const TITLE : _int64 = 0;
-    static const WORDS : _int64 = 1;
-    static const DOTTED : _int64 = 2;
+    static const TITLE : long = 0;
+    static const WORDS : long = 1;
+    static const DOTTED : long = 2;
 
     kinds : list<long_ref> = new list<long_ref>();
     texts : list<string> = new list<string>();
@@ -307,15 +307,15 @@ stable class chart_tip {
         tints.clear();
     }
 
-    def size() : _int64 {
+    def size() : long {
         return texts.size();
     }
 
-    def kind_at(i: _int64) : _int64 {
+    def kind_at(i: long) : long {
         return kinds.at(i).value;
     }
 
-    private def add(what: _int64, words: string, tint: color) {
+    private def add(what: long, words: string, tint: color) {
         kinds.add(new long_ref(what));
         texts.add(words);
         tints.add(tint);
@@ -329,7 +329,7 @@ stable class chart_tip {
  *      marker()                                                // the usual look
  *      marker().guide(GUIDE_BAND).dim_others()                 // the place tinted, the other bars faded
  *      marker().box_color(white).text_color(black).corner(4)   // the box in your colours
- *      marker().title { i: _int64 -> return "Week " + (i + 1); }
+ *      marker().title { i: long -> return "Week " + (i + 1); }
  *
  * THE PLACE
  *   .guide(which)         GUIDE_AUTO, GUIDE_LINE, GUIDE_BAND, GUIDE_NONE (above)
@@ -364,27 +364,27 @@ stable class chart_tip {
  *                         the places and sizes are yours to work out: h says where things are.
  */
 stable class chart_marker {
-    guide_kind : _int64 = GUIDE_AUTO;
+    guide_kind : long = GUIDE_AUTO;
     guide_tint : color?;
-    broken : _int64 = 0;
-    fading : _int64 = 0;
+    broken : long = 0;
+    fading : long = 0;
     lit : color?;
-    ring : decimal = 6;
+    ring : double = 6;
     ring_tint : color?;
 
-    boxed : _int64 = 1;
+    boxed : long = 1;
     back : color?;
     edge : color?;
     ink : color?;
-    round : decimal = 8;
-    over : _int64 = 0;                  // 1: above the place's highest mark; 0: beside the mouse
-    heading : (_int64)(string)?;
-    writer : (decimal)(string)?;
+    round : double = 8;
+    over : long = 0;                  // 1: above the place's highest mark; 0: beside the mouse
+    heading : (long)(string)?;
+    writer : (double)(string)?;
     filler : (chart_hover, chart_tip)()?;
     viewer : (chart_hover)()?;              // what builds the box from widgets (the block given to marker); null: lines of words
     painter_of : (painter, chart_hover)()?;
 
-    def guide(which: _int64) : chart_marker {
+    def guide(which: long) : chart_marker {
         guide_kind = which;
         return self;
     }
@@ -409,7 +409,7 @@ stable class chart_marker {
         return self;
     }
 
-    def dot(radius: decimal) : chart_marker {
+    def dot(radius: double) : chart_marker {
         ring = radius;
         return self;
     }
@@ -434,17 +434,17 @@ stable class chart_marker {
         return self;
     }
 
-    def corner(pixels: decimal) : chart_marker {
+    def corner(pixels: double) : chart_marker {
         round = pixels;
         return self;
     }
 
-    def title(write: (_int64)(string)) : chart_marker {
+    def title(write: (long)(string)) : chart_marker {
         heading = write;
         return self;
     }
 
-    def format(write: (decimal)(string)) : chart_marker {
+    def format(write: (double)(string)) : chart_marker {
         writer = write;
         return self;
     }
@@ -478,15 +478,15 @@ stable class chart_text {
      * most two digits after the point, and a comma between the thousands -
      * 1250 is "1,250", 3.5 is "3.5", 0.125 is "0.13".
      */
-    static def number(v: decimal) : string {
+    static def number(v: double) : string {
         sign : string = "";
         if(v < 0) {
             sign = "-";
             v = 0 - v;
         }
-        hundredths : _int64 = num.nearest_int(v * 100);
-        whole : _int64 = hundredths / 100;
-        rest : _int64 = hundredths - whole * 100;
+        hundredths : long = num.nearest_int(v * 100);
+        whole : long = hundredths / 100;
+        rest : long = hundredths - whole * 100;
         if(whole == 0 && rest == 0) { sign = ""; }
 
         // the whole part, three digits at a time from the right
@@ -494,10 +494,10 @@ stable class chart_text {
         if(whole < 1000) {
             text = "" + whole;
         } else {
-            left : _int64 = whole;
+            left : long = whole;
             while(left >= 1000) {
-                thousands : _int64 = left / 1000;
-                group : _int64 = left - thousands * 1000;
+                thousands : long = left / 1000;
+                group : long = left - thousands * 1000;
                 left = thousands;
                 piece : string = "" + group;
                 if(group < 10) { piece = "00" + group; }
@@ -508,8 +508,8 @@ stable class chart_text {
         }
 
         if(rest > 0) {
-            tenths : _int64 = rest / 10;
-            last : _int64 = rest - tenths * 10;
+            tenths : long = rest / 10;
+            last : long = rest - tenths * 10;
             text = text + "." + tenths;
             if(last > 0) { text = text + last; }
         }

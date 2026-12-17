@@ -18,16 +18,16 @@ import (
  *
  *      literal             type                                    constant    mark
  *      ------------------  --------------------------------------  ----------  -----------
- *      12  0xff  1_000     _int32, or _int64 when it needs more    the number  LIT_INTEGER
+ *      12  0xff  1_000     int, or long when it needs more    the number  LIT_INTEGER
  *                          than 32 bits
  *      1.5  1e3            decimal                                 the number  LIT_DECIMAL
  *      (and a whole number that needs more than 64 bits)
- *      'a'  '\n'           _int8                                   its code    LIT_CHAR
+ *      'a'  '\n'           char                                   its code    LIT_CHAR
  *      true  false         bool                                    1 / 0       LIT_BOOL
- *      "text"              _int8[]  (an array of characters,       the text    LIT_TEXT
+ *      "text"              char[]  (an array of characters,       the text    LIT_TEXT
  *                          NOT a string object)
  *
- * A literal is an ordinary value of an ordinary type: `5` IS an _int32, and
+ * A literal is an ordinary value of an ordinary type: `5` IS an int, and
  * converts to any other number type like every number does. The mark only
  * matters in two places - `x := 5` makes x an `int_ref` OBJECT
  * (conversions/inferred_types.sharp), and a text literal becomes a `string`
@@ -43,11 +43,11 @@ import (
  *
  *      C++ comparison: compiler/expressions/primary/literal_expression.cpp.
  */
-def analyse_literal(context: analysis_context, node: _int64) : bound_expression {
+def analyse_literal(context: analysis_context, node: long) : bound_expression {
     p : parse_state = context.state;
     types : type_table = context.session.types;
-    token : _int64 = context.tree.tokens!![node];
-    kind : _int64 = p.kinds[token];
+    token : long = context.tree.tokens!![node];
+    kind : long = p.kinds[token];
 
     if(kind == T_INTEGER && !fits_in_64_bits(p.source, p.start_of(token), p.end_of(token))) {
         // 1000000000000000000000: more than 64 bits hold. It is a decimal, as
@@ -55,14 +55,14 @@ def analyse_literal(context: analysis_context, node: _int64) : bound_expression 
         return new bound_literal(context.unit, node, types.decimal_type, decimal_constant(decimal_value(p, token)), LIT_DECIMAL);
     }
     if(kind == T_INTEGER || kind == T_HEX) {
-        value : _int64 = integer_value(p, token);
+        value : long = integer_value(p, token);
         // 2147483647 is the largest number 32 bits hold
         type : resolved_type = types.int32;
         if(value > 2147483647 || value < 0) { type = types.int64; }
         return new bound_literal(context.unit, node, type, integer_constant(value), LIT_INTEGER);
     }
     if(kind == T_DECIMAL) {
-        number : decimal = decimal_value(p, token);
+        number : double = decimal_value(p, token);
         if(number - number != 0) { warn_decimal_too_big(context, node); }      // only infinity minus itself is not 0
         return new bound_literal(context.unit, node, types.decimal_type, decimal_constant(number), LIT_DECIMAL);
     }
@@ -81,10 +81,10 @@ def analyse_literal(context: analysis_context, node: _int64) : bound_expression 
  * as infinity, which the program then computes with (the C++ compiler is
  * silent). The largest decimal is about 1.7976931348623157e308.
  */
-def warn_decimal_too_big(context: analysis_context, node: _int64) {
-    d := problem_at(context, "W1038", "this number is too big for a `decimal`: it becomes infinity", node);
+def warn_decimal_too_big(context: analysis_context, node: long) {
+    d := problem_at(context, "W1038", "this number is too big for a `double`: it becomes infinity", node);
     d.with_label("more than about 1.8e308");
-    d.with_note("a `decimal` is a 64-bit floating-point number; past its largest value there is only infinity");
+    d.with_note("a `double` is a 64-bit floating-point number; past its largest value there is only infinity");
     d.with_help("write a smaller number, or keep the exponent at most 308");
     report(context, d);
 }

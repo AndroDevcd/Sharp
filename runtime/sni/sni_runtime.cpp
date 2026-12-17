@@ -8,7 +8,7 @@
 //   1. LINK, the first time: find "sensors#__srt_global.read" in the table of a
 //      library the program LOADED (load_library("sensors") - nothing is ever
 //      loaded by the VM on its own), and compare the signature text the library
-//      was built with - "(_int32)decimal" - with the one this program's function
+//      was built with - "(int)double" - with the one this program's function
 //      has. A difference is an unsatisfied_link_error that shows both.
 //   2. PACK: each argument on the VM's stack becomes one `sni_value` - a whole
 //      number, a decimal, or a reference.
@@ -229,15 +229,15 @@ Int sni_free_library(const std::string &name) {
 /** The Sharp name of a number type, as signatures spell it; "" for anything that is not a number. */
 static const char *number_name(int type) {
     switch(type) {
-        case type_int8: return "_int8";
-        case type_int16: return "_int16";
-        case type_int32: return "_int32";
-        case type_int64: return "_int64";
-        case type_uint8: return "_uint8";
-        case type_uint16: return "_uint16";
-        case type_uint32: return "_uint32";
-        case type_uint64: return "_uint64";
-        case type_var: return "decimal";
+        case type_int8: return "char";
+        case type_int16: return "short";
+        case type_int32: return "int";
+        case type_int64: return "long";
+        case type_uint8: return "uchar";
+        case type_uint16: return "ushort";
+        case type_uint32: return "uint";
+        case type_uint64: return "ulong";
+        case type_var: return "double";
         default: return "";
     }
 }
@@ -247,7 +247,7 @@ static bool is_number(sharp_type *type, bool isArray) {
     return type != nullptr && !isArray && number_name(type->type)[0] != 0;
 }
 
-/** One type as a signature spells it: `_int32`, `decimal[]`, `ref` for every object, `nil` for no result. */
+/** One type as a signature spells it: `int`, `double[]`, `ref` for every object, `nil` for no result. */
 static std::string type_text(sharp_type *type, bool isArray) {
     if(type == nullptr || type->type == type_nil) return "nil";
     const char *number = number_name(type->type);
@@ -256,7 +256,7 @@ static std::string type_text(sharp_type *type, bool isArray) {
 }
 
 /**
- * The signature of a native function as text - "(self,_int32,decimal[])ref" -
+ * The signature of a native function as text - "(self,int,double[])ref" -
  * the same text the compiler writes into the library's table (the compiler:
  * backend/finalizer/native, `signature_text`). `self` stands for the object of
  * a function that belongs to a class.

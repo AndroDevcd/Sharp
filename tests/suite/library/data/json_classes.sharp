@@ -16,42 +16,42 @@ enum sex { mail, female }
 @json
 class address {
     street : string = "";
-    number : _int64 = 0;
+    number : long = 0;
 }
 
 @json
 class user {
-    @key("user_id") private id : _int64 = 7;
+    @key("user_id") private id : long = 7;
     public label : string = "ana \"the\" first";
     @key("time_lived") public age : int_ref = 30;
     public s : sex? = null;
-    public ratio : decimal = 1.5;
+    public ratio : double = 1.5;
     public open : bool = true;
     public home : address? = null;
     public work : address = new address();
     public tags : list<string> = new list<string>();
-    public scores : list<_int64> = new list<_int64>();
+    public scores : list<long> = new list<long>();
     public counts : list<int_ref> = new list<int_ref>();
     public places : list<address> = new list<address>();
     public nick : string? = null;
-    static made : _int64 = 0;
+    static made : long = 0;
 
-    def id_of() : _int64 { return id; }
+    def id_of() : long { return id; }
 }
 
 @json
-class small { n : _int64 = 1; }
+class small { n : long = 1; }
 
 @json
 class fixed {
     const kind : string = "fixed";
-    size : _int64 = 2;
+    size : long = 2;
 }
 
 @json
 class odd_names {
-    @key("a \"b\"") first : _int64 = 1;
-    @key("cost in $$") second : _int64 = 2;
+    @key("a \"b\"") first : long = 1;
+    @key("cost in $$") second : long = 2;
 }
 
 @json
@@ -67,7 +67,7 @@ class coded {
 
 @json(strict: true)
 class strict_order {
-    count : _int64 = 0;
+    count : long = 0;
     note : string? = null;
     loose : loose_part? = null;
 }
@@ -79,18 +79,18 @@ class loose_part {
 }
 
 @json(strict: true)
-class strict_part { n : _int64 = 0; }
+class strict_part { n : long = 0; }
 
 @json
 class whole_numbers {
-    big : _int64 = 0;
-    tiny : _int8 = 0;
-    positive : _uint8 = 0;
+    big : long = 0;
+    tiny : char = 0;
+    positive : uchar = 0;
     boxed : int_ref = 0;
-    maybe : _int64? = null;
-    many : list<_int64> = new list<_int64>();
-    by_number : hash_map<_int64, string> = new hash_map<_int64, string>();
-    ratio : decimal = 0;
+    maybe : long? = null;
+    many : list<long> = new list<long>();
+    by_number : hash_map<long, string> = new hash_map<long, string>();
+    ratio : double = 0;
 }
 
 /** rows of one test: each row that is not as wanted is kept by its name, and all of them are said at once */
@@ -232,7 +232,7 @@ tests "suite.library.data.json_classes" {
     test "write_json and read_json: several objects in one text, with no text made for each" {
         out := new json_output();
         out.begin_array();
-        for(i : _int64 = 0; i < 3; i++) {
+        for(i : long = 0; i < 3; i++) {
             one := new small();
             one.n = i * 10;
             out.next_item();
@@ -242,7 +242,7 @@ tests "suite.library.data.json_classes" {
         expect(out.build()).should_be("[{\"n\":0},{\"n\":10},{\"n\":20}]");
 
         from := new json_reader(out.build());
-        sum : _int64 = 0;
+        sum : long = 0;
         from.begin_array();
         while(from.next_item()) { sum += small.read_json(from).n; }
         from.finish();
@@ -296,16 +296,16 @@ tests "suite.library.data.json_classes" {
         expect(rows.all_wrong()).should_be("");
     }
 
-    test "a number with a fraction, or out of the field's range, is refused - 5.5 into an _int64 was read as 5" {
+    test "a number with a fraction, or out of the field's range, is refused - 5.5 into an long was read as 5" {
         rows := new checked_rows();
-        rows.row("a fraction into _int64", whole_said("{\"big\":5.5}"), "`big` must be a whole number: it is 5.5");
+        rows.row("a fraction into long", whole_said("{\"big\":5.5}"), "`big` must be a whole number: it is 5.5");
         rows.row("5.0 is the whole number 5", whole_said("{\"big\":5.0}"),
                  "{\"big\":5,\"tiny\":0,\"positive\":0,\"boxed\":0,\"maybe\":null,\"many\":[],\"by_number\":{},\"ratio\":0}");
-        rows.row("above an _int8", whole_said("{\"tiny\":300}"), "`tiny` must be a whole number from -128 to 127 (_int8): it is 300");
-        rows.row("below an _int8", whole_said("{\"tiny\":-129}"), "`tiny` must be a whole number from -128 to 127 (_int8): it is -129");
-        rows.row("the ends of an _int8 and an _uint8", whole_said("{\"tiny\":-128,\"positive\":255}"),
+        rows.row("above an char", whole_said("{\"tiny\":300}"), "`tiny` must be a whole number from -128 to 127 (char): it is 300");
+        rows.row("below an char", whole_said("{\"tiny\":-129}"), "`tiny` must be a whole number from -128 to 127 (char): it is -129");
+        rows.row("the ends of an char and an uchar", whole_said("{\"tiny\":-128,\"positive\":255}"),
                  "{\"big\":0,\"tiny\":-128,\"positive\":255,\"boxed\":0,\"maybe\":null,\"many\":[],\"by_number\":{},\"ratio\":0}");
-        rows.row("below 0 for an unsigned type", whole_said("{\"positive\":-1}"), "`positive` must be a whole number from 0 to 255 (_uint8): it is -1");
+        rows.row("below 0 for an unsigned type", whole_said("{\"positive\":-1}"), "`positive` must be a whole number from 0 to 255 (uchar): it is -1");
         rows.row("a fraction into a number class", whole_said("{\"boxed\":2.5}"), "`boxed` must be a whole number: it is 2.5");
         rows.row("a fraction into a field with ?", whole_said("{\"maybe\":1.5}"), "`maybe` must be a whole number: it is 1.5");
         rows.row("a fraction in a list", whole_said("{\"many\":[1,2.5]}"), "`many` must be a whole number: it is 2.5");

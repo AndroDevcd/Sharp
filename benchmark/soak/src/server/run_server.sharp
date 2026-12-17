@@ -12,7 +12,7 @@ import ( std.io, std.net, std.net.api, std.system, std.metrics, std.time, soak.a
  */
 class run_server {
     static const STARTED_HEADER : string = "X-Soak-Start";
-    static const KNOWN : _int32[] = { 200, 201, 204, 400, 401, 403, 404, 409, 422, 429 };
+    static const KNOWN : int[] = { 200, 201, 204, 400, 401, 403, 404, 409, 422, 429 };
 
     static requests : atomic_int = new atomic_int();
     static errors : atomic_int = new atomic_int();
@@ -20,30 +20,30 @@ class run_server {
     static times : atomic_histogram = new atomic_histogram();
     static watched : store?;
     static folder_of_run : string = "";
-    static started : _int64 = 0;
+    static started : long = 0;
 
-    static def run(folder: string, port: _int64, users: _int64) {
-        for(i : _int64 = 0; i < sizeof(statuses); i++) { statuses[i] = new atomic_int(); }
+    static def run(folder: string, port: long, users: long) {
+        for(i : long = 0; i < sizeof(statuses); i++) { statuses[i] = new atomic_int(); }
         data := new store(users);
         served := new social_server(new social_app(data));
         served.before { asked: http_exchange ->
             requests.increment();
-            asked.headers().put(STARTED_HEADER, "" + nano_time().value);
+            asked.headers().put(STARTED_HEADER, "" + nano_time());
         };
         served.after { answered: http_exchange ->
-            code : _int64 = answered.answered_status();
+            code : long = answered.answered_status();
             if(code >= 500) { errors.increment(); }
             if(code >= 0 && code < sizeof(statuses)) { statuses[code].increment(); }
             began := answered.header(STARTED_HEADER);
             if(began != null && io_strings.is_int(began!!)) {
-                times.add((nano_time().value - io_strings.parse_int(began!!)) / 1000);
+                times.add((nano_time() - io_strings.parse_int(began!!)) / 1000);
             }
         };
         run_files.event(folder, "info", "server starting on port " + port + ", " + users + " accounts, started at " + run_files.now());
 
         watched = data;
         folder_of_run = folder;
-        started = nano_time().value;
+        started = nano_time();
         gc_watch.start();
         sampler := new thread("sampler", 1, run_server.sample);
         sampler.start();
@@ -52,27 +52,27 @@ class run_server {
     }
 
     /** the answers so far by status code: the codes the service uses one by one, the 5xx together, the rest as "other" */
-    private static def status_totals() : dictionary<string, _int64> {
-        found := { as <string, _int64> : };
-        total : _int64 = 0;
-        listed : _int64 = 0;
-        for(i : _int64 = 0; i < sizeof(statuses); i++) { total += statuses[i].read(); }
-        for(i : _int64 = 0; i < sizeof(KNOWN); i++) {
-            count : _int64 = statuses[KNOWN[i]].read();
+    private static def status_totals() : dictionary<string, long> {
+        found := { as <string, long> : };
+        total : long = 0;
+        listed : long = 0;
+        for(i : long = 0; i < sizeof(statuses); i++) { total += statuses[i].read(); }
+        for(i : long = 0; i < sizeof(KNOWN); i++) {
+            count : long = statuses[KNOWN[i]].read();
             found["" + KNOWN[i]] = count;
             listed += count;
         }
-        fives : _int64 = 0;
-        for(code : _int64 = 500; code < 600; code++) { fives += statuses[code].read(); }
+        fives : long = 0;
+        for(code : long = 500; code < 600; code++) { fives += statuses[code].read(); }
         found["5xx"] = fives;
-        none : _int64 = statuses[0].read();
+        none : long = statuses[0].read();
         found["none"] = none;                       // answered without a status of its own (the 204 of a function that gives nothing?)
         found["other"] = total - listed - fives - none;
         return found;
     }
 
     /** the sampler thread: a line every 10 seconds */
-    static def sample(args: object[]) : int_ref {
+    static def sample(args: object[]) : int {
         data : store = watched!!;
         folder : string = folder_of_run;
         last := new time_histogram();
@@ -81,7 +81,7 @@ class run_server {
             try {
                 line := new server_sample();
                 line.t = run_files.now();
-                line.up = (nano_time().value - started) / 1000000000;
+                line.up = (nano_time() - started) / 1000000000;
                 line.requests = requests.read();
                 line.errors = errors.read();
                 stats := gc.stats();

@@ -26,8 +26,8 @@ import (
  *      C++ comparison: compiler/functions/statements/local_alias_statement.cpp
  *      ("alias `s` is already defined in function").
  */
-def declare_local_alias(context: analysis_context, node: _int64) {
-    type_node : _int64 = context.tree.child_of_kind(node, N_TYPE);
+def declare_local_alias(context: analysis_context, node: long) {
+    type_node : long = context.tree.child_of_kind(node, N_TYPE);
     if(type_node < 0) { return; }
     name := name_at(context, node);
     if(context.scope == null) { context.open_scope(); }
@@ -36,8 +36,8 @@ def declare_local_alias(context: analysis_context, node: _int64) {
     context.alias_count++;
 }
 
-/** E0600: `alias string as s; alias _int64 as s;` in one function, the first still in scope */
-def report_if_alias_twice(context: analysis_context, name: string, node: _int64) {
+/** E0600: `alias string as s; alias long as s;` in one function, the first still in scope */
+def report_if_alias_twice(context: analysis_context, name: string, node: long) {
     if(context.scope!!.find_alias(name) == null) { return; }
     d := problem_at(context, "E0600", "`" + name + "` is already a local alias of this function", node);
     d.with_label("declared a second time");

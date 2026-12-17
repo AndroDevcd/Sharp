@@ -24,20 +24,20 @@ import ( std.io )
 class text_align {
 
     /** Throws illegal_argument_exception if the width is negative. */
-    private static def check_width(width: decimal) {
+    private static def check_width(width: double) {
         if(width < 0)
             throw new illegal_argument_exception("the width cannot be negative: " + number_format.integer(width));
     }
 
     /** `left` copies of fill, the text, `right` copies of fill. */
-    private static def pad(text: string, left: decimal, right: decimal, fill: decimal): string {
+    private static def pad(text: string, left: double, right: double, fill: double): string {
         out := new char_buffer();
         out.ensure_capacity(left + sizeof(text.data) + right);
-        for(i : decimal = 0; i < left; i++) {
+        for(i : double = 0; i < left; i++) {
             out.append_char(fill);
         }
         out.append(text);
-        for(i : decimal = 0; i < right; i++) {
+        for(i : double = 0; i < right; i++) {
             out.append_char(fill);
         }
         return out.build();
@@ -54,7 +54,7 @@ class text_align {
     /** left with the character to fill with: left("abc", 6, '.') is "abc...". */
     static def left(text: string, width: int_ref, fill: char_ref): string {
         check_width(width.value);
-        missing : decimal = width.value - sizeof(text.data);
+        missing : double = width.value - sizeof(text.data);
         if(missing < 0) missing = 0;
         return pad(text, 0, missing, fill.value);
     }
@@ -70,7 +70,7 @@ class text_align {
     /** right with the character to fill with: right("42", 6, '0') is "000042". */
     static def right(text: string, width: int_ref, fill: char_ref): string {
         check_width(width.value);
-        missing : decimal = width.value - sizeof(text.data);
+        missing : double = width.value - sizeof(text.data);
         if(missing < 0) missing = 0;
         return pad(text, missing, 0, fill.value);
     }
@@ -88,9 +88,9 @@ class text_align {
     /** center with the character to fill with: center(" title ", 15, '=') is "==== title ====". */
     static def center(text: string, width: int_ref, fill: char_ref): string {
         check_width(width.value);
-        missing : decimal = width.value - sizeof(text.data);
+        missing : double = width.value - sizeof(text.data);
         if(missing < 0) missing = 0;
-        left_part : decimal = (missing - missing % 2) / 2;
+        left_part : double = (missing - missing % 2) / 2;
         return pad(text, left_part, missing - left_part, fill.value);
     }
 
@@ -107,26 +107,26 @@ class text_align {
     static def justify(text: string, width: int_ref): string {
         check_width(width.value);
         words := text.split_whitespace();
-        count : decimal = sizeof(words);
+        count : double = sizeof(words);
         if(count == 0) return new string();
 
-        letters : decimal = 0;
-        for(i : decimal = 0; i < count; i++) {
+        letters : double = 0;
+        for(i : double = 0; i < count; i++) {
             letters += sizeof(words[i].data);
         }
-        gaps : decimal = count - 1;
-        spaces : decimal = width.value - letters;
+        gaps : double = count - 1;
+        spaces : double = width.value - letters;
         if(gaps == 0 || spaces < gaps) return string.join(" ", words);
 
-        leftover : decimal = spaces % gaps;                 // this many gaps get one space more
-        each : decimal = (spaces - leftover) / gaps;
+        leftover : double = spaces % gaps;                 // this many gaps get one space more
+        each : double = (spaces - leftover) / gaps;
         out := new char_buffer();
-        for(i : decimal = 0; i < count; i++) {
+        for(i : double = 0; i < count; i++) {
             out.append(words[i]);
             if(i < gaps) {
-                gap : decimal = each;
+                gap : double = each;
                 if(i < leftover) gap++;
-                for(s : decimal = 0; s < gap; s++) {
+                for(s : double = 0; s < gap; s++) {
                     out.append_char(' ');
                 }
             }
@@ -143,8 +143,8 @@ class text_align {
      */
     static def fit(text: string, width: int_ref): string {
         check_width(width.value);
-        w : decimal = width.value;
-        n : decimal = sizeof(text.data);
+        w : double = width.value;
+        n : double = sizeof(text.data);
         if(n <= w) return pad(text, 0, w - n, ' ');
         if(w < 3) return text.take(w);
         return text.take(w - 3) + "...";

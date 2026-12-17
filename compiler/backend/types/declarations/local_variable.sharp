@@ -19,7 +19,7 @@ import (
  * list (`index`) is what a code generator will use as its slot.
  *
  * The same function inside two instances of a generic class (box<string>,
- * box<_int64>) is two sharp_function objects, so each has its own locals with
+ * box<long>) is two sharp_function objects, so each has its own locals with
  * its own types.
  *
  *      C++ comparison: a local is a sharp_field there too, kept in the
@@ -31,33 +31,33 @@ class local_variable {
     name : string;
     type : resolved_type;
     unit : source_unit;
-    node : _int64;                      // where it is declared (the N_VARIABLE or N_PARAMETER node)
+    node : long;                      // where it is declared (the N_VARIABLE or N_PARAMETER node)
     function : sharp_function?;         // the function it belongs to; null in the value of a field
-    index : _int64 = 0;                 // its position in function.locals
-    is_parameter : _int64 = 0;
-    is_const : _int64 = 0;
-    is_injected : _int64 = 0;           // `inject log : logger;` - its value is the component's: never assigned (E0715)
-    is_localized : _int64 = 0;          // one value per fiber
-    is_hidden : _int64 = 0;             // made by the compiler, not written by the programmer
-    is_applied : _int64 = 0;            // the value of an `apply(value) { }` inside its block: a name written there is
+    index : long = 0;                 // its position in function.locals
+    is_parameter : long = 0;
+    is_const : long = 0;
+    is_injected : long = 0;           // `inject log : logger;` - its value is the component's: never assigned (E0715)
+    is_localized : long = 0;          // one value per fiber
+    is_hidden : long = 0;             // made by the compiler, not written by the programmer
+    is_applied : long = 0;            // the value of an `apply(value) { }` inside its block: a name written there is
                                         // looked up in this variable's class before the class the code is in
-    is_captured : _int64 = 0;           // a lambda inside the function uses it (set by the lambda stage)
+    is_captured : long = 0;           // a lambda inside the function uses it (set by the lambda stage)
     loop_home : closure_record?;        // declared in a loop: that loop's record (closure_record.is_loop), where it
                                         // lives when captured, one per pass; null: the function's own record
-    reads : _int64 = 0;                 // how often it is read (for later warnings)
-    writes : _int64 = 0;
-    asm_operand : _int64 = 0 - 1;       // the first `[name]` of an asm block of its function that names it (the
+    reads : long = 0;                 // how often it is read (for later warnings)
+    writes : long = 0;
+    asm_operand : long = 0 - 1;       // the first `[name]` of an asm block of its function that names it (the
                                         // operand's node, in `unit`); -1 when no asm block does. asm needs the
                                         // variable in the frame, a capture moves it out: E0925 (context/closures.sharp)
     // One mistake, one message (statements/local_declaration.sharp, members/member_receiver.sharp):
-    value_refused : _int64 = 0;         // its written type refused the value it was declared with (reported):
+    value_refused : long = 0;         // its written type refused the value it was declared with (reported):
                                         // which of the two is wrong is not known, so it is READ as the error
                                         // type and its uses say nothing more
-    null_reported : _int64 = 0;         // `.x` on it while it may be null was reported once; later uses are quiet
+    null_reported : long = 0;         // `.x` on it while it may be null was reported once; later uses are quiet
     // set by code generation (backend/finalizer/generation): its slot in the frame of the function
     // whose code holds it - `index` (+1 when there is a `self`), or later for an `init { }` block
     // generated inside init<C> (doc/codegen.md 4.4, 6.14); -1 until then
-    slot : _int64 = 0 - 1;
+    slot : long = 0 - 1;
     // set by code generation for a variable that does NOT live in the frame (doc/codegen.md 6.12,
     // 6.17): a captured variable's field in its function's closure record class, or for a
     // `localized` variable a fiber-local field of its own (its slot at the bottom of every
@@ -67,7 +67,7 @@ class local_variable {
     // carries instead of `name`, when the function it belongs to is renamed. Null: its own name.
     carried_name : string?;
 
-    local_variable(name: string, type: resolved_type, unit: source_unit, node: _int64) {
+    local_variable(name: string, type: resolved_type, unit: source_unit, node: long) {
         self->name = name;
         self->type = type;
         self->unit = unit;

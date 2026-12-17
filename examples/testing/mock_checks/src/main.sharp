@@ -12,9 +12,9 @@ import ( std.testing )
 interface note_store {
     def load() : list<string>;
     def save(note: string);
-    def remove(note: string) : _int64;
+    def remove(note: string) : long;
     def title() : string;
-    def find(note: string, from: _int64) : note_store?;
+    def find(note: string, from: long) : note_store?;
     def owner() : note_store;
 }
 
@@ -36,7 +36,7 @@ def refusal_of(block: ()()) : string {
  * groups, so the program itself checks that, and its exit code says how it went.
  */
 def main() {
-    wrong : _int64 = 0;
+    wrong : long = 0;
     wrong = wrong + refused("`mock<...>()`", refusal_of() { mock<note_store>(); });
     wrong = wrong + refused("`given { ... }`", refusal_of() { given { one_note(); }.returns(1); });
     wrong = wrong + refused("`verify { ... }`", refusal_of() { verify { one_note(); }.once(); });
@@ -46,7 +46,7 @@ def main() {
 }
 
 /** 0 when `said` is the refusal of `word` outside a group; 1, and why, when it is not */
-def refused(word: string, said: string) : _int64 {
+def refused(word: string, said: string) : long {
     if(said.find(word + " only works inside a `tests \"")) {
         println("ok    " + word + " is refused outside a group of tests");
         return 0;

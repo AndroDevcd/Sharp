@@ -21,11 +21,21 @@ class SharpKeywordsTest {
         return Regex("\"([^\"]+)\"").findAll(body.substringAfter("return {")).map { it.groupValues[1] }.toList()
     }
 
+    /** the second names of keywords (`byte` for `uchar`): the first of each pair in `keyword_aliases()` */
+    private fun compilerAliases(): List<String> {
+        val source = File(repoRoot(), "compiler/frontend/lexer/lexer.sharp").readText()
+        val start = source.indexOf("def keyword_aliases()")
+        assert(start >= 0) { "keyword_aliases() not found in lexer.sharp" }
+        val body = source.substring(start, source.indexOf('}', source.indexOf("return {", start)))
+        return Regex("\"([^\"]+)\"").findAll(body.substringAfter("return {")).map { it.groupValues[1] }.toList()
+            .filterIndexed { i, _ -> i % 2 == 0 }
+    }
+
     @Test
     fun theWordsAreTheSame() {
         val compiler = compilerKeywords()
         assertEquals("the compiler has 69 keywords today", 69, compiler.size)
-        assertEquals(compiler.toSet(), SharpKeywords.all)
+        assertEquals(compiler.toSet() + compilerAliases(), SharpKeywords.all)
     }
 
     @Test

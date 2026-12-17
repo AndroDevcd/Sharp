@@ -17,7 +17,7 @@ mod std.collections;
  * The source is any collection (`loopable<T>`): a list, a linked_list, a
  * deque, a hash_set, a tree_set ... It is never changed.
  *
- * Limitation: T has to be an object type; native `decimal` cannot be used.
+ * Limitation: T has to be an object type; native `double` cannot be used.
  */
 class collections<T base _object_> {
 
@@ -26,10 +26,10 @@ class collections<T base _object_> {
         result := new list<T>();
         outer := lists.get_elements();
         if(outer == null) return result;
-        for(i : _int64 = 0; i < sizeof(outer); i++) {
+        for(i : long = 0; i < sizeof(outer); i++) {
             inner := outer[i];
-            n : _int64 = inner.size();
-            for(j : _int64 = 0; j < n; j++)
+            n : long = inner.size();
+            for(j : long = 0; j < n; j++)
                 result.add(inner.at(j));
         }
         return result;
@@ -50,7 +50,7 @@ class collections<T base _object_> {
         if(items == null) return result;
 
         chunk := new list<T>();
-        for(i : _int64 = 0; i < sizeof(items); i++) {
+        for(i : long = 0; i < sizeof(items); i++) {
             chunk.add(items[i]);
             if(chunk.size() == size.value) {
                 result.add(chunk);
@@ -76,9 +76,9 @@ class collections<T base _object_> {
         items := source.get_elements();
         if(items == null) return result;
 
-        for(start : _int64 = 0; start + size.value <= sizeof(items); start++) {
+        for(start : long = 0; start + size.value <= sizeof(items); start++) {
             window := new list<T>();
-            for(i : _int64 = 0; i < size.value; i++)
+            for(i : long = 0; i < size.value; i++)
                 window.add(items[start + i]);
             result.add(window);
         }

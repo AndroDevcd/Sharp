@@ -16,11 +16,11 @@ import (
 /**
  * WHEN OVERLOAD RESOLUTION FINDS NO SINGLE FUNCTION
  *
- *      error[E0501]: no `add` takes (string, _int32)
+ *      error[E0501]: no `add` takes (string, int)
  *        --> shop.sharp:20:10
  *         |
  *      20 |     cart.add("pen", 3);
- *         |          ^^^ called with (string, _int32)
+ *         |          ^^^ called with (string, int)
  *         |
  *         = note: add(item: product, count: decimal)   argument 1 is `string`, but parameter `item` is a `product`
  *         = note: add(item: product)                   takes 1 argument, 2 were given
@@ -31,12 +31,12 @@ import (
  * With one candidate the message also explains the mismatch the way a
  * declaration would (E0410: `.value`, `"" + n` ...).
  *
- *      error[E0503]: the call of `dd` is ambiguous: 2 functions fit (_int32) equally well
+ *      error[E0503]: the call of `dd` is ambiguous: 2 functions fit (int) equally well
  *         = note: dd(a: decimal)
- *         = note: dd(a: _int64)
- *         = help: say which one with a cast: `dd(x as decimal)`
+ *         = note: dd(a: long)
+ *         = help: say which one with a cast: `dd(x as double)`
  *
- *      C++ comparison: "could not resolve symbol `add(string, _int32)`" and
+ *      C++ comparison: "could not resolve symbol `add(string, int)`" and
  *      "call to method `dd` is ambiguous" with a list printed on the side.
  */
 
@@ -45,10 +45,10 @@ import (
  * takes the arguments.
  *
  * @param code      E0501 for a call, E0506 for a constructor, E0511 for an operator
- * @param heading   the message: "no `add` takes (string, _int32)"
+ * @param heading   the message: "no `add` takes (string, int)"
  * @param node      where the call is (the name of the function)
  */
-def report_no_fit(context: analysis_context, code: string, heading: string, node: _int64, rejected: list<call_candidate>,
+def report_no_fit(context: analysis_context, code: string, heading: string, node: long, rejected: list<call_candidate>,
                   arguments: list<call_argument>) {
     report_no_fit_with_help(context, code, heading, node, rejected, arguments, "");
 }
@@ -57,7 +57,7 @@ def report_no_fit(context: analysis_context, code: string, heading: string, node
  * The same, with one more help line the caller knows to give ("constructors
  * are not inherited: add `dog(n: string) -> base(n) { }`"); "" for none.
  */
-def report_no_fit_with_help(context: analysis_context, code: string, heading: string, node: _int64, rejected: list<call_candidate>,
+def report_no_fit_with_help(context: analysis_context, code: string, heading: string, node: long, rejected: list<call_candidate>,
                             arguments: list<call_argument>, help: string) {
     d := problem_for_call(context, code, heading, node);
     d.with_label("called with " + argument_types_text(arguments));
@@ -68,11 +68,11 @@ def report_no_fit_with_help(context: analysis_context, code: string, heading: st
     // of several values, and a function named where its result was meant. With several
     // overloads (`println` has fourteen) the list of why each one does not fit would only
     // bury the one line that helps, so it is left out then.
-    understood : _int64 = add_print_of_several_values(context, d, node, arguments);
+    understood : long = add_print_of_several_values(context, d, node, arguments);
     if(understood == 0) { understood = add_call_of_named_function(context, d, ordered, arguments); }
 
-    shown : _int64 = 0;
-    for(i : _int64 = 0; i < ordered.size() && shown < 6 && (understood == 0 || ordered.size() == 1); i++) {
+    shown : long = 0;
+    for(i : long = 0; i < ordered.size() && shown < 6 && (understood == 0 || ordered.size() == 1); i++) {
         candidate := ordered.at(i);
         d.with_note(signature_of(candidate.function) + "    " + candidate.reason_text());
         shown++;
@@ -97,10 +97,10 @@ def report_no_fit_with_help(context: analysis_context, code: string, heading: st
  * of `equals` with one argument fits no `equals`, the help is the `==`
  * that does what was meant - before the narrower "make the argument fit".
  */
-def add_equals_as_operator(context: analysis_context, d: diagnostic, node: _int64, arguments: list<call_argument>) {
+def add_equals_as_operator(context: analysis_context, d: diagnostic, node: long, arguments: list<call_argument>) {
     tree : syntax_tree = context.tree;
     if(arguments.size() != 1 || !(name_at(context, node) == "equals")) { return; }
-    member : _int64 = tree.parents!![node];
+    member : long = tree.parents!![node];
     if(member < 0 || tree.kinds!![member] != N_MEMBER || tree.last_child!![member] != node) { return; }
     receiver := as_operand_text(context, tree.first_child!![member]);
     value := source_text_of(context, arguments.at(0).node);
@@ -116,13 +116,13 @@ def add_equals_as_operator(context: analysis_context, d: diagnostic, node: _int6
  * template as its text.
  * @return 1 when the call is one and the help was added
  */
-def add_print_of_several_values(context: analysis_context, d: diagnostic, node: _int64, arguments: list<call_argument>) : _int64 {
+def add_print_of_several_values(context: analysis_context, d: diagnostic, node: long, arguments: list<call_argument>) : long {
     name := name_at(context, node);
     if(arguments.size() < 2 || (!(name == "println") && !(name == "print"))) { return 0; }
     tree : syntax_tree = context.tree;
     if(tree.kinds!![tree.parents!![node]] != N_CALL) { return 0; }
     text := new string_builder("");
-    for(i : _int64 = 0; i < arguments.size(); i++) {
+    for(i : long = 0; i < arguments.size(); i++) {
         argument := arguments.at(i);
         if(argument.is_lambda == 1) { return 0; }
         written := source_text_of(context, argument.node);
@@ -148,11 +148,11 @@ def add_print_of_several_values(context: analysis_context, d: diagnostic, node: 
  * and the function's parameters wrong.)
  * @return 1 when the help was added
  */
-def add_call_of_named_function(context: analysis_context, d: diagnostic, candidates: list<call_candidate>, arguments: list<call_argument>) : _int64 {
-    for(i : _int64 = 0; i < arguments.size(); i++) {
+def add_call_of_named_function(context: analysis_context, d: diagnostic, candidates: list<call_candidate>, arguments: list<call_argument>) : long {
+    for(i : long = 0; i < arguments.size(); i++) {
         argument := arguments.at(i);
         if(argument.named == null) { continue; }
-        for(k : _int64 = 0; k < candidates.size(); k++) {
+        for(k : long = 0; k < candidates.size(); k++) {
             parameters := candidates.at(k).function.parameters;
             if(i < parameters.size() && parameters.at(i).value_type != null && parameters.at(i).value_type!!.kind == RT_FUNCTION) { return 0; }
         }
@@ -160,7 +160,7 @@ def add_call_of_named_function(context: analysis_context, d: diagnostic, candida
         if(written == "<value>") { continue; }
         functions := argument.named!!.candidates;
         takes := "(...)";
-        for(k : _int64 = 0; k < functions.size(); k++) {
+        for(k : long = 0; k < functions.size(); k++) {
             if(functions.at(k).parameters.size() == 0) { takes = "()"; }
         }
         d.with_note("`" + written + "` names the function; only calling it gives its result");
@@ -171,9 +171,9 @@ def add_call_of_named_function(context: analysis_context, d: diagnostic, candida
 }
 
 /** does the text hold a `$$` (which, put into a template, would start a value)? */
-def has_dollar(text: string) : _int64 {
-    for(i : _int64 = 0; i < sizeof(text.data); i++) {
-        if((text.data[i] as _int64) == 36) { return 1; }
+def has_dollar(text: string) : long {
+    for(i : long = 0; i < sizeof(text.data); i++) {
+        if((text.data[i] as long) == 36) { return 1; }
     }
     return 0;
 }
@@ -183,7 +183,7 @@ def has_dollar(text: string) : _int64 {
  * like any value that does not fit its place: the rule, and what to write.
  */
 def explain_failed_argument(context: analysis_context, d: diagnostic, candidate: call_candidate, arguments: list<call_argument>) {
-    position : _int64 = candidate.failed_argument;
+    position : long = candidate.failed_argument;
     if(position < 0 || position >= arguments.size()) { return; }
     argument := arguments.at(position);
     wanted := candidate.function.parameters.at(position).value_type;
@@ -197,25 +197,25 @@ def explain_failed_argument(context: analysis_context, d: diagnostic, candidate:
  * With a single candidate and the wrong NUMBER of arguments, say which
  * values are missing or which are too many:
  *
- *      def add(a: _int64, b: _int64)
+ *      def add(a: long, b: long)
  *      add(1);             give a value for `b` as well
  *      add(1, 2, 3);       `add` takes 2: remove `3`
  */
 def add_count_fix(context: analysis_context, d: diagnostic, candidate: call_candidate, arguments: list<call_argument>) {
     if(candidate.wrong_count == 0) { return; }
     parameters := candidate.function.parameters;
-    given : _int64 = arguments.size();
-    wanted : _int64 = parameters.size();
+    given : long = arguments.size();
+    wanted : long = parameters.size();
     text := new string_builder("");
     if(given < wanted) {
-        for(i : _int64 = given; i < wanted; i++) {
+        for(i : long = given; i < wanted; i++) {
             if(i > given) { text.append(", "); }
             text.append("`" + parameters.at(i).name + "`");
         }
         d.with_help("give a value for " + text.build() + " as well");
         return;
     }
-    for(i : _int64 = wanted; i < given; i++) {
+    for(i : long = wanted; i < given; i++) {
         written := source_text_of(context, arguments.at(i).node);
         if(written == "<value>") { return; }
         if(i > wanted) { text.append(", "); }
@@ -232,7 +232,7 @@ def add_count_fix(context: analysis_context, d: diagnostic, candidate: call_cand
  */
 def without_added_constructors(candidates: list<call_candidate>) : list<call_candidate> {
     written := new list<call_candidate>();
-    for(i : _int64 = 0; i < candidates.size(); i++) {
+    for(i : long = 0; i < candidates.size(); i++) {
         if(candidates.at(i).function.is_synthesized == 0) { written.add(candidates.at(i)); }
     }
     if(written.size() == 0) { return candidates; }
@@ -242,28 +242,28 @@ def without_added_constructors(candidates: list<call_candidate>) : list<call_can
 /** the candidates in the order the message lists them: those that failed at a later argument first */
 def nearest_misses_first(rejected: list<call_candidate>) : list<call_candidate> {
     ordered := new list<call_candidate>();
-    for(position : _int64 = 32; position >= 0 - 1; position--) {
-        for(i : _int64 = 0; i < rejected.size(); i++) {
+    for(position : long = 32; position >= 0 - 1; position--) {
+        for(i : long = 0; i < rejected.size(); i++) {
             if(rejected.at(i).failed_argument == position) { ordered.add(rejected.at(i)); }
         }
     }
-    for(i : _int64 = 0; i < rejected.size(); i++) {
+    for(i : long = 0; i < rejected.size(); i++) {
         if(rejected.at(i).failed_argument > 32) { ordered.add(rejected.at(i)); }
     }
     return ordered;
 }
 
 /** E0503: several candidates fit equally well */
-def report_ambiguous(context: analysis_context, name: string, node: _int64, tied: list<call_candidate>,
+def report_ambiguous(context: analysis_context, name: string, node: long, tied: list<call_candidate>,
                      arguments: list<call_argument>) {
     d := problem_for_call(context, "E0503", "the call of `" + name + "` is ambiguous: " + tied.size()
                     + " functions fit " + argument_types_text(arguments) + " equally well", node);
     d.with_label("cannot tell which `" + name + "` is meant");
-    for(i : _int64 = 0; i < tied.size() && i < 6; i++) { d.with_note(signature_of(tied.at(i).function)); }
+    for(i : long = 0; i < tied.size() && i < 6; i++) { d.with_note(signature_of(tied.at(i).function)); }
     d.with_note("each of them needs a conversion of the arguments, and none needs a better one than the others");
 
     // the first argument where the tied functions want different types: a cast there decides
-    for(position : _int64 = 0; position < arguments.size(); position++) {
+    for(position : long = 0; position < arguments.size(); position++) {
         first := tied.at(0).function.parameters.at(position).value_type;
         second := tied.at(1).function.parameters.at(position).value_type;
         if(first == null || second == null || first == second) { continue; }
@@ -290,7 +290,7 @@ def report_ambiguous(context: analysis_context, name: string, node: _int64, tied
 def written_as_type(context: analysis_context, argument: call_argument, wanted: resolved_type) : string {
     written := source_text_of(context, argument.node);
     if(argument.is_lambda == 1) { return written; }
-    builds_an_object : _int64 = wanted.kind == RT_CLASS && wanted.is_array == 0
+    builds_an_object : long = wanted.kind == RT_CLASS && wanted.is_array == 0
                                && (argument.value.type.is_number() || argument.value.literal == LIT_TEXT);
     if(builds_an_object == 1) { return "new " + wanted.as_non_null().to_text() + "(" + written + ")"; }
     return written + " as " + wanted.to_text();
@@ -300,15 +300,15 @@ def written_as_type(context: analysis_context, argument: call_argument, wanted: 
  * The diagnostic of a call that went wrong, placed on the name of what is
  * called - or, for `-> base(args)`, which has no name, over the whole of it.
  */
-def problem_for_call(context: analysis_context, code: string, heading: string, node: _int64) : diagnostic {
+def problem_for_call(context: analysis_context, code: string, heading: string, node: long) : diagnostic {
     if(context.tree.kinds!![node] == N_BASE_CALL) { return problem_over(context, code, heading, node); }
     return problem_at(context, code, heading, node);
 }
 
-/** "(string, _int32)": the types of the arguments of a call */
+/** "(string, int)": the types of the arguments of a call */
 def argument_types_text(arguments: list<call_argument>) : string {
     text := new string_builder("(");
-    for(i : _int64 = 0; i < arguments.size(); i++) {
+    for(i : long = 0; i < arguments.size(); i++) {
         if(i > 0) { text.append(", "); }
         argument := arguments.at(i);
         if(argument.is_lambda == 1) { text.append(argument.waiting_kind()); }
@@ -319,14 +319,14 @@ def argument_types_text(arguments: list<call_argument>) : string {
     return text.build();
 }
 
-/** "add(item: product, count: decimal)": a function as a reader recognises it, with the real types */
+/** "add(item: product, count: double)": a function as a reader recognises it, with the real types */
 def signature_of(function: sharp_function) : string {
     text := new string_builder("");
     if(function.kind == D_CONSTRUCTOR && function.owner != null) { text.append(function.owner!!.written.name); }
     else { text.append(function.name); }
     if(function.type_arguments != null) {
         text.append("<");
-        for(i : _int64 = 0; i < function.type_arguments!!.size(); i++) {
+        for(i : long = 0; i < function.type_arguments!!.size(); i++) {
             if(i > 0) { text.append(", "); }
             text.append(function.type_arguments!!.at(i).to_text());
         }
@@ -335,7 +335,7 @@ def signature_of(function: sharp_function) : string {
         text.append("<" + type_parameter_names(function) + ">");
     }
     text.append("(");
-    for(i : _int64 = 0; i < function.parameters.size(); i++) {
+    for(i : long = 0; i < function.parameters.size(); i++) {
         if(i > 0) { text.append(", "); }
         parameter := function.parameters.at(i);
         text.append(parameter.name + ": ");

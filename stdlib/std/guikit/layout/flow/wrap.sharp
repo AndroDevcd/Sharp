@@ -9,7 +9,7 @@ import (
  * full, the next child starts a new line.
  *
  *      wrap {
- *          for(i : _int64 = 0; i < tags.size(); i++) { tag_chip(tags.at(i)); }
+ *          for(i : long = 0; i < tags.size(); i++) { tag_chip(tags.at(i)); }
  *      }.gap(8)
  *
  * Unlike a grid, the children keep their OWN widths - a short tag takes little
@@ -29,7 +29,7 @@ import (
  * children - the same code (`flow`), so the two can never disagree.
  */
 stable class wrap base widget : behavior {
-    private space : decimal = 0;
+    private space : double = 0;
 
     wrap() {
         attach(self);
@@ -48,16 +48,16 @@ stable class wrap base widget : behavior {
     }
 
     /** room between children on a line, and between lines, in pixels */
-    def gap(pixels: decimal) : wrap {
+    def gap(pixels: double) : wrap {
         space = pixels;
         return self;
     }
 
     override def kind() : string { return "wrap"; }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
-        count : _int64 = me.kid_count();
-        for(i : _int64 = 0; i < count; i++) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
+        count : long = me.kid_count();
+        for(i : long = 0; i < count; i++) {
             kid : view = me.kids.at(i);
             if(kid.shown == 1) { kid.measure(0, max_w, 0, UNBOUNDED); }
         }
@@ -76,15 +76,15 @@ stable class wrap base widget : behavior {
      * A line is finished when the next child would not fit: only then is its
      * height known, and its children can be centred in it.
      */
-    private def flow(room: decimal, left: decimal, top: decimal, place: _int64) {
-        count : _int64 = me.kid_count();
-        pen_x : decimal = 0;                // where the next child goes on the current line
-        pen_y : decimal = 0;                // the top of the current line
-        line_tall : decimal = 0;            // the tallest child on the current line so far
-        line_first : _int64 = 0;            // the index of the first child on the current line
-        widest : decimal = 0;
+    private def flow(room: double, left: double, top: double, place: long) {
+        count : long = me.kid_count();
+        pen_x : double = 0;                // where the next child goes on the current line
+        pen_y : double = 0;                // the top of the current line
+        line_tall : double = 0;            // the tallest child on the current line so far
+        line_first : long = 0;            // the index of the first child on the current line
+        widest : double = 0;
 
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             kid : view = me.kids.at(i);
             if(kid.shown == 0) { continue; }
 
@@ -111,9 +111,9 @@ stable class wrap base widget : behavior {
     }
 
     /** put the children from index `first` up to (not including) `end` on one line at `top`, centred in its height */
-    private def place_line(first: _int64, end: _int64, left: decimal, top: decimal, tall: decimal) {
-        at : decimal = left;
-        for(i : _int64 = first; i < end; i++) {
+    private def place_line(first: long, end: long, left: double, top: double, tall: double) {
+        at : double = left;
+        for(i : long = first; i < end; i++) {
             kid : view = me.kids.at(i);
             if(kid.shown == 0) { continue; }
             kid.arrange(num.nearest(at), num.nearest(top + (tall - kid.want_h) / 2), kid.want_w, kid.want_h);

@@ -105,7 +105,7 @@ stable class gui {
      * Open a window and run `root` in it until the window is closed. `root`
      * is usually one of your composables (new my_app()), but any widget works.
      */
-    static def run(title: string, width: _int32, height: _int32, root: element) {
+    static def run(title: string, width: int, height: int, root: element) {
         host := new ui_host(title, width, height);
         host.run(root);
     }
@@ -119,7 +119,7 @@ stable class gui {
      *          return button("clicked " + clicks.value) { clicks.value += 1; };
      *      });
      */
-    static def run(title: string, width: _int32, height: _int32, build: ()(element)) {
+    static def run(title: string, width: int, height: int, build: ()(element)) {
         host := new ui_host(title, width, height);
         host.run(new built_by(build));
     }
@@ -131,8 +131,8 @@ stable class gui {
      * Room for a real app, and it still fits a 1280 x 720 screen with its
      * taskbar. On a screen smaller than that the window opens maximized.
      */
-    static def default_width() : _int32 { return 960; }
-    static def default_height() : _int32 { return 640; }
+    static def default_width() : int { return 960; }
+    static def default_height() : int { return 640; }
 
     /** run `root` in a window of the standard size (default_width x default_height) */
     static def run(title: string, root: element) {
@@ -160,12 +160,12 @@ stable class gui {
     }
 
     /** the same with the window's own size given: what it has when it is, or goes back to being, windowed */
-    static def run(title: string, width: _int32, height: _int32, opened_as: window_mode, root: element) {
+    static def run(title: string, width: int, height: int, opened_as: window_mode, root: element) {
         host := new ui_host(title, width, height, opened_as);
         host.run(root);
     }
 
-    static def run(title: string, width: _int32, height: _int32, opened_as: window_mode, build: ()(element)) {
+    static def run(title: string, width: int, height: int, opened_as: window_mode, build: ()(element)) {
         host := new ui_host(title, width, height, opened_as);
         host.run(new built_by(build));
     }
@@ -208,12 +208,12 @@ stable class gui {
     }
 
     /** the size of the whole screen, in the units a layout is written in: what a fullscreen window gets */
-    static def screen_width() : _int32 {
+    static def screen_width() : int {
         surface.ensure_loaded();
         return surface_screen_width();
     }
 
-    static def screen_height() : _int32 {
+    static def screen_height() : int {
         surface.ensure_loaded();
         return surface_screen_height();
     }
@@ -234,7 +234,7 @@ stable class gui {
      * makes them jerkier, not slower. The lowest rate is 1 (anything below,
      * except 0, counts as 1).
      */
-    static def frame_rate(frames: _int64) {
+    static def frame_rate(frames: long) {
         if(frames < 0) {
             frames = 1;
         }
@@ -242,7 +242,7 @@ stable class gui {
     }
 
     /** the frame rate in force (0: no limit) */
-    static def frame_rate() : _int64 {
+    static def frame_rate() : long {
         return ui_host.frame_limit;
     }
 
@@ -379,12 +379,12 @@ stable class gui {
     }
 
     /** run `action` once, `seconds` from now. Returns the timer; .cancel() stops it. (timer.sharp) */
-    static def after(seconds: decimal, action: ()()) : timer {
+    static def after(seconds: double, action: ()()) : timer {
         return new timer(seconds, 0, action);
     }
 
     /** run `action` every `seconds`, until the timer it returns is cancelled. (timer.sharp) */
-    static def every(seconds: decimal, action: ()()) : timer {
+    static def every(seconds: double, action: ()()) : timer {
         return new timer(seconds, seconds, action);
     }
 
@@ -394,13 +394,13 @@ stable class gui {
      * parent rebuilds). Read it with .value while building; assign .value to
      * change it - whatever was built from it is built again.
      */
-    static def state(first: _int64) : state<_int64> {
-        return new state<_int64>(first);
+    static def state(first: long) : state<long> {
+        return new state<long>(first);
     }
 
     /** a decimal state: gui.state(0.5) */
-    static def state(first: decimal) : state<decimal> {
-        return new state<decimal>(first);
+    static def state(first: double) : state<double> {
+        return new state<double>(first);
     }
 
     /** a text state: gui.state("") */
@@ -572,11 +572,11 @@ stable class gui {
 
     /** inside lazy_column { } or lazy_row { }: one item, built when it scrolls into view */
     static def item(block: ()()) {
-        lazy_target("item { ... }").add_section(1, { i: _int64 -> block(); });
+        lazy_target("item { ... }").add_section(1, { i: long -> block(); });
     }
 
     /** inside lazy_column { } or lazy_row { }: `count` items; item i (from 0) is built by the block when it scrolls into view */
-    static def items(count: _int64, each: (_int64)()) {
+    static def items(count: long, each: (long)()) {
         lazy_target("items(count) { i -> ... }").add_section(count, each);
     }
 
@@ -592,13 +592,13 @@ stable class gui {
     }
 
     /** children in `columns` equal columns, row after row (grid.sharp) */
-    static def grid(columns: _int64, block: ()()) : grid {
+    static def grid(columns: long, block: ()()) : grid {
         made := new grid(columns, 0);
         made.content(block);
         return made;
     }
 
-    static def grid(columns: _int64, look: modifier, block: ()()) : grid {
+    static def grid(columns: long, look: modifier, block: ()()) : grid {
         made := new grid(columns, 0);
         look.apply_to(made.node());
         made.content(block);
@@ -606,13 +606,13 @@ stable class gui {
     }
 
     /** a grid with as many equal columns as fit, each at least `least` pixels wide (grid.sharp) */
-    static def grid_fit(least: decimal, block: ()()) : grid {
+    static def grid_fit(least: double, block: ()()) : grid {
         made := new grid(1, least);
         made.content(block);
         return made;
     }
 
-    static def grid_fit(least: decimal, look: modifier, block: ()()) : grid {
+    static def grid_fit(least: double, look: modifier, block: ()()) : grid {
         made := new grid(1, least);
         look.apply_to(made.node());
         made.content(block);
@@ -639,13 +639,13 @@ stable class gui {
      *
      *      fade(saved.value) { text("Saved!"); }
      */
-    static def fade(visible: _int64, block: ()()) : fader {
+    static def fade(visible: long, block: ()()) : fader {
         made := new fader(visible);
         made.content(block);
         return made;
     }
 
-    static def fade(visible: _int64, look: modifier, block: ()()) : fader {
+    static def fade(visible: long, look: modifier, block: ()()) : fader {
         made := new fader(visible);
         look.apply_to(made.node());
         made.content(block);
@@ -661,7 +661,7 @@ stable class gui {
      *      row(modifier().right_click { opened.value = 1; }) { ... };
      *      menu(opened) { menu_item("Delete") { remove(); }; }
      */
-    static def menu(open: state<_int64>, block: ()()) : popup {
+    static def menu(open: state<long>, block: ()()) : popup {
         made := new popup(POPUP_AT_MOUSE, { -> open.value = 0; });
         if(open.value != 0) {
             made.content({ ->
@@ -729,7 +729,7 @@ stable class gui {
      *
      * (Compose: ModalBottomSheet. Android: BottomSheetDialogFragment.)
      */
-    static def sheet(open: state<_int64>, block: ()()) : popup {
+    static def sheet(open: state<long>, block: ()()) : popup {
         made := new popup(POPUP_BOTTOM, { -> open.value = 0; });
         if(open.value != 0) {
             made.content({ ->
@@ -814,11 +814,11 @@ stable class gui {
     }
 
     /** a small filled dot with a count; nothing at all when the count is 0 (chip.sharp) */
-    static def badge(count: _int64) : badge {
+    static def badge(count: long) : badge {
         return new badge(count);
     }
 
-    static def badge(count: _int64, look: modifier) : badge {
+    static def badge(count: long, look: modifier) : badge {
         made := new badge(count);
         look.apply_to(made.node());
         return made;
@@ -851,7 +851,7 @@ stable class gui {
      *          button("Delete") { remove(); confirm.value = 0; }.danger();
      *      }
      */
-    static def dialog(open: state<_int64>, block: ()()) : popup {
+    static def dialog(open: state<long>, block: ()()) : popup {
         made := new popup(POPUP_CENTER, { -> open.value = 0; });
         if(open.value != 0) {
             made.content({ ->
@@ -1009,7 +1009,7 @@ stable class gui {
     }
 
     /** exactly this many pixels of empty room (along the row or column it is in, and across) */
-    static def gap(pixels: decimal) : spacer {
+    static def gap(pixels: double) : spacer {
         made := new spacer();
         made.node().fixed_w = pixels;
         made.node().fixed_h = pixels;
@@ -1061,11 +1061,11 @@ stable class gui {
     }
 
     /** a bar that shows how far along something is: 0 = nothing, 1 = done (progress_bar.sharp) */
-    static def progress(fraction: decimal) : progress_bar {
+    static def progress(fraction: double) : progress_bar {
         return new progress_bar(fraction);
     }
 
-    static def progress(fraction: decimal, look: modifier) : progress_bar {
+    static def progress(fraction: double, look: modifier) : progress_bar {
         made := new progress_bar(fraction);
         look.apply_to(made.node());
         return made;
@@ -1085,44 +1085,44 @@ stable class gui {
     }
 
     /** a box you tick, bound to a 0/1 state (checkbox.sharp) */
-    static def checkbox(words: string, value: state<_int64>) : checkbox {
+    static def checkbox(words: string, value: state<long>) : checkbox {
         return new checkbox(words, value);
     }
 
     /** ... the caption built from the widgets the block makes: checkbox(agreed) { text("I agree"); } */
-    static def checkbox(value: state<_int64>, caption: ()()) : checkbox {
+    static def checkbox(value: state<long>, caption: ()()) : checkbox {
         return new checkbox(value, caption);
     }
 
-    static def checkbox(value: state<_int64>, look: modifier, caption: ()()) : checkbox {
+    static def checkbox(value: state<long>, look: modifier, caption: ()()) : checkbox {
         made := new checkbox(value, caption);
         look.apply_to(made.node());
         return made;
     }
 
-    static def checkbox(words: string, value: state<_int64>, look: modifier) : checkbox {
+    static def checkbox(words: string, value: state<long>, look: modifier) : checkbox {
         made := new checkbox(words, value);
         look.apply_to(made.node());
         return made;
     }
 
     /** an on/off switch, bound to a 0/1 state (toggle.sharp) */
-    static def toggle(value: state<_int64>) : toggle {
+    static def toggle(value: state<long>) : toggle {
         return new toggle(value);
     }
 
-    static def toggle(value: state<_int64>, look: modifier) : toggle {
+    static def toggle(value: state<long>, look: modifier) : toggle {
         made := new toggle(value);
         look.apply_to(made.node());
         return made;
     }
 
     /** a knob on a track that picks a number between `from` and `to`, bound to a decimal state (slider.sharp) */
-    static def slider(value: state<decimal>, from: decimal, to: decimal) : slider {
+    static def slider(value: state<double>, from: double, to: double) : slider {
         return new slider(value, from, to);
     }
 
-    static def slider(value: state<decimal>, from: decimal, to: decimal, look: modifier) : slider {
+    static def slider(value: state<double>, from: double, to: double, look: modifier) : slider {
         made := new slider(value, from, to);
         look.apply_to(made.node());
         return made;
@@ -1181,7 +1181,7 @@ stable class gui {
      * big, text included and still sharp.
      * (Android: dp / sp and the display density.)
      */
-    static def scale(factor: decimal) {
+    static def scale(factor: double) {
         if(ui_host.current != null) {
             throw new illegal_state_exception("gui.scale(...) sets the size of everything before the window opens: call it before gui.run(...)");
         }
@@ -1201,27 +1201,27 @@ stable class gui {
      *
      *      animated_show(expanded.value) { text("The details ..."); };
      */
-    static def animated_show(visible: _int64, block: ()()) : revealer {
+    static def animated_show(visible: long, block: ()()) : revealer {
         made := new revealer(visible, SHOW_EXPAND);
         made.content(block);
         return made;
     }
 
     /** the same, coming and going another way: SHOW_EXPAND, SHOW_FADE or SHOW_SLIDE */
-    static def animated_show(visible: _int64, how: _int64, block: ()()) : revealer {
+    static def animated_show(visible: long, how: long, block: ()()) : revealer {
         made := new revealer(visible, how);
         made.content(block);
         return made;
     }
 
-    static def animated_show(visible: _int64, look: modifier, block: ()()) : revealer {
+    static def animated_show(visible: long, look: modifier, block: ()()) : revealer {
         made := new revealer(visible, SHOW_EXPAND);
         look.apply_to(made.node());
         made.content(block);
         return made;
     }
 
-    static def animated_show(visible: _int64, how: _int64, look: modifier, block: ()()) : revealer {
+    static def animated_show(visible: long, how: long, look: modifier, block: ()()) : revealer {
         made := new revealer(visible, how);
         look.apply_to(made.node());
         made.content(block);
@@ -1284,7 +1284,7 @@ stable class gui {
      *
      * (Android: MaterialDatePicker. Compose: DatePickerDialog.)
      */
-    static def date_picker(open: state<_int64>, value: state<date>) : popup {
+    static def date_picker(open: state<long>, value: state<date>) : popup {
         return dialog(open, { ->
             text(date_words(value.value)).size(20).bold();
             month_view(value, modifier().fill_width());
@@ -1297,7 +1297,7 @@ stable class gui {
     }
 
     /** a dialog to pick a time of day, there while `open` is not 0 (see date_picker) */
-    static def time_picker(open: state<_int64>, value: state<time_of_day>) : popup {
+    static def time_picker(open: state<long>, value: state<time_of_day>) : popup {
         return dialog(open, { ->
             text("Set the time").size(20).bold();
             time_view(value, modifier().fill_width());
@@ -1310,15 +1310,15 @@ stable class gui {
 
     /** a date the way people write it: "Tue 17 Nov 2026" */
     static def date_words(day: date) : string {
-        number : _int64 = day.day();
-        year : _int64 = day.year();
+        number : long = day.day();
+        year : long = day.year();
         return day.day_of_week().short_name() + " " + number + " " + day.month_of_year().short_name() + " " + year;
     }
 
     /** a time of day as "09:30" */
     static def time_words(at: time_of_day) : string {
-        hour : _int64 = at.hour();
-        minute : _int64 = at.minute();
+        hour : long = at.hour();
+        minute : long = at.minute();
         words : string = "";
         if(hour < 10) { words = words + "0"; }
         words = words + hour + ":";
@@ -1377,11 +1377,11 @@ stable class gui {
      *
      *      theme_choice := saved("theme", 0);
      */
-    static def saved(key: string, first: _int64) : state<_int64> {
+    static def saved(key: string, first: long) : state<long> {
         return saved_maker.whole(key, first);
     }
 
-    static def saved(key: string, first: decimal) : state<decimal> {
+    static def saved(key: string, first: double) : state<double> {
         return saved_maker.number(key, first);
     }
 
@@ -1433,35 +1433,35 @@ stable class gui {
     }
 
     /** one choice out of several: all radios sharing a state form a group; this one stands for `stands_for` (radio.sharp) */
-    static def radio(words: string, choice: state<_int64>, stands_for: _int64) : radio {
+    static def radio(words: string, choice: state<long>, stands_for: long) : radio {
         return new radio(words, choice, stands_for);
     }
 
     /** ... the caption built from the widgets the block makes: radio(size, 2) { text("Large"); } */
-    static def radio(choice: state<_int64>, stands_for: _int64, caption: ()()) : radio {
+    static def radio(choice: state<long>, stands_for: long, caption: ()()) : radio {
         return new radio(choice, stands_for, caption);
     }
 
-    static def radio(choice: state<_int64>, stands_for: _int64, look: modifier, caption: ()()) : radio {
+    static def radio(choice: state<long>, stands_for: long, look: modifier, caption: ()()) : radio {
         made := new radio(choice, stands_for, caption);
         look.apply_to(made.node());
         return made;
     }
 
-    static def radio(words: string, choice: state<_int64>, stands_for: _int64, look: modifier) : radio {
+    static def radio(words: string, choice: state<long>, stands_for: long, look: modifier) : radio {
         made := new radio(words, choice, stands_for);
         look.apply_to(made.node());
         return made;
     }
 
     /** a strip of titles that chooses a page: tabs(page) { tab("One"); tab("Two"); } (tabs.sharp) */
-    static def tabs(choice: state<_int64>, block: ()()) : tab_strip {
+    static def tabs(choice: state<long>, block: ()()) : tab_strip {
         made := new tab_strip(choice);
         made.content(block);
         return made;
     }
 
-    static def tabs(choice: state<_int64>, look: modifier, block: ()()) : tab_strip {
+    static def tabs(choice: state<long>, look: modifier, block: ()()) : tab_strip {
         made := new tab_strip(choice);
         look.apply_to(made.node());
         made.content(block);
@@ -1492,11 +1492,11 @@ stable class gui {
     }
 
     /** pick one named choice from a menu that drops down: dropdown(choice) { option("A"); option("B"); } (dropdown.sharp) */
-    static def dropdown(choice: state<_int64>, block: ()()) : dropdown {
+    static def dropdown(choice: state<long>, block: ()()) : dropdown {
         return new dropdown(choice, options_of(block));
     }
 
-    static def dropdown(choice: state<_int64>, look: modifier, block: ()()) : dropdown {
+    static def dropdown(choice: state<long>, look: modifier, block: ()()) : dropdown {
         made := new dropdown(choice, options_of(block));
         look.apply_to(made.node());
         return made;
@@ -1517,8 +1517,8 @@ stable class gui {
     private static def options_of(block: ()()) : list<menu_option> {
         gathered : view = scope.collect("dropdown", block);
         choices := new list<menu_option>();
-        count : _int64 = gathered.kid_count();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = gathered.kid_count();
+        for(i : long = 0; i < count; i++) {
             choices.add(gathered.kids.at(i).how as menu_option);
         }
         return choices;
@@ -1566,13 +1566,13 @@ stable class gui {
      * inside chart { }: a row of numbers as bars; with a name, the legend and the marker can say whose
      * they are. With a block, the widgets it makes stand on every bar: `it` is the bar's mark (charts/series.sharp)
      */
-    static def bars(values: decimal[]) : bar_series {
+    static def bars(values: double[]) : bar_series {
         made := new bar_series("", values);
         chart.inside("bars(...)").add(made);
         return made;
     }
 
-    static def bars(name: string, values: decimal[]) : bar_series {
+    static def bars(name: string, values: double[]) : bar_series {
         made := new bar_series(name, values);
         chart.inside("bars(...)").add(made);
         return made;
@@ -1590,13 +1590,13 @@ stable class gui {
         return made;
     }
 
-    static def bars(values: decimal[], on_each: (mark)()) : bar_series {
+    static def bars(values: double[], on_each: (mark)()) : bar_series {
         made := bars(values);
         made.viewer = on_each;
         return made;
     }
 
-    static def bars(name: string, values: decimal[], on_each: (mark)()) : bar_series {
+    static def bars(name: string, values: double[], on_each: (mark)()) : bar_series {
         made := bars(name, values);
         made.viewer = on_each;
         return made;
@@ -1618,13 +1618,13 @@ stable class gui {
      * inside chart { }: a row of numbers as a line through its points. With a block, the widgets it
      * makes stand above every point: `it` is the point's mark (charts/series.sharp)
      */
-    static def line(values: decimal[]) : line_series {
+    static def line(values: double[]) : line_series {
         made := new line_series("", values);
         chart.inside("line(...)").add(made);
         return made;
     }
 
-    static def line(name: string, values: decimal[]) : line_series {
+    static def line(name: string, values: double[]) : line_series {
         made := new line_series(name, values);
         chart.inside("line(...)").add(made);
         return made;
@@ -1642,13 +1642,13 @@ stable class gui {
         return made;
     }
 
-    static def line(values: decimal[], on_each: (mark)()) : line_series {
+    static def line(values: double[], on_each: (mark)()) : line_series {
         made := line(values);
         made.viewer = on_each;
         return made;
     }
 
-    static def line(name: string, values: decimal[], on_each: (mark)()) : line_series {
+    static def line(name: string, values: double[], on_each: (mark)()) : line_series {
         made := line(name, values);
         made.viewer = on_each;
         return made;
@@ -1751,7 +1751,7 @@ stable class gui {
     }
 
     /** one row of numbers as bars, with both axes and level lines: the whole chart in one word */
-    static def bar_chart(values: decimal[]) : chart {
+    static def bar_chart(values: double[]) : chart {
         return chart({ ->
             bars(values);
             x_axis();
@@ -1760,7 +1760,7 @@ stable class gui {
         });
     }
 
-    static def bar_chart(values: decimal[], look: modifier) : chart {
+    static def bar_chart(values: double[], look: modifier) : chart {
         return chart(look, { ->
             bars(values);
             x_axis();
@@ -1770,7 +1770,7 @@ stable class gui {
     }
 
     /** one row of numbers as a line, with both axes and level lines */
-    static def line_chart(values: decimal[]) : chart {
+    static def line_chart(values: double[]) : chart {
         return chart({ ->
             line(values);
             x_axis();
@@ -1779,7 +1779,7 @@ stable class gui {
         });
     }
 
-    static def line_chart(values: decimal[], look: modifier) : chart {
+    static def line_chart(values: double[], look: modifier) : chart {
         return chart(look, { ->
             line(values);
             x_axis();
@@ -1791,12 +1791,12 @@ stable class gui {
     // ================================================================ colours
 
     /** A solid colour, each channel 0..255: rgb(24, 28, 40). */
-    static def rgb(r: _int32, g: _int32, b: _int32) : color {
+    static def rgb(r: int, g: int, b: int) : color {
         return new color(r, g, b, 255);
     }
 
     /** A colour that can be see-through: alpha 0 (invisible) .. 255 (solid). */
-    static def rgba(r: _int32, g: _int32, b: _int32, a: _int32) : color {
+    static def rgba(r: int, g: int, b: int, a: int) : color {
         return new color(r, g, b, a);
     }
 
@@ -1807,12 +1807,12 @@ stable class gui {
      * inside. For a colour worked out while painting; one that never changes
      * is best written as the hex number, or packed once and kept.
      */
-    static def pack(r: _int64, g: _int64, b: _int64) : _int64 {
+    static def pack(r: long, g: long, b: long) : long {
         return pack(r, g, b, 255);
     }
 
     /** the same with an alpha: 0 (invisible) .. 255 (solid) */
-    static def pack(r: _int64, g: _int64, b: _int64, a: _int64) : _int64 {
+    static def pack(r: long, g: long, b: long, a: long) : long {
         if(r < 0) { r = 0; }
         if(r > 255) { r = 255; }
         if(g < 0) { g = 0; }
@@ -1831,7 +1831,7 @@ stable class gui {
      * painter, show the frame (window.sharp). gui.run does all of this for
      * you; use this only for a program that wants the raw loop.
      */
-    static def window(title: string, width: _int32, height: _int32) : window {
+    static def window(title: string, width: int, height: int) : window {
         return new window(title, width, height);
     }
 
@@ -1845,17 +1845,17 @@ stable class gui {
         return new window(title, default_width(), default_height(), opened_as);
     }
 
-    static def window(title: string, width: _int32, height: _int32, opened_as: window_mode) : window {
+    static def window(title: string, width: int, height: int, opened_as: window_mode) : window {
         return new window(title, width, height, opened_as);
     }
 
     /** The system's standard font at this size in pixels, for painter.text. Needs an open window. */
-    static def font(size: decimal) : font {
+    static def font(size: double) : font {
         return new font("", size);
     }
 
     /** Your own font file (.ttf / .otf) at this size in pixels, for painter.text. Needs an open window. */
-    static def font(path: string, size: decimal) : font {
+    static def font(path: string, size: double) : font {
         return new font(path, size);
     }
 

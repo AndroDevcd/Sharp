@@ -32,7 +32,7 @@ class social_app : social {
         }
     }
 
-    override def user(id: _int64) : account? {
+    override def user(id: long) : account? {
         lock(data.guard) {
             row := data.user_row_of(id);
             if(row == null) { return null; }
@@ -40,44 +40,44 @@ class social_app : social {
         }
     }
 
-    override def posts_of(id: _int64, limit: _int64) : list<post> {
+    override def posts_of(id: long, limit: long) : list<post> {
         lock(data.guard) {
             row := data.user_row_of(id);
             if(row == null) { throw new http_error(404, "no such user"); }
             if(limit < 1) { limit = 1; }
             if(limit > 50) { limit = 50; }
             answer := new list<post>();
-            for(i : _int64 = row!!.posts.size() - 1; i >= 0 && answer.size() < limit; i--) {
+            for(i : long = row!!.posts.size() - 1; i >= 0 && answer.size() < limit; i--) {
                 answer.add(data.post_of(row!!.posts.at(i)));
             }
             return answer;
         }
     }
 
-    override def search_users(q: string, limit: _int64) : list<account> {
+    override def search_users(q: string, limit: long) : list<account> {
         lock(data.guard) {
             answer := new list<account>();
             found := data.search_users(q, limit);
-            for(i : _int64 = 0; i < found.size(); i++) { answer.add(data.account_of(found.at(i))); }
+            for(i : long = 0; i < found.size(); i++) { answer.add(data.account_of(found.at(i))); }
             return answer;
         }
     }
 
-    override def search_posts(q: string, limit: _int64) : list<post> {
+    override def search_posts(q: string, limit: long) : list<post> {
         lock(data.guard) {
             answer := new list<post>();
             found := data.search_posts(q, limit);
-            for(i : _int64 = 0; i < found.size(); i++) { answer.add(data.post_of(found.at(i))); }
+            for(i : long = 0; i < found.size(); i++) { answer.add(data.post_of(found.at(i))); }
             return answer;
         }
     }
 
-    override def feed(limit: _int64, token: string) : list<post> {
+    override def feed(limit: long, token: string) : list<post> {
         lock(data.guard) {
             row := data.who(token);
             answer := new list<post>();
             found := data.feed_of(row, limit);
-            for(i : _int64 = 0; i < found.size(); i++) { answer.add(data.post_of(found.at(i))); }
+            for(i : long = 0; i < found.size(); i++) { answer.add(data.post_of(found.at(i))); }
             return answer;
         }
     }
@@ -89,7 +89,7 @@ class social_app : social {
         }
     }
 
-    override def one_post(id: _int64) : post? {
+    override def one_post(id: long) : post? {
         lock(data.guard) {
             row := data.find_post(id);
             if(row == null) { return null; }
@@ -97,7 +97,7 @@ class social_app : social {
         }
     }
 
-    override def remove_post(id: _int64, token: string) {
+    override def remove_post(id: long, token: string) {
         lock(data.guard) {
             row := data.who(token);
             found := data.find_post(id);
@@ -107,7 +107,7 @@ class social_app : social {
         }
     }
 
-    override def like(id: _int64, token: string) : post {
+    override def like(id: long, token: string) : post {
         lock(data.guard) {
             row := data.who(token);
             found := data.find_post(id);
@@ -117,7 +117,7 @@ class social_app : social {
         }
     }
 
-    override def unlike(id: _int64, token: string) : post {
+    override def unlike(id: long, token: string) : post {
         lock(data.guard) {
             row := data.who(token);
             found := data.find_post(id);
@@ -127,7 +127,7 @@ class social_app : social {
         }
     }
 
-    override def add_comment(id: _int64, wanted: new_comment, token: string) : comment {
+    override def add_comment(id: long, wanted: new_comment, token: string) : comment {
         lock(data.guard) {
             row := data.who(token);
             found := data.find_post(id);
@@ -141,12 +141,12 @@ class social_app : social {
         }
     }
 
-    override def comments_of(id: _int64) : list<comment> {
+    override def comments_of(id: long) : list<comment> {
         lock(data.guard) {
             found := data.find_post(id);
             if(found == null) { throw new http_error(404, "no such post"); }
             answer := new list<comment>();
-            for(i : _int64 = 0; i < found!!.comments.size(); i++) {
+            for(i : long = 0; i < found!!.comments.size(); i++) {
                 one := found!!.comments.at(i);
                 shown := new comment();
                 shown.id = one.id;
@@ -158,7 +158,7 @@ class social_app : social {
         }
     }
 
-    override def follow(id: _int64, token: string) : account {
+    override def follow(id: long, token: string) : account {
         lock(data.guard) {
             row := data.who(token);
             data.follow(row, id);
@@ -166,7 +166,7 @@ class social_app : social {
         }
     }
 
-    override def unfollow(id: _int64, token: string) : account {
+    override def unfollow(id: long, token: string) : account {
         lock(data.guard) {
             row := data.who(token);
             data.unfollow(row, id);

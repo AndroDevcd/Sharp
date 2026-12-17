@@ -29,15 +29,15 @@ def print_syntax_tree(p: parse_state) {
     print(text.build());
 }
 
-def print_node(p: parse_state, node: _int64, depth: _int64, text: string_builder) {
-    for(i : _int64 = 0; i < depth; i++) {
+def print_node(p: parse_state, node: long, depth: long, text: string_builder) {
+    for(i : long = 0; i < depth; i++) {
         text.append("  ");
     }
 
-    kind : _int64 = p.tree.kinds!![node];
+    kind : long = p.tree.kinds!![node];
     text.append(node_kind_name(kind));
     if(shows_its_token(kind)) {
-        token : _int64 = p.tree.tokens!![node];
+        token : long = p.tree.tokens!![node];
         if(token < p.count) {
             text.append("  ");
             text.append(token_text(p.source, p.table, token));
@@ -45,7 +45,7 @@ def print_node(p: parse_state, node: _int64, depth: _int64, text: string_builder
     }
     text.append("\n");
 
-    child : _int64 = p.tree.first_child!![node];
+    child : long = p.tree.first_child!![node];
     while(child >= 0) {
         print_node(p, child, depth + 1, text);
         child = p.tree.next_sibling!![child];
@@ -53,7 +53,7 @@ def print_node(p: parse_state, node: _int64, depth: _int64, text: string_builder
 }
 
 /** the kinds whose token is worth printing (for the others it is only a position) */
-def shows_its_token(kind: _int64) : _int64 {
+def shows_its_token(kind: long) : long {
     return kind == N_NAME || kind == N_MODIFIER || kind == N_CLASS || kind == N_INTERFACE || kind == N_ENUM
         || kind == N_ENUM_VALUE || kind == N_GENERIC_PARAMETER || kind == N_FUNCTION || kind == N_CONSTRUCTOR
         || kind == N_PARAMETER || kind == N_OPERATOR_NAME || kind == N_VARIABLE || kind == N_ALIAS

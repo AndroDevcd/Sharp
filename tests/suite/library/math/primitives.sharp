@@ -8,7 +8,7 @@ import ( std.testing )
  */
 
 /* throws exception number `kind` with the message "m" */
-def throw_kind(kind: decimal) {
+def throw_kind(kind: double) {
     if(kind == 0) throw new invalid_operation_exception("m");
     if(kind == 1) throw new no_such_element_exception("m");
     if(kind == 2) throw new number_format_exception("m");
@@ -23,7 +23,7 @@ def throw_kind(kind: decimal) {
 }
 
 /* which catch clause takes exception number `kind`? */
-def caught_by(kind: decimal): decimal {
+def caught_by(kind: double): double {
     try {
         throw_kind(kind);
     } catch(e: invalid_operation_exception) {
@@ -291,11 +291,11 @@ tests "suite.library.math.primitives" {
         test "double.min_positive_value is above 0" { expect_true(double_ref.min_positive_value > 0); }
         test "half of double.min_positive_value is 0" { expect(double_ref.min_positive_value / 2).should_be(0); }
         test "1 + epsilon is above 1" {
-            one_more : decimal = 1 + double_ref.epsilon;
+            one_more : double = 1 + double_ref.epsilon;
             expect_true(one_more > 1);
         }
         test "1 + epsilon / 2 is 1" {
-            half_more : decimal = 1 + double_ref.epsilon / 2;
+            half_more : double = 1 + double_ref.epsilon / 2;
             expect(half_more).should_be(1);
         }
 
@@ -305,15 +305,15 @@ tests "suite.library.math.primitives" {
             expect(top.value).should_be(2147483647);
         }
         test "one more wraps around" {
-            wrapped : _int32 = int_ref.max_value + 1;
+            wrapped : int = int_ref.max_value + 1;
             expect_true(wrapped < 0);
         }
         test "a byte can hold 255" {
-            top_byte : _uint8 = uchar_ref.max_value;
+            top_byte : uchar = uchar_ref.max_value;
             expect(top_byte).should_be(255);
         }
         test "256 wraps to 0" {
-            over_byte : _uint8 = uchar_ref.max_value + 1;
+            over_byte : uchar = uchar_ref.max_value + 1;
             expect(over_byte).should_be(0);
         }
     }
@@ -474,7 +474,7 @@ tests "suite.library.math.primitives" {
 
     tests "exceptions" {
         test "each exception reaches its own catch clause" {
-            for(kind : decimal = 0; kind <= 10; kind++) {
+            for(kind : double = 0; kind <= 10; kind++) {
                 expect(caught_by(kind)).named("exception number " + kind).should_be(kind);
             }
         }
@@ -491,8 +491,8 @@ tests "suite.library.math.primitives" {
 
         // every one of them is an exception
         test "catch(exception) takes all eleven" {
-            reached : decimal = 0;
-            for(kind : decimal = 0; kind <= 10; kind++) {
+            reached : double = 0;
+            for(kind : double = 0; kind <= 10; kind++) {
                 try {
                     throw_kind(kind);
                 } catch(e: exception) {
@@ -504,7 +504,7 @@ tests "suite.library.math.primitives" {
 
         // the hierarchy: a base class clause takes its subclasses
         test "division_by_zero_exception is an arithmetic_exception" {
-            where : decimal = 0;
+            where : double = 0;
             try {
                 throw new division_by_zero_exception("x");
             } catch(e: arithmetic_exception) {
@@ -513,7 +513,7 @@ tests "suite.library.math.primitives" {
             expect(where).should_be(1);
         }
         test "overflow_exception is an arithmetic_exception" {
-            where : decimal = 0;
+            where : double = 0;
             try {
                 throw new overflow_exception("x");
             } catch(e: arithmetic_exception) {
@@ -522,7 +522,7 @@ tests "suite.library.math.primitives" {
             expect(where).should_be(1);
         }
         test "number_format_exception is an illegal_argument_exception" {
-            where : decimal = 0;
+            where : double = 0;
             try {
                 throw new number_format_exception("x");
             } catch(e: illegal_argument_exception) {
@@ -531,7 +531,7 @@ tests "suite.library.math.primitives" {
             expect(where).should_be(1);
         }
         test "parse_exception is an illegal_argument_exception" {
-            where : decimal = 0;
+            where : double = 0;
             try {
                 throw new parse_exception("x");
             } catch(e: illegal_argument_exception) {

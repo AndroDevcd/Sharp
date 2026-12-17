@@ -13,19 +13,19 @@ import ( std.testing )
 
 // ---- custom exception classes
 class parse_error base exception {
-    line : decimal = 0;
+    line : double = 0;
 
-    public parse_error(message: string, at_line: decimal) -> base(message) {
+    public parse_error(message: string, at_line: double) -> base(message) {
         line = at_line;
     }
 }
 
 // a second level of inheritance: number_error -> parse_error -> exception
 class number_error base parse_error {
-    public number_error(message: string, at_line: decimal) -> base(message, at_line) {}
+    public number_error(message: string, at_line: double) -> base(message, at_line) {}
 }
 
-class shape { sides : decimal = 0; }
+class shape { sides : double = 0; }
 class holder { excuse item : shape; }
 
 /* what the code went through, e.g. "try,catch,after" */
@@ -44,7 +44,7 @@ def always_throws() {
     throw new illegal_state_exception("always");
 }
 
-def throw_kind(kind: decimal) {
+def throw_kind(kind: double) {
     if(kind == 1) throw new illegal_state_exception("kind one");
     if(kind == 2) throw new illegal_argument_exception("kind two");
     if(kind == 3) throw new parse_error("kind three", 30);
@@ -53,7 +53,7 @@ def throw_kind(kind: decimal) {
 }
 
 /** which catch clause takes exception number `kind`? Clauses are tried top to bottom. */
-def which_clause(kind: decimal): decimal {
+def which_clause(kind: double): double {
     try {
         throw_kind(kind);
         return 0;                               // nothing was thrown
@@ -71,15 +71,15 @@ def which_clause(kind: decimal): decimal {
 }
 
 // three functions deep: level1 -> level2 -> level3 throws
-def level3(n: decimal): decimal {
+def level3(n: double): double {
     if(n < 0) throw new illegal_argument_exception("negative");
     return n * 2;
 }
-def level2(n: decimal): decimal { return level3(n) + 1; }
-def level1(n: decimal): decimal { return level2(n) + 1; }
+def level2(n: double): double { return level3(n) + 1; }
+def level1(n: double): double { return level2(n) + 1; }
 
 /** an exception handled inside a function never reaches the caller */
-def safe_double(n: decimal): decimal {
+def safe_double(n: double): double {
     try {
         return level3(n);
     } catch(e: illegal_argument_exception) {
@@ -107,10 +107,10 @@ def rethrow_wrapped() {
 }
 
 /** adds up 1..limit, but the loop is left by an exception when i reaches stop_at */
-def sum_until(limit: decimal, stop_at: decimal): decimal {
-    total : decimal = 0;
+def sum_until(limit: double, stop_at: double): double {
+    total : double = 0;
     try {
-        for(i : decimal = 1; i <= limit; i++) {
+        for(i : double = 1; i <= limit; i++) {
             if(i == stop_at) throw new exception("stop");
             total += i;
         }
@@ -122,19 +122,19 @@ def sum_until(limit: decimal, stop_at: decimal): decimal {
 
 /** throws from a method that is called on an object */
 class account {
-    balance : decimal = 100;
+    balance : double = 100;
 
-    def withdraw(amount: decimal) {
+    def withdraw(amount: double) {
         if(amount > balance) throw new illegal_argument_exception("insufficient funds");
         balance -= amount;
     }
 }
 
-def read_sides(s: shape): decimal {
+def read_sides(s: shape): double {
     return s.sides;
 }
 
-def read_element(numbers: decimal[], index: decimal): decimal {
+def read_element(numbers: double[], index: double): double {
     return numbers[index];
 }
 
@@ -199,7 +199,7 @@ tests "suite.exceptions.basics" {
 
     // ---- an exception thrown in a called function
     test "an exception from a called function is caught, with its message" {
-        caught : decimal = 0;
+        caught : double = 0;
         message : string = "nothing caught";
         try {
             always_throws();
@@ -215,9 +215,9 @@ tests "suite.exceptions.basics" {
     // ---- through three levels of calls
     test "no exception: level1(5)" { expect(level1(5)).should_be(12); }
     test "an exception three calls down is caught three calls up, and the assignment does not happen" {
-        caught : decimal = 0;
+        caught : double = 0;
         message : string = "nothing caught";
-        result : decimal = 0;
+        result : double = 0;
         try {
             result = level1(0 - 5);
         } catch(e: illegal_argument_exception) {
@@ -243,7 +243,7 @@ tests "suite.exceptions.basics" {
 
     // ---- catch by base class
     test "illegal_state_exception caught as exception: the message is kept" {
-        caught : decimal = 0;
+        caught : double = 0;
         message : string = "nothing caught";
         try {
             throw new illegal_state_exception("derived");
@@ -256,7 +256,7 @@ tests "suite.exceptions.basics" {
     }
 
     test "exception caught as throwable: the message is kept" {
-        caught : decimal = 0;
+        caught : double = 0;
         message : string = "nothing caught";
         try {
             throw new exception("as throwable");
@@ -270,7 +270,7 @@ tests "suite.exceptions.basics" {
 
     // (catching by a user-defined base class: fixes.sharp)
     test "number_error caught as exception, two levels up" {
-        caught : decimal = 0;
+        caught : double = 0;
         message : string = "nothing caught";
         try {
             throw new number_error("two levels", 3);
@@ -283,7 +283,7 @@ tests "suite.exceptions.basics" {
     }
 
     test "number_error caught as throwable, three levels up" {
-        caught : decimal = 0;
+        caught : double = 0;
         try {
             throw new number_error("three levels", 3);
         } catch(e: throwable) {
@@ -293,7 +293,7 @@ tests "suite.exceptions.basics" {
     }
 
     test "assertion_error caught as error" {
-        caught : decimal = 0;
+        caught : double = 0;
         try {
             throw new assertion_error("an error");
         } catch(e: error) {
@@ -333,7 +333,7 @@ tests "suite.exceptions.basics" {
     // ---- custom exception classes carry their own data
     test "a custom exception carries its message and its field" {
         message : string = "nothing caught";
-        line : decimal = 0;
+        line : double = 0;
         try {
             throw new parse_error("unexpected token", 17);
         } catch(e: parse_error) {
@@ -345,7 +345,7 @@ tests "suite.exceptions.basics" {
     }
     test "a derived custom exception carries its message and the inherited field" {
         message : string = "nothing caught";
-        line : decimal = 0;
+        line : double = 0;
         try {
             throw_kind(4);
         } catch(e: number_error) {
@@ -360,7 +360,7 @@ tests "suite.exceptions.basics" {
     test "an exception made first and thrown later is the object that is caught" {
         prepared := new parse_error("prepared", 5);
         prepared.line = 6;
-        line : decimal = 0;
+        line : double = 0;
         same : bool = false;
         try {
             throw prepared;
@@ -375,7 +375,7 @@ tests "suite.exceptions.basics" {
     // ---- rethrowing the same exception
     test "a rethrown exception keeps its message and field: inner catch first, then the outer one" {
         message : string = "nothing caught";
-        line : decimal = 0;
+        line : double = 0;
         try {
             rethrow_same();
         } catch(e: parse_error) {
@@ -390,7 +390,7 @@ tests "suite.exceptions.basics" {
 
     // ---- throwing a new exception from a catch block
     test "a new exception thrown from a catch block is the one caught" {
-        caught : decimal = 0;
+        caught : double = 0;
         message : string = "nothing caught";
         try {
             rethrow_wrapped();
@@ -444,8 +444,8 @@ tests "suite.exceptions.basics" {
 
     // ---- code after a handled exception continues normally
     test "a loop keeps going after each handled exception" {
-        total : decimal = 0;
-        for(i : decimal = 1; i <= 5; i++) {
+        total : double = 0;
+        for(i : double = 1; i <= 5; i++) {
             try {
                 if(i % 2 == 0) throw new exception("even");
                 total += i;                         // 1 + 3 + 5
@@ -462,8 +462,8 @@ tests "suite.exceptions.basics" {
 
     // ---- many exceptions one after the other
     test "1000 exceptions thrown and caught" {
-        handled : decimal = 0;
-        for(i : decimal = 0; i < 1000; i++) {
+        handled : double = 0;
+        for(i : double = 0; i < 1000; i++) {
             try {
                 throw_kind(i % 5 + 1);
             } catch(e: exception) {
@@ -477,7 +477,7 @@ tests "suite.exceptions.basics" {
     test "an exception thrown by a method leaves the object as it was" {
         acct := new account();
         acct.withdraw(30);
-        caught : decimal = 0;
+        caught : double = 0;
         message : string = "nothing caught";
         try {
             acct.withdraw(500);
@@ -492,7 +492,7 @@ tests "suite.exceptions.basics" {
 
     // ---- variables assigned before the throw keep their values
     test "assignments before the throw are kept" {
-        progress : decimal = 0;
+        progress : double = 0;
         try {
             progress = 1;
             progress = 2;
@@ -505,7 +505,7 @@ tests "suite.exceptions.basics" {
 
     // ---- the helpers in std
     test "assert(false) throws assertion_error, with the message" {
-        caught : decimal = 0;
+        caught : double = 0;
         message : string = "nothing caught";
         try {
             assert(1 == 2, "one is not two");
@@ -518,7 +518,7 @@ tests "suite.exceptions.basics" {
     }
 
     test "assert(true) does not throw" {
-        caught : decimal = 0;
+        caught : double = 0;
         try {
             assert(2 == 2, "fine");
         } catch(e: assertion_error) {
@@ -528,7 +528,7 @@ tests "suite.exceptions.basics" {
     }
 
     test "todo() throws not_implemented_error, with the message" {
-        caught : decimal = 0;
+        caught : double = 0;
         message : string = "nothing caught";
         try {
             todo("write this later");
@@ -541,7 +541,7 @@ tests "suite.exceptions.basics" {
     }
 
     test "runtime_error() makes a runtime_exception, with the message" {
-        caught : decimal = 0;
+        caught : double = 0;
         message : string = "nothing caught";
         try {
             throw runtime_error("made by runtime_error()");
@@ -555,7 +555,7 @@ tests "suite.exceptions.basics" {
 
     // the short alias names are the same classes
     test "illegal_state_exception is illegal_state_exception" {
-        caught : decimal = 0;
+        caught : double = 0;
         try {
             throw new illegal_state_exception("alias");
         } catch(e: illegal_state_exception) {
@@ -564,7 +564,7 @@ tests "suite.exceptions.basics" {
         expect(caught).should_be(1);
     }
     test "out_of_bounds_exception is out_of_bounds_exception" {
-        caught : decimal = 0;
+        caught : double = 0;
         try {
             throw new out_of_bounds_exception("alias");
         } catch(e: out_of_bounds_exception) {
@@ -575,7 +575,7 @@ tests "suite.exceptions.basics" {
 
     // ---- built-in error: using a null object
     test "reading a field of null throws nullptr_exception" {
-        caught : decimal = 0;
+        caught : double = 0;
         nothing : shape;                            // never assigned: null
         try {
             println("sides " + nothing.sides);
@@ -587,7 +587,7 @@ tests "suite.exceptions.basics" {
     }
 
     test "writing a field of null throws nullptr_exception" {
-        caught : decimal = 0;
+        caught : double = 0;
         nothing : shape;
         try {
             nothing.sides = 4;
@@ -599,7 +599,7 @@ tests "suite.exceptions.basics" {
     }
 
     test "null access in a called function, caught as exception" {
-        caught : decimal = 0;
+        caught : double = 0;
         nothing : shape;
         try {
             read_sides(nothing);
@@ -610,7 +610,7 @@ tests "suite.exceptions.basics" {
     }
 
     test "null field of an object" {
-        caught : decimal = 0;
+        caught : double = 0;
         box := new holder();                        // box.item was never assigned
         try {
             box.item.sides = 3;
@@ -621,8 +621,8 @@ tests "suite.exceptions.basics" {
     }
 
     test "indexing a null array throws nullptr_exception" {
-        caught : decimal = 0;
-        no_array : decimal[];
+        caught : double = 0;
+        no_array : double[];
         try {
             no_array[0] = 1;
         } catch(e: nullptr_exception) {
@@ -632,10 +632,10 @@ tests "suite.exceptions.basics" {
     }
 
     test "a null array element" {
-        caught : decimal = 0;
+        caught : double = 0;
         shapes := new shape[3];                     // three null elements
         try {
-            seen_sides : decimal = shapes[1].sides;
+            seen_sides : double = shapes[1].sides;
         } catch(e: nullptr_exception) {
             caught = 1;
         }
@@ -644,17 +644,17 @@ tests "suite.exceptions.basics" {
 
     // ---- built-in error: array index out of bounds
     tests "bounds" {
-        numbers : decimal[];
+        numbers : double[];
         before_each {
-            numbers = new decimal[3];
+            numbers = new double[3];
             numbers[0] = 10;
             numbers[1] = 20;
             numbers[2] = 30;
         }
 
         test "writing one past the end throws out_of_bounds_exception" {
-            caught : decimal = 0;
-            index : decimal = 3;
+            caught : double = 0;
+            index : double = 3;
             try {
                 numbers[index] = 1;
             } catch(e: out_of_bounds_exception) {
@@ -664,9 +664,9 @@ tests "suite.exceptions.basics" {
         }
 
         test "reading one past the end throws, and nothing is read" {
-            caught : decimal = 0;
-            index : decimal = 3;
-            seen : decimal = 0;
+            caught : double = 0;
+            index : double = 3;
+            seen : double = 0;
             try {
                 seen = numbers[index];
             } catch(e: out_of_bounds_exception) {
@@ -677,8 +677,8 @@ tests "suite.exceptions.basics" {
         }
 
         test "a negative index throws" {
-            caught : decimal = 0;
-            index : decimal = 0 - 1;
+            caught : double = 0;
+            index : double = 0 - 1;
             try {
                 numbers[index] = 1;
             } catch(e: out_of_bounds_exception) {
@@ -688,7 +688,7 @@ tests "suite.exceptions.basics" {
         }
 
         test "out of bounds in a called function, caught as exception; the array still works" {
-            caught : decimal = 0;
+            caught : double = 0;
             try {
                 read_element(numbers, 100);
             } catch(e: exception) {
@@ -701,9 +701,9 @@ tests "suite.exceptions.basics" {
     }
 
     test "out of bounds on an array of objects" {
-        caught : decimal = 0;
+        caught : double = 0;
         shapes := new shape[3];
-        index : decimal = 3;
+        index : double = 3;
         try {
             shapes[index] = new shape();
         } catch(e: out_of_bounds_exception) {
@@ -714,8 +714,8 @@ tests "suite.exceptions.basics" {
 
     // ---- built-in error: a cast that cannot work (the runtime reports it as illegal_state_exception)
     test "casting a number array to a class throws illegal_state_exception" {
-        caught : decimal = 0;
-        anything : object = new decimal[2];             // an array of numbers is not a shape
+        caught : double = 0;
+        anything : object = new double[2];             // an array of numbers is not a shape
         try {
             s := anything as shape;
             fail_test("no exception");
@@ -726,8 +726,8 @@ tests "suite.exceptions.basics" {
     }
 
     test "a correct cast does not throw" {
-        caught : decimal = 0;
-        sides : decimal = 0;
+        caught : double = 0;
+        sides : double = 0;
         anything : object = new shape();
         try {
             s := anything as shape;

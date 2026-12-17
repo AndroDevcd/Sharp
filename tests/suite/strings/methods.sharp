@@ -13,8 +13,8 @@ import ( std.testing )
  * Sharp - so the checks go through variables.)
  */
 
-def count_char(text: string, wanted: char_ref) : decimal {
-    found : decimal = 0;
+def count_char(text: string, wanted: char_ref) : double {
+    found : double = 0;
     foreach(ch in text) {
         if(ch == wanted.value) {
             found++;
@@ -50,10 +50,10 @@ tests "suite.strings.methods" {
     }
 
     // ---- at and [] give the character as a char object
-    test "at(0) is 'h'" { expect(hello.at(0).value).should_be(104); }
-    test "at(4) is 'o'" { expect(hello.at(4).value).should_be(111); }
-    test "at(5) is the space" { expect(hello.at(5).value).should_be(32); }
-    test "at(10) is the last character 'd'" { expect(hello.at(10).value).should_be(100); }
+    test "at(0) is 'h'" { expect(hello.at(0)).should_be(104); }
+    test "at(4) is 'o'" { expect(hello.at(4)).should_be(111); }
+    test "at(5) is the space" { expect(hello.at(5)).should_be(32); }
+    test "at(10) is the last character 'd'" { expect(hello.at(10)).should_be(100); }
     test "[0] is the same as at(0)" { expect(hello[0].value).should_be(104); }
     test "at(0) == 'h'" { expect_true((hello.at(0) == 'h')); }
     test "'h' < 'e'" { expect_false((hello.at(0) < hello.at(1))); }
@@ -116,12 +116,12 @@ tests "suite.strings.methods" {
     test "different strings" { expect_false((abc == hello)); }
     test "different strings are !=" { expect_true((abc != hello)); }
     test "if(a == b)" {
-        taken : decimal = 0;
+        taken : double = 0;
         if(abc == also_abc) { taken = 1; }
         expect(taken).should_be(1);
     }
     test "if(a != b)" {
-        taken : decimal = 0;
+        taken : double = 0;
         if(abc != hello) { taken = 1; }
         expect(taken).should_be(1);
     }
@@ -180,7 +180,7 @@ tests "suite.strings.methods" {
     test "+ whole number" { expect("n=" + 5).should_be("n=5"); }
     test "+ two numbers appends each" { expect("a" + 1 + 2).should_be("a12"); }
     test "+ native variable is written the short way" {
-        x : decimal = 2.5;
+        x : double = 2.5;
         expect("x=" + x).should_be("x=2.5");
     }
     test "+ int object" {
@@ -218,30 +218,30 @@ tests "suite.strings.methods" {
     // a string built in a loop
     test "100 times \"ab\" in a loop" {
         grown := "";
-        for(k : decimal = 0; k < 100; k++) {
+        for(k : double = 0; k < 100; k++) {
             grown += "ab";
         }
         expect(grown.size()).named("size").should_be(200);
         expect_true(grown.starts_with("abab"));
-        expect(grown.at(199).value).named("last character is 'b'").should_be(98);
+        expect(grown.at(199)).named("last character is 'b'").should_be(98);
     }
 
     // ---- escapes inside a literal are one character each
     test "\\n and \\t are one character each" {
         escapes := "a\nb\tc";
         expect(escapes.size()).named("size of \"a\\nb\\tc\"").should_be(5);
-        expect(escapes.at(1).value).named("\\n is 10").should_be(10);
-        expect(escapes.at(3).value).named("\\t is 9").should_be(9);
+        expect(escapes.at(1)).named("\\n is 10").should_be(10);
+        expect(escapes.at(3)).named("\\t is 9").should_be(9);
     }
     test "an escaped quote is one character" {
         quoted := "say \"hi\"";
         expect(quoted.size()).named("size with escaped quotes").should_be(8);
-        expect(quoted.at(4).value).named("\\\" is 34").should_be(34);
+        expect(quoted.at(4)).named("\\\" is 34").should_be(34);
     }
     test "an escaped backslash is one character" {
         slash := "a\\b";
         expect(slash.size()).named("size of a\\\\b").should_be(3);
-        expect(slash.at(1).value).named("\\\\ is 92").should_be(92);
+        expect(slash.at(1)).named("\\\\ is 92").should_be(92);
     }
 
     // ---- two variables, one string
@@ -276,8 +276,8 @@ tests "suite.strings.methods" {
         expect(sizeof(elements)).named("get_elements size").should_be(11);
         expect(elements[0]).named("get_elements [0]").should_be(104);
     }
-    test "a literal is an _int8[] of character codes" {
-        raw : _int8[] = "raw";
+    test "a literal is an char[] of character codes" {
+        raw : char[] = "raw";
         expect(sizeof(raw)).named("size").should_be(3);
         expect(raw[2]).named("raw[2]").should_be(119);
     }

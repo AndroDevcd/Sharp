@@ -54,7 +54,7 @@ Neither form appears in the library, the tests or the benchmarks.
 - `get` / `set` after a LOCAL variable declaration are not accessors (they
   were, for every declaration).
 - A native type or a function type written where a value is expected
-  (`x := _int8;`): it parsed and was rejected later; now it is a syntax error.
+  (`x := char;`): it parsed and was rejected later; now it is a syntax error.
 - An expression that starts with `.` or `?.`.
 - Stray `{ }` inside a class body.
 - Modifiers in front of `mutate`, `component`, `obfuscate` (they were dropped
@@ -117,7 +117,7 @@ What the parser reads today that the lists above do not have. The files named ar
 - `native "group" { }` and `extern "library" { }` blocks, at the top of a file and inside a
   class; `...` as the last parameter of an extern function (`sni.md`, `extern.md`).
 - `: self` as a result type.
-- `bool` as a native type; a `?` after a number type (`_int64?`, `decimal?`, `bool?`).
+- `bool` as a native type; a `?` after a number type (`long?`, `double?`, `bool?`).
 - The built-in generic calls `mock<t>()`, `subject<t>()`, `mocked<t>()`, `provide<t>() { }`, and
   `replaceable<t>() { }` inside `single { }` / `factory { }`.
 - `goto` has an error of its own: it is not part of the language.

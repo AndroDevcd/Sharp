@@ -8,12 +8,12 @@ import ( std.io )
  *      annotation path(name: string) on param
  *
  *      class api {
- *          def user(@path("id") id: _int64, quick: bool) : string { ... }
+ *          def user(@path("id") id: long, quick: bool) : string { ... }
  *      }
  *
  *      user := reflect.of<api>().function("user")!!;
  *      first := user.parameter(0)!!;
- *      first.type.name                     // "_int64"
+ *      first.type.name                     // "long"
  *      first.find<path>()!!.name           // "id"
  *      user.parameter(1)!!.has<path>()     // false
  *      user.parameter(2)                   // null: it has two
@@ -32,10 +32,10 @@ class parameter_info {
     /** the function or the constructor it is a parameter of */
     owner : function_info;
     /** its place among the parameters, from 0 */
-    place : _int64;
+    place : long;
     type : type_info;
 
-    parameter_info(owner: function_info, place: _int64) {
+    parameter_info(owner: function_info, place: long) {
         self->owner = owner;
         self->place = place;
         type = owner.parameters.at(place);
@@ -63,7 +63,7 @@ class parameter_info {
     /** take its annotation t off; false when it had none */
     def remove<t>() : bool { return annotation_lists.take<t>(annotation.on_param, owner.id, place); }
 
-    /** "parameter 0 of app#api.user : _int64" */
+    /** "parameter 0 of app#api.user : long" */
     override def to_string() : string? {
         return "parameter " + place + " of " + owner.full_name + " : " + type.name;
     }

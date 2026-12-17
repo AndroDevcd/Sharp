@@ -18,9 +18,9 @@ mod main;
  * object's class decides which `sides` runs).
  */
 class counter {
-    count : _int64 = 10;
-    static made : _int64 = 100;
-    step : _int64;
+    count : long = 10;
+    static made : long = 100;
+    step : long;
 
     init {
         step = 2;
@@ -34,27 +34,27 @@ class counter {
         count += step;
     }
 
-    def value() : _int64 {
+    def value() : long {
         return count;
     }
 }
 
 interface figure {
-    def sides() : _int64;
+    def sides() : long;
 }
 
 class square : figure {
-    override def sides() : _int64 { return 4; }
+    override def sides() : long { return 4; }
 }
 
 class triangle : figure {
-    override def sides() : _int64 { return 3; }
+    override def sides() : long { return 3; }
 }
 
 class base_thing {
-    id : _int64;
+    id : long;
 
-    base_thing(id: _int64) {
+    base_thing(id: long) {
         self->id = id;
     }
 }
@@ -62,7 +62,7 @@ class base_thing {
 class thing base base_thing {
     thing() -> base(7) { }
 
-    def id_plus(n: _int64) : _int64 {
+    def id_plus(n: long) : long {
         return id + n;
     }
 }
@@ -87,7 +87,7 @@ def main() {
     shapes := new figure[2];
     shapes[0] = new square();
     shapes[1] = new triangle();
-    total : _int64 = 0;
+    total : long = 0;
     foreach(s in shapes) {
         total += s.sides();
     }
@@ -109,7 +109,7 @@ def main() {
  */
 
 /** a whole number, then a line end */
-def show(n: _int64) {
+def show(n: long) {
     asm {
         loadl ebx, [n]
         put ebx
@@ -119,7 +119,7 @@ def show(n: _int64) {
 }
 
 /** a decimal, then a line end */
-def show_decimal(d: decimal) {
+def show_decimal(d: double) {
     asm {
         loadl ebx, [d]
         dput ebx

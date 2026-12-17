@@ -25,7 +25,7 @@ def be_the_child(what: string) {
         thread.sleep(3000);
         println(" done");
     } else if(what == "many") {
-        for(i : _int64 = 0; i < 20000; i++) {
+        for(i : long = 0; i < 20000; i++) {
             println("line " + i);
         }
         print("the end");
@@ -35,7 +35,7 @@ def be_the_child(what: string) {
     } else if(what == "pieces") {
         print("a");
         print(1);
-        print(new _int8[] { 'b', 'c' });
+        print(new char[] { 'b', 'c' });
         println();
         println(2.5);
         print("");
@@ -47,9 +47,9 @@ def be_the_child(what: string) {
 def unix_lines(text: string) : string {
     from := text.data;
     if(sizeof(from) == 0) { return ""; }
-    kept := new _int8[sizeof(from)];
-    count : _int64 = 0;
-    for(i : _int64 = 0; i < sizeof(from); i++) {
+    kept := new char[sizeof(from)];
+    count : long = 0;
+    for(i : long = 0; i < sizeof(from); i++) {
         if(from[i] != 13) {
             kept[count] = from[i];
             count++;
@@ -101,11 +101,11 @@ tests "print_is_seen" {
         asking.wait();
     }
     test "what was printed before a long wait is out long before the wait ends" {
-        started : _int64 = nano_time().value;
+        started : long = nano_time();
         waiting := child("wait");
         running = waiting;
         first := waiting.read_text(100);
-        milliseconds : _int64 = (nano_time().value - started) / 1000000;
+        milliseconds : long = (nano_time() - started) / 1000000;
         expect(first).should_be("working");
         expect_true(milliseconds < 2000);
         expect(unix_lines(waiting.read_all_text())).should_be(" done\n");

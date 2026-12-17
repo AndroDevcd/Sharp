@@ -34,7 +34,7 @@ class ipc_generator base generator<ipc> {
 
             /** ... the same functions, each going to a worker process that is free; \`t\` is the @ipc_service class a worker runs */
             class ${base_name}_pool<t base ${target.full_name}> base std.ipc#ipc_pool : ${target.full_name} {
-                ${base_name}_pool(count: _int64) {
+                ${base_name}_pool(count: long) {
                     kind := std.reflect#reflect.of<t>();
                     if(!kind.has<std.ipc#ipc_service>()) {
                         throw new std.ipc#ipc_exception("std.ipc: " + kind.full_name + " is not an @ipc_service class");
@@ -42,7 +42,7 @@ class ipc_generator base generator<ipc> {
                     setup(kind.full_name, count);
                 }
                 /** (for code a generator writes, std.ipc#process) the workers run the @ipc_service class of that full name */
-                ${base_name}_pool(count: _int64, service_class: std#string) {
+                ${base_name}_pool(count: long, service_class: std#string) {
                     setup(service_class, count);
                 }
                 ${generated_code.lines(calls)}
@@ -70,7 +70,7 @@ class ipc_generator base generator<ipc> {
         handed := new list<string>();
         sent := new list<string>();
         read := new list<string>();
-        place : _int64 = 0;
+        place : long = 0;
         foreach(parameter in function.parameters) {
             if(!parameter.type.is_known) {
                 code.error_at(target, parameter, function, "has no type");

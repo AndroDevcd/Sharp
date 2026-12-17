@@ -109,7 +109,7 @@ class basket {
     private items : list<string> = new list<string>();
 
     def add(item: string) { items.add(item); }
-    def count() : _int64 { return items.size(); }
+    def count() : long { return items.size(); }
 
     def describe() : string {
         line := "";
@@ -161,31 +161,31 @@ mod app;
 
 interface shape {
     def name() : string;
-    def area() : decimal;
+    def area() : double;
 }
 
 class circle : shape {
-    radius : decimal;
-    circle(radius: decimal) { self->radius = radius; }
+    radius : double;
+    circle(radius: double) { self->radius = radius; }
 
     override def name() : string { return "circle"; }
-    override def area() : decimal { return 3.14159 * radius * radius; }
+    override def area() : double { return 3.14159 * radius * radius; }
 }
 
 class rectangle : shape {
-    width : decimal;
-    height : decimal;
-    rectangle(width: decimal, height: decimal) {
+    width : double;
+    height : double;
+    rectangle(width: double, height: double) {
         self->width = width;
         self->height = height;
     }
 
     override def name() : string { return "rectangle"; }
-    override def area() : decimal { return width * height; }
+    override def area() : double { return width * height; }
 }
 
 // a generic function: one definition, any type
-def largest<T>(items: list<T>, score: (T)(decimal)) : T {
+def largest<T>(items: list<T>, score: (T)(double)) : T {
     best := items.at(0);
     foreach(item in items) {
         if(score(item) > score(best)) { best = item; }
@@ -201,7 +201,7 @@ def find(shapes: list<shape>, name: string) : shape? {
     return null;
 }
 
-def corners(s: shape) : decimal {
+def corners(s: shape) : double {
     when(s.name()) {
         "circle" -> { return 0; }
         "rectangle", "square" -> { return 4; }
@@ -240,6 +240,8 @@ What that used:
 | | |
 |---|---|
 | `x := value` | the type is worked out for you |
+| `int`, `long`, `double`, `bool` ... | plain numbers: each variable has its own value (`j := i; j = 7` leaves `i` alone). `x := 5` is an `int`, `3000000000` a `long`, `1.5` a `double` |
+| `long_ref`, `int_ref`, `double_ref` ... | a number as an object, shared by every variable that holds it: for an `object`, or when a change must be seen through another variable. `long?` is a plain number that may be null |
 | `"$name"`, `"${a + b}"` | values inside text |
 | `"\$5"`, `"\n"`, `"\t"`, `"\""`, `"\\"` | escapes: a dollar sign itself (`"\$name"` is the text `$name`, not a value), a new line, a tab, a quote, a backslash (also `$$` for one dollar sign) |
 | `class circle : shape` | a class that implements an interface (`class dog base animal` inherits) |
@@ -248,7 +250,7 @@ What that used:
 | `shape?`, `x?.y`, `x ?: y`, `x!!` | types that may be null, and the three ways to handle one. `x!!` throws when `x` is null. |
 | `when(value) { ... }` | a multi-way branch, with no fall through |
 | `f(a) { it.area() }` | a trailing block; `{ a, b -> ... }` names its parameters |
-| `(T)(decimal)` | the type of a function that takes a `T` and gives a `decimal` |
+| `(T)(double)` | the type of a function that takes a `T` and gives a `double` |
 
 ## 5. Dictionaries, with and apply
 
@@ -258,7 +260,7 @@ mod app;
 
 class car {
     plate : string = "";
-    wheels : _int64 = 4;
+    wheels : long = 4;
 
     def describe() : string { return "$plate on $wheels wheels"; }
 }
@@ -335,16 +337,16 @@ mod app;
 
 class player {
     name : string;
-    const lives : _int64 = 3;
-    private points : _int64 = 0;
-    best : _int64? = null;                          // a number that may be null
+    const lives : long = 3;
+    private points : long = 0;
+    best : long? = null;                          // a number that may be null
     team : list<string> = new list<string>();       // cannot be null, so it is given a value
     friend : player? = null;                        // may be missing
     excuse coach : player;                          // set later
 
     player(name: string) { self->name = name; }
 
-    def score(more: _int64) : self { points += more; return self; }
+    def score(more: long) : self { points += more; return self; }
 
     def finish() : self {
         if(points > (best ?: 0)) { best = points; }
@@ -388,7 +390,7 @@ What that used:
 
 | | |
 |---|---|
-| `best : _int64? = null` | a number that may be null. The same for `decimal?`, `bool?` and the other number types. |
+| `best : long? = null` | a number that may be null. The same for `double?`, `bool?` and the other number types. |
 | `best ?: 0`, `best!!`, `with(best) as n { }` | it is used like any value that may be null. Inside the `with` block, `n` is the plain number. |
 | `x!!` | throws `nullptr_exception` when `x` is null |
 | `team : list<string> = ...` | a field that cannot be null must be given a value: where it is declared, in an `init { }` block, or in every constructor |
@@ -407,7 +409,7 @@ mod app;
 class engine { }
 
 class car {
-    const wheels : _int64 = 4;
+    const wheels : long = 4;
     private key : string = "secret";
     motor : engine;
 
@@ -444,7 +446,7 @@ import (
     std.testing
 )
 
-def add(a: decimal, b: decimal) : decimal { return a + b; }
+def add(a: double, b: double) : double { return a + b; }
 
 tests "adding" {
     test "two and two is four" {
@@ -590,18 +592,18 @@ mod app;
 import ( std.testing, std.di )
 
 class payment_gateway {
-    def charge(amount: _int64) : bool { return true; }     // talks to the bank
+    def charge(amount: long) : bool { return true; }     // talks to the bank
 }
 
 class mailer {
-    def receipt(to: string, amount: _int64) { }             // sends a mail
+    def receipt(to: string, amount: long) { }             // sends a mail
 }
 
 class checkout {
     inject gateway : payment_gateway;
     inject mail : mailer;
 
-    def sell(to: string, amount: _int64) : bool {
+    def sell(to: string, amount: long) : bool {
         if(!gateway.charge(amount)) { return false; }
         mail.receipt(to, amount);
         return true;
@@ -710,10 +712,10 @@ mod shop;
 import ( std.testing )
 
 class till {
-    total : _int64 = 0;
-    items : _int64 = 0;
+    total : long = 0;
+    items : long = 0;
 
-    def add(price: _int64) {
+    def add(price: long) {
         if(price < 0) {
             throw new exception("a price cannot be negative");
         }
@@ -721,7 +723,7 @@ class till {
         items++;
     }
 
-    def discounted(percent: _int64) : _int64 {
+    def discounted(percent: long) : long {
         if(percent <= 0) {
             return total;
         }
@@ -789,21 +791,21 @@ The profiler says where the time went. The program times itself while it runs:
 ```javascript
 mod bakery;
 
-def knead(turns: _int64) : _int64 {
-    sum : _int64 = 0;
-    for(i : _int64 = 0; i < turns; i++) {
+def knead(turns: long) : long {
+    sum : long = 0;
+    for(i : long = 0; i < turns; i++) {
         sum += i;
     }
     return sum;
 }
 
-def label(loaf: _int64) : string {
+def label(loaf: long) : string {
     return "loaf " + loaf;
 }
 
-def bake(loaves: _int64) : _int64 {
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < loaves; i++) {
+def bake(loaves: long) : long {
+    total : long = 0;
+    for(i : long = 0; i < loaves; i++) {
         total += knead(250);
         total += label(i).size();
     }
@@ -811,8 +813,8 @@ def bake(loaves: _int64) : _int64 {
 }
 
 def main() {
-    total : _int64 = 0;
-    for(day : _int64 = 0; day < 3; day++) {
+    total : long = 0;
+    for(day : long = 0; day < 3; day++) {
         total += bake(100);
     }
     println("baked $total");
@@ -955,7 +957,7 @@ def main() {
   `.spin(...)`, `.click { ... }`.
 - **The space**: x to the right, y up, z towards you; one unit is a metre.
 - **Colours are numbers**: `0xD63031FF` is red, green, blue and alpha, two hex digits each.
-  One kept in a variable needs its type written: `red : _int64 = 0xD63031FF;`.
+  One kept in a variable needs its type written: `red : long = 0xD63031FF;`.
 - **Your own models** come from `.obj`, `.gltf` and `.glb` files; your own shapes from
   `mesh` (corners and triangles). `terrain` makes land from a height function and
   `scatter(thing, count)` strews copies over it.
@@ -981,13 +983,13 @@ import ( std.c )
 
 extern "c" {
     def strlen(text: string) : c_size;
-    def qsort(items: _int32[], count: c_size, width: c_size, compare: (pointer, pointer)(c_int));
+    def qsort(items: int[], count: c_size, width: c_size, compare: (pointer, pointer)(c_int));
 }
 
 def main() {
     println("strlen says " + strlen("hello, C"));
 
-    numbers := new _int32[] { 42, 7, 19, 3 };
+    numbers := new int[] { 42, 7, 19, 3 };
     qsort(numbers, 4, 4, { a: pointer, b: pointer ->
         return c_memory.view(a, 4).int32_at(0) - c_memory.view(b, 4).int32_at(0);
     });

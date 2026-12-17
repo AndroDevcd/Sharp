@@ -102,7 +102,7 @@ class hone_commands {
         rs.downloads = true;
         answer := rs.resolve(wanted);
         warn(answer);
-        count : _int64 = 0;
+        count : long = 0;
         foreach(item in answer.items) { if(!item.package.linked) { count++; } }
         if(locked) {
             refuse_an_incomplete_lock(answer, before);
@@ -184,7 +184,7 @@ class hone_commands {
                 .with_help("`hone packages` lists what is");
         }
         versions := new list<string>();
-        total : _int64 = 0;
+        total : long = 0;
         foreach(item in doomed) {
             versions.add(item.version);
             total = total + file_utils.size_of_tree(item.folder);
@@ -478,7 +478,7 @@ class hone_commands {
         placed := new list<string>();
         roots := new list<resolved_package>();
         foreach(item in answer.items) { if(asker_of(item) == "") { roots.add(item); } }
-        for(i : _int64 = 0; i < roots.size(); i++) {
+        for(i : long = 0; i < roots.size(); i++) {
             branch_into(answer, roots.at(i), "", 0, "", rows, placed);
         }
         // whatever the walk did not reach (a ring of packages that need each other) is listed at the left
@@ -495,7 +495,7 @@ class hone_commands {
     }
 
     /** a package, then what it needed, each of those with what they needed */
-    private def branch_into(answer: resolution, item: resolved_package, prefix: string, columns: _int64, continued: string,
+    private def branch_into(answer: resolution, item: resolved_package, prefix: string, columns: long, continued: string,
                             rows: list<listed_package>, placed: list<string>) {
         address : string = item.package.address.text();
         if(placed.contains(address)) { return; }
@@ -511,7 +511,7 @@ class hone_commands {
         foreach(other in answer.items) {
             if(asker_of(other) == address && !placed.contains(other.package.address.text())) { kids.add(other); }
         }
-        for(i : _int64 = 0; i < kids.size(); i++) {
+        for(i : long = 0; i < kids.size(); i++) {
             last : bool = i == kids.size() - 1;
             branch_into(answer, kids.at(i), package_listing.branch_of(continued, last), columns + 3,
                         package_listing.continued_for(continued, last), rows, placed);

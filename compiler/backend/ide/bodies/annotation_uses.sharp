@@ -39,21 +39,21 @@ def add_annotation_uses(prog: sharp_program, walker: use_walker, bodies: file_bo
     if(declared == null || declared!!.annotations == null) { return; }
     tree : syntax_tree = bodies.file.unit.parsed!!.tree;
     slots : annotation_uses[]? = declared!!.annotations!!;
-    for(i : _int64 = 0; i < sizeof(slots); i++) {
+    for(i : long = 0; i < sizeof(slots); i++) {
         found := slots!![i];
         if(found == null) { continue; }
-        for(j : _int64 = 0; j < found!!.uses.size(); j++) {
+        for(j : long = 0; j < found!!.uses.size(); j++) {
             use := found!!.uses.at(j);
             // (`a, b : int_ref` has the same annotations on both names: one use, at the first)
             if(use.target_node != i) { continue; }
-            name_node : _int64 = tree.child_of_kind(use.node, N_TYPE_NAME);
+            name_node : long = tree.child_of_kind(use.node, N_TYPE_NAME);
             if(name_node < 0) { continue; }
-            token : _int64 = type_name_token(tree, name_node);
+            token : long = type_name_token(tree, name_node);
             if(token < 0) { continue; }
             add_use(bodies, token, 1, job.files.index_of(use.declaration.unit), use.declaration.node, 0 - 1);
             if(use.made != null && use.made!!.kind == BX_NEW) {
                 values : list<bound_expression> = (use.made!! as bound_new).arguments;
-                for(k : _int64 = 0; k < values.size(); k++) {
+                for(k : long = 0; k < values.size(); k++) {
                     // (a default is the declaration's own text, in another file: only what is written here)
                     if(values.at(k).unit == bodies.file.unit) { walk_annotation_value(walker, bodies, values.at(k)); }
                 }
@@ -73,7 +73,7 @@ def walk_annotation_value(walker: use_walker, bodies: file_bodies, value: bound_
     while(inner.kind == BX_CONVERSION) { inner = (inner as bound_conversion).operand; }
     if(inner.kind == BX_ARRAY_LITERAL) {
         items : list<bound_expression> = (inner as bound_array_literal).items;
-        for(i : _int64 = 0; i < items.size(); i++) { walk_annotation_value(walker, bodies, items.at(i)); }
+        for(i : long = 0; i < items.size(); i++) { walk_annotation_value(walker, bodies, items.at(i)); }
         return;
     }
     if(inner.kind == BX_CALL && inner.unit == bodies.file.unit) {
@@ -86,7 +86,7 @@ def walk_annotation_value(walker: use_walker, bodies: file_bodies, value: bound_
         if(named != null) {
             tree : syntax_tree = bodies.file.unit.parsed!!.tree;
             // the name as written ends in the class: `user`, `shop#user`, `outer.inner`
-            last : _int64 = call.node;
+            last : long = call.node;
             while(tree.last_child!![last] >= 0) { last = tree.last_child!![last]; }
             declared : sharp_declaration = named!!.written;
             add_use(bodies, tree.tokens!![last], 1, walker.job.files.index_of(declared.unit), declared.node, 0 - 1);

@@ -34,39 +34,39 @@ import (
  * shader. three.js: FogExp2 and a hand-written caustics pass.)
  */
 stable class water {
-    shallow : _int64 = 0x35C6D0FF;      // its colour near the surface
-    deep : _int64 = 0x0A2E4AFF;         // ... and in the deep
-    top : decimal = 40;                 // the height of the surface
-    seen_to : decimal = 70;             // metres one sees through it
-    ripple_light : decimal = 0.7;       // caustics, 0 .. 1
-    shafts : decimal = 0.5;             // light shafts, 0 .. 1
+    shallow : long = 0x35C6D0FF;      // its colour near the surface
+    deep : long = 0x0A2E4AFF;         // ... and in the deep
+    top : double = 40;                 // the height of the surface
+    seen_to : double = 70;             // metres one sees through it
+    ripple_light : double = 0.7;       // caustics, 0 .. 1
+    shafts : double = 0.5;             // light shafts, 0 .. 1
 
-    water(near_surface: _int64, below: _int64) {
+    water(near_surface: long, below: long) {
         shallow = near_surface;
         deep = below;
     }
 
     /** how high the surface is */
-    def surface(height: decimal) : water {
+    def surface(height: double) : water {
         top = height;
         return changed();
     }
 
     /** how many metres one sees through the water: 15 is murky, 70 clear, 150 a tropical sea */
-    def sight(metres: decimal) : water {
+    def sight(metres: double) : water {
         if(metres < 1) { metres = 1; }
         seen_to = metres;
         return changed();
     }
 
     /** the moving light on things: 0 none, 1 strong */
-    def caustics(strength: decimal) : water {
+    def caustics(strength: double) : water {
         ripple_light = strength;
         return changed();
     }
 
     /** the beams of light from the surface: 0 none, 1 strong */
-    def light_shafts(strength: decimal) : water {
+    def light_shafts(strength: double) : water {
         shafts = strength;
         return changed();
     }

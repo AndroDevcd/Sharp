@@ -25,18 +25,18 @@ class new_ticket {
 
 @json
 class ticket {
-    number : _int64 = 0;
+    number : long = 0;
     title : string = "";
 }
 
 class seen {
-    static closed : _int64 = 0;
-    static before : _int64 = 0;
+    static closed : long = 0;
+    static before : long = 0;
 }
 
 @server
 class ticket_server {
-    made : _int64 = 0;
+    made : long = 0;
 
     @GET("/people/{login}")
     def find(login: string) : person? {
@@ -48,9 +48,9 @@ class ticket_server {
     }
 
     @GET("/people/{login}/tickets")
-    def tickets(login: string, @query("per_page") many: _int64, sort: order, page: _int64?, like: string?, open: bool) : list<ticket> {
+    def tickets(login: string, @query("per_page") many: long, sort: order, page: long?, like: string?, open: bool) : list<ticket> {
         all := new list<ticket>();
-        for(i : _int64 = 0; i < many; i++) {
+        for(i : long = 0; i < many; i++) {
             one := new ticket();
             one.number = i + 1;
             one.title = login + "|" + sort.to_string() + "|" + (page == null) + "|" + (like ?: "-") + "|" + open;
@@ -77,12 +77,12 @@ class ticket_server {
     }
 
     @PATCH("/tickets/{number}")
-    def rename(@path("number") which: _int64, @body title: string) : string {
+    def rename(@path("number") which: long, @body title: string) : string {
         return "" + which + " is now " + title;
     }
 
     @DELETE("/tickets/{number}")
-    def close(number: _int64) { seen.closed = number; }
+    def close(number: long) { seen.closed = number; }
 
     @GET("/sorted/{how}")
     def sorted(how: order) : string { return "by " + how.to_string(); }
@@ -94,8 +94,8 @@ class ticket_server {
     def facts() : json_value { return json.parse("{\"routes\":9}"); }
 
     @GET("/numbers")
-    def numbers() : list<_int64> {
-        all := new list<_int64>();
+    def numbers() : list<long> {
+        all := new list<long>();
         all.add(1);
         all.add(2);
         return all;
@@ -115,7 +115,7 @@ interface desk {
     def open(wanted: new_ticket, @header("X-Who") who: string) : ticket;
 
     @DELETE("/tickets/{number}")
-    def close(number: _int64);
+    def close(number: long);
 }
 
 class my_desk : desk {
@@ -131,7 +131,7 @@ class my_desk : desk {
         made.title = wanted.title + "/" + who;
         return made;
     }
-    override def close(number: _int64) { seen.closed = number; }
+    override def close(number: long) { seen.closed = number; }
 }
 
 /** (a server class under another name) */

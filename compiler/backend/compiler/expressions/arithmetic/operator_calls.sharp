@@ -57,7 +57,7 @@ def operator_functions(context: analysis_context, owner: sharp_class, name: stri
  * that means: "the same object" for `==`, E0511 otherwise). An ambiguous
  * choice is reported here (E0503) and gives an error node.
  */
-def call_operator(context: analysis_context, node: _int64, on: bound_expression, name: string,
+def call_operator(context: analysis_context, node: long, on: bound_expression, name: string,
                   arguments: list<call_argument>) : bound_expression? {
     if(on.type.kind != RT_CLASS || on.type.is_array == 1) { return null; }
     owner : sharp_class = on.type.class_of!!;
@@ -82,11 +82,11 @@ def one_argument(value: bound_expression) : list<call_argument> {
     return arguments;
 }
 
-/** "`money` has `operator+` for `money`, `_int64`": what the class does take, for E0511 */
+/** "`money` has `operator+` for `money`, `long`": what the class does take, for E0511 */
 def operator_overloads_text(context: analysis_context, owner: sharp_class, name: string) : string {
     functions := operator_functions(context, owner, name);
     text := new string_builder("");
-    for(i : _int64 = 0; i < functions.size() && i < 8; i++) {
+    for(i : long = 0; i < functions.size() && i < 8; i++) {
         if(i > 0) { text.append(", "); }
         function := functions.at(i);
         if(function.parameters.size() == 0) { text.append("nothing"); }

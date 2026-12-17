@@ -26,8 +26,8 @@ import (
  *      backend/optimizer/bytecode_optimizer.cpp.
  */
 class optimizer_settings {
-    on : _int64 = 0;                    // -O
-    report : _int64 = 0;                // -Oreport
+    on : long = 0;                    // -O
+    report : long = 0;                // -Oreport
     left_out : list<string>;            // the names given with -n<name>
     trace : string = "";                // -Otrace: the full name of the function to show after each pass
 
@@ -36,9 +36,9 @@ class optimizer_settings {
     }
 
     /** is the optimization with this name (one of `optimization_names`) to run? */
-    def runs(name: string) : _int64 {
+    def runs(name: string) : long {
         if(on == 0) { return 0; }
-        for(i : _int64 = 0; i < left_out.size(); i++) {
+        for(i : long = 0; i < left_out.size(); i++) {
             if(left_out.at(i) == name) { return 0; }
         }
         return 1;
@@ -93,16 +93,16 @@ def optimization_names() : list<string> {
 }
 
 /** is `name` an optimization -n<name> can leave out? */
-def is_optimization_name(name: string) : _int64 {
+def is_optimization_name(name: string) : long {
     names := optimization_names();
-    for(i : _int64 = 0; i < names.size(); i++) {
+    for(i : long = 0; i < names.size(); i++) {
         if(names.at(i) == name) { return 1; }
     }
     return 0;
 }
 
 /** does this optimizer have the optimization of that name (else the name is only accepted)? */
-def is_done_here(name: string) : _int64 {
+def is_done_here(name: string) : long {
     return !(name == "stack-forwarding" || name == "loop-registers");
 }
 
@@ -110,6 +110,6 @@ def is_done_here(name: string) : _int64 {
 def optimization_names_text() : string {
     names := optimization_names();
     text := new string_builder("");
-    for(i : _int64 = 0; i < names.size(); i++) { text.append(" " + names.at(i)); }
+    for(i : long = 0; i < names.size(); i++) { text.append(" " + names.at(i)); }
     return text.build();
 }

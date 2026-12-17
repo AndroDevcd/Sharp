@@ -6,10 +6,10 @@ import ( std.io, std.data, std.crypto )
 class session_record {
     id : string;
     values : hash_map<string, string>;
-    created : _int64;
-    last_seen : _int64;
+    created : long;
+    last_seen : long;
 
-    session_record(id: string, values: hash_map<string, string>, created: _int64, last_seen: _int64) {
+    session_record(id: string, values: hash_map<string, string>, created: long, last_seen: long) {
         self->id = id;
         self->values = values;
         self->created = created;
@@ -20,7 +20,7 @@ class session_record {
     def copy() : session_record {
         made := new hash_map<string, string>();
         keys : list<string> = values.keys();
-        for(i : _int64 = 0; i < keys.size(); i++) { made.put(keys.at(i), values.at(keys.at(i))!!); }
+        for(i : long = 0; i < keys.size(); i++) { made.put(keys.at(i), values.at(keys.at(i))!!); }
         return new session_record(id, made, created, last_seen);
     }
 }
@@ -33,10 +33,10 @@ class session_record {
 interface session_store {
     /** the record with that id; null when there is none (or it ran out) */
     def load(id: string) : session_record?;
-    def save(record: session_record, ttl_seconds: _int64);
+    def save(record: session_record, ttl_seconds: long);
     def remove(id: string);
     /** how many sessions are kept */
-    def count() : _int64;
+    def count() : long;
 }
 
 /**
@@ -47,11 +47,11 @@ interface session_store {
  */
 class memory_session_store : session_store {
     private records := new hash_map<string, session_record>();
-    private deadlines := new hash_map<string, _int64>();
-    private most : _int64;
-    private time_source : ()(_int64)? = null;
+    private deadlines := new hash_map<string, long>();
+    private most : long;
+    private time_source : ()(long)? = null;
 
-    memory_session_store(most: _int64) {
+    memory_session_store(most: long) {
         self->most = most < 1 ? 1 : most;
     }
 
@@ -60,12 +60,12 @@ class memory_session_store : session_store {
     }
 
     /** the clock in seconds (the system's without saying): for tests */
-    def set_clock(seconds: ()(_int64)) : self {
+    def set_clock(seconds: ()(long)) : self {
         time_source = seconds;
         return self;
     }
 
-    private def now() : _int64 {
+    private def now() : long {
         if(time_source != null) { return time_source!!(); }
         return net_dates.now_seconds();
     }
@@ -84,7 +84,7 @@ class memory_session_store : session_store {
         return found!!.copy();
     }
 
-    override def save(record: session_record, ttl_seconds: _int64) {
+    override def save(record: session_record, ttl_seconds: long) {
         lock(records) {
             if(records.at(record.id) == null && records.size() >= most) { make_room(); }
             records.put(record.id, record.copy());
@@ -94,15 +94,15 @@ class memory_session_store : session_store {
 
     /** (under the lock) the expired sessions go; when none had run out, the least recently used one */
     private def make_room() {
-        current : _int64 = now();
+        current : long = now();
         keys : list<string> = records.keys();
         oldest : string = "";
-        oldest_seen : _int64 = 0;
+        oldest_seen : long = 0;
         removed : bool = false;
-        for(i : _int64 = 0; i < keys.size(); i++) {
+        for(i : long = 0; i < keys.size(); i++) {
             key : string = keys.at(i);
             if(deadlines.at(key)!! <= current) { records.remove(key); deadlines.remove(key); removed = true; continue; }
-            seen : _int64 = records.at(key)!!.last_seen;
+            seen : long = records.at(key)!!.last_seen;
             if(sizeof(oldest.data) == 0 || seen < oldest_seen) { oldest = key; oldest_seen = seen; }
         }
         if(!removed && sizeof(oldest.data) > 0) { records.remove(oldest); deadlines.remove(oldest); }
@@ -115,8 +115,8 @@ class memory_session_store : session_store {
         }
     }
 
-    override def count() : _int64 {
-        total : _int64 = 0;
+    override def count() : long {
+        total : long = 0;
         lock(records) { total = records.size(); }
         return total;
     }
@@ -137,15 +137,15 @@ class memory_session_store : session_store {
 class session {
     private identity : string;
     private values : hash_map<string, string>;
-    private made_at : _int64;
-    private seen_at : _int64;
+    private made_at : long;
+    private seen_at : long;
     private is_fresh : bool;
     private changed : bool = false;
     private rotated : bool = false;
     private ended : bool = false;
     private old_id : string = "";
 
-    session(record: session_record?, fresh_id: string, now: _int64) {
+    session(record: session_record?, fresh_id: string, now: long) {
         if(record != null) {
             identity = record!!.id;
             values = record!!.values;
@@ -169,9 +169,9 @@ class session {
     def value_or(key: string, fallback: string) : string { return values.at(key) ?: fallback; }
     def contains(key: string) : bool { return values.at(key) != null; }
     def keys() : list<string> { return values.keys(); }
-    def size() : _int64 { return values.size(); }
-    def created() : _int64 { return made_at; }
-    def last_seen() : _int64 { return seen_at; }
+    def size() : long { return values.size(); }
+    def created() : long { return made_at; }
+    def last_seen() : long { return seen_at; }
 
     def put(key: string, value: string) : self {
         if(ended) { throw new illegal_state_exception("the session was destroyed in this request"); }
@@ -216,7 +216,7 @@ class session {
     def needs_save() : bool { return changed || is_fresh && values.size() > 0; }
     def was_rotated() : bool { return rotated; }
     def replaced_id() : string { return old_id; }
-    def record(now: _int64) : session_record { return new session_record(identity, values, made_at, now); }
+    def record(now: long) : session_record { return new session_record(identity, values, made_at, now); }
 }
 
 /**
@@ -268,13 +268,13 @@ class sessions {
     private domain_text : string = "";
     private cookie_secure : bool = true;
     private same_site_text : string = "Lax";
-    private cookie_life : _int64 = 0 - 1;
-    private idle : _int64 = 1800;
-    private absolute : _int64 = 86400;
+    private cookie_life : long = 0 - 1;
+    private idle : long = 1800;
+    private absolute : long = 86400;
     private rolling_cookie : bool = false;
-    private time_source : ()(_int64)? = null;
+    private time_source : ()(long)? = null;
     private open_requests := new hash_map<string, session>();
-    private open_since := new hash_map<string, _int64>();
+    private open_since := new hash_map<string, long>();
 
     private sessions(secret: string) {
         check_secret(secret);
@@ -304,16 +304,16 @@ class sessions {
     /** "Lax" (default), "Strict" or "None" (needs secure) */
     def same_site(value: string) : self { same_site_text = value; return self; }
     /** a persistent cookie living this many seconds (without: a cookie that ends with the browser session) */
-    def cookie_age(seconds: _int64) : self { cookie_life = seconds; return self; }
-    def idle_timeout(seconds: _int64) : self { idle = seconds; return self; }
+    def cookie_age(seconds: long) : self { cookie_life = seconds; return self; }
+    def idle_timeout(seconds: long) : self { idle = seconds; return self; }
     /** the longest a session lives from its making, however often it is used (0: no such limit) */
-    def absolute_timeout(seconds: _int64) : self { absolute = seconds; return self; }
+    def absolute_timeout(seconds: long) : self { absolute = seconds; return self; }
     /** send the cookie again on every response (so a persistent cookie's age restarts) */
     def rolling(yes: bool) : self { rolling_cookie = yes; return self; }
     /** the clock in seconds since 1970: for tests */
-    def set_clock(seconds: ()(_int64)) : self { time_source = seconds; return self; }
+    def set_clock(seconds: ()(long)) : self { time_source = seconds; return self; }
 
-    private def now() : _int64 {
+    private def now() : long {
         if(time_source != null) { return time_source!!(); }
         return net_dates.now_seconds();
     }
@@ -332,7 +332,7 @@ class sessions {
     /** is `signature` the signature of `text` for `purpose` under any of the secrets? (constant time) */
     def verify(purpose: string, text: string, signature: string) : bool {
         good : bool = false;
-        for(i : _int64 = 0; i < secrets.size(); i++) {
+        for(i : long = 0; i < secrets.size(); i++) {
             if(crypto.same(signed_with(secrets.at(i), purpose, text), signature)) { good = true; }
         }
         return good;
@@ -340,10 +340,10 @@ class sessions {
 
     /** the id in a cookie value `<id>.<signature>`; null when it is not signed by one of the secrets */
     def id_from_cookie(value: string) : string? {
-        dot : _int64 = io_strings.index_of(value, '.') as _int64;
+        dot : long = io_strings.index_of(value, '.') as long;
         if(dot != 32) { return null; }
         id : string = io_strings.slice(value, 0, dot);
-        for(i : _int64 = 0; i < 32; i++) { if(character.digit_value(id.data!![i], 16) < 0) { return null; } }
+        for(i : long = 0; i < 32; i++) { if(character.digit_value(id.data!![i], 16) < 0) { return null; } }
         if(!verify("session", id, io_strings.slice_from(value, dot + 1))) { return null; }
         return id;
     }
@@ -371,7 +371,7 @@ class sessions {
     /** (the before hook) find the visitor's session */
     def begin(call: http_exchange) {
         call.headers().remove(REF);
-        current : _int64 = now();
+        current : long = now();
         loaded : session_record? = null;
         sent : http_cookie? = http_cookie.find_in(call.header("Cookie"), name);
         if(sent != null) {
@@ -395,9 +395,9 @@ class sessions {
     }
 
     /** (under the lock) requests that never finished (a handler threw) */
-    private def sweep(current: _int64) {
+    private def sweep(current: long) {
         keys : list<string> = open_since.keys();
-        for(i : _int64 = 0; i < keys.size(); i++) {
+        for(i : long = 0; i < keys.size(); i++) {
             if(current - open_since.at(keys.at(i))!! > 600) { open_requests.remove(keys.at(i)); open_since.remove(keys.at(i)); }
         }
     }
@@ -424,7 +424,7 @@ class sessions {
         call.headers().remove(REF);
         if(made == null) { return; }
         s : session = made!!;
-        current : _int64 = now();
+        current : long = now();
         if(s.is_destroyed()) {
             if(!s.is_new()) { where_kept.remove(s.id()); }
             if(sizeof(s.replaced_id().data) > 0) { where_kept.remove(s.replaced_id()); }
@@ -437,7 +437,7 @@ class sessions {
         if(s.size() == 0 && s.is_new()) { return; }
         stale : bool = !s.is_new() && idle > 0 && current - s.last_seen() > idle / 4;
         if(!s.needs_save() && !stale && !rolling_cookie) { return; }
-        life : _int64 = idle > 0 ? idle : 86400 * 30;
+        life : long = idle > 0 ? idle : 86400 * 30;
         if(absolute > 0 && s.created() + absolute - current < life) { life = s.created() + absolute - current; }
         if(life < 1) { life = 1; }
         where_kept.save(s.record(current), life);
@@ -492,7 +492,7 @@ class csrf_protection {
 
     /** is `given` a token of the session of this request? */
     def valid(call: http_exchange, given: string) : bool {
-        dot : _int64 = io_strings.index_of(given, '.') as _int64;
+        dot : long = io_strings.index_of(given, '.') as long;
         if(dot <= 0 || dot == sizeof(given.data) - 1 || sizeof(given.data) > 200) { return false; }
         s : session = login.of(call);
         return login.verify("csrf", s.id() + ":" + io_strings.slice(given, 0, dot), io_strings.slice_from(given, dot + 1));
@@ -503,9 +503,9 @@ class csrf_protection {
         site : string? = call.header("Sec-Fetch-Site");
         if(origin == null) { return site == null || site!! != "cross-site"; }
         lowered : string = io_strings.to_lower(origin!!);
-        for(i : _int64 = 0; i < trusted.size(); i++) { if(trusted.at(i) == lowered) { return true; } }
+        for(i : long = 0; i < trusted.size(); i++) { if(trusted.at(i) == lowered) { return true; } }
         if(lowered == "null") { return false; }
-        marker : _int64 = io_strings.index_of_text(lowered, "://", 0) as _int64;
+        marker : long = io_strings.index_of_text(lowered, "://", 0) as long;
         if(marker < 0) { return false; }
         host : string? = call.header("Host");
         return host != null && io_strings.slice_from(lowered, marker + 3) == io_strings.to_lower(host!!);
@@ -515,7 +515,7 @@ class csrf_protection {
     def check(call: http_exchange) : bool {
         method : string = call.method();
         if(method == "GET" || method == "HEAD" || method == "OPTIONS" || method == "TRACE") { return true; }
-        for(i : _int64 = 0; i < exempt_paths.size(); i++) { if(io_strings.starts_with(call.path(), exempt_paths.at(i))) { return true; } }
+        for(i : long = 0; i < exempt_paths.size(); i++) { if(io_strings.starts_with(call.path(), exempt_paths.at(i))) { return true; } }
         if(!origin_ok(call)) { return false; }
         given : string? = call.header("X-CSRF-Token");
         if(given == null) { given = call.header("X-XSRF-Token"); }

@@ -18,46 +18,46 @@ import ( std.testing )
  * both: a decimal when either is one, else the wider whole number.
  */
 
-trace : decimal = 0;
+trace : double = 0;
 
 /* appends its digit to trace, so trace shows the order of the calls */
-def mark(digit: decimal): decimal {
+def mark(digit: double): double {
     trace = trace * 10 + digit;
     return digit;
 }
 
-def mark_whole(digit: _int64): _int64 {
+def mark_whole(digit: long): long {
     trace = trace * 10 + digit;
     return digit;
 }
 
-class order_box { n : _int64 = 0; }
+class order_box { n : long = 0; }
 
-def marked_box(digit: decimal, of: order_box) : order_box { trace = trace * 10 + digit; return of; }
-def marked_cells(digit: decimal, of: _int64[]) : _int64[] { trace = trace * 10 + digit; return of; }
+def marked_box(digit: double, of: order_box) : order_box { trace = trace * 10 + digit; return of; }
+def marked_cells(digit: double, of: long[]) : long[] { trace = trace * 10 + digit; return of; }
 
 def yes() : bool { return true; }
 def no() : bool { return false; }
-def half() : decimal { return 0.5; }
-def wide() : _int64 { return 5000000000; }
+def half() : double { return 0.5; }
+def wide() : long { return 5000000000; }
 
 tests "suite.language.operators_evaluation_order" {
     before_each { trace = 0; }
 
     test "a + b evaluates a first" {
-        x : decimal = mark(1) + mark(2);
+        x : double = mark(1) + mark(2);
         expect(trace).should_be(12);
         expect(x).should_be(3);
     }
 
     test "a - b * c evaluates a, then b, then c" {
-        x : decimal = mark(1) - mark(2) * mark(3);
+        x : double = mark(1) - mark(2) * mark(3);
         expect(trace).should_be(123);
         expect(x).should_be(0 - 5);
     }
 
     test "a chain runs in the order written" {
-        x : decimal = mark(9) - mark(2) - mark(3) - mark(1);
+        x : double = mark(9) - mark(2) - mark(3) - mark(1);
         expect(trace).should_be(9231);
         expect(x).should_be(3);
     }
@@ -105,20 +105,20 @@ tests "suite.language.operators_evaluation_order" {
     }
 
     test "parentheses on the right do not run first" {
-        x : decimal = mark(1) + (mark(2) - mark(3));
+        x : double = mark(1) + (mark(2) - mark(3));
         expect(trace).should_be(123);
         expect(x).should_be(0);
     }
 
     test "the left operand is read before the right one changes it" {
-        n : _int64 = 5;
-        x : _int64 = n + (n = 10);
+        n : long = 5;
+        x : long = n + (n = 10);
         expect(x).should_be(15);
-        m : _int64 = 5;
-        y : _int64 = m * m++ - m;
+        m : long = 5;
+        y : long = m * m++ - m;
         expect(y).should_be(19);
-        k : _int64 = 2;
-        z : _int64 = k + k++ + k++ + k;
+        k : long = 2;
+        z : long = k + k++ + k++ + k;
         expect(z).should_be(2 + 2 + 3 + 4);
     }
 
@@ -128,7 +128,7 @@ tests "suite.language.operators_evaluation_order" {
         expect(trace).should_be(12);
         expect(held.n).should_be(2);
         trace = 0;
-        cells := new _int64[4];
+        cells := new long[4];
         marked_cells(1, cells)[mark_whole(2)] = mark_whole(3);
         expect(trace).should_be(123);
         expect(cells[2]).should_be(3);
@@ -139,25 +139,25 @@ tests "suite.language.operators_evaluation_order" {
     }
 
     test "what the target was made of is not changed by the value" {
-        cells := new _int64[4];
-        i : _int64 = 0;
+        cells := new long[4];
+        i : long = 0;
         cells[i] = i = 2;                       // stores at the old i
         expect(cells[0]).should_be(2);
         expect(cells[2]).should_be(0);
-        j : _int64 = 1;
+        j : long = 1;
         cells[j++] = j;                         // the index is 1, the value the new j
         expect(cells[1]).should_be(2);
-        k : _int64 = 3;
+        k : long = 3;
         cells[k] += (k = 0);                    // the old value of cells[3], and still cells[3]
         expect(cells[3]).should_be(0);
         expect(cells[0]).should_be(2);
     }
 
     test "`op=` reads the old value before the value runs" {
-        x : _int64 = 10;
+        x : long = 10;
         x += (x = 5);
         expect(x).should_be(15);
-        y : decimal = 1.5;
+        y : double = 1.5;
         y *= (y = 4);
         expect(y).should_be(6);
         held := new order_box();
@@ -167,13 +167,13 @@ tests "suite.language.operators_evaluation_order" {
     }
 
     test "a choice between a whole number and a decimal is a decimal" {
-        a : decimal = no() ? 0 : half();
+        a : double = no() ? 0 : half();
         expect(a).should_be(0.5);
-        b : decimal = yes() ? 0 : half();
+        b : double = yes() ? 0 : half();
         expect(b).should_be(0);
-        c : decimal = yes() ? half() : 0;
+        c : double = yes() ? half() : 0;
         expect(c).should_be(0.5);
-        d : decimal = no() ? 1 : 2.75;
+        d : double = no() ? 1 : 2.75;
         expect(d).should_be(2.75);
         e := no() ? 1 : 2.75;
         expect(e).should_be(2.75);
@@ -185,16 +185,16 @@ tests "suite.language.operators_evaluation_order" {
         expect(a).should_be(5000000000);
         b := yes() ? wide() : 1;
         expect(b).should_be(5000000000);
-        c : _int64 = no() ? 1 : 2;
+        c : long = no() ? 1 : 2;
         expect(c).should_be(2);
     }
 
     test "a chain of choices with a decimal at the end" {
-        which : _int64 = 3;
-        a : decimal = which == 1 ? 1 : which == 2 ? 2 : 2.5;
+        which : long = 3;
+        a : double = which == 1 ? 1 : which == 2 ? 2 : 2.5;
         expect(a).should_be(2.5);
         which = 1;
-        b : decimal = which == 1 ? 1 : which == 2 ? 2 : 2.5;
+        b : double = which == 1 ? 1 : which == 2 ? 2 : 2.5;
         expect(b).should_be(1);
     }
 }

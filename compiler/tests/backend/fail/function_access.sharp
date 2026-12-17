@@ -6,16 +6,16 @@ mod app;
 // says nothing.
 
 class account {
-    balance : _int64 = 0;
+    balance : long = 0;
         private set amount -> { self->balance = amount; }
 
-    private account(start: _int64) { balance = start; }
+    private account(start: long) { balance = start; }
     account() { }
 
-    private def audit() : _int64 { return balance; }
+    private def audit() : long { return balance; }
     protected def close() { balance = 0; }
 
-    def fine() : _int64 {
+    def fine() : long {
         balance = 5;                // the class itself: its own setter, its own functions
         balance += 1;
         balance++;
@@ -31,10 +31,10 @@ class savings base account {
     }
 }
 
-private def module_secret() : _int64 { return 1; }
+private def module_secret() : long { return 1; }
 
 class reader {
-    def read() : _int64 { return module_secret(); }      // E0700: private to the module's global code
+    def read() : long { return module_secret(); }      // E0700: private to the module's global code
 }
 
 def main() {
@@ -45,6 +45,6 @@ def main() {
     a.balance = 3;                  // E0700: the setter is private
     a.balance += 1;                 // E0700: `+=` writes too
     a.balance++;                    // E0700: and `++`
-    n : _int64 = a.balance;         // reading is public
-    m : _int64 = module_secret();   // the module's global code may
+    n : long = a.balance;         // reading is public
+    m : long = module_secret();   // the module's global code may
 }

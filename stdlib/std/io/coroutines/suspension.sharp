@@ -13,7 +13,7 @@ import (
  *
  * USAGE
  *     launch({ ->
- *         for(i : _int64 = 0; i < 100; i++) {
+ *         for(i : long = 0; i < 100; i++) {
  *             crunch(i);
  *             ensure_active();     // stop here if somebody cancelled us
  *         }
@@ -100,7 +100,7 @@ def throw_cancellation() {
  * A file that imports both modules gets this one by writing
  * std.io.coroutines#delay(ms), or simply by not importing std.io.fiber.)
  */
-def delay(ms: decimal) {
+def delay(ms: double) {
     // in a test with a time of its own (test_time()): wait until the test has moved its clock that far
     if(mock_time_hal.latest != null && ms > 0) {
         clock : mock_time_hal? = test_delays.clock();
@@ -167,7 +167,7 @@ def yield() {
  * park()/park_for().
  * Kotlin equivalent: suspendCancellableCoroutine { }
  */
-def await_waiter(w: waiter, ms: decimal) : _int64 {
+def await_waiter(w: waiter, ms: double) : long {
     j := running_job;
     if(j == null) {
         if(ms < 0) {

@@ -25,13 +25,13 @@ class state {
     order : string = "";
 }
 
-warmed_up : decimal = 0;
+warmed_up : double = 0;
 
 def warm_up() {
     if(warmed_up == 1) { return; }
     warmed_up = 1;
     run_blocking({ ->
-        for(i : decimal = 0; i < 20; i++) {
+        for(i : double = 0; i < 20; i++) {
             w := deferred { delay(1); return 10; };
             w.await();
             k := launch({ -> yield(); delay(1); });
@@ -44,7 +44,7 @@ def count_hook(ctx: context, s: state) {
     ctx.on_cancel({ -> s.count.increment(); });
 }
 
-def failing_task(g: error_group, ms: decimal, message: string) {
+def failing_task(g: error_group, ms: double, message: string) {
     g.go({ -> delay(ms); throw new illegal_state_exception(message); });
 }
 
@@ -69,7 +69,7 @@ def limited_task(g: error_group, s: state) {
     });
 }
 
-def cancel_later(ctx: context, ms: decimal) {
+def cancel_later(ctx: context, ms: double) {
     global_scope.launch({ -> delay(ms); ctx.cancel(); });
 }
 
@@ -303,7 +303,7 @@ tests "suite.library.sync.context" {
         test "a plain thread waits on done() and wakes at the deadline" {
             s := new state();
             ctx := context.with_timeout(context.background(), 50);
-            t := new thread("watcher", { args: object[] -> (int_ref)
+            t := new thread("watcher", { args: object[] -> (int)
                 ctx.done().wait();
                 s.count.increment();
                 return 0;
@@ -317,24 +317,24 @@ tests "suite.library.sync.context" {
             s := new state();
             parent := context.with_cancel(context.background());
             kids := new context[600];
-            for(i : decimal = 0; i < 600; i++) {
+            for(i : double = 0; i < 600; i++) {
                 kids[i] = context.with_cancel(parent);
                 count_hook(kids[i], s);
             }
             threads := new thread[7];
-            for(t : decimal = 0; t < 6; t++) {
-                threads[t] = new thread("canceller", { args: object[] -> (int_ref)
-                    for(i : decimal = 0; i < 600; i++) {
+            for(t : double = 0; t < 6; t++) {
+                threads[t] = new thread("canceller", { args: object[] -> (int)
+                    for(i : double = 0; i < 600; i++) {
                         kids[i].cancel();
                     }
                     return 0;
                 });
             }
-            threads[6] = new thread("parent", { args: object[] -> (int_ref) parent.cancel(); return 0; });
-            for(t : decimal = 0; t < 7; t++) { threads[t].start(); }
-            for(t : decimal = 0; t < 7; t++) { threads[t].join(); }
+            threads[6] = new thread("parent", { args: object[] -> (int) parent.cancel(); return 0; });
+            for(t : double = 0; t < 7; t++) { threads[t].start(); }
+            for(t : double = 0; t < 7; t++) { threads[t].join(); }
             expect(s.count.read()).should_be(600);
-            for(i : decimal = 0; i < 600; i++) {
+            for(i : double = 0; i < 600; i++) {
                 if(!kids[i].is_done()) { s.wrong.increment(); }
             }
             expect(s.wrong.read()).should_be(0);
@@ -344,16 +344,16 @@ tests "suite.library.sync.context" {
             s := new state();
             baseline := global_scope.active_count();
             all := new context[300];
-            for(i : decimal = 0; i < 300; i++) {
+            for(i : double = 0; i < 300; i++) {
                 all[i] = context.with_timeout(context.background(), 1 + (i % 40));
                 count_hook(all[i], s);
             }
-            for(i : decimal = 0; i < 300; i++) {
+            for(i : double = 0; i < 300; i++) {
                 if(!all[i].wait_done(10000)) { s.wrong.increment(); }
             }
             expect(s.wrong.read()).should_be(0);
             // (done() fires first and the hooks run after it, on the timer's fiber: the last one can still be on its way)
-            for(waited : decimal = 0; s.count.read() < 300 && waited < 5000; waited += 5) { delay(5); }
+            for(waited : double = 0; s.count.read() < 300 && waited < 5000; waited += 5) { delay(5); }
             expect(s.count.read()).should_be(300);
             delay(100);
             expect_true(global_scope.active_count() <= baseline + 1);
@@ -362,11 +362,11 @@ tests "suite.library.sync.context" {
         test "100 timeout contexts cancelled at once leave no running timer behind" {
             baseline := global_scope.active_count();
             all := new context[100];
-            for(i : decimal = 0; i < 100; i++) {
+            for(i : double = 0; i < 100; i++) {
                 all[i] = context.with_timeout(context.background(), 600000);
             }
             expect_true(global_scope.active_count() >= baseline + 50);
-            for(i : decimal = 0; i < 100; i++) { all[i].cancel(); }
+            for(i : double = 0; i < 100; i++) { all[i].cancel(); }
             delay(200);
             expect_true(global_scope.active_count() <= baseline + 1);
         }
@@ -392,7 +392,7 @@ tests "suite.library.sync.context" {
             g := new error_group();
             s := new state();
             run_blocking({ ->
-                for(i : decimal = 0; i < 20; i++) { g.go({ -> delay(2); s.ran.increment(); }); }
+                for(i : double = 0; i < 20; i++) { g.go({ -> delay(2); s.ran.increment(); }); }
                 g.wait();
                 expect(s.ran.read()).should_be(20);
             });
@@ -424,7 +424,7 @@ tests "suite.library.sync.context" {
             s := new state();
             started := context.now();
             run_blocking({ ->
-                for(i : decimal = 0; i < 5; i++) { sleeping_task(g, s); }
+                for(i : double = 0; i < 5; i++) { sleeping_task(g, s); }
                 failing_task(g, 30, "boom");
                 try { g.wait(); } catch(e: illegal_state_exception) { s.ran.increment(); }
             });
@@ -483,7 +483,7 @@ tests "suite.library.sync.context" {
             g.set_limit(3);
             s := new state();
             run_blocking({ ->
-                for(i : decimal = 0; i < 30; i++) { limited_task(g, s); }
+                for(i : double = 0; i < 30; i++) { limited_task(g, s); }
                 g.wait();
             });
             expect(s.ran.read()).should_be(30);
@@ -533,14 +533,14 @@ tests "suite.library.sync.context" {
         test "used from a plain thread (tasks run in the global scope)" {
             g := new error_group();
             s := new state();
-            for(i : decimal = 0; i < 10; i++) { g.go({ -> delay(2); s.ran.increment(); }); }
+            for(i : double = 0; i < 10; i++) { g.go({ -> delay(2); s.ran.increment(); }); }
             g.wait();
             expect(s.ran.read()).should_be(10);
         }
 
         test "100 rounds of a failing group: no lost wake-up, the error is always the one that came first" {
             s := new state();
-            for(round : decimal = 0; round < 100; round++) {
+            for(round : double = 0; round < 100; round++) {
                 g := new error_group();
                 run_blocking({ ->
                     failing_task(g, 1, "early");

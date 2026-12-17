@@ -49,13 +49,13 @@ import (
  * W1050 when `declared` is marked `@deprecated` and the code of `context` is not itself part of
  * what is deprecated (backend/annotations/deprecation.sharp).
  */
-def warn_deprecated_use(context: analysis_context, declared: sharp_declaration, node: _int64) {
+def warn_deprecated_use(context: analysis_context, declared: sharp_declaration, node: long) {
     prog : sharp_program = context.prog;
     text := deprecation_text(prog, declared);
     if(text == null) { return; }
     if(deprecation_is_quiet_in(prog, declared, context.class_of) == 1) { return; }
     inside : sharp_function? = context.function;
-    for(depth : _int64 = 0; inside != null && depth < 64; depth++) {
+    for(depth : long = 0; inside != null && depth < 64; depth++) {
         if(has_library_mark(prog, inside!!, MARK_DEPRECATED) == 1) { return; }
         inside = inside!!.enclosing;
     }
@@ -67,9 +67,9 @@ def warn_deprecated_use(context: analysis_context, declared: sharp_declaration, 
  * May the code of `context` use `declared`? Reports E0700 / E0701 / E0702
  * at `node` when not. Returns 1 when it may.
  */
-def check_access(context: analysis_context, declared: sharp_declaration, node: _int64) : _int64 {
+def check_access(context: analysis_context, declared: sharp_declaration, node: long) : long {
     warn_deprecated_use(context, declared, node);
-    flags : _int64 = declared.flags;
+    flags : long = declared.flags;
     if((flags & (FLAG_PRIVATE | FLAG_PROTECTED | FLAG_LOCAL)) == 0) { return 1; }
     if(context.unit.names_anything == 1) { return 1; }      // (the language's own unit: source_unit.sharp)
 
@@ -144,8 +144,8 @@ def check_access(context: analysis_context, declared: sharp_declaration, node: _
  *      global read from a class of its own module is refused, from a global
  *      function in another file of the module it is accepted).
  */
-def check_access_to_global(context: analysis_context, declared: sharp_declaration, node: _int64) : _int64 {
-    same_module : _int64 = context.file.module == declared.module;
+def check_access_to_global(context: analysis_context, declared: sharp_declaration, node: long) : long {
+    same_module : long = context.file.module == declared.module;
     what := declaration_kind_name(declared.kind);
     if(declared.kind == D_FIELD) { what = "global variable"; }
 
@@ -181,7 +181,7 @@ def check_access_to_global(context: analysis_context, declared: sharp_declaratio
 }
 
 /** is `inner` declared inside `outer` (at any depth)? */
-def is_declared_inside(inner: sharp_class, outer: sharp_class) : _int64 {
+def is_declared_inside(inner: sharp_class, outer: sharp_class) : long {
     current : sharp_class? = inner.owner;
     while(current != null) {
         if(current!!.written == outer.written) { return 1; }
@@ -195,7 +195,7 @@ def is_declared_inside(inner: sharp_class, outer: sharp_class) : _int64 {
  *
  * @param through_type  1: written `point.x`; 0: written `x` in static code
  */
-def report_instance_field_without_object(context: analysis_context, field: sharp_field, node: _int64, through_type: _int64) {
+def report_instance_field_without_object(context: analysis_context, field: sharp_field, node: long, through_type: long) {
     owner_name := field.owner!!.written.name;
     d := problem_at(context, "E0703", "`" + field.name + "` is an instance field of `" + owner_name
                     + "`: it needs an object", node);

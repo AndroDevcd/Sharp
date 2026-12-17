@@ -26,9 +26,9 @@ import (
 class ide_file {
     unit : source_unit;
     path : string;
-    index : _int64 = 0;
-    wanted : _int64 = 0;
-    bodies_written : _int64 = 0;    // 1 once `bodies/<index>.json` was written for it
+    index : long = 0;
+    wanted : long = 0;
+    bodies_written : long = 0;    // 1 once `bodies/<index>.json` was written for it
     made_positions : file_positions?;
     made_blocks : block_ends?;
 
@@ -38,13 +38,13 @@ class ide_file {
     }
 
     /** 1 when the file was read and parsed (an unreadable file has no tree and no positions) */
-    def is_readable() : _int64 {
+    def is_readable() : long {
         return unit.parsed != null;
     }
 
     /** the bytes of the file; none for an unreadable one */
-    def source() : _int8[] {
-        if(unit.parsed == null) { return new _int8[0]; }
+    def source() : char[] {
+        if(unit.parsed == null) { return new char[0]; }
         return unit.parsed!!.source;
     }
 
@@ -63,18 +63,18 @@ class ide_file {
     }
 
     /** the editor's form of the token `token` */
-    def place_of_token(token: _int64) : place {
+    def place_of_token(token: long) : place {
         table := unit.parsed!!.table;
         return place_in(positions(), table.starts!![token], table.ends!![token]);
     }
 
     /** the editor's form of the token a syntax node is at */
-    def place_of_node(node: _int64) : place {
+    def place_of_node(node: long) : place {
         return place_of_token(unit.parsed!!.tree.tokens!![node]);
     }
 
     /** the offset of a byte index */
-    def offset_of(byte_index: _int64) : _int64 {
+    def offset_of(byte_index: long) : long {
         return positions().offset_of(byte_index);
     }
 }

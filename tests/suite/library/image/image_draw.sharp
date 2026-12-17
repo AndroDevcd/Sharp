@@ -7,11 +7,11 @@ import ( std.testing, std.image, std.io, std.math )
  */
 
 /** the colour a Porter-Duff rule gives, worked out the plain way with fractions: each channel 0 to 255 (not premultiplied) */
-def reference(mode: _int64, s: _int64, d: _int64, opacity: decimal) : _int64 {
-    as_ : decimal = (s & 255) / 255.0 * opacity;
-    ad : decimal = (d & 255) / 255.0;
-    fa : decimal = 0;
-    fb : decimal = 0;
+def reference(mode: long, s: long, d: long, opacity: double) : long {
+    as_ : double = (s & 255) / 255.0 * opacity;
+    ad : double = (d & 255) / 255.0;
+    fa : double = 0;
+    fb : double = 0;
     if(mode == 0) { fa = 0; fb = 0; }
     else if(mode == 1) { fa = 1; fb = 0; }
     else if(mode == 2) { fa = 0; fb = 1; }
@@ -25,33 +25,33 @@ def reference(mode: _int64, s: _int64, d: _int64, opacity: decimal) : _int64 {
     else if(mode == 10) { fa = 1 - ad; fb = as_; }
     else if(mode == 11) { fa = 1 - ad; fb = 1 - as_; }
     else { fa = 1; fb = 1; }
-    oa : decimal = as_ * fa + ad * fb;
+    oa : double = as_ * fa + ad * fb;
     if(oa > 1) { oa = 1; }
     if(oa <= 0) { return 0; }
-    result : _int64 = 0;
-    for(c : _int64 = 0; c < 3; c++) {
-        cs : decimal = ((s >> (24 - c * 8)) & 255) / 255.0 * as_;
-        cd : decimal = ((d >> (24 - c * 8)) & 255) / 255.0 * ad;
-        oc : decimal = cs * fa + cd * fb;
+    result : long = 0;
+    for(c : long = 0; c < 3; c++) {
+        cs : double = ((s >> (24 - c * 8)) & 255) / 255.0 * as_;
+        cd : double = ((d >> (24 - c * 8)) & 255) / 255.0 * ad;
+        oc : double = cs * fa + cd * fb;
         if(oc > oa) { oc = oa; }
-        v : _int64 = floor(oc / oa * 255 + 0.5) as _int64;
+        v : long = floor(oc / oa * 255 + 0.5) as long;
         result = (result << 8) | v;
     }
-    return (result << 8) | (floor(oa * 255 + 0.5) as _int64);
+    return (result << 8) | (floor(oa * 255 + 0.5) as long);
 }
 
-def mode_of(number: _int64) : blend_mode {
+def mode_of(number: long) : blend_mode {
     all := blend_mode.values();
-    for(i : _int64 = 0; i < sizeof(all); i++) {
+    for(i : long = 0; i < sizeof(all); i++) {
         if(all[i].ordinal == number) { return all[i]; }
     }
     throw new illegal_argument_exception("no blend mode " + number);
 }
 
-def close_to(a: _int64, b: _int64) : bool {
+def close_to(a: long, b: long) : bool {
     // (what colour a fully transparent pixel has does not matter)
     if((a & 255) == 0 && (b & 255) == 0) { return true; }
-    for(c : _int64 = 0; c < 4; c++) {
+    for(c : long = 0; c < 4; c++) {
         d := ((a >> (c * 8)) & 255) - ((b >> (c * 8)) & 255);
         if(d < 0) { d = 0 - d; }
         if(d > 1) { return false; }
@@ -59,20 +59,20 @@ def close_to(a: _int64, b: _int64) : bool {
     return true;
 }
 
-def hex(v: _int64) : string {
+def hex(v: long) : string {
     digits := "0123456789abcdef";
     out := "";
-    for(i : _int64 = 7; i >= 0; i--) { out = out + digits.substring((v >> (i * 4)) & 15, ((v >> (i * 4)) & 15) + 1); }
+    for(i : long = 7; i >= 0; i--) { out = out + digits.substring((v >> (i * 4)) & 15, ((v >> (i * 4)) & 15) + 1); }
     return out;
 }
 
 tests "suite.library.image.draw" {
     tests "compositing" {
         test "every Porter-Duff rule agrees with its formula for a spread of alphas and colours" {
-            colors := new _int64[] { image.rgba(255, 0, 0, 255), image.rgba(0, 0, 255, 128), image.rgba(30, 200, 90, 64), image.rgba(200, 100, 50, 0), image.rgba(10, 250, 130, 255), image.rgba(255, 255, 255, 200) };
-            for(mode : _int64 = 0; mode < 13; mode++) {
-                for(i : _int64 = 0; i < sizeof(colors); i++) {
-                    for(j : _int64 = 0; j < sizeof(colors); j++) {
+            colors := new long[] { image.rgba(255, 0, 0, 255), image.rgba(0, 0, 255, 128), image.rgba(30, 200, 90, 64), image.rgba(200, 100, 50, 0), image.rgba(10, 250, 130, 255), image.rgba(255, 255, 255, 200) };
+            for(mode : long = 0; mode < 13; mode++) {
+                for(i : long = 0; i < sizeof(colors); i++) {
+                    for(j : long = 0; j < sizeof(colors); j++) {
                         dst := new image(1, 1);
                         dst.put(0, 0, colors[j]);
                         src := new image(1, 1);
@@ -86,10 +86,10 @@ tests "suite.library.image.draw" {
             }
         }
         test "opacity scales the alpha of the source" {
-            colors := new _int64[] { image.rgba(255, 0, 0, 255), image.rgba(0, 0, 255, 128) };
-            opacities := new decimal[] { 0.0, 0.25, 0.5, 1.0 };
-            for(mode : _int64 = 0; mode < 13; mode++) {
-                for(o : _int64 = 0; o < sizeof(opacities); o++) {
+            colors := new long[] { image.rgba(255, 0, 0, 255), image.rgba(0, 0, 255, 128) };
+            opacities := new double[] { 0.0, 0.25, 0.5, 1.0 };
+            for(mode : long = 0; mode < 13; mode++) {
+                for(o : long = 0; o < sizeof(opacities); o++) {
                     dst := new image(1, 1);
                     dst.put(0, 0, colors[1]);
                     src := new image(1, 1);
@@ -219,13 +219,13 @@ tests "suite.library.image.draw" {
             pic := new image(8, 8);
             red := image.rgba(255, 0, 0, 255);
             pic.line(1, 2, 6, 2, red);
-            for(x : _int64 = 1; x <= 6; x++) { expect(pic.pixel(x, 2)).should_be(red); }
+            for(x : long = 1; x <= 6; x++) { expect(pic.pixel(x, 2)).should_be(red); }
             expect(pic.pixel(0, 2)).should_be(0);
             expect(pic.pixel(7, 2)).should_be(0);
             pic.line(3, 4, 3, 7, red);
-            for(y : _int64 = 4; y <= 7; y++) { expect(pic.pixel(3, y)).should_be(red); }
+            for(y : long = 4; y <= 7; y++) { expect(pic.pixel(3, y)).should_be(red); }
             pic.line(0, 0, 7, 7, red);
-            for(i : _int64 = 0; i < 8; i++) { expect(pic.pixel(i, i)).should_be(red); }
+            for(i : long = 0; i < 8; i++) { expect(pic.pixel(i, i)).should_be(red); }
         }
         test "a line drawn backwards is the same line" {
             a := new image(10, 10);
@@ -261,8 +261,8 @@ tests "suite.library.image.draw" {
             expect(pic.pixel(10, 4)).should_be(0xFFFFFFFF);
             expect(pic.pixel(10, 10)).should_be(0);
             expect(pic.pixel(17, 10)).should_be(0);
-            for(y : _int64 = 0; y < 21; y++) {
-                for(x : _int64 = 0; x < 21; x++) {
+            for(y : long = 0; y < 21; y++) {
+                for(x : long = 0; x < 21; x++) {
                     expect(pic.pixel(x, y)).named("mirror " + x + "," + y).should_be(pic.pixel(20 - x, y));
                     expect(pic.pixel(x, y)).named("flip " + x + "," + y).should_be(pic.pixel(x, 20 - y));
                 }
@@ -279,9 +279,9 @@ tests "suite.library.image.draw" {
         test "a filled circle has about pi r squared pixels and is round" {
             pic := new image(41, 41);
             pic.fill_circle(20, 20, 15, 0xFFFFFFFF);
-            count : _int64 = 0;
-            for(y : _int64 = 0; y < 41; y++) {
-                for(x : _int64 = 0; x < 41; x++) {
+            count : long = 0;
+            for(y : long = 0; y < 41; y++) {
+                for(x : long = 0; x < 41; x++) {
                     if(pic.pixel(x, y) != 0) { count++; }
                 }
             }
@@ -309,10 +309,10 @@ tests "suite.library.image.draw" {
             expect_throws<illegal_argument_exception>() { new image(0, 5); };
             expect_throws<illegal_argument_exception>() { new image(5, 0 - 1); };
             expect_throws<image_limit_exception>() { new image(100000, 100000); };
-            expect_throws<illegal_argument_exception>() { new image(2, 2, new _int8[15]); };
+            expect_throws<illegal_argument_exception>() { new image(2, 2, new char[15]); };
         }
         test "an image made of an array uses that array" {
-            bytes := new _int8[16];
+            bytes := new char[16];
             pic := new image(2, 2, bytes);
             pic.put(1, 1, image.rgba(1, 2, 3, 4));
             expect(bytes[12]).should_be(1);

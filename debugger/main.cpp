@@ -33,7 +33,7 @@
 #include <thread>
 
 #define SDB_NAME "sdb"
-#define SDB_VERSION "0.3.3"
+#define SDB_VERSION "0.3.4"
 
 static void sdb_help() {
     cout << "Usage: " << SDB_NAME << " [options] program [the program's arguments]" << endl;

@@ -46,13 +46,13 @@ import (
  * this build (-tests, -ide: main.sharp, collects_test_declarations); `library_folders` are the
  * folders whose files are a library's, whose declarations are never collected.
  */
-def pre_process(units: list<source_unit>, problems: list<diagnostic>, collects_tests: _int64,
+def pre_process(units: list<source_unit>, problems: list<diagnostic>, collects_tests: long,
                 library_folders: list<string>) : sharp_program {
     prog := new sharp_program();
     prog.collects_tests = collects_tests;
-    for(i : _int64 = 0; i < library_folders.size(); i++) { prog.library_folders.add(library_folders.at(i)); }
+    for(i : long = 0; i < library_folders.size(); i++) { prog.library_folders.add(library_folders.at(i)); }
 
-    for(i : _int64 = 0; i < units.size(); i++) {
+    for(i : long = 0; i < units.size(); i++) {
         unit := units.at(i);
         if(!unit.is_good()) { continue; }       // a file with syntax errors has no tree to trust
 
@@ -73,7 +73,7 @@ def pre_process(units: list<source_unit>, problems: list<diagnostic>, collects_t
  */
 def module_name_of(unit: source_unit) : string {
     tree : syntax_tree = unit.parsed!!.tree;
-    module_node : _int64 = tree.child_of_kind(0, N_MODULE);
+    module_node : long = tree.child_of_kind(0, N_MODULE);
     if(module_node < 0) {
         return "";
     }
@@ -86,10 +86,10 @@ def module_name_of(unit: source_unit) : string {
  * @param owner        the class the declarations are members of; null: they belong to the file's module
  * @param extra_flags  flags every one of them gets on top of its own (FLAG_MUTATED for a mutate block)
  */
-def declare_children(prog: sharp_program, file: sharp_file, parent: _int64, owner: sharp_class?,
-                     extra_flags: _int64, problems: list<diagnostic>) {
+def declare_children(prog: sharp_program, file: sharp_file, parent: long, owner: sharp_class?,
+                     extra_flags: long, problems: list<diagnostic>) {
     tree : syntax_tree = file.unit.parsed!!.tree;
-    child : _int64 = tree.first_child!![parent];
+    child : long = tree.first_child!![parent];
     while(child >= 0) {
         declare(prog, file, child, owner, extra_flags, problems);
         child = tree.next_sibling!![child];
@@ -97,10 +97,10 @@ def declare_children(prog: sharp_program, file: sharp_file, parent: _int64, owne
 }
 
 /** build the object for the declaration at `node`, and for what it contains */
-def declare(prog: sharp_program, file: sharp_file, node: _int64, owner: sharp_class?, extra_flags: _int64,
+def declare(prog: sharp_program, file: sharp_file, node: long, owner: sharp_class?, extra_flags: long,
             problems: list<diagnostic>) {
     tree : syntax_tree = file.unit.parsed!!.tree;
-    kind : _int64 = tree.kinds!![node];
+    kind : long = tree.kinds!![node];
 
     if(kind == N_CLASS) { declare_class(prog, file, node, D_CLASS, owner, extra_flags, problems); }
     else if(kind == N_INTERFACE) { declare_class(prog, file, node, D_INTERFACE, owner, extra_flags, problems); }
@@ -140,12 +140,12 @@ def declare(prog: sharp_program, file: sharp_file, node: _int64, owner: sharp_cl
  * analysed. It is counted (for E0975's note when the program then has no `main`). A library's
  * declarations are never collected: a tester's build does not run the library's own tests.
  */
-def declare_test(prog: sharp_program, file: sharp_file, node: _int64) {
+def declare_test(prog: sharp_program, file: sharp_file, node: long) {
     unit := file.unit;
     if(prog.side_of(unit.file) == SIDE_LIBRARY) { return; }
     p : parse_state = unit.parsed!!;
     tree : syntax_tree = p.tree;
-    is_group : _int64 = tree.kinds!![node] == N_TESTS;
+    is_group : long = tree.kinds!![node] == N_TESTS;
 
     if(prog.collects_tests == 0) {
         if(prog.left_out_test_declarations == 0) {
@@ -182,7 +182,7 @@ def declare_test(prog: sharp_program, file: sharp_file, node: _int64) {
  */
 def loose_test_name_free(prog: sharp_program, name: string) : string {
     tried : string = name;
-    next : _int64 = 2;
+    next : long = 2;
     while(test_declaration_named(prog, tried) == 1) {
         tried = name + "." + next;
         next++;
@@ -191,8 +191,8 @@ def loose_test_name_free(prog: sharp_program, name: string) : string {
 }
 
 /** 1 when a test declaration of the build already has the function name `name` */
-def test_declaration_named(prog: sharp_program, name: string) : _int64 {
-    for(i : _int64 = 0; i < prog.test_declarations.size(); i++) {
+def test_declaration_named(prog: sharp_program, name: string) : long {
+    for(i : long = 0; i < prog.test_declarations.size(); i++) {
         if(prog.test_declarations.at(i).name == name) { return 1; }
     }
     return 0;
@@ -212,8 +212,8 @@ def scope_for(file: sharp_file, owner: sharp_class?) : scope {
  * class name<T> base parent : interface, interface { members }
  * (and the same with `interface`)
  */
-def declare_class(prog: sharp_program, file: sharp_file, node: _int64, kind: _int64, owner: sharp_class?,
-                  extra_flags: _int64, problems: list<diagnostic>) {
+def declare_class(prog: sharp_program, file: sharp_file, node: long, kind: long, owner: sharp_class?,
+                  extra_flags: long, problems: list<diagnostic>) {
     unit := file.unit;
     tree : syntax_tree = unit.parsed!!.tree;
 
@@ -225,9 +225,9 @@ def declare_class(prog: sharp_program, file: sharp_file, node: _int64, kind: _in
     else { file.module.classes.add(declared); }
 
     // <T, U base x>: names that stand for types inside the class
-    parameters : _int64 = tree.child_of_kind(node, N_GENERIC_PARAMETERS);
+    parameters : long = tree.child_of_kind(node, N_GENERIC_PARAMETERS);
     if(parameters >= 0) {
-        parameter : _int64 = tree.first_child!![parameters];
+        parameter : long = tree.first_child!![parameters];
         while(parameter >= 0) {
             type_parameter := make_type_parameter(unit, parameter, declared, file.module);
             declared.type_parameters.add(type_parameter);
@@ -237,16 +237,16 @@ def declare_class(prog: sharp_program, file: sharp_file, node: _int64, kind: _in
     }
 
     // base parent
-    base_node : _int64 = tree.child_of_kind(node, N_BASE);
+    base_node : long = tree.child_of_kind(node, N_BASE);
     if(base_node >= 0) {
-        name_node : _int64 = tree.child_of_kind(base_node, N_TYPE_NAME);
+        name_node : long = tree.child_of_kind(base_node, N_TYPE_NAME);
         if(name_node >= 0) { declared.base_type = make_named_type(unit, name_node); }
     }
 
     // : interface, interface
-    interfaces : _int64 = tree.child_of_kind(node, N_INTERFACES);
+    interfaces : long = tree.child_of_kind(node, N_INTERFACES);
     if(interfaces >= 0) {
-        name_node : _int64 = tree.first_child!![interfaces];
+        name_node : long = tree.first_child!![interfaces];
         while(name_node >= 0) {
             if(tree.kinds!![name_node] == N_TYPE_NAME) {
                 declared.interface_types.add(make_named_type(unit, name_node));
@@ -255,7 +255,7 @@ def declare_class(prog: sharp_program, file: sharp_file, node: _int64, kind: _in
         }
     }
 
-    members : _int64 = tree.child_of_kind(node, N_MEMBERS);
+    members : long = tree.child_of_kind(node, N_MEMBERS);
     if(members >= 0) {
         // (no extra flags: a class added by a `mutate` block is itself FLAG_MUTATED;
         // what is written inside it is written in it like in any other class)
@@ -264,7 +264,7 @@ def declare_class(prog: sharp_program, file: sharp_file, node: _int64, kind: _in
 }
 
 /** enum color { red, green = 5, blue } */
-def declare_enum(file: sharp_file, node: _int64, owner: sharp_class?, extra_flags: _int64,
+def declare_enum(file: sharp_file, node: long, owner: sharp_class?, extra_flags: long,
                  problems: list<diagnostic>) {
     unit := file.unit;
     tree : syntax_tree = unit.parsed!!.tree;
@@ -276,7 +276,7 @@ def declare_enum(file: sharp_file, node: _int64, owner: sharp_class?, extra_flag
     if(owner != null) { owner!!.classes.add(declared); }
     else { file.module.classes.add(declared); }
 
-    child : _int64 = tree.first_child!![node];
+    child : long = tree.first_child!![node];
     while(child >= 0) {
         if(tree.kinds!![child] == N_ENUM_VALUE) {
             value := new sharp_enum_value(node_text(unit, child), unit, child, declared, file.module);
@@ -289,14 +289,14 @@ def declare_enum(file: sharp_file, node: _int64, owner: sharp_class?, extra_flag
 }
 
 /** alias list<string> as names; */
-def declare_alias(file: sharp_file, node: _int64, owner: sharp_class?, extra_flags: _int64,
+def declare_alias(file: sharp_file, node: long, owner: sharp_class?, extra_flags: long,
                   problems: list<diagnostic>) {
     unit := file.unit;
     tree : syntax_tree = unit.parsed!!.tree;
 
     declared := new sharp_alias(node_text(unit, node), unit, node, owner, file.module);
     declared.flags = alias_flags(flags_of(unit, node) | extra_flags, owner);
-    type_node : _int64 = tree.child_of_kind(node, N_TYPE);
+    type_node : long = tree.child_of_kind(node, N_TYPE);
     if(type_node >= 0) { declared.target = make_type(unit, type_node); }
 
     report_if_declared_twice(file, declared, owner, problems);
@@ -316,8 +316,8 @@ def declare_alias(file: sharp_file, node: _int64, owner: sharp_class?, extra_fla
  * type-names stage checks access (E0700) before the members stage would add
  * the defaults.
  */
-def alias_flags(written: _int64, owner: sharp_class?) : _int64 {
-    flags : _int64 = written - (written & (FLAG_PUBLIC | FLAG_PRIVATE | FLAG_PROTECTED | FLAG_LOCAL));
+def alias_flags(written: long, owner: sharp_class?) : long {
+    flags : long = written - (written & (FLAG_PUBLIC | FLAG_PRIVATE | FLAG_PROTECTED | FLAG_LOCAL));
     if(owner == null) { return flags | FLAG_PUBLIC | FLAG_STATIC; }
     return flags | FLAG_PRIVATE | FLAG_STATIC;
 }
@@ -345,15 +345,15 @@ def report_if_declared_twice(file: sharp_file, declared: sharp_declaration, owne
 }
 
 /** a class, an interface or an enum: the declarations that are a sharp_class object */
-def is_declared_as_class(declared: sharp_declaration) : _int64 {
+def is_declared_as_class(declared: sharp_declaration) : long {
     return declared.kind == D_CLASS || declared.kind == D_INTERFACE || declared.kind == D_ENUM;
 }
 
 /** T  or  T base constraint */
-def make_type_parameter(unit: source_unit, node: _int64, owner: sharp_class?, module: sharp_module) : sharp_type_parameter {
+def make_type_parameter(unit: source_unit, node: long, owner: sharp_class?, module: sharp_module) : sharp_type_parameter {
     tree : syntax_tree = unit.parsed!!.tree;
     parameter := new sharp_type_parameter(node_text(unit, node), unit, node, owner, module);
-    constraint : _int64 = tree.child_of_kind(node, N_TYPE);
+    constraint : long = tree.child_of_kind(node, N_TYPE);
     if(constraint >= 0) { parameter.constraint = make_type(unit, constraint); }
     return parameter;
 }
@@ -367,13 +367,13 @@ def make_type_parameter(unit: source_unit, node: _int64, owner: sharp_class?, mo
  *
  *      private a : decimal = 1, b = 2;     two fields; `b` has the flags and the type of `a`
  */
-def declare_fields(file: sharp_file, node: _int64, owner: sharp_class?, extra_flags: _int64) {
+def declare_fields(file: sharp_file, node: long, owner: sharp_class?, extra_flags: long) {
     unit := file.unit;
     tree : syntax_tree = unit.parsed!!.tree;
 
     first := declare_one_field(file, node, owner, flags_of(unit, node) | extra_flags, null);
 
-    more : _int64 = tree.first_child!![node];
+    more : long = tree.first_child!![node];
     while(more >= 0) {
         if(tree.kinds!![more] == N_VARIABLE) {
             declare_one_field(file, more, owner, first.flags, first.type);
@@ -386,7 +386,7 @@ def declare_fields(file: sharp_file, node: _int64, owner: sharp_class?, extra_fl
  * @param shared_type  for the second and further names of a declaration: the
  *                     type written for the first, which they share (null: none was written)
  */
-def declare_one_field(file: sharp_file, node: _int64, owner: sharp_class?, flags: _int64,
+def declare_one_field(file: sharp_file, node: long, owner: sharp_class?, flags: long,
                       shared_type: sharp_type?) : sharp_field {
     unit := file.unit;
     tree : syntax_tree = unit.parsed!!.tree;
@@ -395,9 +395,9 @@ def declare_one_field(file: sharp_file, node: _int64, owner: sharp_class?, flags
     declared.flags = flags;
     declared.type = shared_type;
 
-    child : _int64 = tree.first_child!![node];
+    child : long = tree.first_child!![node];
     while(child >= 0) {
-        kind : _int64 = tree.kinds!![child];
+        kind : long = tree.kinds!![child];
         if(kind == N_TYPE) {
             declared.type = make_type(unit, child);
         } else if(kind == N_INITIALIZER) {
@@ -423,7 +423,7 @@ def declare_one_field(file: sharp_file, node: _int64, owner: sharp_class?, flags
  * Functions that belong to a field. They are reached through the field, not
  * by a name of their own, so they are in no scope.
  */
-def make_accessor(file: sharp_file, node: _int64, kind: _int64, field: sharp_field) : sharp_function {
+def make_accessor(file: sharp_file, node: long, kind: long, field: sharp_field) : sharp_function {
     unit := file.unit;
     tree : syntax_tree = unit.parsed!!.tree;
 
@@ -434,7 +434,7 @@ def make_accessor(file: sharp_file, node: _int64, kind: _int64, field: sharp_fie
     accessor.body = body_of(tree, node);
 
     if(kind == D_SETTER) {
-        value_name : _int64 = tree.child_of_kind(node, N_NAME);
+        value_name : long = tree.child_of_kind(node, N_NAME);
         if(value_name >= 0) {
             // the new value has the type of the field
             accessor.parameters.add(new sharp_parameter(node_text(unit, value_name), field.type, value_name));
@@ -451,13 +451,13 @@ def make_accessor(file: sharp_file, node: _int64, kind: _int64, field: sharp_fie
 
 /** `"sensors"` -> `sensors`: the text of a string token without its quotes */
 def text_without_quotes(text: string) : string {
-    size : _int64 = sizeof(text.data);
+    size : long = sizeof(text.data);
     if(size >= 2 && text.data!![0] == '"' && text.data!![size - 1] == '"') { return new string(text.data!!, 1, size - 1); }
     return text;
 }
 
 /** def name<T>(parameters) : type { body }   and its other forms (sharp_function.sharp) */
-def declare_function(file: sharp_file, node: _int64, owner: sharp_class?, extra_flags: _int64) {
+def declare_function(file: sharp_file, node: long, owner: sharp_class?, extra_flags: long) {
     unit := file.unit;
     tree : syntax_tree = unit.parsed!!.tree;
 
@@ -465,13 +465,13 @@ def declare_function(file: sharp_file, node: _int64, owner: sharp_class?, extra_
     declared.flags = flags_of(unit, node) | extra_flags;
     declared.is_operator = tree.child_of_kind(node, N_OPERATOR_NAME) >= 0;
 
-    child : _int64 = tree.first_child!![node];
+    child : long = tree.first_child!![node];
     while(child >= 0) {
-        kind : _int64 = tree.kinds!![child];
+        kind : long = tree.kinds!![child];
         if(kind == N_TYPE_NAME) {
             declared.extends = make_named_type(unit, child);        // def string.shout()
         } else if(kind == N_GENERIC_PARAMETERS) {
-            parameter : _int64 = tree.first_child!![child];
+            parameter : long = tree.first_child!![child];
             while(parameter >= 0) {
                 declared.type_parameters.add(make_type_parameter(unit, parameter, owner, file.module));
                 parameter = tree.next_sibling!![parameter];
@@ -479,7 +479,7 @@ def declare_function(file: sharp_file, node: _int64, owner: sharp_class?, extra_
         } else if(kind == N_PARAMETERS) {
             add_parameters(unit, child, declared);
         } else if(kind == N_RETURN_TYPE) {
-            type_node : _int64 = tree.child_of_kind(child, N_TYPE);
+            type_node : long = tree.child_of_kind(child, N_TYPE);
             if(type_node >= 0) { declared.return_type = make_type(unit, type_node); }
             else if(tree.child_of_kind(child, N_SELF_RESULT) >= 0) { declared.returns_self = 1; }
             else { declared.returns_nil = 1; }
@@ -503,9 +503,9 @@ def declare_function(file: sharp_file, node: _int64, owner: sharp_class?, extra_
 }
 
 /** the name of a function; an operator function is called "operator" + the operator: operator+, operator[] */
-def function_name(unit: source_unit, node: _int64) : string {
+def function_name(unit: source_unit, node: long) : string {
     tree : syntax_tree = unit.parsed!!.tree;
-    operator_node : _int64 = tree.child_of_kind(node, N_OPERATOR_NAME);
+    operator_node : long = tree.child_of_kind(node, N_OPERATOR_NAME);
     if(operator_node < 0) {
         return node_text(unit, node);
     }
@@ -516,13 +516,13 @@ def function_name(unit: source_unit, node: _int64) : string {
 }
 
 /** (a: int, b: string): one sharp_parameter each */
-def add_parameters(unit: source_unit, parameters: _int64, function: sharp_function) {
+def add_parameters(unit: source_unit, parameters: long, function: sharp_function) {
     tree : syntax_tree = unit.parsed!!.tree;
-    parameter : _int64 = tree.first_child!![parameters];
+    parameter : long = tree.first_child!![parameters];
     while(parameter >= 0) {
         if(tree.kinds!![parameter] == N_PARAMETER) {
             type : sharp_type? = null;
-            type_node : _int64 = tree.child_of_kind(parameter, N_TYPE);
+            type_node : long = tree.child_of_kind(parameter, N_TYPE);
             if(type_node >= 0) { type = make_type(unit, type_node); }
             function.parameters.add(new sharp_parameter(node_text(unit, parameter), type, parameter));
         } else if(tree.kinds!![parameter] == N_VARIADIC && function.variadic_from < 0) {
@@ -533,8 +533,8 @@ def add_parameters(unit: source_unit, parameters: _int64, function: sharp_functi
     }
 }
 
-/** point(x: decimal) -> base(x) { body } */
-def declare_constructor(file: sharp_file, node: _int64, owner: sharp_class?, extra_flags: _int64) {
+/** point(x: double) -> base(x) { body } */
+def declare_constructor(file: sharp_file, node: long, owner: sharp_class?, extra_flags: long) {
     unit := file.unit;
     tree : syntax_tree = unit.parsed!!.tree;
 
@@ -549,7 +549,7 @@ def declare_constructor(file: sharp_file, node: _int64, owner: sharp_class?, ext
 }
 
 /** init { body }     init(arguments) -> base(arguments) { body } */
-def declare_init_block(file: sharp_file, node: _int64, owner: sharp_class?, extra_flags: _int64) {
+def declare_init_block(file: sharp_file, node: long, owner: sharp_class?, extra_flags: long) {
     unit := file.unit;
     declared := new sharp_function(D_INIT, "init", unit, node, owner, file.module);
     declared.flags = flags_of(unit, node) | extra_flags;
@@ -560,9 +560,9 @@ def declare_init_block(file: sharp_file, node: _int64, owner: sharp_class?, extr
 }
 
 /** the parts a constructor and an init block have in common */
-def read_parameters_and_body(unit: source_unit, node: _int64, declared: sharp_function) {
+def read_parameters_and_body(unit: source_unit, node: long, declared: sharp_function) {
     tree : syntax_tree = unit.parsed!!.tree;
-    parameters : _int64 = tree.child_of_kind(node, N_PARAMETERS);
+    parameters : long = tree.child_of_kind(node, N_PARAMETERS);
     if(parameters >= 0) { add_parameters(unit, parameters, declared); }
     declared.base_call = tree.child_of_kind(node, N_BASE_CALL);
     declared.body = body_of(tree, node);
@@ -573,11 +573,11 @@ def read_parameters_and_body(unit: source_unit, node: _int64, declared: sharp_fu
  * single statement that may stand in its place. It is the child that is none
  * of the parts that come before a body.
  */
-def body_of(tree: syntax_tree, node: _int64) : _int64 {
-    body : _int64 = 0 - 1;
-    child : _int64 = tree.first_child!![node];
+def body_of(tree: syntax_tree, node: long) : long {
+    body : long = 0 - 1;
+    child : long = tree.first_child!![node];
     while(child >= 0) {
-        kind : _int64 = tree.kinds!![child];
+        kind : long = tree.kinds!![child];
         if(kind != N_MODIFIERS && kind != N_PARAMETERS && kind != N_BASE_CALL && kind != N_NAME) {
             body = child;
         }
@@ -587,12 +587,12 @@ def body_of(tree: syntax_tree, node: _int64) : _int64 {
 }
 
 /** component name { single { ... } factory("x") { ... } } */
-def declare_component(file: sharp_file, node: _int64) {
+def declare_component(file: sharp_file, node: long) {
     unit := file.unit;
     tree : syntax_tree = unit.parsed!!.tree;
 
     name : string = "";
-    name_node : _int64 = tree.child_of_kind(node, N_NAME);
+    name_node : long = tree.child_of_kind(node, N_NAME);
     if(name_node >= 0) { name = node_text(unit, name_node); }
 
     declared := new sharp_component(name, unit, node, file.module);
@@ -605,19 +605,19 @@ def declare_component(file: sharp_file, node: _int64) {
 // ---------------------------------------------------------------------------
 
 /** the words in front of a declaration, as one number (FLAG_... added together) */
-def flags_of(unit: source_unit, node: _int64) : _int64 {
+def flags_of(unit: source_unit, node: long) : long {
     p : parse_state = unit.parsed!!;
     tree : syntax_tree = p.tree;
-    flags : _int64 = 0;
+    flags : long = 0;
 
-    child : _int64 = tree.first_child!![node];
+    child : long = tree.first_child!![node];
     while(child >= 0) {
-        kind : _int64 = tree.kinds!![child];
+        kind : long = tree.kinds!![child];
         if(kind == N_MODIFIER) {
             // `localized` hangs directly under a variable
             flags = flags | flag_of_keyword(p.kinds[tree.tokens!![child]]);
         } else if(kind == N_MODIFIERS) {
-            word : _int64 = tree.first_child!![child];
+            word : long = tree.first_child!![child];
             while(word >= 0) {
                 flags = flags | flag_of_keyword(p.kinds[tree.tokens!![word]]);
                 word = tree.next_sibling!![word];
@@ -632,17 +632,17 @@ def flags_of(unit: source_unit, node: _int64) : _int64 {
  * The sharp_type for an N_TYPE node: what the type is written as, with its
  * `[]` and `?`. A name in it is NOT looked up here (sharp_type.sharp).
  */
-def make_type(unit: source_unit, node: _int64) : sharp_type {
+def make_type(unit: source_unit, node: long) : sharp_type {
     p : parse_state = unit.parsed!!;
     tree : syntax_tree = p.tree;
 
     type : sharp_type? = null;
-    nullable_marks : _int64 = 0;
-    is_array : _int64 = 0;
+    nullable_marks : long = 0;
+    is_array : long = 0;
 
-    child : _int64 = tree.first_child!![node];
+    child : long = tree.first_child!![node];
     while(child >= 0) {
-        kind : _int64 = tree.kinds!![child];
+        kind : long = tree.kinds!![child];
         if(kind == N_NATIVE_TYPE) {
             type = new sharp_type(TYPE_NATIVE, unit, node);
             type!!.native_kind = p.kinds[tree.tokens!![child]];
@@ -672,19 +672,19 @@ def make_type(unit: source_unit, node: _int64) : sharp_type {
  * The sharp_type for an N_TYPE_NAME node: a named type and its type arguments.
  * (`outer<a>.inner<b>`: the arguments kept are those of the last name.)
  */
-def make_named_type(unit: source_unit, name_node: _int64) : sharp_type {
+def make_named_type(unit: source_unit, name_node: long) : sharp_type {
     tree : syntax_tree = unit.parsed!!.tree;
     type := new sharp_type(TYPE_NAMED, unit, name_node);
 
-    last_part : _int64 = 0 - 1;
-    part : _int64 = tree.first_child!![name_node];
+    last_part : long = 0 - 1;
+    part : long = tree.first_child!![name_node];
     while(part >= 0) {
         if(tree.kinds!![part] == N_TYPE_PART) { last_part = part; }
         part = tree.next_sibling!![part];
     }
 
     if(last_part >= 0) {
-        argument : _int64 = tree.first_child!![last_part];
+        argument : long = tree.first_child!![last_part];
         while(argument >= 0) {
             if(tree.kinds!![argument] == N_TYPE) {
                 type.arguments.add(make_type(unit, argument));
@@ -696,15 +696,15 @@ def make_named_type(unit: source_unit, name_node: _int64) : sharp_type {
 }
 
 /** (int, name: string)(decimal): the parameter types and what is returned */
-def make_function_type(unit: source_unit, type_node: _int64, function_node: _int64) : sharp_type {
+def make_function_type(unit: source_unit, type_node: long, function_node: long) : sharp_type {
     tree : syntax_tree = unit.parsed!!.tree;
     type := new sharp_type(TYPE_FUNCTION, unit, type_node);
 
-    parameters : _int64 = tree.child_of_kind(function_node, N_PARAMETERS);
+    parameters : long = tree.child_of_kind(function_node, N_PARAMETERS);
     if(parameters >= 0) {
-        parameter : _int64 = tree.first_child!![parameters];
+        parameter : long = tree.first_child!![parameters];
         while(parameter >= 0) {
-            parameter_type : _int64 = tree.child_of_kind(parameter, N_TYPE);
+            parameter_type : long = tree.child_of_kind(parameter, N_TYPE);
             if(parameter_type >= 0) {
                 type.parameters.add(make_type(unit, parameter_type));
             }
@@ -712,9 +712,9 @@ def make_function_type(unit: source_unit, type_node: _int64, function_node: _int
         }
     }
 
-    result : _int64 = tree.child_of_kind(function_node, N_RETURN_TYPE);
+    result : long = tree.child_of_kind(function_node, N_RETURN_TYPE);
     if(result >= 0) {
-        result_type : _int64 = tree.child_of_kind(result, N_TYPE);
+        result_type : long = tree.child_of_kind(result, N_TYPE);
         if(result_type >= 0) {
             type.result = make_type(unit, result_type);
         }

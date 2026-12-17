@@ -33,24 +33,24 @@ import (
  *      be, remembered as an array so that a look-up costs one read.
  */
 class file_positions {
-    source : _int8[];
+    source : char[];
     table : token_table;
-    map : _int32[]?;                // null: offset == byte index
+    map : int[]?;                // null: offset == byte index
 
-    file_positions(source: _int8[], table: token_table, needs_map: _int64) {
+    file_positions(source: char[], table: token_table, needs_map: long) {
         self->source = source;
         self->table = table;
         if(needs_map == 1) { build_map(); }
     }
 
     /** how many bytes the file has */
-    def length() : _int64 {
+    def length() : long {
         return sizeof(source);
     }
 
     /** the offset of byte `index` (an index outside the file is moved to its nearest end) */
-    def offset_of(index: _int64) : _int64 {
-        at : _int64 = index;
+    def offset_of(index: long) : long {
+        at : long = index;
         if(at < 0) { at = 0; }
         if(at > sizeof(source)) { at = sizeof(source); }
         if(map == null) { return at; }
@@ -66,15 +66,15 @@ class file_positions {
      * one U+FFFD the editor shows for it - and not two.
      */
     private def build_map() {
-        size : _int64 = sizeof(source);
-        units := new _int32[size + 1];
-        count : _int64 = 0;
-        pending : _int64 = 0;
-        wide : _int64 = 0;              // 1 while the character being read is a 4-byte one
+        size : long = sizeof(source);
+        units := new int[size + 1];
+        count : long = 0;
+        pending : long = 0;
+        wide : long = 0;              // 1 while the character being read is a 4-byte one
 
-        for(i : _int64 = 0; i < size; i++) {
+        for(i : long = 0; i < size; i++) {
             units[i] = count;
-            b : _int64 = byte_at(i);
+            b : long = byte_at(i);
 
             if(i == 0 && size >= 3 && b == 239 && byte_at(1) == 187 && byte_at(2) == 191) {
                 pending = 2;                                    // a byte-order mark: three bytes, no units
@@ -98,18 +98,18 @@ class file_positions {
         map = units;
     }
 
-    private def byte_at(index: _int64) : _int64 {
-        b : _int64 = source[index];
+    private def byte_at(index: long) : long {
+        b : long = source[index];
         if(b < 0) { b = b + 256; }
         return b;
     }
 }
 
 /** 1 when the offsets of this file differ from its byte indexes: a byte above 127, or a `\r` */
-def needs_offset_map(source: _int8[]) : _int64 {
-    size : _int64 = sizeof(source);
-    for(i : _int64 = 0; i < size; i++) {
-        b : _int64 = source[i];
+def needs_offset_map(source: char[]) : long {
+    size : long = sizeof(source);
+    for(i : long = 0; i < size; i++) {
+        b : long = source[i];
         if(b < 0 || b == 13) { return 1; }
     }
     return 0;

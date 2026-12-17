@@ -13,7 +13,7 @@ import ( std.io, std.data, std.net )
  *          def user(name: string) : user_info? { return store.find(name); }            // null answers 404
  *
  *          @GET("/users/{name}/repos")
- *          def repos(name: string, @query("per_page") count: _int64) : list<repo> { ... }
+ *          def repos(name: string, @query("per_page") count: long) : list<repo> { ... }
  *
  *          @POST("/repos/{owner}/{repo}/issues") @status(201)
  *          def open_issue(owner: string, repo: string, @body wanted: new_issue) : issue {
@@ -22,7 +22,7 @@ import ( std.io, std.data, std.net )
  *          }
  *
  *          @DELETE("/issues/{id}")
- *          def close(id: _int64, @header("Authorization") token: string) { ... }       // nothing answers 204
+ *          def close(id: long, @header("Authorization") token: string) { ... }       // nothing answers 204
  *      }
  *
  *      served := new issue_server();
@@ -52,9 +52,9 @@ import ( std.io, std.data, std.net )
  *                              itself. An event_stream: the answer is a stream of server-sent events
  *                              (std.net#event_stream). Anything else: a query value under the parameter's name
  *
- *   A path, query or header value is text, a number (`_int64`, `decimal` ...),
+ *   A path, query or header value is text, a number (`long`, `double` ...),
  *   bool or an enum; a query or header value that may be null (`string?`,
- *   `_int64?`) is null when the request has none. One that may not be null and
+ *   `long?`) is null when the request has none. One that may not be null and
  *   is missing, a number that is none, an enum's name there is not, a body
  *   that does not fit the class: the request is answered 400 and the function
  *   is not called.
@@ -97,7 +97,7 @@ import ( std.io, std.data, std.net )
  *          def orders() : list<order> { ... }
  *
  *          @DELETE("/orders/{id}") @guards({ signed_in, is_admin })
- *          def remove(id: _int64) { ... }
+ *          def remove(id: long) { ... }
  *
  *          @GET("/health") @guard({ asked -> asked.remote().starts_with("127.") })
  *          def health() : string { return "ok"; }
@@ -152,7 +152,7 @@ import ( std.io, std.data, std.net )
  * processes). `@server(processes: 0, threads: 1)` is one thread on every processor, each in a
  * process of its own (std.net#http_server says what changes with more than one process).
  */
-annotation server(prefix: string = "", name: string = "", processes: _int64 = 1, threads: _int64 = 0) on class, interface
+annotation server(prefix: string = "", name: string = "", processes: long = 1, threads: long = 0) on class, interface
 
 /**
  * In front of a route, or of the whole server: a function that is asked first, and the route's
@@ -166,7 +166,7 @@ annotation guard(check: (http_exchange)(bool)) on class, interface, function
 annotation guards(checks: (http_exchange)(bool)[]) on class, interface, function
 
 /** in front of a function of a server: the status of its answer when nothing else is said (200 without it) */
-annotation status(code: _int64) on function
+annotation status(code: long) on function
 
 /**
  * The server behind a class with `@server`: an http_server and what is done
@@ -187,13 +187,13 @@ class api_server {
     def rate_limits() : rate_limiting { return rate_limiting.of(web); }
 
     /** serve in the background and return the port (0: any free port) */
-    def start(port: _int64) : _int64 { return web.start(port); }
+    def start(port: long) : long { return web.start(port); }
     /** ... for this machine only (127.0.0.1) */
-    def start(port: _int64, local_only: bool) : _int64 { return web.start(port, local_only); }
+    def start(port: long, local_only: bool) : long { return web.start(port, local_only); }
     /** serve and wait: returns when stop() is called */
-    def serve(port: _int64) { web.serve(port); }
+    def serve(port: long) { web.serve(port); }
     def stop() { web.stop(); }
-    def port() : _int64 { return web.port(); }
+    def port() : long { return web.port(); }
     def is_running() : bool { return web.is_running(); }
 
     // ================================================================ for the written code
@@ -232,7 +232,7 @@ class api_server {
     }
 
     /** `text` as a number; 400 when it is none */
-    static def number(text: string, name: string) : decimal {
+    static def number(text: string, name: string) : double {
         if(io_strings.is_int(text)) { return io_strings.parse_int(text); }
         if(!io_strings.is_number(text)) { throw new http_error(400, "`" + name + "` is `" + text + "`, which is not a number"); }
         return io_strings.parse_number(text);

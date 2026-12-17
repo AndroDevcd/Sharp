@@ -9,16 +9,16 @@ import ( std.testing, std.io, std.data, std.sql, std.time )
  */
 
 class person {
-    id : _int64 = 0;
+    id : long = 0;
     name : string = "";
-    age : _int64 = 0;
+    age : long = 0;
     admin : bool = false;
     nickname : string? = null;
 }
 
 class wide_row {
-    big : _int64 = 0;
-    ratio : decimal = 0;
+    big : long = 0;
+    ratio : double = 0;
     label : string = "";
 }
 
@@ -35,11 +35,11 @@ def people_pool() : db_pool {
     return pool;
 }
 
-def insert_many(args: object[]) : int_ref {
+def insert_many(args: object[]) : int {
     pool := args[0] as db_pool;
     start := args[1] as db_value;
-    who : _int64 = start.as_whole();
-    for(i : _int64 = 0; i < 25; i++) {
+    who : long = start.as_whole();
+    for(i : long = 0; i < 25; i++) {
         pool.sql("insert into counted (who, n) values (?, ?)").with(who).with(i).run();
     }
     return 0;
@@ -133,7 +133,7 @@ tests "suite.library.sql.sql_sqlite" {
             args[0] = db_value.of_whole(9007199254740993);
             args[1] = db_value.of_real(2.5);
             args[2] = db_value.of_text("héllo");
-            args[3] = db_value.of_bytes(new _int8[] { 0, 1, 2, 255 - 256 });
+            args[3] = db_value.of_bytes(new char[] { 0, 1, 2, 255 - 256 });
             args[4] = db_value.nothing();
             pool.with_connection { c ->
                 c.connection().execute("insert into v values (?, ?, ?, ?, ?)", args);
@@ -328,7 +328,7 @@ tests "suite.library.sql.sql_sqlite" {
 
         test "each runs the block per row and gives the connection back" {
             pool := people_pool();
-            total : _int64 = 0;
+            total : long = 0;
             pool.sql("select age from people").each { total = total + it.whole("age"); };
             expect(total).should_be(93);
             expect(pool.stats().in_use).should_be(0);
@@ -544,7 +544,7 @@ tests "suite.library.sql.sql_sqlite" {
 
         test "retrying: a retryable failure runs the block again, anything else does not" {
             pool := people_pool();
-            attempts := new _int64[1];
+            attempts := new long[1];
             pool.transaction_retrying(5, db_isolation.DEFAULT, { tx ->
                 attempts[0] = attempts[0] + 1;
                 tx.sql("insert into people (name) values (?)").with("retry" + attempts[0]).run();
@@ -552,7 +552,7 @@ tests "suite.library.sql.sql_sqlite" {
             });
             expect(attempts[0]).should_be(3);
             expect(pool.sql("select group_concat(name) from people where name like 'retry%'").text()).should_be("retry3");
-            plain := new _int64[1];
+            plain := new long[1];
             expect_throws<db_error>() {
                 pool.transaction_retrying(5, db_isolation.DEFAULT, { tx ->
                     plain[0] = plain[0] + 1;
@@ -560,7 +560,7 @@ tests "suite.library.sql.sql_sqlite" {
                 });
             };
             expect(plain[0]).should_be(1);
-            always := new _int64[1];
+            always := new long[1];
             expect_throws<db_error>() {
                 pool.transaction_retrying(3, db_isolation.DEFAULT, { tx ->
                     always[0] = always[0] + 1;
@@ -642,12 +642,12 @@ tests "suite.library.sql.sql_sqlite" {
             pool.run("drop table if exists counted");
             pool.run("create table counted (who integer, n integer)");
             workers := new list<thread>();
-            for(w : _int64 = 0; w < 4; w++) {
+            for(w : long = 0; w < 4; w++) {
                 worker := new thread("inserter " + w, 1, insert_many);
                 worker.start(new object[] { pool, db_value.of_whole(w) });
                 workers.add(worker);
             }
-            for(w : _int64 = 0; w < 4; w++) { workers.at(w).join(); }
+            for(w : long = 0; w < 4; w++) { workers.at(w).join(); }
             expect(pool.sql("select count(*) from counted").whole()).should_be(100);
             expect(pool.sql("select count(distinct who) from counted").whole()).should_be(4);
             expect_true(pool.stats().opened >= 1);

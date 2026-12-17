@@ -105,9 +105,9 @@ Anything that scrolls is a `lazy_column` (up-down) or a `lazy_row` (sideways). I
 rows that are in sight, so ten thousand rows cost the same as ten:
 
 ```javascript
-def inbox(count: _int64) {
+def inbox(count: long) {
     lazy_column(modifier().fill().tag("inbox")) {
-        items(count) { i: _int64 ->
+        items(count) { i: long ->
             text("mail " + i, modifier().tag("mail_" + i).height(40));
         };
     };
@@ -117,9 +117,9 @@ def inbox(count: _int64) {
 A `lazy_row` is the same list sideways:
 
 ```javascript
-def photo_strip(count: _int64) {
+def photo_strip(count: long) {
     lazy_row(modifier().fill_width().height(120).tag("photos")) {
-        items(count) { i: _int64 ->
+        items(count) { i: long ->
             text("photo " + i, modifier().tag("photo_" + i).width(160));
         };
     };
@@ -136,7 +136,7 @@ class jump_list base composable {
         return column(modifier().fill()) {
             button("To row 500", modifier().tag("jump")) { where.scroll_to(500); };
             lazy_column(where, modifier().fill().tag("rows")) {
-                items(1000) { i: _int64 ->
+                items(1000) { i: long ->
                     text("row " + i, modifier().tag("row_" + i).height(40));
                 };
             };
@@ -306,7 +306,7 @@ class basket_model base view_model {
         things.add(name);
     }
 
-    def take_out(index: _int64) {
+    def take_out(index: long) {
         things.remove_at(index);
     }
 }
@@ -332,7 +332,7 @@ class basket_screen base composable {
                 };
             }.gap(8);
             text(model.problem.value, modifier().tag("basket_problem").show(model.problem.value.size() > 0 ? 1 : 0));
-            for(i : _int64 = 0; i < model.things.size(); i++) {
+            for(i : long = 0; i < model.things.size(); i++) {
                 basket_line(model, i);
             }
         }.gap(10);
@@ -340,7 +340,7 @@ class basket_screen base composable {
 }
 
 /** one thing in the basket, and a button that takes it out */
-def basket_line(model: basket_model, index: _int64) {
+def basket_line(model: basket_model, index: long) {
     row {
         text(model.things.at(index), modifier().tag("thing_" + index));
         button("Take out", modifier().tag("take_out_" + index)) { model.take_out(index); }.plain();
@@ -418,8 +418,8 @@ a **route**. A route's fields are what its screen needs.
 class to_list base route { }
 
 class to_item base route {
-    number : _int64;
-    to_item(n: _int64) { number = n; }
+    number : long;
+    to_item(n: long) { number = n; }
 }
 
 class shop base composable {
@@ -431,7 +431,7 @@ class shop base composable {
                 screen<to_list>() {
                     column(modifier().fill().padding(16)) {
                         text("The shop").size(24).bold();
-                        for(i : _int64 = 1; i <= 3; i++) {
+                        for(i : long = 1; i <= 3; i++) {
                             item_line(nav, i);
                         }
                     }.gap(8);
@@ -448,7 +448,7 @@ class shop base composable {
 }
 
 /** one line of the list: clicking it opens that item */
-def item_line(nav: navigator, n: _int64) {
+def item_line(nav: navigator, n: long) {
     text("Item " + n, modifier().fill_width().padding(12).tag("item_" + n).click { nav.go(to_item(n)); });
 }
 ```

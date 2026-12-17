@@ -37,8 +37,8 @@ def write_listing(layout: program_layout, path: string) : string {
                + layout.fiber_slots.value + "\n");
     if(layout.entry != null) { out.append("entry: " + layout.entry!!.full_name + " (" + layout.entry!!.address + ")\n"); }
     out.append("\n");
-    for(i : _int64 = 0; i < layout.classes.size(); i++) { list_class(out, layout.classes.at(i)); }
-    for(i : _int64 = 0; i < layout.functions.size(); i++) { list_function(out, layout.functions.at(i)); }
+    for(i : long = 0; i < layout.classes.size(); i++) { list_class(out, layout.classes.at(i)); }
+    for(i : long = 0; i < layout.functions.size(); i++) { list_function(out, layout.functions.at(i)); }
     try {
         target := new file(path);
         file_natives.write(target.path, out.build());
@@ -53,23 +53,23 @@ def list_class(out: string_builder, made: class_layout) {
     out.append("class " + made.full_name + "  (address " + made.address);
     if(made.base_layout != null) { out.append(", base " + made.base_layout!!.full_name); }
     out.append(")\n");
-    for(i : _int64 = 0; i < made.instance_fields.size(); i++) {
+    for(i : long = 0; i < made.instance_fields.size(); i++) {
         field := made.instance_fields.at(i);
         out.append("    field " + field.address + "  " + field.name + "\n");
     }
-    for(i : _int64 = 0; i < made.static_fields.size(); i++) {
+    for(i : long = 0; i < made.static_fields.size(); i++) {
         field := made.static_fields.at(i);
         kind := "static";
         if(field.has(FLAG_LOCALIZED)) { kind = "localized"; }
         out.append("    " + kind + " " + field.address + "  " + field.name + "\n");
     }
-    for(i : _int64 = 0; i < made.methods.size(); i++) {
+    for(i : long = 0; i < made.methods.size(); i++) {
         out.append("    method " + made.methods.at(i).address + "  " + made.methods.at(i).name + "\n");
     }
     // the fields the class declares that no kept code names: they are not in its objects (codegen.md 5.5)
     declared := made.of.fields;
     if(made.is_module_globals == 1) { declared = made.module.fields; }
-    for(i : _int64 = 0; i < declared.size(); i++) {
+    for(i : long = 0; i < declared.size(); i++) {
         if(declared.at(i).kept == 0) { out.append("    (not kept: " + declared.at(i).name + ")\n"); }
     }
     out.append("\n");
@@ -90,14 +90,14 @@ def list_function(out: string_builder, made: function_layout) {
                + code.sp_offset + "   frame +" + code.frame_stack_offset + "\n");
     if(code.line_pcs.count > 0) {
         out.append("    lines ");
-        for(i : _int64 = 0; i < code.line_pcs.count; i++) {
+        for(i : long = 0; i < code.line_pcs.count; i++) {
             out.append(" " + code.line_pcs.at(i) + ":" + code.line_numbers.at(i));
         }
         out.append("\n");
     }
-    for(i : _int64 = 0; i < code.tries.size(); i++) { out.append("    " + try_record_text(code.tries.at(i)) + "\n"); }
+    for(i : long = 0; i < code.tries.size(); i++) { out.append("    " + try_record_text(code.tries.at(i)) + "\n"); }
     words := code.words;
-    pc : _int64 = 0;
+    pc : long = 0;
     while(pc < words.count) {
         out.append("    " + pad_left("" + pc, 4) + "  " + instruction_text_at(words, pc) + "\n");
         pc += instruction_words(words.at(pc) & 0xff);
@@ -109,7 +109,7 @@ def list_function(out: string_builder, made: function_layout) {
 def try_record_text(record: try_record) : string {
     text := new string_builder("try " + record.try_start + ".." + record.try_end + " block " + record.block_start + ".."
                                + record.block_end);
-    for(i : _int64 = 0; i < record.handler_pcs.count; i++) {
+    for(i : long = 0; i < record.handler_pcs.count; i++) {
         text.append(" catch " + record.handler_pcs.at(i) + " slot " + record.catch_slots.at(i) + " class "
                     + record.catch_classes.at(i));
     }
@@ -120,11 +120,11 @@ def try_record_text(record: try_record) : string {
 }
 
 /** one instruction, decoded: its opcode's name and its operands */
-def instruction_text_at(words: number_list, pc: _int64) : string {
-    word : _int64 = words.at(pc);
-    opcode : _int64 = word & 0xff;
+def instruction_text_at(words: number_list, pc: long) : string {
+    word : long = words.at(pc);
+    opcode : long = word & 0xff;
     text := new string_builder(pad_right(opcode_name(opcode), 16));
-    form : _int64 = opcode_form(opcode);
+    form : long = opcode_form(opcode);
     if(form == 'D') { text.append("" + signed_field(word, 9, 0x7fffff, 8)); }
     else if(form == 'C') {
         text.append("" + signed_field(word, 10, 0xf, 8) + ", " + signed_field(word, 14, 0x3ffff, 9));
@@ -152,7 +152,7 @@ def instruction_text_at(words: number_list, pc: _int64) : string {
                     + raw_number(words.at(pc + 2)));
     }
     else if(form == 'G') {
-        second : _int64 = words.at(pc + 1);
+        second : long = words.at(pc + 1);
         text.append("" + signed_field(word, 9, 0x7fffff, 8) + ", count " + signed_field(second, 14, 0x3ffff, 9)
                     + ", static " + signed_field(second, 10, 0xf, 8));
     }
@@ -160,20 +160,20 @@ def instruction_text_at(words: number_list, pc: _int64) : string {
 }
 
 /** an operand of a word: its magnitude at `shift`, negative when its sign bit is 0 */
-def signed_field(word: _int64, shift: _int64, mask: _int64, sign_at: _int64) : _int64 {
-    magnitude : _int64 = (word >> shift) & mask;
+def signed_field(word: long, shift: long, mask: long, sign_at: long) : long {
+    magnitude : long = (word >> shift) & mask;
     if(((word >> sign_at) & 1) == 0) { return 0 - magnitude; }
     return magnitude;
 }
 
 /** a raw second word as a signed 32-bit number, as text */
-def raw_number(word: _int64) : string {
+def raw_number(word: long) : string {
     if(word > 2147483647) { return "" + (word - 4294967296); }
     return "" + word;
 }
 
 /** `normal`, `constructor` ... for a FUNCTION_ kind */
-def kind_text(kind: _int64) : string {
+def kind_text(kind: long) : string {
     if(kind == FUNCTION_CONSTRUCTOR) { return "constructor"; }
     if(kind == FUNCTION_INITIALIZER) { return "initializer"; }
     if(kind == FUNCTION_OPERATOR) { return "operator"; }
@@ -183,16 +183,16 @@ def kind_text(kind: _int64) : string {
 }
 
 /** the text with spaces before it, up to `width` characters */
-def pad_left(text: string, width: _int64) : string {
+def pad_left(text: string, width: long) : string {
     out := new string_builder("");
-    for(i : _int64 = sizeof(text.data); i < width; i++) { out.append(" "); }
+    for(i : long = sizeof(text.data); i < width; i++) { out.append(" "); }
     out.append(text);
     return out.build();
 }
 
 /** the text with spaces after it, up to `width` characters */
-def pad_right(text: string, width: _int64) : string {
+def pad_right(text: string, width: long) : string {
     out := new string_builder(text);
-    for(i : _int64 = sizeof(text.data); i < width; i++) { out.append(" "); }
+    for(i : long = sizeof(text.data); i < width; i++) { out.append(" "); }
     return out.build();
 }

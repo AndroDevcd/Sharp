@@ -43,11 +43,11 @@ import (
 class function_entry {
     function : sharp_function;
     key : string;                       // file and node: what two instances of one function have in common
-    number : _int64;                    // its place in the file's `functions`
-    local_numbers : _int32[]?;          // per variable of `function.locals`: its number in the file's `locals`, or -1
-    enclosing_number : _int64 = 0 - 1;  // for a lambda: the number of the function it is written in
+    number : long;                    // its place in the file's `functions`
+    local_numbers : int[]?;          // per variable of `function.locals`: its number in the file's `locals`, or -1
+    enclosing_number : long = 0 - 1;  // for a lambda: the number of the function it is written in
 
-    function_entry(function: sharp_function, key: string, number: _int64) {
+    function_entry(function: sharp_function, key: string, number: long) {
         self->function = function;
         self->key = key;
         self->number = number;
@@ -61,22 +61,22 @@ class file_bodies {
     by_key := new name_table<function_entry>();
     initializers := new list<sharp_field>();        // fields with a value: their typed tree has uses too
     seen_initializers := new name_table<sharp_field>();
-    local_count : _int64 = 0;
-    use_data : _int32[];                            // the uses, six numbers each: from byte, to byte, kind, file, node, type
-    use_count : _int64 = 0;
-    seen : _int8[]?;                                // seen[byte] = 1 once a use starts there (two entries never share a start)
-    request_data : _int32[];                        // the component requests, four numbers each (request_records.sharp)
-    request_count : _int64 = 0;
+    local_count : long = 0;
+    use_data : int[];                            // the uses, six numbers each: from byte, to byte, kind, file, node, type
+    use_count : long = 0;
+    seen : char[]?;                                // seen[byte] = 1 once a use starts there (two entries never share a start)
+    request_data : int[];                        // the component requests, four numbers each (request_records.sharp)
+    request_count : long = 0;
 
     file_bodies(file: ide_file) {
         self->file = file;
-        use_data = new _int32[1024];
-        request_data = new _int32[32];
+        use_data = new int[1024];
+        request_data = new int[32];
     }
 }
 
 /** the key two instances of one function share */
-def function_key(unit_path: string, node: _int64) : string {
+def function_key(unit_path: string, node: long) : string {
     return unit_path + "@" + node;
 }
 
@@ -88,7 +88,7 @@ class bodies_job {
     bodies_job(files: ide_files) {
         self->files = files;
         slots = new file_bodies[files.count()];
-        for(i : _int64 = 0; i < files.count(); i++) {
+        for(i : long = 0; i < files.count(); i++) {
             if(files.at(i).wanted == 1) { slots!![i] = new file_bodies(files.at(i)); }
         }
     }
@@ -101,27 +101,27 @@ class bodies_job {
 
 /** the program's functions that have a typed body, collected for every wanted file */
 def gather_functions(prog: sharp_program, job: bodies_job) {
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+    for(i : long = 0; i < prog.module_list.size(); i++) {
         module := prog.module_list.at(i);
-        for(j : _int64 = 0; j < module.fields.size(); j++) { consider_field(job, module.fields.at(j)); }
-        for(j : _int64 = 0; j < module.functions.size(); j++) {
+        for(j : long = 0; j < module.fields.size(); j++) { consider_field(job, module.fields.at(j)); }
+        for(j : long = 0; j < module.functions.size(); j++) {
             if(module.functions.at(j).owner == null) { consider_function(job, module.functions.at(j)); }
         }
-        for(j : _int64 = 0; j < module.classes.size(); j++) { gather_class(job, module.classes.at(j), 1); }
+        for(j : long = 0; j < module.classes.size(); j++) { gather_class(job, module.classes.at(j), 1); }
     }
     // the classes inside an instance are instances in this list themselves: no recursion
-    for(i : _int64 = 0; i < prog.generic_instances.size(); i++) { gather_class(job, prog.generic_instances.at(i), 0); }
-    for(i : _int64 = 0; i < prog.pending_functions.size(); i++) { consider_function(job, prog.pending_functions.at(i)); }
-    for(i : _int64 = 0; i < prog.lambdas.size(); i++) { consider_function(job, prog.lambdas.at(i)); }
+    for(i : long = 0; i < prog.generic_instances.size(); i++) { gather_class(job, prog.generic_instances.at(i), 0); }
+    for(i : long = 0; i < prog.pending_functions.size(); i++) { consider_function(job, prog.pending_functions.at(i)); }
+    for(i : long = 0; i < prog.lambdas.size(); i++) { consider_function(job, prog.lambdas.at(i)); }
     // the functions of the tests written as declarations at the top of a file (an -ide build collects them)
-    for(i : _int64 = 0; i < prog.test_declarations.size(); i++) { consider_function(job, prog.test_declarations.at(i)); }
+    for(i : long = 0; i < prog.test_declarations.size(); i++) { consider_function(job, prog.test_declarations.at(i)); }
 
     // a lambda knows the function it is written in
-    for(i : _int64 = 0; i < job.files.count(); i++) {
+    for(i : long = 0; i < job.files.count(); i++) {
         slot := job.slots!![i];
         if(slot == null) { continue; }
         entries : list<function_entry> = slot!!.functions;
-        for(j : _int64 = 0; j < entries.size(); j++) {
+        for(j : long = 0; j < entries.size(); j++) {
             around := entries.at(j).function.enclosing;
             if(around == null) { continue; }
             found := slot!!.by_key.at(function_key(around!!.unit.file, around!!.node));
@@ -130,13 +130,13 @@ def gather_functions(prog: sharp_program, job: bodies_job) {
     }
 }
 
-private def gather_class(job: bodies_job, declared: sharp_class, with_nested: _int64) {
-    for(i : _int64 = 0; i < declared.fields.size(); i++) { consider_field(job, declared.fields.at(i)); }
-    for(i : _int64 = 0; i < declared.constructors.size(); i++) { consider_function(job, declared.constructors.at(i)); }
-    for(i : _int64 = 0; i < declared.init_blocks.size(); i++) { consider_function(job, declared.init_blocks.at(i)); }
-    for(i : _int64 = 0; i < declared.functions.size(); i++) { consider_function(job, declared.functions.at(i)); }
+private def gather_class(job: bodies_job, declared: sharp_class, with_nested: long) {
+    for(i : long = 0; i < declared.fields.size(); i++) { consider_field(job, declared.fields.at(i)); }
+    for(i : long = 0; i < declared.constructors.size(); i++) { consider_function(job, declared.constructors.at(i)); }
+    for(i : long = 0; i < declared.init_blocks.size(); i++) { consider_function(job, declared.init_blocks.at(i)); }
+    for(i : long = 0; i < declared.functions.size(); i++) { consider_function(job, declared.functions.at(i)); }
     if(with_nested == 0) { return; }
-    for(i : _int64 = 0; i < declared.classes.size(); i++) { gather_class(job, declared.classes.at(i), 1); }
+    for(i : long = 0; i < declared.classes.size(); i++) { gather_class(job, declared.classes.at(i), 1); }
 }
 
 /** a field: its value's typed tree, its getter and its setter */
@@ -166,8 +166,8 @@ private def consider_function(job: bodies_job, function: sharp_function) {
     entry := new function_entry(function, key, bodies.functions.size());
     if(function.locals != null) {
         variables : list<local_variable> = function.locals!!;
-        numbers := new _int32[variables.size()];
-        for(i : _int64 = 0; i < variables.size(); i++) {
+        numbers := new int[variables.size()];
+        for(i : long = 0; i < variables.size(); i++) {
             variable := variables.at(i);
             numbers[i] = 0 - 1;
             if(variable.is_hidden == 1 || variable.function != function) { continue; }
@@ -181,20 +181,20 @@ private def consider_function(job: bodies_job, function: sharp_function) {
 }
 
 /** 1 when any function of the program has a typed body: the program was analysed (level `full`) */
-def program_has_typed_bodies(prog: sharp_program) : _int64 {
+def program_has_typed_bodies(prog: sharp_program) : long {
     if(prog.lambdas.size() > 0) { return 1; }
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+    for(i : long = 0; i < prog.module_list.size(); i++) {
         module := prog.module_list.at(i);
-        for(j : _int64 = 0; j < module.functions.size(); j++) {
+        for(j : long = 0; j < module.functions.size(); j++) {
             if(module.functions.at(j).bound_body != null) { return 1; }
         }
     }
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) {
+    for(i : long = 0; i < prog.all_classes.size(); i++) {
         declared := prog.all_classes.at(i);
-        for(j : _int64 = 0; j < declared.functions.size(); j++) {
+        for(j : long = 0; j < declared.functions.size(); j++) {
             if(declared.functions.at(j).bound_body != null) { return 1; }
         }
-        for(j : _int64 = 0; j < declared.constructors.size(); j++) {
+        for(j : long = 0; j < declared.constructors.size(); j++) {
             if(declared.constructors.at(j).bound_body != null) { return 1; }
         }
     }

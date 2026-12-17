@@ -3,12 +3,12 @@
  *
  * WHAT THIS IS FOR
  *   As in Android Studio: in a class body, where a member can start, the first letters of a function
- *   the class can override list it - `override def now_ms() : _int64 {...}`, with the interface or class
+ *   the class can override list it - `override def now_ms() : long {...}`, with the interface or class
  *   that declares it on the right - and choosing it writes the whole member, the caret on the empty line
  *   of its body:
  *
  *       class fixed_clock : clock {           class fixed_clock : clock {
- *           now|                       ->         override def now_ms() : _int64 {
+ *           now|                       ->         override def now_ms() : long {
  *       }                                             |
  *                                                 }
  *                                             }

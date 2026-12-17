@@ -118,7 +118,7 @@ tests "suite.library.misc2.fs_tree" {
         }
         test "what is stored is a copy" {
             files := new memory_fs();
-            bytes := new _int8[3];
+            bytes := new char[3];
             bytes[0] = 65;
             files.write_file("x", bytes);
             bytes[0] = 66;
@@ -169,7 +169,7 @@ tests "suite.library.misc2.fs_tree" {
         }
         test "an empty file" {
             files := new memory_fs();
-            files.write_file("empty", new _int8[0]);
+            files.write_file("empty", new char[0]);
             expect(files.stat("empty")!!.size).should_be(0);
             expect(fs_utils.read_text(files, "empty")).should_be("");
         }
@@ -329,12 +329,12 @@ tests "suite.library.misc2.fs_tree" {
         test "it cannot leave its folder" {
             files := new dir_fs("/tmp/sharp_misc2_dirfs");
             expect_throws<illegal_argument_exception>() { files.read_file("../x"); };
-            expect_throws<illegal_argument_exception>() { files.write_file("a/../../x", new _int8[1]); };
+            expect_throws<illegal_argument_exception>() { files.write_file("a/../../x", new char[1]); };
         }
         test "open reads in pieces" {
             files := new dir_fs("/tmp/sharp_misc2_dirfs");
-            data := new _int8[100000];
-            for(i : _int64 = 0; i < 100000; i++) { data[i] = i % 7; }
+            data := new char[100000];
+            for(i : long = 0; i < 100000; i++) { data[i] = i % 7; }
             files.write_file("big.bin", data);
             r := files.open("big.bin");
             back := streams.read_all(r, 1000000);

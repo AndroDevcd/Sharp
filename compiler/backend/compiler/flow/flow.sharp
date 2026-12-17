@@ -18,11 +18,11 @@ import (
  * (`bound_statement.completes`; reachability.sharp has the rule for each
  * kind of statement). Two checks follow from the answer:
  *
- *      def sign(n: _int64) : _int64 {
+ *      def sign(n: long) : long {
  *          if(n > 0) { return 1; }
  *          else if(n < 0) { return 0 - 1; }
  *      }                               E0605: when n is 0 execution reaches the end, and the
- *                                      function returns an _int64 - the message shows that path
+ *                                      function returns an long - the message shows that path
  *
  *      return total;
  *      count++;                        W1002: never reached
@@ -38,10 +38,10 @@ import (
  * per block ("an if returned, an else returned ...") and misses every path
  * through nested blocks, loops and try statements: it rejects
  *
- *      def f() : _int64 { while(true) { } }                    (never ends: nothing to return)
- *      def f() : _int64 { { return 1; } }
- *      def f() : _int64 { do { } while(true); }
- *      def f() : _int64 { for(;;) { } }
+ *      def f() : long { while(true) { } }                    (never ends: nothing to return)
+ *      def f() : long { { return 1; } }
+ *      def f() : long { do { } while(true); }
+ *      def f() : long { for(;;) { } }
  *
  * with "not all code paths return a value". The flow analysis accepts them,
  * and rejects nothing the old compiler accepts and runs. Its unreachable-code
@@ -68,9 +68,9 @@ def check_flow(session: analysis_session) {
  * later pass added to the list (the stand-ins of unused generic code,
  * compiler/driver/unused_blueprints.sharp).
  */
-def check_flow_from(session: analysis_session, first: _int64) {
+def check_flow_from(session: analysis_session, first: long) {
     functions : list<sharp_function> = session.analysed_functions;
-    for(i : _int64 = first; i < functions.size(); i++) {
+    for(i : long = first; i < functions.size(); i++) {
         function := functions.at(i);
         if(function.bound_body == null) { continue; }
         file := session.prog.file_of(function.unit);
@@ -84,7 +84,7 @@ def check_flow_from(session: analysis_session, first: _int64) {
 
         body : bound_statement = function.bound_body!!;
         try {
-            completes : _int64 = flow_of(context, body, 1);
+            completes : long = flow_of(context, body, 1);
             if(completes == 1 && body.kind == BS_BLOCK && returns_a_value(function) == 1) {
                 report_missing_return(context, function, body as bound_block);
             }
@@ -96,7 +96,7 @@ def check_flow_from(session: analysis_session, first: _int64) {
 }
 
 /** does the function give a value back (so every path must `return` one)? Unknown and error types do not count */
-def returns_a_value(function: sharp_function) : _int64 {
+def returns_a_value(function: sharp_function) : long {
     result : resolved_type? = function.result_type;
     if(result == null && function.kind == D_GETTER && function.field != null) { result = function.field!!.value_type; }
     if(result == null) { return 0; }

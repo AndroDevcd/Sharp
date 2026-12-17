@@ -48,7 +48,7 @@ tests "suite.language.literals" {
     test "0.1 * 3" { expect(0.1 * 3).should_be_near(0.3, 0.000000001); }
     test "0.000001 * 1000000" { expect(0.000001 * 1000000).should_be_near(1, 0.000000001); }
     test "a fraction as text is written the short way" {
-        pi : decimal = 3.25;
+        pi : double = 3.25;
         expect("$pi").should_be("3.25");
     }
 
@@ -123,7 +123,7 @@ tests "suite.language.literals" {
 
     // ---- characters in variables
     test "char in a var" {
-        letter : decimal = 'q';
+        letter : double = 'q';
         expect(letter).should_be(113);
     }
     test "char in a char object" {
@@ -142,11 +142,11 @@ tests "suite.language.literals" {
     test "false" { expect_false(false); }
     test "true != false" { expect_true(true != false); }
     test "true in a var" {
-        yes : decimal = true;
+        yes : double = true;
         expect(yes).should_be(1);
     }
     test "false in a var" {
-        no : decimal = false;
+        no : double = false;
         expect(no).should_be(0);
     }
     test "true in a bool object" {
@@ -175,11 +175,11 @@ tests "suite.language.literals" {
     }
     test "first character" {
         hello := "hello";
-        expect(hello.at(0).value).should_be('h');
+        expect(hello.at(0)).should_be('h');
     }
     test "last character" {
         hello := "hello";
-        expect(hello.at(4).value).should_be('o');
+        expect(hello.at(4)).should_be('o');
     }
     test "index operator" {
         hello := "hello";
@@ -195,11 +195,11 @@ tests "suite.language.literals" {
     }
     test "the space" {
         spaced := "a b";
-        expect(spaced.at(1).value).should_be(32);
+        expect(spaced.at(1)).should_be(32);
     }
     test "digits in a string are characters" {
         digits := "123";
-        expect(digits.at(0).value).should_be(49);
+        expect(digits.at(0)).should_be(49);
     }
     test "\"123\" has 3 characters" {
         digits := "123";
@@ -211,7 +211,7 @@ tests "suite.language.literals" {
     }
     test "single quote inside a string" {
         quote := "it's";
-        expect(quote.at(2).value).should_be(39);
+        expect(quote.at(2)).should_be(39);
     }
 
     // ---- escapes inside strings
@@ -221,7 +221,7 @@ tests "suite.language.literals" {
     }
     test "\\t is a tab" {
         tabbed := "a\tb";
-        expect(tabbed.at(1).value).should_be(9);
+        expect(tabbed.at(1)).should_be(9);
     }
     test "\\n is one character" {
         lines := "one\ntwo";
@@ -229,7 +229,7 @@ tests "suite.language.literals" {
     }
     test "\\n is a new line" {
         lines := "one\ntwo";
-        expect(lines.at(3).value).should_be(10);
+        expect(lines.at(3)).should_be(10);
     }
     test "\\\" is one character" {
         quoted := "a\"b";
@@ -237,7 +237,7 @@ tests "suite.language.literals" {
     }
     test "\\\" is a double quote" {
         quoted := "a\"b";
-        expect(quoted.at(1).value).should_be(34);
+        expect(quoted.at(1)).should_be(34);
     }
     test "\\\\ is one character" {
         slashed := "a\\b";
@@ -245,7 +245,7 @@ tests "suite.language.literals" {
     }
     test "\\\\ is a backslash" {
         slashed := "a\\b";
-        expect(slashed.at(1).value).should_be(92);
+        expect(slashed.at(1)).should_be(92);
     }
     test "$$$$ is one character" {
         dollar := "a$$b";
@@ -253,6 +253,6 @@ tests "suite.language.literals" {
     }
     test "$$$$ is a dollar sign" {
         dollar := "a$$b";
-        expect(dollar.at(1).value).should_be(36);
+        expect(dollar.at(1)).should_be(36);
     }
 }

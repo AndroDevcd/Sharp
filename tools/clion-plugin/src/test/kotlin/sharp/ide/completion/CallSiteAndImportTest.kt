@@ -118,7 +118,7 @@ class CallSiteAndImportTest {
     @Test
     fun everyOverloadIsShown() {
         val (_, found) = hints("names.at(")!!
-        assertEquals(setOf("index: int", "index: _int64"), found.flatMap { it.parameters }.toSet())
+        assertEquals(setOf("index: int", "index: long"), found.flatMap { it.parameters }.toSet())
     }
 
     @Test

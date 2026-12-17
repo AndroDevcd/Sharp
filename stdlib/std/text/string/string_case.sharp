@@ -17,11 +17,11 @@ mutate string {
 
     /** The string with every small letter replaced by its capital ("Hello 1".to_upper() is "HELLO 1"). */
     def to_upper(): string {
-        n : decimal = sizeof(data);
+        n : double = sizeof(data);
         if(n == 0) return new string();
 
-        out := new _int8[n];
-        for(i : decimal = 0; i < n; i++) {
+        out := new char[n];
+        for(i : double = 0; i < n; i++) {
             out[i] = string_support.upper_of(data[i]);
         }
         return string_support.of_buffer(out, n);
@@ -53,12 +53,12 @@ mutate string {
 
     /** Capital letters made small and small letters made capital ("Hello".swap_case() is "hELLO"). */
     def swap_case(): string {
-        n : decimal = sizeof(data);
+        n : double = sizeof(data);
         if(n == 0) return new string();
 
-        out := new _int8[n];
-        for(i : decimal = 0; i < n; i++) {
-            c : decimal = data[i];
+        out := new char[n];
+        for(i : double = 0; i < n; i++) {
+            c : double = data[i];
             if(c >= 'a' && c <= 'z') out[i] = c - 32;
             else if(c >= 'A' && c <= 'Z') out[i] = c + 32;
             else out[i] = c;
@@ -73,14 +73,14 @@ mutate string {
      * punctuation) separates words and is copied as it is.
      */
     def title_case(): string {
-        n : decimal = sizeof(data);
+        n : double = sizeof(data);
         if(n == 0) return new string();
 
-        out := new _int8[n];
-        at_word_start : decimal = 1;
-        for(i : decimal = 0; i < n; i++) {
-            c : decimal = data[i];
-            is_word_char : decimal = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+        out := new char[n];
+        at_word_start : double = 1;
+        for(i : double = 0; i < n; i++) {
+            c : double = data[i];
+            is_word_char : double = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
             if(!is_word_char) {
                 out[i] = c;
                 at_word_start = 1;
@@ -98,10 +98,10 @@ mutate string {
      * small letter ("ABC 12".is_upper() is 1; "" and "123" give 0).
      */
     def is_upper(): bool {
-        n : decimal = sizeof(data);
-        letters : decimal = 0;
-        for(i : decimal = 0; i < n; i++) {
-            c : decimal = data[i];
+        n : double = sizeof(data);
+        letters : double = 0;
+        for(i : double = 0; i < n; i++) {
+            c : double = data[i];
             if(c >= 'a' && c <= 'z') return false;
             if(c >= 'A' && c <= 'Z') letters++;
         }
@@ -113,10 +113,10 @@ mutate string {
      * capital letter ("abc 12".is_lower() is 1; "" and "123" give 0).
      */
     def is_lower(): bool {
-        n : decimal = sizeof(data);
-        letters : decimal = 0;
-        for(i : decimal = 0; i < n; i++) {
-            c : decimal = data[i];
+        n : double = sizeof(data);
+        letters : double = 0;
+        for(i : double = 0; i < n; i++) {
+            c : double = data[i];
             if(c >= 'A' && c <= 'Z') return false;
             if(c >= 'a' && c <= 'z') letters++;
         }

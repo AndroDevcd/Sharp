@@ -7,13 +7,13 @@ import ( std.testing, std.collections )
  * objects and var_arrays for arrays of native numbers.
  */
 
-def ascending(a: int_ref, b: int_ref) : decimal { return a.value - b.value; }
-def descending(a: int_ref, b: int_ref) : decimal { return b.value - a.value; }
+def ascending(a: int_ref, b: int_ref) : double { return a.value - b.value; }
+def descending(a: int_ref, b: int_ref) : double { return b.value - a.value; }
 
 /** "1,2,3" for an array of ints */
 def join(items: int_ref[]) : string {
     text := "";
-    for(i : decimal = 0; i < sizeof(items); i++) {
+    for(i : double = 0; i < sizeof(items); i++) {
         if(i > 0) text = text + ",";
         text = text + items[i];
     }
@@ -21,9 +21,9 @@ def join(items: int_ref[]) : string {
 }
 
 /** "1,2,3" for an array of whole native numbers */
-def join_vars(items: decimal[]) : string {
+def join_vars(items: double[]) : string {
     text := "";
-    for(i : decimal = 0; i < sizeof(items); i++) {
+    for(i : double = 0; i < sizeof(items); i++) {
         if(i > 0) text = text + ",";
         text = text + new int_ref(items[i]);
     }
@@ -31,13 +31,13 @@ def join_vars(items: decimal[]) : string {
 }
 
 /** an int[] from native numbers */
-def ints(a: decimal, b: decimal, c: decimal, d: decimal, e: decimal) : int_ref[] {
+def ints(a: double, b: double, c: double, d: double, e: double) : int_ref[] {
     return new int_ref[] { new int_ref(a), new int_ref(b), new int_ref(c), new int_ref(d), new int_ref(e) };
 }
 
-/** a decimal[] from native numbers */
-def vars(a: decimal, b: decimal, c: decimal, d: decimal, e: decimal) : decimal[] {
-    result := new decimal[5];
+/** a double[] from native numbers */
+def vars(a: double, b: double, c: double, d: double, e: double) : double[] {
+    result := new double[5];
     result[0] = a; result[1] = b; result[2] = c; result[3] = d; result[4] = e;
     return result;
 }
@@ -47,20 +47,20 @@ def two_ints() : int_ref[] { return new int_ref[] { new int_ref(2), new int_ref(
 def three_ints() : int_ref[] { return new int_ref[] { new int_ref(3), new int_ref(1), new int_ref(2) }; }
 
 /** `n` pseudo random numbers, the same every time for the same seed */
-def random_ints(n: decimal, start: decimal) : int_ref[] {
+def random_ints(n: double, start: double) : int_ref[] {
     big := new int_ref[n];
-    seed : decimal = start;
-    for(i : decimal = 0; i < n; i++) {
+    seed : double = start;
+    for(i : double = 0; i < n; i++) {
         seed = (seed * 7919 + 104729) % 1000003;
         big[i] = new int_ref(seed);
     }
     return big;
 }
 
-def random_vars(n: decimal, start: decimal) : decimal[] {
-    big := new decimal[n];
-    seed : decimal = start;
-    for(i : decimal = 0; i < n; i++) {
+def random_vars(n: double, start: double) : double[] {
+    big := new double[n];
+    seed : double = start;
+    for(i : double = 0; i < n; i++) {
         seed = (seed * 7919 + 104729) % 1000003;
         big[i] = seed;
     }
@@ -69,12 +69,12 @@ def random_vars(n: decimal, start: decimal) : decimal[] {
 
 /** something to sort by one field while watching the order of the other */
 class card {
-    rank : decimal;
+    rank : double;
     label : string;
-    card(rank: decimal, label: string) { self->rank = rank; self->label = label; }
+    card(rank: double, label: string) { self->rank = rank; self->label = label; }
 }
 
-def by_rank(a: card, b: card) : decimal { return a.rank - b.rank; }
+def by_rank(a: card, b: card) : double { return a.rank - b.rank; }
 
 tests "suite.library.collections.arrays" {
     tests "object_arrays" {
@@ -134,7 +134,7 @@ tests "suite.library.collections.arrays" {
             };
             arrays<card>.sort(cards, by_rank);
             order := "";
-            for(i : decimal = 0; i < sizeof(cards); i++) order = order + cards[i].label;
+            for(i : double = 0; i < sizeof(cards); i++) order = order + cards[i].label;
             expect(order).should_be("fbdace");
         }
 
@@ -243,8 +243,8 @@ tests "suite.library.collections.arrays" {
             test "min" { expect(arrays<int_ref>.min(d, ascending).value).should_be(3); }
             test "max" { expect(arrays<int_ref>.max(d, ascending).value).should_be(7); }
             test "min with the comparison turned around" { expect(arrays<int_ref>.min(d, descending).value).should_be(7); }
-            test "max by length" { expect(arrays<string>.max(words, { x: string, y: string -> (decimal) return x.size() - y.size(); })).should_be("apple"); }
-            test "sum_of" { expect(arrays<int_ref>.sum_of(d, { n: int_ref -> (decimal) return n.value; })).should_be(25); }
+            test "max by length" { expect(arrays<string>.max(words, { x: string, y: string -> (double) return x.size() - y.size(); })).should_be("apple"); }
+            test "sum_of" { expect(arrays<int_ref>.sum_of(d, { n: int_ref -> (double) return n.value; })).should_be(25); }
 
             // to and from list
             test "to_list" {
@@ -254,7 +254,7 @@ tests "suite.library.collections.arrays" {
             }
             test "from_list" { expect(join(arrays<int_ref>.from_list(arrays<int_ref>.to_list(d)))).should_be("7,3,7,5,3"); }
         }
-        test "sum_of empty" { expect(arrays<int_ref>.sum_of(new int_ref[0], { n: int_ref -> (decimal) return n.value; })).should_be(0); }
+        test "sum_of empty" { expect(arrays<int_ref>.sum_of(new int_ref[0], { n: int_ref -> (double) return n.value; })).should_be(0); }
         test "min of empty" { expect_throws<illegal_argument_exception>() { arrays<int_ref>.min(new int_ref[0], ascending); }; }
         test "max of empty" { expect_throws<illegal_argument_exception>() { arrays<int_ref>.max(new int_ref[0], ascending); }; }
 
@@ -275,11 +275,11 @@ tests "suite.library.collections.arrays" {
             }
 
             test "sort 5000: ascending, nothing lost or invented" {
-                sum_before : decimal = 0;
+                sum_before : double = 0;
                 unsorted := random_ints(5000, 31337);
-                for(i : decimal = 0; i < 5000; i++) sum_before += unsorted[i].value;
-                sum_after : decimal = big[0].value;
-                for(i : decimal = 1; i < 5000; i++) {
+                for(i : double = 0; i < 5000; i++) sum_before += unsorted[i].value;
+                sum_after : double = big[0].value;
+                for(i : double = 1; i < 5000; i++) {
                     expect(big[i].value).named("element " + i).should_be_at_least(big[i - 1].value);
                     sum_after += big[i].value;
                 }
@@ -287,8 +287,8 @@ tests "suite.library.collections.arrays" {
             }
             test "sort 5000: is_sorted" { expect(arrays<int_ref>.is_sorted(big, ascending)); }
             test "sort 5000: binary_search finds elements" {
-                for(i : decimal = 0; i < 5000; i += 97) {
-                    at : decimal = arrays<int_ref>.binary_search(big, big[i], ascending);
+                for(i : double = 0; i < 5000; i += 97) {
+                    at : double = arrays<int_ref>.binary_search(big, big[i], ascending);
                     expect(at).named("search for element " + i).should_be_at_least(0);
                     expect(big[at].value).named("what the search for element " + i + " found").should_be(big[i].value);
                 }
@@ -322,13 +322,13 @@ tests "suite.library.collections.arrays" {
         }
 
         test "var sort empty" {
-            none := new decimal[0];
+            none := new double[0];
             var_arrays.sort(none);
             expect(sizeof(none)).should_be(0);
         }
-        test "var is_sorted empty" { expect(var_arrays.is_sorted(new decimal[0])); }
+        test "var is_sorted empty" { expect(var_arrays.is_sorted(new double[0])); }
         test "var sort of three (odd number of merge passes)" {
-            three := new decimal[3];
+            three := new double[3];
             three[0] = 3; three[1] = 1; three[2] = 2;
             var_arrays.sort(three);
             expect(join_vars(three)).should_be("1,2,3");
@@ -354,7 +354,7 @@ tests "suite.library.collections.arrays" {
         }
 
         tests "binary_search" {
-            c : decimal[];
+            c : double[];
             before_each { c = vars(1, 2, 3, 4, 5); }
 
             test "var binary_search first" { expect(var_arrays.binary_search(c, 1)).should_be(0); }
@@ -368,17 +368,17 @@ tests "suite.library.collections.arrays" {
                 expect(join_vars(c)).should_be("5,4,3,2,1");
             }
         }
-        test "var binary_search empty" { expect(var_arrays.binary_search(new decimal[0], 6)).should_be(0 - 1); }
+        test "var binary_search empty" { expect(var_arrays.binary_search(new double[0], 6)).should_be(0 - 1); }
 
         test "var fill" {
-            filled := new decimal[3];
+            filled := new double[3];
             var_arrays.fill(filled, 7);
             expect(join_vars(filled)).should_be("7,7,7");
         }
 
         // copies, searching and aggregates, in 4,2,5,1,3
         tests "unsorted" {
-            b : decimal[];
+            b : double[];
             before_each { b = vars(4, 2, 5, 1, 3); }
 
             test "var copy_of shorter" { expect(join_vars(var_arrays.copy_of(b, 2))).should_be("4,2"); }
@@ -398,38 +398,38 @@ tests "suite.library.collections.arrays" {
             test "var sum" { expect(var_arrays.sum(b)).should_be(15); }
             test "var average" { expect(var_arrays.average(b)).should_be(3); }
             test "var average with a fraction" { expect(var_arrays.average(var_arrays.copy_of(b, 2))).should_be(3); }
-            test "var equals different length" { expect_false(var_arrays.equals(b, new decimal[0])); }
+            test "var equals different length" { expect_false(var_arrays.equals(b, new double[0])); }
             test "var to_list" {
                 boxed := var_arrays.to_list(b);
                 expect(boxed.size()).named("size").should_be(5);
                 expect(boxed.at(2).value).named("[2]").should_be(5);
             }
         }
-        test "var sum empty" { expect(var_arrays.sum(new decimal[0])).should_be(0); }
-        test "var min of empty" { expect_throws<illegal_argument_exception>() { var_arrays.min(new decimal[0]); }; }
-        test "var max of empty" { expect_throws<illegal_argument_exception>() { var_arrays.max(new decimal[0]); }; }
-        test "var average of empty" { expect_throws<illegal_argument_exception>() { var_arrays.average(new decimal[0]); }; }
+        test "var sum empty" { expect(var_arrays.sum(new double[0])).should_be(0); }
+        test "var min of empty" { expect_throws<illegal_argument_exception>() { var_arrays.min(new double[0]); }; }
+        test "var max of empty" { expect_throws<illegal_argument_exception>() { var_arrays.max(new double[0]); }; }
+        test "var average of empty" { expect_throws<illegal_argument_exception>() { var_arrays.average(new double[0]); }; }
 
         test "var equals" { expect(var_arrays.equals(vars(1, 2, 3, 4, 5), vars(1, 2, 3, 4, 5))); }
         test "var equals one difference" { expect_false(var_arrays.equals(vars(1, 2, 3, 4, 5), vars(1, 2, 0, 4, 5))); }
 
         // scale: 5000 pseudo random numbers, checked for order and for the same sum
         tests "sort_5000" {
-            big : decimal[];
+            big : double[];
             before_each {
                 big = random_vars(5000, 777);
                 var_arrays.sort(big);
             }
 
             test "var sort 5000: ascending" {
-                for(i : decimal = 1; i < 5000; i++) {
+                for(i : double = 1; i < 5000; i++) {
                     expect(big[i]).named("element " + i).should_be_at_least(big[i - 1]);
                 }
             }
             test "var sort 5000: same sum" {
-                sum_before : decimal = 0;
+                sum_before : double = 0;
                 unsorted := random_vars(5000, 777);
-                for(i : decimal = 0; i < 5000; i++) sum_before += unsorted[i];
+                for(i : double = 0; i < 5000; i++) sum_before += unsorted[i];
                 expect(var_arrays.sum(big)).should_be(sum_before);
             }
             test "var sort 5000: min is first" { expect(var_arrays.min(big)).should_be(big[0]); }

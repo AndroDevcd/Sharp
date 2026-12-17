@@ -105,7 +105,7 @@ def apply_tests_folder() {
     options.ignored_directories.add(new file(options.project_dir + "/build/generated").absolute_path());
     options.ignored_directories.add(new file(options.project_dir + "/build/generators").absolute_path());
     folder := new file(project_tests_folder());
-    there : decimal = folder.exists() && folder.is_directory();
+    there : double = folder.exists() && folder.is_directory();
     if(collects_test_declarations()) {
         if(there) { options.tests_dir = folder.absolute_path(); }
         if(options.tests) { options.out = options.out + "_tests"; }
@@ -155,7 +155,7 @@ def generator_runner_of_build() : generator_runner? {
     runner.compiler_command = runner.runtime_command + " " + process.quote(vm.program_path());
     runner.compiler_path = vm.program_path();
     libraries := new string_builder("");
-    for(i : _int64 = 0; i < options.libraries.size(); i++) { libraries.append(" -L " + process.quote(options.libraries.at(i))); }
+    for(i : long = 0; i < options.libraries.size(); i++) { libraries.append(" -L " + process.quote(options.libraries.at(i))); }
     runner.library_options = libraries.build();
     if(options.compile_mode == compilation_mode.project_mode) {
         runner.work_folder = options.project_dir + "/build/generators";
@@ -188,9 +188,9 @@ def project_tests_folder() : string {
  */
 def tests_run_name() : string {
     name : string = options.out;
-    from : _int64 = 0;
-    for(i : _int64 = 0; i < name.size(); i++) {
-        if(name.at(i).value == '/' || name.at(i).value == '\\') { from = i + 1; }
+    from : long = 0;
+    for(i : long = 0; i < name.size(); i++) {
+        if(name.at(i) == '/' || name.at(i) == '\\') { from = i + 1; }
     }
     if(from > 0) { name = name.substring(from, name.size()); }
     if(name.size() > 4 && name.ends_with(".exe")) { name = name.substring(0, name.size() - 4); }
@@ -301,11 +301,11 @@ def create_project() {
  * (`runtime_path()`): the same on Linux and Windows, wherever Sharp was
  * installed and whatever is on the PATH.
  *
- * The exit code is what the program ended with: what `def main() : int_ref`
+ * The exit code is what the program ended with: what `def main() : int`
  * returns, the n of `exit(n)`, 1 after an exception nobody caught (the
  * runtime sets these; before this build it ended every program with 0).
  */
-def run_program(executable: string) : _int64 {
+def run_program(executable: string) : long {
     // the runtime is the one that is running this compiler (the compiler is a Sharp program):
     // it is there, it fits the program just written, and nothing has to be found on the PATH
     command := io_strings.shell_quote(runtime_path()) + " " + io_strings.shell_quote(executable);
@@ -339,7 +339,7 @@ def run_program(executable: string) : _int64 {
     // (Windows: cmd.exe takes the first and the last quote of a line off when the line starts
     //  with one - so the whole line is put into a pair of its own)
     if(build.is_windows()) { command = "\"" + command + "\""; }
-    status : _int64 = sys(command).value as _int64;
+    status : long = sys(command).value as long;
     // (the operating system hands back the status of the command shifted left by 8 on unix)
     if(status > 255) { status = status / 256; }
     return status;

@@ -15,7 +15,7 @@ import (
 /**
  * E0605: A FUNCTION THAT RETURNS A VALUE, WHOSE END CAN BE REACHED
  *
- *      def sign(n: _int64) : _int64 {
+ *      def sign(n: long) : long {
  *          if(n > 0) { return 1; }
  *          else if(n < 0) { return 0 - 1; }
  *      }       <- E0605 marked here: "when n is 0 ..."
@@ -44,7 +44,7 @@ class open_path {
 /** E0605 for `function`, whose block `body` completes */
 def report_missing_return(context: analysis_context, function: sharp_function, body: bound_block) {
     p : parse_state = context.state;
-    closing : _int64 = closing_brace_of(context, body.node);
+    closing : long = closing_brace_of(context, body.node);
     result := result_text_of(function);
     name := "`" + function.name + "`";
     if(function.field != null) { name = "the getter of `" + function.field!!.name + "`"; }
@@ -64,11 +64,11 @@ def report_missing_return(context: analysis_context, function: sharp_function, b
 }
 
 /** the `}` that ends a block (its `{` matched by counting braces); the block's own token when there is none */
-def closing_brace_of(context: analysis_context, block: _int64) : _int64 {
+def closing_brace_of(context: analysis_context, block: long) : long {
     p : parse_state = context.state;
-    opener : _int64 = context.tree.tokens!![block];
-    depth : _int64 = 0;
-    for(token : _int64 = opener; token < p.table.count; token++) {
+    opener : long = context.tree.tokens!![block];
+    depth : long = 0;
+    for(token : long = opener; token < p.table.count; token++) {
         if(p.kinds[token] == P_LBRACE) { depth++; }
         else if(p.kinds[token] == P_RBRACE) {
             depth--;
@@ -97,10 +97,10 @@ def path_through(from: bound_statement) : open_path {
         if(link.else_part == null || link.then_part.completes == 1 || link.else_part!!.kind != BS_IF) { break; }
         statement = link.else_part!!;
     }
-    kind : _int64 = statement.kind;
+    kind : long = statement.kind;
     if(kind == BS_BLOCK) {
         block := statement as bound_block;
-        for(i : _int64 = block.statements.size() - 1; i >= 0; i--) {
+        for(i : long = block.statements.size() - 1; i >= 0; i--) {
             if(block.statements.at(i).kind != BS_EMPTY) { return path_through(block.statements.at(i)); }
         }
         return new open_path(statement, "nothing in this block returns");
@@ -118,7 +118,7 @@ def path_through(from: bound_statement) : open_path {
         if(choice.else_part == null) {
             return new open_path(statement, "when no clause fits nothing returns: this `when` has no `else`");
         }
-        for(i : _int64 = 0; i < choice.clauses.size(); i++) {
+        for(i : long = 0; i < choice.clauses.size(); i++) {
             if(choice.clauses.at(i).body.completes == 1) { return path_through(choice.clauses.at(i).body); }
         }
         return path_through(choice.else_part!!);
@@ -126,7 +126,7 @@ def path_through(from: bound_statement) : open_path {
     if(kind == BS_TRY) {
         guarded := statement as bound_try;
         if(guarded.body.completes == 1) { return path_through(guarded.body); }
-        for(i : _int64 = 0; i < guarded.catches.size(); i++) {
+        for(i : long = 0; i < guarded.catches.size(); i++) {
             if(guarded.catches.at(i).body.completes == 1) { return path_through(guarded.catches.at(i).body); }
         }
         return new open_path(statement, "execution goes on after this `try`");

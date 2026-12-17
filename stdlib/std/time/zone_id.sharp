@@ -44,7 +44,7 @@ class zone_id {
     private static default_guard : list<string> = new list<string>();
 
     extern "unix:c" {
-        static def readlink(path: string, into: _int8[], size: c_size) : c_ssize;
+        static def readlink(path: string, into: char[], size: c_size) : c_ssize;
     }
 
     private zone_id(id: string, is_region: bool, rules: zone_rules?) {
@@ -62,11 +62,11 @@ class zone_id {
      * @throws date_time_exception for an id that is not a region of the database and not an offset
      */
     static def of(id: string) : zone_id {
-        size : _int64 = sizeof(id.data);
+        size : long = sizeof(id.data);
         if(size == 0) {
             throw new date_time_exception("a zone id cannot be empty");
         }
-        first : _int64 = id.data!![0];
+        first : long = id.data!![0];
         if(id == "Z") {
             return of_offset(zone_offset.utc);
         }
@@ -76,7 +76,7 @@ class zone_id {
         if(zone_database.has_zone(id)) {
             return new zone_id(id, true, null);
         }
-        prefix_size : _int64 = 0;
+        prefix_size : long = 0;
         if(id.starts_with("UTC") || id.starts_with("GMT")) {
             prefix_size = 3;
         } else if(id.starts_with("UT")) {
@@ -167,7 +167,7 @@ class zone_id {
         } else {
             names.add(unix_zone_name());
         }
-        for(i : _int64 = 0; i < names.size(); i++) {
+        for(i : long = 0; i < names.size(); i++) {
             candidate : string = names.at(i);
             if(sizeof(candidate.data) > 0) {
                 if(zone_database.has_zone(candidate)) {
@@ -194,12 +194,12 @@ class zone_id {
         } catch(e: exception) {
         }
         try {
-            into := new _int8[512];
-            length : _int64 = readlink("/etc/localtime", into, 511);
+            into := new char[512];
+            length : long = readlink("/etc/localtime", into, 511);
             if(length > 0) {
                 target : string = new string(into, 0, length);
                 marker : string = "zoneinfo/";
-                for(i : _int64 = 0; i + marker.size() <= target.size(); i++) {
+                for(i : long = 0; i + marker.size() <= target.size(); i++) {
                     if(target.substring(i, i + marker.size()) == marker) {
                         // the LAST "zoneinfo/" counts (".../zoneinfo/posix/Europe/Paris" has the zone after "posix/")
                         rest : string = target.substring(i + marker.size(), target.size());
@@ -252,7 +252,7 @@ class zone_id {
     def operator==(other: zone_id) : bool { return text == other.text; }
     def operator!=(other: zone_id) : bool { return text != other.text; }
 
-    override def hash_code() : _int64 {
+    override def hash_code() : long {
         return text.hash_code();
     }
 

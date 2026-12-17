@@ -17,7 +17,7 @@ from and written to any of them with the functions it already has:
 import ( std.data, std.json )
 
 @json
-class server { host : string = ""; port : _int64 = 0; tags : list<string> = new list<string>(); }
+class server { host : string = ""; port : long = 0; tags : list<string> = new list<string>(); }
 
 s := server.from_json(toml.parse("host = \"example.org\"\nport = 8080\ntags = [\"a\", \"b\"]"));
 text := toml.write(s.to_json_value());                      // host = "example.org" ...
@@ -89,11 +89,11 @@ import ( std.proto )
 @proto_message
 class person {
     @proto_field(1) name : string = "";
-    @proto_field(2) id : _int32 = 0;
+    @proto_field(2) id : int = 0;
     @proto_field(3) email : string? = null;                       // optional: written when not null
     @proto_field(4) phones : list<phone> = new list<phone>();     // repeated (numbers packed)
     @proto_field(5) status : status = status.active;              // an enum, as the number of its place
-    @proto_field(6, "sint64") balance : _int64 = 0;               // another encoding of the number type
+    @proto_field(6, "sint64") balance : long = 0;               // another encoding of the number type
     @proto_field(7) labels : hash_map<string, string> = new hash_map<string, string>();   // map<string, string>
 }
 

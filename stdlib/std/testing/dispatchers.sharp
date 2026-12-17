@@ -73,13 +73,13 @@ stable class held_dispatcher : coroutine_dispatcher, holding_dispatcher {
         if(waiting.size() == 0) { return false; }
         next : job = waiting.at(0);
         waiting.remove_at(0);
-        began : decimal = nano_time().value;
+        began : double = nano_time();
         start_held(next);
         while(!next.is_completed()) {
             // work it started in turn is held too, and it may wait for that: run it meanwhile
             if(waiting.size() > 0) { run_next(); continue; }
             delay(1);                               // the test's thread turns to the work
-            if(nano_time().value - began > 10000000000) {
+            if(nano_time() - began > 10000000000) {
                 fail_test("run_work(): after ten seconds there is still work that has not finished "
                         + "(does it wait for something that never comes, or loop for ever?)");
             }

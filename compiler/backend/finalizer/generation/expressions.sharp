@@ -58,14 +58,14 @@ import (
  * known value (`constant`) is written as it is when nothing in the
  * expression has an effect; every other node goes to its family's package.
  */
-def value_of(g: generator, e: bound_expression) : _int64 {
+def value_of(g: generator, e: bound_expression) : long {
     if(e.constant != null && kind_is_foldable(e) && has_no_effect(e)) { return constant_value_of(g, e); }
 
-    kind : _int64 = e.kind;
+    kind : long = e.kind;
     // ---- leaves (package values)
     if(kind == BX_LITERAL) { return constant_value_of(g, e); }
     if(kind == BX_NULL) {
-        target : _int64 = g.b.temp(SLOT_REF);
+        target : long = g.b.temp(SLOT_REF);
         g.b.null_constant(target);
         return target;
     }
@@ -124,28 +124,28 @@ def value_of(g: generator, e: bound_expression) : _int64 {
  * local's own slot is copied when `later` stores into that local (`x = ...`,
  * `x += ...`, `x++`); every other value is in a slot nothing else writes.
  */
-def held_over(g: generator, slot: _int64, later: bound_expression?) : _int64 {
+def held_over(g: generator, slot: long, later: bound_expression?) : long {
     if(later == null || !g.b.is_fixed_slot(slot) || !stores_into_slot(later!!, slot)) { return slot; }
-    copy : _int64 = g.b.temp(g.b.kind_of(slot));
+    copy : long = g.b.temp(g.b.kind_of(slot));
     g.b.copy(copy, slot, NARROW_NONE);
     return copy;
 }
 
 /** the same, for a value used after every expression of `later` from position `from` on (the arguments of a call) */
-def held_over_all(g: generator, slot: _int64, later: list<bound_expression>?, from: _int64) : _int64 {
+def held_over_all(g: generator, slot: long, later: list<bound_expression>?, from: long) : long {
     if(later == null || !g.b.is_fixed_slot(slot)) { return slot; }
-    for(i : _int64 = from; i < later!!.size(); i++) {
+    for(i : long = from; i < later!!.size(); i++) {
         if(stores_into_slot(later!!.at(i), slot)) { return held_over(g, slot, later!!.at(i)); }
     }
     return slot;
 }
 
 /** does any part of an expression store into the local that lives in `slot`? */
-def stores_into_slot(e: bound_expression, slot: _int64) : _int64 {
+def stores_into_slot(e: bound_expression, slot: long) : long {
     // the usual operands store nothing: no need to walk them
     if(e.kind == BX_LOCAL || e.kind == BX_LITERAL || e.kind == BX_SELF || e.kind == BX_NULL) { return 0; }
     parts := all_expressions_in(e);
-    for(i : _int64 = 0; i < parts.size(); i++) {
+    for(i : long = 0; i < parts.size(); i++) {
         part := parts.at(i);
         if(part.kind == BX_WITH) { return 1; }      // its blocks are statements: they may store into anything
         target : bound_expression? = null;
@@ -156,19 +156,19 @@ def stores_into_slot(e: bound_expression, slot: _int64) : _int64 {
     return 0;
 }
 
-/** can an expression's known value be written instead of computing it? A number, or a text as an _int8[] */
-def kind_is_foldable(e: bound_expression) : _int64 {
+/** can an expression's known value be written instead of computing it? A number, or a text as an char[] */
+def kind_is_foldable(e: bound_expression) : long {
     constant := e.constant!!;
     if(constant.kind == CONST_TEXT) { return e.type.is_array == 1 && e.type.kind == RT_INTEGER; }
     return e.type.is_number();
 }
 
 /** may the parts of an expression be skipped - none of them calls, makes an object or stores? */
-def has_no_effect(e: bound_expression) : _int64 {
+def has_no_effect(e: bound_expression) : long {
     if(e.kind == BX_LITERAL) { return 1; }
     parts := all_expressions_in(e);
-    for(i : _int64 = 0; i < parts.size(); i++) {
-        kind : _int64 = parts.at(i).kind;
+    for(i : long = 0; i < parts.size(); i++) {
+        kind : long = parts.at(i).kind;
         if(kind == BX_CALL || kind == BX_NEW || kind == BX_ASSIGN || kind == BX_INCREMENT || kind == BX_VALUE_CALL
            || kind == BX_WITH || kind == BX_NEW_ARRAY || kind == BX_ARRAY_LITERAL || kind == BX_DICTIONARY || kind == BX_GET_COMPONENT) {
             return 0;

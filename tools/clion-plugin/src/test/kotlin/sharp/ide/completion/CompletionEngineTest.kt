@@ -295,7 +295,7 @@ class CompletionEngineTest {
         val count = item(r, "count")!!
         assertEquals(CandidateKind.LOCAL, count.kind)
         assertEquals(100, count.priority)
-        assertEquals("_int64", count.typeText)
+        assertEquals("long", count.typeText)
         // parameters, other locals, functions and classes of the program and the keywords are there too
         for (name in listOf("names", "owner", "local_book", "make_book", "item", "book", "return", "color")) assertNotNull(name, item(r, name))
         assertEquals(CandidateKind.PARAMETER, item(r, "names")!!.kind)
@@ -326,7 +326,7 @@ class CompletionEngineTest {
     fun situation8_typesAfterAColonNewAndAs() {
         val afterColon = stale("n : ")
         assertEquals(SiteKind.TYPE, afterColon.site.kind)
-        for (name in listOf("item", "book", "priced", "color", "holder", "string", "list", "decimal", "_int64", "object")) assertNotNull(name, item(afterColon, name))
+        for (name in listOf("item", "book", "priced", "color", "holder", "string", "list", "double", "long", "object")) assertNotNull(name, item(afterColon, name))
         assertNull("no keywords or locals where a type goes", item(afterColon, "return") ?: item(afterColon, "count"))
 
         val afterNew = stale("n := new ")
@@ -335,7 +335,7 @@ class CompletionEngineTest {
         assertEquals(Insertion.NEW, item(afterNew, "book")!!.insertion)
         // (the library has a class `color` of its own, which can be made: the sample's enum is the one that must be missing)
         assertNull("an interface or enum cannot be made", item(afterNew, "priced") ?: afterNew.candidates.firstOrNull { it.name == "color" && it.kind == CandidateKind.ENUM })
-        assertNull("not a type word", item(afterNew, "decimal"))
+        assertNull("not a type word", item(afterNew, "double"))
 
         val afterAs = stale("n := owner as ")
         assertEquals(SiteKind.TYPE, afterAs.site.kind)

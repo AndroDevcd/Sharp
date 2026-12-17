@@ -18,15 +18,15 @@ def greet(name: string): string {
     return "hello " + name;
 }
 
-def repeat(piece: string, times: decimal): string {
+def repeat(piece: string, times: double): string {
     result := "";
-    for(i : decimal = 0; i < times; i++) {
+    for(i : double = 0; i < times; i++) {
         result += piece;
     }
     return result;
 }
 
-def double_it(n: decimal): decimal { return n * 2; }
+def double_it(n: double): double { return n * 2; }
 
 tests "suite.strings.basics" {
     // ---- joining with +
@@ -78,7 +78,7 @@ tests "suite.strings.basics" {
     }
     test "+= in a loop" {
         built := "";
-        for(i : decimal = 0; i < 5; i++) {
+        for(i : double = 0; i < 5; i++) {
             built += "ab";
         }
         expect(built).should_be("ababababab");
@@ -115,11 +115,11 @@ tests "suite.strings.basics" {
         expect("big=" + big).should_be("big=5000000000");
     }
     test "string + var is written the short way" {
-        number : decimal = 2.5;
+        number : double = 2.5;
         expect("n=" + number).should_be("n=2.5");
     }
     test "...also for a whole number" {
-        whole : decimal = 3;
+        whole : double = 3;
         expect("n=" + whole).should_be("n=3");
     }
     test "string + number + string" {
@@ -151,7 +151,7 @@ tests "suite.strings.basics" {
         b : string;
         name : string;
         count : int_ref;
-        number : decimal;
+        number : double;
         yes : bool;
         no : bool;
         letter : char_ref;
@@ -214,7 +214,7 @@ tests "suite.strings.basics" {
     test "$$$$ is one character, a dollar sign" {
         price := "$$5";
         expect(price.size()).named("size").should_be(2);
-        expect(price.at(0).value).named("the character").should_be(36);
+        expect(price.at(0)).named("the character").should_be(36);
     }
 
     // ---- comparing with == and !=
@@ -297,9 +297,9 @@ tests "suite.strings.basics" {
         test "digits are characters" {
             expect(digits).named("\"12\" + \"34\"").should_be("1234");
             expect(digits.size()).named("...has 4 characters").should_be(4);
-            expect(digits.at(0).value).named("the first is the character '1'").should_be('1');
-            expect(digits.at(0).value).named("...which is 49, not 1").should_be(49);
-            expect(digits.at(3).value - '0').named("a digit's value is the character - '0'").should_be(4);
+            expect(digits.at(0)).named("the first is the character '1'").should_be('1');
+            expect(digits.at(0)).named("...which is 49, not 1").should_be(49);
+            expect(digits.at(3) - '0').named("a digit's value is the character - '0'").should_be(4);
         }
     }
     test "\"1\" is not \"1.0\"" { expect_false(("1" == "1.0")); }

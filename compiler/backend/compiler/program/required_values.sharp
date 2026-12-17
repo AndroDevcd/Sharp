@@ -16,7 +16,7 @@ import (
  *
  *      class holder {
  *          item : node;                        E0727: the field `item` of `holder` is not given a value
- *          holder(n: _int64) { println(n); }
+ *          holder(n: long) { println(n); }
  *      }
  *
  * A field of a class type (an interface, an enum), a function type or an
@@ -62,15 +62,15 @@ import (
  * longer used by it.)
  */
 def check_required_values(session: analysis_session, analysed: analysed_program) {
-    for(i : _int64 = 0; i < analysed.modules.size(); i++) {
+    for(i : long = 0; i < analysed.modules.size(); i++) {
         fields := analysed.modules.at(i).fields;
-        for(j : _int64 = 0; j < fields.size(); j++) {
+        for(j : long = 0; j < fields.size(); j++) {
             field := fields.at(j);
             if(needs_a_value(session, field)) { report_no_value(session, field, null, "a global is given its value only where it is declared", null); }
         }
     }
     note_added_constructors_that_run(analysed);
-    for(i : _int64 = 0; i < analysed.classes.size(); i++) {
+    for(i : long = 0; i < analysed.classes.size(); i++) {
         declared := analysed.classes.at(i);
         if(declared.kind == D_INTERFACE) { continue; }
         check_fields_of_class(session, declared);
@@ -88,13 +88,13 @@ def check_required_values(session: analysis_session, analysed: analysed_program)
  * every chain of classes.
  */
 def note_added_constructors_that_run(analysed: analysed_program) {
-    for(i : _int64 = 0; i < analysed.classes.size(); i++) {
+    for(i : long = 0; i < analysed.classes.size(); i++) {
         constructors := analysed.classes.at(i).constructors;
-        for(j : _int64 = 0; j < constructors.size(); j++) {
+        for(j : long = 0; j < constructors.size(); j++) {
             constructor := constructors.at(j);
             if(constructor.is_synthesized == 1 && constructor.run_by_written_code == 0) { continue; }
             above : sharp_function? = base_constructor_of(constructor);
-            for(depth : _int64 = 0; above != null && above!!.is_synthesized == 1 && above!!.run_by_written_code == 0 && depth < 256; depth++) {
+            for(depth : long = 0; above != null && above!!.is_synthesized == 1 && above!!.run_by_written_code == 0 && depth < 256; depth++) {
                 above!!.run_by_written_code = 1;
                 above = base_constructor_of(above!!);
             }
@@ -110,7 +110,7 @@ def base_constructor_of(constructor: sharp_function) : sharp_function? {
 }
 
 /** a field whose type promises an object, written without a value, that has no other way to get one */
-def needs_a_value(session: analysis_session, field: sharp_field) : _int64 {
+def needs_a_value(session: analysis_session, field: sharp_field) : long {
     if(field.value_type == null || field.has_initializer() || field.bound_initializer != null) { return 0; }
     if(field.inject_node >= 0 || field.injected_from != null || field.default_constructor != null) { return 0; }
     if(field.has(FLAG_EXCUSE) || field.getter != null || field.setter != null || field.has(FLAG_LOCALIZED)) { return 0; }
@@ -134,7 +134,7 @@ def check_fields_of_class(session: analysis_session, declared: sharp_class) {
     if(declared.bodies_analysed == 0) { return; }       // (left for later: nothing of it was looked at)
     instance_fields := new list<sharp_field>();
     static_fields := new list<sharp_field>();
-    for(i : _int64 = 0; i < declared.fields.size(); i++) {
+    for(i : long = 0; i < declared.fields.size(); i++) {
         field := declared.fields.at(i);
         if(!needs_a_value(session, field)) { continue; }
         if(field.has(FLAG_STATIC)) { static_fields.add(field); }
@@ -150,9 +150,9 @@ def check_fields_of_class(session: analysis_session, declared: sharp_class) {
  * class's static or instance list, 7.15.2), walked with `flow`. Returns 0
  * when a block of it was not analysed (nothing can be said then).
  */
-def walk_set_up(initializers: list<sharp_declaration>?, flow: field_flow) : _int64 {
+def walk_set_up(initializers: list<sharp_declaration>?, flow: field_flow) : long {
     if(initializers == null) { return 1; }
-    for(i : _int64 = 0; i < initializers!!.size(); i++) {
+    for(i : long = 0; i < initializers!!.size(); i++) {
         part := initializers!!.at(i);
         if(part.kind == D_FIELD) {
             value := (part as sharp_field).bound_initializer;
@@ -170,7 +170,7 @@ def walk_set_up(initializers: list<sharp_declaration>?, flow: field_flow) : _int
 def check_static_fields(session: analysis_session, declared: sharp_class, fields: list<sharp_field>) {
     flow := new field_flow(fields);
     if(walk_set_up(declared.static_initializers, flow) == 0) { return; }
-    for(i : _int64 = 0; i < fields.size(); i++) {
+    for(i : long = 0; i < fields.size(); i++) {
         field := fields.at(i);
         if(flow.first_read!![i] != null) {
             report_no_value(session, field, null, "it is read while the class is set up, before a `static init { }` block has assigned it",
@@ -190,8 +190,8 @@ def check_static_fields(session: analysis_session, declared: sharp_class, fields
 def check_instance_fields(session: analysis_session, declared: sharp_class, fields: list<sharp_field>) {
     flow := new field_flow(fields);
     if(walk_set_up(declared.instance_initializers, flow) == 0) { return; }
-    reported := new _int8[fields.size()];
-    for(i : _int64 = 0; i < fields.size(); i++) {
+    reported := new char[fields.size()];
+    for(i : long = 0; i < fields.size(); i++) {
         if(flow.first_read!![i] == null) { continue; }
         report_no_value(session, fields.at(i), null, "it is read while the object is set up - in the value of a field or an `init { }` block - before anything has assigned it",
                         flow.first_read!![i]);
@@ -199,27 +199,27 @@ def check_instance_fields(session: analysis_session, declared: sharp_class, fiel
     }
     after_set_up := flow.saved();
 
-    written : _int64 = 0;
-    for(i : _int64 = 0; i < declared.constructors.size(); i++) {
+    written : long = 0;
+    for(i : long = 0; i < declared.constructors.size(); i++) {
         if(declared.constructors.at(i).is_synthesized == 0) { written++; }
     }
     makers := new list<sharp_function>();
-    for(i : _int64 = 0; i < declared.constructors.size(); i++) {
+    for(i : long = 0; i < declared.constructors.size(); i++) {
         constructor := declared.constructors.at(i);
         if(constructor.is_synthesized == 1 && constructor.run_by_written_code == 0 && written > 0) { continue; }
         makers.add(constructor);
     }
-    for(i : _int64 = 0; i < declared.init_blocks.size(); i++) {
+    for(i : long = 0; i < declared.init_blocks.size(); i++) {
         if(declared.init_blocks.at(i).parameters.size() > 0 && !declared.init_blocks.at(i).has(FLAG_STATIC)) { makers.add(declared.init_blocks.at(i)); }   // `init(x)` makes an object too
     }
 
-    for(j : _int64 = 0; j < makers.size(); j++) {
+    for(j : long = 0; j < makers.size(); j++) {
         maker := makers.at(j);
         if(maker.bound_body == null) { return; }        // not analysed: nothing can be said
         flow.restore(after_set_up);
-        for(i : _int64 = 0; i < fields.size(); i++) { flow.first_read!![i] = null; }
+        for(i : long = 0; i < fields.size(); i++) { flow.first_read!![i] = null; }
         flow.close(assign_in_statement(maker.bound_body!!, flow));
-        for(i : _int64 = 0; i < fields.size(); i++) {
+        for(i : long = 0; i < fields.size(); i++) {
             if(reported[i] == 1) { continue; }          // one message per field: the first constructor that leaves it out
             if(flow.first_read!![i] != null) {
                 report_no_value(session, fields.at(i), maker, "the constructor `" + maker.signature() + "` reads it before assigning it", flow.first_read!![i]);

@@ -36,7 +36,7 @@ class sharp_commands {
         return new sharp_folders(root!!);
     }
 
-    private def size_text(bytes: decimal) : string {
+    private def size_text(bytes: double) : string {
         return data_size.of_bytes(bytes).to_string() ?: "";
     }
 
@@ -78,8 +78,8 @@ class sharp_commands {
             say("Sharp is installed in " + where.root + "  (" + this_machine + ")");
         }
         if(context.here.vm_differs_from_machine()) {
-            vm_bits : _int64 = machine.bits_of(context.here.name);
-            machine_bits : _int64 = machine.bits_of(context.here.hardware);
+            vm_bits : long = machine.bits_of(context.here.name);
+            machine_bits : long = machine.bits_of(context.here.hardware);
             which : string = current.size() > 0 ? "Sharp " + current : "Sharp";
             if(vm_bits > 0 && machine_bits > vm_bits) {
                 say("note: this VM is a " + vm_bits + "-bit build on a " + machine_bits + "-bit machine; " + which + " is installed for " + platform() + " to match it");
@@ -91,8 +91,8 @@ class sharp_commands {
             say("no Sharp version is installed in " + where.root);
         } else {
             say("Installed");
-            name_width : _int64 = 0;
-            date_width : _int64 = 0;
+            name_width : long = 0;
+            date_width : long = 0;
             foreach(item in have) {
                 if(item.name.size() > name_width) { name_width = item.name.size(); }
                 if(item.date().size() > date_width) { date_width = item.date().size(); }
@@ -134,7 +134,7 @@ class sharp_commands {
     }
 
     /** `text` padded with spaces on the right to `width` columns (longer text is left as it is) */
-    private def pad(text: string, width: _int64) : string {
+    private def pad(text: string, width: long) : string {
         padded : string = text;
         while(padded.size() < width) { padded = padded + " "; }
         return padded;
@@ -217,7 +217,7 @@ class sharp_commands {
         carried.add("starter"); carried.add("starter.exe"); carried.add("sharpc"); carried.add("sharpc.cmd"); carried.add("hone"); carried.add("hone.cmd");
 
         file_utils.ensure_directory(into);
-        written : _int64 = 0;
+        written : long = 0;
         top : string = top_folder(items);
         foreach(item in items) {
             if(item.is_folder) { continue; }
@@ -250,7 +250,7 @@ class sharp_commands {
     private def items_of_zip(path: string) : list<unpack_item> {
         archive := zip_archive.of_bytes(new file(path).read_bytes());
         found := new list<unpack_item>();
-        for(i : _int64 = 0; i < archive.size(); i++) {
+        for(i : long = 0; i < archive.size(); i++) {
             entry := archive.entry_at(i);
             found.add(new unpack_item(entry.name, entry.is_folder, archive, entry, null));
         }
@@ -399,16 +399,16 @@ class sharp_commands {
         if(current == null) {
             throw new hone_error("no version is in use (there is no `current`)").with_help("switch with `hone sharp use <version>` first, so prune knows what to keep");
         }
-        total : decimal = 0;
+        total : double = 0;
         say("these are removed (" + current!! + " stays):");
         foreach(item in doomed) {
-            size : decimal = file_utils.size_of_tree(item.folder);
+            size : double = file_utils.size_of_tree(item.folder);
             total = total + size;
             say("  " + item.name + "  " + size_text(size));
         }
         say("frees " + size_text(total));
         if(!context.ask("remove them?")) { say("nothing was removed"); return; }
-        removed : _int64 = 0;
+        removed : long = 0;
         problems := new list<string>();
         foreach(item in doomed) {
             try {
@@ -431,9 +431,9 @@ class unpack_item {
     is_folder : bool;
     private zipped : zip_archive?;
     private zip_entry_of : zip_entry?;
-    private bytes : _int8[]?;
+    private bytes : char[]?;
 
-    unpack_item(name: string, is_folder: bool, zipped: zip_archive?, zip_entry_of: zip_entry?, bytes: _int8[]?) {
+    unpack_item(name: string, is_folder: bool, zipped: zip_archive?, zip_entry_of: zip_entry?, bytes: char[]?) {
         self->name = name;
         self->is_folder = is_folder;
         self->zipped = zipped;
@@ -441,7 +441,7 @@ class unpack_item {
         self->bytes = bytes;
     }
 
-    def data() : _int8[] {
+    def data() : char[] {
         if(bytes != null) { return bytes!!; }
         return zipped!!.read_entry(zip_entry_of!!);
     }

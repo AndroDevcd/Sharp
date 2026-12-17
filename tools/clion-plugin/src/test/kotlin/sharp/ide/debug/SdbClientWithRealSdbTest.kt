@@ -58,7 +58,7 @@ class SdbClientWithRealSdbTest {
         val base = java.nio.file.Files.createTempDirectory("sharp debug plan").toFile()
         val main = File(base, "app/main.sharp")
         main.parentFile.mkdirs()
-        main.writeText("mod main;\n\ndef main(args: string[]) {\n    count : _int64 = 41;\n    count = count + 1;\n    println(\"count \" + count);\n}\n")
+        main.writeText("mod main;\n\ndef main(args: string[]) {\n    count : long = 41;\n    count = count + 1;\n    println(\"count \" + count);\n}\n")
 
         client.start()
         val plan = sharp.ide.execution.SharpRunState.plan(toolchain!!, main.parentFile.path, base.path, emptyList(), "", emptyList(), emptyList(), "",
@@ -92,7 +92,7 @@ class SdbClientWithRealSdbTest {
     @Test
     fun aWholeSessionWithTheRealDebugger() {
         assumeTrue("sdb.exe and its test programs are not built", sdb.isFile && program.isFile)
-        val line = source.readLines().indexOfFirst { it.contains("total : _int64 = sum(numbers);") } + 1
+        val line = source.readLines().indexOfFirst { it.contains("total : long = sum(numbers);") } + 1
         assertTrue(line > 0)
 
         client.start()

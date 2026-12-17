@@ -172,14 +172,14 @@ def ui_node.should_contain(part: string) : ui_node {
 }
 
 /** a slider or a progress bar stands at this number (to within a thousandth) */
-def ui_node.should_have_value(wanted: decimal) : ui_node {
+def ui_node.should_have_value(wanted: double) : ui_node {
     v : view = view_now("should_have_value(...)");
     if(!(v.how is has_value)) {
         test_screen.fail("should_have_value(" + wanted + ")", asked() + " is a `" + v.how.kind() + "`: it does not stand at a number");
     }
     counted := v.how as has_value;
-    there : decimal = counted.value_shown();
-    apart : decimal = there - wanted;
+    there : double = counted.value_shown();
+    apart : double = there - wanted;
     if(apart < 0) { apart = 0 - apart; }
     if(apart > 0.001) {
         test_screen.fail("should_have_value(" + wanted + ")", asked() + " stands at " + there);
@@ -201,25 +201,25 @@ def needs_a_window(word: string) : ui_host {
 }
 
 /** the colour painted at a point of the widget, `dx` across and `dy` down from its top left corner */
-def painted(node: ui_node, word: string, dx: decimal, dy: decimal) : color {
+def painted(node: ui_node, word: string, dx: double, dy: double) : color {
     h := needs_a_window(word);
     v : view = node.view_now(word);
     if(!test_screen.visible_part(v)) {
         test_screen.fail(word, node.asked() + " cannot be seen: nothing of it is painted");
     }
-    seen : _int64 = h.color_painted_at(v.x + dx, v.y + dy);
+    seen : long = h.color_painted_at(v.x + dx, v.y + dy);
     if(seen < 0) {
         test_screen.fail(word, "the colour at that point could not be read (it is outside the window?)");
     }
-    red : _int32 = (seen / 16777216) % 256;
-    green : _int32 = (seen / 65536) % 256;
-    blue : _int32 = (seen / 256) % 256;
+    red : int = (seen / 16777216) % 256;
+    green : int = (seen / 65536) % 256;
+    blue : int = (seen / 256) % 256;
     return new color(red, green, blue, 255);
 }
 
 /** are two colours the same to the eye: every part within 4 of the other's (a card rounds colours a little) */
 def same_color(a: color, b: color) : bool {
-    apart : _int64 = a.red - b.red;
+    apart : long = a.red - b.red;
     if(apart < 0) { apart = 0 - apart; }
     if(apart > 4) { return false; }
     apart = a.green - b.green;
@@ -235,12 +235,12 @@ def color_words(c: color) : string {
 }
 
 /** the colour painted `dx` across and `dy` down from the widget's top left corner. A watched test only. */
-def ui_node.color_at(dx: decimal, dy: decimal) : color {
+def ui_node.color_at(dx: double, dy: double) : color {
     return painted(self, "color_at(...)", dx, dy);
 }
 
 /** that colour must be this one. A watched test only: without a window this stops with an exception. */
-def ui_node.should_have_color_at(dx: decimal, dy: decimal, wanted: color) : ui_node {
+def ui_node.should_have_color_at(dx: double, dy: double, wanted: color) : ui_node {
     there : color = painted(self, "should_have_color_at(...)", dx, dy);
     if(!same_color(there, wanted)) {
         test_screen.fail("should_have_color_at(" + dx + ", " + dy + ", " + color_words(wanted) + ")",
@@ -268,7 +268,7 @@ def toasts_said(h: ui_host) : string {
         return "no toast is up";
     }
     said : string = "the toasts that are up say:";
-    for(i : _int64 = 0; i < up.size(); i++) {
+    for(i : long = 0; i < up.size(); i++) {
         said = said + " \"" + up.at(i) + "\"";
     }
     return said;
@@ -278,7 +278,7 @@ def toasts_said(h: ui_host) : string {
 def should_show_toast(words: string) {
     h := test_screen.running("should_show_toast(...)");
     up : list<string> = h.toast_words();
-    for(i : _int64 = 0; i < up.size(); i++) {
+    for(i : long = 0; i < up.size(); i++) {
         if(up.at(i) == words) { return; }
     }
     test_screen.fail("should_show_toast(\"" + words + "\")", toasts_said(h));

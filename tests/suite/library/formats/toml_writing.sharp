@@ -160,15 +160,15 @@ tests "suite.library.formats.toml_writing" {
             texts.add("\n");
             texts.add("\r\n");
             texts.add("tab\t");
-            texts.add("nul" + new string(new _int8[] { 0 }, 0, 1));
-            texts.add("ctrl" + new string(new _int8[] { 1, 31, 127 }, 0, 3));
-            texts.add("caf" + new string(new _int8[] { 0 - 61, 0 - 87 }, 0, 2));
-            texts.add(new string(new _int8[] { 0 - 16, 0 - 97, 0 - 104, 0 - 128 }, 0, 4));
+            texts.add("nul" + new string(new char[] { 0 }, 0, 1));
+            texts.add("ctrl" + new string(new char[] { 1, 31, 127 }, 0, 3));
+            texts.add("caf" + new string(new char[] { 0 - 61, 0 - 87 }, 0, 2));
+            texts.add(new string(new char[] { 0 - 16, 0 - 97, 0 - 104, 0 - 128 }, 0, 4));
             texts.add("[a]");
             texts.add("a = 1");
             texts.add("# not a comment");
             texts.add(io_strings.repeat("long ", 2000));
-            for(i : _int64 = 0; i < texts.size(); i++) {
+            for(i : long = 0; i < texts.size(); i++) {
                 table := json_value.new_object();
                 table.put_string("k", texts.at(i));
                 table.put("list", json_value.new_array().add_string(texts.at(i)));
@@ -180,8 +180,8 @@ tests "suite.library.formats.toml_writing" {
         }
         test "numbers" {
             arr := json_value.new_array();
-            numbers : decimal[] = new decimal[] { 0, 1, 0 - 1, 0.5, 0 - 0.5, 123456789, 0.1, 1234567890123456, 1e20, 1e-7, 3.14159265358979, 9007199254740991 };
-            for(i : _int64 = 0; i < sizeof(numbers); i++) {
+            numbers : double[] = new double[] { 0, 1, 0 - 1, 0.5, 0 - 0.5, 123456789, 0.1, 1234567890123456, 1e20, 1e-7, 3.14159265358979, 9007199254740991 };
+            for(i : long = 0; i < sizeof(numbers); i++) {
                 arr.add_number(numbers[i]);
             }
             table := json_value.new_object();
@@ -201,14 +201,14 @@ tests "suite.library.formats.toml_writing" {
         }
         test "a deep value" {
             value := json_value.of_number(1);
-            for(i : _int64 = 0; i < 50; i++) {
+            for(i : long = 0; i < 50; i++) {
                 value = json_value.new_object().put("k", value);
             }
             expect_true(survives(value));
         }
         test "a value nested too deep is refused" {
             value := json_value.of_number(1);
-            for(i : _int64 = 0; i < 400; i++) {
+            for(i : long = 0; i < 400; i++) {
                 value = json_value.new_array().add(value);
             }
             expect_throws<toml_exception>() { toml.write(json_value.new_object().put("a", value)); };
@@ -267,13 +267,13 @@ tests "suite.library.formats.toml_writing" {
 
 @json
 class toml_limits {
-    max : _int64 = 0;
+    max : long = 0;
 }
 
 @json
 class toml_server {
     @key("server_name") host : string = "";
-    port : _int64 = 0;
+    port : long = 0;
     tags : list<string> = new list<string>();
     limits : toml_limits? = null;
 }

@@ -5,7 +5,7 @@ import ( std.testing, std.reflect )
 /**
  * AN ANNOTATION THAT HOLDS A FUNCTION
  *
- *      annotation check_with(check: (_int64)(bool))
+ *      annotation check_with(check: (long)(bool))
  *
  *      @check_with(positive)                   a function of a module, by its name
  *      @check_with(even)                       a `static` function of the class it stands in
@@ -16,23 +16,23 @@ import ( std.testing, std.reflect )
  * declares; whoever reads the annotation can call it.
  */
 
-annotation check_with(check: (_int64)(bool)) on function, class, field
-annotation checks_with(checks: (_int64)(bool)[]) on function
-annotation named_and(label: string, work: (string)(string), times: _int64 = 1) on function
+annotation check_with(check: (long)(bool)) on function, class, field
+annotation checks_with(checks: (long)(bool)[]) on function
+annotation named_and(label: string, work: (string)(string), times: long = 1) on function
 annotation told(tell: (string)()) on function
 
-def positive(n: _int64) : bool { return n > 0; }
-def small(n: _int64) : bool { return n < 10; }
+def positive(n: long) : bool { return n > 0; }
+def small(n: long) : bool { return n < 10; }
 
 class heard { static last : string = ""; }
 def remember(text: string) { heard.last = text; }
 
 @check_with(positive)
 class number_rules {
-    static def even(n: _int64) : bool { return n % 2 == 0; }
+    static def even(n: long) : bool { return n % 2 == 0; }
 
     @check_with(small)
-    limit : _int64 = 0;
+    limit : long = 0;
 
     @check_with(positive)
     def by_name() { }

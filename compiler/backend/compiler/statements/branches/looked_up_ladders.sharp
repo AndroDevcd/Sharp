@@ -51,23 +51,23 @@ import (
  * Fewer than LADDER_AT_LEAST values make no `when`: a few comparisons in a
  * row are as fast as anything.
  */
-const LADDER_AT_LEAST : _int64 = 5;
+const LADDER_AT_LEAST : long = 5;
 
 // ---- the kind of question a ladder asks
-const ASKS_NOTHING : _int64 = 0;
-const ASKS_NUMBER  : _int64 = 1;
-const ASKS_ENUM    : _int64 = 2;
-const ASKS_TEXT    : _int64 = 3;
-const ASKS_CLASS   : _int64 = 4;
+const ASKS_NOTHING : long = 0;
+const ASKS_NUMBER  : long = 1;
+const ASKS_ENUM    : long = 2;
+const ASKS_TEXT    : long = 3;
+const ASKS_CLASS   : long = 4;
 
 /** the `when` a ladder amounts to, as its rungs are added */
 class ladder_as_when {
     made : bound_when;
-    asks : _int64 = ASKS_NOTHING;
+    asks : long = ASKS_NOTHING;
     variable : local_variable?;
-    values : _int64 = 0;
+    values : long = 0;
 
-    ladder_as_when(context: analysis_context, node: _int64) {
+    ladder_as_when(context: analysis_context, node: long) {
         made = new bound_when(context.unit, node);
     }
 
@@ -76,7 +76,7 @@ class ladder_as_when {
      * condition asks something else than the rungs before it (nothing is
      * added then).
      */
-    def add_rung(context: analysis_context, condition: bound_expression, body: bound_statement, node: _int64) : _int64 {
+    def add_rung(context: analysis_context, condition: bound_expression, body: bound_statement, node: long) : long {
         clause := new bound_when_clause(context.unit, node, body);
         if(!add_tests(context, condition, clause)) { return 0; }
         made.clauses.add(clause);
@@ -85,7 +85,7 @@ class ladder_as_when {
     }
 
     /** the comparisons of a condition, `a || b || c` taken apart, added to a clause in the order they are tried */
-    def add_tests(context: analysis_context, condition: bound_expression, clause: bound_when_clause) : _int64 {
+    def add_tests(context: analysis_context, condition: bound_expression, clause: bound_when_clause) : long {
         if(condition.kind == BX_LOGICAL) {
             both := condition as bound_logical;
             if(both.is_or == 0) { return 0; }
@@ -93,7 +93,7 @@ class ladder_as_when {
             return add_tests(context, both.right, clause);
         }
         asked : bound_expression = without_conversions(condition);
-        kind : _int64 = ASKS_NOTHING;
+        kind : long = ASKS_NOTHING;
         on : bound_expression? = null;
         value : bound_expression? = null;
 
@@ -157,7 +157,7 @@ class ladder_as_when {
     }
 
     /** the `when`, finished: what it is looked up by is noted on it. Null when it has too few values */
-    def finish(context: analysis_context, node: _int64) : bound_when? {
+    def finish(context: analysis_context, node: long) : bound_when? {
         if(values < LADDER_AT_LEAST || variable == null) { return null; }
         made.subject_variable = variable;
         if(asks == ASKS_ENUM) {
@@ -212,10 +212,10 @@ def note_ladder_as_when(context: analysis_context, first: bound_if) {
 def note_when_as_ladder(context: analysis_context, statement: bound_when) {
     if(statement.subject_variable != null || statement.clauses.size() == 0) { return; }
     ladder := new ladder_as_when(context, statement.node);
-    for(i : _int64 = 0; i < statement.clauses.size(); i++) {
+    for(i : long = 0; i < statement.clauses.size(); i++) {
         written := statement.clauses.at(i);
         clause := new bound_when_clause(context.unit, written.node, written.body);
-        for(j : _int64 = 0; j < written.tests.size(); j++) {
+        for(j : long = 0; j < written.tests.size(); j++) {
             if(!ladder.add_tests(context, written.tests.at(j), clause)) { return; }
         }
         ladder.made.clauses.add(clause);

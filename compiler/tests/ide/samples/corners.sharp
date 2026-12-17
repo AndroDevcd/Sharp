@@ -9,12 +9,12 @@ import ( std.io )
 // text each kind of local variable can be seen in (tests/ide/check.py, case `corners`).
 
 class counter {
-    static made : _int64 = 0;
-    amount : _int64 = 0;
-    on_change := { delta: _int64 -> (_int64) return delta * 2; };
+    static made : long = 0;
+    amount : long = 0;
+    on_change := { delta: long -> (long) return delta * 2; };
 
     class step {
-        size : _int64 = 1;
+        size : long = 1;
     }
 
     def operator+(other: counter) : counter {
@@ -30,7 +30,7 @@ class counter {
 class tally base counter {
     label : string = "";
 
-    tally(label: string, start: _int64) -> base() {
+    tally(label: string, start: long) -> base() {
         self->label = label;
         amount = start;
     }
@@ -38,13 +38,13 @@ class tally base counter {
 
 alias string[] as words;
 
-def count_words(spoken: words) : _int64 { return sizeof(spoken); }
+def count_words(spoken: words) : long { return sizeof(spoken); }
 
 def first_of<T>(items: T[]) : T { return items[0]; }
 
-def scopes(limit: _int64) : _int64 {
-    outer : _int64 = 0;
-    for(index : _int64 = 0; index < limit; index++) outer += index;
+def scopes(limit: long) : long {
+    outer : long = 0;
+    for(index : long = 0; index < limit; index++) outer += index;
     if(outer > 3) {
         inner := "a ${ outer + sizeof({ 1, 2 }) } b { not a block";
         outer += 1;
@@ -55,14 +55,14 @@ def scopes(limit: _int64) : _int64 {
         outer = 0;
     }
     foreach(item in { 1, 2 }) outer += item;
-    after : _int64 = outer;
+    after : long = outer;
     return after;
 }
 
-def main(args: string[]) : int_ref {
+def main(args: string[]) : int {
     a := new counter();
     b := a + a;
-    numbers := new _int64[] { 4, 5 };
+    numbers := new long[] { 4, 5 };
     picked := first_of(numbers);
     pace := new counter.step();
     counter.made = 1;

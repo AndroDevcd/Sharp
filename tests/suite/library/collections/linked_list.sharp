@@ -11,7 +11,7 @@ import ( std.testing, std.collections )
 def join(items: int_ref[]?) : string {
     text := "";
     if(items == null) return text;
-    for(i : decimal = 0; i < sizeof(items); i++) {
+    for(i : double = 0; i < sizeof(items); i++) {
         if(i > 0) text = text + ",";
         text = text + items[i];
     }
@@ -21,7 +21,7 @@ def join(items: int_ref[]?) : string {
 /** "1,2,3" for everything an iterator still has to give */
 def drain(it: iterator<int_ref>) : string {
     text := "";
-    first : decimal = 1;
+    first : double = 1;
     while(it.has_next()) {
         if(!first) text = text + ",";
         first = 0;
@@ -31,8 +31,8 @@ def drain(it: iterator<int_ref>) : string {
 }
 
 /** works with ANY collection of the module: that is the point of `iterable` */
-def total(numbers: iterable<int_ref>) : decimal {
-    sum : decimal = 0;
+def total(numbers: iterable<int_ref>) : double {
+    sum : double = 0;
     it := numbers.iterator();
     while(it.has_next()) sum += it.next().value;
     return sum;
@@ -146,7 +146,7 @@ tests "suite.library.collections.linked_list" {
         before_each { l = one_three_five_eight(); }
 
         test "ll foreach" {
-            digits : decimal = 0;
+            digits : double = 0;
             foreach(x in l) { digits = digits * 10 + x.value; }
             expect(digits).should_be(1358);
         }
@@ -245,7 +245,7 @@ tests "suite.library.collections.linked_list" {
         big : linked_list<int_ref>;
         before_each {
             big = new linked_list<int_ref>();
-            for(i : decimal = 0; i < 3000; i++) {
+            for(i : double = 0; i < 3000; i++) {
                 if(i % 2 == 0) big.add_last(i);
                 else big.add_first(i);
             }
@@ -258,7 +258,7 @@ tests "suite.library.collections.linked_list" {
         test "ll big at(1499) is the last odd one" { expect(big.at(1499).value).should_be(1); }
         test "ll big at(1500) is the first even one" { expect(big.at(1500).value).should_be(0); }
         test "ll big removed from both ends down to the middle" {
-            removed : decimal = 0;
+            removed : double = 0;
             while(big.size() > 10) { big.remove_first(); big.remove_last(); removed += 2; }
             expect(removed).named("removed").should_be(2990);
             expect(join(big.to_array())).named("the middle").should_be("9,7,5,3,1,0,2,4,6,8");

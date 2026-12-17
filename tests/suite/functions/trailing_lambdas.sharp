@@ -9,58 +9,58 @@ import ( std.testing )
  */
 
 class counter {
-    value : decimal = 0;
-    def add(n: decimal) { value += n; }
+    value : double = 0;
+    def add(n: double) { value += n; }
 }
 
 total := new counter();
 
 def run(block: ()()) { block(); }
 def run_twice(block: ()()) { block(); block(); }
-def repeat(times: decimal, block: ()()) { for(i : decimal = 0; i < times; i++) { block(); } }
-def apply(x: decimal, f: (decimal)(decimal)) : decimal { return f(x); }
-def apply2(a: decimal, b: decimal, f: (decimal, decimal)(decimal)) : decimal { return f(a, b); }
-def each(items: decimal[], f: (decimal)()) { foreach(v in items) { f(v); } }
-def count_if(items: decimal[], test: (decimal)(decimal)) : decimal {
-    n : decimal = 0;
+def repeat(times: double, block: ()()) { for(i : double = 0; i < times; i++) { block(); } }
+def apply(x: double, f: (double)(double)) : double { return f(x); }
+def apply2(a: double, b: double, f: (double, double)(double)) : double { return f(a, b); }
+def each(items: double[], f: (double)()) { foreach(v in items) { f(v); } }
+def count_if(items: double[], test: (double)(double)) : double {
+    n : double = 0;
     foreach(v in items) { if(test(v)) { n++; } }
     return n;
 }
-def sum_by(items: decimal[], f: (decimal)(decimal)) : decimal {
-    s : decimal = 0;
+def sum_by(items: double[], f: (double)(double)) : double {
+    s : double = 0;
     foreach(v in items) { s += f(v); }
     return s;
 }
-def with_text(s: string, f: (string)(decimal)) : decimal { return f(s); }
-def make(f: ()(decimal)) : decimal { return f(); }
+def with_text(s: string, f: (string)(double)) : double { return f(s); }
+def make(f: ()(double)) : double { return f(); }
 
 class pipeline {
-    items : decimal[];
-    pipeline(a: decimal[]) { items = a; }
+    items : double[];
+    pipeline(a: double[]) { items = a; }
 
-    def keep(test: (decimal)(decimal)) : pipeline {
-        n : decimal = 0;
+    def keep(test: (double)(double)) : pipeline {
+        n : double = 0;
         foreach(v in items) { if(test(v)) { n++; } }
-        result := new decimal[n];
-        i : decimal = 0;
+        result := new double[n];
+        i : double = 0;
         foreach(v in items) { if(test(v)) { result[i] = v; i++; } }
         return new pipeline(result);
     }
 
-    def change(f: (decimal)(decimal)) : pipeline {
-        result := new decimal[sizeof(items)];
-        for(i : decimal = 0; i < sizeof(items); i++) { result[i] = f(items[i]); }
+    def change(f: (double)(double)) : pipeline {
+        result := new double[sizeof(items)];
+        for(i : double = 0; i < sizeof(items); i++) { result[i] = f(items[i]); }
         return new pipeline(result);
     }
 
-    def for_each(f: (decimal)()) { foreach(v in items) { f(v); } }
-    def sum() : decimal { s : decimal = 0; foreach(v in items) { s += v; } return s; }
+    def for_each(f: (double)()) { foreach(v in items) { f(v); } }
+    def sum() : double { s : double = 0; foreach(v in items) { s += v; } return s; }
 }
 
 tests "suite.functions.trailing_lambdas" {
-    numbers : decimal[];
+    numbers : double[];
     before_each {
-        numbers = new decimal[] { 1, 2, 3, 4, 5, 6 };
+        numbers = new double[] { 1, 2, 3, 4, 5, 6 };
         total.value = 0;
     }
 
@@ -102,7 +102,7 @@ tests "suite.functions.trailing_lambdas" {
     // ---- explicit parameters keep working
     test "x -> expression statement body" { expect(apply(4) { x -> return x * 3; }).should_be(12); }
     test "two parameters" { expect(apply2(3, 4) { a, b -> return a * b; }).should_be(12); }
-    test "typed parameters and return type" { expect(apply2(3, 4) { a: decimal, b: decimal -> (decimal) return a + b; }).should_be(7); }
+    test "typed parameters and return type" { expect(apply2(3, 4) { a: double, b: double -> (double) return a + b; }).should_be(7); }
     test "no parameters with an arrow" { expect(make { -> return 42; }).should_be(42); }
     test "no arrow, single expression result" { expect(make { 6 * 7 }).should_be(42); }
 
@@ -136,15 +136,15 @@ tests "suite.functions.trailing_lambdas" {
         expect(total.value).should_be(23);
     }
 
-    test "a call with a trailing lambda inside an it lambda" { expect(apply(3) { it + count_if(new decimal[] { 1, 2, 3, 4 }) { it > 2 } }).should_be(5); }
+    test "a call with a trailing lambda inside an it lambda" { expect(apply(3) { it + count_if(new double[] { 1, 2, 3, 4 }) { it > 2 } }).should_be(5); }
 
     // ---- statements that are followed by a block are not lambdas
     test "if / while / foreach / for / when still take their blocks" {
-        hits : decimal = 0;
+        hits : double = 0;
         if(count_if(numbers) { it > 0 } == 6) { hits++; }
         while(hits < 3) { hits++; }
         foreach(v in numbers) { hits++; }
-        for(i : decimal = 0; i < apply(1) { it + 1 }; i++) { hits++; }
+        for(i : double = 0; i < apply(1) { it + 1 }; i++) { hits++; }
         when(hits) {
             11 -> { hits = 100; }
             else -> { hits = 0 - 1; }
@@ -154,7 +154,7 @@ tests "suite.functions.trailing_lambdas" {
 
     // ---- literals with braces are still literals
     test "vector array literal" {
-        arr := new decimal[] { 7, 8 };
+        arr := new double[] { 7, 8 };
         expect(arr[1]).should_be(8);
     }
     test "dictionary literal" {

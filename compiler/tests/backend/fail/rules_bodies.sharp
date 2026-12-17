@@ -7,7 +7,7 @@ mod app;
 import ( std, std.io )
 
 def helper() { }
-def overloaded(a: _int64) { }
+def overloaded(a: long) { }
 def overloaded(b: string) { }
 def generic<T>(x: T) { }
 
@@ -35,29 +35,29 @@ def nullable_through_object() {
 }
 
 // `const` in front of the first name is for every name of the statement
-def constants() { const c : _int64 = 1, d = 2; d = 5; c = 6; }     // E0714 E0714
+def constants() { const c : long = 1, d = 2; d = 5; c = 6; }     // E0714 E0714
 
 // whole numbers that do not fit a narrower type
 def narrow() {
-    a : _int8 = 127 + 1;                            // W1043 (folded: 128)
-    b : _int8 = 200;                                // W1043
-    c : _uint8 = 256;                               // W1043
-    d : _int16 = 70000;                             // W1043
-    e : _int32 = 5000000000;                        // W1043
-    fits : _int8 = 0 - 128;                         // quiet
-    meant : _int8 = 300 as _int8;                   // quiet: a cast says it is meant
+    a : char = 127 + 1;                            // W1043 (folded: 128)
+    b : char = 200;                                // W1043
+    c : uchar = 256;                               // W1043
+    d : short = 70000;                             // W1043
+    e : int = 5000000000;                        // W1043
+    fits : char = 0 - 128;                         // quiet
+    meant : char = 300 as char;                   // quiet: a cast says it is meant
 }
 
 // an assignment as the whole condition; a division by a constant zero
 def conditions() {
-    x : _int64 = 0;
+    x : long = 0;
     if(x = 5) { }                                   // W1045
     while(x = 0) { }                                // W1045
     for(; x = 1; ) { break; }                       // W1045
     if((x = 3)) { }                                 // quiet: the parentheses say it is meant
-    y : decimal = x / 0;                            // W1044
-    z : decimal = 4 / 0;                            // W1044
-    whole : _int64 = 4 / 0;                         // W1044 alone (not "infinity does not fit `_int64`" as well)
+    y : double = x / 0;                            // W1044
+    z : double = 4 / 0;                            // W1044
+    whole : long = 4 / 0;                         // W1044 alone (not "infinity does not fit `long`" as well)
     x /= 0;                                         // W1044: the same division
     x %= 0;                                         // E0427, as for `x % 0`
 }
@@ -75,8 +75,8 @@ def values_of_promises() {
 }
 
 // a function that returns values but declares no result type: ONE message, at the function
-def total(n: _int64) { if(n == 0) return 0; return n + total(n - 1); }     // E0606
-def uses_total() { a : _int64 = total(3); b : _int64 = total(4); println("${total(5)}"); }    // quiet
+def total(n: long) { if(n == 0) return 0; return n + total(n - 1); }     // E0606
+def uses_total() { a : long = total(3); b : long = total(4); println("${total(5)}"); }    // quiet
 
 // a generic function in an obfuscate block
 def twice<T>(x: T) : T { return x; }

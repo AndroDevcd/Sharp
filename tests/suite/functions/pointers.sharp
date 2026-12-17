@@ -12,52 +12,52 @@ import ( std.testing )
  *     (int, int)(bool)   takes two int objects, returns a bool object
  */
 
-calls : decimal = 0;
+calls : double = 0;
 
-def twice(x: decimal) : decimal { return x * 2; }
-def add_one(x: decimal) : decimal { return x + 1; }
-def subtract(a: decimal, b: decimal) : decimal { return a - b; }
+def twice(x: double) : double { return x * 2; }
+def add_one(x: double) : double { return x + 1; }
+def subtract(a: double, b: double) : double { return a - b; }
 def count_call() { calls++; }
 def bigger(a: int_ref, b: int_ref) : bool { return a > b; }
-def length(s: string) : decimal { return s.size(); }
+def length(s: string) : double { return s.size(); }
 def join(a: string, b: string) : string { return a + b; }
 
 class maths {
-    static def triple(x: decimal) : decimal { return x * 3; }
+    static def triple(x: double) : double { return x * 3; }
     static def count_hundred() { calls += 100; }
 }
 
 /** a class with function pointer fields */
 class button {
     excuse on_press : ()();
-    excuse scale : (decimal)(decimal);
+    excuse scale : (double)(double);
 
     def press() { on_press(); }
-    def scaled(x: decimal) : decimal { return scale(x); }
+    def scaled(x: double) : double { return scale(x); }
 }
 
 // ---- functions that take and return function pointers
-def apply(f: (decimal)(decimal), x: decimal) : decimal { return f(x); }
-def apply_twice(f: (decimal)(decimal), x: decimal) : decimal { return apply(f, apply(f, x)); }
-def hand_back(f: (decimal)(decimal)) : (decimal)(decimal) { return f; }
+def apply(f: (double)(double), x: double) : double { return f(x); }
+def apply_twice(f: (double)(double), x: double) : double { return apply(f, apply(f, x)); }
+def hand_back(f: (double)(double)) : (double)(double) { return f; }
 def run(work: ()()) { work(); }
-def run_times(work: ()(), n: decimal) {
-    for(i : decimal = 0; i < n; i++) {
+def run_times(work: ()(), n: double) {
+    for(i : double = 0; i < n; i++) {
         work();
     }
 }
-def choose(which: decimal) : (decimal)(decimal) {
+def choose(which: double) : (double)(double) {
     if(which == 0) { return twice; }
     return add_one;
 }
-def fold(f: (decimal, decimal)(decimal), a: decimal, b: decimal, c: decimal) : decimal { return f(f(a, b), c); }
+def fold(f: (double, double)(double), a: double, b: double, c: double) : double { return f(f(a, b), c); }
 
 /** a function pointer kept in a global variable */
-excuse stored : (decimal)(decimal);
+excuse stored : (double)(double);
 
 /** twice, add_one, maths.triple */
-def filled_table() : (decimal)(decimal)[] {
-    table := new (decimal)(decimal)[3];
+def filled_table() : (double)(double)[] {
+    table := new (double)(double)[3];
     table[0] = twice;
     table[1] = add_one;
     table[2] = maths.triple;
@@ -68,8 +68,8 @@ tests "suite.functions.pointers" {
     before_each { calls = 0; }
 
     tests "variables" {
-        f : (decimal)(decimal);
-        g : (decimal)(decimal);
+        f : (double)(double);
+        g : (double)(double);
         before_each {
             f = twice;
             g = add_one;
@@ -130,7 +130,7 @@ tests "suite.functions.pointers" {
 
     // ---- two parameters
     tests "two_parameters" {
-        sub : (decimal, decimal)(decimal);
+        sub : (double, double)(double);
         before_each { sub = subtract; }
 
         test "sub(10, 4)" { expect(sub(10, 4)).should_be(6); }
@@ -141,7 +141,7 @@ tests "suite.functions.pointers" {
     // ---- objects as parameters and results
     tests "objects" {
         cmp : (int_ref, int_ref)(bool);
-        len : (string)(decimal);
+        len : (string)(double);
         glue : (string, string)(string);
         before_each {
             cmp = bigger;
@@ -159,7 +159,7 @@ tests "suite.functions.pointers" {
 
     // ---- static methods
     test "static method" {
-        s : (decimal)(decimal) = maths.triple;
+        s : (double)(double) = maths.triple;
         expect(s(7)).should_be(21);
         expect(s(s(2))).named("s(s(2))").should_be(18);
     }
@@ -240,7 +240,7 @@ tests "suite.functions.pointers" {
 
     // ---- arrays of function pointers
     test "sizeof" {
-        table := new (decimal)(decimal)[3];
+        table := new (double)(double)[3];
         expect(sizeof(table)).should_be(3);
     }
     test "table[0] is twice" {
@@ -254,8 +254,8 @@ tests "suite.functions.pointers" {
 
     test "20 + 11 + 30" {
         table := filled_table();
-        total : decimal = 0;
-        for(i : decimal = 0; i < 3; i++) {
+        total : double = 0;
+        for(i : double = 0; i < 3; i++) {
             entry := table[i];
             total += entry(10);
         }
@@ -265,7 +265,7 @@ tests "suite.functions.pointers" {
     // run a value through every function in turn: ((1 * 2) + 1) * 3
     test "pipeline" {
         table := filled_table();
-        value : decimal = 1;
+        value : double = 1;
         foreach(step in table) {
             value = step(value);
         }

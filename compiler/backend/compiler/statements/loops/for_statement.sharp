@@ -13,7 +13,7 @@ import (
 /**
  * `for(start; condition; step) body`
  *
- *      for(i : _int64 = 0; i < n; i++) { ... }     declares i for the whole loop
+ *      for(i : long = 0; i < n; i++) { ... }     declares i for the whole loop
  *      for(i = 0; i < n; i++) { ... }              an existing variable: the start is an expression
  *      for(a := 0, b := 10; a < b; a++) { ... }    several variables
  *      for(;;) { ... }   for() { ... }   for { }   every part missing: repeats for ever
@@ -31,14 +31,14 @@ import (
  *      C++ comparison: compiler/functions/statements/for_statement.cpp; its
  *      `for_style_2` (no parentheses) is the same loop here with no parts.
  */
-def analyse_for(context: analysis_context, node: _int64) : bound_statement {
+def analyse_for(context: analysis_context, node: long) : bound_statement {
     tree : syntax_tree = context.tree;
     loop := new bound_for(context.unit, node);
     loop.pass_record = context.open_loop_scope();
 
-    start_node : _int64 = tree.child_of_kind(node, N_FOR_INIT);
-    condition_node : _int64 = tree.child_of_kind(node, N_FOR_CONDITION);
-    step_node : _int64 = tree.child_of_kind(node, N_FOR_STEP);
+    start_node : long = tree.child_of_kind(node, N_FOR_INIT);
+    condition_node : long = tree.child_of_kind(node, N_FOR_CONDITION);
+    step_node : long = tree.child_of_kind(node, N_FOR_STEP);
 
     if(start_node >= 0) { analyse_for_start(context, start_node, loop); }
     if(condition_node >= 0 && tree.first_child!![condition_node] >= 0) {
@@ -59,9 +59,9 @@ def analyse_for(context: analysis_context, node: _int64) : bound_statement {
 }
 
 /** the start part: variable declarations, or one expression (`for(i = 0; ...)`) */
-def analyse_for_start(context: analysis_context, start_node: _int64, loop: bound_for) {
+def analyse_for_start(context: analysis_context, start_node: long, loop: bound_for) {
     tree : syntax_tree = context.tree;
-    child : _int64 = tree.first_child!![start_node];
+    child : long = tree.first_child!![start_node];
     while(child >= 0) {
         if(tree.kinds!![child] == N_VARIABLE) {
             declare_locals(context, child, loop.initializers, null, 0);
@@ -75,11 +75,11 @@ def analyse_for_start(context: analysis_context, start_node: _int64, loop: bound
 }
 
 /** the body: the child after the three parts (-1 when the parser found none) */
-def body_of_for(context: analysis_context, node: _int64) : _int64 {
+def body_of_for(context: analysis_context, node: long) : long {
     tree : syntax_tree = context.tree;
-    child : _int64 = tree.first_child!![node];
+    child : long = tree.first_child!![node];
     while(child >= 0) {
-        kind : _int64 = tree.kinds!![child];
+        kind : long = tree.kinds!![child];
         if(kind != N_FOR_INIT && kind != N_FOR_CONDITION && kind != N_FOR_STEP) { return child; }
         child = tree.next_sibling!![child];
     }

@@ -36,7 +36,7 @@ import (
  * chain (`a?.b?.c`) nest: the outer navigation's rest is the inner one.
  *
  * One thing has no meaning and is refused (E0725): a chain that ends in a
- * plain NUMBER. `p?.x` with `x : _int64` would have to be "a number or
+ * plain NUMBER. `p?.x` with `x : long` would have to be "a number or
  * null", and a plain number is never null.
  *
  *      C++ comparison: the old compiler accepts `p?.x` for a number and the
@@ -44,7 +44,7 @@ import (
  */
 
 /** a `?.` on a value that may be null: open a navigation and give back its receiver */
-def begin_safe_navigation(context: analysis_context, receiver: bound_expression, node: _int64) : bound_expression {
+def begin_safe_navigation(context: analysis_context, receiver: bound_expression, node: long) : bound_expression {
     opened := new bound_safe_navigation(context.unit, node, receiver);
     opened.enclosing = context.navigation;
     context.navigation = opened;
@@ -93,7 +93,7 @@ def report_number_through_safe_navigation(context: analysis_context, opened: bou
 }
 
 /** is the end of the chain a field read (a stored field or a getter), not a call? */
-def ends_in_field(result: bound_expression) : _int64 {
+def ends_in_field(result: bound_expression) : long {
     if(result.kind == BX_FIELD) { return 1; }
     return result.kind == BX_CALL && (result as bound_call).written_as == AS_GETTER;
 }
@@ -122,7 +122,7 @@ def warn_number_through_safe_navigation(context: analysis_context, opened: bound
     // and any side effect twice - so the fix keeps its result in a local first.
     // (`tested` is never assigned a text after it was given `receiver`: `string` has an
     // `operator=` that changes the object itself, which `receiver` would then show too)
-    is_call : _int64 = context.tree.kinds!![opened.receiver.node] == N_CALL || context.tree.kinds!![opened.receiver.node] == N_NEW;
+    is_call : long = context.tree.kinds!![opened.receiver.node] == N_CALL || context.tree.kinds!![opened.receiver.node] == N_NEW;
     tested := "found";
     first := "keep its result in a variable first, so it runs once: `found := " + receiver + ";` and then ";
     if(is_call == 0) {
@@ -131,7 +131,7 @@ def warn_number_through_safe_navigation(context: analysis_context, opened: bound
     }
     certain_tested := tested + "!!." + rest;
 
-    fallback : _int64 = fallback_of_elvis_around(context, opened.node);
+    fallback : long = fallback_of_elvis_around(context, opened.node);
     if(fallback >= 0) {
         // `maybe?.x ?: -1`: the `?:` was meant to give the number - but it never gets a null to replace
         d.with_note("the `?:` after it never runs: it replaces a null, and this chain gives a number or stops the program");
@@ -147,10 +147,10 @@ def warn_number_through_safe_navigation(context: analysis_context, opened: bound
  * node of the fallback (`-1`); -1 otherwise. Parentheses around the chain
  * are looked through.
  */
-def fallback_of_elvis_around(context: analysis_context, node: _int64) : _int64 {
+def fallback_of_elvis_around(context: analysis_context, node: long) : long {
     tree : syntax_tree = context.tree;
-    inner : _int64 = node;
-    up : _int64 = tree.parents!![node];
+    inner : long = node;
+    up : long = tree.parents!![node];
     while(up >= 0 && (tree.kinds!![up] == N_PAREN || tree.kinds!![up] == N_MEMBER)) {
         inner = up;
         up = tree.parents!![up];

@@ -87,7 +87,7 @@ def check_annotations(session: analysis_session) {
     find_library_parts(prog);
 
     // 1. the declarations: one written unit per file that declares any
-    for(i : _int64 = 0; i < prog.files.size(); i++) {
+    for(i : long = 0; i < prog.files.size(); i++) {
         file := prog.files.at(i);
         if(file.unit.annotations_of != null) { read_declarations(session, file); }
     }
@@ -95,7 +95,7 @@ def check_annotations(session: analysis_session) {
     check_circles(session);
 
     // 2. the uses
-    for(i : _int64 = 0; i < prog.files.size(); i++) {
+    for(i : long = 0; i < prog.files.size(); i++) {
         check_uses_of_file(session, prog.files.at(i));
     }
 }
@@ -108,7 +108,7 @@ def find_library_parts(prog: sharp_program) {
     if(found == null || found!!.kind != D_CLASS) { return; }
     declared : sharp_declaration = found!!;
     lists := declared as sharp_class;
-    for(i : _int64 = 0; i < lists.functions.size(); i++) {
+    for(i : long = 0; i < lists.functions.size(); i++) {
         function := lists.functions.at(i);
         if(function.name == "put" && function.parameters.size() == 4) { prog.annotation_put = function; }
     }
@@ -125,7 +125,7 @@ def annotation_base_class(prog: sharp_program) : sharp_class? {
 }
 
 /** is this class the class of an `annotation` declaration? */
-def is_annotation_class(declared: sharp_declaration) : _int64 {
+def is_annotation_class(declared: sharp_declaration) : long {
     return declared.kind == D_CLASS && declared.owner == null && declared.unit.annotations_of != null;
 }
 
@@ -148,7 +148,7 @@ def read_declarations(session: analysis_session, written: sharp_file) {
     context := annotation_context(session, file!!);
     tree : syntax_tree = context.tree;
 
-    for(node : _int64 = tree.first_child!![0]; node >= 0; node = tree.next_sibling!![node]) {
+    for(node : long = tree.first_child!![0]; node >= 0; node = tree.next_sibling!![node]) {
         if(tree.kinds!![node] != N_ANNOTATION_DECL) { continue; }
         name : string = node_text(unit, node);
         found := written.module.declared.find_type(name);
@@ -170,12 +170,12 @@ def read_declarations(session: analysis_session, written: sharp_file) {
 /** `on class, field`: the places, each once; W1048 when they are all there */
 def read_places(context: analysis_context, declaration: annotation_declaration) {
     tree : syntax_tree = context.tree;
-    places : _int64 = tree.child_of_kind(declaration.node, N_ANNOTATION_PLACES);
+    places : long = tree.child_of_kind(declaration.node, N_ANNOTATION_PLACES);
     if(places < 0) { return; }
 
-    for(place : _int64 = tree.first_child!![places]; place >= 0; place = tree.next_sibling!![place]) {
+    for(place : long = tree.first_child!![places]; place >= 0; place = tree.next_sibling!![place]) {
         word : string = node_text(context.unit, place);
-        bit : _int64 = annotation_place_named(word);
+        bit : long = annotation_place_named(word);
         if(bit == 0) {
             d := problem_at(context, "E0988", "`" + word + "` is no place an annotation can go", place);
             d.with_label("expected `class`, `interface`, `enum`, `field`, `function`, `param` or `test`");
@@ -195,8 +195,8 @@ def read_places(context: analysis_context, declaration: annotation_declaration) 
 
     if(declaration.places == ANNOTATION_ON_ALL && declaration.is_broken == 0) {
         p : parse_state = context.state;
-        first : _int64 = tree.tokens!![tree.first_child!![places]] - 1;        // the word `on`
-        last : _int64 = tree.tokens!![tree.last_child!![places]];
+        first : long = tree.tokens!![tree.first_child!![places]] - 1;        // the word `on`
+        last : long = tree.tokens!![tree.last_child!![places]];
         d := new_error("W1048", "`on class, interface, enum, field, function, param, test` lists every place an annotation can go: it says nothing",
                        context.unit.file, p.source, p.table, p.start_of(first), p.end_of(last));
         d.with_label("the same as leaving it out");
@@ -213,17 +213,17 @@ def read_places(context: analysis_context, declaration: annotation_declaration) 
  */
 def read_carried(context: analysis_context, declaration: annotation_declaration) {
     tree : syntax_tree = context.tree;
-    list : _int64 = tree.child_of_kind(declaration.node, N_ANNOTATIONS);
+    list : long = tree.child_of_kind(declaration.node, N_ANNOTATIONS);
     if(list < 0) { return; }
     found := uses_in_front_of(context, list, declaration.node, USE_CARRIED);
 
-    goes : _int64 = declaration.places;
+    goes : long = declaration.places;
     if(goes == 0) { goes = ANNOTATION_ON_ALL; }
-    for(i : _int64 = 0; i < found.uses.size(); i++) {
+    for(i : long = 0; i < found.uses.size(); i++) {
         use := found.uses.at(i);
         carried : annotation_declaration = use.declaration;
         if(carried.places != 0 && (goes & carried.places) != goes) {
-            name_node : _int64 = tree.child_of_kind(use.node, N_TYPE_NAME);
+            name_node : long = tree.child_of_kind(use.node, N_TYPE_NAME);
             where : string = "everywhere";
             if(declaration.places != 0) { where = "`on " + places_text(declaration.places) + "`"; }
             d := problem_over(context, "E0981", "`" + declaration.name + "` cannot carry the annotation `" + carried.name + "`: it goes "
@@ -243,10 +243,10 @@ def read_carried(context: analysis_context, declaration: annotation_declaration)
 def check_circles(session: analysis_session) {
     prog : sharp_program = session.prog;
     all : list<annotation_declaration> = prog.annotation_declarations;
-    for(i : _int64 = 0; i < all.size(); i++) {
+    for(i : long = 0; i < all.size(); i++) {
         declaration := all.at(i);
         if(declaration.in_a_circle == 1 || declaration.carried.size() == 0) { continue; }
-        for(j : _int64 = 0; j < declaration.carried.size(); j++) {
+        for(j : long = 0; j < declaration.carried.size(); j++) {
             use := declaration.carried.at(j);
             way := new list<annotation_declaration>();
             if(reaches(use.declaration, declaration, way, 0) == 0) { continue; }
@@ -255,7 +255,7 @@ def check_circles(session: analysis_session) {
             if(file == null) { continue; }
             context := annotation_context(session, file!!);
             path := new string_builder("`" + declaration.name + "`");
-            for(k : _int64 = 0; k < way.size(); k++) { path.append(" carries `" + way.at(k).name + "`"); }
+            for(k : long = 0; k < way.size(); k++) { path.append(" carries `" + way.at(k).name + "`"); }
             d := problem_over(context, "E0990", "the annotation `" + declaration.name + "` carries itself", context.tree.child_of_kind(use.node, N_TYPE_NAME));
             if(use.declaration == declaration) { d.with_label("its own name"); }
             else { d.with_label(path.build()); }
@@ -267,15 +267,15 @@ def check_circles(session: analysis_session) {
 }
 
 /** is `wanted` reached from `from` by what is carried? `way`: the annotations passed, `from` first */
-def reaches(from: annotation_declaration, wanted: annotation_declaration, way: list<annotation_declaration>, depth: _int64) : _int64 {
+def reaches(from: annotation_declaration, wanted: annotation_declaration, way: list<annotation_declaration>, depth: long) : long {
     way.add(from);
     if(from == wanted) { return 1; }
     if(depth > 64) { return 0; }
-    for(i : _int64 = 0; i < way.size() - 1; i++) {
+    for(i : long = 0; i < way.size() - 1; i++) {
         if(way.at(i) == from) { return 0; }         // (a circle that does not pass `wanted`: reported for its own members)
     }
-    for(i : _int64 = 0; i < from.carried.size(); i++) {
-        size : _int64 = way.size();
+    for(i : long = 0; i < from.carried.size(); i++) {
+        size : long = way.size();
         if(reaches(from.carried.at(i).declaration, wanted, way, depth + 1) == 1) { return 1; }
         while(way.size() > size) { way.remove_at(way.size() - 1); }
     }
@@ -287,24 +287,24 @@ def reaches(from: annotation_declaration, wanted: annotation_declaration, way: l
  * second time - carried by one of them - with other values than the one
  * already there. (With the same values it is one annotation, reached twice.)
  */
-def check_brought(context: analysis_context, found: annotation_uses, target: _int64) {
+def check_brought(context: analysis_context, found: annotation_uses, target: long) {
     there := new list<annotation_use>();
-    for(i : _int64 = 0; i < found.uses.size(); i++) { there.add(found.uses.at(i)); }
-    for(i : _int64 = 0; i < found.uses.size(); i++) {
+    for(i : long = 0; i < found.uses.size(); i++) { there.add(found.uses.at(i)); }
+    for(i : long = 0; i < found.uses.size(); i++) {
         root := found.uses.at(i);
         // breadth first below this root: `there` grows by what is new, and only what is new is followed
-        from : _int64 = there.size();
+        from : long = there.size();
         add_carried(context, root, root, there, target);
-        for(at : _int64 = from; at < there.size(); at++) { add_carried(context, root, there.at(at), there, target); }
+        for(at : long = from; at < there.size(); at++) { add_carried(context, root, there.at(at), there, target); }
     }
 }
 
-def add_carried(context: analysis_context, root: annotation_use, carrier: annotation_use, there: list<annotation_use>, target: _int64) {
+def add_carried(context: analysis_context, root: annotation_use, carrier: annotation_use, there: list<annotation_use>, target: long) {
     carried : list<annotation_use> = carrier.declaration.carried;
-    for(i : _int64 = 0; i < carried.size(); i++) {
+    for(i : long = 0; i < carried.size(); i++) {
         use := carried.at(i);
         had : annotation_use? = null;
-        for(j : _int64 = 0; j < there.size() && had == null; j++) {
+        for(j : long = 0; j < there.size() && had == null; j++) {
             if(there.at(j).declaration == use.declaration) { had = there.at(j); }
         }
         if(had == null) {
@@ -312,7 +312,7 @@ def add_carried(context: analysis_context, root: annotation_use, carrier: annota
             continue;
         }
         if(had!!.made == null || use.made == null || same_object(had!!.made!!, use.made!!) == 1) { continue; }
-        name_node : _int64 = context.tree.child_of_kind(root.node, N_TYPE_NAME);
+        name_node : long = context.tree.child_of_kind(root.node, N_TYPE_NAME);
         what : string = "`" + node_text(context.unit, target) + "`";
         if(root.target_kind == USE_CARRIED) { what = "the annotation " + what; }
         d := problem_over(context, "E0982", "`@" + root.declaration.name + "` brings the annotation `" + use.declaration.name
@@ -327,19 +327,19 @@ def add_carried(context: analysis_context, root: annotation_use, carrier: annota
 }
 
 /** two `new json(...)` of one annotation with the same values */
-def same_object(a: bound_expression, b: bound_expression) : _int64 {
+def same_object(a: bound_expression, b: bound_expression) : long {
     if(a.kind != BX_NEW || b.kind != BX_NEW) { return 0; }
     first := a as bound_new;
     second := b as bound_new;
     if(first.class_of != second.class_of || first.arguments.size() != second.arguments.size()) { return 0; }
-    for(i : _int64 = 0; i < first.arguments.size(); i++) {
+    for(i : long = 0; i < first.arguments.size(); i++) {
         if(same_constant(first.arguments.at(i), second.arguments.at(i)) == 0) { return 0; }
     }
     return 1;
 }
 
 /** two constants (is_constant) with the same value */
-def same_constant(a: bound_expression, b: bound_expression) : _int64 {
+def same_constant(a: bound_expression, b: bound_expression) : long {
     first : bound_expression = a;
     second : bound_expression = b;
     while(first.kind == BX_CONVERSION) { first = (first as bound_conversion).operand; }
@@ -349,7 +349,7 @@ def same_constant(a: bound_expression, b: bound_expression) : _int64 {
         items : list<bound_expression> = (first as bound_array_literal).items;
         others : list<bound_expression> = (second as bound_array_literal).items;
         if(items.size() != others.size()) { return 0; }
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             if(same_constant(items.at(i), others.at(i)) == 0) { return 0; }
         }
         return 1;
@@ -385,11 +385,11 @@ def same_constant(a: bound_expression, b: bound_expression) : _int64 {
 /** the values: a name each once, a type an annotation can hold, a constant default */
 def read_values(context: analysis_context, declaration: annotation_declaration) {
     tree : syntax_tree = context.tree;
-    list : _int64 = tree.child_of_kind(declaration.node, N_PARAMETERS);
+    list : long = tree.child_of_kind(declaration.node, N_PARAMETERS);
     if(list < 0) { return; }
     constructor := written_constructor(declaration.class_of);
 
-    for(parameter : _int64 = tree.first_child!![list]; parameter >= 0; parameter = tree.next_sibling!![parameter]) {
+    for(parameter : long = tree.first_child!![list]; parameter >= 0; parameter = tree.next_sibling!![parameter]) {
         name : string = node_text(context.unit, parameter);
         if(value_named(declaration, name) >= 0) {
             // (the class was written with the first one only: annotation_classes.sharp)
@@ -400,7 +400,7 @@ def read_values(context: analysis_context, declaration: annotation_declaration) 
             continue;
         }
         value := new annotation_value(name, parameter);
-        index : _int64 = declaration.values.size();
+        index : long = declaration.values.size();
         declaration.values.add(value);
         if(constructor == null || index >= constructor!!.parameters.size()) {
             declaration.is_broken = 1;
@@ -414,7 +414,7 @@ def read_values(context: analysis_context, declaration: annotation_declaration) 
         if(can_be_a_value(type!!) == 0) {
             d := problem_at(context, "E0988", "a value of an annotation cannot be a `" + type!!.to_text() + "`", tree.first_child!![parameter]);
             d.with_label("the type of `" + name + "`");
-            d.with_note("an annotation holds constants: text (`string`), a number (`_int64`, `decimal` ...), `bool`, a value of an enum, "
+            d.with_note("an annotation holds constants: text (`string`), a number (`long`, `double` ...), `bool`, a value of an enum, "
                         + "a function (`(request)(bool)`), a class (`class_info`), or an array of those (`string[]`)");
             report(context, d);
             declaration.is_broken = 1;
@@ -422,7 +422,7 @@ def read_values(context: analysis_context, declaration: annotation_declaration) 
         }
         value.type = type;
 
-        initializer : _int64 = tree.child_of_kind(parameter, N_INITIALIZER);
+        initializer : long = tree.child_of_kind(parameter, N_INITIALIZER);
         if(initializer >= 0 && tree.first_child!![initializer] >= 0) {
             value.default_node = tree.first_child!![initializer];
             value.default_value = constant_for(context, value.default_node, type!!, "the default of `" + name + "`");
@@ -433,22 +433,22 @@ def read_values(context: analysis_context, declaration: annotation_declaration) 
 
 /** the constructor the class was written with */
 def written_constructor(made: sharp_class) : sharp_function? {
-    for(i : _int64 = 0; i < made.constructors.size(); i++) {
+    for(i : long = 0; i < made.constructors.size(); i++) {
         if(made.constructors.at(i).is_synthesized == 0) { return made.constructors.at(i); }
     }
     return null;
 }
 
 /** the index of the value with a name; -1 when the annotation has none */
-def value_named(declaration: annotation_declaration, name: string) : _int64 {
-    for(i : _int64 = 0; i < declaration.values.size(); i++) {
+def value_named(declaration: annotation_declaration, name: string) : long {
+    for(i : long = 0; i < declaration.values.size(); i++) {
         if(declaration.values.at(i).name == name) { return i; }
     }
     return 0 - 1;
 }
 
 /** text, a plain number, bool, an enum, a function or a class, or an array of those: what an annotation can hold */
-def can_be_a_value(type: resolved_type) : _int64 {
+def can_be_a_value(type: resolved_type) : long {
     if(type.is_nullable == 1 || type.has_nullable_items == 1) { return 0; }
     if(type.is_array == 1) { return can_be_a_value(type.element_type()); }
     if(type.kind == RT_FUNCTION) { return 1; }
@@ -464,7 +464,7 @@ def can_be_a_value(type: resolved_type) : _int64 {
  * The expression at `node` as a constant of `type`; null when it is not one
  * (E0987) or does not fit (reported by the analysis or by `convert`).
  */
-def constant_for(context: analysis_context, node: _int64, type: resolved_type, purpose: string) : bound_expression? {
+def constant_for(context: analysis_context, node: long, type: resolved_type, purpose: string) : bound_expression? {
     if(type.is_array == 1 && context.tree.kinds!![node] == N_ARRAY_LITERAL) { return constant_array_for(context, node, type, purpose); }
     if(type.kind == RT_FUNCTION && type.is_array == 0) { return function_for(context, node, type, purpose); }
     if(is_class_value(type) == 1 && type.is_array == 0) { return class_for(context, node, type, purpose); }
@@ -484,7 +484,7 @@ def constant_for(context: analysis_context, node: _int64, type: resolved_type, p
 }
 
 /** `std.reflect#class_info`: the type of an annotation's value that is a CLASS (`entity: class_info`, written `@fk(user)`) */
-def is_class_value(type: resolved_type) : _int64 {
+def is_class_value(type: resolved_type) : long {
     if(type.is_array == 1 || type.is_nullable == 1 || type.kind != RT_CLASS) { return 0; }
     declared := type.class_or_null();
     if(declared == null) { return 0; }
@@ -500,7 +500,7 @@ def is_class_value(type: resolved_type) : _int64 {
  * where it is written. A generic class needs its type arguments, which a name cannot say (E0987).
  * Null when it is no class (reported).
  */
-def class_for(context: analysis_context, node: _int64, type: resolved_type, purpose: string) : bound_expression? {
+def class_for(context: analysis_context, node: long, type: resolved_type, purpose: string) : bound_expression? {
     found := analyse_expression(context, node, null);
     if(found.kind == BX_ERROR || found.type.is_error() == 1) { return null; }
     if(found.kind != BX_TYPE_NAME || found.type.is_array == 1) {
@@ -529,7 +529,7 @@ def class_for(context: analysis_context, node: _int64, type: resolved_type, purp
 }
 
 /** `std.reflect#reflect.of<T>()` for the class type `named`, written at `node`; null when the library has no such function (reported) */
-def reflect_of_class(context: analysis_context, node: _int64, named: resolved_type) : bound_expression? {
+def reflect_of_class(context: analysis_context, node: long, named: resolved_type) : bound_expression? {
     prog : sharp_program = context.prog;
     module := prog.find_module("std.reflect");
     reflect : sharp_declaration? = null;
@@ -556,13 +556,13 @@ def reflect_of_class(context: analysis_context, node: _int64, named: resolved_ty
  * function that runs). Whoever reads the annotation can call it. The function must be OF THE
  * TYPE the annotation declares; null when it is not, or is no such function (reported).
  */
-def function_for(context: analysis_context, node: _int64, type: resolved_type, purpose: string) : bound_expression? {
+def function_for(context: analysis_context, node: long, type: resolved_type, purpose: string) : bound_expression? {
     // (analyse_value: a name that names functions becomes the one of them that is of this type)
     value := analyse_value(context, node, type);
     if(value.kind == BX_ERROR || value.type.is_error() == 1) { return null; }
     inner : bound_expression = value;
     while(inner.kind == BX_CONVERSION) { inner = (inner as bound_conversion).operand; }
-    fits : _int64 = inner.kind == BX_FUNCTION_REFERENCE;
+    fits : long = inner.kind == BX_FUNCTION_REFERENCE;
     if(inner.kind == BX_LAMBDA && (inner as bound_lambda).record == null) { fits = 1; }
     if(fits == 0) {
         d := problem_over(context, "E0987", purpose + " is not a function that can be named here", node);
@@ -583,14 +583,14 @@ def function_for(context: analysis_context, node: _int64, type: resolved_type, p
  * `{ "slow", "net" }` for a value that is an array: each item a constant of
  * the type the DECLARATION names. Anywhere else `{ a, b }` is an array of
  * whatever its first item is; here the annotation said what it holds, so
- * `{ 1, 2 }` fits an `_int64[]` and `{ }` is an array with no items.
+ * `{ 1, 2 }` fits an `long[]` and `{ }` is an array with no items.
  */
-def constant_array_for(context: analysis_context, node: _int64, type: resolved_type, purpose: string) : bound_expression? {
+def constant_array_for(context: analysis_context, node: long, type: resolved_type, purpose: string) : bound_expression? {
     tree : syntax_tree = context.tree;
     element : resolved_type = type.element_type();
     items := new list<bound_expression>();
-    failed : _int64 = 0;
-    for(item : _int64 = tree.first_child!![node]; item >= 0; item = tree.next_sibling!![item]) {
+    failed : long = 0;
+    for(item : long = tree.first_child!![node]; item >= 0; item = tree.next_sibling!![item]) {
         fitted := constant_for(context, item, element, "an item of " + purpose);
         if(fitted == null) { failed = 1; } else { items.add(fitted!!); }
     }
@@ -599,12 +599,12 @@ def constant_array_for(context: analysis_context, node: _int64, type: resolved_t
 }
 
 /** a literal, a value of an enum, anything the compiler knows the value of - or an array written out of those */
-def is_constant(value: bound_expression) : _int64 {
+def is_constant(value: bound_expression) : long {
     inner : bound_expression = value;
     while(inner.kind == BX_CONVERSION) { inner = (inner as bound_conversion).operand; }
     if(inner.kind == BX_ARRAY_LITERAL) {
         items : list<bound_expression> = (inner as bound_array_literal).items;
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             if(is_constant(items.at(i)) == 0) { return 0; }
         }
         return 1;
@@ -618,7 +618,7 @@ def is_constant(value: bound_expression) : _int64 {
 }
 
 /** is this call `std.reflect#reflect.of<T>()`, the value class_for makes of a class's name? */
-def is_reflect_of(call: bound_call) : _int64 {
+def is_reflect_of(call: bound_call) : long {
     if(call.function.name != "of" || call.function.owner == null) { return 0; }
     return call.function.owner!!.written.full_name() == "std.reflect#reflect";
 }
@@ -629,7 +629,7 @@ def check_classes_below_annotation(session: analysis_session) {
     root := annotation_base_class(prog);
     if(root == null) { return; }
     classes : list<sharp_class> = prog.all_classes;
-    for(i : _int64 = 0; i < classes.size(); i++) {
+    for(i : long = 0; i < classes.size(); i++) {
         made := classes.at(i);
         if(made.base_class == null || is_annotation_class(made) == 1) { continue; }
         above : sharp_class = made.base_class!!.written;
@@ -657,7 +657,7 @@ def check_uses_of_file(session: analysis_session, file: sharp_file) {
     if(file.unit.parsed == null || file.unit.written_by_compiler == 1) { return; }
     tree : syntax_tree = file.unit.parsed!!.tree;
     context : analysis_context? = null;
-    for(node : _int64 = 0; node < tree.count; node++) {
+    for(node : long = 0; node < tree.count; node++) {
         if(tree.kinds!![node] != N_ANNOTATIONS || tree.parents!![node] < 0) { continue; }
         if(context == null) { context = annotation_context(session, file); }
         check_uses_in_front_of(context!!, node, tree.parents!![node]);
@@ -669,12 +669,12 @@ def check_uses_of_file(session: analysis_session, file: sharp_file) {
  * stands in no other class (null for anything else - a function of a module, a class inside a
  * class: what is named in a value there is found as the file finds it).
  */
-def class_around(context: analysis_context, node: _int64) : sharp_class? {
+def class_around(context: analysis_context, node: long) : sharp_class? {
     tree : syntax_tree = context.tree;
-    outermost : _int64 = 0 - 1;
-    depth : _int64 = 0;
-    for(at : _int64 = node; at >= 0; at = tree.parents!![at]) {
-        kind : _int64 = tree.kinds!![at];
+    outermost : long = 0 - 1;
+    depth : long = 0;
+    for(at : long = node; at >= 0; at = tree.parents!![at]) {
+        kind : long = tree.kinds!![at];
         if(kind == N_CLASS || kind == N_INTERFACE || kind == N_ENUM) {
             outermost = at;
             depth++;
@@ -688,13 +688,13 @@ def class_around(context: analysis_context, node: _int64) : sharp_class? {
 }
 
 /** the annotations (`list`) in front of the declaration at `target` */
-def check_uses_in_front_of(context: analysis_context, list: _int64, target: _int64) {
+def check_uses_in_front_of(context: analysis_context, list: long, target: long) {
     tree : syntax_tree = context.tree;
     prog : sharp_program = context.prog;
     file : sharp_file = context.file;
 
-    kind : _int64 = USE_ON_CLASS;
-    target_kind : _int64 = tree.kinds!![target];
+    kind : long = USE_ON_CLASS;
+    target_kind : long = tree.kinds!![target];
     // `@flaky test "..." { }`, `@flaky tests "..." { }`: checked where the test or the group becomes
     // its call (annotations_of_test below)
     if(target_kind == N_TEST || target_kind == N_TESTS) { return; }
@@ -720,7 +720,7 @@ def check_uses_in_front_of(context: analysis_context, list: _int64, target: _int
     context.class_of = class_around(context, target);
     found := uses_in_front_of(context, list, target, kind);
     context.class_of = null;
-    for(i : _int64 = 0; i < found.uses.size(); i++) {
+    for(i : long = 0; i < found.uses.size(); i++) {
         if(found.uses.at(i).made != null) { prog.annotation_uses_made.add(found.uses.at(i)); }
     }
     if(found.uses.size() == 0) { return; }
@@ -728,10 +728,10 @@ def check_uses_in_front_of(context: analysis_context, list: _int64, target: _int
     if(file.annotations == null) { file.annotations = new annotation_uses[tree.count]; }
     file.annotations!![target] = found;
     // `a : int_ref = 1, b = 2;`: the names after the first are fields of their own, with the same annotations
-    for(more : _int64 = tree.first_child!![target]; more >= 0 && target_kind == N_VARIABLE; more = tree.next_sibling!![more]) {
+    for(more : long = tree.first_child!![target]; more >= 0 && target_kind == N_VARIABLE; more = tree.next_sibling!![more]) {
         if(tree.kinds!![more] != N_VARIABLE) { continue; }
         copy := new annotation_uses();
-        for(i : _int64 = 0; i < found.uses.size(); i++) {
+        for(i : long = 0; i < found.uses.size(); i++) {
             from := found.uses.at(i);
             again := new annotation_use(from.unit, from.node, more, kind, node_text(context.unit, more), from.declaration);
             again.made = from.made;
@@ -755,9 +755,9 @@ def check_uses_in_front_of(context: analysis_context, list: _int64, target: _int
  * Asked while the tests are lowered, which is before the pass above: the
  * declaration of an annotation met here is read then (uses_in_front_of).
  */
-def annotations_of_test(context: analysis_context, test: _int64) : list<bound_expression> {
+def annotations_of_test(context: analysis_context, test: long) : list<bound_expression> {
     made := new list<bound_expression>();
-    list : _int64 = context.tree.child_of_kind(test, N_ANNOTATIONS);
+    list : long = context.tree.child_of_kind(test, N_ANNOTATIONS);
     if(list < 0) { return made; }
     // (asked twice - where the declaration is lowered, and for the list the entry point says before
     //  the first test: checked and made once, kept by the declaration's node like any other use)
@@ -765,27 +765,27 @@ def annotations_of_test(context: analysis_context, test: _int64) : list<bound_ex
     if(file.annotations == null) { file.annotations = new annotation_uses[context.tree.count]; }
     if(file.annotations!![test] == null) { file.annotations!![test] = uses_in_front_of(context, list, test, USE_ON_TEST); }
     found : annotation_uses = file.annotations!![test]!!;
-    for(i : _int64 = 0; i < found.uses.size(); i++) {
+    for(i : long = 0; i < found.uses.size(); i++) {
         if(found.uses.at(i).made != null) { made.add(found.uses.at(i).made!!); }
     }
     return made;
 }
 
 /** every `@name(...)` of `list`, in front of `target` (a place of the kind `kind`): checked, and with its object */
-def uses_in_front_of(context: analysis_context, list: _int64, target: _int64, kind: _int64) : annotation_uses {
+def uses_in_front_of(context: analysis_context, list: long, target: long, kind: long) : annotation_uses {
     tree : syntax_tree = context.tree;
     prog : sharp_program = context.prog;
     file : sharp_file = context.file;
 
     found := new annotation_uses();
-    for(use : _int64 = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
+    for(use : long = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
         if(tree.kinds!![use] != N_ANNOTATION) { continue; }
-        name_node : _int64 = tree.child_of_kind(use, N_TYPE_NAME);
+        name_node : long = tree.child_of_kind(use, N_TYPE_NAME);
         if(name_node < 0) { continue; }
         named := resolve_type_name(prog, file, name_node, null, 1, null);
         if(named == null) { continue; }             // (no such name: reported with the type names)
         // `alias path as part;`  `@part("id")`: another name for the annotation, which is the one that is put on
-        for(depth : _int64 = 0; depth < 16 && named!!.kind == D_ALIAS; depth++) {
+        for(depth : long = 0; depth < 16 && named!!.kind == D_ALIAS; depth++) {
             stands_for := (named!! as sharp_alias).target;
             if(stands_for == null || stands_for!!.declaration == null || stands_for!!.is_array == 1 || stands_for!!.is_nullable == 1) { break; }
             named = stands_for!!.declaration;
@@ -825,7 +825,7 @@ def uses_in_front_of(context: analysis_context, list: _int64, target: _int64, ki
 
         // the same annotation a second time: with the same values it is the one that is there already
         before : annotation_use? = null;
-        for(i : _int64 = 0; i < found.uses.size(); i++) {
+        for(i : long = 0; i < found.uses.size(); i++) {
             if(found.uses.at(i).declaration == declaration) { before = found.uses.at(i); }
         }
         if(before != null) {
@@ -850,18 +850,18 @@ def uses_in_front_of(context: analysis_context, list: _int64, target: _int64, ki
  * the declaration has them, the defaults for the rest. Null when something
  * was reported.
  */
-def object_for(context: analysis_context, use: _int64, declaration: annotation_declaration) : bound_expression? {
+def object_for(context: analysis_context, use: long, declaration: annotation_declaration) : bound_expression? {
     tree : syntax_tree = context.tree;
-    count : _int64 = declaration.values.size();
-    written := new _int64[count + 1];               // per value: the expression written for it; -1: none
-    for(i : _int64 = 0; i < count; i++) { written[i] = 0 - 1; }
-    failed : _int64 = 0;
+    count : long = declaration.values.size();
+    written := new long[count + 1];               // per value: the expression written for it; -1: none
+    for(i : long = 0; i < count; i++) { written[i] = 0 - 1; }
+    failed : long = 0;
 
-    arguments : _int64 = tree.child_of_kind(use, N_ARGUMENTS);
+    arguments : long = tree.child_of_kind(use, N_ARGUMENTS);
     if(arguments >= 0) {
-        by_name : _int64 = 0;
-        by_position : _int64 = 0;
-        for(value : _int64 = tree.first_child!![arguments]; value >= 0; value = tree.next_sibling!![value]) {
+        by_name : long = 0;
+        by_position : long = 0;
+        for(value : long = tree.first_child!![arguments]; value >= 0; value = tree.next_sibling!![value]) {
             if(tree.kinds!![value] == N_ANNOTATION_VALUE) { by_name++; } else { by_position++; }
         }
         if(by_name > 0 && by_position > 0) {
@@ -873,8 +873,8 @@ def object_for(context: analysis_context, use: _int64, declaration: annotation_d
             return null;
         }
 
-        at : _int64 = 0;
-        for(value : _int64 = tree.first_child!![arguments]; value >= 0; value = tree.next_sibling!![value]) {
+        at : long = 0;
+        for(value : long = tree.first_child!![arguments]; value >= 0; value = tree.next_sibling!![value]) {
             if(by_position > 0) {
                 if(at >= count) {
                     d := problem_over(context, "E0985", "`@" + declaration.name + "` takes " + values_count_text(count) + ", and "
@@ -889,13 +889,13 @@ def object_for(context: analysis_context, use: _int64, declaration: annotation_d
                 continue;
             }
             name : string = node_text(context.unit, value);
-            index : _int64 = value_named(declaration, name);
+            index : long = value_named(declaration, name);
             if(index < 0) {
                 d := problem_at(context, "E0984", "the annotation `" + declaration.name + "` has no value named `" + name + "`", value);
                 if(count == 0) { d.with_label("it has no values at all"); }
                 else { d.with_label("its values: " + example_values(declaration, 2)); }
                 known := new list<string>();
-                for(i : _int64 = 0; i < count; i++) { known.add(declaration.values.at(i).name); }
+                for(i : long = 0; i < count; i++) { known.add(declaration.values.at(i).name); }
                 close := closest_names(name, known, 1);
                 if(close.size() > 0) { d.with_help("did you mean `" + close.at(0) + "`?"); }
                 report(context, d);
@@ -918,7 +918,7 @@ def object_for(context: analysis_context, use: _int64, declaration: annotation_d
     if(constructor == null) { return null; }
     values := new list<bound_expression>();
     missing := new string_builder("");
-    for(i : _int64 = 0; i < count; i++) {
+    for(i : long = 0; i < count; i++) {
         value := declaration.values.at(i);
         if(value.type == null) { return null; }
         if(written[i] >= 0) {
@@ -945,9 +945,9 @@ def object_for(context: analysis_context, use: _int64, declaration: annotation_d
 // ------------------------------------------------------------------ wording
 
 /** the values of a declaration: 0 `"...", ...` by position, 1 `name: ...` by name, 2 the names alone */
-def example_values(declaration: annotation_declaration, form: _int64) : string {
+def example_values(declaration: annotation_declaration, form: long) : string {
     text := new string_builder("");
-    for(i : _int64 = 0; i < declaration.values.size(); i++) {
+    for(i : long = 0; i < declaration.values.size(); i++) {
         if(i > 0) { text.append(", "); }
         if(form == 0) { text.append("..."); }
         if(form == 1) { text.append(declaration.values.at(i).name + ": ..."); }
@@ -956,13 +956,13 @@ def example_values(declaration: annotation_declaration, form: _int64) : string {
     return text.build();
 }
 
-def values_count_text(count: _int64) : string {
+def values_count_text(count: long) : string {
     if(count == 0) { return "no values"; }
     if(count == 1) { return "one value"; }
     return "" + count + " values";
 }
 
-def place_with_article(kind: _int64) : string {
+def place_with_article(kind: long) : string {
     if(kind == USE_ON_CLASS) { return "a class"; }
     if(kind == USE_ON_INTERFACE) { return "an interface"; }
     if(kind == USE_ON_ENUM) { return "an enum"; }
@@ -973,7 +973,7 @@ def place_with_article(kind: _int64) : string {
 }
 
 /** `class, field` for the places added up, in the order the words are listed everywhere */
-def places_text(places: _int64) : string {
+def places_text(places: long) : string {
     text := new string_builder("");
     if((places & USE_ON_CLASS) != 0) { text.append("class"); }
     if((places & USE_ON_INTERFACE) != 0) {
@@ -1003,7 +1003,7 @@ def places_text(places: _int64) : string {
     return text.build();
 }
 
-def kind_with_article(kind: _int64) : string {
+def kind_with_article(kind: long) : string {
     if(kind == D_CLASS) { return "a class"; }
     if(kind == D_INTERFACE) { return "an interface"; }
     if(kind == D_ENUM) { return "an enum"; }

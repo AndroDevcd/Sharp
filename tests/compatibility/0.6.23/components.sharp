@@ -37,7 +37,7 @@ made : int_ref = new int_ref(0);
 
 class database {
     name : string;
-    number : _int64;
+    number : long;
     database(n: string) { name = n; made += 1; number = made.value; }
 }
 class worker {
@@ -60,7 +60,7 @@ class service {
 
 inject global_db : database;
 
-def same(a: object, b: object) : _int64 { if(a == b) { return 1; } return 0; }
+def same(a: object, b: object) : long { if(a == b) { return 1; } return 0; }
 
 def main() {
     show(made.value);
@@ -100,7 +100,7 @@ def main() {
  */
 
 /** a whole number, then a line end */
-def show(n: _int64) {
+def show(n: long) {
     asm {
         loadl ebx, [n]
         put ebx
@@ -110,7 +110,7 @@ def show(n: _int64) {
 }
 
 /** a decimal, then a line end */
-def show_decimal(d: decimal) {
+def show_decimal(d: double) {
     asm {
         loadl ebx, [d]
         dput ebx

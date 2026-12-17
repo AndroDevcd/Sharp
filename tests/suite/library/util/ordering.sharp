@@ -9,9 +9,9 @@ import ( std.testing, std.util )
 
 class person {
     name : string = "";
-    age : decimal = 0;
+    age : double = 0;
 
-    person(name: string, age: decimal) {
+    person(name: string, age: double) {
         self->name = name;
         self->age = age;
     }
@@ -20,7 +20,7 @@ class person {
 /* the names of the people in an array, joined with commas */
 def names_of(people: person[]): string {
     text : string = "";
-    for(i : decimal = 0; i < sizeof(people); i++) {
+    for(i : double = 0; i < sizeof(people); i++) {
         if(i > 0) text = text + ",";
         text = text + people[i].name;
     }
@@ -29,7 +29,7 @@ def names_of(people: person[]): string {
 
 def join(words: string[]): string {
     text : string = "";
-    for(i : decimal = 0; i < sizeof(words); i++) {
+    for(i : double = 0; i < sizeof(words); i++) {
         if(i > 0) text = text + ",";
         text = text + words[i];
     }
@@ -40,7 +40,7 @@ def join(words: string[]): string {
 def values_of(r: range): string {
     text : string = "";
     numbers := r.to_array();
-    for(i : decimal = 0; i < sizeof(numbers); i++) {
+    for(i : double = 0; i < sizeof(numbers); i++) {
         if(i > 0) text = text + " ";
         shown : int_ref = numbers[i];
         text = text + shown;
@@ -103,8 +103,8 @@ tests "suite.library.util.ordering" {
         test "to_string" { expect(r.to_string()!!).should_be("1..5"); }
 
         test "foreach visits every value, summing to 15" {
-            total : decimal = 0;
-            rounds : decimal = 0;
+            total : double = 0;
+            rounds : double = 0;
             foreach(i in r) {
                 total += i;
                 rounds++;
@@ -156,7 +156,7 @@ tests "suite.library.util.ordering" {
         test "until with equal bounds is empty" { expect(range.until(3, 3).size()).should_be(0); }
         test "indices(0) is empty" { expect(range.indices(0).size()).should_be(0); }
         test "foreach over an empty range does not run" {
-            rounds : decimal = 0;
+            rounds : double = 0;
             foreach(i in nothing) {
                 rounds++;
             }
@@ -179,7 +179,7 @@ tests "suite.library.util.ordering" {
 
         test "for_each" {
             collected := new counter();
-            r.for_each({ v: decimal -> collected.add(v * 10); });
+            r.for_each({ v: double -> collected.add(v * 10); });
             expect(collected.value).should_be(150);
         }
 
@@ -205,9 +205,9 @@ tests "suite.library.util.ordering" {
         twin : person;
         people : person[];
         before_each {
-            by_age = comparator<person>.by_key({ p: person -> (decimal) return p.age; });
+            by_age = comparator<person>.by_key({ p: person -> (double) return p.age; });
             by_name = comparator<person>.by_text({ p: person -> (string) return p.name; });
-            by_name_length = new comparator<person>({ a: person, b: person -> (decimal) return a.name.size() - b.name.size(); });
+            by_name_length = new comparator<person>({ a: person, b: person -> (double) return a.name.size() - b.name.size(); });
             young = new person("young", 10);
             old = new person("old", 90);
             twin = new person("twin", 10);
@@ -267,7 +267,7 @@ tests "suite.library.util.ordering" {
             expect(names_of(people)).should_be("dora,cleo,eve,adam,bert");
         }
         test "then_by_key" {
-            by_name_length.then_by_key({ p: person -> (decimal) return p.age; }).sort(people);
+            by_name_length.then_by_key({ p: person -> (double) return p.age; }).sort(people);
             expect(names_of(people)).should_be("eve,bert,adam,dora,cleo");
         }
         test "then_by_text" {

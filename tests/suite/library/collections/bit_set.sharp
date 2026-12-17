@@ -21,11 +21,11 @@ def five_bits() : bit_set {
 
 /** the composite numbers up to 10000, by the sieve of Eratosthenes */
 def sieve() : bit_set {
-    limit : decimal = 10000;
+    limit : double = 10000;
     composite := new bit_set(limit + 1);
-    for(i : decimal = 2; i * i <= limit; i++) {
+    for(i : double = 2; i * i <= limit; i++) {
         if(!composite.test(i)) {
-            for(multiple : decimal = i * i; multiple <= limit; multiple += i)
+            for(multiple : double = i * i; multiple <= limit; multiple += i)
                 composite.set_bit(multiple);
         }
     }
@@ -185,9 +185,9 @@ tests "suite.library.collections.bit_set" {
 
             // the documented loop over all set bits
             test "loop over set bits" {
-                visited : decimal = 0;
-                sum : decimal = 0;
-                for(i : decimal = b.next_set_bit(0); i >= 0; i = b.next_set_bit(i + 1)) {
+                visited : double = 0;
+                sum : double = 0;
+                for(i : double = b.next_set_bit(0); i >= 0; i = b.next_set_bit(i + 1)) {
                     visited++;
                     sum += i;
                 }
@@ -321,9 +321,9 @@ tests "suite.library.collections.bit_set" {
         before_each { composite = sieve(); }
 
         test "sieve: primes below 10000, and the largest of them" {
-            primes : decimal = 0;
-            last_prime : decimal = 0;
-            for(i : decimal = 2; i <= 10000; i++) {
+            primes : double = 0;
+            last_prime : double = 0;
+            for(i : double = 2; i <= 10000; i++) {
                 if(!composite.test(i)) { primes++; last_prime = i; }
             }
             expect(primes).named("primes").should_be(1229);
@@ -339,15 +339,15 @@ tests "suite.library.collections.bit_set" {
     tests "thirds" {
         before_each {
             b = new bit_set();
-            for(i : decimal = 0; i < 6000; i += 3) b.set_bit(i);
+            for(i : double = 0; i < 6000; i += 3) b.set_bit(i);
         }
 
         test "thirds: cardinality" { expect(b.cardinality()).should_be(2000); }
         test "thirds: length" { expect(b.length()).should_be(5998); }
         test "thirds: to_list" { expect(b.to_list().size()).should_be(2000); }
         test "thirds: every bit is as expected" {
-            for(i : decimal = 0; i < 6000; i++) {
-                wanted : decimal = 0;
+            for(i : double = 0; i < 6000; i++) {
+                wanted : double = 0;
                 if(i % 3 == 0) wanted = 1;
                 expect((b.test(i) != 0) == (wanted != 0), "bit " + i);
             }
