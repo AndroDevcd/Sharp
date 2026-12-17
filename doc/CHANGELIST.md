@@ -21,6 +21,8 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+
+##### Version 0.7.9 (December 17, 2026)
     # Language
         * `\$` in a plain string literal is a dollar sign, as `$` already is in a backtick text block: `"cost: \$5"`.
         * A string literal handed to a function with both a `string` and another overload (a `_int8[]`, an `object`) calls the
@@ -129,6 +131,10 @@ not know the language: what can be done now, or what behaves differently.
         * `hone uninstall` of one version warns only about packages that would be left without a version they can use: one
           that asks for a version that stays installed (another exact version, or a range a kept version is inside) is no
           longer named as "still needed".
+
+    runtime version: 4.1.5r20
+    compiler version: 0.7.9
+    debugger (sdb) version: 0.3.3
 
 ##### Version 0.7.8 (December 14, 2026)
     # Virtual machine
