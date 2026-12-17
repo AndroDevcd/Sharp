@@ -690,7 +690,7 @@ class http_server {
         left : _int64 = 1;
         while(left > 0 && ticks() < limit && running) {
             lock(guests) { left = guests.size(); }
-            if(left > 0) { thread.sleep(5); }
+            if(left > 0) { thread.sleep_real(5); }
         }
         lock(guests) { left = guests.size(); }
         stop();
@@ -919,7 +919,7 @@ class http_server {
         // every worker seems to have been busy for long: those requests are over by the next look.)
         seen := new _int64[sizeof(busy_since)];
         while(running) {
-            thread.sleep(1);
+            thread.sleep_real(1);
             if(!running) { return; }
             limit : _int64 = ticks() - slow_after * 1000000;
             made : _int64 = 0;

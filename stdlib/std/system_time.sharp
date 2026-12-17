@@ -22,11 +22,13 @@ import (
  * is back after it. Nothing in a program has to change for code that asks
  * "what time is it?" to be tested.
  *
- * THE TIME THAT IS SHOWN, AND A COROUTINE'S DELAY. A stand-in changes what
- * `now()` answers, and a coroutine's `delay(ms)` waits on it: it ends when the
- * test has moved the time that far (std.io.coroutines, test_delays), not after
- * that long in real time. A thread's sleep, a timeout and a timer still wait
- * as long as they say, in real time.
+ * THE TIME THAT IS SHOWN, SLEEPS AND DELAYS. A stand-in changes what `now()`
+ * answers. A thread's `sleep(ms)` - and so every wait std.resilience makes
+ * between tries - moves it by that much at once instead of waiting; a
+ * coroutine's `delay(ms)` waits on it: it ends when the test has moved the
+ * time that far (std.io.coroutines, test_delays). Both are written down
+ * (`sleeps()`). A timeout and a timer still wait as long as they say, in
+ * real time.
  */
 interface time_source {
     /** nanoseconds since 1970-01-01T00:00:00Z, as a whole number (a `decimal` is good to 256 of them only) */
@@ -108,6 +110,39 @@ class mock_time_hal : time_source {
     def advance_minutes(amount: decimal) : self { return advance_millis(amount * 60000); }
     def advance_hours(amount: decimal) : self { return advance_millis(amount * 3600000); }
     def advance_days(amount: decimal) : self { return advance_millis(amount * 86400000); }
+
+    /**
+     * The waits the program asked for while this time was in place, in milliseconds and in order:
+     * every thread.sleep() - and with it std.resilience's waits between tries - and every delay().
+     *
+     *      t := test_time();
+     *      fetcher.fetch(url);                     // retries three times
+     *      expect(t.sleeps()).should_be({ 200, 400, 800 });
+     */
+    def sleeps() : list<decimal> {
+        copy := new list<decimal>();
+        lock(waits_guard) {
+            for(i : _int64 = 0; i < waits.size(); i++) { copy.add(waits.at(i)); }
+        }
+        return copy;
+    }
+
+    /** a wait the program asked for, written down (delay(): std.io.coroutines) */
+    def note_wait(millis: decimal) {
+        lock(waits_guard) { waits.add(millis); }
+    }
+
+    /**
+     * A thread's sleep under this time (thread.sleep): written down, and the time moved by it at
+     * once - nobody waits for it in real time. It ends when it was asked to, on the test's clock.
+     */
+    def slept(millis: decimal) {
+        note_wait(millis);
+        advance_millis(millis);         // (not under the lock: moving the time wakes the delays waiting on it)
+    }
+
+    private waits : list<decimal> = new list<decimal>();
+    private waits_guard : object = new _object_();
 
     /** milliseconds as nanoseconds: the whole milliseconds multiplied as a whole number, the part of one beside them */
     private def nanos_of(millis: decimal) : _int64 {

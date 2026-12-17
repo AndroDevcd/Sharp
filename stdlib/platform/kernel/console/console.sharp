@@ -64,36 +64,6 @@ def sys(str: string) : int {
     return result;
 }
 
-/**
- * IS A KEY WAITING TO BE READ? - without waiting for one.
- *
- * `read_char()` waits until a key is pressed, which stops everything else the program does.
- * A program that has to keep going - a game's loop, a machine's control loop - asks first:
- *
- *      if(key_waiting()) {
- *          key := read_raw_char();         // comes back at once: the key is already there
- *      }
- *
- * (C: kbhit(). Java has no such thing: System.in.available() is the nearest.)
- * It is false when the input is not a console at all (a file, a pipe that has ended).
- */
-def key_waiting() : bool {
-    result : _int64 = 0;
-    asm {
-        int 0x1b
-        smovr2 [result], cmt
-    }
-    return result != 0;
-}
-
-/**
- * Everything printed so far is out when this returns. Rarely needed: the
- * runtime flushes on its own (see print above).
- */
-def flush() {
-    asm { int 0x34 }
-}
-
 /** how many bytes an object takes in memory (the object itself: not what its fields refer to) */
 def memory_size(data: object) : _int64 {
     result : _int64;
@@ -120,18 +90,33 @@ def memory_size(data: object[]) : _int64 {
 }
 
 /**
- * Hand a text to the runtime, which prints it whole; `line_end` 1: and a line
- * end after it. A null array - the empty text - prints nothing.
+ * THE RUNTIME'S CONSOLE, for the real console_device (console_device.sharp) and nothing else: a
+ * program prints with print()/eprint() and reads with read_char(), which a test can redirect.
  */
-protected def print_bytes(text: _int8[]?, line_end: _int64) {
+
+/** hand a text to the runtime, which prints it whole; `how`: +1 a line end after it, +2 to the error output */
+protected def vm_write(text: _int8[]?, how: _int64) {
     asm {
         pushl [text]
-        loadl ebx, [line_end]
+        loadl ebx, [how]
         int 0x65
     }
 }
 
-protected def print_line_end() {
+/**
+ * A number to the output as the runtime writes every number (5, 0.25: the text `"" + value` has),
+ * with no text made for it; `line_end` 1: a line end after it. `dput` is the instruction that
+ * prints a register AS A DECIMAL (the plain `put` would show the decimal's raw bits).
+ */
+protected def vm_write_number(value: decimal) {
+    asm {
+        loadl ebx, [value]
+        dput ebx
+    }
+}
+
+/** a line end to the output (after vm_write_number) */
+protected def vm_write_line_end() {
     asm {
         movi ebx, 10
         putc ebx
@@ -139,84 +124,14 @@ protected def print_line_end() {
 }
 
 /**
- * Print a decimal. `dput` is the instruction that prints a register AS A
- * DECIMAL; the plain `put` prints it as a whole number and would show the raw
- * bits of the decimal instead (println(5) used to print 4617315517961601024).
- */
-protected def print_num(val: double) {
-    _val : decimal = val.value;
-
-    asm {
-        loadl ebx, [_val]
-        dput ebx
-    }
-}
-
-protected def print_char(val: char) {
-    _val := val.value;
-
-    asm {
-        loadl ebx, [_val]
-        putc ebx
-    }
-}
-
-// "[1, 2, 3]": the pieces every array of numbers is printed with (the look of a list's to_string)
-protected def list_start() {
-    asm {
-        movi ebx, '['
-        putc ebx
-    }
-}
-
-protected def list_between() {
-    asm {
-        movi ebx, ','
-        movi egx, ' '
-        putc ebx
-        putc egx
-    }
-}
-
-protected def list_end() {
-    asm {
-        movi ebx, ']'
-        putc ebx
-    }
-}
-
-/** one character, by its number, as it is (putc) */
-protected def put_character(value: _int64) {
-    asm {
-        loadl ebx, [value]
-        putc ebx
-    }
-}
-
-/** a decimal, as a decimal (dput: `put` would show its bits) */
-protected def put_decimal(value: decimal) {
-    asm {
-        loadl ebx, [value]
-        dput ebx
-    }
-}
-
-protected def put_whole(value: _int64) {
-    asm {
-        loadl ebx, [value]
-        put ebx
-    }
-}
-
-/**
- * One key from the console; `echo` says whether the console shows it.
+ * One key from the console; `echo` 1: the console shows it. -1 when the input has ended.
  *
  * Both numbers are WHOLE numbers (`_int64`), because the VM's `get` instruction reads a whole
  * number from `cmt` and puts a whole number into the register. They used to be `decimal`: the
  * key's number, stored into a decimal as it was, read back as 0 - every key was the key 0, and
  * read_line() never saw an Enter.
  */
-protected def read_ch(echo: _int64) : char {
+protected def vm_read_char(echo: _int64) : _int64 {
     result  : _int64 = 0;
 
     asm {
@@ -226,4 +141,19 @@ protected def read_ch(echo: _int64) : char {
     }
 
     return result;
+}
+
+/** is a key waiting to be read? (false when the input is not a console: a file, a pipe that has ended) */
+protected def vm_key_waiting() : bool {
+    result : _int64 = 0;
+    asm {
+        int 0x1b
+        smovr2 [result], cmt
+    }
+    return result != 0;
+}
+
+/** everything printed so far is out when this returns */
+protected def vm_flush() {
+    asm { int 0x34 }
 }

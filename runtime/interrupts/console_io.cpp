@@ -41,24 +41,36 @@ void op_flush(Int interrupt) {
 }
 
 //
-// print_bytes(characters, line end): print a whole array of characters - a string's text - in one
-// go, and a line end after it when EBX is not 0. The array is popped off the stack; a null one (an
-// empty text is the null array) prints nothing. This is what print() and println() are made of:
-// one call for a line, where there used to be one instruction for every character.
+// print_bytes(characters, how): print a whole array of characters - a string's text - in one go.
+// EBX says how: bit 1 a line end after it, bit 2 to the ERROR output (stderr) instead of the
+// output. The array is popped off the stack; a null one (an empty text is the null array) prints
+// nothing. This is what print(), println(), eprint() and eprintln() are made of: one call for a
+// line, where there used to be one instruction for every character.
+//
+// The error output is not held back: what was printed before it is let out first, then the text
+// goes out at once - so a terminal shows both in the order the program wrote them.
 //
 void op_print_bytes(Int interrupt) {
     auto task = thread_self->task;
 
+    Int how = registers[EBX].i;
+    bool to_error = (how & 2) != 0;
+    FILE *out = stdout;
+    if(to_error) {
+        console_output_flush();
+        out = stderr;
+    }
     auto text = pop_stack_object.o;
     if(text != NULL && text->holds_numbers() && text->length() > 0) {
         if(text->element_bytes() == 1) {
-            fwrite(text->elements<char>(), 1, text->length(), stdout);
+            fwrite(text->elements<char>(), 1, text->length(), out);
         } else {
-            for(Int i = 0; i < text->length(); i++) putc((char)text->whole_at(i), stdout);
+            for(Int i = 0; i < text->length(); i++) putc((char)text->whole_at(i), out);
         }
     }
-    if(registers[EBX].i != 0) putc('\n', stdout);
-    console_output_written();
+    if((how & 1) != 0) putc('\n', out);
+    if(to_error) fflush(stderr);
+    else console_output_written();
 }
 
 //

@@ -932,6 +932,7 @@ stable class test_run {
         }
 
         inside_test = 1;
+        program_exit.ends_the_test = 1;          // exit() ends this test, not the run (std, program_exit)
         test_began : _int64 = 0;
         if(times_wanted > 0) { test_began = real_millis(); }
         notes.clear();
@@ -1058,6 +1059,7 @@ stable class test_run {
             }
         }
         inside_test = 0;
+        program_exit.ends_the_test = 0;
         running_info = null;
         if(times_wanted > 0) {
             time_names.add(group_name + " > " + name);

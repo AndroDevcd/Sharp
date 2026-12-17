@@ -96,6 +96,8 @@ There are two commands:
 | `sharpc file.sharp -o name -watch` | keeps running: builds again every time you save the file, until Ctrl+C. Its own lines start with `[watch]`. |
 
 Every file starts with `mod <name>;` (the module it belongs to), and a program starts at `main`.
+`println` writes to the program's output; `eprintln` writes to its error output, for messages to the person
+(a usage line, an error), which `2> file` keeps apart from the results.
 
 ## 3. A program with a class
 
@@ -690,6 +692,7 @@ all 2 tests passed
 | `test_environment()` | Only the variables the test sets. |
 | `test_programs()` | A command answers what the test says. Nothing is started. |
 | `test_network()` | The test plays the server. Nothing leaves the program. |
+| `test_console()` | What `println` and `eprintln` print is kept for the test to read, and `read_line` reads what the test gave. |
 
 [`examples/testing`](examples/testing) has longer programs, the network one among them.
 

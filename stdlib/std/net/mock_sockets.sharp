@@ -460,7 +460,7 @@ class mock_socket : open_socket, mock_reply {
             if(patience <= 0 && waited >= MOST_WAIT) {
                 throw new socket_timeout("the read waited " + MOST_WAIT + " ms and the test's pretend server said nothing (it.respond.text(...) in one of its blocks, or server.respond.text(...))");
             }
-            thread.sleep(1);
+            thread.sleep_real(1);
             waited++;
         }
         return new _int8[0];
@@ -709,7 +709,7 @@ class mock_datagrams : open_datagrams {
             if(patience <= 0 && waited >= mock_socket.MOST_WAIT) {
                 throw new socket_timeout("receive() waited " + mock_socket.MOST_WAIT + " ms and the test sent no datagram (it.respond.text(...) in on_datagram, or server.to(" + number + ").text(...))");
             }
-            thread.sleep(1);
+            thread.sleep_real(1);
             waited++;
         }
         return new datagram(new _int8[0], "", 0);

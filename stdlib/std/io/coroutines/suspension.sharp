@@ -105,6 +105,7 @@ def delay(ms: decimal) {
     if(mock_time_hal.latest != null && ms > 0) {
         clock : mock_time_hal? = test_delays.clock();
         if(clock != null) {
+            clock!!.note_wait(ms);
             if(running_job == null) {
                 // not in a coroutine: the caller is the test itself (or a plain thread), and nobody else
                 // would move the clock for it - the delay moves the clock by its own length and is over

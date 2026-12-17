@@ -82,7 +82,7 @@ class socket_readiness {
      */
     def wait(milliseconds: _int64) : _int64 {
         if(count == 0) {
-            if(milliseconds > 0) { thread.sleep(milliseconds); }
+            if(milliseconds > 0) { thread.sleep_real(milliseconds); }
             return 0;
         }
         if(socket_system.is_windows()) { return windows_sockets.WSAPoll(records, count, milliseconds); }

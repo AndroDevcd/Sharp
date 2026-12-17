@@ -31,9 +31,22 @@ not know the language: what can be done now, or what behaves differently.
           variable and the counter of a `for` are a new variable every pass, as in Kotlin and JavaScript's `let`. Before,
           every pass shared one variable, so four lambdas made with `value := i * 10` all gave 40.
     # Compiler
+        * `-coverage` (or `-coverage-build`) with `-O` warns: the optimizer removes, merges and inlines code, so lines that
+          ran can count as not run and the coverage comes out lower - measure it without `-O`.
         * The build cache notices a changed `@embed` file: editing the embedded file rebuilds the program, where before the old
           contents stayed until something else changed. A generator can say which files it read (`depends_on`).
     # Library
+        * `eprint` / `eprintln` write to the error output (stderr), taking everything `print` / `println` take; what was
+          printed before them is let out first, so a terminal shows both in order.
+        * `test_console()` (std.testing): for one test, what the program prints - `println` and `eprintln`, from any
+          thread - is kept for the test to read (`out_text()`, `err_lines()` ...), and `read_line` reads what the test
+          gave (`input("yes\n")`). The program's code does not change.
+        * Under `test_time()` a thread's `sleep` - and so every wait `std.resilience` makes between tries - is over at once
+          and moves the test's time by its length; every sleep and delay is written down: `time.sleeps()`.
+        * `json.value_of` (and with it `expect(list).should_be(...)`) of a list of plain numbers - `list<_int64>`,
+          `list<decimal>` - crashed the program; it gives the numbers.
+        * `exit(code)` inside a test ends the test, not the whole run: it throws a `program_exit`, and
+          `exit_code_of { main(args); }` gives the code, so a `main` that ends with `exit(run(args))` is tested as written.
         * `std.util.version_range`: Sharp's version ranges - `1.2.3` exactly, `1.2.x` any patch of 1.2, `1.x` anything in 1,
           `^1.2` npm's caret (1.2.0 up to, not including, 2.0.0), and `[1.0, 2.1]` a window with both ends included, missing
           numbers zero, an `x` opening the end it is on (`[1.0, 2.1.x]` takes every 2.1 patch). `matches(version)`,

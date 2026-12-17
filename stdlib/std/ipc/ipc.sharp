@@ -320,7 +320,7 @@ class ipc_host {
     /** start() and wait until stop() */
     def serve() {
         start();
-        while(running) { thread.sleep(50); }
+        while(running) { thread.sleep_real(50); }
     }
 
     def stop() {
@@ -330,7 +330,7 @@ class ipc_host {
         lock(guard) {
             for(i : _int64 = 0; i < lines.size(); i++) { lines.at(i).close(); }
         }
-        thread.sleep(150);                  // (the accept loop looks every 100 ms)
+        thread.sleep_real(150);                  // (the accept loop looks every 100 ms)
         socket_system.close(listener);
         ipc_system.remove_file(path);
         ipc_system.release(claimed);
@@ -789,7 +789,7 @@ class ipc_pool : ipc_link {
                 worker.end();
                 throw new ipc_exception("std.ipc: a worker of `" + service + "` did not start (what it printed is above)");
             }
-            thread.sleep(5);
+            thread.sleep_real(5);
             waited = waited + 5;
         }
         return worker;
@@ -882,7 +882,7 @@ class ipc_workers {
         host.listen_at(file);
         waited : _int64 = 0;
         while(host.is_running() && !host.has_lost_parent(waited)) {
-            thread.sleep(20);
+            thread.sleep_real(20);
             waited = waited + 20;
         }
         host.stop();

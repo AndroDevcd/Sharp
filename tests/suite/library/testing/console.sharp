@@ -1,0 +1,81 @@
+mod suite.library.testing.console;
+
+import ( std.testing, std.io, std.io.coroutines )
+
+/**
+ * std.testing - test_console(): what the program prints (println, eprintln,
+ * from any thread) is kept for the test to read, the output and the error
+ * output apart, and what the program reads is the input the test gave.
+ */
+
+enum shade { light, dark }
+
+tests "suite.library.testing.console" {
+    test "println and print: the output, line by line" {
+        con := test_console();
+        print("a");
+        println("b");
+        println("c");
+        expect(con.out_lines().size()).named("lines").should_be(2);
+        expect(con.out_lines().at(0)).named("first").should_be("ab");
+        expect(con.out_lines().at(1)).named("second").should_be("c");
+        expect(con.err_text()).named("nothing to the error output").should_be("");
+    }
+
+    test "eprintln and eprint: the error output only" {
+        con := test_console();
+        eprint("error: ");
+        eprintln("no file");
+        expect(con.err_text()).named("error output").should_be("error: no file\n");
+        expect(con.out_text()).named("output").should_be("");
+    }
+
+    test "every kind of value prints as it always did, on both outputs" {
+        con := test_console();
+        println(5.5);
+        println(2);
+        println(true);
+        println(shade.dark);
+        println(new _int32[] { 1, 2, 3 });
+        println(new decimal[] { 0.5, 2 });
+        eprintln(5.5);
+        eprintln(false);
+        eprintln(new _int64[] { 7 });
+        expect(con.out_text()).named("output").should_be("5.5\n2\ntrue\ndark\n[1, 2, 3]\n[0.5, 2]\n");
+        expect(con.err_text()).named("error output").should_be("5.5\nfalse\n[7]\n");
+    }
+
+    test "a last line without its line end is a line too" {
+        con := test_console();
+        println("one");
+        print("two");
+        expect(con.out_lines().size()).named("lines").should_be(2);
+        expect(con.out_lines().at(1)).named("the last").should_be("two");
+    }
+
+    test "what a coroutine on another thread prints is kept" {
+        con := test_console();
+        run_blocking({ ->
+            launch_on(dispatchers.default_pool(), { -> println("from the pool"); eprintln("trouble"); }).join();
+        });
+        expect(con.out_text()).named("output").should_be("from the pool\n");
+        expect(con.err_text()).named("error output").should_be("trouble\n");
+    }
+
+    test "read_line reads the input the test gave, then the end of the input" {
+        con := test_console();
+        con.input("yes\n").input("no\n");
+        expect(read_line()).named("first").should_be("yes");
+        expect(read_line()).named("second").should_be("no");
+        expect(read_line()).named("after the end").should_be("");
+        expect_false(key_waiting());
+    }
+
+    test "clear forgets what was printed" {
+        con := test_console();
+        println("old");
+        con.clear();
+        println("new");
+        expect(con.out_text()).should_be("new\n");
+    }
+}

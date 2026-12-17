@@ -411,6 +411,14 @@ def read_command_line(args: string[]) {
                         "`-coverage` for the report now; `-coverage-build` to run it later with `sdb -coverage <program>`");
     }
 
+    // -O with coverage: allowed, but the number is lower by design. Coverage counts the instructions that ran, and -O
+    // removes, merges and inlines code, so many lines are left with no instruction of their own (gcc's gcov and
+    // clang say the same: measure coverage without optimizing)
+    if(options.optimize && (options.coverage || options.coverage_build)) {
+        warning_with_help("`-O` with coverage: the optimizer removes, merges and inlines code, so lines that ran can count as not run and the coverage comes out lower",
+                          "measure coverage without `-O`; keep `-O` for the program you ship");
+    }
+
     // the program's arguments have nowhere to go when nothing runs the program
     if(options.program_arguments != "" && !options.run_source && !options.coverage) {
         error_with_help("`-args` was given without `-run` or `-coverage`: nothing starts the program, so nothing takes its arguments",
