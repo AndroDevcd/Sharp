@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.8</span>
+    <span class="version">0.7.9</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -306,7 +306,7 @@ class user_dao base keystone_dao {
 <div class="code"><pre class="sharp">people := data.background&lt;list&lt;user&gt;&gt;({ -&gt; data.users().everyone() });      // goes on at once
 ...
 show(people.await());                                                       // waits here, if it is not done</pre></div>
-<p>The block takes the database&#x27;s turn: background blocks, transactions and each other do not interleave. What goes wrong is thrown by <code>await()</code>. (<code>t</code> is an object type, as for any <code>deferred</code>: a class, a list, a string - not a plain number: give <code>list&lt;_int64&gt;</code> or a class)</p></div>
+<p>The block takes the database&#x27;s turn: background blocks, transactions and each other do not interleave. What goes wrong is thrown by <code>await()</code>.</p></div>
 <div class="fn" id="keystone_database.background_job"><div class="sig">def <b>background_job</b>(work: ()()) : std.io.coroutines#job</div><p><code>background</code> for a block that gives nothing: a job, <code>join()</code> waits until it is done</p></div>
 <div class="fn" id="keystone_database.background_transaction"><div class="sig">def <b>background_transaction</b>&lt;t&gt;(work: ()(t)) : std.io.coroutines#deferred&lt;t&gt;</div><p><code>background</code>, with everything the block does one transaction: all of it, or - when it throws - none of it</p></div>
 <div class="fn" id="keystone_database.close"><div class="sig">def <b>close</b>()</div><p>close it; closing twice does nothing. What the database held stays in the file.</p></div>

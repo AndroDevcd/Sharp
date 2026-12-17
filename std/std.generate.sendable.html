@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>std.generate.sendable - Sharp standard library</title>
+<meta name="description" content="The std.generate.sendable module of the Sharp standard library.">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../site.css?v=c104f752">
+<script>try { var chosen = localStorage.getItem("sharp-theme"); if (chosen) { document.documentElement.setAttribute("data-theme", chosen); } } catch (e) { }</script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
+    <span class="version">0.7.9</span>
+    <nav class="main" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../guide/index.html">Guide</a>
+      <a href="../std/index.html" aria-current="page">Library</a>
+      <a href="../packages.html">Packages</a>
+      <a href="../testing.html">Testing</a>
+      <a href="../gui.html">GUI</a>
+      <a href="../tools.html">Tools</a>
+      <a href="../install.html">Download</a>
+      <a href="https://github.com/AndroDevcd/Sharp">GitHub</a>
+    </nav>
+    <button class="theme" id="theme-switch" type="button" aria-label="Switch between the light and the dark look" title="Light / dark"></button>
+  </div>
+</header>
+
+<div class="lib"><div class="wrap">
+    <aside>
+      <label class="eyebrow" for="lib-search">Standard library</label>
+      <input id="lib-search" type="search" placeholder="Search classes and functions" autocomplete="off">
+      <ul class="found" id="lib-found" hidden></ul>
+      <ul class="mods">
+        <li><a href="std.html">std</a></li>
+        <li><a href="std.c.html">std.c</a></li>
+        <li><a href="std.cache.html">std.cache</a></li>
+        <li><a href="std.collections.html">std.collections</a></li>
+        <li><a href="std.compress.html">std.compress</a></li>
+        <li><a href="std.crypto.html">std.crypto</a></li>
+        <li><a href="std.data.html">std.data</a></li>
+        <li><a href="std.data_class.html">std.data_class</a></li>
+        <li><a href="std.di.html">std.di</a></li>
+        <li><a href="std.generate.html">std.generate</a></li>
+        <li class="on sub"><a href="std.generate.sendable.html">std.generate.sendable</a></li>
+        <li><a href="std.guikit.html">std.guikit</a></li>
+        <li><a href="std.health.html">std.health</a></li>
+        <li><a href="std.image.html">std.image</a></li>
+        <li><a href="std.io.html">std.io</a></li>
+        <li><a href="std.ipc.html">std.ipc</a></li>
+        <li><a href="std.json.html">std.json</a></li>
+        <li><a href="std.keystone.html">std.keystone</a></li>
+        <li><a href="std.log.html">std.log</a></li>
+        <li><a href="std.math.html">std.math</a></li>
+        <li><a href="std.metrics.html">std.metrics</a></li>
+        <li><a href="std.net.html">std.net</a></li>
+        <li><a href="std.pki.html">std.pki</a></li>
+        <li><a href="std.proto.html">std.proto</a></li>
+        <li><a href="std.reflect.html">std.reflect</a></li>
+        <li><a href="std.resilience.html">std.resilience</a></li>
+        <li><a href="std.schedule.html">std.schedule</a></li>
+        <li><a href="std.sql.html">std.sql</a></li>
+        <li><a href="std.sync.html">std.sync</a></li>
+        <li><a href="std.system.html">std.system</a></li>
+        <li><a href="std.testing.html">std.testing</a></li>
+        <li><a href="std.text.html">std.text</a></li>
+        <li><a href="std.time.html">std.time</a></li>
+        <li><a href="std.trace.html">std.trace</a></li>
+        <li><a href="std.util.html">std.util</a></li>
+        <li><a href="std.vars.html">std.vars</a></li>
+      </ul>
+    </aside>
+    <main>
+<p class="crumbs"><a href="index.html">Standard library</a> / <a href="std.generate.html">std.generate</a> / std.generate.sendable</p>
+<h1>std.generate.sendable <small>module</small></h1>
+<p class="contents"><a href="#sendable">sendable</a></p>
+<section class="type" id="sendable">
+<h2><span class="kind">class</span> sendable</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/generate/sendable/sendable.sharp">source</a></p>
+<p>SENDABLE: which types a generator may send to another program (a process, a server, a file) and the code that writes and reads them - ONE table, so every generator that uses it accepts the same types and says the same when one cannot be sent.</p>
+<div class="code"><pre class="sharp">import ( std.generate, std.generate.sendable )</pre></div>
+<div class="code"><pre class="sharp">if(!sendable.accepts(parameter.type)) {
+    code.error(target, what + &quot; is a `&quot; + parameter.type.source + &quot;`: &quot; + sendable.allowed());
+}
+body.add(sendable.write(parameter.type, parameter.name, &quot;out&quot;));        // into a json_output
+body.add(sendable.read(parameter.type, &quot;got&quot;, &quot;from&quot;));                 // `got` from a json_reader</pre></div>
+<p>AN OPTIONAL HELPER. A generator with rules of its own does not need it; std.ipc&#x27;s @ipc and @process use it.</p>
+<p>What can be sent:</p>
+<div class="code"><pre class="sharp">text                            string
+whole numbers                   _int8 .. _int64, _uint8 .. _uint32 - as text, so an _int64 stays exact
+decimal                         as a number
+bool
+the number classes              int, long, short, double, uint, ulong, ushort, char, uchar, byte
+std.time                        date, date_time, instant, duration, time_of_day, offset_date_time,
+                                period - as their text, read back with `parse`
+an enum                         by its name
+a class with @json              as its json (std.json)
+a list of any of these
+any of these as `?`             null crosses as null</pre></div>
+<p>A plain class, an <code>object</code> or an array cannot: only data crosses to another program, and a list says how many it holds.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="sendable.accepts"><div class="sig">static def <b>accepts</b>(type: declared_type) : bool</div><p>can a value of this type be sent?</p></div>
+<div class="fn" id="sendable.allowed"><div class="sig">static def <b>allowed</b>() : string</div><p>the words for an error message: what can be sent</p></div>
+<div class="fn" id="sendable.read"><div class="sig">static def <b>read</b>(type: declared_type, held: string, from: string) : string</div><p>the statements that declare <code>held</code> as the type and read it from the json_reader <code>from</code>; &quot;&quot; for a type that cannot be sent</p></div>
+<div class="fn" id="sendable.write"><div class="sig">static def <b>write</b>(type: declared_type, value: string, out: string) : string</div><p>the statements that write <code>value</code> (of this type) into the json_output <code>out</code>; &quot;&quot; for a type that cannot be sent</p></div>
+</div>
+</section>
+    </main>
+</div></div>
+<script src="search.js"></script>
+
+<footer><div class="wrap"><span>The Sharp programming language: compiler, VM, standard library and documentation.</span><a href="https://github.com/AndroDevcd/Sharp">github.com/AndroDevcd/Sharp</a></div></footer>
+<script src="../site.js?v=c104f752"></script>
+</body>
+</html>

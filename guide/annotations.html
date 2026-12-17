@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.8</span>
+    <span class="version">0.7.9</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html" aria-current="page">Guide</a>
@@ -65,16 +65,16 @@
 <p>An annotation is a name with a few values that you put in front of a class, a field or a function. It does nothing by itself: code reads it back and decides what it means - which fields to leave out of a file, what a field is called there, which functions answer a request.</p>
 <div class="code"><pre class="sharp">mod app;
 
-import ( std.io, std.reflect )
+import ( std.reflect )
 
 annotation ignore on field
-annotation json(name: string = &quot;&quot;, optional: bool = false) on field
+annotation column(name: string = &quot;&quot;, optional: bool = false) on field
 
 class user {
-    @json(&quot;user_name&quot;)
+    @column(&quot;user_name&quot;)
     name : string = &quot;ann&quot;;
 
-    @json(optional: true)
+    @column(optional: true)
     nickname : string = &quot;&quot;;
 
     @ignore
@@ -91,19 +91,19 @@ def main() {
     // read them back: what to call each field, and what to leave out
     foreach(field in shape.fields()) {
         if(field.has&lt;ignore&gt;()) { continue; }
-        key := field.name;
-        with(field.find&lt;json&gt;()) as how {
-            if(how.name != &quot;&quot;) { key = how.name; }
-            if(how.optional) { key = key + &quot; (optional)&quot;; }
+        label := field.name;
+        with(field.find&lt;column&gt;()) as how {
+            if(how.name != &quot;&quot;) { label = how.name; }
+            if(how.optional) { label = label + &quot; (optional)&quot;; }
         }
-        println(key + &quot; = \&quot;&quot; + field.text(someone) + &quot;\&quot;&quot;);
+        println(label + &quot; = \&quot;&quot; + field.text(someone) + &quot;\&quot;&quot;);
     }
 
     // change them while the program runs
     session := shape.field(&quot;session&quot;)!!;
     session.remove&lt;ignore&gt;();
-    session.annotate(new json(&quot;sid&quot;, false));
-    println(&quot;session is now written as &quot; + session.find&lt;json&gt;()?.name);
+    session.annotate(new column(&quot;sid&quot;, false));
+    println(&quot;session is now written as &quot; + session.find&lt;column&gt;()?.name);
 
     println(someone.display_name());
 }</pre></div>
@@ -113,9 +113,10 @@ nickname (optional) = &quot;&quot;
 session is now written as sid
 ann</pre></div>
 <p>What that used:</p>
-<div class="scroll"><table class="cmds"><tr><th></th><th></th></tr><tr><td><code>annotation json(name: string = &quot;&quot;, optional: bool = false) on field</code></td><td>declares one, at the top of a file: its values with their defaults, and where it may go (<code>class</code>, <code>interface</code>, <code>enum</code>, <code>field</code>, <code>function</code>, <code>param</code>, <code>test</code>; without <code>on</code>: everywhere)</td></tr><tr><td><code>@json(&quot;user_name&quot;)</code></td><td>puts one on what follows. The values are constants: text, numbers, <code>true</code> / <code>false</code>, a value of an enum</td></tr><tr><td><code>@json(optional: true)</code></td><td>values by name instead of by position - the way to leave out one that has a default. All by name or all by position, not mixed</td></tr><tr><td><code>@module#name</code></td><td>when two modules have an annotation of the same name</td></tr><tr><td><code>field.has&lt;ignore&gt;()</code>, <code>field.find&lt;json&gt;()</code></td><td>is it there; the annotation itself, or null. Its values are fields: <code>how.name</code>. The same on a class (<code>reflect.of&lt;user&gt;()</code>) and a function</td></tr><tr><td><code>annotate(new json(&quot;sid&quot;, false))</code>, <code>remove&lt;ignore&gt;()</code></td><td>put one on, take one off, while the program runs. Here every value is written: defaults are for <code>@json</code></td></tr><tr><td><code>@deprecated(&quot;...&quot;)</code>, <code>@suppress(&quot;W1036&quot;)</code>, <code>@keep</code></td><td>the three the compiler itself acts on: a warning wherever it is used; no such warning inside; kept in the program although nothing uses it</td></tr></table></div>
+<div class="scroll"><table class="cmds"><tr><th></th><th></th></tr><tr><td><code>annotation column(name: string = &quot;&quot;, optional: bool = false) on field</code></td><td>declares one, at the top of a file: its values with their defaults, and where it may go (<code>class</code>, <code>interface</code>, <code>enum</code>, <code>field</code>, <code>function</code>, <code>param</code>, <code>test</code>; without <code>on</code>: everywhere)</td></tr><tr><td><code>@column(&quot;user_name&quot;)</code></td><td>puts one on what follows. The values are known when the program is compiled: text, numbers, <code>true</code> / <code>false</code>, a value of an enum, an array of them, a function</td></tr><tr><td><code>@column(optional: true)</code></td><td>values by name instead of by position - the way to leave out one that has a default. All by name or all by position, not mixed</td></tr><tr><td><code>@module#name</code></td><td>when two modules have an annotation of the same name</td></tr><tr><td><code>field.has&lt;ignore&gt;()</code>, <code>field.find&lt;column&gt;()</code></td><td>is it there; the annotation itself, or null. Its values are fields: <code>how.name</code>. The same on a class (<code>reflect.of&lt;user&gt;()</code>) and a function</td></tr><tr><td><code>annotate(new column(&quot;sid&quot;, false))</code>, <code>remove&lt;ignore&gt;()</code></td><td>put one on, take one off, while the program runs. Here every value is written: defaults are for <code>@column</code></td></tr><tr><td><code>@deprecated(&quot;...&quot;)</code>, <code>@suppress(&quot;W1036&quot;)</code>, <code>@keep</code></td><td>three the compiler itself acts on: a warning wherever it is used; no such warning inside; kept in the program although nothing uses it. <code>@profile</code> and <code>@unoptimized</code> are the others</td></tr></table></div>
 <p>Putting the same annotation on twice, or one where its <code>on</code> does not allow it, is a compile error with <code>@</code>, and an <code>illegal_state_exception</code> with <code>annotate</code>.</p>
-<p>One thing to know: a program holds only what it uses, and an annotation is not a use. A function that nothing calls - one that is only ever found by its <code>@route</code> - is left out, and the compiler says so. <code>@keep</code> in front of it keeps it.</p>
+<p>One thing to know: a program holds only what it uses, and an annotation is not a use. A function that nothing calls - one that is only ever found by its annotation - is left out, and the compiler says so. <code>@keep</code> in front of it keeps it.</p>
+<p>The library is built on them: <code>@json</code> on a class gives it <code>to_json()</code> and a way back (std.json), and <code>@api</code> turns an interface into a web client, or with <code>@server</code> a server (std.net.api).</p>
       <div class="pager"><a href="calling-a-c-library.html">&larr; Calling a C library</a><a href="where-to-go-next.html">Where to go next &rarr;</a></div>
     </main>
 </div></div>

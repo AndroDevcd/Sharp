@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.8</span>
+    <span class="version">0.7.9</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -84,27 +84,7 @@
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / <a href="std.io.html">std.io</a> / std.io.coroutines</p>
 <h1>std.io.coroutines <small>module</small></h1>
-<p class="contents"><a href="#async">async</a> <a href="#cancellation_exception">cancellation_exception</a> <a href="#coroutine_body">coroutine_body</a> <a href="#coroutine_dispatcher">coroutine_dispatcher</a> <a href="#coroutine_exception_handler">coroutine_exception_handler</a> <a href="#coroutine_exceptions">coroutine_exceptions</a> <a href="#coroutine_scope">coroutine_scope</a> <a href="#deferred">deferred</a> <a href="#dispatchers">dispatchers</a> <a href="#global_scope">global_scope</a> <a href="#holding_dispatcher">holding_dispatcher</a> <a href="#job">job</a> <a href="#pool_dispatcher">pool_dispatcher</a> <a href="#test_delay">test_delay</a> <a href="#test_delays">test_delays</a> <a href="#thread_dispatcher">thread_dispatcher</a> <a href="#timeout_cancellation_exception">timeout_cancellation_exception</a> <a href="#timeout_timer">timeout_timer</a> <a href="#unconfined_dispatcher">unconfined_dispatcher</a> <a href="#functions">functions</a></p>
-<section class="type" id="async">
-<h2><span class="kind">class</span> async&lt;t&gt;</h2>
-<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/async.sharp">source</a></p>
-<p>async&lt;t&gt; - start a coroutine that computes a value; the result is a deferred&lt;t&gt;.</p>
-<p>USAGE price := async&lt;int&gt;.start({ -&gt; (int) return fetch_price(); }); stock := async&lt;int&gt;.start(warehouse, { w: object -&gt; (int) house := w as storage;                    // the state object, see THE CLOSURE RULE return house.count(); }); println(&quot;worth ${price.await() * stock.await()}&quot;);</p>
-<p>The language has no generic functions, so <code>async</code> is a class whose static functions do the work: write the result type once, async&lt;int&gt;.start(...).</p>
-<p>The block runs on another fiber: THE CLOSURE RULE (builders.sharp) applies, no captured locals. The new coroutine is a child of the current coroutine or scope (of global_scope outside any), exactly like launch.</p>
-<p>FAILURES: the exception of the block is thrown by await(). As in Kotlin it ALSO cancels the parent scope, unless that is a supervisor (supervisor_scope, global_scope).</p>
-<p><code>t</code> must be an object type: async&lt;int&gt;, not async&lt;decimal&gt;.</p>
-<p>Kotlin equivalent: async { }.  C++ equivalent: std::async on a fiber.</p>
-<p>No state, so nothing to lock.</p>
-<h3>Functions</h3><div>
-<div class="fn" id="async.start"><div class="sig">static def <b>start</b>(block: ()(t)) : deferred&lt;t&gt;</div><p>Start a coroutine for <code>block</code>; does not suspend. Kotlin: async { }</p></div>
-<div class="fn" id="async.start-2"><div class="sig">static def <b>start</b>(state: object?, block: (object)(t)) : deferred&lt;t&gt;</div><p>start() with a state object handed to the block: block(state)</p></div>
-<div class="fn" id="async.start_in"><div class="sig">static def <b>start_in</b>(scope: coroutine_scope, block: ()(t)) : deferred&lt;t&gt;</div><p>start() as a child of a coroutine_scope object. Kotlin: scope.async { }</p></div>
-<div class="fn" id="async.start_in-2"><div class="sig">static def <b>start_in</b>(scope: coroutine_scope, state: object?, block: (object)(t)) : deferred&lt;t&gt;</div><p>start_in() with a state object</p></div>
-<div class="fn" id="async.start_on"><div class="sig">static def <b>start_on</b>(where: coroutine_dispatcher, block: ()(t)) : deferred&lt;t&gt;</div><p>start() on a particular dispatcher. Kotlin: async(dispatcher) { }</p></div>
-<div class="fn" id="async.start_on-2"><div class="sig">static def <b>start_on</b>(where: coroutine_dispatcher, state: object?, block: (object)(t)) : deferred&lt;t&gt;</div><p>start_on() with a state object</p></div>
-</div>
-</section>
+<p class="contents"><a href="#cancellation_exception">cancellation_exception</a> <a href="#coroutine_body">coroutine_body</a> <a href="#coroutine_dispatcher">coroutine_dispatcher</a> <a href="#coroutine_exception_handler">coroutine_exception_handler</a> <a href="#coroutine_exceptions">coroutine_exceptions</a> <a href="#coroutine_scope">coroutine_scope</a> <a href="#deferred">deferred</a> <a href="#dispatchers">dispatchers</a> <a href="#global_scope">global_scope</a> <a href="#holding_dispatcher">holding_dispatcher</a> <a href="#job">job</a> <a href="#pool_dispatcher">pool_dispatcher</a> <a href="#test_delay">test_delay</a> <a href="#test_delays">test_delays</a> <a href="#thread_dispatcher">thread_dispatcher</a> <a href="#timeout_cancellation_exception">timeout_cancellation_exception</a> <a href="#timeout_timer">timeout_timer</a> <a href="#unconfined_dispatcher">unconfined_dispatcher</a> <a href="#functions">functions</a></p>
 <section class="type" id="cancellation_exception">
 <h2><span class="kind">class</span> cancellation_exception</h2>
 <p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/cancellation_exception.sharp">source</a></p>
@@ -181,8 +161,8 @@
 <p>coroutine_scope - an object that owns coroutines, so that they can be cancelled and waited for as a unit. Give one to everything that has a life time: a connection, a window, a request.</p>
 <p>USAGE class connection { scope := new coroutine_scope();</p>
 <div class="code"><pre class="sharp">def open() {
-    scope.launch(self, { s: object -&gt; c := s as connection; c.read_loop(); });
-    scope.launch(self, { s: object -&gt; c := s as connection; c.ping_loop(); });
+    scope.launch(self) { c -&gt; c.read_loop(); };
+    scope.launch(self) { c -&gt; c.ping_loop(); };
 }</pre></div>
 <div class="code"><pre class="sharp">    def close() {
         scope.cancel_and_join();         // both loops have stopped when this returns
@@ -204,7 +184,7 @@
 <div class="fn" id="coroutine_scope.is_active"><div class="sig">def <b>is_active</b>() : bool</div><p>true until the scope is cancelled or completed. Kotlin: scope.isActive</p></div>
 <div class="fn" id="coroutine_scope.join_children"><div class="sig">def <b>join_children</b>()</div><p>Wait until every coroutine that is in the scope right now is finished. The scope stays open. SUSPENDS; a cancellation point for the caller. Kotlin: scope.coroutineContext.job.children.forEach { it.join() }</p></div>
 <div class="fn" id="coroutine_scope.launch"><div class="sig">def <b>launch</b>(block: ()()) : job</div><p>Start a coroutine in this scope. Does not suspend. In a cancelled scope the result is a cancelled job. Kotlin: scope.launch { }</p></div>
-<div class="fn" id="coroutine_scope.launch-2"><div class="sig">def <b>launch</b>(state: object?, block: (object)()) : job</div><p>launch() with a state object handed to the coroutine: block(state)</p></div>
+<div class="fn" id="coroutine_scope.launch-2"><div class="sig">def <b>launch</b>&lt;s base object&gt;(state: s, block: (s)()) : job</div><p>launch() with a state object handed to the coroutine: block(state)</p></div>
 <div class="fn" id="coroutine_scope.launch-3"><div class="sig">def <b>launch</b>(task: coroutine_body) : job</div><p>launch() for a coroutine_body object</p></div>
 <div class="fn" id="coroutine_scope.supervisor"><div class="sig">static def <b>supervisor</b>() : coroutine_scope</div><p>A scope in which a failing coroutine does not cancel the others. Kotlin: CoroutineScope(SupervisorJob())</p></div>
 <div class="fn" id="coroutine_scope.supervisor-2"><div class="sig">static def <b>supervisor</b>(where: coroutine_dispatcher) : coroutine_scope</div><p>supervisor() with a dispatcher</p></div>
@@ -213,15 +193,14 @@
 <section class="type" id="deferred">
 <h2><span class="kind">class</span> deferred&lt;t&gt;</h2>
 <p class="meta"><code>base job</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/deferred.sharp">source</a></p>
-<p>deferred&lt;t&gt; - a job that produces a value: the result of async.</p>
-<p>USAGE a := async&lt;int&gt;.start({ -&gt; (int) return slow_sum(); }); b := async&lt;int&gt;.start({ -&gt; (int) return slow_product(); }); total := a.await() + b.await();          // both ran at the same time</p>
-<div class="code"><pre class="sharp">all := deferred&lt;int&gt;.await_all(new deferred&lt;int&gt;[] { a, b });   // a list&lt;int&gt;</pre></div>
+<p>deferred&lt;t&gt; - a job that produces a value: what the function deferred { } returns (builders.sharp).</p>
+<p>USAGE a := deferred { return slow_sum(); }; b := deferred { return slow_product(); }; total := a.await() + b.await();          // both ran at the same time</p>
+<div class="code"><pre class="sharp">all := deferred&lt;_int64&gt;.await_all(new deferred&lt;_int64&gt;[] { a, b });   // a list&lt;_int64&gt;</pre></div>
 <p>A deferred IS a job: join(), cancel(), is_active() and the rest work as for any coroutine. Its exception is not reported as uncaught; await() throws it.</p>
-<p><code>t</code> must be an object type (int, string, your classes ...): deferred&lt;decimal&gt; and other native numbers are not supported, write deferred&lt;int&gt;.</p>
 <p>Kotlin equivalent: kotlinx.coroutines.Deferred&lt;T&gt;. C++ equivalent: std::future&lt;T&gt; whose get() suspends a fiber instead of blocking a thread. Java equivalent: CompletableFuture&lt;T&gt;.</p>
 <p>LOCKING DISCIPLINE: see job. <code>result</code> is written by the fiber of the coroutine before the job reaches its final state and read by others only after they have seen the final state (join returned), so it needs no lock of its own.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="deferred.deferred"><div class="sig"><b>deferred</b>(block: ()(t))</div><p>A deferred for a coroutine that runs <code>block</code> and keeps what it returns. Not started (see async).</p></div>
+<div class="fn" id="deferred.deferred"><div class="sig"><b>deferred</b>(block: ()(t))</div><p>A deferred for a coroutine that runs <code>block</code> and keeps what it returns. Not started (the function deferred { } starts it).</p></div>
 <div class="fn" id="deferred.deferred-2"><div class="sig"><b>deferred</b>(state: object?, block: (object)(t))</div><p>A deferred for a coroutine that runs <code>block(state)</code>.</p></div>
 <div class="fn" id="deferred.await"><div class="sig">def <b>await</b>() : t</div><p>Wait for the result.</p>
 <p>SUSPENDS until the coroutine and its children are finished; returns at once when they are. A cancellation point for the CALLER. @throws the exception the coroutine failed with @throws cancellation_exception when this deferred was cancelled, or when the caller is cancelled while it waits Kotlin: Deferred.await()</p></div>
@@ -267,7 +246,7 @@
 <h3>Functions</h3><div>
 <div class="fn" id="global_scope.active_count"><div class="sig">static def <b>active_count</b>() : _int64</div><p>number of top level coroutines that are not finished yet</p></div>
 <div class="fn" id="global_scope.launch"><div class="sig">static def <b>launch</b>(block: ()()) : job</div><p>Start a top level coroutine, also from inside another coroutine. THE CLOSURE RULE applies. Kotlin: GlobalScope.launch { }</p></div>
-<div class="fn" id="global_scope.launch-2"><div class="sig">static def <b>launch</b>(state: object?, block: (object)()) : job</div><p>launch() with a state object handed to the coroutine</p></div>
+<div class="fn" id="global_scope.launch-2"><div class="sig">static def <b>launch</b>&lt;s base object&gt;(state: s, block: (s)()) : job</div><p>launch() with a state object handed to the coroutine</p></div>
 <div class="fn" id="global_scope.launch-3"><div class="sig">static def <b>launch</b>(task: coroutine_body) : job</div><p>launch() for a coroutine_body object</p></div>
 <div class="fn" id="global_scope.root"><div class="sig">static def <b>root</b>() : job</div><p>the job every top level coroutine is a child of. It is never cancelled or completed.</p></div>
 </div>
@@ -449,6 +428,20 @@ CANCELLED      false        true           true</pre></div>
 <div class="fn" id="coroutine_scope-2"><div class="sig">def <b>coroutine_scope</b>(block: ()())</div><p>Run <code>block</code>, then wait for all the coroutines it launched.</p>
 <p>SUSPENDS (at the end, while children are still running). Cancellation: when the caller is cancelled, everything inside is cancelled and cancellation_exception is thrown. @throws the exception of the block or of the first child that failed (the other children are cancelled first and have stopped by then) @throws illegal_state_exception directly inside another coroutine_scope { } of the same fiber (THE NESTING RULE) Kotlin: coroutineScope { }</p></div>
 <div class="fn" id="current_job"><div class="sig">def <b>current_job</b>() : job?</div><p>The job of the coroutine (or in-line scope) this code runs in, or null outside any coroutine. Does not suspend. Kotlin: coroutineContext[Job] / currentCoroutineContext().job</p></div>
+<div class="fn" id="deferred-2"><div class="sig">def <b>deferred</b>&lt;t&gt;(block: ()(t)) : deferred&lt;t&gt;</div><p>Start a coroutine that computes a value, and return its deferred at once: await() gives the value.</p>
+<div class="code"><pre class="sharp">price := deferred { return fetch_price(); };
+stock := deferred { return count_stock(); };
+println(&quot;worth ${price.await() * stock.await()}&quot;);     // both ran at the same time</pre></div>
+<p>The type of the value is what the block returns; write it when the block does not say (<code>deferred&lt;shape&gt;() { return null; }</code>).</p>
+<p>Does not suspend. The new coroutine is a child of the current coroutine or scope (of global_scope outside any), as with launch. The exception of the block is thrown by await(); as in Kotlin it ALSO cancels the parent scope, unless that is a supervisor (supervisor_scope, global_scope). Kotlin: async { }</p></div>
+<div class="fn" id="deferred-3"><div class="sig">def <b>deferred</b>&lt;s base object, t&gt;(state: s, block: (s)(t)) : deferred&lt;t&gt;</div><p>deferred() with one object handed to the block: <code>block(state)</code>, the block&#x27;s parameter of the state&#x27;s own type.</p>
+<div class="code"><pre class="sharp">total := deferred(account) { a -&gt; return a.balance(); };</pre></div></div>
+<div class="fn" id="deferred_in"><div class="sig">def <b>deferred_in</b>&lt;t&gt;(scope: coroutine_scope, block: ()(t)) : deferred&lt;t&gt;</div><p>deferred() as a child of a coroutine_scope object.</p>
+<p>page := deferred_in(scope) { return load_page(); }; Kotlin: scope.async { }</p></div>
+<div class="fn" id="deferred_in-2"><div class="sig">def <b>deferred_in</b>&lt;s base object, t&gt;(scope: coroutine_scope, state: s, block: (s)(t)) : deferred&lt;t&gt;</div><p>deferred_in() with a state object</p></div>
+<div class="fn" id="deferred_on"><div class="sig">def <b>deferred_on</b>&lt;t&gt;(where: coroutine_dispatcher, block: ()(t)) : deferred&lt;t&gt;</div><p>deferred() on a particular dispatcher instead of the parent&#x27;s.</p>
+<p>sum := deferred_on(dispatchers.default_pool()) { return crunch(); }; Kotlin: async(dispatcher) { }</p></div>
+<div class="fn" id="deferred_on-2"><div class="sig">def <b>deferred_on</b>&lt;s base object, t&gt;(where: coroutine_dispatcher, state: s, block: (s)(t)) : deferred&lt;t&gt;</div><p>deferred_on() with a state object</p></div>
 <div class="fn" id="delay"><div class="sig">def <b>delay</b>(ms: decimal)</div><p>Sleep for <code>ms</code> milliseconds without blocking the thread: other coroutines run meanwhile.</p>
 <p>SUSPENDS. A cancellation point: throws cancellation_exception at once when the coroutine is (or gets) cancelled, it does not sleep the rest of the time. Outside a coroutine it is a plain sleep of the calling fiber. <code>ms</code> of 0 or less only gives other coroutines a turn (like yield()). Kotlin: delay(timeMillis)</p>
 <p>(std.io.fiber also has a delay(): the bare runtime timer, not cancellable. A file that imports both modules gets this one by writing std.io.coroutines#delay(ms), or simply by not importing std.io.fiber.)</p></div>
@@ -458,12 +451,12 @@ CANCELLED      false        true           true</pre></div>
 <div class="fn" id="join_all-2"><div class="sig">def <b>join_all</b>(jobs: list&lt;job&gt;)</div><p>join_all() for a list of jobs. Kotlin: jobs.joinAll()</p></div>
 <div class="fn" id="launch"><div class="sig">def <b>launch</b>(block: ()()) : job</div><p>Start a coroutine that runs <code>block</code> and return its job at once.</p>
 <p>Does not suspend. The block runs on another fiber: THE CLOSURE RULE applies (no captured locals). An exception thrown by the block cancels the parent scope (see job); in global_scope it goes to coroutine_exceptions. In a scope that is already cancelled the coroutine is not started and the returned job is cancelled. Kotlin: launch { }</p></div>
-<div class="fn" id="launch-2"><div class="sig">def <b>launch</b>(state: object?, block: (object)()) : job</div><p>launch() with one object handed to the coroutine: <code>block(state)</code>.</p>
-<div class="code"><pre class="sharp">launch(account, { s: object -&gt; a := s as bank_account; a.deposit(5); });</pre></div></div>
+<div class="fn" id="launch-2"><div class="sig">def <b>launch</b>&lt;s base object&gt;(state: s, block: (s)()) : job</div><p>launch() with one object handed to the coroutine: <code>block(state)</code>, the block&#x27;s parameter of the state&#x27;s own type.</p>
+<div class="code"><pre class="sharp">launch(account) { a -&gt; a.deposit(5); };       // a is the bank_account</pre></div></div>
 <div class="fn" id="launch-3"><div class="sig">def <b>launch</b>(task: coroutine_body) : job</div><p>launch() for an object that implements coroutine_body: runs task.run_body().</p></div>
 <div class="fn" id="launch_on"><div class="sig">def <b>launch_on</b>(where: coroutine_dispatcher, block: ()()) : job</div><p>launch() on a particular dispatcher instead of the parent&#x27;s.</p>
 <p>launch_on(dispatchers.default_pool(), { -&gt; crunch(); }); Kotlin: launch(dispatcher) { }</p></div>
-<div class="fn" id="launch_on-2"><div class="sig">def <b>launch_on</b>(where: coroutine_dispatcher, state: object?, block: (object)()) : job</div><p>launch_on() with a state object, see launch(state, block).</p></div>
+<div class="fn" id="launch_on-2"><div class="sig">def <b>launch_on</b>&lt;s base object&gt;(where: coroutine_dispatcher, state: s, block: (s)()) : job</div><p>launch_on() with a state object, see launch(state, block).</p></div>
 <div class="fn" id="launch_on-3"><div class="sig">def <b>launch_on</b>(where: coroutine_dispatcher, task: coroutine_body) : job</div><p>launch_on() for a coroutine_body object.</p></div>
 <div class="fn" id="mark_scope"><div class="sig">def <b>mark_scope</b>(bit: decimal)</div><p>remember that the calling fiber is inside the scope function with this bit</p></div>
 <div class="fn" id="open_scope"><div class="sig">def <b>open_scope</b>(supervising: _int64) : job</div><p>Create the job of an in-line scope as a child of the current coroutine (a root when there is none). For the scope functions of this module. A cancellation point: throws when the current coroutine is cancelled.</p></div>
@@ -487,7 +480,7 @@ CANCELLED      false        true           true</pre></div>
 <div class="fn" id="with_context"><div class="sig">def <b>with_context</b>(where: coroutine_dispatcher, block: ()())</div><p>Run <code>block</code> on another dispatcher and wait for it: launch_on + join, with the block&#x27;s exception thrown again here.</p>
 <div class="code"><pre class="sharp">with_context(dispatchers.default_pool(), { -&gt; heavy_work(); });</pre></div>
 <p>SUSPENDS. A cancellation point; cancelling the caller cancels the block. The block runs on another fiber: THE CLOSURE RULE applies. @throws the exception the block failed with Kotlin: withContext(dispatcher) { }</p></div>
-<div class="fn" id="with_context-2"><div class="sig">def <b>with_context</b>(where: coroutine_dispatcher, state: object?, block: (object)())</div><p>with_context() with a state object, see launch(state, block).</p></div>
+<div class="fn" id="with_context-2"><div class="sig">def <b>with_context</b>&lt;s base object&gt;(where: coroutine_dispatcher, state: s, block: (s)())</div><p>with_context() with a state object, see launch(state, block).</p></div>
 <div class="fn" id="with_timeout"><div class="sig">def <b>with_timeout</b>(ms: decimal, block: ()())</div><p>Run <code>block</code>, but give it at most <code>ms</code> milliseconds.</p>
 <p>SUSPENDS (the block does; and at the end while children finish). Cancellation: a cancellation of the caller cancels the block as well. @throws timeout_cancellation_exception when the time ran out @throws whatever the block throws @throws illegal_state_exception directly inside another with_timeout { } of the same fiber (THE NESTING RULE) Kotlin: withTimeout(ms) { }</p></div>
 <div class="fn" id="with_timeout_or_null"><div class="sig">def <b>with_timeout_or_null</b>(ms: decimal, block: ()(object)) : object?</div><p>with_timeout() that returns the block&#x27;s result, or null when the time ran out, instead of throwing.</p>

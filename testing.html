@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="index.html"><img class="on-light" src="logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.8</span>
+    <span class="version">0.7.9</span>
     <nav class="main" aria-label="Site">
       <a href="index.html">Home</a>
       <a href="guide/index.html">Guide</a>
@@ -54,7 +54,7 @@
 
       <h2 id="tests-and-groups">Tests and groups</h2>
       <p>Tests are declared, beside the code or in a file of their own. <code>tests</code> is a group, <code>test</code> is one test, <code>expect</code> is a check. There is no <code>main</code>.</p>
-      <div class="code"><pre class="sharp">mod app;
+      <div class="code"><pre class="sharp" data-example="site/testing_basket" data-check="tests">mod app;
 
 import ( std.testing )
 
@@ -93,19 +93,15 @@ tests "basket" {
 }</pre>
         <div class="out">
           <span class="label">Output</span>
-          <pre>$ sharpc -tests basket_tests.sharp -o basket_tests
-$ sharp basket_tests
-
-basket
+          <pre data-example-output="site/testing_basket">basket
   ok    a new basket is empty
   ok    take gives back the last item
   ok    an empty basket has nothing to take
 
-all 3 tests passed
-RESULT PASS basket (3 tests)</pre>
+all 3 tests passed</pre>
         </div>
       </div>
-      <p><code>-tests</code> builds the tests: the compiler writes the start that runs them all. The exit code is 0 only when every test passed. A build without <code>-tests</code> leaves the tests out.</p>
+      <p><code>sharpc -tests basket_tests.sharp -o basket_tests</code> builds the tests: the compiler writes the start that runs them all. <code>sharp basket_tests</code> runs them, and its exit code is 0 only when every test passed. A build without <code>-tests</code> leaves the tests out.</p>
 
       <h2 id="checks">Checks</h2>
       <div class="scroll"><table class="cmds">
@@ -115,30 +111,18 @@ RESULT PASS basket (3 tests)</pre>
         <tr><td><code>expect_throws&lt;e&gt;() { ... }</code></td><td>The block must throw an exception of class <code>e</code></td></tr>
         <tr><td><code>note("words", value)</code></td><td>A line under the test</td></tr>
       </table></div>
-      <p>A check that fails shows both sides.</p>
-      <div class="code"><pre class="sharp">test "the basket has three items" {
-    items := new list&lt;string&gt;();
-    items.add("milk");
-    items.add("bread");
-    note("in the basket", items.size());
-
-    expect(items.size() == 3);
-}</pre>
-        <div class="out">
-          <span class="label">Output</span>
-          <pre>basket
-  FAIL  the basket has three items
-          - in the basket: 2
+      <p>A check that fails shows both sides. Change the last check of the second test to <code>expect(b.count() == 3);</code> and the run says:</p>
+      <div class="code"><pre>basket
+  ok    a new basket is empty
+  FAIL  take gives back the last item
         expected left == right
-        left:   2
-        right:  3</pre>
-        </div>
-      </div>
+        left:   1
+        right:  3</pre></div>
       <p>The file and the line follow, then the summary. The exit code is 1.</p>
 
       <h2 id="mocks">Mocks</h2>
       <p><code>mock&lt;mailer&gt;()</code> makes a stand-in for an interface. <code>given</code> says what a call answers. <code>verify</code> checks that the call was made.</p>
-      <div class="code"><pre class="sharp">mod app;
+      <div class="code"><pre class="sharp" data-example="site/testing_mock" data-check="tests">mod app;
 
 import ( std.testing )
 
@@ -162,7 +146,7 @@ tests "signing_up" {
 }</pre>
         <div class="out">
           <span class="label">Output</span>
-          <pre>signing_up
+          <pre data-example-output="site/testing_mock">signing_up
   ok    a new member gets one welcome
 
 all 1 tests passed</pre>
@@ -171,7 +155,7 @@ all 1 tests passed</pre>
 
       <h2 id="a-mock-of-a-class">A mock of a class</h2>
       <p>A class works too. The mock is made without the constructor, and none of the class's code runs.</p>
-      <div class="code"><pre class="sharp">mod app;
+      <div class="code"><pre class="sharp" data-example="site/testing_class_mock" data-check="tests">mod app;
 
 import ( std.testing )
 
@@ -206,7 +190,7 @@ tests "report" {
 }</pre>
         <div class="out">
           <span class="label">Output</span>
-          <pre>report
+          <pre data-example-output="site/testing_class_mock">report
   ok    the page is printed
   ok    the printer is out of paper
 
@@ -216,7 +200,7 @@ all 2 tests passed</pre>
 
       <h2 id="subject">The class under test</h2>
       <p><code>subject&lt;checkout&gt;()</code> makes the class with a mock in every field it injects. There are no interfaces to write and nothing to change in the component.</p>
-      <div class="code"><pre class="sharp">mod app;
+      <div class="code"><pre class="sharp" data-example="site/testing_subject" data-check="tests">mod app;
 
 import ( std.testing, std.di )
 
@@ -262,7 +246,7 @@ tests "checkout" {
 }</pre>
         <div class="out">
           <span class="label">Output</span>
-          <pre>checkout
+          <pre data-example-output="site/testing_subject">checkout
   ok    a sale that is paid sends a receipt
   ok    a payment that fails sends nothing
 
@@ -283,7 +267,7 @@ all 2 tests passed</pre>
       </table></div>
 
       <h3>Files and time</h3>
-      <div class="code"><pre class="sharp">mod app;
+      <div class="code"><pre class="sharp" data-example="site/testing_files_time" data-check="tests">mod app;
 
 import ( std.testing, std.io, std.time )
 
@@ -311,7 +295,7 @@ tests "diary" {
 }</pre>
         <div class="out">
           <span class="label">Output</span>
-          <pre>diary
+          <pre data-example-output="site/testing_files_time">diary
   ok    a line starts with the year
   ok    a full disk
 
@@ -320,7 +304,7 @@ all 2 tests passed</pre>
       </div>
 
       <h3>Random numbers, the environment, other programs</h3>
-      <div class="code"><pre class="sharp">mod app;
+      <div class="code"><pre class="sharp" data-example="site/testing_system" data-check="tests">mod app;
 
 import ( std.testing, std.system )
 
@@ -354,7 +338,7 @@ tests "system" {
 }</pre>
         <div class="out">
           <span class="label">Output</span>
-          <pre>system
+          <pre data-example-output="site/testing_system">system
   ok    two sixes
   ok    home is what the test says
   ok    git is not started
@@ -365,7 +349,7 @@ all 3 tests passed</pre>
 
       <h3>The network</h3>
       <p>In the server's block, <code>it.request</code> is what the program sent and <code>it.respond</code> is what it gets back.</p>
-      <div class="code"><pre class="sharp">mod app;
+      <div class="code"><pre class="sharp" data-example="site/testing_network" data-check="tests">mod app;
 
 import ( std.testing, std.net )
 
@@ -401,7 +385,7 @@ tests "rates" {
 }</pre>
         <div class="out">
           <span class="label">Output</span>
-          <pre>rates
+          <pre data-example-output="site/testing_network">rates
   ok    the rate comes from the server
           - asked for: EUR
   ok    no network
@@ -413,7 +397,7 @@ all 2 tests passed</pre>
 
       <h2 id="one-group">Run one group</h2>
       <p><code>-test-only</code> takes a group's name. A group inside a group is named with dots: <code>shop.till</code>. The end of the name is enough.</p>
-      <div class="code"><pre class="sharp">mod app;
+      <div class="code"><pre class="sharp" data-example="site/testing_groups" data-check="tests">mod app;
 
 import ( std.testing )
 
@@ -447,15 +431,15 @@ all 2 tests passed</pre>
       <h2 id="coverage">Coverage</h2>
       <p><code>-coverage</code> runs the tests and says which lines of your own files ran.</p>
       <div class="code"><pre>$ sharpc -P shop -tests -coverage
-
 till
   ok    prices add up
   ok    a discount comes off
 
 all 2 tests passed
+RESULT PASS shop (2 tests)
 
-coverage: 52.9% of lines (9 of 17) in 2 files
-    src/main.sharp      0%   0 of 4    not run: 4-7
+coverage: 56.2% of lines (9 of 16) in 2 files
+    src/main.sharp      0%   0 of 3    not run: 6-8
     src/till.sharp   69.2%   9 of 13    not run: 9, 17, 20, 26</pre></div>
       <p>The last line of the output names the report. <a href="tools.html#coverage">Tools</a> shows it.</p>
     </main>

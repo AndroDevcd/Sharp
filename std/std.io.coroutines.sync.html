@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.8</span>
+    <span class="version">0.7.9</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -119,11 +119,10 @@ try { ... } finally { guard.release(); }</pre></div>
 <p>semaphore - a counter of permits: at most N coroutines inside at the same time, the others are suspended until a permit comes back.</p>
 <p>USAGE downloads := new semaphore(4);           // at most 4 at once</p>
 <div class="code"><pre class="sharp">for(i : _int64 = 0; i &lt; 100; i++) {
-    launch(downloads, { s: object -&gt;
-        limit := s as semaphore;
+    launch(downloads) { limit -&gt;
         limit.acquire();
         try { fetch_next(); } finally { limit.release(); }
-    });
+    };
 }</pre></div>
 <div class="code"><pre class="sharp">downloads.with_permit({ -&gt; fetch_next(); });     // the same, for an in-line block</pre></div>
 <p>A semaphore with 0 permits is a signal: one side waits in acquire(), the other wakes it with release(). It works from plain fibers and threads as well.</p>

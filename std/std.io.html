@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.8</span>
+    <span class="version">0.7.9</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -86,8 +86,8 @@
 <h1>std.io <small>module</small></h1>
 <h2 class="inside">Modules inside</h2>
 <div class="modgrid">
-<a class="modcard" href="std.io.console.html"><b>std.io.console</b><span>3 types, 68 functions</span><span class="names">ansi, console, console_line_end</span></a>
-<a class="modcard" href="std.io.coroutines.html"><b>std.io.coroutines</b><span>19 types, 129 functions</span><span class="names">async, cancellation_exception, coroutine_body, coroutine_dispatcher, coroutine_exception_handler, coroutine_exceptions, ...</span></a>
+<a class="modcard" href="std.io.console.html"><b>std.io.console</b><span>6 types, 97 functions</span><span class="names">ansi, console, console_device, console_hal, console_line_end, console_streams</span></a>
+<a class="modcard" href="std.io.coroutines.html"><b>std.io.coroutines</b><span>18 types, 129 functions</span><span class="names">cancellation_exception, coroutine_body, coroutine_dispatcher, coroutine_exception_handler, coroutine_exceptions, coroutine_scope, ...</span></a>
 <a class="modcard" href="std.io.coroutines.channels.html"><b>std.io.coroutines.channels</b><span>6 types, 32 functions</span><span class="names">channel, channels, closed_channel_exception, produce, receive_channel, send_channel</span></a>
 <a class="modcard" href="std.io.coroutines.sync.html"><b>std.io.coroutines.sync</b><span>2 types, 16 functions</span><span class="names">mutex, semaphore</span></a>
 <a class="modcard" href="std.io.fiber.html"><b>std.io.fiber</b><span>5 types, 37 functions</span><span class="names">fiber, fiber_state, lock_stripes, wait_queue, waiter</span></a>
@@ -1614,8 +1614,9 @@ temp_files.cleanup();        // deletes everything created through this class</p
 <div class="fn" id="thread.set_exception_handler"><div class="sig">public def <b>set_exception_handler</b>(error_handler: uncaught_exception_handler)</div></div>
 <div class="fn" id="thread.set_main"><div class="sig">public def <b>set_main</b>(main: (object[])(int)) := self-&gt;main = main</div></div>
 <div class="fn" id="thread.set_priority"><div class="sig">public def <b>set_priority</b>(priority : thread_priority) : thread_result</div></div>
-<div class="fn" id="thread.sleep"><div class="sig">public static def <b>sleep</b>(mills_time : decimal)</div><p>the thread does nothing for this many milliseconds</p></div>
-<div class="fn" id="thread.sleep_micros"><div class="sig">public static def <b>sleep_micros</b>(micros : _int64)</div><p>the thread does nothing for this many microseconds (a thousand of them are a millisecond)</p></div>
+<div class="fn" id="thread.sleep"><div class="sig">public static def <b>sleep</b>(mills_time : decimal)</div><p>The thread does nothing for this many milliseconds. In a test with a time of its own (test_time(), std.testing) the sleep moves that time by its length and is over at once - nobody waits for it, and it is written down (sleeps()).</p></div>
+<div class="fn" id="thread.sleep_micros"><div class="sig">public static def <b>sleep_micros</b>(micros : _int64)</div><p>the thread does nothing for this many microseconds of real time (a thousand of them are a millisecond)</p></div>
+<div class="fn" id="thread.sleep_real"><div class="sig">public static def <b>sleep_real</b>(mills_time : decimal)</div><p>The thread does nothing for this many milliseconds of REAL time, also in a test with a time of its own: for a loop that looks again and again (a poll, a worker of the library), not for a wait the program means - that is sleep().</p></div>
 <div class="fn" id="thread.start"><div class="sig">public def <b>start</b>(args : object[]?) : thread_result</div></div>
 <div class="fn" id="thread.start-2"><div class="sig">public def <b>start</b>() : thread_result</div></div>
 <div class="fn" id="thread.suspend"><div class="sig">public def <b>suspend</b>() : thread_result</div></div>

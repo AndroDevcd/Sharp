@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.8</span>
+    <span class="version">0.7.9</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -496,7 +496,7 @@ count := pool.sql(&quot;select count(*) from people&quot;).whole();</pre></div>
     rows := c.sql(&quot;select * from invoices&quot;).list();
 };</pre></div>
 <p>Statement text uses <code>?</code> for every value, whatever the server (PostgreSQL&#x27;s <code>$1</code> is made from them). Values go in with with(...): a text, a number, true / false, bytes (with_bytes), null (with_null), a date, an array (with_array). Never paste a value into the text.</p>
-<p>THE WAYS TO RUN A STATEMENT (db_query) run()           how many rows it changed (insert, update, delete, DDL) execute()       the db_outcome: rows changed, the id it made (MySQL, SQLite), the command tag (PostgreSQL) rows()          the result as a db_rows to read row by row (the connection is held until it is read to its end or closed: read it, or close it) list()          every row, as a list of db_row first_row()     the first row, or null; all&lt;t&gt;() / first&lt;t&gt;() as objects of a class of yours each { }        the block once per row (<code>it</code> is the row); the rows are not all held at once whole() / number() / text() / exists()    the first column of the first row (0, &quot;&quot; and false when there is none or it is NULL) timeout(ms)     give this statement that long (default: the settings&#x27; query timeout)</p>
+<p>THE WAYS TO RUN A STATEMENT (db_query) run()           how many rows it changed (insert, update, delete, DDL) execute()       the db_outcome: rows changed, the id it made (MySQL, SQLite), the command tag (PostgreSQL) rows()          the result as a db_rows to read row by row (the connection is held until it is read to its end or closed: read it, or close it) list()          every row, as a list of db_row first_row()     the first row, or null; all&lt;t&gt;() / first&lt;t&gt;() as objects of a class of yours each { }        the block once per row (<code>it</code> is the row); the rows are not all held at once whole() / number() / text()    the first column of the first row (0 or &quot;&quot; when there is none or it is NULL); exists() is there a row at all timeout(ms)     give this statement that long (default: the settings&#x27; query timeout)</p>
 <p>ONE CONNECTION, ONE THING AT A TIME. A db_lease (what with_connection gives, and a transaction&#x27;s connection) refuses a statement while a result of it is still being read: a db_error that says so, not a corrupted conversation. Statements through the pool itself take a connection each and give it back.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="db_runner.run_execute"><div class="sig">def <b>run_execute</b>(text: string, args: db_value[], timeout_ms: _int64) : db_outcome</div><p>run a statement for its outcome. <code>timeout_ms</code> 0: the default.</p></div>

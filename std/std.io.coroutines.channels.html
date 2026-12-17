@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.8</span>
+    <span class="version">0.7.9</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -90,11 +90,10 @@
 <p class="meta"><code>: send_channel&lt;t&gt;, receive_channel&lt;t&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/channels/channel.sharp">source</a></p>
 <p>channel&lt;t&gt; - a queue between coroutines: send() on one side, receive() on the other, and whoever is too fast is suspended until the other side has caught up.</p>
 <p>USAGE numbers := new channel&lt;int&gt;(16);                 // see <code>channels</code> for the capacities</p>
-<div class="code"><pre class="sharp">launch(numbers, { s: object -&gt;                   // the producer (state object: THE CLOSURE RULE)
-    out := s as channel&lt;int&gt;;
+<div class="code"><pre class="sharp">launch(numbers) { out -&gt;                         // the producer: `out` is `numbers`
     for(i : _int64 = 0; i &lt; 100; i++) { out.send(i); }
     out.close();
-});</pre></div>
+};</pre></div>
 <div class="code"><pre class="sharp">total : _int64 = 0;
 for( ;; ) {                                      // the consumer
     n := numbers.receive_or_null();

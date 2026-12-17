@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.8</span>
+    <span class="version">0.7.9</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -79,7 +79,7 @@
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / std.util</p>
 <h1>std.util <small>module</small></h1>
-<p class="contents"><a href="#bit_flags">bit_flags</a> <a href="#comparator">comparator</a> <a href="#comparators">comparators</a> <a href="#counter">counter</a> <a href="#data_size">data_size</a> <a href="#either">either</a> <a href="#hashing">hashing</a> <a href="#id_generator">id_generator</a> <a href="#lazy">lazy</a> <a href="#optional">optional</a> <a href="#preconditions">preconditions</a> <a href="#range">range</a> <a href="#ref">ref</a> <a href="#ulid">ulid</a> <a href="#uuid">uuid</a> <a href="#version">version</a></p>
+<p class="contents"><a href="#bit_flags">bit_flags</a> <a href="#comparator">comparator</a> <a href="#comparators">comparators</a> <a href="#counter">counter</a> <a href="#data_size">data_size</a> <a href="#either">either</a> <a href="#hashing">hashing</a> <a href="#id_generator">id_generator</a> <a href="#lazy">lazy</a> <a href="#optional">optional</a> <a href="#preconditions">preconditions</a> <a href="#range">range</a> <a href="#ref">ref</a> <a href="#ulid">ulid</a> <a href="#uuid">uuid</a> <a href="#version">version</a> <a href="#version_range">version_range</a></p>
 <section class="type" id="bit_flags">
 <h2><span class="kind">class</span> bit_flags</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/util/bit_flags.sharp">source</a></p>
@@ -619,6 +619,41 @@ version.parse(&quot;1.2.3&quot;).next_minor().to_string()                 // &qu
 <div class="fn" id="version.parse_or_null"><div class="sig">static def <b>parse_or_null</b>(text: string): version?</div><p>Like parse(), but returns null instead of throwing when the text is not a semantic version.</p></div>
 <div class="fn" id="version.release"><div class="sig">def <b>release</b>(): version</div><p>the same numbers without pre-release and build part: the release this version leads up to</p></div>
 <div class="fn" id="version.to_string"><div class="sig">override def <b>to_string</b>(): string?</div><p>the standard text form: &quot;1.4.2&quot;, &quot;2.0.0-rc.1&quot;, &quot;1.0.0-beta+build.5&quot;</p></div>
+</div>
+</section>
+<section class="type" id="version_range">
+<h2><span class="kind">class</span> version_range</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/util/version_range.sharp">source</a></p>
+<p>A set of acceptable versions, written in one of five forms - Sharp&#x27;s own short format for &quot;which versions of this will do&quot;:</p>
+<div class="code"><pre class="sharp">FORM          MEANS                                         EXAMPLES THAT MATCH       DO NOT MATCH
+1.2.3         exactly this version                          1.2.3, 1.2.3+build        1.2.4
+1.2.x         any patch of 1.2                              1.2.0, 1.2.99             1.3.0, 1.1.9
+1.x           anything in 1                                 1.0.0, 1.99.4             2.0.0, 0.9.0
+^1.2          at least 1.2.0, below the next major 2.0.0    1.2.0, 1.9.3              1.1.9, 2.0.0
+[1.0, 2.1]    a window, both ends hard and included         1.0.0, 1.2.3, 2.1.0       2.1.7, 0.9.9</pre></div>
+<div class="code"><pre class="sharp">range := version_range.parse(&quot;^1.2&quot;);
+range.matches(version.parse(&quot;1.4.2&quot;))       // true
+range.matches(version.parse(&quot;2.0.0&quot;))       // false
+range.newest(available)                     // the highest version of the list in the range, or null</pre></div>
+<p>THE CARET (^) is npm&#x27;s caret. With three numbers, <code>^1.2.3</code> is at least 1.2.3 and below 2.0.0. The left-most number that is not zero is the one that may not change, so below 1.0.0 the caret is narrower:</p>
+<div class="code"><pre class="sharp">^1.2.3   &gt;= 1.2.3  &lt; 2.0.0          ^0.2.3   &gt;= 0.2.3  &lt; 0.3.0          ^0.0.3   exactly 0.0.3
+^1.2     &gt;= 1.2.0  &lt; 2.0.0          ^0.2     &gt;= 0.2.0  &lt; 0.3.0          ^0.0     &gt;= 0.0.0  &lt; 0.1.0
+^1       &gt;= 1.0.0  &lt; 2.0.0          ^0       &gt;= 0.0.0  &lt; 1.0.0</pre></div>
+<p>THE WINDOW [A, B] includes both ends, and a number left out is zero: <code>[1.0, 2.1]</code> is 1.0.0 through 2.1.0 exactly, so 2.1.0 matches and 2.1.7 does not. An <code>x</code> opens the end it is on: <code>[1.0, 2.1.x]</code> takes every patch of 2.1 (2.1.7 matches), <code>[1.0, 2.x]</code> everything in 2 (2.99.0, 2.5.199), and <code>[1.x, 2.2]</code> starts at 1.0.0. Spaces around the comma are optional; a first end above the second is an error.</p>
+<p>AN x stands for every number after it, so it is always the last number (<code>1.x.3</code> is an error, and so is <code>1.x.x</code>: one x is enough). A caret takes numbers only (<code>^1</code> already means everything in 1).</p>
+<p>PRE-RELEASES (1.3.0-beta) match only a range that names a pre-release of the same major.minor.patch, as npm does: <code>1.x</code>, <code>^1.2</code> and <code>[1.0, 2.0]</code> never pick a beta by themselves, while <code>^1.3.0-beta</code> takes 1.3.0-beta.2 (and 1.3.0, 1.4.0), but not 1.4.0-beta. The build part (<code>+build.5</code>) is ignored everywhere, as version&#x27;s comparison ignores it.</p>
+<p>Anything else (<code>&gt;=1.2</code>, <code>~1.2</code>, <code>1.2</code>, <code>*</code>, <code>1.2.x || 2.x</code>) is a parse_exception whose message lists the five forms.</p>
+<p>Elsewhere: npm&#x27;s semver ranges (node-semver), Cargo&#x27;s version requirements and Maven&#x27;s version ranges cover the same ground with more forms; Go&#x27;s modules choose exact minimal versions instead.</p>
+<p>A range is a VALUE: it cannot be changed after it is made.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="version_range.is_exact"><div class="sig">def <b>is_exact</b>(): bool</div><p>true when the range is the first form, <code>1.2.3</code>: exactly one version matches</p></div>
+<div class="fn" id="version_range.is_valid"><div class="sig">static def <b>is_valid</b>(text: string): bool</div><p>true when parse(text) would succeed</p></div>
+<div class="fn" id="version_range.matches"><div class="sig">def <b>matches</b>(candidate: version): bool</div><p>true when <code>candidate</code> is in the range (see the class comment for pre-releases)</p></div>
+<div class="fn" id="version_range.newest"><div class="sig">def <b>newest</b>(versions: list&lt;version&gt;): version?</div><p>the highest version of <code>versions</code> that is in the range; null when none is</p></div>
+<div class="fn" id="version_range.parse"><div class="sig">static def <b>parse</b>(text: string): version_range</div><p>Read a range from text in one of the five forms of the class comment. Spaces around the whole text are ignored.</p>
+<p>Throws parse_exception for anything else; the message says what is wrong and which forms exist.</p></div>
+<div class="fn" id="version_range.parse_or_null"><div class="sig">static def <b>parse_or_null</b>(text: string): version_range?</div><p>Like parse(), but returns null instead of throwing when the text is not a version range.</p></div>
+<div class="fn" id="version_range.to_string"><div class="sig">override def <b>to_string</b>(): string?</div><p>the text the range was read from: &quot;^1.2&quot;, &quot;[1.0, 2.1.x]&quot;</p></div>
 </div>
 </section>
     </main>

@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.8</span>
+    <span class="version">0.7.9</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -79,7 +79,7 @@
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / std.testing</p>
 <h1>std.testing <small>module</small></h1>
-<p class="contents"><a href="#bench_clock">bench_clock</a> <a href="#benchmark">benchmark</a> <a href="#benchmark_comparison">benchmark_comparison</a> <a href="#benchmark_report">benchmark_report</a> <a href="#benchmark_result">benchmark_result</a> <a href="#call_check">call_check</a> <a href="#call_order">call_order</a> <a href="#fuzz_data">fuzz_data</a> <a href="#fuzz_failure">fuzz_failure</a> <a href="#fuzz_failure_exception">fuzz_failure_exception</a> <a href="#fuzz_input">fuzz_input</a> <a href="#fuzz_random">fuzz_random</a> <a href="#fuzz_result">fuzz_result</a> <a href="#fuzzer">fuzzer</a> <a href="#group_info">group_info</a> <a href="#mock">mock</a> <a href="#mock_arg">mock_arg</a> <a href="#mock_args">mock_args</a> <a href="#mock_call">mock_call</a> <a href="#mock_holder">mock_holder</a> <a href="#mock_noted">mock_noted</a> <a href="#mock_recorder">mock_recorder</a> <a href="#mock_stub">mock_stub</a> <a href="#number_check">number_check</a> <a href="#real_bench_clock">real_bench_clock</a> <a href="#stubbing">stubbing</a> <a href="#subject_parts">subject_parts</a> <a href="#test_failure">test_failure</a> <a href="#test_info">test_info</a> <a href="#test_run">test_run</a> <a href="#test_skipped">test_skipped</a> <a href="#text_check">text_check</a> <a href="#value_check">value_check</a> <a href="#functions">functions</a></p>
+<p class="contents"><a href="#bench_clock">bench_clock</a> <a href="#benchmark">benchmark</a> <a href="#benchmark_comparison">benchmark_comparison</a> <a href="#benchmark_report">benchmark_report</a> <a href="#benchmark_result">benchmark_result</a> <a href="#call_check">call_check</a> <a href="#call_order">call_order</a> <a href="#fuzz_data">fuzz_data</a> <a href="#fuzz_failure">fuzz_failure</a> <a href="#fuzz_failure_exception">fuzz_failure_exception</a> <a href="#fuzz_input">fuzz_input</a> <a href="#fuzz_random">fuzz_random</a> <a href="#fuzz_result">fuzz_result</a> <a href="#fuzzer">fuzzer</a> <a href="#group_info">group_info</a> <a href="#mock">mock</a> <a href="#mock_arg">mock_arg</a> <a href="#mock_args">mock_args</a> <a href="#mock_call">mock_call</a> <a href="#mock_console_hal">mock_console_hal</a> <a href="#mock_holder">mock_holder</a> <a href="#mock_noted">mock_noted</a> <a href="#mock_recorder">mock_recorder</a> <a href="#mock_stub">mock_stub</a> <a href="#number_check">number_check</a> <a href="#real_bench_clock">real_bench_clock</a> <a href="#stubbing">stubbing</a> <a href="#subject_parts">subject_parts</a> <a href="#test_failure">test_failure</a> <a href="#test_info">test_info</a> <a href="#test_run">test_run</a> <a href="#test_skipped">test_skipped</a> <a href="#text_check">text_check</a> <a href="#value_check">value_check</a> <a href="#functions">functions</a></p>
 <section class="type" id="bench_clock">
 <h2><span class="kind">interface</span> bench_clock</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/benchmark.sharp">source</a></p>
@@ -480,6 +480,31 @@ it.count()          how many arguments the call has</pre></div>
 <div class="fn" id="mock_call.words"><div class="sig">def <b>words</b>() : string</div></div>
 </div>
 </section>
+<section class="type" id="mock_console_hal">
+<h2><span class="kind">class</span> mock_console_hal</h2>
+<p class="meta"><code>: console_device</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/mock_console_hal.sharp">source</a></p>
+<p>A CONSOLE FOR TESTS: what the program prints is kept, and what it reads is what the test gave. Put in place by test_console() for the length of one test; the program&#x27;s code does not change - println stays println.</p>
+<div class="code"><pre class="sharp">test &quot;a bad argument prints the usage and exits with 2&quot; {
+    con := test_console();
+    expect(run({ &quot;--threads&quot;, &quot;0&quot; })).should_be(2);
+    expect(con.err_lines()).should_be({ USAGE, &quot;error: --threads must be 1..32&quot; });
+    expect(con.out_text()).should_be(&quot;&quot;);
+}</pre></div>
+<div class="code"><pre class="sharp">con.input(&quot;yes\n&quot;);                         // what read_line() reads next</pre></div>
+<p>Output and error output are kept apart, as a terminal&#x27;s <code>&gt;</code> and <code>2&gt;</code> keep them; what any thread prints is kept, in the order it was printed. When the input the test gave runs out, the program reads the end of the input (read_char() gives -1, read_line() an empty line).</p>
+<h3>Functions</h3><div>
+<div class="fn" id="mock_console_hal.clear"><div class="sig">def <b>clear</b>() : self</div><p>forget what was printed so far (the input stays)</p></div>
+<div class="fn" id="mock_console_hal.err_lines"><div class="sig">def <b>err_lines</b>() : list&lt;string&gt;</div><p>what was printed to the error output, line by line</p></div>
+<div class="fn" id="mock_console_hal.err_text"><div class="sig">def <b>err_text</b>() : string</div><p>everything printed to the error output so far</p></div>
+<div class="fn" id="mock_console_hal.flush"><div class="sig">override def <b>flush</b>()</div></div>
+<div class="fn" id="mock_console_hal.input"><div class="sig">def <b>input</b>(text: string) : self</div><p>the program reads <code>text</code> next, after what it was given before</p></div>
+<div class="fn" id="mock_console_hal.key_waiting"><div class="sig">override def <b>key_waiting</b>() : bool</div></div>
+<div class="fn" id="mock_console_hal.out_lines"><div class="sig">def <b>out_lines</b>() : list&lt;string&gt;</div><p>what was printed, line by line (a last line without its line end is a line too)</p></div>
+<div class="fn" id="mock_console_hal.out_text"><div class="sig">def <b>out_text</b>() : string</div><p>everything printed so far (println&#x27;s line ends included)</p></div>
+<div class="fn" id="mock_console_hal.read_char"><div class="sig">override def <b>read_char</b>(echo: bool) : _int64</div></div>
+<div class="fn" id="mock_console_hal.write"><div class="sig">override def <b>write</b>(text: _int8[]?, line_end: bool, to_error: bool)</div></div>
+</div>
+</section>
 <section class="type" id="mock_holder">
 <h2><span class="kind">interface</span> mock_holder</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/mock.sharp">source</a></p>
@@ -844,6 +869,11 @@ close   after_all when it is due, the group ends</pre></div>
 test &quot;imports a large file&quot; {
     note(&quot;issue&quot;, current_test().find&lt;issue&gt;()!!.number);
 }</pre></div></div>
+<div class="fn" id="exit_code_of"><div class="sig">def <b>exit_code_of</b>(block: ()()) : _int64</div><p>The code <code>block</code> exited with: run it - a call of the program&#x27;s <code>main</code>, or of anything that may call exit() - and give the code of its exit(code), or 0 when it ended without one. Inside a test exit() ends only the test (std, program_exit), so the line that calls it can be tested like any other:</p>
+<div class="code"><pre class="sharp">test &quot;a bad argument exits with 2&quot; {
+    expect(exit_code_of { main({ &quot;--threads&quot;, &quot;0&quot; }); }).should_be(2);
+}</pre></div>
+<p>(A <code>main</code> that returns its code is simply called: expect(main({ &quot;x&quot; })).should_be(1).)</p></div>
 <div class="fn" id="expect"><div class="sig">def <b>expect</b>(value: decimal) : number_check</div><p>a number to check: expect(n).should_be(...)</p></div>
 <div class="fn" id="expect-2"><div class="sig">def <b>expect</b>(value: string) : text_check</div><p>a text to check: expect(s).should_be(...)</p></div>
 <div class="fn" id="expect-3"><div class="sig">def <b>expect</b>(value: _int8[]) : text_check</div><p>... written in quotes: expect(&quot;a-b&quot;.replace(&#x27;-&#x27;, &#x27; &#x27;)) is the one above; expect(&quot;as it is&quot;) is this one</p></div>
@@ -889,6 +919,14 @@ note(&quot;lines written: &quot; + count);</pre></div></div>
     ...
 }</pre></div>
 <p>Written among the lines of a group, it skips the rest of that group.</p></div>
+<div class="fn" id="test_console"><div class="sig">def <b>test_console</b>() : mock_console_hal</div><p>From here to the end of this test the console is the test&#x27;s: what the program prints - println and eprintln, from any thread - is kept to be looked at instead of shown, and what it reads is what the test gave.</p>
+<div class="code"><pre class="sharp">test &quot;a bad argument prints the usage&quot; {
+    con := test_console();
+    run({ &quot;--threads&quot;, &quot;0&quot; });                  // the program&#x27;s own code, unchanged
+    expect(con.err_lines()).should_be({ USAGE, &quot;error: --threads must be 1..32&quot; });
+    expect(con.out_text()).should_be(&quot;&quot;);
+}</pre></div>
+<div class="code"><pre class="sharp">con.input(&quot;yes\n&quot;);                             // what read_line() reads next</pre></div></div>
 <div class="fn" id="test_environment"><div class="sig">def <b>test_environment</b>() : mock_environment_hal</div><p>From here to the end of this test the environment is the test&#x27;s: no variable is set until the test (or the code under test) sets one, and the real environment is neither read nor changed.</p>
 <div class="code"><pre class="sharp">vars := test_environment();
 vars.put(&quot;HOME&quot;, &quot;/home/ada&quot;);</pre></div>
@@ -902,6 +940,17 @@ log.event(&quot;radio&quot;, &quot;link up&quot;);</pre></div>
 }</pre></div>
 <div class="code"><pre class="sharp">files.fail_writes();                        // a full disk: does the code survive it?
 files.put(&quot;settings.json&quot;, &quot;{ }&quot;);          // a file that is already there</pre></div></div>
+<div class="fn" id="test_ipc"><div class="sig">def <b>test_ipc</b>() : mock_ipc</div><p>From here to the end of this test the other programs are the test&#x27;s (std.ipc): an @ipc client&#x27;s call goes to a service the test pretends, or to a host this program serves - started with start() or serve(), which then returns - and no socket is opened. Pretend programs are numbered from 10000.</p>
+<div class="code"><pre class="sharp">test &quot;the client talks to another program&quot; {
+    ipc := test_ipc();
+    ipc.service(&quot;adder_service&quot;).on(&quot;add&quot;) { it.respond(42); };
+    expect(new adder_service_client().add(2, 3)).should_be(42);
+    expect(ipc.last().args()).should_be(&quot;[2,3]&quot;);
+}</pre></div>
+<div class="code"><pre class="sharp">new adder_service_host(new adder_impl()).start();
+caller := ipc.client(&quot;adder_service&quot;);          // another program: id 10000
+caller.calls { new adder_service_client().add(1, 2); };
+expect(ipc.last().caller_id()).should_be(10000);</pre></div></div>
 <div class="fn" id="test_keystone"><div class="sig">def <b>test_keystone</b>() : mock_keystone_engine</div><p>From here to the end of this test, every Keystone database the program opens (<code>app_data.open(&quot;app.db&quot;)</code>) is a SQLite database in memory: nothing is read from the disk or left on it. What comes back is those databases, to look at and to break:</p>
 <div class="code"><pre class="sharp">test &quot;a signed-up user is in the database&quot; {
     store := test_keystone();</pre></div>
@@ -928,6 +977,16 @@ beacon.on_datagram { it.respond.text(&quot;pong&quot;); };
 live := hub.socket(&quot;/room/{id}&quot;);               // a web socket (web_socket)
 live.on_message { it.respond.text(&quot;you said: &quot; + it.request.text()); };</pre></div>
 <p>A request, a connection or a datagram the test said nothing about fails the test. This machine&#x27;s own address still goes out for real.</p></div>
+<div class="fn" id="test_processes"><div class="sig">def <b>test_processes</b>() : mock_processes</div><p>From here to the end of this test, every @child_process class (std.ipc) runs in the test itself: start(), pool(n) and launch(...) start no process. The children it pretends are numbered from 10000, one after the other:</p>
+<div class="code"><pre class="sharp">test &quot;the service adds, in its own child&quot; {
+    procs := test_processes();
+    worker := adder.start();
+    expect(worker.add(2, 3)).should_be(5);
+    expect(procs.started()).should_be(1);
+    expect(worker.process_id()).should_be(10000);
+}</pre></div>
+<div class="code"><pre class="sharp">procs.crash(10001);                             // as if that child died: the next id takes its place
+expect(procs.launched(&quot;checker&quot;)).should_be(1); // jobs run in the test too</pre></div></div>
 <div class="fn" id="test_programs"><div class="sig">def <b>test_programs</b>() : mock_process_hal</div><p>From here to the end of this test, a command the program runs to its end (process.run and its kin) is answered by the test and nothing is started.</p>
 <div class="code"><pre class="sharp">programs := test_programs();
 programs.command(&quot;git status --short&quot;).prints(&quot; M main.sharp&quot;).exits(0);</pre></div>
@@ -956,7 +1015,10 @@ time.advance_seconds(60);</pre></div>
 wait_for_delays(1);                         // the coroutine has reached its delay
 time.advance_minutes(40);                   // ... which is over now, at once
 baking.join();</pre></div>
-<p>A thread&#x27;s sleep, a timeout and a timer still wait in real time.</p></div>
+<p>A thread&#x27;s sleep - and every wait std.resilience makes between tries - is over at once and moves the time by its length; every sleep and delay is written down, to be checked:</p>
+<div class="code"><pre class="sharp">fetcher.fetch(url);                         // retries three times, sleeping between
+expect(time.sleeps()).should_be({ 200, 400, 800 });</pre></div>
+<p>A timeout and a timer still wait in real time.</p></div>
 <div class="fn" id="test_time-2"><div class="sig">def <b>test_time</b>(millis: decimal) : mock_time_hal</div><p>... starting at <code>millis</code> milliseconds after 1970-01-01T00:00:00Z</p></div>
 <div class="fn" id="verify"><div class="sig">def <b>verify</b>(block: ()()) : call_check</div><p>check how often ONE call on a mock was made:  verify { store.save(&quot;milk&quot;); }.once();</p></div>
 <div class="fn" id="verify-2"><div class="sig">def <b>verify</b>(on: mock, function: string) : call_check</div><p>the by-name form, for a mock class written by hand: every call of that function, whatever its arguments</p></div>

@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="index.html"><img class="on-light" src="logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.8</span>
+    <span class="version">0.7.9</span>
     <nav class="main" aria-label="Site">
       <a href="index.html" aria-current="page">Home</a>
       <a href="guide/index.html">Guide</a>
@@ -40,7 +40,7 @@
         <h1>Dependency injection, mocks, tests and GUI apps, <em>all built in.</em></h1>
         <p class="lede">Sharp ships with the tools most projects have to piece together from third-party libraries. Programs compile with <code>sharpc</code> and run on the Sharp VM.</p>
         <div class="actions">
-          <a class="btn primary" href="install.html">Download Sharp 0.7.8</a>
+          <a class="btn primary" href="install.html">Download Sharp 0.7.9</a>
           <a class="btn" href="guide/index.html">Read the guide</a>
         </div>
         <div class="runs"><span>Runs on <b>Windows</b></span><span><b>Linux x86-64</b></span><span><b>Raspberry Pi</b> (ARM)</span></div>
@@ -54,7 +54,7 @@
           <button role="tab" id="tab-files" aria-selected="false" data-show="files">files.sharp</button>
           <button role="tab" id="tab-null" aria-selected="false" data-show="null">null.sharp</button>
         </div>
-        <pre data-sample="di" class="sharp" hidden>mod app;
+        <pre data-sample="di" class="sharp" data-example="site/home_inject" hidden>mod app;
 
 interface greeting {
     def words() : string;
@@ -77,7 +77,7 @@ component app {
 def main() {
     door().open("ada");
 }</pre>
-        <pre data-sample="subject" class="sharp" hidden>mod app;
+        <pre data-sample="subject" class="sharp" data-example="site/home_test" data-check="tests" hidden>mod app;
 
 import ( std.testing, std.di )
 
@@ -106,7 +106,7 @@ tests "checkout" {
         expect(desk.sell(30)).should_be("declined");
     }
 }</pre>
-        <pre data-sample="files" class="sharp" hidden>mod app;
+        <pre data-sample="files" class="sharp" data-example="site/home_files" data-check="tests" hidden>mod app;
 
 import ( std.testing, std.io, std.time )
 
@@ -125,7 +125,7 @@ tests "diary" {
         expect(files.text("diary.txt")).should_be("2025: first snow\n");
     }
 }</pre>
-        <pre data-sample="null" class="sharp" hidden>mod app;
+        <pre data-sample="null" class="sharp" data-example="site/home_null" hidden>mod app;
 
 def place_of(words: string[], wanted: string) : _int64? {
     for(i : _int64 = 0; i &lt; sizeof(words); i++) {
@@ -145,7 +145,7 @@ def main() {
         println("no salt");
     }
 }</pre>
-        <pre data-sample="hello" class="sharp">mod app;
+        <pre data-sample="hello" class="sharp" data-example="hello">mod app;
 
 def main() {
     name := "world";
@@ -153,37 +153,19 @@ def main() {
 }</pre>
         <div class="out">
           <span class="label">Output</span>
-          <pre data-out="hello">hello, world!</pre>
-          <pre data-out="di" hidden>Good morning, ada!</pre>
-          <pre data-out="subject" hidden>checkout
+          <pre data-out="hello" data-example-output="hello">hello, world!</pre>
+          <pre data-out="di" data-example-output="site/home_inject" hidden>Good morning, ada!</pre>
+          <pre data-out="subject" data-example-output="site/home_test" hidden>checkout
   ok    the bank says no
 
 all 1 tests passed</pre>
-          <pre data-out="files" hidden>diary
+          <pre data-out="files" data-example-output="site/home_files" hidden>diary
   ok    a line starts with the year
 
 all 1 tests passed</pre>
-          <pre data-out="null" hidden>milk is at 1
+          <pre data-out="null" data-example-output="site/home_null" hidden>milk is at 1
 no salt</pre>
         </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="band">
-    <div class="wrap">
-      <div class="section-head">
-        <p class="eyebrow">New in 0.6.10</p>
-        <h2>What this version adds.</h2>
-        <p>Since 0.6.0.<a href="https://github.com/AndroDevcd/Sharp/blob/master/doc/CHANGELIST.md">The full change list</a></p>
-      </div>
-      <div class="tools">
-        <article><h3>Tests are declarations</h3><p><code>tests "basket" { test "a new basket is empty" { } }</code> in any file, with no <code>main</code>. <code>sharpc -tests</code> runs them.</p><a href="testing.html#tests-and-groups">See tests and groups</a></article>
-        <article><h3>Strings never change</h3><p><code>s += "x"</code> gives <code>s</code> a new string, and a string is one small object in memory.</p><a href="https://github.com/AndroDevcd/Sharp/blob/master/doc/CHANGELIST.md">See the change list</a></article>
-        <article><h3>Maps of plain numbers</h3><p><code>hash_map&lt;string, _int64&gt;</code> stores the numbers as they are, as keys or as values.</p><a href="std/std.collections.html">See the collections</a></article>
-        <article><h3>Generic code that knows its type</h3><p><code>if(t is _int64) { ... } else { ... }</code> is decided when the program is compiled.</p><a href="https://github.com/AndroDevcd/Sharp/blob/master/doc/CHANGELIST.md">See the change list</a></article>
-        <article><h3>Smaller objects</h3><p>A new heap: the header of every object is half as big, and its data sits right behind it.</p><a href="https://github.com/AndroDevcd/Sharp/blob/master/doc/CHANGELIST.md">See the change list</a></article>
-        <article><h3>Override completion in CLion</h3><p>Type the first letters of a function a class can override, and the editor writes the whole member.</p><a href="tools.html#clion">See the plugin</a></article>
       </div>
     </div>
   </section>
@@ -238,7 +220,7 @@ $ sharp hello
       </div>
       <div class="tools">
         <article><h3>sdb, the debugger</h3><p>Breakpoints, variables, threads and coroutines in the terminal.</p><a href="debugger.html">See the debugger</a></article>
-        <article><h3>Coverage and the profiler</h3><p>Which lines the tests ran, and where the time went. Each writes a report to open in a browser.</p><a href="tools.html">See the tools</a></article>
+        <article><h3>Coverage and the profiler</h3><p>Which lines the tests ran, in a report to open in a browser, and where the time went, in a table when the program ends.</p><a href="tools.html">See the tools</a></article>
         <article><h3>CLion plugin</h3><p>Errors as you type, find usages, rename, run, debug and coverage in CLion.</p><a href="tools.html#clion">See the plugin</a></article>
       </div>
     </div>

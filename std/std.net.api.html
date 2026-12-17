@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.8</span>
+    <span class="version">0.7.9</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -101,6 +101,7 @@
 <div class="fn" id="api_client.api_default_base_url"><div class="sig">def <b>api_default_base_url</b>(address: string)</div><p>(the written constructor&#x27;s) the address the annotation names: not a call of base_url</p></div>
 <div class="fn" id="api_client.api_proceed"><div class="sig">def <b>api_proceed</b>(asked: http_request, next: _int64) : http_response</div><p>the interceptor at <code>next</code>, or - behind the last - the server</p></div>
 <div class="fn" id="api_client.api_request"><div class="sig">def <b>api_request</b>(method: string, route: string) : http_request</div><p>a request for a route of this client</p></div>
+<div class="fn" id="api_client.api_request_at"><div class="sig">def <b>api_request_at</b>(method: string, address: string) : http_request</div><p>a request to a whole address, sent as it is (<code>@address</code>): no base_url in front of it</p></div>
 <div class="fn" id="api_client.api_send"><div class="sig">def <b>api_send</b>(asked: http_request) : http_response</div><p>send it; a status that is not 200 to 299 throws http_status_exception</p></div>
 <div class="fn" id="api_client.api_send_any"><div class="sig">def <b>api_send_any</b>(asked: http_request) : http_response</div><p>send it through the interceptors: the answer, whatever its status</p></div>
 <div class="fn" id="api_client.api_send_or_missing"><div class="sig">def <b>api_send_or_missing</b>(asked: http_request) : http_response?</div><p>send it; null when the server says 404, any other status that is not 200 to 299 throws</p></div>
@@ -110,6 +111,8 @@
 <div class="fn" id="api_client.header"><div class="sig">def <b>header</b>(name: string, value: string)</div><p>a header of every request of this client</p></div>
 <div class="fn" id="api_client.log"><div class="sig">def <b>log</b>(level: _int64)</div><p>print each request and answer: http_log.basic, headers, body</p></div>
 <div class="fn" id="api_client.retry"><div class="sig">def <b>retry</b>(times: _int64, wait: _int64)</div><p>try again when there is no answer or the server is busy (http_service.retry)</p></div>
+<div class="fn" id="api_client.retry-2"><div class="sig">def <b>retry</b>(policy: std.resilience#retry)</div><p>try again as a std.resilience policy says: its tries, its waits (http_service.retry)</p></div>
+<div class="fn" id="api_client.retry_statuses"><div class="sig">def <b>retry_statuses</b>(codes: _int32[])</div><p>the statuses tried again (429, 500, 502, 503, 504 unless said)</p></div>
 <div class="fn" id="api_client.timeout"><div class="sig">def <b>timeout</b>(milliseconds: _int64)</div><p>how long a request of this client may take, in milliseconds</p></div>
 <div class="fn" id="api_client.use"><div class="sig">def <b>use</b>(engine: http_engine)</div><p>send through another engine: a client with other settings</p></div>
 </div>
@@ -215,14 +218,14 @@ over the limit: add(&lt;caller&gt;:w&lt;k&gt;, -weight) takes the call back, and
 <section class="type" id="memory_backend">
 <h2><span class="kind">class</span> memory_backend</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/api/memory_backend.sharp">source</a></p>
-<p>A SHARED BACKEND IN THIS PROCESS&#x27;S MEMORY - both kinds (rate_cas_backend and rate_counter_backend) kept in a map under a lock: <code>backend.cas()</code> and <code>backend.counters()</code> are the two views of it, for <code>limits.use_cas(...)</code> / <code>use_counters(...)</code> and the kit. (Two views and not one class with both interfaces: a class that implements two interfaces with a function of the same name cannot be called through the second of them - a fault of the language that was found writing this.)</p>
+<p>A SHARED BACKEND IN THIS PROCESS&#x27;S MEMORY - both kinds (rate_cas_backend and rate_counter_backend) kept in a map under a lock: <code>backend.exact()</code> and <code>backend.counters()</code> are the two views of it, for <code>limits.use_cas(...)</code> / <code>use_counters(...)</code> and the kit. (Two views and not one class with both interfaces: a class that implements two interfaces with a function of the same name cannot be called through the second of them - a fault of the language that was found writing this.)</p>
 <p>It shares nothing: it is the reference every other backend is written after (what <code>update</code>, <code>add</code>, ttl and the clock must do, in the smallest code that does it), the stand-in for tests of a limit built on the shared stores without a platform, and what <code>rate_backend_kit</code> is first run against. The clock is the system&#x27;s, or <code>use_clock(...)</code> for tests that move it by hand.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="memory_backend.add"><div class="sig">def <b>add</b>(key: string, delta: _int64, ttl_ms: _int64) : _int64</div></div>
-<div class="fn" id="memory_backend.cas"><div class="sig">def <b>cas</b>() : rate_cas_backend</div><p>the compare-and-set view</p></div>
 <div class="fn" id="memory_backend.clock_ms"><div class="sig">def <b>clock_ms</b>() : _int64</div></div>
 <div class="fn" id="memory_backend.close"><div class="sig">def <b>close</b>()</div></div>
 <div class="fn" id="memory_backend.counters"><div class="sig">def <b>counters</b>() : rate_counter_backend</div><p>the counter view</p></div>
+<div class="fn" id="memory_backend.exact"><div class="sig">def <b>exact</b>() : rate_cas_backend</div><p>the exact view (compare and set): a rate_cas_backend, as redis_backend.exact()</p></div>
 <div class="fn" id="memory_backend.read"><div class="sig">def <b>read</b>(key: string) : _int64</div></div>
 <div class="fn" id="memory_backend.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many keys are held (and not forgotten yet)</p></div>
 <div class="fn" id="memory_backend.update"><div class="sig">def <b>update</b>(key: string, ttl_ms: _int64, change: (string?)(string)) : string</div></div>
@@ -450,7 +453,7 @@ limits.on_event({ e -&gt; println(e.kind + &quot; &quot; + e.bucket + &quot; &qu
 <div class="fn" id="rate_limiting.on_event"><div class="sig">def <b>on_event</b>(hook: (rate_event)()) : self</div><p><code>hook</code> is told of every blocked call, every call shadow mode would have blocked, near limits, burst hits and failures of the store (see rate_event)</p></div>
 <div class="fn" id="rate_limiting.set_clock"><div class="sig">def <b>set_clock</b>(milliseconds: ()(_int64)) : self</div><p>the clock in milliseconds (the system clock without saying): for tests, which then do not have to wait</p></div>
 <div class="fn" id="rate_limiting.store"><div class="sig">def <b>store</b>() : rate_store</div><p>the store in use (a memory store when none was chosen)</p></div>
-<div class="fn" id="rate_limiting.trust_proxy"><div class="sig">def <b>trust_proxy</b>(range: string) : self</div><p>Believe a proxy: when a call comes from an address in <code>range</code> (one address, or an IPv4 range as <code>10.0.0.0/8</code>), the client is told by the <code>X-Forwarded-For</code> header the proxy wrote. Say it once for each range.</p></div>
+<div class="fn" id="rate_limiting.trust_proxy"><div class="sig">def <b>trust_proxy</b>(range: string) : self</div><p>Believe a proxy: when a call comes from an address in <code>range</code> (one address, or a range: <code>10.0.0.0/8</code>, <code>fd00::/8</code>, <code>::1</code>), the client is told by the <code>X-Forwarded-For</code> header the proxy wrote. Say it once for each range. A version 4 range also holds those addresses written as <code>::ffff:10.1.2.3</code> (see ip_network). Throws parse_exception when <code>range</code> is not an address or a range.</p></div>
 <div class="fn" id="rate_limiting.use_cas"><div class="sig">def <b>use_cas</b>(backend: rate_cas_backend) : self</div><p>ONE LIMIT FOR MANY SERVERS on any platform that can change a value atomically (a rate_cas_backend, rate_backend.sharp): the exact limit, every rule - see cas_rate_store. The keys begin with &quot;ratelimit:&quot;; the algorithm is given the backend&#x27;s clock.</p></div>
 <div class="fn" id="rate_limiting.use_counters"><div class="sig">def <b>use_counters</b>(backend: rate_counter_backend) : self</div><p>ONE LIMIT FOR MANY SERVERS on any platform that can add to a number atomically (a rate_counter_backend): sliding windows only - see counter_rate_store.</p></div>
 <div class="fn" id="rate_limiting.use_file"><div class="sig">def <b>use_file</b>(path: string, shared: bool) : self</div><p>The counts in the SQLite file <code>path</code>. <code>shared</code>: the file is the same for every process of a server, so a limit is one limit for all of them; otherwise each process has a file of its own (<code>path</code> with <code>-</code> and the process&#x27;s number at the end), and the limit is each one&#x27;s.</p></div>

@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.8</span>
+    <span class="version">0.7.9</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -385,7 +385,7 @@ http_requests_in_flight                                 gauge        requests be
 http_request_duration_seconds{method,route,status}      histogram    seconds from the request&#x27;s start to its answer
 http_response_size_bytes{method,route}                  histogram    bytes of the answer&#x27;s body (10 ... 10 million)</pre></div>
 <p>THE ROUTE LABEL IS THE PATTERN - &quot;/users/{id}&quot;, as it was registered - never the path asked for (&quot;/users/7&quot;): so the number of series follows the routes you wrote, not what a stranger types into the address bar. (With <code>attach</code>, a path no listed pattern fits is &quot;unmatched&quot;; with <code>instrument</code> a path no route fits never reaches a handler and is not counted at all.) The series are capped besides: series_set. Method is the HTTP method as sent, upper case.</p>
-<p>TWO WAYS IN - <code>instrument(server)</code> gives a server whose GET / POST / PUT / PATCH / DELETE / add register wrapped handlers: the wrapper knows the pattern, counts the request in flight, times the handler, and records what it answered - also when it THROWS (an http_error is the status it carries, anything else 500). This is exact, and it is the way to use. - <code>attach(server, patterns)</code> uses the server&#x27;s before and after hooks, for routes already written. A hook cannot know the route, so it is matched against the <code>patterns</code> you list; and the server does NOT run the after hooks of a request whose handler threw (that includes the 404 and 405 the server gives itself, and every http_error): such a request is recorded when the NEXT request on the same worker begins - as 404 when no pattern fits it, else as 500, whatever status it really had - and stays &quot;in flight&quot; until then. Use <code>instrument</code> where the status of errors must be right.</p>
+<p>TWO WAYS IN - <code>instrument(server)</code> gives a server whose GET / POST / PUT / PATCH / DELETE / add register wrapped handlers: the wrapper knows the pattern, counts the request in flight, times the handler, and records what it answered - also when it THROWS (an http_error is the status it carries, anything else 500). This is exact, and it is the way to use. - <code>attach(server, patterns)</code> uses the server&#x27;s before and after hooks, for routes already written. A hook cannot know the route, so it is matched against the <code>patterns</code> you list. The server runs the after hooks also for a request whose handler threw, with the answer it made of the error (an http_error its status, anything else 500), so those are counted at once. Not counted: the answers the server gives before any hook (a 503 when it is too busy, a 400 for a request it cannot read).</p>
 <p>Counting costs an atomic add or two and a lookup in a table that is read without a lock; see series_set.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="metrics_http.handler"><div class="sig">static def <b>handler</b>(source: registry) : (http_exchange)()</div><p>the handler itself, for a route you register another way</p></div>

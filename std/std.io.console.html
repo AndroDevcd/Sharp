@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.8</span>
+    <span class="version">0.7.9</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -84,7 +84,7 @@
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / <a href="std.io.html">std.io</a> / std.io.console</p>
 <h1>std.io.console <small>module</small></h1>
-<p class="contents"><a href="#ansi">ansi</a> <a href="#console">console</a> <a href="#console_line_end">console_line_end</a> <a href="#functions">functions</a></p>
+<p class="contents"><a href="#ansi">ansi</a> <a href="#console">console</a> <a href="#console_device">console_device</a> <a href="#console_hal">console_hal</a> <a href="#console_line_end">console_line_end</a> <a href="#console_streams">console_streams</a> <a href="#functions">functions</a></p>
 <section class="type" id="ansi">
 <h2><span class="kind">class</span> ansi</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/console/ansi.sharp">source</a></p>
@@ -153,43 +153,107 @@ if(console.confirm(&quot;Continue?&quot;)) { ... }</pre></div>
 <div class="fn" id="console.read_number"><div class="sig">static def <b>read_number</b>(message: string) : decimal</div><p>Ask for a number, with or without fraction (3, -0.5, 1e6); asks again until the answer is one. Spaces around the number are ignored. Throws io_exception when the input has ended.</p></div>
 </div>
 </section>
+<section class="type" id="console_device">
+<h2><span class="kind">interface</span> console_device</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/console/console_device.sharp">source</a></p>
+<p>THE CONSOLE: the one place the library writes what a program prints and reads what is typed.</p>
+<p><code>print</code>, <code>println</code>, <code>eprint</code>, <code>eprintln</code>, <code>read_line</code>, <code>read_char</code>, <code>key_waiting</code> and <code>flush</code> - and everything made of them, the <code>console</code> class among it - ask a console_device. There are two:</p>
+<div class="code"><pre class="sharp">console_hal         the real console (HAL: the layer over the hardware):
+                    the program&#x27;s output and error output, and the
+                    keyboard or whatever the input is. What a program gets.
+mock_console_hal    what a test puts in its place: everything printed is
+                    kept to be looked at, and the input is what the test
+                    gave.  con := test_console();   (std.testing)</pre></div>
+<p>Which one is decided by the component below (std.di): the definition is <code>replaceable</code>, so a test&#x27;s stand-in holds for that test - on every thread the program prints from - and the real console is back after it.</p>
+<p>TWO WAYS OUT. What <code>print</code> writes is the program&#x27;s output (stdout): what a pipe passes on and <code>&gt; file</code> keeps. What <code>eprint</code> writes is its ERROR output (stderr): messages for the person, which <code>2&gt; file</code> keeps apart - usage lines, errors, progress. Both reach the same screen in the order they were written.</p>
+<h3>Functions</h3><div>
+<div class="fn" id="console_device.flush"><div class="sig">def <b>flush</b>()</div><p>everything written so far is out when this returns</p></div>
+<div class="fn" id="console_device.key_waiting"><div class="sig">def <b>key_waiting</b>() : bool</div><p>is a character waiting to be read, without waiting for one?</p></div>
+<div class="fn" id="console_device.read_char"><div class="sig">def <b>read_char</b>(echo: bool) : _int64</div><p>the next character of the input, shown on the screen when <code>echo</code>; -1 when the input has ended</p></div>
+<div class="fn" id="console_device.write"><div class="sig">def <b>write</b>(text: _int8[]?, line_end: bool, to_error: bool)</div><p><code>text</code> (null: nothing), a line end after it when <code>line_end</code> - to the error output when <code>to_error</code></p></div>
+</div>
+</section>
+<section class="type" id="console_hal">
+<h2><span class="kind">class</span> console_hal</h2>
+<p class="meta"><code>: console_device</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/console/console_device.sharp">source</a></p>
+<p>the real console: the runtime&#x27;s output, error output and input</p>
+<h3>Functions</h3><div>
+<div class="fn" id="console_hal.flush"><div class="sig">override def <b>flush</b>()</div></div>
+<div class="fn" id="console_hal.key_waiting"><div class="sig">override def <b>key_waiting</b>() : bool</div></div>
+<div class="fn" id="console_hal.read_char"><div class="sig">override def <b>read_char</b>(echo: bool) : _int64</div></div>
+<div class="fn" id="console_hal.write"><div class="sig">override def <b>write</b>(text: _int8[]?, line_end: bool, to_error: bool)</div></div>
+</div>
+</section>
 <section class="type" id="console_line_end">
 <h2><span class="kind">class</span> console_line_end</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/console/console_functions.sharp">source</a></p>
 <p>what read_line() remembers between two lines</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>after_return</code></td><td><code>_int64</code></td><td>1 when the last line read ended with <code>\r</code>: a <code>\n</code> right after it belongs to that line end</td></tr></table></div>
 </section>
+<section class="type" id="console_streams">
+<h2><span class="kind">component</span> console_streams</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/console/console_device.sharp">source</a></p>
+<p>where a program&#x27;s console is: the real one, unless a test put one of its own in its place (test_console(), std.testing)</p>
+</section>
 <section class="type" id="functions"><h2>Functions</h2><div>
-<div class="fn" id="exit"><div class="sig">def <b>exit</b>(val : int)</div></div>
-<div class="fn" id="exit-2"><div class="sig">def <b>exit</b>()</div></div>
+<div class="fn" id="eprint"><div class="sig">def <b>eprint</b>(data: _int8[])</div></div>
+<div class="fn" id="eprint-2"><div class="sig">def <b>eprint</b>(str: string)</div></div>
+<div class="fn" id="eprint-3"><div class="sig">def <b>eprint</b>(flag: bool)</div></div>
+<div class="fn" id="eprint-4"><div class="sig">def <b>eprint</b>(data: decimal)</div></div>
+<div class="fn" id="eprint-5"><div class="sig">def <b>eprint</b>(data: double)</div></div>
+<div class="fn" id="eprint-6"><div class="sig">def <b>eprint</b>(o: printable?)</div></div>
+<div class="fn" id="eprintln"><div class="sig">def <b>eprintln</b>(data: _int8[])</div></div>
+<div class="fn" id="eprintln-2"><div class="sig">def <b>eprintln</b>(str: string)</div></div>
+<div class="fn" id="eprintln-3"><div class="sig">def <b>eprintln</b>(flag: bool)</div></div>
+<div class="fn" id="eprintln-4"><div class="sig">def <b>eprintln</b>(data: decimal)</div></div>
+<div class="fn" id="eprintln-5"><div class="sig">def <b>eprintln</b>(o: printable?)</div></div>
+<div class="fn" id="eprintln-6"><div class="sig">def <b>eprintln</b>()</div></div>
+<div class="fn" id="eprintln-7"><div class="sig">def <b>eprintln</b>(data: decimal[])</div></div>
+<div class="fn" id="eprintln-8"><div class="sig">def <b>eprintln</b>(data: _int16[])</div></div>
+<div class="fn" id="eprintln-9"><div class="sig">def <b>eprintln</b>(data: _int32[])</div></div>
+<div class="fn" id="eprintln-10"><div class="sig">def <b>eprintln</b>(data: _int64[])</div></div>
+<div class="fn" id="eprintln-11"><div class="sig">def <b>eprintln</b>(data: _uint8[])</div></div>
+<div class="fn" id="eprintln-12"><div class="sig">def <b>eprintln</b>(data: _uint16[])</div></div>
+<div class="fn" id="eprintln-13"><div class="sig">def <b>eprintln</b>(data: _uint32[])</div></div>
+<div class="fn" id="eprintln-14"><div class="sig">def <b>eprintln</b>(data: _uint64[])</div></div>
+<div class="fn" id="exit"><div class="sig">def <b>exit</b>(val : int)</div><p>End the program with <code>val</code> as its exit code (0: all went well). Inside a test it ends the test instead - it throws a program_exit (std) the test can read with exit_code_of { } (std.testing).</p></div>
+<div class="fn" id="exit-2"><div class="sig">def <b>exit</b>()</div><p>end the program: exit(0)</p></div>
+<div class="fn" id="flush"><div class="sig">def <b>flush</b>()</div><p>Everything printed so far is out when this returns. Rarely needed: the runtime flushes on its own (see print above).</p></div>
+<div class="fn" id="key_waiting"><div class="sig">def <b>key_waiting</b>() : bool</div><p>IS A KEY WAITING TO BE READ? - without waiting for one.</p>
+<p><code>read_char()</code> waits until a key is pressed, which stops everything else the program does. A program that has to keep going - a game&#x27;s loop, a machine&#x27;s control loop - asks first:</p>
+<div class="code"><pre class="sharp">if(key_waiting()) {
+    key := read_raw_char();         // comes back at once: the key is already there
+}</pre></div>
+<p>(C: kbhit(). Java has no such thing: System.in.available() is the nearest.) It is false when the input is not a console at all (a file, a pipe that has ended).</p></div>
 <div class="fn" id="nano_time"><div class="sig">def <b>nano_time</b>() : long</div><p>nanoseconds since 1970-01-01T00:00:00Z</p></div>
-<div class="fn" id="print"><div class="sig">def <b>print</b>(data: _int8[])</div><p>PRINTING. print() writes its value, println() the value and a line end.</p>
-<p>What is printed goes into a buffer of the runtime and reaches the screen (or the file, or the program that reads it) a few milliseconds later, in large pieces - at once when the program waits for input or ends. Nothing here flushes, and a program does not have to: flush() is for the rare case that the output must be out before the very next instruction.</p>
-<p>A text is handed to the runtime whole (<code>print_bytes</code>), a line end with it: println(&quot;...&quot;) is one step, however long the line.</p></div>
+<div class="fn" id="print"><div class="sig">def <b>print</b>(data: _int8[])</div><p>PRINTING. print() writes its value, println() the value and a line end; eprint() and eprintln() the same to the ERROR output (stderr), for messages to the person rather than the program&#x27;s results - a usage line, an error, progress. Each takes what the other takes:</p>
+<div class="code"><pre class="sharp">println(&quot;done: &quot; + count);              the program&#x27;s output: what `&gt; file` keeps
+eprintln(&quot;error: no file &quot; + name);     the error output: what `2&gt; file` keeps</pre></div>
+<p>Every value is turned into its text once and handed to the console (console_device.sharp) whole, a line end with it: println(&quot;...&quot;) is one step, however long the line. A test can put a console of its own in its place and read what was printed (test_console(), std.testing).</p>
+<p>What is printed goes into a buffer of the runtime and reaches the screen (or the file, or the program that reads it) a few milliseconds later, in large pieces - at once when the program waits for input or ends. Nothing here flushes, and a program does not have to: flush() is for the rare case that the output must be out before the very next instruction. The error output is not held back: it is out at once, after everything printed before it.</p></div>
 <div class="fn" id="print-2"><div class="sig">def <b>print</b>(str: string)</div></div>
 <div class="fn" id="print-3"><div class="sig">def <b>print</b>(flag: bool)</div></div>
 <div class="fn" id="print-4"><div class="sig">def <b>print</b>(data: decimal)</div></div>
-<div class="fn" id="print-5"><div class="sig">def <b>print</b>(o: printable?)</div></div>
-<div class="fn" id="print-6"><div class="sig">def <b>print</b>(data: double)</div></div>
-<div class="fn" id="println"><div class="sig">def <b>println</b>(data: decimal[])</div></div>
-<div class="fn" id="println-2"><div class="sig">def <b>println</b>(data: _int8[])</div></div>
-<div class="fn" id="println-3"><div class="sig">def <b>println</b>(data: _int16[])</div></div>
-<div class="fn" id="println-4"><div class="sig">def <b>println</b>(data: _int32[])</div></div>
-<div class="fn" id="println-5"><div class="sig">def <b>println</b>(data: _int64[])</div></div>
-<div class="fn" id="println-6"><div class="sig">def <b>println</b>(data: _uint8[])</div></div>
-<div class="fn" id="println-7"><div class="sig">def <b>println</b>(data: _uint16[])</div></div>
-<div class="fn" id="println-8"><div class="sig">def <b>println</b>(data: _uint32[])</div></div>
-<div class="fn" id="println-9"><div class="sig">def <b>println</b>(data: _uint64[])</div></div>
-<div class="fn" id="println-10"><div class="sig">def <b>println</b>(flag: bool)</div></div>
-<div class="fn" id="println-11"><div class="sig">def <b>println</b>(data: decimal)</div></div>
-<div class="fn" id="println-12"><div class="sig">def <b>println</b>()</div></div>
-<div class="fn" id="println-13"><div class="sig">def <b>println</b>(e: _enum_)</div></div>
-<div class="fn" id="println-14"><div class="sig">def <b>println</b>(str: string)</div></div>
-<div class="fn" id="println-15"><div class="sig">def <b>println</b>(o: printable?)</div></div>
-<div class="fn" id="read_char"><div class="sig">def <b>read_char</b>() : char</div></div>
+<div class="fn" id="print-5"><div class="sig">def <b>print</b>(data: double)</div></div>
+<div class="fn" id="print-6"><div class="sig">def <b>print</b>(o: printable?)</div></div>
+<div class="fn" id="println"><div class="sig">def <b>println</b>(data: _int8[])</div></div>
+<div class="fn" id="println-2"><div class="sig">def <b>println</b>(str: string)</div></div>
+<div class="fn" id="println-3"><div class="sig">def <b>println</b>(flag: bool)</div></div>
+<div class="fn" id="println-4"><div class="sig">def <b>println</b>(data: decimal)</div></div>
+<div class="fn" id="println-5"><div class="sig">def <b>println</b>(o: printable?)</div></div>
+<div class="fn" id="println-6"><div class="sig">def <b>println</b>()</div><p>a line end alone</p></div>
+<div class="fn" id="println-7"><div class="sig">def <b>println</b>(data: decimal[])</div></div>
+<div class="fn" id="println-8"><div class="sig">def <b>println</b>(data: _int16[])</div></div>
+<div class="fn" id="println-9"><div class="sig">def <b>println</b>(data: _int32[])</div></div>
+<div class="fn" id="println-10"><div class="sig">def <b>println</b>(data: _int64[])</div></div>
+<div class="fn" id="println-11"><div class="sig">def <b>println</b>(data: _uint8[])</div></div>
+<div class="fn" id="println-12"><div class="sig">def <b>println</b>(data: _uint16[])</div></div>
+<div class="fn" id="println-13"><div class="sig">def <b>println</b>(data: _uint32[])</div></div>
+<div class="fn" id="println-14"><div class="sig">def <b>println</b>(data: _uint64[])</div></div>
+<div class="fn" id="read_char"><div class="sig">def <b>read_char</b>() : char</div><p>the next character typed, shown on the screen; -1 when the input has ended</p></div>
 <div class="fn" id="read_line"><div class="sig">def <b>read_line</b>() : string</div></div>
 <div class="fn" id="read_passwd"><div class="sig">def <b>read_passwd</b>() : string</div></div>
-<div class="fn" id="read_raw_char"><div class="sig">def <b>read_raw_char</b>() : char</div></div>
+<div class="fn" id="read_raw_char"><div class="sig">def <b>read_raw_char</b>() : char</div><p>the next character typed, not shown (a password); -1 when the input has ended</p></div>
 <div class="fn" id="utc_mills"><div class="sig">def <b>utc_mills</b>() : long</div><p>milliseconds since 1970-01-01T00:00:00Z (dates, durations and clocks: std.time)</p></div>
 </div></section>
     </main>

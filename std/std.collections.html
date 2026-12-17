@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.8</span>
+    <span class="version">0.7.9</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -251,6 +251,7 @@ d.remove_last();                                     // 3</pre></div>
 <div class="fn" id="deque.size"><div class="sig">def <b>size</b>() : _int64</div><p>Number of elements. O(1).</p></div>
 <div class="fn" id="deque.to_array"><div class="sig">def <b>to_array</b>() : T[]</div><p>A new array with the elements from front to back (length 0 when empty). O(n).</p></div>
 <div class="fn" id="deque.to_list"><div class="sig">def <b>to_list</b>() : list&lt;T&gt;</div><p>A new <code>list</code> with the elements from front to back. O(n).</p></div>
+<div class="fn" id="deque.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>&quot;[a, b, c]&quot;, the elements front to back, as Kotlin writes a collection: text unquoted, a null item <code>null</code> (see std&#x27;s item_text). O(n).</p></div>
 </div>
 </section>
 <section class="type" id="hash_set">
@@ -288,6 +289,7 @@ seen.size();            // 1</pre></div>
 <div class="fn" id="hash_set.subtract"><div class="sig">def <b>subtract</b>(other: hash_set&lt;T&gt;) : hash_set&lt;T&gt;</div><p>A new set with the elements of this set that are NOT in <code>other</code>. Neither set is changed. O(n).</p></div>
 <div class="fn" id="hash_set.to_array"><div class="sig">def <b>to_array</b>() : T[]</div><p>A new array with the elements in the order they were added (length 0 when empty). O(n).</p></div>
 <div class="fn" id="hash_set.to_list"><div class="sig">def <b>to_list</b>() : list&lt;T&gt;</div><p>A new <code>list</code> with the elements in the order they were added. O(n).</p></div>
+<div class="fn" id="hash_set.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>&quot;[a, b, c]&quot;, the elements in the order they were added, as Kotlin writes a collection: text unquoted, a null item <code>null</code> (see std&#x27;s item_text). O(n).</p></div>
 <div class="fn" id="hash_set.union"><div class="sig">def <b>union</b>(other: hash_set&lt;T&gt;) : hash_set&lt;T&gt;</div><p>A new set with the elements that are in this set, in <code>other</code>, or in both. Neither set is changed. O(n + m).</p></div>
 </div>
 </section>
@@ -327,6 +329,7 @@ seen.size();            // 1</pre></div>
 <p>@throws out_of_bounds_exception when from &lt; 0, to &gt; size() or from &gt; to</p></div>
 <div class="fn" id="immutable_list.to_array"><div class="sig">def <b>to_array</b>() : T[]</div><p>A new array with the elements (a copy: writing to it does not affect this list). O(n).</p></div>
 <div class="fn" id="immutable_list.to_list"><div class="sig">def <b>to_list</b>() : list&lt;T&gt;</div><p>A new, ordinary (changeable) <code>list</code> with the elements. O(n).</p></div>
+<div class="fn" id="immutable_list.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>&quot;[a, b, c]&quot;, the elements in order, as Kotlin writes a collection: text unquoted, a null item <code>null</code> (see std&#x27;s item_text). O(n).</p></div>
 </div>
 </section>
 <section class="type" id="iterable">
@@ -404,6 +407,7 @@ foreach(entry in ages)
 <p>@return true when the key was removed, false when the map did not have it</p></div>
 <div class="fn" id="linked_hash_map.size"><div class="sig">def <b>size</b>() : _int64</div><p>Number of key/value pairs. O(1).</p></div>
 <div class="fn" id="linked_hash_map.take"><div class="sig">def <b>take</b>(key: K) : V?</div><p>Remove a key and return the value that was stored for it, or null when the map did not have the key. O(1) on average.</p></div>
+<div class="fn" id="linked_hash_map.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>&quot;{k=v, ...}&quot;, as Kotlin writes a map: key=value in the order entries() gives, text unquoted, null as <code>null</code> (see std&#x27;s map_text). O(n).</p></div>
 <div class="fn" id="linked_hash_map.update"><div class="sig">def <b>update</b>(key: K, start: V, change: (V)(V)) : V</div><p>Change the value of a key with one lookup: the block gets the value the key has - or <code>start</code> when the map does not have the key - and what it gives is stored (a new key goes to the end of the order). Returns the value stored. The block must not change the map. O(1) on average.</p>
 <div class="code"><pre class="sharp">counts.update(word, 0) { old -&gt; old + 1 };</pre></div></div>
 <div class="fn" id="linked_hash_map.values"><div class="sig">def <b>values</b>() : list&lt;V&gt;</div><p>A new <code>list</code> with all values, in the insertion order of their keys. O(n).</p></div>
@@ -470,6 +474,7 @@ foreach(name in names) println(name);        // a, b</pre></div>
 <div class="fn" id="linked_list.size"><div class="sig">def <b>size</b>() : _int64</div><p>Number of elements in the list. O(1).</p></div>
 <div class="fn" id="linked_list.to_array"><div class="sig">def <b>to_array</b>() : T[]</div><p>A new array with the elements in list order (length 0 for an empty list). O(n).</p></div>
 <div class="fn" id="linked_list.to_list"><div class="sig">def <b>to_list</b>() : list&lt;T&gt;</div><p>A new <code>list</code> with the elements in list order. O(n).</p></div>
+<div class="fn" id="linked_list.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>&quot;[a, b, c]&quot;, the elements first to last, as Kotlin writes a collection: text unquoted, a null item <code>null</code> (see std&#x27;s item_text). O(n).</p></div>
 </div>
 </section>
 <section class="type" id="linked_list_iterator">
@@ -532,6 +537,7 @@ pq.poll();      // 3</pre></div>
 <div class="fn" id="priority_queue.size"><div class="sig">def <b>size</b>() : _int64</div><p>Number of elements. O(1).</p></div>
 <div class="fn" id="priority_queue.to_list"><div class="sig">def <b>to_list</b>() : list&lt;T&gt;</div><p>A new <code>list</code> with all elements in priority order. The queue is not changed. O(n log n).</p></div>
 <div class="fn" id="priority_queue.to_sorted_array"><div class="sig">def <b>to_sorted_array</b>() : T[]</div><p>A new array with all elements in priority order (smallest first). The queue itself is not changed. O(n log n).</p></div>
+<div class="fn" id="priority_queue.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>&quot;[a, b, c]&quot;, the elements in priority order, as Kotlin writes a collection: text unquoted, a null item <code>null</code> (see std&#x27;s item_text). O(n).</p></div>
 </div>
 </section>
 <section class="type" id="queue">
@@ -566,6 +572,7 @@ q.peek();               // &quot;second&quot; (stays in the queue)</pre></div>
 <div class="fn" id="queue.size"><div class="sig">def <b>size</b>() : _int64</div><p>Number of waiting elements. O(1).</p></div>
 <div class="fn" id="queue.to_array"><div class="sig">def <b>to_array</b>() : T[]</div><p>A new array with the elements in the order they would be dequeued. O(n).</p></div>
 <div class="fn" id="queue.to_list"><div class="sig">def <b>to_list</b>() : list&lt;T&gt;</div><p>A new <code>list</code> with the elements in the order they would be dequeued. O(n).</p></div>
+<div class="fn" id="queue.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>&quot;[a, b, c]&quot;, the elements in dequeue order, as Kotlin writes a collection: text unquoted, a null item <code>null</code> (see std&#x27;s item_text). O(n).</p></div>
 </div>
 </section>
 <section class="type" id="stack">
@@ -597,6 +604,7 @@ s.peek();       // 2 (stays on the stack)</pre></div>
 <div class="fn" id="stack.size"><div class="sig">def <b>size</b>() : _int64</div><p>Number of elements on the stack. O(1).</p></div>
 <div class="fn" id="stack.to_array"><div class="sig">def <b>to_array</b>() : T[]</div><p>A new array with the elements from the top down (length 0 when empty). O(n).</p></div>
 <div class="fn" id="stack.to_list"><div class="sig">def <b>to_list</b>() : list&lt;T&gt;</div><p>A new <code>list</code> with the elements from the top down. O(n).</p></div>
+<div class="fn" id="stack.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>&quot;[a, b, c]&quot;, the elements from the top down, as Kotlin writes a collection: text unquoted, a null item <code>null</code> (see std&#x27;s item_text). O(n).</p></div>
 </div>
 </section>
 <section class="type" id="tree_map">
@@ -661,6 +669,7 @@ foreach(entry in prices) ...  // 10, 20, 30</pre></div>
 <div class="fn" id="tree_map.sub_map"><div class="sig">def <b>sub_map</b>(from: K, to: K) : tree_map&lt;K, V&gt;</div><p>A new, independent map with the pairs whose keys k satisfy from &lt;= k &lt; to. O(m log m) for m copied pairs.</p></div>
 <div class="fn" id="tree_map.tail_map"><div class="sig">def <b>tail_map</b>(from: K) : tree_map&lt;K, V&gt;</div><p>A new, independent map with the pairs whose keys are &gt;= <code>from</code>. O(m log m).</p></div>
 <div class="fn" id="tree_map.take"><div class="sig">def <b>take</b>(key: K) : V?</div><p>Remove a key and return the value that was stored for it, or null when the map did not have the key. O(log n).</p></div>
+<div class="fn" id="tree_map.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>&quot;{k=v, ...}&quot;, as Kotlin writes a map: key=value in the order entries() gives, text unquoted, null as <code>null</code> (see std&#x27;s map_text). O(n).</p></div>
 <div class="fn" id="tree_map.values"><div class="sig">def <b>values</b>() : list&lt;V&gt;</div><p>A new <code>list</code> with all values, in the ascending order of their keys. O(n).</p></div>
 </div>
 </section>
@@ -738,6 +747,7 @@ foreach(p in primes)    // 2, 5, 7</pre></div>
 <div class="fn" id="tree_set.tail"><div class="sig">def <b>tail</b>(from: T) : list&lt;T&gt;</div><p>The elements greater than or equal to <code>from</code>, in ascending order.</p></div>
 <div class="fn" id="tree_set.to_array"><div class="sig">def <b>to_array</b>() : T[]</div><p>A new array with the elements in ascending order (length 0 when empty). O(n).</p></div>
 <div class="fn" id="tree_set.to_list"><div class="sig">def <b>to_list</b>() : list&lt;T&gt;</div><p>A new <code>list</code> with the elements in ascending order. O(n).</p></div>
+<div class="fn" id="tree_set.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>&quot;[a, b, c]&quot;, the elements in ascending order, as Kotlin writes a collection: text unquoted, a null item <code>null</code> (see std&#x27;s item_text). O(n).</p></div>
 </div>
 </section>
 <section class="type" id="var_arrays">

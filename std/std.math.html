@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.8</span>
+    <span class="version">0.7.9</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -79,7 +79,107 @@
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / std.math</p>
 <h1>std.math <small>module</small></h1>
-<p class="contents"><a href="#big_integer">big_integer</a> <a href="#bits">bits</a> <a href="#circle">circle</a> <a href="#complex">complex</a> <a href="#fraction">fraction</a> <a href="#matrix">matrix</a> <a href="#rect">rect</a> <a href="#statistics">statistics</a> <a href="#vector2">vector2</a> <a href="#vector3">vector3</a> <a href="#functions">functions</a> <a href="#constants">constants</a></p>
+<p class="contents"><a href="#big_decimal">big_decimal</a> <a href="#big_decimal_cut">big_decimal_cut</a> <a href="#big_decimal_digits">big_decimal_digits</a> <a href="#big_integer">big_integer</a> <a href="#bits">bits</a> <a href="#circle">circle</a> <a href="#complex">complex</a> <a href="#fraction">fraction</a> <a href="#matrix">matrix</a> <a href="#rect">rect</a> <a href="#rounding_mode">rounding_mode</a> <a href="#statistics">statistics</a> <a href="#vector2">vector2</a> <a href="#vector3">vector3</a> <a href="#functions">functions</a> <a href="#constants">constants</a></p>
+<section class="type" id="big_decimal">
+<h2><span class="kind">class</span> big_decimal</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/math/numbers/big_decimal.sharp">source</a></p>
+<p>An exact decimal number of any size: 0.1 + 0.2 is 0.3, not 0.30000000000000004. For money and anything that must add up to the cent. A port of decimal.js (JavaScript): the arithmetic, the rounding and the text are the same, and decimal.js&#x27;s own tests run against it.</p>
+<div class="code"><pre class="sharp">price := big_decimal.of(&quot;19.99&quot;);
+total := price * 3;                                 // 59.97
+println(total.to_string());
+println((big_decimal.of(0.1) + 0.2).to_string());   // 0.3
+share := total.divide(7, 10, half_even);            // 8.567142857 (10 significant digits)
+println(share.to_fixed(2));                         // &quot;8.57&quot;</pre></div>
+<p>(Python: decimal.Decimal. Java: java.math.BigDecimal. Go: shopspring/decimal or math/big&#x27;s Float. JavaScript: decimal.js.)</p>
+<p>MAKING ONE big_decimal.of(&quot;19.99&quot;)        from text: [+ or -] digits [. digits] [e or E [+ or -] digits]; &quot;.5&quot;, &quot;5.&quot; and &quot;1_000.5&quot; (an _ between digits) are read too. Exact: never rounded. big_decimal.of(19.99)          from a native number (decimal), by its SHORTEST text - the digits you wrote and see printed: of(0.1) is 0.1. This is what decimal.js does with a number. big_decimal.exactly(0.1)       from a native number, EVERY binary digit it holds: 0.1000000000000000055511151231257827021181583404541015625 (Python&#x27;s Decimal(0.1)) big_decimal.of(42)             from a whole number (_int64), exact big_decimal.of(big)            from a big_integer, exact</p>
+<p>PRECISION: HOW MANY DIGITS A RESULT KEEPS As in decimal.js (and Python), every + - * / sqrt and pow result is rounded to <code>big_decimal.precision</code> SIGNIFICANT digits (default 20) by <code>big_decimal.rounding</code> (default half_up). Sums and products of money amounts stay far below 20 digits, so they are exact; a division like 1 / 3 needs the limit. Two ways to choose:</p>
+<div class="code"><pre class="sharp">big_decimal.precision = 50;  big_decimal.rounding = half_even;     // for the whole program (set once, at the start)
+a.divide(b, 10, half_even)                                        // for this one result</pre></div>
+<p>The two settings are plain static fields shared by every thread, as decimal.js&#x27;s Decimal.precision is: the simplest honest design - one place, no hidden state per thread, and code that needs another precision says it in the call (add, subtract, multiply, divide, sqrt and pow all take <code>digits, mode</code>). Change the settings only while no other thread is calculating.</p>
+<p>Operators: + - * / with a big_decimal, a whole number (_int64) or a native number (decimal, by its shortest text) on the right; unary -; == != &lt; &gt; &lt;= &gt;= (by value: 1.50 == 1.5). Big decimals are VALUES: no method changes the object it is called on.</p>
+<p>ROUNDING AND TEXT x.round_to_places(2)                      rounded to 2 places after the point: a big_decimal x.round_to_places(2, half_even)           the same, rounded by another mode than big_decimal.rounding x.round_to_digits(5)                      rounded to 5 significant digits: a big_decimal x.round_to_digits(5, down)                the same, rounded by another mode x.to_fixed(2)                             &quot;1234.50&quot;: exactly 2 places, never an exponent; to_fixed() all digits x.to_exponential(3)                       &quot;1.235e+3&quot;; to_exponential() all digits x.to_string()                             &quot;1234.5&quot; - an exponent only below 1e-7 or from 1e+21 on (decimal.js) x.to_decimal()  x.to_big_integer()        the nearest native number; the whole part (toward zero)</p>
+<p>A big_decimal has no trailing zeros of its own (as in decimal.js, unlike Python and Java): 1.50 is 1.5, and to_fixed(2) writes it with two places.</p>
+<p>REPRESENTATION: a big_integer coefficient (with its sign) and a power of ten: value = coefficient * 10^exponent. The arithmetic is big_integer&#x27;s, so long numbers use the VM&#x27;s fast routines (see big_integer). The exponent of the leading digit is limited to -9e15 .. 9e15 as in decimal.js: a result beyond the top throws overflow_exception, one below the bottom becomes 0.</p>
+<p>DIFFERENCES FROM decimal.js: there is no NaN, no Infinity and no negative zero. Where decimal.js would give NaN or Infinity the call throws (division_by_zero_exception for x / 0, arithmetic_exception for the square root of a negative number, overflow_exception past the exponent limit, number_format_exception for text that is not a number such as &quot;NaN&quot;), and -0 is 0. decimal.js&#x27;s toExpNeg / toExpPos are fixed at -7 / 21 (to_string), with to_fixed() and to_exponential() for the other two forms.</p>
+<p>LEFT OUT (decimal.js has them): pow with an exponent that is not whole, exp, ln, log, log2, log10, cbrt, the trigonometric and hyperbolic functions, hypot, mod (%), divToInt, toFraction, toNearest, toPrecision, toBinary / toHex / toOctal and reading hexadecimal, binary or octal text, random, sum / min / max / clamp, Decimal.clone and the minE / maxE / modulo / crypto settings.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>precision</code></td><td><code>_int64</code></td><td>The significant digits every + - * / sqrt and pow result is rounded to (default 20, as in decimal.js; Python&#x27;s is 28).</td></tr><tr><td><code>rounding</code></td><td><code>rounding_mode</code></td><td>how those results are rounded (default half_up, as in decimal.js).</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="big_decimal.abs"><div class="sig">def <b>abs</b>(): big_decimal</div><p>the number without its sign (not rounded)</p></div>
+<div class="fn" id="big_decimal.add"><div class="sig">def <b>add</b>(other: big_decimal, digits: _int64, mode: rounding_mode): big_decimal</div><p>This + other rounded to <code>digits</code> significant digits by <code>mode</code>. The operators use big_decimal.precision and big_decimal.rounding; this form says them for one call.</p></div>
+<div class="fn" id="big_decimal.compare_to"><div class="sig">def <b>compare_to</b>(other: big_decimal): _int64</div><p>-1 when this &lt; other, 0 when they are equal in value (1.50 and 1.5 are), 1 when this &gt; other</p></div>
+<div class="fn" id="big_decimal.divide"><div class="sig">def <b>divide</b>(other: big_decimal, digits: _int64, mode: rounding_mode): big_decimal</div><p>this / other rounded to <code>digits</code> significant digits by <code>mode</code>: big_decimal.of(1).divide(big_decimal.of(3), 5, half_even) is 0.33333. Correctly rounded: the quotient is worked out to one digit more than asked, and the remainder tells whether anything follows. Throws division_by_zero_exception when other is 0.</p></div>
+<div class="fn" id="big_decimal.divide-2"><div class="sig">def <b>divide</b>(other: _int64, digits: _int64, mode: rounding_mode): big_decimal</div><p>divide(other, digits, mode) by a whole number: total.divide(7, 10, half_even)</p></div>
+<div class="fn" id="big_decimal.exactly"><div class="sig">static def <b>exactly</b>(value: decimal): big_decimal</div><p>A native number EXACTLY, with every digit its binary value has: exactly(0.1) is 0.1000000000000000055511151231257827021181583404541015625, exactly(0.5) is 0.5. (Python&#x27;s Decimal(0.1), Java&#x27;s new BigDecimal(0.1).) Throws illegal_argument_exception for NaN and the infinities.</p>
+<p>How: a native number is m * 2^k with a whole m below 2^53. A whole number is doubled down to such an m; a fraction is doubled until it is whole (k steps, each exact), and m / 2^k = m * 5^k / 10^k.</p></div>
+<div class="fn" id="big_decimal.hash_code"><div class="sig">override def <b>hash_code</b>(): _int64</div><p>equal numbers (1.50 and 1.5 too) have equal hash codes: made from the digits without trailing zeros and the place of the first</p></div>
+<div class="fn" id="big_decimal.is_negative"><div class="sig">def <b>is_negative</b>(): bool</div><p>true when the number is below 0</p></div>
+<div class="fn" id="big_decimal.is_whole"><div class="sig">def <b>is_whole</b>(): bool</div><p>true when the number has no fraction: 4e4 and 12.000 are whole, 0.5 is not</p></div>
+<div class="fn" id="big_decimal.is_zero"><div class="sig">def <b>is_zero</b>(): bool</div><p>true when the number is 0</p></div>
+<div class="fn" id="big_decimal.multiply"><div class="sig">def <b>multiply</b>(other: big_decimal, digits: _int64, mode: rounding_mode): big_decimal</div><p>this * other rounded to <code>digits</code> significant digits by <code>mode</code></p></div>
+<div class="fn" id="big_decimal.negate"><div class="sig">def <b>negate</b>(): big_decimal</div><p>the number with the opposite sign (not rounded)</p></div>
+<div class="fn" id="big_decimal.of"><div class="sig">static def <b>of</b>(text: string): big_decimal</div><p>Read a number from text, exactly (never rounded): an optional + or -, digits with an optional decimal point (&quot;12&quot;, &quot;12.5&quot;, &quot;.5&quot;, &quot;5.&quot;), and an optional exponent (&quot;1.5e-3&quot;, &quot;2E+10&quot;). An _ may stand between two digits (&quot;1_000_000&quot;). Throws number_format_exception for anything else - spaces, &quot;NaN&quot;, &quot;Infinity&quot;, &quot;0x1f&quot;, &quot;&quot; - and overflow_exception when the exponent of the leading digit is above 9e15 (one below -9e15 gives 0).</p></div>
+<div class="fn" id="big_decimal.of-2"><div class="sig">static def <b>of</b>(value: _int64): big_decimal</div><p>the whole number <code>value</code>, exactly: big_decimal.of(42)</p></div>
+<div class="fn" id="big_decimal.of-3"><div class="sig">static def <b>of</b>(value: big_integer): big_decimal</div><p>the whole number <code>value</code>, exactly</p></div>
+<div class="fn" id="big_decimal.of-4"><div class="sig">static def <b>of</b>(value: decimal): big_decimal</div><p>A native number by its SHORTEST text - the digits that print for it and read back as it: of(0.1) is 0.1, of(19.99) is 19.99, of(1e21) is 1e+21. (decimal.js does this with a JavaScript number.) For every binary digit the number holds use exactly(). Throws illegal_argument_exception for NaN and the infinities.</p></div>
+<div class="fn" id="big_decimal.operator_"><div class="sig">def <b>operator!=</b>(other: big_decimal): bool</div><p>true when the values differ</p></div>
+<div class="fn" id="big_decimal.operator_-2"><div class="sig">def <b>operator*</b>(other: big_decimal): big_decimal</div><p>this * other, to big_decimal.precision significant digits by big_decimal.rounding</p></div>
+<div class="fn" id="big_decimal.operator_-3"><div class="sig">def <b>operator*</b>(value: _int64): big_decimal</div><p>this * a whole number: price * 3</p></div>
+<div class="fn" id="big_decimal.operator_-4"><div class="sig">def <b>operator*</b>(value: decimal): big_decimal</div><p>this * a native number, taken by its shortest text: price * 1.2 multiplies by exactly 1.2</p></div>
+<div class="fn" id="big_decimal.operator_-5"><div class="sig">def <b>operator+</b>(other: big_decimal): big_decimal</div><p>this + other, to big_decimal.precision significant digits by big_decimal.rounding</p></div>
+<div class="fn" id="big_decimal.operator_-6"><div class="sig">def <b>operator+</b>(value: _int64): big_decimal</div><p>this + a whole number</p></div>
+<div class="fn" id="big_decimal.operator_-7"><div class="sig">def <b>operator+</b>(value: decimal): big_decimal</div><p>this + a native number, taken by its shortest text (+ 0.1 adds exactly 0.1)</p></div>
+<div class="fn" id="big_decimal.operator_-8"><div class="sig">def <b>operator-</b>(other: big_decimal): big_decimal</div><p>this - other, to big_decimal.precision significant digits by big_decimal.rounding</p></div>
+<div class="fn" id="big_decimal.operator_-9"><div class="sig">def <b>operator-</b>(value: _int64): big_decimal</div><p>this - a whole number</p></div>
+<div class="fn" id="big_decimal.operator_-10"><div class="sig">def <b>operator-</b>(value: decimal): big_decimal</div><p>this - a native number, taken by its shortest text</p></div>
+<div class="fn" id="big_decimal.operator_-11"><div class="sig">def <b>operator-</b>(): big_decimal</div><p>the number with the opposite sign</p></div>
+<div class="fn" id="big_decimal.operator_-12"><div class="sig">def <b>operator/</b>(other: big_decimal): big_decimal</div><p>this / other, to big_decimal.precision significant digits by big_decimal.rounding; / 0 throws division_by_zero_exception</p></div>
+<div class="fn" id="big_decimal.operator_-13"><div class="sig">def <b>operator/</b>(value: _int64): big_decimal</div><p>this / a whole number</p></div>
+<div class="fn" id="big_decimal.operator_-14"><div class="sig">def <b>operator/</b>(value: decimal): big_decimal</div><p>this / a native number, taken by its shortest text</p></div>
+<div class="fn" id="big_decimal.operator_-15"><div class="sig">def <b>operator&lt;</b>(other: big_decimal): bool</div><p>true when this is smaller than other</p></div>
+<div class="fn" id="big_decimal.operator_-16"><div class="sig">def <b>operator&lt;=</b>(other: big_decimal): bool</div><p>true when this is smaller than or equal to other</p></div>
+<div class="fn" id="big_decimal.operator_-17"><div class="sig">def <b>operator==</b>(other: big_decimal): bool</div><p>true when both have the same value (1.50 == 1.5)</p></div>
+<div class="fn" id="big_decimal.operator_-18"><div class="sig">def <b>operator&gt;</b>(other: big_decimal): bool</div><p>true when this is larger than other</p></div>
+<div class="fn" id="big_decimal.operator_-19"><div class="sig">def <b>operator&gt;=</b>(other: big_decimal): bool</div><p>true when this is larger than or equal to other</p></div>
+<div class="fn" id="big_decimal.pow"><div class="sig">def <b>pow</b>(power: _int64): big_decimal</div><p>This number to a whole power, rounded to big_decimal.precision digits by big_decimal.rounding: big_decimal.of(&quot;1.1&quot;).pow(2) is 1.21; pow(0) is 1; a negative power is 1 / this^-n. Throws division_by_zero_exception for 0 to a negative power.</p></div>
+<div class="fn" id="big_decimal.pow-2"><div class="sig">def <b>pow</b>(power: _int64, digits: _int64, mode: rounding_mode): big_decimal</div><p>This number to a whole power, rounded to <code>digits</code> significant digits by <code>mode</code>.</p>
+<p>The same as decimal.js, digit for digit: exponentiation by squaring in which every product is cut to digits + 28 or so digits (decimal.js&#x27;s ceil(digits / 7 + 4) words of 7 digits), so a power of thousands of digits costs no more than one of the digits asked for. When something was cut and the last word kept is all zeros, that word gets a 1, so the final rounding still sees that digits were lost.</p></div>
+<div class="fn" id="big_decimal.round_to_digits"><div class="sig">def <b>round_to_digits</b>(digits: _int64): big_decimal</div><p>rounded to <code>digits</code> significant digits by big_decimal.rounding: of(&quot;123.456&quot;).round_to_digits(4) is 123.5</p></div>
+<div class="fn" id="big_decimal.round_to_digits-2"><div class="sig">def <b>round_to_digits</b>(digits: _int64, mode: rounding_mode): big_decimal</div><p>Rounded to <code>digits</code> significant digits by <code>mode</code>: of(&quot;123.456&quot;).round_to_digits(2, down) is 120 (1.2e+2). Throws illegal_argument_exception unless 1 &lt;= digits &lt;= 1000000000.</p></div>
+<div class="fn" id="big_decimal.round_to_places"><div class="sig">def <b>round_to_places</b>(places: _int64): big_decimal</div><p>rounded to <code>places</code> digits after the decimal point by big_decimal.rounding: of(&quot;2.345&quot;).round_to_places(2) is 2.35</p></div>
+<div class="fn" id="big_decimal.round_to_places-2"><div class="sig">def <b>round_to_places</b>(places: _int64, mode: rounding_mode): big_decimal</div><p>Rounded to <code>places</code> digits after the decimal point by <code>mode</code>: of(&quot;2.345&quot;).round_to_places(2, half_even) is 2.34, of(&quot;-2.5&quot;).round_to_places(0, toward_floor) is -3. (decimal.js: toDecimalPlaces / toDP; round, ceil, floor and trunc are round_to_places(0, mode).) Throws illegal_argument_exception unless 0 &lt;= places &lt;= 1000000000.</p></div>
+<div class="fn" id="big_decimal.sign"><div class="sig">def <b>sign</b>(): _int64</div><p>-1, 0 or 1: the sign of the number</p></div>
+<div class="fn" id="big_decimal.sqrt"><div class="sig">def <b>sqrt</b>(): big_decimal</div><p>The square root, rounded to big_decimal.precision significant digits by big_decimal.rounding (correctly rounded, as in decimal.js). Throws arithmetic_exception for a negative number.</p></div>
+<div class="fn" id="big_decimal.sqrt-2"><div class="sig">def <b>sqrt</b>(digits: _int64, mode: rounding_mode): big_decimal</div><p>the square root rounded to <code>digits</code> significant digits by <code>mode</code></p></div>
+<div class="fn" id="big_decimal.subtract"><div class="sig">def <b>subtract</b>(other: big_decimal, digits: _int64, mode: rounding_mode): big_decimal</div><p>this - other rounded to <code>digits</code> significant digits by <code>mode</code></p></div>
+<div class="fn" id="big_decimal.to_big_integer"><div class="sig">def <b>to_big_integer</b>(): big_integer</div><p>the whole part, rounded toward zero: of(&quot;-7.9&quot;).to_big_integer() is -7 (round_to_places(0, mode) first for another rounding)</p></div>
+<div class="fn" id="big_decimal.to_decimal"><div class="sig">def <b>to_decimal</b>(): decimal</div><p>The nearest native number (correctly rounded from all the digits). Beyond about 1.8e308 it is an infinity, below about 5e-324 it is 0, as in decimal.js&#x27;s toNumber.</p></div>
+<div class="fn" id="big_decimal.to_exponential"><div class="sig">def <b>to_exponential</b>(): string</div><p>every digit in exponential notation: of(&quot;1234.5&quot;).to_exponential() is &quot;1.2345e+3&quot;</p></div>
+<div class="fn" id="big_decimal.to_exponential-2"><div class="sig">def <b>to_exponential</b>(places: _int64): string</div><p><code>places</code> digits after the point of the exponential form, rounded by big_decimal.rounding</p></div>
+<div class="fn" id="big_decimal.to_exponential-3"><div class="sig">def <b>to_exponential</b>(places: _int64, mode: rounding_mode): string</div><p><code>places</code> digits after the point of the exponential form, rounded by <code>mode</code>: of(&quot;1234.5&quot;).to_exponential(1, down) is &quot;1.2e+3&quot;</p></div>
+<div class="fn" id="big_decimal.to_fixed"><div class="sig">def <b>to_fixed</b>(): string</div><p>every digit in normal notation, never an exponent: of(&quot;1e+25&quot;).to_fixed() is &quot;10000000000000000000000000&quot;</p></div>
+<div class="fn" id="big_decimal.to_fixed-2"><div class="sig">def <b>to_fixed</b>(places: _int64): string</div><p>exactly <code>places</code> digits after the point, rounded by big_decimal.rounding: of(&quot;2.5&quot;).to_fixed(2) is &quot;2.50&quot;</p></div>
+<div class="fn" id="big_decimal.to_fixed-3"><div class="sig">def <b>to_fixed</b>(places: _int64, mode: rounding_mode): string</div><p>Exactly <code>places</code> digits after the point, rounded by <code>mode</code>, never an exponent: of(&quot;1.005&quot;).to_fixed(2, down) is &quot;1.00&quot;. A negative number that rounds to zero keeps its sign, as in decimal.js and JavaScript: of(&quot;-0.001&quot;).to_fixed(2) is &quot;-0.00&quot;.</p></div>
+<div class="fn" id="big_decimal.to_string"><div class="sig">override def <b>to_string</b>(): string?</div><p>The number as text, the way decimal.js writes it: normal notation (&quot;1234.5&quot;, &quot;0.000123&quot;) unless the leading digit is at 10^-7 or below or at 10^21 or above, then exponential (&quot;1.5e-7&quot;, &quot;1e+21&quot;). No trailing zeros, no negative zero.</p></div>
+</div>
+</section>
+<section class="type" id="big_decimal_cut">
+<h2><span class="kind">class</span> big_decimal_cut</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/math/numbers/big_decimal.sharp">source</a></p>
+<p>internal to big_decimal: a coefficient and exponent after pow&#x27;s cutting, and whether digits were lost</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>c</code></td><td><code>big_integer</code></td><td></td></tr><tr><td><code>e</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>truncated</code></td><td><code>bool</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="big_decimal_cut.big_decimal_cut"><div class="sig"><b>big_decimal_cut</b>(c: big_integer, e: _int64, truncated: bool)</div></div>
+</div>
+</section>
+<section class="type" id="big_decimal_digits">
+<h2><span class="kind">class</span> big_decimal_digits</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/math/numbers/big_decimal.sharp">source</a></p>
+<p>internal to big_decimal: the digits of a number (the first <code>used</code> of <code>text</code>), the leading one at 10^top</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>text</code></td><td><code>_int8[]</code></td><td></td></tr><tr><td><code>used</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>top</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="big_decimal_digits.big_decimal_digits"><div class="sig"><b>big_decimal_digits</b>(text: _int8[], used: _int64, top: _int64)</div></div>
+</div>
+</section>
 <section class="type" id="big_integer">
 <h2><span class="kind">class</span> big_integer</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/math/numbers/big_integer.sharp">source</a></p>
@@ -426,6 +526,18 @@ r.intersects(new rect(8, 3, 5, 5)).value    // true</pre></div>
 <div class="fn" id="rect.translated"><div class="sig">def <b>translated</b>(dx: decimal, dy: decimal): rect</div><p>the same rectangle moved by (dx, dy)</p></div>
 <div class="fn" id="rect.union_with"><div class="sig">def <b>union_with</b>(other: rect): rect</div><p>the smallest rectangle that contains both rectangles (their bounding box)</p></div>
 </div>
+</section>
+<section class="type" id="rounding_mode">
+<h2><span class="kind">enum</span> rounding_mode</h2>
+<p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/math/numbers/big_decimal.sharp">source</a></p>
+<p>How a big_decimal is rounded when digits must go (big_decimal.rounding, and the <code>mode</code> of divide, round_to_places, round_to_digits, to_fixed ...). The same nine rules as decimal.js (ROUND_UP .. ROUND_HALF_FLOOR), Python&#x27;s decimal and Java&#x27;s RoundingMode. Written bare where a mode is expected: <code>a.divide(b, 10, half_even)</code>.</p>
+<div class="code"><pre class="sharp">value           up     down   toward_ceiling  toward_floor  half_up  half_down  half_even  half_ceiling  half_floor
+ 2.5             3      2       3               2              3        2          2          3             2
+ 2.6             3      2       3               2              3        3          3          3             3
+ 3.5             4      3       4               3              4        3          4          4             3
+-2.5            -3     -2      -2              -3             -3       -2         -2         -2            -3
+-2.4            -3     -2      -2              -3             -2       -2         -2         -2            -2</pre></div>
+<p>up / down: away from zero / toward zero (truncation). toward_ceiling / toward_floor: toward +infinity / -infinity (decimal.js&#x27;s ROUND_CEIL and ROUND_FLOOR; not <code>floor</code>, which is std.math&#x27;s floor function). The half_ rules round to the nearer neighbour and differ only for an exact half: half_up away from zero (what school teaches, decimal.js&#x27;s default), half_down toward zero, half_even to the even neighbour (banker&#x27;s rounding, Python&#x27;s default), half_ceiling toward +infinity, half_floor toward -infinity.</p>
 </section>
 <section class="type" id="statistics">
 <h2><span class="kind">class</span> statistics</h2>

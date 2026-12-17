@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.8</span>
+    <span class="version">0.7.9</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -49,6 +49,7 @@
         <li><a href="std.data_class.html">std.data_class</a></li>
         <li><a href="std.di.html">std.di</a></li>
         <li class="on"><a href="std.generate.html">std.generate</a></li>
+        <li class="sub"><a href="std.generate.sendable.html">std.generate.sendable</a></li>
         <li><a href="std.guikit.html">std.guikit</a></li>
         <li><a href="std.health.html">std.health</a></li>
         <li><a href="std.image.html">std.image</a></li>
@@ -79,6 +80,10 @@
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / std.generate</p>
 <h1>std.generate <small>module</small></h1>
+<h2 class="inside">Modules inside</h2>
+<div class="modgrid">
+<a class="modcard" href="std.generate.sendable.html"><b>std.generate.sendable</b><span>1 types, 4 functions</span><span class="names">sendable</span></a>
+</div>
 <p class="contents"><a href="#declared">declared</a> <a href="#declared_field">declared_field</a> <a href="#declared_function">declared_function</a> <a href="#declared_parameter">declared_parameter</a> <a href="#declared_type">declared_type</a> <a href="#generated_code">generated_code</a> <a href="#generator">generator</a> <a href="#generator_steps">generator_steps</a> <a href="#written_function">written_function</a> <a href="#written_parameter">written_parameter</a> <a href="#written_values">written_values</a> <a href="#functions">functions</a></p>
 <section class="type" id="declared">
 <h2><span class="kind">class</span> declared</h2>
@@ -182,12 +187,17 @@
 <h3>Functions</h3><div>
 <div class="fn" id="generated_code.add"><div class="sig">def <b>add</b>(text: string)</div><p>Code for the compiler: one file&#x27;s worth of Sharp - a <code>mutate</code> block, new classes, functions. Without a <code>mod</code> line of its own it is put in the module of the class being written for.</p></div>
 <div class="fn" id="generated_code.add_for"><div class="sig">def <b>add_for</b>(target: declared, text: string)</div><p>Code for ONE class, from <code>on_written</code> or <code>on_finish</code> - where a generator that had to see every class first writes for each of them. As <code>add</code> in <code>write</code>: without a <code>mod</code> line the text goes into that class&#x27;s module.</p></div>
+<div class="fn" id="generated_code.depends_on"><div class="sig">def <b>depends_on</b>(path: string)</div><p>What is written depends on this file or folder of the disk: the compiler runs the generators again when it changes, though nothing else did. A file counts as changed when its size or its time is different; a folder when any file or folder below it is, or one was added or taken away. A path that is not there counts as well - it appearing is a change (say it before the error that it is missing, so that putting it there mends the next build).</p>
+<div class="code"><pre class="sharp">place : string = embed_files.resolve(target, settings!!.path);
+code.depends_on(place);
+bytes : _int8[] = new file(place).read_bytes()!!;</pre></div>
+<p>Relative paths are from the folder the compiler was started in; better give the whole path.</p></div>
 <div class="fn" id="generated_code.error"><div class="sig">def <b>error</b>(target: declared, message: string)</div><p>This class cannot be written for: an error at the class, and the build stops. The error also shows the line of the generator that said it.</p></div>
 <div class="fn" id="generated_code.fresh"><div class="sig">def <b>fresh</b>(prefix: string) : string</div><p>a name no other call of this gave, for a local of the written code: &quot;__json_1&quot;, &quot;__json_2&quot; ...</p></div>
 <div class="fn" id="generated_code.lines"><div class="sig">static def <b>lines</b>(all: list&lt;string&gt;) : string</div><p>Lines as one text, a line&#x27;s end between them and none after the last: what a <code>${ }</code> alone on its line in a text block takes - each line is put at the place it stands, and no lines leave no line behind.</p></div>
 <div class="fn" id="generated_code.literal"><div class="sig">static def <b>literal</b>(text: string) : string</div><p>Text as a string literal of Sharp source, quotes included: <code>&quot;</code> and the backslash escaped, <code>$</code> doubled, a line end, a return and a tab written as <code>\n</code>, <code>\r</code>, <code>\t</code>. For a value the generator knows (a name from an annotation) that the written code is to hold as text:</p>
 <div class="code"><pre class="sharp">code.add(`def label() : string { return ${generated_code.literal(note.text)}; }`);</pre></div></div>
-<div class="fn" id="generated_code.save"><div class="sig">def <b>save</b>(path: string)</div><p>everything that was handed over, to the file the compiler reads</p></div>
+<div class="fn" id="generated_code.save"><div class="sig">def <b>save</b>(path: string)</div><p>Everything that was handed over, to the file the compiler reads - and beside it, <code>&lt;path&gt;.reads</code>, the paths given to <code>depends_on</code>, one on each line (written first: the compiler takes the saved records as the sign that the run finished).</p></div>
 <div class="fn" id="generated_code.warning"><div class="sig">def <b>warning</b>(target: declared, message: string)</div><p>something to say about a class that does not stop the build</p></div>
 <div class="fn" id="generated_code.writing_for"><div class="sig">def <b>writing_for</b>(generator: _int64, target: _int64)</div><p>which generator is writing, and for which class (-1: for all of them, in <code>on_written</code>; -2: in <code>on_finish</code>, after the rounds)</p></div>
 </div>

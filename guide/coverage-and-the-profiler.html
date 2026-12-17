@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.8</span>
+    <span class="version">0.7.9</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html" aria-current="page">Guide</a>
@@ -62,8 +62,10 @@
     <main>
       <p class="crumbs">Guide / 9 of 14</p>
       <h1>Coverage and the profiler</h1>
-<p>Coverage says which lines the tests ran. Two files, <code>till.sharp</code> and <code>till_tests.sharp</code>:</p>
+<p>Coverage says which lines the tests ran. A file may hold its tests next to the program:</p>
 <div class="code"><pre class="sharp">mod shop;
+
+import ( std.testing )
 
 class till {
     total : _int64 = 0;
@@ -90,10 +92,13 @@ class till {
     def receipt() : string {
         return &quot;items: $items, total: $total&quot;;
     }
-}</pre></div>
-<div class="code"><pre class="sharp">mod shop_tests;
+}
 
-import ( std.testing, shop )
+def main() {
+    t := new till();
+    t.add(5);
+    println(t.receipt());
+}
 
 tests &quot;till&quot; {
     test &quot;prices add up&quot; {
@@ -109,21 +114,20 @@ tests &quot;till&quot; {
         expect(t.discounted(10) == 180);
     }
 }</pre></div>
-<div class="code"><pre>sharpc -tests till.sharp till_tests.sharp -o till_tests -coverage</pre></div>
+<div class="code"><pre>sharpc -tests till.sharp -o till_tests -coverage</pre></div>
 <div class="code"><pre>till
   ok    prices add up
   ok    a discount comes off
 
 all 2 tests passed
 
-coverage: 69.2% of lines (9 of 13) in 1 file
-    till.sharp   69.2%   9 of 13    not run: 9, 17, 20, 26
+coverage: 56.2% of lines (9 of 16) in 1 file
+    till.sharp   56.2%   9 of 16    not run: 11, 19, 22, 28-35
 report: coverage/index.html   (for other tools: lcov.info, cobertura.xml)</pre></div>
-<ul class="plainlist"><li>Your own files are counted. The standard library and the tests are not.</li><li><code>coverage/index.html</code> shows each file with the lines that ran in green and the rest in red.</li><li><code>-coverage-min 80%</code> makes the run fail under that percentage.</li><li>In a project: <code>sharpc -p -tests -coverage</code>.</li></ul>
-<p>The profiler says where the time went:</p>
+<ul class="plainlist"><li>Your own code is counted. The standard library and the tests are not. A tests build does not run <code>main</code>, so its lines are among those not run.</li><li><code>coverage/index.html</code> shows each file with the lines that ran in green and the rest in red.</li><li><code>-coverage-min 80%</code> makes the run fail under that percentage.</li><li>In a project: <code>sharpc -p -tests -coverage</code>.</li></ul>
+<p>Coverage runs on <code>sdb</code>, the debugger, so it is slower than a plain run. <a href="https://github.com/AndroDevcd/Sharp/blob/master/debugger/doc/sdb.md">The sdb guide</a> has all of it.</p>
+<p>The profiler says where the time went. The program times itself while it runs:</p>
 <div class="code"><pre class="sharp">mod bakery;
-
-import ( std.io.coroutines )
 
 def knead(turns: _int64) : _int64 {
     sum : _int64 = 0;
@@ -146,34 +150,25 @@ def bake(loaves: _int64) : _int64 {
     return total;
 }
 
-def rest(millis: _int64) {
-    delay(millis);
-}
-
 def main() {
     total : _int64 = 0;
     for(day : _int64 = 0; day &lt; 3; day++) {
         total += bake(100);
     }
-
-    run_blocking {
-        rest(30);
-    };
-
     println(&quot;baked $total&quot;);
 }</pre></div>
-<div class="code"><pre>sharpc bakery.sharp -o bakery -profile</pre></div>
+<div class="code"><pre>sharpc bakery.sharp -o bakery -profile -run</pre></div>
 <div class="code"><pre>baked 9339570
 
-profile: ran 2.11 ms, waited 30.10 ms (the run lasted 45.48 ms); 1,025,414 instructions, 4,338 calls
-      own time           with calls     waiting         calls     instructions   function
-       1.38 ms  65.2%       1.38 ms        0 ns           300          978,300   bakery#knead
-      81.63 us   3.8%      82.16 us        0 ns             1               18   std.reflect#reflect.static_init&lt;reflect&gt;
-      75.21 us   3.5%      77.88 us        0 ns             1               16   std#list&lt;std.di#replacement&gt;.list
-      ...
-report: profile/index.html   (for other tools: callgrind.out, stacks.folded)</pre></div>
-<ul class="plainlist"><li>Every function that ran is listed, the library&#x27;s too: its calls, its own time, its time with what it calls, the time it waited, and how many instructions it ran.</li><li><code>profile/index.html</code> has the functions to sort and search, the call tree, a flame graph and the busiest lines.</li><li><code>-args &quot;orders.json 100&quot;</code> gives the program its arguments.</li></ul>
-<p>Both run on <code>sdb</code>, the debugger, so they are slower than a plain run. <a href="https://github.com/AndroDevcd/Sharp/blob/master/debugger/doc/sdb.md">The sdb guide</a> has all of it.</p>
+TIMINGS: 0.008 s on the clock, 0.000 s timed on 1 thread; timing a call costs 16 ns, taken out
+
+      own ms   own %     whole ms          calls  own ns/call    waited ms   what
+       0.070   18.3%        0.382              1        70062        0.000   platform.kernel#platform.srt_init
+       0.068   17.8%        0.068            300          226        0.000   bakery#knead
+       0.065   17.1%        0.197              3        21782        0.000   bakery#bake
+       0.026    6.9%        0.062            300           88        0.000   bakery#label
+...</pre></div>
+<ul class="plainlist"><li>Every function that ran is listed, the library&#x27;s too: its calls, its own time, its time with what it calls, and the time it stood still waiting for a thread or a lock.</li><li>The table is written when the program ends, so a server needs a way to stop itself.</li><li><code>-profile marked</code> times only what <code>@profile</code> stands in front of.</li><li><code>-args &quot;orders.json 100&quot;</code> (with <code>-run</code>) gives the program its arguments; a program built with <code>-profile</code> also writes its table when it is started with <code>sharp</code>.</li></ul>
 <p>Locks have a profile of their own. <code>-profile</code> (and <code>-profile all</code>) watches every <code>lock(x) { }</code> block of the program next to timing every function; <code>-profile locks</code> only watches the locks, and <code>-profile marked,locks</code> times only what <code>@profile</code> marks and watches the locks:</p>
 <div class="code"><pre>sharpc shop.sharp -o shop -profile locks</pre></div>
 <p>When the program ends it writes, for every place that has a <code>lock</code>, how often the block was entered, how often it had to wait first, and how long it waited and held the lock:</p>

@@ -133,9 +133,11 @@ std  class int
 std  class interrupted_exception
 std  class invalid_operation_exception
 std  class io_exception
+std  class item_text<t>
 std  class list<T>
 std  class long
 std  class map_entry<K, V>
+std  class map_text<k, v>
 std  class mock_random_hal
 std  class mock_time_hal
 std  class native_library
@@ -150,6 +152,7 @@ std  class out_of_memory_exception
 std  class overflow_exception
 std  class pair<A,B>
 std  class parse_exception
+std  class program_exit
 std  class quad<A,B,C,D>
 std  class quint<A,B,C,D,E>
 std  class random_hal
@@ -284,6 +287,7 @@ std  dictionary.def values() : list<v>
 std  dictionary.dictionary()
 std  dictionary.dictionary(pairs : pair<k,v>[])
 std  dictionary.override def get_elements() : pair<k,v>[]?
+std  dictionary.override def to_string() : string?
 std  dictionary_entry.after : dictionary_entry<k, v>?
 std  dictionary_entry.before : dictionary_entry<k, v>?
 std  dictionary_entry.code : _int64
@@ -307,6 +311,7 @@ std  error.public error(message : string?) -> base(message)
 std  exception.public exception(message : string?) -> base(message)
 std  hash_map.def clear()
 std  hash_map.def set_threshold(threshold: decimal)
+std  hash_map.override def to_string() : string?
 std  hash_map.public def at(key: k) : v?
 std  hash_map.public def at_or_default(key: k, fallback: v) : v
 std  hash_map.public def contains_key(key: k) : bool
@@ -326,6 +331,7 @@ std  hash_map.public hash_map()
 std  hash_map.public hash_map(capacity: int)
 std  hash_table.def clear()
 std  hash_table.def set_threshold(threshold: decimal)
+std  hash_table.override def to_string() : string?
 std  hash_table.public def at(key: k) : v?
 std  hash_table.public def at_or_default(key: k, fallback: v) : v
 std  hash_table.public def contains_key(key: k) : bool
@@ -429,6 +435,8 @@ std  interface unique
 std  interrupted_exception.public interrupted_exception(message : string?) -> base(message)
 std  invalid_operation_exception.public invalid_operation_exception(message : string?) -> base(message)
 std  io_exception.public io_exception(message : string?) -> base(message)
+std  item_text.static def of_items(items: t[]?, whole: object) : string
+std  item_text.static def write(out: string_builder, item: t, whole: object, itself: string)
 std  list.def add(element: T)
 std  list.def add_all(lst: list<T>)
 std  list.def at(index: _int64): T
@@ -461,6 +469,7 @@ std  list.list()
 std  list.list(data: T[])
 std  list.list(starting_capacity: int)
 std  list.override def get_elements() : T[]?
+std  list.override def to_string() : string?
 std  list.static def sort_array(items: T[], count: _int64, compare: (T, T)(decimal))
 std  long.long(i : long) -> base(i.value)
 std  long.long(initial_val : _int16) -> base(initial_val)
@@ -476,6 +485,8 @@ std  loopable.def get_elements() : t[]?
 std  map_entry.key : K
 std  map_entry.map_entry(key: K, value: V)
 std  map_entry.value : V
+std  map_text.static def of_entries(entries: list<map_entry<k, v> >, whole: object) : string
+std  map_text.static def write_entry(out: string_builder, key: k, value: v, whole: object)
 std  mock_random_hal.def always(value: decimal) : self
 std  mock_random_hal.def asked() : _int64
 std  mock_random_hal.def fixed_sequence() : self
@@ -490,8 +501,13 @@ std  mock_time_hal.def advance_hours(amount: decimal) : self
 std  mock_time_hal.def advance_millis(amount: decimal) : self
 std  mock_time_hal.def advance_minutes(amount: decimal) : self
 std  mock_time_hal.def advance_seconds(amount: decimal) : self
+std  mock_time_hal.def latest_millis() : decimal
 std  mock_time_hal.def millis() : decimal
+std  mock_time_hal.def note_wait(millis: decimal)
+std  mock_time_hal.def per_thread() : self
 std  mock_time_hal.def set_millis(millis: decimal) : self
+std  mock_time_hal.def sleeps() : list<decimal>
+std  mock_time_hal.def slept(millis: decimal)
 std  mock_time_hal.latest : mock_time_hal?
 std  mock_time_hal.mock_time_hal()
 std  mock_time_hal.mock_time_hal(millis: decimal)
@@ -1065,6 +1081,9 @@ std  pair.pair(first : A, second : B)
 std  pair.second : B
 std  parse_exception.public parse_exception(message : string?) -> base(message)
 std  printable.def to_string() : string?
+std  program_exit.code : _int64
+std  program_exit.ends_the_test : _int64
+std  program_exit.program_exit(code: _int64) -> base("" + code + "")
 std  quad.first : A
 std  quad.fourth : D
 std  quad.quad(first : A, second : B, third : C, fourth : D)
@@ -1515,6 +1534,7 @@ std.collections  deque.def to_list() : list<T>
 std.collections  deque.deque()
 std.collections  deque.override def get_elements() : T[]?
 std.collections  deque.override def iterator() : iterator<T>
+std.collections  deque.override def to_string() : string?
 std.collections  hash_set.def add(element: T) : bool
 std.collections  hash_set.def add_all(elements: T[]) : _int64
 std.collections  hash_set.def add_all(elements: list<T>) : _int64
@@ -1533,6 +1553,7 @@ std.collections  hash_set.def union(other: hash_set<T>) : hash_set<T>
 std.collections  hash_set.hash_set()
 std.collections  hash_set.override def get_elements() : T[]?
 std.collections  hash_set.override def iterator() : iterator<T>
+std.collections  hash_set.override def to_string() : string?
 std.collections  immutable_list.def at(index: int) : T
 std.collections  immutable_list.def contains(element: T) : bool
 std.collections  immutable_list.def first() : T
@@ -1551,6 +1572,7 @@ std.collections  immutable_list.immutable_list(source: T[])
 std.collections  immutable_list.immutable_list(source: loopable<T>)
 std.collections  immutable_list.override def get_elements() : T[]?
 std.collections  immutable_list.override def iterator() : iterator<T>
+std.collections  immutable_list.override def to_string() : string?
 std.collections  interface iterable<T>
 std.collections  interface iterator<T>
 std.collections  iterable.def iterator() : iterator<T>
@@ -1579,6 +1601,7 @@ std.collections  linked_hash_map.def values() : list<V>
 std.collections  linked_hash_map.linked_hash_map()
 std.collections  linked_hash_map.override def get_elements() : map_entry<K, V>[]?
 std.collections  linked_hash_map.override def iterator() : iterator<map_entry<K, V> >
+std.collections  linked_hash_map.override def to_string() : string?
 std.collections  linked_hash_node.after : linked_hash_node<K, V>?
 std.collections  linked_hash_node.before : linked_hash_node<K, V>?
 std.collections  linked_hash_node.chain : linked_hash_node<K, V>
@@ -1614,6 +1637,7 @@ std.collections  linked_list.linked_list()
 std.collections  linked_list.linked_list(items: T[])
 std.collections  linked_list.override def get_elements() : T[]?
 std.collections  linked_list.override def iterator() : iterator<T>
+std.collections  linked_list.override def to_string() : string?
 std.collections  linked_list_iterator.linked_list_iterator(start: linked_node<T>?, forward: bool)
 std.collections  linked_list_iterator.override def has_next() : bool
 std.collections  linked_list_iterator.override def next() : T
@@ -1636,6 +1660,7 @@ std.collections  priority_queue.def to_list() : list<T>
 std.collections  priority_queue.def to_sorted_array() : T[]
 std.collections  priority_queue.override def get_elements() : T[]?
 std.collections  priority_queue.override def iterator() : iterator<T>
+std.collections  priority_queue.override def to_string() : string?
 std.collections  priority_queue.priority_queue(compare: (T, T)(decimal))
 std.collections  queue.def add(element: T)
 std.collections  queue.def back() : T
@@ -1652,6 +1677,7 @@ std.collections  queue.def to_array() : T[]
 std.collections  queue.def to_list() : list<T>
 std.collections  queue.override def get_elements() : T[]?
 std.collections  queue.override def iterator() : iterator<T>
+std.collections  queue.override def to_string() : string?
 std.collections  queue.queue()
 std.collections  stack.def clear()
 std.collections  stack.def contains(element: T) : bool
@@ -1667,6 +1693,7 @@ std.collections  stack.def to_array() : T[]
 std.collections  stack.def to_list() : list<T>
 std.collections  stack.override def get_elements() : T[]?
 std.collections  stack.override def iterator() : iterator<T>
+std.collections  stack.override def to_string() : string?
 std.collections  stack.stack()
 std.collections  tree_map.def at(key: K) : V?
 std.collections  tree_map.def at_or_default(key: K, fallback: V) : V
@@ -1703,6 +1730,7 @@ std.collections  tree_map.def take(key: K) : V?
 std.collections  tree_map.def values() : list<V>
 std.collections  tree_map.override def get_elements() : map_entry<K, V>[]?
 std.collections  tree_map.override def iterator() : iterator<map_entry<K, V> >
+std.collections  tree_map.override def to_string() : string?
 std.collections  tree_map.tree_map(compare: (K, K)(decimal))
 std.collections  tree_map_iterator.override def has_next() : bool
 std.collections  tree_map_iterator.override def next() : map_entry<K, V>
@@ -1741,6 +1769,7 @@ std.collections  tree_set.def to_array() : T[]
 std.collections  tree_set.def to_list() : list<T>
 std.collections  tree_set.override def get_elements() : T[]?
 std.collections  tree_set.override def iterator() : iterator<T>
+std.collections  tree_set.override def to_string() : string?
 std.collections  tree_set.tree_set(compare: (T, T)(decimal))
 std.collections  var_arrays.static def average(items: decimal[]) : decimal
 std.collections  var_arrays.static def binary_search(items: decimal[], key: decimal) : _int64
@@ -3515,6 +3544,7 @@ std.generate  def generated_code.error_at(target: declared, parameter: declared_
 std.generate  def join(parts: list<string>, separator: string) : string
 std.generate  generated_code.def add(text: string)
 std.generate  generated_code.def add_for(target: declared, text: string)
+std.generate  generated_code.def depends_on(path: string)
 std.generate  generated_code.def error(target: declared, message: string)
 std.generate  generated_code.def fresh(prefix: string) : string
 std.generate  generated_code.def save(path: string)
@@ -3553,6 +3583,11 @@ std.generate  written_values.def add(annotation: string, value: string, function
 std.generate  written_values.def add_class(annotation: string, value: string, number: _int64)
 std.generate  written_values.def all_of(annotation: string, value: string) : list<written_function>
 std.generate  written_values.def numbers_of(annotation: string, value: string) : list<_int64>
+std.generate.sendable  class sendable
+std.generate.sendable  sendable.static def accepts(type: declared_type) : bool
+std.generate.sendable  sendable.static def allowed() : string
+std.generate.sendable  sendable.static def read(type: declared_type, held: string, from: string) : string
+std.generate.sendable  sendable.static def write(type: declared_type, value: string, out: string) : string
 std.guikit  class gui
 std.guikit  class sound
 std.guikit  class voice
@@ -6987,6 +7022,7 @@ std.io  thread.public static def current() := vm.current_thread()
 std.io  thread.public static def exit(code : _int64)
 std.io  thread.public static def sleep(mills_time : decimal)
 std.io  thread.public static def sleep_micros(micros : _int64)
+std.io  thread.public static def sleep_real(mills_time : decimal)
 std.io  thread.public static def yield() := vm.thread_yield()
 std.io  thread.public thread(name : string, daemon: _int64, main: (object[])(int))
 std.io  thread.public thread(name : string, daemon: _int64, main: (object[])(int), stack_size : _int64)
@@ -7051,7 +7087,9 @@ std.io.console  ansi.white : _int64
 std.io.console  ansi.yellow : _int64
 std.io.console  class ansi
 std.io.console  class console
+std.io.console  class console_hal
 std.io.console  class console_line_end
+std.io.console  component console_streams
 std.io.console  console.static def choose(message: string, choices: list<string>) : _int64
 std.io.console  console.static def clear()
 std.io.console  console.static def clear_line()
@@ -7077,9 +7115,39 @@ std.io.console  console.static def read_int(message: string) : decimal
 std.io.console  console.static def read_int_between(message: string, low: decimal, high: decimal) : decimal
 std.io.console  console.static def read_line_or_null() : string?
 std.io.console  console.static def read_number(message: string) : decimal
+std.io.console  console_device.def flush()
+std.io.console  console_device.def key_waiting() : bool
+std.io.console  console_device.def read_char(echo: bool) : _int64
+std.io.console  console_device.def write(text: _int8[]?, line_end: bool, to_error: bool)
+std.io.console  console_hal.override def flush()
+std.io.console  console_hal.override def key_waiting() : bool
+std.io.console  console_hal.override def read_char(echo: bool) : _int64
+std.io.console  console_hal.override def write(text: _int8[]?, line_end: bool, to_error: bool)
 std.io.console  console_line_end.after_return : _int64
+std.io.console  def eprint(data: _int8[])
+std.io.console  def eprint(data: decimal)
+std.io.console  def eprint(data: double)
+std.io.console  def eprint(flag: bool)
+std.io.console  def eprint(o: printable?)
+std.io.console  def eprint(str: string)
+std.io.console  def eprintln()
+std.io.console  def eprintln(data: _int16[])
+std.io.console  def eprintln(data: _int32[])
+std.io.console  def eprintln(data: _int64[])
+std.io.console  def eprintln(data: _int8[])
+std.io.console  def eprintln(data: _uint16[])
+std.io.console  def eprintln(data: _uint32[])
+std.io.console  def eprintln(data: _uint64[])
+std.io.console  def eprintln(data: _uint8[])
+std.io.console  def eprintln(data: decimal)
+std.io.console  def eprintln(data: decimal[])
+std.io.console  def eprintln(flag: bool)
+std.io.console  def eprintln(o: printable?)
+std.io.console  def eprintln(str: string)
 std.io.console  def exit()
 std.io.console  def exit(val : int)
+std.io.console  def flush()
+std.io.console  def key_waiting() : bool
 std.io.console  def nano_time() : long
 std.io.console  def print(data: _int8[])
 std.io.console  def print(data: decimal)
@@ -7098,7 +7166,6 @@ std.io.console  def println(data: _uint64[])
 std.io.console  def println(data: _uint8[])
 std.io.console  def println(data: decimal)
 std.io.console  def println(data: decimal[])
-std.io.console  def println(e: _enum_)
 std.io.console  def println(flag: bool)
 std.io.console  def println(o: printable?)
 std.io.console  def println(str: string)
@@ -7107,14 +7174,8 @@ std.io.console  def read_line() : string
 std.io.console  def read_passwd() : string
 std.io.console  def read_raw_char() : char
 std.io.console  def utc_mills() : long
-std.io.coroutines  async.static def start(block: ()(t)) : deferred<t>
-std.io.coroutines  async.static def start(state: object?, block: (object)(t)) : deferred<t>
-std.io.coroutines  async.static def start_in(scope: coroutine_scope, block: ()(t)) : deferred<t>
-std.io.coroutines  async.static def start_in(scope: coroutine_scope, state: object?, block: (object)(t)) : deferred<t>
-std.io.coroutines  async.static def start_on(where: coroutine_dispatcher, block: ()(t)) : deferred<t>
-std.io.coroutines  async.static def start_on(where: coroutine_dispatcher, state: object?, block: (object)(t)) : deferred<t>
+std.io.console  interface console_device
 std.io.coroutines  cancellation_exception.public cancellation_exception(message : string?) -> base(message)
-std.io.coroutines  class async<t>
 std.io.coroutines  class cancellation_exception
 std.io.coroutines  class coroutine_exceptions
 std.io.coroutines  class coroutine_scope
@@ -7150,8 +7211,8 @@ std.io.coroutines  coroutine_scope.def get_job() : job
 std.io.coroutines  coroutine_scope.def is_active() : bool
 std.io.coroutines  coroutine_scope.def join_children()
 std.io.coroutines  coroutine_scope.def launch(block: ()()) : job
-std.io.coroutines  coroutine_scope.def launch(state: object?, block: (object)()) : job
 std.io.coroutines  coroutine_scope.def launch(task: coroutine_body) : job
+std.io.coroutines  coroutine_scope.def launch<s base object>(state: s, block: (s)()) : job
 std.io.coroutines  coroutine_scope.static def supervisor() : coroutine_scope
 std.io.coroutines  coroutine_scope.static def supervisor(where: coroutine_dispatcher) : coroutine_scope
 std.io.coroutines  def await_waiter(w: waiter, ms: decimal) : _int64
@@ -7159,17 +7220,23 @@ std.io.coroutines  def check_scope_nesting(bit: decimal, name: string)
 std.io.coroutines  def close_scope(scope_job: job, error: throwable?, cancellation: _int64)
 std.io.coroutines  def coroutine_scope(block: ()())
 std.io.coroutines  def current_job() : job?
+std.io.coroutines  def deferred<s base object, t>(state: s, block: (s)(t)) : deferred<t>
+std.io.coroutines  def deferred<t>(block: ()(t)) : deferred<t>
+std.io.coroutines  def deferred_in<s base object, t>(scope: coroutine_scope, state: s, block: (s)(t)) : deferred<t>
+std.io.coroutines  def deferred_in<t>(scope: coroutine_scope, block: ()(t)) : deferred<t>
+std.io.coroutines  def deferred_on<s base object, t>(where: coroutine_dispatcher, state: s, block: (s)(t)) : deferred<t>
+std.io.coroutines  def deferred_on<t>(where: coroutine_dispatcher, block: ()(t)) : deferred<t>
 std.io.coroutines  def delay(ms: decimal)
 std.io.coroutines  def ensure_active()
 std.io.coroutines  def is_active() : bool
 std.io.coroutines  def join_all(jobs: job[])
 std.io.coroutines  def join_all(jobs: list<job>)
 std.io.coroutines  def launch(block: ()()) : job
-std.io.coroutines  def launch(state: object?, block: (object)()) : job
 std.io.coroutines  def launch(task: coroutine_body) : job
+std.io.coroutines  def launch<s base object>(state: s, block: (s)()) : job
 std.io.coroutines  def launch_on(where: coroutine_dispatcher, block: ()()) : job
-std.io.coroutines  def launch_on(where: coroutine_dispatcher, state: object?, block: (object)()) : job
 std.io.coroutines  def launch_on(where: coroutine_dispatcher, task: coroutine_body) : job
+std.io.coroutines  def launch_on<s base object>(where: coroutine_dispatcher, state: s, block: (s)()) : job
 std.io.coroutines  def mark_scope(bit: decimal)
 std.io.coroutines  def open_scope(supervising: _int64) : job
 std.io.coroutines  def run_blocking(block: ()())
@@ -7180,7 +7247,7 @@ std.io.coroutines  def supervisor_scope(block: ()())
 std.io.coroutines  def throw_cancellation()
 std.io.coroutines  def unmark_scope(bit: decimal)
 std.io.coroutines  def with_context(where: coroutine_dispatcher, block: ()())
-std.io.coroutines  def with_context(where: coroutine_dispatcher, state: object?, block: (object)())
+std.io.coroutines  def with_context<s base object>(where: coroutine_dispatcher, state: s, block: (s)())
 std.io.coroutines  def with_timeout(ms: decimal, block: ()())
 std.io.coroutines  def with_timeout_or_null(ms: decimal, block: ()(object)) : object?
 std.io.coroutines  def yield()
@@ -7202,8 +7269,8 @@ std.io.coroutines  dispatchers.static def timers() : coroutine_dispatcher
 std.io.coroutines  dispatchers.static def unconfined() : coroutine_dispatcher
 std.io.coroutines  global_scope.static def active_count() : _int64
 std.io.coroutines  global_scope.static def launch(block: ()()) : job
-std.io.coroutines  global_scope.static def launch(state: object?, block: (object)()) : job
 std.io.coroutines  global_scope.static def launch(task: coroutine_body) : job
+std.io.coroutines  global_scope.static def launch<s base object>(state: s, block: (s)()) : job
 std.io.coroutines  global_scope.static def root() : job
 std.io.coroutines  holding_dispatcher.def hold(coroutine: job)
 std.io.coroutines  interface coroutine_body
@@ -7407,17 +7474,29 @@ std.ipc  class ipc_service_generator
 std.ipc  class ipc_system
 std.ipc  class ipc_timeout
 std.ipc  class ipc_unreachable
+std.ipc  class ipc_value<t>
 std.ipc  class ipc_windows
 std.ipc  class ipc_wire
 std.ipc  class ipc_workers
+std.ipc  class mock_ipc
+std.ipc  class mock_ipc_call
+std.ipc  class mock_ipc_client
+std.ipc  class mock_ipc_service
+std.ipc  class mock_processes
+std.ipc  class process_generator
+std.ipc  class process_group
+std.ipc  class process_job
+std.ipc  class processes
 std.ipc  interface ipc_link
 std.ipc  ipc_call.def is_cancelled() : bool
 std.ipc  ipc_call.def item(text: string) : bool
 std.ipc  ipc_call.def reply(text: string)
 std.ipc  ipc_call.ipc_call(line: tcp_socket)
+std.ipc  ipc_call.ipc_call(taking: (string)(bool)?)
 std.ipc  ipc_call.replied : bool
+std.ipc  ipc_call.reply_text : string
 std.ipc  ipc_caller.def is_cancelled() : bool
-std.ipc  ipc_caller.ipc_caller(process_id: _int64, line: tcp_socket)
+std.ipc  ipc_caller.ipc_caller(process_id: _int64, line: tcp_socket?)
 std.ipc  ipc_caller.process_id : _int64
 std.ipc  ipc_caller.static def current() : ipc_caller?
 std.ipc  ipc_caller.static def enter(caller: ipc_caller)
@@ -7458,6 +7537,7 @@ std.ipc  ipc_frame.text : string
 std.ipc  ipc_generator.override def write(target: declared, code: generated_code)
 std.ipc  ipc_host.def accept_loop()
 std.ipc  ipc_host.def answer(method: string, args: json_reader, call: ipc_call) : bool
+std.ipc  ipc_host.def answer_here(kind: _int64, method: string, values: string, caller: ipc_caller, taking: (string)(bool)?) : string
 std.ipc  ipc_host.def converse(line: tcp_socket)
 std.ipc  ipc_host.def has_lost_parent(waited: _int64) : bool
 std.ipc  ipc_host.def is_running() : bool
@@ -7467,6 +7547,7 @@ std.ipc  ipc_host.def named(name: string) : self
 std.ipc  ipc_host.def on_connect(hook: (ipc_caller)())
 std.ipc  ipc_host.def on_disconnect(hook: (ipc_caller)())
 std.ipc  ipc_host.def serve()
+std.ipc  ipc_host.def service_name() : string
 std.ipc  ipc_host.def setup(name: string)
 std.ipc  ipc_host.def start()
 std.ipc  ipc_host.def stop()
@@ -7478,6 +7559,7 @@ std.ipc  ipc_link.def ipc_tell(method: string, args: string)
 std.ipc  ipc_link.def ipc_watch(method: string, args: string, take: (string)(bool))
 std.ipc  ipc_no_such_method.public ipc_no_such_method(message : string?) -> base(message)
 std.ipc  ipc_pool.def close()
+std.ipc  ipc_pool.def process_ids() : list<_int64>
 std.ipc  ipc_pool.def setup(service: string, count: _int64)
 std.ipc  ipc_pool.def size() : _int64
 std.ipc  ipc_pool.def timeout(milliseconds: _int64) : self
@@ -7502,18 +7584,88 @@ std.ipc  ipc_system.static def remove_file(path: string)
 std.ipc  ipc_system.static def take_over(text: string) : _int64
 std.ipc  ipc_timeout.public ipc_timeout(message : string?) -> base(message)
 std.ipc  ipc_unreachable.public ipc_unreachable(message : string?) -> base(message)
+std.ipc  ipc_value.static def read(from: json_reader) : t
+std.ipc  ipc_value.static def write(out: json_output, value: t)
 std.ipc  ipc_wire.LIMIT : _int64
 std.ipc  ipc_wire.VERSION : string
 std.ipc  ipc_wire.static def is_gone(line: tcp_socket) : bool
 std.ipc  ipc_wire.static def receive(line: tcp_socket) : ipc_frame?
 std.ipc  ipc_wire.static def send(line: tcp_socket, kind: _int64, text: string)
 std.ipc  ipc_workers.static def offer(class_name: string, make: ()(ipc_host)) : bool
+std.ipc  mock_ipc.def as_program(id: _int64, block: ()())
+std.ipc  mock_ipc.def ask(name: string, kind: _int64, method: string, args: string, taking: (string)(bool)?) : string
+std.ipc  mock_ipc.def calls() : list<mock_ipc_call>
+std.ipc  mock_ipc.def client(name: string) : mock_ipc_client
+std.ipc  mock_ipc.def count(method: string) : _int64
+std.ipc  mock_ipc.def is_served(name: string) : bool
+std.ipc  mock_ipc.def last() : mock_ipc_call
+std.ipc  mock_ipc.def next_id(id: _int64) : self
+std.ipc  mock_ipc.def register(host: ipc_host)
+std.ipc  mock_ipc.def serve(host: ipc_host) : self
+std.ipc  mock_ipc.def service(name: string) : mock_ipc_service
+std.ipc  mock_ipc.def stop(name: string)
+std.ipc  mock_ipc_call.def answer() : string
+std.ipc  mock_ipc_call.def arg<t>(at: _int64) : t
+std.ipc  mock_ipc_call.def args() : string
+std.ipc  mock_ipc_call.def caller_id() : _int64
+std.ipc  mock_ipc_call.def emit<t>(value: t) : bool
+std.ipc  mock_ipc_call.def fail(kind: string, message: string)
+std.ipc  mock_ipc_call.def is_oneway() : bool
+std.ipc  mock_ipc_call.def method() : string
+std.ipc  mock_ipc_call.def respond<t>(value: t)
+std.ipc  mock_ipc_call.def respond_json(value: string)
+std.ipc  mock_ipc_call.def respond_list<t>(values: list<t>)
+std.ipc  mock_ipc_call.def respond_null()
+std.ipc  mock_ipc_call.def service() : string
+std.ipc  mock_ipc_call.def time_out()
+std.ipc  mock_ipc_call.def unreachable()
+std.ipc  mock_ipc_call.failure : ipc_exception?
+std.ipc  mock_ipc_call.mock_ipc_call(service: string, method: string, args: string, caller: _int64, kind: _int64, taking: (string)(bool)?)
+std.ipc  mock_ipc_client.def call(method: string, args: string) : string
+std.ipc  mock_ipc_client.def calls(block: ()())
+std.ipc  mock_ipc_client.def tell(method: string, args: string)
+std.ipc  mock_ipc_client.mock_ipc_client(owner: mock_ipc, name: string, process_id: _int64)
+std.ipc  mock_ipc_client.process_id : _int64
+std.ipc  mock_ipc_service.def handler_of(method: string) : (mock_ipc_call)()?
+std.ipc  mock_ipc_service.def on(method: string, handler: (mock_ipc_call)()) : self
+std.ipc  mock_ipc_service.mock_ipc_service(name: string, process_id: _int64)
+std.ipc  mock_ipc_service.name : string
+std.ipc  mock_ipc_service.process_id : _int64
+std.ipc  mock_processes.def crash(id: _int64)
+std.ipc  mock_processes.def ids() : list<_int64>
+std.ipc  mock_processes.def launched(class_name: string) : _int64
+std.ipc  mock_processes.def next_id(id: _int64) : self
+std.ipc  mock_processes.def run_job(class_name: string, run: ()(_int64)) : process_job
+std.ipc  mock_processes.def start_group(count: _int64) : process_group
+std.ipc  mock_processes.def started() : _int64
+std.ipc  mock_processes.def take_id() : _int64
+std.ipc  process_generator.override def write(target: declared, code: generated_code)
+std.ipc  process_group.fresh : list<bool>
+std.ipc  process_group.ids : list<_int64>
+std.ipc  process_group.made : _int64
+std.ipc  process_group.stopped : bool
+std.ipc  process_job.def await() : _int64
+std.ipc  process_job.def cancel()
+std.ipc  process_job.def error() : string
+std.ipc  process_job.def is_running() : bool
+std.ipc  process_job.def process_id() : _int64
+std.ipc  process_job.process_job(id: _int64, code: _int64, said: string)
+std.ipc  process_job.process_job(program: subprocess, error_file: string)
+std.ipc  process_job.static def copy_output(args: object[]) : int
+std.ipc  processes.static def launch_job(class_name: string, args: string, in_test: ()(_int64)) : process_job
+std.ipc  processes.static def offer_job(class_name: string, run: (json_reader)(_int64)) : bool
 std.json  class json_generator
+std.json  class json_numbers
 std.json  class json_of<t>
+std.json  class json_schema_parts
 std.json  json_generator.override def on_written(all: list<declared>, code: generated_code)
 std.json  json_generator.override def write(target: declared, code: generated_code)
+std.json  json_numbers.static def whole(value: decimal, type: string, entry: string) : decimal
 std.json  json_of.static def read(from: json_reader) : t
+std.json  json_of.static def schema() : string
 std.json  json_of.static def write(out: json_output, value: t)
+std.json  json_schema_parts.static def fill(schema: string, parts: string[]) : string
+std.json  json_schema_parts.static def pointer(key: string) : string
 std.keystone  class column_kinds
 std.keystone  class column_shape
 std.keystone  class converter_pair
@@ -8097,6 +8249,70 @@ std.log  text_handler.override def enabled(level: _int64) : bool
 std.log  text_handler.override def flush()
 std.log  text_handler.override def handle(record: log_record)
 std.log  text_handler.text_handler(sink: text_writer)
+std.math  big_decimal.def abs(): big_decimal
+std.math  big_decimal.def add(other: big_decimal, digits: _int64, mode: rounding_mode): big_decimal
+std.math  big_decimal.def compare_to(other: big_decimal): _int64
+std.math  big_decimal.def divide(other: _int64, digits: _int64, mode: rounding_mode): big_decimal
+std.math  big_decimal.def divide(other: big_decimal, digits: _int64, mode: rounding_mode): big_decimal
+std.math  big_decimal.def is_negative(): bool
+std.math  big_decimal.def is_whole(): bool
+std.math  big_decimal.def is_zero(): bool
+std.math  big_decimal.def multiply(other: big_decimal, digits: _int64, mode: rounding_mode): big_decimal
+std.math  big_decimal.def negate(): big_decimal
+std.math  big_decimal.def operator!=(other: big_decimal): bool
+std.math  big_decimal.def operator*(other: big_decimal): big_decimal
+std.math  big_decimal.def operator*(value: _int64): big_decimal
+std.math  big_decimal.def operator*(value: decimal): big_decimal
+std.math  big_decimal.def operator+(other: big_decimal): big_decimal
+std.math  big_decimal.def operator+(value: _int64): big_decimal
+std.math  big_decimal.def operator+(value: decimal): big_decimal
+std.math  big_decimal.def operator-(): big_decimal
+std.math  big_decimal.def operator-(other: big_decimal): big_decimal
+std.math  big_decimal.def operator-(value: _int64): big_decimal
+std.math  big_decimal.def operator-(value: decimal): big_decimal
+std.math  big_decimal.def operator/(other: big_decimal): big_decimal
+std.math  big_decimal.def operator/(value: _int64): big_decimal
+std.math  big_decimal.def operator/(value: decimal): big_decimal
+std.math  big_decimal.def operator<(other: big_decimal): bool
+std.math  big_decimal.def operator<=(other: big_decimal): bool
+std.math  big_decimal.def operator==(other: big_decimal): bool
+std.math  big_decimal.def operator>(other: big_decimal): bool
+std.math  big_decimal.def operator>=(other: big_decimal): bool
+std.math  big_decimal.def pow(power: _int64): big_decimal
+std.math  big_decimal.def pow(power: _int64, digits: _int64, mode: rounding_mode): big_decimal
+std.math  big_decimal.def round_to_digits(digits: _int64): big_decimal
+std.math  big_decimal.def round_to_digits(digits: _int64, mode: rounding_mode): big_decimal
+std.math  big_decimal.def round_to_places(places: _int64): big_decimal
+std.math  big_decimal.def round_to_places(places: _int64, mode: rounding_mode): big_decimal
+std.math  big_decimal.def sign(): _int64
+std.math  big_decimal.def sqrt(): big_decimal
+std.math  big_decimal.def sqrt(digits: _int64, mode: rounding_mode): big_decimal
+std.math  big_decimal.def subtract(other: big_decimal, digits: _int64, mode: rounding_mode): big_decimal
+std.math  big_decimal.def to_big_integer(): big_integer
+std.math  big_decimal.def to_decimal(): decimal
+std.math  big_decimal.def to_exponential(): string
+std.math  big_decimal.def to_exponential(places: _int64): string
+std.math  big_decimal.def to_exponential(places: _int64, mode: rounding_mode): string
+std.math  big_decimal.def to_fixed(): string
+std.math  big_decimal.def to_fixed(places: _int64): string
+std.math  big_decimal.def to_fixed(places: _int64, mode: rounding_mode): string
+std.math  big_decimal.override def hash_code(): _int64
+std.math  big_decimal.override def to_string(): string?
+std.math  big_decimal.precision : _int64
+std.math  big_decimal.rounding : rounding_mode
+std.math  big_decimal.static def exactly(value: decimal): big_decimal
+std.math  big_decimal.static def of(text: string): big_decimal
+std.math  big_decimal.static def of(value: _int64): big_decimal
+std.math  big_decimal.static def of(value: big_integer): big_decimal
+std.math  big_decimal.static def of(value: decimal): big_decimal
+std.math  big_decimal_cut.big_decimal_cut(c: big_integer, e: _int64, truncated: bool)
+std.math  big_decimal_cut.c : big_integer
+std.math  big_decimal_cut.e : _int64
+std.math  big_decimal_cut.truncated : bool
+std.math  big_decimal_digits.big_decimal_digits(text: _int8[], used: _int64, top: _int64)
+std.math  big_decimal_digits.text : _int8[]
+std.math  big_decimal_digits.top : _int64
+std.math  big_decimal_digits.used : _int64
 std.math  big_integer.big_integer(other: big_integer)
 std.math  big_integer.big_integer(text: string)
 std.math  big_integer.def abs(): big_integer
@@ -8185,6 +8401,9 @@ std.math  circle.override def to_string(): string?
 std.math  circle.radius : decimal
 std.math  circle.x : decimal
 std.math  circle.y : decimal
+std.math  class big_decimal
+std.math  class big_decimal_cut
+std.math  class big_decimal_digits
 std.math  class big_integer
 std.math  class bits
 std.math  class circle
@@ -8330,6 +8549,7 @@ std.math  def to_degrees(radians: decimal): decimal
 std.math  def to_radians(degrees: decimal): decimal
 std.math  def trunc(v: decimal): decimal
 std.math  def wrap(v: decimal, low: decimal, high: decimal): decimal
+std.math  enum rounding_mode
 std.math  fraction.def abs(): fraction
 std.math  fraction.def ceil(): decimal
 std.math  fraction.def compare_to(other: fraction): decimal
@@ -8788,8 +9008,12 @@ std.metrics  summary_vec.override def kind() : string
 std.metrics  summary_vec.override def labels() : list<string>
 std.metrics  summary_vec.override def name() : string
 std.metrics  summary_vec.summary_vec(name: string, help: string, label_names: string[], quantiles: decimal[])
+std.net  busy_answer.answer : http_response
+std.net  busy_answer.busy_answer(answer: http_response) -> base("" + answer.status)
+std.net  class busy_answer
 std.net  class cookie_jar
 std.net  class cors
+std.net  class counted_tries
 std.net  class csrf_protection
 std.net  class datagram
 std.net  class datagram_hal
@@ -8805,6 +9029,10 @@ std.net  class dns_record
 std.net  class dns_resolver
 std.net  class dns_timeout
 std.net  class dns_type
+std.net  class event_handler
+std.net  class event_source
+std.net  class event_stream
+std.net  class event_stream_refused
 std.net  class http
 std.net  class http_client
 std.net  class http_cluster
@@ -8880,6 +9108,7 @@ std.net  class retry_event
 std.net  class retrying_http
 std.net  class schannel
 std.net  class security_headers
+std.net  class server_event
 std.net  class session
 std.net  class session_record
 std.net  class sessions
@@ -8893,6 +9122,7 @@ std.net  class socket_readiness
 std.net  class socket_system
 std.net  class socket_time
 std.net  class socket_timeout
+std.net  class sse_parser
 std.net  class static_files
 std.net  class tcp_server
 std.net  class tcp_socket
@@ -8940,6 +9170,7 @@ std.net  cors.def install(server: http_server)
 std.net  cors.def max_age(seconds: _int64) : self
 std.net  cors.def origin_allowed(origin: string) : bool
 std.net  cors.def preflight(call: http_exchange)
+std.net  counted_tries.made : _int64
 std.net  csrf_protection.csrf_protection(login: sessions)
 std.net  csrf_protection.def check(call: http_exchange) : bool
 std.net  csrf_protection.def exempt(prefix: string) : self
@@ -9078,6 +9309,35 @@ std.net  dns_type.SOA : _int64
 std.net  dns_type.SRV : _int64
 std.net  dns_type.TXT : _int64
 std.net  dns_type.static def name_of(type: _int64) : string
+std.net  event_handler.event_handler(run: (server_event)())
+std.net  event_handler.run : (server_event)()
+std.net  event_source.def close()
+std.net  event_source.def is_open() : bool
+std.net  event_source.def last_id() : string
+std.net  event_source.def next() : server_event?
+std.net  event_source.def on(name: string, handler: (server_event)()) : self
+std.net  event_source.def run()
+std.net  event_source.most_retries : _int64
+std.net  event_source.retry : _int64
+std.net  event_source.static def connect(address: string) : event_source
+std.net  event_source.static def connect(address: string, extras: (http_request)()) : event_source
+std.net  event_source.static def is_event_stream(content_type: string) : bool
+std.net  event_stream.def begin(head: _int8[])
+std.net  event_stream.def close()
+std.net  event_stream.def comment(text: string) : bool
+std.net  event_stream.def finish()
+std.net  event_stream.def id(value: string) : self
+std.net  event_stream.def is_open() : bool
+std.net  event_stream.def json(name: string, value: object?) : bool
+std.net  event_stream.def json(value: object?) : bool
+std.net  event_stream.def last_id() : string?
+std.net  event_stream.def retry(milliseconds: _int64) : bool
+std.net  event_stream.def send(data: string) : bool
+std.net  event_stream.def send(name: string, data: string) : bool
+std.net  event_stream.def wait(milliseconds: _int64) : bool
+std.net  event_stream.def written() : _int8[]
+std.net  event_stream.event_stream(line: http_line?, handle: _int64, client_id: string?)
+std.net  event_stream_refused.public event_stream_refused(message: string) -> base(message)
 std.net  http.static def DELETE(address: string) : http_response
 std.net  http.static def DELETE(address: string, extras: (http_request)()) : http_response
 std.net  http.static def GET(address: string) : http_response
@@ -9145,6 +9405,7 @@ std.net  http_exchange.def body_json() : json_value
 std.net  http_exchange.def body_text() : string
 std.net  http_exchange.def bytes(data: _int8[]?, type: string)
 std.net  http_exchange.def captured(name: string, value: string)
+std.net  http_exchange.def events() : event_stream
 std.net  http_exchange.def file(source: file)
 std.net  http_exchange.def form(name: string) : string?
 std.net  http_exchange.def header(name: string) : string?
@@ -9152,6 +9413,7 @@ std.net  http_exchange.def header(name: string, value: string) : http_exchange
 std.net  http_exchange.def headers() : http_headers
 std.net  http_exchange.def html(value: string)
 std.net  http_exchange.def is_answered() : bool
+std.net  http_exchange.def is_streaming() : bool
 std.net  http_exchange.def json(source: object?)
 std.net  http_exchange.def method() : string
 std.net  http_exchange.def number(name: string) : decimal
@@ -9163,6 +9425,7 @@ std.net  http_exchange.def query_string() : string
 std.net  http_exchange.def redirect(to: string)
 std.net  http_exchange.def remote() : string
 std.net  http_exchange.def status(number: _int64) : http_exchange
+std.net  http_exchange.def stream_to(server: http_server, visitor: http_guest)
 std.net  http_exchange.def text(value: string)
 std.net  http_exchange.def upload(name: string) : upload?
 std.net  http_exchange.def whole_form() : http_form
@@ -9207,6 +9470,7 @@ std.net  http_line.def has_waiting() : bool
 std.net  http_line.def read_exactly(count: _int64) : _int8[]
 std.net  http_line.def read_line() : string?
 std.net  http_line.def read_rest() : _int8[]
+std.net  http_line.def read_some(most: _int64) : _int8[]
 std.net  http_line.def set_deadline(milliseconds: _int64)
 std.net  http_line.def set_longest_line(characters: _int64)
 std.net  http_line.def set_timeout(milliseconds: _int64)
@@ -9270,12 +9534,14 @@ std.net  http_request.def timeout(milliseconds: _int64) : http_request
 std.net  http_request.headers : http_headers
 std.net  http_request.http_request(method: string, address: string)
 std.net  http_request.method : string
+std.net  http_request.most_redirects : _int64
 std.net  http_request.override def to_string() : string?
 std.net  http_request.redirects : bool
 std.net  http_request.wait : _int64
 std.net  http_request_hook.http_request_hook(run: (http_request)())
 std.net  http_request_hook.run : (http_request)()
 std.net  http_response.address : string
+std.net  http_response.attempts : _int64
 std.net  http_response.def bytes() : _int8[]
 std.net  http_response.def header(name: string) : string?
 std.net  http_response.def json() : json_value
@@ -9309,6 +9575,7 @@ std.net  http_server.def add(method: string, route: string, handler: (http_excha
 std.net  http_server.def adopt(handle: _int64)
 std.net  http_server.def after(hook: (http_exchange)())
 std.net  http_server.def before(hook: (http_exchange)())
+std.net  http_server.def before_stream(exchange: http_exchange)
 std.net  http_server.def cluster_ended()
 std.net  http_server.def files(prefix: string, folder: string)
 std.net  http_server.def is_running() : bool
@@ -9388,7 +9655,9 @@ std.net  http_service.def query(name: string, value: bool)
 std.net  http_service.def query(name: string, value: decimal)
 std.net  http_service.def query(name: string, value: string?)
 std.net  http_service.def request(method: string, route: string) : http_request
+std.net  http_service.def retry(chosen: std.resilience#retry)
 std.net  http_service.def retry(times: _int64, wait: _int64)
+std.net  http_service.def retry_statuses(codes: _int32[])
 std.net  http_service.def send(source: object)
 std.net  http_service.def send_request(asked: http_request, strict: bool) : http_response
 std.net  http_service.def timeout(milliseconds: _int64)
@@ -9564,6 +9833,7 @@ std.net  mock_http_exchange.mock_http_exchange(request: mock_http_request, respo
 std.net  mock_http_exchange.request : mock_http_request
 std.net  mock_http_exchange.respond : mock_http_response
 std.net  mock_http_outcome.body : _int8[]
+std.net  mock_http_outcome.delay_ms : _int64
 std.net  mock_http_outcome.dropped : bool
 std.net  mock_http_outcome.headers : http_headers
 std.net  mock_http_outcome.silent : bool
@@ -9580,6 +9850,7 @@ std.net  mock_http_request.def query(name: string) : string?
 std.net  mock_http_request.def query_or(name: string, fallback: string) : string
 std.net  mock_http_request.mock_http_request(verb: string, where: string, asked: string, headers: http_headers, body: _int8[], names: list<string>, values: list<string>)
 std.net  mock_http_request.override def to_string() : string?
+std.net  mock_http_response.def after(milliseconds: _int64) : self
 std.net  mock_http_response.def bytes(data: _int8[]?, type: string)
 std.net  mock_http_response.def drop()
 std.net  mock_http_response.def header(name: string, value: string) : self
@@ -9811,6 +10082,12 @@ std.net  security_headers.def referrer_policy(value: string) : self
 std.net  security_headers.def trust_forwarded_proto(yes: bool) : self
 std.net  security_headers.security_headers()
 std.net  security_headers.static def defaults() : security_headers
+std.net  server_event.data : string
+std.net  server_event.def json() : json_value
+std.net  server_event.id : string
+std.net  server_event.name : string
+std.net  server_event.override def to_string() : string?
+std.net  server_event.server_event(name: string, data: string, id: string)
 std.net  session.def clear() : self
 std.net  session.def contains(key: string) : bool
 std.net  session.def created() : _int64
@@ -9933,6 +10210,13 @@ std.net  socket_system.static def timed_out(code: _int64) : bool
 std.net  socket_time.microseconds : c_long
 std.net  socket_time.seconds : c_long
 std.net  socket_timeout.public socket_timeout(message : string?) -> base(message)
+std.net  sse_parser.def feed(piece: _int8[]) : list<server_event>
+std.net  sse_parser.def feed(piece: _int8[], each: (server_event)())
+std.net  sse_parser.def feed(piece: _int8[], into: list<server_event>)
+std.net  sse_parser.def feed(piece: string) : list<server_event>
+std.net  sse_parser.def last_id() : string
+std.net  sse_parser.def restart()
+std.net  sse_parser.def retry() : _int64
 std.net  static_files.def apply(call: http_exchange)
 std.net  static_files.def cache_control(value: string) : self
 std.net  static_files.def dotfiles(yes: bool) : self
@@ -10093,6 +10377,7 @@ std.net.api  api_client.def add_interceptor(work: (api_call)(http_response))
 std.net.api  api_client.def api_default_base_url(address: string)
 std.net.api  api_client.def api_proceed(asked: http_request, next: _int64) : http_response
 std.net.api  api_client.def api_request(method: string, route: string) : http_request
+std.net.api  api_client.def api_request_at(method: string, address: string) : http_request
 std.net.api  api_client.def api_send(asked: http_request) : http_response
 std.net.api  api_client.def api_send_any(asked: http_request) : http_response
 std.net.api  api_client.def api_send_or_missing(asked: http_request) : http_response?
@@ -10101,7 +10386,9 @@ std.net.api  api_client.def basic(user: string, password: string)
 std.net.api  api_client.def bearer(token: string)
 std.net.api  api_client.def header(name: string, value: string)
 std.net.api  api_client.def log(level: _int64)
+std.net.api  api_client.def retry(policy: std.resilience#retry)
 std.net.api  api_client.def retry(times: _int64, wait: _int64)
+std.net.api  api_client.def retry_statuses(codes: _int32[])
 std.net.api  api_client.def timeout(milliseconds: _int64)
 std.net.api  api_client.def use(engine: http_engine)
 std.net.api  api_generator.override def write(target: declared, code: generated_code)
@@ -10190,10 +10477,10 @@ std.net.api  interface rate_counter_backend
 std.net.api  interface rate_fillable
 std.net.api  interface rate_store
 std.net.api  memory_backend.def add(key: string, delta: _int64, ttl_ms: _int64) : _int64
-std.net.api  memory_backend.def cas() : rate_cas_backend
 std.net.api  memory_backend.def clock_ms() : _int64
 std.net.api  memory_backend.def close()
 std.net.api  memory_backend.def counters() : rate_counter_backend
+std.net.api  memory_backend.def exact() : rate_cas_backend
 std.net.api  memory_backend.def read(key: string) : _int64
 std.net.api  memory_backend.def size() : _int64
 std.net.api  memory_backend.def update(key: string, ttl_ms: _int64, change: (string?)(string)) : string
@@ -12877,6 +13164,7 @@ std.testing  class mock
 std.testing  class mock_arg
 std.testing  class mock_args
 std.testing  class mock_call
+std.testing  class mock_console_hal
 std.testing  class mock_noted
 std.testing  class mock_recorder
 std.testing  class mock_stub
@@ -12894,6 +13182,7 @@ std.testing  def any_number() : decimal
 std.testing  def any_text() : string
 std.testing  def current_group() : group_info
 std.testing  def current_test() : test_info
+std.testing  def exit_code_of(block: ()()) : _int64
 std.testing  def expect(condition: bool)
 std.testing  def expect(condition: bool, what: string)
 std.testing  def expect(value: _int8[]) : text_check
@@ -12924,10 +13213,13 @@ std.testing  def note(what: string, value: string)
 std.testing  def note(words: string)
 std.testing  def provide<t>(make: ()(t))
 std.testing  def skip_test(why: string)
+std.testing  def test_console() : mock_console_hal
 std.testing  def test_environment() : mock_environment_hal
 std.testing  def test_files() : mock_disk_hal
+std.testing  def test_ipc() : mock_ipc
 std.testing  def test_keystone() : mock_keystone_engine
 std.testing  def test_network() : mock_network_hal
+std.testing  def test_processes() : mock_processes
 std.testing  def test_programs() : mock_process_hal
 std.testing  def test_random() : mock_random_hal
 std.testing  def test_random(value: decimal) : mock_random_hal
@@ -13086,6 +13378,16 @@ std.testing  mock_call.function : string
 std.testing  mock_call.mock_call(on: mock, name: string, given_args: mock_args)
 std.testing  mock_call.number : _int64
 std.testing  mock_call.owner : mock
+std.testing  mock_console_hal.def clear() : self
+std.testing  mock_console_hal.def err_lines() : list<string>
+std.testing  mock_console_hal.def err_text() : string
+std.testing  mock_console_hal.def input(text: string) : self
+std.testing  mock_console_hal.def out_lines() : list<string>
+std.testing  mock_console_hal.def out_text() : string
+std.testing  mock_console_hal.override def flush()
+std.testing  mock_console_hal.override def key_waiting() : bool
+std.testing  mock_console_hal.override def read_char(echo: bool) : _int64
+std.testing  mock_console_hal.override def write(text: _int8[]?, line_end: bool, to_error: bool)
 std.testing  mock_holder.def mock_held() : mock
 std.testing  mock_noted.mock_noted() -> base("")
 std.testing  mock_recorder.ANY_NUMBER : decimal
@@ -14811,6 +15113,7 @@ std.util  class ref<T>
 std.util  class ulid
 std.util  class uuid
 std.util  class version
+std.util  class version_range
 std.util  comparator.comparator(compare_function: (T, T)(decimal))
 std.util  comparator.def binary_search(items: T[], wanted: T): _int64
 std.util  comparator.def compare(a: T, b: T): decimal
@@ -15057,6 +15360,13 @@ std.util  version.static def parse(text: string): version
 std.util  version.static def parse_or_null(text: string): version?
 std.util  version.version(major: _int64, minor: _int64, patch: _int64)
 std.util  version.version(major: _int64, minor: _int64, patch: _int64, pre_release: string)
+std.util  version_range.def is_exact(): bool
+std.util  version_range.def matches(candidate: version): bool
+std.util  version_range.def newest(versions: list<version>): version?
+std.util  version_range.override def to_string(): string?
+std.util  version_range.static def is_valid(text: string): bool
+std.util  version_range.static def parse(text: string): version_range
+std.util  version_range.static def parse_or_null(text: string): version_range?
 std.vars  class var_counts
 std.vars  class var_decimal
 std.vars  class var_function

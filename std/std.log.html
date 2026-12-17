@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.8</span>
+    <span class="version">0.7.9</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -111,7 +111,7 @@ server.GET(&quot;/users/{id}&quot;) {
 <h2><span class="kind">class</span> async_handler</h2>
 <p class="meta"><code>: log_handler</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/async_handler.sharp">source</a></p>
 <p>A HANDLER THAT NEVER MAKES THE CALLER WAIT: records are put in a queue and a thread of its own writes them with the handler behind it, in the order they were queued.</p>
-<div class="code"><pre class="sharp">sink := new rotating_writer(&quot;app.log&quot;, 10000000, 5);
+<div class="code"><pre class="sharp">sink := new rotating_writer(&quot;app.log&quot;).by_size(10000000, 5);
 fast := new async_handler(new json_handler(sink), 10000);        // a queue of 10000 records
 l := new slog(fast);
 ...
