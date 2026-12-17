@@ -33,7 +33,8 @@ import ( std, std.io, std.data, std.net, std.reflect, std.system, platform, plat
  * compiled (an interface already called `..._service` does not get the word twice). They find each other by the
  * name: the interface's, or `@ipc("name")`, or `named("...")` at run time.
  *
- * WHAT A FUNCTION MAY TAKE AND GIVE: text, `_int64` and the smaller numbers, `decimal`, `bool`, enums, classes with
+ * WHAT A FUNCTION MAY TAKE AND GIVE: what std.generate.sendable says - text, `_int64` and the smaller numbers,
+ * `decimal`, `bool`, the number classes (int, long, double ...), std.time's dates and times, enums, classes with
  * @json, lists of those; any of them may be null (`?`). A function may give nothing. `ipc_flow<t>` gives many.
  *
  * ERRORS, all `ipc_exception`: ipc_unreachable (nobody there, or it went away), ipc_timeout (30 seconds unless
@@ -768,6 +769,15 @@ class ipc_pool : ipc_link {
 
     /** how many workers there are */
     def size() : _int64 { return workers.size(); }
+
+    /** the process id of each worker */
+    def process_ids() : list<_int64> {
+        made := new list<_int64>();
+        lock(guard) {
+            for(i : _int64 = 0; i < workers.size(); i++) { made.add(workers.at(i).program.id()); }
+        }
+        return made;
+    }
 
     /** end the workers; the pool is not used afterwards. (They end by themselves when the program does.) */
     def close() {

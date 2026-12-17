@@ -55,6 +55,20 @@ not know the language: what can be done now, or what behaves differently.
         * An @api client or http_service can `retry(policy)` with a std.resilience policy (its tries, its waits - so a
           test's time makes them instant): it tries again on a timeout, a broken connection and the statuses of
           `retry_statuses(...)` (429, 500, 502, 503, 504 unless said). `answer.attempts` says how many tries it took.
+        * `@child_process` (std.ipc) puts a class in a process of its own: `worker := adder.start()` (or `adder.pool(4)`)
+          and `worker.add(2, 3)` sends the call to the child; every public function also has an `_async` form (a
+          `deferred`), and `stop()`, `is_running()`, `process_ids()`. `@child_process(job: true)` with one `@entry`
+          function is a job: `checker.launch("x.txt").await()` gives its exit code (what the entry returns; 1 and
+          `error()` when it threw). `test_processes()` (std.testing) runs them in the test itself, their children
+          numbered from 10000 (`started()`, `ids()`, `crash(id)`, `launched(name)`).
+        * `std.generate.sendable`: one table of the types a generator may send to another program, and the code that
+          writes and reads them. @ipc uses it, so an @ipc function now also takes and gives the number classes (`int`,
+          `long`, `double` ...) and std.time's dates and times.
+        * `test_time().per_thread()`: each thread's sleeps move that thread's time alone, so several threads that wait can
+          each read exact times; `latest_millis()` is the furthest any of them got.
+        * A worker of an @ipc pool in a program built without tests took up its service only by luck: what offered it was
+          a static field no code named, which the build leaves out - the worker then ran `main`. It is offered from the
+          class's static setup now.
         * `json.value_of` (and with it `expect(list).should_be(...)`) of a list of plain numbers - `list<_int64>`,
           `list<decimal>` - crashed the program; it gives the numbers.
         * `exit(code)` inside a test ends the test, not the whole run: it throws a `program_exit`, and

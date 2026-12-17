@@ -1,6 +1,6 @@
 mod std.ipc;
 
-import ( std, std.io, std.data, std.generate, std.reflect )
+import ( std, std.io, std.data, std.generate, std.generate.sendable, std.reflect )
 
 /** writes `<interface>_service_client`, `_host` and `_pool` for `@ipc` (std.ipc#ipc says what they do) */
 class ipc_generator base generator<ipc> {
@@ -41,6 +41,10 @@ class ipc_generator base generator<ipc> {
                     }
                     setup(kind.full_name, count);
                 }
+                /** (for code a generator writes, std.ipc#process) the workers run the @ipc_service class of that full name */
+                ${base_name}_pool(count: _int64, service_class: std#string) {
+                    setup(service_class, count);
+                }
                 ${generated_code.lines(calls)}
             }
 
@@ -72,11 +76,11 @@ class ipc_generator base generator<ipc> {
                 code.error_at(target, parameter, function, "has no type");
                 return false;
             }
-            put : string = encoded(parameter.type, parameter.name, u + "out");
+            put : string = sendable.write(parameter.type, parameter.name, u + "out");
             held : string = u + "arg_" + place;
-            take : string = decoded(parameter.type, held, "args");
+            take : string = sendable.read(parameter.type, held, "args");
             if(put == "" || take == "") {
-                code.error_at(target, parameter, function, "is a `" + parameter.type.source + "`: " + allowed());
+                code.error_at(target, parameter, function, "is a `" + parameter.type.source + "`: " + sendable.allowed());
                 return false;
             }
             handed.add(held);
@@ -127,10 +131,10 @@ class ipc_generator base generator<ipc> {
                 return false;
             }
             item : declared_type = result.arguments.at(0);
-            put : string = encoded(item, u + "value", u + "item");
-            take : string = decoded(item, u + "value", u + "from");
+            put : string = sendable.write(item, u + "value", u + "item");
+            take : string = sendable.read(item, u + "value", u + "from");
             if(put == "" || take == "") {
-                code.error(target, where + " streams `" + item.source + "`: " + allowed());
+                code.error(target, where + " streams `" + item.source + "`: " + sendable.allowed());
                 return false;
             }
             calls.add(`
@@ -166,10 +170,10 @@ class ipc_generator base generator<ipc> {
         }
 
         // ---- one value
-        put : string = encoded(result, u + "result", u + "back");
-        take : string = decoded(result, u + "result", u + "from");
+        put : string = sendable.write(result, u + "result", u + "back");
+        take : string = sendable.read(result, u + "result", u + "from");
         if(put == "" || take == "") {
-            code.error(target, where + " gives back a `" + result.source + "`: " + allowed());
+            code.error(target, where + " gives back a `" + result.source + "`: " + sendable.allowed());
             return false;
         }
         calls.add(`
@@ -197,99 +201,6 @@ class ipc_generator base generator<ipc> {
         `);
         return true;
     }
-
-    private def allowed() : string {
-        return "what crosses to another program is text, `_int64` (or a smaller number), `decimal`, bool, an enum, a class with @json "
-             + "(std.json), or a list of those";
-    }
-
-    private def may_be_null(type: declared_type) : bool {
-        return type.is_nullable || type.source.ends_with("?");
-    }
-
-    private def is_whole_number(source: string) : bool {
-        return source == "_int64" || source == "_int32" || source == "_int16" || source == "_int8"
-            || source == "_uint32" || source == "_uint16" || source == "_uint8";
-    }
-
-    /** the statements that write `value` (of this type) into the json_output `out`; "" for a type that cannot cross */
-    private def encoded(type: declared_type, value: string, out: string) : string {
-        if(type.is_array) { return ""; }
-        if(may_be_null(type)) {
-            inner : string = written_value(type, value + "!!", out);
-            if(inner == "") { return ""; }
-            return `if($value == null) { $out.nothing(); } else { $inner }`;
-        }
-        return written_value(type, value, out);
-    }
-
-    private def written_value(type: declared_type, value: string, out: string) : string {
-        source : string = type.plain_source();
-        if(source == "std#string") { return `$out.text($value);`; }
-        if(is_whole_number(source)) { return `$out.text("" + $value);`; }
-        if(source == "decimal") { return `$out.number($value);`; }
-        if(source == "bool") { return `$out.flag($value);`; }
-        if(type.is_enum) { return `$out.text($value.to_string());`; }
-        if(type.has_annotation("std.json#json")) { return `$out.raw($value.to_json());`; }
-        if(type.is_list()) {
-            item : declared_type = type.item()!!;
-            if(may_be_null(item) || item.is_array || item.is_list()) { return ""; }
-            one : string = written_value(item, out + "_each", out);
-            if(one == "") { return ""; }
-            return `
-                $out.begin_array();
-                foreach(${out}_each in $value) {
-                    $out.next_item();
-                    $one
-                }
-                $out.end_array();
-            `;
-        }
-        return "";
-    }
-
-    /** the statements that declare `held` as the type and read it from the json_reader `from`; "" for a type that cannot cross */
-    private def decoded(type: declared_type, held: string, from: string) : string {
-        if(type.is_array) { return ""; }
-        if(may_be_null(type)) {
-            inner : string = read_value(type, held + "_value", from);
-            if(inner == "") { return ""; }
-            return `
-                $held : ${type.plain_source()}? = null;
-                if(!$from.take_null()) {
-                    $inner
-                    $held = ${held}_value;
-                }
-            `;
-        }
-        return read_value(type, held, from);
-    }
-
-    private def read_value(type: declared_type, held: string, from: string) : string {
-        source : string = type.plain_source();
-        if(source == "std#string") { return `$held : std#string = $from.text();`; }
-        if(source == "_int64") { return `$held : _int64 = std.io#io_strings.parse_int($from.text());`; }
-        if(is_whole_number(source)) { return `$held : $source = std.io#io_strings.parse_int($from.text());`; }
-        if(source == "decimal") { return `$held : decimal = $from.number();`; }
-        if(source == "bool") { return `$held : bool = $from.flag();`; }
-        if(type.is_enum) { return `$held : $source = ${type.class_name}.from_name($from.text())!!;`; }
-        if(type.has_annotation("std.json#json")) { return `$held : $source = $source.read_json($from);`; }
-        if(type.is_list()) {
-            item : declared_type = type.item()!!;
-            if(may_be_null(item) || item.is_array || item.is_list()) { return ""; }
-            one : string = read_value(item, held + "_item", from);
-            if(one == "") { return ""; }
-            return `
-                $held := new $source();
-                $from.begin_array();
-                while($from.next_item()) {
-                    $one
-                    $held.add(${held}_item);
-                }
-            `;
-        }
-        return "";
-    }
 }
 
 /** gives each `@ipc_service` class its host, and lets a pool's worker run it */
@@ -305,14 +216,17 @@ class ipc_service_generator base generator<ipc_service> {
         host : string = contract.ends_with("_service") ? contract + "_host" : contract + "_service_host";
         host_name : string = after_last_hash(host);
 
-        // a worker of a pool makes the service with its constructor without parameters (from outside the class)
-        boot_field : string = target.internal_name("ipc_boot");
+        // a worker of a pool makes the service with its constructor without parameters (from outside the class).
+        // (a `static init` block: it runs whenever the class is set up. A static field that no code names is not
+        //  kept, and its value would never run - the worker would then run `main`, which starts workers again)
         boot : string = "";
         if(target.has_public_plain_constructor()) {
             boot = `
                 mutate ${target.full_name} {
-                    private static $boot_field : bool = std.ipc#ipc_workers.offer(${generated_code.literal(target.full_name)},
+                    static init {
+                        std.ipc#ipc_workers.offer(${generated_code.literal(target.full_name)},
                             { -> (std.ipc#ipc_host) return new $host(new ${target.full_name}()); });
+                    }
                 }
             `;
         }

@@ -1,0 +1,89 @@
+mod suite.library.ipc.process;
+
+import ( std, std.testing, std.io, std.ipc, std.time, std.system )
+
+/**
+ * std.ipc - @child_process: a class in a process of its own. A service answers calls (start(), pool(n)); a job
+ * runs its @entry and ends with its code (launch(...)). test_processes() runs them in the test itself.
+ */
+
+@child_process
+class adder {
+    def add(a: _int64, b: _int64) : _int64 { return a + b; }
+    def twice(word: string) : string { return word + word; }
+    def counted(n: int) : int { return n.value + 1; }                     // a number class crosses (sendable)
+    def tomorrow(day: date) : date { return day.plus_days(1); }          // and a date of std.time
+    def pid() : _int64 { return process.id(); }
+}
+
+@child_process(job: true)
+class checker {
+    @entry
+    def run(name: string, wanted: _int64) : _int64 {
+        if(name == "missing") { return 2; }
+        if(name == "broken") { throw new illegal_state_exception("the check broke"); }
+        return wanted;
+    }
+}
+
+tests "suite.library.ipc.process" {
+    test "a service runs in a child process and answers" {
+        worker := adder.start();
+        expect(worker.add(2, 3)).named("add").should_be(5);
+        expect(worker.twice("ab")).named("text").should_be("abab");
+        expect(worker.counted(41).value).named("an int").should_be(42);
+        expect(worker.tomorrow(date.of(2026, 12, 31)).to_string()!!).named("a date").should_be("2027-01-01");
+        expect_true(worker.pid() != process.id());
+        expect(worker.add_async(4, 5).await()).named("async").should_be(9);
+        worker.stop();
+        expect_false(worker.is_running());
+    }
+
+    test "a pool: each call goes to a child" {
+        pool := adder.pool(2);
+        expect(pool.process_ids().size()).named("children").should_be(2);
+        expect(pool.add(1, 1)).should_be(2);
+        pool.close();
+    }
+
+    test "a job ends with the code its entry returns" {
+        expect(checker.launch("ok", 7).await()).named("its code").should_be(7);
+        expect(checker.launch("missing", 0).await()).named("another code").should_be(2);
+    }
+
+    test "a job whose entry throws ends with 1, and error() says why" {
+        job := checker.launch("broken", 0);
+        expect(job.await()).should_be(1);
+        expect(job.error()).should_be("the check broke");
+    }
+
+    tests "in_a_test" {
+        procs : mock_processes;
+        before_each { procs = test_processes(); }
+
+        test "a service runs in the test itself, its child numbered from 10000" {
+            worker := adder.start();
+            expect(worker.add(2, 3)).named("add").should_be(5);
+            expect(worker.pid()).named("no other process").should_be(process.id());
+            expect(procs.started()).named("started").should_be(1);
+            expect(worker.process_id()).named("its id").should_be(10000);
+        }
+
+        test "a pool gets ids in order, and a child that crashes is replaced" {
+            pool := adder.pool(3);
+            expect(procs.ids()).named("at the start").should_be({ 10000, 10001, 10002 });
+            procs.crash(10001);
+            expect(procs.ids()).named("after the crash").should_be({ 10000, 10002, 10003 });
+            expect(pool.add(1, 2)).named("still answers").should_be(3);
+        }
+
+        test "a job runs in the test and gives its code" {
+            expect(checker.launch("missing", 0).await()).named("its code").should_be(2);
+            expect(checker.launch("ok", 4).await()).named("another").should_be(4);
+            expect(procs.launched("checker")).named("launched").should_be(2);
+            broken := checker.launch("broken", 0);
+            expect(broken.await()).named("threw").should_be(1);
+            expect(broken.error()).named("why").should_be("the check broke");
+        }
+    }
+}

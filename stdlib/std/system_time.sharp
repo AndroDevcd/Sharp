@@ -91,7 +91,8 @@ class mock_time_hal : time_source {
     }
 
     override def nanos() : _int64 {
-        return now_nanos;
+        if(apart == 0) { return now_nanos; }
+        return now_nanos + ahead_of(vm.current_thread() as object);
     }
 
     /** what time it is, in milliseconds since 1970 */
@@ -138,8 +139,61 @@ class mock_time_hal : time_source {
      */
     def slept(millis: decimal) {
         note_wait(millis);
+        if(apart == 1) {
+            // each thread on its own: only this thread's time moves
+            me : object = vm.current_thread() as object;
+            lock(waits_guard) {
+                at : _int64 = threads.index_of(me);
+                if(at < 0) { threads.add(me); ahead.add(nanos_of(millis)); }
+                else { ahead.put(at, ahead.at(at) + nanos_of(millis)); }
+            }
+            return;
+        }
         advance_millis(millis);         // (not under the lock: moving the time wakes the delays waiting on it)
     }
+
+    /**
+     * EVERY THREAD ON ITS OWN: from now on a thread's sleep moves the time of that thread alone, so
+     * several threads that each wait can each read exact times - four workers that each retry
+     * with waits of 200, 400 and 800 ms each see 1,400 ms pass. Moving the time (advance_..., set_...)
+     * moves every thread. The time the threads reached, the latest of them: latest_millis().
+     *
+     *      time := test_time().per_thread();
+     *      run_workers(4);                             // each retries: sleeps 200, 400, 800
+     *      expect(time.latest_millis() - start).should_be(1400);
+     *
+     * (Without it every thread shares one time, and four workers waiting 1,400 ms each move it 5,600 ms.)
+     */
+    def per_thread() : self {
+        apart = 1;
+        return self;
+    }
+
+    /** the latest time a thread has reached (per_thread()), in milliseconds since 1970; without per_thread() simply millis() */
+    def latest_millis() : decimal {
+        most : _int64 = 0;
+        lock(waits_guard) {
+            for(i : _int64 = 0; i < ahead.size(); i++) {
+                if(ahead.at(i) > most) { most = ahead.at(i); }
+            }
+        }
+        whole : _int64 = (now_nanos + most) / 1000000;
+        part : decimal = (now_nanos + most) - whole * 1000000;
+        return whole + part / 1000000;
+    }
+
+    /** how far a thread's own time is ahead of the shared one (per_thread()) */
+    private def ahead_of(me: object) : _int64 {
+        lock(waits_guard) {
+            at : _int64 = threads.index_of(me);
+            if(at >= 0) { return ahead.at(at); }
+        }
+        return 0;
+    }
+
+    private apart : _int64 = 0;
+    private threads : list<object> = new list<object>();
+    private ahead : list<_int64> = new list<_int64>();
 
     private waits : list<decimal> = new list<decimal>();
     private waits_guard : object = new _object_();

@@ -41,6 +41,29 @@ tests "suite.library.testing.sleeps" {
         delay(250);
         expect(time.sleeps()).should_be({ 250 });
     }
+
+    test "per_thread: each thread's sleeps move its own time, and latest_millis is the furthest" {
+        time := test_time().per_thread();
+        start : decimal = time.millis();
+        workers := new list<thread>();
+        for(i : _int64 = 0; i < 4; i++) {
+            one := new thread("worker", retrying_worker);
+            one.start();
+            workers.add(one);
+        }
+        foreach(one in workers) { one.join(); }
+        expect(time.latest_millis() - start).named("each thread saw 1,400 ms").should_be(1400);
+        expect(time.millis()).named("the shared time did not move").should_be(start);
+        expect(time.sleeps().size()).named("every wait written down").should_be(12);
+    }
+}
+
+/** a worker that waits as a retry would: 200, 400, 800 ms */
+def retrying_worker(args: object[]) : int {
+    thread.sleep(200);
+    thread.sleep(400);
+    thread.sleep(800);
+    return 0;
 }
 
 /** the real clock, to show that nothing waited for real */

@@ -9,7 +9,8 @@ import (
     std.io.coroutines,
     std.net,
     std.system,
-    std.keystone
+    std.keystone,
+    std.ipc
 )
 
 /**
@@ -28,6 +29,7 @@ import (
  *      keys := test_signals();             Ctrl+C when the test says so            mock_signal_hal
  *      net := test_network();              servers answer what the test says       mock_network_hal
  *      con := test_console();              what is printed is kept, input is given mock_console_hal
+ *      procs := test_processes();          @child_process classes run in the test        mock_processes
  *      store := test_keystone();           Keystone databases live in memory       mock_keystone_engine
  *
  * Each is a provide<...>() of the library's own stand-in (std.di): it ends
@@ -287,6 +289,29 @@ def test_signals() : mock_signal_hal {
     keys := new mock_signal_hal();
     provide<signal_source>() { return keys as signal_source; };
     return keys;
+}
+
+/**
+ * From here to the end of this test, every @child_process class (std.ipc) runs in
+ * the test itself: start(), pool(n) and launch(...) start no process. The
+ * children it pretends are numbered from 10000, one after the other:
+ *
+ *      test "the service adds, in its own child" {
+ *          procs := test_processes();
+ *          worker := adder.start();
+ *          expect(worker.add(2, 3)).should_be(5);
+ *          expect(procs.started()).should_be(1);
+ *          expect(worker.process_id()).should_be(10000);
+ *      }
+ *
+ *      procs.crash(10001);                             // as if that child died: the next id takes its place
+ *      expect(procs.launched("checker")).should_be(1); // jobs run in the test too
+ */
+def test_processes() : mock_processes {
+    only_in_a_test("test_processes()");
+    procs := new mock_processes();
+    provide<mock_processes>() { return procs; };
+    return procs;
 }
 
 /**
