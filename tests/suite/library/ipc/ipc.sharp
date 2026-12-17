@@ -264,6 +264,20 @@ tests "suite.library.ipc" {
             ipc.service("one");
             expect(ipc.client("one").process_id).named("ids are not given twice").should_be(10001);
             expect(procs.take_id()).named("the next").should_be(10002);
+            procs.next_id(500);
+            expect(ipc.client("one").process_id).named("set on either").should_be(500);
+        }
+
+        test "the test chooses the next id" {
+            ipc := test_ipc().next_id(4242);
+            caller := ipc.client("one");
+            expect(caller.process_id).named("set").should_be(4242);
+            expect(caller.process_id).named("read again: the same").should_be(4242);
+            expect(ipc.client("one").process_id).named("counted on").should_be(4243);
+            expect_throws<illegal_argument_exception>() { ipc.next_id(4242); };
+            ipc.next_id(4241);
+            expect(ipc.client("one").process_id).named("below them").should_be(4241);
+            expect(ipc.client("one").process_id).named("ids already given are passed over").should_be(4244);
         }
     }
 }

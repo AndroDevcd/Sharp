@@ -28,6 +28,7 @@ class mock_ipc {
     private acting : list<_int64> = new list<_int64>();       // threads inside calls { } ...
     private acting_as : list<_int64> = new list<_int64>();    // ... and the pretend program each one is
     private next : _int64 = 10000;
+    private given : list<_int64> = new list<_int64>();
 
     /** the pretend program that serves `name`: say with on(...) what it answers */
     def service(name: string) : mock_ipc_service {
@@ -167,11 +168,35 @@ class mock_ipc {
         return process.id();
     }
 
+    /**
+     * The next pretend program made - by client(...) or service(...) - gets `id`, and the ones after it count on from
+     * there. An id this test already gave is refused. (With test_processes() in the test the two share one count.)
+     *
+     *      ipc := test_ipc().next_id(4242);
+     *      caller := ipc.client("adder_service");          // 4242
+     */
+    def next_id(id: _int64) : self {
+        procs := replacements.find<mock_processes>();
+        if(procs != null) {
+            procs!!.next_id(id);
+            return self;
+        }
+        taken : bool = false;
+        lock(guard) {
+            taken = given.contains(id);
+            if(!taken) { next = id; }
+        }
+        if(taken) { throw new illegal_argument_exception("next_id(" + id + "): a program of this test already has that id"); }
+        return self;
+    }
+
     private def take_id() : _int64 {
         procs := replacements.find<mock_processes>();
         if(procs != null) { return procs!!.take_id(); }
         lock(guard) {
+            while(given.contains(next)) { next++; }
             id : _int64 = next;
+            given.add(id);
             next++;
             return id;
         }

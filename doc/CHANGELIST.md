@@ -67,6 +67,9 @@ not know the language: what can be done now, or what behaves differently.
           program's own host answers inside the test once started (`serve()` then returns). `ipc.client(name)` is another
           program calling it, numbered from 10000 with `test_processes()`; a name nobody serves, a missing function and
           what a service throws give the same exceptions as real programs.
+        * `next_id(n)` on `test_ipc()` and `test_processes()`: the next pretend process gets the id `n`, and the ones after
+          count on from there, passing over every id the test already gave, so no two get the same one; an id already
+          given is refused.
         * `std.generate.sendable`: one table of the types a generator may send to another program, and the code that
           writes and reads them. @ipc uses it, so an @ipc function now also takes and gives the number classes (`int`,
           `long`, `double` ...) and std.time's dates and times.

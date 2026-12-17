@@ -208,6 +208,7 @@ class processes {
  */
 class mock_processes {
     private next : _int64 = 10000;
+    private given : list<_int64> = new list<_int64>();
     private groups : list<process_group> = new list<process_group>();
     private jobs : list<string> = new list<string>();
     private guard : object = new _object_();
@@ -249,10 +250,9 @@ class mock_processes {
                 group := groups.at(i);
                 at : _int64 = group.ids.index_of(id);
                 if(at >= 0) {
-                    group.ids.put(at, next);
+                    group.ids.put(at, next_free());
                     group.fresh.put(at, true);
                     group.made++;
-                    next++;
                     return;
                 }
             }
@@ -260,13 +260,35 @@ class mock_processes {
         throw new illegal_argument_exception("crash(" + id + "): no running child has that id");
     }
 
+    /**
+     * The next process made gets `id`, and the ones after it count on from there, passing over any id this test
+     * already gave. `id` itself must be one it has not given.
+     *
+     *      procs := test_processes().next_id(30000);
+     *      adder.pool(3);                  // 30000, 30001, 30002
+     */
+    def next_id(id: _int64) : self {
+        taken : bool = false;
+        lock(guard) {
+            taken = given.contains(id);
+            if(!taken) { next = id; }
+        }
+        if(taken) { throw new illegal_argument_exception("next_id(" + id + "): a process of this test already has that id"); }
+        return self;
+    }
+
     /** (test_ipc) the next id: the two stand-ins count together, and never give one twice */
     def take_id() : _int64 {
-        lock(guard) {
-            id : _int64 = next;
-            next++;
-            return id;
-        }
+        lock(guard) { return next_free(); }
+    }
+
+    // (with the guard held)
+    private def next_free() : _int64 {
+        while(given.contains(next)) { next++; }
+        id : _int64 = next;
+        given.add(id);
+        next++;
+        return id;
     }
 
     /** how many jobs of the class (its name, or its full name) were launched */
@@ -286,9 +308,8 @@ class mock_processes {
         made := new process_group();
         lock(guard) {
             for(i : _int64 = 0; i < count; i++) {
-                made.ids.add(next);
+                made.ids.add(next_free());
                 made.fresh.add(false);
-                next++;
             }
             made.made = count;
             groups.add(made);
@@ -301,8 +322,7 @@ class mock_processes {
         id : _int64 = 0;
         lock(guard) {
             jobs.add(class_name);
-            id = next;
-            next++;
+            id = next_free();
         }
         try {
             return new process_job(id, run(), "");
