@@ -21,6 +21,7 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+- `flat_hash_map<k, v>` in std: a hash map kept in three plain arrays (open addressing), with the everyday API of `hash_map`; it makes no object per entry, so it takes about half the memory per entry and its puts and lookups are faster.
 - **Breaking:** `int`, `long`, `double`, `bool` and the other number names are now plain values (what `_int32`, `_int64`, `decimal` were; those names are gone, and `byte` is another name for `uchar`). The old classes are now `int_ref`, `long_ref`, `double_ref`, `bool_ref` and so on: use them only when a change must be seen through another reference. `i := 5` now makes a plain `int`, or a plain `long` when the number needs more than 32 bits, and `1.5` a plain `double`. Rebuild every program.
 - A new warning says when a local `long_ref` (or another number object) is never shared, so a plain `long` would do the same; the IDE offers the change.
 - `def main() : int` and `def main(args: string[]) : int` return a plain `int`, and a thread's function returns a plain `int`.

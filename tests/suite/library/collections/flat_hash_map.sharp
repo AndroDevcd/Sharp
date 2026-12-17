@@ -1,0 +1,138 @@
+mod suite.library.collections.flat_hash_map;
+
+import ( std.testing )
+
+/**
+ * std - flat_hash_map: a hash map in three plain arrays (open addressing, linear probing, removal
+ * marks), checked against hash_map on the same operations.
+ */
+
+/** a key whose hash is the same for every object: every key wants the same slot */
+class same_hash {
+    id : long;
+    same_hash(id: long) { self->id = id; }
+    override def hash_code() : long { return 7; }
+    def operator==(other: same_hash) : bool { return id == other.id; }
+}
+
+/** the next number of a pseudo random run, the same every time */
+def next_seed(seed: long) : long { return (seed * 7919 + 104729) % 1000003; }
+
+tests "suite.library.collections.flat_hash_map" {
+    test "put, replace and read back" {
+        ages := new flat_hash_map<string, long>();
+        expect_true(ages.put("ann", 31));
+        expect_true(ages.put("bob", 40));
+        expect_false(ages.put("ann", 32));
+        expect(ages.at("ann")!!).named("replaced").should_be(32);
+        expect(ages.at_or_default("bob", 0)).named("present").should_be(40);
+        expect(ages.at_or_default("cy", 0)).named("missing, the fallback").should_be(0);
+        expect_true(ages.at("cy") == null);
+        expect_true(ages.contains_key("bob"));
+        expect_false(ages.contains_key("cy"));
+        expect(ages.size()).named("size").should_be(2);
+    }
+
+    test "put_if_absent keeps the first value, update changes it with one lookup" {
+        counts := new flat_hash_map<string, long>();
+        expect_true(counts.put_if_absent("a", 1));
+        expect_false(counts.put_if_absent("a", 9));
+        expect(counts.at("a")!!).named("put_if_absent").should_be(1);
+        words : string[] = { "the", "cat", "the", "hat", "the" };
+        foreach(word in words) { counts.update(word, 0) { old -> old + 1 }; }
+        expect(counts.at("the")!!).named("update, three times").should_be(3);
+        expect(counts.at("hat")!!).named("update, once").should_be(1);
+    }
+
+    test "remove and take mark the slot; a later put reuses it and every other key is still found" {
+        m := new flat_hash_map<string, string>();
+        for(i : long = 0; i < 100; i++) { m.put("k" + i, "v" + i); }
+        expect_true(m.remove("k10"));
+        expect_false(m.remove("k10"));
+        expect(m.take("k11")!!).named("take gives the value").should_be("v11");
+        expect_true(m.take("k11") == null);
+        expect(m.size()).named("after removing two").should_be(98);
+        m.put("k10", "again");
+        expect(m.at("k10")!!).named("put after remove").should_be("again");
+        found : long = 0;
+        for(i : long = 0; i < 100; i++) { if(m.contains_key("k" + i)) { found++; } }
+        expect(found).named("still found").should_be(99);
+    }
+
+    test "growing and churning: many puts and removes, every answer right" {
+        m := new flat_hash_map<long, long>();
+        for(round : long = 0; round < 20; round++) {
+            for(i : long = 0; i < 1000; i++) { m.put(round * 1000 + i, i); }
+            for(i : long = 0; i < 1000; i += 2) { m.remove(round * 1000 + i); }
+        }
+        expect(m.size()).named("half of every round").should_be(10000);
+        wrong : long = 0;
+        for(round : long = 0; round < 20; round++) {
+            for(i : long = 0; i < 1000; i++) {
+                present : bool = m.contains_key(round * 1000 + i);
+                if(present != (i % 2 == 1)) { wrong++; }
+            }
+        }
+        expect(wrong).named("wrong answers").should_be(0);
+    }
+
+    test "keys that collide: patterned numbers and one hash for every key" {
+        patterned := new flat_hash_map<long, long>(5000);
+        for(i : long = 0; i < 5000; i++) { patterned.put(i * 1024, i); }
+        expect(patterned.at(4999 * 1024)!!).named("multiples of 1024").should_be(4999);
+        clashing := new flat_hash_map<same_hash, long>();
+        for(i : long = 0; i < 200; i++) { clashing.put(new same_hash(i), i); }
+        expect(clashing.at(new same_hash(150))!!).named("one hash for all").should_be(150);
+        clashing.remove(new same_hash(0));
+        expect(clashing.at(new same_hash(199))!!).named("found past a removal mark").should_be(199);
+    }
+
+    test "keys, values, entries, clear and an empty map" {
+        m := new flat_hash_map<string, long>();
+        expect(m.keys().size()).named("empty: keys").should_be(0);
+        expect_true(m.is_empty());
+        m.put("a", 1); m.put("b", 2); m.put("c", 3);
+        total : long = 0;
+        foreach(value in m.values()) { total += value; }
+        expect(total).named("values").should_be(6);
+        expect(m.keys().size()).named("keys").should_be(3);
+        matched : long = 0;
+        foreach(entry in m.entries()) { if(m.at(entry.key)!! == entry.value) { matched++; } }
+        expect(matched).named("entries").should_be(3);
+        m.clear();
+        expect(m.size()).named("after clear").should_be(0);
+        expect_true(m.at("a") == null);
+        m.put("d", 4);
+        expect(m.at("d")!!).named("usable after clear").should_be(4);
+    }
+
+    test "the same answers as hash_map for a long run of random operations" {
+        flat := new flat_hash_map<string, long>();
+        chained := new hash_map<string, long>();
+        seed : long = 12345;
+        wrong : long = 0;
+        for(i : long = 0; i < 20000; i++) {
+            seed = next_seed(seed);
+            key : string = "n" + (seed % 2000);
+            what : long = seed % 6;
+            if(what == 0 || what == 1) {
+                if(flat.put(key, i) != chained.put(key, i)) { wrong++; }
+            } else if(what == 2) {
+                if(flat.remove(key) != chained.remove(key)) { wrong++; }
+            } else if(what == 3) {
+                if(flat.at_or_default(key, 0 - 1) != chained.at_or_default(key, 0 - 1)) { wrong++; }
+            } else if(what == 4) {
+                if(flat.contains_key(key) != chained.contains_key(key)) { wrong++; }
+            } else {
+                flat.update(key, 0) { old -> old + 1 };
+                chained.update(key, 0) { old -> old + 1 };
+            }
+            if(i == 10000) { flat.clear(); chained.clear(); }
+        }
+        expect(wrong).named("answers that differ").should_be(0);
+        expect(flat.size()).named("sizes").should_be(chained.size());
+        same : long = 0;
+        foreach(key in chained.keys()) { if(flat.at_or_default(key, 0 - 1) == chained.at_or_default(key, 0 - 1)) { same++; } }
+        expect(same).named("every key's value").should_be(chained.size());
+    }
+}
