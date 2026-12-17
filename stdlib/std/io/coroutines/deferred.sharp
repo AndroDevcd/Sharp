@@ -1,20 +1,18 @@
 mod std.io.coroutines;
 
 /**
- * deferred<t> - a job that produces a value: the result of async.
+ * deferred<t> - a job that produces a value: what the function deferred { }
+ * returns (builders.sharp).
  *
  * USAGE
- *     a := async<int>.start({ -> (int) return slow_sum(); });
- *     b := async<int>.start({ -> (int) return slow_product(); });
+ *     a := deferred { return slow_sum(); };
+ *     b := deferred { return slow_product(); };
  *     total := a.await() + b.await();          // both ran at the same time
  *
- *     all := deferred<int>.await_all(new deferred<int>[] { a, b });   // a list<int>
+ *     all := deferred<_int64>.await_all(new deferred<_int64>[] { a, b });   // a list<_int64>
  *
  * A deferred IS a job: join(), cancel(), is_active() and the rest work as for
  * any coroutine. Its exception is not reported as uncaught; await() throws it.
- *
- * `t` must be an object type (int, string, your classes ...): deferred<decimal>
- * and other native numbers are not supported, write deferred<int>.
  *
  * Kotlin equivalent: kotlinx.coroutines.Deferred<T>.
  * C++ equivalent: std::future<T> whose get() suspends a fiber instead of
@@ -31,7 +29,7 @@ class deferred<t> base job {
     protected fn1 : (object)(t)?;
     protected result : t?;
 
-    /** A deferred for a coroutine that runs `block` and keeps what it returns. Not started (see async). */
+    /** A deferred for a coroutine that runs `block` and keeps what it returns. Not started (the function deferred { } starts it). */
     deferred(block: ()(t)) {
         fn0 = block;
         quiet = 1;
@@ -69,7 +67,8 @@ class deferred<t> base job {
         if(state == 5) {        // job.CANCELLED
             throw failure!!;
         }
-        return result as t;     // (not `!!`: a deferred<thing?> may have null as its answer)
+        if(t is object) { return result as t; }     // (not `!!`: a deferred<thing?> may have null as its answer)
+        return result!!;                            // a plain number: always there once it finished
     }
 
     /**

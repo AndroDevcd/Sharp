@@ -6,7 +6,7 @@ import ( std.testing, std.io, std.json, std.data, std.time )
  * std.json: what a field of a class with `@json` can hold beyond plain
  * values - dates, maps, lists and maps inside each other, values that may be
  * null inside them - `@format` for the pattern of a date, and `@json` on a
- * class with type parameters.
+ * class with type parameters. And the JSON Schema of each: json_schema().
  */
 
 enum colour { red, green }
@@ -72,6 +72,40 @@ class two<a, b> {
 class holds_pages {
     places : page<place> = new page<place>();
     words : page<string>? = null;
+}
+
+@json(strict: true)
+class ruled {
+    @required @min_length(1) @max_length(20) @pattern("[a-z]+") name : string = "";
+    @key("years") @min(0) @max(150) age : int? = null;
+    @min_length(1) @max_length(3) @pattern("#[0-9]+") tags : list<string> = new list<string>();
+    @min_length(1) homes : hash_map<string, place> = new hash_map<string, place>();
+    @required who : place? = null;
+    small : _int8 = 0;
+    ratio : decimal = 0;
+}
+
+@json
+class tree {
+    label : string = "";
+    children : list<tree> = new list<tree>();
+    parent : tree? = null;
+    spot : place? = null;
+}
+
+/** rows of one test: each row that is not as wanted is kept by its name, and all of them are said at once */
+class schema_rows {
+    private wrong : list<string> = new list<string>();
+
+    def row(name: string, got: string, wanted: string) {
+        if(got != wanted) { wrong.add(name + ":\n        got    " + got + "\n        wanted " + wanted); }
+    }
+
+    def all_wrong() : string {
+        said := new string_builder("");
+        foreach(one in wrong) { said.append("\n    " + one); }
+        return said.build();
+    }
 }
 
 def a_place(city: string) : place {
@@ -251,5 +285,29 @@ tests "suite.library.data.json_deep" {
         while(from.next_item()) { count += page<string>.read_json(from).items.size(); }
         from.finish();
         expect(count).should_be(2);
+    }
+
+    // ---------------------------------------------------------------- json_schema()
+    test "json_schema(): every kind of field, every rule, nested, nullable, recursive, with type parameters" {
+        rows := new schema_rows();
+        rows.row("a class of one text", place.json_schema(), "{\"$$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"title\":\"place\",\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}}}");
+        rows.row("dates and times: a format only for the RFC 3339 ones", dated.json_schema(), "{\"$$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"title\":\"dated\",\"type\":\"object\",\"properties\":{\"born\":{\"type\":\"string\",\"format\":\"date\"},\"seen\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"at\":{\"type\":\"string\",\"format\":\"date-time\"},\"took\":{\"type\":\"string\"},\"opens\":{\"type\":\"string\"}}}");
+        rows.row("@format: a plain string", booking.json_schema(), "{\"$$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"title\":\"booking\",\"type\":\"object\",\"properties\":{\"day\":{\"type\":\"string\"},\"made\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"days_off\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"opens\":{\"type\":\"string\"},\"at\":{\"type\":\"string\"},\"by_name\":{\"type\":\"object\",\"additionalProperties\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]}},\"plain\":{\"type\":\"string\",\"format\":\"date\"}}}");
+        rows.row("maps: values, enum and number keys, a map that may be null", mapped.json_schema(), "{\"$$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"title\":\"mapped\",\"type\":\"object\",\"properties\":{\"homes\":{\"type\":\"object\",\"additionalProperties\":{\"$$ref\":\"#/$$defs/place\"}},\"counts\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"integer\"}},\"by_colour\":{\"type\":\"object\",\"propertyNames\":{\"enum\":[\"red\",\"green\"]},\"additionalProperties\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"by_number\":{\"type\":\"object\",\"propertyNames\":{\"pattern\":\"^-?[0-9]+$$\"},\"additionalProperties\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]}},\"maybe\":{\"anyOf\":[{\"type\":\"object\",\"additionalProperties\":{\"$$ref\":\"#/$$defs/place\"}},{\"type\":\"null\"}]}},\"$$defs\":{\"place\":{\"title\":\"place\",\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}}}}}");
+        rows.row("lists in lists, null items, enums, maps in a list", nested.json_schema(), "{\"$$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"title\":\"nested\",\"type\":\"object\",\"properties\":{\"grid\":{\"type\":\"array\",\"items\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}}},\"maybe\":{\"type\":\"array\",\"items\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]}},\"colours\":{\"type\":\"array\",\"items\":{\"enum\":[\"red\",\"green\"]}},\"days\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"format\":\"date\"}},\"rooms\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"integer\"}}}}}");
+        rows.row("every rule, @key, strict", ruled.json_schema(), "{\"$$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"title\":\"ruled\",\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":20,\"pattern\":\"^(?:[a-z]+)$$\"},\"years\":{\"anyOf\":[{\"type\":\"integer\",\"minimum\":0,\"maximum\":150},{\"type\":\"null\"}]},\"tags\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"pattern\":\"^(?:#[0-9]+)$$\"},\"minItems\":1,\"maxItems\":3},\"homes\":{\"type\":\"object\",\"additionalProperties\":{\"$$ref\":\"#/$$defs/place\"},\"minProperties\":1},\"who\":{\"$$ref\":\"#/$$defs/place\"},\"small\":{\"type\":\"integer\"},\"ratio\":{\"type\":\"number\"}},\"required\":[\"name\",\"who\"],\"additionalProperties\":false,\"$$defs\":{\"place\":{\"title\":\"place\",\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}}}}}");
+        rows.row("a class that holds itself", tree.json_schema(), "{\"$$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"title\":\"tree\",\"type\":\"object\",\"properties\":{\"label\":{\"type\":\"string\"},\"children\":{\"type\":\"array\",\"items\":{\"$$ref\":\"#\"}},\"parent\":{\"anyOf\":[{\"$$ref\":\"#\"},{\"type\":\"null\"}]},\"spot\":{\"anyOf\":[{\"$$ref\":\"#/$$defs/place\"},{\"type\":\"null\"}]}},\"$$defs\":{\"place\":{\"title\":\"place\",\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}}}}}");
+        rows.row("a type parameter that is a class", page<place>.json_schema(), "{\"$$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"title\":\"page\",\"type\":\"object\",\"properties\":{\"items\":{\"type\":\"array\",\"items\":{\"$$ref\":\"#/$$defs/place\"}},\"total\":{\"type\":\"integer\"},\"first\":{\"anyOf\":[{\"$$ref\":\"#/$$defs/place\"},{\"type\":\"null\"}]},\"notes\":{\"type\":\"object\",\"additionalProperties\":{\"$$ref\":\"#/$$defs/place\"}}},\"$$defs\":{\"place\":{\"title\":\"place\",\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}}}}}");
+        rows.row("a type parameter that is text", page<string>.json_schema(), "{\"$$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"title\":\"page\",\"type\":\"object\",\"properties\":{\"items\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"total\":{\"type\":\"integer\"},\"first\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"notes\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"string\"}}}}");
+        rows.row("a type parameter that is a class that holds itself", page<tree>.json_schema(), "{\"$$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"title\":\"page\",\"type\":\"object\",\"properties\":{\"items\":{\"type\":\"array\",\"items\":{\"$$ref\":\"#/$$defs/tree\"}},\"total\":{\"type\":\"integer\"},\"first\":{\"anyOf\":[{\"$$ref\":\"#/$$defs/tree\"},{\"type\":\"null\"}]},\"notes\":{\"type\":\"object\",\"additionalProperties\":{\"$$ref\":\"#/$$defs/tree\"}}},\"$$defs\":{\"tree\":{\"title\":\"tree\",\"type\":\"object\",\"properties\":{\"label\":{\"type\":\"string\"},\"children\":{\"type\":\"array\",\"items\":{\"$$ref\":\"#/$$defs/tree\"}},\"parent\":{\"anyOf\":[{\"$$ref\":\"#/$$defs/tree\"},{\"type\":\"null\"}]},\"spot\":{\"anyOf\":[{\"$$ref\":\"#/$$defs/place\"},{\"type\":\"null\"}]}}},\"place\":{\"title\":\"place\",\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}}}}}");
+        rows.row("two type parameters", two<string, place>.json_schema(), "{\"$$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"title\":\"two\",\"type\":\"object\",\"properties\":{\"left\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"right\":{\"anyOf\":[{\"$$ref\":\"#/$$defs/place\"},{\"type\":\"null\"}]}},\"$$defs\":{\"place\":{\"title\":\"place\",\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}}}}}");
+        rows.row("classes with type parameters as fields", holds_pages.json_schema(), "{\"$$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"title\":\"holds_pages\",\"type\":\"object\",\"properties\":{\"places\":{\"$$ref\":\"#/$$defs/page%3Cplace%3E\"},\"words\":{\"anyOf\":[{\"$$ref\":\"#/$$defs/page%3Cstring%3E\"},{\"type\":\"null\"}]}},\"$$defs\":{\"place\":{\"title\":\"place\",\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}}},\"page<place>\":{\"title\":\"page\",\"type\":\"object\",\"properties\":{\"items\":{\"type\":\"array\",\"items\":{\"$$ref\":\"#/$$defs/place\"}},\"total\":{\"type\":\"integer\"},\"first\":{\"anyOf\":[{\"$$ref\":\"#/$$defs/place\"},{\"type\":\"null\"}]},\"notes\":{\"type\":\"object\",\"additionalProperties\":{\"$$ref\":\"#/$$defs/place\"}}}},\"page<string>\":{\"title\":\"page\",\"type\":\"object\",\"properties\":{\"items\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"total\":{\"type\":\"integer\"},\"first\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"notes\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"string\"}}}}}}");
+        expect(rows.all_wrong()).should_be("");
+    }
+    test "json_schema() is JSON: read back, its parts are there" {
+        schema := json.parse(ruled.json_schema());
+        expect(schema.member("$$schema").as_string()).should_be("https://json-schema.org/draft/2020-12/schema");
+        expect(schema.member("properties").member("years").member("anyOf").at(0).member("maximum").as_number()).should_be(150);
+        expect(schema.member("$$defs").member("place").member("title").as_string()).should_be("place");
     }
 }

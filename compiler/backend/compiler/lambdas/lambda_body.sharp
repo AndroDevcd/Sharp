@@ -96,6 +96,7 @@ def new_lambda_function(context: analysis_context, form: lambda_form, signature:
     function.is_lambda = 1;
     function.enclosing = context.function;
     if(context.function == null) { function.enclosing_field = context.field; }
+    if(context.scope != null) { function.loop_home = context.scope!!.innermost_loop(); }    // made in a loop: each pass's lambda keeps its pass
     function.environment = context.environment;
     function.body = form.body;
 

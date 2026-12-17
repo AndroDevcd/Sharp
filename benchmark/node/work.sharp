@@ -96,7 +96,7 @@ def bench_text() : decimal {
 
 // ---------------------------------------------------------------- 5. 50,000 tasks that each wait a thousandth of a second
 def waits_briefly(number: _int64) : deferred<int> {
-    return async<int>.start { delay(1); return number % 7; };
+    return deferred<int>() { delay(1); return number % 7; };
 }
 
 def bench_timers() : decimal {

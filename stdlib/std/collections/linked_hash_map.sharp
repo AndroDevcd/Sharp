@@ -272,6 +272,11 @@ class linked_hash_map<K, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, 
         return result;
     }
 
+    /** "{k=v, ...}", as Kotlin writes a map: key=value in the order entries() gives, text unquoted, null as `null` (see std's map_text). O(n). */
+    override def to_string() : string? {
+        return map_text<K, V>.of_entries(entries(), self);
+    }
+
     /**
      * The pairs as an array of map_entry in insertion order, or null when
      * the map is empty. This is what `foreach(entry in map)` uses. O(n).

@@ -93,28 +93,30 @@ class hone_help {
 
         packages := new help_section("packages", "packages on this machine (no project needed)",
             "A package is downloaded once, by its address and tag, into <install folder>/packages; every project on this machine then uses that copy.");
-        packages.add(new help_command("install", "hone install <package>[@version]", "download it, and what it needs (the newest version when none is named)")
+        packages.add(new help_command("install", "hone install <package>[@version]", "download it, and what it needs (the newest version when none is named; a range takes the newest inside it)")
             .also("install <package>")
             .example("hone install github.com/androdevcd/yaml", "the newest tag of yaml, onto this machine")
-            .example("hone install androdevcd/yaml@0.1.3", "that version exactly"));
+            .example("hone install androdevcd/yaml@0.1.3", "that version exactly")
+            .example("hone install androdevcd/yaml@0.1.x", "the newest 0.1 version (the forms: 1.2.3, 1.2.x, 1.x, ^1.2, [1.0, 2.1])"));
         packages.add(new help_command("uninstall", "hone uninstall <package>[@version]", "take that version off the machine (every version when none is named); says which installed packages still need it, and asks")
             .option("--yes", "do not ask")
             .example("hone uninstall androdevcd/yaml@0.1.2", ""));
-        packages.add(new help_command("update", "hone update [package]", "the newest version of what is installed, one package or all of them (asks before a new major version)")
+        packages.add(new help_command("update", "hone update [package]", "in a project: its packages to the newest version inside the range settings.json asks for (never outside it), and the lock written; elsewhere: the newest version of what is installed (asks before a new major version)")
             .option("--yes", "do not ask")
-            .example("hone update", "every installed package to its newest version")
+            .example("hone update", "every package to its newest version (in a project: inside its range)")
             .example("hone update androdevcd/yaml", "one of them"));
         packages.add(new help_command("packages", "hone packages", "everything installed on this machine, with versions and sizes")
             .example("hone packages", ""));
-        packages.add(new help_command("login", "hone login", "keep a GitHub token (only needed when GitHub says to: rate limits, private repositories)")
+        packages.add(new help_command("login", "hone login", "keep a GitHub token (only needed when GitHub says you are asking too often; only public repositories are supported for now)")
             .example("hone login", "asks for the token; `hone logout` forgets it"));
         packages.add(new help_command("logout", "hone logout", "forget the GitHub token"));
         all.add(packages);
 
         project := new help_section("project", "the packages a project uses (settings.json and packages.lock)",
             "`-p <project>` names the project's folder; without it the current folder is the project.");
-        project.add(new help_command("add", "hone add <package>[@version]", "use an installed package in this project (the newest installed with no @); writes settings.json and packages.lock")
-            .example("hone add androdevcd/yaml", "then `import ( yaml )` in the code"));
+        project.add(new help_command("add", "hone add <package> [version]", "use an installed package in this project: settings.json gets the version or range given (the newest installed version, exactly, when none is), packages.lock the newest installed version inside it")
+            .example("hone add androdevcd/yaml", "then `import ( yaml )` in the code")
+            .example("hone add androdevcd/yaml 0.1.x", "any patch of 0.1 (also @0.1.x; the forms: 1.2.3, 1.2.x, 1.x, ^1.2, [1.0, 2.1])"));
         project.add(new help_command("remove", "hone remove <package>", "stop using it here (it stays installed on the machine)")
             .example("hone remove androdevcd/yaml", ""));
         project.add(new help_command("install", "hone install", "download everything this project's lock lists, at its versions and hashes (a fresh checkout, a new computer)")
@@ -147,7 +149,7 @@ class hone_help {
         all.add(index);
 
         config := new help_section("config", "the settings of the tools (<install folder>/options)",
-            "A setting is a key and a value, such as `sharpc.memory 1gb` or `hone.memory 1gb`; `sharp` and `sharpc` read them at start.");
+            "A setting is a key and a value, such as `sharpc.memory 1gb` or `hone.memory 1gb`; `sharpc`, `sdb` and `hone` read them each time they start (`sharp`, which runs your programs, does not).");
         config.add(new help_command("config list", "hone config list", "every setting")
             .also("config")
             .example("hone config list", ""));

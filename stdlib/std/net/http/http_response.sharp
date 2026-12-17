@@ -26,6 +26,8 @@ class http_response {
     headers : http_headers = new http_headers();
     /** the address that answered: the one asked for, or where its redirects led */
     address : string = "";
+    /** how many times the request was sent for this answer: more than 1 when it was tried again (http_service.retry) */
+    attempts : _int64 = 1;
     private body : _int8[] = new _int8[0];
 
     http_response(status: _int64, reason: string) {

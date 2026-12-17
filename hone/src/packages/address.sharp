@@ -85,29 +85,31 @@ class package_address {
     }
 }
 
-/** what `hone install <package>[@version]` was given: an address, and the version when one was chosen */
+/** what `hone install <package>[@version]` was given: an address, and the version or range when one was chosen */
 class package_request {
     address : package_address;
-    /** the version asked for, "1.2.3"; null: the newest */
+    /** the version or range asked for, "1.2.3", "1.2.x", "^1.2", "[1.0, 2.1]"; null: the newest */
     version : string? = null;
 
     package_request(address: package_address) {
         self->address = address;
     }
 
-    /** `github.com/o/r`, `github.com/o/r@1.2.3` (a `v` before the number is allowed) */
+    /**
+     * `github.com/o/r`, `github.com/o/r@1.2.3` (a `v` before the number is allowed), `github.com/o/r@^1.2` - a version
+     * or a range in one of the five forms (wanted_versions).
+     */
     static def parse(written: string) : package_request {
         at : _int64 = written.index_of("@") as _int64;
         if(at < 0) { return new package_request(package_address.parse(written)); }
         made := new package_request(package_address.parse(written.substring(0, at)));
         wanted : string = written.substring(at + 1).trim();
-        if(wanted.starts_with("v")) { wanted = wanted.substring(1); }
-        parsed := semver.parse(wanted);
-        if(parsed == null) {
-            throw new hone_error("`" + wanted + "` is not a version")
-                .with_help("a version has three numbers: " + made.address.text() + "@1.2.3");
+        if(wanted.starts_with("v") && semver.parse(wanted.substring(1)) != null) { wanted = wanted.substring(1); }
+        if(!wanted_versions.is_valid(wanted)) {
+            throw new hone_error("`" + wanted + "` is not a version or a range")
+                .with_help(wanted_versions.forms() + ": " + made.address.text() + "@1.2.3");
         }
-        made.version = parsed!!.text();
+        made.version = wanted;
         return made;
     }
 }

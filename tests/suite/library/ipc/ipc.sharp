@@ -1,6 +1,6 @@
 mod suite.library.ipc;
 
-import ( std.testing, std.io, std.json, std.ipc, std.system, platform, platform.kernel )
+import ( std, std.testing, std.io, std.json, std.ipc, std.system, platform, platform.kernel )
 
 /**
  * std.ipc: `@ipc` in front of an interface writes its `_service_client`, `_host` and `_pool` while this program is
@@ -174,5 +174,110 @@ tests "suite.library.ipc" {
         expect(platform.has_post_hooks());
         platform.remove_post_hook(hook);
         expect(platform.has_post_hooks() == before);
+    }
+
+    tests "in_a_test" {
+        test "a pretend service answers the client" {
+            ipc := test_ipc();
+            ipc.service("sharp-suite-sorter")
+                .on("pack") { made := new parcel(); made.label = it.arg<string>(0); made.weight = 7; it.respond(made); }
+                .on("maybe") { it.respond_null(); }
+                .on("describe") { said := new list<string>(); said.add("x"); said.add("y"); it.respond_list(said); }
+                .on("notes") { it.respond(3); };
+            client := new sorter_service_client();
+            made := client.pack("books", 12);
+            expect(made.label).named("an @json answer").should_be("books");
+            expect(made.weight).named("its number").should_be(7);
+            expect_true(client.maybe("a") == null);
+            expect(client.describe(shade.dark, true, 1.5, new list<parcel>()).size()).named("a list").should_be(2);
+            expect(client.notes()).named("a number").should_be(3);
+            expect(ipc.calls().at(0).args()).named("what was sent").should_be("[\"books\",\"12\"]");
+            expect(ipc.calls().at(0).arg<_int64>(1)).named("one argument").should_be(12);
+            expect(ipc.last().method()).named("the last call").should_be("notes");
+            expect(ipc.count("pack")).named("counted").should_be(1);
+            expect(ipc.last().caller_id()).named("the caller is this program").should_be(process.id());
+        }
+
+        test "a pretend service fails as a real one does" {
+            ipc := test_ipc();
+            expect_throws<ipc_unreachable>() { new sorter_service_client().notes(); };
+            ipc.service("sharp-suite-sorter")
+                .on("refuse") { it.fail("std#illegal_state_exception", "no room"); }
+                .on("notes") { throw new illegal_argument_exception("broken"); }
+                .on("nap") { it.time_out(); };
+            client := new sorter_service_client();
+            kind : string = "";
+            try { client.refuse("x"); } catch(wrong: ipc_remote_error) { kind = wrong.kind; }
+            expect(kind).named("it.fail").should_be("std#illegal_state_exception");
+            try { client.notes(); } catch(wrong: ipc_remote_error) { kind = wrong.kind; }
+            expect(kind).named("a handler that throws").should_be("std#illegal_argument_exception");
+            expect_throws<ipc_timeout>() { client.nap(5); };
+            expect_throws<ipc_no_such_method>() { client.who(); };
+            client.note("nobody answers @oneway");
+            expect_true(ipc.last().is_oneway());
+            ipc.stop("sharp-suite-sorter");
+            expect_false(client.is_running());
+        }
+
+        test "a pretend service streams" {
+            ipc := test_ipc();
+            ipc.service("sharp-suite-sorter").on("count_to") {
+                for(i : _int64 = 1; i <= it.arg<_int64>(0); i++) { if(!it.emit(i)) { return; } }
+            };
+            sum : _int64 = 0;
+            new sorter_service_client().count_to(4).collect({ value -> sum = sum + value; });
+            expect(sum).named("to its end").should_be(10);
+            last : _int64 = 0;
+            new sorter_service_client().count_to(100).collect_while({ value -> (bool) last = value; return value < 2; });
+            expect(last).named("turned down early").should_be(2);
+        }
+
+        test "this program's host answers inside the test" {
+            ipc := test_ipc();
+            host := new sorter_service_host(new parcel_sorter());
+            host.serve();                                          // (returns: the test goes on)
+            client := new sorter_service_client();
+            expect(client.pack("books", 12).weight).named("a call").should_be(12);
+            client.note("a");
+            expect(client.notes()).named("@oneway").should_be(1);
+            sum : _int64 = 0;
+            client.count_to(4).collect({ value -> sum = sum + value; });
+            expect(sum).named("a stream").should_be(10);
+            kind : string = "";
+            try { client.refuse("no room"); } catch(wrong: ipc_remote_error) { kind = wrong.kind; }
+            expect(kind).named("what it throws").should_be("std#illegal_state_exception");
+            other := ipc.client("sharp-suite-sorter");
+            expect(other.process_id).named("another program").should_be(10000);
+            expect(other.call("pack", "[\"tea\",\"3\"]")).named("called by name").should_be("[{\"label\":\"tea\",\"weight\":3}]");
+            seen : _int64 = 0;
+            other.calls { seen = client.caller(); };
+            expect(seen).named("ipc_caller").should_be(10000);
+            expect(ipc.last().caller_id()).named("kept").should_be(10000);
+            expect(client.caller()).named("this program again").should_be(process.id());
+            host.stop();
+            expect_throws<ipc_unreachable>() { client.notes(); };
+        }
+
+        test "test_ipc and test_processes count together" {
+            procs := test_processes();
+            ipc := test_ipc();
+            ipc.service("one");
+            expect(ipc.client("one").process_id).named("ids are not given twice").should_be(10001);
+            expect(procs.take_id()).named("the next").should_be(10002);
+            procs.next_id(500);
+            expect(ipc.client("one").process_id).named("set on either").should_be(500);
+        }
+
+        test "the test chooses the next id" {
+            ipc := test_ipc().next_id(4242);
+            caller := ipc.client("one");
+            expect(caller.process_id).named("set").should_be(4242);
+            expect(caller.process_id).named("read again: the same").should_be(4242);
+            expect(ipc.client("one").process_id).named("counted on").should_be(4243);
+            expect_throws<illegal_argument_exception>() { ipc.next_id(4242); };
+            ipc.next_id(4241);
+            expect(ipc.client("one").process_id).named("below them").should_be(4241);
+            expect(ipc.client("one").process_id).named("ids already given are passed over").should_be(4244);
+        }
     }
 }

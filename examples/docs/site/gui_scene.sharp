@@ -1,0 +1,17 @@
+mod app;
+
+import ( std.guikit.* )
+
+def main() {
+    gui.run("Cube", 800, 600, { ->
+        return scene {
+            sky(0x3F86E8FF, 0xC6E4FFFF);
+            sun().from(0.5, 0.8, 0.3).shadows(60);
+
+            box := cube(1, 1, 1).at(0, 0.5, 0).color(0x6AA84FFF);
+            camera().at(0, 2, 4).look_at(0, 0.5, 0);
+
+            on_frame { f: frame -> box.turn(f.time * 40); };
+        };
+    });
+}

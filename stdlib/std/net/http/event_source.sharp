@@ -1,0 +1,617 @@
+mod std.net;
+
+import ( std.io, std.data, std.text )
+
+/**
+ * SERVER-SENT EVENTS, READ: a stream of events a server keeps sending (`text/event-stream`)
+ *
+ *      feed := event_source.connect("http://127.0.0.1:8080/progress");
+ *      feed.on("progress") { print(it.data + "%\n"); };
+ *      feed.run();                                         // until the server says it is done, or close()
+ *
+ * The browser's EventSource, for a program. A server answers one request
+ * and keeps the connection open, writing an event whenever something
+ * happens: a price, a line of a log, how far a job has come. Each event has
+ * a name ("message" when the server gave none), its data (text) and the id
+ * the server gave it.
+ *
+ * ONE AT A TIME instead of handlers:
+ *
+ *      feed := event_source.connect("http://127.0.0.1:8080/ticks");
+ *      while(true) {
+ *          event := feed.next();                           // waits for it; null: the stream is over for good
+ *          if(event == null) { break; }
+ *          print(event!!.name + ": " + event!!.data + "\n");
+ *      }
+ *
+ *      event_source.connect(address)               connects at once: http_exception when it cannot, or when the
+ *                                                  server does not answer with an event stream
+ *      event_source.connect(address) { ... }       with a block for the request (`it` is an http_request: a header, a token)
+ *      next()                                      the next event (server_event), null when the stream is over
+ *      on(name) { ... }   run()                    a block for the events of a name (`it` is the event); run() reads
+ *                                                  and hands them over until the stream is over. Events with no name
+ *                                                  are "message": on("message") { ... }
+ *      last_id()                                   the id of the last event ("" before any)
+ *      close()                                     stop: next() gives null, run() returns (from any thread)
+ *      is_open()
+ *
+ * THE CONNECTION DROPS: it is made again, the way a browser does - after
+ * `retry` milliseconds (3000, or what the server said with its `retry:`
+ * field), asking with a `Last-Event-ID` header for the events after the
+ * last one read, so a server that keeps its events can go on where it
+ * stopped. The events already read are not lost and none is read twice. The
+ * server ends a stream for good by answering 204 (No Content): next() gives
+ * null. An answer that is not 200, or not of the type text/event-stream,
+ * ends it too, with an http_exception.
+ *
+ *      feed.retry = 500;           // milliseconds before connecting again (the server's `retry:` changes it)
+ *      feed.most_retries = 5;      // connections in a row that may fail before next() gives up (http_exception); 0: never gives up
+ *
+ * THE FORMAT ALONE: sse_parser reads the text of a stream from any source -
+ * a file, a test, bytes from a socket of your own - and gives the events.
+ *
+ * Follows the WHATWG HTML standard, "Server-sent events" (section 9.2): the
+ * byte order mark, CR / LF / CRLF line ends, `data` lines joined with line
+ * feeds, an `id` with a NUL in it ignored, `retry` digits only. Its tests
+ * are the format tests of the web-platform-tests (BSD-3-Clause), and cases of
+ * the eventsource package (MIT, github.com/EventSource/eventsource).
+ *
+ * Not done: credentials and CORS (a browser's matters), a stream in another
+ * encoding than UTF-8 (the standard allows none). Redirects are followed.
+ *
+ *      Java comparison: OkHttp's EventSource (okhttp-sse); JavaScript: new EventSource(url);
+ *      Python: the sseclient and httpx-sse packages.
+ */
+class event_source {
+    /** milliseconds to wait before connecting again after the connection dropped (3000); the server's `retry:` field sets it */
+    retry : _int64 = 3000;
+    /** how many connections in a row may fail (no connection, no answer) before next() gives up with an http_exception; 0: never gives up */
+    most_retries : _int64 = 0;
+
+    private asked : http_request;
+    private line : http_line? = null;
+    private parser : sse_parser = new sse_parser();
+    private ready : list<server_event> = new list<server_event>();
+    private taken : _int64 = 0;
+    private closed : bool = false;
+    private failures : _int64 = 0;
+    private chunked : bool = false;
+    private left : _int64 = 0;                  // bytes left of the piece being read (chunked) or of the body (a length was said); -1: until the server closes
+    private names : list<string> = new list<string>();
+    private handlers : list<event_handler> = new list<event_handler>();
+    private static const MOST_REDIRECTS : _int64 = 10;
+
+    private event_source(asked: http_request) {
+        self->asked = asked;
+    }
+
+    /** a stream of events from `address` (http:// or https://), connected at once */
+    static def connect(address: string) : event_source {
+        made := new event_source(new http_request("GET", address));
+        made.open_first();
+        return made;
+    }
+
+    /** ... with a block for the request it sends - and sends again on every reconnection (`it` is an http_request) */
+    static def connect(address: string, extras: (http_request)()) : event_source {
+        asked := new http_request("GET", address);
+        extras(asked);
+        made := new event_source(asked);
+        made.open_first();
+        return made;
+    }
+
+    /** is the stream still being read (or about to be connected again)? false after close(), a 204, or a failure */
+    def is_open() : bool { return !closed; }
+
+    /** the id of the last event read ("" before any, and after the server sent an empty `id`): what a reconnection asks with */
+    def last_id() : string { return parser.last_id(); }
+
+    /** run `handler` for every event named `name` that run() reads ("message": the events the server gave no name) */
+    def on(name: string, handler: (server_event)()) : self {
+        names.add(name);
+        handlers.add(new event_handler(handler));
+        return self;
+    }
+
+    /** read the events and hand each to the blocks of its name, until the stream is over (204, close(), a failure: http_exception) */
+    def run() {
+        while(true) {
+            event : server_event? = next();
+            if(event == null) { return; }
+            for(i : _int64 = 0; i < names.size(); i++) {
+                if(names.at(i) == event!!.name) {
+                    run_it := handlers.at(i).run;
+                    run_it(event!!);
+                }
+            }
+        }
+    }
+
+    /** stop reading: next() gives null from now on, a run() returns; the connection is closed. Any thread may call it. */
+    def close() {
+        closed = true;
+        held : http_line? = line;
+        if(held != null) { try { held!!.close(); } catch(gone: throwable) { } }
+    }
+
+    /**
+     * The next event, waiting for it as long as it takes; null when the stream is over for good (close(), or the server
+     * answered 204). A connection that drops is made again (see the top). Throws http_exception when the server answers
+     * with something that is not an event stream, or when `most_retries` connections in a row failed.
+     */
+    def next() : server_event? {
+        while(true) {
+            if(taken < ready.size()) {
+                event := ready.at(taken);
+                taken++;
+                return event;
+            }
+            ready.clear();
+            taken = 0;
+            if(closed) { return null; }
+            if(line == null) {
+                wait_to_retry();
+                if(closed) { return null; }
+                reconnect();
+                continue;
+            }
+            piece : _int8[] = new _int8[0];
+            try {
+                piece = read_piece();
+            } catch(broken: throwable) {
+                piece = new _int8[0];
+            }
+            if(sizeof(piece) == 0) {
+                // the stream ended (or broke): what was not finished is dropped, and the connection made again
+                dropped();
+                continue;
+            }
+            parser.feed(piece, ready);
+            if(parser.retry() >= 0) { retry = parser.retry(); }
+        }
+        return null;
+    }
+
+    // ================================================================ the connection
+
+    private def dropped() {
+        held : http_line? = line;
+        line = null;
+        if(held != null) { try { held!!.close(); } catch(gone: throwable) { } }
+        parser.restart();
+    }
+
+    /** wait `retry` milliseconds, a little at a time, so that close() is not kept waiting */
+    private def wait_to_retry() {
+        waited : _int64 = 0;
+        while(waited < retry && !closed) {
+            step : _int64 = retry - waited;
+            if(step > 50) { step = 50; }
+            thread.sleep_real(step);
+            waited = waited + step;
+        }
+    }
+
+    /** the first connection: anything that goes wrong is thrown at once (there was never a stream to go back to) */
+    private def open_first() {
+        try {
+            if(!open_connection()) { closed = true; }
+        } catch(problem: http_exception) {
+            closed = true;
+            throw problem;
+        }
+    }
+
+    /** a reconnection: a network failure is counted and tried again later; an answer that is no stream ends it for good */
+    private def reconnect() {
+        try {
+            if(!open_connection()) { closed = true; }
+            failures = 0;
+        } catch(refused: event_stream_refused) {
+            closed = true;
+            throw refused;
+        } catch(problem: http_exception) {
+            failures++;
+            if(most_retries > 0 && failures >= most_retries) {
+                closed = true;
+                throw new http_exception(asked.address + ": no connection after " + failures + " tries: " + problem.get_message());
+            }
+        }
+    }
+
+    /**
+     * Connect, ask, read the answer's head. True: the body is the stream. False: the server answered 204, the stream
+     * is over. Throws event_stream_refused for an answer that is no event stream, http_exception when there is no answer.
+     */
+    private def open_connection() : bool {
+        where : url = url.parse(asked.resolved_address());
+        for(hop : _int64 = 0; hop <= MOST_REDIRECTS; hop++) {
+            made : http_line? = null;
+            try {
+                if(where.is_secure()) {
+                    secure := tls_socket.connect(where.host, where.port);
+                    made = new http_line(secure, null, secure, where.origin());
+                } else {
+                    plain := tcp_socket.connect(where.host, where.port);
+                    made = new http_line(plain, plain, null, where.origin());
+                }
+            } catch(unsafe: tls_exception) {
+                throw new http_exception(where.origin() + ": " + unsafe.get_message());
+            } catch(unreachable: socket_exception) {
+                throw new http_exception(where.origin() + ": " + unreachable.get_message());
+            }
+            opened : http_line = made!!;
+            status : _int64 = 0;
+            headers := new http_headers();
+            try {
+                wait : _int64 = asked.wait < 0 ? 30000 : asked.wait;
+                opened.set_timeout(wait);
+                request : _int8[] = request_bytes(where);
+                opened.wire.write(request, sizeof(request));
+                status = read_head(opened, headers);
+            } catch(broken: socket_exception) {
+                opened.close();
+                throw new http_exception(where.to_string()!! + ": " + broken.get_message());
+            } catch(wrong: http_exception) {
+                opened.close();
+                throw wrong;
+            }
+            if(status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
+                opened.close();
+                link : string? = headers.find("Location");
+                if(link == null) { throw new event_stream_refused(where.to_string()!! + " answered " + status + " without saying where to go"); }
+                where = where.resolve(link!!);
+                continue;
+            }
+            if(status == 204) { opened.close(); return false; }
+            if(status != 200) {
+                opened.close();
+                throw new event_stream_refused(where.to_string()!! + " answered " + status + ", not an event stream");
+            }
+            type : string = headers.find_or("Content-Type", "");
+            if(!is_event_stream(type)) {
+                opened.close();
+                throw new event_stream_refused(where.to_string()!! + " answered with `" + type + "`, not text/event-stream");
+            }
+            opened.set_timeout(0);          // an event may be long in coming
+            chunked = io_strings.contains(io_strings.to_lower(headers.find_or("Transfer-Encoding", "")), "chunked");
+            left = 0 - 1;
+            if(chunked) { left = 0; }
+            else if(headers.has("Content-Length")) {
+                length : string = io_strings.trim(headers.find_or("Content-Length", "0"));
+                if(io_strings.is_int(length)) { left = io_strings.parse_int(length) as _int64; }
+            }
+            line = opened;
+            if(closed) { dropped(); }       // (closed while connecting)
+            return true;
+        }
+        throw new event_stream_refused(asked.address + ": more than " + MOST_REDIRECTS + " redirects");
+    }
+
+    /** is a Content-Type that of an event stream? "text/event-stream", in any case, with or without parameters after a `;` */
+    static def is_event_stream(content_type: string) : bool {
+        essence : string = content_type;
+        semicolon : _int64 = io_strings.index_of(essence, ';') as _int64;
+        if(semicolon >= 0) { essence = io_strings.slice(essence, 0, semicolon); }
+        return io_strings.to_lower(io_strings.trim(essence)) == "text/event-stream";
+    }
+
+    private def request_bytes(where: url) : _int8[] {
+        head := new char_buffer();
+        head.append("GET ").append(where.target()).append(" HTTP/1.1\r\n");
+        if(!asked.headers.has("Host")) { head.append("Host: ").append(where.host_and_port()).append("\r\n"); }
+        if(!asked.headers.has("Accept")) { head.append("Accept: text/event-stream\r\n"); }
+        if(!asked.headers.has("Cache-Control")) { head.append("Cache-Control: no-cache\r\n"); }
+        if(!asked.headers.has("User-Agent")) { head.append("User-Agent: sharp-http/1.0\r\n"); }
+        id : string = parser.last_id();
+        if(sizeof(id.data) > 0) { head.append("Last-Event-ID: ").append(id).append("\r\n"); }
+        for(i : _int64 = 0; i < asked.headers.size(); i++) {
+            name : string = asked.headers.name_at(i);
+            if(io_strings.equals_ignore_case(name, "Last-Event-ID")) { continue; }
+            head.append(name).append(": ").append(asked.headers.value_at(i)).append("\r\n");
+        }
+        head.append("\r\n");
+        return head.to_array()!!;
+    }
+
+    /** the answer's status line and headers; its status */
+    private static def read_head(from: http_line, into: http_headers) : _int64 {
+        while(true) {
+            first : string? = from.read_line();
+            if(first == null) { throw new http_exception("the server closed the connection without answering"); }
+            text : string = first!!;
+            space : _int64 = io_strings.index_of(text, ' ') as _int64;
+            if(!io_strings.starts_with(text, "HTTP/") || space < 0 || sizeof(text.data) < space + 4 || !io_strings.is_int(io_strings.slice(text, space + 1, space + 4))) {
+                throw new http_exception("what the server sent is not HTTP: `" + http_line.shown(text) + "`");
+            }
+            status : _int64 = io_strings.parse_int(io_strings.slice(text, space + 1, space + 4)) as _int64;
+            while(true) {
+                one : string? = from.read_line();
+                if(one == null) { throw new http_exception("the server closed the connection in the middle of its headers"); }
+                if(sizeof(one!!.data) == 0) { break; }
+                colon : _int64 = io_strings.index_of(one!!, ':') as _int64;
+                if(colon > 0) { into.add(io_strings.trim(io_strings.slice(one!!, 0, colon)), io_strings.trim(io_strings.slice_from(one!!, colon + 1))); }
+            }
+            if(status >= 100 && status < 200) { continue; }       // "go on": the real answer follows
+            return status;
+        }
+        return 0;
+    }
+
+    /** what has arrived of the body; empty when the stream has ended */
+    private def read_piece() : _int8[] {
+        from : http_line = line!!;
+        if(chunked) {
+            if(left == 0) {
+                size_line : string? = from.read_line();
+                if(size_line == null) { return new _int8[0]; }
+                size : _int64 = 0;
+                digits : _int64 = 0;
+                for(i : _int64 = 0; i < sizeof(size_line!!.data); i++) {
+                    value : _int64 = character.digit_value(size_line!!.data!![i], 16);
+                    if(value < 0) { break; }
+                    size = size * 16 + value;
+                    digits++;
+                }
+                if(digits == 0 || size == 0) { return new _int8[0]; }
+                left = size;
+            }
+            piece : _int8[] = from.read_some(left);
+            if(sizeof(piece) == 0) { return piece; }
+            left = left - sizeof(piece);
+            if(left == 0) { from.read_line(); }         // the end of line after a piece
+            return piece;
+        }
+        if(left == 0) { return new _int8[0]; }
+        most : _int64 = 16384;
+        if(left > 0 && left < most) { most = left; }
+        piece : _int8[] = from.read_some(most);
+        if(left > 0) { left = left - sizeof(piece); }
+        return piece;
+    }
+}
+
+/** an answer that is no event stream (not 200, not text/event-stream, too many redirects): not tried again */
+class event_stream_refused base http_exception {
+    public event_stream_refused(message: string) -> base(message) {}
+}
+
+/** a block given to event_source.on */
+class event_handler {
+    run : (server_event)();
+    event_handler(run: (server_event)()) { self->run = run; }
+}
+
+/** one event of a stream: its name, its data, the id of the last event that had one */
+class server_event {
+    /** what kind of event it is: the stream's `event:` field, "message" when it had none */
+    name : string;
+    /** the text it carries: its `data:` lines, joined with "\n" */
+    data : string;
+    /** the last `id:` the stream gave, up to and with this event ("" when none) */
+    id : string;
+
+    server_event(name: string, data: string, id: string) {
+        self->name = name;
+        self->data = data;
+        self->id = id;
+    }
+
+    /** the data as json; json_exception when it is not json */
+    def json() : json_value {
+        return json_parser.parse(data);
+    }
+
+    override def to_string() : string? {
+        return name + ": " + data;
+    }
+}
+
+/**
+ * THE FORMAT OF AN EVENT STREAM, READ: text in, events out - from any source
+ *
+ *      parser := new sse_parser();
+ *      foreach(event in parser.feed("event: price\ndata: 42\n\n")) { print(event.name + " " + event.data + "\n"); }
+ *
+ * Feed it the stream as it arrives, in pieces of any size (a piece may end
+ * in the middle of a line, or of a character); each call gives the events
+ * completed by that piece. The rules are the WHATWG standard's
+ * ("Server-sent events", interpreting an event stream):
+ *
+ *   - one byte order mark at the start of the stream is dropped;
+ *   - a line ends with CR LF, LF or CR;
+ *   - an empty line sends the event; a line starting with `:` is a comment;
+ *   - `field: value` - one space after the colon is dropped; a line with no colon is a field with an empty value;
+ *   - `data` adds a line to the event's data (the lines are joined with "\n"), `event` names it,
+ *     `id` sets the id (ignored when it has a NUL in it), `retry` sets the reconnection time (digits only,
+ *     anything else is ignored); other fields are ignored;
+ *   - an event with no data is not sent (its id is kept); an event the stream ends in the middle of is dropped
+ *     (restart() says the stream ended);
+ *   - text that is not well-formed UTF-8 has U+FFFD in place of the bytes that are wrong.
+ *
+ * FAST PATH: feed(bytes, block) hands each event to the block and makes no
+ * list; feed(bytes, into) adds them to a list of yours.
+ */
+class sse_parser {
+    private pending : byte_buffer = new byte_buffer();     // the part of a line whose end has not come yet
+    private after_cr : bool = false;                       // the last piece ended with CR: an LF first in the next is part of that line end
+    private at_start : bool = true;                        // nothing of the stream read yet: a byte order mark may come
+    private data : byte_buffer = new byte_buffer();
+    private has_data : bool = false;
+    private name : string = "";
+    private id_buffer : string = "";
+    private last : string = "";
+    private retry_said : _int64 = 0 - 1;
+    private handed : list<server_event>? = null;
+    private block : (server_event)()? = null;
+
+    /** the events completed by this piece of the stream (bytes) */
+    def feed(piece: _int8[]) : list<server_event> {
+        made := new list<server_event>();
+        feed(piece, made);
+        return made;
+    }
+
+    /** the events completed by this piece of the stream (text) */
+    def feed(piece: string) : list<server_event> {
+        made := new list<server_event>();
+        if(sizeof(piece.data) > 0) { feed(piece.data!!, made); }
+        return made;
+    }
+
+    /** add the events completed by this piece to `into` */
+    def feed(piece: _int8[], into: list<server_event>) {
+        handed = into;
+        block = null;
+        read(piece);
+        handed = null;
+    }
+
+    /** hand each event completed by this piece to `each` */
+    def feed(piece: _int8[], each: (server_event)()) {
+        handed = null;
+        block = each;
+        read(piece);
+        block = null;
+    }
+
+    /**
+     * The stream ended (its connection dropped): a line or an event not finished is dropped, and the next piece is
+     * the start of a new stream (a byte order mark may come again). The last id and the retry time are kept.
+     */
+    def restart() {
+        pending.clear();
+        data.clear();
+        has_data = false;
+        name = new string();
+        id_buffer = last;
+        after_cr = false;
+        at_start = true;
+    }
+
+    /** the id of the last event sent ("" before any): what a reconnection asks with in Last-Event-ID */
+    def last_id() : string { return last; }
+
+    /** the reconnection time the stream asked for with `retry:`, in milliseconds; -1 when it said none */
+    def retry() : _int64 { return retry_said; }
+
+    // ================================================================ inside
+
+    private def read(piece: _int8[]) {
+        if(at_start) {
+            // the byte order mark, EF BB BF, possibly in pieces: held until it is known whether it is one
+            pending.put_bytes(piece);
+            held : _int64 = pending.size();
+            matched : _int64 = 0;
+            while(matched < held && matched < 3 && pending.byte_at(matched) == bom_byte(matched)) { matched++; }
+            if(matched == held && held < 3) { return; }         // (all of it so far could be a byte order mark)
+            at_start = false;
+            whole : _int8[] = pending.to_array()!!;
+            pending.clear();
+            if(matched == 3) { scan(whole, 3); } else { scan(whole, 0); }
+            return;
+        }
+        scan(piece, 0);
+    }
+
+    private static def bom_byte(place: _int64) : _int64 {
+        if(place == 0) { return 0xEF; }
+        if(place == 1) { return 0xBB; }
+        return 0xBF;
+    }
+
+    /** the lines of `piece` from `from` on: each finished one is read, the rest is kept for the next piece */
+    private def scan(piece: _int8[], from: _int64) {
+        n : _int64 = sizeof(piece);
+        i : _int64 = from;
+        if(after_cr && i < n && piece[i] == 10) { i++; }       // the LF of a CR LF that was cut between two pieces
+        after_cr = false;
+        start : _int64 = i;
+        while(i < n) {
+            b : _int64 = piece[i];
+            if(b == 13 || b == 10) {
+                if(pending.size() > 0) {
+                    pending.put_bytes(copy(piece, start, i));
+                    whole : _int8[] = pending.to_array()!!;
+                    pending.clear();
+                    line(whole, 0, sizeof(whole));
+                } else {
+                    line(piece, start, i);
+                }
+                if(b == 13) {
+                    if(i + 1 < n) { if(piece[i + 1] == 10) { i++; } }
+                    else { after_cr = true; }
+                }
+                i++;
+                start = i;
+            } else {
+                i++;
+            }
+        }
+        if(start < n) { pending.put_bytes(copy(piece, start, n)); }
+    }
+
+    /** one line: piece[from, to) */
+    private def line(piece: _int8[], from: _int64, to: _int64) {
+        if(from == to) { send(); return; }
+        if(piece[from] == ':') { return; }
+        colon : _int64 = from;
+        while(colon < to && piece[colon] != ':') { colon++; }
+        value_from : _int64 = to;
+        if(colon < to) {
+            value_from = colon + 1;
+            if(value_from < to && piece[value_from] == ' ') { value_from++; }
+        }
+        if(is_field(piece, from, colon, "data")) {
+            if(value_from < to) { data.put_bytes(copy(piece, value_from, to)); }
+            data.put_int8(10);
+            has_data = true;
+        } else if(is_field(piece, from, colon, "event")) {
+            name = text_of(piece, value_from, to);
+        } else if(is_field(piece, from, colon, "id")) {
+            for(i : _int64 = value_from; i < to; i++) { if(piece[i] == 0) { return; } }
+            id_buffer = text_of(piece, value_from, to);
+        } else if(is_field(piece, from, colon, "retry")) {
+            if(value_from == to) { return; }
+            value : _int64 = 0;
+            for(i : _int64 = value_from; i < to; i++) {
+                digit : _int64 = piece[i];
+                if(digit < '0' || digit > '9') { return; }
+                if(value < 100000000000) { value = value * 10 + (digit - '0'); }      // (a number past this is held there)
+            }
+            retry_said = value;
+        }
+    }
+
+    private static def is_field(piece: _int8[], from: _int64, to: _int64, field: string) : bool {
+        if(to - from != sizeof(field.data)) { return false; }
+        for(i : _int64 = 0; i < to - from; i++) {
+            if(piece[from + i] != field.data!![i]) { return false; }
+        }
+        return true;
+    }
+
+    /** bytes as text; what is not well-formed UTF-8 becomes U+FFFD */
+    private static def text_of(piece: _int8[], from: _int64, to: _int64) : string {
+        if(to <= from) { return ""; }
+        made : string = new string(piece, from, to);
+        return utf8.scrub(made);
+    }
+
+    /** the empty line: the event is sent (when it has data) */
+    private def send() {
+        last = id_buffer;
+        if(!has_data) { name = new string(); return; }
+        bytes : _int8[] = data.to_array()!!;
+        text : string = text_of(bytes, 0, sizeof(bytes) - 1);           // without the last line feed
+        made : server_event? = null;
+        if(sizeof(name.data) == 0) { made = new server_event("message", text, last); }
+        else { made = new server_event(name, text, last); }
+        data.clear();
+        has_data = false;
+        name = new string();            // (not `name = ""`: that would change the text the event was given)
+        if(handed != null) { handed!!.add(made!!); }
+        else if(block != null) { run := block!!; run(made!!); }
+    }
+}

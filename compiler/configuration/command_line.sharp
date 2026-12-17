@@ -321,8 +321,8 @@ def read_command_line(args: string[]) {
         else if(arg == "-nolazylib" || arg == "-nlzb") {
             options.library_on_demand = false;  // analyse every body of the standard library, also what the program never uses
         }
-        else if(arg == "-listing" || arg == "-d") {
-            options.write_listing_file = true;  // write <output>.listing: the executable as readable text
+        else if(arg == "--bytecode") {
+            options.write_bytecode_file = true; // write <output>.bytecode: every function's bytecode as readable text
         }
         else if(arg == "-obf") {
             options.obfuscate_names = true;
@@ -409,6 +409,14 @@ def read_command_line(args: string[]) {
     if(options.coverage && options.coverage_build) {
         error_with_help("`-coverage-build` and `-coverage` were given together: the first only builds for a coverage run, the second builds and runs it",
                         "`-coverage` for the report now; `-coverage-build` to run it later with `sdb -coverage <program>`");
+    }
+
+    // -O with coverage: allowed, but the number is lower by design. Coverage counts the instructions that ran, and -O
+    // removes, merges and inlines code, so many lines are left with no instruction of their own (gcc's gcov and
+    // clang say the same: measure coverage without optimizing)
+    if(options.optimize && (options.coverage || options.coverage_build)) {
+        warning_with_help("`-O` with coverage: the optimizer removes, merges and inlines code, so lines that ran can count as not run and the coverage comes out lower",
+                          "measure coverage without `-O`; keep `-O` for the program you ship");
     }
 
     // the program's arguments have nowhere to go when nothing runs the program
@@ -557,7 +565,7 @@ def help() {
         println(          "    -Oreport          print what the optimizer did"                              );
         println(          "    -Otrace <fn>      print the IR of one function after each optimizer pass"     );
         println(          "    -eager            keep every analysed function and class in the executable"  );
-        println(          "    -listing -d       also write <output>.listing: the executable as text"       );
+        println(          "    --bytecode        also write <output>.bytecode: every function's bytecode"    );
         println(          "    -ir               print the intermediate code of the last file given"       );
         println(          "    -timings          print how long each stage of the compile took"             );
         println(          "    -parsetree -declarations -analysis -analysis-stats -lexstats -parsestats"    );

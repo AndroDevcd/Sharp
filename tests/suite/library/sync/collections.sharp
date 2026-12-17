@@ -36,7 +36,7 @@ def warm_up() {
     warmed_up = 1;
     run_blocking({ ->
         for(i : decimal = 0; i < 20; i++) {
-            w := async<int>.start({ -> (int) delay(1); return 10; });
+            w := deferred { delay(1); return 10; };
             w.await();
             k := launch({ -> yield(); delay(1); });
             k.join();

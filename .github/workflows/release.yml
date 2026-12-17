@@ -84,6 +84,7 @@ jobs:
           lfs: true
       - name: what the Linux half needs (build-scripts/README.md, doc/RELEASE_CHECKLIST.md)
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*     # the runner's own Microsoft repository: nothing here needs it, and when its server refuses (403) apt stops
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends g++ rsync python3 libsdl2-dev cmake make qemu-user \
             g++-aarch64-linux-gnu g++-arm-linux-gnueabihf \
@@ -99,6 +100,7 @@ jobs:
           done
           printf 'Types: deb\nURIs: http://ports.ubuntu.com/ubuntu-ports\nSuites: noble noble-updates noble-security\nComponents: main universe\nArchitectures: arm64 armhf\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' \
             | sudo tee /etc/apt/sources.list.d/arm-ports.sources
+          sudo rm -f /etc/apt/sources.list.d/microsoft*     # the runner's own Microsoft repository: nothing here needs it, and when its server refuses (403) apt stops
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libsdl2-dev:arm64 libsdl2-dev:armhf
       - name: "1  the VM and the compiler, from the pinned snapshot"
@@ -226,6 +228,7 @@ jobs:
           lfs: true
       - name: what packing needs - it links the Linux programs again, each platform with its own g++ (and runs the ARM ones under qemu)
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*     # the runner's own Microsoft repository: nothing here needs it, and when its server refuses (403) apt stops
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends g++ binutils python3 qemu-user \
             g++-aarch64-linux-gnu g++-arm-linux-gnueabihf \
@@ -293,6 +296,7 @@ jobs:
     steps:
       - name: qemu-arm and the 32-bit ARM C library it needs
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*     # the runner's own Microsoft repository: nothing here needs it, and when its server refuses (403) apt stops
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-user libc6-armhf-cross
       - uses: actions/download-artifact@v4
@@ -321,6 +325,7 @@ jobs:
     steps:
       - name: the 32-bit C library
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*     # the runner's own Microsoft repository: nothing here needs it, and when its server refuses (403) apt stops
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libc6-i386
       - uses: actions/download-artifact@v4

@@ -1,0 +1,94 @@
+mod std;
+
+/**
+ * THE TEXT OF A COLLECTION: what to_string() of std's lists, sets, queues and
+ * maps writes, as Kotlin writes it.
+ *
+ *      [1, 2, 3]               a list, set, queue, stack or deque (in the order it is looped over)
+ *      [ann, null, bob]        text unquoted, as Kotlin writes it; a null item is `null`
+ *      {ann=31, bob=42}        a map: key=value
+ *      [1, (this Collection)]  a collection that holds itself (a map: `(this Map)`)
+ *      []  {}                  empty
+ *
+ * An item is written by its kind, decided for each instance while the program
+ * is compiled (`if(t is ...)`):
+ *
+ *      a number or bool        its value: 7, 2.5, true (an _int8 is a number here, not a character)
+ *      an object               its to_string(); `null` when it is null or has no text
+ *      an array                `an array`
+ *      a function              `a function`
+ *
+ * The collections call it; a class of your own that holds items can too:
+ *
+ *      override def to_string() : string? { return item_text<t>.of_items(get_elements(), self); }
+ */
+class item_text<t> {
+
+    /** "[a, b, c]": every item of `items` (null: none) by write(); `whole` is the collection they are in */
+    static def of_items(items: t[]?, whole: object) : string {
+        out := new string_builder();
+        out.append("[");
+        for(i : _int64 = 0; i < sizeof(items); i++) {
+            if(i > 0) { out.append(", "); }
+            write(out, items[i], whole, "(this Collection)");
+        }
+        out.append("]");
+        return out.to_string()!!;
+    }
+
+    /**
+     * `item` written into `out` (see the top of this file). An item that IS
+     * `whole` - the collection being written - is written as `itself`, so a
+     * collection that holds itself is not written for ever.
+     */
+    static def write(out: string_builder, item: t, whole: object, itself: string) {
+        if(t is _int8 || t is _uint8) {
+            number : _int64 = item;              // ("" + an _int8 would be a character)
+            out.append("" + number);
+        } else if(t is _int64 || t is _int32 || t is _int16 || t is _uint64 || t is _uint32 || t is _uint16
+                  || t is decimal || t is bool) {
+            out.append("" + item);
+        } else if(t is object) {
+            held : object? = item as object?;
+            if(held == null) {
+                out.append("null");
+            } else if(held == whole) {
+                out.append(itself);
+            } else if(held is _object_) {
+                shown := (held as _object_).to_string();
+                if((shown as object) == null) { out.append("null"); } else { out.append(shown!!); }
+            } else {
+                out.append("an array");
+            }
+        } else {
+            out.append("a function");
+        }
+    }
+}
+
+/**
+ * THE TEXT OF A MAP: "{ann=31, bob=42}", key=value as Kotlin writes a map, each
+ * key and value by item_text<t>.write (a map that holds itself: `(this Map)`).
+ */
+class map_text<k, v> {
+
+    /** "{k=v, ...}" of `entries` (a map's entries(), in its order); `whole` is the map they are in */
+    static def of_entries(entries: list<map_entry<k, v> >, whole: object) : string {
+        out := new string_builder();
+        out.append("{");
+        for(i : _int64 = 0; i < entries.size(); i++) {
+            if(i > 0) { out.append(", "); }
+            entry := entries.at(i);
+            write_entry(out, entry.key, entry.value, whole);
+        }
+        out.append("}");
+        return out.to_string()!!;
+    }
+
+    /** one "key=value" written into `out` */
+    static def write_entry(out: string_builder, key: k, value: v, whole: object) {
+        item_text<k>.write(out, key, whole, "(this Map)");
+        out.append("=");
+        item_text<v>.write(out, value, whole, "(this Map)");
+    }
+}

@@ -35,12 +35,12 @@ def parse_all(files: list<string>) : list<source_unit> {
         coroutine_scope({ ->
             foreach(source_file in files) {
                 // the file name is handed to the coroutine as its state
-                launch_on(dispatchers.default_pool(), source_file, { state: object ->
-                    unit := load_or_parse(state as string);
+                launch_on(dispatchers.default_pool(), source_file) { file ->
+                    unit := load_or_parse(file);
                     lock(units_guard) {
                         units.add(unit);
                     }
-                });
+                };
             }
         });
     });

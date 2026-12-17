@@ -13,7 +13,9 @@ class loaded_package {
     linked : bool = false;
     /** the version is not in the cache and the resolver was told it may be missing (hone list): nothing is known of its needs */
     missing : bool = false;
-    /** the packages it needs: address to the version it asks for */
+    /** what is shown instead of the version when no installed version is in the range asked for (hone list): the range */
+    shown : string = "";
+    /** the packages it needs: address to the version or range it asks for */
     dependencies : dictionary<string, string> = new dictionary<string, string>();
 
     loaded_package(address: package_address, version: semver, folder: string) {
@@ -21,22 +23,30 @@ class loaded_package {
         self->version = version;
         self->folder = folder;
     }
+
+    /** the version for a person to read: `1.2.0`, or the range asked for when no version of it was found */
+    def version_text() : string {
+        if(shown != "") { return shown; }
+        return version.text();
+    }
 }
 
 /** one package of the answer: the version chosen, and everyone who asked for it */
 class resolved_package {
     package : loaded_package;
-    /** "this project wants 1.2.0", "github.com/a/b 1.0.0 wants 1.3.0" ... */
+    /** "this project wants 1.2.0", "github.com/a/b 1.0.0 wants ^1.3" ... */
     asked : list<string> = new list<string>();
     /** who asked: "this project" or "github.com/a/b 1.0.0" */
     askers : list<string> = new list<string>();
+    /** every request of the pass that chose it, each once */
+    requests : list<pending_request> = new list<pending_request>();
 
     resolved_package(package: loaded_package) {
         self->package = package;
     }
 }
 
-/** a package somebody asked for that has not been looked at yet */
+/** a package somebody asked for that has not been looked at yet: its address, the version or range asked for, and who asked */
 class pending_request {
     address : string;
     version : string;
@@ -47,6 +57,11 @@ class pending_request {
         self->version = version;
         self->who = who;
     }
+
+    /** "github.com/a/b 1.0.0 wants ^1.3" */
+    def line() : string {
+        return who + " wants " + version;
+    }
 }
 
 /**
@@ -54,6 +69,29 @@ class pending_request {
  */
 class resolution {
     items : list<resolved_package> = new list<resolved_package>();
+
+    /**
+     * A line for every package that packages pinned at different exact versions of one major, where the higher one
+     * won: "warning: github.com/a/json 1.2.4 is used: github.com/a/web 1.0.0 asked for 1.2.3, github.com/a/db 2.0.0
+     * asked for 1.2.4 (the higher one wins within a major)". Nothing stops: the person is only told.
+     */
+    def warnings() : list<string> {
+        found := new list<string>();
+        foreach(item in items) {
+            if(item.package.linked) { continue; }
+            pins := new list<string>();
+            foreach(each in item.requests) {
+                if(each.who == "this project" || semver.parse(each.version.trim()) == null) { continue; }
+                if(!pins.contains(each.version.trim())) { pins.add(each.version.trim()); }
+            }
+            if(pins.size() < 2) { continue; }
+            said := new list<string>();
+            foreach(each in item.requests) { said.add(each.who + " asked for " + each.version); }
+            found.add("warning: " + item.package.address.text() + " " + item.package.version.text() + " is used: "
+                + io_strings.join(said, ", ") + " (the higher one wins within a major)");
+        }
+        return found;
+    }
 
     def find(address: string) : resolved_package? {
         foreach(item in items) { if(item.package.address.text() == address) { return item; } }
@@ -79,20 +117,28 @@ class resolution {
 }
 
 /**
- * CHOOSING THE VERSIONS (one rule):
+ * CHOOSING THE VERSIONS. A request (a line of `packages`, the project's or a package's) is a version or a range in
+ * one of five forms (wanted_versions): `1.2.3` exactly, `1.2.x`, `1.x`, `^1.2`, `[1.0, 2.1]`. One version of each
+ * package is used; it is chosen by one rule:
  *
- *   - you get the version you asked for;
- *   - two packages that want different versions of a third: the higher one wins;
- *   - never a newer one than anybody asked for, unless `hone update` moves it: the versions the lock holds are
- *     kept while the package is still needed;
- *   - two different MAJOR versions of one package (1.x and 2.x) is an error that says who asked for which.
+ *   - the PROJECT's exact version (`1.2.3` in its own settings.json) is taken as asked, without asking the host;
+ *   - a PACKAGE's exact pin is "this version or a higher one of the same major" when it meets other requests
+ *     (`[1.2.3, 1.x]`): pins of 1.2.3 and 1.2.4 share 1.2.4, the HIGHEST pin, never newer than anybody pinned
+ *     (Go's rule); resolution() then carries a warning that names every asker, and nothing stops;
+ *   - the version the lock holds is kept while it is inside every range asked for (a build, `hone install`, adding
+ *     another package: nothing moves by itself);
+ *   - otherwise the NEWEST version inside every range asked for: of the tags the host has when downloading is allowed
+ *     (hone install, hone update), of the versions installed on this machine when not (hone add);
+ *   - `hone update` and the package `hone add` names (`moving`) do not keep the lock: they take the newest inside;
+ *   - no version inside every range (pins of two majors, `1.x` and `2.x`, the project's 1.2.0 and a package's pin
+ *     of 1.3.0, ...) is an error that names who asked for which.
  *
  * A package's own needs are its settings.json `packages`, read after it is unpacked: the whole closure is resolved.
  *
  * It works in passes. A pass takes the requests in order, chooses a version for each package the first time it
- * is asked for, and reads its needs. When a later request wants a higher version of one that is chosen, the pass
- * stops, the higher version becomes the least that may be chosen (`floors`), and the pass starts again (what the
- * lower version needed is then not asked for). The floors only go up, so it ends.
+ * is asked for (with what earlier passes carried for it), and reads its needs. When a later request is not satisfied
+ * by the version chosen, the pass stops, that request is CARRIED to the next pass, and the pass starts again (what the
+ * version that lost needed is then not asked for). A request is carried once, and there are finitely many, so it ends.
  *
  * Nothing in the project is changed here. It downloads into the cache only when told to (`downloads`: hone install, hone update, and the restore of a lock); otherwise a package that is not installed is an error that says which `hone install` to run (`missing_ok`: hone list shows it instead).
  */
@@ -102,10 +148,16 @@ class resolver {
     /** the lock as it is now: the versions to keep, and the hashes to check downloads against */
     private locked : dictionary<string, lock_entry>;
     private links : dictionary<string, string>;
-    /** the lowest version that may be chosen for a package (the lock's, what `update` asked for, what a pass found) */
-    private floors : dictionary<string, semver> = new dictionary<string, semver>();
+    /** the requests earlier passes found unsatisfied, by package: each pass chooses with them */
+    private carried : dictionary<string, list<pending_request>> = new dictionary<string, list<pending_request>>();
+    /** the versions there are of a package, asked once: the host's tags, or the cache's versions */
+    private available : dictionary<string, list<semver>> = new dictionary<string, list<semver>>();
     /** the packages already unpacked and read: "address@version" */
     private known : dictionary<string, loaded_package> = new dictionary<string, loaded_package>();
+    /** the packages whose locked version is not kept: they go to the newest inside their ranges (hone update, the package hone add names) */
+    private moving : list<string> = new list<string>();
+    /** every package moves (`hone update` with no name) */
+    private all_moving : bool = false;
     /** true: a package that is not in the cache is downloaded (hone install, hone update); false: it is an error that says what to install */
     downloads : bool = false;
     /** true: a package that is not in the cache is carried as `missing` instead of an error (hone list shows it) */
@@ -116,25 +168,34 @@ class resolver {
         self->files = files;
         self->locked = locked;
         self->links = links;
-        foreach(address in locked.keys()) {
-            at := semver.parse(locked.at_or_default(address, new lock_entry("", "", "")).version);
-            if(at != null) { floors.put(address, at!!); }
-        }
     }
 
-    /** this version, or a higher one, is what will be chosen for `address` */
-    def raise_floor(address: string, version: semver) {
-        current := floors.at(address);
-        if(current == null || version.is_newer_than(current!!)) { floors.put(address, version); }
+    /** `address` does not keep its locked version: it takes the newest inside its ranges */
+    def move(address: string) : self {
+        moving.add(address);
+        return self;
+    }
+
+    /** no package keeps its locked version (`hone update`) */
+    def move_all() : self {
+        all_moving = true;
+        return self;
+    }
+
+    /** the versions there are of `address`: the host's tags when downloading is allowed, else those installed here */
+    def versions_of(address: string) : list<semver> {
+        have := available.at(address);
+        if(have != null) { return have!!; }
+        parsed := package_address.parse(address);
+        found : list<semver> = downloads ? semver.of_tags(context.host.tags(parsed)) : context.cache.versions_of(parsed);
+        available.put(address, found);
+        return found;
     }
 
     /**
-     * The packages a project asks for (address to version), and everything they need. What the project writes is
-     * what it gets (the lock's version of a package the project names itself is not a floor; only what other
-     * packages ask for can raise it).
+     * The packages a project asks for (address to version or range), and everything they need.
      */
     def resolve(wanted: dictionary<string, string>) : resolution {
-        foreach(address in wanted.keys()) { floors.remove(address); }
         while(true) {
             answer := pass(wanted);
             if(answer != null) { return answer!!; }
@@ -142,7 +203,7 @@ class resolver {
         return new resolution();
     }
 
-    /** one pass; null when it stopped to start again with a higher floor */
+    /** one pass; null when it stopped to start again with a request carried */
     private def pass(wanted: dictionary<string, string>) : resolution? {
         chosen := new dictionary<string, resolved_package>();
         answer := new resolution();
@@ -153,30 +214,32 @@ class resolver {
         while(next < queue.size()) {
             request := queue.at(next);
             next++;
-            asked := semver.parse(request.version);
-            if(asked == null) { throw new hone_error("`" + request.version + "` is not a version (asked for " + request.address + " by " + request.who + ")"); }
-            line : string = request.who + " wants " + asked!!.text();
+            asked := range_of(request);
             have := chosen.at(request.address);
             if(have == null) {
-                version : semver = asked!!;
-                floor := floors.at(request.address);
-                if(floor != null && floor!!.same_major(version) && floor!!.is_newer_than(version)) { version = floor!!; }
-                made := new resolved_package(load(package_address.parse(request.address), version));
-                made.asked.add(line);
+                requests := new list<pending_request>();
+                requests.add(request);
+                prior := carried.at(request.address);
+                if(prior != null) { requests.add_all(prior!!); }
+                made := new resolved_package(choose(package_address.parse(request.address), requests));
+                made.asked.add(request.line());
                 made.askers.add(request.who);
+                made.requests.add(request);
                 chosen.put(request.address, made);
                 answer.items.add(made);
-                label : string = request.address + " " + version.text();
+                label : string = request.address + " " + made.package.version.text();
                 foreach(need in made.package.dependencies.keys()) {
                     queue.add(new pending_request(need, made.package.dependencies.at_or_default(need, ""), label));
                 }
             } else {
-                have!!.asked.add(line);
-                have!!.askers.add(request.who);
-                if(have!!.package.linked) { continue; }
-                if(!asked!!.same_major(have!!.package.version)) { throw two_majors(request.address, have!!); }
-                if(asked!!.is_newer_than(have!!.package.version)) {
-                    raise_floor(request.address, asked!!);
+                if(!have!!.asked.contains(request.line())) {
+                    have!!.asked.add(request.line());
+                    have!!.askers.add(request.who);
+                    have!!.requests.add(request);
+                }
+                if(have!!.package.linked || have!!.package.missing) { continue; }
+                if(!asked.matches(have!!.package.version)) {
+                    carry(request);
                     return null;
                 }
             }
@@ -184,9 +247,149 @@ class resolver {
         return answer;
     }
 
-    private def two_majors(address: string, have: resolved_package) : hone_error {
-        return new hone_error(address + " is asked for at two different major versions: " + io_strings.join(have.asked, "; "))
-            .with_help("a package cannot be used in 1.x and 2.x at once: change what one of them asks for, or leave it out");
+    /** a request the version chosen did not satisfy: the next passes choose with it */
+    private def carry(request: pending_request) {
+        list_of := carried.at(request.address);
+        if(list_of == null) {
+            carried.put(request.address, new list<pending_request>());
+            list_of = carried.at(request.address);
+        }
+        list_of!!.add(request);
+    }
+
+    /**
+     * What a request accepts when it meets the others. The project's own lines are taken as written. A PACKAGE's exact
+     * pin (`1.2.3`) is "this version or a higher one of the same major" (`[1.2.3, 1.x]`): two packages pinning 1.2.3
+     * and 1.2.4 of a third share 1.2.4, as Go does; pins of two majors still meet nothing.
+     */
+    private static def range_of(request: pending_request) : wanted_versions {
+        asked := wanted_versions.read(request.version, request.address, request.who);
+        pin := pin_of(request);
+        if(pin == null) { return asked; }
+        return wanted_versions.read("[" + pin!!.text() + ", " + pin!!.major + ".x]", request.address, request.who);
+    }
+
+    /** the version a package's exact pin names; null for the project's lines and for ranges */
+    private static def pin_of(request: pending_request) : semver? {
+        if(request.who == "this project") { return null; }
+        return wanted_versions.read(request.version, request.address, request.who).exact();
+    }
+
+    /** the version of a package for these requests (the rule of the class comment), unpacked and read */
+    private def choose(address: package_address, requests: list<pending_request>) : loaded_package {
+        name : string = address.text();
+        ranges := new list<wanted_versions>();
+        foreach(each in requests) { ranges.add(range_of(each)); }
+
+        // a link is used as it stands: the version is only a label
+        if(links.contains_key(name)) {
+            written := new list<wanted_versions>();
+            foreach(each in requests) { written.add(wanted_versions.read(each.version, name, each.who)); }
+            return load(address, label_of_link(name, written));
+        }
+
+        // the project's exact version is taken as asked: no list of versions is needed
+        foreach(each in requests) {
+            if(each.who != "this project") { continue; }
+            exact := wanted_versions.read(each.version, name, each.who).exact();
+            if(exact != null) {
+                if(!inside_all(exact!!, ranges)) { throw no_version_fits(name, requests); }
+                return load(address, exact!!);
+            }
+        }
+
+        // packages' exact pins: the highest of them (never newer than anybody pinned), or the lock's when it is higher
+        highest : semver? = null;
+        foreach(each in requests) {
+            pin := pin_of(each);
+            if(pin != null && (highest == null || pin!!.is_newer_than(highest!!))) { highest = pin; }
+        }
+        if(highest != null) {
+            if(!inside_all(highest!!, ranges)) { throw no_version_fits(name, requests); }
+            kept := locked.at(name);
+            if(kept != null && !all_moving && !moving.contains(name)) {
+                at := semver.parse(kept!!.version);
+                if(at != null && at!!.is_newer_than(highest!!) && inside_all(at!!, ranges)) { return load(address, at!!); }
+            }
+            return load(address, highest!!);
+        }
+
+        // the lock's version while it is inside every range
+        entry := locked.at(name);
+        if(entry != null && !all_moving && !moving.contains(name)) {
+            at := semver.parse(entry!!.version);
+            if(at != null && inside_all(at!!, ranges)) { return load(address, at!!); }
+        }
+
+        // the newest inside every range
+        versions := versions_of(name);
+        best : semver? = null;
+        foreach(candidate in versions) {
+            if(!inside_all(candidate, ranges)) { continue; }
+            if(best == null || candidate.is_newer_than(best!!)) { best = candidate; }
+        }
+        if(best != null) { return load(address, best!!); }
+
+        // each range has versions, but none is inside all of them; or one range has none at all
+        empty : _int64 = 0 - 1;
+        for(i : _int64 = 0; i < ranges.size(); i++) {
+            if(empty < 0 && ranges.at(i).newest(versions) == null) { empty = i; }
+        }
+        if(empty < 0) { throw no_version_fits(name, requests); }
+        if(!downloads && missing_ok) {
+            absent := new loaded_package(address, new semver(0, 0, 0), "");
+            absent.missing = true;
+            absent.shown = ranges.at(empty).text();
+            return absent;
+        }
+        lacking : string = ranges.at(empty).text();
+        if(!downloads) {
+            throw new hone_error("no installed version of " + name + " is inside " + lacking + " (asked for by " + requests.at(empty).who + ")")
+                .with_help("hone install " + name + "@" + lacking + (versions.size() == 0 ? "" : "   (installed: " + texts_of(versions) + ")"));
+        }
+        throw new hone_error(name + " has no version inside " + lacking + " (asked for by " + requests.at(empty).who + ")")
+            .with_help(versions.size() == 0 ? "a version is a git tag like v1.2.0, and the repository has none" : "the versions there are: " + texts_of(versions));
+    }
+
+    private static def inside_all(candidate: semver, ranges: list<wanted_versions>) : bool {
+        foreach(range in ranges) { if(!range.matches(candidate)) { return false; } }
+        return true;
+    }
+
+    private static def texts_of(versions: list<semver>) : string {
+        sorted := new list<semver>();
+        sorted.add_all(versions);
+        sorted.sort({ a, b -> a.compare(b) });
+        shown := new list<string>();
+        foreach(each in sorted) { shown.add(each.text()); }
+        return io_strings.join(shown, ", ");
+    }
+
+    /** the version a linked package is shown with: the exact version asked for, else the one its own settings.json says, else the lock's */
+    private def label_of_link(name: string, ranges: list<wanted_versions>) : semver {
+        foreach(range in ranges) {
+            exact := range.exact();
+            if(exact != null) { return exact!!; }
+        }
+        settings := project_files.settings_of(files.link_path(links.at(name)!!));
+        if(settings != null) {
+            said := semver.parse(settings!!.string_or("version", ""));
+            if(said != null) { return said!!; }
+        }
+        entry := locked.at(name);
+        if(entry != null) {
+            at := semver.parse(entry!!.version);
+            if(at != null) { return at!!; }
+        }
+        return new semver(0, 0, 0);
+    }
+
+    /** no version is inside every range asked for: who asked for which */
+    private def no_version_fits(address: string, requests: list<pending_request>) : hone_error {
+        lines := new list<string>();
+        foreach(each in requests) { if(!lines.contains(each.line())) { lines.add(each.line()); } }
+        return new hone_error(address + " has no version inside every range asked for: " + io_strings.join(lines, "; "))
+            .with_help("one version of a package is used in a build: change what one of them asks for (a range such as ^1.2 or [1.0, 2.x] lets more versions fit), or leave it out");
     }
 
     /** a package version unpacked, checked against the lock and the rules, and its needs read */

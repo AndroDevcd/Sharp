@@ -115,7 +115,7 @@ Options and files may be mixed. An option nobody knows is an error.
 | `-eager` | keep every function and class in the executable, also what the program never reaches |
 | `-nolazylib`, `-nlzb` | check every body of the standard library, not only what the program uses (the default leaves the rest unchecked; the executable is the same) |
 | `-timings` | print how long each stage took |
-| `-listing`, `-d` | also write `<output>.listing`: the executable as readable text |
+| `--bytecode` | also write `<output>.bytecode`: the bytecode of every function, as readable text |
 | `-ir`, `-analysis`, `-declarations`, `-parsetree` | print what a stage made of the last file given (`-ir` and `-analysis`: the last file of the program, never a library file `-L` added) |
 | `-V`, `-showversion`, `--h`, `-?`, `--hw` | version and help |
 | `-sni <folder>` | write the C++ files of the program's `native` functions there: `sni.h`, `<library>_sni.h`, `<library>_sni.cpp` (doc/sni.md). A project needs none: `build/outputs/sni` |
@@ -137,7 +137,7 @@ The same sources are built into two kinds of compiler (`configuration/build_kind
   library - nothing when a compile goes well.
 - **debug** (`sharpc --debug`): also prints how the compile went (`parsed ...`, `names resolved ...`,
   `analysis complete`, `code generation: ...`) and has the options that look inside the compiler: `-Oreport`,
-  `-Otrace`, `-ir`, `-listing`, `-d`, `-timings`, `-parsetree`, `-declarations`, `-analysis`, `-eager`,
+  `-Otrace`, `-ir`, `--bytecode`, `-timings`, `-parsetree`, `-declarations`, `-analysis`, `-eager`,
   `-lexstats`, `-parsestats`, `-analysis-stats`, `-magic`. The standard
   compiler refuses those and says to use the debug one.
 

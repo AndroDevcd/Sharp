@@ -1,0 +1,341 @@
+mod std.ipc;
+
+import ( std, std.io, std.data, std.di, std.system, platform, platform.kernel )
+
+/**
+ * A CLASS IN A PROCESS OF ITS OWN: `@child_process`.
+ *
+ * A SERVICE PROCESS (the default) starts, answers calls and runs until it is stopped or this program ends:
+ *
+ *      @child_process
+ *      class adder {
+ *          def add(a: _int64, b: _int64) : _int64 { return a + b; }
+ *      }
+ *
+ *      worker := adder.start();                // one child process
+ *      println(worker.add(2, 3));              // 5: the call is sent, the child runs it, the answer comes back
+ *      d := worker.add_async(4, 5);            // at once: a deferred (std.io.coroutines)
+ *      println(d.await());                     // 9
+ *      worker.stop();
+ *
+ *      pool := adder.pool(4);                  // four children (0: one for every processor); a call goes to a free one
+ *
+ * What start() and pool(n) give back has every public function of the class, an `_async` form of each,
+ * stop() (also close()), is_running() and process_ids(). A call never starts a process: it is a message to
+ * a child that is running. A child that dies is replaced by a new one.
+ *
+ * A JOB PROCESS runs its `@entry` function and ends; what the entry returns is the exit code (nothing: 0):
+ *
+ *      @child_process(job: true)
+ *      class checker {
+ *          @entry
+ *          def run(file: string) : _int64 {
+ *              if(!fs_utils.exists(file)) { return 2; }
+ *              return 0;
+ *          }
+ *      }
+ *
+ *      job := checker.launch("x.txt");         // the same parameters as run(), checked by the compiler
+ *      code := job.await();                    // 0 or 2, once the child has ended
+ *
+ * An exception nobody caught in the entry ends the child with code 1: await() gives 1 and error() its
+ * message. await() never throws.
+ *
+ * Underneath: the child is THIS PROGRAM started again; it runs its static setup and then the class - never
+ * `main`. Calls go over std.ipc (a hidden @ipc interface the generator writes from the class's public
+ * functions: both sides are the same program, so they always agree on it). Two different programs that
+ * must agree on an interface use @ipc itself.
+ *
+ * WHAT CAN BE SENT: what std.generate.sendable says - text, numbers, bool, the number classes, std.time's
+ * dates and times, enums, @json classes, lists of those, any of them as `?`.
+ *
+ * IN A TEST (std.testing): test_processes() runs every @child_process class in the test itself - no process is
+ * started - and numbers the children it pretends from 10000.
+ */
+annotation child_process(job: bool = false) on class
+
+/** the function a job process runs (@child_process(job: true)): it returns nothing or a whole number, the exit code */
+annotation entry on function
+
+/** what launch(...) of a job gives back: the child that runs the job */
+class process_job {
+    private program : subprocess?;
+    private printing : thread?;
+    private error_file : string = "";
+    private code : _int64 = 0 - 1;
+    private said : string = "";
+    private id : _int64 = 0;
+
+    /** (a real child) */
+    process_job(program: subprocess, error_file: string) {
+        self->program = program;
+        self->error_file = error_file;
+        id = program.id();
+        printing = new thread("process job output", 1, process_job.copy_output);
+        printing!!.start(new object[] { program });
+    }
+
+    /** (a job a test ran in place: test_processes()) */
+    process_job(id: _int64, code: _int64, said: string) {
+        self->id = id;
+        self->code = code;
+        self->said = said;
+    }
+
+    /** wait until the child has ended: its exit code (1 when its entry threw: error() says what). Never throws. */
+    def await() : _int64 {
+        if(program != null && code < 0) {
+            code = program!!.wait();
+            if(printing != null) { printing!!.join(); }
+            if(sizeof(error_file.data) > 0) {
+                try {
+                    told := new file(error_file);
+                    if(told.exists()) { said = told.read_text(); ipc_system.remove_file(error_file); }
+                } catch(none: throwable) { }
+            }
+            program!!.close();
+        }
+        return code;
+    }
+
+    /** is the child still running? */
+    def is_running() : bool {
+        if(program == null || code >= 0) { return false; }
+        return program!!.is_running();
+    }
+
+    /** end the child now (await() then gives what the system says of a killed process) */
+    def cancel() {
+        if(program != null && code < 0) { program!!.kill(); }
+    }
+
+    /** what the entry threw, when it did ("" when it did not); asked after await() */
+    def error() : string { return said; }
+
+    /** the child's process id */
+    def process_id() : _int64 { return id; }
+
+    static def copy_output(args: object[]) : int {
+        program := args[0] as subprocess;
+        try {
+            while(true) {
+                one : string? = program.read_line();
+                if(one == null) { break; }
+                println(one!!);
+            }
+        } catch(gone: throwable) { }
+        return 0;
+    }
+}
+
+/** (for the code @child_process writes) starting job processes, and a child becoming the job it was started for */
+class processes {
+    private static launched_jobs : _int64 = 0;
+
+    /**
+     * Start this program again as the job `class_name` with its arguments (json); `in_test` runs the job here
+     * instead when a test put test_processes() in place.
+     */
+    static def launch_job(class_name: string, args: string, in_test: ()(_int64)) : process_job {
+        pretend := replacements.find<mock_processes>();
+        if(pretend != null) { return pretend!!.run_job(class_name, in_test); }
+        // a child started for a job this program did not take up runs `main` instead: it must not start the job
+        // again, or every child would start another
+        if(sizeof((new environment_hal().value("SHARP_PROCESS_JOB") ?: "").data) > 0) {
+            throw new ipc_exception("std.ipc: this process was started for a job and did not become it, so it starts no job itself ("
+                + class_name + ")");
+        }
+        launched_jobs++;
+        error_file : string = ipc_system.path_of("job-" + process.id() + "-" + launched_jobs + ".error");
+        held := new environment_hal();
+        held.put("SHARP_PROCESS_JOB", class_name + "|" + error_file + "|" + args);
+        started : subprocess? = null;
+        try { started = subprocess.run(program_path(), program_arguments(), true); }
+        catch(problem: throwable) {
+            held.remove("SHARP_PROCESS_JOB");
+            throw problem;
+        }
+        held.remove("SHARP_PROCESS_JOB");
+        return new process_job(started!!, error_file);
+    }
+
+    /**
+     * Static setup of a job class: in a child started for it, the job takes the place of `main` - it runs and
+     * the child ends with its code. True when this process is that child.
+     */
+    static def offer_job(class_name: string, run: (json_reader)(_int64)) : bool {
+        told : string = new environment_hal().value("SHARP_PROCESS_JOB") ?: "";
+        if(sizeof(told.data) == 0) { return false; }
+        first : _int64 = io_strings.index_of(told, '|') as _int64;
+        if(first < 0 || io_strings.slice(told, 0, first) != class_name) { return false; }
+        rest : string = io_strings.slice_from(told, first + 1);
+        second : _int64 = io_strings.index_of(rest, '|') as _int64;
+        if(second < 0) { return false; }
+        error_file : string = io_strings.slice(rest, 0, second);
+        args : string = io_strings.slice_from(rest, second + 1);
+        platform.add_pre_start_hook({ -> processes.work(run, args, error_file); });
+        return true;
+    }
+
+    private static def work(run: (json_reader)(_int64), args: string, error_file: string) {
+        // (programs the job starts are not this job)
+        new environment_hal().remove("SHARP_PROCESS_JOB");
+        code : _int64 = 0;
+        try {
+            code = run(new json_reader(args));
+        } catch(problem: throwable) {
+            eprintln("error: " + problem.get_message());
+            try { new file(error_file).write_text(problem.get_message()); } catch(none: throwable) { }
+            code = 1;
+        }
+        flush();
+        exit(code);
+    }
+}
+
+/**
+ * THE PROCESSES OF A TEST: test_processes() (std.testing) puts one in place, and every @child_process class runs in
+ * the test itself - start(), pool(n) and launch(...) start no process. The children it pretends are numbered
+ * from 10000, one after the other, so a test can name them.
+ *
+ *      procs := test_processes();
+ *      pool := adder.pool(3);
+ *      expect(procs.ids()).should_be({ 10000, 10001, 10002 });
+ *      procs.crash(10001);                                 // as if that child died: a new one takes its place
+ *      expect(procs.ids()).should_be({ 10000, 10002, 10003 });
+ *      expect(checker.launch("x.txt").await()).should_be(2);
+ *      expect(procs.launched("checker")).should_be(1);
+ */
+class mock_processes {
+    private next : _int64 = 10000;
+    private given : list<_int64> = new list<_int64>();
+    private groups : list<process_group> = new list<process_group>();
+    private jobs : list<string> = new list<string>();
+    private guard : object = new _object_();
+
+    /** the service processes started so far (a pool of 3 is 3) */
+    def started() : _int64 {
+        count : _int64 = 0;
+        lock(guard) {
+            for(i : _int64 = 0; i < groups.size(); i++) { count = count + groups.at(i).made; }
+        }
+        return count;
+    }
+
+    /** the ids of the service processes that are running, in the order they were started */
+    def ids() : list<_int64> {
+        made := new list<_int64>();
+        lock(guard) {
+            for(i : _int64 = 0; i < groups.size(); i++) {
+                group := groups.at(i);
+                if(!group.stopped) {
+                    for(j : _int64 = 0; j < group.ids.size(); j++) { made.add(group.ids.at(j)); }
+                }
+            }
+        }
+        // in order (a child that took a crashed one's place is newer than the ones after it)
+        sorted := new list<_int64>();
+        for(i : _int64 = 0; i < made.size(); i++) {
+            at : _int64 = 0;
+            while(at < sorted.size() && sorted.at(at) < made.at(i)) { at++; }
+            sorted.insert(at, made.at(i));
+        }
+        return sorted;
+    }
+
+    /** as if the child `id` died: a new one, with the next id, takes its place */
+    def crash(id: _int64) {
+        lock(guard) {
+            for(i : _int64 = 0; i < groups.size(); i++) {
+                group := groups.at(i);
+                at : _int64 = group.ids.index_of(id);
+                if(at >= 0) {
+                    group.ids.put(at, next_free());
+                    group.fresh.put(at, true);
+                    group.made++;
+                    return;
+                }
+            }
+        }
+        throw new illegal_argument_exception("crash(" + id + "): no running child has that id");
+    }
+
+    /**
+     * The next process made gets `id`, and the ones after it count on from there, passing over any id this test
+     * already gave. `id` itself must be one it has not given.
+     *
+     *      procs := test_processes().next_id(30000);
+     *      adder.pool(3);                  // 30000, 30001, 30002
+     */
+    def next_id(id: _int64) : self {
+        taken : bool = false;
+        lock(guard) {
+            taken = given.contains(id);
+            if(!taken) { next = id; }
+        }
+        if(taken) { throw new illegal_argument_exception("next_id(" + id + "): a process of this test already has that id"); }
+        return self;
+    }
+
+    /** (test_ipc) the next id: the two stand-ins count together, and never give one twice */
+    def take_id() : _int64 {
+        lock(guard) { return next_free(); }
+    }
+
+    // (with the guard held)
+    private def next_free() : _int64 {
+        while(given.contains(next)) { next++; }
+        id : _int64 = next;
+        given.add(id);
+        next++;
+        return id;
+    }
+
+    /** how many jobs of the class (its name, or its full name) were launched */
+    def launched(class_name: string) : _int64 {
+        count : _int64 = 0;
+        lock(guard) {
+            for(i : _int64 = 0; i < jobs.size(); i++) {
+                one : string = jobs.at(i);
+                if(one == class_name || one.ends_with("#" + class_name) || one.ends_with("." + class_name)) { count++; }
+            }
+        }
+        return count;
+    }
+
+    /** (for the code @child_process writes) `count` pretend children of a service class */
+    def start_group(count: _int64) : process_group {
+        made := new process_group();
+        lock(guard) {
+            for(i : _int64 = 0; i < count; i++) {
+                made.ids.add(next_free());
+                made.fresh.add(false);
+            }
+            made.made = count;
+            groups.add(made);
+        }
+        return made;
+    }
+
+    /** (for the code @child_process writes) a job run in the test: its code, or 1 and the message when it threw */
+    def run_job(class_name: string, run: ()(_int64)) : process_job {
+        id : _int64 = 0;
+        lock(guard) {
+            jobs.add(class_name);
+            id = next_free();
+        }
+        try {
+            return new process_job(id, run(), "");
+        } catch(problem: throwable) {
+            return new process_job(id, 1, problem.get_message());
+        }
+    }
+}
+
+/** (between mock_processes and the code @child_process writes) the pretend children of one start() or pool(n) */
+class process_group {
+    ids : list<_int64> = new list<_int64>();
+    fresh : list<bool> = new list<bool>();      // a child (re)started: its object is made anew before its next call
+    made : _int64 = 0;
+    stopped : bool = false;
+}

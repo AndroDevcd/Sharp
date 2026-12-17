@@ -371,7 +371,7 @@ tests "suite.library.net.rate_backends" {
     // ================================================================ the kit, on the reference backend
     tests "kit" {
         test "the memory backend conforms as a cas backend" {
-            problems := rate_backend_kit.check_cas(new memory_backend().cas());
+            problems := rate_backend_kit.check_cas(new memory_backend().exact());
             expect(problems_text(problems)).should_be("");
         }
         test "the memory backend conforms as a counter backend" {
@@ -405,7 +405,7 @@ tests "suite.library.net.rate_backends" {
                 rule := rule_of(20, 3600000, variant == 0 ? 0 : 5, 1000);
                 rule.sliding = variant >= 2;
                 alone := new memory_rate_store(1000);
-                shared := new cas_rate_store(new memory_backend().use_clock({ -> backend_time.now }).cas(), "t:", false);
+                shared := new cas_rate_store(new memory_backend().use_clock({ -> backend_time.now }).exact(), "t:", false);
                 same : bool = true;
                 for(i : _int64 = 0; i < 80; i++) {
                     now : _int64 = 5000000 + i * 211;
@@ -418,8 +418,8 @@ tests "suite.library.net.rate_backends" {
         }
         test "two stores on one backend are one limit" {
             backend := new memory_backend();
-            one := new cas_rate_store(backend.cas(), "t:", false);
-            two := new cas_rate_store(backend.cas(), "t:", false);
+            one := new cas_rate_store(backend.exact(), "t:", false);
+            two := new cas_rate_store(backend.exact(), "t:", false);
             rule := rule_of(3, 60000, 0, 0);
             expect_true(one.check("b", "ip:1", rule, 1, 5000000).allowed);
             expect_true(two.check("b", "ip:1", rule, 1, 5000000).allowed);
@@ -427,7 +427,7 @@ tests "suite.library.net.rate_backends" {
             expect_false(two.check("b", "ip:1", rule, 1, 5000000).allowed);
         }
         test "callers and buckets are kept apart" {
-            store := new cas_rate_store(new memory_backend().cas(), "t:", false);
+            store := new cas_rate_store(new memory_backend().exact(), "t:", false);
             rule := rule_of(1, 60000, 0, 0);
             expect_true(store.check("a", "ip:1", rule, 1, 5000000).allowed);
             expect_false(store.check("a", "ip:1", rule, 1, 5000000).allowed);
@@ -437,8 +437,8 @@ tests "suite.library.net.rate_backends" {
         test "threads on two stores cannot let more through than the limit" {
             backend := new memory_backend();
             stores := new list<rate_store>();
-            stores.add(new cas_rate_store(backend.cas(), "t:", false));
-            stores.add(new cas_rate_store(backend.cas(), "t:", false));
+            stores.add(new cas_rate_store(backend.exact(), "t:", false));
+            stores.add(new cas_rate_store(backend.exact(), "t:", false));
             rule := rule_of(60, 3600000, 0, 0);
             workers := new list<thread>();
             counted := new list<list<_int64>>();
@@ -470,7 +470,7 @@ tests "suite.library.net.rate_backends" {
         }
         test "the clock of the backend is the one the algorithm sees" {
             backend := new memory_backend().use_clock({ -> backend_time.now + 777000 });
-            store := new cas_rate_store(backend.cas(), "t:", true);
+            store := new cas_rate_store(backend.exact(), "t:", true);
             rule := rule_of(1, 60000, 0, 0);
             store.check("b", "ip:1", rule, 1, 5000000);
             refused := store.check("b", "ip:1", rule, 1, 5000100);
@@ -1154,7 +1154,7 @@ tests "suite.library.net.rate_backends" {
         test "use_cas and use_counters take any backend" {
             web := new http_server();
             limits := rate_limiting.of(web);
-            limits.use_cas(new memory_backend().cas());
+            limits.use_cas(new memory_backend().exact());
             expect_true(limits.store() is cas_rate_store);
             limits.use_counters(new memory_backend().counters());
             expect_true(limits.store() is counter_rate_store);
@@ -1168,7 +1168,7 @@ tests "suite.library.net.rate_backends" {
 def store_of_kind(kind: _int64) : rate_store {
     if(kind == 0) { return new memory_rate_store(1000); }
     if(kind == 1) { return new sqlite_rate_store(sqlite.memory(), true); }
-    if(kind == 2) { return new cas_rate_store(new memory_backend().cas(), "t:", false); }
+    if(kind == 2) { return new cas_rate_store(new memory_backend().exact(), "t:", false); }
     return new counter_rate_store(new memory_backend().counters(), "t:", false);
 }
 

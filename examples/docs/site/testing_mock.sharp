@@ -1,0 +1,22 @@
+mod app;
+
+import ( std.testing )
+
+interface mailer {
+    def send(to: string, message: string) : bool;
+}
+
+def welcome(mail: mailer, name: string) : string {
+    if(mail.send(name, "Welcome, $name!")) { return "sent"; }
+    return "not sent";
+}
+
+tests "signing_up" {
+    test "a new member gets one welcome" {
+        mail := mock<mailer>();
+        given { mail.send("ada", any_text()); }.returns(true);
+
+        expect(welcome(mail, "ada")).should_be("sent");
+        verify { mail.send("ada", "Welcome, ada!"); }.once();
+    }
+}

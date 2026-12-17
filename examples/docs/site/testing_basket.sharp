@@ -1,0 +1,37 @@
+mod app;
+
+import ( std.testing )
+
+class basket {
+    private items : list<string> = new list<string>();
+
+    def add(item: string) { items.add(item); }
+    def count() : _int64 { return items.size(); }
+
+    def take() : string {
+        if(count() == 0) { throw new illegal_state_exception("the basket is empty"); }
+        last := items.at(count() - 1);
+        items.remove_at(count() - 1);
+        return last;
+    }
+}
+
+tests "basket" {
+    test "a new basket is empty" {
+        b := basket();
+        expect(b.count() == 0);
+    }
+
+    test "take gives back the last item" {
+        b := basket();
+        b.add("milk");
+        b.add("bread");
+        expect(b.take()).should_be("bread");
+        expect(b.count() == 1);
+    }
+
+    test "an empty basket has nothing to take" {
+        b := basket();
+        expect_throws<illegal_state_exception>() { b.take(); };
+    }
+}

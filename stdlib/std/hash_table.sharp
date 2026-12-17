@@ -136,4 +136,9 @@ class hash_table<k, v> {
     public def entries() : list<map_entry<k, v> > {
         lock(self) { return map.entries(); }
     }
+
+    /** "{k=v, ...}", as Kotlin writes a map: key=value in the order entries() gives, text unquoted, null as `null` (see std's map_text). O(n). */
+    override def to_string() : string? {
+        return map_text<k, v>.of_entries(entries(), self);
+    }
 }

@@ -1,6 +1,6 @@
 mod std.ipc;
 
-import ( std, std.io, std.data, std.net, std.reflect, std.system, platform, platform.kernel )
+import ( std, std.io, std.data, std.di, std.net, std.reflect, std.system, platform, platform.kernel )
 
 /**
  * TALKING BETWEEN PROGRAMS ON ONE MACHINE
@@ -33,7 +33,8 @@ import ( std, std.io, std.data, std.net, std.reflect, std.system, platform, plat
  * compiled (an interface already called `..._service` does not get the word twice). They find each other by the
  * name: the interface's, or `@ipc("name")`, or `named("...")` at run time.
  *
- * WHAT A FUNCTION MAY TAKE AND GIVE: text, `_int64` and the smaller numbers, `decimal`, `bool`, enums, classes with
+ * WHAT A FUNCTION MAY TAKE AND GIVE: what std.generate.sendable says - text, `_int64` and the smaller numbers,
+ * `decimal`, `bool`, the number classes (int, long, double ...), std.time's dates and times, enums, classes with
  * @json, lists of those; any of them may be null (`?`). A function may give nothing. `ipc_flow<t>` gives many.
  *
  * ERRORS, all `ipc_exception`: ipc_unreachable (nobody there, or it went away), ipc_timeout (30 seconds unless
@@ -42,6 +43,9 @@ import ( std, std.io, std.data, std.net, std.reflect, std.system, platform, plat
  *
  * ORDER: what one thread sends arrives in that order, @oneway included. Calls of different threads and programs run
  * at the same time: guard what they share (lock, an atomic).
+ *
+ * IN A TEST (std.testing): test_ipc() plays the other programs - a client's call goes to a service the test pretends,
+ * or to a host this program started - and no socket is opened (std.ipc#mock_ipc).
  *
  * A POOL'S WORKER is this program started again. It runs the program's static setup and then only its service:
  * never `main`.
@@ -197,9 +201,9 @@ class ipc_caller {
     private static callers : list<ipc_caller> = new list<ipc_caller>();
 
     process_id : _int64;
-    private line : tcp_socket;
+    private line : tcp_socket?;               // (null: a call made inside this process, test_ipc())
 
-    ipc_caller(process_id: _int64, line: tcp_socket) {
+    ipc_caller(process_id: _int64, line: tcp_socket?) {
         self->process_id = process_id;
         self->line = line;
     }
@@ -215,11 +219,12 @@ class ipc_caller {
     }
 
     /** did the caller give up (timed out, closed, ended)? A long function may ask now and then and stop. */
-    def is_cancelled() : bool { return ipc_wire.is_gone(line); }
+    def is_cancelled() : bool { return line != null && ipc_wire.is_gone(line!!); }
 
     static def enter(caller: ipc_caller) {
         me : _int64 = thread.current().get_id().value;
-        lock(guard) { ids.add(me); callers.add(caller); }
+        // (in front: a call answered inside another one, in a test, is the current one until it leaves)
+        lock(guard) { ids.insert(0, me); callers.insert(0, caller); }
     }
 
     static def leave() {
@@ -233,25 +238,40 @@ class ipc_caller {
 
 /** one call being answered (for the written host) */
 class ipc_call {
-    private line : tcp_socket;
+    private line : tcp_socket?;
+    private taking : (string)(bool)? = null;   // (a call made inside this process: where a stream's values go)
+    private wanted : bool = true;
     replied : bool = false;
+    reply_text : string = "[]";
 
     ipc_call(line: tcp_socket) { self->line = line; }
 
+    /** (test_ipc) a call made inside this process */
+    ipc_call(taking: (string)(bool)?) {
+        self->line = null;
+        self->taking = taking;
+    }
+
     def reply(text: string) {
         replied = true;
-        ipc_wire.send(line, 'R', text);
+        reply_text = text;
+        if(line != null) { ipc_wire.send(line!!, 'R', text); }
     }
 
     /** one value of a stream; false when the caller wants no more */
     def item(text: string) : bool {
-        if(ipc_wire.is_gone(line)) { return false; }
-        try { ipc_wire.send(line, 'I', text); }
+        if(line == null) {
+            if(!wanted || taking == null) { return false; }
+            wanted = taking!!(text);
+            return wanted;
+        }
+        if(ipc_wire.is_gone(line!!)) { return false; }
+        try { ipc_wire.send(line!!, 'I', text); }
         catch(gone: socket_exception) { return false; }
         return true;
     }
 
-    def is_cancelled() : bool { return ipc_wire.is_gone(line); }
+    def is_cancelled() : bool { return line == null ? !wanted : ipc_wire.is_gone(line!!); }
 }
 
 /** what `<interface>_service_host` is: listens under a name and answers */
@@ -271,8 +291,12 @@ class ipc_host {
     private at_end : ()()? = null;
     private parent_seen : bool = false;
     private parent_line : tcp_socket? = null;
+    private pretend : mock_ipc? = null;         // test_ipc(): served inside the test, no socket
 
     def setup(name: string) { self->name = name; }
+
+    /** the name it serves under */
+    def service_name() : string { return name; }
 
     /** listen under another name (before start) */
     def named(name: string) : self { self->name = name; return self; }
@@ -287,6 +311,13 @@ class ipc_host {
     /** listen and answer in the background. Throws ipc_exception when the name is taken. */
     def start() {
         if(running) { return; }
+        fake := replacements.find<mock_ipc>();
+        if(fake != null) {
+            fake!!.register(self);
+            pretend = fake;
+            running = true;
+            return;
+        }
         place : string = ipc_system.path_of(name);
         claimed = ipc_system.claim(place);
         if(claimed < 0) { throw new ipc_exception("std.ipc: another program already serves `" + name + "`"); }
@@ -317,20 +348,26 @@ class ipc_host {
         ipc_system.remove_file(path);
     }
 
-    /** start() and wait until stop() */
+    /** start() and wait until stop() (in a test with test_ipc(): start() only - the test goes on) */
     def serve() {
         start();
-        while(running) { thread.sleep(50); }
+        if(pretend != null) { return; }
+        while(running) { thread.sleep_real(50); }
     }
 
     def stop() {
         if(!running) { return; }
         running = false;
+        if(pretend != null) {
+            pretend!!.stop(name);
+            pretend = null;
+            return;
+        }
         if(at_end != null) { platform.remove_post_hook(at_end!!); }
         lock(guard) {
             for(i : _int64 = 0; i < lines.size(); i++) { lines.at(i).close(); }
         }
-        thread.sleep(150);                  // (the accept loop looks every 100 ms)
+        thread.sleep_real(150);                  // (the accept loop looks every 100 ms)
         socket_system.close(listener);
         ipc_system.remove_file(path);
         ipc_system.release(claimed);
@@ -447,6 +484,30 @@ class ipc_host {
         }
         ipc_caller.leave();
     }
+
+    /**
+     * (test_ipc) answer a call made inside this process, as handle() answers one that came on a connection: what the
+     * client reads, or the exception it would get. `kind` is 'C' (a call), 'O' (@oneway) or 'S' (a stream into `taking`).
+     */
+    def answer_here(kind: _int64, method: string, values: string, caller: ipc_caller, taking: (string)(bool)?) : string {
+        call := new ipc_call(taking);
+        found : bool = true;
+        failed : ipc_exception? = null;
+        ipc_caller.enter(caller);
+        try {
+            args := new json_reader(values);
+            args.begin_array();
+            found = answer(method, args, call);
+        } catch(problem: throwable) {
+            what : string = reflect.of(problem as object)?.full_name ?: "throwable";
+            if(kind == 'O') { println("std.ipc: @oneway " + method + " threw " + what + ": " + problem.get_message()); }
+            else { failed = ipc_remote_error.of(what, problem.get_message()); }
+        }
+        ipc_caller.leave();
+        if(failed != null) { throw failed!!; }
+        if(!found && kind != 'O') { throw new ipc_no_such_method("std.ipc: `" + name + "` has no function `" + method + "`"); }
+        return call.reply_text;
+    }
 }
 
 // ==================================================================== the client
@@ -491,6 +552,8 @@ class ipc_client : ipc_link {
 
     /** is the service there? */
     def is_running() : bool {
+        fake := replacements.find<mock_ipc>();
+        if(fake != null) { return fake!!.is_served(name); }
         // (the connection is kept: asking is not a visit that begins and ends)
         try {
             line_of_thread();
@@ -503,7 +566,7 @@ class ipc_client : ipc_link {
     /** runs once, when the service goes away (it is watched by a thread of its own from now on) */
     def on_disconnect(hook: ()()) {
         lost = hook;
-        if(watching) { return; }
+        if(watching || replacements.find<mock_ipc>() != null) { return; }
         life := dial();
         life.set_timeout(0);
         life_line = life;
@@ -614,6 +677,8 @@ class ipc_client : ipc_link {
     }
 
     override def ipc_ask(method: string, args: string) : string {
+        fake := replacements.find<mock_ipc>();
+        if(fake != null) { return fake!!.ask(name, 'C', method, args, null); }
         line := line_of_thread();
         send_on(line, 'C', method, args);
         answer : ipc_frame? = null;
@@ -631,11 +696,15 @@ class ipc_client : ipc_link {
     }
 
     override def ipc_tell(method: string, args: string) {
+        fake := replacements.find<mock_ipc>();
+        if(fake != null) { fake!!.ask(name, 'O', method, args, null); return; }
         send_on(line_of_thread(), 'O', method, args);
     }
 
     /** a stream has a connection of its own: closing it is how the rest is turned down */
     override def ipc_watch(method: string, args: string, take: (string)(bool)) {
+        fake := replacements.find<mock_ipc>();
+        if(fake != null) { fake!!.ask(name, 'S', method, args, take); return; }
         line := dial();
         line.set_timeout(0);                // (a stream may be quiet for as long as it likes)
         send_on(line, 'S', method, args);
@@ -769,6 +838,15 @@ class ipc_pool : ipc_link {
     /** how many workers there are */
     def size() : _int64 { return workers.size(); }
 
+    /** the process id of each worker */
+    def process_ids() : list<_int64> {
+        made := new list<_int64>();
+        lock(guard) {
+            for(i : _int64 = 0; i < workers.size(); i++) { made.add(workers.at(i).program.id()); }
+        }
+        return made;
+    }
+
     /** end the workers; the pool is not used afterwards. (They end by themselves when the program does.) */
     def close() {
         if(closed) { return; }
@@ -789,7 +867,7 @@ class ipc_pool : ipc_link {
                 worker.end();
                 throw new ipc_exception("std.ipc: a worker of `" + service + "` did not start (what it printed is above)");
             }
-            thread.sleep(5);
+            thread.sleep_real(5);
             waited = waited + 5;
         }
         return worker;
@@ -882,7 +960,7 @@ class ipc_workers {
         host.listen_at(file);
         waited : _int64 = 0;
         while(host.is_running() && !host.has_lost_parent(waited)) {
-            thread.sleep(20);
+            thread.sleep_real(20);
             waited = waited + 20;
         }
         host.stop();

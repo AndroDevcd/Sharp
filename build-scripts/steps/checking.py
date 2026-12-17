@@ -32,7 +32,7 @@ SMOKE = ["suite.arrays", "suite.classes", "suite.control", "suite.exceptions", "
 
 # about how long a numbered test takes (seconds, on this machine: `test.py list` and doc/TESTING.md say where they come from)
 NUMBER_SECONDS = {2: 3, 3: 5, 4: 20, 5: 240, 6: 60, 9: 120, 11: 60, 12: 30, 14: 20, 15: 30, 16: 60, 19: 20, 20: 120, 21: 60,
-                  22: 60}
+                  22: 60, 25: 300}
 STAMPS = testing.LOGS / "check_stamps.json"
 
 

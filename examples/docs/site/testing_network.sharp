@@ -1,0 +1,34 @@
+mod app;
+
+import ( std.testing, std.net )
+
+class rate { value : decimal = 0; }
+
+// the program: it asks a server
+class exchange_rates base http_service {
+    exchange_rates() { base_url("https://api.rates.example"); }
+
+    def euro() : decimal { return GET<rate>("/latest/{code}") { path("code", "EUR"); }.value; }
+}
+
+tests "rates" {
+    test "the rate comes from the server" {
+        net := test_network();                  // no request leaves the program
+        hub := net.server("https://api.rates.example");
+        hub.GET("/latest/{code}") {
+            note("asked for", it.request.path("code"));
+            answer := new rate();
+            answer.value = 1.08;
+            it.respond.json(answer);
+        };
+
+        expect(new exchange_rates().euro() == 1.08);
+        expect(net.requests().size() == 1);
+    }
+
+    test "no network" {
+        test_network().offline();
+
+        expect_throws<http_exception>() { new exchange_rates().euro(); };
+    }
+}

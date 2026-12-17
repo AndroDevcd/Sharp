@@ -50,7 +50,7 @@ Every function returns the settings, so the calls chain.
 
 | | |
 |---|---|
-| `burst(max, per_ms)` | at most `max` in any `per_ms` ms, on top of the long window (held between 10 ms and 5 minutes) |
+| `burst(max, per_ms)` | at most `max` in any `per_ms` ms, on top of the long window |
 | `burst_percent(p, per_ms)` | `p` percent of the limit (never fewer than 3 calls) |
 | `no_burst()` | only the long window counts |
 | `burst_shadow()` | the burst window counts and reports, but refuses nothing |
@@ -80,8 +80,8 @@ A call is let through only when **both** windows have room, and a refusal by eit
   the older one decays linearly, and `estimate = previous * (W - elapsed) / W + current` is the estimate of the calls in
   the last `W` ms. Two numbers per caller, no log of calls, no double spending at the edge of a window.
 
-This is the design of the rate limiter of Rolling Record; `rate_algorithm.sharp` is its Sharp form (numbers in, a decision
-out, nothing else) and the tests of the burst window are those of its `burst_test.ts`.
+This is the design of the rate limiter of Rolling Record, in Sharp (numbers in, a decision out, nothing else), tested
+with the cases of its burst window tests.
 
 ## Where the counts are kept, and who the client is
 
@@ -89,7 +89,7 @@ The server's choices, not a route's: `served.rate_limits()` (`std.net.api#rate_l
 
 ```
 limits := served.rate_limits();
-limits.use_memory();                                // what there is without saying: this process, at most 100,000 callers
+limits.use_memory();                                // what there is without saying: this process, a bounded number of callers
 limits.use_file("limits.db", true);                 // a SQLite file all the processes of the server share
 limits.use_file("limits.db", false);                // a file for each process (limits.db-<process>)
 limits.use_keystone(data.connection());             // the connection of a Keystone database
@@ -102,13 +102,13 @@ limits.on_event({ e -> println(e.kind + " " + e.bucket + " " + e.who); });
   forgets the callers idle longest first, so an attacker who sends a different key every time cannot fill the memory.
 * **A file or a Keystone connection** makes each check one `begin immediate` transaction, so processes that share the
   file share one limit. Keys that are secrets (API keys) are stored as their SHA-256 fingerprint, never as they are.
-  Callers idle longer than their windows are deleted, at most once a minute. In a Keystone database whose `@keystone`
+  Callers idle longer than their windows are deleted now and then. In a Keystone database whose `@keystone`
   says `drop_removed`, a migration would remove this table: use a database of its own or `use_file`.
 * **The client's address** is the one the connection came from. Only when that is a proxy named with `trust_proxy` (one
-  address, or an IPv4 range like `10.0.0.0/8`) is `X-Forwarded-For` read - from the right, to the first address that is not
+  address, or a range like `10.0.0.0/8` or `fd00::/8`; a range that is none is an error when it is said) is `X-Forwarded-For` read - from the right, to the first address that is not
   one of those proxies. Without `trust_proxy` the header is never read: anyone can write it.
 * **Events** (`on_event`): `blocked`, `would_block` (shadow), `near_limit` (90% of the long window, once), `burst_hit`
-  (once for each sub-window, so a log cannot be flooded) and `store_failed`. `e.who` is `ip:...`, or the first 8 characters
+  (once for each sub-window, so a log cannot be flooded) and `store_failed`. `e.who` is `ip:...`, or `h:` (`k:`) and the first characters
   of the fingerprint of a key - never the key.
 * **A failing store** refuses the call with 500, unless the settings say `fail_open()`: a store that breaks must not open
   every limit at once.
@@ -136,8 +136,8 @@ limits.use_store(new cas_rate_store(backend, "myapp:limits:", false));   // othe
 **A backend is three or four small functions.** `rate_cas_backend` is `update(key, ttl_ms, change)` - give `change` the value now there
 (null when none), keep what it answers if nobody changed the key meanwhile, ask again with the new value if somebody did - plus
 `clock_ms()` and `close()`. `rate_counter_backend` is `add(key, delta, ttl_ms)`, `read(key)`, `clock_ms()`, `close()`.
-`memory_backend` is the reference (it shares nothing: a stand-in for tests and the shortest code that does it), `redis_backend` a
-real one, and `tests/suite/library/net/rate_backends.sharp` has a SQL backend of 25 lines as the example of a third.
+`memory_backend` is the reference (it shares nothing: a stand-in for tests and the shortest code that does it; its two views are `exact()` and `counters()`), `redis_backend` a
+real one (the same two views), and the tests of std.net.api have a short SQL backend as the example of a third.
 
 **Then run the conformance kit**, which says in words what is wrong:
 
@@ -184,9 +184,4 @@ are counted under. Below that, `store.fill(bucket, key, rule, used, burst_used, 
 
 ## Where it is
 
-`stdlib/std/net/api/`: `rate_limit.sharp` (the annotation), `rate_settings.sharp` (the lambda's settings),
-`rate_algorithm.sharp` (the decision), `rate_store.sharp` (memory, SQLite, `rate_fillable`), `rate_backend.sharp` (the two contracts and the
-conformance kit), `cas_rate_store.sharp` and `counter_rate_store.sharp` (the shared stores), `memory_backend.sharp`, `redis_backend.sharp`,
-`rate_limiting.sharp` (the check, the 429, the proxies, the events, `fill`), `rate_limit_generator.sharp` (where the annotation may stand),
-the routes themselves in `server_generator.sharp`; the Redis client in `stdlib/std/net/redis/`. Tests:
-`tests/suite/library/net/rate_limit.sharp`, `tests/suite/library/net/rate_backends.sharp`, `compiler/tests/backend/fail/rate_limit_rules.sharp`.
+The module `std.net.api` (the Redis client is `std.net.redis`). The tests are in `tests/suite/library/net/`.

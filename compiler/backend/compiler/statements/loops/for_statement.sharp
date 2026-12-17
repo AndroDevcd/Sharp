@@ -34,7 +34,7 @@ import (
 def analyse_for(context: analysis_context, node: _int64) : bound_statement {
     tree : syntax_tree = context.tree;
     loop := new bound_for(context.unit, node);
-    context.open_scope();
+    loop.pass_record = context.open_loop_scope();
 
     start_node : _int64 = tree.child_of_kind(node, N_FOR_INIT);
     condition_node : _int64 = tree.child_of_kind(node, N_FOR_CONDITION);

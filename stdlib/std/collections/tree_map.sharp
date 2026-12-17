@@ -342,6 +342,11 @@ class tree_map<K, V> : loopable<map_entry<K, V> >, iterable<map_entry<K, V> > {
         return result;
     }
 
+    /** "{k=v, ...}", as Kotlin writes a map: key=value in the order entries() gives, text unquoted, null as `null` (see std's map_text). O(n). */
+    override def to_string() : string? {
+        return map_text<K, V>.of_entries(entries(), self);
+    }
+
     /**
      * The keys k with from <= k < to, in ascending order (`from` is
      * included, `to` is not). Neither bound has to be a key of the map.

@@ -298,8 +298,18 @@ class json_objects {
             count : field_info? = shape.field("n_elements");
             made := json_value.new_array();
             if(storage == null || count == null) { return made; }
-            items : object[]? = storage!!.read(source) as object[];
+            raw : object? = storage!!.read(source);
+            if(raw == null) { return made; }
             size : _int64 = count!!.number(source);
+            held : type_info = reflect.type_of(raw);
+            if(held.is_array && held.kind != KIND_CLASS) {
+                // a list of plain numbers (list<_int64>, list<decimal>) keeps them in a number array: read as numbers,
+                // never as objects (reading `5` as an object crashed)
+                whole := array_value(raw!!, held.kind, depth + 1);
+                for(i : _int64 = 0; i < size; i++) { made.add(whole.at(i)); }
+                return made;
+            }
+            items : object[]? = raw as object[];
             for(i : _int64 = 0; i < size; i++) { made.add(value_of(items[i], depth + 1)); }
             return made;
         }

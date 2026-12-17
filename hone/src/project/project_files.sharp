@@ -79,8 +79,8 @@ class project_files {
         foreach(name in member!!.keys()) {
             address := package_address.parse(name);
             wanted := member!!.member(name);
-            if(!wanted.is_string() || semver.parse(wanted.as_string()) == null) {
-                throw new hone_error("`packages` in " + where + ": the version of " + address.text() + " must be written like \"1.2.0\"");
+            if(!wanted.is_string() || !wanted_versions.is_valid(wanted.as_string())) {
+                throw new hone_error("`packages` in " + where + ": the version of " + address.text() + " must be a version or a range: \"1.2.0\", \"1.2.x\", \"1.x\", \"^1.2\" or \"[1.0, 2.1]\"");
             }
             found.put(address.text(), wanted.as_string());
         }

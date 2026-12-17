@@ -57,7 +57,16 @@ class closure_record {
     field : sharp_field?;
     variables : list<local_variable>;
     captures_self : _int64 = 0;
-    parent : closure_record?;
+    parent : closure_record?;               // set after analysis, once every record is known (`wire_closure_records`)
+
+    // ---- A LOOP'S RECORD (`is_loop`): the variables a loop declares - in its head (`for(i ...)`, the
+    // `foreach` variable) and in its body - that a lambda captures. A new one is made for EVERY PASS,
+    // so each lambda made in a pass keeps that pass's variables (as in Kotlin, C#'s foreach,
+    // JavaScript's `let`); a `for` copies its variables into the next pass's record before its step.
+    // Made by the function's frame like its own record; `function` is that function. A loop whose
+    // record captures nothing makes none (`is_used`).
+    is_loop : _int64 = 0;
+    outer_loop : closure_record?;           // the record of the loop around this one in the same function
 
     // ---- set by code generation (backend/finalizer/layout/synthesized.sharp, doc/codegen.md 6.12):
     // the record becomes a class of its own, `closure_<function>`, with one field per
@@ -72,11 +81,57 @@ class closure_record {
         variables = new list<local_variable>();
     }
 
+    /** a loop's record is made only when a lambda captures a variable of the loop */
+    def is_used() : bool { return is_loop == 0 || variables.size() > 0; }
+
     /** `variable` lives in this record from now on (once, however often it is used) */
     def add(variable: local_variable) {
         for(i : _int64 = 0; i < variables.size(); i++) {
             if(variables.at(i) == variable) { return; }
         }
         variables.add(variable);
+    }
+}
+
+/**
+ * The record a lambda that takes one is handed: the record of the innermost
+ * loop around it that holds something (one per pass), else the record of the
+ * function - or field - it is written in. Null for a lambda that takes none.
+ */
+def record_handed_to(function: sharp_function) : closure_record? {
+    if(function.takes_record == 0) { return null; }
+    loop : closure_record? = function.loop_home;
+    while(loop != null) {
+        if(loop!!.is_used()) { return loop; }
+        loop = loop!!.outer_loop;
+    }
+    if(function.enclosing != null) { return function.enclosing!!.closure; }
+    if(function.enclosing_field != null) { return function.enclosing_field!!.closure; }
+    return null;
+}
+
+/**
+ * Once analysis is done, each record's `parent` - the record the code that
+ * makes it reaches next, further out:
+ *
+ *      a loop's record         the record of the loop around it that holds something, else its
+ *                              function's own record, else the record the function was handed
+ *      a lambda's own record   the record the lambda was handed (record_handed_to)
+ *
+ * A use of a captured variable, or of `self`, is then found by following
+ * `parent` from the record the code holds to the record the variable lives in.
+ */
+def wire_closure_records(function: sharp_function) {
+    outward : closure_record? = function.closure;
+    if(outward == null) { outward = record_handed_to(function); }
+    if(function.closure != null && function.takes_record == 1) { function.closure!!.parent = record_handed_to(function); }
+    if(function.loop_records == null) { return; }
+    for(i : _int64 = 0; i < function.loop_records!!.size(); i++) {
+        record := function.loop_records!!.at(i);
+        if(!record.is_used()) { continue; }
+        parent : closure_record? = record.outer_loop;
+        while(parent != null && !parent!!.is_used()) { parent = parent!!.outer_loop; }
+        if(parent == null) { parent = outward; }
+        record.parent = parent;
     }
 }

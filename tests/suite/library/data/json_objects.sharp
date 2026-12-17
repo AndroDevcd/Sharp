@@ -268,6 +268,16 @@ tests "suite.library.data.json_objects" {
 
     // ---------------------------------------------------------------- writing
     test "an object as json" { expect(json.of(quoted_street())).should_be("{\"street\":\"a \\\"quoted\\\" st\",\"city\":\"nowhere\"}"); }
+    test "a list of plain numbers is written as numbers" {
+        whole := new list<_int64>();
+        whole.add(5);
+        whole.add(7);
+        parts := new list<decimal>();
+        parts.add(2.5);
+        expect(json.value_of(whole).to_string()).named("list<_int64>").should_be("[5,7]");
+        expect(json.value_of(parts).to_string()).named("list<decimal>").should_be("[2.5]");
+        expect(whole).named("and so expect() can compare them").should_be({ 5, 7 });
+    }
 
     tests "written" {
         u : user;

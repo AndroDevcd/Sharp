@@ -1,5 +1,5 @@
 //
-// TLS for the SERVER side of a connection, over the library BearSSL (runtime/third_party/bearssl, MIT licence): the numbers 401 to 409 of `which`
+// TLS for the SERVER side of a connection, over the library BearSSL (runtime/third_party/bearssl, MIT licence): the numbers 401 to 407 of `which`
 // (the first of the `misc` area's range, runtime/interrupts/native/area_misc.cpp, hands them here).
 //
 // BearSSL is a state machine that touches no socket and asks the system for nothing: the caller gives it the bytes that arrived and takes the

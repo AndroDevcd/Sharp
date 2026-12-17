@@ -437,7 +437,7 @@ class batch_processor : span_processor {
     def loop() {
         last : _int64 = nano_time().value / 1000000;
         while(running.read()) {
-            thread.sleep(2);
+            thread.sleep_real(2);
             now : _int64 = nano_time().value / 1000000;
             if(queued() >= batch_size || (now - last >= interval_ms && queued() > 0)) {
                 drain(false);

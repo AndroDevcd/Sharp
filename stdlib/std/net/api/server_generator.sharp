@@ -283,11 +283,17 @@ class server_generator base generator<server> {
             else if(as_form != null) { role = "form"; if(as_form!!.name != "") { named = as_form!!.name; } }
             else if(in_route.contains(parameter.name)) { role = "path"; }
             else if(type.class_name == "std.net#http_exchange" && !type.is_array) { role = "request"; }
+            else if(type.class_name == "std.net#event_stream" && !type.is_array) { role = "events"; }
             else if(is_upload) { role = "form"; }
             else if(sends_body && api_generator.is_json_body(type)) { role = "body"; }
 
             if(role == "request") {
                 handed.append("it");
+                continue;
+            }
+            if(role == "events") {
+                // the answer is a stream of server-sent events (std.net#event_stream)
+                handed.append("it.events()");
                 continue;
             }
             if(role == "form") {

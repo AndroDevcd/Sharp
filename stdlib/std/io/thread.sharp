@@ -2,6 +2,8 @@ mod std.io;
 
 import (
     platform.kernel,
+    std,
+    std.di,
     std.io.fiber
 )
 
@@ -148,12 +150,32 @@ public class thread {
 
     public static def current() := vm.current_thread();
 
-    /** the thread does nothing for this many milliseconds */
+    /**
+     * The thread does nothing for this many milliseconds. In a test with a time of its own
+     * (test_time(), std.testing) the sleep moves that time by its length and is over at once -
+     * nobody waits for it, and it is written down (sleeps()).
+     */
     public static def sleep(mills_time : decimal) {
+        if(mills_time < 0)
+            throw new error("cannot sleep for negative time: $mills_time");
+        test_time := replacements.find<time_source>();
+        if(test_time != null && test_time!! is mock_time_hal) {
+            (test_time!! as mock_time_hal).slept(mills_time);
+            return;
+        }
         sleep_micros(mills_time * 1000);
     }
 
-    /** the thread does nothing for this many microseconds (a thousand of them are a millisecond) */
+    /**
+     * The thread does nothing for this many milliseconds of REAL time, also in a test with a time
+     * of its own: for a loop that looks again and again (a poll, a worker of the library), not for
+     * a wait the program means - that is sleep().
+     */
+    public static def sleep_real(mills_time : decimal) {
+        sleep_micros(mills_time * 1000);
+    }
+
+    /** the thread does nothing for this many microseconds of real time (a thousand of them are a millisecond) */
     public static def sleep_micros(micros : _int64) {
         if(micros < 0)
             throw new error("cannot sleep for negative time: $micros");

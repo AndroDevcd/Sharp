@@ -36,6 +36,7 @@ the library that were just built:
          printed beside the same program without annotations   tests/stress/annotations/run.sh
      24  proof check: the -O program of 8 with the x64 machine code checking every element the optimizer proved
          (SHARP_X64_UNCHECKED=check: a wrong proof is a crash)   (needs 8)   compiler/tests/proof_check.sh
+     25  the documentation's examples: every example a page shows (examples/docs), run as its page says   test.py examples
      23  the ARM smoke: the JIT, the language, maths and the native areas under qemu on ARM 64 and 32, in fast
          mode - a few minutes (needs 8; 17 does not start when this one fails)   compiler/tests/arm_suite.sh
 
@@ -80,7 +81,7 @@ W = places.WORK
 LOGS = places.REPO / "build" / "test"           # what test.py keeps of a run (the Windows side reads it too)
 
 SHORT = [1, 2, 4, 5, 12, 14, 15, 16, 20, 21]    # after any ordinary change, and what a release runs
-ALL = list(range(1, 25))
+ALL = list(range(1, 26))
 ARM_SMOKE = ["suite.jit", "suite.language", "suite.library.math", "suite.library.compress", "suite.library.crypto2.hashes",
              "suite.library.image.decode", "suite.library.text.patterns", "suite.library.data.json",
              "suite.library.basics.serialization"]    # test 23: the JIT, the language and the native areas, in fast mode
@@ -207,6 +208,11 @@ def _collector_stress():
     return with_jit.ok and without.ok, "\n".join(report)
 
 
+def _doc_examples():
+    said = output_of([sys.executable, TEST_SCRIPT, "examples"])
+    return said.ok, "\n".join(last_lines(said.text, 40))
+
+
 def _the_chain():
     said = output_of([sys.executable, BUILD_SCRIPT, "chain"])
     return said.ok, "\n".join(last_lines(said.text, 40))
@@ -266,6 +272,8 @@ def _tests():
         20: (["the chain (the pinned compiler builds these sources: build-scripts/seed.txt, steps/chain.py)"], _the_chain),
         21: (["backwards compatibility (the programs frozen at each release still compile and print the same)"],
              _script(T / "compatibility.sh", show=40)),
+        25: (["the documentation's examples (examples/docs: every example a page shows, run as the page says; the copies on",
+              "   the pages the same as the files)"], _doc_examples),
         22: (["annotation stress (5000 generated classes, every annotation read back; compile, start-up and memory",
               "   beside the same program without annotations)"],
              _script(places.REPO / "tests" / "stress" / "annotations" / "run.sh", show=12)),
@@ -365,7 +373,7 @@ PARTS = {
     "vm":       Part([8, 15, 19], [8, 9, 10, 24, 15, 23, 17, 18, 19, 22], windows="the suite on the Windows VM"),
     "debugger": Part([16], [16], windows="sdb on Windows"),
     "tools":    Part([12, 14], [12, 14], windows="the CLion plugin's tests"),
-    "programs": Part([11, 21], [11, 21]),
+    "programs": Part([11, 21], [11, 21, 25]),
     "hone":     Part([], [], own=True),     # the package manager's own suite (hone/tests): run_hone, no WSL needed
 }
 

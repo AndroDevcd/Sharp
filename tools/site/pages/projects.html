@@ -38,6 +38,7 @@
           <dt>optimize_level</dt><dd>turn the optimizer on for every build</dd>
           <dt>extern_lib</dt><dd>extra Sharp libraries to include</dd>
           <dt>native</dt><dd>your C++, the libraries it links, and the ready-made C libraries you call</dd>
+          <dt>packages</dt><dd>the packages it uses, written by <a href="{root}packages.html">hone</a></dd>
         </dl>
       </div>
     </div>
@@ -52,18 +53,13 @@ $ sharp build/outputs/sharpcraft</pre></div>
       </div>
       <div class="col">
         <h2>Importing modules</h2>
-        <p>Import a module to use its code.</p>
-        <div class="code"><pre class="sharp">mod app;
+        <p>Import a module to use its code. A module of your own comes in the same way: <code>import ( craft.game )</code> in Sharpcraft's <code>main.sharp</code>. <code>std.guikit.*</code> takes a module and every module under it.</p>
+        <div class="code"><pre class="sharp" data-example="site/projects_import">mod app;
 
-import (
-    std,
-    std.guikit.*,
-    craft.game
-)
+import ( std.time )
 
-def main(args: string[]) {
-    game := new sharpcraft();
-    gui.run("Sharpcraft", 1280, 720, game);
+def main() {
+    println("the year is " + date_time.now().year());
 }</pre></div>
       </div>
     </div>

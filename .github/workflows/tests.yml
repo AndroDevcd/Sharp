@@ -52,6 +52,7 @@ jobs:
 
       - name: what the Linux build needs (build-scripts/README.md)
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft*     # the runner's own Microsoft repository: nothing here needs it, and when its server refuses (403) apt stops
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends g++ rsync python3 libsdl2-dev cmake make
 

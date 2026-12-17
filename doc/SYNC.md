@@ -4,18 +4,18 @@ Everything Go gives with `sync`, `sync/atomic`, `errgroup`, `singleflight`, `sel
 works from plain threads AND from coroutines. All of it is Sharp code on top of the runtime's wait queues; no new native
 function was needed.
 
-Files: `stdlib/std/sync/*.sharp`. Tests: `tests/suite/library/sync/*.sharp` (199 tests). Module: `import ( std.sync )`.
+Module: `import ( std.sync )`. Tests: `tests/suite/library/sync/`.
 
 ## 1. How Sharp does concurrency (the model, written down)
 
 There are four layers; each one is built on the one below.
 
-| layer | what it is | where |
+| layer | what it is | module |
 |---|---|---|
-| **thread** | an operating system thread with its own VM state. `new thread("name", fn)`, `start()`, `join()`. | `std/io/thread.sharp` |
-| **fiber** | a lightweight stack that runs on a thread; a thread has at least one (its first fiber). The runtime switches fibers only at jumps, calls, returns and object creation. `fiber.suspend / unsuspend`, `delay`. | `std/io/fiber/` |
-| **coroutine** | a fiber with a `job`: parent/child structure, cancellation, a dispatcher (pool, a thread, timers). `launch`, `async`, `run_blocking`, `coroutine_scope`, `with_timeout`. | `std/io/coroutines/` |
-| **primitives** | `lock(obj) { }` (a few instructions), atomics (`atomic_int` ... no lock at all), `mutex`, `semaphore`, `channel` (coroutine library), and now everything in `std.sync`. | `std/io/atomic.sharp`, `std/io/coroutines/sync`, `std/sync` |
+| **thread** | an operating system thread with its own VM state. `new thread("name", fn)`, `start()`, `join()`. | `std.io` |
+| **fiber** | a lightweight stack that runs on a thread; a thread has at least one (its first fiber). The runtime switches fibers only at jumps, calls, returns and object creation. `fiber.suspend / unsuspend`, `delay`. | `std.io.fiber` |
+| **coroutine** | a fiber with a `job`: parent/child structure, cancellation, a dispatcher (pool, a thread, timers). `launch`, `deferred`, `run_blocking`, `coroutine_scope`, `with_timeout`. | `std.io.coroutines` |
+| **primitives** | `lock(obj) { }` (a few instructions), atomics (`atomic_int` ... no lock at all), `mutex`, `semaphore`, `channel` (coroutine library), and now everything in `std.sync`. | `std.io`, `std.io.coroutines.sync`, `std.sync` |
 
 **The one waiting mechanism.** Every blocking operation in the library (mutex, semaphore, channel, job.join, and all of
 `std.sync`) is built the same way: a `waiter` (one fiber waiting for one event) put into a `wait_queue` that is guarded by a
@@ -34,7 +34,7 @@ Rules that come with the model (and that this library follows everywhere):
   `sharded_map`, where the shard lock is held while `compute` runs, with the exception safety described there).
 * **THE NESTING RULE.** A runtime bug stops a fiber for good when it is switched out while one function is on its call stack
   twice. The in-line block functions of this module (`with_read`, `with_write`, `with_key(s)`, `once.run`, `with_item`,
-  `selector.run`, `context.run`, `single_flight.call`, `sharded_map.compute`) therefore refuse to be used inside themselves
+  `selector.run`, `context.run`, `single_flight.call`, `sharded_map.compute` / `get_or_create`) therefore refuse to be used inside themselves
   on one fiber (`illegal_state_exception` with a message that says what to do), exactly as `mutex.with_lock` does.
 * **ONE THING ABOUT LAMBDAS.** A lambda sees its function's variables *by reference*, and a loop body does not make fresh
   variables per round. Tasks created in one loop that read a variable declared inside the loop body all see its last value
@@ -42,8 +42,8 @@ Rules that come with the model (and that this library follows everywhere):
   variables). This is a property of the language as it stands today; the tests of this library are written around it and
   say so in their header. (A possible language change - fresh variables per round, as Go 1.22 and Kotlin do - would make the
   helper functions unnecessary.)
-* **Threads vs. coroutines.** The waits work on both. A *plain thread* whose first fiber waits uses short timed naps (up to
-  8 ms late), because the runtime does not give such a fiber an id to suspend by (`waiter.polling`); work that blocks a lot
+* **Threads vs. coroutines.** The waits work on both. A *plain thread* whose first fiber waits uses short timed naps (it can wake a few
+  milliseconds late), because the runtime does not give such a fiber an id to suspend by (`waiter.polling`); work that blocks a lot
   should run in coroutines.
 
 ## 2. The catalog
@@ -74,7 +74,7 @@ explains how the pieces fit and why.
 
 * **Fairness.** Waiters of one resource are served first come first served and the resource is *handed over* (state is set
   for the next owner before it is woken), so nobody can slip in between. `select` chooses uniformly at random among cases that
-  are ready at the same moment (Fisher-Yates over the cases; a deterministic LCG, so runs are reproducible), and among
+  are ready at the same moment (the order is deterministic, so runs are reproducible), and among
   several selects waiting on one channel it is first come first served. `rw_lock` is writer-preferring *and* lets the readers
   that queued behind a writer in before the next writer, so neither side starves (tested with hog loops).
 * **Timeouts everywhere.** Every blocking call has a `_for(ms)` form (`acquire_read_for`, `wait_for`, `take_for`, `call_for`,
@@ -86,8 +86,7 @@ explains how the pieces fit and why.
 * **`select` needs its own channel.** The standard `channel<t>` queues plain waiters only; a select must queue itself in
   several channels and be woken by the first. `select_channel<t>` is a full channel (same two interfaces, same semantics,
   plus `receive_for` / `send_for`, no conflated mode) whose queues hold both kinds of waiter. The cheap path (no select
-  involved) never touches the extra machinery. If the standard channel is ever given the same queue, `select_channel` can go;
-  (the change is described in the 0.7.0 changelist).
+  involved) never touches the extra machinery. If the standard channel is ever given the same queue, `select_channel` can go.
 * **How a select claims.** One `select_ticket` per `select()` call; its state (open / case n won / gave up) changes only under
   one private global lock, so "claim my ticket *and* the ticket of the select waiting on the other side" is one step (two
   selects meeting in a channel can never both end up without a partner). Lock order: one channel's lock, then the gate;
@@ -109,22 +108,15 @@ explains how the pieces fit and why.
   Cond is the classic source of lost wake-ups); a resettable event; `select` over the *standard* `channel<t>`;
   conflated `select_channel`; a context for `std.net.http` handlers (just `context.with_timeout(...)` in the handler).
 * `selector` cannot name the same channel twice (a select that could send to itself is refused).
-* Everything that waits on a *plain thread's first fiber* has the 8 ms polling granularity described above.
+* Everything that waits on a *plain thread's first fiber* wakes in short naps, a few milliseconds late at most (see above).
 * `context.run` and the nesting-rule functions cannot be nested inside themselves on one fiber (runtime bug, see above).
-* The tests were run on Windows x64 (interpreter and `-O` JIT) only; the Sharp code has no platform dependence, but ARM was
-  not run.
+* The Sharp code has no platform dependence, but the tests were not run on ARM.
 
 ## 4. Tests
 
-`tests/suite/library/sync/`: `waiting` (event, wait_group, latch, barrier), `locks` (rw_lock, once, once_value, keyed_mutex),
-`select` (channel, selector, selector stress), `context` (context, error_group), `collections` (single_flight, object_pool,
-sharded_map), `stress` (threads and coroutines mixed, starvation, repeated racy set-ups). Highlights: exact counts after
-many threads/coroutines; no-lost-wake-up loops (hundreds of rounds; a lost wake-up becomes a failed `wait_for`, not a hang);
-cancellation storms (600 contexts cancelled from 6 threads while the parent is cancelled, every hook ran exactly once);
-timers are gone after cancel (`global_scope.active_count()`); select exactness (every element exactly once, with
-cancellations and timeouts racing the deliveries); starvation checks; deadlock-freedom (`with_keys` crossing transfers,
-recursive read lock behind a waiting writer answers false). Tests that could hang run their tasks in `global_scope` and wait
-with `wait_for(limit)`.
+The tests check exact counts after many threads and coroutines, that no wake-up is ever lost, cancellation storms (every hook
+runs exactly once), that timers are gone after a cancel, that a select delivers every element exactly once, starvation and
+deadlock-freedom. Tests that could hang run their tasks in `global_scope` and wait with `wait_for(limit)`.
 
-Run them with `bash test.sh` like the rest of the suite (the suite builds from the branch); the group names are
-`suite.library.sync.*`.
+Run them like the rest of the suite (the suite builds from the branch): `python test.py suite suite.library.sync`; the
+group names are `suite.library.sync.*`.

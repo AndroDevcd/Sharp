@@ -1,0 +1,360 @@
+mod suite.library.math.big_decimal;
+
+import ( std.testing, std.math, std.io, std.collections )
+
+/**
+ * std.math - big_decimal (stdlib/std/math/numbers/big_decimal.sharp): exact decimal numbers, a port of decimal.js.
+ *
+ * "decimal_js" runs decimal.js v10.6.0's own test cases (the files of test/modules, MIT licence: Copyright (c) 2025 Michael
+ * Mclaughlin; the notice is in big_decimal_data/) - one test per operation, each looping over that operation's rows of
+ * big_decimal_data/decimal_js_cases.txt and naming every row that fails (file:line of decimal.js). Rows with NaN,
+ * Infinity or hexadecimal operands are not carried (big_decimal has none); the file's header says how the rest were
+ * turned into data. "api" checks the Sharp side: the front door, the settings, the errors.
+ */
+
+@embed("big_decimal_data/decimal_js_cases.txt")
+class decimal_js_cases { }
+
+/** one row of the carried cases */
+class case_row {
+    name : string;
+    op : string;
+    a : string;
+    b : string;
+    precision : _int64 = 0;
+    mode : _int64 = 0;
+    expected : string;
+
+    case_row(name: string, op: string, a: string, b: string, precision: _int64, mode: _int64, expected: string) {
+        self->name = name;
+        self->op = op;
+        self->a = a;
+        self->b = b;
+        self->precision = precision;
+        self->mode = mode;
+        self->expected = expected;
+    }
+}
+
+/** the rows, read once */
+class case_table {
+    static rows : list<case_row>? = null;
+
+    static def all(): list<case_row> {
+        if(rows == null) {
+            found := new list<case_row>();
+            foreach(line in io_strings.split_lines(decimal_js_cases.text())) {
+                if(line.size() == 0 || line.at(0).value == '#') continue;
+                cells := io_strings.split(line, '\t');
+                precision : _int64 = 0;
+                mode : _int64 = 0;
+                if(cells[4].size() > 0) precision = io_strings.parse_number(cells[4]);
+                if(cells[5].size() > 0) mode = io_strings.parse_number(cells[5]);
+                found.add(new case_row(cells[0], cells[1], cells[2], cells[3], precision, mode, cells[6]));
+            }
+            rows = found;
+        }
+        return rows!!;
+    }
+}
+
+/** decimal.js's rounding numbers 0 .. 8 */
+def mode_of(n: _int64): rounding_mode {
+    if(n == 0) return up;
+    if(n == 1) return down;
+    if(n == 2) return toward_ceiling;
+    if(n == 3) return toward_floor;
+    if(n == 4) return half_up;
+    if(n == 5) return half_down;
+    if(n == 6) return half_even;
+    if(n == 7) return half_ceiling;
+    return half_floor;
+}
+
+/** an operand: "s:<text>" read as text, "n:<number>" a native number (decimal.js was given a JavaScript number) */
+def operand(cell: string): big_decimal {
+    text := cell.substring(2, cell.size());
+    if(cell.at(0).value == 'n') return big_decimal.of(io_strings.parse_number(text));
+    return big_decimal.of(text);
+}
+
+def whole(cell: string): _int64 {
+    n : _int64 = io_strings.parse_number(cell);
+    return n;
+}
+
+def yes_no(b: bool): string {
+    if(b) return "true";
+    return "false";
+}
+
+/** what big_decimal gives for one row, as the row writes its expected value */
+def outcome(r: case_row): string {
+    try {
+        mode := mode_of(r.mode);
+        if(r.op == "value") return operand(r.a).to_exponential();
+        if(r.op == "text_plain") return operand(r.a).to_fixed();
+        if(r.op == "text_exponential") return operand(r.a).to_exponential();
+        if(r.op == "abs") return operand(r.a).abs().to_exponential();
+        if(r.op == "neg") return operand(r.a).negate().to_exponential();
+        if(r.op == "plus") return operand(r.a).add(operand(r.b), r.precision, mode).to_exponential();
+        if(r.op == "minus") return operand(r.a).subtract(operand(r.b), r.precision, mode).to_exponential();
+        if(r.op == "times") return operand(r.a).multiply(operand(r.b), r.precision, mode).to_exponential();
+        if(r.op == "div") return operand(r.a).divide(operand(r.b), r.precision, mode).to_exponential();
+        if(r.op == "cmp") return "" + operand(r.a).compare_to(operand(r.b));
+        if(r.op == "sqrt") return operand(r.a).sqrt(r.precision, mode).to_exponential();
+        if(r.op == "pow") return operand(r.a).pow(whole(r.b.substring(2, r.b.size())), r.precision, mode).to_exponential();
+        if(r.op == "round") return operand(r.a).round_to_places(0, mode).to_exponential();
+        if(r.op == "floor") return operand(r.a).round_to_places(0, toward_floor).to_exponential();
+        if(r.op == "ceil") return operand(r.a).round_to_places(0, toward_ceiling).to_exponential();
+        if(r.op == "trunc") return operand(r.a).round_to_places(0, down).to_exponential();
+        if(r.op == "round_to_places") {
+            if(r.b.size() == 0) return operand(r.a).to_exponential();
+            return operand(r.a).round_to_places(whole(r.b), mode).to_exponential();
+        }
+        if(r.op == "round_to_digits") {
+            if(r.b.size() == 0) return operand(r.a).round_to_digits(r.precision, mode).to_exponential();
+            return operand(r.a).round_to_digits(whole(r.b), mode).to_exponential();
+        }
+        if(r.op == "to_fixed") {
+            if(r.b.size() == 0) return operand(r.a).to_fixed();
+            return operand(r.a).to_fixed(whole(r.b), mode);
+        }
+        if(r.op == "to_exponential") {
+            if(r.b.size() == 0) return operand(r.a).to_exponential();
+            return operand(r.a).to_exponential(whole(r.b), mode);
+        }
+        if(r.op == "to_decimal") {
+            if(operand(r.a).to_decimal() == io_strings.parse_number(r.expected)) return r.expected;
+            return number_to_string(operand(r.a).to_decimal());
+        }
+        if(r.op == "is_negative") return yes_no(operand(r.a).is_negative());
+        if(r.op == "is_zero") return yes_no(operand(r.a).is_zero());
+        if(r.op == "is_whole") return yes_no(operand(r.a).is_whole());
+        if(r.op == "==") return yes_no(operand(r.a) == operand(r.b));
+        if(r.op == "<") return yes_no(operand(r.a) < operand(r.b));
+        if(r.op == "<=") return yes_no(operand(r.a) <= operand(r.b));
+        if(r.op == ">") return yes_no(operand(r.a) > operand(r.b));
+        if(r.op == ">=") return yes_no(operand(r.a) >= operand(r.b));
+        return "unknown operation " + r.op;
+    } catch(e: exception) {
+        return "throws";
+    }
+}
+
+/**
+ * Every row of the operations `ops` (separated by spaces): "" when all agree, else the count and the first failures
+ * by name, with what was expected and what came.
+ */
+def failures_of(ops: string): string {
+    wanted := io_strings.split(ops, ' ');
+    count : _int64 = 0;
+    failed : _int64 = 0;
+    report := new string_builder();
+    foreach(r in case_table.all()) {
+        if(!wanted.contains(r.op)) continue;
+        count++;
+        got := outcome(r);
+        if(got != r.expected) {
+            failed++;
+            if(failed <= 25) report.append("\n    " + r.name + " " + r.op + "(" + r.a + ", " + r.b + ") precision " + r.precision + " rounding " + r.mode + ": expected " + r.expected + ", got " + got);
+        }
+    }
+    if(count == 0) return "no rows for " + ops;
+    if(failed == 0) return "";
+    return "" + failed + " of " + count + " rows fail:" + report.to_string();
+}
+
+def text_of(n: big_decimal): string {
+    return n.to_string()!!;
+}
+
+def dec(text: string): big_decimal {
+    return big_decimal.of(text);
+}
+
+tests "suite.library.math.big_decimal" {
+    tests "decimal_js" {
+        test "construction (Decimal.js)" { expect(failures_of("value")).should_be(""); }
+        test "text (toString.js, valueOf.js)" { expect(failures_of("text_plain text_exponential")).should_be(""); }
+        test "abs and neg (abs.js, neg.js)" { expect(failures_of("abs neg")).should_be(""); }
+        test "plus (plus.js)" { expect(failures_of("plus")).should_be(""); }
+        test "minus (minus.js)" { expect(failures_of("minus")).should_be(""); }
+        test "times (times.js)" { expect(failures_of("times")).should_be(""); }
+        test "div (div.js)" { expect(failures_of("div")).should_be(""); }
+        test "comparedTo (cmp.js)" { expect(failures_of("cmp")).should_be(""); }
+        test "sqrt (sqrt.js)" { expect(failures_of("sqrt")).should_be(""); }
+        test "pow with a whole exponent (intPow.js, pow.js)" { expect(failures_of("pow")).should_be(""); }
+        test "toDP (toDP.js)" { expect(failures_of("round_to_places")).should_be(""); }
+        test "toSD (toSD.js)" { expect(failures_of("round_to_digits")).should_be(""); }
+        test "round, floor, ceil, trunc (round.js, floor.js, ceil.js, trunc.js)" { expect(failures_of("round floor ceil trunc")).should_be(""); }
+        test "toFixed (toFixed.js)" { expect(failures_of("to_fixed")).should_be(""); }
+        test "toExponential (toExponential.js)" { expect(failures_of("to_exponential")).should_be(""); }
+        test "toNumber (toNumber.js)" { expect(failures_of("to_decimal")).should_be(""); }
+        test "questions and comparisons (isFiniteEtc.js)" { expect(failures_of("is_negative is_zero is_whole == < <= > >=")).should_be(""); }
+    }
+
+    tests "api" {
+        test "the front door: money adds up" {
+            price := big_decimal.of("19.99");
+            expect(text_of(price * 3)).named("19.99 * 3").should_be("59.97");
+            expect(text_of(big_decimal.of(0.1) + 0.2)).named("0.1 + 0.2").should_be("0.3");
+            expect(text_of(big_decimal.of("0.1") + big_decimal.of("0.2") - big_decimal.of("0.3"))).named("0.1 + 0.2 - 0.3").should_be("0");
+            expect(text_of(price + 1)).named("+ a whole number").should_be("20.99");
+            expect(text_of(price - 0.99)).named("- a native number").should_be("19");
+            expect(text_of(price * 1.2)).named("* a native number").should_be("23.988");
+            expect(text_of(price / 2)).named("/ a whole number").should_be("9.995");
+            expect(text_of(-price)).named("unary -").should_be("-19.99");
+            expect((price * 3).divide(7, 10, half_even).to_fixed(2)).named("divide(7, 10, half_even).to_fixed(2)").should_be("8.57");
+            total := big_decimal.of(0);
+            for(i : _int64 = 0; i < 1000; i++) { total = total + 0.01; }
+            expect(text_of(total)).named("a thousand cents").should_be("10");
+        }
+
+        test "making one" {
+            expect(text_of(big_decimal.of(0.1))).named("of(0.1): the shortest text").should_be("0.1");
+            expect(text_of(big_decimal.exactly(0.1))).named("exactly(0.1): every binary digit").should_be("0.1000000000000000055511151231257827021181583404541015625");
+            expect(text_of(big_decimal.exactly(0.5))).named("exactly(0.5)").should_be("0.5");
+            expect(text_of(big_decimal.exactly(0 - 2.75))).named("exactly(-2.75)").should_be("-2.75");
+            expect(text_of(big_decimal.exactly(1e22))).named("exactly(1e22)").should_be("1e+22");
+            expect(big_decimal.exactly(5e-324).to_exponential(4)).named("exactly(the smallest number)").should_be("4.9407e-324");
+            expect(big_decimal.exactly(1e300).to_fixed().size()).named("exactly(1e300) has 301 digits").should_be(301);
+            big : _int64 = 9223372036854775807;
+            expect(text_of(big_decimal.of(big))).named("of(_int64 max)").should_be("9223372036854775807");
+            expect(big_decimal.of(big_integer.of(2).pow(100)).to_fixed()).named("of(big_integer)").should_be("1267650600228229401496703205376");
+            expect(text_of(dec("1_000_000.5"))).named("digits with _").should_be("1000000.5");
+            expect(text_of(dec(".5"))).named(".5").should_be("0.5");
+            expect(text_of(dec("5."))).named("5.").should_be("5");
+            expect(text_of(dec("-00012.3400e+2"))).named("signs, zeros and an exponent").should_be("-1234");
+            expect(text_of(dec("1e-9000000000000001"))).named("below the exponent limit is 0").should_be("0");
+        }
+        test "bad input throws" {
+            expect_throws<number_format_exception>() { dec(""); };
+            expect_throws<number_format_exception>() { dec("NaN"); };
+            expect_throws<number_format_exception>() { dec("Infinity"); };
+            expect_throws<number_format_exception>() { dec(" 1"); };
+            expect_throws<number_format_exception>() { dec("1e"); };
+            expect_throws<number_format_exception>() { dec("0x1f"); };
+            expect_throws<number_format_exception>() { dec("1__0"); };
+            expect_throws<number_format_exception>() { dec("."); };
+            expect_throws<number_format_exception>() { dec("+-1"); };
+            expect_throws<overflow_exception>() { dec("1e9000000000000001"); };
+            expect_throws<illegal_argument_exception>() { big_decimal.of(0.0 / 0.0); };
+            expect_throws<division_by_zero_exception>() { dec("1") / big_decimal.of(0); };
+            expect_throws<division_by_zero_exception>() { big_decimal.of(0).pow(0 - 1); };
+            expect_throws<arithmetic_exception>() { dec("-4").sqrt(); };
+            expect_throws<illegal_argument_exception>() { dec("1").round_to_places(0 - 1); };
+            expect_throws<illegal_argument_exception>() { dec("1").round_to_digits(0); };
+            expect_throws<illegal_argument_exception>() { dec("1").divide(dec("3"), 0, half_up); };
+        }
+
+        test "the precision and rounding settings" {
+            saved_precision := big_decimal.precision;
+            saved_rounding := big_decimal.rounding;
+            expect(text_of(big_decimal.of(1) / 3)).named("default: 20 digits").should_be("0.33333333333333333333");
+            expect(text_of(big_decimal.of(2) / 3)).named("default: half_up").should_be("0.66666666666666666667");
+            big_decimal.precision = 5;
+            big_decimal.rounding = down;
+            expect(text_of(big_decimal.of(2) / 3)).named("5 digits, down").should_be("0.66666");
+            expect(text_of(dec("123456789") + 1)).named("+ rounds too").should_be("123450000");
+            expect(text_of(dec("1.23456789").sqrt())).named("sqrt uses them").should_be("1.1111");
+            expect(text_of(dec("1.5").pow(9))).named("pow uses them").should_be("38.443");
+            expect(text_of(dec("2.71828").round_to_places(2))).named("round_to_places uses the rounding").should_be("2.71");
+            big_decimal.precision = saved_precision;
+            big_decimal.rounding = saved_rounding;
+            expect(text_of(big_decimal.of(2) / 3)).named("restored").should_be("0.66666666666666666667");
+        }
+
+        test "every rounding mode" {
+            values := new string[] { "2.5", "2.6", "3.5", "-2.5", "-2.4" };
+            modes := new rounding_mode[] { up, down, toward_ceiling, toward_floor, half_up, half_down, half_even, half_ceiling, half_floor };
+            wanted := new string[] {
+                "3 3 4 -3 -3",      // up
+                "2 2 3 -2 -2",      // down
+                "3 3 4 -2 -2",      // toward_ceiling
+                "2 2 3 -3 -3",      // toward_floor
+                "3 3 4 -3 -2",      // half_up
+                "2 3 3 -2 -2",      // half_down
+                "2 3 4 -2 -2",      // half_even
+                "3 3 4 -2 -2",      // half_ceiling
+                "2 3 3 -3 -2"       // half_floor
+            };
+            for(m : _int64 = 0; m < sizeof(modes); m++) {
+                got := "";
+                for(v : _int64 = 0; v < sizeof(values); v++) {
+                    if(v > 0) got = got + " ";
+                    got = got + text_of(dec(values[v]).round_to_places(0, modes[m]));
+                }
+                expect(got).named(modes[m].to_string()).should_be(wanted[m]);
+            }
+        }
+
+        test "text forms" {
+            x := dec("1234.5678");
+            expect(x.to_fixed(2)).named("to_fixed(2)").should_be("1234.57");
+            expect(x.to_fixed(6)).named("to_fixed(6) pads").should_be("1234.567800");
+            expect(x.to_fixed(0, down)).named("to_fixed(0, down)").should_be("1234");
+            expect(dec("-0.001").to_fixed(2)).named("a negative number rounded to 0 keeps its sign").should_be("-0.00");
+            expect(x.to_exponential()).named("to_exponential()").should_be("1.2345678e+3");
+            expect(x.to_exponential(2)).named("to_exponential(2)").should_be("1.23e+3");
+            expect(dec("0.0000001").to_string()).named("1e-7 is written with an exponent").should_be("1e-7");
+            expect(dec("0.000001").to_string()).named("1e-6 is not").should_be("0.000001");
+            expect(dec("1e20").to_string()).named("1e20 is not").should_be("100000000000000000000");
+            expect(dec("1e21").to_string()).named("1e21 is").should_be("1e+21");
+            expect(dec("1e21").to_fixed()).named("to_fixed() never is").should_be("1000000000000000000000");
+            expect(dec("1.500").to_string()).named("no trailing zeros").should_be("1.5");
+            expect(dec("-0").to_string()).named("no negative zero").should_be("0");
+        }
+
+        test "round_to_places and round_to_digits" {
+            expect(text_of(dec("2.345").round_to_places(2))).named("round_to_places(2): half_up").should_be("2.35");
+            expect(text_of(dec("2.345").round_to_places(2, half_even))).named("round_to_places(2, half_even)").should_be("2.34");
+            expect(text_of(dec("2.345").round_to_places(5))).named("round_to_places with more places than it has").should_be("2.345");
+            expect(text_of(dec("123.456").round_to_digits(4))).named("round_to_digits(4)").should_be("123.5");
+            expect(text_of(dec("123.456").round_to_digits(2, down))).named("round_to_digits(2, down)").should_be("120");
+            expect(text_of(dec("0.0004").round_to_places(2, up))).named("round_to_places(2, up) of a tiny number").should_be("0.01");
+            expect(text_of(dec("9.999").round_to_places(2))).named("rounding carries").should_be("10");
+        }
+
+        test "conversions" {
+            expect(dec("1234.5678").to_decimal()).named("to_decimal").should_be(1234.5678);
+            expect(dec("0.1").to_decimal()).named("to_decimal(0.1)").should_be(0.1);
+            expect(dec("-7.9").to_big_integer().to_string()!!).named("to_big_integer: toward zero").should_be("-7");
+            expect(dec("1.5e30").to_big_integer().to_string()!!).named("to_big_integer of a large number").should_be("1500000000000000000000000000000");
+            expect(dec("0.001").to_big_integer().to_string()!!).named("to_big_integer below 1").should_be("0");
+        }
+
+        test "questions and comparison" {
+            expect(dec("0.00").is_zero(), "is_zero");
+            expect(!dec("0.01").is_zero(), "0.01 is not zero");
+            expect(dec("-0.5").is_negative(), "is_negative");
+            expect(!dec("-0").is_negative(), "-0 is not negative");
+            expect(dec("4e4").is_whole(), "4e4 is whole");
+            expect(dec("12.000").is_whole(), "12.000 is whole");
+            expect(!dec("0.5").is_whole(), "0.5 is not whole");
+            expect(!dec("1e-30").is_whole(), "1e-30 is not whole");
+            expect(dec("1.50") == dec("1.5"), "1.50 == 1.5");
+            expect(dec("1.5") != dec("1.51"), "!=");
+            expect(dec("-2") < dec("1"), "<");
+            expect(dec("1e10") > dec("9999999999.9"), ">");
+            expect(dec("2") <= dec("2.0"), "<=");
+            expect(dec("-0.1") >= dec("-0.2"), ">=");
+            expect(dec("-5").sign() == 0 - 1 && dec("0").sign() == 0 && dec("5").sign() == 1, "sign");
+            expect(dec("1.50").hash_code() == dec("1.5").hash_code(), "equal numbers have equal hashes");
+            expect(dec("1.5").hash_code() != dec("15").hash_code(), "1.5 and 15 differ");
+            prices := new hash_map<big_decimal, string>();
+            prices.put(dec("19.990"), "book");
+            expect(prices.contains_key(dec("19.99")), "a hash_map finds 19.99 under 19.990");
+        }
+
+        test "operands are unchanged" {
+            a := dec("1.25");
+            b := dec("3");
+            sum := a + b;
+            product := a * b;
+            negated := -a;
+            rounded := a.round_to_places(1);
+            expect(text_of(a)).should_be("1.25");
+        }
+    }
+}

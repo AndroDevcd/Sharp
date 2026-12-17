@@ -63,6 +63,7 @@ To remove Sharp again: `win-uninstall.cmd` on Windows, `sh unix-uninstall.sh` on
 
 Put this in a file called `hello.sharp`:
 
+<!-- example: guide/hello -->
 ```javascript
 mod app;
 
@@ -79,6 +80,7 @@ sharpc hello.sharp -o hello
 sharp hello
 ```
 
+<!-- output: guide/hello -->
 ```
 hello, world!
 ```
@@ -94,9 +96,12 @@ There are two commands:
 | `sharpc file.sharp -o name -watch` | keeps running: builds again every time you save the file, until Ctrl+C. Its own lines start with `[watch]`. |
 
 Every file starts with `mod <name>;` (the module it belongs to), and a program starts at `main`.
+`println` writes to the program's output; `eprintln` writes to its error output, for messages to the person
+(a usage line, an error), which `2> file` keeps apart from the results.
 
 ## 3. A program with a class
 
+<!-- example: guide/basket -->
 ```javascript
 mod app;
 
@@ -116,12 +121,11 @@ class basket {
     }
 }
 
-
 def main(args: string[]) {
     b := basket();
     b.add("milk");
     b.add("bread");
-    foreach(extra in args) {            
+    foreach(extra in args) {
         b.add(extra);
     }
 
@@ -131,11 +135,12 @@ def main(args: string[]) {
 
 ```
 sharpc basket.sharp -o basket
-sharp basket eggs
+sharp basket
 ```
 
+<!-- output: guide/basket -->
 ```
-3 items: milk, bread, eggs
+2 items: milk, bread
 ```
 
 What is new here:
@@ -143,12 +148,14 @@ What is new here:
 - `name : type = value` declares a field or variable; `name := value` works the type out.
 - `def name(parameter: type) : result_type { ... }` is a function.
 - `list<string>` comes from the standard library; nothing has to be imported for it.
-- `main(args: string[])` receives what was typed after the program's name.
+- `main(args: string[])` receives what was typed after the program's name: `sharp basket eggs jam`
+  puts two more in the basket.
 
 ## 4. A tour of the language
 
 Interfaces, generics, null safety, `when`, and blocks passed to functions, in one program:
 
+<!-- example: guide/tour -->
 ```javascript
 mod app;
 
@@ -220,6 +227,7 @@ def main() {
 }
 ```
 
+<!-- output: guide/tour -->
 ```
 circle: area 12.56636, 0 corners
 rectangle: area 15, 4 corners
@@ -233,6 +241,7 @@ What that used:
 |---|---|
 | `x := value` | the type is worked out for you |
 | `"$name"`, `"${a + b}"` | values inside text |
+| `"\$5"`, `"\n"`, `"\t"`, `"\""`, `"\\"` | escapes: a dollar sign itself (`"\$name"` is the text `$name`, not a value), a new line, a tab, a quote, a backslash (also `$$` for one dollar sign) |
 | `class circle : shape` | a class that implements an interface (`class dog base animal` inherits) |
 | `override def` | the class's own version of a function the interface declares |
 | `def largest<T>(...)` | generic functions, next to generic classes like `list<T>` |
@@ -243,6 +252,7 @@ What that used:
 
 ## 5. Dictionaries, with and apply
 
+<!-- example: guide/dictionaries -->
 ```javascript
 mod app;
 
@@ -292,6 +302,7 @@ def main() {
 }
 ```
 
+<!-- output: guide/dictionaries -->
 ```
 wash costs 12
 polish costs 30
@@ -318,6 +329,7 @@ block, for a value that may be null.
 
 ## 6. Null, fields and const
 
+<!-- example: guide/null_fields -->
 ```javascript
 mod app;
 
@@ -363,6 +375,7 @@ def main() {
 }
 ```
 
+<!-- output: guide/null_fields -->
 ```
 best so far: 0
 best now: 42
@@ -387,6 +400,7 @@ What that used:
 
 The compiler holds you to these. This program is refused:
 
+<!-- example: guide/refused refused -->
 ```javascript
 mod app;
 
@@ -408,6 +422,7 @@ def main() {
 }
 ```
 
+<!-- output: guide/refused -->
 ```
 error[E0727]: the field `motor` of `car` is not given a value
 error[E0714]: `wheels` is `const`: it cannot be given a new value
@@ -421,6 +436,7 @@ Each error also shows the line and says how to fix it.
 
 Tests are declared: groups of tests, written with `std.testing`. There is no `main`:
 
+<!-- example: guide/first_test tests -->
 ```javascript
 mod app;
 
@@ -452,6 +468,7 @@ sharpc -tests add_tests.sharp -o add_tests
 sharp add_tests
 ```
 
+<!-- output: guide/first_test -->
 ```
 adding
   ok    two and two is four
@@ -462,7 +479,6 @@ dividing
   ok    two whole numbers give a whole number
 
 all 3 tests passed
-RESULT PASS add (3 tests)
 ```
 
 | | |
@@ -475,7 +491,7 @@ RESULT PASS add (3 tests)
 | `before_each { ... }` | in a group: runs before each of its tests (`after_each`, `before_all`, `after_all` too) |
 
 `-tests` builds the tests: the compiler writes the start of the program. It runs every test,
-prints the summary, and ends with exit code 0 only when every test passed. A build without
+prints the summary (and a last `RESULT` line for scripts), and ends with exit code 0 only when every test passed. A build without
 `-tests` leaves the tests out.
 
 A check that fails shows both sides:
@@ -511,6 +527,7 @@ with the program's code.
 
 A mock stands in for an interface or a class. The compiler writes it.
 
+<!-- example: guide/mocks tests -->
 ```javascript
 mod app;
 
@@ -547,6 +564,7 @@ tests "report" {
 }
 ```
 
+<!-- output: guide/mocks -->
 ```
 report
   ok    the page is printed
@@ -565,6 +583,7 @@ all 2 tests passed
 A class can ask for the objects it needs with `inject`. A `component` says how they are made.
 `subject<checkout>()` makes the class under test with a mock in every field it injects:
 
+<!-- example: guide/subject tests -->
 ```javascript
 mod app;
 
@@ -612,6 +631,7 @@ tests "checkout" {
 }
 ```
 
+<!-- output: guide/subject -->
 ```
 checkout
   ok    a sale that is paid sends a receipt
@@ -625,6 +645,7 @@ all 2 tests passed
 One line in a test takes over a part of the system until the test ends. The program's code does
 not change.
 
+<!-- example: guide/diary tests -->
 ```javascript
 mod app;
 
@@ -654,6 +675,7 @@ tests "diary" {
 }
 ```
 
+<!-- output: guide/diary -->
 ```
 diary
   ok    a line starts with the year
@@ -670,16 +692,21 @@ all 2 tests passed
 | `test_environment()` | Only the variables the test sets. |
 | `test_programs()` | A command answers what the test says. Nothing is started. |
 | `test_network()` | The test plays the server. Nothing leaves the program. |
+| `test_console()` | What `println` and `eprintln` print is kept for the test to read, and `read_line` reads what the test gave. |
+| `test_processes()` | `@child_process` classes run inside the test. No process is started. |
+| `test_ipc()` | The test plays the other programs an `@ipc` client talks to. No socket is opened. |
 
-The [README](README.md) shows the network one, and [`examples/testing`](examples/testing) has
-longer programs.
+[`examples/testing`](examples/testing) has longer programs, the network one among them.
 
 ## 9. Coverage and the profiler
 
-Coverage says which lines the tests ran. Two files, `till.sharp` and `till_tests.sharp`:
+Coverage says which lines the tests ran. A file may hold its tests next to the program:
 
+<!-- example: guide/till tests -->
 ```javascript
 mod shop;
+
+import ( std.testing )
 
 class till {
     total : _int64 = 0;
@@ -707,12 +734,12 @@ class till {
         return "items: $items, total: $total";
     }
 }
-```
 
-```javascript
-mod shop_tests;
-
-import ( std.testing, shop )
+def main() {
+    t := new till();
+    t.add(5);
+    println(t.receipt());
+}
 
 tests "till" {
     test "prices add up" {
@@ -731,7 +758,7 @@ tests "till" {
 ```
 
 ```
-sharpc -tests till.sharp till_tests.sharp -o till_tests -coverage
+sharpc -tests till.sharp -o till_tests -coverage
 ```
 
 ```
@@ -741,22 +768,25 @@ till
 
 all 2 tests passed
 
-coverage: 69.2% of lines (9 of 13) in 1 file
-    till.sharp   69.2%   9 of 13    not run: 9, 17, 20, 26
+coverage: 56.2% of lines (9 of 16) in 1 file
+    till.sharp   56.2%   9 of 16    not run: 11, 19, 22, 28-35
 report: coverage/index.html   (for other tools: lcov.info, cobertura.xml)
 ```
 
-- Your own files are counted. The standard library and the tests are not.
+- Your own code is counted. The standard library and the tests are not. A tests build does not
+  run `main`, so its lines are among those not run.
 - `coverage/index.html` shows each file with the lines that ran in green and the rest in red.
 - `-coverage-min 80%` makes the run fail under that percentage.
 - In a project: `sharpc -p -tests -coverage`.
 
-The profiler says where the time went:
+Coverage runs on `sdb`, the debugger, so it is slower than a plain run.
+[The sdb guide](debugger/doc/sdb.md) has all of it.
 
+The profiler says where the time went. The program times itself while it runs:
+
+<!-- example: guide/bakery -->
 ```javascript
 mod bakery;
-
-import ( std.io.coroutines )
 
 def knead(turns: _int64) : _int64 {
     sum : _int64 = 0;
@@ -779,48 +809,38 @@ def bake(loaves: _int64) : _int64 {
     return total;
 }
 
-def rest(millis: _int64) {
-    delay(millis);
-}
-
 def main() {
     total : _int64 = 0;
     for(day : _int64 = 0; day < 3; day++) {
         total += bake(100);
     }
-
-    run_blocking {
-        rest(30);
-    };
-
     println("baked $total");
 }
 ```
 
 ```
-sharpc bakery.sharp -o bakery -profile
+sharpc bakery.sharp -o bakery -profile -run
 ```
 
 ```
 baked 9339570
 
-profile: ran 2.11 ms, waited 30.10 ms (the run lasted 45.48 ms); 1,025,414 instructions, 4,338 calls
-      own time           with calls     waiting         calls     instructions   function
-       1.38 ms  65.2%       1.38 ms        0 ns           300          978,300   bakery#knead
-      81.63 us   3.8%      82.16 us        0 ns             1               18   std.reflect#reflect.static_init<reflect>
-      75.21 us   3.5%      77.88 us        0 ns             1               16   std#list<std.di#replacement>.list
-      ...
-report: profile/index.html   (for other tools: callgrind.out, stacks.folded)
+TIMINGS: 0.008 s on the clock, 0.000 s timed on 1 thread; timing a call costs 16 ns, taken out
+
+      own ms   own %     whole ms          calls  own ns/call    waited ms   what
+       0.070   18.3%        0.382              1        70062        0.000   platform.kernel#platform.srt_init
+       0.068   17.8%        0.068            300          226        0.000   bakery#knead
+       0.065   17.1%        0.197              3        21782        0.000   bakery#bake
+       0.026    6.9%        0.062            300           88        0.000   bakery#label
+...
 ```
 
 - Every function that ran is listed, the library's too: its calls, its own time, its time with
-  what it calls, the time it waited, and how many instructions it ran.
-- `profile/index.html` has the functions to sort and search, the call tree, a flame graph and
-  the busiest lines.
-- `-args "orders.json 100"` gives the program its arguments.
-
-Both run on `sdb`, the debugger, so they are slower than a plain run.
-[The sdb guide](debugger/doc/sdb.md) has all of it.
+  what it calls, and the time it stood still waiting for a thread or a lock.
+- The table is written when the program ends, so a server needs a way to stop itself.
+- `-profile marked` times only what `@profile` stands in front of.
+- `-args "orders.json 100"` (with `-run`) gives the program its arguments; a program built with
+  `-profile` also writes its table when it is started with `sharp`.
 
 Locks have a profile of their own. `-profile` (and `-profile all`) watches every `lock(x) { }` block of the
 program next to timing every function; `-profile locks` only watches the locks, and `-profile marked,locks`
@@ -855,6 +875,7 @@ a `lock` costs what it always did.
 
 ## 10. Your first window
 
+<!-- example: guide/counter compile -->
 ```javascript
 mod app;
 
@@ -899,6 +920,7 @@ The GUI draws through SDL2:
 
 A scene is a widget, written the way a screen is: the block says what is in it.
 
+<!-- example: guide/scene compile -->
 ```javascript
 mod app;
 
@@ -950,7 +972,8 @@ Scenes are drawn with OpenGL, which every PC has; on a Raspberry Pi it is OpenGL
 A Sharp program can call the functions of any C library directly. List them in an `extern`
 block, each without a body and under its C name:
 
-```
+<!-- example: guide/c_library -->
+```javascript
 mod app;
 
 import ( std.c )
@@ -967,13 +990,15 @@ def main() {
     qsort(numbers, 4, 4, { a: pointer, b: pointer ->
         return c_memory.view(a, 4).int32_at(0) - c_memory.view(b, 4).int32_at(0);
     });
-    println("sorted by C: " + numbers[0] + " " + numbers[1] + " " + numbers[2] + " " + numbers[3]);
+    print("sorted by C: ");
+    println(numbers);
 }
 ```
 
+<!-- output: guide/c_library -->
 ```
 strlen says 8
-sorted by C: 3 7 19 42
+sorted by C: [3, 7, 19, 42]
 ```
 
 - **`extern "c"`** is C's own library, the functions every C program has. Any other name is a
@@ -1014,10 +1039,11 @@ the program; the C++ compiler is found, or named with `"cxx": "..."` or `-cxx`).
 command line. In `libraries` a bare name is a system library to link (`"m"` is `-lm`) and a path to a `.dll` / `.so` /
 `.dylib` is a ready-made library that `extern "vendor"` finds by its base name. The blocks `windows` / `linux` / `mac`
 and `x86` / `arm` hold the same keys and count only on that system or processor (and nest: `"linux": { "arm": { } }`).
-The old `toolchain` and `c_libraries` settings are gone.
 
-A **package** is someone else's Sharp library, a GitHub repository brought in by `hone` (`hone install
-github.com/owner/name` puts it on the machine, `hone add github.com/owner/name` into the project): `settings.json` lists it under `packages`, `hone` writes `packages.lock`, and `sharpc -p`
+A **package** is someone else's Sharp library, a GitHub repository brought in by `hone` (`hone search json` looks
+through the index of packages, `hone install owner/name` puts one on the machine, `hone add owner/name` into the project):
+`settings.json` lists it under `packages` with a version or a range (`1.2.x`, `^1.2`), `hone` writes the exact version
+it chose into `packages.lock`, and `sharpc -p`
 builds the project with it - from the packages folder of this machine, never from the network. Every build checks that each package from that folder is the very code `hone` locked (its hash is in `packages.lock`) and stops if it is not (`run: hone install`); a linked folder is your working copy and is not checked. `"kind": "package"`
 in a settings.json makes the project itself a package (no `main`; its tests run with `-tests`). A package's own C++ becomes `<repository name>.dll` / `.so` beside the program (`load_library(program_folder() + "/yaml")`). [`doc/HONE.md`](doc/HONE.md)
 has all of it.
@@ -1028,19 +1054,20 @@ An annotation is a name with a few values that you put in front of a class, a fi
 function. It does nothing by itself: code reads it back and decides what it means - which
 fields to leave out of a file, what a field is called there, which functions answer a request.
 
-```
+<!-- example: guide/annotations -->
+```javascript
 mod app;
 
-import ( std.io, std.reflect )
+import ( std.reflect )
 
 annotation ignore on field
-annotation json(name: string = "", optional: bool = false) on field
+annotation column(name: string = "", optional: bool = false) on field
 
 class user {
-    @json("user_name")
+    @column("user_name")
     name : string = "ann";
 
-    @json(optional: true)
+    @column(optional: true)
     nickname : string = "";
 
     @ignore
@@ -1057,19 +1084,19 @@ def main() {
     // read them back: what to call each field, and what to leave out
     foreach(field in shape.fields()) {
         if(field.has<ignore>()) { continue; }
-        key := field.name;
-        with(field.find<json>()) as how {
-            if(how.name != "") { key = how.name; }
-            if(how.optional) { key = key + " (optional)"; }
+        label := field.name;
+        with(field.find<column>()) as how {
+            if(how.name != "") { label = how.name; }
+            if(how.optional) { label = label + " (optional)"; }
         }
-        println(key + " = \"" + field.text(someone) + "\"");
+        println(label + " = \"" + field.text(someone) + "\"");
     }
 
     // change them while the program runs
     session := shape.field("session")!!;
     session.remove<ignore>();
-    session.annotate(new json("sid", false));
-    println("session is now written as " + session.find<json>()?.name);
+    session.annotate(new column("sid", false));
+    println("session is now written as " + session.find<column>()?.name);
 
     println(someone.display_name());
 }
@@ -1079,6 +1106,7 @@ def main() {
 warning[W1050]: `user.display_name` is deprecated: use the field `name`
 ```
 
+<!-- output: guide/annotations -->
 ```
 user_name = "ann"
 nickname (optional) = ""
@@ -1090,30 +1118,31 @@ What that used:
 
 | | |
 |---|---|
-| `annotation json(name: string = "", optional: bool = false) on field` | declares one, at the top of a file: its values with their defaults, and where it may go (`class`, `interface`, `enum`, `field`, `function`, `param`, `test`; without `on`: everywhere) |
-| `@json("user_name")` | puts one on what follows. The values are constants: text, numbers, `true` / `false`, a value of an enum |
-| `@json(optional: true)` | values by name instead of by position - the way to leave out one that has a default. All by name or all by position, not mixed |
+| `annotation column(name: string = "", optional: bool = false) on field` | declares one, at the top of a file: its values with their defaults, and where it may go (`class`, `interface`, `enum`, `field`, `function`, `param`, `test`; without `on`: everywhere) |
+| `@column("user_name")` | puts one on what follows. The values are known when the program is compiled: text, numbers, `true` / `false`, a value of an enum, an array of them, a function |
+| `@column(optional: true)` | values by name instead of by position - the way to leave out one that has a default. All by name or all by position, not mixed |
 | `@module#name` | when two modules have an annotation of the same name |
-| `field.has<ignore>()`, `field.find<json>()` | is it there; the annotation itself, or null. Its values are fields: `how.name`. The same on a class (`reflect.of<user>()`) and a function |
-| `annotate(new json("sid", false))`, `remove<ignore>()` | put one on, take one off, while the program runs. Here every value is written: defaults are for `@json` |
-| `@deprecated("...")`, `@suppress("W1036")`, `@keep` | the three the compiler itself acts on: a warning wherever it is used; no such warning inside; kept in the program although nothing uses it |
+| `field.has<ignore>()`, `field.find<column>()` | is it there; the annotation itself, or null. Its values are fields: `how.name`. The same on a class (`reflect.of<user>()`) and a function |
+| `annotate(new column("sid", false))`, `remove<ignore>()` | put one on, take one off, while the program runs. Here every value is written: defaults are for `@column` |
+| `@deprecated("...")`, `@suppress("W1036")`, `@keep` | three the compiler itself acts on: a warning wherever it is used; no such warning inside; kept in the program although nothing uses it. `@profile` and `@unoptimized` are the others |
 
 Putting the same annotation on twice, or one where its `on` does not allow it, is a compile
 error with `@`, and an `illegal_state_exception` with `annotate`.
 
 One thing to know: a program holds only what it uses, and an annotation is not a use. A
-function that nothing calls - one that is only ever found by its `@route` - is left out, and
+function that nothing calls - one that is only ever found by its annotation - is left out, and
 the compiler says so. `@keep` in front of it keeps it.
+
+The library is built on them: `@json` on a class gives it `to_json()` and a way back (std.json), and
+`@api` turns an interface into a web client, or with `@server` a server (std.net.api).
 
 ## 14. Where to go next
 
 - The [README](README.md) shows what sets Sharp apart: dependency injection in the
-  language, mocks the compiler writes, tests without the outside world, code coverage,
-  the profiler, the GUI toolkit, coroutines and the debugger.
+  language, a mock the compiler writes and a test, in one small program.
 - [The GUI guide](doc/gui_guide.md) goes through screens, layout, widgets, view models and
-  UI tests; [the sdb guide](debugger/doc/sdb.md) covers the debugger, code coverage and the
-  profiler.
-- [hone](doc/HONE.md) adds other people's libraries to a project (`hone install github.com/owner/repo`, then `hone add` in the project) and manages Sharp versions.
+  UI tests; [the sdb guide](debugger/doc/sdb.md) covers the debugger and code coverage.
+- [hone](doc/HONE.md) adds other people's libraries to a project (`hone install owner/name`, then `hone add` in the project) and manages Sharp versions.
 - [The change list](doc/CHANGELIST.md) says what changed in each version. The library's manuals are in [`doc`](doc):
   databases and Keystone, HTTPS and networking, cryptography, compression, logging and more.
 - [`examples`](examples) has sample programs; [`examples/gui`](examples/gui) goes from a

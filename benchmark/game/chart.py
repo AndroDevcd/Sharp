@@ -328,7 +328,10 @@ def write_chart(data, tests, languages, path):
     sizes = {r["test"]: r["n"] for r in data["results"]}
     head = "".join("<th>%s<small>%s</small></th>" % (t, sizes[t]) for t in tests)
 
-    legend = '<span><i style="background: var(--sharp)"></i>Sharp, the current build</span>'
+    # the Sharp measured here: a release when its entry says so ("measured_release": "0.7.8"), else the current build
+    main = next((e for e in data["languages"] if e["id"] == "sharp_O" and e.get("measured_release")), None)
+    main_name = "Sharp %s" % main["measured_release"] if main else "Sharp, the current build"
+    legend = '<span><i style="background: var(--sharp)"></i>%s</span>' % html.escape(main_name)
     for l in sorted(releases, key=lambda r: [int(x) for x in r["entry"]["release"].split(".")], reverse=True):
         legend += '<span class="%s"%s><i style="background: var(%s)"></i>Sharp %s</span>' % (
             "hidden-release" if l in hidden else "", " hidden" if l in hidden else "", colour_name(l), html.escape(l["entry"]["release"]))
@@ -348,8 +351,8 @@ def write_chart(data, tests, languages, path):
     if releases:
         about += ("<p>The releases (%s) are placed by their own measurement: each was run from its release zip with C in the same run "
                  "(benchmark/history, at the sizes kept there), and here it takes as many times the time of C as it took there. "
-                 "Its seconds in the table are that, marked ~. The current build is measured here, at these sizes.</p>" % ", ".join(
-                     l["entry"]["release"] for l in sorted(releases, key=lambda r: [int(x) for x in r["entry"]["release"].split(".")])))
+                 "Its seconds in the table are that, marked ~. %s is measured here, at these sizes.</p>" % (", ".join(
+                     l["entry"]["release"] for l in sorted(releases, key=lambda r: [int(x) for x in r["entry"]["release"].split(".")])), main_name))
     light = "".join(" %s: %s;" % (colour_name(l), l["entry"]["color"]) for l in releases)
     dark = "".join(" %s: %s;" % (colour_name(l), l["entry"]["color_dark"]) for l in releases)
 

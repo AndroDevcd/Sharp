@@ -205,11 +205,11 @@ tests "suite.library.observability.metrics_http" {
             expect(seen.route_of("/users/1/extra")).should_be("unmatched");
             expect(seen.route_of("/users/1/")).should_be("/users/{id}");
             for(i : _int64 = 0; i < 40; i++) { http.GET(root + "/random" + i); }
-            http.GET(root + "/users/1");                // (the server skips the hooks of a 404: the last one is counted when the next request begins)
+            http.GET(root + "/users/1");
             expect(seen.request_counts().series().size()).should_be(2);
             expect(seen.request_counts().with("GET", "unmatched", "404").value()).should_be(40);
         }
-        test "a handler that threw is counted as 500 when the next request on its worker begins" {
+        test "a handler that threw is counted as 500 at once" {
             seen := new http_metrics(reg!!);
             server!!.workers = 1;
             server!!.most_workers = 1;

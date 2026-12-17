@@ -11,7 +11,7 @@ class memory_cell {
 
 /**
  * A SHARED BACKEND IN THIS PROCESS'S MEMORY - both kinds (rate_cas_backend and rate_counter_backend) kept in a map under a lock:
- * `backend.cas()` and `backend.counters()` are the two views of it, for `limits.use_cas(...)` / `use_counters(...)` and the kit.
+ * `backend.exact()` and `backend.counters()` are the two views of it, for `limits.use_cas(...)` / `use_counters(...)` and the kit.
  * (Two views and not one class with both interfaces: a class that implements two interfaces with a function of the same name
  * cannot be called through the second of them - a fault of the language that was found writing this.)
  *
@@ -88,8 +88,8 @@ class memory_backend {
         return now();
     }
 
-    /** the compare-and-set view */
-    def cas() : rate_cas_backend {
+    /** the exact view (compare and set): a rate_cas_backend, as redis_backend.exact() */
+    def exact() : rate_cas_backend {
         return new memory_cas_view(self);
     }
 

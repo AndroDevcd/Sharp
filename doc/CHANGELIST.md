@@ -22,6 +22,120 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
 
+##### Version 0.7.9 (December 17, 2026)
+    # Language
+        * `\$` in a plain string literal is a dollar sign, as `$` already is in a backtick text block: `"cost: \$5"`.
+        * A string literal handed to a function with both a `string` and another overload (a `_int8[]`, an `object`) calls the
+          `string` one, as Java, C# and Kotlin do; before, the call was ambiguous.
+        * A generic function's type can come from what a block passed to it returns: `deferred { return 6 * 7; }` is a
+          `deferred<_int32>` without writing `<_int32>`. A block that returns nothing still needs the type written.
+        * A lambda made in a loop keeps the variables of its own pass: a variable declared in the loop, the `foreach`
+          variable and the counter of a `for` are a new variable every pass, as in Kotlin and JavaScript's `let`. Before,
+          every pass shared one variable, so four lambdas made with `value := i * 10` all gave 40.
+    # Compiler
+        * `-coverage` (or `-coverage-build`) with `-O` warns: the optimizer removes, merges and inlines code, so lines that
+          ran can count as not run and the coverage comes out lower - measure it without `-O`.
+        * The build cache notices a changed `@embed` file: editing the embedded file rebuilds the program, where before the old
+          contents stayed until something else changed. A generator can say which files it read (`depends_on`).
+    # Library
+        * `eprint` / `eprintln` write to the error output (stderr), taking everything `print` / `println` take; what was
+          printed before them is let out first, so a terminal shows both in order.
+        * `test_console()` (std.testing): for one test, what the program prints - `println` and `eprintln`, from any
+          thread - is kept for the test to read (`out_text()`, `err_lines()` ...), and `read_line` reads what the test
+          gave (`input("yes\n")`). The program's code does not change.
+        * Under `test_time()` a thread's `sleep` - and so every wait `std.resilience` makes between tries - is over at once
+          and moves the test's time by its length; every sleep and delay is written down: `time.sleeps()`.
+        * `thread.sleep_real(ms)` waits in real time also under a test's time: for loops that look again and again (the
+          library's own polls use it), where `thread.sleep` is a wait the program means.
+        * `test_network()` does what the program's client would: an @api client or http_service with its own
+          `http_client` gets as many redirects followed (`most_redirects`) and waits as long (`wait`) as that client.
+          A route can answer late, `it.respond.after(15000).text("late")`: on the test's time, and an `http_timeout` for
+          a request that waits less - nobody waits for real.
+        * @api: `@address` in front of a parameter sends the request to that whole address as it is (no base_url in front,
+          nothing encoded): `@GET def fetch(@address link: string) : http_response;`. `@GET` and the others may be
+          written without a route.
+        * An @api client or http_service can `retry(policy)` with a std.resilience policy (its tries, its waits - so a
+          test's time makes them instant): it tries again on a timeout, a broken connection and the statuses of
+          `retry_statuses(...)` (429, 500, 502, 503, 504 unless said). `answer.attempts` says how many tries it took.
+        * `@child_process` (std.ipc) puts a class in a process of its own: `worker := adder.start()` (or `adder.pool(4)`)
+          and `worker.add(2, 3)` sends the call to the child; every public function also has an `_async` form (a
+          `deferred`), and `stop()`, `is_running()`, `process_ids()`. `@child_process(job: true)` with one `@entry`
+          function is a job: `checker.launch("x.txt").await()` gives its exit code (what the entry returns; 1 and
+          `error()` when it threw). `test_processes()` (std.testing) runs them in the test itself, their children
+          numbered from 10000 (`started()`, `ids()`, `crash(id)`, `launched(name)`).
+        * `test_ipc()` (std.testing): for one test the other programs are the test's, and no socket is opened. A pretend
+          service answers an @ipc client (`ipc.service("adder_service").on("add") { it.respond(5); }`, also `it.emit`,
+          `it.fail`, `it.time_out()`), every call is kept (`ipc.last().args()`, `arg<t>(n)`, `caller_id()`), and this
+          program's own host answers inside the test once started (`serve()` then returns). `ipc.client(name)` is another
+          program calling it, numbered from 10000 with `test_processes()`; a name nobody serves, a missing function and
+          what a service throws give the same exceptions as real programs.
+        * `next_id(n)` on `test_ipc()` and `test_processes()`: the next pretend process gets the id `n`, and the ones after
+          count on from there, passing over every id the test already gave, so no two get the same one; an id already
+          given is refused.
+        * `std.generate.sendable`: one table of the types a generator may send to another program, and the code that
+          writes and reads them. @ipc uses it, so an @ipc function now also takes and gives the number classes (`int`,
+          `long`, `double` ...) and std.time's dates and times.
+        * `test_time().per_thread()`: each thread's sleeps move that thread's time alone, so several threads that wait can
+          each read exact times; `latest_millis()` is the furthest any of them got.
+        * A worker of an @ipc pool in a program built without tests took up its service only by luck: what offered it was
+          a static field no code named, which the build leaves out - the worker then ran `main`. It is offered from the
+          class's static setup now.
+        * `json.value_of` (and with it `expect(list).should_be(...)`) of a list of plain numbers - `list<_int64>`,
+          `list<decimal>` - crashed the program; it gives the numbers.
+        * `exit(code)` inside a test ends the test, not the whole run: it throws a `program_exit`, and
+          `exit_code_of { main(args); }` gives the code, so a `main` that ends with `exit(run(args))` is tested as written.
+        * `std.util.version_range`: Sharp's version ranges - `1.2.3` exactly, `1.2.x` any patch of 1.2, `1.x` anything in 1,
+          `^1.2` npm's caret (1.2.0 up to, not including, 2.0.0), and `[1.0, 2.1]` a window with both ends included, missing
+          numbers zero, an `x` opening the end it is on (`[1.0, 2.1.x]` takes every 2.1 patch). `matches(version)`,
+          `newest(versions)`, `parse` / `parse_or_null` / `is_valid`; pre-releases only where the range names one.
+        * `std.json`: `@pattern("regex")` on a string field refuses a value that does not match; every `@json` class has
+          `json_schema()`, a JSON Schema (draft 2020-12) made from its fields and their rules; `@json(strict: true)` refuses
+          keys the class does not have and `null` in a field that is not `?`. A value of the wrong type (`5.5` for a whole
+          number, text for a number) is now an error for every class, where before it was quietly changed.
+        * `std.math.big_decimal`: decimal numbers of any size and exact arithmetic (a port of decimal.js), next to
+          `big_integer`; one precision and rounding mode for the program, `round_to_places(n)` and `round_to_digits(n)`.
+        * Server-sent events: a `@server` route or an http_server handler answers with `it.events()`, an `event_stream`
+          that sends events (`send`, `json`, `id`, `retry`, `comment`) until the client goes; the client side is
+          `event_source.connect(address)` with `on(name, handler)` / `run()` or `next()`, reconnecting with the last event id.
+          The first connection failing throws.
+        * `rate_limiting.trust_proxy` takes version 6 proxies too (`fd00::/8`, `::1`, `[::1]`), and a version 4 range also holds
+          its addresses written `::ffff:10.1.2.3`; a range that is not one is an error when it is said, where before it was
+          silently never matched.
+    # Not compatible with earlier versions
+        * `memory_backend.cas()` is now `memory_backend.exact()`, the same name as `redis_backend.exact()`.
+        * Lists, maps, sets and the other collections print their items (`[1, 2, 3]`, `{a: 1}`), and so do arrays, the same
+          way.
+        * The debug compiler's `-listing` / `-d` is now `--bytecode` (`sharpc --debug app.sharp --bytecode`), and the file it
+          writes is `<output>.bytecode`: the bytecode of every function, as text.
+        * A coroutine that gives a value back is started with `deferred { ... }` (and `deferred_on(dispatcher) { ... }`,
+          `deferred_in(scope) { ... }`, each also with a state object), the way `launch` starts one that does not; the
+          `async<t>` class and its `start`, `start_on` and `start_in` are gone. `price := async<int>.start({ -> (int) return
+          fetch(); });` is now `price := deferred { return fetch(); };`. A `deferred` may now hold a plain number too.
+        * The coroutine builders that hand a state object to their block (`launch`, `launch_on`, `deferred`, `deferred_on`,
+          `deferred_in`, `with_context`, `scope.launch`, `global_scope.launch`) give the block that object with its own type:
+          `launch(account) { a -> a.deposit(5); }` where `launch(account, { s: object -> a := s as bank_account; ... })` was
+          written before. A block that still writes its parameter as `object` is refused.
+    # Tools
+        * hone: a package may ask for a version range (`1.2.x`, `1.x`, `^1.2`, `[1.0, 2.1]`); install and add take the newest
+          version inside it and the lock records it; `hone update` moves each package to the newest inside its range, never
+          outside. Two packages asking for different exact versions of one package in the same major get the higher one, with
+          a warning; ranges that do not overlap, or different majors, are an error naming who asked for which. The project's
+          own exact version is always exact.
+        * Every example the documentation shows (the README, Getting Started, the site's pages) is a whole program in
+          `examples/docs`, with what it prints beside it; the pages hold copies of those files. `python test.py examples`
+          checks that every copy is the same as its file and runs each one as its page says (run, tests, compile only,
+          or refused); `test.py examples sync` writes the copies again after a file changed. It is test 25, and
+          `test.py check` runs it when a page or an example changes.
+        * hone's help says `hone login` is for GitHub's rate limit only (public repositories only, for now), and that the
+          options file is read by `sharpc`, `sdb` and `hone`, not by `sharp`.
+        * `hone uninstall` of one version warns only about packages that would be left without a version they can use: one
+          that asks for a version that stays installed (another exact version, or a range a kept version is inside) is no
+          longer named as "still needed".
+
+    runtime version: 4.1.5r20
+    compiler version: 0.7.9
+    debugger (sdb) version: 0.3.3
+
 ##### Version 0.7.8 (December 14, 2026)
     # Virtual machine
         * Threads that allocate a lot no longer slow each other down: allocation-heavy work on many threads is 2 to 3 times faster

@@ -25,7 +25,7 @@ import (
  *                      code generation: 162 functions, 81 classes, written to app
  *
  *                  - and has the options that look inside the compiler:
- *                  -Oreport, -Otrace, -ir, -listing, -timings, -parsetree,
+ *                  -Oreport, -Otrace, -ir, --bytecode, -timings, -parsetree,
  *                  -declarations, -analysis ... (`is_debug_option`, below).
  *
  * `debug_compiler` below decides, and it is TRUE in the repository: the
@@ -46,7 +46,7 @@ def progress(text: string) {
 
 /** is `option` one of those that look inside the compiler - the debug compiler's own? */
 def is_debug_option(option: string) : decimal {
-    return option == "-Oreport" || option == "-Otrace" || option == "-ir" || option == "-listing" || option == "-d"
+    return option == "-Oreport" || option == "-Otrace" || option == "-ir" || option == "--bytecode"
         || option == "-timings" || option == "-lexstats" || option == "-parsestats" || option == "-parsetree"
         || option == "-declarations" || option == "-analysis" || option == "-analysis-stats" || option == "-annotated"
         || option == "-eager" || option == "-magic";

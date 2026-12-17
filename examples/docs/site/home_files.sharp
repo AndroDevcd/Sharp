@@ -1,0 +1,19 @@
+mod app;
+
+import ( std.testing, std.io, std.time )
+
+def write_diary(words: string) {
+    year := date_time.now().year();
+    new file("diary.txt").append_line("$year: $words");
+}
+
+tests "diary" {
+    test "a line starts with the year" {
+        files := test_files();              // every file lives in memory
+        test_time(1764547200000);           // the time stands still
+
+        write_diary("first snow");
+
+        expect(files.text("diary.txt")).should_be("2025: first snow\n");
+    }
+}

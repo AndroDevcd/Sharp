@@ -89,6 +89,29 @@ def analyse_lambda_as(context: analysis_context, node: _int64, wanted: resolved_
 }
 
 /**
+ * A lambda argument analysed with its parameters known and its result left to
+ * its `return`s - for a generic function whose type parameter only that
+ * result can tell (`deferred { return 6 * 7; }`: overloads/type_inference.sharp).
+ * A result written on the lambda is kept.
+ *
+ * @param node        the argument (the lambda, perhaps in parentheses)
+ * @param parameters  the types the function passes to the lambda
+ */
+def analyse_lambda_for_result(context: analysis_context, node: _int64, parameters: list<resolved_type>) : bound_expression {
+    lambda : _int64 = lambda_node_of(context, node);
+    form := read_lambda_form(context, lambda);
+    signature := lambda_signature_of(context, form, function_type_of(parameters, context.session.types.nil_type), 1);
+    if(form.has_result == 0) { signature.result = null; }
+    made := build_lambda(context, form, signature);
+    if(signature.mismatch == 1) {
+        failed := new bound_error(context.unit, lambda, context.session.types.error_type);
+        failed.inner = made;
+        return failed;
+    }
+    return made;
+}
+
+/**
  * E0808: a lambda where no function value can stand. Returns 1 when
  * reported. The place is read off the syntax tree: what the lambda is a part
  * of (parentheses looked through).

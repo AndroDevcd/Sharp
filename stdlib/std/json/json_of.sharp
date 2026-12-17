@@ -31,18 +31,25 @@ class json_of<t> {
     static def read(from: json_reader) : t {
         if(t is string) { return from.text(); }
         else if(t is bool) { return from.flag(); }
-        else if(t is _int64 || t is decimal || t is _int32 || t is _int16 || t is _int8
-                || t is _uint64 || t is _uint32 || t is _uint16 || t is _uint8) { return from.number(); }
-        else if(t is int) { return new int(from.number()); }
-        else if(t is long) { return new long(from.number()); }
-        else if(t is short) { return new short(from.number()); }
+        else if(t is decimal) { return from.number(); }
+        else if(t is _int64) { return json_numbers.whole(from.number(), "_int64", "a value"); }
+        else if(t is _int32) { return json_numbers.whole(from.number(), "_int32", "a value"); }
+        else if(t is _int16) { return json_numbers.whole(from.number(), "_int16", "a value"); }
+        else if(t is _int8) { return json_numbers.whole(from.number(), "_int8", "a value"); }
+        else if(t is _uint64) { return json_numbers.whole(from.number(), "_uint64", "a value"); }
+        else if(t is _uint32) { return json_numbers.whole(from.number(), "_uint32", "a value"); }
+        else if(t is _uint16) { return json_numbers.whole(from.number(), "_uint16", "a value"); }
+        else if(t is _uint8) { return json_numbers.whole(from.number(), "_uint8", "a value"); }
+        else if(t is int) { return new int(json_numbers.whole(from.number(), "_int32", "a value")); }
+        else if(t is long) { return new long(json_numbers.whole(from.number(), "_int64", "a value")); }
+        else if(t is short) { return new short(json_numbers.whole(from.number(), "_int16", "a value")); }
         else if(t is double) { return new double(from.number()); }
-        else if(t is uint) { return new uint(from.number()); }
-        else if(t is ulong) { return new ulong(from.number()); }
-        else if(t is ushort) { return new ushort(from.number()); }
-        else if(t is char) { return new char(from.number()); }
-        else if(t is uchar) { return new uchar(from.number()); }
-        else if(t is byte) { return new byte(from.number()); }
+        else if(t is uint) { return new uint(json_numbers.whole(from.number(), "_uint32", "a value")); }
+        else if(t is ulong) { return new ulong(json_numbers.whole(from.number(), "_uint64", "a value")); }
+        else if(t is ushort) { return new ushort(json_numbers.whole(from.number(), "_uint16", "a value")); }
+        else if(t is char) { return new char(json_numbers.whole(from.number(), "_int8", "a value")); }
+        else if(t is uchar) { return new uchar(json_numbers.whole(from.number(), "_uint8", "a value")); }
+        else if(t is byte) { return new byte(json_numbers.whole(from.number(), "_uint8", "a value")); }
         else if(t is date) { return date.parse(from.text()); }
         else if(t is date_time) { return date_time.parse(from.text()); }
         else if(t is instant) { return instant.parse(from.text()); }
@@ -51,5 +58,145 @@ class json_of<t> {
         else if(t is offset_date_time) { return offset_date_time.parse(from.text()); }
         else if(t is period) { return period.parse(from.text()); }
         else { return t.read_json(from); }
+    }
+
+    /** the JSON Schema of a value of type `t`, as text: what `json_schema()` of `page<t>` puts where `t` stands */
+    static def schema() : string {
+        if(t is string) { return "{\"type\":\"string\"}"; }
+        else if(t is bool) { return "{\"type\":\"boolean\"}"; }
+        else if(t is _int64 || t is _int32 || t is _int16 || t is _int8
+                || t is _uint64 || t is _uint32 || t is _uint16 || t is _uint8) { return "{\"type\":\"integer\"}"; }
+        else if(t is decimal || t is double) { return "{\"type\":\"number\"}"; }
+        else if(t is int || t is long || t is short || t is uint
+                || t is ulong || t is ushort || t is char || t is uchar || t is byte) { return "{\"type\":\"integer\"}"; }
+        else if(t is date) { return "{\"type\":\"string\",\"format\":\"date\"}"; }
+        else if(t is instant || t is offset_date_time) { return "{\"type\":\"string\",\"format\":\"date-time\"}"; }
+        else if(t is date_time || t is duration || t is time_of_day || t is period) { return "{\"type\":\"string\"}"; }
+        else { return t.json_schema(); }
+    }
+}
+
+/**
+ * The parts of a JSON Schema that are known only where a class is used: what
+ * `json_schema()` of a class with type parameters (`page<user>`), or of a
+ * class that holds one from an earlier round of the generators, fills in
+ * when it is called. The rest of the schema was made while the program was
+ * compiled. Programs do not need this class.
+ */
+class json_schema_parts {
+    /**
+     * `schema` with every `{"$fill": n}` in it replaced by `parts[n]`: a schema
+     * of a value as it is, the schema of a class as a reference into "$defs"
+     * (by its title), its own "$defs" moved beside it
+     */
+    static def fill(schema: string, parts: string[]) : string {
+        root := std.data#json.parse(schema);
+        return filled(root, parts, root).to_string()!!;
+    }
+
+    private static def filled(node: json_value, parts: string[], root: json_value) : json_value {
+        if(node.is_object()) {
+            hole := node.find("$$fill");
+            if(hole != null) { return part(parts[hole!!.as_int()], root); }
+            foreach(name in node.keys()) { node.put(name, filled(node.member(name), parts, root)); }
+        } else if(node.is_array()) {
+            for(i : _int64 = 0; i < node.size(); i++) { node.put_at(i, filled(node.at(i), parts, root)); }
+        }
+        return node;
+    }
+
+    private static def part(text: string, root: json_value) : json_value {
+        given := std.data#json.parse(text);
+        if(!given.is_object() || !given.has("$$schema")) { return given; }
+        given.remove("$$schema");
+        key : string = given.string_or("title", "part");
+        target : string = "#/$$defs/" + pointer(key);
+        held : json_value? = given.find("$$defs");
+        given.remove("$$defs");
+        all : json_value? = root.find("$$defs");
+        if(all == null) {
+            all = json_value.new_object();
+            root.put("$$defs", all);
+        }
+        // (a reference to "#" in the part was to the part itself: now it is in "$defs")
+        if(!all!!.has(key)) { all!!.put(key, pointed(given, target)); }
+        if(held != null) {
+            foreach(name in held!!.keys()) {
+                if(!all!!.has(name)) { all!!.put(name, pointed(held!!.member(name), target)); }
+            }
+        }
+        return json_value.new_object().put_string("$$ref", target);
+    }
+
+    /** every `{"$ref": "#"}` in this schema turned to `target` */
+    private static def pointed(node: json_value, target: string) : json_value {
+        if(node.is_object()) {
+            foreach(name in node.keys()) {
+                value := node.member(name);
+                if(name == "$$ref" && value.is_string() && value.as_string() == "#") { node.put_string(name, target); }
+                else { node.put(name, pointed(value, target)); }
+            }
+        } else if(node.is_array()) {
+            for(i : _int64 = 0; i < node.size(); i++) { node.put_at(i, pointed(node.at(i), target)); }
+        }
+        return node;
+    }
+
+    /** a name of "$defs" as it stands in a reference: a JSON pointer's escapes, and `<` `>` `%` and a space as a URI's fragment has them */
+    static def pointer(key: string) : string {
+        made := new string_builder("");
+        for(i : _int64 = 0; i < key.size(); i++) {
+            ch : _int64 = key.at(i).value;
+            if(ch == '~') { made.append("~0"); }
+            else if(ch == '/') { made.append("~1"); }
+            else if(ch == '<') { made.append("%3C"); }
+            else if(ch == '>') { made.append("%3E"); }
+            else if(ch == '%') { made.append("%25"); }
+            else if(ch == ' ') { made.append("%20"); }
+            else { made.append(key.substring(i, i + 1)); }
+        }
+        return made.build();
+    }
+}
+
+/**
+ * A number read from JSON for a field that holds whole numbers: what the code
+ * `@json` writes checks it with. Programs do not need this class.
+ */
+class json_numbers {
+    /**
+     * `value` as it is when the whole-number type `type` ("_int8" ... "_uint64")
+     * holds it; json_exception naming `entry` (the field, with its marks) when it
+     * has a fraction (5.5) or is out of the type's range (300 for an _int8, -1
+     * for an unsigned type). A whole number written with a zero fraction (5.0)
+     * is the number 5: JSON has one kind of number, and JSON Schema calls 5.0 an
+     * integer too.
+     */
+    static def whole(value: decimal, type: string, entry: string) : decimal {
+        least : decimal = 0;
+        most : decimal = 0;
+        if(type == "_int8") { least = -128; most = 127; }
+        else if(type == "_int16") { least = -32768; most = 32767; }
+        else if(type == "_int32") { least = -2147483648; most = 2147483647; }
+        else if(type == "_uint8") { most = 255; }
+        else if(type == "_uint16") { most = 65535; }
+        else if(type == "_uint32") { most = 4294967295; }
+        else if(type == "_int64") { least = -9223372036854775807; least = least - 1; most = 9223372036854775807; }
+        else { most = 9223372036854775807; }
+        if(value < least || value > most || ((type == "_int64" || type == "_uint64") && value >= most)) {
+            throw new json_exception(entry + " must be a whole number from " + whole_text(least, type) + " to " + whole_text(most, type)
+                                     + " (" + type + "): it is " + value);
+        }
+        held : _int64 = value;
+        if(held != value) { throw new json_exception(entry + " must be a whole number: it is " + value); }
+        return value;
+    }
+
+    /** a bound of a range as it is written (the bounds of _int64 cannot be held as a decimal exactly) */
+    private static def whole_text(bound: decimal, type: string) : string {
+        if(type == "_int64" && bound < 0) { return "-9223372036854775808"; }
+        if(type == "_int64") { return "9223372036854775807"; }
+        if(type == "_uint64" && bound > 0) { return "9223372036854775807"; }       // (as the VM's reader: what an _int64 holds)
+        return "" + (bound as _int64);
     }
 }

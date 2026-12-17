@@ -104,7 +104,7 @@ def warm_up() {
     warmed_up = 1;
     run_blocking({ ->
         for(i : decimal = 0; i < 30; i++) {
-            w := async<int>.start({ -> (int) delay(1); return 10; });
+            w := deferred { delay(1); return 10; };
             w.await();
             k := launch({ -> yield(); delay(1); });
             k.join();
@@ -174,7 +174,7 @@ tests "suite.library.coroutines.channels" {
                 l.output = r;
                 l.count = 5;
                 l.first = 10;
-                p := launch(l, { s: object -> send_range(s as link); });
+                p := launch(l) { s -> send_range(s); };
                 producer = p;
                 for(i : decimal = 0; i < 5; i++) { got[i] = r.receive().value; }
                 p.join();
@@ -198,7 +198,7 @@ tests "suite.library.coroutines.channels" {
                 l.output = r;
                 l.count = 1;
                 l.first = 77;
-                s := launch(l, { st: object -> send_range(st as link); });
+                s := launch(l) { st -> send_range(st); };
                 sender = s;
                 yield();
                 yield();
@@ -277,14 +277,12 @@ tests "suite.library.coroutines.channels" {
             closed_seen.write(0);
             quiet := new channel<int>();
             run_blocking({ ->
-                a := launch(quiet, { s: object ->
-                    c := s as channel<int>;
+                a := launch(quiet) { c ->
                     try { c.receive(); never_reached.increment(); } catch(e: closed_channel_exception) { closed_seen.increment(); }
-                });
-                b := launch(quiet, { s: object ->
-                    c := s as channel<int>;
+                };
+                b := launch(quiet) { c ->
                     if(c.receive_or_null() == null) { closed_seen.add(10); }
-                });
+                };
                 yield();
                 yield();
                 quiet.close();
@@ -304,7 +302,7 @@ tests "suite.library.coroutines.channels" {
                 l.output = late;
                 l.count = 1;
                 l.first = 5;
-                sender := launch(l, { s: object -> send_range(s as link); });
+                sender := launch(l) { s -> send_range(s); };
                 yield();
                 yield();
                 late.close();
@@ -322,10 +320,9 @@ tests "suite.library.coroutines.channels" {
             gone.send(1);
             closed_seen.write(0);
             run_blocking({ ->
-                blocked := launch(gone, { s: object ->
-                    c := s as channel<int>;
+                blocked := launch(gone) { c ->
                     try { c.send(2); never_reached.increment(); } catch(e: closed_channel_exception) { closed_seen.increment(); }
-                });
+                };
                 yield();
                 yield();
                 gone.cancel();
@@ -344,7 +341,7 @@ tests "suite.library.coroutines.channels" {
         // a receiver that is cancelled while it waits
         test "a waiting receiver was cancelled, and the channel offers nothing to it" {
             ch := new channel<int>();
-            receiver := launch(ch, { s: object -> c := s as channel<int>; c.receive(); never_reached.increment(); });
+            receiver := launch(ch) { c -> c.receive(); never_reached.increment(); };
             delay(5);
             receiver.cancel_and_join();
             expect_true(receiver.is_cancelled());
@@ -355,7 +352,7 @@ tests "suite.library.coroutines.channels" {
         // a sender that is cancelled while it waits takes its element back
         test "a waiting sender was cancelled, and its element is gone" {
             ch := new channel<int>();
-            sender := launch(ch, { s: object -> c := s as channel<int>; c.send(9); never_reached.increment(); });
+            sender := launch(ch) { c -> c.send(9); never_reached.increment(); };
             delay(5);
             sender.cancel_and_join();
             expect_true(sender.is_cancelled());
@@ -365,10 +362,10 @@ tests "suite.library.coroutines.channels" {
 
         test "the channel still works after cancelled waits" {
             ch := new channel<int>();
-            receiver := launch(ch, { s: object -> c := s as channel<int>; c.receive(); never_reached.increment(); });
+            receiver := launch(ch) { c -> c.receive(); never_reached.increment(); };
             delay(5);
             receiver.cancel_and_join();
-            sender := launch(ch, { s: object -> c := s as channel<int>; c.send(9); never_reached.increment(); });
+            sender := launch(ch) { c -> c.send(9); never_reached.increment(); };
             delay(5);
             sender.cancel_and_join();
 
@@ -379,7 +376,7 @@ tests "suite.library.coroutines.channels" {
                 l.output = ch;
                 l.count = 2;
                 l.first = 40;
-                p := launch(l, { s: object -> send_range(s as link); });
+                p := launch(l) { s -> send_range(s); };
                 first = ch.receive().value;
                 second = ch.receive().value;
                 p.join();
@@ -391,11 +388,10 @@ tests "suite.library.coroutines.channels" {
         // send and receive check for cancellation on entry
         test "a coroutine that never waits is cancelled at a channel operation" {
             full := new channel<int>(channels.UNLIMITED);
-            busy := launch(full, { s: object ->
-                c := s as channel<int>;
+            busy := launch(full) { c ->
                 for( ;; ) { c.send(1); c.receive(); }
                 never_reached.increment();
-            });
+            };
             delay(5);
             busy.cancel_and_join();
             expect_true(busy.is_cancelled());
@@ -439,7 +435,7 @@ tests "suite.library.coroutines.channels" {
                 l := new link();
                 l.output = live;
                 l.count = 100;
-                p := launch(l, { s: object -> x := s as link; send_range(x); x.output!!.close(); });
+                p := launch(l) { x -> send_range(x); x.output!!.close(); };
                 live.for_each({ n: int -> count.value = count.value + 1; });
                 p.join();
             });
@@ -545,8 +541,8 @@ tests "suite.library.coroutines.channels" {
             l.output = pipe;
             l.count = 20000;
             coroutine_scope({ ->
-                launch_on(dispatchers.default_pool(), l, { s: object -> drain_in_order(s as link); });
-                launch_on(dispatchers.default_pool(), l, { s: object -> x := s as link; send_range(x); x.output!!.close(); });
+                launch_on(dispatchers.default_pool(), l) { s -> drain_in_order(s); };
+                launch_on(dispatchers.default_pool(), l) { x -> send_range(x); x.output!!.close(); };
             });
             expect(received_count.read()).named("elements that arrived").should_be(20000);
             expect(out_of_order.read()).named("elements out of order").should_be(0);
@@ -561,14 +557,14 @@ tests "suite.library.coroutines.channels" {
                 for(i : decimal = 0; i < 4; i++) {
                     c := new link();
                     c.input = shared;
-                    consumers[i] = launch_on(dispatchers.default_pool(), c, { s: object -> drain(s as link); });
+                    consumers[i] = launch_on(dispatchers.default_pool(), c) { s -> drain(s); };
                 }
                 for(i : decimal = 0; i < 4; i++) {
                     p := new link();
                     p.output = shared;
                     p.count = 5000;
                     p.first = 1;
-                    producers[i] = launch_on(dispatchers.default_pool(), p, { s: object -> send_range(s as link); });
+                    producers[i] = launch_on(dispatchers.default_pool(), p) { s -> send_range(s); };
                 }
                 join_all(producers);
                 shared.close();
@@ -592,9 +588,9 @@ tests "suite.library.coroutines.channels" {
             last := new link();
             last.input = second;
             coroutine_scope({ ->
-                launch_on(dispatchers.default_pool(), last, { s: object -> drain(s as link); });
-                launch_on(dispatchers.default_pool(), mid, { s: object -> square_stage(s as link); });
-                launch_on(dispatchers.default_pool(), gen, { s: object -> x := s as link; send_range(x); x.output!!.close(); });
+                launch_on(dispatchers.default_pool(), last) { s -> drain(s); };
+                launch_on(dispatchers.default_pool(), mid) { s -> square_stage(s); };
+                launch_on(dispatchers.default_pool(), gen) { x -> send_range(x); x.output!!.close(); };
             });
             expect(received_count.read()).named("count").should_be(20000);
             expect(received_total.read()).named("sum").should_be(400020000);
@@ -609,14 +605,13 @@ tests "suite.library.coroutines.channels" {
             echo.output = pong;
             rounds := new flag();
             run_blocking({ ->
-                launch(echo, { s: object ->
-                    x := s as link;
+                launch(echo) { x ->
                     for( ;; ) {
                         n := x.input!!.receive_or_null();
                         if(n == null) { break; }
                         x.output!!.send(n!!.value + 1);
                     }
-                });
+                };
                 value : decimal = 0;
                 for(i : decimal = 0; i < 2000; i++) {
                     ping.send(value);

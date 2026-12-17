@@ -73,6 +73,12 @@ def fit_candidate(session: analysis_session, function: sharp_function, arguments
             candidate.failed_is_text = argument.value.literal == LIT_TEXT;
             return candidate;
         }
+        if(how.kind == CONV_CONSTRUCT && argument.value.literal == LIT_TEXT && wanted.is_array == 0
+           && wanted.class_of != null && wanted.class_of!! == session.known.string_class) {
+            // a text literal made the `string` it is written for: better than any other construction (ranking.sharp)
+            if(candidate.text_as_string == null) { candidate.text_as_string = new list<_int64>(); }
+            candidate.text_as_string!!.add(i);
+        }
         candidate.conversions.add(how);
     }
     candidate.applicable = 1;

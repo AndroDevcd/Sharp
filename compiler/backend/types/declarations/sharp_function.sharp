@@ -141,6 +141,11 @@ class sharp_function base sharp_declaration {
     extern_library : string = "";       // for a function of an `extern "name" { }` block: the C library's name ("" for every other function)
     // the variables of THIS function that its lambdas capture; null when they capture none
     closure : closure_record?;
+    // the records of its loops (closure_record.is_loop): a variable declared in a loop lives in one, a
+    // new one each pass; null when it has no loops. A lambda written in a loop: `loop_home` is the
+    // record of the innermost loop around it, in the function it is written in
+    loop_records : list<closure_record>?;
+    loop_home : closure_record?;
     // the lambdas written directly in this function, in order
     lambdas : list<sharp_function>?;
 

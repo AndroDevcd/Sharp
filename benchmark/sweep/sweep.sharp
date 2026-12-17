@@ -348,7 +348,7 @@ def bench_threads() : decimal {
 // ---------------------------------------------------------------- 20. many small tasks started and waited for
 /** (a function of its own: each task takes the `number` of its own call with it) */
 def small_task(number: _int64) : deferred<int> {
-    return async<int>.start { number % 7 };
+    return deferred<int>() { number % 7 };
 }
 
 def bench_tasks() : decimal {

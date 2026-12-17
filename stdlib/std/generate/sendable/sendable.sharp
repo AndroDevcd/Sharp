@@ -1,0 +1,160 @@
+mod std.generate.sendable;
+
+import (
+    std.generate
+)
+
+/**
+ * SENDABLE: which types a generator may send to another program (a process,
+ * a server, a file) and the code that writes and reads them - ONE table, so
+ * every generator that uses it accepts the same types and says the same when
+ * one cannot be sent.
+ *
+ *      import ( std.generate, std.generate.sendable )
+ *
+ *      if(!sendable.accepts(parameter.type)) {
+ *          code.error(target, what + " is a `" + parameter.type.source + "`: " + sendable.allowed());
+ *      }
+ *      body.add(sendable.write(parameter.type, parameter.name, "out"));        // into a json_output
+ *      body.add(sendable.read(parameter.type, "got", "from"));                 // `got` from a json_reader
+ *
+ * AN OPTIONAL HELPER. A generator with rules of its own does not need it;
+ * std.ipc's @ipc and @process use it.
+ *
+ * What can be sent:
+ *
+ *      text                            string
+ *      whole numbers                   _int8 .. _int64, _uint8 .. _uint32 - as text, so an _int64 stays exact
+ *      decimal                         as a number
+ *      bool
+ *      the number classes              int, long, short, double, uint, ulong, ushort, char, uchar, byte
+ *      std.time                        date, date_time, instant, duration, time_of_day, offset_date_time,
+ *                                      period - as their text, read back with `parse`
+ *      an enum                         by its name
+ *      a class with @json              as its json (std.json)
+ *      a list of any of these
+ *      any of these as `?`             null crosses as null
+ *
+ * A plain class, an `object` or an array cannot: only data crosses to
+ * another program, and a list says how many it holds.
+ */
+class sendable {
+
+    /** can a value of this type be sent? */
+    static def accepts(type: declared_type) : bool {
+        return write(type, "x", "out") != "";
+    }
+
+    /** the words for an error message: what can be sent */
+    static def allowed() : string {
+        return "what crosses to another program is text, a whole number (`_int64` or smaller), `decimal`, bool, a number class (int, long, double ...), "
+             + "a date or time of std.time, an enum, a class with @json (std.json), or a list of those";
+    }
+
+    /** the statements that write `value` (of this type) into the json_output `out`; "" for a type that cannot be sent */
+    static def write(type: declared_type, value: string, out: string) : string {
+        if(type.is_array) { return ""; }
+        if(may_be_null(type)) {
+            inner : string = written_value(type, value + "!!", out);
+            if(inner == "") { return ""; }
+            return `if($value == null) { $out.nothing(); } else { $inner }`;
+        }
+        return written_value(type, value, out);
+    }
+
+    /** the statements that declare `held` as the type and read it from the json_reader `from`; "" for a type that cannot be sent */
+    static def read(type: declared_type, held: string, from: string) : string {
+        if(type.is_array) { return ""; }
+        if(may_be_null(type)) {
+            inner : string = read_value(type, held + "_value", from);
+            if(inner == "") { return ""; }
+            return `
+                $held : ${type.plain_source()}? = null;
+                if(!$from.take_null()) {
+                    $inner
+                    $held = ${held}_value;
+                }
+            `;
+        }
+        return read_value(type, held, from);
+    }
+
+    private static def may_be_null(type: declared_type) : bool {
+        return type.is_nullable || type.source.ends_with("?");
+    }
+
+    private static def is_whole_number(source: string) : bool {
+        return source == "_int64" || source == "_int32" || source == "_int16" || source == "_int8"
+            || source == "_uint32" || source == "_uint16" || source == "_uint8";
+    }
+
+    /** a number class whose number is whole (int, long ...): written as text, as the plain numbers are */
+    private static def is_whole_class(name: string) : bool {
+        return name == "std#int" || name == "std#long" || name == "std#short" || name == "std#uint" || name == "std#ulong"
+            || name == "std#ushort" || name == "std#char" || name == "std#uchar" || name == "std#byte";
+    }
+
+    private static def is_time(name: string) : bool {
+        return name == "std.time#date" || name == "std.time#date_time" || name == "std.time#instant" || name == "std.time#duration"
+            || name == "std.time#time_of_day" || name == "std.time#offset_date_time" || name == "std.time#period";
+    }
+
+    private static def written_value(type: declared_type, value: string, out: string) : string {
+        source : string = type.plain_source();
+        name : string = type.class_name;
+        if(source == "std#string") { return `$out.text($value);`; }
+        if(is_whole_number(source)) { return `$out.text("" + $value);`; }
+        if(source == "decimal") { return `$out.number($value);`; }
+        if(source == "bool") { return `$out.flag($value);`; }
+        if(is_whole_class(name)) { return `$out.text("" + $value.value);`; }
+        if(name == "std#double") { return `$out.number($value.value);`; }
+        if(is_time(name)) { return `$out.text($value.to_string()!!);`; }
+        if(type.is_enum) { return `$out.text($value.to_string());`; }
+        if(type.has_annotation("std.json#json")) { return `$out.raw($value.to_json());`; }
+        if(type.is_list()) {
+            item : declared_type = type.item()!!;
+            if(may_be_null(item) || item.is_array || item.is_list()) { return ""; }
+            one : string = written_value(item, out + "_each", out);
+            if(one == "") { return ""; }
+            return `
+                $out.begin_array();
+                foreach(${out}_each in $value) {
+                    $out.next_item();
+                    $one
+                }
+                $out.end_array();
+            `;
+        }
+        return "";
+    }
+
+    private static def read_value(type: declared_type, held: string, from: string) : string {
+        source : string = type.plain_source();
+        name : string = type.class_name;
+        if(source == "std#string") { return `$held : std#string = $from.text();`; }
+        if(source == "_int64") { return `$held : _int64 = std.io#io_strings.parse_int($from.text());`; }
+        if(is_whole_number(source)) { return `$held : $source = std.io#io_strings.parse_int($from.text());`; }
+        if(source == "decimal") { return `$held : decimal = $from.number();`; }
+        if(source == "bool") { return `$held : bool = $from.flag();`; }
+        if(is_whole_class(name)) { return `$held : $source = std.io#io_strings.parse_int($from.text());`; }
+        if(name == "std#double") { return `$held : $source = $from.number();`; }
+        if(is_time(name)) { return `$held : $source = $name.parse($from.text());`; }
+        if(type.is_enum) { return `$held : $source = ${type.class_name}.from_name($from.text())!!;`; }
+        if(type.has_annotation("std.json#json")) { return `$held : $source = $source.read_json($from);`; }
+        if(type.is_list()) {
+            item : declared_type = type.item()!!;
+            if(may_be_null(item) || item.is_array || item.is_list()) { return ""; }
+            one : string = read_value(item, held + "_item", from);
+            if(one == "") { return ""; }
+            return `
+                $held := new $source();
+                $from.begin_array();
+                while($from.next_item()) {
+                    $one
+                    $held.add(${held}_item);
+                }
+            `;
+        }
+        return "";
+    }
+}

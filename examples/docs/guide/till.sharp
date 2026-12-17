@@ -1,0 +1,51 @@
+mod shop;
+
+import ( std.testing )
+
+class till {
+    total : _int64 = 0;
+    items : _int64 = 0;
+
+    def add(price: _int64) {
+        if(price < 0) {
+            throw new exception("a price cannot be negative");
+        }
+        total += price;
+        items++;
+    }
+
+    def discounted(percent: _int64) : _int64 {
+        if(percent <= 0) {
+            return total;
+        }
+        if(percent >= 100) {
+            return 0;
+        }
+        return total - (total * percent) / 100;
+    }
+
+    def receipt() : string {
+        return "items: $items, total: $total";
+    }
+}
+
+def main() {
+    t := new till();
+    t.add(5);
+    println(t.receipt());
+}
+
+tests "till" {
+    test "prices add up" {
+        t := new till();
+        t.add(4);
+        t.add(6);
+        expect(t.total == 10);
+    }
+
+    test "a discount comes off" {
+        t := new till();
+        t.add(200);
+        expect(t.discounted(10) == 180);
+    }
+}

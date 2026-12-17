@@ -1,0 +1,28 @@
+mod std;
+
+/**
+ * exit() INSIDE A TEST: the test ends, not the whole run.
+ *
+ * A program ends with `exit(code)`, and that is what it should do - in a test
+ * it would take every other test with it. So while a test runs (std.testing
+ * says so: `ends_the_test`), exit(code) throws this instead. It is not an
+ * `exception`: a `catch(e: exception)` in the program does not stop it, just
+ * as nothing stops the real exit. A test reads the code with exit_code_of:
+ *
+ *      test "a bad argument exits with 2" {
+ *          expect(exit_code_of { main({ "--threads", "0" }); }).should_be(2);
+ *      }
+ *
+ * One that nobody reads fails its test with the code in the message.
+ */
+stable class program_exit base throwable {
+    /** the code the program asked to end with */
+    code : _int64;
+
+    program_exit(code: _int64) -> base("exit(" + code + ") was called: in a test it ends the test, not the program (exit_code_of { ... } reads the code)") {
+        self->code = code;
+    }
+
+    /** 1 while a test runs (std.testing sets it): exit() throws a program_exit then */
+    static ends_the_test : _int64 = 0;
+}

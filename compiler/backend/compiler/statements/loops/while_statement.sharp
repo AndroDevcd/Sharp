@@ -28,7 +28,9 @@ def analyse_while(context: analysis_context, node: _int64) : bound_statement {
     loop.is_endless = is_constant_true(loop.condition);
 
     context.enter_frame(FRAME_LOOP, loop);
+    loop.pass_record = context.open_loop_scope();
     loop.body = analyse_part(context, context.tree.next_sibling!![condition_node]);
+    context.close_scope();
     context.leave_frame();
     return loop;
 }
@@ -39,7 +41,9 @@ def analyse_do_while(context: analysis_context, node: _int64) : bound_statement 
     loop := new bound_do_while(context.unit, node);
 
     context.enter_frame(FRAME_LOOP, loop);
+    loop.pass_record = context.open_loop_scope();
     loop.body = analyse_part(context, body_node);
+    context.close_scope();
     context.leave_frame();
 
     if(body_node >= 0 && context.tree.next_sibling!![body_node] >= 0) {

@@ -13,11 +13,10 @@ import (
  *     downloads := new semaphore(4);           // at most 4 at once
  *
  *     for(i : _int64 = 0; i < 100; i++) {
- *         launch(downloads, { s: object ->
- *             limit := s as semaphore;
+ *         launch(downloads) { limit ->
  *             limit.acquire();
  *             try { fetch_next(); } finally { limit.release(); }
- *         });
+ *         };
  *     }
  *
  *     downloads.with_permit({ -> fetch_next(); });     // the same, for an in-line block

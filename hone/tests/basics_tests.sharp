@@ -52,7 +52,12 @@ tests "hone.address" {
         expect(chosen.version!!).should_be("1.2.3");
         with_v := package_request.parse("github.com/a/b@v0.4.1");
         expect(with_v.version!!).should_be("0.4.1");
-        expect_throws<hone_error>() { package_request.parse("github.com/a/b@1.2"); };
+        expect(package_request.parse("github.com/a/b@1.2.x").version!!).named("a range").should_be("1.2.x");
+        expect(package_request.parse("github.com/a/b@[1.0, 2.x]").version!!).named("a window").should_be("[1.0, 2.x]");
+        said := fixture.error_of() { package_request.parse("github.com/a/b@1.2"); };
+        expect(said).named("two numbers").should_contain("`1.2` is not a version or a range");
+        expect(said).named("the forms").should_contain("1.2.x (any patch of 1.2)");
+        expect_throws<hone_error>() { package_request.parse("github.com/a/b@~1.2"); };
     }
 }
 

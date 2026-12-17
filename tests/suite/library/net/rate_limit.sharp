@@ -708,6 +708,24 @@ tests "suite.library.net.rate_limit" {
             expect(limits.client_address(sample_call("172.31.255.255", "198.51.100.9"))).should_be("198.51.100.9");
             expect(limits.client_address(sample_call("172.32.0.1", "198.51.100.9"))).should_be("172.32.0.1");
         }
+        test "version 6 proxies, and version 4 ones written the version 6 way" {
+            limits := rate_limiting.of(new http_server());
+            limits.trust_proxy("fd00::/8").trust_proxy("::1").trust_proxy("10.0.0.0/8");
+            expect(limits.client_address(sample_call("fd12:3456::1", "198.51.100.9"))).named("in fd00::/8").should_be("198.51.100.9");
+            expect(limits.client_address(sample_call("::1", "2001:db8::7"))).named("::1 exactly").should_be("2001:db8::7");
+            expect(limits.client_address(sample_call("[::1]", "198.51.100.9"))).named("in brackets").should_be("198.51.100.9");
+            expect(limits.client_address(sample_call("::ffff:10.1.2.3", "198.51.100.9"))).named("::ffff: form of 10/8").should_be("198.51.100.9");
+            expect(limits.client_address(sample_call("2001:db8::5", "198.51.100.9"))).named("not trusted").should_be("2001:db8::5");
+        }
+        test "a range that is not one is refused when it is said, not skipped later" {
+            limits := rate_limiting.of(new http_server());
+            refused := false;
+            try { limits.trust_proxy("10.0.0.0/33"); } catch(bad: parse_exception) { refused = true; }
+            expect_true(refused);
+            refused = false;
+            try { limits.trust_proxy("proxy.example"); } catch(bad: parse_exception) { refused = true; }
+            expect_true(refused);
+        }
         test "the limits of a server are the same each time they are asked for" {
             web := new http_server();
             expect_true(rate_limiting.of(web) == rate_limiting.of(web));
@@ -987,7 +1005,7 @@ tests "suite.library.net.rate_limit" {
             expect(http.GET(root + "/few").status).should_be(429);
         }
         test "filling works through a shared backend too" {
-            served!!.rate_limits().use_cas(new memory_backend().cas());
+            served!!.rate_limits().use_cas(new memory_backend().exact());
             served!!.rate_limits().fill("limited_service.few", rate_limiting.address_key("127.0.0.1"), 3);
             expect(http.GET(root + "/few").status).should_be(429);
             served!!.rate_limits().use_counters(new memory_backend().counters());

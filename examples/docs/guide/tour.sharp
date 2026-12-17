@@ -1,0 +1,68 @@
+mod app;
+
+interface shape {
+    def name() : string;
+    def area() : decimal;
+}
+
+class circle : shape {
+    radius : decimal;
+    circle(radius: decimal) { self->radius = radius; }
+
+    override def name() : string { return "circle"; }
+    override def area() : decimal { return 3.14159 * radius * radius; }
+}
+
+class rectangle : shape {
+    width : decimal;
+    height : decimal;
+    rectangle(width: decimal, height: decimal) {
+        self->width = width;
+        self->height = height;
+    }
+
+    override def name() : string { return "rectangle"; }
+    override def area() : decimal { return width * height; }
+}
+
+// a generic function: one definition, any type
+def largest<T>(items: list<T>, score: (T)(decimal)) : T {
+    best := items.at(0);
+    foreach(item in items) {
+        if(score(item) > score(best)) { best = item; }
+    }
+    return best;
+}
+
+// `shape?` may be null, and the compiler makes you deal with that
+def find(shapes: list<shape>, name: string) : shape? {
+    foreach(s in shapes) {
+        if(s.name() == name) { return s; }
+    }
+    return null;
+}
+
+def corners(s: shape) : decimal {
+    when(s.name()) {
+        "circle" -> { return 0; }
+        "rectangle", "square" -> { return 4; }
+    }
+    return 3;
+}
+
+def main() {
+    shapes := new list<shape>();
+    shapes.add(circle(2));                  // `new` is optional
+    shapes.add(rectangle(3, 5));
+
+    foreach(s in shapes) {
+        println("${s.name()}: area ${s.area()}, ${corners(s)} corners");
+    }
+
+    // a block after a call is its last argument, and `it` is its parameter
+    big := largest<shape>(shapes) { it.area() };
+    println("largest: ${big.name()}");
+
+    missing := find(shapes, "triangle");
+    println("triangle: " + (missing?.name() ?: "not found"));
+}

@@ -295,6 +295,20 @@ class dictionary<k, v> : loopable<pair<k,v> > {
         return result;
     }
 
+    /** "{k=v, ...}", as Kotlin writes a map: key=value in the order the keys were added, text unquoted, null as `null` (see map_text). O(n). */
+    override def to_string() : string? {
+        out := new string_builder();
+        out.append("{");
+        item : dictionary_entry<k, v>? = oldest;
+        while(item != null) {
+            if(item != oldest) { out.append(", "); }
+            map_text<k, v>.write_entry(out, item!!.key, item!!.value, self);
+            item = item!!.after;
+        }
+        out.append("}");
+        return out.to_string()!!;
+    }
+
     /**
      * The pairs as an array, in the order they were added (`first` is the
      * key, `second` the value), or null when there are none. It is what

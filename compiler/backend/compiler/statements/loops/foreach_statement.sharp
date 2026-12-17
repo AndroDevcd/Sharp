@@ -57,13 +57,13 @@ def analyse_foreach(context: analysis_context, node: _int64) : bound_statement {
     body_node : _int64 = 0 - 1;
     if(collection_node >= 0) { body_node = tree.next_sibling!![collection_node]; }
 
-    context.open_scope();
-
-    // the collection, before the variable exists
+    // the collection, before the variable exists - and outside the loop's scope: it is read once, before
+    // the first pass, so a lambda in it belongs to the code around the loop
     array : bound_expression = new bound_error(context.unit, node, types.error_type);
     if(collection_node >= 0) {
         array = collection_as_array(context, analyse_value(context, collection_node, null), collection_node);
     }
+    pass_record := context.open_loop_scope();
     item_type : resolved_type = types.error_type;
     if(array.type.kind != RT_ERROR) { item_type = array.type.element_type(); }
 
@@ -87,6 +87,7 @@ def analyse_foreach(context: analysis_context, node: _int64) : bound_statement {
     array_variable := context.hidden_local("foreach array", array.type, node);
     index_variable := context.hidden_local("foreach position", types.int64, node);
     loop := new bound_foreach(context.unit, node, variable, array, item_type, how, array_variable, index_variable);
+    loop.pass_record = pass_record;
 
     context.enter_frame(FRAME_LOOP, loop);
     loop.body = analyse_part(context, body_node);

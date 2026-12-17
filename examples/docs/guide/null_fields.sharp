@@ -1,0 +1,42 @@
+mod app;
+
+class player {
+    name : string;
+    const lives : _int64 = 3;
+    private points : _int64 = 0;
+    best : _int64? = null;                          // a number that may be null
+    team : list<string> = new list<string>();       // cannot be null, so it is given a value
+    friend : player? = null;                        // may be missing
+    excuse coach : player;                          // set later
+
+    player(name: string) { self->name = name; }
+
+    def score(more: _int64) : self { points += more; return self; }
+
+    def finish() : self {
+        if(points > (best ?: 0)) { best = points; }
+        points = 0;
+        return self;
+    }
+}
+
+def main() {
+    ada := new player("ada");
+    println("best so far: " + (ada.best ?: 0));
+
+    ada.score(40).score(2).finish();
+    println("best now: " + ada.best!!);
+
+    with(ada.best) as n {
+        println("one more would be " + (n + 1));
+    } else {
+        println("no game yet");
+    }
+
+    println("friend: " + (ada.friend?.name ?: "nobody"));
+    try {
+        println(ada.friend!!.name);
+    } catch(nobody: nullptr_exception) {
+        println("!! on null throws");
+    }
+}

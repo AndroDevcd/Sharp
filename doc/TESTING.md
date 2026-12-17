@@ -5,14 +5,14 @@ One command runs every test: `test.py` at the top of the repository (`python tes
 
 ## The four tiers
 
-| tier | command | what it does | time (measured here, 10 Dec 2026) |
+| tier | command | what it does | time |
 |---|---|---|---|
 | A pinpoint | `test.py try <file>`, `test.py suite <group>`, `test.py hone <group>` | one program, one group of the suite | seconds to two minutes |
-| B check | `test.py check` | the files you changed (git) -> suite groups through `tests/test_map.txt`, run in FAST mode, plus a smoke set (language, control, functions, strings, collections, ...), on this machine's own system | a change in one stdlib module: 27 s on the Windows VM (compiler and VM already built; 7529 tests); a hone change: 52 s (hone's 183 tests + the smoke); three heavy library groups + smoke in fast mode: 81 s (5 skipped as slow). A compiler change rebuilds the compiler in WSL first (not measured) |
-| C before a push | `test.py check --all-groups --both` | every group of the suite in fast mode, Windows VM and Linux VM | about 3 minutes on one system (the whole suite plain took 154 s on the Linux VM, 87 s of it tests); not measured on both |
-| D nightly | `test.py nightly` (`test.py full` is the same, with a warning) | everything: the suite four ways, kind checks, codegen, self-hosting, collector stress, the ARM JIT under qemu (smoke first, then the whole library), the Windows half, plugin, hone | HOURS (the ARM JIT under qemu alone is one to four; stress about 30 minutes) |
+| B check | `test.py check` | the files you changed (git) -> suite groups through `tests/test_map.txt`, run in FAST mode, plus a smoke set (language, control, functions, strings, collections, ...), on this machine's own system | about a minute or two when the compiler and the VM are built already; a compiler change rebuilds the compiler in WSL first |
+| C before a push | `test.py check --all-groups --both` | every group of the suite in fast mode, Windows VM and Linux VM | a few minutes on each system |
+| D nightly | `test.py nightly` (`test.py full` is the same, with a warning) | everything: the suite four ways, kind checks, codegen, self-hosting, collector stress, the ARM JIT under qemu (smoke first, then the whole library), the Windows half, plugin, hone | HOURS (most of it the ARM JIT under qemu) |
 
-EVERY run ends with how long it took, as its very last line (`took 7 min 32 s`).
+EVERY run ends with how long it took, as its very last line (`took ...`).
 
 THE OPTIMIZER'S PROOFS (array guards, bounds checks) take the null test and the length test out of the x64 machine code. A wrong proof is memory read or written outside an array, which shows nowhere. Test 24 (`test.py only 24`, part of `vm full` and the nightly) runs the suite's -O program with `SHARP_X64_UNCHECKED=check`: the tests stay in the code and a wrong proof is a crash (SIGILL, with the stack). The same switch by hand: `SHARP_X64_UNCHECKED=check test.py suite suite.jit O` (on Windows also `WSLENV=SHARP_X64_UNCHECKED`).
 
@@ -20,37 +20,27 @@ Options of `check`: `--linux`, `--windows`, `--both`, `--all-groups`, `--plan` (
 `--files a b` (as if these files were the changed ones), `--groups` (list every group), or group names
 (`test.py check suite.library.net`). It prints the changed files, the groups picked and why, the estimate and the memory plan,
 builds only what changed (compiler: WSL, handed to Windows; Windows VM when `runtime/` changed; fingerprints in
-`build/test/check_stamps.json`), and ends with one line: `CHECK: PASS (N tests, M skipped as slow) in X s`.
+`build/test/check_stamps.json`), and ends with one line: `CHECK: PASS` or `CHECK: FAIL`, with the number of tests.
 Files no rule covers are listed as `unmapped` and fall back on the part that owns them.
 
-## Where the time goes (whole suite, plain, Linux VM, 10 December 2026)
+## Where the time goes
 
-16412 tests, 154 s from start to end: about 60 s of it compiling the suite, the tests themselves add up to 87 s.
-`test.py suite -test-times 70` (or `SHARP_TEST_TIMES=1`) prints this table after the summary.
+A good part of a suite run is compiling its one program. Of the tests, the slow ones are in the library's network, file,
+process and concurrency groups (the language groups take almost nothing). `test.py suite -test-times 70`
+(or `SHARP_TEST_TIMES=1`) prints the slowest tests and each group's time after the summary.
 
-Groups (seconds of test time): library.net 23.5, io 10.6, sync 7.4, misc2 6.8, observability 5.7, compress2 5.0, system 4.7,
-sql 4.4, crypto2 4.1, coroutines 3.7, concurrency 1.9, ipc 1.5; everything else under 1 s each (the language, jit, strings,
-arrays, classes, functions: together under 0.5 s).
-
-The slowest tests: print_is_seen 3.05, http_server slow_handlers 3.03 and 3.02, signals 3.02, file_stream_turns random walk 2.64,
-deflate_streams pieces 1.92, trace_spans slow exporter 1.54, uncaught_coroutine 1.39, mysql_server silent server 1.08,
-benchmarks real_time 1.07, ecdsa p-521 forged 1.04, lock nesting 1.02, rate_backends SQL kit 0.97, https slowloris 0.94, gc_limit 0.93
-(the full 70 are printed by the command above).
-
-The suite is not what makes the old full run take hours. The numbered tests are: 8 (the suite four ways), 7 codegen, 13
+The suite is not what makes the nightly run take hours. The numbered tests are: 8 (the suite four ways), 7 codegen, 13
 self-hosting, 18 collector stress, and above all 17 (the whole suite under qemu on ARM).
 
 ## @slow
 
 `@slow("why")` on a test or a group (declared in std.testing, like `@flaky`). A FAST run (`SHARP_TEST_FAST=1` or the argument
 `-test-fast`; `check` always does it) leaves these out, shows each as `skip ... (skipped (slow: why))` and counts them
-(`N skipped as slow`). A normal run runs them. Tag by measured time (1.4 s and up), not by feeling.
-Tagged on 10 December 2026: print_is_seen, signals, uncaught_coroutine (each starts a program of its own), http_server slow_handlers (2),
-file_stream_turns random walk, deflate_streams pieces, trace_spans slow exporter: 8 tests, 19.6 s of the 87.
+(`N skipped as slow`). A normal run runs them. Tag by measured time (`-test-times`; a second and a half or more is slow), not by feeling.
 
 ## The suite without the library: `test.py suite language`
 
-Four fifths of the suite's lines are `tests/suite/library`, which guards the standard library. When the work is on the
+Most of the suite's lines are `tests/suite/library`, which guards the standard library. When the work is on the
 language, the compiler or the VM, `test.py suite language` builds the one program WITHOUT that folder (`sharpc -ignoredir`)
 and runs what is left: language, classes, functions, strings, arrays, control, generics, jit, exceptions, concurrency,
 isolated. A much shorter compile; the run was already short. Groups may follow (`test.py suite language suite.jit`), and
@@ -58,8 +48,14 @@ isolated. A much shorter compile; the run was already short. Groups may follow (
 
 ## Writing a test (so that the suite does not bloat)
 
-The suite reached 16,600 `test` declarations, half of them one-liners, with runs of them that differed only in the input
-value (`"is_prime(0)"`, `"is_prime(1)"` ... as sixteen tests). Count without value; compile time follows lines. The rule:
+A test is a declaration: `tests "group" { }` holds `test "name" { }`, with `before_each` / `after_each` inside
+(compiler/doc/tests.md; std.testing is the library side). `@slow("why")` and `@flaky` (or `@flaky(3)`: three more tries)
+go in front of a test or a group; `note("what", value)` adds a line under the test in the report. How the suite is laid out:
+tests/suite/README.md. One file alone: `test.py try -tests <file>`.
+
+The suite once grew to many thousands of `test` declarations, half of them one-liners, with runs of them that differed
+only in the input value (`"is_prime(0)"`, `"is_prime(1)"` ... each its own test). Count without value; compile time follows
+lines. The rule:
 
 - ONE test per behaviour, not per input. A table of inputs is one test, each row named so that the report still says which
   one failed: `expect(gcd(12, 18)).named("gcd(12, 18)").should_be(6);` - for a bool, `expect(cond, "gcd(0, 0) is 0")`.
@@ -78,14 +74,15 @@ area needs one line. Then run `python -m unittest discover -s build-scripts/test
 
 ## Memory
 
-A compile takes about 600 MB. How many tests and jobs run at once is decided in one place (`build-scripts/steps/capacity.py`)
-from the FREE memory (Windows GlobalMemoryStatusEx, Linux MemAvailable, in WSL the lesser of that and what Windows has free), and
-printed: `running 2 tests at once, 3 jobs inside each: 3.1 GB free`. `TEST_JOBS` and `TEST_GROUPS` are caps, never exceeded.
-On a short machine do not start two heavy things at once (a full run once took all 31 GB and was killed).
+A compile takes several hundred MB. How many tests and jobs run at once is decided in one place
+(`build-scripts/steps/capacity.py`) from the FREE memory (in WSL, the lesser of WSL's and what Windows has free), and the run
+prints its plan (`running 2 tests at once, 3 jobs inside each: ... free`). `TEST_JOBS` and `TEST_GROUPS` are caps, never
+exceeded. On a short machine do not start two heavy things at once: a full run can take all the memory there is and be killed.
 
 ## The numbered tests
 
 `test.py numbers` lists them: 1 build, 2 library compiles, 3 suite compiles, 4 frontend, 5 backend, 6 helps, 7 codegen, 8 the suite
 four ways, 9 and 10 kind checks, 11 repository programs, 12 driver, 13 self-hosting, 14 editor files, 15 native interface, 16 debugger,
-17 ARM JIT (whole suite under qemu, limit `ARM_SECONDS`, default 4 hours), 18 collector stress, 19 accessor machine code,
-20 the chain, 21 compatibility, 22 annotation stress, 23 the ARM smoke (a few groups under qemu in fast mode; 17 does not start when it fails).
+17 ARM JIT (whole suite under qemu, time limit `ARM_SECONDS`), 18 collector stress, 19 accessor machine code,
+20 the chain, 21 compatibility, 22 annotation stress, 23 the ARM smoke (a few groups under qemu in fast mode; 17 does not start when it fails),
+24 the proof check (the -O program of 8 with `SHARP_X64_UNCHECKED=check`).

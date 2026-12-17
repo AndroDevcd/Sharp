@@ -118,7 +118,7 @@ class health_check {
                 took : _int64 = now_ms() - run_in_flight.began();
                 return new check_outcome(check_name, check_result.down("timed out after " + limit_ms + " ms"), took, false, critical);
             }
-            thread.sleep(1);
+            thread.sleep_real(1);
         }
         return new check_outcome(check_name, run_in_flight.result(), run_in_flight.took(), false, critical);
     }

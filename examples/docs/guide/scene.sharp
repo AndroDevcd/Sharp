@@ -1,0 +1,24 @@
+mod app;
+
+import (
+    std.guikit.*
+)
+
+def main() {
+    gui.run("Yard", 900, 600, { ->
+        return scene {
+            camera().orbit();                                   // drag to look round, wheel to zoom
+            sun().from(0.6, 0.7, 0.4).shadows();
+            ground(30).texture(made_texture("grass", 1), 10);
+
+            cube(1).at(0, 0.5, 0).color(0xD63031FF).spin(40);
+            sphere(0.5).at(2, 0.5, 0).color(0xC0C8D0FF).shiny(0.9);
+            add(tree(7)).at(0 - 3, 0, 0 - 2);
+            group {                                             // a street lamp: moves as one thing
+                cylinder(0.06, 2.4).at(0, 1.2, 0).color(0x2D3436FF);
+                sphere(0.18).at(0, 2.5, 0).color(0xFFE9A0FF).glow(1);
+                lamp().at(0, 2.5, 0).reach(7);
+            }.at(3, 0, 2);
+        };
+    });
+}

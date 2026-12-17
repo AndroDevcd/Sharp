@@ -5,10 +5,12 @@ import (
     std.di,
     std.io,
     std.io.fiber,
+    std.io.console,
     std.io.coroutines,
     std.net,
     std.system,
-    std.keystone
+    std.keystone,
+    std.ipc
 )
 
 /**
@@ -26,6 +28,9 @@ import (
  *      programs := test_programs();        commands answer without being run       mock_process_hal
  *      keys := test_signals();             Ctrl+C when the test says so            mock_signal_hal
  *      net := test_network();              servers answer what the test says       mock_network_hal
+ *      con := test_console();              what is printed is kept, input is given mock_console_hal
+ *      procs := test_processes();          @child_process classes run in the test  mock_processes
+ *      ipc := test_ipc();                  other programs (@ipc) are the test's    mock_ipc
  *      store := test_keystone();           Keystone databases live in memory       mock_keystone_engine
  *
  * Each is a provide<...>() of the library's own stand-in (std.di): it ends
@@ -69,6 +74,27 @@ def test_files() : mock_disk_hal {
 }
 
 /**
+ * From here to the end of this test the console is the test's: what the
+ * program prints - println and eprintln, from any thread - is kept to be
+ * looked at instead of shown, and what it reads is what the test gave.
+ *
+ *      test "a bad argument prints the usage" {
+ *          con := test_console();
+ *          run({ "--threads", "0" });                  // the program's own code, unchanged
+ *          expect(con.err_lines()).should_be({ USAGE, "error: --threads must be 1..32" });
+ *          expect(con.out_text()).should_be("");
+ *      }
+ *
+ *      con.input("yes\n");                             // what read_line() reads next
+ */
+def test_console() : mock_console_hal {
+    only_in_a_test("test_console()");
+    con := new mock_console_hal();
+    provide<console_device>() { return con as console_device; };
+    return con;
+}
+
+/**
  * From here to the end of this test the time is the test's: it is
  * 2000-01-01T00:00:00Z and stands still until the test moves it.
  *
@@ -85,7 +111,14 @@ def test_files() : mock_disk_hal {
  *      time.advance_minutes(40);                   // ... which is over now, at once
  *      baking.join();
  *
- * A thread's sleep, a timeout and a timer still wait in real time.
+ * A thread's sleep - and every wait std.resilience makes between tries - is
+ * over at once and moves the time by its length; every sleep and delay is
+ * written down, to be checked:
+ *
+ *      fetcher.fetch(url);                         // retries three times, sleeping between
+ *      expect(time.sleeps()).should_be({ 200, 400, 800 });
+ *
+ * A timeout and a timer still wait in real time.
  */
 def test_time() : mock_time_hal {
     only_in_a_test("test_time()");
@@ -257,4 +290,75 @@ def test_signals() : mock_signal_hal {
     keys := new mock_signal_hal();
     provide<signal_source>() { return keys as signal_source; };
     return keys;
+}
+
+/**
+ * From here to the end of this test, every @child_process class (std.ipc) runs in
+ * the test itself: start(), pool(n) and launch(...) start no process. The
+ * children it pretends are numbered from 10000, one after the other:
+ *
+ *      test "the service adds, in its own child" {
+ *          procs := test_processes();
+ *          worker := adder.start();
+ *          expect(worker.add(2, 3)).should_be(5);
+ *          expect(procs.started()).should_be(1);
+ *          expect(worker.process_id()).should_be(10000);
+ *      }
+ *
+ *      procs.crash(10001);                             // as if that child died: the next id takes its place
+ *      expect(procs.launched("checker")).should_be(1); // jobs run in the test too
+ */
+def test_processes() : mock_processes {
+    only_in_a_test("test_processes()");
+    procs := new mock_processes();
+    provide<mock_processes>() { return procs; };
+    return procs;
+}
+
+/**
+ * From here to the end of this test the other programs are the test's
+ * (std.ipc): an @ipc client's call goes to a service the test pretends, or
+ * to a host this program serves - started with start() or serve(), which
+ * then returns - and no socket is opened. Pretend programs are numbered
+ * from 10000.
+ *
+ *      test "the client talks to another program" {
+ *          ipc := test_ipc();
+ *          ipc.service("adder_service").on("add") { it.respond(42); };
+ *          expect(new adder_service_client().add(2, 3)).should_be(42);
+ *          expect(ipc.last().args()).should_be("[2,3]");
+ *      }
+ *
+ *      new adder_service_host(new adder_impl()).start();
+ *      caller := ipc.client("adder_service");          // another program: id 10000
+ *      caller.calls { new adder_service_client().add(1, 2); };
+ *      expect(ipc.last().caller_id()).should_be(10000);
+ */
+def test_ipc() : mock_ipc {
+    only_in_a_test("test_ipc()");
+    ipc := new mock_ipc();
+    provide<mock_ipc>() { return ipc; };
+    return ipc;
+}
+
+/**
+ * The code `block` exited with: run it - a call of the program's `main`, or
+ * of anything that may call exit() - and give the code of its exit(code), or
+ * 0 when it ended without one. Inside a test exit() ends only the test
+ * (std, program_exit), so the line that calls it can be tested like any other:
+ *
+ *      test "a bad argument exits with 2" {
+ *          expect(exit_code_of { main({ "--threads", "0" }); }).should_be(2);
+ *      }
+ *
+ * (A `main` that returns its code is simply called: expect(main({ "x" })).should_be(1).)
+ */
+def exit_code_of(block: ()()) : _int64 {
+    only_in_a_test("exit_code_of { }");
+    try {
+        block();
+    } catch(ended: program_exit) {
+        return ended.code;
+    }
+    return 0;
 }

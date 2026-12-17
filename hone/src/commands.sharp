@@ -43,15 +43,20 @@ class hone_commands {
         return new file(folder + "/settings.json").is_file();
     }
 
-    /** `hone install <package>[@version]`: onto this machine, with everything it needs. It needs no project and changes none. */
+    /**
+     * `hone install <package>[@version]`: onto this machine, with everything it needs. It needs no project and changes none.
+     * A range (`@1.2.x`, `@^1.2`) installs the newest version inside it; no version, the newest there is.
+     */
     def install_package(written: string) {
         request := package_request.parse(written);
         address : string = request.address.text();
-        version : string = request.version != null ? request.version!! : newest_version_of(request.address).text();
+        asked : string = request.version != null ? request.version!! : newest_version_of(request.address).text();
         had := names_in_cache();
         wanted := new dictionary<string, string>();
-        wanted.put(address, version);
+        wanted.put(address, asked);
         answer := machine_resolver().resolve(wanted);
+        version : string = answer.find(address)!!.package.version.text();
+        warn(answer);
 
         installed_now : bool = false;
         foreach(item in answer.items) {
@@ -63,7 +68,7 @@ class hone_commands {
         }
         if(!installed_now) { say(address + " " + version + " is already installed"); }
         if(in_a_project() && !project().packages().contains_key(address)) {
-            say("add it to this project with:  hone add " + address + "@" + version);
+            say("add it to this project with:  hone add " + address + (asked.contains(" ") ? " \"" + asked + "\"" : "@" + asked));
         }
     }
 
@@ -96,6 +101,7 @@ class hone_commands {
         rs := new resolver(context, files, before, links);
         rs.downloads = true;
         answer := rs.resolve(wanted);
+        warn(answer);
         count : _int64 = 0;
         foreach(item in answer.items) { if(!item.package.linked) { count++; } }
         if(locked) {
@@ -121,10 +127,13 @@ class hone_commands {
             foreach(address in wanted.keys()) {
                 if(links.contains_key(address)) { continue; }
                 entry := before.at(address);
-                asked := semver.parse(wanted.at_or_default(address, ""));
+                asked := wanted_versions.read(wanted.at_or_default(address, ""), address, "this project");
                 if(entry == null) { problems.add("settings.json lists " + address + " but the lock does not"); }
-                else if(asked != null && asked!!.text() != entry!!.version) {
-                    problems.add("settings.json wants " + address + " " + asked!!.text() + " but the lock has " + entry!!.version);
+                else {
+                    at := semver.parse(entry!!.version);
+                    if(at == null || !asked.matches(at!!)) {
+                        problems.add("settings.json wants " + address + " " + asked.text() + " but the lock has " + entry!!.version);
+                    }
                 }
             }
         }
@@ -161,6 +170,10 @@ class hone_commands {
     /** `hone uninstall <package>[@version]`: that version off this machine, or with no version every version of it */
     def uninstall(written: string) {
         request := package_request.parse(written);
+        if(request.version != null && semver.parse(request.version!!) == null) {
+            throw new hone_error("uninstall takes one version, not a range: " + request.version!!)
+                .with_help("hone uninstall " + request.address.text() + "@1.2.3, or no version for every version; `hone packages` lists what is installed");
+        }
         address : string = request.address.text();
         doomed := new list<cached_version>();
         foreach(item in context.cache.installed()) {
@@ -177,7 +190,7 @@ class hone_commands {
             total = total + file_utils.size_of_tree(item.folder);
         }
         say("this removes " + address + " " + io_strings.join(versions, ", ") + "  (" + package_listing.size_text(total) + ")");
-        foreach(line in needed_by_installed(address)) { say("  " + line); }
+        foreach(line in needed_by_installed(address, doomed)) { say("  " + line); }
         say("a project that uses " + (doomed.size() == 1 ? "it" : "them") + " has to run `hone install` again to get " + (doomed.size() == 1 ? "it" : "them") + " back");
         if(!context.ask("remove " + (doomed.size() == 1 ? "it" : "them") + "?")) {
             say("nothing was removed");
@@ -187,16 +200,33 @@ class hone_commands {
         say("removed " + address + " " + io_strings.join(versions, ", "));
     }
 
-    /** the installed packages (other than another version of itself) that need `address`: "github.com/a/b 1.2.0 needs it" */
-    private def needed_by_installed(address: string) : list<string> {
+    /**
+     * the installed packages (other than another version of itself) left without a version of `address` they can use
+     * once `doomed` is removed: one asks for a range that a doomed version is inside and no version that stays is
+     * ("still needed by github.com/a/top 1.0.0 (it asks for 1.x)"). A package that asks for a version kept is fine.
+     */
+    private def needed_by_installed(address: string, doomed: list<cached_version>) : list<string> {
+        removed := new list<semver>();
+        kept := new list<semver>();
+        foreach(item in context.cache.installed()) {
+            if(item.address != address) { continue; }
+            parsed := semver.parse(item.version);
+            if(parsed == null) { continue; }
+            going := false;
+            foreach(gone in doomed) { if(gone.version == item.version) { going = true; } }
+            if(going) { removed.add(parsed!!); } else { kept.add(parsed!!); }
+        }
         found := new list<string>();
         foreach(item in context.cache.installed()) {
             if(item.address == address) { continue; }
             settings := project_files.settings_of(item.folder);
             if(settings == null) { continue; }
             try {
-                if(project_files.packages_of(settings!!, item.address).contains_key(address)) {
-                    found.add("still needed by " + item.address + " " + item.version);
+                asked := project_files.packages_of(settings!!, item.address).at(address);
+                if(asked == null) { continue; }
+                wanted := wanted_versions.read(asked!!, address, item.address);
+                if(wanted.newest(removed) != null && wanted.newest(kept) == null) {
+                    found.add("still needed by " + item.address + " " + item.version + " (it asks for " + wanted.text() + ")");
                 }
             } catch(unreadable: hone_error) { }
         }
@@ -204,10 +234,16 @@ class hone_commands {
     }
 
     /**
-     * `hone update [package]`: the NEWEST version of what is installed, onto this machine (no project is needed or changed).
-     * Old versions stay: a project locked to one keeps building. A new major version, or updating everything, asks first.
+     * `hone update [package]`. In a project: its packages (or the one named) move to the newest version inside the
+     * range settings.json asks for, never outside it; what is needed is downloaded, and packages.lock is written.
+     * Outside a project: the NEWEST version of what is installed, onto this machine (old versions stay: a project
+     * locked to one keeps building). A new major version, or updating everything, asks first.
      */
     def update(name: string?) {
+        if(in_a_project()) {
+            update_project(name);
+            return;
+        }
         newest_have := new dictionary<string, semver>();
         foreach(item in context.cache.installed()) {
             parsed := semver.parse(item.version);
@@ -252,29 +288,69 @@ class hone_commands {
         foreach(step in plan) {
             wanted := new dictionary<string, string>();
             wanted.put(step.address, step.new_version.text());
-            machine_resolver().resolve(wanted);
+            warn(machine_resolver().resolve(wanted));
             say("installed " + step.address + " " + step.new_version.text() + " (" + step.old_version.text() + " is still installed)");
         }
-        project_hints();
     }
 
-    /** inside a project: the packages of its lock that a newer installed version exists for, and how to move to it */
-    private def project_hints() {
-        if(!in_a_project()) { return; }
-        locked := project().read_lock();
-        foreach(address in locked.keys()) {
-            used := semver.parse(locked.at_or_default(address, new lock_entry("", "", "")).version);
-            if(used == null) { continue; }
-            newest := semver.newest(context.cache.versions_of(package_address.parse(address)));
-            if(newest != null && newest!!.is_newer_than(used!!)) {
-                say("this project uses " + address + " " + used!!.text() + "; " + newest!!.text() + " is installed:  hone add " + address);
+    /** `hone update [package]` in a project: the newest version inside each range (the one named, or all), and the lock written */
+    private def update_project(name: string?) {
+        files := project();
+        wanted := files.packages();
+        before := files.read_lock();
+        if(wanted.size() == 0) {
+            say("nothing to update: settings.json lists no packages");
+            return;
+        }
+        rs := new resolver(context, files, before, files.read_links());
+        rs.downloads = true;
+        moved : string = "";
+        if(name != null) {
+            moved = package_address.parse(name!!).text();
+            if(!wanted.contains_key(moved) && !before.contains_key(moved)) {
+                throw new hone_error(moved + " is not used by this project").with_help("`hone list` shows what it uses");
+            }
+            rs.move(moved);
+        } else {
+            rs.move_all();
+        }
+        answer := rs.resolve(wanted);
+        files.write_lock(answer.to_lock(before));
+        warn(answer);
+
+        changed : bool = false;
+        foreach(item in answer.items) {
+            old := before.at(item.package.address.text());
+            if(!item.package.linked && (old == null || old!!.version != item.package.version.text())) { changed = true; }
+        }
+        report(before, answer, "");
+        if(!changed) {
+            if(name != null) {
+                kept := answer.find(moved);
+                say(moved + " " + (kept == null ? "" : kept!!.package.version.text() + " ") + "is the newest version inside what is asked for");
+            } else {
+                say("everything is the newest version inside what settings.json asks for");
+            }
+        }
+        // a newer version outside the range is only told about: moving there is a change of settings.json
+        foreach(address in wanted.keys()) {
+            if(moved != "" && address != moved) { continue; }
+            item := answer.find(address);
+            if(item == null || item!!.package.linked) { continue; }
+            newest := semver.newest(rs.versions_of(address));
+            if(newest != null && newest!!.is_newer_than(item!!.package.version)) {
+                say(address + " " + newest!!.text() + " is published, outside " + wanted.at_or_default(address, "") + ":  hone add " + address + " " + newest!!.text() + " to move to it");
             }
         }
     }
 
     // ================================================================ in a project: add, remove
 
-    /** `hone add <package>[@version]`: an INSTALLED package into this project (settings.json and packages.lock). Nothing is downloaded. */
+    /**
+     * `hone add <package>[@version]`: an INSTALLED package into this project (settings.json and packages.lock). Nothing is
+     * downloaded. A version or a range is written into settings.json as given and the newest installed version inside it
+     * is locked; with none, the newest installed version is written, exactly (`1.4.0`).
+     */
     def add(written: string) {
         request := package_request.parse(written);
         files := project();
@@ -292,31 +368,39 @@ class hone_commands {
             }
             version = newest!!.text();
         }
-        if(wanted.contains_key(address)) {
-            was := semver.parse(wanted.at_or_default(address, ""));
-            now := semver.parse(version);
-            if(was != null && now != null && was!!.text() == now!!.text()) {
-                say(address + " " + version + " is already in this project");
-                return;
-            }
-            if(was != null && now != null && !was!!.same_major(now!!)) {
-                say(address + " " + was!!.text() + " -> " + version + " is a MAJOR VERSION CHANGE: code written for " + was!!.major + ".x may need changes");
-                if(!context.ask("use " + version + " anyway?")) {
-                    say("nothing was changed");
-                    return;
-                }
-            }
+        if(wanted.contains_key(address) && wanted.at_or_default(address, "").trim() == version) {
+            say(address + " " + version + " is already in this project");
+            return;
         }
         wanted.put(address, version);
 
         rs := new resolver(context, files, before, files.read_links());
+        rs.move(address);
         answer := rs.resolve(wanted);
+        old := before.at(address);
+        now := answer.find(address);
+        was : semver? = null;
+        if(old != null) { was = semver.parse(old!!.version); }
+        if(was != null && now != null && !now!!.package.linked && !was!!.same_major(now!!.package.version)) {
+            to : string = now!!.package.version.text();
+            say(address + " " + was!!.text() + " -> " + to + " is a MAJOR VERSION CHANGE: code written for " + was!!.major + ".x may need changes");
+            if(!context.ask("use " + to + " anyway?")) {
+                say("nothing was changed");
+                return;
+            }
+        }
         files.write_packages(wanted);
         files.write_lock(answer.to_lock(before));
 
         chosen := answer.find(address);
         if(chosen != null) { say("added " + address + " " + chosen!!.package.version.text()); }
+        warn(answer);
         report(before, answer, address);
+    }
+
+    /** the warnings of a resolution (packages pinned at different versions of one major: the higher one won); they stop nothing */
+    private def warn(answer: resolution) {
+        foreach(line in answer.warnings()) { say(line); }
     }
 
     /** one line for what a command changed: added, changed, removed (`except`: the package the command was about) */
@@ -367,6 +451,7 @@ class hone_commands {
         files.write_packages(wanted);
         files.write_lock(answer.to_lock(before));
         say("removed " + address + " from this project");
+        warn(answer);
         report(before, answer, address);
     }
 
@@ -415,7 +500,7 @@ class hone_commands {
         address : string = item.package.address.text();
         if(placed.contains(address)) { return; }
         placed.add(address);
-        row : listed_package = new listed_package(address, item.package.version.text(), item.package.missing ? 0 : file_utils.size_of_tree(item.package.folder), prefix, columns);
+        row : listed_package = new listed_package(address, item.package.version_text(), item.package.missing ? 0 : file_utils.size_of_tree(item.package.folder), prefix, columns);
         row.missing = item.package.missing;
         if(!item.package.linked) {
             newest := semver.newest(context.cache.versions_of(item.package.address));

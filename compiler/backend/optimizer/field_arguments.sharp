@@ -315,6 +315,12 @@ def copy_that_takes_fields(layout: program_layout, callee: function_layout, plac
     }
     made.ir = code;
     if(callee.own_record_slot >= own) { made.own_record_slot = callee.own_record_slot + more; } else { made.own_record_slot = callee.own_record_slot; }
+    for(r : _int64 = 0; r < callee.loop_records.size(); r++) {
+        made.loop_records.add(callee.loop_records.at(r));
+        slot : _int64 = callee.loop_record_slots.at(r);
+        if(slot >= own) { slot = slot + more; }
+        made.loop_record_slots.add(slot);
+    }
     made.record_parameter_slot = callee.record_parameter_slot;
     return made;
 }

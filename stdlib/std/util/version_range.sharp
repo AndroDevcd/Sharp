@@ -1,0 +1,359 @@
+mod std.util;
+
+/**
+ * @class version_range
+ *
+ * A set of acceptable versions, written in one of five forms - Sharp's own
+ * short format for "which versions of this will do":
+ *
+ *     FORM          MEANS                                         EXAMPLES THAT MATCH       DO NOT MATCH
+ *     1.2.3         exactly this version                          1.2.3, 1.2.3+build        1.2.4
+ *     1.2.x         any patch of 1.2                              1.2.0, 1.2.99             1.3.0, 1.1.9
+ *     1.x           anything in 1                                 1.0.0, 1.99.4             2.0.0, 0.9.0
+ *     ^1.2          at least 1.2.0, below the next major 2.0.0    1.2.0, 1.9.3              1.1.9, 2.0.0
+ *     [1.0, 2.1]    a window, both ends hard and included         1.0.0, 1.2.3, 2.1.0       2.1.7, 0.9.9
+ *
+ *     range := version_range.parse("^1.2");
+ *     range.matches(version.parse("1.4.2"))       // true
+ *     range.matches(version.parse("2.0.0"))       // false
+ *     range.newest(available)                     // the highest version of the list in the range, or null
+ *
+ * THE CARET (^) is npm's caret. With three numbers, `^1.2.3` is at least
+ * 1.2.3 and below 2.0.0. The left-most number that is not zero is the one
+ * that may not change, so below 1.0.0 the caret is narrower:
+ *
+ *     ^1.2.3   >= 1.2.3  < 2.0.0          ^0.2.3   >= 0.2.3  < 0.3.0          ^0.0.3   exactly 0.0.3
+ *     ^1.2     >= 1.2.0  < 2.0.0          ^0.2     >= 0.2.0  < 0.3.0          ^0.0     >= 0.0.0  < 0.1.0
+ *     ^1       >= 1.0.0  < 2.0.0          ^0       >= 0.0.0  < 1.0.0
+ *
+ * THE WINDOW [A, B] includes both ends, and a number left out is zero:
+ * `[1.0, 2.1]` is 1.0.0 through 2.1.0 exactly, so 2.1.0 matches and 2.1.7
+ * does not. An `x` opens the end it is on: `[1.0, 2.1.x]` takes every patch
+ * of 2.1 (2.1.7 matches), `[1.0, 2.x]` everything in 2 (2.99.0, 2.5.199),
+ * and `[1.x, 2.2]` starts at 1.0.0. Spaces around the comma are optional;
+ * a first end above the second is an error.
+ *
+ * AN x stands for every number after it, so it is always the last number
+ * (`1.x.3` is an error, and so is `1.x.x`: one x is enough). A caret takes
+ * numbers only (`^1` already means everything in 1).
+ *
+ * PRE-RELEASES (1.3.0-beta) match only a range that names a pre-release of
+ * the same major.minor.patch, as npm does: `1.x`, `^1.2` and `[1.0, 2.0]`
+ * never pick a beta by themselves, while `^1.3.0-beta` takes 1.3.0-beta.2
+ * (and 1.3.0, 1.4.0), but not 1.4.0-beta. The build part (`+build.5`) is
+ * ignored everywhere, as version's comparison ignores it.
+ *
+ * Anything else (`>=1.2`, `~1.2`, `1.2`, `*`, `1.2.x || 2.x`) is a
+ * parse_exception whose message lists the five forms.
+ *
+ * Elsewhere: npm's semver ranges (node-semver), Cargo's version
+ * requirements and Maven's version ranges cover the same ground with more
+ * forms; Go's modules choose exact minimal versions instead.
+ *
+ * A range is a VALUE: it cannot be changed after it is made.
+ */
+class version_range {
+    /** the text it was read from (without spaces around it) */
+    private written : string = "";
+    /** the lowest version that matches; null: no lower end */
+    private low : version? = null;
+    /** the upper end; null: no upper end */
+    private high : version? = null;
+    /** true: `high` itself matches; false: only versions below it */
+    private high_included : bool = false;
+    /** the form `1.2.3`: one version only */
+    private exact : bool = false;
+
+    private version_range() { }
+
+    /**
+     * Read a range from text in one of the five forms of the class comment.
+     * Spaces around the whole text are ignored.
+     *
+     * Throws parse_exception for anything else; the message says what is
+     * wrong and which forms exist.
+     */
+    static def parse(text: string): version_range {
+        from : _int64 = 0;
+        to : _int64 = text.size();
+        while(from < to && is_space(text.at(from).value)) { from++; }
+        while(to > from && is_space(text.at(to - 1).value)) { to--; }
+        if(from == to)
+            throw refused(text, "an empty text is not a version range");
+
+        made := new version_range();
+        made.written = slice(text, from, to);
+        first : _int64 = text.at(from).value;
+
+        if(first == '[') {
+            made.read_window(text, from, to);
+        } else if(first == '^') {
+            made.read_caret(text, from + 1, to);
+        } else {
+            made.read_plain(text, from, to);
+        }
+        return made;
+    }
+
+    /**
+     * Like parse(), but returns null instead of throwing when the text is
+     * not a version range.
+     */
+    static def parse_or_null(text: string): version_range? {
+        try {
+            return parse(text);
+        } catch(e: parse_exception) {
+            return null;
+        }
+    }
+
+    /** true when parse(text) would succeed */
+    static def is_valid(text: string): bool {
+        return (parse_or_null(text) as object) != null;
+    }
+
+    /** true when the range is the first form, `1.2.3`: exactly one version matches */
+    def is_exact(): bool {
+        return exact;
+    }
+
+    /** true when `candidate` is in the range (see the class comment for pre-releases) */
+    def matches(candidate: version): bool {
+        if(low != null && candidate.compare_to(low!!) < 0) return false;
+        if(high != null) {
+            order : decimal = candidate.compare_to(high!!);
+            if(order > 0) return false;
+            if(order == 0 && !high_included) return false;
+        }
+        if(candidate.is_pre_release()) {
+            // npm's rule: a pre-release only where the range names one of the same major.minor.patch
+            if(low != null && low!!.is_pre_release() && same_release(candidate, low!!)) return true;
+            if(high != null && high!!.is_pre_release() && same_release(candidate, high!!)) return true;
+            return false;
+        }
+        return true;
+    }
+
+    /** the highest version of `versions` that is in the range; null when none is */
+    def newest(versions: list<version>): version? {
+        best : version? = null;
+        foreach(candidate in versions) {
+            if(!matches(candidate)) continue;
+            if(best == null || candidate.compare_to(best!!) > 0) best = candidate;
+        }
+        return best;
+    }
+
+    /** the text the range was read from: "^1.2", "[1.0, 2.1.x]" */
+    override def to_string(): string? {
+        return written;
+    }
+
+    // ---------------------------------------------------------------- the five forms
+
+    /** `1.2.3`, `1.2.x` or `1.x` */
+    private def read_plain(text: string, from: _int64, to: _int64) {
+        end := read_end(text, from, to);
+        count : _int64 = end[0];
+        if(end[1] == 1) {
+            if(count == 0)
+                throw refused(text, "an x alone is not a range: write 1.x for anything in 1");
+            low = new version(end[2], end[3], 0);
+            high = opened(end);
+            high_included = false;
+            return;
+        }
+        if(count == 3) {
+            exact = true;
+            low = full_version(text, from, to);
+            high = low;
+            high_included = true;
+            return;
+        }
+        if(count == 2)
+            throw refused(text, "two numbers are not a version: write " + end[2] + "." + end[3] + ".x for any patch of "
+                + end[2] + "." + end[3] + ", or " + end[2] + "." + end[3] + ".0 for exactly that version");
+        throw refused(text, "one number is not a version: write " + end[2] + ".x for anything in " + end[2]);
+    }
+
+    /** `^1.2.3`, `^1.2`, `^1` (the text after the caret) */
+    private def read_caret(text: string, from: _int64, to: _int64) {
+        end := read_end(text, from, to);
+        if(end[1] == 1)
+            throw refused(text, "a caret takes numbers only (^1 already means everything in 1)");
+        count : _int64 = end[0];
+        major : _int64 = end[2];
+        minor : _int64 = end[3];
+        patch : _int64 = end[4];
+        if(count == 3) { low = full_version(text, from, to); }
+        else { low = new version(major, minor, patch); }
+
+        high_included = false;
+        if(major > 0 || count == 1) {
+            high = new version(major + 1, 0, 0);
+        } else if(minor > 0 || count == 2) {
+            high = new version(0, minor + 1, 0);
+        } else {
+            high = new version(0, 0, patch + 1);
+        }
+    }
+
+    /** `[A, B]` */
+    private def read_window(text: string, from: _int64, to: _int64) {
+        if(text.at(to - 1).value != ']')
+            throw refused(text, "a window starts with [ and ends with ]: [1.0, 2.1]");
+        comma : _int64 = 0 - 1;
+        for(i : _int64 = from + 1; i < to - 1; i++) {
+            if(text.at(i).value == ',') {
+                if(comma >= 0) throw refused(text, "a window has two ends, separated by one comma: [1.0, 2.1]");
+                comma = i;
+            }
+        }
+        if(comma < 0)
+            throw refused(text, "a window has two ends, separated by a comma: [1.0, 2.1]");
+
+        first_from : _int64 = from + 1;
+        first_to : _int64 = comma;
+        while(first_from < first_to && is_space(text.at(first_from).value)) { first_from++; }
+        while(first_to > first_from && is_space(text.at(first_to - 1).value)) { first_to--; }
+        second_from : _int64 = comma + 1;
+        second_to : _int64 = to - 1;
+        while(second_from < second_to && is_space(text.at(second_from).value)) { second_from++; }
+        while(second_to > second_from && is_space(text.at(second_to - 1).value)) { second_to--; }
+        if(first_from == first_to || second_from == second_to)
+            throw refused(text, "an end of the window is empty: [1.0, 2.1]");
+
+        first := read_end(text, first_from, first_to);
+        second := read_end(text, second_from, second_to);
+        if(first[0] == 0 || second[0] == 0)
+            throw refused(text, "an end of a window starts with a number: [1.x, 2.1]");
+
+        // the first end: missing numbers and an x are zeros
+        if(first[0] == 3 && first[1] == 0) { low = full_version(text, first_from, first_to); }
+        else { low = new version(first[2], first[3], first[4]); }
+
+        // the second end: missing numbers are zeros and the end is included; an x opens it
+        if(second[1] == 1) {
+            high = opened(second);
+            high_included = false;
+            if(low!!.compare_to(high!!) >= 0)
+                throw refused(text, "the first end is above the second");
+        } else {
+            if(second[0] == 3) { high = full_version(text, second_from, second_to); }
+            else { high = new version(second[2], second[3], second[4]); }
+            high_included = true;
+            if(low!!.compare_to(high!!) > 0)
+                throw refused(text, "the first end is above the second");
+        }
+    }
+
+    // ---------------------------------------------------------------- pieces
+
+    /**
+     * The numbers of one end, text[from .. to): { count of numbers, 1 when an
+     * x follows them, major, minor, patch } (numbers not written are 0). A
+     * pre-release or build part is allowed after three numbers only; it is
+     * read by full_version().
+     */
+    private static def read_end(text: string, from: _int64, to: _int64): _int64[] {
+        result := new _int64[5];
+        count : _int64 = 0;
+        start : _int64 = from;
+        i : _int64 = from;
+        while(true) {
+            // one part: digits, or x
+            while(i < to && is_digit(text.at(i).value)) { i++; }
+            if(i == start) {
+                if(i < to && text.at(i).value == 'x') {
+                    i++;
+                    if(i < to) {
+                        if(text.at(i).value == '.' && i + 1 < to && text.at(i + 1).value == 'x')
+                            throw refused(text, "one x is enough: it stands for every number after it");
+                        throw refused(text, "an x stands for every number after it, so nothing may follow it (write "
+                            + slice(text, from, i) + ")");
+                    }
+                    result[0] = count;
+                    result[1] = 1;
+                    return result;
+                }
+                throw refused(text, "not a version range");
+            }
+            if(i - start > 1 && text.at(start).value == '0')
+                throw refused(text, "a number has a leading zero");
+            if(i - start > 15)
+                throw refused(text, "a number is too long");
+            if(count == 3)
+                throw refused(text, "a version has at most three numbers");
+            result[2 + count] = number_of(text, start, i);
+            count++;
+
+            if(i == to) break;
+            ch : _int64 = text.at(i).value;
+            if(ch == '.') {
+                i++;
+                start = i;
+                if(i == to) throw refused(text, "a dot is the last character");
+                continue;
+            }
+            if(ch == '-' || ch == '+') {
+                if(count != 3)
+                    throw refused(text, "a pre-release or build part needs all three numbers: 1.3.0-beta");
+                break;
+            }
+            throw refused(text, "not a version range");
+        }
+        result[0] = count;
+        return result;
+    }
+
+    /** text[from .. to) as a full version (three numbers, maybe a pre-release and a build part) */
+    private static def full_version(text: string, from: _int64, to: _int64): version {
+        try {
+            return version.parse(slice(text, from, to));
+        } catch(e: parse_exception) {
+            throw refused(text, "a malformed pre-release or build part");
+        }
+    }
+
+    /** the version where an end with an x stops (not included): 2.x -> 3.0.0, 2.1.x -> 2.2.0 */
+    private static def opened(end: _int64[]): version {
+        if(end[0] == 1) return new version(end[2] + 1, 0, 0);
+        return new version(end[2], end[3] + 1, 0);
+    }
+
+    private static def same_release(a: version, b: version): bool {
+        return a.major == b.major && a.minor == b.minor && a.patch == b.patch;
+    }
+
+    private static def number_of(text: string, from: _int64, to: _int64): _int64 {
+        result : _int64 = 0;
+        for(i : _int64 = from; i < to; i++) {
+            result = result * 10 + (text.at(i).value - '0');
+        }
+        return result;
+    }
+
+    private static def is_digit(ch: _int64): bool {
+        return ch >= '0' && ch <= '9';
+    }
+
+    private static def is_space(ch: _int64): bool {
+        return ch == ' ' || ch == 9;
+    }
+
+    /** the characters text[from .. to) as a new string */
+    private static def slice(text: string, from: _int64, to: _int64): string {
+        if(to <= from) return "";
+        result := new _int8[to - from];
+        for(i : _int64 = from; i < to; i++) {
+            result[i - from] = text.at(i).value;
+        }
+        return new string(result);
+    }
+
+    /** the parse_exception for `text`: what is wrong, and the five forms */
+    private static def refused(text: string, why: string): parse_exception {
+        return new parse_exception("version_range: `" + text + "`: " + why + ". The forms are 1.2.3 (exactly), 1.2.x (any patch of 1.2), "
+            + "1.x (anything in 1), ^1.2 (at least 1.2.0, below 2.0.0) and [1.0, 2.1] (a window, both ends included)");
+    }
+}

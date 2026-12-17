@@ -10,92 +10,136 @@ import (
 
 
 /**
- * PRINTING. print() writes its value, println() the value and a line end.
+ * PRINTING. print() writes its value, println() the value and a line end;
+ * eprint() and eprintln() the same to the ERROR output (stderr), for
+ * messages to the person rather than the program's results - a usage line,
+ * an error, progress. Each takes what the other takes:
+ *
+ *      println("done: " + count);              the program's output: what `> file` keeps
+ *      eprintln("error: no file " + name);     the error output: what `2> file` keeps
+ *
+ * Every value is turned into its text once and handed to the console
+ * (console_device.sharp) whole, a line end with it: println("...") is one
+ * step, however long the line. A test can put a console of its own in its
+ * place and read what was printed (test_console(), std.testing).
  *
  * What is printed goes into a buffer of the runtime and reaches the screen (or
  * the file, or the program that reads it) a few milliseconds later, in large
  * pieces - at once when the program waits for input or ends. Nothing here
  * flushes, and a program does not have to: flush() is for the rare case that
- * the output must be out before the very next instruction.
- *
- * A text is handed to the runtime whole (`print_bytes`), a line end with it:
- * println("...") is one step, however long the line.
+ * the output must be out before the very next instruction. The error output
+ * is not held back: it is out at once, after everything printed before it.
  */
-def print(data: _int8[]) {
-    print_bytes(data, 0);
+def print(data: _int8[]) { write_out(data, false, false); }
+def println(data: _int8[]) { write_out(data, true, false); }
+def eprint(data: _int8[]) { write_out(data, false, true); }
+def eprintln(data: _int8[]) { write_out(data, true, true); }
+
+def print(str: string) { write_out(str.data, false, false); }
+def println(str: string) { write_out(str.data, true, false); }
+def eprint(str: string) { write_out(str.data, false, true); }
+def eprintln(str: string) { write_out(str.data, true, true); }
+
+def print(flag: bool) { write_out(text_of(flag), false, false); }
+def println(flag: bool) { write_out(text_of(flag), true, false); }
+def eprint(flag: bool) { write_out(text_of(flag), false, true); }
+def eprintln(flag: bool) { write_out(text_of(flag), true, true); }
+
+def print(data: decimal) { write_number(data, false, false); }
+def println(data: decimal) { write_number(data, true, false); }
+def eprint(data: decimal) { write_out(text_of(data), false, true); }
+def eprintln(data: decimal) { write_out(text_of(data), true, true); }
+
+// (println of a `double` object is the printable one: its to_string)
+def print(data: double) { write_number(data.value, false, false); }
+def eprint(data: double) { write_out(text_of(data.value), false, true); }
+
+
+// (an enum is printable: its name)
+def print(o: printable?) { write_out(text_of(o), false, false); }
+def println(o: printable?) { write_out(text_of(o), true, false); }
+def eprint(o: printable?) { write_out(text_of(o), false, true); }
+def eprintln(o: printable?) { write_out(text_of(o), true, true); }
+
+/** a line end alone */
+def println() { write_out(null, true, false); }
+def eprintln() { write_out(null, true, true); }
+
+// arrays of numbers: "[1, 2, 3]" (the look of a list's to_string)
+def println(data: decimal[]) { write_out(numbers_text(data), true, false); }
+def println(data: _int16[]) { write_out(numbers_text(data), true, false); }
+def println(data: _int32[]) { write_out(numbers_text(data), true, false); }
+def println(data: _int64[]) { write_out(numbers_text(data), true, false); }
+def println(data: _uint8[]) { write_out(numbers_text(data), true, false); }
+def println(data: _uint16[]) { write_out(numbers_text(data), true, false); }
+def println(data: _uint32[]) { write_out(numbers_text(data), true, false); }
+def println(data: _uint64[]) { write_out(numbers_text(data), true, false); }
+def eprintln(data: decimal[]) { write_out(numbers_text(data), true, true); }
+def eprintln(data: _int16[]) { write_out(numbers_text(data), true, true); }
+def eprintln(data: _int32[]) { write_out(numbers_text(data), true, true); }
+def eprintln(data: _int64[]) { write_out(numbers_text(data), true, true); }
+def eprintln(data: _uint8[]) { write_out(numbers_text(data), true, true); }
+def eprintln(data: _uint16[]) { write_out(numbers_text(data), true, true); }
+def eprintln(data: _uint32[]) { write_out(numbers_text(data), true, true); }
+def eprintln(data: _uint64[]) { write_out(numbers_text(data), true, true); }
+
+/**
+ * The one way out: the console. A test's console when a test put one in place (test_console()),
+ * else straight to the runtime - the real console_hal does the same, without the two look-ups a
+ * `get` of the definition makes on every line (a million printed numbers took half as long again).
+ */
+local def write_out(text: _int8[]?, line_end: bool, to_error: bool) {
+    stand_in := replacements.find<console_device>();
+    if(stand_in != null) {
+        stand_in!!.write(text, line_end, to_error);
+        return;
+    }
+    how : _int64 = 0;
+    if(line_end) { how = 1; }
+    if(to_error) { how = how + 2; }
+    vm_write(text, how);
 }
 
-def print(str: string) {
-    print_bytes(str.data, 0);
+/** a number: to the output straight from the runtime, with no text made, unless a test's console is in place */
+local def write_number(data: decimal, line_end: bool, to_error: bool) {
+    if(!to_error && replacements.find<console_device>() == null) {
+        vm_write_number(data);
+        if(line_end) { vm_write_line_end(); }
+        return;
+    }
+    write_out(text_of(data), line_end, to_error);
 }
 
-def println(data: decimal[]) {
-    print_numbers(data);
-    print_line_end();
+local def text_of(flag: bool) : _int8[]? {
+    if(flag) { return "true".data; }
+    return "false".data;
 }
 
-def println(data: _int8[]) {
-    print_bytes(data, 1);
+/** a number as the runtime writes every number (5, 0.25, -3.5): the same text as `"" + data` */
+local def text_of(data: decimal) : _int8[]? {
+    return ("" + data).data;
 }
 
-def println(data: _int16[]) {
-    print_numbers(data);
-    print_line_end();
+local def text_of(o: printable?) : _int8[]? {
+    str := o?.to_string();
+    if(str == null) { return "null".data; }
+    return str!!.data;
 }
 
-def println(data: _int32[]) {
-    print_numbers(data);
-    print_line_end();
-}
-
-def println(data: _int64[]) {
-    print_numbers(data);
-    print_line_end();
-}
-
-def println(data: _uint8[]) {
-    print_numbers(data);
-    print_line_end();
-}
-
-def println(data: _uint16[]) {
-    print_numbers(data);
-    print_line_end();
-}
-
-def println(data: _uint32[]) {
-    print_numbers(data);
-    print_line_end();
-}
-
-def println(data: _uint64[]) {
-    print_numbers(data);
-    print_line_end();
-}
-
-def print(flag: bool) {
-    print(flag ? "true" : "false");
-}
-
-def println(flag: bool) {
-    println(flag ? "true" : "false");
-}
-
-def print(data: decimal) {
-    print_num(data);
-}
-
-def println(data: decimal) {
-    print_num(data);
-    print_line_end();
-}
-
-def println() {
-    print_line_end();
-}
-
-def println(e: _enum_) {
-    print_bytes(e.name, 1);
+local def numbers_text<t>(items: t[]) : _int8[]? {
+    text := new string_builder("[");
+    for(i : _int64 = 0; i < sizeof(items); i++) {
+        if(i > 0) { text.append(", "); }
+        // (as numbers: `"" + ` an 8-bit number would add it as a character; an _int64 keeps every whole number but
+        //  the _uint64 ones above 2^63, which go as they are)
+        if(t is decimal || t is _uint64) { text.append("" + items[i]); }
+        else {
+            whole : _int64 = items[i];
+            text.append("" + whole);
+        }
+    }
+    text.append("]");
+    return text.build().data;
 }
 
 /** what read_line() remembers between two lines */
@@ -141,46 +185,40 @@ def read_passwd() : string {
     return message.build();
 }
 
+/** the next character typed, shown on the screen; -1 when the input has ended */
 def read_char() : char {
-    return read_ch(true);
+    return get<console_device>().read_char(true);
 }
 
-// (key_waiting: platform/kernel/console/console.sharp)
-
-
+/** the next character typed, not shown (a password); -1 when the input has ended */
 def read_raw_char() : char {
-    return read_ch(false);
+    return get<console_device>().read_char(false);
 }
 
-def println(str: string) {
-    print_bytes(str.data, 1);
+/**
+ * IS A KEY WAITING TO BE READ? - without waiting for one.
+ *
+ * `read_char()` waits until a key is pressed, which stops everything else the program does.
+ * A program that has to keep going - a game's loop, a machine's control loop - asks first:
+ *
+ *      if(key_waiting()) {
+ *          key := read_raw_char();         // comes back at once: the key is already there
+ *      }
+ *
+ * (C: kbhit(). Java has no such thing: System.in.available() is the nearest.)
+ * It is false when the input is not a console at all (a file, a pipe that has ended).
+ */
+def key_waiting() : bool {
+    return get<console_device>().key_waiting();
 }
 
-def println(o: printable?) {
-    str := o?.to_string();
-
-    if(str == null) {
-        print_bytes("null".data, 1);
-    } else {
-        print_bytes(str?.data, 1);
-    }
+/**
+ * Everything printed so far is out when this returns. Rarely needed: the
+ * runtime flushes on its own (see print above).
+ */
+def flush() {
+    get<console_device>().flush();
 }
-
-def print(o: printable?) {
-    str := o?.to_string();
-
-    if(str == null) {
-        print_bytes("null".data, 0);
-    } else {
-        print_bytes(str?.data, 0);
-    }
-}
-
-def print(data: double) {
-    print_num(data);
-}
-
-// (flush: platform/kernel/console/console.sharp)
 
 
 /** milliseconds since 1970-01-01T00:00:00Z (dates, durations and clocks: std.time) */
@@ -195,119 +233,18 @@ def nano_time() : long {
     return now;
 }
 
+/**
+ * End the program with `val` as its exit code (0: all went well). Inside a test it ends the test
+ * instead - it throws a program_exit (std) the test can read with exit_code_of { } (std.testing).
+ */
 def exit(val : int) {
+    if(program_exit.ends_the_test != 0) { throw new program_exit(val.value); }
     vm.exit(val.value);
 }
 
+/** end the program: exit(0) */
 def exit() {
-    vm.exit(0);
+    exit(0);
 }
 
-// (memory_size, print_bytes, print_line_end: platform/kernel/console/console.sharp)
-
-
-local def print_chars(str: char_array) {
-    foreach(ch in str) {
-        put_character(ch);
-    }
-}
-
-// (print_num, print_char: platform/kernel/console/console.sharp)
-
-
-local def print_numbers(str: char_array) {
-    list_start();
-    for(i := 0; i < sizeof(str); i++) {
-        ch := str.data[i];
-        put_whole(ch);
-        if((i + 1) < sizeof(str)) { list_between(); }
-    }
-    list_end();
-}
-
-// (list_start, list_between, list_end, put_whole: platform/kernel/console/console.sharp)
-
-
-local def print_numbers(str: decimal[]) {
-    list_start();
-    for(i : _int64 = 0; i < sizeof(str); i++) {
-        if(i > 0) { list_between(); }
-        one : decimal = str[i];
-        put_decimal(one);
-    }
-    list_end();
-}
-
-local def print_numbers(str: _int16[]) {
-    list_start();
-    for(i : _int64 = 0; i < sizeof(str); i++) {
-        if(i > 0) { list_between(); }
-        put_whole(str[i]);
-    }
-    list_end();
-}
-
-local def print_numbers(str: _int32[]) {
-    list_start();
-    for(i : _int64 = 0; i < sizeof(str); i++) {
-        if(i > 0) { list_between(); }
-        put_whole(str[i]);
-    }
-    list_end();
-}
-
-local def print_numbers(str: _int64[]) {
-    list_start();
-    for(i : _int64 = 0; i < sizeof(str); i++) {
-        if(i > 0) { list_between(); }
-        put_whole(str[i]);
-    }
-    list_end();
-}
-
-local def print_numbers(str: _uint8[]) {
-    list_start();
-    for(i : _int64 = 0; i < sizeof(str); i++) {
-        if(i > 0) { list_between(); }
-        put_whole(str[i]);
-    }
-    list_end();
-}
-
-local def print_numbers(str: _uint16[]) {
-    list_start();
-    for(i : _int64 = 0; i < sizeof(str); i++) {
-        if(i > 0) { list_between(); }
-        put_whole(str[i]);
-    }
-    list_end();
-}
-
-local def print_numbers(str: _uint32[]) {
-    list_start();
-    for(i : _int64 = 0; i < sizeof(str); i++) {
-        if(i > 0) { list_between(); }
-        put_whole(str[i]);
-    }
-    list_end();
-}
-
-local def print_numbers(str: _uint64[]) {
-    list_start();
-    for(i : _int64 = 0; i < sizeof(str); i++) {
-        if(i > 0) { list_between(); }
-        put_whole(str[i]);
-    }
-    list_end();
-}
-
-local def print_chars(str: _int16[]) {
-    for(i : _int64 = 0; i < sizeof(str); i++) {
-        ch : _int64 = str[i];
-        put_character(ch);
-    }
-}
-
-// (read_ch: platform/kernel/console/console.sharp)
-
-
+// (memory_size: platform/kernel/console/console.sharp)

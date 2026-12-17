@@ -33,7 +33,9 @@ import ( platform, std.data, std.compress, std.generate )
  * The text of a file is only unpacked when the file is read, one file at a time - reading one file of a large folder
  * does not unpack the others. Nothing is cached: a second read unpacks again (keep the result when it is read often).
  * The text is part of the program's data, so the executable grows by about the stored size (a file of text of 1 MB
- * that compresses 4:1 adds about 330 KB). A change to an embedded file is only seen when the program is compiled again.
+ * that compresses 4:1 adds about 330 KB). A change to an embedded file is only seen when the program is compiled again;
+ * then it is always seen: a project's build runs the generator again when the file's size or time changed, or for
+ * `@embed_dir` any file below the folder (or one was added or taken away) - and keeps what it wrote when none did.
  *
  * LIMITS. File names with a tab, a line end or a character outside ASCII are refused (compile error). The whole folder
  * becomes one source text, so very large trees are slow to compile and make a large executable: the compiler warns
@@ -185,6 +187,7 @@ class embed_generator base generator<embed> {
         settings := target.find<embed>();
         if(settings == null) { return; }
         place : string = embed_files.resolve(target, settings!!.path);
+        code.depends_on(place);             // (a change to the file builds it in again; so does it appearing)
         on_disk := new file(place);
         if(!on_disk.exists() || on_disk.is_directory()) {
             code.error(target, "@embed: there is no file `" + settings!!.path + "` (looked for " + place + ")");
@@ -219,6 +222,7 @@ class embed_dir_generator base generator<embed_dir> {
         settings := target.find<embed_dir>();
         if(settings == null) { return; }
         place : string = embed_files.resolve(target, settings!!.path);
+        code.depends_on(place);             // (any file below it changed, added or taken away builds it in again)
         if(!new file(place).is_directory()) {
             code.error(target, "@embed_dir: there is no folder `" + settings!!.path + "` (looked for " + place + ")");
             return;

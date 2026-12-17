@@ -1,0 +1,105 @@
+mod std.testing;
+
+import (
+    std,
+    std.io,
+    std.io.console
+)
+
+/**
+ * A CONSOLE FOR TESTS: what the program prints is kept, and what it reads is
+ * what the test gave. Put in place by test_console() for the length of one
+ * test; the program's code does not change - println stays println.
+ *
+ *      test "a bad argument prints the usage and exits with 2" {
+ *          con := test_console();
+ *          expect(run({ "--threads", "0" })).should_be(2);
+ *          expect(con.err_lines()).should_be({ USAGE, "error: --threads must be 1..32" });
+ *          expect(con.out_text()).should_be("");
+ *      }
+ *
+ *      con.input("yes\n");                         // what read_line() reads next
+ *
+ * Output and error output are kept apart, as a terminal's `>` and `2>` keep
+ * them; what any thread prints is kept, in the order it was printed. When
+ * the input the test gave runs out, the program reads the end of the input
+ * (read_char() gives -1, read_line() an empty line).
+ */
+class mock_console_hal : console_device {
+    private out : string_builder = new string_builder();
+    private err : string_builder = new string_builder();
+    private typed : string_builder = new string_builder();
+    private read_so_far : _int64 = 0;
+    private guard : object = new _object_();        // the program may print from several threads at once
+
+    override def write(text: _int8[]?, line_end: bool, to_error: bool) {
+        lock(guard) {
+            into : string_builder = out;
+            if(to_error) { into = err; }
+            if(text != null) { into.append(new string(text!!)); }
+            if(line_end) { into.append("\n"); }
+        }
+    }
+
+    override def read_char(echo: bool) : _int64 {
+        lock(guard) {
+            if(read_so_far < typed.size()) {
+                ch : _int64 = typed.at(read_so_far).value;
+                read_so_far++;
+                return ch;
+            }
+        }
+        return 0 - 1;
+    }
+
+    override def key_waiting() : bool {
+        lock(guard) { return read_so_far < typed.size(); }
+    }
+
+    override def flush() { }
+
+    /** everything printed so far (println's line ends included) */
+    def out_text() : string {
+        lock(guard) { return out.build(); }
+    }
+
+    /** everything printed to the error output so far */
+    def err_text() : string {
+        lock(guard) { return err.build(); }
+    }
+
+    /** what was printed, line by line (a last line without its line end is a line too) */
+    def out_lines() : list<string> { return lines_of(out_text()); }
+
+    /** what was printed to the error output, line by line */
+    def err_lines() : list<string> { return lines_of(err_text()); }
+
+    /** the program reads `text` next, after what it was given before */
+    def input(text: string) : self {
+        lock(guard) { typed.append(text); }
+        return self;
+    }
+
+    /** forget what was printed so far (the input stays) */
+    def clear() : self {
+        lock(guard) {
+            out = new string_builder();
+            err = new string_builder();
+        }
+        return self;
+    }
+
+    private def lines_of(text: string) : list<string> {
+        made := new list<string>();
+        if(text.size() == 0) { return made; }
+        start : _int64 = 0;
+        for(i : _int64 = 0; i < text.size(); i++) {
+            if(text.at(i) == 10) {
+                made.add(text.substring(start, i));
+                start = i + 1;
+            }
+        }
+        if(start < text.size()) { made.add(text.substring(start, text.size())); }
+        return made;
+    }
+}

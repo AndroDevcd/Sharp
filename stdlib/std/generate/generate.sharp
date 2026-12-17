@@ -45,6 +45,12 @@ import ( std.io, std.reflect )
  *      as if it stood in a file of it. A project build also puts it in
  *      `build/generated/`, to be read.
  *
+ * WHEN IT RUNS AGAIN. A project keeps what its generators wrote (build/generators) and runs them
+ * again only when the program around them would be different, or a file of the generators, of
+ * std.generate or of the compiler is newer. A generator that READS a file of the disk - an `@embed`,
+ * a schema, a template - says so with `code.depends_on(path)`: a change to that file (or below that
+ * folder) runs the generators again too.
+ *
  * A GENERATOR NEVER RUNS IN THE PROGRAM. It runs while the compiler does, and
  * is gone before the program starts: it sees what the program DECLARES -
  * names, types, annotations - and no value the program ever holds. It is not
@@ -734,6 +740,7 @@ class declared {
 /** what a generator hands back: the code to compile, and what it has to say about a class */
 class generated_code {
     private records : string_builder = new string_builder();
+    private read_paths : string_builder = new string_builder();
     private generator_now : _int64 = 0;
     private target_now : _int64 = 0 - 1;
     private fresh_count : _int64 = 0;
@@ -837,6 +844,23 @@ class generated_code {
         return made.build();
     }
 
+    /**
+     * What is written depends on this file or folder of the disk: the compiler runs the generators
+     * again when it changes, though nothing else did. A file counts as changed when its size or its time
+     * is different; a folder when any file or folder below it is, or one was added or taken away. A path
+     * that is not there counts as well - it appearing is a change (say it before the error that it is
+     * missing, so that putting it there mends the next build).
+     *
+     *      place : string = embed_files.resolve(target, settings!!.path);
+     *      code.depends_on(place);
+     *      bytes : _int8[] = new file(place).read_bytes()!!;
+     *
+     * Relative paths are from the folder the compiler was started in; better give the whole path.
+     */
+    def depends_on(path: string) {
+        read_paths.append(path + "\n");
+    }
+
     /** a name no other call of this gave, for a local of the written code: "__json_1", "__json_2" ... */
     def fresh(prefix: string) : string {
         fresh_count++;
@@ -865,8 +889,13 @@ class generated_code {
         target_now = target;
     }
 
-    /** everything that was handed over, to the file the compiler reads */
+    /**
+     * Everything that was handed over, to the file the compiler reads - and beside it, `<path>.reads`,
+     * the paths given to `depends_on`, one on each line (written first: the compiler takes the saved
+     * records as the sign that the run finished).
+     */
     def save(path: string) {
+        new file(path + ".reads").write_text(read_paths.to_string()!!);
         new file(path).write_text(records.to_string()!!);
     }
 

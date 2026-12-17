@@ -39,12 +39,17 @@ def lives_in_frame(variable: local_variable) : _int64 {
 def holder_of_local(g: generator, variable: local_variable, depth: _int64, at: bound_expression) : _int64 {
     if(variable.storage == null) { g.stop("a variable whose home was never laid out", at.unit, at.node); }
     if(variable.is_localized == 1) { return 0 - 1; }
-    if(depth > 0) { return record_at_depth(g, depth, at).slot; }
+    home := home_record_of(g, variable, at.unit, at.node);
+    // (this frame's own records first - its function's, its loops' - else along the chain the code was handed)
+    return record_holding(g, home, at);
+}
+
+/** the record a captured variable lives in: its loop's (a new one each pass) or its function's */
+def home_record_of(g: generator, variable: local_variable, at_unit: source_unit, at_node: _int64) : closure_record {
+    if(variable.loop_home != null && variable.loop_home!!.variables.contains(variable)) { return variable.loop_home!!; }
     owner : sharp_function? = variable.function;
-    if(owner == null || owner!!.closure == null) { g.stop("a captured variable of no function", at.unit, at.node); }
-    slot : _int64 = own_record_slot(g, owner!!.closure!!);
-    if(slot < 0) { g.stop("a captured variable whose closure record this frame does not hold", at.unit, at.node); }
-    return slot;
+    if(owner == null || owner!!.closure == null) { g.stop("a captured variable of no function", at_unit, at_node); }
+    return owner!!.closure!!;
 }
 
 /**
@@ -90,9 +95,7 @@ def store_local(g: generator, variable: local_variable, value: _int64, at_unit: 
         g.b.set_static(g.made.owner.address, variable.storage!!, value, narrow);
         return;
     }
-    owner : sharp_function? = variable.function;
-    slot : _int64 = 0 - 1;
-    if(owner != null && owner!!.closure != null) { slot = own_record_slot(g, owner!!.closure!!); }
+    slot : _int64 = own_record_slot(g, home_record_of(g, variable, at_unit, at_node));
     if(slot < 0) { g.stop("a captured variable whose closure record this frame does not hold", at_unit, at_node); }
     g.b.set_field(slot, variable.storage!!, value, narrow);
 }
@@ -102,7 +105,12 @@ def store_local(g: generator, variable: local_variable, value: _int64, at_unit: 
  * was kept in the record of the function around them (`@self`, 6.12).
  */
 def self_from_record(g: generator, depth: _int64, at: bound_expression) : _int64 {
-    place := record_at_depth(g, depth, at);
+    // (the record the lambda was handed, then `@parent` until the record that keeps the object: a loop's
+    //  records on the way hold none)
+    place := record_at_depth(g, 1, at);
+    for(step : _int64 = 0; step < 1000 && place.record.self_field == null && place.record.parent != null; step++) {
+        place = parent_of(g, place, at);
+    }
     if(place.record.self_field == null) { g.stop("`self` inside a lambda whose closure record holds no object", at.unit, at.node); }
     target : _int64 = g.b.temp(SLOT_REF);
     g.b.get_field(target, place.slot, place.record.self_field!!);

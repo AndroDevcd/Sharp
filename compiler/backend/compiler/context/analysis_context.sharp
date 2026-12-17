@@ -139,6 +139,24 @@ class analysis_context {
         scope = new local_scope(scope, function);
     }
 
+    /**
+     * A loop begins: a scope of its own with the loop's record (closure_record.is_loop), which the
+     * variables declared in the loop live in when a lambda captures them - a new one each pass.
+     * Returns the record, for the loop's statement. In the value of a field there are no loops.
+     */
+    def open_loop_scope() : closure_record {
+        record := new closure_record(function, null);
+        record.is_loop = 1;
+        if(scope != null) { record.outer_loop = scope!!.innermost_loop(); }
+        open_scope();
+        scope!!.loop_record = record;
+        if(function != null) {
+            if(function!!.loop_records == null) { function!!.loop_records = new list<closure_record>(); }
+            function!!.loop_records!!.add(record);
+        }
+        return record;
+    }
+
     /** a block ends: its variables are gone */
     def close_scope() {
         if(scope != null) { scope = scope!!.outer; }
@@ -150,6 +168,7 @@ class analysis_context {
         variable.index = locals.size();
         locals.add(variable);
         if(scope == null) { open_scope(); }
+        variable.loop_home = scope!!.innermost_loop();
         scope!!.declare(variable);
         session.counters.locals++;
     }

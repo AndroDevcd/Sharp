@@ -73,7 +73,7 @@ class rate_limiting {
 
     private chosen : rate_store? = null;
     private entry_limit : _int64 = 100000;
-    private trusted_ranges := new list<string>();
+    private trusted_ranges := new list<ip_network>();
     private told : (rate_event)()? = null;
     private time_source : ()(_int64)? = null;
     private known := new hash_map<string, rate_settings>();
@@ -187,46 +187,22 @@ class rate_limiting {
     // ================================================================ the client's address
 
     /**
-     * Believe a proxy: when a call comes from an address in `range` (one address, or an IPv4 range as `10.0.0.0/8`),
-     * the client is told by the `X-Forwarded-For` header the proxy wrote. Say it once for each range.
+     * Believe a proxy: when a call comes from an address in `range` (one address, or a range: `10.0.0.0/8`,
+     * `fd00::/8`, `::1`), the client is told by the `X-Forwarded-For` header the proxy wrote. Say it once for each
+     * range. A version 4 range also holds those addresses written as `::ffff:10.1.2.3` (see ip_network). Throws
+     * parse_exception when `range` is not an address or a range.
      */
     def trust_proxy(range: string) : self {
-        trusted_ranges.add(range);
+        trusted_ranges.add(ip_network.parse(io_strings.trim(range)));
         return self;
     }
 
-    /** the address of a number "a.b.c.d": its 32 bits; -1 when it is not one */
-    private static def ipv4(text: string) : _int64 {
-        parts := io_strings.split(text, '.');
-        if(parts.size() != 4) { return 0 - 1; }
-        value : _int64 = 0;
-        for(i : _int64 = 0; i < 4; i++) {
-            part : string = io_strings.trim(parts.at(i));
-            if(sizeof(part.data) == 0 || !io_strings.is_int(part)) { return 0 - 1; }
-            octet : _int64 = io_strings.parse_int(part);
-            if(octet < 0 || octet > 255) { return 0 - 1; }
-            value = value * 256 + octet;
-        }
-        return value;
-    }
-
-    /** is `address` one of the trusted proxies? */
+    /** is `address` one of the trusted proxies? (an address in brackets, `[::1]`, counts; one that is none never does) */
     private def is_trusted(address: string) : bool {
-        wanted : string = io_strings.trim(address);
+        wanted := ip_address.try_parse(ip_address.strip_brackets(io_strings.trim(address)));
+        if(wanted == null) { return false; }
         for(i : _int64 = 0; i < trusted_ranges.size(); i++) {
-            range : string = trusted_ranges.at(i);
-            slash : _int64 = io_strings.index_of(range, '/') as _int64;
-            if(slash < 0) {
-                if(io_strings.equals(range, wanted)) { return true; }
-                continue;
-            }
-            network : _int64 = ipv4(io_strings.slice(range, 0, slash));
-            bits : _int64 = io_strings.parse_int(io_strings.slice_from(range, slash + 1));
-            candidate : _int64 = ipv4(wanted);
-            if(network < 0 || candidate < 0 || bits < 0 || bits > 32) { continue; }
-            size : _int64 = 1;
-            for(k : _int64 = 0; k < 32 - bits; k++) { size = size * 2; }
-            if(network / size == candidate / size) { return true; }
+            if(trusted_ranges.at(i).contains(wanted!!)) { return true; }
         }
         return false;
     }

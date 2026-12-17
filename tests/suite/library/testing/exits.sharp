@@ -1,0 +1,49 @@
+mod suite.library.testing.exits;
+
+import ( std, std.testing, std.io )
+
+/**
+ * std.testing - exit() inside a test ends the test, not the run: it throws a
+ * program_exit, and exit_code_of { } reads the code. A program's `main` that
+ * ends with exit(run(args)) can be tested as it is written.
+ */
+
+/** a program's start as people write it: the work, then exit with its code */
+def tool_main(args: string[]) {
+    exit(run(args));
+}
+
+def run(args: string[]) : _int64 {
+    if(sizeof(args) == 0) { return 2; }
+    if(args[0] == "fail") { return 1; }
+    return 0;
+}
+
+/** a program that catches every exception still cannot catch its own exit */
+def careful(code: _int64) {
+    try {
+        exit(code);
+    } catch(e: exception) {
+        println("caught: " + e.get_message());
+    }
+}
+
+tests "suite.library.testing.exits" {
+    test "exit_code_of: the code main exited with" {
+        expect(exit_code_of { tool_main(new string[0]); }).named("no arguments").should_be(2);
+        expect(exit_code_of { tool_main({ "fail" }); }).named("a failure").should_be(1);
+        expect(exit_code_of { tool_main({ "ok" }); }).named("all went well").should_be(0);
+    }
+
+    test "exit_code_of: 0 when the block ends without exit()" {
+        expect(exit_code_of { run({ "ok" }); }).should_be(0);
+    }
+
+    test "exit() is not an exception: a catch of exceptions does not stop it" {
+        expect(exit_code_of { careful(7); }).should_be(7);
+    }
+
+    test "exit() in a test throws a program_exit with the code" {
+        expect_throws<program_exit>() { exit(3); };
+    }
+}

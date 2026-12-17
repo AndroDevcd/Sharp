@@ -62,6 +62,8 @@ class http_client : http_engine {
         headers : http_headers = asked.headers.copy_all();
         patience : _int64 = asked.wait;
         if(patience < 0) { patience = wait; }
+        limit : _int64 = asked.most_redirects;
+        if(limit < 0) { limit = most_redirects; }
 
         hops : _int64 = 0;
         while(true) {
@@ -73,8 +75,8 @@ class http_client : http_engine {
             if(!asked.redirects || !is_redirect || link == null) { return answer; }
 
             hops++;
-            if(hops > most_redirects) {
-                throw new http_exception("" + asked.method + " " + asked.address + ": more than " + most_redirects
+            if(hops > limit) {
+                throw new http_exception("" + asked.method + " " + asked.address + ": more than " + limit
                     + " redirects (the last one to " + link!! + ")");
             }
             next : url = where.resolve(link!!);
@@ -521,6 +523,22 @@ class http_line {
             at = sizeof(held);
         }
         return whole.to_array() ?: new _int8[0];
+    }
+
+    /**
+     * What has arrived, at most `most` bytes: what was read and not taken yet, or else what the next read brings
+     * (waiting for it). Empty when the other side has closed. (A stream read as it comes: event_source.sharp.)
+     */
+    def read_some(most: _int64) : _int8[] {
+        if(at >= sizeof(held)) {
+            if(!more()) { return new _int8[0]; }
+        }
+        end : _int64 = sizeof(held);
+        if(end - at > most) { end = at + most; }
+        if(at == 0 && end == sizeof(held)) { at = end; return held; }
+        taken : _int8[] = copy(held, at, end)!!;
+        at = end;
+        return taken;
     }
 
     /** a line for an error message: its first 60 characters, nothing unprintable */
