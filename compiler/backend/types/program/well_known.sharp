@@ -112,17 +112,17 @@ def find_well_known_classes(prog: sharp_program, problems: list<diagnostic>) : w
     known.pair_class = library_class(prog, library, "pair", problems);
     known.dictionary_class = library_class(prog, library, "dictionary", problems);
 
-    known.bool_class = library_class(prog, library, "boolean", problems);
-    known.char_class = library_class(prog, library, "char", problems);
-    known.uchar_class = library_class(prog, library, "uchar", problems);
-    known.byte_class = library_class(prog, library, "byte", problems);
-    known.short_class = library_class(prog, library, "short", problems);
-    known.ushort_class = library_class(prog, library, "ushort", problems);
-    known.int_class = library_class(prog, library, "int", problems);
-    known.uint_class = library_class(prog, library, "uint", problems);
-    known.long_class = library_class(prog, library, "long", problems);
-    known.ulong_class = library_class(prog, library, "ulong", problems);
-    known.double_class = library_class(prog, library, "double", problems);
+    known.bool_class = number_class(prog, library, "bool_ref", "boolean", problems);
+    known.char_class = number_class(prog, library, "char_ref", "char", problems);
+    known.uchar_class = number_class(prog, library, "uchar_ref", "uchar", problems);
+    known.byte_class = number_class(prog, library, "byte_ref", "byte", problems);
+    known.short_class = number_class(prog, library, "short_ref", "short", problems);
+    known.ushort_class = number_class(prog, library, "ushort_ref", "ushort", problems);
+    known.int_class = number_class(prog, library, "int_ref", "int", problems);
+    known.uint_class = number_class(prog, library, "uint_ref", "uint", problems);
+    known.long_class = number_class(prog, library, "long_ref", "long", problems);
+    known.ulong_class = number_class(prog, library, "ulong_ref", "ulong", problems);
+    known.double_class = number_class(prog, library, "double_ref", "double", problems);
     known.nullable_whole_class = library_class(prog, library, "nullable_whole", problems);
     known.nullable_decimal_class = library_class(prog, library, "nullable_decimal", problems);
 
@@ -131,6 +131,13 @@ def find_well_known_classes(prog: sharp_program, problems: list<diagnostic>) : w
         known.function_value_class = library_class(prog, kernel!!, "function_value", problems);
     }
     return known;
+}
+
+/** a number class (the box): `name`, or while the library still has the name it had before, `before` */
+def number_class(prog: sharp_program, library: sharp_module, name: string, before: string, problems: list<diagnostic>) : sharp_class? {
+    found := library.declared.find_type(before);
+    if(library.declared.find_type(name) == null && found != null && found!!.kind == D_CLASS) { return found as sharp_class; }
+    return library_class(prog, library, name, problems);
 }
 
 /** the class `name` of a library module; reported (E0395) and null when the library does not have it */
