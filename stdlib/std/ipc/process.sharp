@@ -260,6 +260,15 @@ class mock_processes {
         throw new illegal_argument_exception("crash(" + id + "): no running child has that id");
     }
 
+    /** (test_ipc) the next id: the two stand-ins count together, and never give one twice */
+    def take_id() : _int64 {
+        lock(guard) {
+            id : _int64 = next;
+            next++;
+            return id;
+        }
+    }
+
     /** how many jobs of the class (its name, or its full name) were launched */
     def launched(class_name: string) : _int64 {
         count : _int64 = 0;

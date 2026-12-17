@@ -693,6 +693,8 @@ all 2 tests passed
 | `test_programs()` | A command answers what the test says. Nothing is started. |
 | `test_network()` | The test plays the server. Nothing leaves the program. |
 | `test_console()` | What `println` and `eprintln` print is kept for the test to read, and `read_line` reads what the test gave. |
+| `test_processes()` | `@child_process` classes run inside the test. No process is started. |
+| `test_ipc()` | The test plays the other programs an `@ipc` client talks to. No socket is opened. |
 
 [`examples/testing`](examples/testing) has longer programs, the network one among them.
 

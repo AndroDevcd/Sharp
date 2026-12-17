@@ -1,0 +1,385 @@
+mod std.ipc;
+
+import ( std, std.io, std.data, std.di, std.reflect, std.system, std.time )
+
+/**
+ * What test_ipc() gives (std.testing): the other programs, inside the test. No socket is opened and no process
+ * started: an `@ipc` client's call goes to a service the test pretends, or to a host the test serves.
+ *
+ *      ipc := test_ipc();
+ *      ipc.service("adder_service").on("add") { it.respond(42); };      // a pretend other program
+ *      expect(new adder_service_client().add(2, 3)).should_be(42);
+ *      expect(ipc.last().args()).should_be("[2,3]");
+ *
+ *      new adder_service_host(new adder_impl()).start();                // this program's own service, answered here
+ *      caller := ipc.client("adder_service");                          // another program that calls it: id 10000
+ *      expect(caller.call("add", "[1,2]")).should_be("[3]");
+ *      caller.calls { new adder_service_client().add(1, 2); };         // ... or with the client, as that program
+ *
+ * A name nobody serves is ipc_unreachable, a function a pretend service has no `on` for is ipc_no_such_method,
+ * and what a service throws comes back as ipc_remote_error - as with real programs. The pretend programs are
+ * numbered from 10000 (with test_processes() in the same test, the two count together).
+ */
+class mock_ipc {
+    private guard : object = new _object_();
+    private fakes : list<mock_ipc_service> = new list<mock_ipc_service>();
+    private hosts : list<ipc_host> = new list<ipc_host>();
+    private made : list<mock_ipc_call> = new list<mock_ipc_call>();
+    private acting : list<_int64> = new list<_int64>();       // threads inside calls { } ...
+    private acting_as : list<_int64> = new list<_int64>();    // ... and the pretend program each one is
+    private next : _int64 = 10000;
+
+    /** the pretend program that serves `name`: say with on(...) what it answers */
+    def service(name: string) : mock_ipc_service {
+        lock(guard) {
+            for(i : _int64 = 0; i < fakes.size(); i++) {
+                if(fakes.at(i).name == name) { return fakes.at(i); }
+            }
+        }
+        made_one := new mock_ipc_service(name, take_id());
+        lock(guard) {
+            drop(name);
+            fakes.add(made_one);
+        }
+        return made_one;
+    }
+
+    /** answer the calls to the host's name with it: the same as host.start() in the test */
+    def serve(host: ipc_host) : self {
+        if(!host.is_running()) { host.start(); }
+        return self;
+    }
+
+    /** the service `name` goes away: a call to it is ipc_unreachable */
+    def stop(name: string) {
+        lock(guard) { drop(name); }
+    }
+
+    /** (ipc_host.start, in a test) the host answers the calls to its name */
+    def register(host: ipc_host) {
+        lock(guard) {
+            drop(host.service_name());
+            hosts.add(host);
+        }
+    }
+
+    // (with the guard held)
+    private def drop(name: string) {
+        for(i : _int64 = 0; i < fakes.size(); i++) {
+            if(fakes.at(i).name == name) { fakes.remove_at(i); break; }
+        }
+        for(i : _int64 = 0; i < hosts.size(); i++) {
+            if(hosts.at(i).service_name() == name) { hosts.remove_at(i); break; }
+        }
+    }
+
+    /** does somebody serve `name` (a pretend service, or a host)? */
+    def is_served(name: string) : bool {
+        lock(guard) {
+            for(i : _int64 = 0; i < fakes.size(); i++) { if(fakes.at(i).name == name) { return true; } }
+            for(i : _int64 = 0; i < hosts.size(); i++) { if(hosts.at(i).service_name() == name) { return true; } }
+        }
+        return false;
+    }
+
+    /** another program, with an id of its own, that calls the service `name` */
+    def client(name: string) : mock_ipc_client { return new mock_ipc_client(self, name, take_id()); }
+
+    /** every call so far, the oldest first */
+    def calls() : list<mock_ipc_call> {
+        copy := new list<mock_ipc_call>();
+        lock(guard) {
+            for(i : _int64 = 0; i < made.size(); i++) { copy.add(made.at(i)); }
+        }
+        return copy;
+    }
+
+    /** how many calls of the function `method` there were */
+    def count(method: string) : _int64 {
+        total : _int64 = 0;
+        lock(guard) {
+            for(i : _int64 = 0; i < made.size(); i++) { if(made.at(i).method() == method) { total++; } }
+        }
+        return total;
+    }
+
+    /** the latest call (throws when there was none) */
+    def last() : mock_ipc_call {
+        lock(guard) {
+            if(made.size() > 0) { return made.at(made.size() - 1); }
+        }
+        throw new illegal_state_exception("test_ipc(): no call was made");
+    }
+
+    // ---------------------------------------------------------------- for the library
+
+    /** (std.ipc's client) a call to `name`: 'C' asks, 'O' is @oneway, 'S' a stream into `taking` */
+    def ask(name: string, kind: _int64, method: string, args: string, taking: (string)(bool)?) : string {
+        caller : _int64 = caller_id();
+        call := new mock_ipc_call(name, method, args, caller, kind, taking);
+        fake : mock_ipc_service? = null;
+        host : ipc_host? = null;
+        lock(guard) {
+            made.add(call);
+            for(i : _int64 = 0; i < fakes.size(); i++) { if(fakes.at(i).name == name) { fake = fakes.at(i); } }
+            for(i : _int64 = 0; i < hosts.size(); i++) { if(hosts.at(i).service_name() == name) { host = hosts.at(i); } }
+        }
+        if(host != null) {
+            return host!!.answer_here(kind, method, args, new ipc_caller(caller, null), taking);
+        }
+        if(fake == null) { throw new ipc_unreachable("std.ipc: nobody serves `" + name + "`"); }
+        answer := fake!!.handler_of(method);
+        if(answer == null) {
+            if(kind == 'O') { return ""; }
+            throw new ipc_no_such_method("std.ipc: `" + name + "` has no function `" + method + "`");
+        }
+        try {
+            answer!!(call);
+        } catch(problem: throwable) {
+            if(problem is ipc_exception) { throw problem; }
+            what : string = reflect.of(problem as object)?.full_name ?: "throwable";
+            if(kind == 'O') { return ""; }
+            throw ipc_remote_error.of(what, problem.get_message());
+        }
+        if(call.failure != null) { throw call.failure!!; }
+        return call.answer();
+    }
+
+    /** (mock_ipc_client) the block's calls are made as the pretend program `id` */
+    def as_program(id: _int64, block: ()()) {
+        me : _int64 = thread.current().get_id().value;
+        lock(guard) { acting.insert(0, me); acting_as.insert(0, id); }
+        try { block(); }
+        finally {
+            lock(guard) {
+                at : _int64 = acting.index_of(me);
+                if(at >= 0) { acting.remove_at(at); acting_as.remove_at(at); }
+            }
+        }
+    }
+
+    private def caller_id() : _int64 {
+        me : _int64 = thread.current().get_id().value;
+        lock(guard) {
+            at : _int64 = acting.index_of(me);
+            if(at >= 0) { return acting_as.at(at); }
+        }
+        return process.id();
+    }
+
+    private def take_id() : _int64 {
+        procs := replacements.find<mock_processes>();
+        if(procs != null) { return procs!!.take_id(); }
+        lock(guard) {
+            id : _int64 = next;
+            next++;
+            return id;
+        }
+    }
+}
+
+/** a pretend other program (test_ipc().service(name)) */
+class mock_ipc_service {
+    name : string;
+    process_id : _int64;
+    private guard : object = new _object_();
+    private methods : list<string> = new list<string>();
+    private handlers : list<(mock_ipc_call)()> = new list<(mock_ipc_call)()>();
+
+    mock_ipc_service(name: string, process_id: _int64) {
+        self->name = name;
+        self->process_id = process_id;
+    }
+
+    /** what a call of the function `method` does: `it.respond(...)`, `it.emit(...)`, `it.fail(...)` */
+    def on(method: string, handler: (mock_ipc_call)()) : self {
+        lock(guard) {
+            at : _int64 = methods.index_of(method);
+            if(at >= 0) { handlers.put(at, handler); }
+            else { methods.add(method); handlers.add(handler); }
+        }
+        return self;
+    }
+
+    /** (mock_ipc) null when there is no on(...) for it */
+    def handler_of(method: string) : (mock_ipc_call)()? {
+        lock(guard) {
+            at : _int64 = methods.index_of(method);
+            if(at >= 0) { return handlers.at(at); }
+        }
+        return null;
+    }
+}
+
+/** one call that went to a service in the test: what was sent, and (in an on(...)) the answer to give */
+class mock_ipc_call {
+    private service_name : string;
+    private method_name : string;
+    private args_text : string;
+    private caller : _int64;
+    private kind : _int64;
+    private taking : (string)(bool)? = null;
+    private wanted : bool = true;
+    private answer_text : string = "[]";
+    failure : ipc_exception? = null;
+
+    mock_ipc_call(service: string, method: string, args: string, caller: _int64, kind: _int64, taking: (string)(bool)?) {
+        service_name = service;
+        method_name = method;
+        args_text = args;
+        self->caller = caller;
+        self->kind = kind;
+        self->taking = taking;
+    }
+
+    /** the function called */
+    def method() : string { return method_name; }
+
+    /** the name of the service it went to */
+    def service() : string { return service_name; }
+
+    /** the arguments, as the JSON array they were sent as: `[2,3]`, `["cat.png",200]` */
+    def args() : string { return args_text; }
+
+    /** the argument at `at` (from 0), read as a `t`: `arg<_int64>(1)`, `arg<picture>(0)` */
+    def arg<t>(at: _int64) : t {
+        from := new json_reader(args_text);
+        from.begin_array();
+        for(i : _int64 = 0; i < at; i++) {
+            if(!from.next_item()) { throw new illegal_argument_exception("arg(" + at + "): " + method_name + " was sent " + i + " arguments"); }
+            from.skip();
+        }
+        if(!from.next_item()) { throw new illegal_argument_exception("arg(" + at + "): " + method_name + " was sent " + at + " arguments"); }
+        return ipc_value<t>.read(from);
+    }
+
+    /** the process id of the program that called (this program's own, or a test_ipc().client(...)'s) */
+    def caller_id() : _int64 { return caller; }
+
+    /** was it @oneway (nobody waited for an answer)? */
+    def is_oneway() : bool { return kind == 'O'; }
+
+    /** the answer: text, bool, a number, a number class, a date or time of std.time, a class with @json */
+    def respond<t>(value: t) {
+        out := new json_output();
+        out.begin_array();
+        out.next_item();
+        ipc_value<t>.write(out, value);
+        out.end_array();
+        answer_text = out.build();
+    }
+
+    /** ... a list of those */
+    def respond_list<t>(values: list<t>) {
+        out := new json_output();
+        out.begin_array();
+        out.next_item();
+        out.begin_array();
+        for(i : _int64 = 0; i < values.size(); i++) {
+            out.next_item();
+            ipc_value<t>.write(out, values.at(i));
+        }
+        out.end_array();
+        out.end_array();
+        answer_text = out.build();
+    }
+
+    /** ... null */
+    def respond_null() { answer_text = "[null]"; }
+
+    /** ... written as JSON (the value alone: `42`, `{"path":"a.png"}`) */
+    def respond_json(value: string) { answer_text = "[" + value + "]"; }
+
+    /** one value of a stream (a function that gives `ipc_flow<t>`); false once the caller wants no more */
+    def emit<t>(value: t) : bool {
+        if(!wanted || taking == null) { return false; }
+        out := new json_output();
+        out.begin_array();
+        out.next_item();
+        ipc_value<t>.write(out, value);
+        out.end_array();
+        wanted = taking!!(out.build());
+        return wanted;
+    }
+
+    /** the service threw an exception of the class `kind` (its full name): the caller gets ipc_remote_error */
+    def fail(kind: string, message: string) { failure = ipc_remote_error.of(kind, message); }
+
+    /** the service could not be reached for this call: ipc_unreachable */
+    def unreachable() { failure = new ipc_unreachable("std.ipc: `" + service_name + "` went away during " + method_name); }
+
+    /** the service took too long: ipc_timeout */
+    def time_out() { failure = new ipc_timeout("std.ipc: `" + service_name + "` did not answer " + method_name + " in time"); }
+
+    /** (mock_ipc) what the client reads */
+    def answer() : string { return answer_text; }
+}
+
+/** another program that calls a service in the test (test_ipc().client(name)) */
+class mock_ipc_client {
+    process_id : _int64;
+    private owner : mock_ipc;
+    private name : string;
+
+    mock_ipc_client(owner: mock_ipc, name: string, process_id: _int64) {
+        self->owner = owner;
+        self->name = name;
+        self->process_id = process_id;
+    }
+
+    /** call `method` with the arguments as a JSON array (`"[1,2]"`): its answer, as JSON (`"[3]"`) */
+    def call(method: string, args: string) : string { return owner.ask(name, 'C', method, args, null); }
+
+    /** ... @oneway */
+    def tell(method: string, args: string) { owner.ask(name, 'O', method, args, null); }
+
+    /** the calls the block makes - with a generated `_service_client` too - are made as this program */
+    def calls(block: ()()) { owner.as_program(process_id, block); }
+}
+
+/**
+ * A value of type `t` as std.ipc sends it - what the code std.generate.sendable writes does for a type it knows
+ * while the program is compiled, for one that is a type parameter (test_ipc() answers with it). Whole numbers go as
+ * text, so that none loses a digit; an enum or a list is not one of them (respond_json).
+ */
+class ipc_value<t> {
+    static def write(out: json_output, value: t) {
+        if(t is string) { out.text(value); }
+        else if(t is _int64 || t is _int32 || t is _int16 || t is _int8
+                || t is _uint32 || t is _uint16 || t is _uint8) { out.text("" + value); }
+        else if(t is decimal) { out.number(value); }
+        else if(t is bool) { out.flag(value); }
+        else if(t is int || t is long || t is short || t is uint || t is ulong
+                || t is ushort || t is char || t is uchar || t is byte) { out.text("" + value.value); }
+        else if(t is double) { out.number(value.value); }
+        else if(t is date || t is date_time || t is instant || t is duration
+                || t is time_of_day || t is offset_date_time || t is period) { out.text(value.to_string()!!); }
+        else { out.raw(value.to_json()); }
+    }
+
+    static def read(from: json_reader) : t {
+        if(t is string) { return from.text(); }
+        else if(t is _int64 || t is _int32 || t is _int16 || t is _int8
+                || t is _uint32 || t is _uint16 || t is _uint8) { return io_strings.parse_int(from.text()); }
+        else if(t is decimal) { return from.number(); }
+        else if(t is bool) { return from.flag(); }
+        else if(t is int) { return new int(io_strings.parse_int(from.text())); }
+        else if(t is long) { return new long(io_strings.parse_int(from.text())); }
+        else if(t is short) { return new short(io_strings.parse_int(from.text())); }
+        else if(t is uint) { return new uint(io_strings.parse_int(from.text())); }
+        else if(t is ulong) { return new ulong(io_strings.parse_int(from.text())); }
+        else if(t is ushort) { return new ushort(io_strings.parse_int(from.text())); }
+        else if(t is char) { return new char(io_strings.parse_int(from.text())); }
+        else if(t is uchar) { return new uchar(io_strings.parse_int(from.text())); }
+        else if(t is byte) { return new byte(io_strings.parse_int(from.text())); }
+        else if(t is double) { return new double(from.number()); }
+        else if(t is date) { return date.parse(from.text()); }
+        else if(t is date_time) { return date_time.parse(from.text()); }
+        else if(t is instant) { return instant.parse(from.text()); }
+        else if(t is duration) { return duration.parse(from.text()); }
+        else if(t is time_of_day) { return time_of_day.parse(from.text()); }
+        else if(t is offset_date_time) { return offset_date_time.parse(from.text()); }
+        else if(t is period) { return period.parse(from.text()); }
+        else { return t.read_json(from); }
+    }
+}

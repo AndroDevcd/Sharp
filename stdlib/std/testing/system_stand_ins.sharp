@@ -29,7 +29,8 @@ import (
  *      keys := test_signals();             Ctrl+C when the test says so            mock_signal_hal
  *      net := test_network();              servers answer what the test says       mock_network_hal
  *      con := test_console();              what is printed is kept, input is given mock_console_hal
- *      procs := test_processes();          @child_process classes run in the test        mock_processes
+ *      procs := test_processes();          @child_process classes run in the test  mock_processes
+ *      ipc := test_ipc();                  other programs (@ipc) are the test's    mock_ipc
  *      store := test_keystone();           Keystone databases live in memory       mock_keystone_engine
  *
  * Each is a provide<...>() of the library's own stand-in (std.di): it ends
@@ -312,6 +313,32 @@ def test_processes() : mock_processes {
     procs := new mock_processes();
     provide<mock_processes>() { return procs; };
     return procs;
+}
+
+/**
+ * From here to the end of this test the other programs are the test's
+ * (std.ipc): an @ipc client's call goes to a service the test pretends, or
+ * to a host this program serves - started with start() or serve(), which
+ * then returns - and no socket is opened. Pretend programs are numbered
+ * from 10000.
+ *
+ *      test "the client talks to another program" {
+ *          ipc := test_ipc();
+ *          ipc.service("adder_service").on("add") { it.respond(42); };
+ *          expect(new adder_service_client().add(2, 3)).should_be(42);
+ *          expect(ipc.last().args()).should_be("[2,3]");
+ *      }
+ *
+ *      new adder_service_host(new adder_impl()).start();
+ *      caller := ipc.client("adder_service");          // another program: id 10000
+ *      caller.calls { new adder_service_client().add(1, 2); };
+ *      expect(ipc.last().caller_id()).should_be(10000);
+ */
+def test_ipc() : mock_ipc {
+    only_in_a_test("test_ipc()");
+    ipc := new mock_ipc();
+    provide<mock_ipc>() { return ipc; };
+    return ipc;
 }
 
 /**

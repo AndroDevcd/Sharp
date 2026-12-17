@@ -61,6 +61,12 @@ not know the language: what can be done now, or what behaves differently.
           function is a job: `checker.launch("x.txt").await()` gives its exit code (what the entry returns; 1 and
           `error()` when it threw). `test_processes()` (std.testing) runs them in the test itself, their children
           numbered from 10000 (`started()`, `ids()`, `crash(id)`, `launched(name)`).
+        * `test_ipc()` (std.testing): for one test the other programs are the test's, and no socket is opened. A pretend
+          service answers an @ipc client (`ipc.service("adder_service").on("add") { it.respond(5); }`, also `it.emit`,
+          `it.fail`, `it.time_out()`), every call is kept (`ipc.last().args()`, `arg<t>(n)`, `caller_id()`), and this
+          program's own host answers inside the test once started (`serve()` then returns). `ipc.client(name)` is another
+          program calling it, numbered from 10000 with `test_processes()`; a name nobody serves, a missing function and
+          what a service throws give the same exceptions as real programs.
         * `std.generate.sendable`: one table of the types a generator may send to another program, and the code that
           writes and reads them. @ipc uses it, so an @ipc function now also takes and gives the number classes (`int`,
           `long`, `double` ...) and std.time's dates and times.
