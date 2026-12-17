@@ -98,13 +98,13 @@ class arrays<T> {
      *
      * @throws out_of_bounds_exception when a position is outside the array
      */
-    static def swap(items: T[], first: int_ref, second: int_ref) {
+    static def swap(items: T[], first: int, second: int) {
         n : long = sizeof(items);
-        if(first.value < 0 || first.value >= n || second.value < 0 || second.value >= n)
+        if(first < 0 || first >= n || second < 0 || second >= n)
             throw new out_of_bounds_exception("arrays.swap: index $first or $second is outside the array");
-        held := items[first.value];
-        items[first.value] = items[second.value];
-        items[second.value] = held;
+        held := items[first];
+        items[first] = items[second];
+        items[second] = held;
     }
 
     /** Store the same object in every slot of the array. O(n). */
@@ -120,13 +120,13 @@ class arrays<T> {
      *
      * @throws illegal_argument_exception when new_length is negative
      */
-    static def copy_of(items: T[], new_length: int_ref) : T[] {
-        if(new_length.value < 0)
+    static def copy_of(items: T[], new_length: int) : T[] {
+        if(new_length < 0)
             throw new illegal_argument_exception("arrays.copy_of: negative length $new_length");
 
-        result := new T[new_length.value];
+        result := new T[new_length];
         n : long = sizeof(items);
-        if(new_length.value < n) n = new_length.value;
+        if(new_length < n) n = new_length;
         for(i : long = 0; i < n; i++)
             result[i] = items[i];
         return result;
@@ -137,13 +137,13 @@ class arrays<T> {
      *
      * @throws out_of_bounds_exception when from < 0, to > length or from > to
      */
-    static def copy_of_range(items: T[], from: int_ref, to: int_ref) : T[] {
-        if(from.value < 0 || to.value > sizeof(items) || from.value > to.value)
+    static def copy_of_range(items: T[], from: int, to: int) : T[] {
+        if(from < 0 || to > sizeof(items) || from > to)
             throw new out_of_bounds_exception("arrays.copy_of_range: range $from..$to is outside the array");
 
-        result := new T[to.value - from.value];
-        for(i : long = from.value; i < to.value; i++)
-            result[i - from.value] = items[i];
+        result := new T[to - from];
+        for(i : long = from; i < to; i++)
+            result[i - from] = items[i];
         return result;
     }
 

@@ -86,10 +86,10 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def operator[](index: int_ref): T {
-        if(index.value >= n_elements || index.value < 0)
+    def operator[](index: int): T {
+        if(index >= n_elements || index < 0)
             fail_out_of_bounds(index);
-        return data[index.value];
+        return data[index];
     }
 
     /**
@@ -97,10 +97,10 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def at(index: int_ref): T {
-        if(index.value >= n_elements || index.value < 0)
+    def at(index: int): T {
+        if(index >= n_elements || index < 0)
             fail_out_of_bounds(index);
-        return data[index.value];
+        return data[index];
     }
 
     /**
@@ -143,12 +143,12 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def put(index: int_ref, element: T) : T {
-        if (index.value >= n_elements || index.value < 0)
+    def put(index: int, element: T) : T {
+        if (index >= n_elements || index < 0)
             fail_out_of_bounds(index);
 
-        old_val := data[index.value];
-        data[index.value] = element;
+        old_val := data[index];
+        data[index] = element;
         return old_val;
     }
 
@@ -254,8 +254,8 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index > size()
      */
-    def insert(index: int_ref, element: T) {
-       if(index.value > n_elements || index.value < 0)
+    def insert(index: int, element: T) {
+       if(index > n_elements || index < 0)
           fail_out_of_bounds(index);
 
        if(n_elements == 0) {
@@ -264,9 +264,9 @@ class list<T> : loopable<T> {
           if(n_elements >= sizeof(data))
               expand();
           n_elements++;
-           for(i : long = n_elements - 1; i > index.value; i--)
+           for(i : long = n_elements - 1; i > index; i--)
               data[i] = data[i-1];
-           data[index.value] = element;
+           data[index] = element;
        }
     }
 
@@ -299,13 +299,13 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def remove_at(index: int_ref) {
-       if(index.value >= n_elements || index.value < 0)
+    def remove_at(index: int) {
+       if(index >= n_elements || index < 0)
           fail_out_of_bounds(index);
 
-       num_moved := n_elements - index.value - 1;
+       num_moved := n_elements - index - 1;
        if (num_moved > 0)
-           memcopy(data!!, data!!, index.value, index.value+1, n_elements);
+           memcopy(data!!, data!!, index, index+1, n_elements);
 
        pop_back();
     }
@@ -412,12 +412,12 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when from < 0, to > size() or from > to
      */
-    def sub_list(from: int_ref, to: int_ref) : list<T> {
-        if(from.value < 0 || to.value > n_elements || from.value > to.value)
+    def sub_list(from: int, to: int) : list<T> {
+        if(from < 0 || to > n_elements || from > to)
             throw new out_of_bounds_exception("sub_list: range $from..$to is out of bounds");
 
         result := new list<T>();
-        for(i : long = from.value; i < to.value; i++)
+        for(i : long = from; i < to; i++)
             result.add(data[i]);
         return result;
     }
@@ -504,11 +504,11 @@ class list<T> : loopable<T> {
      * its own so that `at` and `[]` stay a test and a read: small enough for the
      * optimizer to put them straight into the loop that calls them.
      */
-    private def fail_out_of_bounds(index: int_ref) {
+    private def fail_out_of_bounds(index: int) {
         throw new out_of_bounds_exception(out_of_bounds_msg(index));
     }
 
-    private def out_of_bounds_msg(index: int_ref) : string {
+    private def out_of_bounds_msg(index: int) : string {
         // (an int object, so the size prints as "3" and not "3.0000000000000000")
         count : int_ref = n_elements;
         return "Index: $index, size: $count";

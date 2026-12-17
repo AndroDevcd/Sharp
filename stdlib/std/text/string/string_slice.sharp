@@ -16,9 +16,9 @@ mutate string {
      * start == length gives "".
      * Throws out_of_bounds_exception if start is negative or > length.
      */
-    def substring(start: int_ref): string {
+    def substring(start: int): string {
         n : double = sizeof(data);
-        from : double = start.value;
+        from : double = start;
         if(from < 0 || from > n)
             throw new out_of_bounds_exception("substring: start $start is outside of a string of ${size()} characters");
         return string_support.slice(data, from, n);
@@ -29,8 +29,8 @@ mutate string {
      * A count larger than the string gives the whole string.
      * Throws illegal_argument_exception if count is negative.
      */
-    def take(count: int_ref): string {
-        c : double = count.value;
+    def take(count: int): string {
+        c : double = count;
         n : double = sizeof(data);
         if(c < 0) throw new illegal_argument_exception("take: count cannot be negative: $count");
         if(c > n) c = n;
@@ -42,8 +42,8 @@ mutate string {
      * A count larger than the string gives the whole string.
      * Throws illegal_argument_exception if count is negative.
      */
-    def take_last(count: int_ref): string {
-        c : double = count.value;
+    def take_last(count: int): string {
+        c : double = count;
         n : double = sizeof(data);
         if(c < 0) throw new illegal_argument_exception("take_last: count cannot be negative: $count");
         if(c > n) c = n;
@@ -55,8 +55,8 @@ mutate string {
      * A count larger than the string gives "".
      * Throws illegal_argument_exception if count is negative.
      */
-    def drop(count: int_ref): string {
-        c : double = count.value;
+    def drop(count: int): string {
+        c : double = count;
         n : double = sizeof(data);
         if(c < 0) throw new illegal_argument_exception("drop: count cannot be negative: $count");
         if(c > n) c = n;
@@ -68,8 +68,8 @@ mutate string {
      * A count larger than the string gives "".
      * Throws illegal_argument_exception if count is negative.
      */
-    def drop_last(count: int_ref): string {
-        c : double = count.value;
+    def drop_last(count: int): string {
+        c : double = count;
         n : double = sizeof(data);
         if(c < 0) throw new illegal_argument_exception("drop_last: count cannot be negative: $count");
         if(c > n) c = n;
@@ -194,10 +194,10 @@ mutate string {
      * Throws out_of_bounds_exception if the range is not inside the string
      * (start < 0, end > length or end < start).
      */
-    def remove_range(start: int_ref, end: int_ref): string {
+    def remove_range(start: int, end: int): string {
         n : double = sizeof(data);
-        from : double = start.value;
-        to : double = end.value;
+        from : double = start;
+        to : double = end;
         if(from < 0 || to > n || to < from)
             throw new out_of_bounds_exception("remove_range: range $start..$end is not inside a string of ${size()} characters");
 
@@ -227,8 +227,8 @@ mutate string {
      * repeat(0), and repeating an empty string, give "".
      * Throws illegal_argument_exception if count is negative.
      */
-    def repeat(count: int_ref): string {
-        c : double = count.value;
+    def repeat(count: int): string {
+        c : double = count;
         n : double = sizeof(data);
         if(c < 0) throw new illegal_argument_exception("repeat: count cannot be negative: $count");
         if(c == 0 || n == 0) return new string();

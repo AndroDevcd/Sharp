@@ -38,12 +38,12 @@ class SharpHighlightingTest {
                 "class -> KEYWORD_DECLARATION", "def -> KEYWORD_DECLARATION",
                 "if -> KEYWORD_CONTROL", "return -> KEYWORD_CONTROL",
                 "static -> KEYWORD_MODIFIER", "private -> KEYWORD_MODIFIER",
-                "long -> BUILT_IN_TYPE", "bool -> BUILT_IN_TYPE", "decimal -> BUILT_IN_TYPE",
+                "long -> BUILT_IN_TYPE", "bool -> BUILT_IN_TYPE", "double -> BUILT_IN_TYPE",
                 "true -> BUILT_IN_VALUE", "null -> BUILT_IN_VALUE", "self -> BUILT_IN_VALUE",
                 "new -> KEYWORD_OPERATOR", "as -> KEYWORD_OPERATOR",
                 "name -> IDENTIFIER",
             ),
-            colours("class def if return static private long bool decimal true null self new as name"),
+            colours("class def if return static private long bool double true null self new as name"),
         )
     }
 

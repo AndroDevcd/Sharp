@@ -211,8 +211,8 @@ class number_format {
      * padded(-7, 3) is "-007".
      * Throws illegal_argument_exception if width is negative.
      */
-    static def padded(number: double, width: int_ref): string {
-        return format_radix(number, 10, width.value, 0);
+    static def padded(number: double, width: int): string {
+        return format_radix(number, 10, width, 0);
     }
 
     /**
@@ -222,13 +222,13 @@ class number_format {
      * Throws illegal_argument_exception if radix is not between 2 and 36, or
      * if the number is 2^53 or larger (it would not be exact).
      */
-    static def to_radix(number: double, radix_base: int_ref): string {
-        return format_radix(number, radix_base.value, 1, 0);
+    static def to_radix(number: double, radix_base: int): string {
+        return format_radix(number, radix_base, 1, 0);
     }
 
     /** to_radix(number, radix_base) with zeros in front until there are at least `width` digits. */
-    static def to_radix(number: double, radix_base: int_ref, width: int_ref): string {
-        return format_radix(number, radix_base.value, width.value, 0);
+    static def to_radix(number: double, radix_base: int, width: int): string {
+        return format_radix(number, radix_base, width, 0);
     }
 
     /** The whole number in hexadecimal with small letters: hex(255) is "ff", hex(0) is "0". */
@@ -237,8 +237,8 @@ class number_format {
     }
 
     /** hex(number) with at least `width` digits: hex(255, 4) is "00ff". */
-    static def hex(number: double, width: int_ref): string {
-        return format_radix(number, 16, width.value, 0);
+    static def hex(number: double, width: int): string {
+        return format_radix(number, 16, width, 0);
     }
 
     /** The whole number in hexadecimal with capital letters: hex_upper(255) is "FF". */
@@ -247,8 +247,8 @@ class number_format {
     }
 
     /** hex_upper(number) with at least `width` digits: hex_upper(255, 4) is "00FF". */
-    static def hex_upper(number: double, width: int_ref): string {
-        return format_radix(number, 16, width.value, 1);
+    static def hex_upper(number: double, width: int): string {
+        return format_radix(number, 16, width, 1);
     }
 
     /** The whole number in binary: binary(5) is "101". */
@@ -257,8 +257,8 @@ class number_format {
     }
 
     /** binary(number) with at least `width` digits: binary(5, 8) is "00000101". */
-    static def binary(number: double, width: int_ref): string {
-        return format_radix(number, 2, width.value, 0);
+    static def binary(number: double, width: int): string {
+        return format_radix(number, 2, width, 0);
     }
 
     /** The whole number in octal: octal(8) is "10". */
@@ -273,9 +273,9 @@ class number_format {
      * fixed(3.14159, 2) is "3.14", fixed(2, 2) is "2.00", fixed(2.5, 0) is "3".
      * Throws illegal_argument_exception if decimals is not between 0 and 15.
      */
-    static def fixed(number: double, decimals: int_ref): string {
-        check_decimals(decimals.value);
-        return format_decimal(number, decimals.value, 0, '.');
+    static def fixed(number: double, decimals: int): string {
+        check_decimals(decimals);
+        return format_decimal(number, decimals, 0, '.');
     }
 
     /**
@@ -284,9 +284,9 @@ class number_format {
      * trimmed(1.23456, 2) is "1.23".
      * Throws illegal_argument_exception if max_decimals is not between 0 and 15.
      */
-    static def trimmed(number: double, max_decimals: int_ref): string {
-        check_decimals(max_decimals.value);
-        text := format_decimal(number, max_decimals.value, 0, '.');
+    static def trimmed(number: double, max_decimals: int): string {
+        check_decimals(max_decimals);
+        text := format_decimal(number, max_decimals, 0, '.');
         if(text.index_of_char('.') < 0) return text;
         return text.trim_end_chars("0").trim_end_chars(".");
     }
@@ -312,9 +312,9 @@ class number_format {
      * `decimals` digits after the point: grouped(1234567.891, 2) is "1,234,567.89".
      * Throws illegal_argument_exception if decimals is not between 0 and 15.
      */
-    static def grouped(number: double, decimals: int_ref): string {
-        check_decimals(decimals.value);
-        return format_decimal(number, decimals.value, ',', '.');
+    static def grouped(number: double, decimals: int): string {
+        check_decimals(decimals);
+        return format_decimal(number, decimals, ',', '.');
     }
 
     /**
@@ -323,9 +323,9 @@ class number_format {
      * grouped(1234567, 0, ' ', '.') is "1 234 567".
      * Throws illegal_argument_exception if decimals is not between 0 and 15.
      */
-    static def grouped(number: double, decimals: int_ref, separator: char_ref, decimal_point: char_ref): string {
-        check_decimals(decimals.value);
-        return format_decimal(number, decimals.value, separator.value, decimal_point.value);
+    static def grouped(number: double, decimals: int, separator: char, decimal_point: char): string {
+        check_decimals(decimals);
+        return format_decimal(number, decimals, separator, decimal_point);
     }
 
     /**
@@ -333,9 +333,9 @@ class number_format {
      * is "100%". The number is multiplied by 100 and rounded to `decimals`.
      * Throws illegal_argument_exception if decimals is not between 0 and 15.
      */
-    static def percent(number: double, decimals: int_ref): string {
-        check_decimals(decimals.value);
-        return format_decimal(number * 100, decimals.value, 0, '.') + "%";
+    static def percent(number: double, decimals: int): string {
+        check_decimals(decimals);
+        return format_decimal(number * 100, decimals, 0, '.') + "%";
     }
 
     /**
@@ -345,8 +345,8 @@ class number_format {
      * scientific(0, 2) is "0.00e+00".
      * Throws illegal_argument_exception if decimals is not between 0 and 15.
      */
-    static def scientific(number: double, decimals: int_ref): string {
-        check_decimals(decimals.value);
+    static def scientific(number: double, decimals: int): string {
+        check_decimals(decimals);
         special := special_name(number);
         if((special as object) != null) return special!!;
 
@@ -364,7 +364,7 @@ class number_format {
                 exponent--;
             }
             // rounding may carry into a second digit (9.99 -> 10.0): shift once more
-            scale : double = power_of_ten(decimals.value);
+            scale : double = power_of_ten(decimals);
             rounded_mantissa : double = mantissa * scale + 0.5;
             rounded_mantissa = rounded_mantissa as long;
             if(rounded_mantissa >= 10 * scale) {
@@ -375,7 +375,7 @@ class number_format {
 
         out := new char_buffer();
         if(negative) out.append_char('-');
-        out.append(format_decimal(mantissa, decimals.value, 0, '.'));
+        out.append(format_decimal(mantissa, decimals, 0, '.'));
         out.append_char('e');
         out.append_char(exponent < 0 ? '-' : '+');
         append_digits(out, exponent < 0 ? 0 - exponent : exponent, 10, 2, 0);

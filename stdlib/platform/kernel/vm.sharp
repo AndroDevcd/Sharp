@@ -512,8 +512,8 @@ class vm {
         }
     }
 
-    static def delay(tm: long_ref) {
-       mills : long = tm.value;
+    static def delay(tm: long) {
+       mills : long = tm;
 
        asm {
           loadl ebx, [mills]
@@ -521,8 +521,8 @@ class vm {
        }
     }
 
-    static def random_seed(seed : int_ref) {
-        _seed : long = seed.value;
+    static def random_seed(seed : int) {
+        _seed : long = seed;
        asm {
           loadl adx, [_seed]
           int 0x42

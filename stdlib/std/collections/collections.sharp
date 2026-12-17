@@ -41,8 +41,8 @@ class collections<T base _object_> {
      *
      * @throws illegal_argument_exception when size is not positive
      */
-    static def chunked(source: loopable<T>, size: int_ref) : list<list<T> > {
-        if(size.value <= 0)
+    static def chunked(source: loopable<T>, size: int) : list<list<T> > {
+        if(size <= 0)
             throw new illegal_argument_exception("collections.chunked: size must be positive, got $size");
 
         result := new list<list<T> >();
@@ -52,7 +52,7 @@ class collections<T base _object_> {
         chunk := new list<T>();
         for(i : long = 0; i < sizeof(items); i++) {
             chunk.add(items[i]);
-            if(chunk.size() == size.value) {
+            if(chunk.size() == size) {
                 result.add(chunk);
                 chunk = new list<T>();
             }
@@ -68,17 +68,17 @@ class collections<T base _object_> {
      *
      * @throws illegal_argument_exception when size is not positive
      */
-    static def windowed(source: loopable<T>, size: int_ref) : list<list<T> > {
-        if(size.value <= 0)
+    static def windowed(source: loopable<T>, size: int) : list<list<T> > {
+        if(size <= 0)
             throw new illegal_argument_exception("collections.windowed: size must be positive, got $size");
 
         result := new list<list<T> >();
         items := source.get_elements();
         if(items == null) return result;
 
-        for(start : long = 0; start + size.value <= sizeof(items); start++) {
+        for(start : long = 0; start + size <= sizeof(items); start++) {
             window := new list<T>();
-            for(i : long = 0; i < size.value; i++)
+            for(i : long = 0; i < size; i++)
                 window.add(items[start + i]);
             result.add(window);
         }

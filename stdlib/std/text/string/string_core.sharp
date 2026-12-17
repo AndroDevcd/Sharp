@@ -74,8 +74,8 @@ mutate string {
      * Throws out_of_bounds_exception if pos is negative or >= length.
      * (`at(pos)` and `[pos]` do the same but return a `char_ref` object.)
      */
-    def char_at(pos: int_ref): double {
-        p : double = pos.value;
+    def char_at(pos: int): double {
+        p : double = pos;
         if(p < 0 || p >= sizeof(data))
             throw new out_of_bounds_exception("char_at: index $pos is outside of a string of ${size()} characters");
         return data[p];
@@ -85,9 +85,9 @@ mutate string {
      * The character at `pos`, or `fallback` when pos is outside of the string.
      * Never throws.
      */
-    def char_at_or(pos: int_ref, fallback: char_ref): double {
-        p : double = pos.value;
-        if(p < 0 || p >= sizeof(data)) return fallback.value;
+    def char_at_or(pos: int, fallback: char): double {
+        p : double = pos;
+        if(p < 0 || p >= sizeof(data)) return fallback;
         return data[p];
     }
 
@@ -102,8 +102,8 @@ mutate string {
     }
 
     /** The first character, or `fallback` if the string is empty. */
-    def first_or(fallback: char_ref): double {
-        if(sizeof(data) == 0) return fallback.value;
+    def first_or(fallback: char): double {
+        if(sizeof(data) == 0) return fallback;
         return data[0];
     }
 
@@ -119,9 +119,9 @@ mutate string {
     }
 
     /** The last character, or `fallback` if the string is empty. */
-    def last_or(fallback: char_ref): double {
+    def last_or(fallback: char): double {
         n : double = sizeof(data);
-        if(n == 0) return fallback.value;
+        if(n == 0) return fallback;
         return data[n - 1];
     }
 

@@ -53,8 +53,8 @@ mutate string_builder {
      * "hello word"). pos == length appends. Inserting "" changes nothing.
      * Throws out_of_bounds_exception if pos is negative or > length.
      */
-    def insert(pos: int_ref, text: string) : string_builder {
-        at : double = pos.value;
+    def insert(pos: int, text: string) : string_builder {
+        at : double = pos;
         check_range("insert", at, at);
         len : double = sizeof(text.data);
         if(len > 0) {
@@ -68,11 +68,11 @@ mutate string_builder {
      * Inserts the character `c` before position `pos`; pos == length appends.
      * Throws out_of_bounds_exception if pos is negative or > length.
      */
-    def insert_char(pos: int_ref, c: char_ref) : string_builder {
-        at : double = pos.value;
+    def insert_char(pos: int, c: char) : string_builder {
+        at : double = pos;
         check_range("insert_char", at, at);
         open_gap(at, 1);
-        data[at] = c.value;
+        data[at] = c;
         return self;
     }
 
@@ -82,9 +82,9 @@ mutate string_builder {
      * Throws out_of_bounds_exception if the range is not inside the text
      * (start < 0, end > length or end < start).
      */
-    def delete(start: int_ref, end: int_ref) : string_builder {
-        check_range("delete", start.value, end.value);
-        close_gap(start.value, end.value);
+    def delete(start: int, end: int) : string_builder {
+        check_range("delete", start, end);
+        close_gap(start, end);
         return self;
     }
 
@@ -92,8 +92,8 @@ mutate string_builder {
      * Removes the character at `pos`.
      * Throws out_of_bounds_exception if pos is not a position inside the text.
      */
-    def delete_char_at(pos: int_ref) : string_builder {
-        at : double = pos.value;
+    def delete_char_at(pos: int) : string_builder {
+        at : double = pos;
         if(at < 0 || at >= cursor)
             throw new out_of_bounds_exception("delete_char_at: index $pos is outside of a text of ${size()} characters");
         close_gap(at, at + 1);
@@ -105,9 +105,9 @@ mutate string_builder {
      * `text`, which may be shorter or longer than the range.
      * Throws out_of_bounds_exception if the range is not inside the text.
      */
-    def replace_range(start: int_ref, end: int_ref, text: string) : string_builder {
-        from : double = start.value;
-        to : double = end.value;
+    def replace_range(start: int, end: int, text: string) : string_builder {
+        from : double = start;
+        to : double = end;
         check_range("replace_range", from, to);
 
         len : double = sizeof(text.data);
@@ -122,11 +122,11 @@ mutate string_builder {
      * Overwrites the character at `pos` with `c`.
      * Throws out_of_bounds_exception if pos is not a position inside the text.
      */
-    def set_char_at(pos: int_ref, c: char_ref) : string_builder {
-        at : double = pos.value;
+    def set_char_at(pos: int, c: char) : string_builder {
+        at : double = pos;
         if(at < 0 || at >= cursor)
             throw new out_of_bounds_exception("set_char_at: index $pos is outside of a text of ${size()} characters");
-        data[at] = c.value;
+        data[at] = c;
         return self;
     }
 
@@ -155,20 +155,20 @@ mutate string_builder {
      * cut off, a shorter one is filled up with spaces.
      * Throws illegal_argument_exception if new_length is negative.
      */
-    def set_length(new_length: int_ref) : string_builder {
+    def set_length(new_length: int) : string_builder {
         return set_length(new_length, ' ');
     }
 
     /** set_length that fills up with the character `fill` instead of spaces. */
-    def set_length(new_length: int_ref, fill: char_ref) : string_builder {
-        wanted : double = new_length.value;
+    def set_length(new_length: int, fill: char) : string_builder {
+        wanted : double = new_length;
         if(wanted < 0)
             throw new illegal_argument_exception("set_length: the length cannot be negative: $new_length");
 
         if(wanted > cursor) {
             reserve(wanted - cursor);
             for(i : double = cursor; i < wanted; i++) {
-                data[i] = fill.value;
+                data[i] = fill;
             }
         }
         cursor = wanted;
@@ -199,7 +199,7 @@ mutate string_builder {
      * append_number(3.14159, 2) appends "3.14".
      * Throws illegal_argument_exception if decimals is not between 0 and 15.
      */
-    def append_number(number: double, decimals: int_ref) : string_builder {
+    def append_number(number: double, decimals: int) : string_builder {
         return append(number_format.fixed(number, decimals));
     }
 
@@ -214,8 +214,8 @@ mutate string_builder {
      * A count of 0 appends nothing.
      * Throws illegal_argument_exception if count is negative.
      */
-    def append_repeat(text: string, count: int_ref) : string_builder {
-        times : double = count.value;
+    def append_repeat(text: string, count: int) : string_builder {
+        times : double = count;
         if(times < 0)
             throw new illegal_argument_exception("append_repeat: count cannot be negative: $count");
 

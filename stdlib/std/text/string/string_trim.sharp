@@ -138,17 +138,17 @@ mutate string {
      * that long is returned unchanged (it is never shortened).
      * Throws illegal_argument_exception if width is negative.
      */
-    def pad_start(width: int_ref): string {
+    def pad_start(width: int): string {
         return pad_start(width, ' ');
     }
 
     /** pad_start with the character to pad with: "42".pad_start(5, '0') is "00042". */
-    def pad_start(width: int_ref, pad: char_ref): string {
-        w : double = width.value;
+    def pad_start(width: int, pad: char): string {
+        w : double = width;
         if(w < 0) throw new illegal_argument_exception("pad_start: width cannot be negative: $width");
         missing : double = w - sizeof(data);
         if(missing < 0) missing = 0;
-        return padded(missing, 0, pad.value);
+        return padded(missing, 0, pad);
     }
 
     /**
@@ -156,17 +156,17 @@ mutate string {
      * after it ("ab".pad_end(4) is "ab  "). Never shortens.
      * Throws illegal_argument_exception if width is negative.
      */
-    def pad_end(width: int_ref): string {
+    def pad_end(width: int): string {
         return pad_end(width, ' ');
     }
 
     /** pad_end with the character to pad with: "ab".pad_end(4, '.') is "ab..". */
-    def pad_end(width: int_ref, pad: char_ref): string {
-        w : double = width.value;
+    def pad_end(width: int, pad: char): string {
+        w : double = width;
         if(w < 0) throw new illegal_argument_exception("pad_end: width cannot be negative: $width");
         missing : double = w - sizeof(data);
         if(missing < 0) missing = 0;
-        return padded(0, missing, pad.value);
+        return padded(0, missing, pad);
     }
 
     /**
@@ -175,17 +175,17 @@ mutate string {
      * on the right: "ab".center(5) is " ab  ". Never shortens.
      * Throws illegal_argument_exception if width is negative.
      */
-    def center(width: int_ref): string {
+    def center(width: int): string {
         return center(width, ' ');
     }
 
     /** center with the character to pad with: "ab".center(6, '*') is "**ab**". */
-    def center(width: int_ref, pad: char_ref): string {
-        w : double = width.value;
+    def center(width: int, pad: char): string {
+        w : double = width;
         if(w < 0) throw new illegal_argument_exception("center: width cannot be negative: $width");
         missing : double = w - sizeof(data);
         if(missing < 0) missing = 0;
         left : double = (missing - (missing % 2)) / 2;
-        return padded(left, missing - left, pad.value);
+        return padded(left, missing - left, pad);
     }
 }

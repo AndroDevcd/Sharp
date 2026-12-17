@@ -158,8 +158,8 @@ class linked_list<T> : loopable<T>, iterable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def at(index: int_ref) : T {
-        return node_at(index.value).value;
+    def at(index: int) : T {
+        return node_at(index).value;
     }
 
     /**
@@ -168,8 +168,8 @@ class linked_list<T> : loopable<T>, iterable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def put(index: int_ref, element: T) : T {
-        node := node_at(index.value);
+    def put(index: int, element: T) : T {
+        node := node_at(index);
         old := node.value;
         node.value = element;
         return old;
@@ -182,8 +182,8 @@ class linked_list<T> : loopable<T>, iterable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index > size()
      */
-    def insert(index: int_ref, element: T) {
-        i : long = index.value;
+    def insert(index: int, element: T) {
+        i : long = index;
         if(i < 0 || i > count) throw bounds_error(i);
 
         if(i == 0) {
@@ -207,8 +207,8 @@ class linked_list<T> : loopable<T>, iterable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def remove_at(index: int_ref) : T {
-        node := node_at(index.value);
+    def remove_at(index: int) : T {
+        node := node_at(index);
         unlink(node);
         return node.value;
     }

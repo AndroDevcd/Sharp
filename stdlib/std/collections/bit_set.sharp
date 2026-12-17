@@ -55,11 +55,11 @@ class bit_set {
      *
      * @throws out_of_bounds_exception when index is negative
      */
-    def set_bit(index: int_ref) {
-        check_index(index.value);
-        w : long = word_index(index.value);
+    def set_bit(index: int) {
+        check_index(index);
+        w : long = word_index(index);
         ensure_words(w + 1);
-        words[w] = words[w] | bit_mask(index.value);
+        words[w] = words[w] | bit_mask(index);
     }
 
     /**
@@ -67,11 +67,11 @@ class bit_set {
      *
      * @throws out_of_bounds_exception when index is negative
      */
-    def clear_bit(index: int_ref) {
-        check_index(index.value);
-        w : long = word_index(index.value);
+    def clear_bit(index: int) {
+        check_index(index);
+        w : long = word_index(index);
         if(w >= sizeof(words)) return;      // beyond the stored words everything is off already
-        words[w] = words[w] & (full_word ^ bit_mask(index.value));
+        words[w] = words[w] & (full_word ^ bit_mask(index));
     }
 
     /**
@@ -79,7 +79,7 @@ class bit_set {
      *
      * @throws out_of_bounds_exception when index is negative
      */
-    def assign(index: int_ref, value: long) {
+    def assign(index: int, value: long) {
         if(value) set_bit(index);
         else clear_bit(index);
     }
@@ -89,7 +89,7 @@ class bit_set {
      *
      * @throws out_of_bounds_exception when index is negative
      */
-    def flip(index: int_ref) {
+    def flip(index: int) {
         if(test(index)) clear_bit(index);
         else set_bit(index);
     }
@@ -100,11 +100,11 @@ class bit_set {
      * @return 1 when the bit is on, 0 when it is off
      * @throws out_of_bounds_exception when index is negative
      */
-    def test(index: int_ref) : long {
-        check_index(index.value);
-        w : long = word_index(index.value);
+    def test(index: int) : long {
+        check_index(index);
+        w : long = word_index(index);
         if(w >= sizeof(words)) return 0;
-        return (words[w] >> (index.value & 63)) & 1;
+        return (words[w] >> (index & 63)) & 1;
     }
 
     /**
@@ -112,9 +112,9 @@ class bit_set {
      *
      * @throws out_of_bounds_exception when from is negative or from > to
      */
-    def set_range(from: int_ref, to: int_ref) {
-        check_range(from.value, to.value);
-        for(i : long = from.value; i < to.value; i++)
+    def set_range(from: int, to: int) {
+        check_range(from, to);
+        for(i : long = from; i < to; i++)
             set_bit(i);
     }
 
@@ -123,9 +123,9 @@ class bit_set {
      *
      * @throws out_of_bounds_exception when from is negative or from > to
      */
-    def clear_range(from: int_ref, to: int_ref) {
-        check_range(from.value, to.value);
-        for(i : long = from.value; i < to.value; i++)
+    def clear_range(from: int, to: int) {
+        check_range(from, to);
+        for(i : long = from; i < to; i++)
             clear_bit(i);
     }
 
@@ -180,10 +180,10 @@ class bit_set {
      *
      * @throws out_of_bounds_exception when from is negative
      */
-    def next_set_bit(from: int_ref) : long {
-        check_index(from.value);
+    def next_set_bit(from: int) : long {
+        check_index(from);
         limit : long = sizeof(words) * bits_per_word;
-        i : long = from.value;
+        i : long = from;
         while(i < limit) {
             w : long = word_index(i);
             if(words[w] == 0) {
@@ -202,10 +202,10 @@ class bit_set {
      *
      * @throws out_of_bounds_exception when from is negative
      */
-    def next_clear_bit(from: int_ref) : long {
-        check_index(from.value);
+    def next_clear_bit(from: int) : long {
+        check_index(from);
         limit : long = sizeof(words) * bits_per_word;
-        i : long = from.value;
+        i : long = from;
         while(i < limit) {
             w : long = word_index(i);
             if(words[w] == full_word) {

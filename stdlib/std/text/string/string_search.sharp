@@ -32,8 +32,8 @@ mutate string {
      * (except the empty text, which is found at length).
      * "banana".index_of("an", 2) is 3.
      */
-    def index_of(text: string, start: int_ref): double {
-        return string_support.find_forward(data, text.data, start.value);
+    def index_of(text: string, start: int): double {
+        return string_support.find_forward(data, text.data, start);
     }
 
     /**
@@ -49,20 +49,20 @@ mutate string {
      * position `start`, or -1. A negative start finds nothing.
      * "banana".last_index_of("an", 2) is 1.
      */
-    def last_index_of(text: string, start: int_ref): double {
-        return string_support.find_backward(data, text.data, start.value);
+    def last_index_of(text: string, start: int): double {
+        return string_support.find_backward(data, text.data, start);
     }
 
     /** Position of the first character equal to `c`, or -1. */
-    def index_of_char(c: char_ref): double {
+    def index_of_char(c: char): double {
         return index_of_char(c, 0);
     }
 
     /** Position of the first character equal to `c` at or after `start`, or -1. A negative start counts as 0. */
-    def index_of_char(c: char_ref, start: int_ref): double {
+    def index_of_char(c: char, start: int): double {
         n : double = sizeof(data);
-        wanted : double = c.value;
-        i : double = start.value;
+        wanted : double = c;
+        i : double = start;
         if(i < 0) i = 0;
         for(; i < n; i++) {
             if(data[i] == wanted) return i;
@@ -71,15 +71,15 @@ mutate string {
     }
 
     /** Position of the last character equal to `c`, or -1. */
-    def last_index_of_char(c: char_ref): double {
+    def last_index_of_char(c: char): double {
         return last_index_of_char(c, sizeof(data) - 1);
     }
 
     /** Position of the last character equal to `c` at or before `start`, or -1. */
-    def last_index_of_char(c: char_ref, start: int_ref): double {
+    def last_index_of_char(c: char, start: int): double {
         n : double = sizeof(data);
-        wanted : double = c.value;
-        i : double = start.value;
+        wanted : double = c;
+        i : double = start;
         if(i >= n) i = n - 1;
         for(; i >= 0; i--) {
             if(data[i] == wanted) return i;
@@ -96,9 +96,9 @@ mutate string {
     }
 
     /** index_of_any, starting the search at position `start` (negative counts as 0). */
-    def index_of_any(chars: string, start: int_ref): double {
+    def index_of_any(chars: string, start: int): double {
         n : double = sizeof(data);
-        i : double = start.value;
+        i : double = start;
         if(i < 0) i = 0;
         for(; i < n; i++) {
             if(string_support.in_set(data[i], chars.data)) return i;
@@ -154,7 +154,7 @@ mutate string {
     }
 
     /** true if at least one character of the string equals `c`. */
-    def contains_char(c: char_ref): bool {
+    def contains_char(c: char): bool {
         return index_of_char(c, 0) >= 0;
     }
 
@@ -176,9 +176,9 @@ mutate string {
     }
 
     /** How many characters of the string equal `c`. */
-    def count_char(c: char_ref): double {
+    def count_char(c: char): double {
         n : double = sizeof(data);
-        wanted : double = c.value;
+        wanted : double = c;
         total : double = 0;
         for(i : double = 0; i < n; i++) {
             if(data[i] == wanted) total++;
@@ -191,8 +191,8 @@ mutate string {
      * ("hello".starts_with_at("ll", 2) is 1). A position outside of the string,
      * or a text that does not fit there, gives 0.
      */
-    def starts_with_at(text: string, position: int_ref): bool {
-        return string_support.region_equals(data, position.value, text.data);
+    def starts_with_at(text: string, position: int): bool {
+        return string_support.region_equals(data, position, text.data);
     }
 
     /** starts_with(prefix) that treats ASCII capital and small letters as equal. */

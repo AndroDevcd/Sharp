@@ -45,14 +45,12 @@ def println(flag: bool) { write_out(text_of(flag), true, false); }
 def eprint(flag: bool) { write_out(text_of(flag), false, true); }
 def eprintln(flag: bool) { write_out(text_of(flag), true, true); }
 
-def print(data: double) { write_number(data, false, false); }
 def println(data: double) { write_number(data, true, false); }
 def eprint(data: double) { write_out(text_of(data), false, true); }
 def eprintln(data: double) { write_out(text_of(data), true, true); }
 
 // (println of a `double_ref` object is the printable one: its to_string)
-def print(data: double_ref) { write_number(data.value, false, false); }
-def eprint(data: double_ref) { write_out(text_of(data.value), false, true); }
+def print(data: double) { write_number(data, false, false); }
 
 
 // (an enum is printable: its name)
@@ -149,7 +147,7 @@ class console_line_end {
 }
 
 def read_line() : string {
-    ch : char_ref;
+    ch : char = 0;
     message := new string_builder();
 
     // (the Enter key gives `\r` alone, so the line ends there; input that has "\r\n" line ends
@@ -172,7 +170,7 @@ def read_line() : string {
 }
 
 def read_passwd() : string {
-    ch : char_ref;
+    ch : char = 0;
     message := new string_builder();
 
     ch = read_raw_char();
@@ -237,9 +235,9 @@ def nano_time() : long {
  * End the program with `val` as its exit code (0: all went well). Inside a test it ends the test
  * instead - it throws a program_exit (std) the test can read with exit_code_of { } (std.testing).
  */
-def exit(val : int_ref) {
-    if(program_exit.ends_the_test != 0) { throw new program_exit(val.value); }
-    vm.exit(val.value);
+def exit(val : int) {
+    if(program_exit.ends_the_test != 0) { throw new program_exit(val); }
+    vm.exit(val);
 }
 
 /** end the program: exit(0) */

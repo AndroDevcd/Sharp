@@ -73,10 +73,10 @@ class string_reader {
      * Moves the cursor to `new_position` (0 .. length()).
      * Throws out_of_bounds_exception if it is outside of that range.
      */
-    def seek(new_position: int_ref): string_reader {
-        if(new_position.value < 0 || new_position.value > size)
+    def seek(new_position: int): string_reader {
+        if(new_position < 0 || new_position > size)
             throw new out_of_bounds_exception("seek: position $new_position is outside of a text of ${new int_ref(size)} characters");
-        cursor = new_position.value;
+        cursor = new_position;
         return self;
     }
 
@@ -135,8 +135,8 @@ class string_reader {
      * (peek(0) is peek(), peek(1) the one after it). -1 if that is beyond the
      * end or before the start.
      */
-    def peek(offset: int_ref): double {
-        at : double = cursor + offset.value;
+    def peek(offset: int): double {
+        at : double = cursor + offset;
         if(at < 0 || at >= size) return -1;
         return text.data[at];
     }
@@ -148,8 +148,8 @@ class string_reader {
     }
 
     /** Skips up to `count` characters (fewer if the end comes first). Returns how many were skipped. */
-    def skip(count: int_ref): double {
-        step : double = count.value;
+    def skip(count: int): double {
+        step : double = count;
         if(step < 0) step = 0;
         if(step > size - cursor) step = size - cursor;
         cursor += step;
@@ -185,8 +185,8 @@ class string_reader {
     }
 
     /** If the next character is `c`, takes it and returns 1; otherwise returns 0. */
-    def match_char(c: char_ref): bool {
-        if(cursor < size && text.data[cursor] == c.value) {
+    def match_char(c: char): bool {
+        if(cursor < size && text.data[cursor] == c) {
             cursor++;
             return true;
         }
@@ -305,7 +305,7 @@ class string_reader {
     }
 
     /** Takes up to `count` characters (fewer at the end) and returns them. */
-    def read(count: int_ref): string {
+    def read(count: int): string {
         start : double = cursor;
         skip(count);
         return taken_since(start);

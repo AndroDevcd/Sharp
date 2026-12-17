@@ -80,12 +80,12 @@ class text_table {
      * Throws out_of_bounds_exception if there is no such column,
      * illegal_argument_exception if `mode` is not one of the three values.
      */
-    def align(column: int_ref, mode: int_ref): text_table {
-        if(column.value < 0 || column.value >= columns)
+    def align(column: int, mode: int): text_table {
+        if(column < 0 || column >= columns)
             throw new out_of_bounds_exception("align: there is no column $column in a table of ${new int_ref(columns)} columns");
-        if(mode.value < 0 || mode.value > 2)
+        if(mode < 0 || mode > 2)
             throw new illegal_argument_exception("align: mode must be text_table.left, right or center");
-        alignment[column.value] = mode.value;
+        alignment[column] = mode;
         return self;
     }
 
@@ -128,10 +128,10 @@ class text_table {
      * The text of the cell in row `row`, column `column` (both from 0).
      * Throws out_of_bounds_exception if there is no such cell.
      */
-    def cell(row: int_ref, column: int_ref): string {
-        if(row.value < 0 || row.value >= rows || column.value < 0 || column.value >= columns)
+    def cell(row: int, column: int): string {
+        if(row < 0 || row >= rows || column < 0 || column >= columns)
             throw new out_of_bounds_exception("cell: there is no cell at row $row, column $column");
-        return cells.at(row.value * columns + column.value);
+        return cells.at(row * columns + column);
     }
 
     /** Removes all rows. Headers, alignment and the border setting are kept. */

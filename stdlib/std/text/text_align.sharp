@@ -47,32 +47,32 @@ class text_align {
      * The text at the left of a field of `width` characters, filled up with
      * spaces on the right. Throws illegal_argument_exception if width is negative.
      */
-    static def left(text: string, width: int_ref): string {
+    static def left(text: string, width: int): string {
         return left(text, width, ' ');
     }
 
     /** left with the character to fill with: left("abc", 6, '.') is "abc...". */
-    static def left(text: string, width: int_ref, fill: char_ref): string {
-        check_width(width.value);
-        missing : double = width.value - sizeof(text.data);
+    static def left(text: string, width: int, fill: char): string {
+        check_width(width);
+        missing : double = width - sizeof(text.data);
         if(missing < 0) missing = 0;
-        return pad(text, 0, missing, fill.value);
+        return pad(text, 0, missing, fill);
     }
 
     /**
      * The text at the right of a field of `width` characters, filled up with
      * spaces on the left. Throws illegal_argument_exception if width is negative.
      */
-    static def right(text: string, width: int_ref): string {
+    static def right(text: string, width: int): string {
         return right(text, width, ' ');
     }
 
     /** right with the character to fill with: right("42", 6, '0') is "000042". */
-    static def right(text: string, width: int_ref, fill: char_ref): string {
-        check_width(width.value);
-        missing : double = width.value - sizeof(text.data);
+    static def right(text: string, width: int, fill: char): string {
+        check_width(width);
+        missing : double = width - sizeof(text.data);
         if(missing < 0) missing = 0;
-        return pad(text, missing, 0, fill.value);
+        return pad(text, missing, 0, fill);
     }
 
     /**
@@ -81,17 +81,17 @@ class text_align {
      * center("ab", 5) is " ab  ".
      * Throws illegal_argument_exception if width is negative.
      */
-    static def center(text: string, width: int_ref): string {
+    static def center(text: string, width: int): string {
         return center(text, width, ' ');
     }
 
     /** center with the character to fill with: center(" title ", 15, '=') is "==== title ====". */
-    static def center(text: string, width: int_ref, fill: char_ref): string {
-        check_width(width.value);
-        missing : double = width.value - sizeof(text.data);
+    static def center(text: string, width: int, fill: char): string {
+        check_width(width);
+        missing : double = width - sizeof(text.data);
         if(missing < 0) missing = 0;
         left_part : double = (missing - missing % 2) / 2;
-        return pad(text, left_part, missing - left_part, fill.value);
+        return pad(text, left_part, missing - left_part, fill);
     }
 
     /**
@@ -104,8 +104,8 @@ class text_align {
      * by single spaces.
      * Throws illegal_argument_exception if width is negative.
      */
-    static def justify(text: string, width: int_ref): string {
-        check_width(width.value);
+    static def justify(text: string, width: int): string {
+        check_width(width);
         words := text.split_whitespace();
         count : double = sizeof(words);
         if(count == 0) return new string();
@@ -115,7 +115,7 @@ class text_align {
             letters += sizeof(words[i].data);
         }
         gaps : double = count - 1;
-        spaces : double = width.value - letters;
+        spaces : double = width - letters;
         if(gaps == 0 || spaces < gaps) return string.join(" ", words);
 
         leftover : double = spaces % gaps;                 // this many gaps get one space more
@@ -141,9 +141,9 @@ class text_align {
      * fit("abcdefgh", 5) is "ab...", fit("ab", 5) is "ab   ".
      * Throws illegal_argument_exception if width is negative.
      */
-    static def fit(text: string, width: int_ref): string {
-        check_width(width.value);
-        w : double = width.value;
+    static def fit(text: string, width: int): string {
+        check_width(width);
+        w : double = width;
         n : double = sizeof(text.data);
         if(n <= w) return pad(text, 0, w - n, ' ');
         if(w < 3) return text.take(w);
@@ -155,8 +155,8 @@ class text_align {
      * (rule('-', 20) draws a line under a heading). A width of 0 gives "".
      * Throws illegal_argument_exception if width is negative.
      */
-    static def rule(c: char_ref, width: int_ref): string {
-        check_width(width.value);
-        return character.repeat(c.value, width.value);
+    static def rule(c: char, width: int): string {
+        check_width(width);
+        return character.repeat(c, width);
     }
 }

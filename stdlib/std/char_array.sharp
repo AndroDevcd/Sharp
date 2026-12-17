@@ -109,8 +109,8 @@ class char_array : loopable<char> {
      * The character at `index` (0 = first) as a native number.
      * Throws out_of_bounds_exception if index is negative or >= length().
      */
-    def at(index: int_ref): long {
-        i : long = index.value;
+    def at(index: int): long {
+        i : long = index;
         if(i < 0 || i >= sizeof(data)) throw bounds_error("at", i);
         return data[i];
     }
@@ -119,17 +119,17 @@ class char_array : loopable<char> {
      * Overwrites the character at `index` with `c`. Returns this array.
      * Throws out_of_bounds_exception if index is negative or >= length().
      */
-    def put(index: int_ref, c: char_ref): char_array {
-        i : long = index.value;
+    def put(index: int, c: char): char_array {
+        i : long = index;
         if(i < 0 || i >= sizeof(data)) throw bounds_error("put", i);
-        data[i] = c.value;
+        data[i] = c;
         return self;
     }
 
     /** Sets every character to `c`. Returns this array. */
-    def fill(c: char_ref): char_array {
+    def fill(c: char): char_array {
         n : long = sizeof(data);
-        v : long = c.value;
+        v : long = c;
         for(i : long = 0; i < n; i++) {
             data[i] = v;
         }
@@ -140,20 +140,20 @@ class char_array : loopable<char> {
      * Exchanges the characters at positions `a` and `b`. Returns this array.
      * Throws out_of_bounds_exception if either position is outside of the array.
      */
-    def swap(a: int_ref, b: int_ref): char_array {
+    def swap(a: int, b: int): char_array {
         n : long = sizeof(data);
-        if(a.value < 0 || a.value >= n) throw bounds_error("swap", a.value);
-        if(b.value < 0 || b.value >= n) throw bounds_error("swap", b.value);
-        tmp : long = data[a.value];
-        data[a.value] = data[b.value];
-        data[b.value] = tmp;
+        if(a < 0 || a >= n) throw bounds_error("swap", a);
+        if(b < 0 || b >= n) throw bounds_error("swap", b);
+        tmp : long = data[a];
+        data[a] = data[b];
+        data[b] = tmp;
         return self;
     }
 
     /** Position of the first character equal to `c`, or -1. */
-    def index_of(c: char_ref): long {
+    def index_of(c: char): long {
         n : long = sizeof(data);
-        v : long = c.value;
+        v : long = c;
         for(i : long = 0; i < n; i++) {
             if(data[i] == v) return i;
         }
@@ -161,8 +161,8 @@ class char_array : loopable<char> {
     }
 
     /** Position of the last character equal to `c`, or -1. */
-    def last_index_of(c: char_ref): long {
-        v : long = c.value;
+    def last_index_of(c: char): long {
+        v : long = c;
         for(i : long = sizeof(data) - 1; i >= 0; i--) {
             if(data[i] == v) return i;
         }
@@ -170,14 +170,14 @@ class char_array : loopable<char> {
     }
 
     /** true if at least one character equals `c`. */
-    def contains(c: char_ref): bool {
+    def contains(c: char): bool {
         return index_of(c) >= 0;
     }
 
     /** How many characters equal `c`. */
-    def count(c: char_ref): long {
+    def count(c: char): long {
         n : long = sizeof(data);
-        v : long = c.value;
+        v : long = c;
         total : long = 0;
         for(i : long = 0; i < n; i++) {
             if(data[i] == v) total++;
@@ -256,10 +256,10 @@ class char_array : loopable<char> {
      * Throws out_of_bounds_exception if the range is not inside the array
      * (start < 0, end > length() or end < start).
      */
-    def slice(start: int_ref, end: int_ref): char_array {
+    def slice(start: int, end: int): char_array {
         n : long = sizeof(data);
-        from : long = start.value;
-        to : long = end.value;
+        from : long = start;
+        to : long = end;
         if(from < 0 || to > n || to < from)
             throw new out_of_bounds_exception("slice: range $start..$end is not inside a char_array of ${new int_ref(n)} characters");
 

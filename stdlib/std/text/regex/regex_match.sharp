@@ -77,9 +77,9 @@ class regex_match {
      * true if group `index` took part in the match (even if it matched "").
      * Throws out_of_bounds_exception if the pattern has no such group.
      */
-    def has_group(index: int_ref): bool {
-        check_group(index.value);
-        return positions[index.value * 2] >= 0;
+    def has_group(index: int): bool {
+        check_group(index);
+        return positions[index * 2] >= 0;
     }
 
     /**
@@ -87,10 +87,10 @@ class regex_match {
      * matched nothing or took no part in the match.
      * Throws out_of_bounds_exception if the pattern has no such group.
      */
-    def group(index: int_ref): string {
-        check_group(index.value);
-        from : double = positions[index.value * 2];
-        to : double = positions[index.value * 2 + 1];
+    def group(index: int): string {
+        check_group(index);
+        from : double = positions[index * 2];
+        to : double = positions[index * 2 + 1];
         if(from < 0 || to <= from) return new string();
         return new string(text.data!!, from, to);
     }
@@ -100,9 +100,9 @@ class regex_match {
      * group took no part in the match.
      * Throws out_of_bounds_exception if the pattern has no such group.
      */
-    def group_start(index: int_ref): double {
-        check_group(index.value);
-        return positions[index.value * 2];
+    def group_start(index: int): double {
+        check_group(index);
+        return positions[index * 2];
     }
 
     /**
@@ -110,9 +110,9 @@ class regex_match {
      * the group took no part in the match.
      * Throws out_of_bounds_exception if the pattern has no such group.
      */
-    def group_end(index: int_ref): double {
-        check_group(index.value);
-        return positions[index.value * 2 + 1];
+    def group_end(index: int): double {
+        check_group(index);
+        return positions[index * 2 + 1];
     }
 
     /** All groups as an array: element 0 is the whole match, element n is group(n). */

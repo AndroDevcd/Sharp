@@ -201,11 +201,11 @@ class number_parser {
      * Throws number_format_exception as parse_int(text) does, and
      * illegal_argument_exception if radix is not between 2 and 36.
      */
-    static def parse_int(text: string, radix: int_ref): double {
-        check_radix(radix.value);
-        problem : double = check_integer(text.data, radix.value, max_int, 1);
+    static def parse_int(text: string, radix: int): double {
+        check_radix(radix);
+        problem : double = check_integer(text.data, radix, max_int, 1);
         if(problem != ok) throw failure(text, "integer", problem);
-        return read_integer(text.data, radix.value);
+        return read_integer(text.data, radix);
     }
 
     /** parse_int(text) that returns null instead of throwing when text is not a valid int. */
@@ -226,8 +226,8 @@ class number_parser {
     }
 
     /** parse_int(text) that returns `fallback` instead of throwing when text is not a valid int. */
-    static def parse_int_or(text: string, fallback: int_ref): double {
-        if(check_integer(text.data, 10, max_int, 1) != ok) return fallback.value;
+    static def parse_int_or(text: string, fallback: int): double {
+        if(check_integer(text.data, 10, max_int, 1) != ok) return fallback;
         return read_integer(text.data, 10);
     }
 
@@ -251,11 +251,11 @@ class number_parser {
      * parse_long in base `radix` (2 to 36).
      * Throws number_format_exception, or illegal_argument_exception for a bad radix.
      */
-    static def parse_long(text: string, radix: int_ref): double {
-        check_radix(radix.value);
-        problem : double = check_integer(text.data, radix.value, max_long, 0);
+    static def parse_long(text: string, radix: int): double {
+        check_radix(radix);
+        problem : double = check_integer(text.data, radix, max_long, 0);
         if(problem != ok) throw failure(text, "integer", problem);
-        return read_integer(text.data, radix.value);
+        return read_integer(text.data, radix);
     }
 
     /** parse_long(text) that returns null instead of throwing. */
@@ -266,8 +266,8 @@ class number_parser {
     }
 
     /** parse_long(text) that returns `fallback` instead of throwing. */
-    static def parse_long_or(text: string, fallback: long_ref): double {
-        if(check_integer(text.data, 10, max_long, 0) != ok) return fallback.value;
+    static def parse_long_or(text: string, fallback: long): double {
+        if(check_integer(text.data, 10, max_long, 0) != ok) return fallback;
         return read_integer(text.data, 10);
     }
 
@@ -336,8 +336,8 @@ class number_parser {
     }
 
     /** parse_double(text) that returns `fallback` instead of throwing. */
-    static def parse_double_or(text: string, fallback: double_ref): double {
-        if(check_double(text.data) != ok) return fallback.value;
+    static def parse_double_or(text: string, fallback: double): double {
+        if(check_double(text.data) != ok) return fallback;
         return strtod(text).value;
     }
 

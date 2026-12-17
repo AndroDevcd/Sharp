@@ -41,15 +41,15 @@ class array_iterator<T> : iterator<T> {
      * @throws out_of_bounds_exception when the range is not inside the array
      *         (from < 0, to > length, or from > to)
      */
-    array_iterator(items: T[]?, from: int_ref, to: int_ref) {
+    array_iterator(items: T[]?, from: long, to: long) {
         length : long = 0;
         if(items != null) length = sizeof(items);
-        if(from.value < 0 || to.value > length || from.value > to.value)
+        if(from < 0 || to > length || from > to)
             throw new out_of_bounds_exception("array_iterator: range $from..$to is outside the array");
 
         self->items = items;
-        position = from.value;
-        limit = to.value;
+        position = from;
+        limit = to;
     }
 
     /** 1 while there are elements left. O(1). */

@@ -99,12 +99,12 @@ mutate string {
      * Every character equal to `old` replaced by the character `replacement`
      * ("a.b.c".replace_char('.', '/') is "a/b/c"). Returns a new string.
      */
-    def replace_char(old: char_ref, replacement: char_ref): string {
+    def replace_char(old: char, replacement: char): string {
         n : double = sizeof(data);
         if(n == 0) return new string();
 
-        from : double = old.value;
-        to : double = replacement.value;
+        from : double = old;
+        to : double = replacement;
         out := new char[n];
         for(i : double = 0; i < n; i++) {
             c : double = data[i];
@@ -121,10 +121,10 @@ mutate string {
      * Throws out_of_bounds_exception if the range is not inside the string
      * (start < 0, end > length or end < start).
      */
-    def replace_range(start: int_ref, end: int_ref, replacement: string): string {
+    def replace_range(start: int, end: int, replacement: string): string {
         n : double = sizeof(data);
-        from : double = start.value;
-        to : double = end.value;
+        from : double = start;
+        to : double = end;
         if(from < 0 || to > n || to < from)
             throw new out_of_bounds_exception("replace_range: range $start..$end is not inside a string of ${size()} characters");
 
@@ -144,8 +144,8 @@ mutate string {
      * ("held".insert(3, "lo wor") is "hello word"). position == length appends.
      * Throws out_of_bounds_exception if position is negative or > length.
      */
-    def insert(position: int_ref, text: string): string {
-        if(position.value < 0 || position.value > sizeof(data))
+    def insert(position: int, text: string): string {
+        if(position < 0 || position > sizeof(data))
             throw new out_of_bounds_exception("insert: position $position is outside of a string of ${size()} characters");
         return replace_range(position, position, text);
     }

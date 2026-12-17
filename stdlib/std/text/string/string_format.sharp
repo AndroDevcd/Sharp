@@ -151,7 +151,7 @@ mutate string {
      * Throws illegal_argument_exception if max_length is less than 3 (there
      * would be no room for the dots).
      */
-    def ellipsize(max_length: int_ref): string {
+    def ellipsize(max_length: int): string {
         return ellipsize(max_length, "...");
     }
 
@@ -159,9 +159,9 @@ mutate string {
      * ellipsize with your own end marker: "abcdefgh".ellipsize(5, "~") is "abcd~".
      * Throws illegal_argument_exception if max_length is less than the length of the marker.
      */
-    def ellipsize(max_length: int_ref, marker: string): string {
+    def ellipsize(max_length: int, marker: string): string {
         n : double = sizeof(data);
-        limit : double = max_length.value;
+        limit : double = max_length;
         m : double = sizeof(marker.data);
         if(limit < m)
             throw new illegal_argument_exception("ellipsize: max_length $max_length leaves no room for the marker");
@@ -190,8 +190,8 @@ mutate string {
     }
 
     /** A string holding just the character `c`. */
-    static def of_char(c: char_ref): string {
-        return new string(c.value);
+    static def of_char(c: char): string {
+        return new string(c);
     }
 
     /** "true" if `value` is not 0, otherwise "false". */

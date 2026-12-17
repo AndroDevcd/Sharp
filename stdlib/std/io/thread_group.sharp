@@ -12,7 +12,7 @@ public class thread_group : loopable<thread> {
 		self->default_priority = priority;
 	}
 	
-	def at(id : int_ref) := handles.at(id);
+	def at(id : int) := handles.at(id);
 	
 	def add(t : thread) {
 	    lock(self) {
@@ -29,7 +29,7 @@ public class thread_group : loopable<thread> {
 	def size() : long = n_threads;
 	def get_name() := name;
 	def get_priority() := default_priority;
-	def remove(id : int_ref) : bool {
+	def remove(id : int) : bool {
 	    lock (self) {
 	        // (not find(id): the VM's lock does not count, so a second lock inside this one would end it early)
 	        _thread := with_id(id);
@@ -60,14 +60,14 @@ public class thread_group : loopable<thread> {
         }
     }
 
-    def find(id: int_ref) : thread? {
+    def find(id: int) : thread? {
 	    lock (self) {
            return with_id(id);
         }
     }
 
     /** the thread with this id, or null; the caller holds the lock */
-    private def with_id(id: int_ref) : thread? {
+    private def with_id(id: int) : thread? {
         for(i : int = 0; i < handles.size(); i++) {
             if(handles[i].get_id() == id) {
                 return handles[i];

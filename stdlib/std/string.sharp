@@ -83,27 +83,18 @@ class string : loopable<char> {
     }
 
     /** the characters of `str` from position `offset` to its end */
-    string(str : char[], offset: int_ref) {
-        return text_of(str, offset.value, sizeof(str));
+    string(str : char[], offset: long) {
+        return text_of(str, offset, sizeof(str));
     }
 
     /** the characters str[start .. end - 1] */
-    string(str : char_ref[], start: int_ref, end: int_ref) {
-        if((end.value - start.value) <= 0) { return ""; }
+    string(str : char_ref[], start: long, end: long) {
+        if((end - start) <= 0) { return ""; }
         array := new char_array(str).get_elements();
-        return text_of(array, start.value, end.value);
+        return text_of(array, start, end);
     }
 
     /** the characters str[start .. end - 1] */
-    string(str : char[], start: int_ref, end: int_ref) {
-        if((end.value - start.value) <= 0) { return ""; }
-        return text_of(str, start.value, end.value);
-    }
-
-    /**
-     * The characters str[start .. end - 1], for positions that are plain
-     * numbers (a loop counter, a field): no `int_ref` object is made for them.
-     */
     string(str : char[], start: long, end: long) {
         if((end - start) <= 0) { return ""; }
         return text_of(str, start, end);
@@ -113,12 +104,12 @@ class string : loopable<char> {
 
 
     /** a new string: this one with the character at `pos` replaced by `ch` */
-    def with_char_at(pos : int_ref, ch: char_ref) : string {
-        if(pos.value >= sizeof(data) || pos.value < 0) {
+    def with_char_at(pos : int, ch: char) : string {
+        if(pos >= sizeof(data) || pos < 0) {
             throw bounds_error(pos);
         }
         bytes := copy(data!!, 0, sizeof(data));
-        bytes[pos.value] = ch.value;
+        bytes[pos] = ch;
         return text_of(bytes, 0, sizeof(bytes));
     }
 
@@ -284,21 +275,21 @@ class string : loopable<char> {
     /** the number of characters (a plain number) */
     def size() : long = sizeof(data);
 
-    def substring(start_pos: int_ref, end_pos: int_ref) : string {
-        if((start_pos.value > sizeof(data)) || (start_pos.value < 0))
+    def substring(start_pos: int, end_pos: int) : string {
+        if((start_pos > sizeof(data)) || (start_pos < 0))
             throw bounds_error(start_pos);
-        if(end_pos.value < start_pos.value)
+        if(end_pos < start_pos)
             throw new illegal_argument_exception(
                 "end_pos: $end_pos cannot be less than the start_pos: $start_pos");
-        if(end_pos.value > sizeof(data))
+        if(end_pos > sizeof(data))
             throw bounds_error(end_pos);
-        if(end_pos.value == start_pos.value)
+        if(end_pos == start_pos)
             return "";
 
-        return text_of(data, start_pos.value, end_pos.value);
+        return text_of(data, start_pos, end_pos);
     }
 
-    private def bounds_error(pos : int_ref) : out_of_bounds_exception {
+    private def bounds_error(pos : int) : out_of_bounds_exception {
         return new out_of_bounds_exception("Index out of bounds exception at: $pos with size of: ${sizeof(data)}");
     }
 

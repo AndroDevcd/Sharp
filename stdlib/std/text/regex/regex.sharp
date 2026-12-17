@@ -935,11 +935,11 @@ class regex {
      * (^ still means the start of the whole text, not `start`.)
      * Throws out_of_bounds_exception if start is negative or beyond the end of the text.
      */
-    def find(text: string, start: int_ref): regex_match? {
+    def find(text: string, start: int): regex_match? {
         n : double = sizeof(text.data);
-        if(start.value < 0 || start.value > n)
+        if(start < 0 || start > n)
             throw new out_of_bounds_exception("find: start $start is outside of a text of " + number_format.integer(n) + " characters");
-        if(!search(text.data, n, start.value)) return null;
+        if(!search(text.data, n, start)) return null;
         return new regex_match(text, caps!!, group_total);
     }
 
@@ -1092,14 +1092,14 @@ class regex {
      * holds the rest of the text. A limit of 0 means no limit.
      * Throws illegal_argument_exception if limit is negative.
      */
-    def split(text: string, limit: int_ref): string[] {
-        if(limit.value < 0) throw new illegal_argument_exception("split: the limit cannot be negative: $limit");
+    def split(text: string, limit: int): string[] {
+        if(limit < 0) throw new illegal_argument_exception("split: the limit cannot be negative: $limit");
         t := text.data;
         n : double = sizeof(t);
         parts := new list<string>();
         piece_start : double = 0;
         from : double = 0;
-        while(from <= n && (limit.value == 0 || parts.size() < limit.value - 1) && search(t, n, from)) {
+        while(from <= n && (limit == 0 || parts.size() < limit - 1) && search(t, n, from)) {
             match_start : double = caps[0];
             match_end : double = caps[1];
             if(match_end == match_start) {

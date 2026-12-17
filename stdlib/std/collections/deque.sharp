@@ -60,9 +60,9 @@ class deque<T> : loopable<T>, iterable<T> {
      * Useful before adding a known, large number of elements. O(n) when it
      * has to grow, otherwise O(1).
      */
-    def ensure_capacity(wanted: int_ref) {
-        if(wanted.value > sizeof(items))
-            resize(wanted.value);
+    def ensure_capacity(wanted: int) {
+        if(wanted > sizeof(items))
+            resize(wanted);
     }
 
     /** Add an element at the front. O(1) on average. */
@@ -152,9 +152,9 @@ class deque<T> : loopable<T>, iterable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def at(index: int_ref) : T {
-        if(index.value < 0 || index.value >= count) throw bounds_error(index.value);
-        return items[slot(index.value)];
+    def at(index: int) : T {
+        if(index < 0 || index >= count) throw bounds_error(index);
+        return items[slot(index)];
     }
 
     /**
@@ -163,9 +163,9 @@ class deque<T> : loopable<T>, iterable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def put(index: int_ref, element: T) : T {
-        if(index.value < 0 || index.value >= count) throw bounds_error(index.value);
-        position : long = slot(index.value);
+    def put(index: int, element: T) : T {
+        if(index < 0 || index >= count) throw bounds_error(index);
+        position : long = slot(index);
         old := items[position];
         items[position] = element;
         return old;

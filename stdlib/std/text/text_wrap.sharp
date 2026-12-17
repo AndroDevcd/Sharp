@@ -74,10 +74,10 @@ class text_wrap {
      * blank text gives an array of length 0.
      * Throws illegal_argument_exception if width is less than 1.
      */
-    static def wrap(text: string, width: int_ref): string[] {
-        check_width(width.value);
+    static def wrap(text: string, width: int): string[] {
+        check_width(width);
         lines := new list<string>();
-        wrap_into(lines, text, width.value);
+        wrap_into(lines, text, width);
         return to_array(lines);
     }
 
@@ -87,8 +87,8 @@ class text_wrap {
      * between two paragraphs. Several empty lines in a row give one break.
      * Throws illegal_argument_exception if width is less than 1.
      */
-    static def wrap_paragraphs(text: string, width: int_ref): string[] {
-        check_width(width.value);
+    static def wrap_paragraphs(text: string, width: int): string[] {
+        check_width(width);
         lines := new list<string>();
         source := text.lines();
         count : double = sizeof(source);
@@ -106,7 +106,7 @@ class text_wrap {
             } else {
                 if(paragraph.length() > 0) {
                     if(pending_break && !lines.is_empty()) lines.add("");
-                    wrap_into(lines, paragraph.build(), width.value);
+                    wrap_into(lines, paragraph.build(), width);
                     paragraph.clear();
                     pending_break = 0;
                 }
@@ -122,7 +122,7 @@ class text_wrap {
      * There is no "\n" after the last line. A blank text gives "".
      * Throws illegal_argument_exception if width is less than 1.
      */
-    static def fill(text: string, width: int_ref): string {
+    static def fill(text: string, width: int): string {
         return string.join("\n", wrap_paragraphs(text, width));
     }
 
@@ -134,11 +134,11 @@ class text_wrap {
      * Throws illegal_argument_exception if width does not leave at least one
      * character of room after the longer prefix.
      */
-    static def fill(text: string, width: int_ref, first_prefix: string, rest_prefix: string): string {
+    static def fill(text: string, width: int, first_prefix: string, rest_prefix: string): string {
         first_len : double = sizeof(first_prefix.data);
         rest_len : double = sizeof(rest_prefix.data);
         longest : double = first_len > rest_len ? first_len : rest_len;
-        room : double = width.value - longest;
+        room : double = width - longest;
         check_width(room);
 
         lines := wrap(text, room);
@@ -176,8 +176,8 @@ class text_wrap {
      * indent with `spaces` spaces as the prefix. A count of 0 or less changes nothing but the line ends.
      * (It has its own name because indent(text, 3) would be ambiguous: a number also converts to a string.)
      */
-    static def indent_by(text: string, spaces: int_ref): string {
-        return indent(text, character.repeat(32, spaces.value));
+    static def indent_by(text: string, spaces: int): string {
+        return indent(text, character.repeat(32, spaces));
     }
 
     /**
