@@ -237,7 +237,7 @@ data.background_job({ -> data.users().add(ana); }).join();
 
 The block takes the database's turn (a lock): background blocks, and transactions, do not interleave. A plain DAO call from
 another thread outside any `background` is not guarded: it shares the connection and so a transaction another thread has
-open. `t` is an object type, as for any `deferred` - a class, a list, a string, not a bare number.
+open.
 
 ## Relations
 

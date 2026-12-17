@@ -14,11 +14,10 @@ import (
  * USAGE
  *     numbers := new channel<int>(16);                 // see `channels` for the capacities
  *
- *     launch(numbers, { s: object ->                   // the producer (state object: THE CLOSURE RULE)
- *         out := s as channel<int>;
+ *     launch(numbers) { out ->                         // the producer: `out` is `numbers`
  *         for(i : _int64 = 0; i < 100; i++) { out.send(i); }
  *         out.close();
- *     });
+ *     };
  *
  *     total : _int64 = 0;
  *     for( ;; ) {                                      // the consumer

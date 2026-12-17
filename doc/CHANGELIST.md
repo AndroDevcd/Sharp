@@ -25,6 +25,8 @@ not know the language: what can be done now, or what behaves differently.
         * `\$` in a plain string literal is a dollar sign, as `$` already is in a backtick text block: `"cost: \$5"`.
         * A string literal handed to a function with both a `string` and another overload (a `_int8[]`, an `object`) calls the
           `string` one, as Java, C# and Kotlin do; before, the call was ambiguous.
+        * A generic function's type can come from what a block passed to it returns: `deferred { return 6 * 7; }` is a
+          `deferred<_int32>` without writing `<_int32>`. A block that returns nothing still needs the type written.
     # Compiler
         * The build cache notices a changed `@embed` file: editing the embedded file rebuilds the program, where before the old
           contents stayed until something else changed. A generator can say which files it read (`depends_on`).
@@ -52,6 +54,14 @@ not know the language: what can be done now, or what behaves differently.
           way.
         * The debug compiler's `-listing` / `-d` is now `--bytecode` (`sharpc --debug app.sharp --bytecode`), and the file it
           writes is `<output>.bytecode`: the bytecode of every function, as text.
+        * A coroutine that gives a value back is started with `deferred { ... }` (and `deferred_on(dispatcher) { ... }`,
+          `deferred_in(scope) { ... }`, each also with a state object), the way `launch` starts one that does not; the
+          `async<t>` class and its `start`, `start_on` and `start_in` are gone. `price := async<int>.start({ -> (int) return
+          fetch(); });` is now `price := deferred { return fetch(); };`. A `deferred` may now hold a plain number too.
+        * The coroutine builders that hand a state object to their block (`launch`, `launch_on`, `deferred`, `deferred_on`,
+          `deferred_in`, `with_context`, `scope.launch`, `global_scope.launch`) give the block that object with its own type:
+          `launch(account) { a -> a.deposit(5); }` where `launch(account, { s: object -> a := s as bank_account; ... })` was
+          written before. A block that still writes its parameter as `object` is refused.
     # Tools
         * hone: a package may ask for a version range (`1.2.x`, `1.x`, `^1.2`, `[1.0, 2.1]`); install and add take the newest
           version inside it and the lock records it; `hone update` moves each package to the newest inside its range, never

@@ -3,9 +3,9 @@ mod std.io.coroutines;
 import ( std.io )
 
 /**
- * builders.sharp - starting coroutines: launch, launch_on, run_blocking,
- * with_context, join_all. (async lives in async.sharp, the scope functions in
- * scope/scopes.sharp.)
+ * builders.sharp - starting coroutines: launch, launch_on, deferred,
+ * deferred_on, deferred_in, run_blocking, with_context, join_all. (The scope
+ * functions are in scope/scopes.sharp.)
  *
  * USAGE
  *     import ( std.io.coroutines )
@@ -18,7 +18,7 @@ import ( std.io )
  *                 launch({ -> hits.increment(); }); // 10,000 coroutines, children of run_blocking
  *             }
  *
- *             d := async<int>.start({ -> (int) return 6 * 7; });
+ *             d := deferred { return 6 * 7; };
  *             println("answer ${d.await()}");
  *         });
  *     }
@@ -39,10 +39,7 @@ import ( std.io )
  * null inside the coroutine. That is why every builder also has a form that
  * hands ONE object over explicitly, the `state` argument:
  *
- *     launch(total, { s: object ->
- *         c := s as counter;
- *         c.add(1);
- *     });
+ *     launch(total) { c -> c.add(1); };          // c is `total`, a counter
  *
  * and why a body can be an object that implements coroutine_body:
  *     launch(new my_task(a, b));
@@ -59,8 +56,8 @@ import ( std.io )
  *   the program ends.
  *   scope.launch(...) on a coroutine_scope object: a child of that scope.
  *
- * Kotlin equivalents: launch { }, runBlocking { }, withContext(dispatcher) { },
- * joinAll(...).
+ * Kotlin equivalents: launch { }, async { }, runBlocking { },
+ * withContext(dispatcher) { }, joinAll(...).
  */
 
 /**
@@ -78,12 +75,13 @@ def launch(block: ()()) : job {
 }
 
 /**
- * launch() with one object handed to the coroutine: `block(state)`.
+ * launch() with one object handed to the coroutine: `block(state)`, the
+ * block's parameter of the state's own type.
  *
- *     launch(account, { s: object -> a := s as bank_account; a.deposit(5); });
+ *     launch(account) { a -> a.deposit(5); };       // a is the bank_account
  */
-def launch(state: object?, block: (object)()) : job {
-    return start_coroutine(new job(state, block), null, null);
+def launch<s base object>(state: s, block: (s)()) : job {
+    return start_coroutine(new job(state, { o: object -> block(o as s); }), null, null);
 }
 
 /** launch() for an object that implements coroutine_body: runs task.run_body(). */
@@ -102,13 +100,86 @@ def launch_on(where: coroutine_dispatcher, block: ()()) : job {
 }
 
 /** launch_on() with a state object, see launch(state, block). */
-def launch_on(where: coroutine_dispatcher, state: object?, block: (object)()) : job {
-    return start_coroutine(new job(state, block), null, where);
+def launch_on<s base object>(where: coroutine_dispatcher, state: s, block: (s)()) : job {
+    return start_coroutine(new job(state, { o: object -> block(o as s); }), null, where);
 }
 
 /** launch_on() for a coroutine_body object. */
 def launch_on(where: coroutine_dispatcher, task: coroutine_body) : job {
     return start_coroutine(new job(task), null, where);
+}
+
+/**
+ * Start a coroutine that computes a value, and return its deferred at once:
+ * await() gives the value.
+ *
+ *     price := deferred { return fetch_price(); };
+ *     stock := deferred { return count_stock(); };
+ *     println("worth ${price.await() * stock.await()}");     // both ran at the same time
+ *
+ * The type of the value is what the block returns; write it when the block
+ * does not say (`deferred<shape>() { return null; }`).
+ *
+ * Does not suspend. The new coroutine is a child of the current coroutine or
+ * scope (of global_scope outside any), as with launch. The exception of the
+ * block is thrown by await(); as in Kotlin it ALSO cancels the parent scope,
+ * unless that is a supervisor (supervisor_scope, global_scope).
+ * Kotlin: async { }
+ */
+def deferred<t>(block: ()(t)) : deferred<t> {
+    work := new deferred<t>(block);
+    start_coroutine(work, null, null);
+    return work;
+}
+
+/**
+ * deferred() with one object handed to the block: `block(state)`, the block's
+ * parameter of the state's own type.
+ *
+ *     total := deferred(account) { a -> return a.balance(); };
+ */
+def deferred<s base object, t>(state: s, block: (s)(t)) : deferred<t> {
+    work := new deferred<t>(state, { o: object -> (t) return block(o as s); });
+    start_coroutine(work, null, null);
+    return work;
+}
+
+/**
+ * deferred() on a particular dispatcher instead of the parent's.
+ *
+ *     sum := deferred_on(dispatchers.default_pool()) { return crunch(); };
+ * Kotlin: async(dispatcher) { }
+ */
+def deferred_on<t>(where: coroutine_dispatcher, block: ()(t)) : deferred<t> {
+    work := new deferred<t>(block);
+    start_coroutine(work, null, where);
+    return work;
+}
+
+/** deferred_on() with a state object */
+def deferred_on<s base object, t>(where: coroutine_dispatcher, state: s, block: (s)(t)) : deferred<t> {
+    work := new deferred<t>(state, { o: object -> (t) return block(o as s); });
+    start_coroutine(work, null, where);
+    return work;
+}
+
+/**
+ * deferred() as a child of a coroutine_scope object.
+ *
+ *     page := deferred_in(scope) { return load_page(); };
+ * Kotlin: scope.async { }
+ */
+def deferred_in<t>(scope: coroutine_scope, block: ()(t)) : deferred<t> {
+    work := new deferred<t>(block);
+    start_coroutine(work, scope.get_job(), null);
+    return work;
+}
+
+/** deferred_in() with a state object */
+def deferred_in<s base object, t>(scope: coroutine_scope, state: s, block: (s)(t)) : deferred<t> {
+    work := new deferred<t>(state, { o: object -> (t) return block(o as s); });
+    start_coroutine(work, scope.get_job(), null);
+    return work;
 }
 
 /**
@@ -224,8 +295,8 @@ def with_context(where: coroutine_dispatcher, block: ()()) {
 }
 
 /** with_context() with a state object, see launch(state, block). */
-def with_context(where: coroutine_dispatcher, state: object?, block: (object)()) {
-    finish_context(start_context(new job(state, block), where));
+def with_context<s base object>(where: coroutine_dispatcher, state: s, block: (s)()) {
+    finish_context(start_context(new job(state, { o: object -> block(o as s); }), where));
 }
 
 private def start_context(work: job, where: coroutine_dispatcher) : job {

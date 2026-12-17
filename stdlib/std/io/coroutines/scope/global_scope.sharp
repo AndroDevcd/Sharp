@@ -48,8 +48,8 @@ class global_scope {
     }
 
     /** launch() with a state object handed to the coroutine */
-    static def launch(state: object?, block: (object)()) : job {
-        return start_coroutine(new job(state, block), root(), null);
+    static def launch<s base object>(state: s, block: (s)()) : job {
+        return start_coroutine(new job(state, { o: object -> block(o as s); }), root(), null);
     }
 
     /** launch() for a coroutine_body object */

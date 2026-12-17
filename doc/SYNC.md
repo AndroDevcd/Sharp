@@ -14,7 +14,7 @@ There are four layers; each one is built on the one below.
 |---|---|---|
 | **thread** | an operating system thread with its own VM state. `new thread("name", fn)`, `start()`, `join()`. | `std.io` |
 | **fiber** | a lightweight stack that runs on a thread; a thread has at least one (its first fiber). The runtime switches fibers only at jumps, calls, returns and object creation. `fiber.suspend / unsuspend`, `delay`. | `std.io.fiber` |
-| **coroutine** | a fiber with a `job`: parent/child structure, cancellation, a dispatcher (pool, a thread, timers). `launch`, `async`, `run_blocking`, `coroutine_scope`, `with_timeout`. | `std.io.coroutines` |
+| **coroutine** | a fiber with a `job`: parent/child structure, cancellation, a dispatcher (pool, a thread, timers). `launch`, `deferred`, `run_blocking`, `coroutine_scope`, `with_timeout`. | `std.io.coroutines` |
 | **primitives** | `lock(obj) { }` (a few instructions), atomics (`atomic_int` ... no lock at all), `mutex`, `semaphore`, `channel` (coroutine library), and now everything in `std.sync`. | `std.io`, `std.io.coroutines.sync`, `std.sync` |
 
 **The one waiting mechanism.** Every blocking operation in the library (mutex, semaphore, channel, job.join, and all of

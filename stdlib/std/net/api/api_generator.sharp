@@ -284,9 +284,9 @@ class api_generator base generator<api> {
             /** ${function.name}, sent without waiting: \`await()\` gives the answer when it is there */
             def $later($takes) : std.io.coroutines#deferred<$gives> {
                 ${generated_code.lines(lines)}
-                return std.io.coroutines#async<$gives>.start_on(std.io.coroutines#dispatchers.io(), { -> ($gives)
+                return std.io.coroutines#deferred_on<$gives>(std.io.coroutines#dispatchers.io()) {
                     $back
-                });
+                };
             }
         `;
     }

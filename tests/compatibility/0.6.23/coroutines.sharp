@@ -10,7 +10,7 @@ import (
  *
  *      launch { }          start one; gives a job
  *      job.join()          wait for it
- *      async<t>.start { }  start one that gives a value back; await() waits for the value
+ *      deferred { }        start one that gives a value back; await() waits for the value
  *      delay(ms)           wait without holding a thread
  */
 def main() {
@@ -22,8 +22,8 @@ def main() {
     job.join();
 
     // two at once, each giving a number back
-    left := async<int>.start({ -> (int) return slow_square(6); });
-    right := async<int>.start({ -> (int) return slow_square(7); });
+    left := deferred { return slow_square(6); };
+    right := deferred { return slow_square(7); };
     println("6 squared + 7 squared = " + (left.await() + right.await()));
 
     // a job can be cancelled

@@ -8,7 +8,8 @@ import (
     backend.types.type_system,
     backend.types.typed_tree,
     backend.postprocessor.generics,
-    backend.compiler.context
+    backend.compiler.context,
+    backend.compiler.lambdas
 )
 
 /**
@@ -38,9 +39,26 @@ import (
  *
  * The first argument that says something about `T` decides it; a later one
  * that disagrees then simply does not convert (and the call does not fit).
- * A `T` that no argument says anything about cannot be worked out - only a
- * lambda argument mentions it, or nothing does (`make<T>()`) - and the call
- * must write the type arguments (E0517).
+ *
+ * A LAMBDA'S RESULT. A `T` that only the result of a lambda argument mentions
+ * is the type of what the lambda returns:
+ *
+ *      def deferred<t>(block: ()(t)) : deferred<t>
+ *      deferred { return 6 * 7; }          t = _int64: what the block's first `return` gives
+ *
+ * For that the lambda is analysed before the instance is made - once, for
+ * real, and its value kept as the argument's - against the parameter's
+ * function type with the result left open (lambdas.sharp,
+ * `analyse_lambda_for_result`). It is done only when the lambda's own
+ * parameters are known - without the type arguments (`()(t)`, `(object)(t)`)
+ * or from the other arguments (`deferred<s, t>(state: s, block: (s)(t))`:
+ * `s` is the state's type) - and only when one generic function of the name takes that
+ * many arguments, so analysing the lambda early cannot pick its parameter
+ * types for the wrong one.
+ *
+ * A `T` that nothing says anything about cannot be worked out (`make<T>()`,
+ * or a lambda that returns nothing) and the call must write the type
+ * arguments (E0517).
  *
  *      E0515   wrong number of type arguments
  *      E0516   type arguments given to a function that is not generic
@@ -94,7 +112,7 @@ def instances_for_call(context: analysis_context, functions: list<sharp_function
                        + count_was(arguments.size(), "given"), "");
                 continue;
             }
-            chosen = inferred_type_arguments(context, function, arguments);
+            chosen = inferred_type_arguments(context, function, arguments, generic_count_for(functions, arguments.size()) == 1);
             if(chosen == null) {
                 reject(candidates, function, "nothing in the arguments says what `" + first_unknown_type_parameter(context, function, arguments)
                        + "` is", "E0517");
@@ -192,14 +210,28 @@ def broken_constraint(context: analysis_context, function: sharp_function, chose
     return "";
 }
 
+/** how many of the functions are generic and take `count` arguments */
+def generic_count_for(functions: list<sharp_function>, count: _int64) : _int64 {
+    made : _int64 = 0;
+    for(i : _int64 = 0; i < functions.size(); i++) {
+        if(functions.at(i).is_generic() && functions.at(i).parameters.size() == count) { made++; }
+    }
+    return made;
+}
+
 /**
  * The type arguments of `function` worked out from the arguments of the
  * call, one per type parameter; null when one of them cannot be worked out.
+ *
+ * @param from_lambdas  true: a type parameter the other arguments leave open may be
+ *                      taken from what a lambda argument returns (the header)
  */
-def inferred_type_arguments(context: analysis_context, function: sharp_function, arguments: list<call_argument>) : list<resolved_type>? {
+def inferred_type_arguments(context: analysis_context, function: sharp_function, arguments: list<call_argument>,
+                            from_lambdas: bool) : list<resolved_type>? {
     if(function.parameters.size() != arguments.size()) { return null; }
     count : _int64 = function.type_parameters.size();
     found := unify_all(context, function, arguments);
+    if(from_lambdas && has_unknown(found)) { unify_lambda_results(context, function, arguments, found); }
 
     chosen := new list<resolved_type>();
     for(i : _int64 = 0; i < count; i++) {
@@ -220,6 +252,92 @@ def unify_all(context: analysis_context, function: sharp_function, arguments: li
         unify(context, function, written!!, argument.value.type, found);
     }
     return found;
+}
+
+/** is a type parameter still not known? */
+def has_unknown(found: resolved_type[]) : bool {
+    for(i : _int64 = 0; i < sizeof(found); i++) {
+        if(found[i] == null) { return true; }
+    }
+    return false;
+}
+
+/**
+ * Every lambda argument whose parameter's RESULT holds a type parameter still
+ * open: analysed now, with the result worked out from its `return`s, and that
+ * result laid over the parameter's result (the header). The lambda's value
+ * becomes the argument's, so it is not analysed again when the call is bound.
+ */
+def unify_lambda_results(context: analysis_context, function: sharp_function, arguments: list<call_argument>, found: resolved_type[]) {
+    for(i : _int64 = 0; i < arguments.size(); i++) {
+        argument := arguments.at(i);
+        written := function.parameters.at(i).type;
+        if(argument.is_lambda == 0 || argument.named != null || argument.request_node >= 0 || written == null) { continue; }
+        if(written!!.form != TYPE_FUNCTION || written!!.result == null) { continue; }
+        if(!mentions_unknown(function, written!!.result!!, found)) { continue; }
+
+        // the lambda's parameters must be known: without the type arguments, or from those the other
+        // arguments gave (`deferred(box) { f -> ... }`: (s)(t) with s = the type of `box`)
+        parameters := new list<resolved_type>();
+        known : bool = true;
+        for(j : _int64 = 0; j < written!!.parameters.size() && known; j++) {
+            part := written!!.parameters.at(j);
+            if(mentions_unknown(function, part, found)) { known = false; }
+            else {
+                environment : type_environment? = function.environment;
+                if(mentions_type_parameter(function, part)) { environment = known_so_far(context, function, found); }
+                type := resolve_written_type(context.prog, part, environment, context.session.problems);
+                if(type.is_open_type == 1 || type.kind == RT_ERROR) { known = false; }
+                else { parameters.add(type); }
+            }
+        }
+        if(!known) { continue; }
+
+        made := analyse_lambda_for_result(context, argument.node, parameters);
+        argument.value = made;
+        argument.is_lambda = 0;
+        if(made.type.kind == RT_FUNCTION && made.type.result != null) {
+            unify(context, function, written!!.result!!, made.type.result!!, found);
+        }
+    }
+}
+
+/** the function's type parameters as found so far (the error type for one not found), around its own environment */
+def known_so_far(context: analysis_context, function: sharp_function, found: resolved_type[]) : type_environment {
+    arguments := new list<resolved_type>();
+    for(i : _int64 = 0; i < function.type_parameters.size(); i++) {
+        if(found[i] == null) { arguments.add(context.session.types.error_type); }
+        else { arguments.add(found[i]); }
+    }
+    return new type_environment(function.type_parameters, arguments, function.environment, null);
+}
+
+/** does the written type hold one of the function's type parameters that is not known yet? */
+def mentions_unknown(function: sharp_function, written: sharp_type, found: resolved_type[]) : bool {
+    for(i : _int64 = 0; i < function.type_parameters.size(); i++) {
+        if(found[i] == null && holds_declaration(written, function.type_parameters.at(i))) { return true; }
+    }
+    return false;
+}
+
+/** does the written type hold any of the function's own type parameters? */
+def mentions_type_parameter(function: sharp_function, written: sharp_type) : bool {
+    for(i : _int64 = 0; i < function.type_parameters.size(); i++) {
+        if(holds_declaration(written, function.type_parameters.at(i))) { return true; }
+    }
+    return false;
+}
+
+/** is `declared` named anywhere in the written type (its type arguments, a function type's parts)? */
+def holds_declaration(written: sharp_type, declared: sharp_declaration) : bool {
+    if(written.declaration == declared) { return true; }
+    for(i : _int64 = 0; i < written.arguments.size(); i++) {
+        if(holds_declaration(written.arguments.at(i), declared)) { return true; }
+    }
+    for(i : _int64 = 0; i < written.parameters.size(); i++) {
+        if(holds_declaration(written.parameters.at(i), declared)) { return true; }
+    }
+    return written.result != null && holds_declaration(written.result!!, declared);
 }
 
 /** the name of the first type parameter the arguments say nothing about, for the E0517 message */
@@ -257,6 +375,7 @@ def unify(context: analysis_context, function: sharp_function, written: sharp_ty
 
     declared : sharp_declaration = written.declaration!!;
     if(declared.kind == D_TYPE_PARAMETER) {
+        if(given.kind == RT_NIL) { return; }       // (a lambda that returns nothing says nothing about `T`)
         for(i : _int64 = 0; i < function.type_parameters.size(); i++) {
             if(function.type_parameters.at(i) == declared && found[i] == null) {
                 found[i] = given;

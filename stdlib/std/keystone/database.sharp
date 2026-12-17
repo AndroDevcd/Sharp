@@ -131,14 +131,14 @@ class keystone_database {
      *      show(people.await());                                                       // waits here, if it is not done
      *
      * The block takes the database's turn: background blocks, transactions and each other do not interleave. What goes wrong is
-     * thrown by `await()`. (`t` is an object type, as for any `deferred`: a class, a list, a string - not a plain number: give `list<_int64>` or a class)
+     * thrown by `await()`.
      */
     def background<t>(work: ()(t)) : std.io.coroutines#deferred<t> {
-        return std.io.coroutines#async<t>.start_on(std.io.coroutines#dispatchers.io(), { -> (t)
+        return std.io.coroutines#deferred_on<t>(std.io.coroutines#dispatchers.io()) {
             result : t? = null;
             lock(self) { result = work(); }
             return result!!;
-        });
+        };
     }
 
     /** `background` for a block that gives nothing: a job, `join()` waits until it is done */

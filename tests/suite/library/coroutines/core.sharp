@@ -98,7 +98,7 @@ def warm_up() {
     warmed_up = 1;
     run_blocking({ ->
         for(i : decimal = 0; i < 30; i++) {
-            w := async<int>.start({ -> (int) delay(1); return 10; });
+            w := deferred { delay(1); return 10; };
             w.await();
             k := launch({ -> yield(); delay(1); });
             k.join();
@@ -140,7 +140,7 @@ tests "suite.library.coroutines.core" {
         // a state object travels with the coroutine
         test "state argument reached the coroutine" {
             box := new flag();
-            k := launch(box, { s: object -> f := s as flag; f.value = 7; });
+            k := launch(box) { f -> f.value = 7; };
             k.join();
             expect(box.value).should_be(7);
         }
@@ -200,7 +200,7 @@ tests "suite.library.coroutines.core" {
         test "await of a quick async" {
             got : decimal = 0;
             run_blocking({ ->
-                a := async<int>.start({ -> (int) return 6 * 7; });
+                a := deferred<int>() { return 6 * 7; };
                 got = a.await().value;
             });
             expect(got).should_be(42);
@@ -211,7 +211,7 @@ tests "suite.library.coroutines.core" {
             second : decimal = 0;
             kept : deferred<int>? = null;
             run_blocking({ ->
-                b := async<int>.start({ -> (int) delay(5); return 58; });
+                b := deferred<int>() { delay(5); return 58; };
                 first = b.await().value;
                 second = b.await().value;
                 kept = b;
@@ -227,8 +227,8 @@ tests "suite.library.coroutines.core" {
             run_blocking({ ->
                 box := new flag();
                 box.value = 20;
-                c := async<int>.start(box, { s: object -> (int) f := s as flag; return f.value + 1; });
-                got = c.await().value;
+                c := deferred(box) { f -> return f.value + 1; };
+                got = c.await();
             });
             expect(got).should_be(21);
         }
@@ -236,7 +236,7 @@ tests "suite.library.coroutines.core" {
         test "async of a string" {
             got : string = "";
             run_blocking({ ->
-                s := async<string>.start({ -> (string) return "text"; });
+                s := deferred { return "text"; };
                 got = s.await();
             });
             expect(got).should_be("text");
@@ -248,7 +248,7 @@ tests "suite.library.coroutines.core" {
             run_blocking({ ->
                 items := new deferred<int>[5];
                 for(i : decimal = 0; i < 5; i++) {
-                    items[i] = async<int>.start_on(dispatchers.default_pool(), { -> (int) delay(3); return 10; });
+                    items[i] = deferred_on<int>(dispatchers.default_pool()) { delay(3); return 10; };
                 }
                 results := deferred<int>.await_all(items);
                 count = results.size();
@@ -264,7 +264,7 @@ tests "suite.library.coroutines.core" {
             message : string = "";
             try {
                 coroutine_scope({ ->
-                    d := async<int>.start({ -> (int) throw new illegal_state_exception("async failed"); });
+                    d := deferred<int>() { throw new illegal_state_exception("async failed"); };
                     try {
                         d.await();
                         fail_test("await of a failed async returned normally");
@@ -286,7 +286,7 @@ tests "suite.library.coroutines.core" {
             message : string = "";
             kept : deferred<int>? = null;
             supervisor_scope({ ->
-                d := async<int>.start({ -> (int) throw new illegal_state_exception("kept"); });
+                d := deferred<int>() { throw new illegal_state_exception("kept"); };
                 kept = d;
                 try {
                     d.await();
@@ -305,7 +305,7 @@ tests "suite.library.coroutines.core" {
         // (run_blocking's block runs in-line, on the main fiber: the check can be made there)
         test "await of a cancelled async throws cancellation_exception" {
             run_blocking({ ->
-                d := async<int>.start({ -> (int) delay(1000000); return 1; });
+                d := deferred { delay(1000000); return 1; };
                 yield();
                 d.cancel();
                 expect_throws<cancellation_exception>() { d.await(); };
@@ -360,7 +360,7 @@ tests "suite.library.coroutines.core" {
         // join is a cancellation point for the caller
         test "a coroutine blocked in join was cancelled, and the job it waited for is untouched" {
             target := launch({ -> sleeper(); });
-            joiner := launch(target, { s: object -> t := s as job; t.join(); never_reached.increment(); });
+            joiner := launch(target) { t -> t.join(); never_reached.increment(); };
             delay(5);
             joiner.cancel_and_join();
             expect_true(joiner.is_cancelled());
@@ -583,7 +583,7 @@ tests "suite.library.coroutines.core" {
             scope := new coroutine_scope();
             a := scope.launch({ -> sleeper(); });
             b := scope.launch({ -> sleeper(); });
-            d := async<int>.start_in(scope, { -> (int) delay(1000000); return 1; });
+            d := deferred_in(scope) { delay(1000000); return 1; };
             expect_true(scope.is_active());
             expect(scope.active_count()).named("coroutines in the scope").should_be(3);
             scope.cancel_and_join();
@@ -832,7 +832,7 @@ tests "suite.library.coroutines.core" {
 
         test "with_context with a state object" {
             box := new flag();
-            with_context(dispatchers.default_pool(), box, { s: object -> f := s as flag; f.value = 31; });
+            with_context(dispatchers.default_pool(), box) { f -> f.value = 31; };
             expect(box.value).should_be(31);
         }
 
