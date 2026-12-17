@@ -189,7 +189,7 @@ def declaration_listed(context: analysis_context, element: _int64, name_node: _i
 }
 
 /**
- * `list<int>`: the INSTANCE the type arguments make (made now if nothing
+ * `list<int_ref>`: the INSTANCE the type arguments make (made now if nothing
  * else in the program uses it). Any other class: the class itself.
  */
 def class_with_arguments(context: analysis_context, element: _int64, part: _int64, named: sharp_class) : sharp_declaration? {
@@ -295,13 +295,13 @@ def report_not_a_name(context: analysis_context, element: _int64) {
 
 /**
  * W1016: `obfuscate -keep { list }` - `list` is a generic class as written.
- * Only its instances (`list<int>`) exist with a name of their own; a block
+ * Only its instances (`list<int_ref>`) exist with a name of their own; a block
  * that reaches inside classes (`-keep_inclusive`, `-inclusive`) applies to
  * every instance, any other block to nothing.
  */
 def warn_if_no_such_class_exists(context: analysis_context, part: _int64, named: sharp_class, mode: _int64) {
     if(!named.is_generic() || named.is_instance()) { return; }
-    if(context.tree.first_child!![part] >= 0) { return; }                   // `list<int>`: type arguments are written
+    if(context.tree.first_child!![part] >= 0) { return; }                   // `list<int_ref>`: type arguments are written
     if(mode == OBFUSCATE_KEEP_INCLUSIVE || mode == OBFUSCATE_INCLUSIVE) { return; }
 
     d := problem_at(context, "W1016", "`" + named.name + "` is a generic class: listing it here does nothing", part);

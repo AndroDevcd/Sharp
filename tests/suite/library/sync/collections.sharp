@@ -83,10 +83,10 @@ def use_pool(g: wait_group, p: object_pool<page>, s: state) {
     });
 }
 
-def bump_map(g: wait_group, m: sharded_map<string, int>, key: string, times: decimal) {
+def bump_map(g: wait_group, m: sharded_map<string, int_ref>, key: string, times: decimal) {
     spawn(g, { ->
         for(i : decimal = 0; i < times; i++) {
-            m.compute(key, { old: int? -> (int?) if(old == null) return 1; return old!!.value + 1; });
+            m.compute(key, { old: int_ref? -> (int_ref?) if(old == null) return 1; return old!!.value + 1; });
         }
     });
 }
@@ -221,7 +221,7 @@ tests "suite.library.sync.collections" {
             s := new state();
             threads := new thread[6];
             for(t : decimal = 0; t < 6; t++) {
-                threads[t] = new thread("caller", { args: object[] -> (int)
+                threads[t] = new thread("caller", { args: object[] -> (int_ref)
                     r := f.call("shared", { -> (page) s.ran.increment(); delay(100); return new page(1); });
                     if(r.n != 1) { s.wrong.increment(); }
                     return 0;
@@ -385,7 +385,7 @@ tests "suite.library.sync.collections" {
             p := object_pool<page>.bounded({ -> (page) s.ran.increment(); return new page(0); }, 3);
             threads := new thread[6];
             for(t : decimal = 0; t < 6; t++) {
-                threads[t] = new thread("user", { args: object[] -> (int)
+                threads[t] = new thread("user", { args: object[] -> (int_ref)
                     for(i : decimal = 0; i < 100; i++) {
                         x := p.take();
                         n := s.inside.increment();
@@ -407,7 +407,7 @@ tests "suite.library.sync.collections" {
 
     tests "sharded_map" {
         test "put, at, contains_key, remove, size" {
-            m := new sharded_map<string, int>();
+            m := new sharded_map<string, int_ref>();
             expect_true(m.put("a", 1));
             expect_false(m.put("a", 2));
             expect(m.at("a")!!.value).should_be(2);
@@ -421,21 +421,21 @@ tests "suite.library.sync.collections" {
         }
 
         test "put_if_absent keeps the first value" {
-            m := new sharded_map<string, int>();
+            m := new sharded_map<string, int_ref>();
             expect_true(m.put_if_absent("a", 1));
             expect_false(m.put_if_absent("a", 2));
             expect(m.at("a")!!.value).should_be(1);
         }
 
         test "a shard count of 1 works, 0 is refused" {
-            m := new sharded_map<string, int>(1);
+            m := new sharded_map<string, int_ref>(1);
             for(i : decimal = 0; i < 100; i++) { m.put("k" + i, 1); }
             expect(m.size()).should_be(100);
-            expect_throws<illegal_argument_exception>() { new sharded_map<string, int>(0); };
+            expect_throws<illegal_argument_exception>() { new sharded_map<string, int_ref>(0); };
         }
 
         test "whole-number keys" {
-            m := new sharded_map<int, string>();
+            m := new sharded_map<int_ref, string>();
             for(i : decimal = 0; i < 500; i++) { m.put(i, "v" + i); }
             expect(m.size()).should_be(500);
             expect(m.at(123)!!).should_be("v123");
@@ -443,19 +443,19 @@ tests "suite.library.sync.collections" {
         }
 
         test "compute: absent gives null to the block, a null result removes the key" {
-            m := new sharded_map<string, int>();
-            r := m.compute("n", { old: int? -> (int?) if(old == null) return 10; return old!!.value + 1; });
+            m := new sharded_map<string, int_ref>();
+            r := m.compute("n", { old: int_ref? -> (int_ref?) if(old == null) return 10; return old!!.value + 1; });
             expect(r!!.value).should_be(10);
-            r2 := m.compute("n", { old: int? -> (int?) if(old == null) return 10; return old!!.value + 1; });
+            r2 := m.compute("n", { old: int_ref? -> (int_ref?) if(old == null) return 10; return old!!.value + 1; });
             expect(r2!!.value).should_be(11);
-            m.compute("n", { old: int? -> (int?) return null; });
+            m.compute("n", { old: int_ref? -> (int_ref?) return null; });
             expect_false(m.contains_key("n"));
         }
 
         test "an exception of the compute block is thrown and the map is unchanged and still usable" {
-            m := new sharded_map<string, int>();
+            m := new sharded_map<string, int_ref>();
             m.put("a", 1);
-            expect_throws<illegal_state_exception>() { m.compute("a", { old: int? -> (int?) throw new illegal_state_exception("block"); }); };
+            expect_throws<illegal_state_exception>() { m.compute("a", { old: int_ref? -> (int_ref?) throw new illegal_state_exception("block"); }); };
             expect(m.at("a")!!.value).should_be(1);
             m.put("a", 2);
             expect(m.at("a")!!.value).should_be(2);
@@ -471,21 +471,21 @@ tests "suite.library.sync.collections" {
         }
 
         test "a compute inside a compute on one fiber is refused" {
-            m := new sharded_map<string, int>();
+            m := new sharded_map<string, int_ref>();
             s := new state();
-            m.compute("a", { old: int? ->
-                (int?)
-                expect_throws<illegal_state_exception>() { m.compute("b", { o: int? -> (int?) s.wrong.increment(); return 1; }); };
+            m.compute("a", { old: int_ref? ->
+                (int_ref?)
+                expect_throws<illegal_state_exception>() { m.compute("b", { o: int_ref? -> (int_ref?) s.wrong.increment(); return 1; }); };
                 return 1;
             });
             expect(s.wrong.read()).should_be(0);
         }
 
         test "entries, keys, for_each and clear" {
-            m := new sharded_map<string, int>();
+            m := new sharded_map<string, int_ref>();
             for(i : decimal = 0; i < 50; i++) { m.put("k" + i, i); }
             sum : decimal = 0;
-            m.for_each({ k: string, v: int -> sum = sum + v.value; });
+            m.for_each({ k: string, v: int_ref -> sum = sum + v.value; });
             expect(sum).should_be(1225);
             expect(m.entries().size()).should_be(50);
             m.clear();
@@ -493,7 +493,7 @@ tests "suite.library.sync.collections" {
         }
 
         test "8 coroutines add to the same 4 keys with compute: not one increment is lost" {
-            m := new sharded_map<string, int>();
+            m := new sharded_map<string, int_ref>();
             g := new wait_group();
             for(i : decimal = 0; i < 8; i++) {
                 bump_map(g, m, "a", 250);
@@ -509,7 +509,7 @@ tests "suite.library.sync.collections" {
         }
 
         test "plain threads put 400 keys each into one map and remove half of them: the final contents are exact" {
-            m := new sharded_map<int, int>();
+            m := new sharded_map<int_ref, int_ref>();
             threads := new thread[6];
             for(t : decimal = 0; t < 6; t++) {
                 threads[t] = writer_thread(m, t);
@@ -526,7 +526,7 @@ tests "suite.library.sync.collections" {
             s := new state();
             threads := new thread[6];
             for(t : decimal = 0; t < 6; t++) {
-                threads[t] = new thread("creator", { args: object[] -> (int)
+                threads[t] = new thread("creator", { args: object[] -> (int_ref)
                     for(i : decimal = 0; i < 200; i++) {
                         m.get_or_create("key" + i, { -> (page) s.ran.increment(); return new page(1); });
                     }
@@ -566,8 +566,8 @@ def taker_in_order(g: wait_group, p: object_pool<page>, s: state, position: atom
 }
 
 /** a thread that puts 400 keys offset, offset + 6, ... and removes every second of them */
-def writer_thread(m: sharded_map<int, int>, offset: decimal) : thread {
-    return new thread("writer", { args: object[] -> (int)
+def writer_thread(m: sharded_map<int_ref, int_ref>, offset: decimal) : thread {
+    return new thread("writer", { args: object[] -> (int_ref)
         for(i : decimal = 0; i < 400; i++) {
             m.put((i * 6) + offset, 1);
         }

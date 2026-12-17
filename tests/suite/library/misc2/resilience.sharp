@@ -69,7 +69,7 @@ class box_for_threads {
     static rejected := new counter();
     static outcome : string = "";
 
-    static def slow_user(args: object[]) : int {
+    static def slow_user(args: object[]) : int_ref {
         try {
             gate.call({ -> (_int64) thread.sleep(300); return 0; });
             counts.next();
@@ -90,7 +90,7 @@ class box_for_threads {
     static bad_calls := new counter();
     static refused_calls := new counter();
 
-    static def hammer(args: object[]) : int {
+    static def hammer(args: object[]) : int_ref {
         for(i : _int64 = 0; i < 200; i++) {
             try {
                 breaker.call({ -> (_int64) if(i % 3 == 0) { throw new io_exception("x"); } return 1; });
@@ -274,7 +274,7 @@ tests "suite.library.misc2.resilience" {
             ok := new counter();
             threads := new list<thread>();
             for(i : _int64 = 0; i < 4; i++) {
-                t := new thread("retrier", 1, { args: object[] -> (int)
+                t := new thread("retrier", 1, { args: object[] -> (int_ref)
                     mine := new counter();
                     policy.call(failing_then_fine(mine, 2));
                     ok.next();

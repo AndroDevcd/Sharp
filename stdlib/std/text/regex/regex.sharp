@@ -935,7 +935,7 @@ class regex {
      * (^ still means the start of the whole text, not `start`.)
      * Throws out_of_bounds_exception if start is negative or beyond the end of the text.
      */
-    def find(text: string, start: int): regex_match? {
+    def find(text: string, start: int_ref): regex_match? {
         n : decimal = sizeof(text.data);
         if(start.value < 0 || start.value > n)
             throw new out_of_bounds_exception("find: start $start is outside of a text of " + number_format.integer(n) + " characters");
@@ -1092,7 +1092,7 @@ class regex {
      * holds the rest of the text. A limit of 0 means no limit.
      * Throws illegal_argument_exception if limit is negative.
      */
-    def split(text: string, limit: int): string[] {
+    def split(text: string, limit: int_ref): string[] {
         if(limit.value < 0) throw new illegal_argument_exception("split: the limit cannot be negative: $limit");
         t := text.data;
         n : decimal = sizeof(t);

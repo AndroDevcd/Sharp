@@ -6,7 +6,7 @@ import (
     std.di
 )
 
-def strtod(str: string) : double {
+def strtod(str: string) : double_ref {
     data := str.data;
     result : decimal;
 
@@ -22,7 +22,7 @@ def strtod(str: string) : double {
 /**
  * The number written in `digits`, read the way strtod() reads it, for a
  * caller that has the characters and wants the plain number: no string and
- * no `double` object is made.
+ * no `double_ref` object is made.
  */
 def chars_to_decimal(digits: _int8[]) : decimal {
     result : decimal;
@@ -36,7 +36,7 @@ def chars_to_decimal(digits: _int8[]) : decimal {
     return result;
 }
 
-def snprintf(fmt: int, num: double, precision: int) : string {
+def snprintf(fmt: int_ref, num: double_ref, precision: int_ref) : string {
     result : _int8[]? = null;
     _fmt : _int64 = fmt.value;
     _num : decimal = num.value;
@@ -52,7 +52,7 @@ def snprintf(fmt: int, num: double, precision: int) : string {
     return new string(result);
 }
 
-def sys(str: string) : int {
+def sys(str: string) : int_ref {
     cmd := str.data;
     result : _int64;
     asm {

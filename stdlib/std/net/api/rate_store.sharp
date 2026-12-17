@@ -54,10 +54,10 @@ interface rate_fillable {
 /** what `fill` does to an entry (the stores that keep entries share it) */
 class rate_fill {
     static def apply(entry: rate_entry, rule: rate_rule, used: _int64, burst_used: _int64, now_ms: _int64) {
-        entry.long.fresh = false;
-        entry.long.start = now_ms;
-        entry.long.count = used;
-        entry.long.prev = 0;
+        entry.long_window.fresh = false;
+        entry.long_window.start = now_ms;
+        entry.long_window.count = used;
+        entry.long_window.prev = 0;
         if(rule.burst_mode != rate_rule.OFF && rule.burst_max > 0) {
             entry.burst.fresh = false;
             entry.burst.start = now_ms;
@@ -225,7 +225,7 @@ class sqlite_rate_store : rate_store, rate_fillable {
                 row := db.sql("select * from rate_limit_counters where bucket = ? and key = ?").with(bucket).with(id).first_row();
                 entry := new rate_entry();
                 if(row != null) {
-                    entry.long = counter_from(row!!, "long_fresh", "long_start", "long_count", "long_prev");
+                    entry.long_window = counter_from(row!!, "long_fresh", "long_start", "long_count", "long_prev");
                     entry.burst = counter_from(row!!, "burst_fresh", "burst_start", "burst_count", "burst_prev");
                     entry.burst_logged = row!!.whole("burst_logged");
                 }
@@ -250,7 +250,7 @@ class sqlite_rate_store : rate_store, rate_fillable {
         db.sql("insert or replace into rate_limit_counters (bucket, key, long_fresh, long_start, long_count, long_prev, "
              + "burst_fresh, burst_start, burst_count, burst_prev, burst_logged, touched, keep_ms) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .with(bucket).with(id)
-            .with(entry.long.fresh ? 1 : 0).with(entry.long.start).with(entry.long.count).with(entry.long.prev)
+            .with(entry.long_window.fresh ? 1 : 0).with(entry.long_window.start).with(entry.long_window.count).with(entry.long_window.prev)
             .with(entry.burst.fresh ? 1 : 0).with(entry.burst.start).with(entry.burst.count).with(entry.burst.prev)
             .with(entry.burst_logged).with(entry.touched).with(entry.keep_ms).run();
     }

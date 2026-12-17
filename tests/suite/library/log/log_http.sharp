@@ -79,7 +79,7 @@ class thread_job {
     }
 }
 
-def ask_many(args: object[]) : int {
+def ask_many(args: object[]) : int_ref {
     job := args[0] as thread_job;
     for(i : _int64 = 0; i < 15; i++) {
         answer := http.GET(job.root + "/hello?n=" + job.number + "-" + i);
@@ -140,9 +140,9 @@ tests "suite.library.log.log_http" {
         expect_true(access_log.is_safe_id(id));
     }
     test "an id that is too long is replaced" {
-        long := new char_buffer(300);
-        for(i : _int64 = 0; i < 200; i++) { long.append_char('a'); }
-        sent : string = long.build();
+        longer := new char_buffer(300);
+        for(i : _int64 = 0; i < 200; i++) { longer.append_char('a'); }
+        sent : string = longer.build();
         answer := http.GET(root + "/hello") { it.header("X-Request-Id", sent); };
         expect(sizeof(answer.header("X-Request-Id")!!.data)).should_be(15);
     }

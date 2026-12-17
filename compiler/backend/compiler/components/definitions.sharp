@@ -18,13 +18,13 @@ import (
  *      single { new database("main") }         provides a `database`
  *      factory("worker") { new worker(get()) } provides a `worker`; its `get()` asks for
  *                                              whatever the constructor of `worker` takes
- *      single("port") { 8080 }                 provides an `int`
+ *      single("port") { 8080 }                 provides an `int_ref`
  *
  * The expression between the braces is analysed like the value of a global
  * variable: code of the module, with no object and no local variables. Its
  * type is what the definition PROVIDES - the type a `get` or `inject` must
  * ask for to receive it. It is worked out as for a variable written
- * `x := value;`: a whole number makes an `int` object, text in quotes a `string`.
+ * `x := value;`: a whole number makes an `int_ref` object, text in quotes a `string`.
  *
  * ON DEMAND, ONCE. The type is needed by whoever asks first - a `get` in
  * some function body, or the `get()` of another definition - so a

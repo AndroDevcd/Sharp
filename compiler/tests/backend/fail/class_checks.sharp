@@ -2,7 +2,7 @@
 mod mistakes;
 
 interface printable2 { def show() : string; def size(scale: decimal) : decimal; }
-interface comparable2<T> { def compare(other: T) : int; }
+interface comparable2<T> { def compare(other: T) : int_ref; }
 enum color { red, green, red }
 
 alias first_alias as second_alias;
@@ -35,7 +35,7 @@ class no_override : printable2 {
     override def size(scale: decimal) : decimal { return 0; }
 }
 class wrong_result : printable2 {
-    override def show() : int { return 0; }
+    override def show() : int_ref { return 0; }
     override def size(scale: decimal) : decimal { return 0; }
 }
 class circle base shape {
@@ -44,7 +44,7 @@ class circle base shape {
 }
 class good base shape : comparable2<good> {
     override def outline() : decimal { return 1; }
-    override def compare(other: good) : int { return 0; }
+    override def compare(other: good) : int_ref { return 0; }
 }
 
 class doubles {

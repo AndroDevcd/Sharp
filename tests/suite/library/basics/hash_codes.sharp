@@ -46,33 +46,33 @@ tests "suite.library.basics.hash_codes" {
             expect(new string_builder("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~").hash_code()).should_be(0 - 534174777);
         }
         test "whole numbers: the value, cut to 32 bits" {
-            i : int = 0 - 77;                    expect(i.hash_code()).should_be(0 - 77);
-            l : long = 9000000000123;            expect(l.hash_code()).should_be(2043515003);
-            l2 : long = 0 - 9000000000123;       expect(l2.hash_code()).should_be(0 - 2043515003);
-            u : ulong = 18000000000000000000;    expect(u.hash_code()).should_be(0 - 1);
-            ui : uint = 4000000000;              expect(ui.hash_code()).should_be(0 - 294967296);
-            s : short = 0 - 5;                   expect(s.hash_code()).should_be(0 - 5);
-            us : ushort = 65000;                 expect(us.hash_code()).should_be(65000);
-            c : char = 'x';                      expect(c.hash_code()).should_be(120);
-            uc : uchar = 250;                    expect(uc.hash_code()).should_be(250);
-            b : byte = 200;                      expect(b.hash_code()).should_be(200);
+            i : int_ref = 0 - 77;                    expect(i.hash_code()).should_be(0 - 77);
+            l : long_ref = 9000000000123;            expect(l.hash_code()).should_be(2043515003);
+            l2 : long_ref = 0 - 9000000000123;       expect(l2.hash_code()).should_be(0 - 2043515003);
+            u : ulong_ref = 18000000000000000000;    expect(u.hash_code()).should_be(0 - 1);
+            ui : uint_ref = 4000000000;              expect(ui.hash_code()).should_be(0 - 294967296);
+            s : short_ref = 0 - 5;                   expect(s.hash_code()).should_be(0 - 5);
+            us : ushort_ref = 65000;                 expect(us.hash_code()).should_be(65000);
+            c : char_ref = 'x';                      expect(c.hash_code()).should_be(120);
+            uc : uchar_ref = 250;                    expect(uc.hash_code()).should_be(250);
+            b : byte_ref = 200;                      expect(b.hash_code()).should_be(200);
         }
         test "double: the whole part, cut to 32 bits" {
-            d : double = 3.99;                   expect(d.hash_code()).should_be(3);
-            d2 : double = 0 - 3.99;              expect(d2.hash_code()).should_be(0 - 3);
-            d3 : double = 5000000000.5;          expect(d3.hash_code()).should_be(705032704);
+            d : double_ref = 3.99;                   expect(d.hash_code()).should_be(3);
+            d2 : double_ref = 0 - 3.99;              expect(d2.hash_code()).should_be(0 - 3);
+            d3 : double_ref = 5000000000.5;          expect(d3.hash_code()).should_be(705032704);
         }
         test "boolean" {
-            yes : boolean = true;                expect(yes.hash_code()).should_be(1);
-            no : boolean = false;                expect(no.hash_code()).should_be(0);
+            yes : bool_ref = true;                expect(yes.hash_code()).should_be(1);
+            no : bool_ref = false;                expect(no.hash_code()).should_be(0);
         }
         test "synced_list: from its elements" {
             names := new synced_list<string>();
             names.add("ann"); names.add("bob"); names.add("cy");
             expect(names.hash_code()).should_be(17061);
-            big := new synced_list<long>();
-            big.add(new long(2147483000)); big.add(new long(0 - 2147483000));
-            big.add(new long(2147483647)); big.add(new long(1999999999));
+            big := new synced_list<long_ref>();
+            big.add(new long_ref(2147483000)); big.add(new long_ref(0 - 2147483000));
+            big.add(new long_ref(2147483647)); big.add(new long_ref(1999999999));
             expect(big.hash_code()).named("sums past 32 bits").should_be(147483624);
         }
         test "geometry and vectors" {

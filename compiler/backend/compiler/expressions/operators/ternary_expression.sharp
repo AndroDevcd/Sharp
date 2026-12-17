@@ -131,10 +131,10 @@ def how_to_make_branches_agree(context: analysis_context, first: bound_expressio
     string_type := context.session.string_type();
 
     if(one_is_null == 1 && one_is_number == 1) {
-        return "a plain number is never null: use a number for \"nothing\" (0, -1), or a number OBJECT that may be null (`int?`)";
+        return "a plain number is never null: use a number for \"nothing\" (0, -1), or a number OBJECT that may be null (`int_ref?`)";
     }
     if(one_is_number == 1 && one_is_box == 1) {
-        return "one branch is a plain number and the other a number object: read the object's number with `.value`, or wrap the number (`new int(...)`)";
+        return "one branch is a plain number and the other a number object: read the object's number with `.value`, or wrap the number (`new int_ref(...)`)";
     }
     if(one_is_number == 1 && (a.as_non_null() == string_type || b.as_non_null() == string_type)) {
         return "to have text in both branches, write the number as text: `\"\" + <number>`";

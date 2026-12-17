@@ -50,7 +50,7 @@ import (
  *      a plain number                  1                       0
  *      bool                            2                       false
  *      string                          3                       ""
- *      a number class (`long` ...)     the one that makes it   one that holds 0
+ *      a number class (`long_ref` ...)     the one that makes it   one that holds 0
  *      a type that may be null         0, cast to the type     null
  *      any other class or array        4, cast to the type     the test fails, naming the given to write
  *
@@ -139,7 +139,7 @@ def analyse_stand_in_result(context: analysis_context, function: sharp_function)
     }
 
     if(result.kind == RT_CLASS && result.is_array == 0 && result.is_nullable == 0 && result.class_of!!.module.name == "std") {
-        // `def total() := count * 2;` is a `long`: the number object is made from the number the mock answers with
+        // `def total() := count * 2;` is a `long_ref`: the number object is made from the number the mock answers with
         classes : list<string> = number_classes();
         for(k : _int64 = 0; k < classes.size(); k++) {
             if(classes.at(k) == result.class_of!!.name) {

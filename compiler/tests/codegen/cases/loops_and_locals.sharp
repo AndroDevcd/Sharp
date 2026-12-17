@@ -127,7 +127,7 @@ import ( std.io )
  * C++-built program:
  *
  *   - a local written without a value starts again in every round of a loop:
- *     0, 0.0, null, and for a number class (`boxed : int;`) a new object; a
+ *     0, 0.0, null, and for a number class (`boxed : int_ref;`) a new object; a
  *     store into a narrow local is cut to its width; blocks inside blocks
  *     with the same names;
  *   - `for` with each of its three parts left out, `for(;;)`, a step that is
@@ -174,7 +174,7 @@ def locals() {
         count : _int64;
         ratio : decimal;
         name : string?;
-        boxed : int;
+        boxed : int_ref;
         small : _int8;
         count += i + 1;
         ratio += 0.25;
@@ -264,7 +264,7 @@ def foreaches() {
             println("xy " + x + " " + y);
         }
     }
-    items := new list<int>();
+    items := new list<int_ref>();
     items.add(3); items.add(4);
     foreach(item in items) { println("item " + item); }
     points : point[] = new point[] { new point(1), new point(2) };

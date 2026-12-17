@@ -160,7 +160,7 @@ class c_memory {
     def int64_at(offset: _int64) : _int64 { room(offset, 8); memcpy(one64, start + offset, 8); return one64[0]; }
     /** a C `float` */
     def float_at(offset: _int64) : decimal { room(offset, 4); memcpy(one_float, start + offset, 4); return one_float.value; }
-    /** a C `double` */
+    /** a C `double_ref` */
     def double_at(offset: _int64) : decimal { room(offset, 8); memcpy(one_decimal, start + offset, 8); return one_decimal[0]; }
 
     /** an address stored in the block (8 bytes on a 64-bit machine, 4 on a 32-bit one) */
@@ -200,7 +200,7 @@ class c_memory {
     def put_int64(offset: _int64, value: _int64) : c_memory { room(offset, 8); one64[0] = value; memcpy(start + offset, one64, 8); return self; }
     /** as a C `float` */
     def put_float(offset: _int64, value: decimal) : c_memory { room(offset, 4); one_float.value = value; memcpy(start + offset, one_float, 4); return self; }
-    /** as a C `double` */
+    /** as a C `double_ref` */
     def put_double(offset: _int64, value: decimal) : c_memory { room(offset, 8); one_decimal[0] = value; memcpy(start + offset, one_decimal, 8); return self; }
 
     /** an address (8 bytes on a 64-bit machine, 4 on a 32-bit one) */

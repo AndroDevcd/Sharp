@@ -4,7 +4,7 @@ class point {
     x : decimal;
     y : decimal;
 
-    def all_expressions(other: point?, items: list<int>, flags: _int64) : decimal {
+    def all_expressions(other: point?, items: list<int_ref>, flags: _int64) : decimal {
         // ---- literals
         a := 12;
         b := 1_000_000;
@@ -52,9 +52,9 @@ class point {
         filled := new decimal[] { 1, 2, 3 };
         literal_array : decimal[] = { 1, 2, 3 };
         table := { "a" : 1, "b" : 2 };
-        empty_table := { as <string, int> : };
+        empty_table := { as <string, int_ref> : };
         qualified := std.io#println;
-        generic := first<int>(items);
+        generic := first<int_ref>(items);
 
         // ---- the rest
         cast := other as object;
@@ -71,5 +71,5 @@ class point {
     def operator+(other: point) : point { return self; }
 }
 
-def pick() : (int)(int) { return { v: int -> (int) return v; }; }
+def pick() : (int_ref)(int_ref) { return { v: int_ref -> (int_ref) return v; }; }
 def first<T>(items: list<T>) : T { return items.at(0); }

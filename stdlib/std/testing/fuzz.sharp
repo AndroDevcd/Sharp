@@ -167,7 +167,7 @@ class fuzz_random {
 
     def chance(percent: _int64) : bool { return below(100) < percent; }
 
-    def byte() : _int64 { return generator.next_u32() & 255; }
+    def any_byte() : _int64 { return generator.next_u32() & 255; }
 }
 
 /** one input that made the function fail */
@@ -415,7 +415,7 @@ class fuzzer {
             fresh := new _int8[length];
             style : _int64 = random.below(3);
             for(i : _int64 = 0; i < length; i++) {
-                if(style == 0) { fresh[i] = random.byte(); }
+                if(style == 0) { fresh[i] = random.any_byte(); }
                 else if(style == 1) { fresh[i] = 32 + random.below(95); }
                 else { fresh[i] = interesting(random); }
             }
@@ -466,7 +466,7 @@ class fuzzer {
         }
         if(kind == 1) {                                                  // set a byte
             copy : _int8[] = cut(bytes, 0, size);
-            if(random.chance(50)) { copy[random.below(size)] = interesting(random); } else { copy[random.below(size)] = random.byte(); }
+            if(random.chance(50)) { copy[random.below(size)] = interesting(random); } else { copy[random.below(size)] = random.any_byte(); }
             return copy;
         }
         if(kind == 2) {                                                  // insert a byte

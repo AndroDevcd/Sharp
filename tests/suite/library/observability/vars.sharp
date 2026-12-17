@@ -7,7 +7,7 @@ import ( std.testing, std.io, std.net, std.data, std.vars )
  * real HTTP connection (local only without a rule, and a rule of your own).
  */
 
-def bump(args: object[]) : int {
+def bump(args: object[]) : int_ref {
     (args[0] as var_integer).increment();
     mine := args[1] as var_counts;
     for(i : _int64 = 0; i < 2000; i++) {
@@ -268,7 +268,7 @@ tests "suite.library.observability.vars" {
     }
 }
 
-def ask_for_integer(args: object[]) : int {
+def ask_for_integer(args: object[]) : int_ref {
     all := args[0] as vars;
     for(i : _int64 = 0; i < 100; i++) { all.integer("shared").increment(); }
     return 0;

@@ -578,13 +578,13 @@ class args_parser {
         // the left column of every line, to find out how wide the column has to be
         left := new list<string>();
         right := new list<string>();
-        headings := new list<int>(); // 1 for the lines that are section headings
+        headings := new list<int_ref>(); // 1 for the lines that are section headings
 
         pos_count : decimal = positionals.size();
         if(pos_count > 0 || extra_allowed) {
             left.add("arguments:");
             right.add("");
-            headings.add(new int(1));
+            headings.add(new int_ref(1));
             for(i : decimal = 0; i < pos_count; i++) {
                 option := positionals.at(i);
                 left.add("  " + option.name);
@@ -593,18 +593,18 @@ class args_parser {
                 } else {
                     right.add(option.description + " (optional)");
                 }
-                headings.add(new int(0));
+                headings.add(new int_ref(0));
             }
             if(extra_allowed) {
                 left.add("  " + extra_name + "...");
                 right.add(extra_description);
-                headings.add(new int(0));
+                headings.add(new int_ref(0));
             }
         }
 
         left.add("options:");
         right.add("");
-        headings.add(new int(1));
+        headings.add(new int_ref(1));
         opt_count : decimal = options.size();
         for(i : decimal = 0; i < opt_count; i++) {
             option := options.at(i);
@@ -629,7 +629,7 @@ class args_parser {
                 note.append(" (default: ").append(option.default_value).append_char(41); // 41 is the closing parenthesis
             }
             right.add(note.build());
-            headings.add(new int(0));
+            headings.add(new int_ref(0));
         }
         if(find_long("help") == null) {
             if(find_letter('h') == null) {
@@ -638,7 +638,7 @@ class args_parser {
                 left.add("      --help");
             }
             right.add("show this help");
-            headings.add(new int(0));
+            headings.add(new int_ref(0));
         }
 
         width : decimal = 0;

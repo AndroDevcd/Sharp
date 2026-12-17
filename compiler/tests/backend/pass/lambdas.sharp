@@ -38,19 +38,19 @@ def size_of(s: string) : decimal { return s.size(); }
 
 // ---- closures: the captured object outlives the call
 def make_counter() : ()(decimal) {
-    count := new int(0);
+    count := new int_ref(0);
     next : ()(decimal) = { -> (decimal) count += 1; return count.value; };
     return next;
 }
 
 def make_adder(amount: decimal) : (decimal)(decimal) {
-    kept := new int(amount);
+    kept := new int_ref(amount);
     return { x: decimal -> (decimal) return x + kept.value; };
 }
 
 // a parameter captured, and a lambda inside a lambda reaching two functions out
-def nested_total(start: int) : decimal {
-    total := new int(0);
+def nested_total(start: int_ref) : decimal {
+    total := new int_ref(0);
     run({ -> run({ -> total += start.value; }); });
     return total.value;
 }
@@ -64,7 +64,7 @@ class machine {
 def main() {
     // lambdas with every type written, in variables, called
     double_it : (decimal)(decimal) = { x: decimal -> (decimal) return x * 2; };
-    a := new int(0);
+    a := new int_ref(0);
     a2 := double_it(21);
     add : (decimal, decimal)(decimal) = { x: decimal, y: decimal -> (decimal) return x + y; };
     b := add(add(1, 2), 3);
@@ -97,7 +97,7 @@ def main() {
     next();
     count := next();
     add_ten := make_adder(10);
-    n := add_ten(5) + nested_total(new int(3));
+    n := add_ten(5) + nested_total(new int_ref(3));
 
     // `self` captured
     tally := new counter();

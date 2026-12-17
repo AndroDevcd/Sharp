@@ -21,8 +21,8 @@ import ( std.io )
  *    radix (2 to 36) the digits are 0-9 and then the letters a-z / A-Z
  *    (parse_int("ff", 16) is 255). Nothing else is allowed: no spaces, no
  *    digit separators, no "0x" prefix (use decode() for prefixes).
- *  - `int` functions accept -2147483648 .. 2147483647 (32 bit).
- *  - `long` functions accept -9007199254740991 .. 9007199254740991: Sharp
+ *  - `int_ref` functions accept -2147483648 .. 2147483647 (32 bit).
+ *  - `long_ref` functions accept -9007199254740991 .. 9007199254740991: Sharp
  *    numbers are floating point and larger whole numbers are no longer exact.
  *  - decimal: [sign] digits [. digits] [e|E [sign] digits], where the digits
  *    before OR after the point may be left out ("5.", ".5") but not both.
@@ -60,7 +60,7 @@ class number_parser {
     /** Throws illegal_argument_exception unless 2 <= radix <= 36. */
     private static def check_radix(radix: decimal) {
         if(radix < 2 || radix > 36)
-            throw new illegal_argument_exception("radix must be between 2 and 36, but was ${new int(radix)}");
+            throw new illegal_argument_exception("radix must be between 2 and 36, but was ${new int_ref(radix)}");
     }
 
     /**
@@ -201,7 +201,7 @@ class number_parser {
      * Throws number_format_exception as parse_int(text) does, and
      * illegal_argument_exception if radix is not between 2 and 36.
      */
-    static def parse_int(text: string, radix: int): decimal {
+    static def parse_int(text: string, radix: int_ref): decimal {
         check_radix(radix.value);
         problem : decimal = check_integer(text.data, radix.value, max_int, 1);
         if(problem != ok) throw failure(text, "integer", problem);
@@ -209,7 +209,7 @@ class number_parser {
     }
 
     /** parse_int(text) that returns null instead of throwing when text is not a valid int. */
-    static def parse_int_or_null(text: string): int? {
+    static def parse_int_or_null(text: string): int_ref? {
         return parse_int_or_null(text, 10);
     }
 
@@ -218,14 +218,14 @@ class number_parser {
      * is not a valid int. (A radix outside of 2..36 still throws
      * illegal_argument_exception: that is a mistake in the program, not in the text.)
      */
-    static def parse_int_or_null(text: string, radix: int): int? {
+    static def parse_int_or_null(text: string, radix: int_ref): int_ref? {
         check_radix(radix.value);
         if(check_integer(text.data, radix.value, max_int, 1) != ok) return null;
-        return new int(read_integer(text.data, radix.value));
+        return new int_ref(read_integer(text.data, radix.value));
     }
 
     /** parse_int(text) that returns `fallback` instead of throwing when text is not a valid int. */
-    static def parse_int_or(text: string, fallback: int): decimal {
+    static def parse_int_or(text: string, fallback: int_ref): decimal {
         if(check_integer(text.data, 10, max_int, 1) != ok) return fallback.value;
         return read_integer(text.data, 10);
     }
@@ -250,7 +250,7 @@ class number_parser {
      * parse_long in base `radix` (2 to 36).
      * Throws number_format_exception, or illegal_argument_exception for a bad radix.
      */
-    static def parse_long(text: string, radix: int): decimal {
+    static def parse_long(text: string, radix: int_ref): decimal {
         check_radix(radix.value);
         problem : decimal = check_integer(text.data, radix.value, max_long, 0);
         if(problem != ok) throw failure(text, "integer", problem);
@@ -258,13 +258,13 @@ class number_parser {
     }
 
     /** parse_long(text) that returns null instead of throwing. */
-    static def parse_long_or_null(text: string): long? {
+    static def parse_long_or_null(text: string): long_ref? {
         if(check_integer(text.data, 10, max_long, 0) != ok) return null;
-        return new long(read_integer(text.data, 10));
+        return new long_ref(read_integer(text.data, 10));
     }
 
     /** parse_long(text) that returns `fallback` instead of throwing. */
-    static def parse_long_or(text: string, fallback: long): decimal {
+    static def parse_long_or(text: string, fallback: long_ref): decimal {
         if(check_integer(text.data, 10, max_long, 0) != ok) return fallback.value;
         return read_integer(text.data, 10);
     }
@@ -327,13 +327,13 @@ class number_parser {
     }
 
     /** parse_double(text) that returns null instead of throwing. */
-    static def parse_double_or_null(text: string): double? {
+    static def parse_double_or_null(text: string): double_ref? {
         if(check_double(text.data) != ok) return null;
-        return new double(strtod(text).value);
+        return new double_ref(strtod(text).value);
     }
 
     /** parse_double(text) that returns `fallback` instead of throwing. */
-    static def parse_double_or(text: string, fallback: double): decimal {
+    static def parse_double_or(text: string, fallback: double_ref): decimal {
         if(check_double(text.data) != ok) return fallback.value;
         return strtod(text).value;
     }
@@ -370,10 +370,10 @@ class number_parser {
     }
 
     /** parse_bool(text) that returns null instead of throwing. */
-    static def parse_bool_or_null(text: string): boolean? {
+    static def parse_bool_or_null(text: string): bool_ref? {
         value : decimal = check_bool(text.data);
         if(value < 0) return null;
-        return new boolean(value != 0);
+        return new bool_ref(value != 0);
     }
 
     /** parse_bool(text) that returns `fallback` instead of throwing. */

@@ -47,7 +47,7 @@ import ( std.io, std.data, std.generate, std.time, std.text )
  *
  * WHAT A FIELD CAN BE
  *
- *      text, bool, a number        `string`, `bool`, `_int64`, `decimal` ..., and the number classes (`int`, `long`, `double` ...)
+ *      text, bool, a number        `string`, `bool`, `_int64`, `decimal` ..., and the number classes (`int_ref`, `long_ref`, `double_ref` ...)
  *      an enum                     written as the NAME of its value ("female")
  *      a class with @json          written as an object inside the object
  *      a date or a time            std.time's `date`, `date_time`, `instant`, `duration`, `time_of_day`,
@@ -101,7 +101,7 @@ import ( std.io, std.data, std.generate, std.time, std.text )
  *
  *   The class also gets `validate()`, which checks the same rules on an
  *   object made any other way (all but @required, which is about the text).
- *   A field that is null is not measured: `@min(1) count : int? = null` lets
+ *   A field that is null is not measured: `@min(1) count : int_ref? = null` lets
  *   null through, and `@required` is what forbids it; a null item of a list
  *   is not matched either. A rule that does not fit its field (@pattern on a
  *   number, @min on a text) or a @pattern that is no regular expression is an
@@ -129,7 +129,7 @@ import ( std.io, std.data, std.generate, std.time, std.text )
  *   by its own declaration. json_schema() says it with
  *   `"additionalProperties": false`.
  *
- * NUMBERS. A field that holds whole numbers (`_int64`, `_int8`, `int`,
+ * NUMBERS. A field that holds whole numbers (`_int64`, `_int8`, `int_ref`,
  * `_uint16` ...) takes only a whole number its type holds: 5.5, 300 for an
  * `_int8` or -1 for an unsigned type throws json_exception naming the field.
  * 5.0 is the number 5 and is taken (JSON has one kind of number; Gson and JSON
@@ -172,7 +172,7 @@ import ( std.io, std.data, std.generate, std.time, std.text )
  *   `json_schema()` is the JSON Schema (draft 2020-12) of the text to_json()
  *   writes and from_json() takes, made while the program is compiled from
  *   what the class says: every field that is not static, by its @key; text
- *   "string", bool "boolean", a whole number "integer", `decimal` and `double`
+ *   "string", bool "boolean", a whole number "integer", `decimal` and `double_ref`
  *   "number", an enum its names, a list "array", a map "object" (its values
  *   under "additionalProperties", an enum or number key under
  *   "propertyNames"), a class with @json a "$ref" to it in "$defs" (each class
@@ -1097,7 +1097,7 @@ class json_generator base generator<json> {
         if(is_whole_number(source)) { return "{\"type\":\"integer\"}"; }
         if(type.is_number || source == "decimal") { return "{\"type\":\"number\"}"; }
         if(is_number_class(type.class_name)) {
-            if(type.class_name == "std#double") { return "{\"type\":\"number\"}"; }
+            if(type.class_name == "std#double_ref") { return "{\"type\":\"number\"}"; }
             return "{\"type\":\"integer\"}";
         }
         if(type.is_enum) { return enum_schema(type); }
@@ -1443,20 +1443,20 @@ class json_generator base generator<json> {
         return `std.json#json_numbers.whole($value, ${generated_code.literal(whole)}, $reading)`;
     }
 
-    /** the whole-number type a number of this type is held in ("_int8" ... "_uint64"); "" for a decimal and a `double` */
+    /** the whole-number type a number of this type is held in ("_int8" ... "_uint64"); "" for a decimal and a `double_ref` */
     private def whole_type(type: declared_type) : string {
         if(type.is_array) { return ""; }
         source : string = without_mark(type.source);
         if(is_whole_number(source)) { return source; }
         name : string = type.class_name;
-        if(name == "std#int") { return "_int32"; }
-        if(name == "std#long") { return "_int64"; }
-        if(name == "std#short") { return "_int16"; }
-        if(name == "std#uint") { return "_uint32"; }
-        if(name == "std#ulong") { return "_uint64"; }
-        if(name == "std#ushort") { return "_uint16"; }
-        if(name == "std#char") { return "_int8"; }
-        if(name == "std#uchar" || name == "std#byte") { return "_uint8"; }
+        if(name == "std#int_ref") { return "_int32"; }
+        if(name == "std#long_ref") { return "_int64"; }
+        if(name == "std#short_ref") { return "_int16"; }
+        if(name == "std#uint_ref") { return "_uint32"; }
+        if(name == "std#ulong_ref") { return "_uint64"; }
+        if(name == "std#ushort_ref") { return "_uint16"; }
+        if(name == "std#char_ref") { return "_int8"; }
+        if(name == "std#uchar_ref" || name == "std#byte_ref") { return "_uint8"; }
         return "";
     }
 
@@ -1517,8 +1517,8 @@ class json_generator base generator<json> {
 
     /** one of the library's number classes: an object that holds a number */
     private def is_number_class(name: string) : bool {
-        return name == "std#int" || name == "std#long" || name == "std#short" || name == "std#double" || name == "std#uint"
-            || name == "std#ulong" || name == "std#ushort" || name == "std#char" || name == "std#uchar" || name == "std#byte";
+        return name == "std#int_ref" || name == "std#long_ref" || name == "std#short_ref" || name == "std#double_ref" || name == "std#uint_ref"
+            || name == "std#ulong_ref" || name == "std#ushort_ref" || name == "std#char_ref" || name == "std#uchar_ref" || name == "std#byte_ref";
     }
 
     /** one of std.time's classes that are written as their text and read with `parse` */

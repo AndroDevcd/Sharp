@@ -26,12 +26,12 @@ import (
  */
 
 /**
- * `function f() { }`, `fn f()`, `void f()`, `int f() { }`: a function
+ * `function f() { }`, `fn f()`, `void f()`, `int_ref f() { }`: a function
  * declared without `def`, the result type (if any) in front. The current
  * token is that first word, the name follows and then `(`.
  *
  * The help gives the Sharp declaration for the very parameters written,
- * turning C's `int count` into `count: int`.
+ * turning C's `int_ref count` into `count: int_ref`.
  *
  * @return 1 when it was reported and parsed (as a function with the body that follows)
  */
@@ -85,8 +85,8 @@ def parse_c_function(p: parse_state, parent: _int64) : _int64 {
 }
 
 /**
- * The parameters between tokens first..last in Sharp's form: `int a, string b`
- * becomes `a: int, b: string`; parameters already written `a: int` are kept.
+ * The parameters between tokens first..last in Sharp's form: `int_ref a, string b`
+ * becomes `a: int_ref, b: string`; parameters already written `a: int_ref` are kept.
  */
 def sharp_parameters(p: parse_state, first: _int64, last: _int64) : string {
     if(last < first) { return ""; }
@@ -240,9 +240,9 @@ def parse_local_accessor(p: parse_state, block: _int64) : _int64 {
 }
 
 /**
- * `int count = 0;`, `var total = 0;`, `string name;`: a variable declared
+ * `int_ref count = 0;`, `var total = 0;`, `string name;`: a variable declared
  * the C way, type first. The current token is the type, the name follows.
- * The Sharp declaration of the very same variable: `count : int = 0;`,
+ * The Sharp declaration of the very same variable: `count : int_ref = 0;`,
  * `total := 0;` (`var`, `let` and `auto` mean "work the type out"),
  * `name : string;`. "" when the statement does not end on this line (the
  * help then shows the general form).

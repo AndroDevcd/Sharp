@@ -245,11 +245,11 @@ def can_be_inlined(callee: function_layout) : _int64 {
     if(callee.ir!!.left_alone == 1) { return INLINE_NOTHING; }
     // The static part of a class (static_init<C>) stays a call. Every constructor of the class
     // begins with "flag set? else call static_init<C>": with the static part copied in, the
-    // constructor of a number box (`int`: one field store) grew from 4 instructions to 15 and
-    // was itself too large to inline - so `new int(n)`, which every `list.size()` makes, stayed
+    // constructor of a number box (`int_ref`: one field store) grew from 4 instructions to 15 and
+    // was itself too large to inline - so `new int_ref(n)`, which every `list.size()` makes, stayed
     // a call and its object could not be removed (box_elimination.sharp). Left as a call it runs
     // once per class in the whole run; the flag test in front of it is all a constructor pays.
-    // (Measured on the compiler compiling itself, 13.7: 5.5 million `int` objects fewer.)
+    // (Measured on the compiler compiling itself, 13.7: 5.5 million `int_ref` objects fewer.)
     if(callee.made_from == MADE_STATIC_INIT) { return INLINE_NOTHING; }
     // A test written as a declaration (`tests@ui`, `test@basket@12`) and the entry that calls them
     // keep a frame of their own: a failure's place is found from the frames of the user's file, and

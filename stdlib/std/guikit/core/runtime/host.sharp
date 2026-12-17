@@ -175,7 +175,7 @@ stable class ui_host {
     moved_y : decimal = 0;
     now : decimal = 0;                  // seconds since the window opened, at the start of this turn
     step : decimal = 0;                 // seconds since the previous FRAME was painted (frame.step; never over 0.1)
-    private keys_held : list<int> = new list<int>();
+    private keys_held : list<int_ref> = new list<int_ref>();
 
     /**
      * A host on a window that is not there (window.sharp): for UI tests. Nothing
@@ -1303,7 +1303,7 @@ stable class ui_host {
 
     private def key_pressed(e: event) {
         if(key_held(e.key) == 0) {
-            keys_held.add(new int(e.key));
+            keys_held.add(new int_ref(e.key));
         }
 
         // The focused view first, then the views around it, innermost to

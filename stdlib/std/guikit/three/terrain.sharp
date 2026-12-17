@@ -400,7 +400,7 @@ class scattering base thing {
 /** the places of scattered copies that are already on the graphics card, by the question that made them */
 local stable class copies_store {
     private static keys : list<string> = new list<string>();
-    private static ids : list<long> = new list<long>();
+    private static ids : list<long_ref> = new list<long_ref>();
     private static areas : decimal[] = new decimal[4 * 64];     // the area each was scattered over: x0 z0 x1 z1
 
     static def find(key: string) : _int64 {
@@ -423,14 +423,14 @@ local stable class copies_store {
         areas[at + 2] = x1;
         areas[at + 3] = z1;
         keys.add(key);
-        ids.add(new long(id));
+        ids.add(new long_ref(id));
     }
 
     /** forget every one whose area lies inside this one */
     static def drop_within(x0: decimal, z0: decimal, x1: decimal, z1: decimal) {
         count : _int64 = keys.size();
         kept_keys := new list<string>();
-        kept_ids := new list<long>();
+        kept_ids := new list<long_ref>();
         kept : _int64 = 0;
         for(i : _int64 = 0; i < count; i++) {
             at : _int64 = i * 4;

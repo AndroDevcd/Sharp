@@ -54,7 +54,7 @@ def converted(g: generator, value: _int64, how: conversion, at: bound_expression
         if(to.kind == RT_OBJECT) { return value; }
         // an array of function values (`copy(...) as T[]` in list<()(int)>): an array of references made by
         // `newobjarray`, which carries no class to test - nothing is checked, as for `object[]`. (The C++
-        // compiler refuses a list of function values altogether: "cast expression of type `*()(int)[]`
+        // compiler refuses a list of function values altogether: "cast expression of type `*()(int_ref)[]`
         // not allowed"; analysis here accepts it, backend.md D10.)
         if(to.kind == RT_FUNCTION && to.is_array == 1) { return value; }
         // `x as shape?`: null is a `shape?`. The VM's cast tests an OBJECT, and throws for null - so a

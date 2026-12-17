@@ -17,7 +17,7 @@ class rock { }
 interface walker { }
 enum color { red, green }
 
-def implicit(a: animal, d: dog, r: rock, maybe: animal?, n: _int64, an_int: int, anything: object,
+def implicit(a: animal, d: dog, r: rock, maybe: animal?, n: _int64, an_int: int_ref, anything: object,
              numbers: _int64[], words: string[], c: color, f: (_int64)(_int64), g: (decimal)(_int64)) {
     a1 : cat = d;                               // E0410: neither above nor below
     a2 : rock = a;                              // E0410: unrelated classes
@@ -39,12 +39,12 @@ def implicit(a: animal, d: dog, r: rock, maybe: animal?, n: _int64, an_int: int,
     a18 : walker = r;                           // E0410: rock does not list the interface
     a19 : dog? = maybe;                         // W1017: animal? to dog?
     a20 : string = 'c';                         // fine: one character makes a string
-    a21 : int = 5;                              // fine: built by int's constructor
+    a21 : int_ref = 5;                              // fine: built by int's constructor
     a22 : object = maybe;                       // fine: object takes a value that may be null
     a23 : animal? = d;                          // fine: up the chain and to nullable
 }
 
-def casts(a: animal, d: dog, r: rock, n: _int64, an_int: int, anything: object, numbers: _int64[], c: color) {
+def casts(a: animal, d: dog, r: rock, n: _int64, an_int: int_ref, anything: object, numbers: _int64[], c: color) {
     b1 := a as rock;                            // E0412: unrelated classes
     b2 := n as animal;                          // E0412: a number is not an object
     b3 := an_int as _int64;                     // E0412: an object is not a number (.value)

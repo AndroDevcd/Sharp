@@ -30,8 +30,8 @@ class sieve {
         prime = new _int8[upper + 1];
     }
 
-    def to_list() : list<int> {
-        result := new list<int>();
+    def to_list() : list<int_ref> {
+        result := new list<int_ref>();
         result.add(2);
         result.add(3);
         for(p : _int64 = 5; p <= limit; p++) {
@@ -92,7 +92,7 @@ class sieve {
     }
 }
 
-def generate_trie(primes: list<int>) : node {
+def generate_trie(primes: list<int_ref>) : node {
     root := new node();
     count : _int64 = primes.size();
 
@@ -133,12 +133,12 @@ def find(upper_bound: _int64, prefix: _int64) : _int64[]? {
 
     // breadth first: a queue of nodes and the number each one spells
     queue_nodes := new list<node>();
-    queue_values := new list<int>();
+    queue_values := new list<int_ref>();
     queue_nodes.add(head);
     queue_values.add(prefix);
     front : _int64 = 0;
 
-    found := new list<int>();
+    found := new list<int_ref>();
     while(front < queue_nodes.size()) {
         top := queue_nodes.at(front);
         value : _int64 = queue_values.at(front).value;

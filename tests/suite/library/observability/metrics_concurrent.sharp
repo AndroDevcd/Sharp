@@ -12,19 +12,19 @@ class plan {
     static const EACH : _int64 = 5000;
 }
 
-def count_up(args: object[]) : int {
+def count_up(args: object[]) : int_ref {
     c := args[0] as counter;
     for(i : _int64 = 0; i < plan.EACH; i++) { c.increment(); }
     return 0;
 }
 
-def count_halves(args: object[]) : int {
+def count_halves(args: object[]) : int_ref {
     c := args[0] as counter;
     for(i : _int64 = 0; i < plan.EACH; i++) { c.add(0.5); }
     return 0;
 }
 
-def move_gauge(args: object[]) : int {
+def move_gauge(args: object[]) : int_ref {
     g := args[0] as gauge;
     for(i : _int64 = 0; i < plan.EACH; i++) {
         g.add(2);
@@ -33,7 +33,7 @@ def move_gauge(args: object[]) : int {
     return 0;
 }
 
-def observe_four(args: object[]) : int {
+def observe_four(args: object[]) : int_ref {
     h := args[0] as histogram;
     for(i : _int64 = 0; i < plan.EACH; i++) {
         h.observe(0.5);
@@ -44,7 +44,7 @@ def observe_four(args: object[]) : int {
     return 0;
 }
 
-def touch_series(args: object[]) : int {
+def touch_series(args: object[]) : int_ref {
     v := args[0] as counter_vec;
     for(round : _int64 = 0; round < 100; round++) {
         for(i : _int64 = 0; i < 50; i++) { v.with("s" + i).increment(); }
@@ -52,20 +52,20 @@ def touch_series(args: object[]) : int {
     return 0;
 }
 
-def flood_series(args: object[]) : int {
+def flood_series(args: object[]) : int_ref {
     v := args[0] as counter_vec;
     offset : _int64 = (args[1] as atomic_int).increment() * 1000;
     for(i : _int64 = 0; i < 200; i++) { v.with("u" + (offset + i)).increment(); }
     return 0;
 }
 
-def observe_summary(args: object[]) : int {
+def observe_summary(args: object[]) : int_ref {
     s := args[0] as summary;
     for(i : _int64 = 1; i <= 2500; i++) { s.observe(i); }
     return 0;
 }
 
-def register_many(args: object[]) : int {
+def register_many(args: object[]) : int_ref {
     reg := args[0] as registry;
     mine : _int64 = (args[1] as atomic_int).increment();
     for(i : _int64 = 0; i < 25; i++) { reg.counter("m" + mine + "_" + i + "_total", "x").increment(); }
@@ -73,7 +73,7 @@ def register_many(args: object[]) : int {
 }
 
 /** start `plan.THREADS` threads of `work` with the same arguments and wait for them */
-def run_all(work: (object[])(int), args: object[]) {
+def run_all(work: (object[])(int_ref), args: object[]) {
     started := new list<thread>();
     for(i : _int64 = 0; i < plan.THREADS; i++) {
         one := new thread("metrics worker", 1, work);
@@ -83,7 +83,7 @@ def run_all(work: (object[])(int), args: object[]) {
     for(i : _int64 = 0; i < started.size(); i++) { started.at(i).join(); }
 }
 
-def scrape_while(args: object[]) : int {
+def scrape_while(args: object[]) : int_ref {
     c := args[0] as counter;
     last : decimal = 0;
     reg := args[1] as registry;

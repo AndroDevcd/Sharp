@@ -150,7 +150,7 @@ def parse_plain_declaration(p: parse_state, parent: _int64, in_class: _int64) {
     else if(kind == T_IDENTIFIER && p.peek(1) == P_LPAREN && in_class == 1) { parse_constructor(p, parent, modifiers); }
     else if(variable_declaration_follows(p)) { parse_variable(p, parent, modifiers, 1); }
     else if((kind == T_IDENTIFIER || is_native_type(kind)) && p.peek(1) == T_IDENTIFIER && p.peek(2) == P_LPAREN && parse_c_function(p, parent) == 1) {
-        // `function f() { }`, `int f() { }`: reported and read as a function (habits/declaration_habits.sharp)
+        // `function f() { }`, `int_ref f() { }`: reported and read as a function (habits/declaration_habits.sharp)
     }
     else {
         report_unexpected_declaration(p, in_class);
@@ -350,7 +350,7 @@ def report_unexpected_declaration(p: parse_state, in_class: _int64) {
          .with_label("not inside a class")
          .with_help("put the block between the `{` and `}` of the class it initializes");
     } else if(kind == T_IDENTIFIER && p.peek(1) == T_IDENTIFIER) {
-        // `int count;`  `var total = 0;`: a type written first, as in C or Java
+        // `int_ref count;`  `var total = 0;`: a type written first, as in C or Java
         corrected := sharp_variable_text(p);
         d := p.error("a declaration is written name first, then the type")
          .with_label("this looks like a type in front of a name");

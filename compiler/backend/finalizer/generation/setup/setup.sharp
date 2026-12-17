@@ -26,7 +26,7 @@ import (
  *
  * init<C>() - for each entry of `class_layout.object_entries`, in order: a
  * field's value stored into the field of `self`, or the start object of a
- * field like `count : int;`, or an `init { }` block generated in place (its
+ * field like `count : int_ref;`, or an `init { }` block generated in place (its
  * locals get slots of init<C>'s frame).
  *
  * The files of this package (module `backend.finalizer.generation.setup`):
@@ -103,7 +103,7 @@ def generate_object_init(g: generator) {
 /**
  * The value a field starts with when its class (or object) is set up: its
  * written value, or a new object made by its constructor without parameters
- * (`count : int;`); -1 when it has none (it keeps 0 / null).
+ * (`count : int_ref;`); -1 when it has none (it keeps 0 / null).
  */
 def field_start_value(g: generator, field: sharp_field) : _int64 {
     g.line_of_node(field.unit, field.node);

@@ -38,8 +38,8 @@ import (
  *                                          and kept by whoever asked (the instance's member)
  *
  * WHEN A MISTAKE IS REPORTED
- * A mistake that does not depend on any type parameter - `list<int, int>`,
- * `string<int>`, `_int64?` - is reported when the type is first resolved,
+ * A mistake that does not depend on any type parameter - `list<int_ref, int_ref>`,
+ * `string<int_ref>`, `_int64?` - is reported when the type is first resolved,
  * once. A mistake that only exists in an instance - `T?` where T turned out
  * to be `_int64` - is reported the first time an instance shows it, with a
  * note saying which instance.
@@ -120,7 +120,7 @@ def work_out_type(prog: sharp_program, written: sharp_type, environment: type_en
         } else if(declared.kind == D_ALIAS) {
             plain = type_behind_alias(prog, declared as sharp_alias, environment, problems);
             if(written.arguments.size() > 0) {
-                // (an alias that is itself broken was reported; `broken<int>` is not a second mistake)
+                // (an alias that is itself broken was reported; `broken<int_ref>` is not a second mistake)
                 if(environment == null && !plain.is_error()) { report_arguments_on_non_generic(written, declared, problems); }
                 return types.error_type;
             }

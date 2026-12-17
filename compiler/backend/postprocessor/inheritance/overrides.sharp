@@ -74,7 +74,7 @@ def report_if_bodiless_global(declared: sharp_function, problems: list<diagnosti
  * Is this a function that classes below must define?
  *
  * (Not a generic function: `def f<T>(x: T);` cannot be defined below - each
- * call `f<int>(...)` makes its own copy of the function, and "the function
+ * call `f<int_ref>(...)` makes its own copy of the function, and "the function
  * the object's class has" is one entry per function, not one per T. It is
  * refused where it is declared, E0345 in generic_functions.sharp.)
  */
@@ -118,7 +118,7 @@ def functions_to_override(declared: sharp_class) : list<inherited_function> {
     for(i : _int64 = 0; i < declared.interfaces.size(); i++) {
         listed := declared.interfaces.at(i);
         if(is_visited(visited, listed) && is_listed_before(declared, i)) {
-            // `: comparable<int>, comparable<string>` - the same generic interface a second
+            // `: comparable<int_ref>, comparable<string>` - the same generic interface a second
             // time, with other type arguments: its functions are asked for again, with those
             add_body_less_functions(listed, declared.interface_bindings.at(i), 1, found);
         } else {

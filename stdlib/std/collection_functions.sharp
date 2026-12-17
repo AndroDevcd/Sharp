@@ -585,9 +585,9 @@ inline def list<T>.ordered_by_text(text: (T)(string), backwards: bool) : list<T>
     keys := new string[count];
     for(i : _int64 = 0; i < count; i++) { keys[i] = text(items[i]); }
 
-    order := new list<int>();
+    order := new list<int_ref>();
     for(i : _int64 = 0; i < count; i++) { order.add(i); }
-    order.sort({ a: int, b: int -> (decimal)
+    order.sort({ a: int_ref, b: int_ref -> (decimal)
         way : decimal = keys[a.value].compare_to(keys[b.value]);
         return backwards ? 0 - way : way;
     });
@@ -850,13 +850,13 @@ inline def list<T>.group_by<K>(key: (T)(K)) : linked_hash_map<K, list<T> > {
 }
 
 /** how many elements the block gives each key for */
-inline def list<T>.count_by<K>(key: (T)(K)) : linked_hash_map<K, int> {
-    counts := new linked_hash_map<K, int>();
+inline def list<T>.count_by<K>(key: (T)(K)) : linked_hash_map<K, int_ref> {
+    counts := new linked_hash_map<K, int_ref>();
     items := get_elements();
     for(i : _int64 = 0; i < sizeof(items); i++) {
         found := key(items[i]);
         so_far := counts.at(found);
-        counts.put(found, so_far == null ? new int(1) : new int(so_far!!.value + 1));
+        counts.put(found, so_far == null ? new int_ref(1) : new int_ref(so_far!!.value + 1));
     }
     return counts;
 }
@@ -941,21 +941,21 @@ inline def list<T>.for_each_indexed(action: (_int64, T)()) {
 // ----------------------------------------------------------------------
 
 /** the numbers added up */
-def list<int>.sum() : _int64 {
+def list<int_ref>.sum() : _int64 {
     total : _int64 = 0;
     for(i : _int64 = 0; i < size(); i++) { total += at(i).value; }
     return total;
 }
 
 /** the average of the numbers; 0 for an empty list */
-def list<int>.average() : decimal {
+def list<int_ref>.average() : decimal {
     if(size() == 0) { return 0; }
     total : decimal = sum();
     return total / size();
 }
 
 /** the smallest number; throws no_such_element_exception for an empty list */
-def list<int>.min() : _int64 {
+def list<int_ref>.min() : _int64 {
     if(size() == 0) { throw new no_such_element_exception("min: the list is empty"); }
     best : _int64 = at(0).value;
     for(i : _int64 = 1; i < size(); i++) { if(at(i).value < best) { best = at(i).value; } }
@@ -963,7 +963,7 @@ def list<int>.min() : _int64 {
 }
 
 /** the largest number; throws no_such_element_exception for an empty list */
-def list<int>.max() : _int64 {
+def list<int_ref>.max() : _int64 {
     if(size() == 0) { throw new no_such_element_exception("max: the list is empty"); }
     best : _int64 = at(0).value;
     for(i : _int64 = 1; i < size(); i++) { if(at(i).value > best) { best = at(i).value; } }
@@ -971,52 +971,52 @@ def list<int>.max() : _int64 {
 }
 
 /** the numbers, smallest first */
-def list<int>.sorted() : list<int> {
+def list<int_ref>.sorted() : list<int_ref> {
     return sorted_by { it.value };
 }
 
 /** the numbers, largest first */
-def list<int>.sorted_descending() : list<int> {
+def list<int_ref>.sorted_descending() : list<int_ref> {
     return sorted_by_descending { it.value };
 }
 
 /** the numbers added up */
-def list<long>.sum() : _int64 {
+def list<long_ref>.sum() : _int64 {
     total : _int64 = 0;
     for(i : _int64 = 0; i < size(); i++) { total += at(i).value; }
     return total;
 }
 
 /** the numbers, smallest first */
-def list<long>.sorted() : list<long> {
+def list<long_ref>.sorted() : list<long_ref> {
     return sorted_by { it.value };
 }
 
 /** the numbers added up */
-def list<double>.sum() : decimal {
+def list<double_ref>.sum() : decimal {
     total : decimal = 0;
     for(i : _int64 = 0; i < size(); i++) { total += at(i).value; }
     return total;
 }
 
 /** the average of the numbers; 0 for an empty list */
-def list<double>.average() : decimal {
+def list<double_ref>.average() : decimal {
     if(size() == 0) { return 0; }
     return sum() / size();
 }
 
 /** the smallest number; throws no_such_element_exception for an empty list */
-def list<double>.min() : decimal {
+def list<double_ref>.min() : decimal {
     return min_of { it.value };
 }
 
 /** the largest number; throws no_such_element_exception for an empty list */
-def list<double>.max() : decimal {
+def list<double_ref>.max() : decimal {
     return max_of { it.value };
 }
 
 /** the numbers, smallest first */
-def list<double>.sorted() : list<double> {
+def list<double_ref>.sorted() : list<double_ref> {
     return sorted_by { it.value };
 }
 

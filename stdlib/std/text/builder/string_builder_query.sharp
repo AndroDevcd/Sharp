@@ -39,7 +39,7 @@ mutate string_builder {
      * total, growing it once if needed. Call it before appending a lot of text
      * of known size to avoid repeated growing. Never shrinks; never changes the text.
      */
-    def ensure_capacity(min_capacity: int) : string_builder {
+    def ensure_capacity(min_capacity: int_ref) : string_builder {
         if(min_capacity.value > cursor) reserve(min_capacity.value - cursor);
         return self;
     }
@@ -59,7 +59,7 @@ mutate string_builder {
      * The character at `pos` as a native number.
      * Throws out_of_bounds_exception if pos is not a position inside the text.
      */
-    def char_at(pos: int) : decimal {
+    def char_at(pos: int_ref) : decimal {
         at : decimal = pos.value;
         if(at < 0 || at >= cursor)
             throw new out_of_bounds_exception("char_at: index $pos is outside of a text of ${size()} characters");
@@ -87,7 +87,7 @@ mutate string_builder {
      * Position of the first occurrence of `text` at or after `start`, or -1.
      * A negative start counts as 0.
      */
-    def index_of(text: string, start: int) : decimal {
+    def index_of(text: string, start: int_ref) : decimal {
         return find_from(text.data, sizeof(text.data), start.value);
     }
 
@@ -116,7 +116,7 @@ mutate string_builder {
      * Throws out_of_bounds_exception if the range is not inside the text.
      * (`substring(start, end)` returns the same part as a new builder.)
      */
-    def slice(start: int, end: int) : string {
+    def slice(start: int_ref, end: int_ref) : string {
         from : decimal = start.value;
         to : decimal = end.value;
         if(from < 0 || to > cursor || to < from)

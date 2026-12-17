@@ -127,7 +127,7 @@ def conversion_of_null(from: resolved_type, to: resolved_type) : conversion {
 /**
  * A plain number. Every number type converts to every other one - there is
  * no "narrowing" error in Sharp: `small : _int8 = 300;` holds 44. A number is
- * never an object by itself; a class may be built from it (`n : int = 5;`).
+ * never an object by itself; a class may be built from it (`n : int_ref = 5;`).
  */
 def conversion_of_number(session: analysis_session, from: resolved_type, to: resolved_type,
                          allow_construction: _int64) : conversion {
@@ -267,7 +267,7 @@ def result_reads_as(given: resolved_type, wanted: resolved_type) : _int64 {
 /**
  * The first part of the function type `from` that keeps it from fitting
  * `to`, as the end of a sentence about the function: "takes 2 parameters,
- * but `(int)()` passes 1", "returns `_int64`, but ...". "" when it fits.
+ * but `(int_ref)()` passes 1", "returns `_int64`, but ...". "" when it fits.
  */
 def function_part_in_the_way(from: resolved_type, to: resolved_type) : string {
     count : _int64 = from.parameters!!.size();

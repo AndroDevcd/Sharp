@@ -4,7 +4,7 @@ mod app;
 // Whole-program checks (stage 10): every correct form. Compiled with -wextra,
 // so the warnings that are off by default must stay quiet here too.
 
-class node { n : int; }
+class node { n : int_ref; }
 
 class shape {
     def area() : decimal;                           // a promise: every class below gives a body
@@ -22,7 +22,7 @@ class holder {
     third : node = new node();      // a value where it is declared
     maybe : node?;                  // nullable: starts as null
     excuse later : node;            // excuse: set some other way
-    count : int;                    // a number class starts as int()
+    count : int_ref;                    // a number class starts as int()
     label : string;                 // a string starts as ""
     items : _int64[] = new _int64[4];
     static shared : node;           // assigned by the static init block
@@ -60,7 +60,7 @@ class lower base upper {
     def low() : _int64 { hidden_one : _int64 = 2; return hidden_one + count; }  // private to the class above
 }
 
-def main(args: string[]) : int {
+def main(args: string[]) : int_ref {
     s : shape = new square();
     h := new holder(1);
     l := new lower();

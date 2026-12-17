@@ -103,7 +103,7 @@ def add_null_fixes(context: analysis_context, d: diagnostic, node: _int64) {
  * The source text of the expression at `node`, ready to have something
  * put after it - `!!`, `.value`, ` as t`: in parentheses unless it is a
  * name, a chain, a call or an index, so the suggestion means what it says.
- * (`r * r` + `.value` must be `(r * r).value`; `r * r.value` is still `int * _int64`.)
+ * (`r * r` + `.value` must be `(r * r).value`; `r * r.value` is still `int_ref * _int64`.)
  */
 def as_operand_text(context: analysis_context, node: _int64) : string {
     kind : _int64 = context.tree.kinds!![node];
@@ -286,8 +286,8 @@ def is_call_of_function_missing_its_result_type(value: bound_expression) : _int6
     if(function.body < 0 || function.unit.parsed == null) { return 0; }
 
     tree : syntax_tree = function.unit.parsed!!.tree;
-    waiting := new list<int>();             // an explicit work list: a body can nest deeply (completeness, 10.8)
-    waiting.add(new int(function.body));
+    waiting := new list<int_ref>();             // an explicit work list: a body can nest deeply (completeness, 10.8)
+    waiting.add(new int_ref(function.body));
     while(waiting.size() > 0) {
         node : _int64 = waiting.pop_last().value as _int64;
         kind : _int64 = tree.kinds!![node];
@@ -296,7 +296,7 @@ def is_call_of_function_missing_its_result_type(value: bound_expression) : _int6
             function.returns_unwritten_value = 1;
             return 1;
         }
-        for(child : _int64 = tree.first_child!![node]; child >= 0; child = tree.next_sibling!![child]) { waiting.add(new int(child)); }
+        for(child : _int64 = tree.first_child!![node]; child >= 0; child = tree.next_sibling!![child]) { waiting.add(new int_ref(child)); }
     }
     return 0;
 }

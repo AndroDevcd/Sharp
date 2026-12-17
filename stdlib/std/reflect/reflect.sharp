@@ -42,7 +42,7 @@ import ( std.io )
  * reflect.of(object) and reflect.find(name) always work, and show what stayed.
  *
  * Numbers. A value that is read or handed over as an `object` is an object: a
- * number travels as an `int`, `long`, `double` ... object (`new int(31)`), and
+ * number travels as an `int_ref`, `long_ref`, `double_ref` ... object (`new int_ref(31)`), and
  * read() gives one back. number() and write(target, 31) take and give plain
  * numbers.
  *
@@ -227,7 +227,7 @@ class reflect_names {
     }
 
     /** a full name without its modules: "std#list<app.models#user>" -> "list<user>" */
-    static def short(full_name: string) : string {
+    static def short_name(full_name: string) : string {
         made := new string_builder();
         start : _int64 = 0;         // where the name being read began
         for(i : _int64 = 0; i <= sizeof(full_name.data); i++) {

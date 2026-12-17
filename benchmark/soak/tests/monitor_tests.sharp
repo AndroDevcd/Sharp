@@ -224,14 +224,14 @@ tests "soak.monitor" {
         test "no data is one empty bucket, and a run shorter than the range is shown whole" {
             empty := timeline.of(0, 0, 0, 10000, 150);
             expect(empty.count).should_be(1);
-            short := timeline.of(5000, 65000, 3600 * 1000, 10000, 150);
-            expect(short.start).should_be(5000);
-            expect(short.count).should_be(7);
-            expect(short.place(5000)).should_be(0);
-            expect(short.place(65000)).should_be(6);
-            expect(short.place(65001)).should_be(6);
-            expect(short.place(4999)).should_be(0 - 1);
-            expect(short.place(75000)).should_be(0 - 1);
+            shorter := timeline.of(5000, 65000, 3600 * 1000, 10000, 150);
+            expect(shorter.start).should_be(5000);
+            expect(shorter.count).should_be(7);
+            expect(shorter.place(5000)).should_be(0);
+            expect(shorter.place(65000)).should_be(6);
+            expect(shorter.place(65001)).should_be(6);
+            expect(shorter.place(4999)).should_be(0 - 1);
+            expect(shorter.place(75000)).should_be(0 - 1);
         }
 
         test "the words under the axis are the time since the start of the run" {

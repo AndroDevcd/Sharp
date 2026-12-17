@@ -9,7 +9,7 @@ import ( std.testing, std.io, std.util, std.math, std.collections, platform )
  * wrappers, char_buffer with what text_buffer had).
  */
 
-def work(args: object[]) : int { return 0; }
+def work(args: object[]) : int_ref { return 0; }
 
 /** "abc" and two dots */
 def filled_buffer() : char_buffer {
@@ -19,25 +19,25 @@ def filled_buffer() : char_buffer {
 }
 
 /** ann 31 and bob 45 */
-def two_ages() : hash_map<string, int> {
-    ages := new hash_map<string, int>();
+def two_ages() : hash_map<string, int_ref> {
+    ages := new hash_map<string, int_ref>();
     ages.put("ann", 31);
     ages.put("bob", 45);
     return ages;
 }
 
 /** 3, 1, 2, sorted */
-def sorted_synced() : synced_list<int> {
-    shared := new synced_list<int>();
+def sorted_synced() : synced_list<int_ref> {
+    shared := new synced_list<int_ref>();
     shared.add(3); shared.add(1); shared.add(2);
-    shared.sort({ a: int, b: int -> (decimal) return a.value - b.value; });
+    shared.sort({ a: int_ref, b: int_ref -> (decimal) return a.value - b.value; });
     return shared;
 }
 
 /** 5, 3, 9, 1, sorted */
-def sorted_numbers() : list<int> {
-    numbers := list_of<int>(new int[] { 5, 3, 9, 1 });
-    numbers.sort({ a: int, b: int -> (decimal) return a.value - b.value; });
+def sorted_numbers() : list<int_ref> {
+    numbers := list_of<int_ref>(new int_ref[] { 5, 3, 9, 1 });
+    numbers.sort({ a: int_ref, b: int_ref -> (decimal) return a.value - b.value; });
     return numbers;
 }
 
@@ -91,11 +91,11 @@ tests "suite.library.cleanup_fixes" {
         test "character.digit_value in base 16" { expect(character.digit_value('f', 16)).should_be(15); }
         test "character.to_upper" { expect(character.to_upper('q')).should_be('Q'); }
         test "the same questions of a char object" {
-            letter : char = 'g';
+            letter : char_ref = 'g';
             expect_true(letter.is_lower() && letter.is_letter() && !letter.is_digit());
         }
         test "to_upper of a char object" {
-            letter : char = 'g';
+            letter : char_ref = 'g';
             expect(letter.to_upper().value).should_be('G');
         }
 
@@ -107,28 +107,28 @@ tests "suite.library.cleanup_fixes" {
 
     tests "maps" {
         test "a map made with 0 buckets works, and its size()" {
-            tiny := new hash_map<string, int>(0);
+            tiny := new hash_map<string, int_ref>(0);
             tiny.put("one", 1);
             tiny.put("two", 2);
             expect(tiny.at("two")!!.value).should_be(2);
             expect(tiny.size()).should_be(2);
         }
         test "set_threshold: the map still grows and finds" {
-            tiny := new hash_map<string, int>(0);
+            tiny := new hash_map<string, int_ref>(0);
             tiny.set_threshold(0.5);
-            for(i : _int64 = 0; i < 100; i++) { tiny.put("k" + i, new int(i)); }
+            for(i : _int64 = 0; i < 100; i++) { tiny.put("k" + i, new int_ref(i)); }
             expect(tiny.at("k77")!!.value).should_be(77);
         }
-        test "a threshold of 0" { expect_throws<illegal_argument_exception>() { new hash_map<string, int>(0).set_threshold(0); }; }
+        test "a threshold of 0" { expect_throws<illegal_argument_exception>() { new hash_map<string, int_ref>(0).set_threshold(0); }; }
 
         test "at_or_default: there" { expect(two_ages().at_or_default("ann", 0).value).should_be(31); }
         test "at_or_default: missing" {
-            ages := new hash_map<string, int>();
+            ages := new hash_map<string, int_ref>();
             ages.put("ann", 31);
             expect(ages.at_or_default("bob", 7).value).should_be(7);
         }
         test "put_if_absent: new" {
-            ages := new hash_map<string, int>();
+            ages := new hash_map<string, int_ref>();
             ages.put("ann", 31);
             expect_true(ages.put_if_absent("bob", 45));
         }
@@ -151,7 +151,7 @@ tests "suite.library.cleanup_fixes" {
         test "put_all, and entries have key and value" {
             ages := two_ages();
             ages.take("bob");
-            more := new hash_map<string, int>();
+            more := new hash_map<string, int_ref>();
             more.put("cid", 5);
             more.put("ann", 32);
             ages.put_all(more);
@@ -162,7 +162,7 @@ tests "suite.library.cleanup_fixes" {
         }
 
         test "hash_table: put_if_absent, size and at, entries" {
-            table := new hash_table<string, int>();
+            table := new hash_table<string, int_ref>();
             expect_true(table.put_if_absent("a", 1) && !table.put_if_absent("a", 2));
             expect(table.size() * 10 + table.at("a")!!.value).should_be(11);
             expect(table.entries().at(0).key).should_be("a");

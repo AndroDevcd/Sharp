@@ -51,16 +51,16 @@ def print_analysis_stats(session: analysis_session) {
 
     // warnings by code
     codes := new list<string>();
-    counts := new hash_map<string, int>();
+    counts := new hash_map<string, int_ref>();
     for(i : _int64 = 0; i < session.problems.size(); i++) {
         d := session.problems.at(i);
         if(d.severity != SEVERITY_WARNING) { continue; }
         seen := counts.at(d.code);
         if(seen == null) {
             codes.add(d.code);
-            counts.put(d.code, new int(1));
+            counts.put(d.code, new int_ref(1));
         } else {
-            counts.put(d.code, new int(seen!!.value + 1));
+            counts.put(d.code, new int_ref(seen!!.value + 1));
         }
     }
     for(i : _int64 = 0; i < codes.size(); i++) {

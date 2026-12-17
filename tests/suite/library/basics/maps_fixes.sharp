@@ -56,7 +56,7 @@ tests "suite.library.basics.maps_fixes" {
     // (key % 128). (at() walks the chain until `entry.next == null` and then returns
     // that last entry without comparing its key.)
     test "a missing key in a bucket that holds other keys gives null" {
-        by_number := new hash_map<int, city>();
+        by_number := new hash_map<int_ref, city>();
         by_number.put(1, new city("one"));
         by_number.put(129, new city("one hundred twenty nine"));
         expect_null(by_number.at(257));
@@ -65,7 +65,7 @@ tests "suite.library.basics.maps_fixes" {
     // ---- fixed, used to be wrong (3): for value types that are created by default (string, int, ...) a
     // missing key gives an empty value instead of null, although at() returns `v?`.
     test "a missing key in a map of strings gives null" {
-        names := new hash_map<int, string>();
+        names := new hash_map<int_ref, string>();
         names.put(1, "one");
         expect_null(names.at(3));
     }

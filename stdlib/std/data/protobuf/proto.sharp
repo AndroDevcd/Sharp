@@ -77,7 +77,7 @@ class proto_shape {
     kind : string = "";
     /** the class of an enum or a message, with its module */
     class_name : string = "";
-    /** the Sharp type is one of the library's number classes (`int`): its number is `.value` */
+    /** the Sharp type is one of the library's number classes (`int_ref`): its number is `.value` */
     number_class : bool = false;
     /** the type as source, without `?` */
     source : string = "";
@@ -114,8 +114,8 @@ class proto_generator base generator<proto_message> {
     }
 
     private def is_number_class(name: string) : bool {
-        return name == "std#int" || name == "std#long" || name == "std#short" || name == "std#double" || name == "std#uint"
-            || name == "std#ulong" || name == "std#ushort" || name == "std#char" || name == "std#uchar" || name == "std#byte";
+        return name == "std#int_ref" || name == "std#long_ref" || name == "std#short_ref" || name == "std#double_ref" || name == "std#uint_ref"
+            || name == "std#ulong_ref" || name == "std#ushort_ref" || name == "std#char_ref" || name == "std#uchar_ref" || name == "std#byte_ref";
     }
 
     private def is_map(name: string) : bool {
@@ -141,11 +141,11 @@ class proto_generator base generator<proto_message> {
         if(source == "_uint8" || source == "_uint16" || source == "_uint32") { return "uint32"; }
         if(source == "_uint64") { return "uint64"; }
         if(source == "decimal") { return "double"; }
-        if(class_name == "std#int" || class_name == "std#short") { return "int32"; }
-        if(class_name == "std#long") { return "int64"; }
-        if(class_name == "std#double") { return "double"; }
-        if(class_name == "std#uint" || class_name == "std#ushort" || class_name == "std#byte" || class_name == "std#uchar" || class_name == "std#char") { return "uint32"; }
-        if(class_name == "std#ulong") { return "uint64"; }
+        if(class_name == "std#int_ref" || class_name == "std#short_ref") { return "int32"; }
+        if(class_name == "std#long_ref") { return "int64"; }
+        if(class_name == "std#double_ref") { return "double"; }
+        if(class_name == "std#uint_ref" || class_name == "std#ushort_ref" || class_name == "std#byte_ref" || class_name == "std#uchar_ref" || class_name == "std#char_ref") { return "uint32"; }
+        if(class_name == "std#ulong_ref") { return "uint64"; }
         return "";
     }
 

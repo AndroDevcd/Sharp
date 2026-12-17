@@ -222,13 +222,13 @@ tests "suite.library.sync.select" {
             s := new state();
             threads := new thread[6];
             for(p : decimal = 0; p < 3; p++) {
-                threads[p] = new thread("producer", { args: object[] -> (int)
+                threads[p] = new thread("producer", { args: object[] -> (int_ref)
                     for(i : _int64 = 1; i <= 200; i++) { c.send(new item(i)); }
                     return 0;
                 });
             }
             for(k : decimal = 3; k < 6; k++) {
-                threads[k] = new thread("consumer", { args: object[] -> (int)
+                threads[k] = new thread("consumer", { args: object[] -> (int_ref)
                     for(i : _int64 = 0; i < 200; i++) {
                         x := c.receive();
                         s.sum.add(x.n);
@@ -584,7 +584,7 @@ tests "suite.library.sync.select" {
             s := new state();
             threads := new thread[4];
             for(p : decimal = 0; p < 2; p++) {
-                threads[p] = new thread("sender", { args: object[] -> (int)
+                threads[p] = new thread("sender", { args: object[] -> (int_ref)
                     for(i : _int64 = 0; i < 200; i++) {
                         new selector().send(a, new item(1), { -> }).send(b, new item(1), { -> }).run();
                     }
@@ -592,7 +592,7 @@ tests "suite.library.sync.select" {
                 });
             }
             for(k : decimal = 2; k < 4; k++) {
-                threads[k] = new thread("receiver", { args: object[] -> (int)
+                threads[k] = new thread("receiver", { args: object[] -> (int_ref)
                     sel := new selector()
                         .receive(a, { x: item? -> s.sum.add(x!!.n); s.count.increment(); })
                         .receive(b, { x: item? -> s.sum.add(x!!.n); s.count.increment(); });

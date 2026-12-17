@@ -351,8 +351,8 @@ tests "suite.library.sql.postgres" {
             expect_throws<db_protocol_error>() { pg_types.decode_binary(1007, cut, 0, sizeof(cut)); };
             wrong := hex_bytes("00000001" + "00000000" + "00000019" + "00000000" + "00000001");
             expect_throws<db_protocol_error>() { pg_types.decode_binary(1007, wrong, 0, sizeof(wrong)); };
-            long := hex_bytes("00000001" + "00000000" + "00000017" + "00000001" + "00000001" + "7fffffff" + "00");
-            expect_throws<db_protocol_error>() { pg_types.decode_binary(1007, long, 0, sizeof(long)); };
+            longer := hex_bytes("00000001" + "00000000" + "00000017" + "00000001" + "00000001" + "7fffffff" + "00");
+            expect_throws<db_protocol_error>() { pg_types.decode_binary(1007, longer, 0, sizeof(longer)); };
             expect_throws<db_protocol_error>() { pg_types.decode_binary(1007, hex_bytes("0000"), 0, 2); };
         }
 

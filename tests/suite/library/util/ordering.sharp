@@ -42,7 +42,7 @@ def values_of(r: range): string {
     numbers := r.to_array();
     for(i : decimal = 0; i < sizeof(numbers); i++) {
         if(i > 0) text = text + " ";
-        shown : int = numbers[i];
+        shown : int_ref = numbers[i];
         text = text + shown;
     }
     return text;
@@ -69,14 +69,14 @@ def some_words() : string[] {
     return words;
 }
 
-def some_ints() : int[] {
-    numbers := new int[6];
-    numbers[0] = new int(5);
-    numbers[1] = new int(0 - 3);
-    numbers[2] = new int(12);
-    numbers[3] = new int(0);
-    numbers[4] = new int(5);
-    numbers[5] = new int(7);
+def some_ints() : int_ref[] {
+    numbers := new int_ref[6];
+    numbers[0] = new int_ref(5);
+    numbers[1] = new int_ref(0 - 3);
+    numbers[2] = new int_ref(12);
+    numbers[3] = new int_ref(0);
+    numbers[4] = new int_ref(5);
+    numbers[5] = new int_ref(7);
     return numbers;
 }
 
@@ -369,29 +369,29 @@ tests "suite.library.util.ordering" {
         }
         test "ints: binary_search" {
             numbers := some_ints();
-            seven : int = 7;
+            seven : int_ref = 7;
             comparators.ints().sort(numbers);
             expect(comparators.ints().binary_search(numbers, seven)).should_be(4);
         }
 
         test "doubles sorted" {
-            fractions := new double[3];
-            fractions[0] = new double(2.5);
-            fractions[1] = new double(0 - 0.5);
-            fractions[2] = new double(1.25);
+            fractions := new double_ref[3];
+            fractions[0] = new double_ref(2.5);
+            fractions[1] = new double_ref(0 - 0.5);
+            fractions[2] = new double_ref(1.25);
             comparators.doubles().sort(fractions);
             expect(fractions[0].value).named("doubles: smallest").should_be(0 - 0.5);
             expect(fractions[2].value).named("doubles: largest").should_be(2.5);
         }
 
         test "longs" {
-            big_one : long = 5000000000;
-            small_one : long = 7;
+            big_one : long_ref = 5000000000;
+            small_one : long_ref = 7;
             expect_true(comparators.longs().compare(small_one, big_one) < 0);
         }
         test "chars" {
-            letter_a : char = 'a';
-            letter_b : char = 'b';
+            letter_a : char_ref = 'a';
+            letter_b : char_ref = 'b';
             expect_true(comparators.chars().compare(letter_a, letter_b) < 0);
         }
         test "bools: false before true" {

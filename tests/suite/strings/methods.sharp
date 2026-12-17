@@ -13,7 +13,7 @@ import ( std.testing )
  * Sharp - so the checks go through variables.)
  */
 
-def count_char(text: string, wanted: char) : decimal {
+def count_char(text: string, wanted: char_ref) : decimal {
     found : decimal = 0;
     foreach(ch in text) {
         if(ch == wanted.value) {
@@ -188,16 +188,16 @@ tests "suite.strings.methods" {
         expect("i=" + forty_two).should_be("i=42");
     }
     test "+ double object" {
-        one_and_half := new double(1.5);
+        one_and_half := new double_ref(1.5);
         expect("d=" + one_and_half).should_be("d=1.5");
     }
     test "+ long object" {
-        big := new long(1234567890123);
+        big := new long_ref(1234567890123);
         expect("l=" + big).should_be("l=1234567890123");
     }
     test "+ character" { expect("c=" + 'q').should_be("c=q"); }
     test "+ char object" {
-        zed := new char('z');
+        zed := new char_ref('z');
         expect("c=" + zed).should_be("c=z");
     }
     test "interpolation" {
@@ -211,7 +211,7 @@ tests "suite.strings.methods" {
         expect(from_char.size()).named("size").should_be(1);
     }
     test "new string(char[])" {
-        from_chars := new string(new char[] { 'h', 'i' });
+        from_chars := new string(new char_ref[] { 'h', 'i' });
         expect(from_chars).should_be("hi");
     }
 

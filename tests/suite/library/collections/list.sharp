@@ -8,20 +8,20 @@ import ( std.testing, std.collections )
  * read-only immutable_list.
  */
 
-def ascending(a: int, b: int) : decimal { return a.value - b.value; }
-def descending(a: int, b: int) : decimal { return b.value - a.value; }
-def is_even(n: int) : bool { return n.value % 2 == 0; }
-def is_big(n: int) : bool { return n.value > 100; }
+def ascending(a: int_ref, b: int_ref) : decimal { return a.value - b.value; }
+def descending(a: int_ref, b: int_ref) : decimal { return b.value - a.value; }
+def is_even(n: int_ref) : bool { return n.value % 2 == 0; }
+def is_big(n: int_ref) : bool { return n.value > 100; }
 
 /** a list<int> from an array literal of numbers */
-def list_of(items: int[]) : list<int> {
-    result := new list<int>();
+def list_of(items: int_ref[]) : list<int_ref> {
+    result := new list<int_ref>();
     for(i : decimal = 0; i < sizeof(items); i++) result.add(items[i]);
     return result;
 }
 
 /** "1,2,3" for a list of ints */
-def join(items: list<int>) : string {
+def join(items: list<int_ref>) : string {
     text := "";
     for(i : decimal = 0; i < items.size(); i++) {
         if(i > 0) text = text + ",";
@@ -31,7 +31,7 @@ def join(items: list<int>) : string {
 }
 
 /** "1,2,3" for an array of ints */
-def join_array(items: int[]) : string {
+def join_array(items: int_ref[]) : string {
     text := "";
     for(i : decimal = 0; i < sizeof(items); i++) {
         if(i > 0) text = text + ",";
@@ -49,24 +49,24 @@ class card {
 def by_rank(a: card, b: card) : decimal { return a.rank - b.rank; }
 
 /** 0,1,2,3,4,5,6,7,8: made from 1,2,5 with insert_all in the middle, at the front, at the end, of nothing, and an add */
-def inserted_target() : list<int> {
-    target := list_of(new int[] { 1, 2, 5 });
-    target.insert_all(2, list_of(new int[] { 3, 4 }));
-    target.insert_all(0, list_of(new int[] { 0 }));
-    target.insert_all(6, list_of(new int[] { 6, 7 }));
-    target.insert_all(3, new list<int>());
+def inserted_target() : list<int_ref> {
+    target := list_of(new int_ref[] { 1, 2, 5 });
+    target.insert_all(2, list_of(new int_ref[] { 3, 4 }));
+    target.insert_all(0, list_of(new int_ref[] { 0 }));
+    target.insert_all(6, list_of(new int_ref[] { 6, 7 }));
+    target.insert_all(3, new list<int_ref>());
     target.add(8);
     return target;
 }
 
 tests "suite.library.collections.list" {
-    empty : list<int>;
-    l : list<int>;
+    empty : list<int_ref>;
+    l : list<int_ref>;
 
     tests "search" {
         before_each {
-            empty = new list<int>();
-            l = list_of(new int[] { 4, 7, 4, 9, 2, 4 });
+            empty = new list<int_ref>();
+            l = list_of(new int_ref[] { 4, 7, 4, 9, 2, 4 });
         }
 
         test "is_empty yes" { expect(empty.is_empty()); }
@@ -82,7 +82,7 @@ tests "suite.library.collections.list" {
         test "last_index_of missing" { expect(l.last_index_of(5)).should_be(0 - 1); }
         test "count_of" { expect(l.count_of(4)).should_be(3); }
         test "count_of missing" { expect(l.count_of(5)).should_be(0); }
-        test "index_where" { expect(l.index_of_first({ x: int -> (bool) return x.value > 6; })).should_be(1); }
+        test "index_where" { expect(l.index_of_first({ x: int_ref -> (bool) return x.value > 6; })).should_be(1); }
         test "index_where none" { expect(l.index_of_first(is_big)).should_be(0 - 1); }
         test "first_or_null" { expect(l.first_or_null()!!.value).should_be(4); }
         test "last_or_null" { expect(l.last_or_null()!!.value).should_be(4); }
@@ -109,8 +109,8 @@ tests "suite.library.collections.list" {
 
     tests "ordering" {
         before_each {
-            empty = new list<int>();
-            l = list_of(new int[] { 5, 3, 9, 1, 4 });
+            empty = new list<int_ref>();
+            l = list_of(new int_ref[] { 5, 3, 9, 1, 4 });
         }
 
         test "sort" {
@@ -131,13 +131,13 @@ tests "suite.library.collections.list" {
             expect(empty.is_sorted_with(ascending), "is_sorted of empty");
         }
         test "sort of one" {
-            one := list_of(new int[] { 7 });
+            one := list_of(new int_ref[] { 7 });
             one.sort(ascending);
             expect(join(one)).should_be("7");
         }
 
         test "sorted gives a sorted copy and leaves the list" {
-            source := list_of(new int[] { 2, 3, 1 });
+            source := list_of(new int_ref[] { 2, 3, 1 });
             copy := source.sorted_with(ascending);
             expect(join(copy)).named("the copy").should_be("1,2,3");
             expect(join(source)).named("the list").should_be("2,3,1");
@@ -154,8 +154,8 @@ tests "suite.library.collections.list" {
         }
 
         tests "binary_search" {
-            sorted : list<int>;
-            before_each { sorted = list_of(new int[] { 10, 20, 30, 40 }); }
+            sorted : list<int_ref>;
+            before_each { sorted = list_of(new int_ref[] { 10, 20, 30, 40 }); }
 
             test "binary_search found" { expect(sorted.binary_search(30, ascending)).should_be(2); }
             test "binary_search first" { expect(sorted.binary_search(10, ascending)).should_be(0); }
@@ -170,9 +170,9 @@ tests "suite.library.collections.list" {
 
         // 1,2,3 reversed: 3,2,1
         tests "odd_length" {
-            odd : list<int>;
+            odd : list<int_ref>;
             before_each {
-                odd = list_of(new int[] { 1, 2, 3 });
+                odd = list_of(new int_ref[] { 1, 2, 3 });
                 odd.reverse();
             }
 
@@ -191,15 +191,15 @@ tests "suite.library.collections.list" {
 
         // scale: 5000 pseudo random numbers
         tests "sort_5000" {
-            big : list<int>;
+            big : list<int_ref>;
             sum_before : decimal;
             before_each {
-                big = new list<int>();
+                big = new list<int_ref>();
                 seed : decimal = 8086;
                 sum_before = 0;
                 for(i : decimal = 0; i < 5000; i++) {
                     seed = (seed * 7919 + 104729) % 1000003;
-                    big.add(new int(seed));
+                    big.add(new int_ref(seed));
                     sum_before += seed;
                 }
                 big.sort(ascending);
@@ -222,8 +222,8 @@ tests "suite.library.collections.list" {
 
     tests "ranges" {
         before_each {
-            empty = new list<int>();
-            l = list_of(new int[] { 0, 1, 2, 3, 4, 5 });
+            empty = new list<int_ref>();
+            l = list_of(new int_ref[] { 0, 1, 2, 3, 4, 5 });
         }
 
         test "sub_list" { expect(join(l.sub_list(2, 5))).should_be("2,3,4"); }
@@ -252,36 +252,36 @@ tests "suite.library.collections.list" {
         test "to_array of empty is not null" { expect(sizeof(empty.to_array())).should_be(0); }
 
         test "add_array" {
-            grown := list_of(new int[] { 1 });
-            grown.add_all(list_of(new int[] { 2, 3 }));
+            grown := list_of(new int_ref[] { 1 });
+            grown.add_all(list_of(new int_ref[] { 2, 3 }));
             expect(join(grown)).should_be("1,2,3");
-            grown.add_all(list_of(new int[0]));
+            grown.add_all(list_of(new int_ref[0]));
             expect(join(grown)).named("add_array empty").should_be("1,2,3");
         }
 
         test "insert_all in the middle, at the front, at the end" {
-            target := list_of(new int[] { 1, 2, 5 });
-            target.insert_all(2, list_of(new int[] { 3, 4 }));
+            target := list_of(new int_ref[] { 1, 2, 5 });
+            target.insert_all(2, list_of(new int_ref[] { 3, 4 }));
             expect(join(target)).named("in the middle").should_be("1,2,3,4,5");
-            target.insert_all(0, list_of(new int[] { 0 }));
+            target.insert_all(0, list_of(new int_ref[] { 0 }));
             expect(join(target)).named("at the front").should_be("0,1,2,3,4,5");
-            target.insert_all(6, list_of(new int[] { 6, 7 }));
+            target.insert_all(6, list_of(new int_ref[] { 6, 7 }));
             expect(join(target)).named("at the end").should_be("0,1,2,3,4,5,6,7");
         }
         test "insert_all of an empty list" {
-            target := list_of(new int[] { 0, 1, 2, 3, 4, 5, 6, 7 });
+            target := list_of(new int_ref[] { 0, 1, 2, 3, 4, 5, 6, 7 });
             target.insert_all(3, empty);
             expect(target.size()).should_be(8);
         }
         test "add after insert_all" { expect(join(inserted_target())).should_be("0,1,2,3,4,5,6,7,8"); }
         test "insert_all of the list itself" {
-            twice := list_of(new int[] { 1, 2 });
+            twice := list_of(new int_ref[] { 1, 2 });
             twice.insert_all(1, twice);
             expect(join(twice)).should_be("1,1,2,2");
         }
         test "insert_all past the end" {
             target := inserted_target();
-            expect_throws<out_of_bounds_exception>() { target.insert_all(10, list_of(new int[] { 1, 1, 2, 2 })); };
+            expect_throws<out_of_bounds_exception>() { target.insert_all(10, list_of(new int_ref[] { 1, 1, 2, 2 })); };
         }
 
         // remove_range, from 0,1,2,3,4,5,6,7,8
@@ -295,24 +295,24 @@ tests "suite.library.collections.list" {
             expect(join(target)).named("at the end").should_be("1,5,6");
         }
         test "remove_range empty" {
-            target := list_of(new int[] { 1, 5, 6 });
+            target := list_of(new int_ref[] { 1, 5, 6 });
             target.remove_range(1, 1);
             expect(target.size()).should_be(3);
         }
         test "remove_range everything, and usable after it" {
-            target := list_of(new int[] { 1, 5, 6 });
+            target := list_of(new int_ref[] { 1, 5, 6 });
             target.remove_range(0, 3);
             expect(target.size()).should_be(0);
             target.add(1);
             expect(join(target)).named("usable after remove_range").should_be("1");
         }
         test "remove_range past the end" {
-            target := list_of(new int[] { 1 });
+            target := list_of(new int_ref[] { 1 });
             expect_throws<out_of_bounds_exception>() { target.remove_range(0, 2); };
         }
 
         test "remove_all of a value returns the count" {
-            r := list_of(new int[] { 4, 7, 4, 9, 4 });
+            r := list_of(new int_ref[] { 4, 7, 4, 9, 4 });
             expect(r.remove_every(4)).should_be(3);
             expect(join(r)).named("what is left").should_be("7,9");
             expect(r.remove_every(4)).named("remove_all missing").should_be(0);
@@ -320,24 +320,24 @@ tests "suite.library.collections.list" {
         }
 
         test "remove_if returns the count" {
-            f := list_of(new int[] { 1, 2, 3, 4, 5, 6 });
+            f := list_of(new int_ref[] { 1, 2, 3, 4, 5, 6 });
             expect(f.remove_all(is_even)).should_be(3);
             expect(join(f)).named("what is left").should_be("1,3,5");
             expect(f.remove_all(is_even)).named("remove_if nothing").should_be(0);
         }
         test "retain_if returns the count" {
-            g := list_of(new int[] { 1, 2, 3, 4, 5, 6 });
+            g := list_of(new int_ref[] { 1, 2, 3, 4, 5, 6 });
             expect(g.retain_all(is_even)).should_be(3);
             expect(join(g)).named("what is left").should_be("2,4,6");
         }
         test "retain_if when nothing matches empties the list" {
-            g := list_of(new int[] { 2, 4, 6 });
+            g := list_of(new int_ref[] { 2, 4, 6 });
             expect(g.retain_all(is_big)).should_be(3);
             expect(g.size()).named("size").should_be(0);
         }
 
         test "fill" {
-            h := list_of(new int[] { 1, 2, 3 });
+            h := list_of(new int_ref[] { 1, 2, 3 });
             h.fill(7);
             expect(join(h)).should_be("7,7,7");
         }
@@ -356,20 +356,20 @@ tests "suite.library.collections.list" {
         }
 
         // of / equals
-        test "of" { expect(join(list_of(new int[] { 1, 2, 3 }))).should_be("1,2,3"); }
-        test "of an empty array" { expect(list_of(new int[0]).size()).should_be(0); }
-        test "equals" { expect(list_of(new int[] { 1, 2, 3 }).equals(list_of(new int[] { 1, 2, 3 }))); }
-        test "equals one difference" { expect_false(list_of(new int[] { 1, 2, 3 }).equals(list_of(new int[] { 1, 2, 4 }))); }
-        test "equals different size" { expect_false(list_of(new int[] { 1, 2, 3 }).equals(list_of(new int[] { 1, 2 }))); }
-        test "equals both empty" { expect(new list<int>().equals(new list<int>())); }
+        test "of" { expect(join(list_of(new int_ref[] { 1, 2, 3 }))).should_be("1,2,3"); }
+        test "of an empty array" { expect(list_of(new int_ref[0]).size()).should_be(0); }
+        test "equals" { expect(list_of(new int_ref[] { 1, 2, 3 }).equals(list_of(new int_ref[] { 1, 2, 3 }))); }
+        test "equals one difference" { expect_false(list_of(new int_ref[] { 1, 2, 3 }).equals(list_of(new int_ref[] { 1, 2, 4 }))); }
+        test "equals different size" { expect_false(list_of(new int_ref[] { 1, 2, 3 }).equals(list_of(new int_ref[] { 1, 2 }))); }
+        test "equals both empty" { expect(new list<int_ref>().equals(new list<int_ref>())); }
     }
 
     tests "immutable_list" {
-        source : list<int>;
-        frozen : immutable_list<int>;
+        source : list<int_ref>;
+        frozen : immutable_list<int_ref>;
         before_each {
-            source = list_of(new int[] { 3, 1, 4, 1, 5 });
-            frozen = new immutable_list<int>(source);
+            source = list_of(new int_ref[] { 3, 1, 4, 1, 5 });
+            frozen = new immutable_list<int_ref>(source);
         }
 
         test "size" { expect(frozen.size()).should_be(5); }
@@ -394,12 +394,12 @@ tests "suite.library.collections.list" {
         }
         test "to_array is a copy" {
             handed_out := frozen.to_array();
-            handed_out[0] = new int(77);
+            handed_out[0] = new int_ref(77);
             expect(frozen.at(0).value).should_be(3);
         }
         test "get_elements is a copy" {
             elements := frozen.get_elements()!!;
-            elements[1] = new int(77);
+            elements[1] = new int_ref(77);
             expect(frozen.at(1).value).should_be(1);
         }
         test "to_list is a copy" {
@@ -437,18 +437,18 @@ tests "suite.library.collections.list" {
     }
 
     // other ways to make one
-    test "immutable_list from an array" { expect(new immutable_list<int>(new int[] { 1, 2 }).size()).should_be(2); }
+    test "immutable_list from an array" { expect(new immutable_list<int_ref>(new int_ref[] { 1, 2 }).size()).should_be(2); }
     test "immutable_list from any collection" {
-        ring := new deque<int>();
+        ring := new deque<int_ref>();
         ring.add_last(8); ring.add_first(7);
-        from_deque := new immutable_list<int>(ring);
+        from_deque := new immutable_list<int_ref>(ring);
         expect(join(from_deque.to_list())).should_be("7,8");
     }
-    test "immutable_list from an empty collection" { expect(new immutable_list<int>(new list<int>()).size()).should_be(0); }
+    test "immutable_list from an empty collection" { expect(new immutable_list<int_ref>(new list<int_ref>()).size()).should_be(0); }
 
     tests "empty_immutable_list" {
-        nothing : immutable_list<int>;
-        before_each { nothing = new immutable_list<int>(); }
+        nothing : immutable_list<int_ref>;
+        before_each { nothing = new immutable_list<int_ref>(); }
 
         test "empty: size" { expect(nothing.size()).should_be(0); }
         test "empty: is_empty" { expect(nothing.is_empty()); }
@@ -478,8 +478,8 @@ tests "suite.library.collections.list" {
             expect(names.at(0) + names.at(1) + names.at(2)).should_be("abc");
         }
         test "add_all" {
-            numbers := new list<int>(0);
-            numbers.add_all(list_of(new int[] { 1, 2, 3 }));
+            numbers := new list<int_ref>(0);
+            numbers.add_all(list_of(new int_ref[] { 1, 2, 3 }));
             expect(join(numbers)).should_be("1,2,3");
         }
         test "plain numbers" {
@@ -530,7 +530,7 @@ tests "suite.library.collections.list" {
         mixed := new list<decimal>(); mixed.add(2.5);
         flags := new list<bool>(); flags.add(true);
         expect("" + mixed + " " + flags).named("decimals and bools").should_be("[2.5] [true]");
-        expect("" + new list<int>()).named("an empty list").should_be("[]");
+        expect("" + new list<int_ref>()).named("an empty list").should_be("[]");
         nested := new list<list<_int64> >(); nested.add(numbers); nested.add(new list<_int64>());
         expect("" + nested).named("lists in a list").should_be("[[1, 2, 3], []]");
         itself := new list<object>(); itself.add(itself); itself.add("x"); itself.add(new _int8[2]);
@@ -547,7 +547,7 @@ tests "suite.library.collections.list" {
         waiting := new queue<_int64>(); waiting.enqueue(1); waiting.enqueue(2);
         both := new deque<_int64>(); both.add_last(1); both.add_last(2);
         linked := new linked_list<_int64>(); linked.add(5);
-        frozen := new immutable_list<int>(new int[] { 7, 8 });
+        frozen := new immutable_list<int_ref>(new int_ref[] { 7, 8 });
         expect("" + distinct + waiting + both + linked + frozen).named("hash_set, queue, deque, linked_list, immutable_list")
             .should_be("[p][1, 2][1, 2][5][7, 8]");
         urgent := new priority_queue<_int64>({ a, b -> a - b }); urgent.add(4); urgent.add(2);

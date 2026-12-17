@@ -7,10 +7,10 @@ import (
 
 class platform
 {
-    private static excuse main : (string[])(int);
+    private static excuse main : (string[])(int_ref);
     private static excuse main2 : (string[])();
     private static excuse main3 : ()();
-    private static excuse main4 : ()(int);
+    private static excuse main4 : ()(int_ref);
 
     // ---- HOOKS: FOR THE STANDARD LIBRARY'S OWN USE. A program should not need these: for "do this when my program
     // ends" there is std.system#program.on_exit, which also hears Ctrl+C and `kill` and cannot hang the program. The
@@ -77,7 +77,7 @@ class platform
         build.os = args[3] as string;
     }
 
-    private static def srt_init(args: object[]) : int {
+    private static def srt_init(args: object[]) : int_ref {
         setup_build_config(args);
         static_init();
         setup_build_config(args); // build config gets overridden on static init

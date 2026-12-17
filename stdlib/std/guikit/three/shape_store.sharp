@@ -15,7 +15,7 @@ import (
  */
 stable class shape_store {
     private static names : list<string> = new list<string>();
-    private static models : list<long> = new list<long>();
+    private static models : list<long_ref> = new list<long_ref>();
 
     /** the model kept under this name (0: none yet) */
     static def find(name: string) : _int64 {
@@ -30,7 +30,7 @@ stable class shape_store {
     static def keep(name: string, shape: mesh) : _int64 {
         id : _int64 = shape.ready();
         names.add(name);
-        models.add(new long(id));
+        models.add(new long_ref(id));
         return id;
     }
 

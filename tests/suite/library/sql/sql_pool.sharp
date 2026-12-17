@@ -170,7 +170,7 @@ class holder_result {
 }
 
 /** a thread that takes a lease, notes its name, keeps it a moment and gives it back */
-def waiter(args: object[]) : int {
+def waiter(args: object[]) : int_ref {
     pool := args[0] as db_pool;
     result := args[1] as holder_result;
     name : string = (args[2] as db_value).as_text();
@@ -186,7 +186,7 @@ def waiter(args: object[]) : int {
     return 0;
 }
 
-def hammer(args: object[]) : int {
+def hammer(args: object[]) : int_ref {
     pool := args[0] as db_pool;
     count : _int64 = (args[1] as db_value).as_whole();
     for(i : _int64 = 0; i < count; i++) { pool.sql("select 1").run(); }

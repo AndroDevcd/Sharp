@@ -73,9 +73,9 @@ class tally {
 }
 
 /** one thread: normalizes, folds, segments and measures texts of its own again and again, and checks what it gets */
-def hammer(args: object[]) : int {
+def hammer(args: object[]) : int_ref {
     counts := args[0] as tally;
-    me : _int64 = (args[1] as long).value;
+    me : _int64 = (args[1] as long_ref).value;
     wrong : _int64 = 0;
     for(round : _int64 = 0; round < 150; round++) {
         text := of(new _int64[] { 101 + me, 769, 65 + round % 20, 0x1F1EF, 0x1F1F5, 0xDF, 0x4E2D, 32, 97 + me });
@@ -121,7 +121,7 @@ tests "suite.library.text2.unicode_basics" {
             workers := new list<thread>();
             for(w : _int64 = 0; w < 4; w++) {
                 worker := new thread("hammer" + w, 1, hammer);
-                worker.start(new object[] { counts, new long(w) });
+                worker.start(new object[] { counts, new long_ref(w) });
                 workers.add(worker);
             }
             for(w : _int64 = 0; w < 4; w++) { workers.at(w).join(); }

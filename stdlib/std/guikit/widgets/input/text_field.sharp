@@ -188,9 +188,9 @@ stable class text_field base widget : behavior, key_target, pointer_target, stat
     // ------------------------------------------------------------ letters and positions
 
     /** is this byte the continuation of a letter (not the start of one)? UTF-8: bytes 128..191 */
-    private static def continues_letter(byte: _int64) : _int64 {
-        if(byte >= 128 && byte < 192) { return 1; }
-        if(byte < 0 - 64) { return 1; }             // the same bytes when a byte is read as a signed number
+    private static def continues_letter(octet: _int64) : _int64 {
+        if(octet >= 128 && octet < 192) { return 1; }
+        if(octet < 0 - 64) { return 1; }             // the same bytes when a byte is read as a signed number
         return 0;
     }
 
@@ -225,12 +225,12 @@ stable class text_field base widget : behavior, key_target, pointer_target, stat
     }
 
     /** part of a word: a letter, a digit, an underscore, or any letter beyond plain English */
-    private static def in_word(byte: _int64) : _int64 {
-        if(byte >= 48 && byte <= 57) { return 1; }      // 0-9
-        if(byte >= 65 && byte <= 90) { return 1; }      // A-Z
-        if(byte >= 97 && byte <= 122) { return 1; }     // a-z
-        if(byte == 95) { return 1; }                    // _
-        if(byte >= 128 || byte < 0) { return 1; }       // a byte of a letter outside ASCII
+    private static def in_word(octet: _int64) : _int64 {
+        if(octet >= 48 && octet <= 57) { return 1; }      // 0-9
+        if(octet >= 65 && octet <= 90) { return 1; }      // A-Z
+        if(octet >= 97 && octet <= 122) { return 1; }     // a-z
+        if(octet == 95) { return 1; }                    // _
+        if(octet >= 128 || octet < 0) { return 1; }       // a byte of a letter outside ASCII
         return 0;
     }
 
@@ -352,15 +352,15 @@ stable class text_field base widget : behavior, key_target, pointer_target, stat
         at : _int64 = 0;
         while(at < length) {
             next : _int64 = step_forward(words, at);
-            byte : _int64 = words.at(at).value;
+            octet : _int64 = words.at(at).value;
             ok : _int64 = 1;
 
-            if(byte == 10 || byte == 13) { ok = 0; }                    // line feed, carriage return
+            if(octet == 10 || octet == 13) { ok = 0; }                    // line feed, carriage return
             if(digits == 1 && ok == 1) {
                 ok = 0;
-                if(byte >= 48 && byte <= 57) { ok = 1; }                // a digit
-                if(byte == 46 && has_point == 0) { ok = 1; has_point = 1; }        // the one point
-                if(byte == 45 && from == 0 && kept.size() == 0) { ok = 1; }  // a minus, only in front
+                if(octet >= 48 && octet <= 57) { ok = 1; }                // a digit
+                if(octet == 46 && has_point == 0) { ok = 1; has_point = 1; }        // the one point
+                if(octet == 45 && from == 0 && kept.size() == 0) { ok = 1; }  // a minus, only in front
             }
             if(ok == 1 && room == 0) { ok = 0; }
 

@@ -16,7 +16,7 @@ tests "suite.generics.functions_library" {
         test "list_of<string> size" { expect(words.size()).should_be(2); }
         test "list_of<string> first" { expect(words.at(0)).should_be("alpha"); }
         test "map<int>" {
-            lengths := words.map<int>({ s: string -> (int) return s.size(); });
+            lengths := words.map<int_ref>({ s: string -> (int_ref) return s.size(); });
             expect(lengths.at(0).value + lengths.at(1).value).should_be(9);
         }
         test "map with a trailing lambda" {
@@ -30,9 +30,9 @@ tests "suite.generics.functions_library" {
     }
 
     test "map<int> of a list<int>" {
-        numbers := list_of<int>(new int[] { 4, 5 });
-        doubled := numbers.map<int>() { it * 2 };
+        numbers := list_of<int_ref>(new int_ref[] { 4, 5 });
+        doubled := numbers.map<int_ref>() { it * 2 };
         expect(doubled.at(0).value + doubled.at(1).value).should_be(18);
     }
-    test "called through the module name" { expect(std#list_of<int>(new int[] { 4, 5 }).at(0).value).should_be(4); }
+    test "called through the module name" { expect(std#list_of<int_ref>(new int_ref[] { 4, 5 }).at(0).value).should_be(4); }
 }

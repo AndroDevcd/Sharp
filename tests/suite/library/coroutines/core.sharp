@@ -200,7 +200,7 @@ tests "suite.library.coroutines.core" {
         test "await of a quick async" {
             got : decimal = 0;
             run_blocking({ ->
-                a := deferred<int>() { return 6 * 7; };
+                a := deferred<int_ref>() { return 6 * 7; };
                 got = a.await().value;
             });
             expect(got).should_be(42);
@@ -209,9 +209,9 @@ tests "suite.library.coroutines.core" {
         test "a sleeping async: await gives its value, twice the same, and then it is completed with that value" {
             first : decimal = 0;
             second : decimal = 0;
-            kept : deferred<int>? = null;
+            kept : deferred<int_ref>? = null;
             run_blocking({ ->
-                b := deferred<int>() { delay(5); return 58; };
+                b := deferred<int_ref>() { delay(5); return 58; };
                 first = b.await().value;
                 second = b.await().value;
                 kept = b;
@@ -246,11 +246,11 @@ tests "suite.library.coroutines.core" {
             count : decimal = 0;
             sum : decimal = 0;
             run_blocking({ ->
-                items := new deferred<int>[5];
+                items := new deferred<int_ref>[5];
                 for(i : decimal = 0; i < 5; i++) {
-                    items[i] = deferred_on<int>(dispatchers.default_pool()) { delay(3); return 10; };
+                    items[i] = deferred_on<int_ref>(dispatchers.default_pool()) { delay(3); return 10; };
                 }
-                results := deferred<int>.await_all(items);
+                results := deferred<int_ref>.await_all(items);
                 count = results.size();
                 for(i : decimal = 0; i < results.size(); i++) { sum += results.at(i).value; }
             });
@@ -264,7 +264,7 @@ tests "suite.library.coroutines.core" {
             message : string = "";
             try {
                 coroutine_scope({ ->
-                    d := deferred<int>() { throw new illegal_state_exception("async failed"); };
+                    d := deferred<int_ref>() { throw new illegal_state_exception("async failed"); };
                     try {
                         d.await();
                         fail_test("await of a failed async returned normally");
@@ -284,9 +284,9 @@ tests "suite.library.coroutines.core" {
         test "in a supervisor: await threw, the deferred is cancelled and failed with no result, and it is never reported as uncaught" {
             before : decimal = handler.seen.read();
             message : string = "";
-            kept : deferred<int>? = null;
+            kept : deferred<int_ref>? = null;
             supervisor_scope({ ->
-                d := deferred<int>() { throw new illegal_state_exception("kept"); };
+                d := deferred<int_ref>() { throw new illegal_state_exception("kept"); };
                 kept = d;
                 try {
                     d.await();

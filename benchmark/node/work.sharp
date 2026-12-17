@@ -95,14 +95,14 @@ def bench_text() : decimal {
 }
 
 // ---------------------------------------------------------------- 5. 50,000 tasks that each wait a thousandth of a second
-def waits_briefly(number: _int64) : deferred<int> {
-    return deferred<int>() { delay(1); return number % 7; };
+def waits_briefly(number: _int64) : deferred<int_ref> {
+    return deferred<int_ref>() { delay(1); return number % 7; };
 }
 
 def bench_timers() : decimal {
     total := new atomic_int();
     run_blocking {
-        waiting := new list<deferred<int> >();
+        waiting := new list<deferred<int_ref> >();
         for(i : _int64 = 0; i < 50000; i++) {
             waiting.add(waits_briefly(i));
         }
@@ -119,8 +119,8 @@ class point {
 }
 
 def bench_maps() : decimal {
-    counts := new hash_map<string, long>();
-    for(i : _int64 = 0; i < 300000; i++) { counts.put("key" + i, new long(i)); }
+    counts := new hash_map<string, long_ref>();
+    for(i : _int64 = 0; i < 300000; i++) { counts.put("key" + i, new long_ref(i)); }
     total : _int64 = 0;
     for(i : _int64 = 0; i < 300000; i++) { total = total + counts.at("key" + i)!!.value; }
     for(i : _int64 = 0; i < 1000000; i++) {

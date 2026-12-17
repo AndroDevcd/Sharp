@@ -310,7 +310,7 @@ def parse_arguments(p: parse_state, parent: _int64) : _int64 {
  *
  * `<` after a name is also "less than". It is a generic list when what stands
  * between `<` and the matching `>` can only be types AND a `(` or a `.`
- * follows: `make<int>(5)`, `box<int>.empty`. Otherwise `a < b` is a comparison.
+ * follows: `make<int_ref>(5)`, `box<int_ref>.empty`. Otherwise `a < b` is a comparison.
  * (The same rule C# uses.)
  */
 def parse_identifier(p: parse_state) : _int64 {
@@ -342,7 +342,7 @@ def generic_arguments_follow(p: parse_state) : _int64 {
     ahead : _int64 = generic_list_length(p);
     if(ahead < 0) { return 0; }
     after : _int64 = p.peek(ahead);
-    // `twice<int>;` / `f(twice<int>)`: no comparison ends in `>` with nothing after
+    // `twice<int_ref>;` / `f(twice<int_ref>)`: no comparison ends in `>` with nothing after
     // it, so a name with type arguments used as a value is read as one (the backend
     // then says what a generic function named as a value means, E0805)
     return after == P_LPAREN || after == P_DOT || after == P_SAFE_DOT || after == P_FORCE_DOT
@@ -620,11 +620,11 @@ def report_bad_token(p: parse_state) {
         p.report_at(p.position, "E0115", "this string is never closed", from, from + 1)
          .with_label("the string that starts here has no closing `\"` on this line")
          .with_note("a string ends on the line it starts on")
-         .with_help("add the closing quote; for a long text join pieces with `+`, and for a line break in the text write \\n");
+         .with_help("add the closing quote; for a long_ref text join pieces with `+`, and for a line break in the text write \\n");
     } else if(first == '\'') {
         p.report_at(p.position, "E0115", "this character literal is never closed", from, from + 1)
          .with_label("no closing `'` on this line")
-         .with_help("a character literal is one character between single quotes: 'a'. Text goes in double quotes");
+         .with_help("a character literal is one character between single quotes: 'a'. Text goes in double_ref quotes");
     } else {
         p.report("E0116", "this character cannot be used here")
          .with_label("not part of the language")

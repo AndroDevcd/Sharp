@@ -49,7 +49,7 @@ def parse_type(p: parse_state, parent: _int64) : _int64 {
     }
 
     // `[` belongs to the type only when `]` comes right after it:
-    // in `new int[5]` the bracket is the size, not part of the type
+    // in `new int_ref[5]` the bracket is the size, not part of the type
     if(p.at(P_LBRACKET) && p.peek(1) == P_RBRACKET) {
         p.child(type, N_ARRAY_SUFFIX);
         p.advance();
@@ -70,7 +70,7 @@ def parse_type(p: parse_state, parent: _int64) : _int64 {
 
 /**
  * utype_naked: a type without `[]` and `?` - what follows `new`.
- * (`new int[5]`: the brackets are the array size, see parse_new.)
+ * (`new int_ref[5]`: the brackets are the array size, see parse_new.)
  */
 def parse_naked_type(p: parse_state, parent: _int64) : _int64 {
     type : _int64 = p.child(parent, N_TYPE);
@@ -103,7 +103,7 @@ def report_not_a_type(p: parse_state) {
         return;
     }
     p.error("expected a type, found " + p.describe_current())
-     .with_label("a type is a name such as `string` or `list<int>`, a number type such as `_int64`, or a function type `(int)(string)`");
+     .with_label("a type is a name such as `string` or `list<int_ref>`, a number type such as `_int64`, or a function type `(int_ref)(string)`");
 }
 
 /**

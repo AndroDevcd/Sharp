@@ -11,7 +11,7 @@ import ( std.io, std.reflect )
  * up with the same loops and tests: skip the static fields, find the fields with @x, is this type a number,
  * is it a `list<...>` and of what, refuse a `stable` class, refuse a class whose names clash with what will be
  * written, say "the field `x` of `c`" in every message. The library's own generators wrote each of those
- * five to twenty times, each a little differently (one number list left out `std#char`, one check let a
+ * five to twenty times, each a little differently (one number list left out `std#char_ref`, one check let a
  * private constructor pass).
  *
  * These are those words, written once, as extension functions of the classes of generate.sharp - so they
@@ -57,7 +57,7 @@ import ( std.io, std.reflect )
  *
  * NUMBERS. `declared_type.is_number` is true for a plain number as the compiler marks it (`_int64`,
  * `decimal`), and false for one that may be null (`_int64?`: carried as a reference) and for the library's
- * number classes (`std#int`, `std#long` ...: objects that hold a number). `is_any_number()` is all three, and
+ * number classes (`std#int_ref`, `std#long_ref` ...: objects that hold a number). `is_any_number()` is all three, and
  * is what a generator that reads or writes a number nearly always means.
  */
 
@@ -258,14 +258,14 @@ def declared_type.is_plain_number() : bool {
         || plain == "_uint8" || plain == "_uint16" || plain == "_uint32" || plain == "_uint64";
 }
 
-/** one of the library's number classes, an object that holds a number: `std#int`, `std#long`, `std#double` ... `std#byte` */
+/** one of the library's number classes, an object that holds a number: `std#int_ref`, `std#long_ref`, `std#double_ref` ... `std#byte_ref` */
 def declared_type.is_number_class() : bool {
-    return class_name == "std#int" || class_name == "std#long" || class_name == "std#short" || class_name == "std#double"
-        || class_name == "std#uint" || class_name == "std#ulong" || class_name == "std#ushort" || class_name == "std#char"
-        || class_name == "std#uchar" || class_name == "std#byte";
+    return class_name == "std#int_ref" || class_name == "std#long_ref" || class_name == "std#short_ref" || class_name == "std#double_ref"
+        || class_name == "std#uint_ref" || class_name == "std#ulong_ref" || class_name == "std#ushort_ref" || class_name == "std#char_ref"
+        || class_name == "std#uchar_ref" || class_name == "std#byte_ref";
 }
 
-/** a number of any spelling: a plain one, one that may be null (`_int64?`), or a number class (`std#int`) - not bool */
+/** a number of any spelling: a plain one, one that may be null (`_int64?`), or a number class (`std#int_ref`) - not bool */
 def declared_type.is_any_number() : bool {
     return is_number || is_plain_number() || is_number_class();
 }

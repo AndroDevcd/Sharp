@@ -104,8 +104,8 @@ import ( std.di, std.io, std.reflect )
  *      given { store.load(); }.throws(io_exception("disk is full"));
  *
  * any_number() stands for ONE WHOLE ARGUMENT that is a number, of any number
- * type (`_int8` ... `_uint64`, `decimal`, and the number classes: `int`,
- * `char` ...). Whole numbers are compared
+ * type (`_int8` ... `_uint64`, `decimal`, and the number classes: `int_ref`,
+ * `char_ref` ...). Whole numbers are compared
  * as whole numbers - two ids that differ by one are two ids, however large -
  * and decimals as decimals.
  *
@@ -285,8 +285,8 @@ class mock : mock_holder {
 
     /**
      * The number in what a given { } was told to return: returns(4) keeps it
-     * as a `long`, returns(0.5) as a `double`, returns(new int(4)) as that
-     * object. (A function that gives back a number OBJECT - `int`, `long`
+     * as a `long_ref`, returns(0.5) as a `double_ref`, returns(new int(4)) as that
+     * object. (A function that gives back a number OBJECT - `int_ref`, `long_ref`
      * ... - makes its object from this.)
      */
     def number_in(function: string, found: object) : decimal {
@@ -319,7 +319,7 @@ class mock : mock_holder {
      * What a given { } was told to return, as the type t the function gives
      * back. An object that is a t is given as it is; a number goes into the
      * number object t asks for (returns(5) for a function that gives an
-     * `int`, also where the `int` is the type argument of a class with type
+     * `int_ref`, also where the `int_ref` is the type argument of a class with type
      * parameters); anything else fails the test, saying what it was.
      */
     def answer_as<t>(function: string, found: object) : t {
@@ -329,16 +329,16 @@ class mock : mock_holder {
         held := new held_number(found);
         if(held.is_one) {
             // (which number class t is can only be asked of an object: one of each, the first that is a t)
-            made : object = new int(held.whole);
-            if(!(made is t)) { made = new long(held.whole); }
-            if(!(made is t)) { made = new double(held.number); }
-            if(!(made is t)) { made = new short(held.whole); }
-            if(!(made is t)) { made = new uint(held.whole); }
-            if(!(made is t)) { made = new ulong(held.whole); }
-            if(!(made is t)) { made = new ushort(held.whole); }
-            if(!(made is t)) { made = new char(held.whole); }
-            if(!(made is t)) { made = new uchar(held.whole); }
-            if(!(made is t)) { made = new byte(held.whole); }
+            made : object = new int_ref(held.whole);
+            if(!(made is t)) { made = new long_ref(held.whole); }
+            if(!(made is t)) { made = new double_ref(held.number); }
+            if(!(made is t)) { made = new short_ref(held.whole); }
+            if(!(made is t)) { made = new uint_ref(held.whole); }
+            if(!(made is t)) { made = new ulong_ref(held.whole); }
+            if(!(made is t)) { made = new ushort_ref(held.whole); }
+            if(!(made is t)) { made = new char_ref(held.whole); }
+            if(!(made is t)) { made = new uchar_ref(held.whole); }
+            if(!(made is t)) { made = new byte_ref(held.whole); }
             if(made is t) {
                 return made as t;
             }
@@ -599,8 +599,8 @@ stable class mock_args {
 
     /**
      * The first argument as an object; null when there is none. A number
-     * comes boxed - a whole number as a `long`, a decimal as a `double` -
-     * and true or false as a `boolean`.
+     * comes boxed - a whole number as a `long_ref`, a decimal as a `double_ref` -
+     * and true or false as a `bool_ref`.
      */
     def first() : object? {
         if(items.size() == 0) {
@@ -608,13 +608,13 @@ stable class mock_args {
         }
         one : mock_arg = items.at(0);
         if(one.is_truth == 1) {
-            return new boolean(one.whole != 0);
+            return new bool_ref(one.whole != 0);
         }
         if(one.is_whole == 1) {
-            return new long(one.whole);
+            return new long_ref(one.whole);
         }
         if(one.is_number == 1) {
-            return new double(one.number);
+            return new double_ref(one.number);
         }
         return one.thing;
     }
@@ -706,8 +706,8 @@ stable class mock_arg {
     /**
      * Could this be what any_number() handed over? Its value as it is, or as
      * a narrower number type carries it: the low 8, 16 or 32 bits, read with
-     * a sign or without. (A number object - the parameter is an `int`, a
-     * `char` ... - was made from that value.)
+     * a sign or without. (A number object - the parameter is an `int_ref`, a
+     * `char_ref` ... - was made from that value.)
      */
     def may_be_any_number() : bool {
         mark : _int64 = mock_recorder.ANY_NUMBER;
@@ -718,8 +718,8 @@ stable class mock_arg {
         if(is_number == 0) {
             if(thing == null) { return false; }
             held := new held_number(thing!!);
-            if(!held.is_one || thing is boolean) { return false; }
-            if(thing is double) { return held.number == mark; }
+            if(!held.is_one || thing is bool_ref) { return false; }
+            if(thing is double_ref) { return held.number == mark; }
             value = held.whole;
         } else if(is_whole == 0) {
             return number == mark;
@@ -745,10 +745,10 @@ stable class mock_arg {
         }
         if(thing == null) { return "null"; }
         if(thing is string) { return "a text"; }
-        if(thing is boolean) { return "true or false"; }
+        if(thing is bool_ref) { return "true or false"; }
         held := new held_number(thing!!);
         if(held.is_one) {
-            if(thing is double) { return "a decimal"; }
+            if(thing is double_ref) { return "a decimal"; }
             return "a whole number";
         }
         return "an object";
@@ -785,7 +785,7 @@ stable class mock_arg {
         }
         wanted := new held_number(thing!!);
         had := new held_number(real.thing!!);
-        if(wanted.is_one && had.is_one) {                  // number objects (`int`, `char` ...) are equal when they hold the same number
+        if(wanted.is_one && had.is_one) {                  // number objects (`int_ref`, `char_ref` ...) are equal when they hold the same number
             return wanted.whole == had.whole && wanted.number == had.number;
         }
         if(thing!! == real.thing!!) { return true; }       // any other object: the very same one
@@ -814,12 +814,12 @@ stable class mock_arg {
         if(thing is string) {
             return "\"" + (thing as string) + "\"";
         }
-        if(thing is boolean) {
-            return (thing as boolean).to_string();
+        if(thing is bool_ref) {
+            return (thing as bool_ref).to_string();
         }
         held := new held_number(thing!!);
         if(held.is_one) {
-            if(thing is double) { return "" + held.number; }
+            if(thing is double_ref) { return "" + held.number; }
             return "" + held.whole;
         }
         return "<an object>";
@@ -859,7 +859,7 @@ stable class mock_call {
     def integer_at(place: _int64) : _int64 {
         found : mock_arg = argument(place, "integer_at");
         if(found.is_truth == 0 && found.is_number == 1 && found.is_whole == 1) { return found.whole; }
-        if(found.is_number == 0 && found.thing != null && !(found.thing is boolean) && !(found.thing is double)) {
+        if(found.is_number == 0 && found.thing != null && !(found.thing is bool_ref) && !(found.thing is double_ref)) {
             held := new held_number(found.thing!!);
             if(held.is_one) { return held.whole; }
         }
@@ -870,7 +870,7 @@ stable class mock_call {
     def decimal_at(place: _int64) : decimal {
         found : mock_arg = argument(place, "decimal_at");
         if(found.is_truth == 0 && found.is_number == 1) { return found.number; }
-        if(found.is_number == 0 && found.thing != null && !(found.thing is boolean)) {
+        if(found.is_number == 0 && found.thing != null && !(found.thing is bool_ref)) {
             held := new held_number(found.thing!!);
             if(held.is_one) { return held.number; }
         }
@@ -891,22 +891,22 @@ stable class mock_call {
     def bool_at(place: _int64) : bool {
         found : mock_arg = argument(place, "bool_at");
         if(found.is_truth == 1) { return found.whole != 0; }
-        if(found.is_number == 0 && found.thing != null && found.thing is boolean) {
-            return (found.thing as boolean).value;
+        if(found.is_number == 0 && found.thing != null && found.thing is bool_ref) {
+            return (found.thing as bool_ref).value;
         }
         return mismatch(place, "bool_at", "true or false", found) != 0;
     }
 
     /**
      * The argument at `place` as an object, whatever it is: null when it is
-     * null, a whole number as a `long`, a decimal as a `double`, true or
-     * false as a `boolean`.
+     * null, a whole number as a `long_ref`, a decimal as a `double_ref`, true or
+     * false as a `bool_ref`.
      */
     def object_at(place: _int64) : object? {
         found : mock_arg = argument(place, "object_at");
-        if(found.is_truth == 1) { return new boolean(found.whole != 0); }
-        if(found.is_whole == 1) { return new long(found.whole); }
-        if(found.is_number == 1) { return new double(found.number); }
+        if(found.is_truth == 1) { return new bool_ref(found.whole != 0); }
+        if(found.is_whole == 1) { return new long_ref(found.whole); }
+        if(found.is_number == 1) { return new double_ref(found.number); }
         return found.thing;
     }
 
@@ -965,8 +965,8 @@ stable class mock_stub {
 }
 
 /**
- * The number in an object that holds one: the number classes (`int`, `long`,
- * `double` ...) and `boolean` (1 or 0). FRAMEWORK USE: what returns(...)
+ * The number in an object that holds one: the number classes (`int_ref`, `long_ref`,
+ * `double_ref` ...) and `bool_ref` (1 or 0). FRAMEWORK USE: what returns(...)
  * was given, read as the number a function gives back.
  */
 local stable class held_number {
@@ -976,16 +976,16 @@ local stable class held_number {
 
     held_number(found: object) {
         is_one = true;
-        if(found is double) { number = (found as double).value; whole = number; return; }
-        if(found is long) { whole = (found as long).value; }
-        else if(found is int) { whole = (found as int).value; }
-        else if(found is short) { whole = (found as short).value; }
-        else if(found is ulong) { whole = (found as ulong).value; }
-        else if(found is uint) { whole = (found as uint).value; }
-        else if(found is ushort) { whole = (found as ushort).value; }
-        else if(found is uchar) { whole = (found as uchar).value; }
-        else if(found is char) { whole = (found as char).value; }
-        else if(found is boolean) { if((found as boolean).value) { whole = 1; } }
+        if(found is double_ref) { number = (found as double_ref).value; whole = number; return; }
+        if(found is long_ref) { whole = (found as long_ref).value; }
+        else if(found is int_ref) { whole = (found as int_ref).value; }
+        else if(found is short_ref) { whole = (found as short_ref).value; }
+        else if(found is ulong_ref) { whole = (found as ulong_ref).value; }
+        else if(found is uint_ref) { whole = (found as uint_ref).value; }
+        else if(found is ushort_ref) { whole = (found as ushort_ref).value; }
+        else if(found is uchar_ref) { whole = (found as uchar_ref).value; }
+        else if(found is char_ref) { whole = (found as char_ref).value; }
+        else if(found is bool_ref) { if((found as bool_ref).value) { whole = 1; } }
         else { is_one = false; }
         number = whole;
     }
@@ -1125,19 +1125,19 @@ stable class stubbing {
 
     /** the call gives back this number */
     def returns(value: decimal) {
-        stub.value = new double(value);
+        stub.value = new double_ref(value);
         stub.pattern.owner.add_stub(stub);
     }
 
     /** the same for a whole number: kept whole, so that it arrives exact however large */
     def returns(value: _int64) {
-        stub.value = new long(value);
+        stub.value = new long_ref(value);
         stub.pattern.owner.add_stub(stub);
     }
 
     /** the call gives back true or false */
     def returns(value: bool) {
-        stub.value = new boolean(value);
+        stub.value = new bool_ref(value);
         stub.pattern.owner.add_stub(stub);
     }
 
@@ -1192,19 +1192,19 @@ stable class stubbing {
      * does not choose between functions by what a block returns.)
      */
     def returns_integer(answer: (mock_call)(_int64)) {
-        stub.maker = { call: mock_call -> (object?) return new long(answer(call)); };
+        stub.maker = { call: mock_call -> (object?) return new long_ref(answer(call)); };
         stub.pattern.owner.add_stub(stub);
     }
 
     /** the same for a decimal */
     def returns_decimal(answer: (mock_call)(decimal)) {
-        stub.maker = { call: mock_call -> (object?) return new double(answer(call)); };
+        stub.maker = { call: mock_call -> (object?) return new double_ref(answer(call)); };
         stub.pattern.owner.add_stub(stub);
     }
 
     /** the same for true or false */
     def returns_bool(answer: (mock_call)(bool)) {
-        stub.maker = { call: mock_call -> (object?) return new boolean(answer(call)); };
+        stub.maker = { call: mock_call -> (object?) return new bool_ref(answer(call)); };
         stub.pattern.owner.add_stub(stub);
     }
 

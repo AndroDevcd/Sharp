@@ -235,8 +235,8 @@ tests "suite.library.net.api_server_more" {
         expect(http.POST(root + "/orders", as_json("{\"title\":\"tea\",\"count\":99,\"items\":[\"a\"],\"ordered_by\":\"ann\"}")).status).should_be(201);
     }
     test "@min_length and @max_length of a text and of a list" {
-        long := http.POST(root + "/orders", as_json("{\"title\":\"a title too long\",\"items\":[\"a\"],\"ordered_by\":\"ann\"}"));
-        expect(long.json().string_or("error", "")).should_be("the body does not fit: `title` must have at most 12 characters: it has 16");
+        longer := http.POST(root + "/orders", as_json("{\"title\":\"a title too long\",\"items\":[\"a\"],\"ordered_by\":\"ann\"}"));
+        expect(longer.json().string_or("error", "")).should_be("the body does not fit: `title` must have at most 12 characters: it has 16");
         empty := http.POST(root + "/orders", as_json("{\"title\":\"tea\",\"items\":[],\"ordered_by\":\"ann\"}"));
         expect(empty.json().string_or("error", "")).should_be("the body does not fit: `items` must have at least 1 entries: it has 0");
         // a field the text leaves out is measured as the constructor left it: no items is too few

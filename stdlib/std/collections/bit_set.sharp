@@ -44,7 +44,7 @@ class bit_set {
      *
      * @throws illegal_argument_exception when bit_count is negative
      */
-    bit_set(bit_count: int) {
+    bit_set(bit_count: int_ref) {
         if(bit_count.value < 0)
             throw new illegal_argument_exception("bit_set: negative size");
         words = new _int64[word_index(bit_count.value) + 1];
@@ -55,7 +55,7 @@ class bit_set {
      *
      * @throws out_of_bounds_exception when index is negative
      */
-    def set_bit(index: int) {
+    def set_bit(index: int_ref) {
         check_index(index.value);
         w : _int64 = word_index(index.value);
         ensure_words(w + 1);
@@ -67,7 +67,7 @@ class bit_set {
      *
      * @throws out_of_bounds_exception when index is negative
      */
-    def clear_bit(index: int) {
+    def clear_bit(index: int_ref) {
         check_index(index.value);
         w : _int64 = word_index(index.value);
         if(w >= sizeof(words)) return;      // beyond the stored words everything is off already
@@ -79,7 +79,7 @@ class bit_set {
      *
      * @throws out_of_bounds_exception when index is negative
      */
-    def assign(index: int, value: _int64) {
+    def assign(index: int_ref, value: _int64) {
         if(value) set_bit(index);
         else clear_bit(index);
     }
@@ -89,7 +89,7 @@ class bit_set {
      *
      * @throws out_of_bounds_exception when index is negative
      */
-    def flip(index: int) {
+    def flip(index: int_ref) {
         if(test(index)) clear_bit(index);
         else set_bit(index);
     }
@@ -100,7 +100,7 @@ class bit_set {
      * @return 1 when the bit is on, 0 when it is off
      * @throws out_of_bounds_exception when index is negative
      */
-    def test(index: int) : _int64 {
+    def test(index: int_ref) : _int64 {
         check_index(index.value);
         w : _int64 = word_index(index.value);
         if(w >= sizeof(words)) return 0;
@@ -112,7 +112,7 @@ class bit_set {
      *
      * @throws out_of_bounds_exception when from is negative or from > to
      */
-    def set_range(from: int, to: int) {
+    def set_range(from: int_ref, to: int_ref) {
         check_range(from.value, to.value);
         for(i : _int64 = from.value; i < to.value; i++)
             set_bit(i);
@@ -123,7 +123,7 @@ class bit_set {
      *
      * @throws out_of_bounds_exception when from is negative or from > to
      */
-    def clear_range(from: int, to: int) {
+    def clear_range(from: int_ref, to: int_ref) {
         check_range(from.value, to.value);
         for(i : _int64 = from.value; i < to.value; i++)
             clear_bit(i);
@@ -180,7 +180,7 @@ class bit_set {
      *
      * @throws out_of_bounds_exception when from is negative
      */
-    def next_set_bit(from: int) : _int64 {
+    def next_set_bit(from: int_ref) : _int64 {
         check_index(from.value);
         limit : _int64 = sizeof(words) * bits_per_word;
         i : _int64 = from.value;
@@ -202,7 +202,7 @@ class bit_set {
      *
      * @throws out_of_bounds_exception when from is negative
      */
-    def next_clear_bit(from: int) : _int64 {
+    def next_clear_bit(from: int_ref) : _int64 {
         check_index(from.value);
         limit : _int64 = sizeof(words) * bits_per_word;
         i : _int64 = from.value;
@@ -281,10 +281,10 @@ class bit_set {
     }
 
     /** The indexes of all bits that are on, in ascending order. */
-    def to_list() : list<int> {
-        result := new list<int>();
+    def to_list() : list<int_ref> {
+        result := new list<int_ref>();
         for(i : _int64 = next_set_bit(0); i >= 0; i = next_set_bit(i + 1))
-            result.add(new int(i));
+            result.add(new int_ref(i));
         return result;
     }
 
@@ -295,7 +295,7 @@ class bit_set {
         for(i : _int64 = next_set_bit(0); i >= 0; i = next_set_bit(i + 1)) {
             if(!first) text = text + ", ";
             first = false;
-            text = text + new int(i);
+            text = text + new int_ref(i);
         }
         return text + "}";
     }
@@ -325,15 +325,15 @@ class bit_set {
 
     private def check_index(index: _int64) {
         if(index < 0) {
-            i : int = index;
+            i : int_ref = index;
             throw new out_of_bounds_exception("bit_set: negative index $i");
         }
     }
 
     private def check_range(from: _int64, to: _int64) {
         if(from < 0 || from > to) {
-            a : int = from;
-            b : int = to;
+            a : int_ref = from;
+            b : int_ref = to;
             throw new out_of_bounds_exception("bit_set: invalid range $a..$b");
         }
     }

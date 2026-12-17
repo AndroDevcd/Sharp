@@ -36,9 +36,9 @@ import (
  *
  *      E0962   the program has a `main`, and a module or class the runtime needs is missing
  *
- * The list is the C++ compiler's, name for name. `std#number<_int32, std#int>`
- * there is the instance `int` inherits from; here the generic class `number`
- * is asked for, and the instance is reached through `int`.
+ * The list is the C++ compiler's, name for name. `std#number<_int32, std#int_ref>`
+ * there is the instance `int_ref` inherits from; here the generic class `number`
+ * is asked for, and the instance is reached through `int_ref`.
  *
  * NOT DONE HERE: the C++ compiler also refuses a required module or class
  * that an `obfuscate` block renamed ("this class may be obfuscated"). What
@@ -79,10 +79,7 @@ def check_required_declarations(session: analysis_session, analysed: analysed_pr
     require_class(session, analysed, "std", "_enum_", missing);
     require_class(session, analysed, "std", "string", missing);
     require_class(session, analysed, "std", "char_array", missing);
-    // (int_ref; int while the library still has the name it had before)
-    std_module := session.prog.find_module("std");
-    if(std_module != null && std_module!!.declared.find_type("int_ref") == null) { require_class(session, analysed, "std", "int", missing); }
-    else { require_class(session, analysed, "std", "int_ref", missing); }
+    require_class(session, analysed, "std", "int_ref", missing);
     require_class(session, analysed, "std", "number", missing);
     require_class(session, analysed, "platform.kernel", "stack_state", missing);
     require_class(session, analysed, "std.io", "thread", missing);

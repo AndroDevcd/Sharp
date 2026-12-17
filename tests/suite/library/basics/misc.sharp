@@ -34,7 +34,7 @@ class badge : unique {
     badge(n: decimal) { number = n; }
 
     override def hash_code() : _int64 { return number * 31; }
-    override def guid() : int { return number; }
+    override def guid() : int_ref { return number; }
 }
 
 def hash_of(u: unique): decimal {
@@ -48,7 +48,7 @@ class settings {
     settings(p: decimal) { port = p; }
 }
 
-/** how often make_settings ran (a count changed in place: a number object - `int` - is not for that) */
+/** how often make_settings ran (a count changed in place: a number object - `int_ref` - is not for that) */
 class run_count { value : _int64 = 0; }
 
 times_made := new run_count();  // set back to 0 before every deferred_init test
@@ -59,36 +59,36 @@ def make_settings(): settings {
 }
 
 // ---- functions that give back several values at once
-def min_and_max(a: decimal, b: decimal, c: decimal): pair<int, int> {
+def min_and_max(a: decimal, b: decimal, c: decimal): pair<int_ref, int_ref> {
     low : decimal = a;
     high : decimal = a;
     if(b < low) low = b;
     if(c < low) low = c;
     if(b > high) high = b;
     if(c > high) high = c;
-    return new pair<int, int>(low, high);
+    return new pair<int_ref, int_ref>(low, high);
 }
 
 /** a division that reports a zero divisor as an error instead of throwing */
-def checked_divide(a: decimal, b: decimal): result<double, exception> {
+def checked_divide(a: decimal, b: decimal): result<double_ref, exception> {
     if(b == 0) {
-        return new result<double, exception>(0, new illegal_argument_exception("division by zero"));
+        return new result<double_ref, exception>(0, new illegal_argument_exception("division by zero"));
     }
     no_error : exception;                       // stays null: no error
-    return new result<double, exception>(a / b, no_error);
+    return new result<double_ref, exception>(a / b, no_error);
 }
 
 tests "suite.library.basics.misc" {
     // ================= pair
     test "pair.first and pair.second" {
-        p := new pair<string, int>("apples", 3);
+        p := new pair<string, int_ref>("apples", 3);
         expect(p.first).named("first").should_be("apples");
         expect(p.second.value).named("second").should_be(3);
     }
 
     // the fields can be changed
     test "the fields of a pair can be assigned" {
-        p := new pair<string, int>("apples", 3);
+        p := new pair<string, int_ref>("apples", 3);
         p.first = "pears";
         p.second = 4;
         expect(p.first).named("first").should_be("pears");
@@ -128,16 +128,16 @@ tests "suite.library.basics.misc" {
 
     // two pairs are independent
     test "a second pair has its own values, and the first one is untouched" {
-        p := new pair<string, int>("pears", 4);
-        other := new pair<string, int>("plums", 1);
+        p := new pair<string, int_ref>("pears", 4);
+        other := new pair<string, int_ref>("plums", 1);
         expect(other.first).named("the second pair").should_be("plums");
         expect(p.first).named("the first pair").should_be("pears");
     }
 
     // pairs inside a pair
     test "pair in a pair" {
-        other := new pair<string, int>("plums", 1);
-        nested := new pair<pair<string, int>, string>(other, "outer");
+        other := new pair<string, int_ref>("plums", 1);
+        nested := new pair<pair<string, int_ref>, string>(other, "outer");
         expect(nested.first.first).named("inner first").should_be("plums");
         expect(nested.first.second.value).named("inner second").should_be(1);
         expect(nested.second).named("outer second").should_be("outer");
@@ -145,14 +145,14 @@ tests "suite.library.basics.misc" {
 
     // ================= triplet, quad, quint
     test "triplet" {
-        t := new triplet<string, int, point>("label", 2, new point(3, 4));
+        t := new triplet<string, int_ref, point>("label", 2, new point(3, 4));
         expect(t.first).named("first").should_be("label");
         expect(t.second.value).named("second").should_be(2);
         expect(t.third.y).named("third").should_be(4);
     }
 
     test "quad" {
-        q := new quad<int, int, int, int>(10, 20, 30, 40);
+        q := new quad<int_ref, int_ref, int_ref, int_ref>(10, 20, 30, 40);
         expect(q.first.value).named("first").should_be(10);
         expect(q.second.value).named("second").should_be(20);
         expect(q.third.value).named("third").should_be(30);

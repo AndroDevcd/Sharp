@@ -7,10 +7,10 @@ import ( std.testing, std.collections )
  * through 2000 pseudo random inserts and removes.
  */
 
-def ascending(a: int, b: int) : decimal { return a.value - b.value; }
+def ascending(a: int_ref, b: int_ref) : decimal { return a.value - b.value; }
 
 /** "1,2,3" for a list of ints */
-def join(items: list<int>) : string {
+def join(items: list<int_ref>) : string {
     text := "";
     for(i : decimal = 0; i < items.size(); i++) {
         if(i > 0) text = text + ",";
@@ -20,7 +20,7 @@ def join(items: list<int>) : string {
 }
 
 /** the value of a nullable int, or -1 for null */
-def or_minus_one(value: int?) : decimal {
+def or_minus_one(value: int_ref?) : decimal {
     if(value == null) return 0 - 1;
     return value!!.value;
 }
@@ -36,12 +36,12 @@ class reference_run {
     present : decimal[];        // the reference: present[k] = 1 when key k is in the map
     stored : decimal[];         // ... and the value stored for it
     count : decimal = 0;
-    m : tree_map<int, int>;
+    m : tree_map<int_ref, int_ref>;
 
     reference_run() {
         present = new decimal[500];
         stored = new decimal[500];
-        m = new tree_map<int, int>(ascending);
+        m = new tree_map<int_ref, int_ref>(ascending);
         seed : decimal = 2024;
         for(step : decimal = 0; step < 2000; step++) {
             seed = next_seed(seed);
@@ -69,7 +69,7 @@ tests "suite.library.collections.tree_set" {
         test "tree random put/remove results agree with the reference" {
             present := new decimal[500];
             count : decimal = 0;
-            m := new tree_map<int, int>(ascending);
+            m := new tree_map<int_ref, int_ref>(ascending);
             seed : decimal = 2024;
             for(step : decimal = 0; step < 2000; step++) {
                 seed = next_seed(seed);
@@ -160,8 +160,8 @@ tests "suite.library.collections.tree_set" {
     }
 
     tests "tree_set" {
-        s : tree_set<int>;
-        before_each { s = new tree_set<int>(ascending); }
+        s : tree_set<int_ref>;
+        before_each { s = new tree_set<int_ref>(ascending); }
 
         test "tset new size" { expect(s.size()).should_be(0); }
         test "tset new is_empty" { expect(s.is_empty()); }
@@ -238,7 +238,7 @@ tests "suite.library.collections.tree_set" {
             }
             test "tset add_all counts the new ones" {
                 s.remove(5); s.poll_first(); s.poll_last();
-                more := new list<int>();
+                more := new list<int_ref>();
                 more.add(7); more.add(4); more.add(8); more.add(4);
                 expect(s.add_all(more)).should_be(2);
                 expect(join(s.to_list())).named("after add_all").should_be("3,4,7,8");

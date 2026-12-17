@@ -156,7 +156,7 @@ def report_right_not_a_number(context: analysis_context, node: _int64, left: bou
             d.with_help("put the text first: `\"\" + " + source_text_of(context, left.node) + " + " + source_text_of(context, right.node) + "`");
         } else {
             d.with_note("text is not a number, and `" + text + "` works on numbers only");
-            d.with_help("to read a number out of text use the library: `int.parse(...)`, `double.parse(...)`");
+            d.with_help("to read a number out of text use the library: `int_ref.parse(...)`, `double_ref.parse(...)`");
         }
     } else if(right.type.kind == RT_NULL) {
         d.with_note("`null` means \"no object\"; it is not a number and cannot be calculated with");
@@ -164,7 +164,7 @@ def report_right_not_a_number(context: analysis_context, node: _int64, left: bou
         d.with_note("`" + right.type.to_text() + "` may be null, and null has no number");
         d.with_help("say it is not null: `" + source_text_of(context, right.node) + "!!`");
     } else if(right.type.kind == RT_CLASS) {
-        d.with_note("only the number classes (`int`, `double` ...) give their number here; `" + right.type.to_text() + "` is not one");
+        d.with_note("only the number classes (`int_ref`, `double_ref` ...) give their number here; `" + right.type.to_text() + "` is not one");
         if(is_binary == 1) {
             d.with_help("turn it around when `" + right.type.to_text() + "` has the operator: `" + source_text_of(context, right.node)
                         + " " + text + " " + source_text_of(context, left.node) + "`");

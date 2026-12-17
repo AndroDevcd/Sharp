@@ -7,11 +7,11 @@ import ( std.testing, std.collections )
  * ranges, removal, and that the tree stays balanced.
  */
 
-def ascending(a: int, b: int) : decimal { return a.value - b.value; }
-def descending(a: int, b: int) : decimal { return b.value - a.value; }
+def ascending(a: int_ref, b: int_ref) : decimal { return a.value - b.value; }
+def descending(a: int_ref, b: int_ref) : decimal { return b.value - a.value; }
 
 /** "1,2,3" for a list of ints */
-def join(items: list<int>) : string {
+def join(items: list<int_ref>) : string {
     text := "";
     for(i : decimal = 0; i < items.size(); i++) {
         if(i > 0) text = text + ",";
@@ -21,7 +21,7 @@ def join(items: list<int>) : string {
 }
 
 /** "1,2,3" for the keys an entry iterator still has to give */
-def drain_keys(it: iterator<map_entry<int, string> >) : string {
+def drain_keys(it: iterator<map_entry<int_ref, string> >) : string {
     text := "";
     first : decimal = 1;
     while(it.has_next()) {
@@ -33,14 +33,14 @@ def drain_keys(it: iterator<map_entry<int, string> >) : string {
 }
 
 /** the value of a nullable int, or -1 for null */
-def or_minus_one(value: int?) : decimal {
+def or_minus_one(value: int_ref?) : decimal {
     if(value == null) return 0 - 1;
     return value!!.value;
 }
 
 /** 20 .. 80 in steps of 10, put in an order that keeps the tree balanced */
-def seven_keys() : tree_map<int, string> {
-    m := new tree_map<int, string>(ascending);
+def seven_keys() : tree_map<int_ref, string> {
+    m := new tree_map<int_ref, string>(ascending);
     m.put(50, "fifty");
     m.put(30, "thirty");
     m.put(70, "seventy");
@@ -52,7 +52,7 @@ def seven_keys() : tree_map<int, string> {
 }
 
 /** seven_keys() with 40 replaced by "FORTY" and 10 put if absent: 10 .. 80 */
-def eight_keys() : tree_map<int, string> {
+def eight_keys() : tree_map<int_ref, string> {
     m := seven_keys();
     m.put(40, "FORTY");
     m.put_if_absent(40, "x");
@@ -61,10 +61,10 @@ def eight_keys() : tree_map<int, string> {
 }
 
 tests "suite.library.collections.tree_map" {
-    m : tree_map<int, string>;
+    m : tree_map<int_ref, string>;
 
     tests "empty" {
-        before_each { m = new tree_map<int, string>(ascending); }
+        before_each { m = new tree_map<int_ref, string>(ascending); }
 
         test "tree new size" { expect(m.size()).should_be(0); }
         test "tree new is_empty" { expect(m.is_empty()); }
@@ -249,9 +249,9 @@ tests "suite.library.collections.tree_map" {
 
     // the comparison decides the order: descending, and strings by their text
     tests "descending" {
-        down : tree_map<int, string>;
+        down : tree_map<int_ref, string>;
         before_each {
-            down = new tree_map<int, string>(descending);
+            down = new tree_map<int_ref, string>(descending);
             down.put(1, "a"); down.put(3, "c"); down.put(2, "b");
         }
 
@@ -261,9 +261,9 @@ tests "suite.library.collections.tree_map" {
     }
 
     tests "by_length" {
-        by_length : tree_map<string, int>;
+        by_length : tree_map<string, int_ref>;
         before_each {
-            by_length = new tree_map<string, int>({ a: string, b: string -> (decimal) return a.size() - b.size(); });
+            by_length = new tree_map<string, int_ref>({ a: string, b: string -> (decimal) return a.size() - b.size(); });
             by_length.put("ccc", 3); by_length.put("a", 1); by_length.put("bb", 2);
         }
 
@@ -282,9 +282,9 @@ tests "suite.library.collections.tree_map" {
 
     /** insert order that would turn an unbalanced tree into a linked list */
     tests "ascending_inserts" {
-        up : tree_map<int, int>;
+        up : tree_map<int_ref, int_ref>;
         before_each {
-            up = new tree_map<int, int>(ascending);
+            up = new tree_map<int_ref, int_ref>(ascending);
             for(i : decimal = 1; i <= 1023; i++) up.put(i, i * 2);
         }
 
@@ -296,9 +296,9 @@ tests "suite.library.collections.tree_map" {
     }
 
     tests "descending_inserts" {
-        down : tree_map<int, int>;
+        down : tree_map<int_ref, int_ref>;
         before_each {
-            down = new tree_map<int, int>(ascending);
+            down = new tree_map<int_ref, int_ref>(ascending);
             for(i : decimal = 2000; i >= 1; i--) down.put(i, i);
         }
 

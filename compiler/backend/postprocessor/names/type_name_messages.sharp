@@ -24,7 +24,7 @@ import (
  *                                      = help: did you mean `string`?
  *      t := new thing();       E0301   ... `thing` is declared in module `one`, which this
  *                                      file imports as the group `q`: write `q#thing`
- *      n : Integer;            E0301   ... is written `int` in Sharp        (name_in_sharp)
+ *      n : Integer;            E0301   ... is written `int_ref` in Sharp        (name_in_sharp)
  *      v : tools#nothing;      E0304   module `tools` has no type `nothing`
  *      i : outer.nothing;      E0305   `outer` declares no type `nothing` inside it
  *      w : toolz#thing;        E0303   there is no module named `toolz`: did you mean
@@ -75,15 +75,15 @@ def name_in_sharp(name: string) : string {
     if(name == "u64" || name == "uint64" || name == "uint64_t" || name == "size_t" || name == "usize") { return "an unsigned 64-bit integer is written `_uint64`"; }
     if(name == "void") { return "a function that returns nothing has no return type at all (or `: nil`)"; }
     if(name == "any" || name == "Object" || name == "dynamic") { return "\"a value of any class\" is written `object`"; }
-    if(name == "Boolean") { return "true / false is the type `bool` (its object form is the class `boolean`)"; }
+    if(name == "Boolean") { return "true / false is the type `bool` (its object form is the class `bool_ref`)"; }
     if(name == "str" || name == "String") { return "text is the class `string`"; }
     return "";
 }
 
 /**
  * The type as written, with the group in front - the whole of it, so the
- * help can be pasted over what was written: `q#thing<int>` for
- * `thing<int>`, and `new q#thing(5)` when the name is the class of a `new`.
+ * help can be pasted over what was written: `q#thing<int_ref>` for
+ * `thing<int_ref>`, and `new q#thing(5)` when the name is the class of a `new`.
  * (A help that showed only `q#thing` would drop the type arguments, or the
  * `new` and its arguments.)
  */

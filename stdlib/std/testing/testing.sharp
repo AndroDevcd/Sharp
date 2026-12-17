@@ -1506,7 +1506,7 @@ stable class test_run {
         }
         if(in_colour == 2) { return words; }
 
-        escape : char = 27;
+        escape : char_ref = 27;
         code : string = "";
         code += escape;
         return code + "[" + colour + "m" + words + code + "[0m";
@@ -1663,7 +1663,7 @@ stable class test_run {
         if(length == 0) { return ""; }
 
         // where each call starts, and whether it is one of this framework's
-        starts := new list<long>();
+        starts := new list<long_ref>();
         framework := new list<bool>();
         runs_tests := new list<bool>();         // a call in THIS file: what runs the groups and the tests
         start : _int64 = 0;
@@ -1672,7 +1672,7 @@ stable class test_run {
                 step : string = part(text, start, i);
                 if(holds(step, "Source \"")) {
                     ours : bool = holds(step, "/std/testing/") || holds(step, "\\std\\testing\\");
-                    starts.add(new long(start));
+                    starts.add(new long_ref(start));
                     framework.add(ours);
                     runs_tests.add(ours && (holds(step, "/testing.sharp\"") || holds(step, "\\testing.sharp\"")));
                 }
@@ -1841,11 +1841,11 @@ stable class test_run {
             if(failed == 0) { said = "" + total + " tests run, none failed"; }
             if(wrong > failed) { said = said + ": a -test-only name fit no group or test, or several"; }
             println("RESULT FAIL " + name + " (" + said + ")");
-            exit(new int(1));
+            exit(new int_ref(1));
         }
         if(flaky_failed > 0) { println("RESULT PASS " + name + " (" + total + " tests, " + flaky_failed + " flaky failed)"); }
         else { println("RESULT PASS " + name + " (" + total + " tests)"); }
-        exit(new int(0));
+        exit(new int_ref(0));
     }
 
     /** how many tests ran so far, passed and failed together */

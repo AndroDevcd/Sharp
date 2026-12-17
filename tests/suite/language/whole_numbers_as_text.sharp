@@ -23,7 +23,7 @@ tests "suite.language.whole_numbers_as_text" {
 
     test "text + number" { expect("" + n).should_be("9007199254740993"); }
     test "number in text" { expect("$n").should_be("9007199254740993"); }
-    test "to_string of a long" { expect(new long(n).to_string()!!).should_be("9007199254740993"); }
+    test "to_string of a long" { expect(new long_ref(n).to_string()!!).should_be("9007199254740993"); }
     test "text += number" {
         s := "n=";
         s += n;
@@ -52,7 +52,7 @@ tests "suite.language.whole_numbers_as_text" {
     test "to_string of a ulong" {
         wide : _uint64 = most;
         wide = wide + 10;
-        expect(new ulong(wide).to_string()!!).should_be("9223372036854775817");
+        expect(new ulong_ref(wide).to_string()!!).should_be("9223372036854775817");
     }
 
     // the small ones are what they were
@@ -68,6 +68,6 @@ tests "suite.language.whole_numbers_as_text" {
         zero : _int64 = 0;
         expect("" + zero).should_be("0");
     }
-    test "to_string of an int" { expect(new int(7).to_string()!!).should_be("7"); }
+    test "to_string of an int" { expect(new int_ref(7).to_string()!!).should_be("7"); }
     test "a decimal is still a decimal" { expect("" + 2.5).should_be("2.5"); }
 }

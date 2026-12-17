@@ -4,7 +4,7 @@ import ( std.testing )
 
 /**
  * `bool`: the built-in type of true and false, stored in one byte, and
- * `boolean`, the same value as an object (for list<boolean>, `boolean?` and
+ * `bool_ref`, the same value as an object (for list<boolean>, `bool_ref?` and
  * `object`).
  *
  *     ready : bool = true;
@@ -190,47 +190,47 @@ tests "suite.language.native_bool" {
 
     // ---- the object form
     test "boolean in a condition" {
-        wrapped : boolean = true;
+        wrapped : bool_ref = true;
         taken : decimal = 0;
         if(wrapped) { taken = 1; }
         expect(taken).should_be(1);
     }
     test "boolean.value" {
-        wrapped : boolean = true;
+        wrapped : bool_ref = true;
         expect_true(wrapped.value);
     }
     test "boolean as text" {
-        wrapped : boolean = true;
+        wrapped : bool_ref = true;
         expect(wrapped.to_string()).should_be("true");
     }
     test "boolean == bool" {
-        wrapped : boolean = true;
+        wrapped : bool_ref = true;
         expect_true(wrapped == true);
     }
     test "!boolean" {
-        wrapped : boolean = true;
+        wrapped : bool_ref = true;
         expect_false(!wrapped);
     }
     test "boolean? may be null" {
-        maybe : boolean? = null;
+        maybe : bool_ref? = null;
         expect_null(maybe);
     }
     test "boolean? with a value" {
-        maybe : boolean? = null;
-        maybe = new boolean(false);
+        maybe : bool_ref? = null;
+        maybe = new bool_ref(false);
         expect_false(maybe!!.value);
     }
     test "list<boolean>: the first true, the second false" {
-        kept := new list<boolean>();
-        kept.add(new boolean(true));
-        kept.add(new boolean(false));
+        kept := new list<bool_ref>();
+        kept.add(new bool_ref(true));
+        kept.add(new bool_ref(false));
         expect_true(kept.at(0).value);
         expect_false(kept.at(1).value);
     }
-    test "boolean.from_string" { expect_true(boolean.from_string("TRUE")); }
-    test "boolean.from_string_or_null" { expect_null(boolean.from_string_or_null("maybe")); }
+    test "boolean.from_string" { expect_true(bool_ref.from_string("TRUE")); }
+    test "boolean.from_string_or_null" { expect_null(bool_ref.from_string_or_null("maybe")); }
 
     // ---- the library answers with bools
     test "string ==" { expect_true(new string("a") == "a"); }
-    test "number objects compare to a bool" { expect_true(new int(3) > 2); }
+    test "number objects compare to a bool" { expect_true(new int_ref(3) > 2); }
 }

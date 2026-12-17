@@ -42,7 +42,7 @@ def temperatures() { a : celsius = 5; c := new celsius(7); }
 // a value that IS the class is passed as it is, also when a constructor takes `object`
 class item { owner : object; item(owner: object) { self->owner = owner; } }
 class box { def add(i: item) { } }
-def objects() { b := new box(); w : item? = new item(new int(1)); b.add(w!!); b.add(new item(b)); }
+def objects() { b := new box(); w : item? = new item(new int_ref(1)); b.add(w!!); b.add(new item(b)); }
 
 // numbers that fit, and a cut written on purpose
 def numbers() {
@@ -71,8 +71,8 @@ def pair<K, V>.key() : K? { return first; }
 def pair<A, V>.value() : V? { return second; }
 def box_of<string>.text() : string { return item!!; }       // one instance: real types
 def renamed() {
-    b := new box_of<int>(); n : int? = b.peek();
-    p := new pair<int, string>(); k : int? = p.key(); v : string? = p.value();
+    b := new box_of<int_ref>(); n : int_ref? = b.peek();
+    p := new pair<int_ref, string>(); k : int_ref? = p.key(); v : string? = p.value();
     s := new box_of<string>(); t : string = s.text(); u : string? = s.peek();
 }
 

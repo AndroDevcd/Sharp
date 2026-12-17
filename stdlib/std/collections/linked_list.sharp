@@ -158,7 +158,7 @@ class linked_list<T> : loopable<T>, iterable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def at(index: int) : T {
+    def at(index: int_ref) : T {
         return node_at(index.value).value;
     }
 
@@ -168,7 +168,7 @@ class linked_list<T> : loopable<T>, iterable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def put(index: int, element: T) : T {
+    def put(index: int_ref, element: T) : T {
         node := node_at(index.value);
         old := node.value;
         node.value = element;
@@ -182,7 +182,7 @@ class linked_list<T> : loopable<T>, iterable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index > size()
      */
-    def insert(index: int, element: T) {
+    def insert(index: int_ref, element: T) {
         i : _int64 = index.value;
         if(i < 0 || i > count) throw bounds_error(i);
 
@@ -207,7 +207,7 @@ class linked_list<T> : loopable<T>, iterable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def remove_at(index: int) : T {
+    def remove_at(index: int_ref) : T {
         node := node_at(index.value);
         unlink(node);
         return node.value;
@@ -360,8 +360,8 @@ class linked_list<T> : loopable<T>, iterable<T> {
     }
 
     private def bounds_error(index: _int64) : out_of_bounds_exception {
-        i : int = index;
-        n : int = count;
+        i : int_ref = index;
+        n : int_ref = count;
         return new out_of_bounds_exception("linked_list: index $i is out of bounds (size $n)");
     }
 

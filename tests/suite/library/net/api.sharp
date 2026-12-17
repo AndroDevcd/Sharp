@@ -45,7 +45,7 @@ interface github {
     def find(@path("name") login: string) : user_info?;
 
     @GET("/users/{name}/repos")
-    def repos(name: string, @query("per_page") count: _int64, sort: order, page: int?, mine: bool) : list<repo>;
+    def repos(name: string, @query("per_page") count: _int64, sort: order, page: int_ref?, mine: bool) : list<repo>;
 
     @POST("/repos/{owner}/{repo}/issues")
     def open_issue(owner: string, repo: string, @body issue: new_issue) : issue;
@@ -201,7 +201,7 @@ tests "suite.library.net.api" {
         expect(net.last().query("sort")).should_be("newest");
         expect(net.last().query("mine")).should_be("true");
         expect(net.last().query("page") == null);
-        client.repos("octocat", 50, order.oldest, new int(3), false);
+        client.repos("octocat", 50, order.oldest, new int_ref(3), false);
         expect(net.last().query("page")).should_be("3");
     }
 

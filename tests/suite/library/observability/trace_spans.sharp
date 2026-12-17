@@ -56,12 +56,12 @@ def make_span(t: tracer, name: string) : span {
     return t.start(name);
 }
 
-def feed(args: object[]) : int {
+def feed(args: object[]) : int_ref {
     (args[0] as tracer).in_span("child in a thread") { it.attribute("where", "thread"); };
     return 0;
 }
 
-def feed_carried(args: object[]) : int {
+def feed_carried(args: object[]) : int_ref {
     var_box := args[0] as span_work;
     run := var_box.work;
     run();
@@ -930,7 +930,7 @@ tests "suite.library.observability.trace_spans" {
     }
 }
 
-def work_in_own_span(args: object[]) : int {
+def work_in_own_span(args: object[]) : int_ref {
     t := args[0] as tracer;
     wrong := args[1] as atomic_int;
     mine : string = "span" + (args[2] as atomic_int).read();
@@ -947,7 +947,7 @@ def work_in_own_span(args: object[]) : int {
     return 0;
 }
 
-def end_many(args: object[]) : int {
+def end_many(args: object[]) : int_ref {
     t := args[0] as tracer;
     for(i : _int64 = 0; i < 500; i++) { t.start("s").end(); }
     return 0;

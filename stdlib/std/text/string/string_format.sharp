@@ -54,7 +54,7 @@ mutate string {
                 if(j < n && data[j] == '}') {
                     if(digits == 0) index = next_arg++;
                     if(index >= count)
-                        throw new illegal_argument_exception("format: placeholder asks for argument ${new int(index)} but only ${new int(count)} were given");
+                        throw new illegal_argument_exception("format: placeholder asks for argument ${new int_ref(index)} but only ${new int_ref(count)} were given");
                     arg := args[index];
                     if((arg as object) != null) out.append(arg);
                     i = j + 1;
@@ -151,7 +151,7 @@ mutate string {
      * Throws illegal_argument_exception if max_length is less than 3 (there
      * would be no room for the dots).
      */
-    def ellipsize(max_length: int): string {
+    def ellipsize(max_length: int_ref): string {
         return ellipsize(max_length, "...");
     }
 
@@ -159,7 +159,7 @@ mutate string {
      * ellipsize with your own end marker: "abcdefgh".ellipsize(5, "~") is "abcd~".
      * Throws illegal_argument_exception if max_length is less than the length of the marker.
      */
-    def ellipsize(max_length: int, marker: string): string {
+    def ellipsize(max_length: int_ref, marker: string): string {
         n : decimal = sizeof(data);
         limit : decimal = max_length.value;
         m : decimal = sizeof(marker.data);
@@ -190,7 +190,7 @@ mutate string {
     }
 
     /** A string holding just the character `c`. */
-    static def of_char(c: char): string {
+    static def of_char(c: char_ref): string {
         return new string(c.value);
     }
 
@@ -201,7 +201,7 @@ mutate string {
     }
 
     /** A string made of the given characters, in order. An empty array gives "". */
-    static def of_chars(chars: char[]): string {
+    static def of_chars(chars: char_ref[]): string {
         n : decimal = sizeof(chars);
         if(n == 0) return new string();
 

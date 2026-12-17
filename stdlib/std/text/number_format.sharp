@@ -94,7 +94,7 @@ class number_format {
     /** Throws illegal_argument_exception unless 0 <= decimals <= 15. */
     private static def check_decimals(decimals: decimal) {
         if(decimals < 0 || decimals > 15)
-            throw new illegal_argument_exception("decimals must be between 0 and 15, but was ${new int(decimals)}");
+            throw new illegal_argument_exception("decimals must be between 0 and 15, but was ${new int_ref(decimals)}");
     }
 
     /** 10 to the power of `exponent` (a small whole number >= 0). */
@@ -173,9 +173,9 @@ class number_format {
         special := special_name(number);
         if((special as object) != null) return special!!;
         if(radix < 2 || radix > 36)
-            throw new illegal_argument_exception("radix must be between 2 and 36, but was ${new int(radix)}");
+            throw new illegal_argument_exception("radix must be between 2 and 36, but was ${new int_ref(radix)}");
         if(width < 0)
-            throw new illegal_argument_exception("width cannot be negative: ${new int(width)}");
+            throw new illegal_argument_exception("width cannot be negative: ${new int_ref(width)}");
 
         negative : decimal = number < 0;
         magnitude : decimal = negative ? 0 - number : number;
@@ -183,7 +183,7 @@ class number_format {
             if(radix == 10) {
                 return negative ? "-" + huge(magnitude) : huge(magnitude);
             }
-            throw new illegal_argument_exception("the number is too large to be written exactly in radix ${new int(radix)}");
+            throw new illegal_argument_exception("the number is too large to be written exactly in radix ${new int_ref(radix)}");
         }
 
         whole : decimal = magnitude as _int64;                  // cut the fraction off
@@ -211,7 +211,7 @@ class number_format {
      * padded(-7, 3) is "-007".
      * Throws illegal_argument_exception if width is negative.
      */
-    static def padded(number: decimal, width: int): string {
+    static def padded(number: decimal, width: int_ref): string {
         return format_radix(number, 10, width.value, 0);
     }
 
@@ -222,12 +222,12 @@ class number_format {
      * Throws illegal_argument_exception if radix is not between 2 and 36, or
      * if the number is 2^53 or larger (it would not be exact).
      */
-    static def to_radix(number: decimal, radix_base: int): string {
+    static def to_radix(number: decimal, radix_base: int_ref): string {
         return format_radix(number, radix_base.value, 1, 0);
     }
 
     /** to_radix(number, radix_base) with zeros in front until there are at least `width` digits. */
-    static def to_radix(number: decimal, radix_base: int, width: int): string {
+    static def to_radix(number: decimal, radix_base: int_ref, width: int_ref): string {
         return format_radix(number, radix_base.value, width.value, 0);
     }
 
@@ -237,7 +237,7 @@ class number_format {
     }
 
     /** hex(number) with at least `width` digits: hex(255, 4) is "00ff". */
-    static def hex(number: decimal, width: int): string {
+    static def hex(number: decimal, width: int_ref): string {
         return format_radix(number, 16, width.value, 0);
     }
 
@@ -247,7 +247,7 @@ class number_format {
     }
 
     /** hex_upper(number) with at least `width` digits: hex_upper(255, 4) is "00FF". */
-    static def hex_upper(number: decimal, width: int): string {
+    static def hex_upper(number: decimal, width: int_ref): string {
         return format_radix(number, 16, width.value, 1);
     }
 
@@ -257,7 +257,7 @@ class number_format {
     }
 
     /** binary(number) with at least `width` digits: binary(5, 8) is "00000101". */
-    static def binary(number: decimal, width: int): string {
+    static def binary(number: decimal, width: int_ref): string {
         return format_radix(number, 2, width.value, 0);
     }
 
@@ -273,7 +273,7 @@ class number_format {
      * fixed(3.14159, 2) is "3.14", fixed(2, 2) is "2.00", fixed(2.5, 0) is "3".
      * Throws illegal_argument_exception if decimals is not between 0 and 15.
      */
-    static def fixed(number: decimal, decimals: int): string {
+    static def fixed(number: decimal, decimals: int_ref): string {
         check_decimals(decimals.value);
         return format_decimal(number, decimals.value, 0, '.');
     }
@@ -284,7 +284,7 @@ class number_format {
      * trimmed(1.23456, 2) is "1.23".
      * Throws illegal_argument_exception if max_decimals is not between 0 and 15.
      */
-    static def trimmed(number: decimal, max_decimals: int): string {
+    static def trimmed(number: decimal, max_decimals: int_ref): string {
         check_decimals(max_decimals.value);
         text := format_decimal(number, max_decimals.value, 0, '.');
         if(text.index_of_char('.') < 0) return text;
@@ -312,7 +312,7 @@ class number_format {
      * `decimals` digits after the point: grouped(1234567.891, 2) is "1,234,567.89".
      * Throws illegal_argument_exception if decimals is not between 0 and 15.
      */
-    static def grouped(number: decimal, decimals: int): string {
+    static def grouped(number: decimal, decimals: int_ref): string {
         check_decimals(decimals.value);
         return format_decimal(number, decimals.value, ',', '.');
     }
@@ -323,7 +323,7 @@ class number_format {
      * grouped(1234567, 0, ' ', '.') is "1 234 567".
      * Throws illegal_argument_exception if decimals is not between 0 and 15.
      */
-    static def grouped(number: decimal, decimals: int, separator: char, decimal_point: char): string {
+    static def grouped(number: decimal, decimals: int_ref, separator: char_ref, decimal_point: char_ref): string {
         check_decimals(decimals.value);
         return format_decimal(number, decimals.value, separator.value, decimal_point.value);
     }
@@ -333,7 +333,7 @@ class number_format {
      * is "100%". The number is multiplied by 100 and rounded to `decimals`.
      * Throws illegal_argument_exception if decimals is not between 0 and 15.
      */
-    static def percent(number: decimal, decimals: int): string {
+    static def percent(number: decimal, decimals: int_ref): string {
         check_decimals(decimals.value);
         return format_decimal(number * 100, decimals.value, 0, '.') + "%";
     }
@@ -345,7 +345,7 @@ class number_format {
      * scientific(0, 2) is "0.00e+00".
      * Throws illegal_argument_exception if decimals is not between 0 and 15.
      */
-    static def scientific(number: decimal, decimals: int): string {
+    static def scientific(number: decimal, decimals: int_ref): string {
         check_decimals(decimals.value);
         special := special_name(number);
         if((special as object) != null) return special!!;

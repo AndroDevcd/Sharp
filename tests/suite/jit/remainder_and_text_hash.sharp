@@ -111,7 +111,7 @@ tests "suite.jit.remainder_and_text_hash" {
         expect(joined.hash_code()).should_be("key number 17".hash_code());
     }
     test "a map of texts finds every one of a thousand keys" {
-        names := new hash_map<string, int>();
+        names := new hash_map<string, int_ref>();
         for(i : _int64 = 0; i < 1000; i++) { names.put("name " + i, i); }
         found : _int64 = 0;
         for(i : _int64 = 0; i < 1000; i++) {
@@ -126,7 +126,7 @@ tests "suite.jit.remainder_and_text_hash" {
         expect(names.size()).should_be(999);
     }
     test "a map made with a number of buckets that is no power of two works the same" {
-        odd := new hash_map<int, int>(37);
+        odd := new hash_map<int_ref, int_ref>(37);
         for(i : _int64 = 0 - 500; i < 500; i++) { odd.put(i, i * 2); }
         right : _int64 = 0;
         for(i : _int64 = 0 - 500; i < 500; i++) {
@@ -136,7 +136,7 @@ tests "suite.jit.remainder_and_text_hash" {
         expect(odd.size()).should_be(1000);
     }
     test "a map lists its keys in the order it always did" {
-        small := new hash_map<int, int>();
+        small := new hash_map<int_ref, int_ref>();
         for(i : _int64 = 0; i < 40; i++) { small.put(i * 3, i); }
         keys := small.keys();
         listed := new string_builder();
@@ -144,7 +144,7 @@ tests "suite.jit.remainder_and_text_hash" {
         expect(listed.to_string()!!).should_be("0 66 3 69 6 72 9 75 ");
     }
     test "... a map of texts too" {
-        names := new hash_map<string, int>();
+        names := new hash_map<string, int_ref>();
         for(i : _int64 = 0; i < 30; i++) { names.put("name " + i, i); }
         keys := names.keys();
         listed := new string_builder();
@@ -152,7 +152,7 @@ tests "suite.jit.remainder_and_text_hash" {
         expect(listed.to_string()!!).should_be("name 15,name 10,name 16,name 28,name 1,name 3,");
     }
     test "... and one whose number of buckets is no power of two, with keys below 0" {
-        odd := new hash_map<int, int>(37);
+        odd := new hash_map<int_ref, int_ref>(37);
         for(i : _int64 = 0 - 20; i < 20; i++) { odd.put(i, i); }
         keys := odd.keys();
         listed := new string_builder();

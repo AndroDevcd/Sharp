@@ -28,7 +28,7 @@ class byte_buffer {
     }
 
     /** one byte (only the low 8 bits of `value` are kept) */
-    def byte(value: _int64) {
+    def int8(value: _int64) {
         if(count >= sizeof(bytes)) {
             grown := new _int8[sizeof(bytes) * 2];
             for(i : _int64 = 0; i < count; i++) { grown[i] = bytes[i]; }
@@ -41,10 +41,10 @@ class byte_buffer {
     /** a 32-bit number, high byte first */
     def int32(value: _int64) {
         word : _int64 = value & 0xffffffff;
-        byte((word >> 24) & 0xff);
-        byte((word >> 16) & 0xff);
-        byte((word >> 8) & 0xff);
-        byte(word & 0xff);
+        int8((word >> 24) & 0xff);
+        int8((word >> 16) & 0xff);
+        int8((word >> 8) & 0xff);
+        int8(word & 0xff);
     }
 
     /** the bytes of a text, then 00 */
@@ -52,9 +52,9 @@ class byte_buffer {
         raw : _int8[]? = value.data;
         if(raw != null) {
             characters : _int8[] = raw!!;
-            for(i : _int64 = 0; i < sizeof(characters); i++) { byte(characters[i]); }
+            for(i : _int64 = 0; i < sizeof(characters); i++) { int8(characters[i]); }
         }
-        byte(0);
+        int8(0);
     }
 
     /** the bytes of a text, without an end */
@@ -62,12 +62,12 @@ class byte_buffer {
         raw : _int8[]? = value.data;
         if(raw == null) { return; }
         characters : _int8[] = raw!!;
-        for(i : _int64 = 0; i < sizeof(characters); i++) { byte(characters[i]); }
+        for(i : _int64 = 0; i < sizeof(characters); i++) { int8(characters[i]); }
     }
 
     /** '1' or '0' */
     def flag_char(value: _int64) {
-        if(value != 0) { byte(0x31); } else { byte(0x30); }
+        if(value != 0) { int8(0x31); } else { int8(0x30); }
     }
 
     /** a number as decimal digits, then 00 (the file version and the target in the manifest) */

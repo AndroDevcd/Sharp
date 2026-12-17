@@ -15,7 +15,7 @@ start : decimal = 100;
 twice_start : decimal = start * 2;
 ratio : decimal = 0.75;
 title := "global title";
-boxed_count : int = 40;
+boxed_count : int_ref = 40;
 table : decimal[] = new decimal[3];
 hidden : decimal = 7;
 unset_number : decimal;
@@ -184,19 +184,19 @@ tests "suite.language.variables" {
 
     // ---- the number objects
     test "int" {
-        i : int = 42;
+        i : int_ref = 42;
         expect(i.value).should_be(42);
     }
     test "long holds more than 32 bits" {
-        l : long = 5000000000;
+        l : long_ref = 5000000000;
         expect(l.value).should_be(5000000000);
     }
     test "double" {
-        dd : double = 1.5;
+        dd : double_ref = 1.5;
         expect(dd.value).should_be(1.5);
     }
     test "char" {
-        ch : char = 'z';
+        ch : char_ref = 'z';
         expect(ch.value).should_be(122);
     }
     test "bool" {
@@ -204,12 +204,12 @@ tests "suite.language.variables" {
         expect_false(flag);
     }
     test "int assigned again" {
-        i : int = 42;
+        i : int_ref = 42;
         i = 43;
         expect(i.value).should_be(43);
     }
     test "an object's number in a var" {
-        i : int = 42;
+        i : int_ref = 42;
         i = 43;
         back : decimal = i.value;
         expect(back).should_be(43);

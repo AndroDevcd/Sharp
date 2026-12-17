@@ -164,12 +164,12 @@ class index_commands {
         name_width : _int64 = 0;
         version_width : _int64 = 0;
         foreach(row in rows) {
-            if(row.short().size() > name_width) { name_width = row.short().size(); }
+            if(row.short_name().size() > name_width) { name_width = row.short_name().size(); }
             if(row.version.size() > version_width) { version_width = row.version.size(); }
         }
         foreach(row in rows) {
             tags : string = row.tag_list().size() > 0 ? "   [" + io_strings.join(row.tag_list(), ", ") + "]" : "";
-            say("  " + pad(row.short(), name_width + 3) + pad(row.version, version_width + 3) + row.description + tags);
+            say("  " + pad(row.short_name(), name_width + 3) + pad(row.version, version_width + 3) + row.description + tags);
         }
     }
 

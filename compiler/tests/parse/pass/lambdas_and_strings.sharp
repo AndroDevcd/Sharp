@@ -3,7 +3,7 @@ mod tests.lambdas_and_strings;
 def run(block: ()()) { block(); }
 def apply(f: (decimal)(decimal), x: decimal) : decimal { return f(x); }
 
-def lambdas(items: list<int>) {
+def lambdas(items: list<int_ref>) {
     // ---- written out
     add := { a: decimal, b: decimal -> (decimal) return a + b; };
     untyped := { a, b -> a + b };
@@ -19,7 +19,7 @@ def lambdas(items: list<int>) {
     run { println("trailing"); }
     items.for_each { println("" + it); }
     items.filter { it > 3 }.map { it * 2 };
-    items.map({ v: int -> (int) return v * 2; }).size();
+    items.map({ v: int_ref -> (int_ref) return v * 2; }).size();
 
     // ---- function values
     f := run;

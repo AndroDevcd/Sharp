@@ -180,7 +180,7 @@ class data_size {
     }
 
     /** like to_string(), with at most `places` digits after the point (0 .. 15) */
-    def text(places: int) : string {
+    def text(places: int_ref) : string {
         size : decimal = amount;
         if(size < 0) { size = 0 - size; }
         unit : string = "B";
@@ -239,7 +239,7 @@ class data_size {
         number_end : _int64 = first;
         while(number_end < last && is_part_of_number(letters!![number_end])) { number_end++; }
         if(number_end == first) { return null; }
-        count : double? = number_parser.parse_double_or_null(new string(letters!!, first, number_end));
+        count : double_ref? = number_parser.parse_double_or_null(new string(letters!!, first, number_end));
         if(count == null) { return null; }
 
         unit_start : _int64 = number_end;

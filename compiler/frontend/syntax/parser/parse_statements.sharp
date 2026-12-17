@@ -114,7 +114,7 @@ def parse_statement(p: parse_state, parent: _int64) {
          .with_help("pick another name, for example `" + word + "_`");
     }
     else if(kind == T_IDENTIFIER && p.peek(1) == T_IDENTIFIER) {
-        // `int count = 0;`: the type first, as in C or Java (habits/declaration_habits.sharp has the Sharp text)
+        // `int_ref count = 0;`: the type first, as in C or Java (habits/declaration_habits.sharp has the Sharp text)
         corrected := sharp_variable_text(p);
         d := p.error("a declaration is written name first, then the type")
          .with_label("this looks like a type in front of a name");
@@ -133,7 +133,7 @@ def parse_statement(p: parse_state, parent: _int64) {
         p.accept(P_SEMICOLON);
     }
     else if((kind == K_GET || kind == K_SET) && parse_local_accessor(p, parent) == 1) {
-        // `x : int = 0; get { ... }` in a function: reported, the accessor read and dropped (habits/declaration_habits.sharp)
+        // `x : int_ref = 0; get { ... }` in a function: reported, the accessor read and dropped (habits/declaration_habits.sharp)
     }
     else if(is_modifier(kind) || variable_declaration_follows(p)) {
         modifiers : _int64 = parse_modifiers(p);

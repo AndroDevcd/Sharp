@@ -1667,15 +1667,15 @@ local stable class chart_pen {
         for(i : _int64 = 1; i < path_n; i++) {
             dx : decimal = path_x[i] - path_x[i - 1];
             dy : decimal = path_y[i] - path_y[i - 1];
-            long : decimal = sqrt(dx * dx + dy * dy);
-            if(long <= 0) { continue; }
+            length_of : decimal = sqrt(dx * dx + dy * dy);
+            if(length_of <= 0) { continue; }
             at : decimal = 0;
-            while(at < long) {
+            while(at < length_of) {
                 take : decimal = left;
-                if(take > long - at) { take = long - at; }
+                if(take > length_of - at) { take = length_of - at; }
                 if(drawing == 1) {
-                    line(path_x[i - 1] + dx * at / long, path_y[i - 1] + dy * at / long,
-                         path_x[i - 1] + dx * (at + take) / long, path_y[i - 1] + dy * (at + take) / long, packed);
+                    line(path_x[i - 1] + dx * at / length_of, path_y[i - 1] + dy * at / length_of,
+                         path_x[i - 1] + dx * (at + take) / length_of, path_y[i - 1] + dy * (at + take) / length_of, packed);
                 }
                 at = at + take;
                 left = left - take;

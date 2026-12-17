@@ -98,7 +98,7 @@ class arrays<T> {
      *
      * @throws out_of_bounds_exception when a position is outside the array
      */
-    static def swap(items: T[], first: int, second: int) {
+    static def swap(items: T[], first: int_ref, second: int_ref) {
         n : _int64 = sizeof(items);
         if(first.value < 0 || first.value >= n || second.value < 0 || second.value >= n)
             throw new out_of_bounds_exception("arrays.swap: index $first or $second is outside the array");
@@ -120,7 +120,7 @@ class arrays<T> {
      *
      * @throws illegal_argument_exception when new_length is negative
      */
-    static def copy_of(items: T[], new_length: int) : T[] {
+    static def copy_of(items: T[], new_length: int_ref) : T[] {
         if(new_length.value < 0)
             throw new illegal_argument_exception("arrays.copy_of: negative length $new_length");
 
@@ -137,7 +137,7 @@ class arrays<T> {
      *
      * @throws out_of_bounds_exception when from < 0, to > length or from > to
      */
-    static def copy_of_range(items: T[], from: int, to: int) : T[] {
+    static def copy_of_range(items: T[], from: int_ref, to: int_ref) : T[] {
         if(from.value < 0 || to.value > sizeof(items) || from.value > to.value)
             throw new out_of_bounds_exception("arrays.copy_of_range: range $from..$to is outside the array");
 

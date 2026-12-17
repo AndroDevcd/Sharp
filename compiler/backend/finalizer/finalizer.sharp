@@ -351,7 +351,7 @@ def report_no_main(analysed: analysed_program, result: generation_result) {
             d := error_at_node("E0975", "this program has no `main` it can start at: this `main` has a form the runtime cannot call",
                                candidate.unit, candidate.node);
             d.with_label("not one of the four forms of `main` (warning W1015 above)");
-            d.with_note("the runtime starts a program by calling `main` in one of these forms: `def main()`, `def main() : int`, `def main(args: string[])`, `def main(args: string[]) : int`");
+            d.with_note("the runtime starts a program by calling `main` in one of these forms: `def main()`, `def main() : int_ref`, `def main(args: string[])`, `def main(args: string[]) : int_ref`");
             d.with_help("give it one of those forms, or compile without making an executable: `-c`");
             left_out : string = left_out_tests_note(analysed);
             if(sizeof(left_out.data) > 0) {

@@ -4,7 +4,7 @@ import ( std.testing, std.math )
 
 /**
  * std.math: every function against values worked out by hand (or taken from
- * tables). The functions take and return `double` objects, so the number is
+ * tables). The functions take and return `double_ref` objects, so the number is
  * read with .value.
  *
  * Results that are exact in floating point (sqrt(4), floor(1.8), pow(2, 10) ...)
@@ -178,27 +178,27 @@ tests "suite.library.basics.math" {
     // ---- abs
     // (abs has one version per number class, so a plain literal is ambiguous: the argument must be typed)
     test "abs(3.5)" {
-        positive : double = 3.5;
+        positive : double_ref = 3.5;
         expect(abs(positive).value).should_be(3.5);
     }
     test "abs(-3.5)" {
-        negative : double = 0 - 3.5;
+        negative : double_ref = 0 - 3.5;
         expect(abs(negative).value).should_be(3.5);
     }
     test "abs(0)" {
-        zero : double = 0;
+        zero : double_ref = 0;
         expect(abs(zero).value).should_be(0);
     }
     test "abs(-0.001)" {
-        small : double = 0 - 0.001;
+        small : double_ref = 0 - 0.001;
         expect(abs(small).value).should_be(0.001);
     }
     test "abs of an int object" {
-        whole : int = 0 - 7;
+        whole : int_ref = 0 - 7;
         expect(abs(whole).value).should_be(7);
     }
     test "abs of a positive int object" {
-        whole : int = 12;
+        whole : int_ref = 12;
         expect(abs(whole).value).should_be(12);
     }
 

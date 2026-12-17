@@ -197,7 +197,7 @@ class json_objects {
             box : object = shape.create();
             inner : field_info? = shape.field("value");
             if(inner == null) { return null; }
-            inner!!.write(box, number_from(value, name == "std#boolean", where));
+            inner!!.write(box, number_from(value, name == "std#bool_ref", where));
             return box;
         }
         if(shape.is_enum) { return enum_from(shape, value, where); }
@@ -286,7 +286,7 @@ class json_objects {
         name : string = shape.full_name;
         if(name == "std#string") { return json_value.of_string(source as string); }
         if(name == "std.data#json_value") { return source as json_value; }
-        if(name == "std#boolean") { return json_value.of_bool((source as boolean).value); }
+        if(name == "std#bool_ref") { return json_value.of_bool((source as bool_ref).value); }
         if(is_number_box(name)) { return json_value.of_number(box_number(source!!, name)); }
         if(shape.is_enum || name == "std#_enum_") {
             label : _int8[]? = (source as _enum_).name;
@@ -355,15 +355,15 @@ class json_objects {
     }
 
     private static def box_number(box: object, name: string) : decimal {
-        if(name == "std#int") { return (box as int).value; }
-        if(name == "std#long") { return (box as long).value; }
-        if(name == "std#double") { return (box as double).value; }
-        if(name == "std#char") { return (box as char).value; }
-        if(name == "std#short") { return (box as short).value; }
-        if(name == "std#uint") { return (box as uint).value; }
-        if(name == "std#ulong") { return (box as ulong).value; }
-        if(name == "std#ushort") { return (box as ushort).value; }
-        return (box as uchar).value;
+        if(name == "std#int_ref") { return (box as int_ref).value; }
+        if(name == "std#long_ref") { return (box as long_ref).value; }
+        if(name == "std#double_ref") { return (box as double_ref).value; }
+        if(name == "std#char_ref") { return (box as char_ref).value; }
+        if(name == "std#short_ref") { return (box as short_ref).value; }
+        if(name == "std#uint_ref") { return (box as uint_ref).value; }
+        if(name == "std#ulong_ref") { return (box as ulong_ref).value; }
+        if(name == "std#ushort_ref") { return (box as ushort_ref).value; }
+        return (box as uchar_ref).value;
     }
 
     // ================================================================ what a class is
@@ -373,8 +373,8 @@ class json_objects {
     }
 
     private static def is_number_box(name: string) : bool {
-        return name == "std#int" || name == "std#long" || name == "std#double" || name == "std#boolean" || name == "std#char"
-            || name == "std#short" || name == "std#uint" || name == "std#ulong" || name == "std#ushort" || name == "std#uchar" || name == "std#byte";
+        return name == "std#int_ref" || name == "std#long_ref" || name == "std#double_ref" || name == "std#bool_ref" || name == "std#char_ref"
+            || name == "std#short_ref" || name == "std#uint_ref" || name == "std#ulong_ref" || name == "std#ushort_ref" || name == "std#uchar_ref" || name == "std#byte_ref";
     }
 
     /** photo_url -> photoUrl: the name as most web APIs write it */

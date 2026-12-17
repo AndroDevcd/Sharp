@@ -1285,19 +1285,19 @@ class http_slot {
 
 /** what the threads of the server run */
 class http_server_worker {
-    static def work(args: object[]) : int {
+    static def work(args: object[]) : int_ref {
         server := args[0] as http_server;
         server.accept_loop((args[1] as http_slot).number);
         return 0;
     }
 
-    static def watch(args: object[]) : int {
+    static def watch(args: object[]) : int_ref {
         server := args[0] as http_server;
         server.watch();
         return 0;
     }
 
-    static def lead(args: object[]) : int {
+    static def lead(args: object[]) : int_ref {
         cluster := args[0] as http_cluster;
         cluster.run();
         return 0;

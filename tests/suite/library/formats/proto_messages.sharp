@@ -121,9 +121,9 @@ class scrambled {
 /** a class that uses the library's number classes */
 @proto_message
 class boxed {
-    @proto_field(1) count : int = new int(0);
-    @proto_field(2) total : long = new long(0);
-    @proto_field(3) ratio : double = new double(0);
+    @proto_field(1) count : int_ref = new int_ref(0);
+    @proto_field(2) total : long_ref = new long_ref(0);
+    @proto_field(3) ratio : double_ref = new double_ref(0);
 }
 
 /** a newer version of test1 with more fields: what an older class does not know it keeps */
@@ -235,9 +235,9 @@ tests "suite.library.formats.proto_messages" {
         }
         test "the library's number classes" {
             b := new boxed();
-            b.count = new int(5);
-            b.total = new long(0 - 6);
-            b.ratio = new double(2.5);
+            b.count = new int_ref(5);
+            b.total = new long_ref(0 - 6);
+            b.ratio = new double_ref(2.5);
             expect(hx(b.to_proto())).should_be("0805" + "10faffffffffffffffff01" + "19" + "0000000000000440");
             back := boxed.from_proto(b.to_proto());
             expect(back.count.value).should_be(5);

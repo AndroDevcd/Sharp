@@ -28,7 +28,7 @@ import (
  *      E0804   an instance function used as a value (`d.bark`, or `bark` inside its class):
  *              a function value carries no object. The help writes the lambda that does.
  *      E0805   a generic function used as a value: there is no one function to point at -
- *              each `f<int>(...)` call makes its own
+ *              each `f<int_ref>(...)` call makes its own
  *      W1011   an overloaded name with nothing to say which overload: the first declared is taken
  *      E0510   a `static` function without a body used as a value: there is nothing to call
  *
@@ -180,7 +180,7 @@ def report_generic_as_value(context: analysis_context, named: bound_functions, f
     d.with_note("a generic function is made anew for every list of type arguments it is called with; there is no single function to point at");
     written := written_type_arguments(context, named.node);
     if(written.size() > 0) {
-        // `f := twice<int>;` - the type arguments are there, but a value still needs a function to point at
+        // `f := twice<int_ref>;` - the type arguments are there, but a value still needs a function to point at
         d.with_note("even with its type arguments written, `" + function.name + "<" + comma_separated(written)
                     + ">` names a family member that exists only where it is called");
         d.with_help("wrap the call in a lambda: `" + lambda_calling_generic(context, named.node, function, written) + "`");
@@ -191,8 +191,8 @@ def report_generic_as_value(context: analysis_context, named: bound_functions, f
 }
 
 /**
- * The lambda to write instead of `pair<int, string>` as a value:
- * `{ a: int, b: string -> pair<int, string>(a, b) }` - the function's own
+ * The lambda to write instead of `pair<int_ref, string>` as a value:
+ * `{ a: int_ref, b: string -> pair<int_ref, string>(a, b) }` - the function's own
  * parameters, each with its type as the written type arguments make it (a
  * parameter declared `T` becomes the type written for `T`), and the call
  * with whatever was written in front of the name (`tools.pair`).
@@ -215,14 +215,14 @@ def lambda_calling_generic(context: analysis_context, name_node: _int64, functio
         arguments.append(parameter.name);
     }
 
-    // `box<int>.make<string>`: what stands in front of the name is part of the call
+    // `box<int_ref>.make<string>`: what stands in front of the name is part of the call
     tree : syntax_tree = context.tree;
     receiver := "";
     parent : _int64 = tree.parents!![name_node];
     if(parent >= 0 && tree.kinds!![parent] == N_MEMBER && tree.first_child!![parent] != name_node) {
         before : _int64 = tree.first_child!![parent];
         receiver = source_text_of(context, before);
-        // (the closing `>` of type arguments belongs to no node, so the text of `box<int>` stops short of it)
+        // (the closing `>` of type arguments belongs to no node, so the text of `box<int_ref>` stops short of it)
         if(written_type_arguments(context, before).size() > 0) { receiver = receiver + ">"; }
         receiver = receiver + ".";
     }
@@ -251,7 +251,7 @@ def warn_first_overload_taken(context: analysis_context, named: bound_functions,
     report(context, d);
 }
 
-/** `int` / `string`, `int`: the type arguments written after a function's name, as text; empty when none are */
+/** `int_ref` / `string`, `int_ref`: the type arguments written after a function's name, as text; empty when none are */
 def written_type_arguments(context: analysis_context, name_node: _int64) : list<string> {
     tree : syntax_tree = context.tree;
     written := new list<string>();

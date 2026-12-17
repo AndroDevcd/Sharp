@@ -313,9 +313,9 @@ tests "suite.library.crypto2.hashes" {
     test "shake128: abc, 300 bytes (more than one block of output)" { expect(shake128.hex("abc", 300)).should_be("5881092dd818bf5cf8a3ddb793fbcba74097d5c526a6d35f97b83351940f2cc844c50af32acd3f2cdd066568706f509bc1bdde58295dae3f891a9a0fca5783789a41f8611214ce612394df286a62d1a2252aa94db9c538956c717dc2bed4f232a0294c857c730aa16067ac1062f1201fb0d377cfb9cde4c63599b27f3462bba4a0ed296c801f9ff7f57302bb3076ee145f97a32ae68e76ab66c48d51675bd49acc29082f5647584e6aa01b3f5af057805f973ff8ecb8b226ac32ada6f01c1fcd4818cb006aa5b4cdb3611eb1e533c8964cacfdf31012cd3fb744d02225b988b475375faad996eb1b9176ecb0f8b2871723d6dbb804e23357e50732f5cfc904b1319795000d7361d9e5e1b77b4b8f5774aa1482cfa58f83096bdb2e06a3eed543a38919b57ecbec737f4086be"); }
     test "shake128: nothing, 0 bytes" { expect(sizeof(shake128.bytes("", 0))).should_be(0); }
     test "shake128: the same output at any length is a prefix" {
-        long := shake128.hex("prefix", 100);
-        short := shake128.hex("prefix", 40);
-        expect(long.substring(0, 80)).should_be(short);
+        longer := shake128.hex("prefix", 100);
+        shorter := shake128.hex("prefix", 40);
+        expect(longer.substring(0, 80)).should_be(shorter);
     }
     test "shake128: pieces" {
         running := new shake128();
@@ -335,9 +335,9 @@ tests "suite.library.crypto2.hashes" {
     test "shake256: abc, 300 bytes (more than one block of output)" { expect(shake256.hex("abc", 300)).should_be("483366601360a8771c6863080cc4114d8db44530f8f1e1ee4f94ea37e78b5739d5a15bef186a5386c75744c0527e1faa9f8726e462a12a4feb06bd8801e751e41385141204f329979fd3047a13c5657724ada64d2470157b3cdc288620944d78dbcddbd912993f0913f164fb2ce95131a2d09a3e6d51cbfc622720d7a75c6334e8a2d7ec71a7cc29cf0ea610eeff1a588290a53000faa79932becec0bd3cd0b33a7e5d397fed1ada9442b99903f4dcfd8559ed3950faf40fe6f3b5d710ed3b677513771af6bfe11934817e8762d9896ba579d88d84ba7aa3cdc7055f6796f195bd9ae788f2f5bb96100d6bbaff7fbc6eea24d4449a2477d172a5507dcc931412fc346b1bb39b878330e026b12ddf384af3334560ea1d363966caa7d8ddcbec7da52b42215c11d5f8ee57f341"); }
     test "shake256: nothing, 0 bytes" { expect(sizeof(shake256.bytes("", 0))).should_be(0); }
     test "shake256: the same output at any length is a prefix" {
-        long := shake256.hex("prefix", 100);
-        short := shake256.hex("prefix", 40);
-        expect(long.substring(0, 80)).should_be(short);
+        longer := shake256.hex("prefix", 100);
+        shorter := shake256.hex("prefix", 40);
+        expect(longer.substring(0, 80)).should_be(shorter);
     }
     test "shake256: pieces" {
         running := new shake256();

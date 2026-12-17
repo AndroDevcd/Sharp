@@ -54,7 +54,7 @@ def resolve_type_names(prog: sharp_program, problems: list<diagnostic>) {
     resolve_declared_types(prog, problems);
 
     // 2. every other type name - the ones inside function bodies and field
-    //    values (`new point()`, `x as shape`, `local : list<int>`). There is no
+    //    values (`new point()`, `x as shape`, `local : list<int_ref>`). There is no
     //    object for those yet; they are checked so a wrong name is reported now.
     for(i : _int64 = 0; i < prog.files.size(); i++) {
         file := prog.files.at(i);
@@ -327,7 +327,7 @@ def find_in_enclosing_scopes(prog: sharp_program, file: sharp_file, node: _int64
                 }
             }
         } else if(kind == N_BLOCK) {
-            // `alias list<int> as numbers;` written earlier in a block around
+            // `alias list<int_ref> as numbers;` written earlier in a block around
             // the name: a local alias. This stage only has to know that the
             // name EXISTS (it answers with a stand-in that has no target);
             // what the alias stands for is worked out when the body is

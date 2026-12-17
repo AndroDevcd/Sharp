@@ -206,9 +206,9 @@ tests "suite.library.pki.jwt_tokens" {
             expect(verifier.verify(jwt_fixtures.claims_no_kid).subject()!!).should_be("alice");
         }
         test "HMAC keys shorter than the hash are refused on both sides" {
-            short := jwk.of_secret(new _int8[] { 1, 2, 3 });
-            expect_throws<token_exception>() { jws.sign("HS256", short, "x".data); };
-            weak := new jwt_verifier().allow("HS256").key(short).at_time(mid());
+            shorter := jwk.of_secret(new _int8[] { 1, 2, 3 });
+            expect_throws<token_exception>() { jws.sign("HS256", shorter, "x".data); };
+            weak := new jwt_verifier().allow("HS256").key(shorter).at_time(mid());
             expect(reason_of(weak, jwt_fixtures.claims_no_kid)).should_be("key");
         }
         test "an RSA key of 1024 bits is refused unless the minimum is lowered" {
@@ -570,9 +570,9 @@ tests "suite.library.pki.jwt_tokens" {
             off : json_value = good.deep_copy();
             off.put_string("y", good.member("x").as_string());
             expect_throws<token_exception>() { jwk.from_json(off); };
-            short : json_value = good.deep_copy();
-            short.put_string("x", "AAAA");
-            expect_throws<token_exception>() { jwk.from_json(short); };
+            shorter : json_value = good.deep_copy();
+            shorter.put_string("x", "AAAA");
+            expect_throws<token_exception>() { jwk.from_json(shorter); };
             other : json_value = good.deep_copy();
             other.put_string("d", json_parser.parse(jwt_fixtures.ec256_jwk_private).member("x").as_string());
             expect_throws<token_exception>() { jwk.from_json(other); };
@@ -789,7 +789,7 @@ def keys_of(key: jwk) : list<jwk> {
     return made;
 }
 
-def ask_keys(args: object[]) : int {
+def ask_keys(args: object[]) : int_ref {
     client : jwks_client = args[0] as jwks_client;
     for(i : _int64 = 0; i < 20; i++) { client.keys(); }
     return 0;

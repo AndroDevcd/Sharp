@@ -35,7 +35,7 @@ class together {
         + "\"work\":{\"street\":{\"name\":\"y\",\"number\":2},\"city\":\"d\",\"lat\":2.5},\"tags\":[\"a\"],"
         + "\"homes\":[{\"street\":{\"name\":\"z\",\"number\":3},\"city\":\"e\",\"lat\":3.5}]}";
 
-    static def reading(args: object[]) : int {
+    static def reading(args: object[]) : int_ref {
         while(together.go.read() == 0) { }
         try {
             person := read_person.from_json(text);
@@ -44,7 +44,7 @@ class together {
         return 0;
     }
 
-    static def writing(args: object[]) : int {
+    static def writing(args: object[]) : int_ref {
         while(together.go.read() == 0) { }
         try {
             person := new write_person();
@@ -56,7 +56,7 @@ class together {
     }
 
     /** `count` threads that begin at the same moment; how many of them did their work */
-    static def run(work: (object[])(int), count: _int64) : _int64 {
+    static def run(work: (object[])(int_ref), count: _int64) : _int64 {
         good.write(0);
         go.write(0);
         threads := new list<thread>();

@@ -28,7 +28,7 @@ class bound_block base bound_statement {
 
 /**
  * `name : type = value;`, `name := value;` or `name : type;` - one variable.
- * `a : int = 1, b = 2;` is two of these in a row.
+ * `a : int_ref = 1, b = 2;` is two of these in a row.
  *
  * Without a value the variable starts as the language says (doc/backend.md
  * 7.3): a number is 0, a nullable type null, and a number class or `string`
@@ -38,7 +38,7 @@ class bound_block base bound_statement {
 class bound_local_declaration base bound_statement {
     variable : local_variable;
     value : bound_expression?;                  // already converted to the variable's type; null when no value is written
-    default_constructor : sharp_function?;      // `n : int;`: the `int()` that makes its start value; null otherwise
+    default_constructor : sharp_function?;      // `n : int_ref;`: the `int_ref()` that makes its start value; null otherwise
     is_injected : _int64 = 0;                   // `inject x : t;` - the value comes from a component
     injected_from : type_definition?;           // ... the definition that gives it; null when none does (E0906)
 

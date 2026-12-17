@@ -96,7 +96,7 @@ tests "suite.library.basics.string_builder" {
         letters := new string_builder();
         letters.append('x');
         letters.append('y');
-        boxed : char = 'z';
+        boxed : char_ref = 'z';
         letters.append(boxed);
         expect(text_of(letters, 3)).should_be("xyz");
     }
@@ -137,15 +137,15 @@ tests "suite.library.basics.string_builder" {
 
     // ---- += with numbers and other printable objects: their text is appended
     test "+= int" {
-        whole : int = 42;
+        whole : int_ref = 42;
         typed := new string_builder();
         typed += "n=";
         typed += whole;
         expect(text_of(typed, 4)).should_be("n=42");
     }
     test "+= negative int" {
-        whole : int = 42;
-        negative : int = 0 - 7;
+        whole : int_ref = 42;
+        negative : int_ref = 0 - 7;
         typed := new string_builder();
         typed += "n=";
         typed += whole;
@@ -153,7 +153,7 @@ tests "suite.library.basics.string_builder" {
         expect(text_of(typed, 6)).should_be("n=42-7");
     }
     test "+= long" {
-        big_number : long = 1234567890;
+        big_number : long_ref = 1234567890;
         longs := new string_builder();
         longs += big_number;
         expect(text_of(longs, 10)).should_be("1234567890");
@@ -168,13 +168,13 @@ tests "suite.library.basics.string_builder" {
         expect(text_of(flags, 10)).should_be("true/false");
     }
     test "+= double starts with its digits" {
-        fraction : double = 1.5;
+        fraction : double_ref = 1.5;
         doubles := new string_builder();
         doubles += fraction;
         expect(text_of(doubles, 3)).should_be("1.5");
     }
     test "a char object between two strings" {
-        letter : char = 'q';
+        letter : char_ref = 'q';
         chars := new string_builder();
         chars += "<";
         chars.append(letter);

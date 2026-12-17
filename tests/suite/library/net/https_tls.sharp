@@ -25,7 +25,7 @@ class tls_count {
 }
 
 /** accepts `n` connections, one after another, and echoes everything each sends until it closes; a client that fails its handshake is counted and the next one served */
-def echo_worker(args: object[]) : int {
+def echo_worker(args: object[]) : int_ref {
     server := args[0] as tls_server;
     many : _int64 = (args[1] as tls_count).n;
     for(i : _int64 = 0; i < many; i++) {
@@ -517,7 +517,7 @@ tests "suite.library.net.https_tls" {
     }
 }
 
-def big_server(args: object[]) : int {
+def big_server(args: object[]) : int_ref {
     server := args[0] as tls_server;
     try {
         line := server.accept();
@@ -529,7 +529,7 @@ def big_server(args: object[]) : int {
     return 0;
 }
 
-def one_client(args: object[]) : int {
+def one_client(args: object[]) : int_ref {
     server := args[0] as tls_server;
     try {
         line := client_of(server, "localhost");

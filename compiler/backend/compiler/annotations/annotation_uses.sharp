@@ -727,7 +727,7 @@ def check_uses_in_front_of(context: analysis_context, list: _int64, target: _int
 
     if(file.annotations == null) { file.annotations = new annotation_uses[tree.count]; }
     file.annotations!![target] = found;
-    // `a : int = 1, b = 2;`: the names after the first are fields of their own, with the same annotations
+    // `a : int_ref = 1, b = 2;`: the names after the first are fields of their own, with the same annotations
     for(more : _int64 = tree.first_child!![target]; more >= 0 && target_kind == N_VARIABLE; more = tree.next_sibling!![more]) {
         if(tree.kinds!![more] != N_VARIABLE) { continue; }
         copy := new annotation_uses();

@@ -76,7 +76,7 @@ import (
  *      cache/                      the build cache of a project
  *      frontend/, backend/         the compiler itself (doc/backend.md, doc/codegen.md)
  */
-def main(args: string[]) : int {
+def main(args: string[]) : int_ref {
     // (the code is handed to exit(): on a runtime built before 2026-11-15 what `main`
     //  returns did not become the exit code of the process - tests/suite/known_bugs)
     say_it_when_out_of_memory("sharpc");
@@ -111,7 +111,7 @@ def remove_earlier_output() {
 }
 
 /** one run of the compiler; returns its exit code (the table above) */
-def compile_from_command_line(args: string[]) : int {
+def compile_from_command_line(args: string[]) : int_ref {
     if(args == null) {
         help();
         return 1;
@@ -237,7 +237,7 @@ def now_ms() : decimal {
  * compiler - 0 when the program has no errors (and, with -run, the program
  * ended with 0), else 1 or what the program ended with.
  */
-def exec_runtime(files: list<string>) : int {
+def exec_runtime(files: list<string>) : int_ref {
     if(options.ide_folder != "") { load_unsaved_texts(options.ide_folder); }      // an editor's text that is not saved yet
     if(files.size() == 0) {
        error("no files were found to be compiled, have you excluded your project directory by chance?");

@@ -81,7 +81,7 @@ class hash_map<k, v> {
     private static const default_capacity := 16;
 
     /** Create an empty map with `capacity` buckets, at least one (it grows when needed). */
-    public hash_map(capacity: int) {
+    public hash_map(capacity: int_ref) {
         buckets : _int64 = capacity.value;
         if(buckets < 1) { buckets = 1; }
         data = new entry<k,v>[buckets];
@@ -115,7 +115,7 @@ class hash_map<k, v> {
 
     /**
      * The hash of a key: its hash_code() - or, for a key that is a plain number, the number
-     * itself (a decimal cut to a whole number, as its class `double` hashes it). Decided when
+     * itself (a decimal cut to a whole number, as its class `double_ref` hashes it). Decided when
      * the map is compiled for its key type: a map of numbers makes no object to hash.
      */
     private def code_of(key: k) : _int64 {

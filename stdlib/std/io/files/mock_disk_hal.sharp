@@ -47,7 +47,7 @@ class mock_disk_hal : file_system {
     // the files, in the order they were first written: path, content, time changed (same position)
     private names : list<string> = new list<string>();
     private contents : list<string> = new list<string>();
-    private changed : list<long> = new list<long>();
+    private changed : list<long_ref> = new list<long_ref>();
     private folders : list<string> = new list<string>();
 
     private writes_fail : bool = false;
@@ -239,7 +239,7 @@ class mock_disk_hal : file_system {
     override def set_modified_time(file_path: string, time: _int64) : _int64 {
         at : _int64 = place_of(key(file_path));
         if(at < 0 || writes_fail) { return 0 - 1; }
-        changed.put(at, new long(time));
+        changed.put(at, new long_ref(time));
         return time;
     }
 
@@ -406,12 +406,12 @@ class mock_disk_hal : file_system {
         at : _int64 = place_of(name);
         if(at >= 0) {
             contents.put(at, content);
-            changed.put(at, new long(ticks));
+            changed.put(at, new long_ref(ticks));
             return;
         }
         names.add(name);
         contents.add(content);
-        changed.add(new long(ticks));
+        changed.add(new long_ref(ticks));
     }
 
     private def make_folders(folder: string) {

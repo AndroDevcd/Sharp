@@ -60,7 +60,7 @@ class deque<T> : loopable<T>, iterable<T> {
      * Useful before adding a known, large number of elements. O(n) when it
      * has to grow, otherwise O(1).
      */
-    def ensure_capacity(wanted: int) {
+    def ensure_capacity(wanted: int_ref) {
         if(wanted.value > sizeof(items))
             resize(wanted.value);
     }
@@ -152,7 +152,7 @@ class deque<T> : loopable<T>, iterable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def at(index: int) : T {
+    def at(index: int_ref) : T {
         if(index.value < 0 || index.value >= count) throw bounds_error(index.value);
         return items[slot(index.value)];
     }
@@ -163,7 +163,7 @@ class deque<T> : loopable<T>, iterable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def put(index: int, element: T) : T {
+    def put(index: int_ref, element: T) : T {
         if(index.value < 0 || index.value >= count) throw bounds_error(index.value);
         position : _int64 = slot(index.value);
         old := items[position];
@@ -256,8 +256,8 @@ class deque<T> : loopable<T>, iterable<T> {
     }
 
     private def bounds_error(index: _int64) : out_of_bounds_exception {
-        i : int = index;
-        n : int = count;
+        i : int_ref = index;
+        n : int_ref = count;
         return new out_of_bounds_exception("deque: index $i is out of bounds (size $n)");
     }
 

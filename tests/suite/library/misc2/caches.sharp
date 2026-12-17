@@ -36,7 +36,7 @@ class shared_cache {
         return "value of " + key;
     }
 
-    static def asking(args: object[]) : int {
+    static def asking(args: object[]) : int_ref {
         got : string = users.load("same", slow_load);
         lock(answers) { answers.add(got); }
         return 0;
@@ -48,7 +48,7 @@ class shared_cache {
         throw new io_exception("database down");
     }
 
-    static def asking_failing(args: object[]) : int {
+    static def asking_failing(args: object[]) : int_ref {
         try {
             users.load("bad", failing_load);
         } catch(e: io_exception) {
@@ -57,7 +57,7 @@ class shared_cache {
         return 0;
     }
 
-    static def hammering(args: object[]) : int {
+    static def hammering(args: object[]) : int_ref {
         for(i : _int64 = 0; i < 500; i++) {
             key : string = "k" + (i % 37);
             users.put(key, "v" + i);
@@ -532,9 +532,9 @@ tests "suite.library.misc2.caches" {
         test "bad bytes are refused" {
             expect_throws<illegal_argument_exception>() { bloom_filter.from_bytes(new _int8[5]); };
             good := new bloom_filter(100, 0.01).to_bytes();
-            short := new _int8[sizeof(good) - 1];
-            for(i : _int64 = 0; i < sizeof(short); i++) { short[i] = good[i]; }
-            expect_throws<illegal_argument_exception>() { bloom_filter.from_bytes(short); };
+            shorter := new _int8[sizeof(good) - 1];
+            for(i : _int64 = 0; i < sizeof(shorter); i++) { shorter[i] = good[i]; }
+            expect_throws<illegal_argument_exception>() { bloom_filter.from_bytes(shorter); };
         }
         test "bad settings are refused" {
             expect_throws<illegal_argument_exception>() { new bloom_filter(0, 0.01); };

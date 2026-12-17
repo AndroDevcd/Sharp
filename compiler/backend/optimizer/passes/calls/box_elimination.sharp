@@ -11,12 +11,12 @@ import (
 /**
  * BOX ELIMINATION: an object that never leaves the function becomes plain slots
  *
- * Sharp's number objects (`int`, `long`, `bool` ...: "boxes") are made all the
- * time - `list.size()` gives one, `x := 0` makes one, an operator of `int`
+ * Sharp's number objects (`int_ref`, `long_ref`, `bool` ...: "boxes") are made all the
+ * time - `list.size()` gives one, `x := 0` makes one, an operator of `int_ref`
  * takes and gives them. Once inlining has brought the making of a box and
  * the reading of its number into one function, what is left looks like
  *
- *      new_object    %4, std#int                   int_constant  %9, 0         (the field's start value)
+ *      new_object    %4, std#int_ref                   int_constant  %9, 0         (the field's start value)
  *      set_field     %4.value, %3 (as _int32)  ->  copy          %9, %3 (as _int32)
  *      get_field     %5, %4.value                  copy          %5, %9
  *

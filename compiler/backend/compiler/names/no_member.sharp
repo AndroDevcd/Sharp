@@ -158,7 +158,7 @@ def what_it_has(owner: sharp_class, only_static: _int64, wanted: string) : strin
     // - and of those, the most like the name written first (`to_double` before `to_lower`)
     prefix := written_prefix(wanted);
     listed := new list<sharp_declaration>();
-    distances := new list<int>();
+    distances := new list<int_ref>();
     for(round : _int64 = 0; round < 2; round++) {
         first_of_round : _int64 = listed.size();
         for(i : _int64 = 0; i < ordered.size(); i++) {
@@ -172,7 +172,7 @@ def what_it_has(owner: sharp_class, only_static: _int64, wanted: string) : strin
             place : _int64 = listed.size();
             while(place > first_of_round && distances.at(place - 1).value > distance) { place--; }
             listed.insert(place, member);
-            distances.insert(place, new int(distance));
+            distances.insert(place, new int_ref(distance));
         }
     }
     for(i : _int64 = 0; i < listed.size(); i++) {

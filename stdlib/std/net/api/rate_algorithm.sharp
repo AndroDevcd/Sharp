@@ -62,7 +62,7 @@ class rate_counter {
 
 /** everything kept for one caller and one bucket */
 class rate_entry {
-    long : rate_counter = new rate_counter();
+    long_window : rate_counter = new rate_counter();
     burst : rate_counter = new rate_counter();
     /** the burst sub-window a "burst hit" was last reported for (one report per sub-window) */
     burst_logged : _int64 = 0 - 1;
@@ -205,7 +205,7 @@ class rate_algorithm {
             return result;
         }
         weight : _int64 = weight_given < 1 ? 1 : weight_given;
-        long : rate_counter = entry.long;
+        counted : rate_counter = entry.long_window;
         // 90% of the limit, rounded up: the call that takes the window to its last tenth (for a limit of 2 that is the second call, not the first)
         threshold : _int64 = near_threshold(rule.limit);
 
@@ -213,11 +213,11 @@ class rate_algorithm {
         fixed_start : _int64 = 0;
         fixed_count : _int64 = 0;
         if(rule.sliding) {
-            advance(long, now, rule.window_ms);
-            est : decimal = estimate(long, now, rule.window_ms);
+            advance(counted, now, rule.window_ms);
+            est : decimal = estimate(counted, now, rule.window_ms);
             if(est + weight > rule.limit) {
                 result.scope = rate_result.WINDOW;
-                result.reset_at_ms = reset_at(long, now, rule.window_ms, rule.limit, weight);
+                result.reset_at_ms = reset_at(counted, now, rule.window_ms, rule.limit, weight);
                 result.remaining = 0;
                 result.count = floor(est);
                 return refused(result, rule);
@@ -225,11 +225,11 @@ class rate_algorithm {
             result.near_limit = est < threshold && est + weight >= threshold;
             result.remaining = floor(rule.limit - est - weight);
             if(result.remaining < 0) { result.remaining = 0; }
-            result.reset_at_ms = long.start + rule.window_ms;
+            result.reset_at_ms = counted.start + rule.window_ms;
         } else {
-            fixed_start = long.start;
-            fixed_count = long.count;
-            if(long.fresh || now - fixed_start >= rule.window_ms) {
+            fixed_start = counted.start;
+            fixed_count = counted.count;
+            if(counted.fresh || now - fixed_start >= rule.window_ms) {
                 fixed_start = now;
                 fixed_count = 0;
             }
@@ -278,13 +278,13 @@ class rate_algorithm {
 
         // ---- let through: counted in the long window too
         if(rule.sliding) {
-            long.count = long.count + weight;
-            result.count = long.count;
+            counted.count = counted.count + weight;
+            result.count = counted.count;
         } else {
-            long.fresh = false;
-            long.start = fixed_start;
-            long.count = fixed_count + weight;
-            result.count = long.count;
+            counted.fresh = false;
+            counted.start = fixed_start;
+            counted.count = fixed_count + weight;
+            result.count = counted.count;
         }
         return result;
     }

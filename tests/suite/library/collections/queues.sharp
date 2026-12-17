@@ -8,7 +8,7 @@ import ( std.testing, std.collections )
  */
 
 /** "1,2,3" for an array of ints ("" for null or empty) */
-def join(items: int[]?) : string {
+def join(items: int_ref[]?) : string {
     text := "";
     if(items == null) return text;
     for(i : decimal = 0; i < sizeof(items); i++) {
@@ -19,7 +19,7 @@ def join(items: int[]?) : string {
 }
 
 /** "1,2,3" for everything an iterator still has to give */
-def drain(it: iterator<int>) : string {
+def drain(it: iterator<int_ref>) : string {
     text := "";
     first : decimal = 1;
     while(it.has_next()) {
@@ -31,19 +31,19 @@ def drain(it: iterator<int>) : string {
 }
 
 /** works with ANY collection of the module: that is the point of `iterable` */
-def total(numbers: iterable<int>) : decimal {
+def total(numbers: iterable<int_ref>) : decimal {
     sum : decimal = 0;
     it := numbers.iterator();
     while(it.has_next()) sum += it.next().value;
     return sum;
 }
 
-def ascending(a: int, b: int) : decimal { return a.value - b.value; }
-def descending(a: int, b: int) : decimal { return b.value - a.value; }
+def ascending(a: int_ref, b: int_ref) : decimal { return a.value - b.value; }
+def descending(a: int_ref, b: int_ref) : decimal { return b.value - a.value; }
 
 /** 0, 1, 2 ... 9 added at the back, 0 .. 7 taken off the front again, 10 .. 49 added: wrapped, then grown */
-def grown_deque() : deque<int> {
-    d := new deque<int>();
+def grown_deque() : deque<int_ref> {
+    d := new deque<int_ref>();
     for(i : decimal = 0; i < 10; i++) d.add_last(i);
     for(i : decimal = 0; i < 8; i++) d.remove_first();           // head is now at index 8
     for(i : decimal = 10; i < 50; i++) d.add_last(i);            // wraps, then grows twice
@@ -52,8 +52,8 @@ def grown_deque() : deque<int> {
 
 tests "suite.library.collections.queues" {
     tests "stack" {
-        s : stack<int>;
-        before_each { s = new stack<int>(); }
+        s : stack<int_ref>;
+        before_each { s = new stack<int_ref>(); }
 
         test "stack new size" { expect(s.size()).should_be(0); }
         test "stack new is_empty" { expect(s.is_empty()); }
@@ -118,8 +118,8 @@ tests "suite.library.collections.queues" {
     }
 
     tests "queue" {
-        q : queue<int>;
-        before_each { q = new queue<int>(); }
+        q : queue<int_ref>;
+        before_each { q = new queue<int_ref>(); }
 
         test "queue new size" { expect(q.size()).should_be(0); }
         test "queue new is_empty" { expect(q.is_empty()); }
@@ -183,8 +183,8 @@ tests "suite.library.collections.queues" {
     }
 
     tests "deque" {
-        d : deque<int>;
-        before_each { d = new deque<int>(); }
+        d : deque<int_ref>;
+        before_each { d = new deque<int_ref>(); }
 
         test "deque new size" { expect(d.size()).should_be(0); }
         test "deque new is_empty" { expect(d.is_empty()); }
@@ -284,8 +284,8 @@ tests "suite.library.collections.queues" {
     }
 
     tests "priority_queue" {
-        pq : priority_queue<int>;
-        before_each { pq = new priority_queue<int>(ascending); }
+        pq : priority_queue<int_ref>;
+        before_each { pq = new priority_queue<int_ref>(ascending); }
 
         test "pq new size" { expect(pq.size()).should_be(0); }
         test "pq new is_empty" { expect(pq.is_empty()); }
@@ -331,8 +331,8 @@ tests "suite.library.collections.queues" {
 
         // largest first with the comparison turned around, and duplicates
         test "pq descending, with duplicates" {
-            big_first := new priority_queue<int>(descending);
-            extra := new list<int>();
+            big_first := new priority_queue<int_ref>(descending);
+            extra := new list<int_ref>();
             extra.add(7); extra.add(2); extra.add(9); extra.add(7);
             big_first.add_all(extra);
             expect(join(big_first.to_sorted_array())).should_be("9,7,7,2");

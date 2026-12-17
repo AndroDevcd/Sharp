@@ -87,7 +87,7 @@ class vm {
         return "$path";
     }
 
-    static def free_library(name: string): int {
+    static def free_library(name: string): int_ref {
         lib_name : _int8[] = get_lib_path(name);
         result :_int64 = 0;
 
@@ -100,7 +100,7 @@ class vm {
         return result;
     }
 
-    static def link_func(name: string, library: string): int {
+    static def link_func(name: string, library: string): int_ref {
         lib_name : _int8[] = get_lib_path(library);
         func_name := name.data;
         result : _int64 = 0;
@@ -135,7 +135,7 @@ class vm {
         return null;
     }
 
-    static def thread_create(daemon: _int64) : int {
+    static def thread_create(daemon: _int64) : int_ref {
         result: _int64;
         asm {
             movi adx, $std.io#__srt_global[_srt_thread_start]
@@ -147,7 +147,7 @@ class vm {
         return result;
     }
 
-    static def start_fiber(fib: fiber, t: thread?, args: object[]?, main: (object[]?)()) : int {
+    static def start_fiber(fib: fiber, t: thread?, args: object[]?, main: (object[]?)()) : int_ref {
         result: _int64;
         name := fib.name.data;
         threadid : _int64 = -1; // -1 to unbind from thread
@@ -168,7 +168,7 @@ class vm {
         return result;
     }
 
-    static def suspend_fiber(fib: fiber) : int {
+    static def suspend_fiber(fib: fiber) : int_ref {
         id : _int64 = fib.id;
         result: _int64;
 
@@ -181,7 +181,7 @@ class vm {
         return result;
     }
 
-    static def unsuspend_fiber(fib: fiber) : int {
+    static def unsuspend_fiber(fib: fiber) : int_ref {
         id : _int64 = fib.id;
         result: _int64;
 
@@ -194,7 +194,7 @@ class vm {
         return result;
     }
 
-    static def kill_fiber(fib: fiber) : int {
+    static def kill_fiber(fib: fiber) : int_ref {
         id : _int64 = fib.id;
         result: _int64;
 
@@ -207,7 +207,7 @@ class vm {
         return result;
     }
 
-    static def bind_fiber(fib: fiber, t: thread?) : int {
+    static def bind_fiber(fib: fiber, t: thread?) : int_ref {
         id : _int64 = fib.id;
         threadid : _int64 = -1; // -1 to unbind from thread (a number: it is pushed with ipushl)
 
@@ -225,7 +225,7 @@ class vm {
         return result;
     }
 
-    static def get_bound_fibers(t: thread?) : int {
+    static def get_bound_fibers(t: thread?) : int_ref {
         threadid : _int64;
         result: _int64;
 
@@ -241,7 +241,7 @@ class vm {
         return result;
     }
 
-    static def get_fiber_state(fib: fiber) : int {
+    static def get_fiber_state(fib: fiber) : int_ref {
         id : _int64 = fib.id;
         result: _int64;
 
@@ -293,7 +293,7 @@ class vm {
         return thread_result.at(result);
     }
 
-    static def get_os_time(tr : _int64) : long {
+    static def get_os_time(tr : _int64) : long_ref {
        result: _int64;
        asm {
           loadl ebx, [tr]
@@ -427,7 +427,7 @@ class vm {
         return no_val;
     }
 
-    static def hardware_concurrency() : int {
+    static def hardware_concurrency() : int_ref {
         result: _int64;
 
         asm {
@@ -438,7 +438,7 @@ class vm {
         return result;
     }
 
-    static def random_int() : int {
+    static def random_int() : int_ref {
         result: _int64;
 
         asm {
@@ -449,7 +449,7 @@ class vm {
         return result;
     }
 
-    static def random_int(min: _int64, max : _int64) : int {
+    static def random_int(min: _int64, max : _int64) : int_ref {
        result: _int64;
 
        asm {
@@ -462,7 +462,7 @@ class vm {
        return result;
     }
 
-    static def random_double() : double {
+    static def random_double() : double_ref {
         result: decimal;
 
         asm {
@@ -473,7 +473,7 @@ class vm {
         return result;
     }
 
-    static def random_double(min: decimal, max : decimal) : double {
+    static def random_double(min: decimal, max : decimal) : double_ref {
        result: decimal;
 
        asm {
@@ -486,7 +486,7 @@ class vm {
        return result;
     }
 
-    static def time_in_nanoseconds() : long {
+    static def time_in_nanoseconds() : long_ref {
         now: _int64;
 
         asm
@@ -512,7 +512,7 @@ class vm {
         }
     }
 
-    static def delay(tm: long) {
+    static def delay(tm: long_ref) {
        mills : _int64 = tm.value;
 
        asm {
@@ -521,7 +521,7 @@ class vm {
        }
     }
 
-    static def random_seed(seed : int) {
+    static def random_seed(seed : int_ref) {
         _seed : _int64 = seed.value;
        asm {
           loadl adx, [_seed]

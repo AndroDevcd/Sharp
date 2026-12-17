@@ -54,7 +54,7 @@ def type_parameter_test(context: analysis_context, node: _int64) : _int64 {
     left : _int64 = tree.first_child!![node];
     type_node : _int64 = tree.child_of_kind(node, N_TYPE);
     if(left < 0 || type_node < 0 || tree.kinds!![left] != N_IDENTIFIER) { return TYPE_TEST_NONE; }
-    if(tree.first_child!![left] >= 0) { return TYPE_TEST_NONE; }           // (`k<int>` is no type parameter)
+    if(tree.first_child!![left] >= 0) { return TYPE_TEST_NONE; }           // (`k<int_ref>` is no type parameter)
 
     name : string = name_at(context, left);
     // a local variable of that name is a value: the test is the ordinary one

@@ -69,7 +69,7 @@ def put_first(items: item[], replacement: item) {
 def make_names(n: decimal) : string[] {
     result := new string[n];
     for(i : decimal = 0; i < n; i++) {
-        index : int = i;
+        index : int_ref = i;
         result[i] = "name" + index;
     }
     return result;
@@ -309,20 +309,20 @@ tests "suite.arrays.objects" {
 
     // ---- arrays of number boxes
     test "int boxes from a list: 1 + 2 + 3" {
-        boxes := new int[] { 1, 2, 3 };
-        sum := new int(0);
+        boxes := new int_ref[] { 1, 2, 3 };
+        sum := new int_ref(0);
         foreach(n in boxes) {
             sum += n;
         }
         expect(sum.value).should_be(6);
     }
     test "+= on a box element" {
-        boxes := new int[] { 1, 2, 3 };
+        boxes := new int_ref[] { 1, 2, 3 };
         boxes[0] += 10;
         expect(boxes[0].value).should_be(11);
     }
     test "a new array of boxes holds nulls, not zeros" {
-        unset := new long[2];
+        unset := new long_ref[2];
         expect_null(unset[0]);
     }
 
@@ -331,10 +331,10 @@ tests "suite.arrays.objects" {
         mixed := new object[3];
         mixed[0] = new item("thing", 1);
         mixed[1] = new string("text");
-        mixed[2] = new int(5);
+        mixed[2] = new int_ref(5);
         expect((mixed[0] as item).name).named("an item").should_be("thing");
         expect(mixed[1] as string).named("a string").should_be("text");
-        expect((mixed[2] as int).value).named("an int").should_be(5);
+        expect((mixed[2] as int_ref).value).named("an int").should_be(5);
     }
 
     // ---- array fields

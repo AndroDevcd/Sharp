@@ -22,7 +22,7 @@ import (
  *      x : t = v;              store_local %x, %v (cut to t when t is a narrower integer)
  *      x : t;                  its start value, written explicitly: 0, 0.0 or null - the VM does
  *                              not clear new slots, and a declaration inside a loop starts again
- *                              every round (4.4); `n : int;` a new object of its class
+ *                              every round (4.4); `n : int_ref;` a new object of its class
  *      f(x);                   the call; a result nobody uses is dropped (`pop`)
  *      return v;               return_value %v; through a lock or a finally: exits.sharp
  *      if, when                branches.sharp
@@ -98,7 +98,7 @@ def effect_of(g: generator, e: bound_expression) {
     else { g.b.release(value_of(g, e)); }
 }
 
-/** `x : t = v;` stores v; `n : int;` makes its start object; `x : t;` is given 0, 0.0 or null */
+/** `x : t = v;` stores v; `n : int_ref;` makes its start object; `x : t;` is given 0, 0.0 or null */
 def generate_local_declaration(g: generator, declaration: bound_local_declaration) {
     variable := declaration.variable;
     if(declaration.is_injected == 1) {
@@ -121,7 +121,7 @@ def generate_local_declaration(g: generator, declaration: bound_local_declaratio
     if(lives_in_frame(variable) == 1) { slot = g.slot_of(variable, declaration.unit, declaration.node); }
     else { slot = g.temp_for(variable.type); }
     if(declaration.default_constructor != null) {
-        // `n : int;` starts as a new `int()`
+        // `n : int_ref;` starts as a new `int_ref()`
         constructor := declaration.default_constructor!!;
         if(constructor.owner == null || constructor.address < 0) { g.stop("a start object", declaration.unit, declaration.node); }
         if(constructor.makes_a_string() == 1) {

@@ -141,7 +141,7 @@ class every_route {
 }
 
 /** what a thread of the test does: 40 calls against the store, counting those let through */
-def hammer(args: object[]) : int {
+def hammer(args: object[]) : int_ref {
     store := args[0] as memory_rate_store;
     rule := args[1] as rate_rule;
     mine := args[2] as list<_int64>;
@@ -382,7 +382,7 @@ tests "suite.library.net.rate_limit" {
             entry := new rate_entry();
             rule := rule_of(100, 3600000, 10, 1000);
             calls_at(entry, rule, 1000000, 30);
-            expect(entry.long.count).should_be(10);
+            expect(entry.long_window.count).should_be(10);
         }
         test "the burst window lets calls through again as it passes" {
             entry := new rate_entry();
@@ -400,7 +400,7 @@ tests "suite.library.net.rate_limit" {
         test "a weight below 1 is 1" {
             entry := new rate_entry();
             rate_algorithm.check(entry, rule_of(10, 60000, 0, 0), 0, 1000000);
-            expect(entry.long.count).should_be(1);
+            expect(entry.long_window.count).should_be(1);
         }
         test "the remaining calls are said" {
             entry := new rate_entry();
@@ -445,7 +445,7 @@ tests "suite.library.net.rate_limit" {
             rule := rule_of(2, 60000, 0, 0);
             rule.mode = rate_rule.SHADOW;
             calls_at(entry, rule, 1000000, 6);
-            expect(entry.long.count).should_be(2);
+            expect(entry.long_window.count).should_be(2);
         }
         test "a burst window in shadow lets through and says so" {
             entry := new rate_entry();
@@ -459,7 +459,7 @@ tests "suite.library.net.rate_limit" {
             rule := rule_of(1, 60000, 0, 0);
             rule.mode = rate_rule.OFF;
             expect(calls_at(entry, rule, 1000000, 9)).should_be(9);
-            expect(entry.long.count).should_be(0);
+            expect(entry.long_window.count).should_be(0);
         }
         test "a clock that goes back does not break the window" {
             entry := new rate_entry();

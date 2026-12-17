@@ -21,7 +21,7 @@ class synced_list<T base _object_> : loopable<T> {
         items = new list<T>();
     }
 
-    synced_list(starting_capacity: int) {
+    synced_list(starting_capacity: int_ref) {
         items = new list<T>(starting_capacity);
     }
 
@@ -40,11 +40,11 @@ class synced_list<T base _object_> : loopable<T> {
         lock(self) { return items.sub_list(0, items.size()); }
     }
 
-    def operator[](index: int): T {
+    def operator[](index: int_ref): T {
         lock(self) { return items.at(index); }
     }
 
-    def at(index: int): T {
+    def at(index: int_ref): T {
         lock(self) { return items.at(index); }
     }
 
@@ -57,7 +57,7 @@ class synced_list<T base _object_> : loopable<T> {
     }
 
     /** Replace the element at a position; returns the element that was there. */
-    def put(index: int, element: T) : T {
+    def put(index: int_ref, element: T) : T {
         lock(self) { return items.put(index, element); }
     }
 
@@ -70,7 +70,7 @@ class synced_list<T base _object_> : loopable<T> {
         lock(self) { items.add_all(lst); }
     }
 
-    def insert(index: int, element: T) {
+    def insert(index: int_ref, element: T) {
         lock(self) { items.insert(index, element); }
     }
 
@@ -103,7 +103,7 @@ class synced_list<T base _object_> : loopable<T> {
         lock(self) { items.remove(val, compare_fun); }
     }
 
-    def remove_at(index: int) {
+    def remove_at(index: int_ref) {
         lock(self) { items.remove_at(index); }
     }
 

@@ -50,9 +50,9 @@ def println(data: decimal) { write_number(data, true, false); }
 def eprint(data: decimal) { write_out(text_of(data), false, true); }
 def eprintln(data: decimal) { write_out(text_of(data), true, true); }
 
-// (println of a `double` object is the printable one: its to_string)
-def print(data: double) { write_number(data.value, false, false); }
-def eprint(data: double) { write_out(text_of(data.value), false, true); }
+// (println of a `double_ref` object is the printable one: its to_string)
+def print(data: double_ref) { write_number(data.value, false, false); }
+def eprint(data: double_ref) { write_out(text_of(data.value), false, true); }
 
 
 // (an enum is printable: its name)
@@ -149,7 +149,7 @@ class console_line_end {
 }
 
 def read_line() : string {
-    ch : char;
+    ch : char_ref;
     message := new string_builder();
 
     // (the Enter key gives `\r` alone, so the line ends there; input that has "\r\n" line ends
@@ -172,7 +172,7 @@ def read_line() : string {
 }
 
 def read_passwd() : string {
-    ch : char;
+    ch : char_ref;
     message := new string_builder();
 
     ch = read_raw_char();
@@ -186,12 +186,12 @@ def read_passwd() : string {
 }
 
 /** the next character typed, shown on the screen; -1 when the input has ended */
-def read_char() : char {
+def read_char() : char_ref {
     return get<console_device>().read_char(true);
 }
 
 /** the next character typed, not shown (a password); -1 when the input has ended */
-def read_raw_char() : char {
+def read_raw_char() : char_ref {
     return get<console_device>().read_char(false);
 }
 
@@ -222,13 +222,13 @@ def flush() {
 
 
 /** milliseconds since 1970-01-01T00:00:00Z (dates, durations and clocks: std.time) */
-def utc_mills() : long {
+def utc_mills() : long_ref {
     now : _int64 = get<time_source>().nanos() / 1000000;       // (the real clock, or a test's: std, time_source)
     return now;
 }
 
 /** nanoseconds since 1970-01-01T00:00:00Z */
-def nano_time() : long {
+def nano_time() : long_ref {
     now : _int64 = get<time_source>().nanos();
     return now;
 }
@@ -237,7 +237,7 @@ def nano_time() : long {
  * End the program with `val` as its exit code (0: all went well). Inside a test it ends the test
  * instead - it throws a program_exit (std) the test can read with exit_code_of { } (std.testing).
  */
-def exit(val : int) {
+def exit(val : int_ref) {
     if(program_exit.ends_the_test != 0) { throw new program_exit(val.value); }
     vm.exit(val.value);
 }

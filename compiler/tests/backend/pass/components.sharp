@@ -31,7 +31,7 @@ component app {
     single { new database("main") }                         // found by its type
     factory("worker") { new worker(get()) }                 // `get()`: the type of the parameter - a database
     factory { new worker(get(), get()) }                    // two of them: the overload with a logger (from the main component)
-    single("port") { 8080 }                                 // a number (an `int` object), by name
+    single("port") { 8080 }                                 // a number (an `int_ref` object), by name
     single("greeting") { "hello" }                          // a string
     single { new registry<string>() }                       // a generic class: the instance is made here
     single { { x: decimal -> (decimal) return x * 2; } }    // a function value
@@ -76,7 +76,7 @@ def main() {
     a := get<database>(app);                                // by type, in one component
     b := get<worker>("worker");                             // by name
     c := get("worker", app);                                // name and component decide: no type needed
-    d := get<int>("port", backup);                          // `{ 9090 }` is an `int`, as `x := 9090;` would be
+    d := get<int_ref>("port", backup);                          // `{ 9090 }` is an `int_ref`, as `x := 9090;` would be
     e := get<logger>();                                     // only the main component has one
     f := get<registry<string>>();
     g := get<(decimal)(decimal)>();
@@ -110,8 +110,8 @@ obfuscate -keep {
     "std", "std.io",
     point, point.x, point.move(decimal, decimal), point.move(string), point.origin(), point(decimal),
     point.inner, point.inner.depth, color, color.red,
-    start(string[]), total, app#total, std#string, std#string.at(int), list<int>,
-    list.add(T), dictionary<string, int>
+    start(string[]), total, app#total, std#string, std#string.at(int_ref), list<int_ref>,
+    list.add(T), dictionary<string, int_ref>
 }
 obfuscate -keep_inclusive { list, point }
 obfuscate -inclusive { color }

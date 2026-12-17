@@ -34,7 +34,7 @@ mutate string {
      * Throws illegal_argument_exception if the delimiter is empty or the limit
      * is negative.
      */
-    def split(delimiter: string, limit: int): string[] {
+    def split(delimiter: string, limit: int_ref): string[] {
         m : decimal = sizeof(delimiter.data);
         max_parts : decimal = limit.value;
         if(m == 0) throw new illegal_argument_exception("split: the delimiter cannot be empty");
@@ -173,7 +173,7 @@ mutate string {
      * An empty string gives an array of length 0.
      * Throws illegal_argument_exception if size is not at least 1.
      */
-    def chunked(chunk_size: int): string[] {
+    def chunked(chunk_size: int_ref): string[] {
         step : decimal = chunk_size.value;
         if(step < 1) throw new illegal_argument_exception("chunked: the size must be at least 1: $chunk_size");
 

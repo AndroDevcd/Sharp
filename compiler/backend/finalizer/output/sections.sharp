@@ -75,32 +75,32 @@ class executable_options {
 
 /** the header: 0F, the letters SEF, fifteen 00 bytes, the signature 07 1B 0C */
 def write_header(out: byte_buffer) {
-    out.byte(0x0f);
+    out.int8(0x0f);
     out.raw_text("SEF");
-    for(i : _int64 = 0; i < 15; i++) { out.byte(0); }
-    out.byte(0x07);
-    out.byte(0x1b);
-    out.byte(0x0c);
+    for(i : _int64 = 0; i < 15; i++) { out.int8(0); }
+    out.int8(0x07);
+    out.int8(0x1b);
+    out.int8(0x0c);
 }
 
 /** the manifest: thirteen entries, each a one-byte tag and a value (codegen.md 3.3) */
 def write_manifest(out: byte_buffer, layout: program_layout, options: executable_options) {
-    out.byte(EXE_MANIFEST);
-    out.byte(0x02); out.text(options.application);
-    out.byte(0x04); out.text(options.version);
-    out.byte(0x05); out.flag_char(options.debug);
-    out.byte(0x06); out.int32(layout.entry!!.address);
-    out.byte(0x07); out.int32(layout.functions.size());
-    out.byte(0x08); out.int32(layout.classes.size());
-    out.byte(0x09); out.number_text(EXE_FILE_VERSION);
-    out.byte(0x0c); out.int32(layout.strings.count());
-    out.byte(0x0e); out.number_text(options.target);
-    out.byte(0x0f); out.int32(layout.files.count());
-    out.byte(0x1b); out.int32(layout.fiber_slots.value);
-    out.byte(0x1c); out.int32(layout.constants.count());
-    out.byte(0x2a); out.int32(layout.application_id);
-    out.byte(0x0a);
-    out.byte(0x03);
+    out.int8(EXE_MANIFEST);
+    out.int8(0x02); out.text(options.application);
+    out.int8(0x04); out.text(options.version);
+    out.int8(0x05); out.flag_char(options.debug);
+    out.int8(0x06); out.int32(layout.entry!!.address);
+    out.int8(0x07); out.int32(layout.functions.size());
+    out.int8(0x08); out.int32(layout.classes.size());
+    out.int8(0x09); out.number_text(EXE_FILE_VERSION);
+    out.int8(0x0c); out.int32(layout.strings.count());
+    out.int8(0x0e); out.number_text(options.target);
+    out.int8(0x0f); out.int32(layout.files.count());
+    out.int8(0x1b); out.int32(layout.fiber_slots.value);
+    out.int8(0x1c); out.int32(layout.constants.count());
+    out.int8(0x2a); out.int32(layout.application_id);
+    out.int8(0x0a);
+    out.int8(0x03);
 }
 
 /**
@@ -134,20 +134,20 @@ def write_type(out: byte_buffer, type: resolved_type?, layout: program_layout) {
 
 /** the symbol section: the function-type table, then one record per class (codegen.md 3.5) */
 def write_symbols(out: byte_buffer, layout: program_layout) {
-    out.byte(EXE_SYMBOLS);
+    out.int8(EXE_SYMBOLS);
     types := layout.function_types.types;
     out.int32(types.size());
     for(i : _int64 = 0; i < types.size(); i++) {
         type := types.at(i);
-        out.byte(EXE_FUNCTION_TYPE);
+        out.int8(EXE_FUNCTION_TYPE);
         out.int32(type.parameters!!.size());
         for(j : _int64 = 0; j < type.parameters!!.size(); j++) { write_type(out, type.parameters!!.at(j), layout); }
         write_type(out, type.result, layout);
     }
     field_guid := new numbered(1);
     for(i : _int64 = 0; i < layout.classes.size(); i++) { write_class(out, layout.classes.at(i), layout, field_guid); }
-    out.byte(0x0a);
-    out.byte(EXE_END);
+    out.int8(0x0a);
+    out.int8(EXE_END);
 }
 
 /**
@@ -157,7 +157,7 @@ def write_symbols(out: byte_buffer, layout: program_layout) {
  * through the methods last to first, so a function of a class below wins).
  */
 def write_class(out: byte_buffer, made: class_layout, layout: program_layout, field_guid: numbered) {
-    out.byte(EXE_CLASS);
+    out.int8(EXE_CLASS);
     out.int32(made.address);
     if(made.owner_layout != null) { out.int32(made.owner_layout!!.address); } else { out.int32(0 - 1); }
     if(made.base_layout != null) { out.int32(made.base_layout!!.address); } else { out.int32(0 - 1); }
@@ -187,15 +187,15 @@ def write_class(out: byte_buffer, made: class_layout, layout: program_layout, fi
     for(i : _int64 = 0; i < chain.size(); i++) {
         methods := chain.at(i).methods;
         for(j : _int64 = 0; j < methods.size(); j++) {
-            out.byte(EXE_FUNCTION);
+            out.int8(EXE_FUNCTION);
             out.int32(methods.at(j).address);
-            out.byte(0);
+            out.int8(0);
         }
     }
     for(i : _int64 = 0; i < made.interface_layouts.size(); i++) {
-        out.byte(EXE_INTERFACE);
+        out.int8(EXE_INTERFACE);
         out.int32(made.interface_layouts.at(i).address);
-        out.byte(0);
+        out.int8(0);
     }
 }
 
@@ -215,7 +215,7 @@ def classes_from_the_top(made: class_layout) : list<class_layout> {
 /** one field record: a field, a global, an enum value, or @static_init_flag */
 def write_field(out: byte_buffer, declared: sharp_declaration, layout: program_layout, field_guid: numbered) {
     holder : class_layout = layout_holding(declared, layout);
-    out.byte(EXE_FIELD);
+    out.int8(EXE_FIELD);
     name : string = declared.name;
     if(declared.kind == D_FIELD && (declared as sharp_field).name_in_executable != null) {
         name = (declared as sharp_field).name_in_executable!!;      // renamed by obfuscation (6.17)
@@ -244,8 +244,8 @@ def write_field(out: byte_buffer, declared: sharp_declaration, layout: program_l
         type_without_array(out, field.value_type, layout);
     }
     out.int32(holder.address);
-    out.byte(0);
-    out.byte(0);
+    out.int8(0);
+    out.int8(0);
 }
 
 /** a field's type: written as for any type, but the array flag stands before it in a field record */
@@ -278,28 +278,28 @@ def layout_holding(declared: sharp_declaration, layout: program_layout) : class_
 
 /** the string section: every text a `newstring` names, by number (codegen.md 3.6) */
 def write_strings(out: byte_buffer, layout: program_layout) {
-    out.byte(EXE_SECTION);
+    out.int8(EXE_SECTION);
     texts := layout.strings.texts;
     for(i : _int64 = 0; i < texts.size(); i++) {
         text := texts.at(i);
-        out.byte(EXE_STRING);
+        out.int8(EXE_STRING);
         out.int32(sizeof(text.data));
         out.raw_text(text);
     }
-    out.byte(0x0a);
-    out.byte(EXE_END);
+    out.int8(0x0a);
+    out.int8(EXE_END);
 }
 
 /** the constant section: every decimal `ldc` loads, as the text strtod reads back exactly */
 def write_constants(out: byte_buffer, layout: program_layout) {
-    out.byte(EXE_SECTION);
+    out.int8(EXE_SECTION);
     texts := layout.constants.texts;
     for(i : _int64 = 0; i < texts.size(); i++) {
-        out.byte(EXE_CONSTANT);
+        out.int8(EXE_CONSTANT);
         out.text(texts.at(i));
     }
-    out.byte(0x0a);
-    out.byte(EXE_END);
+    out.int8(0x0a);
+    out.int8(EXE_END);
 }
 
 /**
@@ -308,11 +308,11 @@ def write_constants(out: byte_buffer, layout: program_layout) {
  * what the VM needs to call it (codegen.md 3.7).
  */
 def write_function_records(out: byte_buffer, layout: program_layout) {
-    out.byte(EXE_DATA);
+    out.int8(EXE_DATA);
     for(i : _int64 = 0; i < layout.functions.size(); i++) {
         made := layout.functions.at(i);
         code : function_code = made.code!!;
-        out.byte(EXE_FUNCTION);
+        out.int8(EXE_FUNCTION);
         out.int32(made.address);
         out.int32(made.address);                    // the guid
         out.text(made.name);
@@ -348,8 +348,8 @@ def write_function_records(out: byte_buffer, layout: program_layout) {
         // tests' entry, a function of a test file (layout/kept.sharp, is_test_code) - which a
         // coverage report leaves out; `-` anything else. One file may hold both (a "really mixed"
         // file: the program's code beside its tests), so it is said per function, not per file.
-        if(is_test_code(layout.analysed, made.of) == 1) { out.byte('t'); }
-        else { out.byte('-'); }
+        if(is_test_code(layout.analysed, made.of) == 1) { out.int8('t'); }
+        else { out.int8('-'); }
     }
 }
 
@@ -380,12 +380,12 @@ def write_try_records(out: byte_buffer, code: function_code) {
             out.int32(record.catch_classes.at(j));
         }
         if(record.has_finally == 1) {
-            out.byte(1);
+            out.int8(1);
             out.int32(record.finally_start);
             out.int32(record.finally_end);
             out.int32(record.finally_slot);
         } else {
-            out.byte(0);
+            out.int8(0);
         }
     }
 }
@@ -394,11 +394,11 @@ def write_try_records(out: byte_buffer, code: function_code) {
 def write_code(out: byte_buffer, layout: program_layout) {
     for(i : _int64 = 0; i < layout.functions.size(); i++) {
         words := layout.functions.at(i).code!!.words;
-        out.byte(EXE_CODE_RECORD);
+        out.int8(EXE_CODE_RECORD);
         for(j : _int64 = 0; j < words.count; j++) { out.int32(words.at(j)); }
     }
-    out.byte(0x0a);
-    out.byte(EXE_END);
+    out.int8(0x0a);
+    out.int8(EXE_END);
 }
 
 /** the letter that says whose code a source file is (write_meta has the list) */
@@ -437,16 +437,16 @@ def whose_file(layout: program_layout, unit: source_unit, options: executable_op
  *      w   written by the compiler                 (the classes of mock<t>() and subject<t>())
  */
 def write_meta(out: byte_buffer, layout: program_layout, options: executable_options) {
-    out.byte(EXE_META);
+    out.int8(EXE_META);
     files := layout.files.texts;
     for(i : _int64 = 0; i < files.size(); i++) {
-        out.byte(EXE_FILE);
+        out.int8(EXE_FILE);
         out.text(files.at(i));
-        out.byte(whose_file(layout, layout.file_units.at(i), options));
+        out.int8(whose_file(layout, layout.file_units.at(i), options));
         if(options.debug != 0) { write_source_text(out, layout.file_units.at(i)); }
     }
-    out.byte(0x0a);
-    out.byte(EXE_END);
+    out.int8(0x0a);
+    out.int8(EXE_END);
 }
 
 /**
@@ -464,15 +464,15 @@ def write_meta(out: byte_buffer, layout: program_layout, options: executable_opt
 def write_externs(out: byte_buffer, layout: program_layout, options: executable_options) {
     externs := extern_functions_of(layout);
     if(externs.size() == 0) { return; }
-    out.byte(EXE_EXTERNS);
+    out.int8(EXE_EXTERNS);
     if(sizeof(options.project_folder.data) > 0) {
-        out.byte(EXE_EXTERN_PROJECT);
+        out.int8(EXE_EXTERN_PROJECT);
         out.text(options.project_folder);
     }
     if(options.c_library_places != null) {
         places := options.c_library_places!!;
         for(i : _int64 = 0; i + 2 < places.size(); i = i + 3) {
-            out.byte(EXE_EXTERN_PLACE);
+            out.int8(EXE_EXTERN_PLACE);
             out.text(places.at(i));
             out.text(places.at(i + 1));
             out.text(places.at(i + 2));
@@ -480,14 +480,14 @@ def write_externs(out: byte_buffer, layout: program_layout, options: executable_
     }
     for(i : _int64 = 0; i < externs.size(); i++) {
         entry := externs.at(i);
-        out.byte(EXE_EXTERN);
+        out.int8(EXE_EXTERN);
         out.int32(entry.made.address);
         out.text(entry.library);
         out.text(entry.symbol);
         out.text(entry.signature);
     }
-    out.byte(0x0a);
-    out.byte(EXE_END);
+    out.int8(0x0a);
+    out.int8(EXE_END);
 }
 
 /** the text of one source file as the meta section carries it: its length, its characters, 00 */
@@ -495,11 +495,11 @@ def write_source_text(out: byte_buffer, unit: source_unit) {
     parsed := unit.parsed;
     if(parsed == null) {
         out.int32(0);
-        out.byte(0);
+        out.int8(0);
         return;
     }
     characters : _int8[] = parsed!!.source;
     out.int32(sizeof(characters));
-    for(i : _int64 = 0; i < sizeof(characters); i++) { out.byte(characters[i]); }
-    out.byte(0);
+    for(i : _int64 = 0; i < sizeof(characters); i++) { out.int8(characters[i]); }
+    out.int8(0);
 }

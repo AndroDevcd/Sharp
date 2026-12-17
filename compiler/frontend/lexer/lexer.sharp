@@ -192,6 +192,13 @@ def keyword_list() : string[] {
              "component", "single", "factory", "bool", "inline" };
 }
 
+/** pairs: a plain number type's name, and the keyword it is the same token as */
+def plain_number_names() : string[] {
+    return { "long", "_int64", "int", "_int32", "short", "_int16", "char", "_int8",
+             "ulong", "_uint64", "uint", "_uint32", "ushort", "_uint16", "uchar", "_uint8", "byte", "_uint8",
+             "double", "decimal" };
+}
+
 /** the hash the scanner computes over an identifier: h = h * 31 + c, kept in 31 bits, never 0 */
 def hash_of(text: _int8[]) : _int64 {
     h : _int64 = 0;
@@ -244,6 +251,18 @@ def build_tables() : lexer_tables {
         hashes[slot] = h;
         kinds[slot] = T_KEYWORD + i;
         texts[slot] = words[i];
+    }
+    // the plain number types by their names (long, int, double ...): the same tokens as the words they stand for
+    aliases := plain_number_names();
+    for(i : _int64 = 0; i < sizeof(aliases); i += 2) {
+        target : _int64 = 0 - 1;
+        for(j : _int64 = 0; j < sizeof(words); j++) { if(words[j] == aliases[i + 1]) { target = j; } }
+        h : _int64 = hash_of(aliases[i].data!!);
+        slot : _int64 = h & 255;
+        while(hashes[slot] != 0) { slot = (slot + 1) & 255; }
+        hashes[slot] = h;
+        kinds[slot] = T_KEYWORD + target;
+        texts[slot] = aliases[i];
     }
     t.keyword_hash = hashes;
     t.keyword_kind = kinds;

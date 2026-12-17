@@ -27,7 +27,7 @@ import (
  *   - every generic function as written is listed (sharp_program.generic_functions)
  *     and its declaration is checked;
  *   - `instantiate_function` is provided for the calls stage, which is the
- *     one that meets `largest<int>(...)`.
+ *     one that meets `largest<int_ref>(...)`.
  *
  * A generic function inside a generic class is copied into each instance of
  * the class like any other member and is still a blueprint there (its own T
@@ -36,7 +36,7 @@ import (
  *
  *      E0358   two generic functions of one name with the same NUMBER of type
  *              parameters and the same NUMBER of parameters in one place. A
- *              call says `name<int, string>(a, b)`: the two numbers are what
+ *              call says `name<int_ref, string>(a, b)`: the two numbers are what
  *              pick the blueprint, the parameter types are only known after.
  *              (So `def fetch<T>(route: string)` and `def fetch<T>(route: string,
  *              extras: ()())` stand side by side: every blueprint the type
@@ -49,7 +49,7 @@ import (
  * a promise that every class below has it; which one runs is decided at run
  * time by the object's class, through a table with one entry per function
  * (backend.md 7.7.3). A generic function is not one function: every call
- * `f<int>(...)`, `f<string>(...)` makes its own from the text, and which
+ * `f<int_ref>(...)`, `f<string>(...)` makes its own from the text, and which
  * ones exist is only known when the whole program has been read. There is
  * no entry to look up. So a generic function always has its body where it
  * is declared and is never `override`. [differs from the C++ compiler, which

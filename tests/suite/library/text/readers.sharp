@@ -19,7 +19,7 @@ def show(parts: string[]): string {
     return string.of_int(sizeof(parts)) + ":" + joined;
 }
 
-def is_not_semicolon(c: char): bool {
+def is_not_semicolon(c: char_ref): bool {
     return c.value != ';';
 }
 
@@ -407,7 +407,7 @@ tests "suite.library.text.readers" {
     test "read_while with a function, skip_while with a lambda, read_until without the delimiter" {
         fields := new string_reader("abc;def");
         expect(fields.read_while(is_not_semicolon)).named("read_while with a function").should_be("abc");
-        expect(fields.skip_while({ c: char -> (bool) return c.value == ';'; })).named("skip_while with a lambda").should_be(1);
+        expect(fields.skip_while({ c: char_ref -> (bool) return c.value == ';'; })).named("skip_while with a lambda").should_be(1);
         expect(fields.read_until("#")).named("read_until without the delimiter reads to the end").should_be("def");
     }
     tests "strict" {

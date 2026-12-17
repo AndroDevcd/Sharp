@@ -88,15 +88,15 @@ stable class shapes {
         m := new mesh();
         if(sides < 3) { sides = 3; }
         lean : decimal = bottom - top;                          // how much the side leans in: its facing tips up by this
-        long : decimal = sqrt(height * height + lean * lean);
-        if(long <= 0) { long = 1; }
+        length_of : decimal = sqrt(height * height + lean * lean);
+        if(length_of <= 0) { length_of = 1; }
         for(j : _int64 = 0; j <= sides; j++) {
             turn : decimal = PI_VALUE * 2 * j / sides;
             cx : decimal = cos(turn);
             cz : decimal = sin(turn);
             u : decimal = 1 - 1.0 * j / sides;
-            m.corner(top * cx, height / 2, top * cz, cx * height / long, lean / long, cz * height / long, u, 0);
-            m.corner(bottom * cx, 0 - height / 2, bottom * cz, cx * height / long, lean / long, cz * height / long, u, 1);
+            m.corner(top * cx, height / 2, top * cz, cx * height / length_of, lean / length_of, cz * height / length_of, u, 0);
+            m.corner(bottom * cx, 0 - height / 2, bottom * cz, cx * height / length_of, lean / length_of, cz * height / length_of, u, 1);
         }
         for(j : _int64 = 0; j < sides; j++) {
             if(top > 0) { m.triangle(j * 2, j * 2 + 2, j * 2 + 3); }

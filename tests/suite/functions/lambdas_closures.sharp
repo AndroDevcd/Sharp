@@ -59,14 +59,14 @@ def count_matching(numbers: decimal[], wanted: (decimal)(bool)) : decimal {
 
 /** every call makes a new counter that starts at 0 */
 def make_counter() : ()(decimal) {
-    count := new int(0);
+    count := new int_ref(0);
     next : ()(decimal) = { -> (decimal) count += 1; return count.value; };
     return next;
 }
 
 /** a function that adds `amount` to its argument */
 def make_adder(amount: decimal) : (decimal)(decimal) {
-    kept := new int(amount);
+    kept := new int_ref(amount);
     add : (decimal)(decimal) = { x: decimal -> (decimal) return x + kept.value; };
     return add;
 }
@@ -81,7 +81,7 @@ def make_mover(target: point) : (decimal)() {
 /** a function that hands out the numbers of its own private array, one by one */
 def make_reader() : ()(decimal) {
     values := new decimal[] { 10, 20, 30 };
-    position := new int(0);
+    position := new int_ref(0);
     read : ()(decimal) = { -> (decimal)
         current : decimal = values[position.value];
         position += 1;
@@ -149,7 +149,7 @@ tests "suite.functions.lambdas_closures" {
         expect_false(is_big(1));
     }
     test "int object in, int object out" {
-        square : (int)(int) = { n: int -> (int) return n * n; };
+        square : (int_ref)(int_ref) = { n: int_ref -> (int_ref) return n * n; };
         expect(square(6).value).should_be(36);
     }
 
@@ -220,7 +220,7 @@ tests "suite.functions.lambdas_closures" {
 
     // ---- a closure changes the int box it captured
     test "a closure changes the int box it captured, and sees a change made outside it" {
-        n := new int(5);
+        n := new int_ref(5);
         add_three : ()() = { -> n += 3; };
         add_three();
         expect(n.value).named("after one call").should_be(8);
@@ -233,17 +233,17 @@ tests "suite.functions.lambdas_closures" {
 
     // ---- closures as arguments
     test "closure passed to a function" {
-        hits := new int(0);
+        hits := new int_ref(0);
         run({ -> hits += 1; });
         expect(hits.value).should_be(1);
     }
     test "closure called 4 times by a function" {
-        hits := new int(1);
+        hits := new int_ref(1);
         run_times({ -> hits += 10; }, 4);
         expect(hits.value).should_be(41);
     }
     test "closure variable passed to a function" {
-        n := new int(114);
+        n := new int_ref(114);
         add_three : ()() = { -> n += 3; };
         run_times(add_three, 2);
         expect(n.value).should_be(120);
@@ -251,7 +251,7 @@ tests "suite.functions.lambdas_closures" {
 
     // ---- several closures sharing one captured object
     test "several closures sharing one captured object" {
-        shared := new int(0);
+        shared := new int_ref(0);
         up : ()() = { -> shared += 1; };
         down : ()() = { -> shared -= 1; };
         read : ()(decimal) = { -> (decimal) return shared.value; };
@@ -308,7 +308,7 @@ tests "suite.functions.lambdas_closures" {
         expect(counter()).named("first call").should_be(1);
         expect(counter()).named("second call").should_be(2);
         expect(counter()).named("third call").should_be(3);
-        hits := new int(0);
+        hits := new int_ref(0);
         hits += 1000;
         expect(counter()).named("still counting after other work").should_be(4);
     }

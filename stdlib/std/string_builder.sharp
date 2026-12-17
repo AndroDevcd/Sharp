@@ -51,12 +51,12 @@ class string_builder : loopable<_int8> {
     }
 
     /** A builder that starts with the one character `ch`. */
-    string_builder(ch: char) {
+    string_builder(ch: char_ref) {
         append(ch.value);
     }
 
     /** A builder that starts with the given characters. */
-    string_builder(str : char[]) {
+    string_builder(str : char_ref[]) {
         reserve(sizeof(str));
         foreach(ch in str) {
             data[cursor++] = ch.value;
@@ -74,7 +74,7 @@ class string_builder : loopable<_int8> {
     }
 
     /** A builder that starts with the characters of `str` from position `offset` to its end. */
-    string_builder(str : _int8[], offset: int) {
+    string_builder(str : _int8[], offset: int_ref) {
         count : _int64 = sizeof(str) - offset.value;
         if(offset.value < 0 || count < 0)
             throw bounds_error(offset);
@@ -126,7 +126,7 @@ class string_builder : loopable<_int8> {
     }
 
     /** Grows the buffer, if needed, so that `space_required` more characters fit. */
-    def expand(space_required : int) {
+    def expand(space_required : int_ref) {
         reserve(space_required.value);
     }
 
@@ -171,7 +171,7 @@ class string_builder : loopable<_int8> {
     override def get_elements() := to_array();
 
     /** Appends one character. Returns this builder. */
-    def append(c: char) := append(c.value);
+    def append(c: char_ref) := append(c.value);
 
     /** the word `true` or `false` */
     def append(flag: bool) : string_builder {
@@ -202,7 +202,7 @@ class string_builder : loopable<_int8> {
      * Appends the first `len` characters of `immstr`. Returns this builder.
      * Throws error if len is negative or larger than the array.
      */
-    def append(immstr: _int8[], len: int) : string_builder
+    def append(immstr: _int8[], len: int_ref) : string_builder
     {
         if(immstr == null) return self;
         if(len.value < 0)
@@ -293,16 +293,16 @@ class string_builder : loopable<_int8> {
     }
 
     /**
-     * The character at `pos` as a `char` object.
+     * The character at `pos` as a `char_ref` object.
      * Throws out_of_bounds_exception if pos is not a position inside the text.
      */
-    def at(pos : int) : char {
+    def at(pos : int_ref) : char_ref {
         if(pos.value >= cursor || pos.value < 0)
             throw bounds_error(pos);
         return data[pos.value];
     }
 
-    def operator[](pos: int) : char {
+    def operator[](pos: int_ref) : char_ref {
         return at(pos);
     }
 
@@ -403,7 +403,7 @@ class string_builder : loopable<_int8> {
      * Throws out_of_bounds_exception if start_pos is not inside the text or end_pos is beyond it,
      * illegal_argument_exception if end_pos is less than start_pos.
      */
-    public def substring(start_pos: int, end_pos: int) : string_builder {
+    public def substring(start_pos: int_ref, end_pos: int_ref) : string_builder {
         if((start_pos.value >= cursor) || (start_pos.value < 0))
             throw bounds_error(start_pos);
         if(end_pos.value < start_pos.value)
@@ -422,7 +422,7 @@ class string_builder : loopable<_int8> {
         return str;
     }
 
-    private def bounds_error(pos : int) : out_of_bounds_exception {
+    private def bounds_error(pos : int_ref) : out_of_bounds_exception {
         return new out_of_bounds_exception("Index out of bounds exception at: $pos with size of: ${size()}");
     }
 

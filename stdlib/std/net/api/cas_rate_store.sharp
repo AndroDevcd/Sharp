@@ -5,7 +5,7 @@ import ( std.io )
 /** the numbers of one rate_entry as one short text, and back: what a shared backend keeps under a caller's key */
 class rate_codec {
     static def encode(entry: rate_entry) : string {
-        return "1," + (entry.long.fresh ? 1 : 0) + "," + entry.long.start + "," + entry.long.count + "," + entry.long.prev
+        return "1," + (entry.long_window.fresh ? 1 : 0) + "," + entry.long_window.start + "," + entry.long_window.count + "," + entry.long_window.prev
             + "," + (entry.burst.fresh ? 1 : 0) + "," + entry.burst.start + "," + entry.burst.count + "," + entry.burst.prev
             + "," + entry.burst_logged + "," + entry.touched + "," + entry.keep_ms;
     }
@@ -16,10 +16,10 @@ class rate_codec {
             throw new illegal_state_exception("a rate limit key holds something this version does not know: " + text);
         }
         entry := new rate_entry();
-        entry.long.fresh = io_strings.parse_int(parts.at(1)) != 0;
-        entry.long.start = io_strings.parse_int(parts.at(2));
-        entry.long.count = io_strings.parse_int(parts.at(3));
-        entry.long.prev = io_strings.parse_int(parts.at(4));
+        entry.long_window.fresh = io_strings.parse_int(parts.at(1)) != 0;
+        entry.long_window.start = io_strings.parse_int(parts.at(2));
+        entry.long_window.count = io_strings.parse_int(parts.at(3));
+        entry.long_window.prev = io_strings.parse_int(parts.at(4));
         entry.burst.fresh = io_strings.parse_int(parts.at(5)) != 0;
         entry.burst.start = io_strings.parse_int(parts.at(6));
         entry.burst.count = io_strings.parse_int(parts.at(7));

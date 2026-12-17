@@ -120,7 +120,7 @@ def request_text(path: string, extra: string) : string {
 
 def milliseconds() : decimal { return system_clock.instance.millis(); }
 
-def one_get(args: object[]) : int {
+def one_get(args: object[]) : int_ref {
     address : string = (args[0] as web_text).text;
     count : _int64 = (args[1] as web_count).n;
     for(i : _int64 = 0; i < count; i++) {
@@ -144,7 +144,7 @@ class web_count {
     web_count(n: _int64) { self->n = n; }
 }
 
-def slow_get(args: object[]) : int {
+def slow_get(args: object[]) : int_ref {
     address : string = (args[0] as web_text).text;
     try {
         answer := new http_client().send(new http_request("GET", address));
@@ -155,7 +155,7 @@ def slow_get(args: object[]) : int {
     return 0;
 }
 
-def stop_in_thread(args: object[]) : int {
+def stop_in_thread(args: object[]) : int_ref {
     web := args[0] as http_server;
     web_rig.seen = web.shutdown((args[1] as web_count).n) ? 1 : 0;
     return 0;

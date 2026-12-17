@@ -8,7 +8,7 @@ import ( std.testing, std.collections )
  */
 
 /** "1,2,3" for a list of ints */
-def join(items: list<int>) : string {
+def join(items: list<int_ref>) : string {
     text := "";
     for(i : decimal = 0; i < items.size(); i++) {
         if(i > 0) text = text + ",";
@@ -39,8 +39,8 @@ def next_seed(seed: decimal) : decimal { return (seed * 7919 + 104729) % 1000003
 
 tests "suite.library.collections.hash" {
     tests "linked_hash_map" {
-        m : linked_hash_map<string, int>;
-        before_each { m = new linked_hash_map<string, int>(); }
+        m : linked_hash_map<string, int_ref>;
+        before_each { m = new linked_hash_map<string, int_ref>(); }
 
         test "map new size" { expect(m.size()).should_be(0); }
         test "map new is_empty" { expect(m.is_empty()); }
@@ -132,7 +132,7 @@ tests "suite.library.collections.hash" {
             // (`.value = 500` with a number literal would not replace the int object but
             // overwrite the number inside it - and the map shares that object)
             test "map entry is a copy" {
-                m.entries().at(0).value = new int(500);
+                m.entries().at(0).value = new int_ref(500);
                 expect(m.at("one")!!.value).should_be(11);
             }
 
@@ -168,7 +168,7 @@ tests "suite.library.collections.hash" {
                 }
                 test "map put_all adds new keys at the end and overwrites the others" {
                     m.put("one", 1);
-                    other := new linked_hash_map<string, int>();
+                    other := new linked_hash_map<string, int_ref>();
                     other.put("one", 100);
                     other.put("five", 5);
                     m.put_all(other);
@@ -192,9 +192,9 @@ tests "suite.library.collections.hash" {
 
     // int keys, negative keys included
     tests "int_keys" {
-        squares : linked_hash_map<int, int>;
+        squares : linked_hash_map<int_ref, int_ref>;
         before_each {
-            squares = new linked_hash_map<int, int>();
+            squares = new linked_hash_map<int_ref, int_ref>();
             for(i : decimal = 0 - 5; i <= 5; i++) squares.put(i, i * i);
         }
 
@@ -241,9 +241,9 @@ tests "suite.library.collections.hash" {
 
     // scale: 5000 keys (the table grows many times), checked against the formula
     tests "big_map" {
-        big : linked_hash_map<int, int>;
+        big : linked_hash_map<int_ref, int_ref>;
         before_each {
-            big = new linked_hash_map<int, int>();
+            big = new linked_hash_map<int_ref, int_ref>();
             for(i : decimal = 0; i < 5000; i++) big.put(i * 7, i);
         }
 
@@ -278,8 +278,8 @@ tests "suite.library.collections.hash" {
     }
 
     tests "hash_set" {
-        s : hash_set<int>;
-        before_each { s = new hash_set<int>(); }
+        s : hash_set<int_ref>;
+        before_each { s = new hash_set<int_ref>(); }
 
         test "set new size" { expect(s.size()).should_be(0); }
         test "set new is_empty" { expect(s.is_empty()); }
@@ -326,7 +326,7 @@ tests "suite.library.collections.hash" {
 
             test "set add_all(list) counts the new ones" {
                 s.remove(1);
-                more := new list<int>();
+                more := new list<int_ref>();
                 more.add(2); more.add(5); more.add(6); more.add(5);
                 expect(s.add_all(more)).should_be(2);
                 expect(join(s.to_list())).named("after add_all").should_be("3,2,5,6");
@@ -334,7 +334,7 @@ tests "suite.library.collections.hash" {
             test "set add_all(array)" {
                 s.remove(1);
                 s.add(5); s.add(6);
-                expect(s.add_all(new int[] { 6, 7 })).should_be(1);
+                expect(s.add_all(new int_ref[] { 6, 7 })).should_be(1);
                 expect(s.size()).named("size").should_be(5);
             }
         }
@@ -342,13 +342,13 @@ tests "suite.library.collections.hash" {
 
     // set algebra: a = {1,2,3,4}, b = {3,4,5}
     tests "set_algebra" {
-        a : hash_set<int>;
-        b : hash_set<int>;
+        a : hash_set<int_ref>;
+        b : hash_set<int_ref>;
         before_each {
-            a = new hash_set<int>();
-            a.add_all(new int[] { 1, 2, 3, 4 });
-            b = new hash_set<int>();
-            b.add_all(new int[] { 3, 4, 5 });
+            a = new hash_set<int_ref>();
+            a.add_all(new int_ref[] { 1, 2, 3, 4 });
+            b = new hash_set<int_ref>();
+            b.add_all(new int_ref[] { 3, 4, 5 });
         }
 
         test "set union" { expect(join(a.union(b).to_list())).should_be("1,2,3,4,5"); }
@@ -362,16 +362,16 @@ tests "suite.library.collections.hash" {
         }
         test "set contains_all no" { expect_false(a.contains_all(b)); }
         test "set contains_all yes" { expect(a.contains_all(a.intersect(b))); }
-        test "set contains_all of the empty set" { expect(a.contains_all(new hash_set<int>())); }
+        test "set contains_all of the empty set" { expect(a.contains_all(new hash_set<int_ref>())); }
         test "set same_elements ignores order" {
-            c := new hash_set<int>();
-            c.add_all(new int[] { 4, 3, 2, 1 });
+            c := new hash_set<int_ref>();
+            c.add_all(new int_ref[] { 4, 3, 2, 1 });
             expect(a.same_elements(c));
         }
         test "set same_elements different" { expect_false(a.same_elements(b)); }
         test "set same_elements different size" {
-            c := new hash_set<int>();
-            c.add_all(new int[] { 4, 3, 2, 1 });
+            c := new hash_set<int_ref>();
+            c.add_all(new int_ref[] { 4, 3, 2, 1 });
             c.remove(1);
             expect_false(a.same_elements(c));
         }
@@ -404,11 +404,11 @@ tests "suite.library.collections.hash" {
     tests "big_set" {
         seen : decimal[];               // the reference: 1 for every number that was added
         distinct : decimal;
-        big : hash_set<int>;
+        big : hash_set<int_ref>;
         before_each {
             seen = new decimal[1000];
             distinct = 0;
-            big = new hash_set<int>();
+            big = new hash_set<int_ref>();
             seed : decimal = 4711;
             for(i : decimal = 0; i < 6000; i++) {
                 seed = next_seed(seed);
@@ -419,7 +419,7 @@ tests "suite.library.collections.hash" {
         }
 
         test "set big add agrees with the reference" {
-            again := new hash_set<int>();
+            again := new hash_set<int_ref>();
             flags := new decimal[1000];
             seed : decimal = 4711;
             for(i : decimal = 0; i < 6000; i++) {
@@ -449,13 +449,13 @@ tests "suite.library.collections.hash" {
     }
 
     tests "map_entry" {
-        entry : map_entry<string, int>;
-        before_each { entry = new map_entry<string, int>("k", 5); }
+        entry : map_entry<string, int_ref>;
+        before_each { entry = new map_entry<string, int_ref>("k", 5); }
 
         test "entry key" { expect(entry.key).should_be("k"); }
         test "entry value" { expect(entry.value.value).should_be(5); }
         test "entry value can be changed" {
-            entry.value = new int(6);
+            entry.value = new int_ref(6);
             expect(entry.value.value).should_be(6);
         }
     }

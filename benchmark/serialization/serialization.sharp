@@ -29,7 +29,7 @@ import ( std, std.io, std.export )
 class byte_holder { excuse data : _int8[]; }
 class decimal_holder { excuse data : decimal[]; }
 class string_holder { excuse data : string[]; }
-class box_holder { excuse data : int[]; }
+class box_holder { excuse data : int_ref[]; }
 
 class address {
     street : string = "";
@@ -156,8 +156,8 @@ def main(args: string[]) {
 
     // ---- boxes
     boxes := new box_holder();
-    boxes.data = new int[300000];
-    for(i : _int64 = 0; i < 300000; i++) { boxes.data[i] = new int(i); }
+    boxes.data = new int_ref[300000];
+    for(i : _int64 = 0; i < 300000; i++) { boxes.data[i] = new int_ref(i); }
     boxes_back := measure("boxes   ", boxes) as box_holder;
     check("boxes", sizeof(boxes_back.data) == 300000 && boxes_back.data[299999].value == 299999 && boxes_back.data[17].value == 17);
 

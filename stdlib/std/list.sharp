@@ -61,12 +61,12 @@ class list<T> : loopable<T> {
     /**
      * Create an empty list with room for `starting_capacity` elements. Room
      * for 0 is fine: the list grows from it like any other.
-     * (Pass an `int` object: a bare number literal is ambiguous with the
+     * (Pass an `int_ref` object: a bare number literal is ambiguous with the
      * array constructor.)
      *
      * @throws illegal_argument_exception when starting_capacity is negative
      */
-    list(starting_capacity: int) {
+    list(starting_capacity: int_ref) {
         if(starting_capacity.value < 0)
             throw new illegal_argument_exception("list: room for " + starting_capacity.value + " elements was asked for; it is 0 or more");
         data = new T[starting_capacity.value];
@@ -86,7 +86,7 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def operator[](index: int): T {
+    def operator[](index: int_ref): T {
         if(index.value >= n_elements || index.value < 0)
             fail_out_of_bounds(index);
         return data[index.value];
@@ -97,7 +97,7 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def at(index: int): T {
+    def at(index: int_ref): T {
         if(index.value >= n_elements || index.value < 0)
             fail_out_of_bounds(index);
         return data[index.value];
@@ -106,7 +106,7 @@ class list<T> : loopable<T> {
     /**
      * The same, for an index that is a plain number (a loop counter, a
      * literal). The compiler picks this version whenever the index is not an
-     * `int` object, and no object is created for the call - which is what
+     * `int_ref` object, and no object is created for the call - which is what
      * makes a loop over a list cheap:
      *
      *     for(i : _int64 = 0; i < count; i++) { total += items.at(i).value; }
@@ -143,7 +143,7 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def put(index: int, element: T) : T {
+    def put(index: int_ref, element: T) : T {
         if (index.value >= n_elements || index.value < 0)
             fail_out_of_bounds(index);
 
@@ -254,7 +254,7 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index > size()
      */
-    def insert(index: int, element: T) {
+    def insert(index: int_ref, element: T) {
        if(index.value > n_elements || index.value < 0)
           fail_out_of_bounds(index);
 
@@ -299,7 +299,7 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def remove_at(index: int) {
+    def remove_at(index: int_ref) {
        if(index.value >= n_elements || index.value < 0)
           fail_out_of_bounds(index);
 
@@ -412,7 +412,7 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when from < 0, to > size() or from > to
      */
-    def sub_list(from: int, to: int) : list<T> {
+    def sub_list(from: int_ref, to: int_ref) : list<T> {
         if(from.value < 0 || to.value > n_elements || from.value > to.value)
             throw new out_of_bounds_exception("sub_list: range $from..$to is out of bounds");
 
@@ -504,13 +504,13 @@ class list<T> : loopable<T> {
      * its own so that `at` and `[]` stay a test and a read: small enough for the
      * optimizer to put them straight into the loop that calls them.
      */
-    private def fail_out_of_bounds(index: int) {
+    private def fail_out_of_bounds(index: int_ref) {
         throw new out_of_bounds_exception(out_of_bounds_msg(index));
     }
 
-    private def out_of_bounds_msg(index: int) : string {
+    private def out_of_bounds_msg(index: int_ref) : string {
         // (an int object, so the size prints as "3" and not "3.0000000000000000")
-        count : int = n_elements;
+        count : int_ref = n_elements;
         return "Index: $index, size: $count";
     }
 }

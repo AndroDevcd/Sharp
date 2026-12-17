@@ -123,8 +123,8 @@ stable class saved_store {
     static def number_text(kept: string) : string {
         made : string = "";
         for(i : _int64 = 0; i < kept.size(); i++) {
-            byte : _int64 = kept.at(i).value;
-            if(byte != 32 && byte != 9 && byte != 10 && byte != 13) { made = made + txt.slice(kept, i, i + 1); }
+            octet : _int64 = kept.at(i).value;
+            if(octet != 32 && octet != 9 && octet != 10 && octet != 13) { made = made + txt.slice(kept, i, i + 1); }
         }
         return made;
     }
@@ -148,9 +148,9 @@ stable class saved_store {
         lowered : string = name.to_lower();
         last_was_gap : _int64 = 1;                  // no "_" at the front, and never two in a row
         for(i : _int64 = 0; i < name.size(); i++) {
-            byte : _int64 = name.at(i).value;
-            if(byte >= 65 && byte <= 90) { byte = byte + 32; }      // A-Z -> a-z
-            if(byte >= 97 && byte <= 122 || byte >= 48 && byte <= 57) {
+            octet : _int64 = name.at(i).value;
+            if(octet >= 65 && octet <= 90) { octet = octet + 32; }      // A-Z -> a-z
+            if(octet >= 97 && octet <= 122 || octet >= 48 && octet <= 57) {
                 made = made + txt.slice(lowered, i, i + 1);
                 last_was_gap = 0;
             } else if(last_was_gap == 0) {
@@ -280,10 +280,10 @@ stable class saved_items<t> : saved_entry {
     private static def guarded(words: string) : string {
         made : string = "";
         for(i : _int64 = 0; i < words.size(); i++) {
-            byte : _int64 = words.at(i).value;
-            if(byte == 92) { made = made + "\\\\"; }
-            else if(byte == 10) { made = made + "\\n"; }
-            else if(byte != 13) { made = made + txt.slice(words, i, i + 1); }
+            octet : _int64 = words.at(i).value;
+            if(octet == 92) { made = made + "\\\\"; }
+            else if(octet == 10) { made = made + "\\n"; }
+            else if(octet != 13) { made = made + txt.slice(words, i, i + 1); }
         }
         return made;
     }
@@ -293,14 +293,14 @@ stable class saved_items<t> : saved_entry {
         made : string = "";
         i : _int64 = 0;
         while(i < line.size()) {
-            byte : _int64 = line.at(i).value;
-            if(byte == 92 && i + 1 < line.size()) {
+            octet : _int64 = line.at(i).value;
+            if(octet == 92 && i + 1 < line.size()) {
                 after : _int64 = line.at(i + 1).value;
                 if(after == 110) { made = made + "\n"; }
                 else { made = made + "\\"; }
                 i = i + 2;
             } else {
-                if(byte != 13) { made = made + txt.slice(line, i, i + 1); }
+                if(octet != 13) { made = made + txt.slice(line, i, i + 1); }
                 i = i + 1;
             }
         }

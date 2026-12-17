@@ -205,7 +205,7 @@ tests "suite.library.compress2.zstd" {
             workers := new thread[4];
             for(t : _int64 = 0; t < 4; t++) {
                 workers[t] = new thread("zstd" + t, 1, zstd_worker);
-                workers[t].start(new object[] { results, new long(t) });
+                workers[t].start(new object[] { results, new long_ref(t) });
             }
             for(t : _int64 = 0; t < 4; t++) { workers[t].join(); }
             for(t : _int64 = 0; t < 4; t++) { expect(results[t]).should_be(1); }
@@ -341,9 +341,9 @@ tests "suite.library.compress2.zstd" {
     }
 }
 
-def zstd_worker(args: object[]) : int {
+def zstd_worker(args: object[]) : int_ref {
     results := args[0] as _int64[];
-    t : _int64 = (args[1] as long).value;
+    t : _int64 = (args[1] as long_ref).value;
     data := hp_noise(50000 + t, t);
     ok : _int64 = 1;
     for(round : _int64 = 0; round < 5; round++) {

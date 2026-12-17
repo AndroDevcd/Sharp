@@ -57,7 +57,7 @@ class class_info {
     private flags : _int64;
     private instance_fields : _int64;
     private static_field_count : _int64;
-    private interface_ids : list<int> = new list<int>();
+    private interface_ids : list<int_ref> = new list<int_ref>();
     private field_list : list<field_info>?;
     private static_list : list<field_info>?;
     private own_list : list<function_info>?;
@@ -75,7 +75,7 @@ class class_info {
         static_field_count = said[4];
         for(i : _int64 = 0; i < said[6]; i++) { interface_ids.add(said[7 + i]); }
         full_name = reflect_vm.text(1, id, 0);
-        name = reflect_names.short(full_name);
+        name = reflect_names.short_name(full_name);
         module = reflect_names.module_of(full_name);
         is_generic = io_strings.index_of(name, '<') >= 0;
         is_enum = base_id >= 0 && reflect_vm.text(1, base_id, 0) == "std#_enum_";

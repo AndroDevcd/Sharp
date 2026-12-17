@@ -90,8 +90,8 @@ class sendable {
 
     /** a number class whose number is whole (int, long ...): written as text, as the plain numbers are */
     private static def is_whole_class(name: string) : bool {
-        return name == "std#int" || name == "std#long" || name == "std#short" || name == "std#uint" || name == "std#ulong"
-            || name == "std#ushort" || name == "std#char" || name == "std#uchar" || name == "std#byte";
+        return name == "std#int_ref" || name == "std#long_ref" || name == "std#short_ref" || name == "std#uint_ref" || name == "std#ulong_ref"
+            || name == "std#ushort_ref" || name == "std#char_ref" || name == "std#uchar_ref" || name == "std#byte_ref";
     }
 
     private static def is_time(name: string) : bool {
@@ -107,7 +107,7 @@ class sendable {
         if(source == "decimal") { return `$out.number($value);`; }
         if(source == "bool") { return `$out.flag($value);`; }
         if(is_whole_class(name)) { return `$out.text("" + $value.value);`; }
-        if(name == "std#double") { return `$out.number($value.value);`; }
+        if(name == "std#double_ref") { return `$out.number($value.value);`; }
         if(is_time(name)) { return `$out.text($value.to_string()!!);`; }
         if(type.is_enum) { return `$out.text($value.to_string());`; }
         if(type.has_annotation("std.json#json")) { return `$out.raw($value.to_json());`; }
@@ -137,7 +137,7 @@ class sendable {
         if(source == "decimal") { return `$held : decimal = $from.number();`; }
         if(source == "bool") { return `$held : bool = $from.flag();`; }
         if(is_whole_class(name)) { return `$held : $source = std.io#io_strings.parse_int($from.text());`; }
-        if(name == "std#double") { return `$held : $source = $from.number();`; }
+        if(name == "std#double_ref") { return `$held : $source = $from.number();`; }
         if(is_time(name)) { return `$held : $source = $name.parse($from.text());`; }
         if(type.is_enum) { return `$held : $source = ${type.class_name}.from_name($from.text())!!;`; }
         if(type.has_annotation("std.json#json")) { return `$held : $source = $source.read_json($from);`; }

@@ -120,7 +120,7 @@ tests "suite.language.casts" {
     test "a variable expression" { x : decimal = 100; expect((x + x) as _int8).should_be(0 - 56); }
     test "a function call" { expect(give(300) as _uint8).should_be(44); }
     test "the value of an int object" {
-        box := new int(300);
+        box := new int_ref(300);
         expect(box.value as _int8).should_be(44);
     }
     test "one cast after another" { expect((70000 as _int16) as _int8).should_be(112); }
@@ -260,8 +260,8 @@ tests "suite.language.casts" {
         expect(text).should_be("txt");
     }
     test "object as int" {
-        anything : object = new int(12);
-        number := anything as int;
+        anything : object = new int_ref(12);
+        number := anything as int_ref;
         expect(number.value).should_be(12);
     }
     test "object as var[]" {

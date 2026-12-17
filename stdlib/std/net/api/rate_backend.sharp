@@ -68,7 +68,7 @@ interface rate_counter_backend {
 
 /** what one thread of the conformance kit does: `rounds` updates or adds of 1 to one key */
 class rate_kit_worker {
-    static def cas(args: object[]) : int {
+    static def cas(args: object[]) : int_ref {
         backend := args[0] as rate_cas_backend;
         key : string = (args[1] as string);
         rounds : _int64 = io_strings.parse_int(args[2] as string);
@@ -78,7 +78,7 @@ class rate_kit_worker {
         return 0;
     }
 
-    static def counters(args: object[]) : int {
+    static def counters(args: object[]) : int_ref {
         backend := args[0] as rate_counter_backend;
         key : string = (args[1] as string);
         rounds : _int64 = io_strings.parse_int(args[2] as string);
@@ -132,11 +132,11 @@ class rate_backend_kit {
         }
 
         if(with_expiry) {
-            short : string = fresh("ttl");
-            backend.update(short, 100, { old -> "x" });
+            brief : string = fresh("ttl");
+            backend.update(brief, 100, { old -> "x" });
             thread.sleep_real(400);
             gone := new list<string>();
-            backend.update(short, 60000, { old: string? -> (string) gone.add(old == null ? "<none>" : old!!); return "y"; });
+            backend.update(brief, 60000, { old: string? -> (string) gone.add(old == null ? "<none>" : old!!); return "y"; });
             if(gone.size() == 0 || gone.at(0) != "<none>") { problems.add("a key was still there 300 ms after its ttl of 100 ms"); }
         }
 
@@ -182,11 +182,11 @@ class rate_backend_kit {
         if(clock != 0 - 1 && clock < 1000000000000) { problems.add("clock_ms() says " + clock + ", which is not milliseconds since 1970"); }
 
         if(with_expiry) {
-            short : string = fresh("ttl");
-            backend.add(short, 7, 100);
+            brief : string = fresh("ttl");
+            backend.add(brief, 7, 100);
             thread.sleep_real(400);
-            if(backend.read(short) != 0) { problems.add("a counter was still there 300 ms after its ttl of 100 ms"); }
-            if(backend.add(short, 1, 60000) != 1) { problems.add("a counter that expired did not start again from 0"); }
+            if(backend.read(brief) != 0) { problems.add("a counter was still there 300 ms after its ttl of 100 ms"); }
+            if(backend.add(brief, 1, 60000) != 1) { problems.add("a counter that expired did not start again from 0"); }
         }
 
         shared : string = fresh("race");

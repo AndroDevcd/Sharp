@@ -57,7 +57,7 @@ def spawn(g: wait_group, block: ()()) {
 
 /** a thread that adds to a plain (unsynchronised) number under the keyed lock */
 def locked_adder(m: keyed_mutex, s: state, times: decimal) : thread {
-    return new thread("adder", { args: object[] -> (int)
+    return new thread("adder", { args: object[] -> (int_ref)
         for(i : decimal = 0; i < times; i++) {
             m.acquire("the-key");
             s.plain = s.plain + 1;
@@ -80,7 +80,7 @@ def coroutine_adder(m: keyed_mutex, g: wait_group, s: state, times: decimal) {
 }
 
 def thread_producer(c: select_channel<element>, from: _int64, count: _int64) : thread {
-    return new thread("producer", { args: object[] -> (int)
+    return new thread("producer", { args: object[] -> (int_ref)
         for(i : _int64 = 0; i < count; i++) { c.send(new element(from + i)); }
         return 0;
     });
@@ -258,7 +258,7 @@ tests "suite.library.sync.stress" {
 }
 
 def barrier_thread(b: cyclic_barrier, latch: count_down_latch, s: state) : thread {
-    return new thread("party", { args: object[] -> (int)
+    return new thread("party", { args: object[] -> (int_ref)
         b.arrive_and_wait();
         s.count.increment();
         latch.count_down();
@@ -275,7 +275,7 @@ def barrier_task(g: wait_group, b: cyclic_barrier, latch: count_down_latch, s: s
 }
 
 def deadline_thread(s: state, ms: decimal) : thread {
-    return new thread("deadline", { args: object[] -> (int)
+    return new thread("deadline", { args: object[] -> (int_ref)
         for(i : decimal = 0; i < 25; i++) {
             ctx := context.with_timeout(context.background(), ms);
             if(ctx.wait_done(10000)) { s.count.increment(); } else { s.wrong.increment(); }

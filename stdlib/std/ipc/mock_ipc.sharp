@@ -374,9 +374,9 @@ class ipc_value<t> {
                 || t is _uint32 || t is _uint16 || t is _uint8) { out.text("" + value); }
         else if(t is decimal) { out.number(value); }
         else if(t is bool) { out.flag(value); }
-        else if(t is int || t is long || t is short || t is uint || t is ulong
-                || t is ushort || t is char || t is uchar || t is byte) { out.text("" + value.value); }
-        else if(t is double) { out.number(value.value); }
+        else if(t is int_ref || t is long_ref || t is short_ref || t is uint_ref || t is ulong_ref
+                || t is ushort_ref || t is char_ref || t is uchar_ref || t is byte_ref) { out.text("" + value.value); }
+        else if(t is double_ref) { out.number(value.value); }
         else if(t is date || t is date_time || t is instant || t is duration
                 || t is time_of_day || t is offset_date_time || t is period) { out.text(value.to_string()!!); }
         else { out.raw(value.to_json()); }
@@ -388,16 +388,16 @@ class ipc_value<t> {
                 || t is _uint32 || t is _uint16 || t is _uint8) { return io_strings.parse_int(from.text()); }
         else if(t is decimal) { return from.number(); }
         else if(t is bool) { return from.flag(); }
-        else if(t is int) { return new int(io_strings.parse_int(from.text())); }
-        else if(t is long) { return new long(io_strings.parse_int(from.text())); }
-        else if(t is short) { return new short(io_strings.parse_int(from.text())); }
-        else if(t is uint) { return new uint(io_strings.parse_int(from.text())); }
-        else if(t is ulong) { return new ulong(io_strings.parse_int(from.text())); }
-        else if(t is ushort) { return new ushort(io_strings.parse_int(from.text())); }
-        else if(t is char) { return new char(io_strings.parse_int(from.text())); }
-        else if(t is uchar) { return new uchar(io_strings.parse_int(from.text())); }
-        else if(t is byte) { return new byte(io_strings.parse_int(from.text())); }
-        else if(t is double) { return new double(from.number()); }
+        else if(t is int_ref) { return new int_ref(io_strings.parse_int(from.text())); }
+        else if(t is long_ref) { return new long_ref(io_strings.parse_int(from.text())); }
+        else if(t is short_ref) { return new short_ref(io_strings.parse_int(from.text())); }
+        else if(t is uint_ref) { return new uint_ref(io_strings.parse_int(from.text())); }
+        else if(t is ulong_ref) { return new ulong_ref(io_strings.parse_int(from.text())); }
+        else if(t is ushort_ref) { return new ushort_ref(io_strings.parse_int(from.text())); }
+        else if(t is char_ref) { return new char_ref(io_strings.parse_int(from.text())); }
+        else if(t is uchar_ref) { return new uchar_ref(io_strings.parse_int(from.text())); }
+        else if(t is byte_ref) { return new byte_ref(io_strings.parse_int(from.text())); }
+        else if(t is double_ref) { return new double_ref(from.number()); }
         else if(t is date) { return date.parse(from.text()); }
         else if(t is date_time) { return date_time.parse(from.text()); }
         else if(t is instant) { return instant.parse(from.text()); }

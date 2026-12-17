@@ -77,7 +77,7 @@ def analyse_is(context: analysis_context, node: _int64) : bound_expression {
 
     from : resolved_type = value.type;
     if(from.is_nullable_number() || tested.is_nullable_number()) {
-        // `found is long`: `is` asks which class an object is of, and a number that may be null is
+        // `found is long_ref`: `is` asks which class an object is of, and a number that may be null is
         // a number or nothing - never an object a program sees
         d := problem_at(context, "E0726", "`is` cannot be used with a number that may be null", node);
         if(from.is_nullable_number()) { d.with_label("`" + source_text_of(context, value_node) + "` is `" + from.to_text() + "`: a number, or null"); }

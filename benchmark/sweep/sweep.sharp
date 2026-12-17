@@ -122,8 +122,8 @@ def bench_pipeline() : decimal {
 
 // ---------------------------------------------------------------- 8. a map from text to a number
 def bench_map() : decimal {
-    counts := new hash_map<string, long>();
-    for(i : _int64 = 0; i < 200000; i++) { counts.put("key" + i, new long(i)); }
+    counts := new hash_map<string, long_ref>();
+    for(i : _int64 = 0; i < 200000; i++) { counts.put("key" + i, new long_ref(i)); }
     total : _int64 = 0;
     for(i : _int64 = 0; i < 200000; i++) { total = total + counts.at("key" + i)!!.value; }
     return total + counts.size();
@@ -323,9 +323,9 @@ def is_prime(n: _int64) : bool {
     return true;
 }
 
-def count_primes(args: object[]) : int {
+def count_primes(args: object[]) : int_ref {
     found := args[0] as _int64[];
-    part : _int64 = (args[1] as long).value;
+    part : _int64 = (args[1] as long_ref).value;
     count : _int64 = 0;
     for(n : _int64 = part * 60000; n < (part + 1) * 60000; n++) {
         if(is_prime(n)) { count++; }
@@ -339,7 +339,7 @@ def bench_threads() : decimal {
     workers := new thread[4];
     for(i : _int64 = 0; i < 4; i++) {
         workers[i] = new thread("primes " + i, count_primes);
-        workers[i].start(new object[] { found, new long(i) });
+        workers[i].start(new object[] { found, new long_ref(i) });
     }
     for(i : _int64 = 0; i < 4; i++) { workers[i].join(); }
     return found[0] + found[1] + found[2] + found[3];
@@ -347,14 +347,14 @@ def bench_threads() : decimal {
 
 // ---------------------------------------------------------------- 20. many small tasks started and waited for
 /** (a function of its own: each task takes the `number` of its own call with it) */
-def small_task(number: _int64) : deferred<int> {
-    return deferred<int>() { number % 7 };
+def small_task(number: _int64) : deferred<int_ref> {
+    return deferred<int_ref>() { number % 7 };
 }
 
 def bench_tasks() : decimal {
     total := new atomic_int();
     run_blocking {
-        waiting := new list<deferred<int> >();
+        waiting := new list<deferred<int_ref> >();
         for(i : _int64 = 0; i < 20000; i++) { waiting.add(small_task(i)); }
         for(i : _int64 = 0; i < waiting.size(); i++) { total.add(waiting.at(i).await().value); }
     };

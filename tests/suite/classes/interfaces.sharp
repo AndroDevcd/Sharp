@@ -27,7 +27,7 @@ interface calculator {
     def apply(a: decimal, b: decimal): decimal;
     def apply_all(numbers: decimal[]): decimal;
     def label(prefix: string): string;
-    def boxed(a: decimal): int;
+    def boxed(a: decimal): int_ref;
 }
 
 /* three interfaces on one class */
@@ -133,8 +133,8 @@ class labelled_rectangle base rectangle : calculator {
         return prefix + text;
     }
 
-    override def boxed(a: decimal): int {
-        return new int(a + height);
+    override def boxed(a: decimal): int_ref {
+        return new int_ref(a + height);
     }
 }
 
@@ -155,8 +155,8 @@ class adder : calculator {
         return prefix + "adder";
     }
 
-    override def boxed(a: decimal): int {
-        return new int(a + 1);
+    override def boxed(a: decimal): int_ref {
+        return new int_ref(a + 1);
     }
 }
 
@@ -177,8 +177,8 @@ class multiplier : calculator {
         return prefix + "multiplier";
     }
 
-    override def boxed(a: decimal): int {
-        return new int(a * 2);
+    override def boxed(a: decimal): int_ref {
+        return new int_ref(a * 2);
     }
 }
 

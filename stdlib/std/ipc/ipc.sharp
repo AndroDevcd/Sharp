@@ -388,7 +388,7 @@ class ipc_host {
     /** (the written host) run the function `method`; false when there is none */
     def answer(method: string, args: json_reader, call: ipc_call) : bool;
 
-    static def accept_thread(args: object[]) : int {
+    static def accept_thread(args: object[]) : int_ref {
         host := args[0] as ipc_host;
         host.accept_loop();
         return 0;
@@ -405,7 +405,7 @@ class ipc_host {
         }
     }
 
-    static def connection_thread(args: object[]) : int {
+    static def connection_thread(args: object[]) : int_ref {
         host := args[0] as ipc_host;
         host.converse(args[1] as tcp_socket);
         return 0;
@@ -576,7 +576,7 @@ class ipc_client : ipc_link {
         watcher.start(new object[] { self, life });
     }
 
-    static def watch_thread(args: object[]) : int {
+    static def watch_thread(args: object[]) : int_ref {
         client := args[0] as ipc_client;
         client.watch(args[1] as tcp_socket);
         return 0;
@@ -783,7 +783,7 @@ class ipc_child {
         if(life != null) { life!!.close(); }
     }
 
-    static def copy_output(args: object[]) : int {
+    static def copy_output(args: object[]) : int_ref {
         program := args[0] as subprocess;
         try {
             while(true) {

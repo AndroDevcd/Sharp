@@ -143,7 +143,7 @@ def same_letters(a: string, b: string) : _int64 {
 def closest_names(wanted: string, known: list<string>, how_many: _int64) : list<string> {
     limit : _int64 = allowed_mistakes(sizeof(wanted.data));
     found := new list<string>();
-    distances := new list<int>();
+    distances := new list<int_ref>();
 
     for(k : _int64 = 0; k < known.size(); k++) {
         candidate := known.at(k);
@@ -165,7 +165,7 @@ def closest_names(wanted: string, known: list<string>, how_many: _int64) : list<
         if(duplicate == 1) { continue; }
 
         found.insert(place, candidate);
-        distances.insert(place, new int(distance));
+        distances.insert(place, new int_ref(distance));
         if(found.size() > how_many) {
             found.remove_at(found.size() - 1);
             distances.remove_at(distances.size() - 1);

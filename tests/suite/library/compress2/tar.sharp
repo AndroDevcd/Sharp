@@ -501,9 +501,9 @@ tests "suite.library.compress2.tar" {
             expect(tar.read(archive, new tar_limits().max_total_size(5000)).size()).should_be(5);
             deep := "";
             for(i : _int64 = 0; i < 600; i++) { deep = deep + "directory/"; }
-            long := compress_bytes.join(new tar_writer().add_file(deep + "f", "x".data!!), new _int8[0]);
-            expect(tr_problem({ -> tar.read(long); }).starts_with("limit: a tar entry with a path of 6001 bytes"));
-            expect(tar.read(long, new tar_limits().max_path_length(7000)).size()).should_be(1);
+            longer := compress_bytes.join(new tar_writer().add_file(deep + "f", "x".data!!), new _int8[0]);
+            expect(tr_problem({ -> tar.read(longer); }).starts_with("limit: a tar entry with a path of 6001 bytes"));
+            expect(tar.read(longer, new tar_limits().max_path_length(7000)).size()).should_be(1);
             e := new tar_entry("big_header", 0);
             e.pax.put("comment.big", hp_text(hp_fill(2000000, 97)));
             big := new tar_writer().add_entry(e);
@@ -565,9 +565,9 @@ tests "suite.library.compress2.tar" {
 
         test "a long-name header with no entry after it is an error" {
             w := new tar_writer().use_gnu_names();
-            long := "";
-            for(i : _int64 = 0; i < 120; i++) { long = long + "n"; }
-            full := w.add_file(long, "x".data!!);
+            longer := "";
+            for(i : _int64 = 0; i < 120; i++) { longer = longer + "n"; }
+            full := w.add_file(longer, "x".data!!);
             // keep only the 'L' entry (header and one block of name)
             only := compress_bytes.slice(full, 0, 1024);
             expect(tr_problem({ -> tr_items(only, 1000); })).should_be("tar: the tar data ends after a long-name header, before the entry it belongs to");

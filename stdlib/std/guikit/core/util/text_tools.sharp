@@ -30,9 +30,9 @@ stable class txt {
      * bytes. Positions in a text are bytes, so stepping "one letter" means
      * skipping the bytes that only continue a letter (128..191).
      */
-    static def continues_letter(byte: _int64) : _int64 {
-        if(byte >= 128 && byte < 192) { return 1; }
-        if(byte < 0 - 64) { return 1; }             // the same bytes when a byte is read as a signed number
+    static def continues_letter(octet: _int64) : _int64 {
+        if(octet >= 128 && octet < 192) { return 1; }
+        if(octet < 0 - 64) { return 1; }             // the same bytes when a byte is read as a signed number
         return 0;
     }
 
@@ -67,20 +67,20 @@ stable class txt {
     }
 
     /** is this byte part of a word: a letter, a digit, an underscore, or any letter beyond plain English? */
-    static def in_word(byte: _int64) : _int64 {
-        if(byte >= 48 && byte <= 57) { return 1; }      // 0-9
-        if(byte >= 65 && byte <= 90) { return 1; }      // A-Z
-        if(byte >= 97 && byte <= 122) { return 1; }     // a-z
-        if(byte == 95) { return 1; }                    // _
-        if(byte >= 128 || byte < 0) { return 1; }
+    static def in_word(octet: _int64) : _int64 {
+        if(octet >= 48 && octet <= 57) { return 1; }      // 0-9
+        if(octet >= 65 && octet <= 90) { return 1; }      // A-Z
+        if(octet >= 97 && octet <= 122) { return 1; }     // a-z
+        if(octet == 95) { return 1; }                    // _
+        if(octet >= 128 || octet < 0) { return 1; }
         return 0;
     }
 
     /** is there anything in `words` besides spaces, tabs and line ends? */
     static def is_blank(words: string) : _int64 {
         for(i : _int64 = 0; i < words.size(); i++) {
-            byte : _int64 = words.at(i).value;
-            if(byte != 32 && byte != 9 && byte != 10 && byte != 13) { return 0; }
+            octet : _int64 = words.at(i).value;
+            if(octet != 32 && octet != 9 && octet != 10 && octet != 13) { return 0; }
         }
         return 1;
     }

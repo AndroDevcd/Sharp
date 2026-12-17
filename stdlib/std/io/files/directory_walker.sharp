@@ -37,7 +37,7 @@ mod std.io;
 class directory_walker {
     /** the entries waiting to be visited, with their depths in `pending_depths` at the same positions */
     private pending := new list<file>();
-    private pending_depths := new list<int>();
+    private pending_depths := new list<int_ref>();
     /** breadth first takes entries from the front of `pending` without moving the rest: this is where the front is */
     private head : _int64 = 0;
 
@@ -159,7 +159,7 @@ class directory_walker {
     private def start() {
         started = true;
         pending.add(root);
-        pending_depths.add(new int(0));
+        pending_depths.add(new int_ref(0));
     }
 
     /** take the next entry to visit off the list: from the end (depth first) or from the front (breadth first) */
@@ -207,13 +207,13 @@ class directory_walker {
                     if(breadth) {
                         for(i : _int64 = 0; i < count; i++) {
                             pending.add(entry.child(names.at(i)));
-                            pending_depths.add(new int(depth + 1));
+                            pending_depths.add(new int_ref(depth + 1));
                         }
                     } else {
                         // the list is used as a stack: push in reverse so the first name is taken first
                         for(i : _int64 = count - 1; i >= 0; i--) {
                             pending.add(entry.child(names.at(i)));
-                            pending_depths.add(new int(depth + 1));
+                            pending_depths.add(new int_ref(depth + 1));
                         }
                     }
                 }

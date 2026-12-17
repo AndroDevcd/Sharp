@@ -288,7 +288,7 @@ tests "suite.library.sync.locks" {
             s := new state();
             threads := new thread[8];
             for(w : decimal = 0; w < 3; w++) {
-                threads[w] = new thread("writer", { args: object[] -> (int)
+                threads[w] = new thread("writer", { args: object[] -> (int_ref)
                     for(i : decimal = 0; i < 100; i++) {
                         l.acquire_write();
                         if(s.inside.increment() != 1) { s.wrong.increment(); }
@@ -300,7 +300,7 @@ tests "suite.library.sync.locks" {
                 });
             }
             for(r : decimal = 3; r < 8; r++) {
-                threads[r] = new thread("reader", { args: object[] -> (int)
+                threads[r] = new thread("reader", { args: object[] -> (int_ref)
                     for(i : decimal = 0; i < 100; i++) {
                         l.acquire_read();
                         if(s.inside.read() != 0) { s.wrong.increment(); }
@@ -390,7 +390,7 @@ tests "suite.library.sync.locks" {
             s := new state();
             threads := new thread[8];
             for(i : decimal = 0; i < 8; i++) {
-                threads[i] = new thread("caller", { args: object[] -> (int)
+                threads[i] = new thread("caller", { args: object[] -> (int_ref)
                     o.run({ -> delay(10); s.ran.increment(); });
                     return 0;
                 });
@@ -684,7 +684,7 @@ tests "suite.library.sync.locks" {
             for(i : decimal = 0; i < 3; i++) { counts[i] = new plain_number(); }
             threads := new thread[6];
             for(t : decimal = 0; t < 6; t++) {
-                threads[t] = new thread("adder", { args: object[] -> (int)
+                threads[t] = new thread("adder", { args: object[] -> (int_ref)
                     for(i : decimal = 0; i < 300; i++) {
                         k := i % 3;
                         m.acquire("k" + k);

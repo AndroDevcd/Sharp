@@ -21,7 +21,7 @@ import (
  *      count : _int64 = 0;         a type and a value: the value must convert to the type
  *      name : string;              a type only: the variable starts with its default (below)
  *      total := price * 2;         a value only: the type is the value's
- *                                  (conversions/inferred_types.sharp: `x := 5` is an `int` object)
+ *                                  (conversions/inferred_types.sharp: `x := 5` is an `int_ref` object)
  *      a : int = 1, b = 2;         several at once: the later ones share the first one's type
  *      const limit : _int64 = 10;  `const` and `excuse` are the only words allowed in front
  *                                  (checked with every other declaration's words: postprocessor/checks)
@@ -31,9 +31,9 @@ import (
  * the value of `x := ...` cannot use `x` (E0407, names/not_found.sharp).
  *
  * START VALUES (doc/backend.md 7.3). Without a value a number is 0 and a
- * nullable variable null. A number class (`int`, `double` ...) or `string`
+ * nullable variable null. A number class (`int_ref`, `double_ref` ...) or `string`
  * that is neither nullable nor an array gets a NEW object from its
- * constructor without parameters - `n : int;` holds an `int` 0, `s : string;`
+ * constructor without parameters - `n : int_ref;` holds an `int_ref` 0, `s : string;`
  * an empty string; checked with the C++ compiler, which does the same
  * (`pre_initialize_class`). Any other object variable written without a
  * value holds null until it is given one (the C++ compiler does not check
@@ -47,7 +47,7 @@ import (
  *      E0600   the name is already a local or parameter of this function
  *      E0617   an injected variable given a value as well
  *      E0618   neither a type nor a value says what the variable is
- *      W1023   `x := <whole number>` where the number does not fit the `int` it becomes
+ *      W1023   `x := <whole number>` where the number does not fit the `int_ref` it becomes
  *
  *      C++ comparison: compiler/functions/statements/local_variable_decl.cpp
  *      ("local field is already defined in function", "injected field cannot
@@ -57,7 +57,7 @@ import (
 /**
  * Declare the variable at `node` (an N_VARIABLE) and the ones chained to it.
  *
- * @param shared_type   for `b` in `a : int = 1, b = 2;`: the type of `a`
+ * @param shared_type   for `b` in `a : int_ref = 1, b = 2;`: the type of `a`
  * @param shared_flags  for `d` in `const c : _int64 = 1, d = 2;`: the words written in front
  *                      of the first name. `const` applies to every name of the statement, as
  *                      it does for fields and globals and in the C++ compiler, which passes the
@@ -123,7 +123,7 @@ def declare_locals(context: analysis_context, node: _int64, into: list<bound_sta
 }
 
 /**
- * `n : int;` `s : string;` - the constructor that makes the start value of a
+ * `n : int_ref;` `s : string;` - the constructor that makes the start value of a
  * variable written without one: the one without parameters of a number class
  * or of `string`, when the type is neither nullable nor an array. Null for
  * every other type (a number starts at 0, anything else at null).
@@ -185,12 +185,12 @@ def report_no_type_and_no_value(context: analysis_context, name: string, node: _
     report(context, d);
 }
 
-/** W1023: `big := 3000000000;` becomes an `int` object, which holds 32 bits */
+/** W1023: `big := 3000000000;` becomes an `int_ref` object, which holds 32 bits */
 def warn_if_too_big_for_int(context: analysis_context, value: bound_expression, name: string) {
     if(value.literal != LIT_INTEGER || value.type != context.session.types.int64) { return; }
-    d := problem_over(context, "W1023", "this number does not fit the `int` that `" + name + "` becomes", value.node);
+    d := problem_over(context, "W1023", "this number does not fit the `int_ref` that `" + name + "` becomes", value.node);
     d.with_label("needs more than 32 bits");
-    d.with_note("`name := <whole number>` makes an `int` object, and an `int` holds 32 bits: the number is cut down");
+    d.with_note("`name := <whole number>` makes an `int_ref` object, and an `int_ref` holds 32 bits: the number is cut down");
     d.with_help("write `" + name + " : _int64 = " + source_text_of(context, value.node) + ";` or `" + name + " := new long("
                 + source_text_of(context, value.node) + ");`");
     report(context, d);

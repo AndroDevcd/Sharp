@@ -27,7 +27,7 @@ class type_info {
     static const DECIMAL : _int64 = 9;
     static const OBJECT : _int64 = 10;      // `object`: anything
     static const CLASS : _int64 = 11;
-    static const FUNCTION : _int64 = 12;    // a function value: `(int)(string)`
+    static const FUNCTION : _int64 = 12;    // a function value: `(int_ref)(string)`
     static const NOTHING : _int64 = 99;
 
     kind : _int64;
@@ -91,7 +91,7 @@ class type_info {
         return name;
     }
 
-    /** the type with a name as the program holds it: "std#string", "_int64", "std#list<std#int>" */
+    /** the type with a name as the program holds it: "std#string", "_int64", "std#list<std#int_ref>" */
     static def named(written: string) : type_info {
         if(written == "_int8") { return new type_info(INT8, 0 - 1, 0); }
         if(written == "_int16") { return new type_info(INT16, 0 - 1, 0); }
@@ -122,7 +122,7 @@ class type_info {
         else if(kind == FUNCTION) { text = new string("function"); }
         else if(kind == CLASS && class_id >= 0) {
             text = reflect_vm.text(1, class_id, 0);
-            if(!full) { text = reflect_names.short(text); }
+            if(!full) { text = reflect_names.short_name(text); }
         }
         if(is_array) { return text + "[]"; }
         return text;

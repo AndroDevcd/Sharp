@@ -50,7 +50,7 @@ mod std.io.coroutines;
 def with_timeout(ms: decimal, block: ()()) {
     check_scope_nesting(8, "with_timeout");
 
-    limit : int = ms;
+    limit : int_ref = ms;
     error := new timeout_cancellation_exception("timed out after $limit ms");
     scope_job := open_scope(0);
     ticking := start_timer(scope_job, ms, error);
@@ -94,7 +94,7 @@ def with_timeout(ms: decimal, block: ()()) {
 def with_timeout_or_null(ms: decimal, block: ()(object)) : object? {
     check_scope_nesting(16, "with_timeout_or_null");
 
-    limit : int = ms;
+    limit : int_ref = ms;
     error := new timeout_cancellation_exception("timed out after $limit ms");
     scope_job := open_scope(0);
     ticking := start_timer(scope_job, ms, error);

@@ -9,8 +9,8 @@ import ( std.testing )
  */
 
 class score {
-    points : int;
-    score(points: int) { self->points = points; }
+    points : int_ref;
+    score(points: int_ref) { self->points = points; }
 }
 
 tests "suite.library.collections.language" {
@@ -25,11 +25,11 @@ tests "suite.library.collections.language" {
     // ---- BUG 2 (fixed): a local of a nullable NUMBER type that was declared
     // without a value was not null (string?, class and decimal[]? locals were).
     test "an int? local without a value is null" {
-        count : int?;
+        count : int_ref?;
         expect_true(count == null);
     }
     test "an int[]? local without a value is null" {
-        numbers : int[]?;
+        numbers : int_ref[]?;
         expect_true(numbers == null);
     }
 
@@ -39,19 +39,19 @@ tests "suite.library.collections.language" {
     // holds that same object sees the new number. To give one holder its own
     // number, assign a new object: first.points = new int(500).
     test "the other holder of the same number object sees 500 too" {
-        shared := new int(11);
+        shared := new int_ref(11);
         first := new score(shared);
         second := new score(shared);
         first.points = 500;
         expect(second.points.value).should_be(500);
     }
     test "a new object replaces only that holder's number" {
-        shared := new int(11);
+        shared := new int_ref(11);
         first := new score(shared);
         second := new score(shared);
         first.points = 500;
         third := new score(shared);
-        third.points = new int(7);
+        third.points = new int_ref(7);
         expect(second.points.value).named("the other holder").should_be(500);
         expect(third.points.value).named("the holder that got it").should_be(7);
     }

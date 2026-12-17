@@ -142,7 +142,7 @@ def caught() : ()(string) {
 
 def guarded() : ()(_int64) {
     count : _int64 = 11;
-    gate := new int(0);
+    gate := new int_ref(0);
     return { -> (_int64)
         try {
             count++;
@@ -156,7 +156,7 @@ def guarded() : ()(_int64) {
 
 def shared_round() : list<()()> {
     made := new list<()()>();
-    total := new int(0);
+    total := new int_ref(0);
     for(i : _int64 = 0; i < 3; i++) {
         step : _int64 = i;
         made.add({ -> total += step + 1; show(total.value); });

@@ -140,8 +140,8 @@ tests "suite.library.net2.dns" {
         test "names that cannot be written" {
             expect_throws<dns_exception>() { dns_message.query(1, "a..b", dns_type.A, true).to_bytes(); };
             expect_throws<dns_exception>() { dns_message.query(1, io_strings.repeat("a", 64) + ".com", dns_type.A, true).to_bytes(); };
-            long := io_strings.repeat("abcdefghi.", 26);
-            expect_throws<dns_exception>() { dns_message.query(1, long + "com", dns_type.A, true).to_bytes(); };
+            longer := io_strings.repeat("abcdefghi.", 26);
+            expect_throws<dns_exception>() { dns_message.query(1, longer + "com", dns_type.A, true).to_bytes(); };
             expect_throws<dns_exception>() { dns_message.query(1, ".example.com", dns_type.A, true).to_bytes(); };
         }
         test "a label of 63 bytes is fine" {

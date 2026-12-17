@@ -234,9 +234,9 @@ mutate file {
         * gone.
         */
         pending := new list<string>();
-        opened := new list<int>();
+        opened := new list<int_ref>();
         pending.add(path);
-        opened.add(new int(0));
+        opened.add(new int_ref(0));
 
         while(pending.size() > 0) {
             top := pending.last();
@@ -260,12 +260,12 @@ mutate file {
                 continue;
             }
 
-            opened.put(opened.size() - 1, new int(1));
+            opened.put(opened.size() - 1, new int_ref(1));
             names := directory_listing.names(top);
             count : _int64 = names.size();
             for(i : _int64 = 0; i < count; i++) {
                 pending.add(file_natives.join(top, names.at(i)));
-                opened.add(new int(0));
+                opened.add(new int_ref(0));
             }
         }
         return !exists();

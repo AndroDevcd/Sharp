@@ -13,7 +13,7 @@ import (
  * NATIVE RETURNS: a function that hands back a number in an object gets a
  * second version that hands back the number
  *
- * Sharp's numbers are often objects (`int`, `long`, `bool` ... - "boxes").
+ * Sharp's numbers are often objects (`int_ref`, `long_ref`, `bool` ... - "boxes").
  * A function that returns one makes an object, puts the number in it and
  * returns the object; the caller, more often than not, takes the number
  * straight back out and throws the object away:
@@ -24,7 +24,7 @@ import (
  *
  *      scale                                   the caller
  *      -----------------------------           ------------------------------
- *      new_object  %4, std#int                 call      %7, scale(%2)
+ *      new_object  %4, std#int_ref                 call      %7, scale(%2)
  *      set_field   %4.value, %3                get_field %8, %7.value      <- the only thing done with %7
  *      return_value %4
  *
@@ -35,7 +35,7 @@ import (
  *
  *      scale$value                             the caller
  *      -----------------------------           ------------------------------
- *      new_object  %4, std#int                 call  %9, scale$value(%2)   <- %9 is a number slot
+ *      new_object  %4, std#int_ref                 call  %9, scale$value(%2)   <- %9 is a number slot
  *      set_field   %4.value, %3                copy  %8, %9
  *      get_field   %5, %4.value
  *      return_value %5

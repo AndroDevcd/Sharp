@@ -54,7 +54,7 @@ class pipe_work {
     static pipe_used : pipe = new pipe();
     static outcome : string = "";
 
-    static def writing_hello(args: object[]) : int {
+    static def writing_hello(args: object[]) : int_ref {
         w := pipe_used.writer();
         streams.write_text(w, "hello ");
         streams.write_text(w, "world");
@@ -62,7 +62,7 @@ class pipe_work {
         return 0;
     }
 
-    static def writing_big(args: object[]) : int {
+    static def writing_big(args: object[]) : int_ref {
         w := pipe_used.writer();
         data := numbered(100000);
         w.write(data, 0, sizeof(data));
@@ -70,7 +70,7 @@ class pipe_work {
         return 0;
     }
 
-    static def writing_until_closed(args: object[]) : int {
+    static def writing_until_closed(args: object[]) : int_ref {
         w := pipe_used.writer();
         try {
             streams.write_text(w, "this waits for a reader");
@@ -81,7 +81,7 @@ class pipe_work {
         return 0;
     }
 
-    static def reading_until_closed(args: object[]) : int {
+    static def reading_until_closed(args: object[]) : int_ref {
         r := pipe_used.reader();
         try {
             buf := new _int8[10];

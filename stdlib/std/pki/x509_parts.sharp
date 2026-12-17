@@ -41,14 +41,14 @@ class pki_ip {
     }
 
     private static def parse_v6(text: string) : _int8[]? {
-        double : _int64 = pki_util.find(text, "::");
-        if(double >= 0 && text.substring(double + 2, text.size()).contains("::")) { return null; }
+        double_colon : _int64 = pki_util.find(text, "::");
+        if(double_colon >= 0 && text.substring(double_colon + 2, text.size()).contains("::")) { return null; }
         head_text : string = text;
         tail_text : string = "";
-        has_gap : bool = double >= 0;
+        has_gap : bool = double_colon >= 0;
         if(has_gap) {
-            head_text = text.substring(0, double);
-            tail_text = text.substring(double + 2, text.size());
+            head_text = text.substring(0, double_colon);
+            tail_text = text.substring(double_colon + 2, text.size());
         }
         head := new list<_int64>();
         tail := new list<_int64>();

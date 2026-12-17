@@ -74,7 +74,7 @@ class text_wrap {
      * blank text gives an array of length 0.
      * Throws illegal_argument_exception if width is less than 1.
      */
-    static def wrap(text: string, width: int): string[] {
+    static def wrap(text: string, width: int_ref): string[] {
         check_width(width.value);
         lines := new list<string>();
         wrap_into(lines, text, width.value);
@@ -87,7 +87,7 @@ class text_wrap {
      * between two paragraphs. Several empty lines in a row give one break.
      * Throws illegal_argument_exception if width is less than 1.
      */
-    static def wrap_paragraphs(text: string, width: int): string[] {
+    static def wrap_paragraphs(text: string, width: int_ref): string[] {
         check_width(width.value);
         lines := new list<string>();
         source := text.lines();
@@ -122,7 +122,7 @@ class text_wrap {
      * There is no "\n" after the last line. A blank text gives "".
      * Throws illegal_argument_exception if width is less than 1.
      */
-    static def fill(text: string, width: int): string {
+    static def fill(text: string, width: int_ref): string {
         return string.join("\n", wrap_paragraphs(text, width));
     }
 
@@ -134,7 +134,7 @@ class text_wrap {
      * Throws illegal_argument_exception if width does not leave at least one
      * character of room after the longer prefix.
      */
-    static def fill(text: string, width: int, first_prefix: string, rest_prefix: string): string {
+    static def fill(text: string, width: int_ref, first_prefix: string, rest_prefix: string): string {
         first_len : decimal = sizeof(first_prefix.data);
         rest_len : decimal = sizeof(rest_prefix.data);
         longest : decimal = first_len > rest_len ? first_len : rest_len;
@@ -176,7 +176,7 @@ class text_wrap {
      * indent with `spaces` spaces as the prefix. A count of 0 or less changes nothing but the line ends.
      * (It has its own name because indent(text, 3) would be ambiguous: a number also converts to a string.)
      */
-    static def indent_by(text: string, spaces: int): string {
+    static def indent_by(text: string, spaces: int_ref): string {
         return indent(text, character.repeat(32, spaces.value));
     }
 

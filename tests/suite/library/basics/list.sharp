@@ -24,7 +24,7 @@ def same_name(a: planet, b: planet): bool {
 }
 
 /** adds up a list of int with foreach */
-def total_of(numbers: list<int>): decimal {
+def total_of(numbers: list<int_ref>): decimal {
     total : decimal = 0;
     foreach(n in numbers) {
         total += n.value;
@@ -42,8 +42,8 @@ def moon_digits(planets: list<planet>): decimal {
 }
 
 /** 0, 2, 4 ... 1998 */
-def thousand_numbers(): list<int> {
-    big := new list<int>();
+def thousand_numbers(): list<int_ref> {
+    big := new list<int_ref>();
     for(i : decimal = 0; i < 1000; i++) {
         big.add(i * 2);
     }
@@ -51,7 +51,7 @@ def thousand_numbers(): list<int> {
 }
 
 /** thousand_numbers() after 990 pop_back: 0, 2 ... 18 */
-def ten_numbers(): list<int> {
+def ten_numbers(): list<int_ref> {
     big := thousand_numbers();
     for(i : decimal = 0; i < 990; i++) {
         big.pop_back();
@@ -347,9 +347,9 @@ tests "suite.library.basics.list" {
 
     // ---- a list of int (number boxes)
     tests "ints" {
-        numbers : list<int>;
+        numbers : list<int_ref>;
         before_each {
-            numbers = new list<int>();
+            numbers = new list<int_ref>();
             numbers.add(10);
             numbers.add(20);
             numbers.add(30);
@@ -386,7 +386,7 @@ tests "suite.library.basics.list" {
 
     // ---- growing: far more elements than the first capacity (10)
     tests "big" {
-        big : list<int>;
+        big : list<int_ref>;
         before_each { big = thousand_numbers(); }
 
         test "1000 adds: size" { expect(big.size()).should_be(1000); }
@@ -407,33 +407,33 @@ tests "suite.library.basics.list" {
 
     // ---- a list with a starting capacity
     test "starting capacity is not size" {
-        capacity : int = 500;
-        roomy := new list<int>(capacity);
+        capacity : int_ref = 500;
+        roomy := new list<int_ref>(capacity);
         expect(roomy.size()).should_be(0);
     }
     test "add to a list with starting capacity" {
-        capacity : int = 500;
-        roomy := new list<int>(capacity);
+        capacity : int_ref = 500;
+        roomy := new list<int_ref>(capacity);
         roomy.add(1);
         expect(roomy.at(0).value).should_be(1);
     }
 
     // ---- add_all copies another list; append_all adds one list to the end of another
     test "add_all into an empty list" {
-        copy_of_big := new list<int>();
+        copy_of_big := new list<int_ref>();
         copy_of_big.add_all(ten_numbers());
         expect(copy_of_big.size()).named("size").should_be(10);
         expect(total_of(copy_of_big)).named("total").should_be(90);
     }
     test "add_all made a copy: the original is unchanged" {
         big := ten_numbers();
-        copy_of_big := new list<int>();
+        copy_of_big := new list<int_ref>();
         copy_of_big.add_all(big);
         copy_of_big.put(0, 100);
         expect(big.at(0).value).should_be(0);
     }
     test "append_all: the old elements stay, the new ones follow" {
-        tail := new list<int>();
+        tail := new list<int_ref>();
         tail.add(1);
         tail.add(2);
         tail.add_all(ten_numbers());

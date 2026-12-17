@@ -31,7 +31,7 @@ def megabytes(bytes: _int64) : _int64 {
 }
 
 /** a thread that asks for manual blocks, makes garbage in them and collects it */
-def manual_worker(args: object[]) : int {
+def manual_worker(args: object[]) : int_ref {
     for(i : _int64 = 0; i < 150; i++) {
         gc.during(gc_mode.manual) {
             if(gc.mode() != gc_mode.manual) { lock(guard) { wrong_modes++; } }
@@ -47,7 +47,7 @@ def manual_worker(args: object[]) : int {
 }
 
 /** a thread that asks for normal blocks beside them, and one of whose blocks throws now and then */
-def normal_worker(args: object[]) : int {
+def normal_worker(args: object[]) : int_ref {
     for(i : _int64 = 0; i < 150; i++) {
         try {
             gc.during(gc_mode.normal) {

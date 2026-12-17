@@ -386,12 +386,12 @@ tests "suite.library.sql.mysql" {
             first.add(bytes_of_hex(greeting_hex()));
             first.add(bytes_of_hex(ok_hex()));
             c := mysql_connection.over(first, my_settings());
-            long := new byte_buffer(16777300);
-            long.put_int8(0xFF); long.put_int8(0xFF); long.put_int8(0xFF); long.put_int8(3);
-            long.put_bytes(new _int8[16777215]);
-            long.put_int8(5); long.put_int8(0); long.put_int8(0); long.put_int8(4);
-            long.put_bytes(bytes_of_hex("0102030405"));
-            first.add(long.to_array()!!);
+            longer := new byte_buffer(16777300);
+            longer.put_int8(0xFF); longer.put_int8(0xFF); longer.put_int8(0xFF); longer.put_int8(3);
+            longer.put_bytes(new _int8[16777215]);
+            longer.put_int8(5); longer.put_int8(0); longer.put_int8(0); longer.put_int8(4);
+            longer.put_bytes(bytes_of_hex("0102030405"));
+            first.add(longer.to_array()!!);
             body := c.read_packet();
             expect(sizeof(body)).should_be(16777215 + 5);
             expect(body[16777215 + 4]).should_be(5);

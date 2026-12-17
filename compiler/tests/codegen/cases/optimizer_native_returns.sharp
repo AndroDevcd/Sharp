@@ -31,37 +31,37 @@ class meter {
     log := new list<string>();
 
     // too big to inline: a loop; returns a freshly made number object
-    def weigh(n: _int64) : int {
+    def weigh(n: _int64) : int_ref {
         sum : _int64 = 0;
         for(i : _int64 = 0; i < n; i++) {
             sum += i * 3 % 7;
             if(sum > 1000) { sum -= 1000; }
         }
         count++;
-        return new int(sum);
+        return new int_ref(sum);
     }
 
     // returns a decimal box
-    def ratio(a: decimal, b: decimal) : double {
+    def ratio(a: decimal, b: decimal) : double_ref {
         r : decimal = 0;
         for(i : _int64 = 0; i < 4; i++) { r += a / (b + i); }
-        return new double(r);
+        return new double_ref(r);
     }
 
     // two returns, both fresh
-    def pick(flag: _int64, n: _int64) : int {
+    def pick(flag: _int64, n: _int64) : int_ref {
         total : _int64 = 0;
         for(i : _int64 = 0; i < n; i++) { total += i; }
-        if(flag == 1) { return new int(total); }
-        return new int(0 - total);
+        if(flag == 1) { return new int_ref(total); }
+        return new int_ref(0 - total);
     }
 
     // NOT a candidate: it keeps the object too
-    kept : int? = null;
-    def leak(n: _int64) : int {
+    kept : int_ref? = null;
+    def leak(n: _int64) : int_ref {
         sum : _int64 = 0;
         for(i : _int64 = 0; i < n; i++) { sum += i; }
-        made := new int(sum);
+        made := new int_ref(sum);
         kept = made;
         return made;
     }
@@ -85,13 +85,13 @@ def main(args: string[]) {
     println("leak value only: " + m.leak(6).value + " kept " + m.kept!!.value);
 
     // boxes made and read in one function, their slots reused by what the inliner copies in
-    a := new list<int>();
-    for(i : _int64 = 0; i < 6; i++) { a.add(new int(i * i)); }
+    a := new list<int_ref>();
+    for(i : _int64 = 0; i < 6; i++) { a.add(new int_ref(i * i)); }
     seen : _int64 = 0;
     for(i : _int64 = 0; i < a.size(); i++) {
-        if(a.at(i) == new int(9) || a.at(i) > new int(20)) { seen += a.at(i).value; }
-        one := new int(i);
-        two := new int(i + 1);
+        if(a.at(i) == new int_ref(9) || a.at(i) > new int_ref(20)) { seen += a.at(i).value; }
+        one := new int_ref(i);
+        two := new int_ref(i + 1);
         if(i % 2 == 0) { one = two; }               // one slot, two objects: must stay objects
         seen += one.value;
     }

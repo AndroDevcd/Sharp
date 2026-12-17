@@ -798,7 +798,7 @@ class job : coroutine_body {
     }
 
     /** the first function of every coroutine fiber */
-    protected static def fiber_entry(args: object[]) : int {
+    protected static def fiber_entry(args: object[]) : int_ref {
         coroutine := args[0] as job;
         coroutine.run();
         return 0;
@@ -903,7 +903,7 @@ class job : coroutine_body {
     }
 
     /** the function of a handler fiber: calls the handlers in the order they were registered */
-    protected static def handler_entry(args: object[]) : int {
+    protected static def handler_entry(args: object[]) : int_ref {
         finished := args[0] as job;
         newest : completion_node? = args[1] as completion_node;
 

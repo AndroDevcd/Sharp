@@ -331,14 +331,14 @@ def stand_in_function_text(function: sharp_function, through: string, levels: li
         named : sharp_class? = class_named_by(result!!);
         // what a given { } said, as the class the function gives back: the library casts it, puts a
         // number into the number object asked for (also where that is a type argument: `t` of
-        // `store<int>`), and fails the test with words when it is neither
+        // `store<int_ref>`), and fails the test with words when it is neither
         as_asked : string = `${through}answer_as<$plain>("$name", $given!!)`;
         body.add(answer);
         if(is_number_class(named) == 1) {
             // a number object: returns(4) keeps the number, so the object is made here from it -
-            // a whole one from the whole number, a `double` from the decimal
+            // a whole one from the whole number, a `double_ref` from the decimal
             in_given : string = "whole_in";
-            if(named!!.name == "double") { in_given = "number_in"; }
+            if(named!!.name == "double_ref") { in_given = "number_in"; }
             if(result!!.is_nullable == 1) { body.add(`if($given == null) { return null; }`); }
             else { body.add(`if($given == null) { return new $plain(0); }`); }
             body.add(`return new $plain(${through}$in_given("$name", $given!!));`);
@@ -375,10 +375,10 @@ def stand_in_function_text(function: sharp_function, through: string, levels: li
  *                       mock_truth(...),          true or false
  *                       mock_text(...),            a text
  *                       mock_object(...),          any other object: what a given { } says, or a failure
- *                       new std#int(mock_whole(...)), new std#long(mock_whole(...)), ...);
+ *                       new std#int_ref(mock_whole(...)), new std#long_ref(mock_whole(...)), ...);
  *                                                  a number object, one for each number class
  *
- * (`def total() := count * 2;` gives a `long`: a number without a written
+ * (`def total() := count * 2;` gives a `long_ref`: a number without a written
  * type is carried as its number object.) `mock_inferred` is no function.
  * The compiler takes the one answer that fits the real function's result
  * and analyses that alone (backend/compiler/driver/stand_in_results.sharp);
@@ -392,9 +392,9 @@ def answers_side_by_side_text(head: string, function: sharp_function, through: s
     number_objects := new string_builder("");
     classes : list<string> = number_classes();
     for(k : _int64 = 0; k < classes.size(); k++) {
-        // (a whole number class from the whole number, `double` from the decimal)
+        // (a whole number class from the whole number, `double_ref` from the decimal)
         from : string = "mock_whole";
-        if(classes.at(k) == "double") { from = "mock_number"; }
+        if(classes.at(k) == "double_ref") { from = "mock_number"; }
         number_objects.append(",\n    " + `new std#${classes.at(k)}(${through}$from$call)`);
     }
     return `

@@ -113,7 +113,7 @@ tests "suite.library.sync.waiting" {
         test "a plain thread waits on the event and wakes when it is fired" {
             c := new counters();
             e := new event();
-            t := new thread("event waiter", { args: object[] -> (int)
+            t := new thread("event waiter", { args: object[] -> (int_ref)
                 e.wait();
                 c.woke.increment();
                 return 0;
@@ -151,7 +151,7 @@ tests "suite.library.sync.waiting" {
                 for(i : decimal = 0; i < 10; i++) {
                     launch({ -> e.wait(); c.woke.increment(); });
                 }
-                t := new thread("firer", { args: object[] -> (int) e.fire(); return 0; });
+                t := new thread("firer", { args: object[] -> (int_ref) e.fire(); return 0; });
                 delay(10);
                 t.start();
                 t.join();
@@ -247,7 +247,7 @@ tests "suite.library.sync.waiting" {
             g.add(8);
             workers := new thread[8];
             for(i : decimal = 0; i < 8; i++) {
-                workers[i] = new thread("worker", { args: object[] -> (int)
+                workers[i] = new thread("worker", { args: object[] -> (int_ref)
                     for(k : decimal = 0; k < 1000; k++) { c.ran.increment(); }
                     g.done();
                     return 0;
@@ -426,7 +426,7 @@ tests "suite.library.sync.waiting" {
             b := new cyclic_barrier(4);
             threads := new thread[4];
             for(p : decimal = 0; p < 4; p++) {
-                threads[p] = new thread("party", { args: object[] -> (int)
+                threads[p] = new thread("party", { args: object[] -> (int_ref)
                     for(round : decimal = 0; round < 30; round++) {
                         c.arrived.increment();
                         b.arrive_and_wait();

@@ -36,7 +36,7 @@ mutate string {
 
     /**
      * The number of characters, as a native number.
-     * (`size()` returns the same count as an `int` object.)
+     * (`size()` returns the same count as an `int_ref` object.)
      */
     def length(): decimal {
         return sizeof(data);
@@ -72,9 +72,9 @@ mutate string {
     /**
      * The character at `pos` (0 = first) as a native number.
      * Throws out_of_bounds_exception if pos is negative or >= length.
-     * (`at(pos)` and `[pos]` do the same but return a `char` object.)
+     * (`at(pos)` and `[pos]` do the same but return a `char_ref` object.)
      */
-    def char_at(pos: int): decimal {
+    def char_at(pos: int_ref): decimal {
         p : decimal = pos.value;
         if(p < 0 || p >= sizeof(data))
             throw new out_of_bounds_exception("char_at: index $pos is outside of a string of ${size()} characters");
@@ -85,7 +85,7 @@ mutate string {
      * The character at `pos`, or `fallback` when pos is outside of the string.
      * Never throws.
      */
-    def char_at_or(pos: int, fallback: char): decimal {
+    def char_at_or(pos: int_ref, fallback: char_ref): decimal {
         p : decimal = pos.value;
         if(p < 0 || p >= sizeof(data)) return fallback.value;
         return data[p];
@@ -102,7 +102,7 @@ mutate string {
     }
 
     /** The first character, or `fallback` if the string is empty. */
-    def first_or(fallback: char): decimal {
+    def first_or(fallback: char_ref): decimal {
         if(sizeof(data) == 0) return fallback.value;
         return data[0];
     }
@@ -119,21 +119,21 @@ mutate string {
     }
 
     /** The last character, or `fallback` if the string is empty. */
-    def last_or(fallback: char): decimal {
+    def last_or(fallback: char_ref): decimal {
         n : decimal = sizeof(data);
         if(n == 0) return fallback.value;
         return data[n - 1];
     }
 
     /**
-     * The characters as an array of `char` objects, one per character.
+     * The characters as an array of `char_ref` objects, one per character.
      * An empty string gives an array of length 0.
      */
-    def chars(): char[] {
+    def chars(): char_ref[] {
         n : decimal = sizeof(data);
-        result := new char[n];
+        result := new char_ref[n];
         for(i : decimal = 0; i < n; i++) {
-            result[i] = new char(data[i]);
+            result[i] = new char_ref(data[i]);
         }
         return result;
     }

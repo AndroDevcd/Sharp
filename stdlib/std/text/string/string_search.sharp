@@ -32,7 +32,7 @@ mutate string {
      * (except the empty text, which is found at length).
      * "banana".index_of("an", 2) is 3.
      */
-    def index_of(text: string, start: int): decimal {
+    def index_of(text: string, start: int_ref): decimal {
         return string_support.find_forward(data, text.data, start.value);
     }
 
@@ -49,17 +49,17 @@ mutate string {
      * position `start`, or -1. A negative start finds nothing.
      * "banana".last_index_of("an", 2) is 1.
      */
-    def last_index_of(text: string, start: int): decimal {
+    def last_index_of(text: string, start: int_ref): decimal {
         return string_support.find_backward(data, text.data, start.value);
     }
 
     /** Position of the first character equal to `c`, or -1. */
-    def index_of_char(c: char): decimal {
+    def index_of_char(c: char_ref): decimal {
         return index_of_char(c, 0);
     }
 
     /** Position of the first character equal to `c` at or after `start`, or -1. A negative start counts as 0. */
-    def index_of_char(c: char, start: int): decimal {
+    def index_of_char(c: char_ref, start: int_ref): decimal {
         n : decimal = sizeof(data);
         wanted : decimal = c.value;
         i : decimal = start.value;
@@ -71,12 +71,12 @@ mutate string {
     }
 
     /** Position of the last character equal to `c`, or -1. */
-    def last_index_of_char(c: char): decimal {
+    def last_index_of_char(c: char_ref): decimal {
         return last_index_of_char(c, sizeof(data) - 1);
     }
 
     /** Position of the last character equal to `c` at or before `start`, or -1. */
-    def last_index_of_char(c: char, start: int): decimal {
+    def last_index_of_char(c: char_ref, start: int_ref): decimal {
         n : decimal = sizeof(data);
         wanted : decimal = c.value;
         i : decimal = start.value;
@@ -96,7 +96,7 @@ mutate string {
     }
 
     /** index_of_any, starting the search at position `start` (negative counts as 0). */
-    def index_of_any(chars: string, start: int): decimal {
+    def index_of_any(chars: string, start: int_ref): decimal {
         n : decimal = sizeof(data);
         i : decimal = start.value;
         if(i < 0) i = 0;
@@ -154,7 +154,7 @@ mutate string {
     }
 
     /** true if at least one character of the string equals `c`. */
-    def contains_char(c: char): bool {
+    def contains_char(c: char_ref): bool {
         return index_of_char(c, 0) >= 0;
     }
 
@@ -176,7 +176,7 @@ mutate string {
     }
 
     /** How many characters of the string equal `c`. */
-    def count_char(c: char): decimal {
+    def count_char(c: char_ref): decimal {
         n : decimal = sizeof(data);
         wanted : decimal = c.value;
         total : decimal = 0;
@@ -191,7 +191,7 @@ mutate string {
      * ("hello".starts_with_at("ll", 2) is 1). A position outside of the string,
      * or a text that does not fit there, gives 0.
      */
-    def starts_with_at(text: string, position: int): bool {
+    def starts_with_at(text: string, position: int_ref): bool {
         return string_support.region_equals(data, position.value, text.data);
     }
 

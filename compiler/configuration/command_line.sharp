@@ -473,8 +473,8 @@ def add_listed_files(list_path: string) {
  *
  * @param what  what the option wants, for the message: "the name of the output file"
  */
-def value_after(args: string[], option_at: int, what: string) : string {
-    at : _int64 = option_at.value;     // (the walk counts with an `int` object)
+def value_after(args: string[], option_at: int_ref, what: string) : string {
+    at : _int64 = option_at.value;     // (the walk counts with an `int_ref` object)
     option : string = args[at];
     if(at + 1 >= sizeof(args))
         error_with_help("option `$option` needs $what after it, and nothing follows",
@@ -493,7 +493,7 @@ def value_after(args: string[], option_at: int, what: string) : string {
  * The whole number `text` writes in digits ("4", "0012" is 12), or -1 when it
  * is not one: empty, a sign, a point, a letter, or more than 9 digits after
  * the leading zeros (a number that large is never a sensible count, and
- * `int.parse` would overflow).
+ * `int_ref.parse` would overflow).
  */
 def whole_number(text: string) : _int64 {
     if(sizeof(text.data) == 0 || !is_number(text)) { return 0 - 1; }

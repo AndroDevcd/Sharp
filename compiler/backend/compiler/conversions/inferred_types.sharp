@@ -20,9 +20,9 @@ import (
  *
  *      the value is                    the variable is
  *      ------------------------------  ---------------------------------------------
- *      5, 0xff, 2 + 3                  an `int` OBJECT   (not a plain _int32)
- *      1.5                             a `double` object
- *      'a'                             a `char` object
+ *      5, 0xff, 2 + 3                  an `int_ref` OBJECT   (not a plain _int32)
+ *      1.5                             a `double_ref` object
+ *      'a'                             a `char_ref` object
  *      true, false                     a `bool` object
  *      "text"                          a `string` object
  *      null                            object?
@@ -35,7 +35,7 @@ import (
  * different types although both values are whole numbers.
  *
  * The value is then converted to that type like any value given to a typed
- * variable, which is where "5 becomes an `int` object" turns into a
+ * variable, which is where "5 becomes an `int_ref` object" turns into a
  * constructor call in the typed tree.
  *
  *      C++ comparison: `validate_field_type` in
@@ -73,7 +73,7 @@ def inferred_type_of(session: analysis_session, value: bound_expression) : resol
  *                                              returns what `w` is
  *      any other plain number (`w * 2`,        its number CLASS: int, long, double ...
  *      `sizeof(data)`, `g()`, `w as _int64`)   (`def size() := sizeof(data);` returns an
- *                                              `int` object, and `s.size()` is its number)
+ *                                              `int_ref` object, and `s.size()` is its number)
  *      anything else                           the value's type
  */
 def inferred_result_of(session: analysis_session, value: bound_expression) : resolved_type {

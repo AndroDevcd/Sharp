@@ -76,9 +76,9 @@ def in_source_order(found: list<diagnostic>, file_order: list<string>) : list<di
  * found. One hash-table lookup per message.
  */
 def file_ranks(found: list<diagnostic>, file_order: list<string>) : _int64[] {
-    rank_of := new hash_map<string, int>();
+    rank_of := new hash_map<string, int_ref>();
     for(i : _int64 = 0; i < file_order.size(); i++) {
-        if(rank_of.at(file_order.at(i)) == null) { rank_of.put(file_order.at(i), new int(i)); }
+        if(rank_of.at(file_order.at(i)) == null) { rank_of.put(file_order.at(i), new int_ref(i)); }
     }
     next_rank : _int64 = file_order.size();
 
@@ -88,7 +88,7 @@ def file_ranks(found: list<diagnostic>, file_order: list<string>) : _int64[] {
         file := found.at(i).file;
         known := rank_of.at(file);
         if(known == null) {
-            rank_of.put(file, new int(next_rank));
+            rank_of.put(file, new int_ref(next_rank));
             ranks[i] = next_rank;
             next_rank++;
         } else {

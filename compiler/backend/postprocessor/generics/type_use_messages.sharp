@@ -160,20 +160,20 @@ def report_generic_without_arguments(written: sharp_type, declared: sharp_class,
     problems.add(d);
 }
 
-/** the library class that holds a number of this type ("int" for _int32); "" when there is none */
+/** the library class that holds a number of this type ("int_ref" for _int32); "" when there is none */
 def box_name_of(type: resolved_type) : string {
-    if(type.kind == RT_DECIMAL) { return "double"; }
+    if(type.kind == RT_DECIMAL) { return "double_ref"; }
     if(type.kind != RT_INTEGER) { return ""; }
     if(type.is_signed == 1) {
-        if(type.bits == 8) { return "char"; }
-        if(type.bits == 16) { return "short"; }
-        if(type.bits == 32) { return "int"; }
-        return "long";
+        if(type.bits == 8) { return "char_ref"; }
+        if(type.bits == 16) { return "short_ref"; }
+        if(type.bits == 32) { return "int_ref"; }
+        return "long_ref";
     }
-    if(type.bits == 8) { return "uchar"; }
-    if(type.bits == 16) { return "ushort"; }
-    if(type.bits == 32) { return "uint"; }
-    return "ulong";
+    if(type.bits == 8) { return "uchar_ref"; }
+    if(type.bits == 16) { return "ushort_ref"; }
+    if(type.bits == 32) { return "uint_ref"; }
+    return "ulong_ref";
 }
 
 /** E0356: `??` where there are no items that could be null */

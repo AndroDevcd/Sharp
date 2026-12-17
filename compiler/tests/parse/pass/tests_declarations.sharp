@@ -79,22 +79,22 @@ test "a body that uses it" { it := 1; expect(it == 1); }
 
 // ---- the words keep their meaning everywhere else ---------------------------
 
-def test(index: int) : int { return index; }
+def test(index: int_ref) : int_ref { return index; }
 def tests() : list<string> { return new list<string>(); }
 def before_each(step: ()()) { step(); }
 def f(test: (decimal)(bool)) : bool { return test(1); }
 
 class holder {
-    test : int = 0;
+    test : int_ref = 0;
     tests := new list<string>();
-    def test(x: int) : int = x;
+    def test(x: int_ref) : int_ref = x;
 }
 
 def uses() {
     test(1);
     test("x") { };
     test := 3;
-    tests := new list<int>();
+    tests := new list<int_ref>();
     test = 1;
     x : test;
     b.test(0);

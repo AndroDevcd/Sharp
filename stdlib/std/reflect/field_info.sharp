@@ -117,7 +117,7 @@ class field_info {
      * A field that holds a number that may be null (`count : _int64?`) holds
      * null or an object of the library that carries the number - an object no
      * program gets to see. What is handed out is the number in its number
-     * class: a `long` for a whole number (and for a bool: 0 or 1), a `double`
+     * class: a `long_ref` for a whole number (and for a bool: 0 or 1), a `double_ref`
      * for a decimal.
      */
     private static def shown(held: object?) : object? {
@@ -128,10 +128,10 @@ class field_info {
         if(carried_in == null) { return held; }
         if(carried_in!!.full_name == "std#nullable_whole") {
             whole : _int64 = carried_in!!.field("value")!!.number(held);
-            return new long(whole) as object;
+            return new long_ref(whole) as object;
         }
         if(carried_in!!.full_name == "std#nullable_decimal") {
-            return new double(carried_in!!.field("value")!!.number(held)) as object;
+            return new double_ref(carried_in!!.field("value")!!.number(held)) as object;
         }
         return held;
     }
@@ -142,15 +142,15 @@ class field_info {
         if(!type.is_number) { throw new reflect_exception("`" + owner.full_name + "." + name + "` holds a `" + type.name + "`, not a number"); }
         box : object? = reflect_vm.read(owner.id, place, target);
         if(box == null) { return 0; }
-        if(type.kind == type_info.INT8) { return (box as char).value; }
-        if(type.kind == type_info.INT16) { return (box as short).value; }
-        if(type.kind == type_info.INT32) { return (box as int).value; }
-        if(type.kind == type_info.UINT8) { return (box as uchar).value; }
-        if(type.kind == type_info.UINT16) { return (box as ushort).value; }
-        if(type.kind == type_info.UINT32) { return (box as uint).value; }
-        if(type.kind == type_info.UINT64) { return (box as ulong).value; }
-        if(type.kind == type_info.DECIMAL) { return (box as double).value; }
-        return (box as long).value;
+        if(type.kind == type_info.INT8) { return (box as char_ref).value; }
+        if(type.kind == type_info.INT16) { return (box as short_ref).value; }
+        if(type.kind == type_info.INT32) { return (box as int_ref).value; }
+        if(type.kind == type_info.UINT8) { return (box as uchar_ref).value; }
+        if(type.kind == type_info.UINT16) { return (box as ushort_ref).value; }
+        if(type.kind == type_info.UINT32) { return (box as uint_ref).value; }
+        if(type.kind == type_info.UINT64) { return (box as ulong_ref).value; }
+        if(type.kind == type_info.DECIMAL) { return (box as double_ref).value; }
+        return (box as long_ref).value;
     }
 
     /** the field's value as text: the string of a string field, the number of a number field, to_string() of anything else; null for null */

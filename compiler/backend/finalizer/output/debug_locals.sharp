@@ -137,12 +137,12 @@ class local_entry {
 
 def write_debugger_section(out: byte_buffer, layout: program_layout, options: executable_options) {
     if(options.debug == 0 && options.obfuscated == 0) { return; }
-    out.byte(EXE_DEBUGGER);
-    if(options.obfuscated != 0) { out.byte(EXE_DEBUGGER_RENAMED); }
-    if(options.debug != 0 && options.optimized != 0) { out.byte(EXE_DEBUGGER_OPTIMIZED); }
+    out.int8(EXE_DEBUGGER);
+    if(options.obfuscated != 0) { out.int8(EXE_DEBUGGER_RENAMED); }
+    if(options.debug != 0 && options.optimized != 0) { out.int8(EXE_DEBUGGER_OPTIMIZED); }
     if(options.debug == 0 || options.optimized != 0) {
-        out.byte(0x0a);
-        out.byte(EXE_END);
+        out.int8(0x0a);
+        out.int8(EXE_END);
         return;
     }
     for(i : _int64 = 0; i < layout.functions.size(); i++) {
@@ -151,7 +151,7 @@ def write_debugger_section(out: byte_buffer, layout: program_layout, options: ex
         entries := entries_of(made);
         if(entries.size() == 0) { continue; }
 
-        out.byte(EXE_DEBUGGER_FUNCTION);
+        out.int8(EXE_DEBUGGER_FUNCTION);
         out.int32(made.address);
         out.int32(entries.size());
         for(j : _int64 = 0; j < entries.size(); j++) {
@@ -169,8 +169,8 @@ def write_debugger_section(out: byte_buffer, layout: program_layout, options: ex
     for(i : _int64 = 0; i < layout.classes.size(); i++) {
         write_bool_fields(out, layout.classes.at(i));
     }
-    out.byte(0x0a);
-    out.byte(EXE_END);
+    out.int8(0x0a);
+    out.int8(EXE_END);
 }
 
 /** the variables of one function, in the order the section lists them */
@@ -292,7 +292,7 @@ def write_bool_fields(out: byte_buffer, made: class_layout) {
     }
     if(places.count == 0) { return; }
 
-    out.byte(EXE_DEBUGGER_CLASS);
+    out.int8(EXE_DEBUGGER_CLASS);
     out.int32(made.address);
     out.int32(places.count);
     for(i : _int64 = 0; i < places.count; i++) {

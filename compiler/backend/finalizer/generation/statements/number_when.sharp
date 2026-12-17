@@ -229,9 +229,9 @@ def hash_of_text(text: string) : _int64 {
     hash : _int64 = 0;
     power : _int64 = 1;
     for(i : _int64 = 0; i < sizeof(bytes); i++) {
-        byte : _int64 = bytes[i];
-        if(byte > 127) { byte = byte - 256; }
-        sum : _int64 = (hash + (byte - 'a' + 1) * power) & 0xffffffff;
+        octet : _int64 = bytes[i];
+        if(octet > 127) { octet = octet - 256; }
+        sum : _int64 = (hash + (octet - 'a' + 1) * power) & 0xffffffff;
         if(sum > 2147483647) { sum = sum - 4294967296; }
         // (the remainder has the sign of the sum, as in C)
         if(sum < 0) { hash = 0 - ((0 - sum) % 1000000009); }

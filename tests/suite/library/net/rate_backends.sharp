@@ -143,7 +143,7 @@ class fake_redis {
         return system_clock.instance.nanos() / 1000000;
     }
 
-    static def accept_loop(args: object[]) : int {
+    static def accept_loop(args: object[]) : int_ref {
         listener := args[0] as tcp_server;
         data := args[1] as fake_data;
         while(true) {
@@ -157,7 +157,7 @@ class fake_redis {
     }
 
     /** one connection: read an array of bulk strings, answer it */
-    static def serve(args: object[]) : int {
+    static def serve(args: object[]) : int_ref {
         line := args[0] as tcp_socket;
         data := args[1] as fake_data;
         watched := new hash_map<string, _int64>();
@@ -1206,7 +1206,7 @@ def commands_of(n: _int64) : list<list<string>> {
 }
 
 /** what a thread of the tests does: 40 calls against a store, counting those let through */
-def shared_hammer(args: object[]) : int {
+def shared_hammer(args: object[]) : int_ref {
     store := args[0] as rate_store;
     rule := args[1] as rate_rule;
     mine := args[2] as list<_int64>;

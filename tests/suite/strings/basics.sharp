@@ -103,15 +103,15 @@ tests "suite.strings.basics" {
     test "string + 0" { expect("n" + 0).should_be("n0"); }
     test "string + a large literal" { expect("n" + 123456789).should_be("n123456789"); }
     test "string + int object" {
-        count : int = 42;
+        count : int_ref = 42;
         expect("count=" + count).should_be("count=42");
     }
     test "string + negative int object" {
-        minus : int = 0 - 7;
+        minus : int_ref = 0 - 7;
         expect("t=" + minus).should_be("t=-7");
     }
     test "string + long object" {
-        big : long = 5000000000;
+        big : long_ref = 5000000000;
         expect("big=" + big).should_be("big=5000000000");
     }
     test "string + var is written the short way" {
@@ -123,12 +123,12 @@ tests "suite.strings.basics" {
         expect("n=" + whole).should_be("n=3");
     }
     test "string + number + string" {
-        count : int = 42;
+        count : int_ref = 42;
         expect("<" + count + ">").should_be("<42>");
     }
     test "the numbers are joined, not added" { expect("1" + 2 + 3).should_be("123"); }
     test "parentheses add first" {
-        two : int = 2;
+        two : int_ref = 2;
         expect("1" + (two + 3)).should_be("15");
     }
 
@@ -142,7 +142,7 @@ tests "suite.strings.basics" {
         expect("it is " + no).should_be("it is false");
     }
     test "string + char object" {
-        letter : char = 'q';
+        letter : char_ref = 'q';
         expect("letter " + letter).should_be("letter q");
     }
 
@@ -150,11 +150,11 @@ tests "suite.strings.basics" {
         a : string;
         b : string;
         name : string;
-        count : int;
+        count : int_ref;
         number : decimal;
         yes : bool;
         no : bool;
-        letter : char;
+        letter : char_ref;
         before_each {
             a = "ab";
             b = "cd";
@@ -310,7 +310,7 @@ tests "suite.strings.basics" {
     }
     test "a version number" { expect("v" + 9 + "." + 99).should_be("v9.99"); }
     test "an int turned into a string" {
-        seven : int = 7;
+        seven : int_ref = 7;
         expect_true(("" + seven == "7"));
     }
 

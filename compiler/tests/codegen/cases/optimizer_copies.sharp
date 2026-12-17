@@ -182,7 +182,7 @@ def pairs(n: _int64) : _int64 {
 
 def lambdas(n: _int64) : _int64 {
     total : _int64 = 0;
-    held : int = n;
+    held : int_ref = n;
     add : (_int64)(_int64) = { x: _int64 -> (_int64) held += 1; return x + held.value; };
     for(i : _int64 = 0; i < 3; i++) {
         total = total + add(i);
@@ -201,7 +201,7 @@ def string_work(n: _int64) : _int64 {
     builder := new string_builder();
     for(i : _int64 = 0; i < n; i++) { builder.append("xyz"); }
     made := builder.build();
-    items := new list<int>();
+    items := new list<int_ref>();
     for(i : _int64 = 0; i < n; i++) { items.add(i * 3); }
     total : _int64 = 0;
     for(i : _int64 = 0; i < items.size(); i++) { total = total + (items.at(i).value as _int64); }

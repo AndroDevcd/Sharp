@@ -22,21 +22,21 @@ class city {
 
 tests "suite.library.basics.maps_hash_table" {
     // ================= string keys, number values
-    test "a new table has size 0" { expect(new hash_table<string, int>().size()).should_be(0); }
-    test "a new table contains no key" { expect_false(new hash_table<string, int>().contains_key("ann")); }
+    test "a new table has size 0" { expect(new hash_table<string, int_ref>().size()).should_be(0); }
+    test "a new table contains no key" { expect_false(new hash_table<string, int_ref>().contains_key("ann")); }
 
     // ---- put says whether the key is new
     test "put of a new key returns true, for each new key" {
-        ages := new hash_table<string, int>();
+        ages := new hash_table<string, int_ref>();
         expect_true(ages.put("ann", 31));
         expect_true(ages.put("bob", 45));
         expect_true(ages.put("cy", 8));
     }
 
     tests "string_keys" {
-        ages : hash_table<string, int>;
+        ages : hash_table<string, int_ref>;
         before_each {
-            ages = new hash_table<string, int>();
+            ages = new hash_table<string, int_ref>();
             ages.put("ann", 31);
             ages.put("bob", 45);
             ages.put("cy", 8);
@@ -123,9 +123,9 @@ tests "suite.library.basics.maps_hash_table" {
 
     // ================= int keys, also ones that share a bucket (1, 129, 257)
     tests "int_keys" {
-        names : hash_table<int, string>;
+        names : hash_table<int_ref, string>;
         before_each {
-            names = new hash_table<int, string>();
+            names = new hash_table<int_ref, string>();
             names.put(1, "one");
             names.put(129, "one hundred twenty nine");
             names.put(257, "two hundred fifty seven");
@@ -151,7 +151,7 @@ tests "suite.library.basics.maps_hash_table" {
 
     // ================= many entries
     test "500 puts: every key was new" {
-        squares := new hash_table<int, int>();
+        squares := new hash_table<int_ref, int_ref>();
         new_keys : decimal = 0;
         for(i : decimal = 0; i < 500; i++) {
             if(squares.put(i, i * i)) new_keys++;
@@ -160,9 +160,9 @@ tests "suite.library.basics.maps_hash_table" {
     }
 
     tests "squares" {
-        squares : hash_table<int, int>;
+        squares : hash_table<int_ref, int_ref>;
         before_each {
-            squares = new hash_table<int, int>();
+            squares = new hash_table<int_ref, int_ref>();
             for(i : decimal = 0; i < 500; i++) {
                 squares.put(i, i * i);
             }
@@ -195,9 +195,9 @@ tests "suite.library.basics.maps_hash_table" {
 
     // ================= keys() and values()
     tests "keys_and_values" {
-        small : hash_table<string, int>;
+        small : hash_table<string, int_ref>;
         before_each {
-            small = new hash_table<string, int>();
+            small = new hash_table<string, int_ref>();
             small.put("a", 1);
             small.put("b", 2);
             small.put("c", 3);
@@ -223,8 +223,8 @@ tests "suite.library.basics.maps_hash_table" {
 
     // ================= two tables are independent
     test "same key in two tables" {
-        first := new hash_table<string, int>();
-        second := new hash_table<string, int>();
+        first := new hash_table<string, int_ref>();
+        second := new hash_table<string, int_ref>();
         first.put("k", 1);
         second.put("k", 2);
         expect(first.at("k")!!.value).named("first").should_be(1);

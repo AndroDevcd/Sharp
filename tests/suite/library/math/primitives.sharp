@@ -54,9 +54,9 @@ def caught_by(kind: decimal): decimal {
 
 tests "suite.library.math.primitives" {
     tests "common" {
-        n : int;
-        m : int;
-        zero : int;
+        n : int_ref;
+        m : int_ref;
+        zero : int_ref;
         before_each {
             n = 15;
             m = 0 - 4;
@@ -76,7 +76,7 @@ tests "suite.library.math.primitives" {
             expect(zero.is_even(), "is_even(0)");
         }
         test "is_odd of a negative number" {
-            minus_three : int = 0 - 3;
+            minus_three : int_ref = 0 - 3;
             expect_true(minus_three.is_odd());
         }
         test "is_zero, is_positive and is_negative" {
@@ -118,59 +118,59 @@ tests "suite.library.math.primitives" {
 
         // the same methods on the other number classes
         test "long.compare_to" {
-            big : long = 5000000000;
+            big : long_ref = 5000000000;
             expect(big.compare_to(4999999999)).should_be(1);
         }
         test "long.is_even" {
-            big : long = 5000000000;
+            big : long_ref = 5000000000;
             expect_true(big.is_even());
         }
         test "long.coerce_in" {
-            big : long = 5000000000;
+            big : long_ref = 5000000000;
             expect(big.coerce_in(0, 1000).value).should_be(1000);
         }
         test "short.abs" {
-            small : short = 0 - 300;
+            small : short_ref = 0 - 300;
             expect(small.abs().value).should_be(300);
         }
         test "short.sign" {
-            small : short = 0 - 300;
+            small : short_ref = 0 - 300;
             expect(small.sign()).should_be(0 - 1);
         }
         test "byte.coerce_at_most" {
-            b : byte = 200;
+            b : byte_ref = 200;
             expect(b.coerce_at_most(100).value).should_be(100);
         }
         test "byte.is_between" {
-            b : byte = 200;
+            b : byte_ref = 200;
             expect_true(b.is_between(0, 255));
         }
         test "double.abs" {
-            d : double = 0 - 2.5;
+            d : double_ref = 0 - 2.5;
             expect(d.abs().value).should_be(2.5);
         }
         test "double.compare_to" {
-            d : double = 0 - 2.5;
+            d : double_ref = 0 - 2.5;
             expect(d.compare_to(0 - 2.25)).should_be(0 - 1);
         }
         test "double.coerce_in" {
-            d : double = 0 - 2.5;
+            d : double_ref = 0 - 2.5;
             expect(d.coerce_in(0 - 1, 1).value).should_be(0 - 1);
         }
         test "double.sign" {
-            d : double = 0 - 2.5;
+            d : double_ref = 0 - 2.5;
             expect(d.sign()).should_be(0 - 1);
         }
         test "char.compare_to" {
-            c : char = 'x';
+            c : char_ref = 'x';
             expect(c.compare_to('y')).should_be(0 - 1);
         }
     }
 
     tests "text" {
-        n : int;
-        minus : int;
-        zero : int;
+        n : int_ref;
+        minus : int_ref;
+        zero : int_ref;
         before_each {
             n = 255;
             minus = 0 - 5;
@@ -185,26 +185,26 @@ tests "suite.library.math.primitives" {
             expect(n.to_string_radix(10)).named("to_string_radix(10)").should_be("255");
         }
         test "10 in binary" {
-            ten : int = 10;
+            ten : int_ref = 10;
             expect(ten.to_binary_string()).should_be("1010");
         }
         test "0 in hexadecimal" { expect(zero.to_hex_string()).should_be("0"); }
         test "a negative number in binary" { expect(minus.to_binary_string()).should_be("-101"); }
         test "2^32 in hexadecimal" {
-            big : long = 4294967296;
+            big : long_ref = 4294967296;
             expect(big.to_hex_string()).should_be("100000000");
         }
         test "the last digit of base 36" {
-            thirty_five : int = 35;
+            thirty_five : int_ref = 35;
             expect(thirty_five.to_string_radix(36)).should_be("z");
         }
         test "the whole part of a double" {
-            fraction : double = 10.75;
+            fraction : double_ref = 10.75;
             expect(fraction.to_binary_string()).should_be("1010");
         }
 
         test "to_padded_string" {
-            seven : int = 7;
+            seven : int_ref = 7;
             expect(seven.to_padded_string(3)).should_be("007");
         }
         test "to_padded_string widths" {
@@ -217,114 +217,114 @@ tests "suite.library.math.primitives" {
         test "a radix outside 2 .. 36 throws" {
             expect_throws<illegal_argument_exception>() { n.to_string_radix(1); };
             expect_throws<illegal_argument_exception>() { n.to_string_radix(37); };
-            expect_throws<illegal_argument_exception>() { int.parse_radix("11", 1); };
+            expect_throws<illegal_argument_exception>() { int_ref.parse_radix("11", 1); };
         }
     }
 
     tests "parsing" {
         test "parse_radix" {
-            expect(int.parse_radix("ff", 16).value).named("parse_radix hexadecimal").should_be(255);
-            expect(int.parse_radix("FF", 16).value).named("parse_radix capital letters").should_be(255);
-            expect(int.parse_radix("1010", 2).value).named("parse_radix binary").should_be(10);
-            expect(int.parse_radix("-101", 2).value).named("parse_radix negative").should_be(0 - 5);
-            expect(int.parse_radix("+17", 8).value).named("parse_radix with a plus sign").should_be(15);
-            expect(int.parse_radix("zz", 36).value).named("parse_radix base 36").should_be(1295);
-            expect(int.parse_radix("1234", 10).value).named("parse_radix decimal").should_be(1234);
-            expect(long.parse_radix("100000000", 16).value).named("long.parse_radix").should_be(4294967296);
-            expect(double.parse_radix("11", 2).value).named("double.parse_radix").should_be(3);
+            expect(int_ref.parse_radix("ff", 16).value).named("parse_radix hexadecimal").should_be(255);
+            expect(int_ref.parse_radix("FF", 16).value).named("parse_radix capital letters").should_be(255);
+            expect(int_ref.parse_radix("1010", 2).value).named("parse_radix binary").should_be(10);
+            expect(int_ref.parse_radix("-101", 2).value).named("parse_radix negative").should_be(0 - 5);
+            expect(int_ref.parse_radix("+17", 8).value).named("parse_radix with a plus sign").should_be(15);
+            expect(int_ref.parse_radix("zz", 36).value).named("parse_radix base 36").should_be(1295);
+            expect(int_ref.parse_radix("1234", 10).value).named("parse_radix decimal").should_be(1234);
+            expect(long_ref.parse_radix("100000000", 16).value).named("long.parse_radix").should_be(4294967296);
+            expect(double_ref.parse_radix("11", 2).value).named("double.parse_radix").should_be(3);
         }
 
         test "bad digits throw number_format_exception" {
-            expect_throws<number_format_exception>() { int.parse_radix("12", 2); };
-            expect_throws<number_format_exception>() { int.parse_radix("fg", 16); };
-            expect_throws<number_format_exception>() { int.parse_radix("", 10); };
-            expect_throws<number_format_exception>() { int.parse_radix("-", 10); };
-            expect_throws<number_format_exception>() { int.parse_radix("1 2", 10); };
+            expect_throws<number_format_exception>() { int_ref.parse_radix("12", 2); };
+            expect_throws<number_format_exception>() { int_ref.parse_radix("fg", 16); };
+            expect_throws<number_format_exception>() { int_ref.parse_radix("", 10); };
+            expect_throws<number_format_exception>() { int_ref.parse_radix("-", 10); };
+            expect_throws<number_format_exception>() { int_ref.parse_radix("1 2", 10); };
         }
 
-        test "parse_or_null" { expect(int.parse_or_null("42")!!.value).should_be(42); }
-        test "parse_or_null negative" { expect(int.parse_or_null("-42")!!.value).should_be(0 - 42); }
-        test "parse_or_null of letters" { expect_null(int.parse_or_null("12x")); }
-        test "parse_or_null of nothing" { expect_null(int.parse_or_null("")); }
-        test "parse_or_null of a sign alone" { expect_null(int.parse_or_null("+")); }
-        test "parse_or_null of a fraction" { expect_null(int.parse_or_null("1.5")); }
-        test "long.parse_or_null" { expect(long.parse_or_null("5000000000")!!.value).should_be(5000000000); }
+        test "parse_or_null" { expect(int_ref.parse_or_null("42")!!.value).should_be(42); }
+        test "parse_or_null negative" { expect(int_ref.parse_or_null("-42")!!.value).should_be(0 - 42); }
+        test "parse_or_null of letters" { expect_null(int_ref.parse_or_null("12x")); }
+        test "parse_or_null of nothing" { expect_null(int_ref.parse_or_null("")); }
+        test "parse_or_null of a sign alone" { expect_null(int_ref.parse_or_null("+")); }
+        test "parse_or_null of a fraction" { expect_null(int_ref.parse_or_null("1.5")); }
+        test "long.parse_or_null" { expect(long_ref.parse_or_null("5000000000")!!.value).should_be(5000000000); }
         test "is_parsable" {
-            expect(int.is_parsable("007"), "is_parsable");
-            expect(int.is_parsable("-7"), "is_parsable with a sign");
-            expect(!(int.is_parsable(" 7")), "is_parsable of a blank");
-            expect(!(int.is_parsable("")), "is_parsable of nothing");
+            expect(int_ref.is_parsable("007"), "is_parsable");
+            expect(int_ref.is_parsable("-7"), "is_parsable with a sign");
+            expect(!(int_ref.is_parsable(" 7")), "is_parsable of a blank");
+            expect(!(int_ref.is_parsable("")), "is_parsable of nothing");
         }
-        test "parse_or" { expect(int.parse_or("19", 0).value).should_be(19); }
-        test "parse_or falls back" { expect(int.parse_or("x", 7).value).should_be(7); }
+        test "parse_or" { expect(int_ref.parse_or("19", 0).value).should_be(19); }
+        test "parse_or falls back" { expect(int_ref.parse_or("x", 7).value).should_be(7); }
 
         // the parse() that was already there still works
-        test "int.parse" { expect(int.parse("321").value).should_be(321); }
-        test "int.parse negative" { expect(int.parse("-321").value).should_be(0 - 321); }
+        test "int.parse" { expect(int_ref.parse("321").value).should_be(321); }
+        test "int.parse negative" { expect(int_ref.parse("-321").value).should_be(0 - 321); }
     }
 
     tests "limits" {
         test "the limits of every number class" {
-            expect(int.max_value).named("int.max_value").should_be(2147483647);
-            expect(int.min_value + 2147483647).named("int.min_value").should_be(0 - 1);
-            expect(uint.max_value).named("uint.max_value").should_be(4294967295);
-            expect(uint.min_value).named("uint.min_value").should_be(0);
-            expect(short.max_value).named("short.max_value").should_be(32767);
-            expect(short.min_value).named("short.min_value").should_be(0 - 32768);
-            expect(ushort.max_value).named("ushort.max_value").should_be(65535);
-            expect(ushort.min_value).named("ushort.min_value").should_be(0);
-            expect(char.max_value).named("char.max_value").should_be(127);
-            expect(char.min_value).named("char.min_value").should_be(0 - 128);
-            expect(uchar.max_value).named("uchar.max_value").should_be(255);
-            expect(uchar.min_value).named("uchar.min_value").should_be(0);
-            expect(byte.max_value).named("byte.max_value").should_be(255);
-            expect(long.max_exact_value).named("long.max_exact_value").should_be(9007199254740991);
-            expect(long.min_exact_value + long.max_exact_value).named("long.min_exact_value").should_be(0);
-            expect(ulong.max_exact_value).named("ulong.max_exact_value").should_be(9007199254740991);
-            expect(ulong.min_value).named("ulong.min_value").should_be(0);
-            expect(double.max_exact_value).named("double.max_exact_value").should_be(9007199254740991);
+            expect(int_ref.max_value).named("int.max_value").should_be(2147483647);
+            expect(int_ref.min_value + 2147483647).named("int.min_value").should_be(0 - 1);
+            expect(uint_ref.max_value).named("uint.max_value").should_be(4294967295);
+            expect(uint_ref.min_value).named("uint.min_value").should_be(0);
+            expect(short_ref.max_value).named("short.max_value").should_be(32767);
+            expect(short_ref.min_value).named("short.min_value").should_be(0 - 32768);
+            expect(ushort_ref.max_value).named("ushort.max_value").should_be(65535);
+            expect(ushort_ref.min_value).named("ushort.min_value").should_be(0);
+            expect(char_ref.max_value).named("char.max_value").should_be(127);
+            expect(char_ref.min_value).named("char.min_value").should_be(0 - 128);
+            expect(uchar_ref.max_value).named("uchar.max_value").should_be(255);
+            expect(uchar_ref.min_value).named("uchar.min_value").should_be(0);
+            expect(byte_ref.max_value).named("byte.max_value").should_be(255);
+            expect(long_ref.max_exact_value).named("long.max_exact_value").should_be(9007199254740991);
+            expect(long_ref.min_exact_value + long_ref.max_exact_value).named("long.min_exact_value").should_be(0);
+            expect(ulong_ref.max_exact_value).named("ulong.max_exact_value").should_be(9007199254740991);
+            expect(ulong_ref.min_value).named("ulong.min_value").should_be(0);
+            expect(double_ref.max_exact_value).named("double.max_exact_value").should_be(9007199254740991);
         }
-        test "double.max_value is huge" { expect_true(double.max_value > 1000000000000000000000); }
-        test "double.max_value is finite" { expect_true((double.max_value - double.max_value) == 0); }
-        test "twice double.max_value is infinite" { expect_true((double.max_value * 2 - double.max_value * 2) != 0); }
-        test "double.min_value" { expect(double.min_value + double.max_value).should_be(0); }
-        test "double.min_positive_value is above 0" { expect_true(double.min_positive_value > 0); }
-        test "half of double.min_positive_value is 0" { expect(double.min_positive_value / 2).should_be(0); }
+        test "double.max_value is huge" { expect_true(double_ref.max_value > 1000000000000000000000); }
+        test "double.max_value is finite" { expect_true((double_ref.max_value - double_ref.max_value) == 0); }
+        test "twice double.max_value is infinite" { expect_true((double_ref.max_value * 2 - double_ref.max_value * 2) != 0); }
+        test "double.min_value" { expect(double_ref.min_value + double_ref.max_value).should_be(0); }
+        test "double.min_positive_value is above 0" { expect_true(double_ref.min_positive_value > 0); }
+        test "half of double.min_positive_value is 0" { expect(double_ref.min_positive_value / 2).should_be(0); }
         test "1 + epsilon is above 1" {
-            one_more : decimal = 1 + double.epsilon;
+            one_more : decimal = 1 + double_ref.epsilon;
             expect_true(one_more > 1);
         }
         test "1 + epsilon / 2 is 1" {
-            half_more : decimal = 1 + double.epsilon / 2;
+            half_more : decimal = 1 + double_ref.epsilon / 2;
             expect(half_more).should_be(1);
         }
 
         // the limits really are the limits of the types
         test "an int can hold int.max_value" {
-            top : int = int.max_value;
+            top : int_ref = int_ref.max_value;
             expect(top.value).should_be(2147483647);
         }
         test "one more wraps around" {
-            wrapped : _int32 = int.max_value + 1;
+            wrapped : _int32 = int_ref.max_value + 1;
             expect_true(wrapped < 0);
         }
         test "a byte can hold 255" {
-            top_byte : _uint8 = uchar.max_value;
+            top_byte : _uint8 = uchar_ref.max_value;
             expect(top_byte).should_be(255);
         }
         test "256 wraps to 0" {
-            over_byte : _uint8 = uchar.max_value + 1;
+            over_byte : _uint8 = uchar_ref.max_value + 1;
             expect(over_byte).should_be(0);
         }
     }
 
     tests "double" {
-        d : double;
-        nan : double;
-        infinite : double;
-        whole : double;
-        low : double;
-        half : double;
+        d : double_ref;
+        nan : double_ref;
+        infinite : double_ref;
+        whole : double_ref;
+        low : double_ref;
+        half : double_ref;
         before_each {
             d = 3.14159;
             nan = 0;
@@ -385,14 +385,14 @@ tests "suite.library.math.primitives" {
     }
 
     tests "char_and_bool" {
-        capital : char;
-        small : char;
-        digit : char;
-        blank : char;
-        dash : char;
-        hex_letter : char;
-        yes : boolean;
-        no : boolean;
+        capital : char_ref;
+        small : char_ref;
+        digit : char_ref;
+        blank : char_ref;
+        dash : char_ref;
+        hex_letter : char_ref;
+        yes : bool_ref;
+        no : bool_ref;
         before_each {
             capital = 'G';
             small = 'g';
@@ -421,11 +421,11 @@ tests "suite.library.math.primitives" {
             expect(blank.is_whitespace(), "is_whitespace of a blank");
         }
         test "is_whitespace of a tab" {
-            tab : char = 9;
+            tab : char_ref = 9;
             expect_true(tab.is_whitespace());
         }
         test "is_whitespace of a line feed" {
-            newline : char = 10;
+            newline : char_ref = 10;
             expect_true(newline.is_whitespace());
         }
         test "is_whitespace of a letter" { expect_false(small.is_whitespace()); }
@@ -438,11 +438,11 @@ tests "suite.library.math.primitives" {
             expect(small.digit_value()).named("digit_value of a letter").should_be(16);
             expect(hex_letter.digit_value()).named("digit_value of a capital letter").should_be(15);
             expect(dash.digit_value()).named("digit_value of a dash").should_be(0 - 1);
-            expect(char.from_digit(7).value).named("from_digit").should_be('7');
-            expect(char.from_digit(11).value).named("from_digit above 9").should_be('b');
-            expect(char.from_digit(35).value).named("from_digit(35)").should_be('z');
+            expect(char_ref.from_digit(7).value).named("from_digit").should_be('7');
+            expect(char_ref.from_digit(11).value).named("from_digit above 9").should_be('b');
+            expect(char_ref.from_digit(35).value).named("from_digit(35)").should_be('z');
         }
-        test "from_digit(36) throws" { expect_throws<illegal_argument_exception>() { char.from_digit(36); }; }
+        test "from_digit(36) throws" { expect_throws<illegal_argument_exception>() { char_ref.from_digit(36); }; }
         // the static functions that were already there still work
         test "character.is_digit" { expect_true(character.is_digit(digit.value)); }
         test "character.is_letter" { expect_true(character.is_letter(small.value)); }
@@ -460,15 +460,15 @@ tests "suite.library.math.primitives" {
         test "to_var of true" { expect(yes.to_var()).should_be(1); }
         test "to_var of false" { expect(no.to_var()).should_be(0); }
         test "from_string" {
-            expect(boolean.from_string("true"), "from_string(true)");
-            expect(!(boolean.from_string("false")), "from_string(false)");
-            expect(boolean.from_string("TRUE"), "from_string ignores case");
-            expect(!(boolean.from_string("False")), "from_string ignores case (False)");
+            expect(bool_ref.from_string("true"), "from_string(true)");
+            expect(!(bool_ref.from_string("false")), "from_string(false)");
+            expect(bool_ref.from_string("TRUE"), "from_string ignores case");
+            expect(!(bool_ref.from_string("False")), "from_string ignores case (False)");
         }
-        test "from_string_or_null of other text" { expect_null(boolean.from_string_or_null("maybe")); }
-        test "from_string_or_null of nothing" { expect_null(boolean.from_string_or_null("")); }
-        test "from_string_or_null of true" { expect_not_null(boolean.from_string_or_null("true")); }
-        test "from_string(yes) throws" { expect_throws<illegal_argument_exception>() { boolean.from_string("yes"); }; }
+        test "from_string_or_null of other text" { expect_null(bool_ref.from_string_or_null("maybe")); }
+        test "from_string_or_null of nothing" { expect_null(bool_ref.from_string_or_null("")); }
+        test "from_string_or_null of true" { expect_not_null(bool_ref.from_string_or_null("true")); }
+        test "from_string(yes) throws" { expect_throws<illegal_argument_exception>() { bool_ref.from_string("yes"); }; }
         test "to_string still works" { expect(yes.to_string()).should_be("true"); }
     }
 

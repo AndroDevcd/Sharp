@@ -160,10 +160,10 @@ local stable class grower {
         along : decimal = 0;
         rings = pieces + 1;
         for(i : _int64 = 0; i <= pieces; i++) {
-            long : decimal = sqrt(dx * dx + dy * dy + dz * dz);
-            dx = dx / long;
-            dy = dy / long;
-            dz = dz / long;
+            length_of : decimal = sqrt(dx * dx + dy * dy + dz * dz);
+            dx = dx / length_of;
+            dy = dy / length_of;
+            dz = dz / length_of;
             radius : decimal = r0 + (r1 - r0) * i / pieces;
             path[i * 7] = x;
             path[i * 7 + 1] = y;
@@ -220,9 +220,9 @@ local stable class grower {
         nx : decimal = x - crown_x;
         ny : decimal = (y - crown_y) + crown_r * 0.45;                 // (tipped up: the top of a crown catches the sky)
         nz : decimal = z - crown_z;
-        long : decimal = sqrt(nx * nx + ny * ny + nz * nz);
-        if(long <= 0) { ny = 1; long = 1; }
-        at : _int64 = foliage.corner(x, y, z, nx / long, ny / long, nz / long, u, v);
+        length_of : decimal = sqrt(nx * nx + ny * ny + nz * nz);
+        if(length_of <= 0) { ny = 1; length_of = 1; }
+        at : _int64 = foliage.corner(x, y, z, nx / length_of, ny / length_of, nz / length_of, u, v);
         foliage.tint(at, gui.pack(255 * shade * 0.96, 255 * shade, 255 * shade * 0.92));
         return at;
     }
@@ -303,8 +303,8 @@ local stable class grower {
             pz : decimal = trunk[at * 7 + 2];
             round : decimal = i * 2.4 + between(0 - 0.3, 0.3);
             lift : decimal = 0.35 + 0.5 * where;                       // the higher limbs point more upwards
-            long : decimal = tall * between(0.36, 0.5) * (1 - 0.3 * where);
-            limb(px, py, pz, cos(round), lift, sin(round), long, trunk[at * 7 + 6] * 0.6, trunk[at * 7 + 6] * 0.2, 6, 4, 0, 0.45, 0, 0.09);
+            length_of : decimal = tall * between(0.36, 0.5) * (1 - 0.3 * where);
+            limb(px, py, pz, cos(round), lift, sin(round), length_of, trunk[at * 7 + 6] * 0.6, trunk[at * 7 + 6] * 0.2, 6, 4, 0, 0.45, 0, 0.09);
             main := new decimal[rings * 7];
             for(k : _int64 = 0; k < rings * 7; k++) { main[k] = path[k]; }
             main_rings : _int64 = rings;
@@ -319,7 +319,7 @@ local stable class grower {
                 sy : decimal = main[from * 7 + 1];
                 sz : decimal = main[from * 7 + 2];
                 side : decimal = round + (s - 1) * 1.1 + between(0 - 0.3, 0.3);
-                limb(sx, sy, sz, cos(side), between(0.2, 0.7), sin(side), long * between(0.4, 0.6),
+                limb(sx, sy, sz, cos(side), between(0.2, 0.7), sin(side), length_of * between(0.4, 0.6),
                      main[from * 7 + 6] * 0.55, main[from * 7 + 6] * 0.2, 4, 3, 0, 0.35, 0, 0.09);
                 end : _int64 = (rings - 1) * 7;
                 clump(path[end], path[end + 1], path[end + 2], 1.5, 3);
@@ -337,18 +337,18 @@ local stable class grower {
      * picture has its base at the bottom edge - and, in full, a second one on
      * edge so it has body from every side
      */
-    private def bough(x: decimal, y: decimal, z: decimal, round: decimal, lift: decimal, long: decimal) {
+    private def bough(x: decimal, y: decimal, z: decimal, round: decimal, lift: decimal, length_of: decimal) {
         dx : decimal = cos(round) * cos(lift);
         dy : decimal = sin(lift);
         dz : decimal = sin(round) * cos(lift);
-        wide : decimal = long * 0.62;
+        wide : decimal = length_of * 0.62;
         // across the bough, level with the ground
         sx : decimal = 0 - sin(round);
         sz : decimal = cos(round);
-        tx : decimal = x + dx * long;
-        ty : decimal = y + dy * long;
-        tz : decimal = z + dz * long;
-        shade : decimal = shade_at(x + dx * long / 2, y, z + dz * long / 2);
+        tx : decimal = x + dx * length_of;
+        ty : decimal = y + dy * length_of;
+        tz : decimal = z + dz * length_of;
+        shade : decimal = shade_at(x + dx * length_of / 2, y, z + dz * length_of / 2);
         a : _int64 = leaf_corner(x - sx * wide / 2, y, z - sz * wide / 2, 0, 1, shade * 0.8);
         b : _int64 = leaf_corner(x + sx * wide / 2, y, z + sz * wide / 2, 1, 1, shade * 0.8);
         c : _int64 = leaf_corner(tx + sx * wide / 2, ty, tz + sz * wide / 2, 1, 0, shade);
@@ -382,10 +382,10 @@ local stable class grower {
         twist : decimal = 0;
         for(height : decimal = tall * 0.2; height < tall * 0.96; height += gap) {
             up : decimal = height / tall;
-            long : decimal = (1 - up) * tall * 0.36 + 0.3;
+            length_of : decimal = (1 - up) * tall * 0.36 + 0.3;
             for(i : _int64 = 0; i < around; i++) {
                 bough(0, height + between(0 - 0.12, 0.12), 0, twist + PI_VALUE * 2 * i / around + between(0 - 0.2, 0.2),
-                      (up - 0.45) * 0.7 + between(0 - 0.1, 0.1), long * between(0.85, 1.12));
+                      (up - 0.45) * 0.7 + between(0 - 0.1, 0.1), length_of * between(0.85, 1.12));
             }
             twist = twist + 0.7;
         }

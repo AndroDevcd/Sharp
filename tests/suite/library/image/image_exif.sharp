@@ -156,8 +156,8 @@ tests "suite.library.image.exif" {
             expect(o >= 1 && o <= 8, "orientation " + o + " after damaging byte " + cut);
         }
         // a block that is too short for what it says
-        short := new _int8[] { 0xFF, 0xD8, 0xFF, 0xE1, 0, 10, 0x45, 0x78, 0x69, 0x66, 0, 0, 0xFF, 0xD9 };
-        expect_throws<image_exception>() { image_info.of(short); };
+        shorter := new _int8[] { 0xFF, 0xD8, 0xFF, 0xE1, 0, 10, 0x45, 0x78, 0x69, 0x66, 0, 0, 0xFF, 0xD9 };
+        expect_throws<image_exception>() { image_info.of(shorter); };
     }
     test "EXIF that names a directory far outside the block is ignored" {
         plain_jpeg := sharp_jpeg(upright());

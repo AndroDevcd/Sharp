@@ -303,7 +303,7 @@ tests "suite.library.sync.context" {
         test "a plain thread waits on done() and wakes at the deadline" {
             s := new state();
             ctx := context.with_timeout(context.background(), 50);
-            t := new thread("watcher", { args: object[] -> (int)
+            t := new thread("watcher", { args: object[] -> (int_ref)
                 ctx.done().wait();
                 s.count.increment();
                 return 0;
@@ -323,14 +323,14 @@ tests "suite.library.sync.context" {
             }
             threads := new thread[7];
             for(t : decimal = 0; t < 6; t++) {
-                threads[t] = new thread("canceller", { args: object[] -> (int)
+                threads[t] = new thread("canceller", { args: object[] -> (int_ref)
                     for(i : decimal = 0; i < 600; i++) {
                         kids[i].cancel();
                     }
                     return 0;
                 });
             }
-            threads[6] = new thread("parent", { args: object[] -> (int) parent.cancel(); return 0; });
+            threads[6] = new thread("parent", { args: object[] -> (int_ref) parent.cancel(); return 0; });
             for(t : decimal = 0; t < 7; t++) { threads[t].start(); }
             for(t : decimal = 0; t < 7; t++) { threads[t].join(); }
             expect(s.count.read()).should_be(600);

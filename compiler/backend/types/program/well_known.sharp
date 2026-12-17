@@ -14,7 +14,7 @@ import (
  * are part of what the LANGUAGE means:
  *
  *      "text"              becomes an object of std#string
- *      x := 5;             x is a std#int       (the "boxes": classes that hold one number)
+ *      x := 5;             x is a std#int_ref       (the "boxes": classes that hold one number)
  *      enum color { }      inherits from std#_enum_; every class from std#_object_
  *      throw e;            e must be a std#throwable
  *      foreach(x in xs)    xs may be anything that is a std#loopable
@@ -59,7 +59,7 @@ class well_known_classes {
     ulong_class : sharp_class?;         // _uint64
     double_class : sharp_class?;        // decimal
 
-    /** the box class for a number type (`int` for `_int32`); null for anything that is not a plain number */
+    /** the box class for a number type (`int_ref` for `_int32`); null for anything that is not a plain number */
     def box_of(type: resolved_type) : sharp_class? {
         if(type.is_array == 1) { return null; }
         if(type.kind == RT_DECIMAL) { return double_class; }
@@ -153,7 +153,7 @@ def library_class(prog: sharp_program, library: sharp_module, name: string, prob
         problems.add(error_at_node("E0395", "the standard library has no class `" + library.name + "#" + name
                                    + "`, which the compiler itself needs", unit, 0)
             .with_label("module `" + library.name + "` is part of this build, but `" + name + "` is not declared in it")
-            .with_note("the language is built on a handful of library classes (text is a `string`, `x := 5` is an `int`, every class inherits from `_object_` ...)")
+            .with_note("the language is built on a handful of library classes (text is a `string`, `x := 5` is an `int_ref`, every class inherits from `_object_` ...)")
             .with_help("check that the whole standard library is given to the compiler, and that it is the version this compiler belongs to"));
     }
     return null;

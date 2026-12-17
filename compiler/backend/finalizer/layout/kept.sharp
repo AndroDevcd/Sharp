@@ -574,10 +574,10 @@ def walk_kept(analysed: analysed_program, eager: _int64) : kept_walk {
  * The classes the VM looks up by their full name when it starts
  * (runtime/vm_initializer.cpp, memory/function_value.cpp) and makes
  * objects of: the exceptions it throws, the number classes reflection boxes
- * numbers in (`std#bool`, `std#char` ... with their field `value`), the
+ * numbers in (`std#bool`, `std#char_ref` ... with their field `value`), the
  * thread and fiber classes, function values. The
  * analysis's `required_classes` is the C++ compiler's list, which leaves some
- * of them to the program (`std#bool`, `std#long` ...); an executable without
+ * of them to the program (`std#bool`, `std#long_ref` ...); an executable without
  * them makes the VM fail as soon as it reflects on a number.
  */
 def vm_named_classes() : name_table<numbered> {
@@ -585,8 +585,8 @@ def vm_named_classes() : name_table<numbered> {
     found := split_words("std#throwable std#runtime_exception std#stack_overflow_exception std#thread_stack_exception "
         + "std#out_of_bounds_exception std#nullptr_exception std#class_cast_exception std#out_of_memory_exception "
         + "std#invalid_operation_exception std#unsatisfied_link_error std#illegal_state_exception "
-        + "std#incompatible_class_exception std#object_import_error std#string std#int std#char std#boolean std#short "
-        + "std#byte std#uint std#uchar std#ushort std#long std#ulong std#double "
+        + "std#incompatible_class_exception std#object_import_error std#string std#int_ref std#char_ref std#bool_ref std#short_ref "
+        + "std#byte_ref std#uint_ref std#uchar_ref std#ushort_ref std#long_ref std#ulong_ref std#double_ref "
         + "std#int_ref std#char_ref std#bool_ref std#short_ref std#byte_ref std#uint_ref std#uchar_ref std#ushort_ref "
         + "std#long_ref std#ulong_ref std#double_ref platform.kernel#stack_state std.io#thread "
         + "std#exception std#error std#char_array std.io.fiber#fiber platform.kernel#function_value");

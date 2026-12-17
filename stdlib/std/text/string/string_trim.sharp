@@ -138,12 +138,12 @@ mutate string {
      * that long is returned unchanged (it is never shortened).
      * Throws illegal_argument_exception if width is negative.
      */
-    def pad_start(width: int): string {
+    def pad_start(width: int_ref): string {
         return pad_start(width, ' ');
     }
 
     /** pad_start with the character to pad with: "42".pad_start(5, '0') is "00042". */
-    def pad_start(width: int, pad: char): string {
+    def pad_start(width: int_ref, pad: char_ref): string {
         w : decimal = width.value;
         if(w < 0) throw new illegal_argument_exception("pad_start: width cannot be negative: $width");
         missing : decimal = w - sizeof(data);
@@ -156,12 +156,12 @@ mutate string {
      * after it ("ab".pad_end(4) is "ab  "). Never shortens.
      * Throws illegal_argument_exception if width is negative.
      */
-    def pad_end(width: int): string {
+    def pad_end(width: int_ref): string {
         return pad_end(width, ' ');
     }
 
     /** pad_end with the character to pad with: "ab".pad_end(4, '.') is "ab..". */
-    def pad_end(width: int, pad: char): string {
+    def pad_end(width: int_ref, pad: char_ref): string {
         w : decimal = width.value;
         if(w < 0) throw new illegal_argument_exception("pad_end: width cannot be negative: $width");
         missing : decimal = w - sizeof(data);
@@ -175,12 +175,12 @@ mutate string {
      * on the right: "ab".center(5) is " ab  ". Never shortens.
      * Throws illegal_argument_exception if width is negative.
      */
-    def center(width: int): string {
+    def center(width: int_ref): string {
         return center(width, ' ');
     }
 
     /** center with the character to pad with: "ab".center(6, '*') is "**ab**". */
-    def center(width: int, pad: char): string {
+    def center(width: int_ref, pad: char_ref): string {
         w : decimal = width.value;
         if(w < 0) throw new illegal_argument_exception("center: width cannot be negative: $width");
         missing : decimal = w - sizeof(data);

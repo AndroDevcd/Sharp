@@ -14,7 +14,7 @@ import (
  *
  *      class circle base shape {
  *          radius : decimal;                           sharp_field.value_type      decimal
- *          def scale(by: int) : circle { ... }         sharp_parameter.value_type  class std#int
+ *          def scale(by: int) : circle { ... }         sharp_parameter.value_type  class std#int_ref
  *      }                                               sharp_function.result_type  class circle
  *
  * Stage 3 tied every written type name to its declaration. Here each written
@@ -120,7 +120,7 @@ def member_type(prog: sharp_program, written: sharp_type, environment: type_envi
                 .with_label("still depends on a type parameter, in a place where every type parameter is known")
                 .with_note("this is a gap in the compiler, not a mistake in the program; the type is treated as unknown");
             add_instance_note(d, environment);
-            d.with_help("please report it with this declaration; naming the type in full (`outer<int>` rather than a short name) may work around it");
+            d.with_help("please report it with this declaration; naming the type in full (`outer<int_ref>` rather than a short name) may work around it");
             problems.add(d);
         }
         return prog.types.error_type;

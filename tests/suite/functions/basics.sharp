@@ -27,7 +27,7 @@ def six_parameters(a: decimal, b: decimal, c: decimal, d: decimal, e: decimal, f
     return a * 100000 + b * 10000 + c * 1000 + d * 100 + e * 10 + f;
 }
 def string_parameter(s: string): decimal { return s.size(); }
-def boxed_parameter(n: int): decimal { return n.value * 2; }
+def boxed_parameter(n: int_ref): decimal { return n.value * 2; }
 def object_parameter(p: pair_of_numbers): decimal { return p.first + p.second; }
 def array_parameter(numbers: decimal[]): decimal {
     total : decimal = 0;
@@ -58,8 +58,8 @@ def returns_int8(a: decimal): _int8 { return a; }
 def returns_uint8(a: decimal): _uint8 { return a; }
 def returns_int16(a: decimal): _int16 { return a; }
 def returns_int32(a: decimal): _int32 { return a; }
-def returns_boxed_int(a: decimal): int { return new int(a); }
-def returns_boxed_double(a: decimal): double { return new double(a); }
+def returns_boxed_int(a: decimal): int_ref { return new int_ref(a); }
+def returns_boxed_double(a: decimal): double_ref { return new double_ref(a); }
 def returns_string(times: decimal): string {
     s : string = "";
     for(i : decimal = 0; i < times; i++) {
@@ -179,7 +179,7 @@ tests "suite.functions.basics" {
     test "six parameters keep their order" { expect(six_parameters(1, 2, 3, 4, 5, 6)).should_be(123456); }
     test "a string parameter" { expect(string_parameter("hello")).should_be(5); }
     test "an empty string parameter" { expect(string_parameter("")).should_be(0); }
-    test "a boxed int parameter" { expect(boxed_parameter(new int(21))).should_be(42); }
+    test "a boxed int parameter" { expect(boxed_parameter(new int_ref(21))).should_be(42); }
     test "an object parameter" { expect(object_parameter(new pair_of_numbers(30, 12))).should_be(42); }
     test "an array parameter" { expect(array_parameter(new decimal[] { 1, 2, 3, 4 })).should_be(10); }
     test "parameters of four different types" { expect(mixed_parameters(2, "abc", new pair_of_numbers(10, 0), new decimal[] { 7 })).should_be(40); }
@@ -239,7 +239,7 @@ tests "suite.functions.basics" {
     test "an int object holds a whole number" { expect(returns_boxed_int(7.9).value).should_be(7); }
     test "return a double object" { expect(returns_boxed_double(1.25).value).should_be(1.25); }
     test "keep the int object in a variable" {
-        boxed : int = returns_boxed_int(40);
+        boxed : int_ref = returns_boxed_int(40);
         expect(boxed.value + 2).should_be(42);
     }
     test "a boxed result is an object" { expect_not_null(returns_boxed_int(1)); }

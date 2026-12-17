@@ -31,9 +31,9 @@ total_seen : _int64 = 0;
 def locals() : _int64 {
     a : _int64 = 1;
     b := 2;
-    c : int = 3, d = 4;
+    c : int_ref = 3, d = 4;
     const limit : _int64 = 10;
-    n : int;                        // an int object holding 0
+    n : int_ref;                        // an int object holding 0
     s : string;                     // an empty string
     numbers := new _int64[3];
     names : string[] = { "a", "b" };
@@ -130,7 +130,7 @@ def nothing() { }
 def returns_nothing() { return nothing(); }             // a call of nothing, then return
 def early(n: _int64) { if(n > 0) { return; } total_seen++; }
 def widened() : decimal { return 5; }
-def boxed() : int { return 5; }                         // made into an int object
+def boxed() : int_ref { return 5; }                         // made into an int object
 def inferred() := later() * 2;                          // used before `later`'s type is known
 def later() := 21;
 

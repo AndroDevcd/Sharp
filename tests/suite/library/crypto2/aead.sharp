@@ -259,7 +259,7 @@ tests "suite.library.crypto2.aead" {
         failures := new atomic_int();
         workers := new thread[4];
         for(t : _int64 = 0; t < 4; t++) {
-            workers[t] = new thread("w" + t, { args: object[] -> (int)
+            workers[t] = new thread("w" + t, { args: object[] -> (int_ref)
                 for(i : _int64 = 0; i < 200; i++) {
                     if(to_hex(box.open(box.seal(pattern(i % 50)))) != to_hex(pattern(i % 50))) { failures.increment(); }
                 }

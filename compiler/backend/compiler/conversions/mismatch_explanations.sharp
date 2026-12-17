@@ -26,7 +26,7 @@ import (
  *      ----------------------  --------------  ---------------------------------------------
  *      a plain number          object          new long(n)
  *      a plain number          string          "" + n
- *      an `int` object         a number        an_int.value
+ *      an `int_ref` object         a number        an_int.value
  *      an enum value           a number        c.ordinal
  *      object                  a class         anything as animal
  *      one value               an array        { value }
@@ -56,7 +56,7 @@ def explain_mismatch(context: analysis_context, d: diagnostic, value: bound_expr
         d.with_note("text in quotes is text, also when it spells a number");
         d.with_help("write the number without the quotes; for ONE character as its number use single quotes: `'a'`");
     } else if(value.literal == LIT_TEXT && to.is_array == 0 && (to.kind == RT_CLASS || to.kind == RT_OBJECT)) {
-        // take("5") for `n: int`;  list<int>["k"];  o : object = "x";
+        // take("5") for `n: int_ref`;  list<int>["k"];  o : object = "x";
         explain_text_for_object(context, d, to, written);
     } else if(to.kind == RT_FUNCTION && to.is_array == 0 && from.kind != RT_FUNCTION) {
         // run(5) where a function value is wanted
@@ -218,7 +218,7 @@ def add_call_it(context: analysis_context, d: diagnostic, value: bound_expressio
 }
 
 /**
- * `r := 0;` makes `r` an `int` OBJECT (7.3) - the most common way to end up
+ * `r := 0;` makes `r` an `int_ref` OBJECT (7.3) - the most common way to end up
  * with an object where a plain number is wanted. When the value reads such
  * a local, say so: declaring it with its type keeps it a plain number.
  */
@@ -283,7 +283,7 @@ def explain_unrelated_classes(d: diagnostic, from: resolved_type, to: resolved_t
 /**
  * The interface made from the same generic interface as `wanted`, with
  * other type arguments, that `declared` or a class above it lists:
- * `visitor<double>` for a wanted `visitor<string>`. Null when there is none.
+ * `visitor<double_ref>` for a wanted `visitor<string>`. Null when there is none.
  */
 def other_instance_listed(declared: sharp_class, wanted: sharp_class) : sharp_class? {
     if(wanted.blueprint == null) { return null; }
