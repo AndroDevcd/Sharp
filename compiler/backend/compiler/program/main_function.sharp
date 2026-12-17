@@ -186,13 +186,13 @@ def report_main_not_run(context: analysis_context, function: sharp_function) {
     d := error_at_names("W1015", "`" + main_text(function) + "` will not be run: it is not a form the program can start at",
                         function.unit, function.node);
     d.with_label("not an entry point");
-    d.with_note("a program starts at `def main()`, `def main() : int_ref`, `def main(args: string[])` or `def main(args: string[]) : int_ref`");
+    d.with_note("a program starts at `def main()`, `def main() : int`, `def main(args: string[])` or `def main(args: string[]) : int`");
     if(function.parameters.size() == 1) {
-        d.with_help("to receive the command line, write `def main(args: string[]) : int_ref`");
+        d.with_help("to receive the command line, write `def main(args: string[]) : int`");
     } else if(function.parameters.size() == 0) {
-        d.with_help("to return an exit code, write `def main() : int_ref` (the class `int_ref`, not `int` or `long`)");
+        d.with_help("to return an exit code, write `def main() : int` (an `int`, not a `long` or an `int_ref`)");
     } else {
-        d.with_help("a program gets its arguments as one array: `def main(args: string[]) : int_ref`; or give this function another name");
+        d.with_help("a program gets its arguments as one array: `def main(args: string[]) : int`; or give this function another name");
     }
     report(context, d);
 }
@@ -201,7 +201,7 @@ def report_main_not_run(context: analysis_context, function: sharp_function) {
  * Which of the four forms a global `main` has (MAIN_ARGS_INT ...), or
  * MAIN_NONE. The parameter is any array of `string` (`string[]?` too: the
  * C++ compiler compares parameters without their `?`); the result is
- * nothing, or the class `int_ref` (`int_ref?` too: it compares the class alone).
+ * nothing, or a plain `int`.
  */
 def main_form_of(session: analysis_session, function: sharp_function) : long {
     if(function.is_generic()) { return MAIN_NONE; }
@@ -225,9 +225,7 @@ def main_form_of(session: analysis_session, function: sharp_function) : long {
         if(takes_arguments == 1) { return MAIN_ARGS_PLAIN; }
         return MAIN_NO_ARGS_PLAIN;
     }
-    if(result == null || !is_int_object(session, result!!)) { return MAIN_NONE; }
-    if(takes_arguments == 1) { return MAIN_ARGS_INT; }
-    return MAIN_NO_ARGS_INT;
+    return MAIN_NONE;
 }
 
 /** `string[]` (or `string[]?`) */
@@ -237,12 +235,7 @@ def is_text_array(session: analysis_session, type: resolved_type?) : long {
     return found.kind == RT_CLASS && found.is_array == 1 && found.class_of == session.known.string_class;
 }
 
-/** the class `std#int_ref` (or `int_ref?`), not an array */
-def is_int_object(session: analysis_session, type: resolved_type) : long {
-    return type.kind == RT_CLASS && type.is_array == 0 && type.class_of == session.known.int_class;
-}
-
-/** `main(args: string[]) : int_ref` as written, for messages */
+/** `main(args: string[]) : int` as written, for messages */
 def main_text(function: sharp_function) : string {
     text := new string_builder("main(");
     for(i : long = 0; i < function.parameters.size(); i++) {

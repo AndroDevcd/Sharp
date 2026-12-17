@@ -49,10 +49,8 @@ import (
  *      `compressedCompilationClasses`, the `used` flags).
  */
 const MAIN_NONE           : long = 0 - 1; // no `main` in the program
-const MAIN_ARGS_INT       : long = 0;     // def main(args: string[]) : int       (the C++ compiler's main_method_sig 0)
 const MAIN_ARGS           : long = 1;     // def main(args: string[])             (1)
 const MAIN_NO_ARGS        : long = 2;     // def main()                           (2)
-const MAIN_NO_ARGS_INT    : long = 3;     // def main() : int_ref                 (3)
 const MAIN_ARGS_PLAIN     : long = 4;     // def main(args: string[]) : int       (the result a plain number)
 const MAIN_NO_ARGS_PLAIN  : long = 5;     // def main() : int
 
@@ -132,10 +130,8 @@ class numbered_answer {
 
 /** the words for a MAIN_ form, as -analysis prints it */
 def main_form_text(form: long) : string {
-    if(form == MAIN_ARGS_INT) { return "main(args: string[]) : int_ref"; }
     if(form == MAIN_ARGS) { return "main(args: string[])"; }
     if(form == MAIN_NO_ARGS) { return "main()"; }
-    if(form == MAIN_NO_ARGS_INT) { return "main() : int_ref"; }
     if(form == MAIN_ARGS_PLAIN) { return "main(args: string[]) : int"; }
     if(form == MAIN_NO_ARGS_PLAIN) { return "main() : int"; }
     return "none";
