@@ -79,7 +79,10 @@ def check_required_declarations(session: analysis_session, analysed: analysed_pr
     require_class(session, analysed, "std", "_enum_", missing);
     require_class(session, analysed, "std", "string", missing);
     require_class(session, analysed, "std", "char_array", missing);
-    require_class(session, analysed, "std", "int", missing);
+    // (int_ref; int while the library still has the name it had before)
+    std_module := session.prog.find_module("std");
+    if(std_module != null && std_module!!.declared.find_type("int_ref") == null) { require_class(session, analysed, "std", "int", missing); }
+    else { require_class(session, analysed, "std", "int_ref", missing); }
     require_class(session, analysed, "std", "number", missing);
     require_class(session, analysed, "platform.kernel", "stack_state", missing);
     require_class(session, analysed, "std.io", "thread", missing);
