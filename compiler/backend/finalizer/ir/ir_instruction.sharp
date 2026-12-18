@@ -20,10 +20,10 @@ import (
  *      instead of naming a slot.
  */
 class ir_instruction {
-    kind : long;
-    target : long = 0 - 1;            // the slot written
-    first : long = 0 - 1;             // the first slot read
-    second : long = 0 - 1;            // the second slot read
+    kind : int;
+    target : int = 0 - 1;            // the slot written
+    first : int = 0 - 1;             // the first slot read
+    second : int = 0 - 1;            // the second slot read
     number : long = 0;                // a constant, an operation, a label, a line ... (by kind)
     detail : long = 0;                // a second number (by kind)
     real : double = 0;                 // a decimal constant
@@ -31,12 +31,12 @@ class ir_instruction {
     declaration : sharp_declaration?;   // the field, function or class it is about
     arguments : number_list?;           // a call: the slots of its arguments, `self` first; asm: the operand values
     label_operands : number_list?;      // asm: 1 for an operand that is a label (its value is the label number)
-    in_range : long = 0;              // get_element / set_element, 1: the array is known not to be null and the position
+    in_range : int = 0;              // get_element / set_element, 1: the array is known not to be null and the position
                                         // inside it, so the bytecode step writes no `checklen` (set by the optimizer:
                                         // passes/control/bounds_checks.sharp)
-    guarded : long = 0;               // get_element / set_element, 1: loop versioning has looked at it (it was proved by a guard in
+    guarded : int = 0;               // get_element / set_element, 1: loop versioning has looked at it (it was proved by a guard in
                                         // front of the loop, or the loop was left as it was): never again (passes/control/array_guards.sharp)
-    handed_on : long = 0;             // 1: the value written is read by the next instruction and by nothing after it,
+    handed_on : int = 0;             // 1: the value written is read by the next instruction and by nothing after it,
                                         // so the bytecode step may leave it in its register instead of storing it and
                                         // loading it again (set by the optimizer: passes/registers/register_hand_off.sharp)
 

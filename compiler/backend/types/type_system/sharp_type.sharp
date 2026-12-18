@@ -40,37 +40,37 @@ const TYPE_FUNCTION : long = 3;   // (int, int)(decimal)
 const TYPE_NIL      : long = 4;   // "returns nothing":  : nil   and   ()()
 
 class sharp_type {
-    form : long;                      // TYPE_...
+    form : int;                      // TYPE_...
     unit : source_unit;                 // where it is written
-    node : long;                      // its N_TYPE (or N_TYPE_NAME) node, for messages; -1 for one the compiler made
+    node : int;                      // its N_TYPE (or N_TYPE_NAME) node, for messages; -1 for one the compiler made
 
     // ---- a named type
     declaration : sharp_declaration?;   // what the name means; null until the postprocessor resolved it
     arguments := new list<sharp_type>();    // list<string, int>: the types between the angle brackets
 
     // ---- a built-in type
-    native_kind : long = 0;           // the keyword's token kind: K_DECIMAL, K_OBJECT, K_INT8 ...
+    native_kind : int = 0;           // the keyword's token kind: K_DECIMAL, K_OBJECT, K_INT8 ...
 
     // ---- a function type
     parameters := new list<sharp_type>();
     result : sharp_type?;               // null: the function returns nothing
 
     // ---- what can be added to any of them
-    is_array : long = 0;              // t[]
-    is_nullable : long = 0;           // t?        the value may be null
-    has_nullable_items : long = 0;    // t[]??     the items of the array may be null
+    is_array : int = 0;              // t[]
+    is_nullable : int = 0;           // t?        the value may be null
+    has_nullable_items : int = 0;    // t[]??     the items of the array may be null
 
     // ---- what it resolves to (resolve_written_type.sharp)
     // `resolved` is the answer when nothing is known about type parameters.
     // When that answer has no type parameter in it (`is_closed`), it is the
     // answer everywhere, in every generic instance.
     resolved : resolved_type?;
-    is_closed : long = 0;
+    is_closed : int = 0;
     // ... and for a type that is not closed, the answer under the environment asked last
     // (resolve_written_type: the members of one instance are analysed in a row)
     last_environment : type_environment?;
     last_resolved : resolved_type?;
-    instance_problem_reported : long = 0;     // a mistake that only shows in a generic instance is reported once
+    instance_problem_reported : int = 0;     // a mistake that only shows in a generic instance is reported once
 
     sharp_type(form: long, unit: source_unit, node: long) {
         self->form = form;

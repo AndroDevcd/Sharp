@@ -34,16 +34,16 @@ const TYPE_KNOWN       : long = 2;
 
 class sharp_field base sharp_declaration {
     type : sharp_type?;
-    initializer : long = 0 - 1;
+    initializer : int = 0 - 1;
     getter : sharp_function?;
     setter : sharp_function?;
-    inject_node : long = 0 - 1;       // `inject` / `inject(component)` in front of it; -1 when none
+    inject_node : int = 0 - 1;       // `inject` / `inject(component)` in front of it; -1 when none
 
     // ---- set by stage 5 (backend/postprocessor/generics/member_types.sharp)
     // What a value of this field is. Null for `name := value;` until the
     // value has been analysed (type_state says how far that is).
     value_type : resolved_type?;
-    type_state : long = 0;            // TYPE_UNKNOWN, TYPE_IN_PROGRESS, TYPE_KNOWN
+    type_state : int = 0;            // TYPE_UNKNOWN, TYPE_IN_PROGRESS, TYPE_KNOWN
     origin : sharp_field?;              // on a field of a generic instance: the blueprint's field it was made from
 
     sharp_field(name: string, unit: source_unit, node: long, owner: sharp_class?, module: sharp_module)
@@ -52,7 +52,7 @@ class sharp_field base sharp_declaration {
 
     // ---- set by the body stages (backend/compiler) ----
     bound_initializer : bound_expression?;  // its value as a typed tree, already converted to the field's type
-    value_state : long = 0;               // TYPE_UNKNOWN / TYPE_IN_PROGRESS / TYPE_KNOWN: has the value been analysed
+    value_state : int = 0;               // TYPE_UNKNOWN / TYPE_IN_PROGRESS / TYPE_KNOWN: has the value been analysed
     // A field written without a value whose type is a number class or `string`
     // (`count : int_ref;`) starts as an object made by this constructor (the one
     // without parameters), as a local does. Null for every other field.

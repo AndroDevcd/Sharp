@@ -56,12 +56,12 @@ const RT_TYPE_PARAMETER : long = 9;   // "depends on a type parameter": only in 
 
 /** what a value is, once every name in its type has been followed (see the top of this file) */
 class resolved_type {
-    kind : long;                      // RT_...
+    kind : int;                      // RT_...
 
     // ---- RT_INTEGER
-    bits : long = 0;                  // 8, 16, 32, 64
-    is_signed : long = 0;             // char: 1, uchar: 0
-    is_bool_type : long = 0;          // 1: `bool` - stored like an uchar (one byte, 0 or 1), but a type of its own
+    bits : int = 0;                  // 8, 16, 32, 64
+    is_signed : int = 0;             // char: 1, uchar: 0
+    is_bool_type : int = 0;          // 1: `bool` - stored like an uchar (one byte, 0 or 1), but a type of its own
 
     // ---- RT_CLASS: the class. For a generic class this is the INSTANCE
     // (list<string> is one class object), so there is no argument list here.
@@ -74,12 +74,12 @@ class resolved_type {
     // ---- RT_TYPE_PARAMETER: which one; null for a type that only CONTAINS
     // one (`list<T>` inside the blueprint of a generic class)
     parameter : sharp_type_parameter?;
-    is_open_type : long = 0;          // 1: a type parameter somewhere in it is not known
+    is_open_type : int = 0;          // 1: a type parameter somewhere in it is not known
 
     // ---- what can be added to any of them
-    is_array : long = 0;              // t[]
-    is_nullable : long = 0;           // t?
-    has_nullable_items : long = 0;    // t[]??   the items of the array may be null
+    is_array : int = 0;              // t[]
+    is_nullable : int = 0;           // t?
+    has_nullable_items : int = 0;    // t[]??   the items of the array may be null
 
     // The same type without `[]` and `?` (itself, for a plain type), and the
     // marked forms made from it so far. Index: is_array + 2 * is_nullable +
