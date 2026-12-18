@@ -55,7 +55,7 @@ import (
  */
 
 /** does `annotation name` start here? */
-def annotation_declaration_follows(p: parse_state) : _int64 {
+def annotation_declaration_follows(p: parse_state) : long {
     if(!p.at(T_IDENTIFIER) || p.peek(1) != T_IDENTIFIER) { return 0; }
     if(p.current_text() == "annotation") { return 1; }
     return 0;
@@ -69,17 +69,17 @@ def annotation_declaration_follows(p: parse_state) : _int64 {
  * A parameter is an N_PARAMETER as a function has, with an N_INITIALIZER
  * after its type when it has a default.
  */
-def parse_annotation_declaration(p: parse_state, parent: _int64) : _int64 {
+def parse_annotation_declaration(p: parse_state, parent: long) : long {
     p.advance();                                    // annotation
-    declaration : _int64 = p.child(parent, N_ANNOTATION_DECL);
+    declaration : long = p.child(parent, N_ANNOTATION_DECL);
     p.advance();                                    // the name
 
     if(p.at(P_LPAREN)) {
-        parameters : _int64 = p.child(declaration, N_PARAMETERS);
-        opener : _int64 = p.position;
+        parameters : long = p.child(declaration, N_PARAMETERS);
+        opener : long = p.position;
         p.advance();
         while(!p.at(P_RPAREN) && !p.at_end()) {
-            parameter : _int64 = p.child(parameters, N_PARAMETER);
+            parameter : long = p.child(parameters, N_PARAMETER);
             if(p.expect(T_IDENTIFIER, "the name of a value of the annotation") == 0) { break; }
             if(p.expect(P_COLON, "`:` and the type of the value") == 0) { break; }
             parse_type(p, parameter);
@@ -93,7 +93,7 @@ def parse_annotation_declaration(p: parse_state, parent: _int64) : _int64 {
 
     if(p.at(T_IDENTIFIER) && p.current_text() == "on" && is_annotation_place(p.peek(1)) == 1) {
         p.advance();                                // on
-        places : _int64 = p.child(declaration, N_ANNOTATION_PLACES);
+        places : long = p.child(declaration, N_ANNOTATION_PLACES);
         p.child(places, N_NAME);
         p.advance();
         while(p.at(P_COMMA) && is_annotation_place(p.peek(1)) == 1) {
@@ -107,7 +107,7 @@ def parse_annotation_declaration(p: parse_state, parent: _int64) : _int64 {
 }
 
 /** `class`, `interface`, `enum` (the three keywords), or a word (`field`, `function`, `param`, `test`; a wrong word is reported with the declarations) */
-def is_annotation_place(kind: _int64) : _int64 {
+def is_annotation_place(kind: long) : long {
     if(kind == T_IDENTIFIER || kind == K_CLASS || kind == K_INTERFACE || kind == K_ENUM) { return 1; }
     return 0;
 }
@@ -120,10 +120,10 @@ def is_annotation_place(kind: _int64) : _int64 {
  *         are written, an N_ARGUMENTS of expressions or of N_ANNOTATION_VALUE
  *         (`name: value`, token: the name, child: the expression).
  */
-def parse_annotations(p: parse_state) : _int64 {
-    annotations : _int64 = p.node(N_ANNOTATIONS);
+def parse_annotations(p: parse_state) : long {
+    annotations : long = p.node(N_ANNOTATIONS);
     while(p.at(P_AT)) {
-        annotation : _int64 = p.child(annotations, N_ANNOTATION);
+        annotation : long = p.child(annotations, N_ANNOTATION);
         p.advance();                                // @
         if(!p.at(T_IDENTIFIER)) {
             p.error("expected the name of an annotation after `@`");
@@ -131,12 +131,12 @@ def parse_annotations(p: parse_state) : _int64 {
         }
         parse_type_name(p, annotation);
         if(p.at(P_LPAREN)) {
-            arguments : _int64 = p.child(annotation, N_ARGUMENTS);
-            opener : _int64 = p.position;
+            arguments : long = p.child(annotation, N_ARGUMENTS);
+            opener : long = p.position;
             p.advance();
             while(!p.at(P_RPAREN) && !p.at_end()) {
                 if(p.at(T_IDENTIFIER) && p.peek(1) == P_COLON) {
-                    value : _int64 = p.child(arguments, N_ANNOTATION_VALUE);
+                    value : long = p.child(arguments, N_ANNOTATION_VALUE);
                     p.advance();
                     p.advance();
                     parse_expression_into(p, value);
@@ -152,15 +152,15 @@ def parse_annotations(p: parse_state) : _int64 {
 }
 
 /** can annotations be hung on this kind of declaration? (which of them may, is checked with the declarations) */
-def takes_annotations(kind: _int64) : _int64 {
+def takes_annotations(kind: long) : long {
     if(kind == N_CLASS || kind == N_INTERFACE || kind == N_ENUM || kind == N_FUNCTION || kind == N_VARIABLE) { return 1; }
     if(kind == N_TEST || kind == N_TESTS || kind == N_ANNOTATION_DECL) { return 1; }
     return 0;
 }
 
 /** E0123: the annotations stand in front of something that takes none */
-def report_misplaced_annotations(p: parse_state, annotations: _int64, what: string) {
-    first : _int64 = p.tree.tokens!![p.tree.first_child!![annotations]];
+def report_misplaced_annotations(p: parse_state, annotations: long, what: string) {
+    first : long = p.tree.tokens!![p.tree.first_child!![annotations]];
     p.report_at(first, "E0123", "an annotation goes on a class, a field of a class, a function, a parameter, an annotation, a test or a group of tests" + what,
                 p.start_of(first), p.end_of(first + 1))
      .with_label("nothing here can carry it");
@@ -176,9 +176,9 @@ def report_annotation_declared_inside(p: parse_state, where: string) {
 }
 
 /** E0125: `private annotation x` */
-def report_modifiers_on_annotation(p: parse_state, modifiers: _int64) {
-    first : _int64 = p.tree.tokens!![p.tree.first_child!![modifiers]];
-    last : _int64 = p.position - 1;
+def report_modifiers_on_annotation(p: parse_state, modifiers: long) {
+    first : long = p.tree.tokens!![p.tree.first_child!![modifiers]];
+    last : long = p.position - 1;
     written := new string(p.source, p.start_of(first), p.end_of(last));
     p.report_at(first, "E0125", "an annotation declaration takes no modifiers: `" + written + "`", p.start_of(first), p.end_of(last))
      .with_label("not allowed in front of `annotation`")

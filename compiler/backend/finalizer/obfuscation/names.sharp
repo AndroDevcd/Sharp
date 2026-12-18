@@ -25,9 +25,9 @@ import (
  *      function  d     main#point.move
  */
 class name_maker {
-    next : _int64 = 0;
+    next : long = 0;
     lines : string_builder;
-    renamed : _int64 = 0;
+    renamed : long = 0;
 
     name_maker() {
         lines = new string_builder("");
@@ -49,10 +49,10 @@ class name_maker {
  * number has its own name and no name is used twice. (The C++ compiler means
  * the same sequence; its arithmetic gives 26 -> `az`, 27 -> `aa`.)
  */
-def generated_name(id: _int64) : string {
+def generated_name(id: long) : string {
     letters := "abcdefghijklmnopqrstuvwxyz".data!!;
     backwards := new string_builder("");
-    rest : _int64 = id + 1;
+    rest : long = id + 1;
     while(rest > 0) {
         rest = rest - 1;
         backwards.append(letters[rest % 26]);
@@ -60,7 +60,7 @@ def generated_name(id: _int64) : string {
     }
     text := backwards.build().data!!;
     made := new string_builder("");
-    for(i : _int64 = sizeof(text) - 1; i >= 0; i--) { made.append(text[i]); }
+    for(i : long = sizeof(text) - 1; i >= 0; i--) { made.append(text[i]); }
     return made.build();
 }
 

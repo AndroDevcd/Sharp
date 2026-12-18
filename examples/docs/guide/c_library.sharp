@@ -4,13 +4,13 @@ import ( std.c )
 
 extern "c" {
     def strlen(text: string) : c_size;
-    def qsort(items: _int32[], count: c_size, width: c_size, compare: (pointer, pointer)(c_int));
+    def qsort(items: int[], count: c_size, width: c_size, compare: (pointer, pointer)(c_int));
 }
 
 def main() {
     println("strlen says " + strlen("hello, C"));
 
-    numbers := new _int32[] { 42, 7, 19, 3 };
+    numbers := new int[] { 42, 7, 19, 3 };
     qsort(numbers, 4, 4, { a: pointer, b: pointer ->
         return c_memory.view(a, 4).int32_at(0) - c_memory.view(b, 4).int32_at(0);
     });

@@ -48,11 +48,11 @@ import (
  */
 def generate_if(g: generator, statement: bound_if) {
     if(statement.as_when != null && generate_looked_up(g, statement.as_when!!)) { return; }
-    finish : _int64 = g.b.new_label();
+    finish : long = g.b.new_label();
     rung : bound_if = statement;
     while(true) {
-        otherwise : _int64 = g.b.new_label();
-        condition : _int64 = condition_of(g, rung.condition);
+        otherwise : long = g.b.new_label();
+        condition : long = condition_of(g, rung.condition);
         g.b.jump_unless(condition, otherwise);
         g.b.release(condition);
         generate_statement(g, rung.then_part);
@@ -81,10 +81,10 @@ def generate_if(g: generator, statement: bound_if) {
  * that variable, looked up (number_when.sharp). 0: it is not looked up after
  * all (too few values that are known here), and nothing was written.
  */
-def generate_looked_up(g: generator, chosen: bound_when) : _int64 {
+def generate_looked_up(g: generator, chosen: bound_when) : long {
     variable := chosen.subject_variable!!;
     if(variable.is_captured == 1 || variable.is_localized == 1 || variable.slot < 0) { return 0; }
-    slot : _int64 = g.slot_of(variable, chosen.unit, chosen.node);
+    slot : long = g.slot_of(variable, chosen.unit, chosen.node);
     plan := number_when_plan_of(g, chosen, slot);
     if(plan == null) { return 0; }
     generate_number_when(g, chosen, slot, plan!!);
@@ -97,8 +97,8 @@ def generate_when(g: generator, statement: bound_when) {
     if(statement.subject != null) {
         if(statement.subject_variable == null) { g.stop("a `when` subject without its variable", statement.unit, statement.node); }
         variable := statement.subject_variable!!;
-        slot : _int64 = g.slot_of(variable, statement.unit, statement.node);
-        value : _int64 = value_of(g, statement.subject!!);
+        slot : long = g.slot_of(variable, statement.unit, statement.node);
+        value : long = value_of(g, statement.subject!!);
         g.b.copy(slot, value, narrowing_of(variable.type));
         g.b.release(value);
         plan := number_when_plan_of(g, statement, slot);
@@ -107,13 +107,13 @@ def generate_when(g: generator, statement: bound_when) {
             return;
         }
     }
-    finish : _int64 = g.b.new_label();
-    for(i : _int64 = 0; i < statement.clauses.size(); i++) {
+    finish : long = g.b.new_label();
+    for(i : long = 0; i < statement.clauses.size(); i++) {
         clause := statement.clauses.at(i);
-        body : _int64 = g.b.new_label();
-        next : _int64 = g.b.new_label();
-        for(j : _int64 = 0; j < clause.tests.size(); j++) {
-            condition : _int64 = condition_of(g, clause.tests.at(j));
+        body : long = g.b.new_label();
+        next : long = g.b.new_label();
+        for(j : long = 0; j < clause.tests.size(); j++) {
+            condition : long = condition_of(g, clause.tests.at(j));
             g.b.jump_if(condition, body);
             g.b.release(condition);
         }

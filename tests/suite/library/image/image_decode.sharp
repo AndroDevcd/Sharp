@@ -8,9 +8,9 @@ import ( std.testing, std.image, std.io )
  */
 
 /** the index of the first byte where the two differ by more than `tolerance`, -1 when they agree, -2 for different lengths */
-def mismatch(a: _int8[], b: _int8[], tolerance: _int64) : _int64 {
+def mismatch(a: char[], b: char[], tolerance: long) : long {
     if(sizeof(a) != sizeof(b)) { return 0 - 2; }
-    for(i : _int64 = 0; i < sizeof(a); i++) {
+    for(i : long = 0; i < sizeof(a); i++) {
         d := (a[i] & 0xff) - (b[i] & 0xff);
         if(d < 0) { d = 0 - d; }
         if(d > tolerance) { return i; }
@@ -112,11 +112,11 @@ tests "suite.library.image.decode" {
             expect(movie.duration_ms()).should_be(600);
             expect(movie.loops).should_be(3);
             want := image_fixtures.pixels("gif_animation");
-            for(f : _int64 = 0; f < 3; f++) {
+            for(f : long = 0; f < 3; f++) {
                 frame := movie.frame(f);
                 part := frame.pixels;
-                expected := new _int8[sizeof(part)];
-                for(i : _int64 = 0; i < sizeof(part); i++) { expected[i] = want[f * 96 + i]; }
+                expected := new char[sizeof(part)];
+                for(i : long = 0; i < sizeof(part); i++) { expected[i] = want[f * 96 + i]; }
                 expect(mismatch(part, expected, 0)).named("frame " + f).should_be(0 - 1);
             }
         }
@@ -162,12 +162,12 @@ tests "suite.library.image.decode" {
             expect(image_info.format_of(image_fixtures.file("bmp_24"))!!).should_be("bmp");
             expect(image_info.format_of(image_fixtures.file("gif_still"))!!).should_be("gif");
             expect(image_info.format_of(image_fixtures.file("jpeg_progressive_gray"))!!).should_be("jpeg");
-            expect(image_info.format_of(new _int8[] { 1, 2, 3, 4, 5, 6, 7, 8 }) == null);
+            expect(image_info.format_of(new char[] { 1, 2, 3, 4, 5, 6, 7, 8 }) == null);
             expect(image_info.format_of(null) == null);
         }
         test "the size of every fixture is read from its header" {
             names := image_fixtures.names();
-            for(i : _int64 = 0; i < names.size(); i++) {
+            for(i : long = 0; i < names.size(); i++) {
                 name := names.at(i);
                 info := image_info.of(image_fixtures.file(name));
                 expect("" + info.width + " x " + info.height).named(name).should_be(image_fixtures.size(name));

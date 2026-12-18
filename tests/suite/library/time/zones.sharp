@@ -33,7 +33,7 @@ def offset_in(id: string, utc_text: string): string {
 }
 
 class number_box {
-    public value : decimal = 0;
+    public value : double = 0;
 }
 
 def count_offsets(args: object[]) : int {
@@ -41,8 +41,8 @@ def count_offsets(args: object[]) : int {
     rules : zone_rules = zone_id.of("Europe/Paris").rules();
     summer : instant = instant.parse("2024-07-01T12:00:00Z");
     winter : instant = instant.parse("2024-01-01T12:00:00Z");
-    ok : decimal = 0;
-    for(i : decimal = 0; i < 300; i++) {
+    ok : double = 0;
+    for(i : double = 0; i < 300; i++) {
         if(rules.offset_at(summer).total_seconds() == 7200 && rules.offset_at(winter).total_seconds() == 3600) {
             ok++;
         }
@@ -63,7 +63,7 @@ tests "suite.library.time.zones" {
         test "the names are sorted" {
             names : list<string> = zone_id.available_ids();
             sorted : bool = true;
-            for(i : _int64 = 1; i < names.size(); i++) {
+            for(i : long = 1; i < names.size(); i++) {
                 if(zone_database.compare_text(names.at(i - 1), names.at(i)) >= 0) { sorted = false; }
             }
             expect_true(sorted);
@@ -151,7 +151,7 @@ tests "suite.library.time.zones" {
         test "every Windows name of the table maps to a known zone" {
             // the table's own zones must exist in the database
             first_failure : string = "";
-            for(i : _int64 = 0; i < sizeof(windows_names()); i++) {
+            for(i : long = 0; i < sizeof(windows_names()); i++) {
                 mapped : string? = zone_database.windows_zone(windows_names()[i]);
                 if(mapped == null || !zone_database.has_zone(mapped!!)) { first_failure = windows_names()[i]; }
             }
@@ -164,7 +164,7 @@ tests "suite.library.time.zones" {
         }
         test "the system zone agrees with the system clock offset now" {
             ok : bool = false;
-            for(attempt : _int64 = 0; attempt < 3; attempt++) {
+            for(attempt : long = 0; attempt < 3; attempt++) {
                 if(zone_id.system_default().rules().offset_at(instant.now()) == zone_offset.system_default()) { ok = true; }
             }
             expect_true(ok);
@@ -592,7 +592,7 @@ tests "suite.library.time.zones" {
                 expect(text(zoned_date_time.now(clock_now, zone("Europe/Paris")))).should_be("2024-07-01T14:00:00+02:00[Europe/Paris]");
             }
             test "now is close to the system clock" {
-                before : decimal = instant.now().epoch_second();
+                before : double = instant.now().epoch_second();
                 value : zoned_date_time = zoned_date_time.now(zone("Asia/Tokyo"));
                 expect_true(value.to_epoch_second() >= before - 1);
                 expect_true(value.to_epoch_second() <= before + 5);
@@ -940,8 +940,8 @@ tests "suite.library.time.zones" {
                                                 "Asia/Kathmandu", "America/St_Johns", "Pacific/Chatham", "Europe/Dublin", "Africa/Casablanca", "America/Nuuk" };
                 moments : string[] = new string[] { "1850-03-01T00:00:00Z", "1970-01-01T00:00:00Z", "2024-03-10T07:00:00Z" };
                 bad : string = "";
-                for(i : _int64 = 0; i < sizeof(ids); i++) {
-                    for(k : _int64 = 0; k < sizeof(moments); k++) {
+                for(i : long = 0; i < sizeof(ids); i++) {
+                    for(k : long = 0; k < sizeof(moments); k++) {
                         value : zoned_date_time = zoned_date_time.of_instant(at_utc(moments[k]), zone(ids[i]));
                         again : zoned_date_time = zoned_date_time.parse(text(value));
                         if(!(again == value)) { bad = ids[i] + " " + moments[k]; }
@@ -1076,14 +1076,14 @@ tests "suite.library.time.zones" {
         test "four threads agree" {
             boxes : number_box[] = new number_box[] { new number_box(), new number_box(), new number_box(), new number_box() };
             workers : thread[] = new thread[4];
-            for(i : _int64 = 0; i < 4; i++) {
+            for(i : long = 0; i < 4; i++) {
                 workers[i] = new thread("zone reader", count_offsets);
                 workers[i].start(new object[] { boxes[i] });
             }
-            for(i : _int64 = 0; i < 4; i++) {
+            for(i : long = 0; i < 4; i++) {
                 workers[i].join();
             }
-            for(i : _int64 = 0; i < 4; i++) {
+            for(i : long = 0; i < 4; i++) {
                 expect(boxes[i].value).should_be(600);
             }
         }

@@ -10,8 +10,8 @@ import ( std.testing )
  */
 
 interface measurable {
-    def area(): decimal;
-    def perimeter(): decimal;
+    def area(): double;
+    def perimeter(): double;
 }
 
 interface named {
@@ -19,32 +19,32 @@ interface named {
 }
 
 interface resizable {
-    def resize(factor: decimal);
+    def resize(factor: double);
 }
 
 /* delegates with parameters of several types, and one returning an object */
 interface calculator {
-    def apply(a: decimal, b: decimal): decimal;
-    def apply_all(numbers: decimal[]): decimal;
+    def apply(a: double, b: double): double;
+    def apply_all(numbers: double[]): double;
     def label(prefix: string): string;
-    def boxed(a: decimal): int;
+    def boxed(a: double): int_ref;
 }
 
 /* three interfaces on one class */
 class rectangle : measurable, named, resizable {
-    width : decimal = 0;
-    height : decimal = 0;
+    width : double = 0;
+    height : double = 0;
 
-    rectangle(w: decimal, h: decimal) {
+    rectangle(w: double, h: double) {
         width = w;
         height = h;
     }
 
-    override def area(): decimal {
+    override def area(): double {
         return width * height;
     }
 
-    override def perimeter(): decimal {
+    override def perimeter(): double {
         return 2 * (width + height);
     }
 
@@ -52,34 +52,34 @@ class rectangle : measurable, named, resizable {
         return "rectangle";
     }
 
-    override def resize(factor: decimal) {
+    override def resize(factor: double) {
         width = width * factor;
         height = height * factor;
     }
 
     /* a method that is not part of any interface */
-    def is_square(): decimal {
+    def is_square(): double {
         return width == height;
     }
 }
 
 /* two interfaces */
 class right_triangle : measurable, named {
-    a : decimal = 0;
-    b : decimal = 0;
-    c : decimal = 0;
+    a : double = 0;
+    b : double = 0;
+    c : double = 0;
 
-    right_triangle(a: decimal, b: decimal, c: decimal) {
+    right_triangle(a: double, b: double, c: double) {
         self->a = a;
         self->b = b;
         self->c = c;
     }
 
-    override def area(): decimal {
+    override def area(): double {
         return a * b / 2;
     }
 
-    override def perimeter(): decimal {
+    override def perimeter(): double {
         return a + b + c;
     }
 
@@ -96,10 +96,10 @@ class dot : named {
 }
 
 class counter : resizable {
-    count : decimal = 1;
-    calls : decimal = 0;
+    count : double = 1;
+    calls : double = 0;
 
-    override def resize(factor: decimal) {
+    override def resize(factor: double) {
         count = count * factor;
         calls++;
     }
@@ -109,7 +109,7 @@ class counter : resizable {
 class labelled_rectangle base rectangle : calculator {
     text : string = "";
 
-    labelled_rectangle(w: decimal, h: decimal, text: string) -> base(w, h) {
+    labelled_rectangle(w: double, h: double, text: string) -> base(w, h) {
         self->text = text;
     }
 
@@ -117,13 +117,13 @@ class labelled_rectangle base rectangle : calculator {
         return text;
     }
 
-    override def apply(a: decimal, b: decimal): decimal {
+    override def apply(a: double, b: double): double {
         return a * width + b * height;
     }
 
-    override def apply_all(numbers: decimal[]): decimal {
-        total : decimal = 0;
-        for(i : decimal = 0; i < sizeof(numbers); i++) {
+    override def apply_all(numbers: double[]): double {
+        total : double = 0;
+        for(i : double = 0; i < sizeof(numbers); i++) {
             total += numbers[i];
         }
         return total * width;
@@ -133,19 +133,19 @@ class labelled_rectangle base rectangle : calculator {
         return prefix + text;
     }
 
-    override def boxed(a: decimal): int {
-        return new int(a + height);
+    override def boxed(a: double): int_ref {
+        return new int_ref(a + height);
     }
 }
 
 class adder : calculator {
-    override def apply(a: decimal, b: decimal): decimal {
+    override def apply(a: double, b: double): double {
         return a + b;
     }
 
-    override def apply_all(numbers: decimal[]): decimal {
-        total : decimal = 0;
-        for(i : decimal = 0; i < sizeof(numbers); i++) {
+    override def apply_all(numbers: double[]): double {
+        total : double = 0;
+        for(i : double = 0; i < sizeof(numbers); i++) {
             total += numbers[i];
         }
         return total;
@@ -155,19 +155,19 @@ class adder : calculator {
         return prefix + "adder";
     }
 
-    override def boxed(a: decimal): int {
-        return new int(a + 1);
+    override def boxed(a: double): int_ref {
+        return new int_ref(a + 1);
     }
 }
 
 class multiplier : calculator {
-    override def apply(a: decimal, b: decimal): decimal {
+    override def apply(a: double, b: double): double {
         return a * b;
     }
 
-    override def apply_all(numbers: decimal[]): decimal {
-        total : decimal = 1;
-        for(i : decimal = 0; i < sizeof(numbers); i++) {
+    override def apply_all(numbers: double[]): double {
+        total : double = 1;
+        for(i : double = 0; i < sizeof(numbers); i++) {
             total *= numbers[i];
         }
         return total;
@@ -177,27 +177,27 @@ class multiplier : calculator {
         return prefix + "multiplier";
     }
 
-    override def boxed(a: decimal): int {
-        return new int(a * 2);
+    override def boxed(a: double): int_ref {
+        return new int_ref(a * 2);
     }
 }
 
 /* a class with a field of an interface type */
 class machine {
     tool : calculator;
-    runs : decimal = 0;
+    runs : double = 0;
 
     machine(tool: calculator) {
         self->tool = tool;
     }
 
-    def run(a: decimal, b: decimal): decimal {
+    def run(a: double, b: double): double {
         runs++;
         return tool.apply(a, b);
     }
 }
 
-def area_of(m: measurable): decimal {
+def area_of(m: measurable): double {
     return m.area();
 }
 
@@ -205,20 +205,20 @@ def name_of(n: named): string {
     return n.name();
 }
 
-def resize_twice(r: resizable, factor: decimal) {
+def resize_twice(r: resizable, factor: double) {
     r.resize(factor);
     r.resize(factor);
 }
 
-def total_area(items: measurable[]): decimal {
-    total : decimal = 0;
-    for(i : decimal = 0; i < sizeof(items); i++) {
+def total_area(items: measurable[]): double {
+    total : double = 0;
+    for(i : double = 0; i < sizeof(items); i++) {
         total += items[i].area();
     }
     return total;
 }
 
-def pick_calculator(multiply: decimal): calculator {
+def pick_calculator(multiply: double): calculator {
     if(multiply) {
         return new multiplier();
     }
@@ -315,8 +315,8 @@ tests "suite.classes.interfaces" {
     test "the array passed to a function: 10 + 24 + 1 + 6" { expect(total_area(four_shapes())).should_be(41); }
     test "a loop over the array: 14 + 24 + 4 + 12" {
         shapes := four_shapes();
-        perimeters : decimal = 0;
-        for(i : decimal = 0; i < sizeof(shapes); i++) {
+        perimeters : double = 0;
+        for(i : double = 0; i < sizeof(shapes); i++) {
             perimeters += shapes[i].perimeter();
         }
         expect(perimeters).should_be(54);
@@ -337,7 +337,7 @@ tests "suite.classes.interfaces" {
         small := new rectangle(1, 2);
         resizables[0] = small;
         resizables[1] = c;
-        for(i : decimal = 0; i < 2; i++) {
+        for(i : double = 0; i < 2; i++) {
             resizables[i].resize(10);
         }
         expect(small.area()).named("the rectangle").should_be(200);
@@ -355,11 +355,11 @@ tests "suite.classes.interfaces" {
     }
     test "an array parameter: adder" {
         add : calculator = new adder();
-        expect(add.apply_all(new decimal[] { 1, 2, 3, 4 })).should_be(10);
+        expect(add.apply_all(new double[] { 1, 2, 3, 4 })).should_be(10);
     }
     test "an array parameter: multiplier" {
         mul : calculator = new multiplier();
-        expect(mul.apply_all(new decimal[] { 1, 2, 3, 4 })).should_be(24);
+        expect(mul.apply_all(new double[] { 1, 2, 3, 4 })).should_be(24);
     }
     test "a string parameter and result: adder" {
         add : calculator = new adder();
@@ -407,7 +407,7 @@ tests "suite.classes.interfaces" {
     test "the class's own interface" {
         l := new labelled_rectangle(2, 3, "label");
         expect(l.apply(10, 100)).named("apply").should_be(320);
-        expect(l.apply_all(new decimal[] { 1, 2, 3 })).named("apply_all").should_be(12);
+        expect(l.apply_all(new double[] { 1, 2, 3 })).named("apply_all").should_be(12);
         expect(l.label("my ")).named("label").should_be("my label");
         expect(l.boxed(4).value).named("boxed").should_be(7);
     }

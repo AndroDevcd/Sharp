@@ -36,7 +36,7 @@ def print_analysis_stats(session: analysis_session) {
             + " conversion(s) asked for");
 
     println("statements: " + counters.statements);
-    for(kind : _int64 = 0; kind < 256; kind++) {
+    for(kind : long = 0; kind < 256; kind++) {
         if(counters.statements_by_kind[kind] > 0) {
             println("  " + statement_kind_name(kind) + ": " + counters.statements_by_kind[kind]);
         }
@@ -51,25 +51,25 @@ def print_analysis_stats(session: analysis_session) {
 
     // warnings by code
     codes := new list<string>();
-    counts := new hash_map<string, int>();
-    for(i : _int64 = 0; i < session.problems.size(); i++) {
+    counts := new hash_map<string, int_ref>();
+    for(i : long = 0; i < session.problems.size(); i++) {
         d := session.problems.at(i);
         if(d.severity != SEVERITY_WARNING) { continue; }
         seen := counts.at(d.code);
         if(seen == null) {
             codes.add(d.code);
-            counts.put(d.code, new int(1));
+            counts.put(d.code, new int_ref(1));
         } else {
-            counts.put(d.code, new int(seen!!.value + 1));
+            counts.put(d.code, new int_ref(seen!!.value + 1));
         }
     }
-    for(i : _int64 = 0; i < codes.size(); i++) {
+    for(i : long = 0; i < codes.size(); i++) {
         println("warnings " + codes.at(i) + ": " + counts.at(codes.at(i))!!.value);
     }
 }
 
 /** part of whole, in percent */
-def percent(part: _int64, whole: _int64) : _int64 {
+def percent(part: long, whole: long) : long {
     if(whole == 0) { return 0; }
     return part * 100 / whole;
 }

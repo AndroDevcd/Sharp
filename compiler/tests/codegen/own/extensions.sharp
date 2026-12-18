@@ -21,19 +21,19 @@ mod main;
  * `mutate` alone it builds the same (11 21).
  *
  *      counter.bump twice: 1 + 10, then 21; "hello" + "!"; 21 * 2; the
- *      extension of one generic instance; an extension of the number class `int`
+ *      extension of one generic instance; an extension of the number class `int_ref`
  */
 class counter {
-    n : _int64 = 1;
+    n : long = 1;
 }
 
 mutate counter {
-    step : _int64 = 10;
-    def bump() : _int64 { n += step; return n; }
+    step : long = 10;
+    def bump() : long { n += step; return n; }
 }
 
 def string.shout() : string { return self + "!"; }
-def counter.twice() : _int64 { return n * 2; }
+def counter.twice() : long { return n * 2; }
 
 class pair<A> {
     first : A;
@@ -41,7 +41,7 @@ class pair<A> {
 }
 def pair<string>.describe() : string { return "pair of " + first; }
 
-def int.plus_two() : _int64 { return value + 2; }
+def int_ref.plus_two() : long { return value + 2; }
 
 def main() {
     c := new counter();
@@ -50,5 +50,5 @@ def main() {
     println("hello".shout());
     show(c.twice());
     println(new pair<string>("x").describe());
-    show(new int(5).plus_two());
+    show(new int_ref(5).plus_two());
 }

@@ -54,15 +54,15 @@ import (
  */
 
 /** asm_statement (the current token is `asm`) */
-def parse_asm(p: parse_state, parent: _int64) {
-    statement : _int64 = p.child(parent, N_ASM);
+def parse_asm(p: parse_state, parent: long) {
+    statement : long = p.child(parent, N_ASM);
     p.advance();
 
-    opener : _int64 = p.position;
+    opener : long = p.position;
     if(p.expect(P_LBRACE, "`{` and the instructions") == 0) { return; }
 
     while(!p.at(P_RBRACE) && !p.at_end()) {
-        before : _int64 = p.position;
+        before : long = p.position;
 
         if(p.at(P_DOT)) {
             parse_asm_label(p, statement);
@@ -86,14 +86,14 @@ def parse_asm(p: parse_state, parent: _int64) {
 }
 
 /** is the current token the name of an instruction? */
-def starts_asm_instruction(p: parse_state) : _int64 {
-    kind : _int64 = p.kind();
+def starts_asm_instruction(p: parse_state) : long {
+    kind : long = p.kind();
     if(kind != T_IDENTIFIER && kind < T_KEYWORD) { return 0; }
     return asm_operands(p.current_text()) != null;
 }
 
 /** asm_label:  .name:   - a place in the block that `@name` refers to */
-def parse_asm_label(p: parse_state, parent: _int64) {
+def parse_asm_label(p: parse_state, parent: long) {
     p.advance();                                    // the dot
     p.child(parent, N_ASM_LABEL);
     if(p.expect(T_IDENTIFIER, "the name of the label") == 0) { return; }
@@ -101,8 +101,8 @@ def parse_asm_label(p: parse_state, parent: _int64) {
 }
 
 /** asm_instruction: a mnemonic and the operands the table says it takes */
-def parse_asm_instruction(p: parse_state, parent: _int64) {
-    kind : _int64 = p.kind();
+def parse_asm_instruction(p: parse_state, parent: long) {
+    kind : long = p.kind();
     if(kind != T_IDENTIFIER && kind < T_KEYWORD) {
         p.error("expected an instruction, found " + p.describe_current())
          .with_label("not the name of an instruction")
@@ -123,20 +123,20 @@ def parse_asm_instruction(p: parse_state, parent: _int64) {
         return;
     }
 
-    instruction : _int64 = p.child(parent, N_ASM_INSTRUCTION);
+    instruction : long = p.child(parent, N_ASM_INSTRUCTION);
     p.advance();
 
-    wanted : _int8[]? = operands!!.data;
-    count : _int64 = sizeof(wanted);
-    for(i : _int64 = 0; i < count; i++) {
+    wanted : char[]? = operands!!.data;
+    count : long = sizeof(wanted);
+    for(i : long = 0; i < count; i++) {
         if(i > 0 && p.accept(P_COMMA) == 0) {
             p.missing(P_COMMA, "`,` between the operands")
              .with_note("`" + name + "` takes " + describe_operands(operands!!));
             return;
         }
 
-        letter : _int64 = wanted!![i];
-        ok : _int64 = 0;
+        letter : long = wanted!![i];
+        ok : long = 0;
         if(letter == 'R') { ok = parse_asm_register(p, instruction); }
         else if(letter == 'L') { ok = parse_asm_plain_literal(p, instruction); }
         else { ok = parse_asm_operand(p, instruction); }
@@ -159,11 +159,11 @@ def parse_asm_instruction(p: parse_state, parent: _int64) {
 
 /** "a register and an operand", "nothing" ... for messages */
 def describe_operands(operands: string) : string {
-    count : _int64 = sizeof(operands.data);
+    count : long = sizeof(operands.data);
     if(count == 0) { return "no operands"; }
 
     text := new string_builder("");
-    for(i : _int64 = 0; i < count; i++) {
+    for(i : long = 0; i < count; i++) {
         if(i > 0) {
             if(i == count - 1) { text.append(" and "); }
             else { text.append(", "); }
@@ -173,21 +173,21 @@ def describe_operands(operands: string) : string {
     return text.build();
 }
 
-def describe_operand(letter: _int64) : string {
+def describe_operand(letter: long) : string {
     if(letter == 'R') { return "a register"; }
     if(letter == 'L') { return "a literal"; }
     return "a value (a literal, @label, [name] or $$type)";      // $$: one dollar sign in the text
 }
 
 /** the ten registers of the virtual machine; upper or lower case */
-def is_register_name(name: string) : _int64 {
+def is_register_name(name: string) : long {
     lowered := name.to_lower();
     return lowered == "adx" || lowered == "cx" || lowered == "cmt" || lowered == "ebx" || lowered == "ecx"
         || lowered == "ecf" || lowered == "edf" || lowered == "ehf" || lowered == "bmr" || lowered == "egx";
 }
 
 /** asm_register:  ebx   %ebx      @return 1 when there was one */
-def parse_asm_register(p: parse_state, parent: _int64) : _int64 {
+def parse_asm_register(p: parse_state, parent: long) : long {
     if(p.at(P_PERCENT) && p.peek(1) == T_IDENTIFIER) {
         p.advance();
     }
@@ -199,13 +199,13 @@ def parse_asm_register(p: parse_state, parent: _int64) : _int64 {
     return 1;
 }
 
-def is_literal_kind(kind: _int64) : _int64 {
+def is_literal_kind(kind: long) : long {
     return kind == T_INTEGER || kind == T_HEX || kind == T_DECIMAL || kind == T_CHAR || kind == T_STRING
         || kind == K_TRUE || kind == K_FALSE;
 }
 
 /** a literal and nothing else:  12   0xff   'c'   "text"   true */
-def parse_asm_plain_literal(p: parse_state, parent: _int64) : _int64 {
+def parse_asm_plain_literal(p: parse_state, parent: long) : long {
     if(!is_literal_kind(p.kind())) { return 0; }
     check_literal(p);
     p.child(parent, N_LITERAL);
@@ -222,9 +222,9 @@ def parse_asm_plain_literal(p: parse_state, parent: _int64) : _int64 {
  *      $thread                 a class
  *      $thread[name]           a member of a class
  */
-def parse_asm_operand(p: parse_state, parent: _int64) : _int64 {
+def parse_asm_operand(p: parse_state, parent: long) : long {
     if(p.at(P_MINUS) && is_literal_kind(p.peek(1))) {
-        negative : _int64 = p.child(parent, N_ASM_NEGATIVE);
+        negative : long = p.child(parent, N_ASM_NEGATIVE);
         p.advance();
         check_literal(p);
         p.child(negative, N_LITERAL);
@@ -249,7 +249,7 @@ def parse_asm_operand(p: parse_state, parent: _int64) : _int64 {
     }
 
     if(p.at(P_DOLLAR)) {
-        type_operand : _int64 = p.child(parent, N_ASM_TYPE);
+        type_operand : long = p.child(parent, N_ASM_TYPE);
         p.advance();
         parse_naked_type(p, type_operand);
         if(p.at(P_LBRACKET)) {
@@ -261,8 +261,8 @@ def parse_asm_operand(p: parse_state, parent: _int64) : _int64 {
 }
 
 /** [name]   (the current token is the `[`) */
-def parse_asm_member(p: parse_state, parent: _int64) {
-    opener : _int64 = p.position;
+def parse_asm_member(p: parse_state, parent: long) {
+    opener : long = p.position;
     p.advance();
     p.child(parent, N_ASM_MEMBER);
     if(p.expect(T_IDENTIFIER, "the name of a variable or member") == 0) { return; }

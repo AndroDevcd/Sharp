@@ -19,7 +19,7 @@ import (
  *      }
  *      class cart {
  *          private def recount() { }       W1035: nothing calls the private `recount`
- *          size : _int64 = 0;
+ *          size : long = 0;
  *          def add() { size := 1; }        W1036: this local `size` hides the field `size`
  *      }
  *
@@ -53,25 +53,25 @@ import (
  *      C++ comparison: the C++ compiler has none of the three.
  */
 class unused_counts {
-    locals : _int64 = 0;
-    private_members : _int64 = 0;
-    hidden_fields : _int64 = 0;
+    locals : long = 0;
+    private_members : long = 0;
+    hidden_fields : long = 0;
 }
 
 def report_unused(session: analysis_session, analysed: analysed_program) : unused_counts {
     counts := new unused_counts();
-    for(i : _int64 = 0; i < analysed.functions.size(); i++) { check_locals(session, analysed.functions.at(i), counts); }
-    for(i : _int64 = 0; i < analysed.modules.size(); i++) {
+    for(i : long = 0; i < analysed.functions.size(); i++) { check_locals(session, analysed.functions.at(i), counts); }
+    for(i : long = 0; i < analysed.modules.size(); i++) {
         module := analysed.modules.at(i);
-        for(j : _int64 = 0; j < module.fields.size(); j++) { check_private(session, module.fields.at(j), counts); }
-        for(j : _int64 = 0; j < module.functions.size(); j++) { check_private(session, module.functions.at(j), counts); }
+        for(j : long = 0; j < module.fields.size(); j++) { check_private(session, module.fields.at(j), counts); }
+        for(j : long = 0; j < module.functions.size(); j++) { check_private(session, module.functions.at(j), counts); }
     }
     prog : sharp_program = session.prog;
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) {
+    for(i : long = 0; i < prog.all_classes.size(); i++) {
         declared := prog.all_classes.at(i);
         if(declared.kind == D_INTERFACE) { continue; }
-        for(j : _int64 = 0; j < declared.fields.size(); j++) { check_private(session, declared.fields.at(j), counts); }
-        for(j : _int64 = 0; j < declared.functions.size(); j++) { check_private(session, declared.functions.at(j), counts); }
+        for(j : long = 0; j < declared.fields.size(); j++) { check_private(session, declared.fields.at(j), counts); }
+        for(j : long = 0; j < declared.functions.size(); j++) { check_private(session, declared.functions.at(j), counts); }
     }
     session.counters.unused_locals = counts.locals;
     session.counters.unused_private_members = counts.private_members;
@@ -83,7 +83,7 @@ def report_unused(session: analysis_session, analysed: analysed_program) : unuse
 def check_locals(session: analysis_session, function: sharp_function, counts: unused_counts) {
     if(function.locals == null) { return; }
     locals : list<local_variable> = function.locals!!;
-    for(i : _int64 = 0; i < locals.size(); i++) {
+    for(i : long = 0; i < locals.size(); i++) {
         variable := locals.at(i);
         if(variable.is_parameter == 1 || variable.is_hidden == 1 || variable.function != function) { continue; }
         if(starts_with_underscore(variable.name)) { continue; }
@@ -96,9 +96,9 @@ def check_locals(session: analysis_session, function: sharp_function, counts: un
 }
 
 /** is the variable the one a `foreach` or a `catch` declares? (it has to be written, used or not) */
-def declared_by_loop_or_catch(variable: local_variable) : _int64 {
+def declared_by_loop_or_catch(variable: local_variable) : long {
     tree := variable.unit.parsed!!.tree;
-    parent : _int64 = tree.parents!![variable.node];
+    parent : long = tree.parents!![variable.node];
     return parent >= 0 && (tree.kinds!![parent] == N_FOREACH || tree.kinds!![parent] == N_CATCH);
 }
 
@@ -163,13 +163,13 @@ def check_private(session: analysis_session, member: sharp_declaration, counts: 
  * (`box<string>`); with no instance, nothing is known about what its bodies
  * use, and "never used" cannot be said of its members.
  */
-def was_analysed(owner: sharp_class) : _int64 {
+def was_analysed(owner: sharp_class) : long {
     if(!owner.is_open()) { return 1; }
     current : sharp_class? = owner;
-    for(depth : _int64 = 0; current != null && depth < 64; depth++) {
+    for(depth : long = 0; current != null && depth < 64; depth++) {
         instances := current!!.instance_list;
         if(instances != null) {
-            for(i : _int64 = 0; i < instances!!.size(); i++) {
+            for(i : long = 0; i < instances!!.size(); i++) {
                 if(instances!!.at(i).bodies_analysed == 1) { return 1; }
             }
             return 0;
@@ -190,9 +190,9 @@ def fields_by_name(owner: sharp_class) : name_table<sharp_field> {
     if(owner.field_names != null) { return owner.field_names!!; }
     table := new name_table<sharp_field>();
     current : sharp_class? = owner;
-    for(depth : _int64 = 0; current != null && depth < 64; depth++) {
+    for(depth : long = 0; current != null && depth < 64; depth++) {
         fields := current!!.fields;
-        for(i : _int64 = 0; i < fields.size(); i++) {
+        for(i : long = 0; i < fields.size(); i++) {
             field := fields.at(i);
             if(depth > 0 && field.has(FLAG_PRIVATE)) { continue; }      // private to a class above: not nameable here
             if(table.at(field.name) == null) { table.put(field.name, field); }
@@ -204,7 +204,7 @@ def fields_by_name(owner: sharp_class) : name_table<sharp_field> {
 }
 
 /** does the name start with `_` (the way to say "unused on purpose")? */
-def starts_with_underscore(name: string) : _int64 {
-    data : _int8[]? = name.data;
+def starts_with_underscore(name: string) : long {
+    data : char[]? = name.data;
     return data != null && sizeof(data!!) > 0 && data!![0] == '_';
 }

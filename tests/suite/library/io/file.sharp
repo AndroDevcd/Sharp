@@ -37,9 +37,9 @@ def at(name: string): file {
 }
 
 /** every byte value, 0 to 255 */
-def all_bytes(): _int8[] {
-    bytes := new _int8[256];
-    for(i : decimal = 0; i < 256; i++) {
+def all_bytes(): char[] {
+    bytes := new char[256];
+    for(i : double = 0; i < 256; i++) {
         bytes[i] = i;
     }
     return bytes;
@@ -345,7 +345,7 @@ tests "suite.library.io.file" {
             bin.write_bytes(all_bytes());
             read_back := bin.read_bytes();
             expect(sizeof(read_back)).named("read_bytes size").should_be(256);
-            for(i : decimal = 0; i < 256; i++) {
+            for(i : double = 0; i < 256; i++) {
                 expect(read_back[i] & 0xff).named("byte " + i).should_be(i);
             }
         }
@@ -358,7 +358,7 @@ tests "suite.library.io.file" {
 
         test "a large file: its length, its lines, its last line" {
             big := new char_buffer();
-            for(i : decimal = 0; i < 20000; i++) {
+            for(i : double = 0; i < 20000; i++) {
                 big.append("line ").append_int(i).append_char('\n');
             }
             large := at("large.txt");

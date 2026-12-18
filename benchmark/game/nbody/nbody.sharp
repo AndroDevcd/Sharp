@@ -10,21 +10,21 @@ import ( std.math, std.text )
  *      sharp nbody <steps>
  */
 
-pi : decimal = 3.141592653589793;
-solar_mass : decimal = 4 * pi * pi;
-days_per_year : decimal = 365.24;
-bodies : _int64 = 5;
+pi : double = 3.141592653589793;
+solar_mass : double = 4 * pi * pi;
+days_per_year : double = 365.24;
+bodies : long = 5;
 
 class planets {
-    x : decimal[] = new decimal[5];
-    y : decimal[] = new decimal[5];
-    z : decimal[] = new decimal[5];
-    vx : decimal[] = new decimal[5];
-    vy : decimal[] = new decimal[5];
-    vz : decimal[] = new decimal[5];
-    mass : decimal[] = new decimal[5];
+    x : double[] = new double[5];
+    y : double[] = new double[5];
+    z : double[] = new double[5];
+    vx : double[] = new double[5];
+    vy : double[] = new double[5];
+    vz : double[] = new double[5];
+    mass : double[] = new double[5];
 
-    def put(i: _int64, px: decimal, py: decimal, pz: decimal, pvx: decimal, pvy: decimal, pvz: decimal, pmass: decimal) {
+    def put(i: long, px: double, py: double, pz: double, pvx: double, pvy: double, pvz: double, pmass: double) {
         x[i] = px;
         y[i] = py;
         z[i] = pz;
@@ -47,10 +47,10 @@ class planets {
     }
 
     def offset_momentum() {
-        px : decimal = 0;
-        py : decimal = 0;
-        pz : decimal = 0;
-        for(i : _int64 = 0; i < bodies; i++) {
+        px : double = 0;
+        py : double = 0;
+        pz : double = 0;
+        for(i : long = 0; i < bodies; i++) {
             px += vx[i] * mass[i];
             py += vy[i] * mass[i];
             pz += vz[i] * mass[i];
@@ -60,28 +60,28 @@ class planets {
         vz[0] = 0 - pz / solar_mass;
     }
 
-    def energy() : decimal {
-        e : decimal = 0;
-        for(i : _int64 = 0; i < bodies; i++) {
+    def energy() : double {
+        e : double = 0;
+        for(i : long = 0; i < bodies; i++) {
             e += 0.5 * mass[i] * (vx[i] * vx[i] + vy[i] * vy[i] + vz[i] * vz[i]);
-            for(j : _int64 = i + 1; j < bodies; j++) {
-                dx : decimal = x[i] - x[j];
-                dy : decimal = y[i] - y[j];
-                dz : decimal = z[i] - z[j];
+            for(j : long = i + 1; j < bodies; j++) {
+                dx : double = x[i] - x[j];
+                dy : double = y[i] - y[j];
+                dz : double = z[i] - z[j];
                 e -= (mass[i] * mass[j]) / sqrt(dx * dx + dy * dy + dz * dz);
             }
         }
         return e;
     }
 
-    def advance(dt: decimal) {
-        for(i : _int64 = 0; i < bodies; i++) {
-            for(j : _int64 = i + 1; j < bodies; j++) {
-                dx : decimal = x[i] - x[j];
-                dy : decimal = y[i] - y[j];
-                dz : decimal = z[i] - z[j];
-                distance2 : decimal = dx * dx + dy * dy + dz * dz;
-                mag : decimal = dt / (distance2 * sqrt(distance2));
+    def advance(dt: double) {
+        for(i : long = 0; i < bodies; i++) {
+            for(j : long = i + 1; j < bodies; j++) {
+                dx : double = x[i] - x[j];
+                dy : double = y[i] - y[j];
+                dz : double = z[i] - z[j];
+                distance2 : double = dx * dx + dy * dy + dz * dz;
+                mag : double = dt / (distance2 * sqrt(distance2));
                 vx[i] -= dx * mass[j] * mag;
                 vy[i] -= dy * mass[j] * mag;
                 vz[i] -= dz * mass[j] * mag;
@@ -90,7 +90,7 @@ class planets {
                 vz[j] += dz * mass[i] * mag;
             }
         }
-        for(i : _int64 = 0; i < bodies; i++) {
+        for(i : long = 0; i < bodies; i++) {
             x[i] += dt * vx[i];
             y[i] += dt * vy[i];
             z[i] += dt * vz[i];
@@ -99,13 +99,13 @@ class planets {
 }
 
 def main(args: string[]) {
-    steps : _int64 = 1000;
+    steps : long = 1000;
     if(sizeof(args) > 0) { steps = args[0].to_int(); }
 
     system := new planets();
     system.offset_momentum();
     println(number_to_fixed(system.energy(), 9));
-    for(i : _int64 = 0; i < steps; i++) {
+    for(i : long = 0; i < steps; i++) {
         system.advance(0.01);
     }
     println(number_to_fixed(system.energy(), 9));

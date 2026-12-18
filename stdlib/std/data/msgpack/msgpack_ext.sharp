@@ -9,12 +9,12 @@ mod std.data;
  */
 class msgpack_ext {
     /** the type, -128 to 127 (negative numbers are reserved for the specification's own types) */
-    type : _int64 = 0;
+    type : long = 0;
     /** the bytes of the value */
-    data : _int8[];
+    data : char[];
 
     /** an extension of type `type` holding `data` */
-    msgpack_ext(type: _int64, data: _int8[]) {
+    msgpack_ext(type: long, data: char[]) {
         if(type < 0 - 128 || type > 127) {
             throw new illegal_argument_exception("msgpack_ext: the type is between -128 and 127");
         }

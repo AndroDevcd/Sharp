@@ -74,16 +74,16 @@ class version_range {
      * wrong and which forms exist.
      */
     static def parse(text: string): version_range {
-        from : _int64 = 0;
-        to : _int64 = text.size();
-        while(from < to && is_space(text.at(from).value)) { from++; }
-        while(to > from && is_space(text.at(to - 1).value)) { to--; }
+        from : long = 0;
+        to : long = text.size();
+        while(from < to && is_space(text.at(from))) { from++; }
+        while(to > from && is_space(text.at(to - 1))) { to--; }
         if(from == to)
             throw refused(text, "an empty text is not a version range");
 
         made := new version_range();
         made.written = slice(text, from, to);
-        first : _int64 = text.at(from).value;
+        first : long = text.at(from);
 
         if(first == '[') {
             made.read_window(text, from, to);
@@ -121,7 +121,7 @@ class version_range {
     def matches(candidate: version): bool {
         if(low != null && candidate.compare_to(low!!) < 0) return false;
         if(high != null) {
-            order : decimal = candidate.compare_to(high!!);
+            order : double = candidate.compare_to(high!!);
             if(order > 0) return false;
             if(order == 0 && !high_included) return false;
         }
@@ -152,9 +152,9 @@ class version_range {
     // ---------------------------------------------------------------- the five forms
 
     /** `1.2.3`, `1.2.x` or `1.x` */
-    private def read_plain(text: string, from: _int64, to: _int64) {
+    private def read_plain(text: string, from: long, to: long) {
         end := read_end(text, from, to);
-        count : _int64 = end[0];
+        count : long = end[0];
         if(end[1] == 1) {
             if(count == 0)
                 throw refused(text, "an x alone is not a range: write 1.x for anything in 1");
@@ -177,14 +177,14 @@ class version_range {
     }
 
     /** `^1.2.3`, `^1.2`, `^1` (the text after the caret) */
-    private def read_caret(text: string, from: _int64, to: _int64) {
+    private def read_caret(text: string, from: long, to: long) {
         end := read_end(text, from, to);
         if(end[1] == 1)
             throw refused(text, "a caret takes numbers only (^1 already means everything in 1)");
-        count : _int64 = end[0];
-        major : _int64 = end[2];
-        minor : _int64 = end[3];
-        patch : _int64 = end[4];
+        count : long = end[0];
+        major : long = end[2];
+        minor : long = end[3];
+        patch : long = end[4];
         if(count == 3) { low = full_version(text, from, to); }
         else { low = new version(major, minor, patch); }
 
@@ -199,12 +199,12 @@ class version_range {
     }
 
     /** `[A, B]` */
-    private def read_window(text: string, from: _int64, to: _int64) {
-        if(text.at(to - 1).value != ']')
+    private def read_window(text: string, from: long, to: long) {
+        if(text.at(to - 1) != ']')
             throw refused(text, "a window starts with [ and ends with ]: [1.0, 2.1]");
-        comma : _int64 = 0 - 1;
-        for(i : _int64 = from + 1; i < to - 1; i++) {
-            if(text.at(i).value == ',') {
+        comma : long = 0 - 1;
+        for(i : long = from + 1; i < to - 1; i++) {
+            if(text.at(i) == ',') {
                 if(comma >= 0) throw refused(text, "a window has two ends, separated by one comma: [1.0, 2.1]");
                 comma = i;
             }
@@ -212,14 +212,14 @@ class version_range {
         if(comma < 0)
             throw refused(text, "a window has two ends, separated by a comma: [1.0, 2.1]");
 
-        first_from : _int64 = from + 1;
-        first_to : _int64 = comma;
-        while(first_from < first_to && is_space(text.at(first_from).value)) { first_from++; }
-        while(first_to > first_from && is_space(text.at(first_to - 1).value)) { first_to--; }
-        second_from : _int64 = comma + 1;
-        second_to : _int64 = to - 1;
-        while(second_from < second_to && is_space(text.at(second_from).value)) { second_from++; }
-        while(second_to > second_from && is_space(text.at(second_to - 1).value)) { second_to--; }
+        first_from : long = from + 1;
+        first_to : long = comma;
+        while(first_from < first_to && is_space(text.at(first_from))) { first_from++; }
+        while(first_to > first_from && is_space(text.at(first_to - 1))) { first_to--; }
+        second_from : long = comma + 1;
+        second_to : long = to - 1;
+        while(second_from < second_to && is_space(text.at(second_from))) { second_from++; }
+        while(second_to > second_from && is_space(text.at(second_to - 1))) { second_to--; }
         if(first_from == first_to || second_from == second_to)
             throw refused(text, "an end of the window is empty: [1.0, 2.1]");
 
@@ -255,19 +255,19 @@ class version_range {
      * pre-release or build part is allowed after three numbers only; it is
      * read by full_version().
      */
-    private static def read_end(text: string, from: _int64, to: _int64): _int64[] {
-        result := new _int64[5];
-        count : _int64 = 0;
-        start : _int64 = from;
-        i : _int64 = from;
+    private static def read_end(text: string, from: long, to: long): long[] {
+        result := new long[5];
+        count : long = 0;
+        start : long = from;
+        i : long = from;
         while(true) {
             // one part: digits, or x
-            while(i < to && is_digit(text.at(i).value)) { i++; }
+            while(i < to && is_digit(text.at(i))) { i++; }
             if(i == start) {
-                if(i < to && text.at(i).value == 'x') {
+                if(i < to && text.at(i) == 'x') {
                     i++;
                     if(i < to) {
-                        if(text.at(i).value == '.' && i + 1 < to && text.at(i + 1).value == 'x')
+                        if(text.at(i) == '.' && i + 1 < to && text.at(i + 1) == 'x')
                             throw refused(text, "one x is enough: it stands for every number after it");
                         throw refused(text, "an x stands for every number after it, so nothing may follow it (write "
                             + slice(text, from, i) + ")");
@@ -278,7 +278,7 @@ class version_range {
                 }
                 throw refused(text, "not a version range");
             }
-            if(i - start > 1 && text.at(start).value == '0')
+            if(i - start > 1 && text.at(start) == '0')
                 throw refused(text, "a number has a leading zero");
             if(i - start > 15)
                 throw refused(text, "a number is too long");
@@ -288,7 +288,7 @@ class version_range {
             count++;
 
             if(i == to) break;
-            ch : _int64 = text.at(i).value;
+            ch : long = text.at(i);
             if(ch == '.') {
                 i++;
                 start = i;
@@ -307,7 +307,7 @@ class version_range {
     }
 
     /** text[from .. to) as a full version (three numbers, maybe a pre-release and a build part) */
-    private static def full_version(text: string, from: _int64, to: _int64): version {
+    private static def full_version(text: string, from: long, to: long): version {
         try {
             return version.parse(slice(text, from, to));
         } catch(e: parse_exception) {
@@ -316,7 +316,7 @@ class version_range {
     }
 
     /** the version where an end with an x stops (not included): 2.x -> 3.0.0, 2.1.x -> 2.2.0 */
-    private static def opened(end: _int64[]): version {
+    private static def opened(end: long[]): version {
         if(end[0] == 1) return new version(end[2] + 1, 0, 0);
         return new version(end[2], end[3] + 1, 0);
     }
@@ -325,28 +325,28 @@ class version_range {
         return a.major == b.major && a.minor == b.minor && a.patch == b.patch;
     }
 
-    private static def number_of(text: string, from: _int64, to: _int64): _int64 {
-        result : _int64 = 0;
-        for(i : _int64 = from; i < to; i++) {
-            result = result * 10 + (text.at(i).value - '0');
+    private static def number_of(text: string, from: long, to: long): long {
+        result : long = 0;
+        for(i : long = from; i < to; i++) {
+            result = result * 10 + (text.at(i) - '0');
         }
         return result;
     }
 
-    private static def is_digit(ch: _int64): bool {
+    private static def is_digit(ch: long): bool {
         return ch >= '0' && ch <= '9';
     }
 
-    private static def is_space(ch: _int64): bool {
+    private static def is_space(ch: long): bool {
         return ch == ' ' || ch == 9;
     }
 
     /** the characters text[from .. to) as a new string */
-    private static def slice(text: string, from: _int64, to: _int64): string {
+    private static def slice(text: string, from: long, to: long): string {
         if(to <= from) return "";
-        result := new _int8[to - from];
-        for(i : _int64 = from; i < to; i++) {
-            result[i - from] = text.at(i).value;
+        result := new char[to - from];
+        for(i : long = from; i < to; i++) {
+            result[i - from] = text.at(i);
         }
         return new string(result);
     }

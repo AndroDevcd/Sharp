@@ -19,7 +19,7 @@ import (
 /**
  * CALLING A FUNCTION VALUE
  *
- *      on_click : (_int64)(nil)?;          a variable or field that holds a function
+ *      on_click : (long)(nil)?;          a variable or field that holds a function
  *      on_click(5);
  *      handlers[i](event);                 any expression whose type is a function type
  *      make_adder(2)(3);                   ... the result of a call included
@@ -31,14 +31,14 @@ import (
  * called without `!!` (the program throws when there is no function, as in
  * the C++ compiler; doc/backend.md 7.11).
  *
- *      E0504   what is called is not a function: `count(3)` with `count : _int64`
+ *      E0504   what is called is not a function: `count(3)` with `count : long`
  *      E0505   the function value is called with the wrong arguments
  *
  *      C++ comparison: the `ast_dot_fn_e` branch of post_ast_expression.cpp
  *      ("Too many parameters for function call", "Parameter type mismatch").
  */
 def call_function_value(context: analysis_context, callee: bound_expression, arguments: list<call_argument>,
-                        node: _int64) : bound_expression {
+                        node: long) : bound_expression {
     error_type : resolved_type = context.session.types.error_type;
     type : resolved_type = callee.type;
     if(type.kind == RT_ERROR) { return failed_call(context, node, callee, arguments); }
@@ -59,8 +59,8 @@ def call_function_value(context: analysis_context, callee: bound_expression, arg
     }
 
     converted := new list<bound_expression>();
-    failed : _int64 = 0;
-    for(i : _int64 = 0; i < arguments.size(); i++) {
+    failed : long = 0;
+    for(i : long = 0; i < arguments.size(); i++) {
         argument := arguments.at(i);
         if(argument.is_lambda == 1) {
             converted.add(finish_argument(context, argument, parameters.at(i), "argument " + (i + 1) + " of "
@@ -97,12 +97,12 @@ def called_text(context: analysis_context, callee: bound_expression) : string {
 }
 
 /** E0504: something that is not a function stands in front of `(` */
-def report_not_callable(context: analysis_context, callee: bound_expression, node: _int64) {
+def report_not_callable(context: analysis_context, callee: bound_expression, node: long) {
     written := source_text_of(context, callee.node);
     d := problem_over(context, "E0504", "`" + written + "` is " + described_type(callee.type) + ": it cannot be called",
                       callee.node);
     d.with_label("not a function");
-    d.with_note("only a function, or a value of a function type such as `(_int64)(string)`, can be called with `( )`");
+    d.with_note("only a function, or a value of a function type such as `(long)(string)`, can be called with `( )`");
     if(callee.type.kind == RT_CLASS && callee.type.is_array == 0) {
         d.with_help("to call one of its functions write `" + written + ".<function>(...)`");
     }
@@ -116,7 +116,7 @@ def report_not_callable(context: analysis_context, callee: bound_expression, nod
 }
 
 /** what a call that went wrong becomes: an error node that keeps what was analysed (for -analysis) */
-def failed_call(context: analysis_context, node: _int64, callee: bound_expression?, arguments: list<call_argument>) : bound_expression {
+def failed_call(context: analysis_context, node: long, callee: bound_expression?, arguments: list<call_argument>) : bound_expression {
     failed := new bound_error(context.unit, node, context.session.types.error_type);
     if(callee != null) { failed.inner = callee; }
     return failed;

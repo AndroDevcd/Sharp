@@ -38,9 +38,9 @@ import ( std.io, std.data, std.crypto, std.net )
  *      Java comparison: Connector/J; Go: go-sql-driver/mysql; Python: PyMySQL.
  */
 class mysql_statement {
-    id : _int64 = 0;
+    id : long = 0;
     text : string = "";
-    parameters : _int64 = 0;
+    parameters : long = 0;
     columns : my_column[] = new my_column[0];
     pinned : bool = false;
 }
@@ -48,22 +48,22 @@ class mysql_statement {
 class mysql_connection : db_connection {
     private stream : db_stream;
     private settings : db_settings;
-    private sequence : _int64 = 0;
+    private sequence : long = 0;
     private closed : bool = false;
     private active : mysql_cursor? = null;
     private version_text : string = "";
-    private connection_number : _int64 = 0;
-    private capabilities : _int64 = 0;
-    private client_flags : _int64 = 0;
-    private status_flags : _int64 = 0;
+    private connection_number : long = 0;
+    private capabilities : long = 0;
+    private client_flags : long = 0;
+    private status_flags : long = 0;
     private using_tls : bool = false;
     private tcp : tcp_socket? = null;
     private encrypted_by_caller : bool = false;
     private statements := new hash_map<string, mysql_statement>();
     private order := new list<string>();
-    private cache_limit : _int64 = 64;
-    private max_message : _int64 = 268435456;
-    private timeout_ms : _int64 = 0;
+    private cache_limit : long = 64;
+    private max_message : long = 268435456;
+    private timeout_ms : long = 0;
     private in_transaction_now : bool = false;
 
     mysql_connection(stream: db_stream, settings: db_settings) {
@@ -79,7 +79,7 @@ class mysql_connection : db_connection {
 
     /** connect to the server of the settings and log in; throws db_error (db_connection_lost when it cannot be reached) */
     static def connect(settings: db_settings) : mysql_connection {
-        port : _int64 = settings.port_or(3306);
+        port : long = settings.port_or(3306);
         wire : tcp_socket? = null;
         try {
             wire = tcp_socket.connect(settings.host, port);
@@ -127,31 +127,31 @@ class mysql_connection : db_connection {
     private def handshake() {
         stream.set_timeout(settings.connect_timeout_ms);
         sequence = 0;
-        first : _int8[] = read_packet();
+        first : char[] = read_packet();
         if((first[0] & 0xFF) == 0xFF) { throw mysql_protocol.error_of(first); }
         reader := new my_reader(first);
-        protocol : _int64 = reader.int8();
+        protocol : long = reader.int8();
         if(protocol != 10) { throw bad("the server speaks protocol version " + protocol + ", not 10"); }
         version_text = reader.cstring();
         connection_number = reader.int32();
-        part_one : _int8[] = reader.bytes(8);
+        part_one : char[] = reader.bytes(8);
         reader.skip(1);
-        low : _int64 = reader.int16();
+        low : long = reader.int16();
         if(reader.remaining() == 0) { throw new db_error("the server is too old: it does not speak the 4.1 protocol"); }
         reader.int8();                                  // the server's character set
         status_flags = reader.int16();
-        high : _int64 = reader.int16();
+        high : long = reader.int16();
         capabilities = low | (high << 16);
-        data_length : _int64 = reader.int8();
+        data_length : long = reader.int8();
         reader.skip(10);
-        part_two_length : _int64 = data_length - 8;
+        part_two_length : long = data_length - 8;
         if(part_two_length < 13) { part_two_length = 13; }
         if(part_two_length > reader.remaining()) { part_two_length = reader.remaining(); }
-        part_two : _int8[] = reader.bytes(part_two_length);
+        part_two : char[] = reader.bytes(part_two_length);
         plugin : string = "mysql_native_password";
         if((capabilities & mysql_protocol.CLIENT_PLUGIN_AUTH) != 0 && reader.remaining() > 0) {
-            rest : _int8[] = reader.rest();
-            end : _int64 = sizeof(rest);
+            rest : char[] = reader.rest();
+            end : long = sizeof(rest);
             while(end > 0 && rest[end - 1] == 0) { end--; }
             plugin = db_bytes.text_of(rest, 0, end);
         }
@@ -159,11 +159,11 @@ class mysql_connection : db_connection {
         scramble := new byte_buffer();
         scramble.put_bytes(part_one);
         scramble.put_bytes(part_two);
-        scramble_bytes : _int8[] = scramble.to_array()!!;
+        scramble_bytes : char[] = scramble.to_array()!!;
         if(sizeof(scramble_bytes) > 20) { scramble_bytes = copy(scramble_bytes, 0, 20)!!; }
         if((capabilities & mysql_protocol.CLIENT_PROTOCOL_41) == 0) { throw new db_error("the server does not speak the 4.1 protocol"); }
 
-        wanted : _int64 = mysql_protocol.CLIENT_LONG_PASSWORD | mysql_protocol.CLIENT_LONG_FLAG | mysql_protocol.CLIENT_PROTOCOL_41
+        wanted : long = mysql_protocol.CLIENT_LONG_PASSWORD | mysql_protocol.CLIENT_LONG_FLAG | mysql_protocol.CLIENT_PROTOCOL_41
             | mysql_protocol.CLIENT_TRANSACTIONS | mysql_protocol.CLIENT_SECURE_CONNECTION | mysql_protocol.CLIENT_MULTI_RESULTS
             | mysql_protocol.CLIENT_PS_MULTI_RESULTS | mysql_protocol.CLIENT_PLUGIN_AUTH | mysql_protocol.CLIENT_PLUGIN_AUTH_LENENC_CLIENT_DATA;
         if(settings.database.size() > 0) { wanted = wanted | mysql_protocol.CLIENT_CONNECT_WITH_DB; }
@@ -177,7 +177,7 @@ class mysql_connection : db_connection {
                 mysql_protocol.put_le(request, client_flags, 4);
                 mysql_protocol.put_le(request, 16777216, 4);
                 request.put_int8(mysql_protocol.UTF8MB4_GENERAL_CI);
-                request.put_bytes(new _int8[23]);
+                request.put_bytes(new char[23]);
                 write_packet(request.to_array()!!);
                 if(stream.held() > 0) { throw bad("the server sent bytes before the TLS handshake"); }
                 try {
@@ -195,9 +195,9 @@ class mysql_connection : db_connection {
         mysql_protocol.put_le(response, client_flags, 4);
         mysql_protocol.put_le(response, 16777216, 4);
         response.put_int8(mysql_protocol.UTF8MB4_GENERAL_CI);
-        response.put_bytes(new _int8[23]);
+        response.put_bytes(new char[23]);
         mysql_protocol.put_cstring(response, settings.user);
-        token : _int8[] = auth_response(plugin, scramble_bytes);
+        token : char[] = auth_response(plugin, scramble_bytes);
         if((client_flags & mysql_protocol.CLIENT_PLUGIN_AUTH_LENENC_CLIENT_DATA) != 0) { mysql_protocol.put_lenenc_bytes(response, token); }
         else { response.put_int8(sizeof(token)); response.put_bytes(token); }
         if((client_flags & mysql_protocol.CLIENT_CONNECT_WITH_DB) != 0) { mysql_protocol.put_cstring(response, settings.database); }
@@ -205,10 +205,10 @@ class mysql_connection : db_connection {
         write_packet(response.to_array()!!);
 
         // the answer: OK, an error, a request to use another method, or more data of this one
-        current_scramble : _int8[] = scramble_bytes;
+        current_scramble : char[] = scramble_bytes;
         while(true) {
-            p : _int8[] = read_packet();
-            kind : _int64 = p[0] & 0xFF;
+            p : char[] = read_packet();
+            kind : long = p[0] & 0xFF;
             if(kind == 0) { break; }
             if(kind == 0xFF) { throw mysql_protocol.error_of(p); }
             if(kind == 0xFE) {
@@ -216,18 +216,18 @@ class mysql_connection : db_connection {
                 switch_reader.int8();
                 if(switch_reader.remaining() == 0) { throw new db_error("the server asks for the old password method (pre 4.1), which this client does not have"); }
                 new_plugin : string = switch_reader.cstring();
-                rest : _int8[] = switch_reader.rest();
-                end : _int64 = sizeof(rest);
+                rest : char[] = switch_reader.rest();
+                end : long = sizeof(rest);
                 while(end > 0 && rest[end - 1] == 0) { end--; }
-                current_scramble = copy(rest, 0, end) ?: new _int8[0];
+                current_scramble = copy(rest, 0, end) ?: new char[0];
                 plugin = new_plugin;
-                answer : _int8[] = auth_response(plugin, current_scramble);
+                answer : char[] = auth_response(plugin, current_scramble);
                 write_packet(answer);
                 continue;
             }
             if(kind == 1) {
                 if(sizeof(p) < 2) { throw bad("an authentication packet with no data"); }
-                step : _int64 = p[1] & 0xFF;
+                step : long = p[1] & 0xFF;
                 if(step == 3) { continue; }                      // fast authentication succeeded: OK follows
                 if(step == 4) {
                     if(!using_tls) {
@@ -247,7 +247,7 @@ class mysql_connection : db_connection {
     }
 
     /** the answer for the server's challenge by the named plugin */
-    private def auth_response(plugin: string, scramble: _int8[]) : _int8[] {
+    private def auth_response(plugin: string, scramble: char[]) : char[] {
         if(plugin == "mysql_native_password") { return mysql_protocol.native_token(settings.password, scramble); }
         if(plugin == "caching_sha2_password") { return mysql_protocol.sha2_token(settings.password, scramble); }
         if(plugin == "mysql_clear_password" || plugin == "sha256_password") {
@@ -263,26 +263,26 @@ class mysql_connection : db_connection {
     // ================================================================ packets
 
     /** the next packet, with the continuation packets of a long one joined; the sequence number is checked */
-    def read_packet() : _int8[] {
+    def read_packet() : char[] {
         try {
             whole : byte_buffer? = null;
-            total : _int64 = 0;
+            total : long = 0;
             while(true) {
-                header : _int8[] = stream.take(4);
-                length : _int64 = db_bytes.le24(header, 0);
-                number : _int64 = header[3] & 0xFF;
+                header : char[] = stream.take(4);
+                length : long = db_bytes.le24(header, 0);
+                number : long = header[3] & 0xFF;
                 if(number != sequence) { throw bad("a packet with the sequence number " + number + " where " + sequence + " was expected"); }
                 sequence = (sequence + 1) & 0xFF;
                 total = total + length;
                 if(total > max_message) { throw bad("a packet of " + total + " bytes (the limit is " + max_message + ")"); }
-                body : _int8[] = stream.take(length);
+                body : char[] = stream.take(length);
                 if(length < 0xFFFFFF) {
                     if(whole == null) {
                         if(length == 0) { throw bad("an empty packet"); }
                         return body;
                     }
                     whole!!.put_bytes(body);
-                    return whole!!.to_array() ?: new _int8[0];
+                    return whole!!.to_array() ?: new char[0];
                 }
                 if(whole == null) { whole = new byte_buffer(); }
                 whole!!.put_bytes(body);
@@ -300,12 +300,12 @@ class mysql_connection : db_connection {
     }
 
     /** send a payload as one packet or several (a payload of exactly 0xFFFFFF bytes is followed by an empty packet) */
-    def write_packet(payload: _int8[]) {
-        total : _int64 = sizeof(payload);
-        at : _int64 = 0;
+    def write_packet(payload: char[]) {
+        total : long = sizeof(payload);
+        at : long = 0;
         out := new byte_buffer(total + 16);
         while(true) {
-            part : _int64 = total - at;
+            part : long = total - at;
             if(part > 0xFFFFFF) { part = 0xFFFFFF; }
             mysql_protocol.put_le(out, part, 3);
             out.put_int8(sequence);
@@ -323,7 +323,7 @@ class mysql_connection : db_connection {
     }
 
     /** a command starts a new exchange: the sequence is 0 */
-    private def send_command(code: _int64, body: byte_buffer?) {
+    private def send_command(code: long, body: byte_buffer?) {
         sequence = 0;
         packet := new byte_buffer();
         packet.put_int8(code);
@@ -337,13 +337,13 @@ class mysql_connection : db_connection {
     }
 
     def protocol_error(text: string) : db_protocol_error { return bad(text); }
-    def max_message_bytes() : _int64 { return max_message; }
+    def max_message_bytes() : long { return max_message; }
 
     /** (for the cursor) the exchange is over */
     def ready() { active = null; }
 
     /** (for the cursor) the server's status flags from an OK or EOF packet */
-    def note_status(flags: _int64) {
+    def note_status(flags: long) {
         status_flags = flags;
         in_transaction_now = (flags & 1) != 0;
     }
@@ -391,7 +391,7 @@ class mysql_connection : db_connection {
         body := new byte_buffer();
         body.put_string(text);
         send_command(0x16, body);
-        p : _int8[] = read_packet();
+        p : char[] = read_packet();
         if((p[0] & 0xFF) == 0xFF) { throw mysql_protocol.error_of(p).in_statement(text); }
         if((p[0] & 0xFF) != 0) { throw bad("the answer to prepare starts with " + (p[0] & 0xFF)); }
         reader := new my_reader(p);
@@ -399,22 +399,22 @@ class mysql_connection : db_connection {
         made := new mysql_statement();
         made.text = text;
         made.id = reader.int32();
-        columns : _int64 = reader.int16();
+        columns : long = reader.int16();
         made.parameters = reader.int16();
         if(columns > 4096 || made.parameters > 65535) { throw bad("a statement with " + columns + " columns and " + made.parameters + " parameters"); }
         if(made.parameters > 0) {
-            for(i : _int64 = 0; i < made.parameters; i++) { read_packet(); }
+            for(i : long = 0; i < made.parameters; i++) { read_packet(); }
             expect_eof(read_packet());
         }
         made.columns = new my_column[columns];
         if(columns > 0) {
-            for(i : _int64 = 0; i < columns; i++) { made.columns[i] = mysql_protocol.column_of(read_packet()); }
+            for(i : long = 0; i < columns; i++) { made.columns[i] = mysql_protocol.column_of(read_packet()); }
             expect_eof(read_packet());
         }
         return made;
     }
 
-    private def expect_eof(p: _int8[]) {
+    private def expect_eof(p: char[]) {
         if(!mysql_protocol.is_eof(p)) { throw bad("an end-of-definitions packet was expected"); }
         status_flags = db_bytes.le16(p, 3);
     }
@@ -427,16 +427,16 @@ class mysql_connection : db_connection {
         mysql_protocol.put_le(body, statement.id, 4);
         body.put_int8(0);                       // no cursor
         mysql_protocol.put_le(body, 1, 4);      // one iteration
-        count : _int64 = sizeof(args);
+        count : long = sizeof(args);
         if(count > 0) {
-            bitmap := new _int8[(count + 7) / 8];
-            for(i : _int64 = 0; i < count; i++) {
+            bitmap := new char[(count + 7) / 8];
+            for(i : long = 0; i < count; i++) {
                 if(args[i].is_null()) { bitmap[i / 8] = (bitmap[i / 8] & 0xFF) | (1 << (i % 8)); }
             }
             body.put_bytes(bitmap);
             body.put_int8(1);                   // the types follow
             values := new byte_buffer();
-            for(i : _int64 = 0; i < count; i++) { put_value(body, values, args[i]); }
+            for(i : long = 0; i < count; i++) { put_value(body, values, args[i]); }
             body.put_buffer(values);
         }
         send_command(0x17, body);
@@ -448,7 +448,7 @@ class mysql_connection : db_connection {
 
     /** a value's type goes into `types`, its bytes into `values` */
     private static def put_value(types: byte_buffer, values: byte_buffer, value: db_value) {
-        kind : _int64 = value.kind;
+        kind : long = value.kind;
         if(kind == db_value.NOTHING) { types.put_int8(mysql_protocol.T_NULL); types.put_int8(0); return; }
         if(kind == db_value.WHOLE || kind == db_value.BOOL) {
             types.put_int8(mysql_protocol.T_LONGLONG); types.put_int8(0);
@@ -524,7 +524,7 @@ class mysql_connection : db_connection {
 
     // ================================================================ transactions
 
-    override def begin(level: _int64, read_only: bool) {
+    override def begin(level: long, read_only: bool) {
         shown : string = db_isolation.sql_text(level);
         if(shown.size() > 0) { execute("SET TRANSACTION ISOLATION LEVEL " + shown, new db_value[0]); }
         text : string = "START TRANSACTION";
@@ -539,7 +539,7 @@ class mysql_connection : db_connection {
         if(closed || stream.is_broken() || active != null) { return false; }
         try {
             send_command(0x0E, null);
-            p : _int8[] = read_packet();
+            p : char[] = read_packet();
             if((p[0] & 0xFF) != 0) { close(); return false; }
             return true;
         } catch(problem: throwable) {
@@ -560,7 +560,7 @@ class mysql_connection : db_connection {
     override def is_open() : bool { return !closed && !stream.is_broken(); }
     override def server_version() : string { return version_text; }
 
-    override def set_timeout(milliseconds: _int64) {
+    override def set_timeout(milliseconds: long) {
         timeout_ms = milliseconds;
         if(!closed) { stream.set_timeout(milliseconds); }
     }
@@ -587,7 +587,7 @@ class mysql_connection : db_connection {
         }
     }
 
-    def connection_id() : _int64 { return connection_number; }
+    def connection_id() : long { return connection_number; }
     def is_tls() : bool { return using_tls; }
 }
 
@@ -599,9 +599,9 @@ class mysql_cursor : db_cursor {
     private text : string;
     private columns_made : db_column[]? = null;
     private done : bool = false;
-    private affected : _int64 = 0;
-    private last : _int64 = 0 - 1;
-    private rows_seen : _int64 = 0;
+    private affected : long = 0;
+    private last : long = 0 - 1;
+    private rows_seen : long = 0;
     private has_rows : bool = false;
 
     mysql_cursor(owner: mysql_connection, binary: bool, columns: my_column[], text: string) {
@@ -613,8 +613,8 @@ class mysql_cursor : db_cursor {
 
     /** read the first packet: an error, an OK (no rows), or the definitions of the columns */
     def start() {
-        p : _int8[] = owner.read_packet();
-        kind : _int64 = p[0] & 0xFF;
+        p : char[] = owner.read_packet();
+        kind : long = p[0] & 0xFF;
         if(kind == 0xFF) {
             done = true;
             owner.ready();
@@ -626,8 +626,8 @@ class mysql_cursor : db_cursor {
         }
         if(kind == 0xFB) {
             // LOCAL INFILE: the server asks for a file of this machine. Never: an empty packet says there is none.
-            owner.write_packet(new _int8[0]);
-            answer : _int8[] = owner.read_packet();
+            owner.write_packet(new char[0]);
+            answer : char[] = owner.read_packet();
             done = true;
             owner.ready();
             if((answer[0] & 0xFF) == 0xFF) {
@@ -637,24 +637,24 @@ class mysql_cursor : db_cursor {
             throw new db_error("the server asked for a file of this machine (LOCAL INFILE), which this client never sends").in_statement(text);
         }
         reader := new my_reader(p);
-        count : _int64 = reader.lenenc();
+        count : long = reader.lenenc();
         if(count < 1 || count > 4096) { throw owner.protocol_error("a result with " + count + " columns"); }
         if(reader.remaining() != 0) { throw owner.protocol_error("a column count with bytes behind it"); }
         found := new my_column[count];
-        for(i : _int64 = 0; i < count; i++) { found[i] = mysql_protocol.column_of(owner.read_packet()); }
-        eof : _int8[] = owner.read_packet();
+        for(i : long = 0; i < count; i++) { found[i] = mysql_protocol.column_of(owner.read_packet()); }
+        eof : char[] = owner.read_packet();
         if(!mysql_protocol.is_eof(eof)) { throw owner.protocol_error("the column definitions are not followed by an end packet"); }
         // a prepared statement told its columns already; the ones of the result are the ones that count
         columns_known = found;
         has_rows = true;
     }
 
-    private def read_ok(p: _int8[]) {
+    private def read_ok(p: char[]) {
         reader := new my_reader(p);
         reader.int8();
         affected = reader.lenenc();
         last = reader.lenenc();
-        status : _int64 = reader.int16();
+        status : long = reader.int16();
         owner.note_status(status);
         done = true;
         if((status & mysql_protocol.MORE_RESULTS) != 0) { drain_more(); }
@@ -665,8 +665,8 @@ class mysql_cursor : db_cursor {
     private def drain_more() {
         more : bool = true;
         while(more) {
-            p : _int8[] = owner.read_packet();
-            kind : _int64 = p[0] & 0xFF;
+            p : char[] = owner.read_packet();
+            kind : long = p[0] & 0xFF;
             if(kind == 0xFF) {
                 owner.ready();
                 throw mysql_protocol.error_of(p).in_statement(text);
@@ -676,22 +676,22 @@ class mysql_cursor : db_cursor {
                 reader.int8();
                 reader.lenenc();
                 reader.lenenc();
-                status : _int64 = reader.int16();
+                status : long = reader.int16();
                 owner.note_status(status);
                 more = (status & mysql_protocol.MORE_RESULTS) != 0;
                 continue;
             }
             reader := new my_reader(p);
-            count : _int64 = reader.lenenc();
+            count : long = reader.lenenc();
             if(count < 1 || count > 4096) { throw owner.protocol_error("a result with " + count + " columns"); }
-            for(i : _int64 = 0; i < count; i++) { owner.read_packet(); }
+            for(i : long = 0; i < count; i++) { owner.read_packet(); }
             if(!mysql_protocol.is_eof(owner.read_packet())) { throw owner.protocol_error("the column definitions are not followed by an end packet"); }
             more = false;
             while(true) {
-                row : _int8[] = owner.read_packet();
+                row : char[] = owner.read_packet();
                 if((row[0] & 0xFF) == 0xFF) { owner.ready(); throw mysql_protocol.error_of(row).in_statement(text); }
                 if(mysql_protocol.is_eof(row)) {
-                    status : _int64 = db_bytes.le16(row, 3);
+                    status : long = db_bytes.le16(row, 3);
                     owner.note_status(status);
                     more = (status & mysql_protocol.MORE_RESULTS) != 0;
                     break;
@@ -703,7 +703,7 @@ class mysql_cursor : db_cursor {
     override def columns() : db_column[] {
         if(columns_made == null) {
             made := new db_column[sizeof(columns_known)];
-            for(i : _int64 = 0; i < sizeof(columns_known); i++) {
+            for(i : long = 0; i < sizeof(columns_known); i++) {
                 column : my_column = columns_known[i];
                 made[i] = db_column.of(column.name, mysql_protocol.name_of(column.type), mysql_protocol.kind_of(column));
             }
@@ -714,15 +714,15 @@ class mysql_cursor : db_cursor {
 
     override def fetch() : db_value[]? {
         if(done) { return null; }
-        p : _int8[] = owner.read_packet();
-        kind : _int64 = p[0] & 0xFF;
+        p : char[] = owner.read_packet();
+        kind : long = p[0] & 0xFF;
         if(kind == 0xFF) {
             done = true;
             owner.ready();
             throw mysql_protocol.error_of(p).in_statement(text);
         }
         if(mysql_protocol.is_eof(p)) {
-            status : _int64 = db_bytes.le16(p, 3);
+            status : long = db_bytes.le16(p, 3);
             owner.note_status(status);
             done = true;
             if((status & mysql_protocol.MORE_RESULTS) != 0) { drain_more(); }
@@ -734,16 +734,16 @@ class mysql_cursor : db_cursor {
         return text_row(p);
     }
 
-    private def text_row(p: _int8[]) : db_value[] {
-        count : _int64 = sizeof(columns_known);
+    private def text_row(p: char[]) : db_value[] {
+        count : long = sizeof(columns_known);
         values := new db_value[count];
         reader := new my_reader(p);
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             if(reader.remaining() == 0) { throw owner.protocol_error("a row with fewer values than the " + count + " columns"); }
             if(reader.peek() == 0xFB) { reader.int8(); values[i] = db_value.nothing(); continue; }
-            length : _int64 = reader.lenenc();
+            length : long = reader.lenenc();
             if(length > reader.remaining()) { throw owner.protocol_error("a value of " + length + " bytes in a row with " + reader.remaining() + " left"); }
-            at : _int64 = reader.position();
+            at : long = reader.position();
             try {
                 values[i] = mysql_protocol.decode_text(columns_known[i], p, at, length);
             } catch(problem: db_protocol_error) {
@@ -755,14 +755,14 @@ class mysql_cursor : db_cursor {
         return values;
     }
 
-    private def binary_row(p: _int8[]) : db_value[] {
-        count : _int64 = sizeof(columns_known);
+    private def binary_row(p: char[]) : db_value[] {
+        count : long = sizeof(columns_known);
         values := new db_value[count];
         reader := new my_reader(p);
         if(reader.int8() != 0) { throw owner.protocol_error("a binary row that does not start with 0"); }
-        bitmap : _int8[] = reader.bytes((count + 7 + 2) / 8);
-        for(i : _int64 = 0; i < count; i++) {
-            bit : _int64 = i + 2;
+        bitmap : char[] = reader.bytes((count + 7 + 2) / 8);
+        for(i : long = 0; i < count; i++) {
+            bit : long = i + 2;
             if(((bitmap[bit / 8] >> (bit % 8)) & 1) != 0) { values[i] = db_value.nothing(); continue; }
             try {
                 values[i] = mysql_protocol.decode_binary(columns_known[i], reader);
@@ -776,15 +776,15 @@ class mysql_cursor : db_cursor {
 
     override def close() {
         while(!done) {
-            p : _int8[] = owner.read_packet();
-            kind : _int64 = p[0] & 0xFF;
+            p : char[] = owner.read_packet();
+            kind : long = p[0] & 0xFF;
             if(kind == 0xFF) {
                 done = true;
                 owner.ready();
                 throw mysql_protocol.error_of(p).in_statement(text);
             }
             if(mysql_protocol.is_eof(p)) {
-                status : _int64 = db_bytes.le16(p, 3);
+                status : long = db_bytes.le16(p, 3);
                 owner.note_status(status);
                 done = true;
                 if((status & mysql_protocol.MORE_RESULTS) != 0) { drain_more(); }
@@ -826,7 +826,7 @@ class mysql_prepared : db_prepared {
         return owner.run_prepared_statement(statement, args, text);
     }
 
-    override def parameter_count() : _int64 { return statement.parameters; }
+    override def parameter_count() : long { return statement.parameters; }
 
     override def close() {
         if(closed) { return; }

@@ -172,7 +172,7 @@ build pkgproj -tests -run
 if ran_ok pkgproj && grep -q "PASS" "$OUT/pkgproj/build.txt"; then pass
 else fail "4: the tests of a package run as usual" "$(tail -8 "$OUT/pkgproj/build.txt")"; fi
 # a mistake in a package is found by the plain build
-printf 'mod pkgproj;\n\ndef twice(x: _int64) : _int64 {\n    return x * "two";\n}\n' > "$OUT/pkgproj/src/pkgproj.sharp"
+printf 'mod pkgproj;\n\ndef twice(x: long) : long {\n    return x * "two";\n}\n' > "$OUT/pkgproj/src/pkgproj.sharp"
 build pkgproj
 if ! ran_ok pkgproj && grep -q "error" "$OUT/pkgproj/build.txt"; then pass
 else fail "4: a mistake in a package must fail its plain build" "$(tail -5 "$OUT/pkgproj/build.txt")"; fi

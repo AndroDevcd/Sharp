@@ -14,13 +14,13 @@ enum order { newest, oldest }
 class user_info {
     login : string = "";
     name : string = "";
-    public_repos : _int64 = 0;
+    public_repos : long = 0;
 }
 
 @json
 class repo {
     name : string = "";
-    stars : _int64 = 0;
+    stars : long = 0;
 }
 
 @json
@@ -31,7 +31,7 @@ class new_issue {
 
 @json
 class issue {
-    number : _int64 = 0;
+    number : long = 0;
     title : string = "";
 }
 
@@ -45,13 +45,13 @@ interface github {
     def find(@path("name") login: string) : user_info?;
 
     @GET("/users/{name}/repos")
-    def repos(name: string, @query("per_page") count: _int64, sort: order, page: int?, mine: bool) : list<repo>;
+    def repos(name: string, @query("per_page") count: long, sort: order, page: int_ref?, mine: bool) : list<repo>;
 
     @POST("/repos/{owner}/{repo}/issues")
     def open_issue(owner: string, repo: string, @body issue: new_issue) : issue;
 
     @PUT("/repos/{owner}/{repo}/issues/{number}")
-    def change(owner: string, repo: string, number: _int64, issue: new_issue, @header("X-Reason") reason: string?) : issue;
+    def change(owner: string, repo: string, number: long, issue: new_issue, @header("X-Reason") reason: string?) : issue;
 
     @POST("/issues/many")
     def open_many(issues: list<new_issue>) : list<issue>;
@@ -87,7 +87,7 @@ interface shop {
 @json
 class found<t> {
     items : list<t> = new list<t>();
-    total : _int64 = 0;
+    total : long = 0;
 }
 
 @api(base_url: "https://search.example.com")
@@ -186,7 +186,7 @@ tests "suite.library.net.api" {
     }
 
     test "a result that may not be null: 404 throws, with the status" {
-        status : _int64 = 0;
+        status : long = 0;
         try { client.user("nobody"); } catch(said: http_status_exception) { status = said.status; }
         expect(status).should_be(404);
     }
@@ -201,7 +201,7 @@ tests "suite.library.net.api" {
         expect(net.last().query("sort")).should_be("newest");
         expect(net.last().query("mine")).should_be("true");
         expect(net.last().query("page") == null);
-        client.repos("octocat", 50, order.oldest, new int(3), false);
+        client.repos("octocat", 50, order.oldest, new int_ref(3), false);
         expect(net.last().query("page")).should_be("3");
     }
 
@@ -288,7 +288,7 @@ tests "suite.library.net.api" {
 
     test "a client without an address says so at its first request; its class has the name the annotation gives" {
         fresh := new shop_client();
-        expect(problem_of({ -> fresh.ping(); })).should_contain("has no address");
+        expect(problem_of({ -> fresh.ping(); })).should_contain("has no base_url");
         store := net.server("https://shop.test");
         store.GET("/ping") { it.respond.text("pong"); };
         fresh.base_url("https://shop.test");
@@ -305,7 +305,7 @@ tests "suite.library.net.api" {
 
     // ---------------------------------------------------------------- interceptors
     test "an interceptor changes the request before it goes out and sees the answer" {
-        seen : _int64 = 0;
+        seen : long = 0;
         client.add_interceptor { call ->
             call.request.header("Authorization", "token 123");
             answer := call.proceed();
@@ -342,13 +342,13 @@ tests "suite.library.net.api" {
             kept.status = 200;
             return kept.set_text("{\"login\":\"from the cache\"}");
         };
-        before : _int64 = net.requests().size();
+        before : long = net.requests().size();
         expect(client.user("octocat").login).should_be("from the cache");
         expect(net.requests().size()).should_be(before);
     }
 
     test "an interceptor that tries again: a 401, a new token, the same request once more" {
-        calls : _int64 = 0;
+        calls : long = 0;
         hub.GET("/users/{name}") {
             calls++;
             if(it.request.header("Authorization") == "token new") { it.respond.text("{\"login\":\"in\"}"); }
@@ -368,7 +368,7 @@ tests "suite.library.net.api" {
     }
 
     test "an interceptor sees a status that then throws for the caller" {
-        seen : _int64 = 0;
+        seen : long = 0;
         client.add_interceptor { call ->
             answer := call.proceed();
             seen = answer.status;
@@ -415,7 +415,7 @@ tests "suite.library.net.api" {
         far.GET("/users/{name}") { it.respond.status(500).text("broken"); };
         api := new later_api();
         asked := api.user_async("ann");
-        status : _int64 = 0;
+        status : long = 0;
         try { asked.await(); } catch(said: http_status_exception) { status = said.status; }
         expect(status).should_be(500);
     }

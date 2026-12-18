@@ -47,7 +47,7 @@ def compare_with_subject(context: analysis_context, subject: local_variable, val
     error_type : resolved_type = context.session.types.error_type;
     if(value.type.kind == RT_ERROR || subject.type.kind == RT_ERROR) { return new bound_error(context.unit, value.node, error_type); }
 
-    node : _int64 = value.node;
+    node : long = value.node;
     left := new bound_local(context.unit, node, subject);
     type : resolved_type = subject.type;
     compared : bound_expression? = null;
@@ -108,7 +108,7 @@ def report_not_comparable(context: analysis_context, subject: local_variable, va
  */
 def report_if_seen_before(context: analysis_context, value: bound_expression, seen: list<bound_expression>) {
     if(value.constant == null && value.kind != BX_ENUM_VALUE) { return; }
-    for(i : _int64 = 0; i < seen.size(); i++) {
+    for(i : long = 0; i < seen.size(); i++) {
         earlier := seen.at(i);
         if(is_same_value(earlier, value)) {
             d := problem_over(context, "W1020", "`" + source_text_of(context, value.node) + "` is already a value of an earlier clause", value.node);
@@ -124,7 +124,7 @@ def report_if_seen_before(context: analysis_context, value: bound_expression, se
 }
 
 /** are the two values the same constant, or the same enum value? */
-def is_same_value(a: bound_expression, b: bound_expression) : _int64 {
+def is_same_value(a: bound_expression, b: bound_expression) : long {
     if(a.kind == BX_ENUM_VALUE || b.kind == BX_ENUM_VALUE) {
         if(a.kind != BX_ENUM_VALUE || b.kind != BX_ENUM_VALUE) { return 0; }
         if((a as bound_enum_value).value == (b as bound_enum_value).value) { return 1; }

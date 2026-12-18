@@ -73,15 +73,15 @@ def clauses_of(name):
 
 def sharp_function(name):
     out = []
-    kind = {"enum_16": "op[]", "text_16": "string[]", "types_12": "shape[]"}.get(name, "_int64[]")
-    out += [f"def {name}(items: {kind}, rounds: _int64) : _int64 {{",
-            "    total : _int64 = 0;",
-            "    size : _int64 = sizeof(items);",
-            "    for(round : _int64 = 0; round < rounds; round++) {",
-            "        for(x : _int64 = 0; x < size; x++) {"]
+    kind = {"enum_16": "op[]", "text_16": "string[]", "types_12": "shape[]"}.get(name, "long[]")
+    out += [f"def {name}(items: {kind}, rounds: long) : long {{",
+            "    total : long = 0;",
+            "    size : long = sizeof(items);",
+            "    for(round : long = 0; round < rounds; round++) {",
+            "        for(x : long = 0; x < size; x++) {"]
     pad = "            "
     if name == "values_24":
-        out.append(pad + "n : _int64 = 0;")
+        out.append(pad + "n : long = 0;")
         out.append(pad + "when(items[x]) {")
         for i, v in enumerate(VALUES):
             out.append(pad + f"    {i} -> {{ n = {v}; }}")
@@ -89,7 +89,7 @@ def sharp_function(name):
         out.append(pad + "}")
         out.append(pad + f"total = (total + n + x) & {MASK};")
     elif name == "if_24":
-        out.append(pad + "n : _int64 = items[x];")
+        out.append(pad + "n : long = items[x];")
         for i in range(24):
             start = "if" if i == 0 else "else if"
             out.append(pad + f"{start}(n == {i}) {{ {body(i)} }}")
@@ -135,12 +135,12 @@ def sharp():
     out.append("")
     for name, count in TESTS:
         out += sharp_function(name)
-    out += ["def numbers_for(count: _int64, run: _int64) : _int64[] {",
-            f"    sparse := new _int64[] {{ {', '.join(str(v) for v in SPARSE)} }};",
-            f"    made := new _int64[{SIZE}];",
-            "    seed : _int64 = 12345;",
-            "    pick : _int64 = 0;",
-            f"    for(i : _int64 = 0; i < {SIZE}; i++) {{",
+    out += ["def numbers_for(count: long, run: long) : long[] {",
+            f"    sparse := new long[] {{ {', '.join(str(v) for v in SPARSE)} }};",
+            f"    made := new long[{SIZE}];",
+            "    seed : long = 12345;",
+            "    pick : long = 0;",
+            f"    for(i : long = 0; i < {SIZE}; i++) {{",
             "        if(i % run == 0) {",
             "            seed = (seed * 1103515245 + 12345) & 2147483647;",
             "            pick = seed >> 16;",
@@ -153,26 +153,26 @@ def sharp():
             "}", "",
             "/** a text made while the program runs (not the literal's own object) */",
             "def joined(first: string, rest: string) : string { return first + rest; }", "",
-            "def ops_for(numbers: _int64[]) : op[] {",
+            "def ops_for(numbers: long[]) : op[] {",
             "    pool := new op[] { " + ", ".join(f"op.v{i}" for i in range(16)) + " };",
             f"    made := new op[{SIZE}];",
-            f"    for(i : _int64 = 0; i < {SIZE}; i++) {{ made[i] = pool[numbers[i]]; }}",
+            f"    for(i : long = 0; i < {SIZE}; i++) {{ made[i] = pool[numbers[i]]; }}",
             "    return made;",
             "}", "",
-            "def words_for(numbers: _int64[]) : string[] {",
+            "def words_for(numbers: long[]) : string[] {",
             "    pool := new string[] { " + ", ".join(f'joined("{w[:2]}", "{w[2:]}")' for w in WORDS) + " };",
             f"    made := new string[{SIZE}];",
-            f"    for(i : _int64 = 0; i < {SIZE}; i++) {{ made[i] = pool[numbers[i]]; }}",
+            f"    for(i : long = 0; i < {SIZE}; i++) {{ made[i] = pool[numbers[i]]; }}",
             "    return made;",
             "}", "",
-            "def shapes_for(numbers: _int64[]) : shape[] {",
+            "def shapes_for(numbers: long[]) : shape[] {",
             "    pool := new shape[] { " + ", ".join(f"new shape_{i}()" for i in range(12)) + " };",
             f"    made := new shape[{SIZE}];",
-            f"    for(i : _int64 = 0; i < {SIZE}; i++) {{ made[i] = pool[numbers[i]]; }}",
+            f"    for(i : long = 0; i < {SIZE}; i++) {{ made[i] = pool[numbers[i]]; }}",
             "    return made;",
             "}", "",
             "def main() {",
-            f"    rounds : _int64 = {ROUNDS};"]
+            f"    rounds : long = {ROUNDS};"]
     for name, count in TESTS:
         for how, run in INPUTS:
             items = {"enum_16": "ops_for(numbers)", "text_16": "words_for(numbers)",
@@ -182,9 +182,9 @@ def sharp():
                     f"        items := {items};",
                     f"        {name}(items, 1);",
                     "        started : decimal = system_clock.instance.nanos();",
-                    f"        check : _int64 = {name}(items, rounds);",
+                    f"        check : long = {name}(items, rounds);",
                     f"        one : decimal = (system_clock.instance.nanos() - started) / (rounds * {SIZE});",
-                    f'        println("{name} {how} " + ((one * 100) as _int64) + " /100 ns " + check);',
+                    f'        println("{name} {how} " + ((one * 100) as long) + " /100 ns " + check);',
                     "    }"]
     out.append("}")
     return "\n".join(out) + "\n"

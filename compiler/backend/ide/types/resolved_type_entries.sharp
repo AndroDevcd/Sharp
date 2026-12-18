@@ -29,7 +29,7 @@ import (
  * A type is asked for many times (every use of a variable has one), so the
  * answer is remembered under the type's own canonical text, `key()`.
  */
-def resolved_type_id(types: ide_types, type: resolved_type?) : _int64 {
+def resolved_type_id(types: ide_types, type: resolved_type?) : long {
     if(type == null) { return 0 - 1; }
     t : resolved_type = type!!;
     if(t.kind == RT_ERROR || t.kind == RT_NIL || t.kind == RT_NULL) { return 0 - 1; }
@@ -46,21 +46,21 @@ def resolved_type_id(types: ide_types, type: resolved_type?) : _int64 {
         class_id = instance.written.full_name();
         if(instance.type_arguments != null) {
             arguments : list<resolved_type> = instance.type_arguments!!;
-            for(i : _int64 = 0; i < arguments.size(); i++) {
+            for(i : long = 0; i < arguments.size(); i++) {
                 args_text = join_ids(args_text, resolved_type_id(types, arguments.at(i)));
             }
         }
     }
 
-    element : _int64 = 0 - 1;
+    element : long = 0 - 1;
     if(t.is_array == 1) { element = resolved_type_id(types, t.element_type()); }
 
-    is_parameter : _int64 = 0;
+    is_parameter : long = 0;
     if(t.kind == RT_TYPE_PARAMETER) { is_parameter = 1; }
-    is_function : _int64 = 0;
+    is_function : long = 0;
     if(t.kind == RT_FUNCTION) { is_function = 1; }
 
-    id : _int64 = types.intern(entry_text(types, t.to_text(), class_id, args_text, t.is_array, element, t.is_nullable,
+    id : long = types.intern(entry_text(types, t.to_text(), class_id, args_text, t.is_array, element, t.is_nullable,
                                          is_parameter, is_function), t.to_text());
     types.by_key.put(key, new id_box(id));
     types.last_type = t;

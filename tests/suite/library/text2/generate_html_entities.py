@@ -53,7 +53,7 @@ print("""
         old := new hash_map<string, string>();
         back := new hash_map<string, string>();
         rows := io_strings.split(table_text(), 10);
-        for(i : _int64 = 0; i < rows.size(); i++) {
+        for(i : long = 0; i < rows.size(); i++) {
             row := rows.at(i);
             if(row != "") {
                 eq := io_strings.index_of(row, 61);
@@ -65,8 +65,8 @@ print("""
                     rest = rest.substring(0, sizeof(rest.data) - 1);
                 }
                 parts := io_strings.split(rest, 44);
-                points := new _int64[parts.size()];
-                for(k : _int64 = 0; k < parts.size(); k++) { points[k] = io_strings.parse_number(parts.at(k)); }
+                points := new long[parts.size()];
+                for(k : long = 0; k < parts.size(); k++) { points[k] = io_strings.parse_number(parts.at(k)); }
                 text := utf8.from_code_points(points);
                 made.put(name, text);
                 if(is_old) { old.put(name, text); }
@@ -109,7 +109,7 @@ print("""
     }
 
     /** how many names the table has */
-    static def count() : _int64 {
+    static def count() : long {
         load();
         return values!!.size();
     }

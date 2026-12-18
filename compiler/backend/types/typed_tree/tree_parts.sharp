@@ -53,7 +53,7 @@ def all_expressions_in(expression: bound_expression) : list<bound_expression> {
         found.add(next);
         parts.clear();
         add_parts(next, parts);
-        for(i : _int64 = parts.size() - 1; i >= 0; i--) { waiting.add(parts.at(i)); }
+        for(i : long = parts.size() - 1; i >= 0; i--) { waiting.add(parts.at(i)); }
     }
     return found;
 }
@@ -70,7 +70,7 @@ def statements_inside(expression: bound_expression, statements: list<bound_state
 }
 
 def add_parts(expression: bound_expression, parts: list<bound_expression>) {
-    kind : _int64 = expression.kind;
+    kind : long = expression.kind;
     if(kind == BX_ERROR) { add_if_there(parts, (expression as bound_error).inner); }
     else if(kind == BX_PENDING) { add_all(parts, (expression as bound_pending).parts); }
     else if(kind == BX_FIELD) { add_if_there(parts, (expression as bound_field).on); }
@@ -119,11 +119,11 @@ def add_parts(expression: bound_expression, parts: list<bound_expression>) {
     else if(kind == BX_STRING_TEMPLATE) {
         template := expression as bound_string_template;
         add_if_there(parts, template.start);
-        for(i : _int64 = 0; i < template.appends.size(); i++) { parts.add(template.appends.at(i)); }
+        for(i : long = 0; i < template.appends.size(); i++) { parts.add(template.appends.at(i)); }
     }
     else if(kind == BX_DICTIONARY) {
         dictionary := expression as bound_dictionary;
-        for(i : _int64 = 0; i < dictionary.keys.size(); i++) {
+        for(i : long = 0; i < dictionary.keys.size(); i++) {
             parts.add(dictionary.keys.at(i));
             parts.add(dictionary.values.at(i));
         }
@@ -152,5 +152,5 @@ def add_if_there(parts: list<bound_expression>, part: bound_expression?) {
 /** add every expression of a list that may be missing */
 def add_all(parts: list<bound_expression>, more: list<bound_expression>?) {
     if(more == null) { return; }
-    for(i : _int64 = 0; i < more!!.size(); i++) { parts.add(more!!.at(i)); }
+    for(i : long = 0; i < more!!.size(); i++) { parts.add(more!!.at(i)); }
 }

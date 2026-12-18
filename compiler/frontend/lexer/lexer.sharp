@@ -47,14 +47,14 @@ import (
  */
 
 // ---- token kinds ---------------------------------------------------------
-const T_EOF        : _int64 = 0;
-const T_IDENTIFIER : _int64 = 1;
-const T_INTEGER    : _int64 = 2;
-const T_DECIMAL    : _int64 = 3;
-const T_HEX        : _int64 = 4;
-const T_STRING     : _int64 = 5;
-const T_CHAR       : _int64 = 6;
-const T_ERROR      : _int64 = 7;
+const T_EOF        : long = 0;
+const T_IDENTIFIER : long = 1;
+const T_INTEGER    : long = 2;
+const T_DECIMAL    : long = 3;
+const T_HEX        : long = 4;
+const T_STRING     : long = 5;
+const T_CHAR       : long = 6;
+const T_ERROR      : long = 7;
 
 // A string with something to work out inside it - "total: ${a + b} $unit" - is
 // not one token. The text pieces are tokens and what stands between them is
@@ -78,7 +78,7 @@ const T_ERROR      : _int64 = 7;
 //
 //      text := `
 //          class ${name} {
-//              cost : _int64 = 5;      // "quotes" and \ backslashes are themselves
+//              cost : long = 5;      // "quotes" and \ backslashes are themselves
 //          }
 //      `;
 //
@@ -92,47 +92,47 @@ const T_ERROR      : _int64 = 7;
 // works that indentation out when the block closes, over all its pieces, and
 // notes it for each piece (token_table.block_tokens / block_indents); a token
 // that is not noted there is a piece of an ordinary string.
-const T_STRING_BEGIN  : _int64 = 65;
-const T_STRING_MIDDLE : _int64 = 66;
-const T_STRING_END    : _int64 = 67;
-const P_INTERP_OPEN   : _int64 = 68;   // ${
-const P_INTERP_CLOSE  : _int64 = 69;   // the } that ends a ${
-const T_PUNCT      : _int64 = 10;   // 10 .. 79: punctuation, see punctuation_kind()
-const T_KEYWORD    : _int64 = 80;   // 80 ..   : keywords, in the order of keyword_list()
+const T_STRING_BEGIN  : long = 65;
+const T_STRING_MIDDLE : long = 66;
+const T_STRING_END    : long = 67;
+const P_INTERP_OPEN   : long = 68;   // ${
+const P_INTERP_CLOSE  : long = 69;   // the } that ends a ${
+const T_PUNCT      : long = 10;   // 10 .. 79: punctuation, see punctuation_kind()
+const T_KEYWORD    : long = 80;   // 80 ..   : keywords, in the order of keyword_list()
 
 // ---- character classes ---------------------------------------------------
-const C_OTHER   : _int64 = 0;
-const C_SPACE   : _int64 = 1;
-const C_NEWLINE : _int64 = 2;
-const C_LETTER  : _int64 = 3;       // a-z A-Z _
-const C_DIGIT   : _int64 = 4;
-const C_PUNCT   : _int64 = 5;
-const C_STRING  : _int64 = 6;       // "
-const C_CHAR    : _int64 = 7;       // '
+const C_OTHER   : long = 0;
+const C_SPACE   : long = 1;
+const C_NEWLINE : long = 2;
+const C_LETTER  : long = 3;       // a-z A-Z _
+const C_DIGIT   : long = 4;
+const C_PUNCT   : long = 5;
+const C_STRING  : long = 6;       // "
+const C_CHAR    : long = 7;       // '
 
 /** what the tokenizer produces for one source file */
 class token_table {
-    kinds  : _uint8[]?;
-    starts : _int32[]?;
-    ends   : _int32[]?;
-    count  : _int64 = 0;
+    kinds  : uchar[]?;
+    starts : int[]?;
+    ends   : int[]?;
+    count  : long = 0;
 
-    line_starts : _int32[]?;        // line_starts[n] = position of the first character of line n + 1
-    line_count  : _int64 = 0;
-    error_count : _int64 = 0;
+    line_starts : int[]?;        // line_starts[n] = position of the first character of line n + 1
+    line_count  : long = 0;
+    error_count : long = 0;
 
     // the pieces of text blocks (`...`), in the order the blocks close: the token of each piece and
     // the indentation taken off every line of its block. Null in a file without one (most files).
-    block_tokens  : _int32[]?;
-    block_indents : _int32[]?;
-    block_count   : _int64 = 0;
+    block_tokens  : int[]?;
+    block_indents : int[]?;
+    block_count   : long = 0;
 }
 
 /** the indentation taken off the lines of the text block the token is a piece of; -1 for any other token */
-def block_indent_of(table: token_table, token: _int64) : _int64 {
+def block_indent_of(table: token_table, token: long) : long {
     if(table.block_count == 0) { return 0 - 1; }
-    tokens : _int32[] = table.block_tokens!!;
-    for(i : _int64 = 0; i < table.block_count; i++) {
+    tokens : int[] = table.block_tokens!!;
+    for(i : long = 0; i < table.block_count; i++) {
         if(tokens[i] == token) { return table.block_indents!![i]; }
     }
     return 0 - 1;
@@ -145,16 +145,16 @@ def block_indent_of(table: token_table, token: _int64) : _int64 {
  * only the closing backtick (`last` 1). `first` 1: the piece opens the block,
  * so its text begins a line; any other piece begins in the middle of one.
  */
-def block_least_indent(source: _int8[], from: _int64, to: _int64, first: _int64, last: _int64, least: _int64) : _int64 {
-    found : _int64 = least;
-    at : _int64 = from;
-    begins : _int64 = first;
+def block_least_indent(source: char[], from: long, to: long, first: long, last: long, least: long) : long {
+    found : long = least;
+    at : long = from;
+    begins : long = first;
     while(at <= to) {
         if(begins == 1) {
-            width : _int64 = 0;
+            width : long = 0;
             while(at + width < to && (source[at + width] == ' ' || source[at + width] == '\t')) { width++; }
-            after : _int64 = at + width;
-            blank : _int64 = 0;
+            after : long = at + width;
+            blank : long = 0;
             if(after >= to) { blank = last; }
             else if(source[after] == '\n' || (source[after] == '\r' && after + 1 < to && source[after + 1] == '\n')) { blank = 1; }
             if(blank == 0 && (found < 0 || width < found)) { found = width; }
@@ -169,12 +169,12 @@ def block_least_indent(source: _int8[], from: _int64, to: _int64, first: _int64,
 }
 
 class lexer_tables {
-    classes : _int8[]?;             // character -> C_...
-    one_char  : _uint8[]?;            // punctuation character -> its one-character token kind
+    classes : char[]?;             // character -> C_...
+    one_char  : uchar[]?;            // punctuation character -> its one-character token kind
 
     // keywords: an open addressing hash table of 256 slots
-    keyword_hash : _int32[]?;       // 0 = empty slot
-    keyword_kind : _uint8[]?;
+    keyword_hash : int[]?;       // 0 = empty slot
+    keyword_kind : uchar[]?;
     keyword_text : string[]?;
 }
 
@@ -185,18 +185,23 @@ def keyword_list() : string[] {
              "import", "return", "self", "const", "public", "new", "excuse", "null",
              "operator", "base", "if", "while", "do", "try", "catch", "finally", "throw",
              "continue", "goto", "break", "else", "object", "asm", "for", "foreach",
-             "decimal", "sizeof", "_int8", "_int16", "_int32", "_int64", "_uint8",
-             "_uint16", "_uint32", "_uint64", "interface", "lock", "enum", "when",
+             "double", "sizeof", "char", "short", "int", "long", "uchar",
+             "ushort", "uint", "ulong", "interface", "lock", "enum", "when",
              "local", "native", "localized", "nil", "ext", "stable", "mutate", "init",
              "get", "set", "alias", "as", "in", "override", "obfuscate", "is", "inject",
              "component", "single", "factory", "bool", "inline" };
 }
 
+/** pairs: a second name of a keyword, and the keyword (`byte` is a `uchar`) */
+def keyword_aliases() : string[] {
+    return { "byte", "uchar" };
+}
+
 /** the hash the scanner computes over an identifier: h = h * 31 + c, kept in 31 bits, never 0 */
-def hash_of(text: _int8[]) : _int64 {
-    h : _int64 = 0;
-    n : _int64 = sizeof(text);
-    for(i : _int64 = 0; i < n; i++) {
+def hash_of(text: char[]) : long {
+    h : long = 0;
+    n : long = sizeof(text);
+    for(i : long = 0; i < n; i++) {
         h = (h * 31 + text[i]) & 2147483647;
     }
     if(h == 0) { h = 1; }
@@ -206,11 +211,11 @@ def hash_of(text: _int8[]) : _int64 {
 def build_tables() : lexer_tables {
     t := new lexer_tables();
 
-    classes := new _int8[256];
-    for(c : _int64 = 0; c < 256; c++) { classes[c] = C_OTHER; }
-    for(c : _int64 = 'a'; c <= 'z'; c++) { classes[c] = C_LETTER; }
-    for(c : _int64 = 'A'; c <= 'Z'; c++) { classes[c] = C_LETTER; }
-    for(c : _int64 = '0'; c <= '9'; c++) { classes[c] = C_DIGIT; }
+    classes := new char[256];
+    for(c : long = 0; c < 256; c++) { classes[c] = C_OTHER; }
+    for(c : long = 'a'; c <= 'z'; c++) { classes[c] = C_LETTER; }
+    for(c : long = 'A'; c <= 'Z'; c++) { classes[c] = C_LETTER; }
+    for(c : long = '0'; c <= '9'; c++) { classes[c] = C_DIGIT; }
     classes['_'] = C_LETTER;
     classes[' '] = C_SPACE;
     classes['\t'] = C_SPACE;
@@ -223,27 +228,39 @@ def build_tables() : lexer_tables {
     classes['\''] = C_CHAR;
 
     // one-character tokens: kind = T_PUNCT + position in this text
-    one_char := new _uint8[256];
+    one_char := new uchar[256];
     marks : string = "(){}[]#.+-*/%:;,<>=&|^!?$@";
-    for(i : _int64 = 0; i < sizeof(marks.data); i++) {
-        c : _int64 = marks.data[i];
+    for(i : long = 0; i < sizeof(marks.data); i++) {
+        c : long = marks.data[i];
         classes[c] = C_PUNCT;
         one_char[c] = T_PUNCT + i;
     }
     t.classes = classes;
     t.one_char = one_char;
 
-    hashes := new _int32[256];
-    kinds := new _uint8[256];
+    hashes := new int[256];
+    kinds := new uchar[256];
     texts := new string[256];
     words := keyword_list();
-    for(i : _int64 = 0; i < sizeof(words); i++) {
-        h : _int64 = hash_of(words[i].data!!);
-        slot : _int64 = h & 255;
+    for(i : long = 0; i < sizeof(words); i++) {
+        h : long = hash_of(words[i].data!!);
+        slot : long = h & 255;
         while(hashes[slot] != 0) { slot = (slot + 1) & 255; }
         hashes[slot] = h;
         kinds[slot] = T_KEYWORD + i;
         texts[slot] = words[i];
+    }
+    // a second name of a keyword: the same token as the keyword
+    aliases := keyword_aliases();
+    for(i : long = 0; i < sizeof(aliases); i += 2) {
+        target : long = 0 - 1;
+        for(j : long = 0; j < sizeof(words); j++) { if(words[j] == aliases[i + 1]) { target = j; } }
+        h : long = hash_of(aliases[i].data!!);
+        slot : long = h & 255;
+        while(hashes[slot] != 0) { slot = (slot + 1) & 255; }
+        hashes[slot] = h;
+        kinds[slot] = T_KEYWORD + target;
+        texts[slot] = aliases[i];
     }
     t.keyword_hash = hashes;
     t.keyword_kind = kinds;
@@ -252,31 +269,31 @@ def build_tables() : lexer_tables {
 }
 
 // two- and three-character punctuation: kinds after the one-character ones
-const P_SAFE_DOT  : _int64 = 40;    // ?.
-const P_FORCE_DOT : _int64 = 41;    // !!.
-const P_EXPONENT  : _int64 = 42;    // **
-const P_LTE       : _int64 = 43;    // <=
-const P_GTE       : _int64 = 44;    // >=
-const P_EQEQ      : _int64 = 45;    // ==
-const P_ELVIS     : _int64 = 46;    // ?:
-const P_PLUSEQ    : _int64 = 47;    // +=
-const P_MINUSEQ   : _int64 = 48;    // -=
-const P_MULTEQ    : _int64 = 49;    // *=
-const P_DIVEQ     : _int64 = 50;    // /=
-const P_ANDEQ     : _int64 = 51;    // &=
-const P_OREQ      : _int64 = 52;    // |=
-const P_XOREQ     : _int64 = 53;    // ^=
-const P_MODEQ     : _int64 = 54;    // %=
-const P_NOTEQ     : _int64 = 55;    // !=
-const P_SHL       : _int64 = 56;    // <<
-const P_SHR       : _int64 = 57;    // >>
-const P_ANDAND    : _int64 = 58;    // &&
-const P_OROR      : _int64 = 59;    // ||
-const P_INFER     : _int64 = 60;    // :=
-const P_ARROW     : _int64 = 61;    // ->
-const P_INC       : _int64 = 62;    // ++
-const P_DEC       : _int64 = 63;    // --
-const P_FORCE     : _int64 = 64;    // !!
+const P_SAFE_DOT  : long = 40;    // ?.
+const P_FORCE_DOT : long = 41;    // !!.
+const P_EXPONENT  : long = 42;    // **
+const P_LTE       : long = 43;    // <=
+const P_GTE       : long = 44;    // >=
+const P_EQEQ      : long = 45;    // ==
+const P_ELVIS     : long = 46;    // ?:
+const P_PLUSEQ    : long = 47;    // +=
+const P_MINUSEQ   : long = 48;    // -=
+const P_MULTEQ    : long = 49;    // *=
+const P_DIVEQ     : long = 50;    // /=
+const P_ANDEQ     : long = 51;    // &=
+const P_OREQ      : long = 52;    // |=
+const P_XOREQ     : long = 53;    // ^=
+const P_MODEQ     : long = 54;    // %=
+const P_NOTEQ     : long = 55;    // !=
+const P_SHL       : long = 56;    // <<
+const P_SHR       : long = 57;    // >>
+const P_ANDAND    : long = 58;    // &&
+const P_OROR      : long = 59;    // ||
+const P_INFER     : long = 60;    // :=
+const P_ARROW     : long = 61;    // ->
+const P_INC       : long = 62;    // ++
+const P_DEC       : long = 63;    // --
+const P_FORCE     : long = 64;    // !!
 
 /**
  * Turn the characters of one file into tokens.
@@ -284,26 +301,26 @@ const P_FORCE     : _int64 = 64;    // !!
  * Everything the loop touches is a local: the source, the tables, the three
  * token arrays and their fill count. Nothing is allocated per token.
  */
-def scan(source: _int8[]) : token_table {
+def scan(source: char[]) : token_table {
     if(tables == null) { tables = build_tables(); }
     t : lexer_tables = tables!!;
-    classes : _int8[] = t.classes!!;
-    one_char : _uint8[] = t.one_char!!;
-    keyword_hash : _int32[] = t.keyword_hash!!;
-    keyword_kind : _uint8[] = t.keyword_kind!!;
+    classes : char[] = t.classes!!;
+    one_char : uchar[] = t.one_char!!;
+    keyword_hash : int[] = t.keyword_hash!!;
+    keyword_kind : uchar[] = t.keyword_kind!!;
     keyword_text : string[] = t.keyword_text!!;
 
-    n : _int64 = sizeof(source);
-    capacity : _int64 = n / 4 + 16;
-    kinds := new _uint8[capacity];
-    starts := new _int32[capacity];
-    ends := new _int32[capacity];
-    count : _int64 = 0;
+    n : long = sizeof(source);
+    capacity : long = n / 4 + 16;
+    kinds := new uchar[capacity];
+    starts := new int[capacity];
+    ends := new int[capacity];
+    count : long = 0;
 
-    line_capacity : _int64 = n / 24 + 16;
-    line_starts := new _int32[line_capacity];
-    line_count : _int64 = 1;        // line 1 starts at 0
-    errors : _int64 = 0;
+    line_capacity : long = n / 24 + 16;
+    line_starts := new int[line_capacity];
+    line_count : long = 1;        // line 1 starts at 0
+    errors : long = 0;
 
     // ---- strings with interpolation (see T_STRING_BEGIN)
     // string_resume: 1 right after a $name or the } of a ${ }: the characters
@@ -312,18 +329,18 @@ def scan(source: _int8[]) : token_table {
     //                counted, so that a } of the code - a lambda, a block -
     //                is not taken for the one that ends the interpolation.
     //                A stack, because a string inside ${ } can have its own ${ }.
-    string_resume : _int64 = 0;
-    interp_depths := new _int64[32];
-    interp_top : _int64 = 0;
+    string_resume : long = 0;
+    interp_depths := new long[32];
+    interp_top : long = 0;
     // text blocks (see T_STRING_BEGIN): is the string that goes on after the $name / the ${ } one,
     // per open ${ and for string_resume; and the pieces noted so far
-    resume_block : _int64 = 0;
-    interp_block := new _int64[32];
-    block_tokens : _int32[]? = null;
-    block_indents : _int32[]? = null;
-    block_count : _int64 = 0;
+    resume_block : long = 0;
+    interp_block := new long[32];
+    block_tokens : int[]? = null;
+    block_indents : int[]? = null;
+    block_count : long = 0;
 
-    i : _int64 = 0;
+    i : long = 0;
     // A file may begin with the three bytes EF BB BF, the "byte order mark" some editors (and
     // PowerShell's `Set-Content -Encoding utf8`) put in front of UTF-8 text. It is no part of
     // the program: line 1 begins behind it.
@@ -332,8 +349,8 @@ def scan(source: _int8[]) : token_table {
         line_starts[0] = 3;
     }
     while(i < n) {
-        c : _int64 = source[i];
-        cls : _int64 = C_OTHER;
+        c : long = source[i];
+        cls : long = C_OTHER;
         if(c >= 0) { cls = classes[c]; }
 
         if(string_resume == 0 && cls == C_SPACE) {
@@ -357,7 +374,7 @@ def scan(source: _int8[]) : token_table {
             }
             i++;
             if(line_count == line_capacity) {
-                bigger := new _int32[line_capacity * 2];
+                bigger := new int[line_capacity * 2];
                 memcopy(line_starts, bigger, 0, 0, line_count);
                 line_starts = bigger;
                 line_capacity = line_capacity * 2;
@@ -367,13 +384,13 @@ def scan(source: _int8[]) : token_table {
             continue;
         }
 
-        start : _int64 = i;
-        kind : _int64 = T_ERROR;
+        start : long = i;
+        kind : long = T_ERROR;
 
         if(string_resume == 0 && cls == C_LETTER) {
             // an identifier or a keyword; the hash is built on the way
-            h : _int64 = 0;
-            more : _int64 = 1;
+            h : long = 0;
+            more : long = 1;
             while(more == 1) {
                 h = (h * 31 + c) & 2147483647;
                 i++;
@@ -387,15 +404,15 @@ def scan(source: _int8[]) : token_table {
             if(h == 0) { h = 1; }
 
             kind = T_IDENTIFIER;
-            slot : _int64 = h & 255;
+            slot : long = h & 255;
             while(keyword_hash[slot] != 0 && kind == T_IDENTIFIER) {
                 if(keyword_hash[slot] == h) {
                     // same hash: the characters decide
-                    word : _int8[] = keyword_text[slot].data!!;
-                    length : _int64 = sizeof(word);
+                    word : char[] = keyword_text[slot].data!!;
+                    length : long = sizeof(word);
                     if(length == i - start) {
-                        same : _int64 = 1;
-                        for(k : _int64 = 0; k < length && same == 1; k++) {
+                        same : long = 1;
+                        for(k : long = 0; k < length && same == 1; k++) {
                             if(word[k] != source[start + k]) { same = 0; }
                         }
                         if(same == 1) { kind = keyword_kind[slot]; }
@@ -409,7 +426,7 @@ def scan(source: _int8[]) : token_table {
             if(c == '0' && i < n && (source[i] == 'x' || source[i] == 'X')) {
                 kind = T_HEX;
                 i++;
-                hex : _int64 = 1;
+                hex : long = 1;
                 while(i < n && hex == 1) {
                     c = source[i];
                     if((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F') || c == '_') { i++; }
@@ -424,7 +441,7 @@ def scan(source: _int8[]) : token_table {
                     while(i < n && ((source[i] >= '0' && source[i] <= '9') || source[i] == '_')) { i++; }
                 }
                 if(i < n && (source[i] == 'e' || source[i] == 'E')) {
-                    j : _int64 = i + 1;
+                    j : long = i + 1;
                     if(j < n && (source[j] == '+' || source[j] == '-')) { j++; }
                     if(j < n && source[j] >= '0' && source[j] <= '9') {
                         kind = T_DECIMAL;
@@ -437,8 +454,8 @@ def scan(source: _int8[]) : token_table {
             // The text of a string: from its opening quote, or going on after
             // an interpolation. It ends at the closing quote, or stops at the
             // next $name / ${ and hands over to ordinary tokenizing.
-            first_piece : _int64 = 1;
-            block : _int64 = 0;                 // 1: a text block, between backticks
+            first_piece : long = 1;
+            block : long = 0;                 // 1: a text block, between backticks
             if(string_resume == 1) {
                 first_piece = 0;
                 string_resume = 0;
@@ -447,10 +464,10 @@ def scan(source: _int8[]) : token_table {
                 if(c == '`') { block = 1; }
                 i++;                            // the opening quote
             }
-            closing : _int64 = '"';
+            closing : long = '"';
             if(block == 1) { closing = '`'; }
 
-            scanning : _int64 = 1;
+            scanning : long = 1;
             while(scanning == 1) {
                 if(i >= n || (block == 0 && source[i] == '\n')) {
                     // a string ends on the line it starts on: this one does not
@@ -460,7 +477,7 @@ def scan(source: _int8[]) : token_table {
                     scanning = 0;
                 } else {
                     c = source[i];
-                    next_char : _int64 = 0;
+                    next_char : long = 0;
                     if(i + 1 < n) { next_char = source[i + 1]; }
 
                     if(c == closing) {
@@ -472,7 +489,7 @@ def scan(source: _int8[]) : token_table {
                         // a text block goes on over the line's end
                         i++;
                         if(line_count == line_capacity) {
-                            bigger := new _int32[line_capacity * 2];
+                            bigger := new int[line_capacity * 2];
                             memcopy(line_starts, bigger, 0, 0, line_count);
                             line_starts = bigger;
                             line_capacity = line_capacity * 2;
@@ -528,11 +545,11 @@ def scan(source: _int8[]) : token_table {
                 // The block closes: the indentation its lines share, over all its pieces - this
                 // last one, and back through the tokens to the piece that opened it (what is
                 // inside its ${ } is skipped: the code there, and the strings in that code).
-                noted : _int64 = block_count;
+                noted : long = block_count;
                 if(block_tokens == null || block_count + count + 2 >= sizeof(block_tokens)) {
-                    room : _int64 = (block_count + count + 2) * 2 + 16;
-                    more_tokens := new _int32[room];
-                    more_indents := new _int32[room];
+                    room : long = (block_count + count + 2) * 2 + 16;
+                    more_tokens := new int[room];
+                    more_indents := new int[room];
                     if(block_tokens != null) {
                         memcopy(block_tokens!!, more_tokens, 0, 0, block_count);
                         memcopy(block_indents!!, more_indents, 0, 0, block_count);
@@ -540,27 +557,27 @@ def scan(source: _int8[]) : token_table {
                     block_tokens = more_tokens;
                     block_indents = more_indents;
                 }
-                text_start : _int64 = start;
+                text_start : long = start;
                 if(first_piece == 1) { text_start = start + 1; }
-                least : _int64 = block_least_indent(source, text_start, i - 1, first_piece, 1, 0 - 1);
+                least : long = block_least_indent(source, text_start, i - 1, first_piece, 1, 0 - 1);
                 // (a block on ONE line is taken as it is written, the spaces at its start too: there is
                 //  no indentation to take off where there are no lines)
-                over_lines : _int64 = 0;
-                for(q : _int64 = text_start; q < i - 1 && over_lines == 0; q++) { if(source[q] == '\n') { over_lines = 1; } }
+                over_lines : long = 0;
+                for(q : long = text_start; q < i - 1 && over_lines == 0; q++) { if(source[q] == '\n') { over_lines = 1; } }
                 block_tokens!![block_count] = count;        // (the token this piece is about to become)
                 block_count++;
                 if(first_piece == 0) {
-                    inside : _int64 = 0;
-                    for(back : _int64 = count - 1; back >= 0; back--) {
-                        piece : _int64 = kinds[back];
+                    inside : long = 0;
+                    for(back : long = count - 1; back >= 0; back--) {
+                        piece : long = kinds[back];
                         if(piece == P_INTERP_CLOSE) { inside++; }
                         else if(piece == P_INTERP_OPEN) { inside--; }
                         else if(inside == 0 && (piece == T_STRING_MIDDLE || piece == T_STRING_BEGIN)) {
-                            piece_start : _int64 = starts[back];
-                            opens : _int64 = 0;
+                            piece_start : long = starts[back];
+                            opens : long = 0;
                             if(piece == T_STRING_BEGIN) { piece_start++; opens = 1; }
                             least = block_least_indent(source, piece_start, ends[back], opens, 0, least);
-                            for(q : _int64 = piece_start; q < ends[back] && over_lines == 0; q++) { if(source[q] == '\n') { over_lines = 1; } }
+                            for(q : long = piece_start; q < ends[back] && over_lines == 0; q++) { if(source[q] == '\n') { over_lines = 1; } }
                             block_tokens!![block_count] = back;
                             block_count++;
                             if(opens == 1) { break; }
@@ -568,13 +585,13 @@ def scan(source: _int8[]) : token_table {
                     }
                 }
                 if(least < 0 || over_lines == 0) { least = 0; }
-                for(k : _int64 = noted; k < block_count; k++) { block_indents!![k] = least; }
+                for(k : long = noted; k < block_count; k++) { block_indents!![k] = least; }
             }
         } else if(cls == C_CHAR) {
             // 'c' or '\n': up to the closing quote, on the same line
             kind = T_CHAR;
             i++;
-            open : _int64 = 1;
+            open : long = 1;
             while(i < n && open == 1 && source[i] != '\n') {
                 c = source[i];
                 if(c == '\'') { open = 0; }
@@ -584,7 +601,7 @@ def scan(source: _int8[]) : token_table {
             if(open == 1) { kind = T_ERROR; errors++; }
         } else if(cls == C_PUNCT) {
             i++;
-            next : _int64 = 0;
+            next : long = 0;
             if(i < n) { next = source[i]; }
 
             if(c == '/' && next == '/') {
@@ -594,7 +611,7 @@ def scan(source: _int8[]) : token_table {
             }
             if(c == '/' && next == '*') {
                 // a block comment; they nest
-                depth : _int64 = 1;
+                depth : long = 1;
                 i++;
                 while(i < n && depth > 0) {
                     c = source[i];
@@ -602,7 +619,7 @@ def scan(source: _int8[]) : token_table {
                     else if(c == '/' && i + 1 < n && source[i + 1] == '*') { depth++; i++; }
                     else if(c == '\n') {
                         if(line_count == line_capacity) {
-                            bigger := new _int32[line_capacity * 2];
+                            bigger := new int[line_capacity * 2];
                             memcopy(line_starts, bigger, 0, 0, line_count);
                             line_starts = bigger;
                             line_capacity = line_capacity * 2;
@@ -672,9 +689,9 @@ def scan(source: _int8[]) : token_table {
 
         // room for this token and for the two a string piece can add before the next check
         if(count + 3 >= capacity) {
-            more_kinds := new _uint8[capacity * 2];
-            more_starts := new _int32[capacity * 2];
-            more_ends := new _int32[capacity * 2];
+            more_kinds := new uchar[capacity * 2];
+            more_starts := new int[capacity * 2];
+            more_ends := new int[capacity * 2];
             memcopy(kinds, more_kinds, 0, 0, count);
             memcopy(starts, more_starts, 0, 0, count);
             memcopy(ends, more_ends, 0, 0, count);
@@ -708,12 +725,12 @@ def scan(source: _int8[]) : token_table {
 }
 
 /** the line (1 based) a source position is on: a binary search in line_starts */
-def line_of(table: token_table, position: _int64) : _int64 {
-    lines : _int32[] = table.line_starts!!;
-    low : _int64 = 0;
-    high : _int64 = table.line_count - 1;
+def line_of(table: token_table, position: long) : long {
+    lines : int[] = table.line_starts!!;
+    low : long = 0;
+    high : long = table.line_count - 1;
     while(low < high) {
-        middle : _int64 = (low + high + 1) / 2;
+        middle : long = (low + high + 1) / 2;
         if(lines[middle] <= position) { low = middle; }
         else { high = middle - 1; }
     }
@@ -721,8 +738,8 @@ def line_of(table: token_table, position: _int64) : _int64 {
 }
 
 /** the column (1 based) of a source position */
-def column_of(table: token_table, position: _int64) : _int64 {
-    lines : _int32[] = table.line_starts!!;
+def column_of(table: token_table, position: long) : long {
+    lines : int[] = table.line_starts!!;
     return position - lines[line_of(table, position) - 1] + 1;
 }
 
@@ -731,8 +748,8 @@ def column_of(table: token_table, position: _int64) : _int64 {
  * text matters (an identifier's name, a literal); punctuation and keywords are
  * fully described by their kind.
  */
-def token_text(source: _int8[], table: token_table, index: _int64) : string {
-    starts : _int32[] = table.starts!!;
-    ends : _int32[] = table.ends!!;
+def token_text(source: char[], table: token_table, index: long) : string {
+    starts : int[] = table.starts!!;
+    ends : int[] = table.ends!!;
     return new string(source, starts[index], ends[index]);
 }

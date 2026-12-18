@@ -46,8 +46,8 @@ import (
  *      `loop_forest`), over decoded bytecode.
  */
 class loop_forest {
-    valid : _int64 = 0;                 // 0: not looked for (the function has a `try`)
-    count : _int64 = 0;                 // how many loops
+    valid : long = 0;                 // 0: not looked for (the function has a `try`)
+    count : long = 0;                 // how many loops
     headers : number_list;              // per loop: its header block
     first_member : number_list;         // per loop (and one more): where its blocks begin in `members`
     members : number_list;              // the blocks of every loop, each loop's in increasing order
@@ -59,23 +59,23 @@ class loop_forest {
     }
 
     /** the first block of loop `l` in the order of the code */
-    def first_block(l: _int64) : _int64 {
+    def first_block(l: long) : long {
         return members.at(first_member.at(l));
     }
 
     /** the last block of loop `l` in the order of the code */
-    def last_block(l: _int64) : _int64 {
+    def last_block(l: long) : long {
         return members.at(first_member.at(l + 1) - 1);
     }
 
     /** how many blocks loop `l` has */
-    def size(l: _int64) : _int64 {
+    def size(l: long) : long {
         return first_member.at(l + 1) - first_member.at(l);
     }
 
     /** is block `b` one of loop `l`? */
-    def has(l: _int64, b: _int64) : _int64 {
-        for(i : _int64 = first_member.at(l); i < first_member.at(l + 1); i++) {
+    def has(l: long, b: long) : long {
+        for(i : long = first_member.at(l); i < first_member.at(l + 1); i++) {
             if(members.at(i) == b) { return 1; }
         }
         return 0;
@@ -88,36 +88,36 @@ def find_loops(graph: flow_graph) : loop_forest {
     forest.first_member.add(0);
     if(graph.code.tries.size() > 0 || graph.blocks == 0) { return forest; }
     forest.valid = 1;
-    blocks : _int64 = graph.blocks;
+    blocks : long = graph.blocks;
     dominator := immediate_dominators(graph);
 
     // ---- the headers: targets of back edges, in the order of the code
-    is_header := new _int64[blocks + 1];
-    for(b : _int64 = 0; b < blocks; b++) {
+    is_header := new long[blocks + 1];
+    for(b : long = 0; b < blocks; b++) {
         if(dominator[b] < 0) { continue; }             // nothing reaches it
-        for(e : _int64 = 0; e < graph.successor_count(b); e++) {
-            to : _int64 = graph.successor(b, e);
+        for(e : long = 0; e < graph.successor_count(b); e++) {
+            to : long = graph.successor(b, e);
             if(to >= 0 && dominates(dominator, to, b)) { is_header[to] = 1; }
         }
     }
 
     // ---- per header: every block that reaches one of its back edges without passing the header
-    in_loop := new _int64[blocks + 1];                 // per block: 1 + the header of the loop being gathered
+    in_loop := new long[blocks + 1];                 // per block: 1 + the header of the loop being gathered
     work := new number_list();
-    for(h : _int64 = 0; h < blocks; h++) {
+    for(h : long = 0; h < blocks; h++) {
         if(is_header[h] == 0) { continue; }
         in_loop[h] = h + 1;
-        for(i : _int64 = graph.first_predecessor[h]; i < graph.first_predecessor[h + 1]; i++) {
-            tail : _int64 = graph.predecessors[i];
+        for(i : long = graph.first_predecessor[h]; i < graph.first_predecessor[h + 1]; i++) {
+            tail : long = graph.predecessors[i];
             if(dominator[tail] >= 0 && dominates(dominator, h, tail) && in_loop[tail] != h + 1) {
                 in_loop[tail] = h + 1;
                 work.add(tail);
             }
         }
         while(work.count > 0) {
-            b : _int64 = work.pop_last();
-            for(i : _int64 = graph.first_predecessor[b]; i < graph.first_predecessor[b + 1]; i++) {
-                from : _int64 = graph.predecessors[i];
+            b : long = work.pop_last();
+            for(i : long = graph.first_predecessor[b]; i < graph.first_predecessor[b + 1]; i++) {
+                from : long = graph.predecessors[i];
                 if(dominator[from] >= 0 && in_loop[from] != h + 1) {
                     in_loop[from] = h + 1;
                     work.add(from);
@@ -125,7 +125,7 @@ def find_loops(graph: flow_graph) : loop_forest {
             }
         }
         forest.headers.add(h);
-        for(b : _int64 = 0; b < blocks; b++) {
+        for(b : long = 0; b < blocks; b++) {
             if(in_loop[b] == h + 1) { forest.members.add(b); }
         }
         forest.first_member.add(forest.members.count);
@@ -135,8 +135,8 @@ def find_loops(graph: flow_graph) : loop_forest {
 }
 
 /** does block `d` dominate block `b` (every block dominates itself)? `dominator`: immediate_dominators */
-def dominates(dominator: _int64[], d: _int64, b: _int64) : _int64 {
-    current : _int64 = b;
+def dominates(dominator: long[], d: long, b: long) : long {
+    current : long = b;
     while(current != d) {
         if(current == 0 || dominator[current] < 0) { return 0; }       // the entry has no dominator but itself
         current = dominator[current];
@@ -148,23 +148,23 @@ def dominates(dominator: _int64[], d: _int64, b: _int64) : _int64 {
  * The immediate dominator of every block: the entry's is itself, a block
  * nothing reaches has -1 (Cooper, Harvey and Kennedy's algorithm: the header).
  */
-def immediate_dominators(graph: flow_graph) : _int64[] {
-    blocks : _int64 = graph.blocks;
+def immediate_dominators(graph: flow_graph) : long[] {
+    blocks : long = graph.blocks;
     order := reverse_postorder(graph);              // the blocks the entry reaches, entry first
-    position := new _int64[blocks + 1];             // per block: its place in `order`, -1 when not reached
-    for(b : _int64 = 0; b < blocks; b++) { position[b] = 0 - 1; }
-    for(i : _int64 = 0; i < order.count; i++) { position[order.at(i)] = i; }
-    dominator := new _int64[blocks + 1];
-    for(b : _int64 = 0; b < blocks; b++) { dominator[b] = 0 - 1; }
+    position := new long[blocks + 1];             // per block: its place in `order`, -1 when not reached
+    for(b : long = 0; b < blocks; b++) { position[b] = 0 - 1; }
+    for(i : long = 0; i < order.count; i++) { position[order.at(i)] = i; }
+    dominator := new long[blocks + 1];
+    for(b : long = 0; b < blocks; b++) { dominator[b] = 0 - 1; }
     dominator[0] = 0;
-    changed : _int64 = 1;
+    changed : long = 1;
     while(changed == 1) {
         changed = 0;
-        for(i : _int64 = 1; i < order.count; i++) {
-            b : _int64 = order.at(i);
-            closest : _int64 = 0 - 1;
-            for(p : _int64 = graph.first_predecessor[b]; p < graph.first_predecessor[b + 1]; p++) {
-                from : _int64 = graph.predecessors[p];
+        for(i : long = 1; i < order.count; i++) {
+            b : long = order.at(i);
+            closest : long = 0 - 1;
+            for(p : long = graph.first_predecessor[b]; p < graph.first_predecessor[b + 1]; p++) {
+                from : long = graph.predecessors[p];
                 if(position[from] < 0 || dominator[from] < 0) { continue; }     // not reached, or not known yet
                 if(closest < 0) { closest = from; }
                 else { closest = common_dominator(dominator, position, closest, from); }
@@ -179,7 +179,7 @@ def immediate_dominators(graph: flow_graph) : _int64[] {
 }
 
 /** the closest block that dominates both `a` and `b`: the two walk up until they meet */
-def common_dominator(dominator: _int64[], position: _int64[], a: _int64, b: _int64) : _int64 {
+def common_dominator(dominator: long[], position: long[], a: long, b: long) : long {
     while(a != b) {
         while(position[a] > position[b]) { a = dominator[a]; }
         while(position[b] > position[a]) { b = dominator[b]; }
@@ -195,21 +195,21 @@ def common_dominator(dominator: _int64[], position: _int64[], a: _int64, b: _int
  * the compiler's.
  */
 def reverse_postorder(graph: flow_graph) : number_list {
-    blocks : _int64 = graph.blocks;
-    seen := new _int64[blocks + 1];
-    next_edge := new _int64[blocks + 1];            // per block: the next of its edges to walk
+    blocks : long = graph.blocks;
+    seen := new long[blocks + 1];
+    next_edge := new long[blocks + 1];            // per block: the next of its edges to walk
     stack := new number_list();
     finished := new number_list();
     stack.add(0);
     seen[0] = 1;
     while(stack.count > 0) {
-        b : _int64 = stack.at(stack.count - 1);
+        b : long = stack.at(stack.count - 1);
         if(next_edge[b] >= graph.successor_count(b)) {
             stack.pop_last();
             finished.add(b);
             continue;
         }
-        to : _int64 = graph.successor(b, next_edge[b]);
+        to : long = graph.successor(b, next_edge[b]);
         next_edge[b] = next_edge[b] + 1;
         if(to >= 0 && seen[to] == 0) {
             seen[to] = 1;
@@ -217,6 +217,6 @@ def reverse_postorder(graph: flow_graph) : number_list {
         }
     }
     order := new number_list();
-    for(i : _int64 = finished.count - 1; i >= 0; i--) { order.add(finished.at(i)); }
+    for(i : long = finished.count - 1; i >= 0; i--) { order.add(finished.at(i)); }
     return order;
 }

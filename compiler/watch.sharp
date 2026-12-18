@@ -48,14 +48,14 @@ import (
  */
 
 /** how often the files are looked at, in milliseconds */
-const WATCH_PAUSE : _int64 = 300;
+const WATCH_PAUSE : long = 300;
 
 /** what a watched file was like when it was last looked at */
 class watched_file {
     path : string;
-    written : _int64;           // file.last_modified(); -1: it was not there
+    written : long;           // file.last_modified(); -1: it was not there
 
-    watched_file(path: string, written: _int64) {
+    watched_file(path: string, written: long) {
         self->path = path;
         self->written = written;
     }
@@ -73,12 +73,12 @@ def watch_and_build(args: string[]) : int {
         watched := files_to_watch();
 
         println("[watch] building ...");
-        began : _int64 = nano_time().value;
+        began : long = nano_time();
         // (Windows: cmd.exe takes the first and the last quote of a line off when the line starts with one - the line gets a pair of its own, as in project.sharp, run_program)
         line : string = command;
         if(build.is_windows()) { line = "\"" + command + "\""; }
-        code : _int64 = process.execute(line);
-        tenths : _int64 = (nano_time().value - began) / 100000000;
+        code : long = process.execute(line);
+        tenths : long = (nano_time() - began) / 100000000;
         took := "" + (tenths / 10) + "." + (tenths % 10) + " s";
         if(code == 0) { println("[watch] built in " + took); }
         else { println("[watch] the build did not succeed (" + took + "): fix what it says above and save"); }
@@ -183,7 +183,7 @@ def where_watched() : string {
 }
 
 /** when a file was last written; -1 when it is not there */
-def written_time_of(path: string) : _int64 {
+def written_time_of(path: string) : long {
     watched := new file(path);
     if(!watched.exists()) { return 0 - 1; }
     return watched.last_modified();
@@ -199,7 +199,7 @@ def wait_for_a_change(watched: list<watched_file>) : string {
         thread.sleep(WATCH_PAUSE);
         changed := new list<string>();
         foreach(one in watched) {
-            now : _int64 = written_time_of(one.path);
+            now : long = written_time_of(one.path);
             if(now != one.written) {
                 if(now < 0) { changed.add(short_name_of(one.path) + " (deleted)"); }
                 else if(one.written < 0) { changed.add(short_name_of(one.path) + " (new)"); }
@@ -219,7 +219,7 @@ def wait_for_a_change(watched: list<watched_file>) : string {
         // (an editor may write a file in several steps: let it finish before the build reads it)
         thread.sleep(WATCH_PAUSE / 3);
         said := "";
-        for(i : _int64 = 0; i < changed.size() && i < 3; i++) {
+        for(i : long = 0; i < changed.size() && i < 3; i++) {
             if(i > 0) { said = said + ", "; }
             said = said + changed.at(i);
         }

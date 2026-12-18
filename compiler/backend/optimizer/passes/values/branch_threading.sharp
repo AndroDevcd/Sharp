@@ -45,14 +45,14 @@ class thread_plan {
     }
 
     /** the label right after instruction `index`: the one already there, or a new one to be placed */
-    def label_after(code: ir_function, index: _int64) : _int64 {
+    def label_after(code: ir_function, index: long) : long {
         if(index + 1 < code.instructions.size() && code.instructions.at(index + 1).kind == IR_LABEL) {
             return code.instructions.at(index + 1).number;
         }
-        for(i : _int64 = 0; i < after.count; i++) {
+        for(i : long = 0; i < after.count; i++) {
             if(after.at(i) == index) { return labels.at(i); }
         }
-        label : _int64 = code.label_count;
+        label : long = code.label_count;
         code.label_count++;
         after.add(index);
         labels.add(label);
@@ -61,17 +61,17 @@ class thread_plan {
 }
 
 /** retarget the jump `made` past a test whose answer is known here; 1 when it was */
-def thread_jump(code: ir_function, facts: label_facts, made: ir_instruction, state: constant_state, plan: thread_plan) : _int64 {
+def thread_jump(code: ir_function, facts: label_facts, made: ir_instruction, state: constant_state, plan: thread_plan) : long {
     if(!is_jump(made)) { return 0; }
-    label : _int64 = made.number;
+    label : long = made.number;
     if(label >= plan.places.count || facts.is_protected(label)) { return 0; }
-    place : _int64 = plan.places.at(label);
+    place : long = plan.places.at(label);
     if(place < 0) { return 0; }
-    at : _int64 = next_real_instruction(code, place);
+    at : long = next_real_instruction(code, place);
     if(at < 0) { return 0; }
     test := code.instructions.at(at);
     if((test.kind != IR_JUMP_IF && test.kind != IR_JUMP_UNLESS) || test == made || !state.knows(test.first)) { return 0; }
-    taken : _int64 = state.whole_of(test.first) != 0;
+    taken : long = state.whole_of(test.first) != 0;
     if(test.kind == IR_JUMP_UNLESS) { taken = !taken; }
     if(taken) {
         if(test.number == label || facts.is_protected(test.number)) { return 0; }
@@ -92,15 +92,15 @@ def rebuild_with_labels(code: ir_function, removed: number_list, plan: thread_pl
         return;
     }
     made := new list<ir_instruction>();
-    next : _int64 = 0;
-    total : _int64 = code.instructions.size();
-    for(i : _int64 = 0; i < total; i++) {
+    next : long = 0;
+    total : long = code.instructions.size();
+    for(i : long = 0; i < total; i++) {
         if(next < removed.count && removed.at(next) == i) {
             next++;
         } else {
             made.add(code.instructions.at(i));
         }
-        for(k : _int64 = 0; k < plan.after.count; k++) {
+        for(k : long = 0; k < plan.after.count; k++) {
             if(plan.after.at(k) == i) {
                 placed := new ir_instruction(IR_LABEL);
                 placed.number = plan.labels.at(k);

@@ -18,20 +18,20 @@ import ( std.testing, std.di )
 
 /** counts what the real classes do: a mock must leave these alone */
 class real_work {
-    static wheel_sets_made : _int64 = 0;
-    static spins : _int64 = 0;
-    static engines_started : _int64 = 0;
-    static gauges_made : _int64 = 0;
+    static wheel_sets_made : long = 0;
+    static spins : long = 0;
+    static engines_started : long = 0;
+    static gauges_made : long = 0;
 }
 
 interface sub_engine {
     def start();
-    def fuel() : _int64;
+    def fuel() : long;
 }
 
 class real_sub_engine : sub_engine {
     override def start() { real_work.engines_started++; }
-    override def fuel() : _int64 { return 99; }
+    override def fuel() : long { return 99; }
 }
 
 interface rolling {
@@ -39,37 +39,37 @@ interface rolling {
 }
 
 class sub_axle {
-    def torque() : _int64 { return 300; }
+    def torque() : long { return 300; }
     protected def check() : bool { return true; }
     def checked() : bool { return check(); }
 }
 
 class sub_wheel_set base sub_axle : rolling {
-    pressure : _int64 = 32;
+    pressure : long = 32;
     sub_wheel_set() { real_work.wheel_sets_made++; }
 
-    def spin(speed: _int64) { real_work.spins++; }
-    def grip() : decimal { return 0.7; }
+    def spin(speed: long) { real_work.spins++; }
+    def grip() : double { return 0.7; }
     def label() : string { return "real wheels"; }
     def sizes() : list<string> { return new list<string>(); }
     def spare() : sub_wheel_set? { return null; }
     def maker() : sub_gauge { return new sub_gauge(); }
-    def inflate(amount: _int64) : self { pressure = pressure + amount; return self; }
-    def fits(width: _int64, name: string) : bool { return width > 0; }
+    def inflate(amount: long) : self { pressure = pressure + amount; return self; }
+    def fits(width: long, name: string) : bool { return width > 0; }
     override def roll() : string { return "really rolling"; }
-    static def standard() : _int64 { return 4; }
-    private def secret() : _int64 { return 7; }
-    def reveal() : _int64 { return secret(); }
+    static def standard() : long { return 4; }
+    private def secret() : long { return 7; }
+    def reveal() : long { return secret(); }
 }
 
 class sub_gauge {
     sub_gauge() { real_work.gauges_made++; }
-    def read() : _int64 { return 12; }
+    def read() : long { return 12; }
 }
 
 class sub_vehicle {
     inject dial : sub_gauge;
-    def reading() : _int64 { return dial.read(); }
+    def reading() : long { return dial.read(); }
 }
 
 class sub_car base sub_vehicle {
@@ -79,10 +79,10 @@ class sub_car base sub_vehicle {
     inject names : list<string>;
     private inject hidden : sub_engine;
     colour : string = "";
-    doors : _int64 = 0;
+    doors : long = 0;
 
     sub_car(colour: string) { self->colour = colour; }
-    sub_car(colour: string, doors: _int64) { self->colour = colour; self->doors = doors; }
+    sub_car(colour: string, doors: long) { self->colour = colour; self->doors = doors; }
 
     def drive() : bool {
         if(motor.fuel() < 5) { return false; }
@@ -91,13 +91,13 @@ class sub_car base sub_vehicle {
         return true;
     }
     def corner() : bool { return front.grip() > 0.5 && rear.grip() > 0.5; }
-    def hidden_fuel() : _int64 { return hidden.fuel(); }
+    def hidden_fuel() : long { return hidden.fuel(); }
 }
 
 /** a class under test whose one injected field is private */
 class sub_garage {
     private inject meter : sub_gauge;
-    def level() : _int64 { return meter.read(); }
+    def level() : long { return meter.read(); }
 }
 
 /** a class under test that writes no constructor */
@@ -140,13 +140,13 @@ class plain_c base plain_b {
 def plain_ask(thing: plain_b) : string { return thing.name(); }
 
 def rolled(thing: rolling) : string { return thing.roll(); }
-def torque_of(thing: sub_axle) : _int64 { return thing.torque(); }
+def torque_of(thing: sub_axle) : long { return thing.torque(); }
 
 tests "suite.library.testing.subjects" {
     tests "class_mock" {
         test "nothing of the class runs: no constructor, no body" {
-            made_before : _int64 = real_work.wheel_sets_made;
-            spins_before : _int64 = real_work.spins;
+            made_before : long = real_work.wheel_sets_made;
+            spins_before : long = real_work.spins;
             tires := mock<sub_wheel_set>();
             tires.spin(3);
             expect(real_work.wheel_sets_made).named("constructors run").should_be(made_before);
@@ -250,15 +250,15 @@ tests "suite.library.testing.subjects" {
 
     tests "subject" {
         test "every field it injects is a mock: nothing real is made" {
-            wheels_before : _int64 = real_work.wheel_sets_made;
-            gauges_before : _int64 = real_work.gauges_made;
+            wheels_before : long = real_work.wheel_sets_made;
+            gauges_before : long = real_work.gauges_made;
             ride := subject<sub_car>("red");
             expect(real_work.wheel_sets_made).named("wheel sets made").should_be(wheels_before);
             expect(real_work.gauges_made).named("gauges made").should_be(gauges_before);
             expect(ride.colour).named("its own constructor ran").should_be("red");
         }
         test "driving starts the engine" {
-            started_before : _int64 = real_work.engines_started;
+            started_before : long = real_work.engines_started;
             ride := subject<sub_car>("red");
             given { ride.motor.fuel(); }.returns(40);
             expect_true(ride.drive());
@@ -317,7 +317,7 @@ tests "suite.library.testing.subjects" {
             expect_same(mocked<sub_gauge>(ride), ride.dial);
         }
         test "a private injected field is a mock too, reached by its name" {
-            started_before : _int64 = real_work.engines_started;
+            started_before : long = real_work.engines_started;
             ride := subject<sub_car>("red");
             expect(ride.hidden_fuel()).named("the private engine is a mock: 0, not the real 99").should_be(0);
             given { mocked<sub_engine>(ride, "hidden").fuel(); }.returns(3);
@@ -350,7 +350,7 @@ tests "suite.library.testing.subjects" {
         }
         test "the same class made the ordinary way is filled from the component" {
             ride := subject<sub_car>("red");
-            wheels_before : _int64 = real_work.wheel_sets_made;
+            wheels_before : long = real_work.wheel_sets_made;
             real := new sub_car("green");
             expect(real_work.wheel_sets_made).named("real wheel sets for the real car").should_be(wheels_before + 2);
             expect_true(real.corner());

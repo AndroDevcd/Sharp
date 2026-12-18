@@ -61,7 +61,7 @@ def lower_function(made: function_layout, constants: text_table) : function_code
             if(made.profiled == 2) { first.timed_out = 1; }
         }
         labels := new number_list();
-        for(i : _int64 = 0; i < ir.label_count; i++) { labels.add(0); }
+        for(i : long = 0; i < ir.label_count; i++) { labels.add(0); }
         select_every_instruction(first, ir, context, labels);
 
         second := new code_emitter(labels);
@@ -79,7 +79,7 @@ def lower_function(made: function_layout, constants: text_table) : function_code
         code.line_pcs = second.line_pcs;
         code.line_numbers = second.line_numbers;
         code.value_calls_returning = second.value_calls_returning;
-        for(i : _int64 = 0; i < ir.tries.size(); i++) { code.tries.add(try_record_of(ir.tries.at(i), labels)); }
+        for(i : long = 0; i < ir.tries.size(); i++) { code.tries.add(try_record_of(ir.tries.at(i), labels)); }
         if(sizeof(second.too_large.data) > 0) { made.encoding_problem = second.too_large; }
         if(sizeof(second.not_selected.data) > 0) { made.selection_problem = second.not_selected; }
     }
@@ -110,11 +110,11 @@ def lower_function(made: function_layout, constants: text_table) : function_code
  * two passes decide the same, since none of these words depends on a label.
  */
 def select_every_instruction(out: code_emitter, ir: ir_function, context: selection_context, labels: number_list?) {
-    count : _int64 = ir.instructions.size();
+    count : long = ir.instructions.size();
     out.timed_mark(1);                  // (-profile: a timed function says that it begins)
-    joined_jump : _int64 = 0 - 1;       // the jump a comparison before it has already done (selection_slots.sharp)
-    joined_compare : _int64 = 0 - 1;    // ... and the comparison a constant before it has already done
-    for(i : _int64 = 0; i < count; i++) {
+    joined_jump : long = 0 - 1;       // the jump a comparison before it has already done (selection_slots.sharp)
+    joined_compare : long = 0 - 1;    // ... and the comparison a constant before it has already done
+    for(i : long = 0; i < count; i++) {
         instruction := ir.instructions.at(i);
         if(instruction.kind == IR_LABEL && labels != null) { labels!!.replace(instruction.number, out.pc()); }
         if(i == joined_jump) { joined_jump = 0 - 1; continue; }
@@ -130,7 +130,7 @@ def select_every_instruction(out: code_emitter, ir: ir_function, context: select
             joined_jump = compare_and_jump(out, ir, i);
             if(joined_jump >= 0) { continue; }
         }
-        started : _int64 = out.pc();
+        started : long = out.pc();
         select_instruction(out, instruction, context);
         if(out.skip_at >= 0 && out.skip_at < out.pc()) {
             // a handed-on value whose load was not where it was expected: never write such code
@@ -143,19 +143,19 @@ def select_every_instruction(out: code_emitter, ir: ir_function, context: select
 }
 
 /** the hand-off of the value instruction `index` made, when the words allow it (select_every_instruction) */
-def hand_on(out: code_emitter, ir: ir_function, context: selection_context, index: _int64) {
+def hand_on(out: code_emitter, ir: ir_function, context: selection_context, index: long) {
     instruction := ir.instructions.at(index);
-    stored : _int64 = out.words.at(out.pc() - 1);
+    stored : long = out.words.at(out.pc() - 1);
     if((stored & 0xff) != OP_SMOVR_2) { return; }
-    register : _int64 = (stored >> 10) & 0xf;
+    register : long = (stored >> 10) & 0xf;
     if(stored != class_c_word(OP_SMOVR_2, register, instruction.target)) { return; }
-    next : _int64 = index + 1;
+    next : long = index + 1;
     while(next < ir.instructions.size() && ir.instructions.at(next).kind == IR_LINE) { next++; }
     if(next >= ir.instructions.size() || ir.instructions.at(next).kind == IR_LABEL) { return; }
     if(jump_joined_by(ir, next) >= 0) { return; }       // it reads its operands from their slots (selection_slots.sharp)
     trial := context.trial_emitter(out.label_pcs);
     select_instruction(trial, ir.instructions.at(next), context);
-    load : _int64 = class_c_word(OP_LOADL, register, instruction.target);
+    load : long = class_c_word(OP_LOADL, register, instruction.target);
     if(trial.words.count == 0 || trial.words.at(0) != load) { return; }
     out.drop_last();
     out.skip_word = load;
@@ -173,7 +173,7 @@ def try_record_of(made: ir_try, labels: number_list) : try_record {
     record.block_start = record.try_start;
     record.block_end = labels.at(made.block_end) - 1;
     record.try_end = labels.at(made.end) - 1;
-    for(i : _int64 = 0; i < made.handlers.count; i++) {
+    for(i : long = 0; i < made.handlers.count; i++) {
         record.handler_pcs.add(labels.at(made.handlers.at(i)));
         record.catch_slots.add(made.catch_slots.at(i));
         record.catch_classes.add(made.catch_classes.at(i));
@@ -188,17 +188,17 @@ def try_record_of(made: ir_try, labels: number_list) : try_record {
 }
 
 /** is a label placed at this pc (one past the last word: a jump to the end of the function)? */
-def label_at(labels: number_list, pc: _int64) : _int64 {
-    for(i : _int64 = 0; i < labels.count; i++) {
+def label_at(labels: number_list, pc: long) : long {
+    for(i : long = 0; i < labels.count; i++) {
         if(labels.at(i) == pc) { return 1; }
     }
     return 0;
 }
 
 /** does the last word belong to an instruction of several words (so its low byte is not an opcode)? */
-def ends_in_second_word(words: number_list) : _int64 {
-    pc : _int64 = 0;
-    last_start : _int64 = 0;
+def ends_in_second_word(words: number_list) : long {
+    pc : long = 0;
+    last_start : long = 0;
     while(pc < words.count) {
         last_start = pc;
         pc += instruction_words(words.at(pc) & 0xff);
@@ -208,9 +208,9 @@ def ends_in_second_word(words: number_list) : _int64 {
 
 /** the frame numbers of the function record (the formulas at the top of this file) */
 def set_frame_numbers(made: function_layout, code: function_code) {
-    static_part : _int64 = made.is_static;
-    parameters : _int64 = made.parameter_count();
-    slots : _int64 = (1 - static_part) + parameters;
+    static_part : long = made.is_static;
+    parameters : long = made.parameter_count();
+    slots : long = (1 - static_part) + parameters;
     if(made.ir != null && made.ir!!.slot_count() > slots) { slots = made.ir!!.slot_count(); }
     if(made.returns_value() && slots < 1) { slots = 1; }
     code.stack_size = slots;

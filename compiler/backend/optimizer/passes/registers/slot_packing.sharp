@@ -57,9 +57,9 @@ import (
  */
 
 /** give the slots of the function new, fewer numbers; returns how many slots the frame lost */
-def pack_slots(analyses: function_analyses) : _int64 {
+def pack_slots(analyses: function_analyses) : long {
     code := analyses.code;
-    slots : _int64 = code.slot_count();
+    slots : long = code.slot_count();
     if(slots <= analyses.parameters) { return 0; }
 
     packing := new slot_packing(analyses);
@@ -77,13 +77,13 @@ def pack_slots(analyses: function_analyses) : _int64 {
 class slot_packing {
     analyses : function_analyses;
     code : ir_function;
-    slots : _int64;
-    parameters : _int64;
+    slots : long;
+    parameters : long;
     written_while_live : set_table;     // [slot]: the slots that were live right after a write of this one
-    is_used : _int64[];                 // per slot: 1 when an instruction or a try record names it
-    is_finally_slot : _int64[];         // per slot: 1 for the slot a finally's exception is stored into
-    new_number : _int64[];              // per slot: its number in the packed frame, -1 for a slot nothing uses
-    numbers_used : _int64 = 0;          // the size of the packed frame
+    is_used : long[];                 // per slot: 1 when an instruction or a try record names it
+    is_finally_slot : long[];         // per slot: 1 for the slot a finally's exception is stored into
+    new_number : long[];              // per slot: its number in the packed frame, -1 for a slot nothing uses
+    numbers_used : long = 0;          // the size of the packed frame
     kind_of_number : number_list;       // per new number: the kind of the slots that share it
     sharing : set_table;                // [new number]: the old slots that share it
     blocked : set_table;                // [new number]: every slot that was live after a write of one of those
@@ -94,9 +94,9 @@ class slot_packing {
         slots = code.slot_count();
         parameters = analyses.parameters;
         written_while_live = new set_table(slots, slots);
-        is_used = new _int64[slots + 1];
-        is_finally_slot = new _int64[slots + 1];
-        new_number = new _int64[slots + 1];
+        is_used = new long[slots + 1];
+        is_finally_slot = new long[slots + 1];
+        new_number = new long[slots + 1];
         kind_of_number = new number_list();
         sharing = new set_table(slots + 1, slots);
         blocked = new set_table(slots + 1, slots);
@@ -111,18 +111,18 @@ class slot_packing {
         graph := analyses.graph();
         live := analyses.live();
         walking := new slot_set(slots);
-        for(b : _int64 = 0; b < graph.block_count(); b++) {
+        for(b : long = 0; b < graph.block_count(); b++) {
             live.load_out(b, walking);
             into_handlers := live.live_into_handlers(b);
-            for(i : _int64 = graph.ends[b] - 1; i >= graph.starts[b]; i--) {
+            for(i : long = graph.ends[b] - 1; i >= graph.starts[b]; i--) {
                 made := code.instructions.at(i);
-                written : _int64 = slot_written(made);
+                written : long = slot_written(made);
                 if(written >= 0) {
                     written_while_live.add_set(written, walking);
                     is_used[written] = 1;
                 }
-                k : _int64 = 0;
-                read : _int64 = slot_read(made, 0);
+                k : long = 0;
+                read : long = slot_read(made, 0);
                 while(read >= 0) {
                     is_used[read] = 1;
                     k++;
@@ -132,19 +132,19 @@ class slot_packing {
             }
             // `walking` is now what is live at the top of the block. The VM writes a handler's
             // slot as it enters the handler ...
-            entered_with : _int64 = graph.entry_slot[b];
+            entered_with : long = graph.entry_slot[b];
             if(entered_with >= 0) {
                 written_while_live.add_set(entered_with, walking);
                 is_used[entered_with] = 1;
             }
             // ... and the caller writes `self` and the parameters as the function begins
             if(b == 0) {
-                for(p : _int64 = 0; p < parameters && p < slots; p++) { written_while_live.add_set(p, walking); }
+                for(p : long = 0; p < parameters && p < slots; p++) { written_while_live.add_set(p, walking); }
             }
         }
-        for(t : _int64 = 0; t < code.tries.size(); t++) {
+        for(t : long = 0; t < code.tries.size(); t++) {
             region := code.tries.at(t);
-            for(h : _int64 = 0; h < region.catch_slots.count; h++) {
+            for(h : long = 0; h < region.catch_slots.count; h++) {
                 if(region.catch_slots.at(h) >= 0) { is_used[region.catch_slots.at(h)] = 1; }
             }
             if(region.has_finally == 1 && region.finally_slot >= 0) {
@@ -156,8 +156,8 @@ class slot_packing {
 
     /** the greedy colouring: every slot, in order, takes the lowest number it may share */
     def choose_numbers() {
-        for(s : _int64 = 0; s < slots; s++) {
-            kind : _int64 = code.slot_kinds.at(s);
+        for(s : long = 0; s < slots; s++) {
+            kind : long = code.slot_kinds.at(s);
             if(s < parameters) {
                 // `self` and the parameters keep their numbers (they are the first slots, so
                 // number s has not been handed to anyone yet)
@@ -170,8 +170,8 @@ class slot_packing {
                 new_number[s] = 0 - 1;
                 continue;
             }
-            chosen : _int64 = 0 - 1;
-            for(n : _int64 = 0; n < numbers_used && chosen < 0; n++) {
+            chosen : long = 0 - 1;
+            for(n : long = 0; n < numbers_used && chosen < 0; n++) {
                 if(may_share(s, kind, n)) { chosen = n; }
             }
             while(chosen < 0) {
@@ -185,7 +185,7 @@ class slot_packing {
     }
 
     /** may slot `s` have the number `n`: the same kind, and it interferes with none of the slots that have it */
-    def may_share(s: _int64, kind: _int64, n: _int64) : _int64 {
+    def may_share(s: long, kind: long, n: long) : long {
         if(kind_of_number.at(n) != kind) { return 0; }
         if(is_finally_slot[s] == 1 && (n & 0xff) == 5) { return 0; }
         // one of them was live after a write of `s`, or `s` was live after a write of one of them
@@ -194,7 +194,7 @@ class slot_packing {
     }
 
     /** slot `s` gets the number `n` */
-    def take(s: _int64, n: _int64) {
+    def take(s: long, n: long) {
         new_number[s] = n;
         sharing.add(n, s);
         blocked.add_row(n, written_while_live, s);
@@ -202,21 +202,21 @@ class slot_packing {
 
     /** write the new numbers into every instruction and every try record; the frame gets its new size */
     def renumber() {
-        total : _int64 = code.instructions.size();
-        for(i : _int64 = 0; i < total; i++) {
+        total : long = code.instructions.size();
+        for(i : long = 0; i < total; i++) {
             made := code.instructions.at(i);
             if(slot_written(made) >= 0) { made.target = new_number[made.target]; }
-            k : _int64 = 0;
-            read : _int64 = slot_read(made, 0);
+            k : long = 0;
+            read : long = slot_read(made, 0);
             while(read >= 0) {
                 replace_slot_read(made, k, new_number[read]);
                 k++;
                 read = slot_read(made, k);
             }
         }
-        for(t : _int64 = 0; t < code.tries.size(); t++) {
+        for(t : long = 0; t < code.tries.size(); t++) {
             region := code.tries.at(t);
-            for(h : _int64 = 0; h < region.catch_slots.count; h++) {
+            for(h : long = 0; h < region.catch_slots.count; h++) {
                 if(region.catch_slots.at(h) >= 0) { region.catch_slots.replace(h, new_number[region.catch_slots.at(h)]); }
             }
             if(region.has_finally == 1 && region.finally_slot >= 0) { region.finally_slot = new_number[region.finally_slot]; }
@@ -232,46 +232,46 @@ class slot_packing {
  * and three per function would be three objects per slot; this is one array.
  */
 class set_table {
-    width : _int64;                 // words per row
-    words : _int64[];               // [row * width + word]
+    width : long;                 // words per row
+    words : long[];               // [row * width + word]
 
-    set_table(rows: _int64, slots: _int64) {
+    set_table(rows: long, slots: long) {
         width = (slots / 64) + 1;
-        words = new _int64[rows * width + 1];
+        words = new long[rows * width + 1];
     }
 
     /** the bit of `slot` inside its word */
-    def bit_of(slot: _int64) : _int64 {
-        one : _int64 = 1;
+    def bit_of(slot: long) : long {
+        one : long = 1;
         return one << (slot % 64);
     }
 
     /** put `slot` into the set of `row` */
-    def add(row: _int64, slot: _int64) {
-        at : _int64 = row * width + slot / 64;
+    def add(row: long, slot: long) {
+        at : long = row * width + slot / 64;
         words[at] = words[at] | bit_of(slot);
     }
 
     /** is `slot` in the set of `row`? */
-    def has(row: _int64, slot: _int64) : _int64 {
+    def has(row: long, slot: long) : long {
         return (words[row * width + slot / 64] & bit_of(slot)) != 0;
     }
 
     /** every slot of the set `slots` put into the set of `row` */
-    def add_set(row: _int64, slots: slot_set) {
+    def add_set(row: long, slots: slot_set) {
         slots.add_into_row(words, row * width);
     }
 
     /** every slot of row `other_row` of the table `other` put into the set of `row` */
-    def add_row(row: _int64, other: set_table, other_row: _int64) {
-        for(i : _int64 = 0; i < width; i++) {
+    def add_row(row: long, other: set_table, other_row: long) {
+        for(i : long = 0; i < width; i++) {
             words[row * width + i] = words[row * width + i] | other.words[other_row * width + i];
         }
     }
 
     /** do the set of `row` and row `other_row` of the table `other` have a slot in common? */
-    def rows_meet(row: _int64, other: set_table, other_row: _int64) : _int64 {
-        for(i : _int64 = 0; i < width; i++) {
+    def rows_meet(row: long, other: set_table, other_row: long) : long {
+        for(i : long = 0; i < width; i++) {
             if((words[row * width + i] & other.words[other_row * width + i]) != 0) { return 1; }
         }
         return 0;

@@ -9,7 +9,7 @@ mod std.io.coroutines;
  *     b := deferred { return slow_product(); };
  *     total := a.await() + b.await();          // both ran at the same time
  *
- *     all := deferred<_int64>.await_all(new deferred<_int64>[] { a, b });   // a list<_int64>
+ *     all := deferred<long>.await_all(new deferred<long>[] { a, b });   // a list<long>
  *
  * A deferred IS a job: join(), cancel(), is_active() and the rest work as for
  * any coroutine. Its exception is not reported as uncaught; await() throws it.
@@ -91,7 +91,7 @@ class deferred<t> base job {
      */
     static def await_all(items: deferred<t>[]) : list<t> {
         results := new list<t>();
-        for(i : _int64 = 0; i < sizeof(items); i++) {
+        for(i : long = 0; i < sizeof(items); i++) {
             results.add(items[i].await());
         }
         return results;
@@ -100,7 +100,7 @@ class deferred<t> base job {
     /** await_all() for a list. Kotlin: list.awaitAll() */
     static def await_all(items: list<deferred<t> >) : list<t> {
         results := new list<t>();
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             results.add(items.at(i).await());
         }
         return results;

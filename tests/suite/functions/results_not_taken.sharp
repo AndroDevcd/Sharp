@@ -15,28 +15,28 @@ import ( std.testing )
  * writes, which calls the real one and takes its result off.
  */
 class not_taken {
-    static calls : _int64 = 0;
-    static sum : decimal = 0;
+    static calls : long = 0;
+    static sum : double = 0;
     static last : string = "";
 }
 
 def run_it(action: ()()) { action(); }
-def run_many(action: ()(), times: _int64) {
-    for(i : _int64 = 0; i < times; i++) { action(); }
+def run_many(action: ()(), times: long) {
+    for(i : long = 0; i < times; i++) { action(); }
 }
-def run_with_parts(action: (decimal)(), times: _int64) {
-    for(i : _int64 = 0; i < times; i++) { action(0.5); }
+def run_with_parts(action: (double)(), times: long) {
+    for(i : long = 0; i < times; i++) { action(0.5); }
 }
-def run_with_names(action: (string, _int64, bool)(), times: _int64) {
-    for(i : _int64 = 0; i < times; i++) { action("n", i, true); }
+def run_with_names(action: (string, long, bool)(), times: long) {
+    for(i : long = 0; i < times; i++) { action("n", i, true); }
 }
 def run_if_there(action: ()()?) {
     if(action != null) { action!!(); }
 }
 
-def count_one() : _int64 { not_taken.calls++; return 7; }
-def add_part(amount: decimal) : decimal { not_taken.sum += amount; return not_taken.sum; }
-def name_it(name: string, number: _int64, kept: bool) : string {
+def count_one() : long { not_taken.calls++; return 7; }
+def add_part(amount: double) : double { not_taken.sum += amount; return not_taken.sum; }
+def name_it(name: string, number: long, kept: bool) : string {
     if(kept) { not_taken.last = name + number; }
     return not_taken.last;
 }
@@ -49,7 +49,7 @@ tests "suite.functions.results_not_taken" {
     }
     test "many calls from a loop of the caller, which has a try" {
         not_taken.calls = 0;
-        i : _int64 = 0;
+        i : long = 0;
         while(i < 3000000) { run_it(count_one); i++; }
         caught : bool = false;
         try { expect(not_taken.calls).should_be(3000000); } catch(failed: test_failure) { caught = true; }
@@ -64,21 +64,21 @@ tests "suite.functions.results_not_taken" {
         expect(not_taken.last).should_be("n199999");
     }
     test "a lambda with a written result, and what it captured" {
-        total : _int64 = 0;
-        run_many({ -> (_int64) total++; return total; }, 200000);
+        total : long = 0;
+        run_many({ -> (long) total++; return total; }, 200000);
         expect(total).should_be(200000);
     }
     test "a function value kept in a variable" {
         not_taken.calls = 0;
-        kept : ()(_int64) = count_one;
+        kept : ()(long) = count_one;
         run_many(kept, 200000);
         expect(not_taken.calls).should_be(200000);
         expect(kept()).should_be(7);            // whoever takes the result still gets it
     }
     test "a function value that may be null: null stays null" {
         not_taken.calls = 0;
-        none : ()(_int64)? = null;
-        there : ()(_int64)? = count_one;
+        none : ()(long)? = null;
+        there : ()(long)? = count_one;
         run_if_there(none);
         expect(not_taken.calls).should_be(0);
         run_if_there(there);

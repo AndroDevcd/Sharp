@@ -188,7 +188,11 @@ object Usages {
             }
             if (d is FunctionInfo && d.isOperator) return "an operator has no name to change"
         }
-        val unread = index.files.indices.count { index.fileEntry(it)?.library == false && index.bodiesFor(it) == null }
+        // (code a generator or the compiler wrote, "... written for <file>", has no file to rename in: not counted)
+        val unread = index.files.indices.count {
+            val entry = index.fileEntry(it)
+            entry?.library == false && !entry.path.contains(" written for ") && index.bodiesFor(it) == null
+        }
         if (unread > 0 && !target.isLocal) {
             return "the compiler wrote out the code of the open files only, so the uses in $unread other file(s) are not known: " +
                 "switch on \"every file\" in Settings > Languages & Frameworks > Sharp and try again"

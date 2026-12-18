@@ -31,10 +31,10 @@ import (
  * counted; neither are type parameters.
  */
 def check_name_conflicts(prog: sharp_program, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+    for(i : long = 0; i < prog.module_list.size(); i++) {
         check_conflicts_in(prog.module_list.at(i).declared, problems);
     }
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) {
+    for(i : long = 0; i < prog.all_classes.size(); i++) {
         declared := prog.all_classes.at(i);
         check_conflicts_in(declared.members!!, problems);
         check_conflicts_with_module_classes(declared, problems);
@@ -56,9 +56,9 @@ def check_name_conflicts(prog: sharp_program, problems: list<diagnostic>) {
  */
 def check_conflicts_with_module_classes(declared: sharp_class, problems: list<diagnostic>) {
     names : scope = declared.members!!;
-    for(i : _int64 = 0; i < names.ordered.size(); i++) {
+    for(i : long = 0; i < names.ordered.size(); i++) {
         member := names.ordered.at(i);
-        group : _int64 = conflict_group(member.kind);
+        group : long = conflict_group(member.kind);
         if(group == 0 || group == 4 || member.has(FLAG_MUTATED)) { continue; }
         if(!member.has(FLAG_STATIC)) { continue; }                          // reached through an object: no class can be meant
         if(names.find(member.name)!!.at(0) != member) { continue; }        // once per name
@@ -78,7 +78,7 @@ def check_conflicts_with_module_classes(declared: sharp_class, problems: list<di
 }
 
 /** the group a kind belongs to for this check: 1 value, 2 function, 3 alias, 4 class; 0 not counted */
-def conflict_group(kind: _int64) : _int64 {
+def conflict_group(kind: long) : long {
     if(kind == D_FIELD || kind == D_ENUM_VALUE) { return 1; }
     if(kind == D_FUNCTION) { return 2; }
     if(kind == D_ALIAS) { return 3; }
@@ -88,16 +88,16 @@ def conflict_group(kind: _int64) : _int64 {
 
 /** W1001 for the names of one place (a module, or a class) that stand for two kinds of thing */
 def check_conflicts_in(names: scope, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < names.ordered.size(); i++) {
+    for(i : long = 0; i < names.ordered.size(); i++) {
         first := names.ordered.at(i);
         same_name : list<sharp_declaration> = names.find(first.name)!!;
         if(same_name.size() < 2 || same_name.at(0) != first) { continue; }     // looked at once, at the first of them
 
-        first_group : _int64 = conflict_group(first.kind);
+        first_group : long = conflict_group(first.kind);
         if(first_group == 0) { continue; }
-        for(j : _int64 = 1; j < same_name.size(); j++) {
+        for(j : long = 1; j < same_name.size(); j++) {
             other := same_name.at(j);
-            group : _int64 = conflict_group(other.kind);
+            group : long = conflict_group(other.kind);
             if(group == 0 || group == first_group) { continue; }
             // an alias and a class are both TYPES: two types with one name are E0302 already
             // (declare.sharp, D43) - the warning would say the same thing a second time

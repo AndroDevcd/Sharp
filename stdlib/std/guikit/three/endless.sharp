@@ -18,7 +18,7 @@ import (
  *      // in build():
  *      hills.ready_round(eye_x, eye_z);                    // the first pieces, all at once
  *      scene {
- *          for(i : _int64 = 0; i < hills.shown(); i++) {
+ *          for(i : long = 0; i < hills.shown(); i++) {
  *              add(hills.piece(i));                        // the pieces round the eye
  *          }
  *          eye := camera().walk(hills);                    // the eye stays above it, wherever it goes
@@ -38,7 +38,7 @@ import (
  *
  * What stands on the land is yours to put there, piece by piece:
  *
- *      for(i : _int64 = 0; i < hills.shown(); i++) {
+ *      for(i : long = 0; i < hills.shown(); i++) {
  *          p := hills.piece(i);
  *          scatter(pine, 300).on(hills).within(p.x, p.z, p.x + hills.tile, p.z + hills.tile)
  *                  .seed(hills.number_of(p));              // every piece its own forest
@@ -50,24 +50,24 @@ import (
  * (Godot, Unity: "chunks", "terrain streaming".)
  */
 class endless base thing {
-    tile : decimal = 128;               // metres along a piece's edge
-    cut : _int64 = 64;                  // squares along a piece's edge
-    near : _int64 = 1;                  // pieces shown each way from the one the eye is over (1: three by three)
-    rows_a_frame : _int64 = 8;          // rows of heights worked out in one follow(...)
-    rise : (decimal, decimal)(decimal)?;
-    paint : (decimal, decimal)(_int64)?;
+    tile : double = 128;               // metres along a piece's edge
+    cut : long = 64;                  // squares along a piece's edge
+    near : long = 1;                  // pieces shown each way from the one the eye is over (1: three by three)
+    rows_a_frame : long = 8;          // rows of heights worked out in one follow(...)
+    rise : (double, double)(double)?;
+    paint : (double, double)(long)?;
 
     private pieces : list<terrain> = new list<terrain>();
     private last_under : terrain? = null;           // the piece piece_under(...) found last: asked again and again
-    private middle_x : _int64 = 0;      // the piece the eye is over
-    private middle_z : _int64 = 0;
+    private middle_x : long = 0;      // the piece the eye is over
+    private middle_z : long = 0;
     private settled : bool = false;     // has the eye been anywhere yet?
-    private making : decimal[] = new decimal[1];    // the heights of the piece being made, with one more all round
-    private making_x : _int64 = 0;
-    private making_z : _int64 = 0;
-    private making_row : _int64 = 0 - 1;            // rows done (-1: no piece is being made)
+    private making : double[] = new double[1];    // the heights of the piece being made, with one more all round
+    private making_x : long = 0;
+    private making_z : long = 0;
+    private making_row : long = 0 - 1;            // rows done (-1: no piece is being made)
 
-    endless(size: decimal, cells: _int64, height: (decimal, decimal)(decimal)) {
+    endless(size: double, cells: long, height: (double, double)(double)) {
         if(cells < 1) { cells = 1; }
         tile = size;
         cut = cells;
@@ -78,13 +78,13 @@ class endless base thing {
      * paint the land: your function is asked for a colour (0xRRGGBBAA) at every
      * corner, given the height there and how steep it is. Returns the land.
      */
-    def colored(by: (decimal, decimal)(_int64)) : self {
+    def colored(by: (double, double)(long)) : self {
         paint = by;
         return self;
     }
 
     /** show `pieces` each way from the one the eye is over: 1 is three by three, 2 five by five */
-    def reach(pieces_each_way: _int64) : self {
+    def reach(pieces_each_way: long) : self {
         if(pieces_each_way < 1) { pieces_each_way = 1; }
         near = pieces_each_way;
         return self;
@@ -93,35 +93,35 @@ class endless base thing {
     // ---------------------------------------------------------------- questions
 
     /** how high the land is at (px, pz) */
-    def high(px: decimal, pz: decimal) : decimal {
+    def high(px: double, pz: double) : double {
         return y + rise!!(px, pz);
     }
 
     /** how steep the land is at (px, pz): 0 flat, 1 rising a metre for every metre across */
-    def steep_at(px: decimal, pz: decimal) : decimal {
-        east : decimal = (rise!!(px + 1, pz) - rise!!(px - 1, pz)) / 2;
-        south : decimal = (rise!!(px, pz + 1) - rise!!(px, pz - 1)) / 2;
+    def steep_at(px: double, pz: double) : double {
+        east : double = (rise!!(px + 1, pz) - rise!!(px - 1, pz)) / 2;
+        south : double = (rise!!(px, pz + 1) - rise!!(px, pz - 1)) / 2;
         return sqrt(east * east + south * south);
     }
 
     /** which piece a place is over, along x or along z: 0 for 0 up to `tile`, -1 for the one before */
-    def piece_of(v: decimal) : _int64 {
-        return floor(v / tile) as _int64;
+    def piece_of(v: double) : long {
+        return floor(v / tile) as long;
     }
 
     /** a number of a piece's own, the same every time it is made: a seed for what stands on it */
-    def number_of(p: terrain) : decimal {
+    def number_of(p: terrain) : double {
         return piece_of(p.x + tile / 2) * 37.31 + piece_of(p.z + tile / 2) * 91.73;
     }
 
     /** the piece that is made under (px, pz); null: that land is not made (yet, or any more) */
-    def piece_under(px: decimal, pz: decimal) : terrain? {
+    def piece_under(px: double, pz: double) : terrain? {
         if(last_under != null) {
             p := last_under!!;
             if(px >= p.x && px < p.x + tile && pz >= p.z && pz < p.z + tile) { return last_under; }
         }
-        all : _int64 = pieces.size();
-        for(i : _int64 = 0; i < all; i++) {
+        all : long = pieces.size();
+        for(i : long = 0; i < all; i++) {
             p := pieces.at(i);
             if(px >= p.x && px < p.x + tile && pz >= p.z && pz < p.z + tile) {
                 last_under = p;
@@ -132,19 +132,19 @@ class endless base thing {
     }
 
     /** how many pieces there are to show round the eye */
-    def shown() : _int64 {
-        count : _int64 = 0;
-        all : _int64 = pieces.size();
-        for(i : _int64 = 0; i < all; i++) {
+    def shown() : long {
+        count : long = 0;
+        all : long = pieces.size();
+        for(i : long = 0; i < all; i++) {
             if(is_near(pieces.at(i), near)) { count = count + 1; }
         }
         return count;
     }
 
     /** the n-th of them */
-    def piece(n: _int64) : terrain {
-        all : _int64 = pieces.size();
-        for(i : _int64 = 0; i < all; i++) {
+    def piece(n: long) : terrain {
+        all : long = pieces.size();
+        for(i : long = 0; i < all; i++) {
             if(is_near(pieces.at(i), near)) {
                 if(n == 0) { return pieces.at(i); }
                 n = n - 1;
@@ -160,7 +160,7 @@ class endless base thing {
      * next piece that is missing, lets go of the pieces left far behind, and
      * answers true when the pieces to show have changed - build the scene again.
      */
-    def follow(px: decimal, pz: decimal) : bool {
+    def follow(px: double, pz: double) : bool {
         moved : bool = step_to(px, pz);
         if(making_row >= 0 && !wanted(making_x, making_z)) { making_row = 0 - 1; }     // (left behind before it was done)
         if(making_row < 0 && !next_missing()) { return moved; }
@@ -170,7 +170,7 @@ class endless base thing {
     }
 
     /** make every piece round (px, pz) at once: before the first picture, or after a jump to a far place */
-    def ready_round(px: decimal, pz: decimal) {
+    def ready_round(px: double, pz: double) {
         step_to(px, pz);
         if(making_row >= 0 && !wanted(making_x, making_z)) { making_row = 0 - 1; }
         while(making_row >= 0 || next_missing()) {
@@ -178,17 +178,17 @@ class endless base thing {
         }
     }
 
-    private def step_to(px: decimal, pz: decimal) : bool {
-        ix : _int64 = piece_of(px);
-        iz : _int64 = piece_of(pz);
+    private def step_to(px: double, pz: double) : bool {
+        ix : long = piece_of(px);
+        iz : long = piece_of(pz);
         if(settled && ix == middle_x && iz == middle_z) { return false; }
         settled = true;
         middle_x = ix;
         middle_z = iz;
         // the pieces more than one beyond what is shown are let go
         kept := new list<terrain>();
-        all : _int64 = pieces.size();
-        for(i : _int64 = 0; i < all; i++) {
+        all : long = pieces.size();
+        for(i : long = 0; i < all; i++) {
             p := pieces.at(i);
             if(is_near(p, near + 1)) {
                 kept.add(p);
@@ -202,21 +202,21 @@ class endless base thing {
         return true;
     }
 
-    private def is_near(p: terrain, within: _int64) : bool {
-        dx : _int64 = piece_of(p.x + tile / 2) - middle_x;
-        dz : _int64 = piece_of(p.z + tile / 2) - middle_z;
+    private def is_near(p: terrain, within: long) : bool {
+        dx : long = piece_of(p.x + tile / 2) - middle_x;
+        dz : long = piece_of(p.z + tile / 2) - middle_z;
         return dx <= within && dx >= 0 - within && dz <= within && dz >= 0 - within;
     }
 
-    private def wanted(ix: _int64, iz: _int64) : bool {
-        dx : _int64 = ix - middle_x;
-        dz : _int64 = iz - middle_z;
+    private def wanted(ix: long, iz: long) : bool {
+        dx : long = ix - middle_x;
+        dz : long = iz - middle_z;
         return dx <= near && dx >= 0 - near && dz <= near && dz >= 0 - near;
     }
 
-    private def made(ix: _int64, iz: _int64) : bool {
-        all : _int64 = pieces.size();
-        for(i : _int64 = 0; i < all; i++) {
+    private def made(ix: long, iz: long) : bool {
+        all : long = pieces.size();
+        for(i : long = 0; i < all; i++) {
             p := pieces.at(i);
             if(piece_of(p.x + tile / 2) == ix && piece_of(p.z + tile / 2) == iz) { return true; }
         }
@@ -225,16 +225,16 @@ class endless base thing {
 
     /** start on the nearest piece that is wanted and not made; false: there is none */
     private def next_missing() : bool {
-        for(ring : _int64 = 0; ring <= near; ring++) {
-            for(dz : _int64 = 0 - ring; dz <= ring; dz++) {
-                for(dx : _int64 = 0 - ring; dx <= ring; dx++) {
+        for(ring : long = 0; ring <= near; ring++) {
+            for(dz : long = 0 - ring; dz <= ring; dz++) {
+                for(dx : long = 0 - ring; dx <= ring; dx++) {
                     on_ring : bool = dx == ring || dx == 0 - ring || dz == ring || dz == 0 - ring;
                     if(!on_ring || made(middle_x + dx, middle_z + dz)) { continue; }
                     making_x = middle_x + dx;
                     making_z = middle_z + dz;
                     making_row = 0;
-                    wide : _int64 = cut + 3;
-                    if(sizeof(making) != wide * wide) { making = new decimal[wide * wide]; }
+                    wide : long = cut + 3;
+                    if(sizeof(making) != wide * wide) { making = new double[wide * wide]; }
                     return true;
                 }
             }
@@ -243,15 +243,15 @@ class endless base thing {
     }
 
     /** `rows` more rows of the piece being made; true when it is finished and among the pieces */
-    private def work(rows: _int64) : bool {
-        wide : _int64 = cut + 3;
-        step : decimal = tile / cut;
-        from_x : decimal = making_x * tile - step;
-        from_z : decimal = making_z * tile - step;
-        for(r : _int64 = 0; r < rows && making_row < wide; r++) {
-            at : _int64 = making_row * wide;
-            pz : decimal = from_z + making_row * step;
-            for(i : _int64 = 0; i < wide; i++) {
+    private def work(rows: long) : bool {
+        wide : long = cut + 3;
+        step : double = tile / cut;
+        from_x : double = making_x * tile - step;
+        from_z : double = making_z * tile - step;
+        for(r : long = 0; r < rows && making_row < wide; r++) {
+            at : long = making_row * wide;
+            pz : double = from_z + making_row * step;
+            for(i : long = 0; i < wide; i++) {
                 making[at + i] = rise!!(from_x + i * step, pz);
             }
             making_row = making_row + 1;
@@ -262,12 +262,12 @@ class endless base thing {
         made_piece.at(making_x * tile, y, making_z * tile);
         if(paint != null) {
             land := made_piece.shape!!;
-            row : _int64 = cut + 1;
-            for(j : _int64 = 0; j <= cut; j++) {
-                for(i : _int64 = 0; i <= cut; i++) {
-                    here : _int64 = (j + 1) * wide + i + 1;
-                    east : decimal = (making[here + 1] - making[here - 1]) / (step * 2);
-                    south : decimal = (making[here + wide] - making[here - wide]) / (step * 2);
+            row : long = cut + 1;
+            for(j : long = 0; j <= cut; j++) {
+                for(i : long = 0; i <= cut; i++) {
+                    here : long = (j + 1) * wide + i + 1;
+                    east : double = (making[here + 1] - making[here - 1]) / (step * 2);
+                    south : double = (making[here + wide] - making[here - wide]) / (step * 2);
                     land.tint(j * row + i, paint!!(making[here], sqrt(east * east + south * south)));
                 }
             }

@@ -43,13 +43,13 @@ class declaration_job {
     }
 
     /** the modifiers as words: `public static`, without the trailing space and without the `mutate` mark */
-    def flags_words(flags: _int64) : string {
-        which : _int64 = flags & 4095;          // 4095: every flag below FLAG_MUTATED
+    def flags_words(flags: long) : string {
+        which : long = flags & 4095;          // 4095: every flag below FLAG_MUTATED
         known := flag_texts!![which];
         if(known != null) { return known!!; }
 
         text : string = flags_text(which);
-        n : _int64 = sizeof(text.data);
+        n : long = sizeof(text.data);
         if(n > 0) { text = new string(text.data!!, 0, n - 1); }
         flag_texts!![which] = text;
         return text;
@@ -64,14 +64,14 @@ def write_at(w: json_writer, job: declaration_job, declared: sharp_declaration) 
 }
 
 /** the identity of a declaration: `file` (unless it is the class's) and `node` */
-def write_identity(w: json_writer, job: declaration_job, declared: sharp_declaration, class_file: _int64) {
-    index : _int64 = job.files.index_of(declared.unit);
+def write_identity(w: json_writer, job: declaration_job, declared: sharp_declaration, class_file: long) {
+    index : long = job.files.index_of(declared.unit);
     if(index != class_file) { w.key(KEY_FILE); w.number(index); }
     w.key(KEY_NODE);  w.number(declared.node);
 }
 
 /** a field of a class, or a global variable */
-def write_field(w: json_writer, job: declaration_job, class_file: _int64, field: sharp_field) {
+def write_field(w: json_writer, job: declaration_job, class_file: long, field: sharp_field) {
     w.begin_object();
     w.key(KEY_NAME);  w.text(field.name);
     w.key(KEY_FLAGS);  w.text(job.flags_words(field.flags));
@@ -79,7 +79,7 @@ def write_field(w: json_writer, job: declaration_job, class_file: _int64, field:
     write_at(w, job, field);
 
     // the written type; for `x := value` the type of the value once it was worked out
-    id : _int64 = written_type_id(job.types, field.type);
+    id : long = written_type_id(job.types, field.type);
     if(id < 0 && field.type == null) { id = resolved_type_id(job.types, field.value_type); }
     if(id >= 0) { w.key(KEY_TYPE);  w.number(id); }
 
@@ -91,11 +91,11 @@ def write_field(w: json_writer, job: declaration_job, class_file: _int64, field:
 }
 
 /** a type parameter list `<T, U base x>`: name, identity, place and (for a class) the bound's type id */
-def write_type_parameters(w: json_writer, job: declaration_job, parameters: list<sharp_type_parameter>, with_bound: _int64) {
+def write_type_parameters(w: json_writer, job: declaration_job, parameters: list<sharp_type_parameter>, with_bound: long) {
     if(parameters.size() == 0) { return; }
     w.key(KEY_TPARAMS);
     w.begin_array();
-    for(i : _int64 = 0; i < parameters.size(); i++) {
+    for(i : long = 0; i < parameters.size(); i++) {
         parameter := parameters.at(i);
         where : place = job.files.of_unit(parameter.unit).place_of_node(parameter.node);
         w.begin_object();
@@ -103,7 +103,7 @@ def write_type_parameters(w: json_writer, job: declaration_job, parameters: list
         w.key(KEY_NODE);  w.number(parameter.node);
         w.key(KEY_AT);  w.quad(where.from, where.to, where.line, where.column);
         if(with_bound == 1 && parameter.constraint != null) {
-            bound : _int64 = written_type_id(job.types, parameter.constraint);
+            bound : long = written_type_id(job.types, parameter.constraint);
             if(bound >= 0) { w.key(KEY_BOUND);  w.number(bound); }
         }
         w.end_object();
@@ -118,7 +118,7 @@ def write_type_parameters(w: json_writer, job: declaration_job, parameters: list
  * a written result type; `: nil` or nothing at all - nothing; `def f() := value` - the type the
  * value turned out to have.
  */
-def result_id_of(job: declaration_job, function: sharp_function) : _int64 {
+def result_id_of(job: declaration_job, function: sharp_function) : long {
     if(function.kind == D_CONSTRUCTOR) { return 0 - 2; }
     if(function.returns_self == 1) { return resolved_type_id(job.types, function.result_type); }
     if(function.return_type != null) {
@@ -136,12 +136,12 @@ def result_id_of(job: declaration_job, function: sharp_function) : _int64 {
  * character (a string literal such as ", " would make a new string object each time). (A type the table has no entry for - a name
  * that was not found - is written as the programmer wrote it.)
  */
-def write_signature(w: json_writer, job: declaration_job, function: sharp_function, parameter_ids: _int64[], result_id: _int64) {
+def write_signature(w: json_writer, job: declaration_job, function: sharp_function, parameter_ids: long[], result_id: long) {
     w.key(KEY_SIG);
     w.begin_string();
     w.put_escaped(function.name);
     w.put('(');
-    for(i : _int64 = 0; i < function.parameters.size(); i++) {
+    for(i : long = 0; i < function.parameters.size(); i++) {
         if(i > 0) { w.put(',');  w.put(' '); }
         parameter := function.parameters.at(i);
         w.put_escaped(parameter.name);
@@ -166,24 +166,24 @@ def write_signature(w: json_writer, job: declaration_job, function: sharp_functi
 }
 
 /** a function, constructor, extension function or operator */
-def write_function(w: json_writer, job: declaration_job, class_file: _int64, function: sharp_function) {
+def write_function(w: json_writer, job: declaration_job, class_file: long, function: sharp_function) {
     w.begin_object();
     w.key(KEY_NAME);  w.text(function.name);
     w.key(KEY_FLAGS);  w.text(job.flags_words(function.flags));
     write_identity(w, job, function, class_file);
     write_at(w, job, function);
 
-    count : _int64 = function.parameters.size();
-    parameter_ids := new _int64[count];
-    for(i : _int64 = 0; i < count; i++) {
+    count : long = function.parameters.size();
+    parameter_ids := new long[count];
+    for(i : long = 0; i < count; i++) {
         parameter_ids[i] = written_type_id(job.types, function.parameters.at(i).type);
     }
-    result_id : _int64 = result_id_of(job, function);
+    result_id : long = result_id_of(job, function);
     write_signature(w, job, function, parameter_ids, result_id);
 
     w.key(KEY_PARAMS);
     w.begin_array();
-    for(i : _int64 = 0; i < count; i++) {
+    for(i : long = 0; i < count; i++) {
         w.begin_object();
         w.key(KEY_NAME);  w.text(function.parameters.at(i).name);
         if(parameter_ids[i] >= 0) { w.key(KEY_TYPE);  w.number(parameter_ids[i]); }
@@ -210,18 +210,18 @@ def write_function(w: json_writer, job: declaration_job, class_file: _int64, fun
 }
 
 /** `alias list<string> as names;` */
-def write_alias(w: json_writer, job: declaration_job, class_file: _int64, synonym: sharp_alias) {
+def write_alias(w: json_writer, job: declaration_job, class_file: long, synonym: sharp_alias) {
     w.begin_object();
     w.key(KEY_NAME);  w.text(synonym.name);
     write_identity(w, job, synonym, class_file);
     write_at(w, job, synonym);
-    id : _int64 = written_type_id(job.types, synonym.target);
+    id : long = written_type_id(job.types, synonym.target);
     if(id >= 0) { w.key(KEY_TYPE);  w.number(id); }
     w.end_object();
 }
 
 /** one value of an enum, with its number when the declaration fixes one */
-def write_enum_value(w: json_writer, job: declaration_job, class_file: _int64, value: sharp_enum_value) {
+def write_enum_value(w: json_writer, job: declaration_job, class_file: long, value: sharp_enum_value) {
     w.begin_object();
     w.key(KEY_NAME);  w.text(value.name);
     write_identity(w, job, value, class_file);

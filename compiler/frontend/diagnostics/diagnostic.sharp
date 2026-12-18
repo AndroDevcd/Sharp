@@ -44,8 +44,8 @@ import (
  *          .with_help("did you mean `string`?");
  */
 
-const SEVERITY_ERROR   : decimal = 0;
-const SEVERITY_WARNING : decimal = 1;
+const SEVERITY_ERROR   : double = 0;
+const SEVERITY_WARNING : double = 1;
 
 /**
  * A REPAIR: the change to the text that would put a mistake right
@@ -61,11 +61,11 @@ const SEVERITY_WARNING : decimal = 1;
  */
 class repair {
     title : string;
-    from : _int64;
-    to : _int64;
+    from : long;
+    to : long;
     text : string;
 
-    repair(title: string, from: _int64, to: _int64, text: string) {
+    repair(title: string, from: long, to: long, text: string) {
         self->title = title;
         self->from = from;
         self->to = to;
@@ -76,13 +76,13 @@ class repair {
 /** a second place in the source that helps to understand a diagnostic */
 class related_place {
     file : string;
-    source : _int8[];
+    source : char[];
     table : token_table;
-    from : _int64;
-    to : _int64;
+    from : long;
+    to : long;
     label : string;
 
-    related_place(file: string, source: _int8[], table: token_table, from: _int64, to: _int64, label: string) {
+    related_place(file: string, source: char[], table: token_table, from: long, to: long, label: string) {
         self->file = file;
         self->source = source;
         self->table = table;
@@ -93,16 +93,16 @@ class related_place {
 }
 
 class diagnostic {
-    severity : decimal = SEVERITY_ERROR;
+    severity : double = SEVERITY_ERROR;
     code : string;              // "E0301": a number to search for and to refer to
     message : string;           // one line: what is wrong
 
     // where: the file, its text, its line table, and the characters from..to
     file : string;
-    source : _int8[];
+    source : char[];
     table : token_table;
-    from : _int64;
-    to : _int64;
+    from : long;
+    to : long;
     label : string = "";        // written under the marked characters
 
     related := new list<related_place>();
@@ -110,8 +110,8 @@ class diagnostic {
     helps := new list<string>();        // what to do about it
     repairs : list<repair>?;            // for an editor: the changes that would put it right (null: none)
 
-    diagnostic(code: string, message: string, file: string, source: _int8[], table: token_table,
-               from: _int64, to: _int64) {
+    diagnostic(code: string, message: string, file: string, source: char[], table: token_table,
+               from: long, to: long) {
         self->code = code;
         self->message = message;
         self->file = file;
@@ -140,7 +140,7 @@ class diagnostic {
     }
 
     /** a second place, in the same file */
-    def with_related(from: _int64, to: _int64, text: string) : diagnostic {
+    def with_related(from: long, to: long, text: string) : diagnostic {
         related.add(new related_place(file, source, table, from, to, text));
         return self;
     }
@@ -152,7 +152,7 @@ class diagnostic {
     }
 
 /** for an editor: replacing the characters from..to by `text` puts it right (see `repair`) */
-    def with_repair(title: string, from: _int64, to: _int64, text: string) : diagnostic {
+    def with_repair(title: string, from: long, to: long, text: string) : diagnostic {
         if(repairs == null) { repairs = new list<repair>(); }
         repairs!!.add(new repair(title, from, to, text));
         return self;
@@ -164,7 +164,7 @@ class diagnostic {
     }
 }
 
-def new_error(code: string, message: string, file: string, source: _int8[], table: token_table,
-              from: _int64, to: _int64) : diagnostic {
+def new_error(code: string, message: string, file: string, source: char[], table: token_table,
+              from: long, to: long) : diagnostic {
     return new diagnostic(code, message, file, source, table, from, to);
 }

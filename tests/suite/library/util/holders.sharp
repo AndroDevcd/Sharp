@@ -8,7 +8,7 @@ import ( std.testing, std.util )
  */
 
 /* counts how often the lazy supplier below has run (a lambda can change an object, not a local) */
-supplier_runs : decimal = 0;
+supplier_runs : double = 0;
 
 def make_text(): string {
     supplier_runs++;
@@ -20,7 +20,7 @@ def call(action: ()()) {
     action();
 }
 
-def call_with(action: (int)(), n: int) {
+def call_with(action: (int_ref)(), n: int_ref) {
     action(n);
 }
 
@@ -96,17 +96,17 @@ tests "suite.library.util.holders" {
         }
 
         test "optional<int>" {
-            numbers := optional<int>.of(41);
-            expect(numbers.map({ n: int -> (int) return n + 1; }).value().value).should_be(42);
+            numbers := optional<int_ref>.of(41);
+            expect(numbers.map({ n: int_ref -> (int_ref) return n + 1; }).value().value).should_be(42);
         }
     }
 
     tests "either" {
-        good : either<string, int>;
-        bad : either<string, int>;
+        good : either<string, int_ref>;
+        bad : either<string, int_ref>;
         before_each {
-            good = either<string, int>.right(8080);
-            bad = either<string, int>.left("no port");
+            good = either<string, int_ref>.right(8080);
+            bad = either<string, int_ref>.left("no port");
         }
 
         test "right: is_right" { expect_true(good.is_right()); }
@@ -140,10 +140,10 @@ tests "suite.library.util.holders" {
         }
 
         test "map_right" {
-            next_port := good.map_right({ n: int -> (int) return n + 1; });
+            next_port := good.map_right({ n: int_ref -> (int_ref) return n + 1; });
             expect(next_port.right_value().value).should_be(8081);
         }
-        test "map_right leaves a left alone" { expect_true(bad.map_right({ n: int -> (int) return n + 1; }).is_left()); }
+        test "map_right leaves a left alone" { expect_true(bad.map_right({ n: int_ref -> (int_ref) return n + 1; }).is_left()); }
         test "map_left" {
             louder := bad.map_left({ s: string -> (string) return s + "!"; });
             expect(louder.left_value()).should_be("no port!");
@@ -162,7 +162,7 @@ tests "suite.library.util.holders" {
         }
         test "if_right" {
             note := new ref<string>("no port");
-            good.if_right({ n: int -> note.value = "right"; });
+            good.if_right({ n: int_ref -> note.value = "right"; });
             expect(note.value).should_be("right");
         }
         test "to_optional of a right" { expect_true(good.to_optional().is_present()); }
@@ -207,9 +207,9 @@ tests "suite.library.util.holders" {
 
         // the reason the class exists: a lambda changing something outside itself
         test "a lambda can change what a ref holds" {
-            total := new ref<int>(0);
-            call_with({ n: int -> total.value = total.value + n; }, 5);
-            call_with({ n: int -> total.value = total.value + n; }, 7);
+            total := new ref<int_ref>(0);
+            call_with({ n: int_ref -> total.value = total.value + n; }, 5);
+            call_with({ n: int_ref -> total.value = total.value + n; }, 7);
             expect(total.value.value).should_be(12);
         }
     }
@@ -498,9 +498,9 @@ tests "suite.library.util.holders" {
     }
 
     tests "bit_flags" {
-        read : decimal;
-        write : decimal;
-        execute : decimal;
+        read : double;
+        write : double;
+        execute : double;
         access : bit_flags;
         before_each {
             read = 1;

@@ -35,26 +35,26 @@ import (
 
 /** while, do-while, for: the shapes at the top of this file. `is_endless` leaves the condition out */
 def generate_loop(g: generator, loop: bound_loop) {
-    top : _int64 = g.b.new_label();
-    next : _int64 = g.b.new_label();
-    finish : _int64 = g.b.new_label();
-    kind : _int64 = loop.kind;
+    top : long = g.b.new_label();
+    next : long = g.b.new_label();
+    finish : long = g.b.new_label();
+    kind : long = loop.kind;
     record : closure_record? = pass_record_of(loop);
 
     if(kind == BS_FOR) {
         // (a `for` makes the record of its first pass before its start part: `i` lives there)
         if(record != null) { open_loop_record(g, record!!, false); }
         for_loop := loop as bound_for;
-        for(i : _int64 = 0; i < for_loop.initializers.size(); i++) { generate_statement(g, for_loop.initializers.at(i)); }
+        for(i : long = 0; i < for_loop.initializers.size(); i++) { generate_statement(g, for_loop.initializers.at(i)); }
     }
     g.b.place(top);
     if(kind == BS_WHILE && loop.is_endless == 0) {
-        condition : _int64 = condition_of(g, (loop as bound_while).condition);
+        condition : long = condition_of(g, (loop as bound_while).condition);
         g.b.jump_unless(condition, finish);
         g.b.release(condition);
     }
     if(kind == BS_FOR && loop.is_endless == 0 && (loop as bound_for).condition != null) {
-        condition : _int64 = condition_of(g, (loop as bound_for).condition!!);
+        condition : long = condition_of(g, (loop as bound_for).condition!!);
         g.b.jump_unless(condition, finish);
         g.b.release(condition);
     }
@@ -68,7 +68,7 @@ def generate_loop(g: generator, loop: bound_loop) {
     if(kind == BS_DO_WHILE) {
         do_loop := loop as bound_do_while;
         if(loop.is_endless == 0 && do_loop.condition != null) {
-            condition : _int64 = condition_of(g, do_loop.condition!!);
+            condition : long = condition_of(g, do_loop.condition!!);
             g.b.jump_if(condition, top);
             g.b.release(condition);
         } else {
@@ -94,35 +94,35 @@ def generate_loop(g: generator, loop: bound_loop) {
  * type and stored in it before the body runs.
  */
 def generate_foreach(g: generator, loop: bound_foreach) {
-    top : _int64 = g.b.new_label();
-    next : _int64 = g.b.new_label();
-    finish : _int64 = g.b.new_label();
+    top : long = g.b.new_label();
+    next : long = g.b.new_label();
+    finish : long = g.b.new_label();
 
-    array_slot : _int64 = g.slot_of(loop.array_variable, loop.unit, loop.node);
-    index_slot : _int64 = g.slot_of(loop.index_variable, loop.unit, loop.node);
-    collection : _int64 = value_of(g, loop.collection);
+    array_slot : long = g.slot_of(loop.array_variable, loop.unit, loop.node);
+    index_slot : long = g.slot_of(loop.index_variable, loop.unit, loop.node);
+    collection : long = value_of(g, loop.collection);
     g.b.copy(array_slot, collection, NARROW_NONE);
     g.b.release(collection);
     g.b.int_constant(index_slot, 0);
 
     g.b.place(top);
-    length : _int64 = g.b.temp(SLOT_INT);
+    length : long = g.b.temp(SLOT_INT);
     measured := g.b.emit(IR_LENGTH);
     measured.target = length;
     measured.first = array_slot;
-    more : _int64 = g.b.temp(SLOT_INT);
+    more : long = g.b.temp(SLOT_INT);
     g.b.binary(IR_INT_COMPARE, CMP_LT, more, index_slot, length);
     g.b.release(length);
     g.b.jump_unless(more, finish);
     g.b.release(more);
 
-    item : _int64 = g.temp_for(loop.item_type);
+    item : long = g.temp_for(loop.item_type);
     element := g.b.emit(IR_GET_ELEMENT);
     element.target = item;
     element.first = array_slot;
     element.second = index_slot;
     element.number = element_code_of(loop.item_type);
-    value : _int64 = converted(g, item, loop.item_conversion, loop.collection);
+    value : long = converted(g, item, loop.item_conversion, loop.collection);
     record : closure_record? = pass_record_of(loop);
     if(record != null) { open_loop_record(g, record!!, false); }
     store_local(g, loop.variable, value, loop.unit, loop.node);
@@ -133,7 +133,7 @@ def generate_foreach(g: generator, loop: bound_foreach) {
     leave_loop(g);
 
     g.b.place(next);
-    one : _int64 = g.b.temp(SLOT_INT);
+    one : long = g.b.temp(SLOT_INT);
     g.b.int_constant(one, 1);
     g.b.binary(IR_INT_BINARY, ARITH_ADD, index_slot, index_slot, one);
     g.b.release(one);
@@ -148,7 +148,7 @@ def pass_record_of(loop: bound_loop) : closure_record? {
 }
 
 /** a loop's body begins: `break` and `continue` inside it jump to these labels */
-def enter_loop(g: generator, loop: bound_statement, finish: _int64, next: _int64) {
+def enter_loop(g: generator, loop: bound_statement, finish: long, next: long) {
     g.loops.add(loop);
     g.break_labels.add(finish);
     g.continue_labels.add(next);
@@ -165,7 +165,7 @@ def leave_loop(g: generator) {
 def generate_jump(g: generator, statement: bound_statement) {
     loop : bound_loop? = null;
     leaves : list<bound_statement>? = null;
-    broken : _int64 = 0;
+    broken : long = 0;
     if(statement.kind == BS_BREAK) {
         jump := statement as bound_break;
         loop = jump.loop;
@@ -178,7 +178,7 @@ def generate_jump(g: generator, statement: bound_statement) {
         broken = jump.broken;
     }
     if(broken == 1 || loop == null) { g.stop("a jump reported as wrong", statement.unit, statement.node); }
-    way : _int64 = WAY_CONTINUE;
+    way : long = WAY_CONTINUE;
     if(statement.kind == BS_BREAK) { way = WAY_BREAK; }
     leave_by(g, way, loop, leaves!!, 0, statement.unit, statement.node);
 }

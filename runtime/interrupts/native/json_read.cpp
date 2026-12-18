@@ -33,6 +33,7 @@
 // THE COLLECTOR MAY RUN whenever memory is asked for. An object never moves, and every new one
 // is stored into its place before the next is made.
 //
+#include "../../types/field_places.h"
 #include "json_read.h"
 #include <cerrno>
 #include <cmath>
@@ -52,12 +53,15 @@ struct plan_view {
     bool rules = false;
 
     bool of(sharp_object *plan) {
-        if(plan == nullptr || !plan->is_instance() || plan->length() < 5) return false;
-        keys = plan->object_field(0);
-        kinds = plan->object_field(1);
-        plans = plan->object_field(2);
-        enums = plan->object_field(3);
-        rules = plan->number_field(4).i != 0;
+        // the fields of a std.data#json_read_plan, by name (types/field_places.h)
+        static const char *const PLAN_NAMES[5] = { "keys", "kinds", "plans", "enums", "rules" };
+        static thread_local field_places<5> plan_fields;
+        if(plan == nullptr || !plan->is_instance() || !plan_fields.of_class(vm.classes + plan->class_id(), PLAN_NAMES)) return false;
+        keys = plan->ref_field(plan_fields.at[0].offset);
+        kinds = plan->ref_field(plan_fields.at[1].offset);
+        plans = plan->ref_field(plan_fields.at[2].offset);
+        enums = plan->ref_field(plan_fields.at[3].offset);
+        rules = plan->whole_field_at(plan_fields.at[4].offset, plan_fields.at[4].kind) != 0;
         if(keys != nullptr && !keys->is_object_array()) return false;
         count = keys == nullptr ? 0 : (Int) keys->length();
         if(count > 0 && (kinds == nullptr || !kinds->is_object_array() || (Int) kinds->length() != count
@@ -85,6 +89,23 @@ inline void put_object(sharp_object *owner, object *slot, sharp_object *value) {
     store_object(slot, value);
     write_barrier(owner, value, slot);
 }
+
+// the fields of a std#list and of an enum value, by name (types/field_places.h)
+static const char *const LIST_NAMES[2] = { "n_elements", "data" };
+static thread_local field_places<2> list_fields;
+static const char *const ENUM_NAMES[2] = { "name", "ordinal" };
+static thread_local field_places<2> enum_fields;
+
+/** is this a std#list (a count and an array where a list has them)? */
+inline bool list_like(sharp_object *o) {
+    return o != nullptr && o->is_instance() && list_fields.of_class(vm.classes + o->class_id(), LIST_NAMES)
+           && !list_fields.at[0].reference && list_fields.at[1].reference;
+}
+inline Int list_count(sharp_object *list) { return list->whole_field_at(list_fields.at[0].offset, list_fields.at[0].kind); }
+inline void set_list_count(sharp_object *list, Int count) { list->set_whole_field_at(list_fields.at[0].offset, list_fields.at[0].kind, count); }
+
+/** field number `n` of the class of `o`: where it is, and its kind */
+inline const sharp_field& field_number(sharp_object *o, Int n) { return vm.classes[o->class_id()].fields[n]; }
 
 /** the text, and where in it: every function answers false for what the reader in Sharp would refuse */
 struct reader {
@@ -323,8 +344,9 @@ sharp_object* enum_value(sharp_object *values, std::string_view name) {
     if(values == nullptr || !values->is_object_array()) return nullptr;
     for(Int i = 0; i < (Int) values->length(); i++) {
         sharp_object *value = values->object_at(i);
-        if(value == nullptr || !value->is_instance() || value->length() < 2) continue;
-        sharp_object *own = value->object_field(0);
+        if(value == nullptr || !value->is_instance()) continue;
+        if(!enum_fields.of_class(vm.classes + value->class_id(), ENUM_NAMES) || !enum_fields.at[0].reference) continue;
+        sharp_object *own = value->ref_field(enum_fields.at[0].offset);
         if(own != nullptr && own->holds_numbers() && own->holds_bytes() && own->text() == name) return value;
     }
     return nullptr;
@@ -366,21 +388,20 @@ struct filling {
 
     /** the array of a std#list with room for one more item; null when `list` is not what it should be */
     static sharp_object* room_in(sharp_object *list, Int &used) {
-        used = list->number_field(0).i;
-        sharp_object *data = list->object_field(1);
+        if(!list_like(list)) return nullptr;
+        used = list_count(list);
+        sharp_object *data = list->ref_field(list_fields.at[1].offset);
         if(used < 0 || data == nullptr || !data->is_array() || used > (Int) data->length()) return nullptr;
         if(used == (Int) data->length()) {
             sharp_object *bigger = create_resized(data, used < 5 ? 10 : used * 2);
-            put_object(list, list->field_slot(1), bigger);
+            put_object(list, list->field_ref(list_fields.at[1].offset), bigger);
             data = bigger;
         }
         return data;
     }
 
     static bool is_list(sharp_object *made) {
-        if(made == nullptr || !made->is_instance() || made->length() < 2) return false;
-        const bool *numbers = number_slots_of(made);
-        return numbers != nullptr && numbers[0] && !numbers[1];
+        return list_like(made);
     }
 
     /** what the program made for the request: into its place */
@@ -393,7 +414,7 @@ struct filling {
             plan_view plan;
             sharp_object *p = slot(1);
             if(asked != ASKED_OBJECT || !plan.of(p)) return false;
-            if((vm.classes + made->class_id())->instanceFields != plan.count || (Int) made->length() != plan.count) return false;
+            if((vm.classes + made->class_id())->instanceFields != plan.count) return false;
             set_slot(3, made);
             if(!push(false, made, p, 0)) return false;
             set_slot(0, nullptr);
@@ -413,8 +434,8 @@ struct filling {
             inner = plan.plans->object_at(field);
             plan_view of_made;
             if(!of_made.of(inner)) return false;
-            if((vm.classes + made->class_id())->instanceFields != of_made.count || (Int) made->length() != of_made.count) return false;
-        } else if(!is_list(made) || made->number_field(0).i != 0) {
+            if((vm.classes + made->class_id())->instanceFields != of_made.count) return false;
+        } else if(!is_list(made) || list_count(made) != 0) {
             return false;
         }
 
@@ -424,9 +445,9 @@ struct filling {
             sharp_object *data = room_in(owner, used);
             if(data == nullptr || !data->is_object_array()) return false;
             put_object(data, data->slot_at(used), made);
-            owner->number_field(0).i = used + 1;
+            set_list_count(owner, used + 1);
         } else {
-            put_object(owner, owner->field_slot(field), made);
+            put_object(owner, owner->field_ref(field_number(owner, field).address), made);
         }
         if(!push(asked == ASKED_LIST, made, asked == ASKED_LIST ? owner_plan : inner, field)) return false;
         set_slot(0, nullptr);
@@ -506,7 +527,7 @@ struct filling {
             case 's': {
                 std::string_view text;
                 if(!reference || c != '"' || !r.string(text)) return NOT_READ;
-                put_object(target, target->field_slot(field), create_string(text));
+                put_object(target, target->field_ref(info.address), create_string(text));
                 return 0;
             }
             case 'b': {
@@ -515,15 +536,15 @@ struct filling {
                 else if(c == 'f' && r.word("false", 5)) value = false;
                 else return NOT_READ;
                 if(type > type_var) return NOT_READ;
-                if(type == type_var) target->number_field(field).d = value ? 1 : 0;
-                else target->number_field(field).i = value ? 1 : 0;
+                if(type == type_var) target->set_decimal_field_at(info.address, value ? 1 : 0);
+                else target->set_whole_field_at(info.address, info.kind, value ? 1 : 0);
                 return 0;
             }
             case 'n': {
                 double d;
                 if((c != '-' && !reader::is_digit(c)) || !r.number(d) || type > type_var) return NOT_READ;
-                if(type == type_var) target->number_field(field).d = d;
-                else if(fits(d, type)) target->number_field(field).i = (int64_t) d;
+                if(type == type_var) target->set_decimal_field_at(info.address, d);
+                else if(fits(d, type)) target->set_whole_field_at(info.address, info.kind, (int64_t) d);
                 else return NOT_READ;
                 return 0;
             }
@@ -537,7 +558,7 @@ struct filling {
                 std::string_view text;
                 if(!reference || c != '"' || !r.string(text)) return NOT_READ;
                 sharp_object *value = enum_value(plan.enums->object_at(field), text);
-                if(value != nullptr) put_object(target, target->field_slot(field), value);
+                if(value != nullptr) put_object(target, target->field_ref(info.address), value);
                 return 0;
             }
             case 'o':
@@ -594,7 +615,7 @@ struct filling {
             sharp_object *data = room_in(list, used);
             if(data == nullptr || !data->is_object_array()) return NOT_READ;
             put_object(data, data->slot_at(used), nullptr);
-            list->number_field(0).i = used + 1;
+            set_list_count(list, used + 1);
             return 0;
         }
         if(each == 'o') {
@@ -632,7 +653,7 @@ struct filling {
                 return NOT_READ;
             }
         }
-        list->number_field(0).i = used + 1;
+        set_list_count(list, used + 1);
         return 0;
     }
 

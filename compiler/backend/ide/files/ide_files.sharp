@@ -43,8 +43,8 @@ class ide_files {
         if(recent_unit == unit) { return recent_file!!; }
         found : ide_file? = null;
         if(slots != null) {
-            size : _int64 = sizeof(slots);
-            slot : _int64 = home_slot_of(unit, size);
+            size : long = sizeof(slots);
+            slot : long = home_slot_of(unit, size);
             candidate : ide_file? = slots!![slot];
             while(candidate != null) {
                 if(candidate!!.unit == unit) { found = candidate; break; }
@@ -60,12 +60,12 @@ class ide_files {
 
     /** put every file into `slots` (twice as many slots as files, so the searches stay short) */
     def index_units() {
-        count : _int64 = all.size();
-        size : _int64 = count * 2 + 1;
+        count : long = all.size();
+        size : long = count * 2 + 1;
         slots = new ide_file[size];
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             f := all.at(i);
-            slot : _int64 = home_slot_of(f.unit, size);
+            slot : long = home_slot_of(f.unit, size);
             while(slots!![slot] != null) { slot = (slot + 1) % size; }
             slots!![slot] = f;
         }
@@ -77,35 +77,35 @@ class ide_files {
     }
 
     /** the number of a unit's file */
-    def index_of(unit: source_unit) : _int64 {
+    def index_of(unit: source_unit) : long {
         return of_unit(unit).index;
     }
 
-    def count() : _int64 {
+    def count() : long {
         return all.size();
     }
 
-    def at(index: _int64) : ide_file {
+    def at(index: long) : ide_file {
         return all.at(index);
     }
 }
 
 /** the slot a unit's search starts in: a number from the length of its path and the size of its text */
-def home_slot_of(unit: source_unit, slot_count: _int64) : _int64 {
-    number : _int64 = sizeof(unit.file.data) * 7919;
+def home_slot_of(unit: source_unit, slot_count: long) : long {
+    number : long = sizeof(unit.file.data) * 7919;
     if(unit.parsed != null) { number = number + sizeof(unit.parsed!!.source); }
     return number % slot_count;
 }
 
 /** -1, 0 or 1: how two paths compare byte by byte (what makes the numbering the same on every run) */
-def compare_paths(a: string, b: string) : decimal {
-    x : _int8[]? = a.data;
-    y : _int8[]? = b.data;
-    n : _int64 = sizeof(x);
-    m : _int64 = sizeof(y);
-    for(i : _int64 = 0; i < n && i < m; i++) {
-        p : _int64 = x!![i];
-        q : _int64 = y!![i];
+def compare_paths(a: string, b: string) : double {
+    x : char[]? = a.data;
+    y : char[]? = b.data;
+    n : long = sizeof(x);
+    m : long = sizeof(y);
+    for(i : long = 0; i < n && i < m; i++) {
+        p : long = x!![i];
+        q : long = y!![i];
         if(p < 0) { p = p + 256; }
         if(q < 0) { q = q + 256; }
         if(p < q) { return 0 - 1; }
@@ -119,12 +119,12 @@ def compare_paths(a: string, b: string) : decimal {
 /** the files of the program, sorted by path and numbered */
 def collect_files(units: list<source_unit>) : ide_files {
     files := new ide_files();
-    for(i : _int64 = 0; i < units.size(); i++) {
+    for(i : long = 0; i < units.size(); i++) {
         made := new ide_file(units.at(i));
         files.all.add(made);
     }
-    files.all.sort({ a: ide_file, b: ide_file -> (decimal) return compare_paths(a.path, b.path); });
-    for(i : _int64 = 0; i < files.all.size(); i++) {
+    files.all.sort({ a: ide_file, b: ide_file -> (double) return compare_paths(a.path, b.path); });
+    for(i : long = 0; i < files.all.size(); i++) {
         files.all.at(i).index = i;
         files.by_path.put(files.all.at(i).path, files.all.at(i));
     }

@@ -31,7 +31,7 @@ uptime := gui.state(0);
 density := gui.state(1);
 
 /** a colour for item number n: the same n always gives the same colour */
-def tint_of(n: _int64) : color {
+def tint_of(n: long) : color {
     return rgb(70 + (n * 53) % 150, 80 + (n * 29) % 130, 110 + (n * 71) % 120);
 }
 
@@ -43,8 +43,8 @@ class to_settings base route { }
 
 /** one item, opened on top of whichever tab asked for it */
 class to_item base route {
-    number : _int64;
-    to_item(n: _int64) { number = n; }
+    number : long;
+    to_item(n: long) { number = n; }
 }
 
 // ============================================================================ the app: its screens, in one list
@@ -85,7 +85,7 @@ class grid_screen base composable {
 
     override def build() : element {
         t := gui.current_theme();
-        gap_between : decimal = 12;
+        gap_between : double = 12;
         if(density.value == 0) { gap_between = 6; }
         if(density.value == 2) { gap_between = 20; }
 
@@ -95,7 +95,7 @@ class grid_screen base composable {
             lazy_column(modifier().grow(1).fill_width()) {
                 item {
                     grid_fit(170, modifier().fill_width().padding(16)) {
-                        for(i : _int64 = 1; i <= 24; i++) {
+                        for(i : long = 1; i <= 24; i++) {
                             product_card(i, t);
                         }
                     }.gap(gap_between);
@@ -105,7 +105,7 @@ class grid_screen base composable {
     }
 
     /** one card: a coloured picture area with a fixed shape, and two lines of text; the whole card is clickable */
-    def product_card(n: _int64, t: theme) {
+    def product_card(n: long, t: theme) {
         card := modifier().background(t.surface).corner(10).shadow(6).click { nav.go(to_item(n)); };
         column(card) {
             // a 4:3 picture area, whatever width the grid gives the card
@@ -138,14 +138,14 @@ class list_screen base composable {
                 item {
                     text("5000 rows, built only as they scroll into view").dim();
                 }
-                items(5000) { i: _int64 ->
+                items(5000) { i: long ->
                     list_row(i + 1);
                 }
             }.gap(6);
         };
     }
 
-    def list_row(n: _int64) {
+    def list_row(n: long) {
         t := gui.current_theme();
         line := modifier().fill_width().padding(12, 10).background(t.surface).corner(8).click { nav.go(to_item(n)); };
         row(line) {
@@ -233,11 +233,11 @@ class settings_screen base composable {
 
 class item_screen base composable {
     nav : navigator;
-    number : _int64;
+    number : long;
     wanted := state(1);             // how many
     confirm := state(0);            // is the "added" dialog open
 
-    item_screen(n: navigator, which: _int64) {
+    item_screen(n: navigator, which: long) {
         nav = n;
         number = which;
     }

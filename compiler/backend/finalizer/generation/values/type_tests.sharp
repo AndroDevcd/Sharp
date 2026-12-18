@@ -14,7 +14,7 @@ import (
  * TESTS OF A VALUE: `is` AND `sizeof` (doc/codegen.md 4.5, 6.7, 6.8)
  *
  *      shape is square         movl %shape; is ebx, <address of square>      1 or 0; null gives 0
- *      value is _int8[]        movl %value; is ebx, <VM type of _int8>       a number array of that type
+ *      value is char[]        movl %value; is ebx, <VM type of char>       a number array of that type
  *      value is object         "is not null": `object` is every object and every array (`is_an_object`)
  *      sizeof(items)           movl %items; sizeof ebx                        the length; 0 for null
  *      sizeof(new point())     the same instruction on an object: the number of its KEPT instance
@@ -25,12 +25,12 @@ import (
  * a `constant`: the operand is still evaluated when it has an effect, then the
  * answer is written (`value_of`).
  */
-def is_value(g: generator, e: bound_is) : _int64 {
-    value : _int64 = value_of(g, e.operand);
+def is_value(g: generator, e: bound_is) : long {
+    value : long = value_of(g, e.operand);
     if(e.constant != null) {
-        // known while compiling (`5 is _int64`, a class tested against itself): the operand ran for its effect
+        // known while compiling (`5 is long`, a class tested against itself): the operand ran for its effect
         g.b.release(value);
-        target : _int64 = g.b.temp(SLOT_INT);
+        target : long = g.b.temp(SLOT_INT);
         g.b.int_constant(target, e.constant!!.integer);
         return target;
     }
@@ -53,7 +53,7 @@ def is_value(g: generator, e: bound_is) : _int64 {
         g.stop("`is " + tested.to_text() + "`", e.unit, e.node);
     }
     g.b.release(value);
-    target : _int64 = g.b.temp(SLOT_INT);
+    target : long = g.b.temp(SLOT_INT);
     made.target = target;
     return target;
 }
@@ -64,9 +64,9 @@ def is_value(g: generator, e: bound_is) : _int64 {
  * of objects from any other object, so "is not null" is all there is to ask
  * (the C++ compiler answers 1 without looking, for null too: codegen.md 10, G29).
  */
-def is_an_object(g: generator, value: _int64) : _int64 {
+def is_an_object(g: generator, value: long) : long {
     g.b.release(value);
-    target : _int64 = g.b.temp(SLOT_INT);
+    target : long = g.b.temp(SLOT_INT);
     test := g.b.emit(IR_IS_NULL);
     test.target = target;
     test.first = value;
@@ -77,11 +77,11 @@ def is_an_object(g: generator, value: _int64) : _int64 {
 }
 
 /** `sizeof(v)`: the length of an array, the number of kept fields of an object; 0 for null (above) */
-def sizeof_value(g: generator, e: bound_sizeof) : _int64 {
-    value : _int64 = value_of(g, e.operand);
+def sizeof_value(g: generator, e: bound_sizeof) : long {
+    value : long = value_of(g, e.operand);
     if(g.b.kind_of(value) != SLOT_REF) { g.stop("`sizeof` of a plain number", e.unit, e.node); }
     g.b.release(value);
-    target : _int64 = g.b.temp(SLOT_INT);
+    target : long = g.b.temp(SLOT_INT);
     length := g.b.emit(IR_LENGTH);
     length.target = target;
     length.first = value;

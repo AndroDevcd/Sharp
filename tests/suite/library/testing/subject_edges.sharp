@@ -27,14 +27,14 @@ import (
 
 /** counts what the real classes do: a mock must leave these alone */
 class edge_work {
-    static axles_made : _int64 = 0;
-    static trailers_made : _int64 = 0;
-    static links_made : _int64 = 0;
+    static axles_made : long = 0;
+    static trailers_made : long = 0;
+    static links_made : long = 0;
 }
 
 class edge_axle {
     edge_axle() { edge_work.axles_made = edge_work.axles_made + 1; }
-    def grip() : decimal { return 0.7; }
+    def grip() : double { return 0.7; }
 }
 
 // ---------------------------------------------------------------- same_class
@@ -52,7 +52,7 @@ class edge_car {
 
 /** makes one edge_pair when asked, and none while that one is being made */
 class edge_twin {
-    static making : _int64 = 0;
+    static making : long = 0;
 
     static def of_pair() : edge_pair? {
         if(making == 1) { return null; }
@@ -89,7 +89,7 @@ class edge_early {
 /** the third `edge_gateway`: this module's own */
 class edge_gateway {
     def where() : string { return "this module's gateway"; }
-    def charge(amount: _int64) : bool { return true; }
+    def charge(amount: long) : bool { return true; }
 }
 
 /** a class of this module on top of one of another: `pay` is written in the shop's file */
@@ -103,7 +103,7 @@ class edge_kiosk base suite.library.testing.edge_shop#shop_till {
 class edge_store<t> {
     private kept : list<t> = new list<t>();
     def put(item: t) { kept.add(item); }
-    def count() : _int64 { return kept.size(); }
+    def count() : long { return kept.size(); }
     def first() : t? {
         if(kept.size() == 0) { return null; }
         return kept.at(0);
@@ -112,12 +112,12 @@ class edge_store<t> {
 
 interface edge_source<t> {
     def next() : t?;
-    def left() : _int64;
+    def left() : long;
 }
 
 class edge_text_source : edge_source<string> {
     override def next() : string? { return "real"; }
-    override def left() : _int64 { return 9; }
+    override def left() : long { return 9; }
 }
 
 class edge_desk {
@@ -127,7 +127,7 @@ class edge_desk {
     inject feed : edge_source<string>;
     inject names : list<string>;
 
-    def work() : _int64 {
+    def work() : long {
         orders.put("an order");
         return orders.count() + feed.left();
     }
@@ -156,11 +156,11 @@ component edge_parts {
 
 /** every function says what it gives back only through its value */
 class edge_till {
-    count : _int64 = 3;
+    count : long = 3;
     keeper : edge_axle? = null;
 
     def total() := count * 2;
-    def scaled(by: decimal) := by * 1.5;
+    def scaled(by: double) := by * 1.5;
     def open() := count > 0;
     def label() := "till " + count;
     def owner() := keeper;
@@ -173,19 +173,19 @@ class edge_till {
 
 class edge_link {
     edge_link() { edge_work.links_made = edge_work.links_made + 1; }
-    def send(amount: _int64) : bool { return true; }
+    def send(amount: long) : bool { return true; }
 }
 
 /** a class to MOCK that injects something itself */
 class edge_remote {
     inject link : edge_link;
-    def charge(amount: _int64) : bool { return link.send(amount); }
+    def charge(amount: long) : bool { return link.send(amount); }
 }
 
 /** a class to make with subject<...>() whose constructor takes nothing */
 class edge_trailer {
     inject wheels : edge_axle;
-    loaded : _int64 = 0;
+    loaded : long = 0;
 
     edge_trailer() {
         loaded = 12;
@@ -197,17 +197,17 @@ class edge_trailer {
 
 /** what a thread found, for the main thread to check */
 class edge_found {
-    wrong : _int64 = 0;         // how many things were not as they must be
-    done : _int64 = 0;
+    wrong : long = 0;         // how many things were not as they must be
+    done : long = 0;
     shared : edge_axle?;        // a mock every thread calls
 }
 
 /** make subjects, each with its own mocks, and use them */
 def edge_make_subjects(args: object[]) : int {
     found := args[0] as edge_found;
-    for(i : _int64 = 0; i < 40; i++) {
+    for(i : long = 0; i < 40; i++) {
         ride := subject<edge_car>(false);
-        grip : decimal = 0.1 + i;
+        grip : double = 0.1 + i;
         given { ride.front.grip(); }.returns(grip);
         if(ride.front.grip() != grip) { found.wrong = found.wrong + 1; }
         if(ride.rear.grip() != 0) { found.wrong = found.wrong + 1; }
@@ -221,7 +221,7 @@ def edge_make_subjects(args: object[]) : int {
 /** call one mock many times */
 def edge_call_shared(args: object[]) : int {
     found := args[0] as edge_found;
-    for(i : _int64 = 0; i < 500; i++) {
+    for(i : long = 0; i < 500; i++) {
         if(found.shared!!.grip() != 0.4) { found.wrong = found.wrong + 1; }
     }
     found.done = 1;
@@ -237,7 +237,7 @@ def edge_argument(value: object) : object[] {
 tests "suite.library.testing.subject_edges" {
     tests "same_class" {
         test "a car its constructor makes is an ordinary car: the mocks are the subject's" {
-            before : _int64 = edge_work.axles_made;
+            before : long = edge_work.axles_made;
             ride := subject<edge_car>(true);
             expect_true(ride.front is mock_holder);
             expect_true(ride.rear is mock_holder);
@@ -281,12 +281,12 @@ tests "suite.library.testing.subject_edges" {
         test "subjects made on four threads at once: each has its own mocks" {
             results := new list<edge_found>();
             workers := new list<thread>();
-            for(i : _int64 = 0; i < 4; i++) {
+            for(i : long = 0; i < 4; i++) {
                 results.add(new edge_found());
                 workers.add(new thread("subjects " + i, edge_make_subjects));
                 workers.at(i).start(edge_argument(results.at(i)));
             }
-            for(i : _int64 = 0; i < 4; i++) {
+            for(i : long = 0; i < 4; i++) {
                 workers.at(i).join();
                 expect(results.at(i).done).named("thread " + i + " ran to its end").should_be(1);
                 expect(results.at(i).wrong).named("thread " + i + ": things that were not right").should_be(0);
@@ -297,13 +297,13 @@ tests "suite.library.testing.subject_edges" {
             given { tires.grip(); }.returns(0.4);
             results := new list<edge_found>();
             workers := new list<thread>();
-            for(i : _int64 = 0; i < 4; i++) {
+            for(i : long = 0; i < 4; i++) {
                 results.add(new edge_found());
                 results.at(i).shared = tires;
                 workers.add(new thread("calls " + i, edge_call_shared));
                 workers.at(i).start(edge_argument(results.at(i)));
             }
-            for(i : _int64 = 0; i < 4; i++) {
+            for(i : long = 0; i < 4; i++) {
                 workers.at(i).join();
                 expect(results.at(i).wrong).named("thread " + i + ": answers that were not 0.4").should_be(0);
             }
@@ -318,7 +318,7 @@ tests "suite.library.testing.subject_edges" {
             worker.start(edge_argument(found));
             // (while the thread calls, this one keeps writing givens for another mock)
             other := mock<edge_axle>();
-            for(i : _int64 = 0; i < 200; i++) {
+            for(i : long = 0; i < 200; i++) {
                 given { other.grip(); }.returns(0.9);
             }
             worker.join();
@@ -481,21 +481,21 @@ tests "suite.library.testing.subject_edges" {
 
     tests "set_up" {
         test "a mocked class that injects: its fields are empty, nothing is asked for" {
-            before : _int64 = edge_work.links_made;
+            before : long = edge_work.links_made;
             far := mock<edge_remote>();
             expect_null(far.link);
             expect_false(far.charge(5));
             expect(edge_work.links_made - before).named("links made").should_be(0);
         }
         test "in a subject's field too: a mock's own injected fields are not filled" {
-            before : _int64 = edge_work.links_made;
+            before : long = edge_work.links_made;
             holder := subject<edge_remote_user>();
             expect_true(holder.far is mock_holder);
             expect_null(holder.far.link);
             expect(edge_work.links_made - before).named("links made").should_be(0);
         }
         test "subject<t>() without arguments runs the constructor that takes none" {
-            before : _int64 = edge_work.trailers_made;
+            before : long = edge_work.trailers_made;
             pulled := subject<edge_trailer>();
             expect(pulled.loaded).should_be(12);
             expect(edge_work.trailers_made - before).should_be(1);
@@ -539,15 +539,15 @@ tests "suite.library.testing.subject_edges" {
  * error where `mock_state()` was called.
  */
 class edge_named {
-    made : _int64 = 4;
+    made : long = 4;
     sharp_mock_args : string = "a";
-    def mock_state() : _int64 { return 1; }
-    def mock_made() : _int64 { return 2; }
-    def found(made: _int64, sharp_mock_answer: string) : string { return sharp_mock_answer; }
+    def mock_state() : long { return 1; }
+    def mock_made() : long { return 2; }
+    def found(made: long, sharp_mock_answer: string) : string { return sharp_mock_answer; }
 }
 
 interface edge_maker {
-    def mock_made() : _int64;
+    def mock_made() : long;
     def mock_state() : string;
 }
 

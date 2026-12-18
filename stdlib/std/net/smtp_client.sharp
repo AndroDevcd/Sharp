@@ -4,9 +4,9 @@ import ( std.io, std.data, std.crypto )
 
 /** the server said no (or something that is not an SMTP answer): `code` is its three digit code (0: the connection ended, or the answer was no SMTP answer) */
 class smtp_exception base io_exception {
-    code : _int64;
+    code : long;
 
-    public smtp_exception(code: _int64, message: string?) -> base(message) {
+    public smtp_exception(code: long, message: string?) -> base(message) {
         self->code = code;
     }
 
@@ -16,10 +16,10 @@ class smtp_exception base io_exception {
 
 /** one answer of the server: its code and its lines (the text after the code, one per line of a multi-line answer) */
 class smtp_reply {
-    code : _int64;
+    code : long;
     lines : list<string>;
 
-    smtp_reply(code: _int64, lines: list<string>) {
+    smtp_reply(code: long, lines: list<string>) {
         self->code = code;
         self->lines = lines;
     }
@@ -74,17 +74,17 @@ class smtp_reply {
  *      Java comparison: Jakarta Mail's Transport.send / SMTPTransport. Python: smtplib.SMTP / SMTP_SSL. Go: net/smtp.
  */
 class smtp_client {
-    static const NONE : _int64 = 0;
-    static const STARTTLS : _int64 = 1;
-    static const IMPLICIT_TLS : _int64 = 2;
-    static const STARTTLS_IF_OFFERED : _int64 = 3;
+    static const NONE : long = 0;
+    static const STARTTLS : long = 1;
+    static const IMPLICIT_TLS : long = 2;
+    static const STARTTLS_IF_OFFERED : long = 3;
 
     /** how the connection is protected (see above); STARTTLS without saying */
-    security : _int64 = 1;
+    security : long = 1;
     /** the name this client says in EHLO: a domain, or an address in brackets ("[192.0.2.1]"); "localhost" without saying */
     hello_name : string = "localhost";
     /** milliseconds of silence after which a read gives up (30000) */
-    timeout_ms : _int64 = 30000;
+    timeout_ms : long = 30000;
     /** send a password over a connection without TLS (false) */
     allow_plain_auth : bool = false;
     /** force "PLAIN", "LOGIN", "CRAM-MD5" or "XOAUTH2" ("" chooses) */
@@ -92,35 +92,35 @@ class smtp_client {
     /** use PIPELINING when the server has it (true) */
     pipelining : bool = true;
     /** the biggest message to send, in bytes (0: no limit of ours) */
-    most_size : _int64 = 0;
+    most_size : long = 0;
     /** fail when a recipient is rejected (true) instead of sending to the others */
     reject_partial : bool = true;
 
     private host : string;
-    private port : _int64;
+    private port : long;
     private wire : connection? = null;
     private secure : bool = false;
     private user : string = "";
     private secret : string = "";
     private is_token : bool = false;
     private extensions := new list<string>();
-    private largest : _int64 = 0;
+    private largest : long = 0;
     private logged_in : bool = false;
     private upgrade : (connection)(connection)? = null;
     // what was read and not used yet
-    private chunk : _int8[] = new _int8[0];
-    private chunk_at : _int64 = 0;
-    private chunk_end : _int64 = 0;
-    private static const MOST_LINE : _int64 = 4096;
+    private chunk : char[] = new char[0];
+    private chunk_at : long = 0;
+    private chunk_end : long = 0;
+    private static const MOST_LINE : long = 4096;
 
     /** a client for the server at `host`, `port` (587 submission with STARTTLS, 465 with IMPLICIT_TLS, 25 between servers) */
-    smtp_client(host: string, port: _int64) {
+    smtp_client(host: string, port: long) {
         self->host = host;
         self->port = port;
         if(port == 465) { security = 2; }
     }
 
-    smtp_client(host: string, port: _int64, security: _int64) {
+    smtp_client(host: string, port: long, security: long) {
         self->host = host;
         self->port = port;
         self->security = security;
@@ -167,13 +167,13 @@ class smtp_client {
 
     private def write_text(text: string) {
         if(wire == null) { throw new smtp_exception(0, "the connection is closed"); }
-        bytes : _int8[] = text.data ?: new _int8[0];
+        bytes : char[] = text.data ?: new char[0];
         wire!!.write(bytes, sizeof(bytes));
     }
 
     /** one command line: `text` and CRLF (a CR or LF in the text is refused) */
     private def command(text: string) {
-        for(i : _int64 = 0; i < sizeof(text.data); i++) {
+        for(i : long = 0; i < sizeof(text.data); i++) {
             if(text.data!![i] == 13 || text.data!![i] == 10 || text.data!![i] == 0) { throw new illegal_argument_exception("an SMTP command cannot hold a line break"); }
         }
         write_text(text + "\r\n");
@@ -190,7 +190,7 @@ class smtp_client {
                 chunk_end = sizeof(chunk);
                 if(chunk_end == 0) { throw new smtp_exception(0, "the server closed the connection" + (line.length() > 0 ? " in the middle of a line" : "")); }
             }
-            ch : _int64 = chunk[chunk_at] & 0xFF;
+            ch : long = chunk[chunk_at] & 0xFF;
             chunk_at++;
             if(ch == 10) { break; }
             if(line.length() >= MOST_LINE) { throw new smtp_exception(0, "the server sent a line of more than " + MOST_LINE + " characters"); }
@@ -203,14 +203,14 @@ class smtp_client {
     /** the whole answer: lines "250-..." until one "250 ..." */
     private def read_reply() : smtp_reply {
         lines := new list<string>();
-        code : _int64 = 0 - 1;
+        code : long = 0 - 1;
         while(true) {
             line : string = read_line();
-            n : _int64 = sizeof(line.data);
+            n : long = sizeof(line.data);
             if(n < 3 || line.data!![0] < '2' || line.data!![0] > '5' || line.data!![1] < '0' || line.data!![1] > '9' || line.data!![2] < '0' || line.data!![2] > '9') {
                 throw new smtp_exception(0, "the server's answer is not SMTP: `" + shown(line) + "`");
             }
-            this_code : _int64 = (line.data!![0] - '0') * 100 + (line.data!![1] - '0') * 10 + (line.data!![2] - '0');
+            this_code : long = (line.data!![0] - '0') * 100 + (line.data!![1] - '0') * 10 + (line.data!![2] - '0');
             if(code >= 0 && this_code != code) { throw new smtp_exception(0, "the lines of one answer have different codes: `" + shown(line) + "`"); }
             code = this_code;
             if(n > 3 && line.data!![3] != ' ' && line.data!![3] != '-') { throw new smtp_exception(0, "the server's answer is not SMTP: `" + shown(line) + "`"); }
@@ -227,15 +227,15 @@ class smtp_client {
     }
 
     /** a command and its answer, which must have a code in `first` to `last` */
-    private def ask(text: string, first: _int64, last: _int64) : smtp_reply {
+    private def ask(text: string, first: long, last: long) : smtp_reply {
         command(text);
         return expect_code(read_reply(), first, last, text);
     }
 
-    private static def expect_code(answer: smtp_reply, first: _int64, last: _int64, what: string) : smtp_reply {
+    private static def expect_code(answer: smtp_reply, first: long, last: long, what: string) : smtp_reply {
         if(answer.code < first || answer.code > last) {
             name : string = what;
-            space : _int64 = io_strings.index_of(what, ' ') as _int64;
+            space : long = io_strings.index_of(what, ' ') as long;
             if(space > 0) { name = io_strings.slice(what, 0, space); }
             if(io_strings.starts_with(what, "AUTH")) { name = "AUTH"; }
             throw new smtp_exception(answer.code, name + " was answered " + answer.code + " " + shown(answer.text()));
@@ -283,7 +283,7 @@ class smtp_client {
     }
 
     private def has_extension(name: string) : bool {
-        for(i : _int64 = 0; i < extensions.size(); i++) {
+        for(i : long = 0; i < extensions.size(); i++) {
             word : string = extensions.at(i);
             if(word == name || io_strings.starts_with(word, name + " ")) { return true; }
         }
@@ -302,12 +302,12 @@ class smtp_client {
             return;
         }
         expect_code(answer, 250, 250, "EHLO");
-        for(i : _int64 = 1; i < answer.lines.size(); i++) { extensions.add(io_strings.to_upper(io_strings.trim(answer.lines.at(i)))); }
+        for(i : long = 1; i < answer.lines.size(); i++) { extensions.add(io_strings.to_upper(io_strings.trim(answer.lines.at(i)))); }
         if(answer.lines.size() == 1) { extensions.add(""); }
-        for(i : _int64 = 0; i < extensions.size(); i++) {
+        for(i : long = 0; i < extensions.size(); i++) {
             if(io_strings.starts_with(extensions.at(i), "SIZE ")) {
                 digits : string = io_strings.trim(io_strings.slice_from(extensions.at(i), 5));
-                if(io_strings.is_int(digits)) { largest = io_strings.parse_int(digits) as _int64; }
+                if(io_strings.is_int(digits)) { largest = io_strings.parse_int(digits) as long; }
             }
         }
     }
@@ -337,7 +337,7 @@ class smtp_client {
     private def authenticate() {
         if(logged_in) { return; }
         offered : string = "";
-        for(i : _int64 = 0; i < extensions.size(); i++) {
+        for(i : long = 0; i < extensions.size(); i++) {
             if(io_strings.starts_with(extensions.at(i), "AUTH ") || io_strings.starts_with(extensions.at(i), "AUTH=")) { offered = offered + " " + io_strings.slice_from(extensions.at(i), 5) + " "; }
         }
         if(sizeof(offered.data) == 0) { throw new smtp_exception(0, "the server offers no AUTH, and a login was set"); }
@@ -366,7 +366,7 @@ class smtp_client {
             ask(base64.encode(secret), 235, 235);
         } else if(chosen == "CRAM-MD5") {
             challenge : smtp_reply = ask("AUTH CRAM-MD5", 334, 334);
-            decoded : _int8[]? = null;
+            decoded : char[]? = null;
             try { decoded = base64.decode_bytes(challenge.text()); } catch(bad: parse_exception) { decoded = null; }
             if(decoded == null) { throw new smtp_exception(0, "the CRAM-MD5 challenge is not base64"); }
             digest : string = hex.encode_bytes(hmac.md5(secret.data, decoded));
@@ -401,12 +401,12 @@ class smtp_client {
      * Send `data` - a complete message with its headers - from `from` ("" is the empty return path of a bounce) to the
      * `recipients`. The bytes are made CRLF throughout and dot-stuffed here.
      */
-    def send_raw(from: string, recipients: list<string>, data: _int8[]) : list<string> {
+    def send_raw(from: string, recipients: list<string>, data: char[]) : list<string> {
         if(recipients.size() == 0) { throw new illegal_argument_exception("a message needs at least one recipient"); }
         if(sizeof(from.data) > 0) { mail_address.check(from); }
-        for(i : _int64 = 0; i < recipients.size(); i++) { mail_address.check(recipients.at(i)); }
+        for(i : long = 0; i < recipients.size(); i++) { mail_address.check(recipients.at(i)); }
         open();
-        body : _int8[] = normalised(data);
+        body : char[] = normalised(data);
         if(most_size > 0 && sizeof(body) > most_size) { throw new smtp_exception(0, "the message is " + sizeof(body) + " bytes, more than most_size (" + most_size + "): nothing was sent"); }
         if(largest > 0 && sizeof(body) > largest) { throw new smtp_exception(552, "the message is " + sizeof(body) + " bytes and the server takes " + largest + " at most: nothing was sent"); }
 
@@ -414,17 +414,17 @@ class smtp_client {
         if(largest > 0 || has_extension("SIZE")) { mail_from = mail_from + " SIZE=" + sizeof(body); }
         rejected := new list<string>();
         first_problem : smtp_reply? = null;
-        accepted : _int64 = 0;
+        accepted : long = 0;
         if(pipelining && has_extension("PIPELINING")) {
             batch := new char_buffer();
             batch.append(mail_from).append("\r\n");
-            for(i : _int64 = 0; i < recipients.size(); i++) { batch.append("RCPT TO:<").append(recipients.at(i)).append(">\r\n"); }
+            for(i : long = 0; i < recipients.size(); i++) { batch.append("RCPT TO:<").append(recipients.at(i)).append(">\r\n"); }
             write_text(batch.build());
             mail_answer : smtp_reply = read_reply();
             replies := new list<smtp_reply>();
-            for(i : _int64 = 0; i < recipients.size(); i++) { replies.add(read_reply()); }
+            for(i : long = 0; i < recipients.size(); i++) { replies.add(read_reply()); }
             if(mail_answer.code < 200 || mail_answer.code > 299) { reset_quietly(); throw new smtp_exception(mail_answer.code, "MAIL FROM was answered " + mail_answer.code + " " + shown(mail_answer.text())); }
-            for(i : _int64 = 0; i < recipients.size(); i++) {
+            for(i : long = 0; i < recipients.size(); i++) {
                 if(replies.at(i).code >= 200 && replies.at(i).code <= 299) { accepted++; }
                 else { rejected.add(recipients.at(i)); if(first_problem == null) { first_problem = replies.at(i); } }
             }
@@ -435,7 +435,7 @@ class smtp_client {
                 if(refused.code > 0) { reset_quietly(); }
                 throw refused;
             }
-            for(i : _int64 = 0; i < recipients.size(); i++) {
+            for(i : long = 0; i < recipients.size(); i++) {
                 command("RCPT TO:<" + recipients.at(i) + ">");
                 answer : smtp_reply = read_reply();
                 if(answer.code >= 200 && answer.code <= 299) { accepted++; }
@@ -459,17 +459,17 @@ class smtp_client {
     }
 
     /** `data` with CRLF for every line end, the lines that begin with "." doubled, ending with CRLF "." CRLF */
-    static def stuffed(data: _int8[]) : _int8[] {
+    static def stuffed(data: char[]) : char[] {
         return normalised(data);
     }
 
-    private static def normalised(data: _int8[]) : _int8[] {
+    private static def normalised(data: char[]) : char[] {
         out := new byte_buffer(sizeof(data) + sizeof(data) / 40 + 16);
         at_line_start : bool = true;
-        n : _int64 = sizeof(data);
-        i : _int64 = 0;
+        n : long = sizeof(data);
+        i : long = 0;
         while(i < n) {
-            ch : _int64 = data[i] & 0xFF;
+            ch : long = data[i] & 0xFF;
             if(ch == 13 || ch == 10) {
                 if(ch == 13 && i + 1 < n && (data[i + 1] & 0xFF) == 10) { i++; }
                 out.put_int8(13).put_int8(10);
@@ -484,7 +484,7 @@ class smtp_client {
         }
         if(!at_line_start) { out.put_int8(13).put_int8(10); }
         out.put_int8('.').put_int8(13).put_int8(10);
-        return out.to_array() ?: new _int8[0];
+        return out.to_array() ?: new char[0];
     }
 
     private def reset_quietly() {

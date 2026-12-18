@@ -210,7 +210,7 @@ class resolver {
         queue := new list<pending_request>();
         foreach(address in wanted.keys()) { queue.add(new pending_request(address, wanted.at_or_default(address, ""), "this project")); }
 
-        next : _int64 = 0;
+        next : long = 0;
         while(next < queue.size()) {
             request := queue.at(next);
             next++;
@@ -331,8 +331,8 @@ class resolver {
         if(best != null) { return load(address, best!!); }
 
         // each range has versions, but none is inside all of them; or one range has none at all
-        empty : _int64 = 0 - 1;
-        for(i : _int64 = 0; i < ranges.size(); i++) {
+        empty : long = 0 - 1;
+        for(i : long = 0; i < ranges.size(); i++) {
             if(empty < 0 && ranges.at(i).newest(versions) == null) { empty = i; }
         }
         if(empty < 0) { throw no_version_fits(name, requests); }

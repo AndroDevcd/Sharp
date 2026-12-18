@@ -11,9 +11,9 @@ import ( std.testing )
 
 class planet {
     name : string = "";
-    moons : decimal = 0;
+    moons : double = 0;
 
-    planet(planet_name: string, moon_count: decimal) {
+    planet(planet_name: string, moon_count: double) {
         name = planet_name;
         moons = moon_count;
     }
@@ -24,8 +24,8 @@ def same_name(a: planet, b: planet): bool {
 }
 
 /** adds up a list of int with foreach */
-def total_of(numbers: list<int>): decimal {
-    total : decimal = 0;
+def total_of(numbers: list<int_ref>): double {
+    total : double = 0;
     foreach(n in numbers) {
         total += n.value;
     }
@@ -33,27 +33,27 @@ def total_of(numbers: list<int>): decimal {
 }
 
 /** the moons of every planet as digits, e.g. 0, 2, 1 -> 21 -> 021 */
-def moon_digits(planets: list<planet>): decimal {
-    digits : decimal = 0;
-    for(i : decimal = 0; i < planets.size(); i++) {
+def moon_digits(planets: list<planet>): double {
+    digits : double = 0;
+    for(i : double = 0; i < planets.size(); i++) {
         digits = digits * 10 + planets.at(i).moons;
     }
     return digits;
 }
 
 /** 0, 2, 4 ... 1998 */
-def thousand_numbers(): list<int> {
-    big := new list<int>();
-    for(i : decimal = 0; i < 1000; i++) {
+def thousand_numbers(): list<int_ref> {
+    big := new list<int_ref>();
+    for(i : double = 0; i < 1000; i++) {
         big.add(i * 2);
     }
     return big;
 }
 
 /** thousand_numbers() after 990 pop_back: 0, 2 ... 18 */
-def ten_numbers(): list<int> {
+def ten_numbers(): list<int_ref> {
     big := thousand_numbers();
-    for(i : decimal = 0; i < 990; i++) {
+    for(i : double = 0; i < 990; i++) {
         big.pop_back();
     }
     return big;
@@ -256,7 +256,7 @@ tests "suite.library.basics.list" {
                 planets.add(jupiter);                       // 9
                 planets.add(mercury);                       // 0
                 planets.add(earth);                         // 1
-                planets.sort({ a: planet, b: planet -> (decimal) return a.moons - b.moons; });
+                planets.sort({ a: planet, b: planet -> (double) return a.moons - b.moons; });
             }
 
             test "sorted by moons" {
@@ -300,7 +300,7 @@ tests "suite.library.basics.list" {
             test "index_of on an empty list" { expect(nothing.index_of(mars)).should_be(0 - 1); }
             test "get_elements of an empty list is null" { expect_null(nothing.get_elements()); }
             test "foreach over an empty list makes no trips" {
-                trips_through_nothing : decimal = 0;
+                trips_through_nothing : double = 0;
                 foreach(p in nothing) {
                     trips_through_nothing++;
                 }
@@ -347,9 +347,9 @@ tests "suite.library.basics.list" {
 
     // ---- a list of int (number boxes)
     tests "ints" {
-        numbers : list<int>;
+        numbers : list<int_ref>;
         before_each {
-            numbers = new list<int>();
+            numbers = new list<int_ref>();
             numbers.add(10);
             numbers.add(20);
             numbers.add(30);
@@ -376,7 +376,7 @@ tests "suite.library.basics.list" {
         // ---- foreach counts exactly size() elements, also after removals
         test "foreach makes size() trips" {
             numbers.remove(20);
-            trips : decimal = 0;
+            trips : double = 0;
             foreach(n in numbers) {
                 trips++;
             }
@@ -386,7 +386,7 @@ tests "suite.library.basics.list" {
 
     // ---- growing: far more elements than the first capacity (10)
     tests "big" {
-        big : list<int>;
+        big : list<int_ref>;
         before_each { big = thousand_numbers(); }
 
         test "1000 adds: size" { expect(big.size()).should_be(1000); }
@@ -396,7 +396,7 @@ tests "suite.library.basics.list" {
         test "1000 adds: last" { expect(big.last().value).should_be(1998); }
         test "1000 adds: total" { expect(total_of(big)).should_be(999000); }
         test "990 pop_back" {
-            for(i : decimal = 0; i < 990; i++) {
+            for(i : double = 0; i < 990; i++) {
                 big.pop_back();
             }
             expect(big.size()).named("size").should_be(10);
@@ -407,33 +407,33 @@ tests "suite.library.basics.list" {
 
     // ---- a list with a starting capacity
     test "starting capacity is not size" {
-        capacity : int = 500;
-        roomy := new list<int>(capacity);
+        capacity : int_ref = 500;
+        roomy := new list<int_ref>(capacity);
         expect(roomy.size()).should_be(0);
     }
     test "add to a list with starting capacity" {
-        capacity : int = 500;
-        roomy := new list<int>(capacity);
+        capacity : int_ref = 500;
+        roomy := new list<int_ref>(capacity);
         roomy.add(1);
         expect(roomy.at(0).value).should_be(1);
     }
 
     // ---- add_all copies another list; append_all adds one list to the end of another
     test "add_all into an empty list" {
-        copy_of_big := new list<int>();
+        copy_of_big := new list<int_ref>();
         copy_of_big.add_all(ten_numbers());
         expect(copy_of_big.size()).named("size").should_be(10);
         expect(total_of(copy_of_big)).named("total").should_be(90);
     }
     test "add_all made a copy: the original is unchanged" {
         big := ten_numbers();
-        copy_of_big := new list<int>();
+        copy_of_big := new list<int_ref>();
         copy_of_big.add_all(big);
         copy_of_big.put(0, 100);
         expect(big.at(0).value).should_be(0);
     }
     test "append_all: the old elements stay, the new ones follow" {
-        tail := new list<int>();
+        tail := new list<int_ref>();
         tail.add(1);
         tail.add(2);
         tail.add_all(ten_numbers());

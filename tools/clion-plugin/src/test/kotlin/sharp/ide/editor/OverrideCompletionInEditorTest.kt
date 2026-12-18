@@ -78,22 +78,22 @@ class OverrideCompletionInEditorTest : BasePlatformTestCase() {
     fun testAFunctionWithoutABodyInTheBaseClassIsWrittenWhole() {
         typeAfter("class circle base shape {", "ar")
         val items = myFixture.complete(CompletionType.BASIC)!!
-        assertEquals("the owed function heads the list: " + items.map { shown(it) }, "override def area() : decimal {...}", shown(items.first()))
-        val area = myFixture.lookup.items.first { shown(it) == "override def area() : decimal {...}" }
+        assertEquals("the owed function heads the list: " + items.map { shown(it) }, "override def area() : double {...}", shown(items.first()))
+        val area = myFixture.lookup.items.first { shown(it) == "override def area() : double {...}" }
         val presentation = LookupElementPresentation().also { area.renderElement(it) }
         assertEquals("shape", presentation.typeText)
         myFixture.lookup.currentItem = area
         myFixture.finishLookup(Lookup.NORMAL_SELECT_CHAR)
         val text = myFixture.editor.document.text
         val caret = myFixture.editor.caretModel.offset
-        assertTrue(text, text.contains("class circle base shape {\n    override def area() : decimal {\n        \n    }\n}"))
-        assertEquals(text.indexOf("override def area() : decimal {\n") + "override def area() : decimal {\n        ".length, caret)
+        assertTrue(text, text.contains("class circle base shape {\n    override def area() : double {\n        \n    }\n}"))
+        assertEquals(text.indexOf("override def area() : double {\n") + "override def area() : double {\n        ".length, caret)
     }
 
     fun testAfterDefOnlyOverrideIsPutInFront() {
         typeAfter("class empty_clock : clock {", "def now")
         val result = chooseOverride("now_ms")
-        assertTrue(result, result.contains("class empty_clock : clock {\n    override def now_ms() : _int64 {\n        |\n    }\n}"))
+        assertTrue(result, result.contains("class empty_clock : clock {\n    override def now_ms() : long {\n        |\n    }\n}"))
     }
 
     fun testAnInterfaceOfAnInterfaceAfterOverride() {

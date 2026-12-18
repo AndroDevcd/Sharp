@@ -15,14 +15,14 @@ class gate_handler : log_handler {
     /** while false, handle() waits at the gate */
     open : bool = true;
     /** how many records have reached handle() (also those waiting at the gate) */
-    entered : _int64 = 0;
-    pause_ms : _int64 = 0;
-    flushes : _int64 = 0;
+    entered : long = 0;
+    pause_ms : long = 0;
+    flushes : long = 0;
     closed : bool = false;
     /** throw for every record while true */
     failing : bool = false;
 
-    override def enabled(level: _int64) : bool { return level >= 0; }
+    override def enabled(level: long) : bool { return level >= 0; }
 
     override def handle(record: log_record) {
         lock(seen) { entered++; }
@@ -37,31 +37,31 @@ class gate_handler : log_handler {
 
     def messages() : string {
         names := new list<string>();
-        for(i : _int64 = 0; i < seen.size(); i++) { names.add(seen.at(i).message); }
+        for(i : long = 0; i < seen.size(); i++) { names.add(seen.at(i).message); }
         return io_strings.join(names, ",");
     }
 
     /** wait until `count` records have reached handle() */
-    def wait_for_entered(count: _int64) {
-        waited : _int64 = 0;
+    def wait_for_entered(count: long) {
+        waited : long = 0;
         while(entered < count && waited < 5000) { thread.sleep(1); waited++; }
     }
 }
 
-def numbered(prefix: string, from: _int64, to: _int64) : string {
+def numbered(prefix: string, from: long, to: long) : string {
     names := new list<string>();
-    for(i : _int64 = from; i < to; i++) { names.add(prefix + i); }
+    for(i : long = from; i < to; i++) { names.add(prefix + i); }
     return io_strings.join(names, ",");
 }
 
-def spam(l: slog, from: _int64, to: _int64) {
-    for(i : _int64 = from; i < to; i++) { l.info("m" + i); }
+def spam(l: slog, from: long, to: long) {
+    for(i : long = from; i < to; i++) { l.info("m" + i); }
 }
 
 class sender_job {
     sender : slog;
-    number : _int64;
-    sender_job(sender: slog, number: _int64) {
+    number : long;
+    sender_job(sender: slog, number: long) {
         self->sender = sender;
         self->number = number;
     }
@@ -69,7 +69,7 @@ class sender_job {
 
 def send_from_thread(args: object[]) : int {
     job := args[0] as sender_job;
-    for(i : _int64 = 0; i < 250; i++) { job.sender.info("t" + job.number + "-" + i, attr.integer("t", job.number)); }
+    for(i : long = 0; i < 250; i++) { job.sender.info("t" + job.number + "-" + i, attr.integer("t", job.number)); }
     return 0;
 }
 
@@ -98,7 +98,7 @@ tests "suite.library.log.log_async" {
             behind := new gate_handler();
             a := new async_handler(behind, 100);
             new slog(a).info("x");
-            before : _int64 = behind.flushes;
+            before : long = behind.flushes;
             a.flush();
             expect_true(behind.flushes > before);
             a.close();
@@ -134,7 +134,7 @@ tests "suite.library.log.log_async" {
             a := new async_handler(behind, 100);
             new slog(a).info("x");
             behind.wait_for_entered(1);
-            waited : _int64 = 0;
+            waited : long = 0;
             while(behind.flushes == 0 && waited < 2000) { thread.sleep(1); waited++; }
             expect_true(behind.flushes > 0);
             a.close();
@@ -198,8 +198,8 @@ tests "suite.library.log.log_async" {
             behind.wait_for_entered(behind.entered + 1);
             behind.open = true;
             a.close();
-            notes : _int64 = 0;
-            for(i : _int64 = 0; i < behind.seen.size(); i++) {
+            notes : long = 0;
+            for(i : long = 0; i < behind.seen.size(); i++) {
                 if(behind.seen.at(i).message == "log records dropped") { notes++; }
             }
             expect(notes).should_be(2);
@@ -220,9 +220,9 @@ tests "suite.library.log.log_async" {
             behind.open = false;
             a := new async_handler(behind, 10);
             l := new slog(a);
-            started : _int64 = nano_time().value;
+            started : long = nano_time();
             spam(l, 0, 20000);
-            took_ms : _int64 = (nano_time().value - started) / 1000000;
+            took_ms : long = (nano_time() - started) / 1000000;
             expect_true(took_ms < 5000);
             expect_true(a.dropped() >= 19980);
             behind.open = true;
@@ -233,9 +233,9 @@ tests "suite.library.log.log_async" {
             behind.open = false;
             a := new async_handler(behind, 10, async_handler.drop_oldest);
             l := new slog(a);
-            started : _int64 = nano_time().value;
+            started : long = nano_time();
             spam(l, 0, 20000);
-            took_ms : _int64 = (nano_time().value - started) / 1000000;
+            took_ms : long = (nano_time() - started) / 1000000;
             expect_true(took_ms < 5000);
             behind.open = true;
             a.close();
@@ -262,22 +262,22 @@ tests "suite.library.log.log_async" {
             a := new async_handler(behind, 10000, async_handler.block);
             l := new slog(a);
             workers := new list<thread>();
-            for(k : _int64 = 0; k < 4; k++) {
+            for(k : long = 0; k < 4; k++) {
                 w := new thread("send" + k, 1, send_from_thread);
                 w.start(new object[] { new sender_job(l, k) });
                 workers.add(w);
             }
-            for(k : _int64 = 0; k < 4; k++) { workers.at(k).join(); }
+            for(k : long = 0; k < 4; k++) { workers.at(k).join(); }
             a.close();
             expect(behind.seen.size()).should_be(1000);
-            next := new list<_int64>();
-            for(k : _int64 = 0; k < 4; k++) { next.add(0); }
-            broken : _int64 = 0;
-            for(i : _int64 = 0; i < behind.seen.size(); i++) {
+            next := new list<long>();
+            for(k : long = 0; k < 4; k++) { next.add(0); }
+            broken : long = 0;
+            for(i : long = 0; i < behind.seen.size(); i++) {
                 name : string = behind.seen.at(i).message;
-                dash : _int64 = io_strings.index_of(name, '-');
-                k : _int64 = io_strings.parse_int(name.substring(1, dash)) as _int64;
-                n : _int64 = io_strings.parse_int(name.substring(dash + 1, sizeof(name.data))) as _int64;
+                dash : long = io_strings.index_of(name, '-');
+                k : long = io_strings.parse_int(name.substring(1, dash)) as long;
+                n : long = io_strings.parse_int(name.substring(dash + 1, sizeof(name.data))) as long;
                 if(n != next.at(k)) { broken++; }
                 next.put(k, n + 1);
             }
@@ -301,17 +301,17 @@ tests "suite.library.log.log_async" {
             a := new async_handler(h, 10000, async_handler.block);
             l := new slog(a);
             workers := new list<thread>();
-            for(k : _int64 = 0; k < 4; k++) {
+            for(k : long = 0; k < 4; k++) {
                 w := new thread("jsend" + k, 1, send_from_thread);
                 w.start(new object[] { new sender_job(l, k) });
                 workers.add(w);
             }
-            for(k : _int64 = 0; k < 4; k++) { workers.at(k).join(); }
+            for(k : long = 0; k < 4; k++) { workers.at(k).join(); }
             a.flush();
             lines : list<string> = io_strings.split_lines(out.to_string()!!);
-            count : _int64 = 0;
-            bad : _int64 = 0;
-            for(i : _int64 = 0; i < lines.size(); i++) {
+            count : long = 0;
+            bad : long = 0;
+            for(i : long = 0; i < lines.size(); i++) {
                 line : string = lines.at(i);
                 if(sizeof(line.data) == 0) { continue; }
                 count++;

@@ -11,8 +11,8 @@ How a Sharp program calls a function written in C++.
 import ( platform )
 
 native "sensors" {
-    def read(port: _int32) : decimal;
-    def label(port: _int32) : string;
+    def read(port: int) : double;
+    def label(port: int) : string;
 }
 
 def main() {
@@ -68,7 +68,7 @@ A working example: `examples/cpp_hello`.
 | written | group | C++ name |
 |---|---|---|
 | `native "sensors" { def read(...) }` | `sensors` | `sensors_read` |
-| `native def version() : _int32;` in module `app` | `app` (the module's name) | `app_version` |
+| `native def version() : int;` in module `app` | `app` (the module's name) | `app_version` |
 | `native def spin(...)` in class `motor`, module `app` | `app` | `app_motor_spin` |
 | a second function with the same name (an overload) | | `sensors_read_2` |
 
@@ -81,8 +81,8 @@ A working example: `examples/cpp_hello`.
 
 | Sharp | C++ |
 |---|---|
-| `_int8` ... `_int64`, `_uint8` ... `_uint64` | `int8_t` ... `int64_t`, `uint8_t` ... `uint64_t` |
-| `decimal` | `double` |
+| `char` ... `long`, `uchar` ... `ulong` | `int8_t` ... `int64_t`, `uint8_t` ... `uint64_t` |
+| `double` | `double` |
 | `bool` | `bool` |
 | no result | `void` |
 | `string`, an array, any object | `sni_ref` |
@@ -114,14 +114,14 @@ An `sni_ref` is a reference. Never look inside it; ask `env`:
 ## 5. What the VM checks
 
 The library's table carries each function's signature as text, written when the program was
-compiled: `(_int32)decimal`, `(self,decimal[])ref`. The VM builds the same text from the running
+compiled: `(int)double`, `(self,double[])ref`. The VM builds the same text from the running
 program and compares the two when it links a function. When they differ - the declaration changed
 and the library was not rebuilt - the call is refused:
 
 ```
 unsatisfied_link_error (the native library `sensors` was built for another version of `app#__srt_global.read`
-    the program declares:   (_int32,decimal)decimal
-    the library was built:  (_int32)decimal
+    the program declares:   (int,double)double
+    the library was built:  (int)double
     Run `sharpc -sni <folder>` again and rebuild the library.)
 ```
 

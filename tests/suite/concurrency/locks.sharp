@@ -16,22 +16,22 @@ import ( std.testing )
  */
 
 class vault {
-    coins : decimal = 0;
+    coins : double = 0;
 
-    def deposit(amount: decimal) {
+    def deposit(amount: double) {
         lock(self) {
             coins += amount;
         }
     }
 
-    def balance(): decimal {
+    def balance(): double {
         lock(self) {
             return coins;
         }
     }
 
     /** locks self, then calls methods that lock self again */
-    def deposit_twice(amount: decimal): decimal {
+    def deposit_twice(amount: double): double {
         lock(self) {
             deposit(amount);
             deposit(amount);
@@ -39,7 +39,7 @@ class vault {
         }
     }
 
-    def withdraw(amount: decimal) {
+    def withdraw(amount: double) {
         lock(self) {
             if(amount > coins) throw new illegal_argument_exception("not enough coins");
             coins -= amount;
@@ -47,24 +47,24 @@ class vault {
     }
 }
 
-class key { id : decimal = 0; }
+class key { id : double = 0; }
 
 guard := new key();
-shared : decimal = 0;
+shared : double = 0;
 
-def return_from_lock(k: key): decimal {
+def return_from_lock(k: key): double {
     lock(k) {
         return 42;
     }
 }
 
-def return_expression_from_lock(k: key, a: decimal, b: decimal): decimal {
+def return_expression_from_lock(k: key, a: double, b: double): double {
     lock(k) {
         return a * b;
     }
 }
 
-def early_return_from_lock(k: key, early: decimal): decimal {
+def early_return_from_lock(k: key, early: double): double {
     lock(k) {
         if(early == 1) return 1;
     }
@@ -96,7 +96,7 @@ def call_thrower_in_lock(k: key) {
     }
 }
 
-def return_from_nested_lock(k: key): decimal {
+def return_from_nested_lock(k: key): double {
     lock(k) {
         lock(k) {
             lock(k) {
@@ -106,14 +106,14 @@ def return_from_nested_lock(k: key): decimal {
     }
 }
 
-def lock_global(): decimal {
+def lock_global(): double {
     lock(guard) {
         shared++;
         return shared;
     }
 }
 
-def count_down_locked(k: key, n: decimal): decimal {
+def count_down_locked(k: key, n: double): double {
     if(n == 0) return 0;
     lock(k) {
         return 1 + count_down_locked(k, n - 1);
@@ -123,7 +123,7 @@ def count_down_locked(k: key, n: decimal): decimal {
 tests "suite.concurrency.locks" {
     test "the body of a lock runs once" {
         k := new key();
-        runs : decimal = 0;
+        runs : double = 0;
         lock(k) {
             runs++;
         }
@@ -132,9 +132,9 @@ tests "suite.concurrency.locks" {
 
     test "the body sees and changes the variables around it" {
         k := new key();
-        a : decimal = 3;
-        b : decimal = 4;
-        c : decimal = 0;
+        a : double = 3;
+        b : double = 4;
+        c : double = 0;
         lock(k) {
             c = a * b;
             a = 10;
@@ -152,7 +152,7 @@ tests "suite.concurrency.locks" {
 
     test "code before, inside and after a lock runs in that order" {
         k := new key();
-        order : decimal = 0;
+        order : double = 0;
         order = order * 10 + 1;
         lock(k) {
             order = order * 10 + 2;
@@ -164,7 +164,7 @@ tests "suite.concurrency.locks" {
     // the same object can be locked again after the lock was left
     test "three locks on the same object, one after the other" {
         k := new key();
-        runs : decimal = 0;
+        runs : double = 0;
         lock(k) { runs++; }
         lock(k) { runs++; }
         lock(k) { runs++; }
@@ -182,7 +182,7 @@ tests "suite.concurrency.locks" {
         return_expression_from_lock(k, 6, 7);
         early_return_from_lock(k, 1);
         early_return_from_lock(k, 0);
-        runs : decimal = 0;
+        runs : double = 0;
         lock(k) { runs++; }
         expect(runs).should_be(1);
     }
@@ -190,7 +190,7 @@ tests "suite.concurrency.locks" {
     // the lock is reentrant
     test "three nested locks on the same object" {
         k := new key();
-        depth : decimal = 0;
+        depth : double = 0;
         lock(k) {
             depth = 1;
             lock(k) {
@@ -209,7 +209,7 @@ tests "suite.concurrency.locks" {
         k := new key();
         lock(k) { lock(k) { lock(k) { } } }
         return_from_nested_lock(k);
-        runs : decimal = 0;
+        runs : double = 0;
         lock(k) { runs++; }
         expect(runs).should_be(1);
     }
@@ -218,7 +218,7 @@ tests "suite.concurrency.locks" {
         k := new key();
         k2 := new key();
         k3 := new key();
-        reached : decimal = 0;
+        reached : double = 0;
         lock(k) {
             lock(k2) {
                 lock(k3) {
@@ -239,7 +239,7 @@ tests "suite.concurrency.locks" {
     test "an exception out of a lock: caught with its message, the work before the throw was done" {
         k := new key();
         shared = 0;
-        caught : decimal = 0;
+        caught : double = 0;
         message : string = "";
         try {
             throw_from_lock(k);
@@ -255,7 +255,7 @@ tests "suite.concurrency.locks" {
     test "lockable again after an exception left the lock" {
         k := new key();
         expect_throws<illegal_state_exception>() { throw_from_lock(k); };
-        runs : decimal = 0;
+        runs : double = 0;
         lock(k) { runs++; }
         expect(runs).should_be(1);
     }
@@ -265,7 +265,7 @@ tests "suite.concurrency.locks" {
     }
 
     test "an exception from a call inside a lock is caught, with its message" {
-        caught : decimal = 0;
+        caught : double = 0;
         message : string = "";
         try {
             call_thrower_in_lock(new key());
@@ -280,8 +280,8 @@ tests "suite.concurrency.locks" {
     // try/catch inside a lock: the exception never leaves it
     test "try/catch inside a lock: caught, and the rest of the lock body runs" {
         k := new key();
-        caught : decimal = 0;
-        after_catch : decimal = 0;
+        caught : double = 0;
+        after_catch : double = 0;
         lock(k) {
             try {
                 throw new exception("stays inside");
@@ -296,7 +296,7 @@ tests "suite.concurrency.locks" {
 
     test "lock inside try/catch/finally" {
         k := new key();
-        order : decimal = 0;
+        order : double = 0;
         try {
             lock(k) {
                 order = order * 10 + 1;
@@ -312,8 +312,8 @@ tests "suite.concurrency.locks" {
 
     test "a lock inside a loop, 100 trips" {
         k := new key();
-        sum : decimal = 0;
-        for(i : decimal = 1; i <= 100; i++) {
+        sum : double = 0;
+        for(i : double = 1; i <= 100; i++) {
             lock(k) {
                 sum += i;
             }
@@ -323,9 +323,9 @@ tests "suite.concurrency.locks" {
 
     test "a loop inside a lock" {
         k := new key();
-        sum : decimal = 0;
+        sum : double = 0;
         lock(k) {
-            for(i : decimal = 1; i <= 100; i++) {
+            for(i : double = 1; i <= 100; i++) {
                 sum += i;
             }
         }
@@ -334,8 +334,8 @@ tests "suite.concurrency.locks" {
 
     test "break out of a lock in a loop" {
         k := new key();
-        sum : decimal = 0;
-        for(i : decimal = 0; i < 10; i++) {
+        sum : double = 0;
+        for(i : double = 0; i < 10; i++) {
             lock(k) {
                 if(i == 5) break;
                 sum += 1;
@@ -346,8 +346,8 @@ tests "suite.concurrency.locks" {
 
     test "continue out of a lock in a loop" {
         k := new key();
-        sum : decimal = 0;
-        for(i : decimal = 0; i < 10; i++) {
+        sum : double = 0;
+        for(i : double = 0; i < 10; i++) {
             lock(k) {
                 if(i % 2 == 0) continue;
                 sum += i;                           // 1 + 3 + 5 + 7 + 9
@@ -358,17 +358,17 @@ tests "suite.concurrency.locks" {
 
     test "lockable again after break and continue" {
         k := new key();
-        for(i : decimal = 0; i < 10; i++) {
+        for(i : double = 0; i < 10; i++) {
             lock(k) {
                 if(i == 5) break;
             }
         }
-        for(i : decimal = 0; i < 10; i++) {
+        for(i : double = 0; i < 10; i++) {
             lock(k) {
                 if(i % 2 == 0) continue;
             }
         }
-        runs : decimal = 0;
+        runs : double = 0;
         lock(k) { runs++; }
         expect(runs).should_be(1);
     }
@@ -378,7 +378,7 @@ tests "suite.concurrency.locks" {
         shared = 0;
         expect(lock_global()).named("first call").should_be(1);
         expect(lock_global()).named("second call").should_be(2);
-        for(i : decimal = 0; i < 1000; i++) {
+        for(i : double = 0; i < 1000; i++) {
             lock_global();
         }
         expect(shared).named("1002 calls").should_be(1002);
@@ -420,7 +420,7 @@ tests "suite.concurrency.locks" {
     // any class object can be locked, e.g. a string (arrays cannot: that is a compile error)
     test "lock on a string" {
         text := "a string";
-        reached : decimal = 0;
+        reached : double = 0;
         lock(text) {
             reached++;
         }
@@ -433,7 +433,7 @@ tests "suite.concurrency.locks" {
     test "lockable again after the recursion" {
         k := new key();
         count_down_locked(k, 50);
-        runs : decimal = 0;
+        runs : double = 0;
         lock(k) { runs++; }
         expect(runs).should_be(1);
     }

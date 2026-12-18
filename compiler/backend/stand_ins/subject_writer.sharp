@@ -85,7 +85,7 @@ def mock_made_for(prog: sharp_program, field: sharp_field, named: sharp_class) :
     } else if(type.kind != RT_CLASS && field.type != null && field.type!!.arguments.size() > 0) {
         // `store<t>` in a class as written: the arguments as they are written
         text.append("<");
-        for(i : _int64 = 0; i < field.type!!.arguments.size(); i++) {
+        for(i : long = 0; i < field.type!!.arguments.size(); i++) {
             if(i > 0) { text.append(", "); }
             text.append(written_source(field.type!!.arguments.at(i)));
         }
@@ -96,8 +96,8 @@ def mock_made_for(prog: sharp_program, field: sharp_field, named: sharp_class) :
 }
 
 /** is `wanted` among `classes`? */
-def is_class_among(classes: list<sharp_class>, wanted: sharp_class) : _int64 {
-    for(i : _int64 = 0; i < classes.size(); i++) {
+def is_class_among(classes: list<sharp_class>, wanted: sharp_class) : long {
+    for(i : long = 0; i < classes.size(); i++) {
         if(classes.at(i) == wanted) { return 1; }
     }
     return 0;
@@ -121,11 +121,11 @@ def subject_units_for(prog: sharp_program, declared: sharp_class, fills_written:
     levels : list<sharp_class> = class_and_above(prog, declared);
 
     puts := new list<string>();         // `.put("key", <a mock>);` for each field that gets one
-    for(c : _int64 = 0; c < levels.size(); c++) {
+    for(c : long = 0; c < levels.size(); c++) {
         level := levels.at(c);
         owner : sharp_class = level.written;
         fills := new list<string>();
-        for(f : _int64 = 0; f < level.fields.size(); f++) {
+        for(f : long = 0; f < level.fields.size(); f++) {
             field := level.fields.at(f);
             if(field.inject_node < 0 || field.has(FLAG_STATIC)) { continue; }
             named : sharp_class? = class_to_mock_for(field);
@@ -158,14 +158,14 @@ def subject_units_for(prog: sharp_program, declared: sharp_class, fills_written:
     // the maker: one function for each constructor code outside can call
     itself : string = class_as_written(declared);
     makers := new list<string>();
-    for(k : _int64 = 0; k < declared.constructors.size(); k++) {
+    for(k : long = 0; k < declared.constructors.size(); k++) {
         constructor := declared.constructors.at(k);
         if(constructor.kind != D_CONSTRUCTOR || constructor.has(FLAG_PRIVATE) || constructor.has(FLAG_PROTECTED)) { continue; }
         // (the two locals have names no parameter of this constructor has)
         parts : string = name_no_parameter_has(constructor, "sharp_subject_parts");
         subject : string = name_no_parameter_has(constructor, "sharp_subject_made");
         put_lines := new list<string>();
-        for(p : _int64 = 0; p < puts.size(); p++) { put_lines.add(parts + puts.at(p)); }
+        for(p : long = 0; p < puts.size(); p++) { put_lines.add(parts + puts.at(p)); }
         makers.add(`
             static def subject_made(${parameters_source(constructor)}) : $itself {
                 $parts := ${TESTING}subject_parts.begin();

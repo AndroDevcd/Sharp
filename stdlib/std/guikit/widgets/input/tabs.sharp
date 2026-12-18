@@ -38,9 +38,9 @@ import (
  * tabs can be added in a loop or left out by an `if` without numbering them.
  */
 stable class tab_strip base widget : behavior {
-    private bound : state<_int64>;
+    private bound : state<long>;
 
-    tab_strip(choice: state<_int64>) {
+    tab_strip(choice: state<long>) {
         attach(self);
         bound = choice;
     }
@@ -52,22 +52,22 @@ stable class tab_strip base widget : behavior {
     }
 
     /** which tab is chosen right now */
-    def chosen() : _int64 {
+    def chosen() : long {
         return bound.value;
     }
 
     /** tab number `index` was clicked */
-    def choose(index: _int64) {
+    def choose(index: long) {
         if(bound.value != index) {
             bound.value = index;
         }
     }
 
     /** the position of this tab among the strip's shown children */
-    def index_of(tab_view: view) : _int64 {
-        index : _int64 = 0;
-        count : _int64 = me.kid_count();
-        for(i : _int64 = 0; i < count; i++) {
+    def index_of(tab_view: view) : long {
+        index : long = 0;
+        count : long = me.kid_count();
+        for(i : long = 0; i < count; i++) {
             kid : view = me.kids.at(i);
             if(kid == tab_view) { return index; }
             if(kid.shown == 1) { index = index + 1; }
@@ -77,7 +77,7 @@ stable class tab_strip base widget : behavior {
 
     override def kind() : string { return "tabs"; }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
         flex.measure(me, 1, 0, ALIGN_STRETCH, min_w, max_w, min_h, max_h);
     }
 
@@ -126,7 +126,7 @@ stable class tab_item base widget : behavior, shows_words {
     /** the words it shows (asked by UI tests: behavior.sharp, WHAT A WIDGET TELLS ABOUT ITSELF) */
     override def words_shown() : string { return words; }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
         host := ui_host.current!!;
         if(face != null) {
             face!!.measure(0, max_w, 0, max_h);
@@ -150,7 +150,7 @@ stable class tab_item base widget : behavior, shows_words {
         host := ui_host.current!!;
         t : theme = host.look;
         owner := strip();
-        chosen : _int64 = 0;
+        chosen : long = 0;
         if(owner.chosen() == owner.index_of(me)) { chosen = 1; }
 
         if(me.hovered == 1 && chosen == 0) {

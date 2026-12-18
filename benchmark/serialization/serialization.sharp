@@ -26,50 +26,50 @@ import ( std, std.io, std.export )
  * are only worth something as a before and an after on the same machine.
  */
 
-class byte_holder { excuse data : _int8[]; }
-class decimal_holder { excuse data : decimal[]; }
+class byte_holder { excuse data : char[]; }
+class decimal_holder { excuse data : double[]; }
 class string_holder { excuse data : string[]; }
-class box_holder { excuse data : int[]; }
+class box_holder { excuse data : int_ref[]; }
 
 class address {
     street : string = "";
-    number : decimal = 0;
+    number : double = 0;
 }
 
 class record {
     name : string = "";
-    age : decimal = 0;
-    height : decimal = 0;
-    balance : decimal = 0;
+    age : double = 0;
+    height : double = 0;
+    balance : double = 0;
     excuse home : address;
-    excuse tags : decimal[];
+    excuse tags : double[];
 }
 class record_holder { excuse data : record[]; }
 
-class kind0 { v : decimal = 0; }
-class kind1 { v : decimal = 0; }
-class kind2 { v : decimal = 0; }
-class kind3 { v : decimal = 0; }
-class kind4 { v : decimal = 0; }
-class kind5 { v : decimal = 0; }
-class kind6 { v : decimal = 0; }
-class kind7 { v : decimal = 0; }
-class kind8 { v : decimal = 0; }
-class kind9 { v : decimal = 0; }
-class kind10 { v : decimal = 0; }
-class kind11 { v : decimal = 0; }
-class kind12 { v : decimal = 0; }
-class kind13 { v : decimal = 0; }
-class kind14 { v : decimal = 0; }
-class kind15 { v : decimal = 0; }
+class kind0 { v : double = 0; }
+class kind1 { v : double = 0; }
+class kind2 { v : double = 0; }
+class kind3 { v : double = 0; }
+class kind4 { v : double = 0; }
+class kind5 { v : double = 0; }
+class kind6 { v : double = 0; }
+class kind7 { v : double = 0; }
+class kind8 { v : double = 0; }
+class kind9 { v : double = 0; }
+class kind10 { v : double = 0; }
+class kind11 { v : double = 0; }
+class kind12 { v : double = 0; }
+class kind13 { v : double = 0; }
+class kind14 { v : double = 0; }
+class kind15 { v : double = 0; }
 class kind_holder { excuse data : object[]; }
 
 class shared_holder { excuse data : address[]; }
 
-failures : _int64 = 0;
+failures : long = 0;
 
-def a_kind(n: _int64, v: decimal) : object {
-    which : _int64 = n % 16;
+def a_kind(n: long, v: double) : object {
+    which : long = n % 16;
     if(which == 0) { made := new kind0(); made.v = v; return made; }
     if(which == 1) { made := new kind1(); made.v = v; return made; }
     if(which == 2) { made := new kind2(); made.v = v; return made; }
@@ -91,9 +91,9 @@ def a_kind(n: _int64, v: decimal) : object {
 }
 
 /** a number with two places after the point, as text */
-def two_places(v: decimal) : string {
-    whole : _int64 = v as _int64;
-    part : _int64 = ((v - whole) * 100) as _int64;
+def two_places(v: double) : string {
+    whole : long = v as long;
+    part : long = ((v - whole) * 100) as long;
     return "" + whole + "." + (part < 10 ? "0" : "") + part;
 }
 
@@ -102,23 +102,23 @@ def two_places(v: decimal) : string {
  * Returns what was read back the last time, for the caller to check.
  */
 def measure(name: string, what: object) : object {
-    best_write : decimal = 1000000000000;
-    best_read : decimal = 1000000000000;
+    best_write : double = 1000000000000;
+    best_read : double = 1000000000000;
     text : string = "";
     back : object = what;
-    for(round : _int64 = 0; round < 5; round++) {
-        start : decimal = nano_time().value;
+    for(round : long = 0; round < 5; round++) {
+        start : double = nano_time();
         bytes := serialize(what);
-        took : decimal = nano_time().value - start;
+        took : double = nano_time() - start;
         if(took > 0 && took < best_write) { best_write = took; }       // (above 0: the clock has been seen to step back)
         text = bytes.to_string();
 
-        start = nano_time().value;
+        start = nano_time();
         back = deserialize(text);
-        took = nano_time().value - start;
+        took = nano_time() - start;
         if(took > 0 && took < best_read) { best_read = took; }
     }
-    megabytes : decimal = text.size() / 1048576.0;
+    megabytes : double = text.size() / 1048576.0;
     println(name + "   " + two_places(megabytes) + " MB   write " + two_places(best_write / 1000000) + " ms  ("
             + two_places(megabytes / (best_write / 1000000000)) + " MB/s)   read " + two_places(best_read / 1000000) + " ms  ("
             + two_places(megabytes / (best_read / 1000000000)) + " MB/s)");
@@ -135,36 +135,36 @@ def check(name: string, right: bool) {
 def main(args: string[]) {
     // ---- bytes
     bytes := new byte_holder();
-    bytes.data = new _int8[8000000];
-    for(i : _int64 = 0; i < 8000000; i++) { bytes.data[i] = (i * 7) % 120; }
+    bytes.data = new char[8000000];
+    for(i : long = 0; i < 8000000; i++) { bytes.data[i] = (i * 7) % 120; }
     bytes_back := measure("bytes   ", bytes) as byte_holder;
     check("bytes", sizeof(bytes_back.data) == 8000000 && bytes_back.data[7654321] == bytes.data[7654321] && bytes_back.data[0] == bytes.data[0]);
 
     // ---- decimals
     decimals := new decimal_holder();
-    decimals.data = new decimal[1000000];
-    for(i : _int64 = 0; i < 1000000; i++) { decimals.data[i] = i * 1.5 - 300000; }
+    decimals.data = new double[1000000];
+    for(i : long = 0; i < 1000000; i++) { decimals.data[i] = i * 1.5 - 300000; }
     decimals_back := measure("decimals", decimals) as decimal_holder;
     check("decimals", sizeof(decimals_back.data) == 1000000 && decimals_back.data[999999] == decimals.data[999999] && decimals_back.data[3] == 0 - 299995.5);
 
     // ---- strings
     strings := new string_holder();
     strings.data = new string[200000];
-    for(i : _int64 = 0; i < 200000; i++) { strings.data[i] = "customer number " + i; }
+    for(i : long = 0; i < 200000; i++) { strings.data[i] = "customer number " + i; }
     strings_back := measure("strings ", strings) as string_holder;
     check("strings", sizeof(strings_back.data) == 200000 && strings_back.data[123456] == "customer number 123456" && strings_back.data[0] == "customer number 0");
 
     // ---- boxes
     boxes := new box_holder();
-    boxes.data = new int[300000];
-    for(i : _int64 = 0; i < 300000; i++) { boxes.data[i] = new int(i); }
+    boxes.data = new int_ref[300000];
+    for(i : long = 0; i < 300000; i++) { boxes.data[i] = new int_ref(i); }
     boxes_back := measure("boxes   ", boxes) as box_holder;
     check("boxes", sizeof(boxes_back.data) == 300000 && boxes_back.data[299999].value == 299999 && boxes_back.data[17].value == 17);
 
     // ---- records
     records := new record_holder();
     records.data = new record[150000];
-    for(i : _int64 = 0; i < 150000; i++) {
+    for(i : long = 0; i < 150000; i++) {
         one := new record();
         one.name = "person " + i;
         one.age = 20 + i % 60;
@@ -173,7 +173,7 @@ def main(args: string[]) {
         one.home = new address();
         one.home.street = "street " + (i % 900);
         one.home.number = i % 200;
-        one.tags = new decimal[4];
+        one.tags = new double[4];
         one.tags[0] = i;
         one.tags[3] = 0 - i;
         records.data[i] = one;
@@ -186,7 +186,7 @@ def main(args: string[]) {
     // ---- kinds
     kinds := new kind_holder();
     kinds.data = new object[160000];
-    for(i : _int64 = 0; i < 160000; i++) { kinds.data[i] = a_kind(i, i * 2); }
+    for(i : long = 0; i < 160000; i++) { kinds.data[i] = a_kind(i, i * 2); }
     kinds_back := measure("kinds   ", kinds) as kind_holder;
     check("kinds", sizeof(kinds_back.data) == 160000 && (kinds_back.data[159999] as kind15).v == 159999 * 2
             && (kinds_back.data[3] as kind3).v == 6);
@@ -195,12 +195,12 @@ def main(args: string[]) {
     shared := new shared_holder();
     shared.data = new address[100000];
     few := new address[1000];
-    for(i : _int64 = 0; i < 1000; i++) {
+    for(i : long = 0; i < 1000; i++) {
         few[i] = new address();
         few[i].street = "shared street " + i;
         few[i].number = i;
     }
-    for(i : _int64 = 0; i < 100000; i++) { shared.data[i] = few[i % 1000]; }
+    for(i : long = 0; i < 100000; i++) { shared.data[i] = few[i % 1000]; }
     shared_back := measure("shared  ", shared) as shared_holder;
     // (the same object again where it was the same object before, and not a copy of it)
     shared_back.data[5].number = 4242;

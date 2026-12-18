@@ -7,7 +7,7 @@ import ( std.io, std.data )
  *
  *      server.GET("/progress") {
  *          events := it.events();
- *          for(done : _int64 = 0; done <= 100 && events.is_open(); done += 10) {
+ *          for(done : long = 0; done <= 100 && events.is_open(); done += 10) {
  *              events.send("progress", "" + done);
  *              events.wait(500);                               // half a second; false when the client has gone
  *          }
@@ -64,7 +64,7 @@ import ( std.io, std.data )
  */
 class event_stream {
     private line : http_line?;                  // the connection; null: kept in `kept`
-    private handle : _int64;                    // its socket, to ask the system whether the client has gone
+    private handle : long;                    // its socket, to ask the system whether the client has gone
     private client_id : string?;
     private open : bool = true;
     private ended : bool = false;
@@ -74,7 +74,7 @@ class event_stream {
     private watching : socket_readiness = new socket_readiness();
 
     /** (made by http_exchange.events(): the connection - null for none - its socket, and the Last-Event-ID the client sent) */
-    event_stream(line: http_line?, handle: _int64, client_id: string?) {
+    event_stream(line: http_line?, handle: long, client_id: string?) {
         self->line = line;
         self->handle = handle;
         self->client_id = client_id;
@@ -109,7 +109,7 @@ class event_stream {
      */
     def id(value: string) : self {
         refuse_line_ends(value, "an id");
-        for(i : _int64 = 0; i < sizeof(value.data); i++) {
+        for(i : long = 0; i < sizeof(value.data); i++) {
             if(value.data!![i] == 0) { throw new illegal_argument_exception("an id cannot have a NUL in it"); }
         }
         next_id = value;
@@ -117,7 +117,7 @@ class event_stream {
     }
 
     /** tell the client to wait this many milliseconds before it reconnects, when the connection drops */
-    def retry(milliseconds: _int64) : bool {
+    def retry(milliseconds: long) : bool {
         return write("retry: " + milliseconds + "\n\n");
     }
 
@@ -133,14 +133,14 @@ class event_stream {
      * Wait `milliseconds` - and return at once when the client goes away. True: the client is still there (so a
      * loop `while(events.wait(1000)) { ... }` ends when it leaves, or when close() is called from another thread).
      */
-    def wait(milliseconds: _int64) : bool {
+    def wait(milliseconds: long) : bool {
         if(line == null) {
             if(open && milliseconds > 0) { thread.sleep_real(milliseconds); }
             return open;
         }
-        until : _int64 = nano_time().value as _int64 + milliseconds * 1000000;
+        until : long = nano_time() as long + milliseconds * 1000000;
         while(open) {
-            left : _int64 = (until - nano_time().value as _int64) / 1000000;
+            left : long = (until - nano_time() as long) / 1000000;
             if(left <= 0) { break; }
             if(left > 100) { left = 100; }          // (close() from another thread is seen within a tenth of a second)
             if(!is_open_after(left)) { return false; }
@@ -175,7 +175,7 @@ class event_stream {
     }
 
     /** (for the server: the head of the answer, written once before any event) */
-    def begin(head: _int8[]) {
+    def begin(head: char[]) {
         lock(writing) {
             try {
                 line!!.flush();
@@ -187,20 +187,20 @@ class event_stream {
     }
 
     /** what was sent, when there is no connection (an exchange made by hand): the body of the answer */
-    def written() : _int8[] {
-        lock(writing) { return kept.to_array() ?: new _int8[0]; }
-        return new _int8[0];
+    def written() : char[] {
+        lock(writing) { return kept.to_array() ?: new char[0]; }
+        return new char[0];
     }
 
     // ================================================================ inside
 
-    private def is_open_after(milliseconds: _int64) : bool {
+    private def is_open_after(milliseconds: long) : bool {
         if(!open || line == null || handle < 0) { return open; }
         lock(watching) {
             try {
                 if(watching.one(handle, milliseconds)) {
                     // something to read: the client closed (a read of nothing), or sent bytes no one asked for (dropped)
-                    came : _int8[] = line!!.wire.read(4096);
+                    came : char[] = line!!.wire.read(4096);
                     if(sizeof(came) == 0) { open = false; }
                 }
             } catch(gone: throwable) {
@@ -228,12 +228,12 @@ class event_stream {
 
     /** run `each` for every line of `text`, whatever ends them (LF, CR LF, CR); one empty line for an empty text */
     private static def each_line(text: string, each: (string)()) {
-        bytes : _int8[]? = text.data;
-        n : _int64 = sizeof(bytes);
-        start : _int64 = 0;
-        i : _int64 = 0;
+        bytes : char[]? = text.data;
+        n : long = sizeof(bytes);
+        start : long = 0;
+        i : long = 0;
         while(i < n) {
-            b : _int64 = bytes!![i];
+            b : long = bytes!![i];
             if(b == 10 || b == 13) {
                 each(new string(bytes!!, start, i));
                 if(b == 13 && i + 1 < n && bytes!![i + 1] == 10) { i++; }
@@ -245,16 +245,16 @@ class event_stream {
     }
 
     private static def refuse_line_ends(text: string, what: string) {
-        for(i : _int64 = 0; i < sizeof(text.data); i++) {
-            b : _int64 = text.data!![i];
+        for(i : long = 0; i < sizeof(text.data); i++) {
+            b : long = text.data!![i];
             if(b == 10 || b == 13) { throw new illegal_argument_exception(what + " cannot have a line end in it: `" + text + "`"); }
         }
     }
 
     /** one piece of the answer (chunked: its size in hex, the bytes, a line end); false when the client has gone */
     private def write(text: string) : bool {
-        bytes : _int8[]? = text.data;
-        n : _int64 = sizeof(bytes);
+        bytes : char[]? = text.data;
+        n : long = sizeof(bytes);
         lock(writing) {
             if(!open || ended) { return false; }
             if(line == null) {
@@ -266,7 +266,7 @@ class event_stream {
             piece.put_int8(13).put_int8(10);
             piece.put_bytes(bytes);
             piece.put_int8(13).put_int8(10);
-            whole : _int8[] = piece.to_array()!!;
+            whole : char[] = piece.to_array()!!;
             try {
                 line!!.wire.write(whole, sizeof(whole));
             } catch(gone: throwable) {
@@ -276,15 +276,15 @@ class event_stream {
         return open;
     }
 
-    private static def hex(n: _int64) : string {
+    private static def hex(n: long) : string {
         if(n == 0) { return "0"; }
         made := new char_buffer();
-        digits := new _int64[16];
-        count : _int64 = 0;
-        rest : _int64 = n;
+        digits := new long[16];
+        count : long = 0;
+        rest : long = n;
         while(rest > 0) { digits[count] = rest % 16; rest = rest / 16; count++; }
-        for(i : _int64 = count - 1; i >= 0; i--) {
-            d : _int64 = digits[i];
+        for(i : long = count - 1; i >= 0; i--) {
+            d : long = digits[i];
             if(d < 10) { made.append_char('0' + d); } else { made.append_char('a' + d - 10); }
         }
         return made.build();

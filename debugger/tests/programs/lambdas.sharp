@@ -17,8 +17,8 @@ class switch_board {
         return " " + name + " " + on + " " + locked + " " + any_on;
     }
 
-    def flip_all() : _int64 {
-        flipped : _int64 = 0;
+    def flip_all() : long {
+        flipped : long = 0;
         run_twice({ ->
             lights[flipped] = true;
             flipped++;
@@ -33,34 +33,34 @@ def run_twice(work: ()()) {
     work();
 }
 
-def apply(value: _int64, change: (_int64)(_int64)) : _int64 {
+def apply(value: long, change: (long)(long)) : long {
     return change(value);
 }
 
 def main() {
-    total : _int64 = 10;
+    total : long = 10;
     label : string = "sum";
-    untouched : _int64 = 99;
+    untouched : long = 99;
     ready : bool = true;
     flags := new bool[2];
     flags[1] = true;
 
     run_twice({ ->
-        step : _int64 = 5;
+        step : long = 5;
         total += step;
         run_twice({ ->
-            inner : _int64 = 1;
+            inner : long = 1;
             total += inner + step;
             label = label + "!";
         });
     });
 
-    doubled : _int64 = apply(total, { n: _int64 -> (_int64)
-        factor : _int64 = 2;
+    doubled : long = apply(total, { n: long -> (long)
+        factor : long = 2;
         return n * factor + untouched - untouched;
     });
 
     board := new switch_board();
-    flipped : _int64 = board.flip_all();
+    flipped : long = board.flip_all();
     println(label + " " + total + " " + doubled + " " + flipped + " " + ready + board.state());
 }

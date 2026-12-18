@@ -14,7 +14,7 @@ import (
  *
  *      class circle base shape {
  *          radius : decimal;                           sharp_field.value_type      decimal
- *          def scale(by: int) : circle { ... }         sharp_parameter.value_type  class std#int
+ *          def scale(by: int) : circle { ... }         sharp_parameter.value_type  class std#int_ref
  *      }                                               sharp_function.result_type  class circle
  *
  * Stage 3 tied every written type name to its declaration. Here each written
@@ -45,51 +45,51 @@ import (
  */
 def resolve_member_types(prog: sharp_program, declared: sharp_class, problems: list<diagnostic>) {
     environment := declared.environment;
-    may_be_open : _int64 = declared.is_open();
+    may_be_open : long = declared.is_open();
 
     // (the constraints of a written generic class: `T base shape` - is `shape` a usable type?)
     if(declared.blueprint == null) {
-        for(i : _int64 = 0; i < declared.type_parameters.size(); i++) {
+        for(i : long = 0; i < declared.type_parameters.size(); i++) {
             constraint := declared.type_parameters.at(i).constraint;
             if(constraint != null) { resolve_written_type(prog, constraint!!, environment, problems); }
         }
     }
 
-    for(i : _int64 = 0; i < declared.enum_values.size(); i++) {
+    for(i : long = 0; i < declared.enum_values.size(); i++) {
         // a value of an enum is an object of that enum
         if(may_be_open == 0) { declared.enum_values.at(i).value_type = type_of_class(declared); }
     }
 
-    for(i : _int64 = 0; i < declared.aliases.size(); i++) {
+    for(i : long = 0; i < declared.aliases.size(); i++) {
         // resolved for its checks; what an alias means is asked again where it is used
         named := declared.aliases.at(i);
         if(named.target != null) { resolve_written_type(prog, named.target!!, environment, problems); }
     }
 
-    for(i : _int64 = 0; i < declared.fields.size(); i++) {
+    for(i : long = 0; i < declared.fields.size(); i++) {
         resolve_field_type(prog, declared.fields.at(i), environment, may_be_open, problems);
     }
-    for(i : _int64 = 0; i < declared.constructors.size(); i++) {
+    for(i : long = 0; i < declared.constructors.size(); i++) {
         resolve_function_types(prog, declared.constructors.at(i), environment, may_be_open, problems);
     }
-    for(i : _int64 = 0; i < declared.init_blocks.size(); i++) {
+    for(i : long = 0; i < declared.init_blocks.size(); i++) {
         resolve_function_types(prog, declared.init_blocks.at(i), environment, may_be_open, problems);
     }
-    for(i : _int64 = 0; i < declared.functions.size(); i++) {
+    for(i : long = 0; i < declared.functions.size(); i++) {
         resolve_function_types(prog, declared.functions.at(i), environment, may_be_open, problems);
     }
 }
 
 /** the same for what a module declares outside any class: global variables, functions, aliases */
 def resolve_global_types(prog: sharp_program, module: sharp_module, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < module.aliases.size(); i++) {
+    for(i : long = 0; i < module.aliases.size(); i++) {
         named := module.aliases.at(i);
         if(named.target != null) { resolve_written_type(prog, named.target!!, null, problems); }
     }
-    for(i : _int64 = 0; i < module.fields.size(); i++) {
+    for(i : long = 0; i < module.fields.size(); i++) {
         resolve_field_type(prog, module.fields.at(i), null, 0, problems);
     }
-    for(i : _int64 = 0; i < module.functions.size(); i++) {
+    for(i : long = 0; i < module.functions.size(); i++) {
         function := module.functions.at(i);
         // an extension function is resolved with the class it became a member of
         if(function.extension_of == null) { resolve_function_types(prog, function, null, 0, problems); }
@@ -108,7 +108,7 @@ def resolve_global_types(prog: sharp_program, module: sharp_module, problems: li
  *                     that fits everything, so it is reported (E0396), it
  *                     becomes the error type and it is counted.
  */
-def member_type(prog: sharp_program, written: sharp_type, environment: type_environment?, may_be_open: _int64,
+def member_type(prog: sharp_program, written: sharp_type, environment: type_environment?, may_be_open: long,
                 problems: list<diagnostic>) : resolved_type {
     resolved := resolve_written_type(prog, written, environment, problems);
     if(may_be_open == 0 && resolved.is_open()) {
@@ -120,7 +120,7 @@ def member_type(prog: sharp_program, written: sharp_type, environment: type_envi
                 .with_label("still depends on a type parameter, in a place where every type parameter is known")
                 .with_note("this is a gap in the compiler, not a mistake in the program; the type is treated as unknown");
             add_instance_note(d, environment);
-            d.with_help("please report it with this declaration; naming the type in full (`outer<int>` rather than a short name) may work around it");
+            d.with_help("please report it with this declaration; naming the type in full (`outer<int_ref>` rather than a short name) may work around it");
             problems.add(d);
         }
         return prog.types.error_type;
@@ -129,7 +129,7 @@ def member_type(prog: sharp_program, written: sharp_type, environment: type_envi
 }
 
 /** the type of one field or global variable, and with it the types of its getter and setter */
-def resolve_field_type(prog: sharp_program, field: sharp_field, environment: type_environment?, may_be_open: _int64,
+def resolve_field_type(prog: sharp_program, field: sharp_field, environment: type_environment?, may_be_open: long,
                        problems: list<diagnostic>) {
     if(field.type != null) {
         field.value_type = member_type(prog, field.type!!, environment, may_be_open, problems);
@@ -151,7 +151,7 @@ def resolve_field_type(prog: sharp_program, field: sharp_field, environment: typ
 }
 
 /**
- * `def at(x: decimal) : self`: inside its class the result is the class. Only a
+ * `def at(x: double) : self`: inside its class the result is the class. Only a
  * function that is called on an object of its class can say it (E0347):
  *
  *      def start() : self              outside a class: there is no object
@@ -177,16 +177,16 @@ def self_result_type(prog: sharp_program, function: sharp_function, problems: li
 
 /** the types of the parameters and of the result of one function, constructor or init block */
 def resolve_function_types(prog: sharp_program, function: sharp_function, environment: type_environment?,
-                           class_is_open: _int64, problems: list<diagnostic>) {
+                           class_is_open: long, problems: list<diagnostic>) {
     // a generic function is a blueprint whatever class it is in: its own T is not known
-    may_be_open : _int64 = class_is_open == 1 || function.is_generic();
+    may_be_open : long = class_is_open == 1 || function.is_generic();
 
-    for(i : _int64 = 0; i < function.type_parameters.size(); i++) {
+    for(i : long = 0; i < function.type_parameters.size(); i++) {
         constraint := function.type_parameters.at(i).constraint;
         if(constraint != null && function.origin == null) { resolve_written_type(prog, constraint!!, environment, problems); }
     }
 
-    for(i : _int64 = 0; i < function.parameters.size(); i++) {
+    for(i : long = 0; i < function.parameters.size(); i++) {
         parameter := function.parameters.at(i);
         if(parameter.type != null) {
             parameter.value_type = member_type(prog, parameter.type!!, environment, may_be_open, problems);

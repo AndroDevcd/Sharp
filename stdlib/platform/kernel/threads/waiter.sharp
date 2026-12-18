@@ -12,15 +12,15 @@ mutate waiter {
      * The id handed to the suspend call is computed from `wake`:
      *     wake == 0  ->  id               the fiber goes to sleep
      *     wake == 1  ->  -1               no such fiber, the call does nothing
-     * Between the read of w.wake and the `int` instruction there is only
+     * Between the read of w.wake and the `int_ref` instruction there is only
      * arithmetic, so the thread cannot switch to another fiber in between.
      * DO NOT add an if, a call or an object creation to this function.
      *
      * C++ equivalent of what happens inside the runtime:
      *     if(!w->wake) suspend_task(id);   // as one indivisible step
      */
-    private static def suspend_unless_woken(w: waiter, id: _int64) {
-        target : _int64 = id - ((id + 1) * w.wake);
+    private static def suspend_unless_woken(w: waiter, id: long) {
+        target : long = id - ((id + 1) * w.wake);
 
         asm {
             ipushl [target]
@@ -34,8 +34,8 @@ mutate waiter {
      *     wake == 1  ->  delay(0)         only gives other fibers a turn
      * DO NOT add an if, a call or an object creation to this function.
      */
-    private static def delay_unless_woken(w: waiter, ms: _int64) {
-        mills : _int64 = ms - (ms * w.wake);
+    private static def delay_unless_woken(w: waiter, ms: long) {
+        mills : long = ms - (ms * w.wake);
 
         asm {
             loadl ebx, [mills]
@@ -48,8 +48,8 @@ mutate waiter {
      * @return 0 the fiber was suspended and may run again (or there is no such fiber),
      *         1 the fiber is not suspended
      */
-    private static def unsuspend_raw(id: _int64) : _int64 {
-        result : _int64 = 0;
+    private static def unsuspend_raw(id: long) : long {
+        result : long = 0;
 
         asm {
             ipushl [id]
@@ -61,8 +61,8 @@ mutate waiter {
     }
 
     /** the runtime state of fiber `id`: 0 created, 1 running, 2 suspended, 3 killed, -1 no such fiber */
-    private static def state_raw(id: _int64) : _int64 {
-        result : _int64 = 0;
+    private static def state_raw(id: long) : long {
+        result : long = 0;
 
         asm {
             ipushl [id]
@@ -82,7 +82,7 @@ mutate waiter {
 
     /** give the other fibers of this thread a turn; no cancellation check (the raw delay(0)) */
     static def yield_fiber() {
-        mills : _int64 = 0;
+        mills : long = 0;
 
         asm {
             loadl ebx, [mills]
@@ -95,8 +95,8 @@ mutate waiter {
      * cancellation, cannot be woken early. For the insides of the library only;
      * user code calls delay().
      */
-    static def sleep_raw(ms: decimal) {
-        mills : _int64 = ms;
+    static def sleep_raw(ms: double) {
+        mills : long = ms;
 
         asm {
             loadl ebx, [mills]
@@ -112,8 +112,8 @@ mutate waiter {
      * before it. Its zero means nothing: for differences (deadlines, timeouts)
      * only. The time of day is vm.time_in_nanoseconds() / `now()`.
      */
-    static def now_millis() : decimal {
-        now : _int64 = 0;
+    static def now_millis() : double {
+        now : long = 0;
 
         asm {
             int 0x81

@@ -37,8 +37,8 @@ import (
  *      C++ comparison: pass_constant_propagation.cpp turns `movi` + `add` into
  *      `iadd` the same way, one level lower.
  */
-def use_immediate(made: ir_instruction, state: constant_state) : _int64 {
-    operation : _int64 = made.number;
+def use_immediate(made: ir_instruction, state: constant_state) : long {
+    operation : long = made.number;
     if(operation == ARITH_AND || operation == ARITH_OR || operation == ARITH_XOR || operation == ARITH_SHL
        || operation == ARITH_SHR) {
         return use_bits_immediate(made, state);
@@ -63,13 +63,13 @@ def use_immediate(made: ir_instruction, state: constant_state) : _int64 {
  * number on either side; a shift only as its count, and only a count of
  * 0 .. 63 (the VM takes a count modulo 64: a known one outside is left alone).
  */
-def use_bits_immediate(made: ir_instruction, state: constant_state) : _int64 {
-    operation : _int64 = made.number;
-    shift : _int64 = operation == ARITH_SHL || operation == ARITH_SHR;
+def use_bits_immediate(made: ir_instruction, state: constant_state) : long {
+    operation : long = made.number;
+    shift : long = operation == ARITH_SHL || operation == ARITH_SHR;
     if(operation == ARITH_AND) {
         // x & 0xFFFFFFFF (how 32-bit arithmetic is written with 64-bit numbers) is the cut to 32
         // bits without a sign, which the VM has as one instruction (`movu32`)
-        operand : _int64 = 0 - 1;
+        operand : long = 0 - 1;
         if(state.knows(made.second) && state.whole_of(made.second) == 4294967295) { operand = made.first; }
         else if(state.knows(made.first) && state.whole_of(made.first) == 4294967295) { operand = made.second; }
         if(operand >= 0) {
@@ -82,7 +82,7 @@ def use_bits_immediate(made: ir_instruction, state: constant_state) : _int64 {
         }
     }
     if(state.knows(made.second) && fits_32_bits(state.whole_of(made.second))) {
-        constant : _int64 = state.whole_of(made.second);
+        constant : long = state.whole_of(made.second);
         if(shift == 1 && (constant < 0 || constant > 63)) { return 0; }
         made.kind = IR_INT_IMMEDIATE;
         made.second = 0 - 1;
@@ -90,7 +90,7 @@ def use_bits_immediate(made: ir_instruction, state: constant_state) : _int64 {
         return 1;
     }
     if(shift == 0 && state.knows(made.first) && fits_32_bits(state.whole_of(made.first))) {
-        constant : _int64 = state.whole_of(made.first);
+        constant : long = state.whole_of(made.first);
         made.kind = IR_INT_IMMEDIATE;
         made.first = made.second;
         made.second = 0 - 1;
@@ -109,9 +109,9 @@ def use_bits_immediate(made: ir_instruction, state: constant_state) : _int64 {
  *                      does them without a division (shifts, or a multiplication)
  *      x % 1,  x / 1   0, and x
  */
-def use_division_immediate(made: ir_instruction, state: constant_state) : _int64 {
+def use_division_immediate(made: ir_instruction, state: constant_state) : long {
     if(!state.knows(made.second)) { return 0; }
-    constant : _int64 = state.whole_of(made.second);
+    constant : long = state.whole_of(made.second);
     if(constant == 0 || constant == 0 - 1 || !fits_32_bits(constant) || constant == 0 - 2147483648) { return 0; }
     if(constant == 1) {
         if(made.number == ARITH_REM) {
@@ -133,13 +133,13 @@ def use_division_immediate(made: ir_instruction, state: constant_state) : _int64
 }
 
 /** does a whole number fit the raw second word of an instruction (a signed 32-bit number)? */
-def fits_32_bits(value: _int64) : _int64 {
+def fits_32_bits(value: long) : long {
     return value <= 2147483647 && value >= 0 - 2147483648;
 }
 
 /** `target = operand op constant`: the immediate form, or less when the constant makes the operation an identity */
-def become_immediate(made: ir_instruction, operand: _int64, constant: _int64) {
-    operation : _int64 = made.number;
+def become_immediate(made: ir_instruction, operand: long, constant: long) {
+    operation : long = made.number;
     made.second = 0 - 1;
     if(operation == ARITH_MUL && constant == 0) {
         // x * 0 is 0 whatever x is

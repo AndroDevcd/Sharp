@@ -15,26 +15,26 @@ import ( std.testing )
  */
 
 class node {
-    value : decimal;
+    value : double;
     label : string?;
     next : node?;
-    numbers : decimal[]?;
+    numbers : double[]?;
 
-    def self_or_null(give: decimal) : node? {
+    def self_or_null(give: double) : node? {
         if(give) { return self; }
         return null;
     }
 }
 
 /** a parameter that may be null */
-def value_or(n: node?, fallback: decimal) : decimal {
+def value_or(n: node?, fallback: double) : double {
     if(n == null) { return fallback; }
     return n!!.value;
 }
 
 /** walks a chain of nodes until `next` is null */
-def chain_length(first: node?) : decimal {
-    count : decimal = 0;
+def chain_length(first: node?) : double {
+    count : double = 0;
     current : node? = first;
     while(current != null) {
         count++;
@@ -85,13 +85,13 @@ tests "suite.language.nullability" {
     }
     test "if(x == null)" {
         nothing : node? = null;
-        taken : decimal = 0;
+        taken : double = 0;
         if(nothing == null) { taken = 1; }
         expect(taken).should_be(1);
     }
     test "if(x != null)" {
         a := new node();
-        taken : decimal = 0;
+        taken : double = 0;
         if(a != null) { taken = 1; }
         expect(taken).should_be(1);
     }
@@ -153,23 +153,23 @@ tests "suite.language.nullability" {
     }
     test "array field set" {
         a := new node();
-        a.numbers = new decimal[2];
+        a.numbers = new double[2];
         expect_not_null(a.numbers);
     }
     test "sizeof the array field" {
         a := new node();
-        a.numbers = new decimal[2];
+        a.numbers = new double[2];
         expect(sizeof(a.numbers)).should_be(2);
     }
     test "array field set back to null" {
         a := new node();
-        a.numbers = new decimal[2];
+        a.numbers = new double[2];
         a.numbers = null;
         expect_null(a.numbers);
     }
     test "sizeof a null array is 0" {
         a := new node();
-        a.numbers = new decimal[2];
+        a.numbers = new double[2];
         a.numbers = null;
         expect(sizeof(a.numbers)).should_be(0);
     }
@@ -283,12 +283,12 @@ tests "suite.language.nullability" {
             expect_not_null(nodes[1]);
         }
         test "a null array variable" {
-            nullable_array : decimal[]? = null;
+            nullable_array : double[]? = null;
             expect_null(nullable_array);
         }
         test "a null array variable given an array" {
-            nullable_array : decimal[]? = null;
-            nullable_array = new decimal[2];
+            nullable_array : double[]? = null;
+            nullable_array = new double[2];
             expect(sizeof(nullable_array)).should_be(2);
         }
 
@@ -299,7 +299,7 @@ tests "suite.language.nullability" {
 
         // (the catching itself is what is checked here)
         test "read through null: the rest of the try block is skipped" {
-            reached : decimal = 0;
+            reached : double = 0;
             try {
                 reached = 1;
                 reached = nothing!!.value + 2;

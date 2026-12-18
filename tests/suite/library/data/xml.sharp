@@ -26,10 +26,10 @@ def root_of(text: string) : xml_element {
 }
 
 /** `levels` elements inside each other */
-def nested(levels: _int64) : string {
+def nested(levels: long) : string {
     out := new string_builder("");
-    for(i : _int64 = 0; i < levels; i++) { out.append("<a>"); }
-    for(i : _int64 = 0; i < levels; i++) { out.append("</a>"); }
+    for(i : long = 0; i < levels; i++) { out.append("<a>"); }
+    for(i : long = 0; i < levels; i++) { out.append("</a>"); }
     return out.build();
 }
 
@@ -101,7 +101,7 @@ tests "suite.library.data.xml" {
             expect(root_of("<rect/>").local_name()).should_be("rect");
         }
         test "names with dots, dashes, digits, underscores and a letter beyond ASCII" {
-            root := root_of("<a><b-1.x_y/><caf" + new string(new _int8[] { 0 - 61, 0 - 87 }) + "/></a>");
+            root := root_of("<a><b-1.x_y/><caf" + new string(new char[] { 0 - 61, 0 - 87 }) + "/></a>");
             expect(root.children().size()).should_be(2);
             expect_true(root.child("b-1.x_y") != null);
         }
@@ -119,10 +119,10 @@ tests "suite.library.data.xml" {
         test "the five named entities" { expect(root_of("<a>&lt;&gt;&amp;&quot;&apos;</a>").text()).should_be("<>&\"'"); }
         test "decimal and hex references" { expect(root_of("<a>&#65;&#x42;&#x63;</a>").text()).should_be("ABc"); }
         test "a reference beyond ASCII is UTF-8" {
-            expect(root_of("<a>&#233;&#x20AC;&#x1F600;</a>").text()).should_be(new string(new _int8[] { 0 - 61, 0 - 87, 0 - 30, 0 - 126, 0 - 84, 0 - 16, 0 - 97, 0 - 104, 0 - 128 }));
+            expect(root_of("<a>&#233;&#x20AC;&#x1F600;</a>").text()).should_be(new string(new char[] { 0 - 61, 0 - 87, 0 - 30, 0 - 126, 0 - 84, 0 - 16, 0 - 97, 0 - 104, 0 - 128 }));
         }
         test "UTF-8 written as it is stays" {
-            made := new string(new _int8[] { 0 - 61, 0 - 87 });
+            made := new string(new char[] { 0 - 61, 0 - 87 });
             expect(root_of("<a>" + made + "</a>").text()).should_be(made);
         }
         test "entities in an attribute value" { expect(root_of("<a x='a&lt;b&amp;c&quot;d'/>").attribute("x")!!).should_be("a<b&c\"d"); }
@@ -170,7 +170,7 @@ tests "suite.library.data.xml" {
         test "what may stand before the root" {
             expect(root_of("\n  <!-- first -->\n<a/>\n<!-- last -->\n  ").name()).named("white space and comments around the root").should_be("a");
             expect(root_of("<?xml-stylesheet href='x.css'?><a/>").name()).named("a processing instruction before the root").should_be("a");
-            expect(root_of(new string(new _int8[] { 0 - 17, 0 - 69, 0 - 65 }) + "<a/>").name()).named("a byte order mark").should_be("a");
+            expect(root_of(new string(new char[] { 0 - 17, 0 - 69, 0 - 65 }) + "<a/>").name()).named("a byte order mark").should_be("a");
             expect(root_of("<!DOCTYPE note SYSTEM 'note.dtd'><note/>").name()).named("a document type declaration is read past").should_be("note");
         }
         test "a document type declaration with an inner part" {
@@ -246,7 +246,7 @@ tests "suite.library.data.xml" {
     tests "depth" {
         test "1000 levels are read" {
             root := root_of(nested(1000));
-            depth : _int64 = 1;
+            depth : long = 1;
             here : xml_element = root;
             while(here.child_count() > 0) { here = here.child("a")!!; depth++; }
             expect(depth).should_be(1000);
@@ -254,14 +254,14 @@ tests "suite.library.data.xml" {
         test "1001 levels are refused" { expect_true(io_strings.contains(refused(nested(1001)), "nested deeper than 1000 levels")); }
         test "the deepest one writes its text and goes back to the root" {
             out := new string_builder("");
-            for(i : _int64 = 0; i < 500; i++) { out.append("<a>"); }
+            for(i : long = 0; i < 500; i++) { out.append("<a>"); }
             out.append("deep");
-            for(i : _int64 = 0; i < 500; i++) { out.append("</a>"); }
+            for(i : long = 0; i < 500; i++) { out.append("</a>"); }
             root := root_of(out.build());
             expect(root.all_text()).should_be("deep");
             here : xml_element = root;
             while(here.child_count() > 0) { here = here.child("a")!!; }
-            hops : _int64 = 0;
+            hops : long = 0;
             while(here.parent() != null) { here = here.parent()!!; hops++; }
             expect(hops).should_be(499);
         }

@@ -263,7 +263,7 @@ static double unboxed_number(sharp_object *value, const string &what) {
         sharp_class *sc = vm.classes + value->class_id();
         for(Int i = 0; i < sc->instanceFields; i++) {
             if(sc->fields[i].name == "value" && sc->fields[i].type->type <= type_var && !sc->fields[i].isArray) {
-                vm_cell cell = value->number_field(i);
+                vm_cell cell = value->get_field(sc->fields[i].address, sc->fields[i].kind);
                 return sc->fields[i].type->type == type_var ? cell.d : (double)cell.i;
             }
         }
@@ -290,18 +290,17 @@ static vm_cell sized_number(data_type kind, double number) {
     return cell;
 }
 
-/** where a field's value is: the object that holds it (the class's static object for a static field) and the slot in it */
+/** where a field's value is: the object that holds it (the class's static object for a static field) and its byte offset in it */
 static sharp_object* field_holder(sharp_class *sc, Int index, sharp_object *instance, Int &slot) {
     sharp_field &declared = sc->fields[index];
+    slot = declared.address;
     if(index >= sc->instanceFields) {
-        slot = index - sc->instanceFields;
         sharp_object *statics = vm.staticHeap[sc->address].o;
         if(statics == nullptr)
             throw vm_exception(vm.ill_state_except, "reflection: the static fields of `" + sc->fullName + "` are not set up");
         return statics;
     }
 
-    slot = index;
     if(instance == nullptr)
         throw vm_exception(vm.nullptr_except, "reflection: the field `" + declared.name + "` of null");
     if(!instance->is_instance() || !are_classes_related(vm.classes + instance->class_id(), sc))
@@ -326,9 +325,9 @@ void op_reflect_get(Int interrupt) {
     sharp_object *holder = field_holder(sc, index, instance, slot);
 
     if(declared.type->type <= type_var && !declared.isArray)
-        copy_object(&task->sp->obj, boxed_number(declared.type->type, holder->number_field(slot)));
+        copy_object(&task->sp->obj, boxed_number(declared.type->type, holder->get_field(slot, declared.kind)));
     else
-        copy_object(&task->sp->obj, holder->object_field(slot));
+        copy_object(&task->sp->obj, holder->ref_field(slot));
 }
 
 //
@@ -357,7 +356,7 @@ void op_reflect_put(Int interrupt) {
     string what = "the field `" + sc->fullName + "." + declared.name + "`";
 
     if(declared.type->type <= type_var && !declared.isArray) {
-        holder->number_field(slot) = sized_number(declared.type->type, unboxed_number(value, what));
+        holder->put_field(slot, declared.kind, sized_number(declared.type->type, unboxed_number(value, what)));
         return;
     }
 
@@ -382,7 +381,7 @@ void op_reflect_put(Int interrupt) {
                     + (object ? "a `" + vm.classes[value->class_id()].fullName + "`" : string("an array")));
         }
     }
-    holder->set_object_field(slot, value);
+    holder->set_ref_field(slot, value);
 }
 
 //

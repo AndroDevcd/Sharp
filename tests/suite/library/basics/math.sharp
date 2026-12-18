@@ -4,7 +4,7 @@ import ( std.testing, std.math )
 
 /**
  * std.math: every function against values worked out by hand (or taken from
- * tables). The functions take and return `double` objects, so the number is
+ * tables). The functions take and return `double_ref` objects, so the number is
  * read with .value.
  *
  * Results that are exact in floating point (sqrt(4), floor(1.8), pow(2, 10) ...)
@@ -13,8 +13,8 @@ import ( std.testing, std.math )
  * than the last digits of the platform's math library.
  */
 
-tolerance : decimal = 0.000000001;              // 1e-9
-pi : decimal = 3.141592653589793;
+tolerance : double = 0.000000001;              // 1e-9
+pi : double = 3.141592653589793;
 
 tests "suite.library.basics.math" {
     // ---- the constants
@@ -178,27 +178,27 @@ tests "suite.library.basics.math" {
     // ---- abs
     // (abs has one version per number class, so a plain literal is ambiguous: the argument must be typed)
     test "abs(3.5)" {
-        positive : double = 3.5;
+        positive : double_ref = 3.5;
         expect(abs(positive).value).should_be(3.5);
     }
     test "abs(-3.5)" {
-        negative : double = 0 - 3.5;
+        negative : double_ref = 0 - 3.5;
         expect(abs(negative).value).should_be(3.5);
     }
     test "abs(0)" {
-        zero : double = 0;
+        zero : double_ref = 0;
         expect(abs(zero).value).should_be(0);
     }
     test "abs(-0.001)" {
-        small : double = 0 - 0.001;
+        small : double_ref = 0 - 0.001;
         expect(abs(small).value).should_be(0.001);
     }
     test "abs of an int object" {
-        whole : int = 0 - 7;
+        whole : int_ref = 0 - 7;
         expect(abs(whole).value).should_be(7);
     }
     test "abs of a positive int object" {
-        whole : int = 12;
+        whole : int_ref = 12;
         expect(abs(whole).value).should_be(12);
     }
 
@@ -233,14 +233,14 @@ tests "suite.library.basics.math" {
 
     // ---- arguments can be variables and expressions, results can be combined
     test "hypotenuse of a 3-4-5 triangle" {
-        side_a : decimal = 3;
-        side_b : decimal = 4;
+        side_a : double = 3;
+        side_b : double = 4;
         expect(sqrt(side_a * side_a + side_b * side_b)).should_be(5);
     }
     test "functions as arguments of functions" { expect(sqrt(pow(2, 4)) + floor(2.9)).should_be_near(6, tolerance); }
     test "math calls in a loop" {
-        total : decimal = 0;
-        for(i : decimal = 1; i <= 10; i++) {
+        total : double = 0;
+        for(i : double = 1; i <= 10; i++) {
             total += sqrt(i * i);             // 1 + 2 + ... + 10
         }
         expect(total).should_be_near(55, tolerance);

@@ -18,10 +18,10 @@ import ( std.testing, std.io )
  */
 
 class point {
-    x : decimal = 0;
-    y : decimal = 0;
+    x : double = 0;
+    y : double = 0;
 
-    point(px: decimal, py: decimal) {
+    point(px: double, py: double) {
         x = px;
         y = py;
     }
@@ -29,27 +29,27 @@ class point {
 
 // ---- a class that implements unique
 class badge : unique {
-    number : decimal = 0;
+    number : double = 0;
 
-    badge(n: decimal) { number = n; }
+    badge(n: double) { number = n; }
 
-    override def hash_code() : _int64 { return number * 31; }
-    override def guid() : int { return number; }
+    override def hash_code() : long { return number * 31; }
+    override def guid() : int_ref { return number; }
 }
 
-def hash_of(u: unique): decimal {
+def hash_of(u: unique): double {
     return u.hash_code();
 }
 
 // ---- for deferred_init: a function that makes the value and counts how often it ran
 class settings {
-    port : decimal = 0;
+    port : double = 0;
 
-    settings(p: decimal) { port = p; }
+    settings(p: double) { port = p; }
 }
 
-/** how often make_settings ran (a count changed in place: a number object - `int` - is not for that) */
-class run_count { value : _int64 = 0; }
+/** how often make_settings ran (a count changed in place: a number object - `int_ref` - is not for that) */
+class run_count { value : long = 0; }
 
 times_made := new run_count();  // set back to 0 before every deferred_init test
 
@@ -59,36 +59,36 @@ def make_settings(): settings {
 }
 
 // ---- functions that give back several values at once
-def min_and_max(a: decimal, b: decimal, c: decimal): pair<int, int> {
-    low : decimal = a;
-    high : decimal = a;
+def min_and_max(a: double, b: double, c: double): pair<int_ref, int_ref> {
+    low : double = a;
+    high : double = a;
     if(b < low) low = b;
     if(c < low) low = c;
     if(b > high) high = b;
     if(c > high) high = c;
-    return new pair<int, int>(low, high);
+    return new pair<int_ref, int_ref>(low, high);
 }
 
 /** a division that reports a zero divisor as an error instead of throwing */
-def checked_divide(a: decimal, b: decimal): result<double, exception> {
+def checked_divide(a: double, b: double): result<double_ref, exception> {
     if(b == 0) {
-        return new result<double, exception>(0, new illegal_argument_exception("division by zero"));
+        return new result<double_ref, exception>(0, new illegal_argument_exception("division by zero"));
     }
     no_error : exception;                       // stays null: no error
-    return new result<double, exception>(a / b, no_error);
+    return new result<double_ref, exception>(a / b, no_error);
 }
 
 tests "suite.library.basics.misc" {
     // ================= pair
     test "pair.first and pair.second" {
-        p := new pair<string, int>("apples", 3);
+        p := new pair<string, int_ref>("apples", 3);
         expect(p.first).named("first").should_be("apples");
         expect(p.second.value).named("second").should_be(3);
     }
 
     // the fields can be changed
     test "the fields of a pair can be assigned" {
-        p := new pair<string, int>("apples", 3);
+        p := new pair<string, int_ref>("apples", 3);
         p.first = "pears";
         p.second = 4;
         expect(p.first).named("first").should_be("pears");
@@ -128,16 +128,16 @@ tests "suite.library.basics.misc" {
 
     // two pairs are independent
     test "a second pair has its own values, and the first one is untouched" {
-        p := new pair<string, int>("pears", 4);
-        other := new pair<string, int>("plums", 1);
+        p := new pair<string, int_ref>("pears", 4);
+        other := new pair<string, int_ref>("plums", 1);
         expect(other.first).named("the second pair").should_be("plums");
         expect(p.first).named("the first pair").should_be("pears");
     }
 
     // pairs inside a pair
     test "pair in a pair" {
-        other := new pair<string, int>("plums", 1);
-        nested := new pair<pair<string, int>, string>(other, "outer");
+        other := new pair<string, int_ref>("plums", 1);
+        nested := new pair<pair<string, int_ref>, string>(other, "outer");
         expect(nested.first.first).named("inner first").should_be("plums");
         expect(nested.first.second.value).named("inner second").should_be(1);
         expect(nested.second).named("outer second").should_be("outer");
@@ -145,14 +145,14 @@ tests "suite.library.basics.misc" {
 
     // ================= triplet, quad, quint
     test "triplet" {
-        t := new triplet<string, int, point>("label", 2, new point(3, 4));
+        t := new triplet<string, int_ref, point>("label", 2, new point(3, 4));
         expect(t.first).named("first").should_be("label");
         expect(t.second.value).named("second").should_be(2);
         expect(t.third.y).named("third").should_be(4);
     }
 
     test "quad" {
-        q := new quad<int, int, int, int>(10, 20, 30, 40);
+        q := new quad<int_ref, int_ref, int_ref, int_ref>(10, 20, 30, 40);
         expect(q.first.value).named("first").should_be(10);
         expect(q.second.value).named("second").should_be(20);
         expect(q.third.value).named("third").should_be(30);
@@ -264,8 +264,8 @@ tests "suite.library.basics.misc" {
 
         // foreach goes through the characters: h + e + l + l + o = 104 + 101 + 108 + 108 + 111
         test "foreach over a char_array" {
-            sum : decimal = 0;
-            count : decimal = 0;
+            sum : double = 0;
+            count : double = 0;
             foreach(c in hello) {
                 sum += c;
                 count++;
@@ -287,7 +287,7 @@ tests "suite.library.basics.misc" {
 
     // from an array of numbers (character codes)
     test "char_array from a number array makes its own copy of the numbers" {
-        codes := new decimal[3];
+        codes := new double[3];
         codes[0] = 'a';
         codes[1] = 'b';
         codes[2] = 'c';
@@ -299,17 +299,17 @@ tests "suite.library.basics.misc" {
     }
 
     // ================= the clock every program has: only that it reads after 2020
-    test "utc_mills() is after 2020" { expect_true(utc_mills().value > 1577836800000); }
-    test "nano_time() is after 2020" { expect_true(nano_time().value > 1577836800000000000); }
+    test "utc_mills() is after 2020" { expect_true(utc_mills() > 1577836800000); }
+    test "nano_time() is after 2020" { expect_true(nano_time() > 1577836800000000000); }
     test "nano_time() and utc_mills() are the same clock" {
-        apart : decimal = nano_time().value / 1000000 - utc_mills().value;
+        apart : double = nano_time() / 1000000 - utc_mills();
         expect_true(apart >= 0 - 5 && apart < 60000);
     }
     test "thread.sleep and sleep_micros take about their time" {
-        slept : _int64 = utc_mills().value;
+        slept : long = utc_mills();
         thread.sleep(20);
         thread.sleep_micros(5000);
-        slept = utc_mills().value - slept;
+        slept = utc_mills() - slept;
         expect_true(slept >= 20 && slept < 5000);
     }
     test "a negative sleep is refused" {
@@ -318,44 +318,44 @@ tests "suite.library.basics.misc" {
 
     // ================= random numbers: always inside the range that was asked for
     test "12000 random numbers, none outside its range; rand_int gives whole numbers" {
-        outside : decimal = 0;
-        fractions : decimal = 0;
-        for(i : decimal = 0; i < 2000; i++) {
-            r : decimal = rand().value;                         // 0 .. 1
+        outside : double = 0;
+        fractions : double = 0;
+        for(i : double = 0; i < 2000; i++) {
+            r : double = rand();                         // 0 .. 1
             if(r < 0 || r > 1) outside++;
 
-            k : decimal = rand_int(5, 10).value;                // a whole number, 5 .. 10
+            k : double = rand_int(5, 10);                // a whole number, 5 .. 10
             if(k < 5 || k > 10) outside++;
             if(k % 1 != 0) fractions++;
 
-            d : decimal = rand_double(2, 3).value;              // 2 .. 3
+            d : double = rand_double(2, 3);              // 2 .. 3
             if(d < 2 || d > 3) outside++;
 
-            n : decimal = rand_int(0 - 3, 3).value;             // a range around zero
+            n : double = rand_int(0 - 3, 3);             // a range around zero
             if(n < 0 - 3 || n > 3) outside++;
 
-            big : decimal = rand_int().value;                   // 0 .. 1e9
+            big : double = rand_int();                   // 0 .. 1e9
             if(big < 0 || big > 1000000000) outside++;
 
-            wide : decimal = rand_double().value;               // 0 .. 1e9
+            wide : double = rand_double();               // 0 .. 1e9
             if(wide < 0 || wide > 1000000000) outside++;
         }
         expect(outside).named("numbers outside their range").should_be(0);
         expect(fractions).named("rand_int results with a fraction").should_be(0);
     }
 
-    test "rand_int(7, 7) can only be 7" { expect(rand_int(7, 7).value).should_be(7); }
+    test "rand_int(7, 7) can only be 7" { expect(rand_int(7, 7)).should_be(7); }
 
     // the same seed gives the same numbers again
     test "same seed: the same numbers repeat" {
         set_seed(1234);
-        a1 : decimal = rand_int(0, 1000000).value;
-        a2 : decimal = rand_int(0, 1000000).value;
-        a3 : decimal = rand().value;
+        a1 : double = rand_int(0, 1000000);
+        a2 : double = rand_int(0, 1000000);
+        a3 : double = rand();
         set_seed(1234);
-        b1 : decimal = rand_int(0, 1000000).value;
-        b2 : decimal = rand_int(0, 1000000).value;
-        b3 : decimal = rand().value;
+        b1 : double = rand_int(0, 1000000);
+        b2 : double = rand_int(0, 1000000);
+        b3 : double = rand();
         expect_true(a1 == b1);      // first number
         expect_true(a2 == b2);      // second number
         expect_true(a3 == b3);      // third number (a double)

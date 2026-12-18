@@ -6,7 +6,7 @@ mod app;
 // standard library): unused locals and unused private members. (A field nothing
 // gives a value is an error now, E0727: fail/field_values.sharp.)
 
-class node { n : int; }
+class node { n : int_ref; }
 class holder {
     item : node;                    // fine: every constructor assigns it before reading it
     other : node;                   // fine: every constructor assigns it
@@ -14,16 +14,16 @@ class holder {
     maybe : node?;                  // fine: nullable
     excuse later : node;            // fine: `excuse`
     named : string;                 // fine: a string starts as ""
-    holder(x: _int64) { item = new node(); println(item.n); ok = new node(); other = new node(); }
+    holder(x: long) { item = new node(); println(item.n); ok = new node(); other = new node(); }
     holder() { item = new node(); ok = new node(); other = new node(); }
     private def helper() { }                // W1035: nothing calls it
     private def used_helper() { }           // fine: `run` calls it
-    private secret : _int64 = 1;            // W1035: nothing reads it
+    private secret : long = 1;            // W1035: nothing reads it
     def run() {
         unused := 4;                        // W1034
         _quiet := 5;                        // fine: `_` says "on purpose"
         used_helper();
-        foreach(i in new _int64[3]) { }     // fine: a foreach variable may only count
+        foreach(i in new long[3]) { }     // fine: a foreach variable may only count
     }
 }
 global_item : node = new node();            // a global gets its value where it is declared

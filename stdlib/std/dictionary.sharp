@@ -28,13 +28,13 @@ mod std;
  *     ages.keys();   ages.values();                // lists, in that order too
  *
  * The types of a literal are those of its first pair, as `name := value`
- * would make them: text is a `string`, a whole number an `int`, a number with
- * a fraction a `double`. Write `as <key, value>` first for other types. When
+ * would make them: text is a `string`, a whole number an `int_ref`, a number with
+ * a fraction a `double_ref`. Write `as <key, value>` first for other types. When
  * the same key is written twice, the later value is kept.
  *
  * The value may be a plain number, stored as it is - the quickest way to count:
  *
- *     counts := { as <string, _int64> : };
+ *     counts := { as <string, long> : };
  *     counts.update(word, 0) { old -> old + 1 };     // one lookup: 1 the first time, then 2, 3 ...
  *
  * How it works: a hash table (key.hash_code() picks a bucket, a bucket's entries
@@ -44,7 +44,7 @@ mod std;
  *
  * Keys: equal keys must give the same hash_code() - string, int and the other
  * value types of the library do. A key may also be a plain number
- * (`dictionary<_int64, string>`), stored as it is. Not thread safe.
+ * (`dictionary<long, string>`), stored as it is. Not thread safe.
  * (Python: dict. Kotlin: LinkedHashMap, mutableMapOf. JavaScript: Map.)
  */
 class dictionary<k, v> : loopable<pair<k,v> > {
@@ -54,8 +54,8 @@ class dictionary<k, v> : loopable<pair<k,v> > {
     private oldest : dictionary_entry<k, v>?;
     private newest : dictionary_entry<k, v>?;
     /** the number of entries, and the number at which the table grows next */
-    private count : _int64 = 0;
-    private grow_at : _int64 = 12;
+    private count : long = 0;
+    private grow_at : long = 12;
 
     /** an empty dictionary */
     dictionary() {
@@ -65,21 +65,21 @@ class dictionary<k, v> : loopable<pair<k,v> > {
     /** a dictionary of these pairs, in this order (what a literal calls); a key given twice keeps its later value */
     dictionary(pairs : pair<k,v>[]) {
         slots = new dictionary_entry<k, v>[16];
-        for(i : _int64 = 0; i < sizeof(pairs); i++) {
+        for(i : long = 0; i < sizeof(pairs); i++) {
             put(pairs[i].first, pairs[i].second);
         }
     }
 
     /**
      * The hash of a key: its hash_code() - or, for a key that is a plain number, the number
-     * itself (a decimal cut to a whole number, as its class `double` hashes it). Decided when
+     * itself (a decimal cut to a whole number, as its class `double_ref` hashes it). Decided when
      * the dictionary is compiled for its key type: a dictionary of numbers makes no object to hash.
      */
-    private def code_of(key: k) : _int64 {
+    private def code_of(key: k) : long {
         if(k is object) {
             return key.hash_code();
-        } else if(k is decimal) {
-            code : _int32 = key;
+        } else if(k is double) {
+            code : int = key;
             return code;
         } else {
             return key;
@@ -87,14 +87,14 @@ class dictionary<k, v> : loopable<pair<k,v> > {
     }
 
     /** the bucket of a hash: the hash modulo the number of buckets, without its sign */
-    private def slot_of(code: _int64) : _int64 {
-        index : _int64 = code % sizeof(slots);
+    private def slot_of(code: long) : long {
+        index : long = code % sizeof(slots);
         if(index < 0) { index = 0 - index; }
         return index;
     }
 
     /** the entry of a key, or null when the dictionary does not have the key */
-    private def entry_of(key: k, code: _int64) : dictionary_entry<k, v>? {
+    private def entry_of(key: k, code: long) : dictionary_entry<k, v>? {
         item : dictionary_entry<k, v>? = slots[slot_of(code)];
         while(item != null) {
             if(item!!.code == code && item!!.key == key) { return item; }
@@ -109,7 +109,7 @@ class dictionary<k, v> : loopable<pair<k,v> > {
         grow_at = sizeof(slots) * 3 / 4;
         item : dictionary_entry<k, v>? = oldest;
         while(item != null) {
-            index : _int64 = slot_of(item!!.code);
+            index : long = slot_of(item!!.code);
             item!!.next = slots[index];
             slots[index] = item!!;
             item = item!!.after;
@@ -117,7 +117,7 @@ class dictionary<k, v> : loopable<pair<k,v> > {
     }
 
     /** how many keys there are. O(1). */
-    def size() : _int64 {
+    def size() : long {
         return count;
     }
 
@@ -174,7 +174,7 @@ class dictionary<k, v> : loopable<pair<k,v> > {
      * @return true when the key is new
      */
     def put(key: k, value: v) : bool {
-        code : _int64 = code_of(key);
+        code : long = code_of(key);
         found := entry_of(key, code);
         if(found != null) {
             found!!.value = value;
@@ -193,7 +193,7 @@ class dictionary<k, v> : loopable<pair<k,v> > {
      *     counts.update(word, 0) { old -> old + 1 };
      */
     def update(key: k, start: v, change: (v)(v)) : v {
-        code : _int64 = code_of(key);
+        code : long = code_of(key);
         found := entry_of(key, code);
         if(found != null) {
             found!!.value = change(found!!.value);
@@ -205,11 +205,11 @@ class dictionary<k, v> : loopable<pair<k,v> > {
     }
 
     /** a new entry at the end of the order, for a key that is not there (`code` its hash); the table grows first when it is full */
-    private def add_entry(key: k, value: v, code: _int64) {
+    private def add_entry(key: k, value: v, code: long) {
         if(count >= grow_at) { grow(); }
 
         added := new dictionary_entry<k, v>(key, value, code);
-        index : _int64 = slot_of(code);
+        index : long = slot_of(code);
         added.next = slots[index];
         slots[index] = added;
         added.before = newest;
@@ -234,8 +234,8 @@ class dictionary<k, v> : loopable<pair<k,v> > {
      * @return true when the key was there
      */
     def remove(key: k) : bool {
-        code : _int64 = code_of(key);
-        index : _int64 = slot_of(code);
+        code : long = code_of(key);
+        index : long = slot_of(code);
         previous : dictionary_entry<k, v>? = null;
         item : dictionary_entry<k, v>? = slots[index];
         while(item != null) {
@@ -318,7 +318,7 @@ class dictionary<k, v> : loopable<pair<k,v> > {
     override def get_elements() : pair<k,v>[]? {
         if(count == 0) { return null; }
         made := new pair<k,v>[count];
-        at : _int64 = 0;
+        at : long = 0;
         item : dictionary_entry<k, v>? = oldest;
         while(item != null) {
             made[at] = new pair<k,v>(item!!.key, item!!.value);
@@ -334,14 +334,14 @@ class dictionary_entry<k, v> {
     key : k;
     value : v;
     /** the key's hash (code_of), kept so growing the table hashes nothing again */
-    code : _int64 = 0;
+    code : long = 0;
     /** the next entry of the same bucket (nothing when it is the last: the field is read into a `?` variable) */
     excuse next : dictionary_entry<k, v>;
     /** the entries added just before and just after this one */
     before : dictionary_entry<k, v>?;
     after : dictionary_entry<k, v>?;
 
-    dictionary_entry(key: k, value: v, code: _int64) {
+    dictionary_entry(key: k, value: v, code: long) {
         self->key = key;
         self->value = value;
         self->code = code;

@@ -5,10 +5,10 @@ import (
 )
 
 /** where a popup's content appears (popup.where) */
-const POPUP_CENTER : _int64 = 0;    // in the middle of the window, with the page behind it dimmed: a dialog
-const POPUP_BELOW  : _int64 = 1;    // under the container the popup was made in, at least as wide: a menu
-const POPUP_AT_MOUSE : _int64 = 2;
-const POPUP_BOTTOM : _int64 = 3;    // along the bottom edge of the window, rising into place, the page dimmed: a sheet  // where the mouse was when the popup opened: a context menu
+const POPUP_CENTER : long = 0;    // in the middle of the window, with the page behind it dimmed: a dialog
+const POPUP_BELOW  : long = 1;    // under the container the popup was made in, at least as wide: a menu
+const POPUP_AT_MOUSE : long = 2;
+const POPUP_BOTTOM : long = 3;    // along the bottom edge of the window, rising into place, the page dimmed: a sheet  // where the mouse was when the popup opened: a context menu
 
 /**
  * popup - content that floats ABOVE the page instead of sitting in it: the
@@ -54,20 +54,20 @@ const POPUP_BOTTOM : _int64 = 3;    // along the bottom edge of the window, risi
  * stack for exactly that reason.
  */
 stable class popup base widget : behavior, floater, stateful {
-    private where : _int64 = POPUP_CENTER;
+    private where : long = POPUP_CENTER;
     private dismiss : ()()?;
 
     // POPUP_AT_MOUSE: where the mouse was when the popup opened (-1: not opened yet). The
     // popup's own memory: a rebuild while it is open must not move it to where the mouse is NOW.
-    private opened_x : decimal = 0 - 1;
-    private opened_y : decimal = 0 - 1;
+    private opened_x : double = 0 - 1;
+    private opened_y : double = 0 - 1;
 
     // a sheet rises into place: when it opened (-1: not placed yet), on the host's clock
-    private opened_at : decimal = 0 - 1;
-    private static const RISE_TIME : decimal = 0.24;    // seconds a sheet takes to rise
-    private static const SHEET_WIDEST : decimal = 640;  // on a wide window a sheet does not span the whole width
+    private opened_at : double = 0 - 1;
+    private static const RISE_TIME : double = 0.24;    // seconds a sheet takes to rise
+    private static const SHEET_WIDEST : double = 640;  // on a wide window a sheet does not span the whole width
 
-    popup(placement: _int64, on_dismiss: ()()) {
+    popup(placement: long, on_dismiss: ()()) {
         attach(self);
         where = placement;
         dismiss = on_dismiss;
@@ -79,13 +79,13 @@ stable class popup base widget : behavior, floater, stateful {
         return self;
     }
 
-    override def floats() : _int64 { return 1; }
+    override def floats() : long { return 1; }
 
     override def kind() : string { return "popup"; }
 
     // ------------------------------------------------------------ in the page: no room, and "I am open"
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
         me.content_w = 0;
         me.content_h = 0;
     }
@@ -102,12 +102,12 @@ stable class popup base widget : behavior, floater, stateful {
     // ------------------------------------------------------------ in the window: called by the host
 
     /** measure the content and put it where it belongs in a window of this size */
-    def place_content(window_w: decimal, window_h: decimal) {
+    def place_content(window_w: double, window_h: double) {
         if(me.kid_count() == 0) {
             return;
         }
         content : view = me.kids.at(0);
-        edge : decimal = 12;                            // never closer to the window's edge than this
+        edge : double = 12;                            // never closer to the window's edge than this
 
         if(where == POPUP_BELOW && me.parent != null) {
             anchor : view = me.parent!!;
@@ -116,17 +116,17 @@ stable class popup base widget : behavior, floater, stateful {
             // more. Asked first with no limit on the width, the content answers
             // its natural width (a "fill" inside it has nothing to fill yet);
             // then it is measured for real at the width decided.
-            most : decimal = window_w - edge * 2;
+            most : double = window_w - edge * 2;
             content.measure(0, UNBOUNDED, 0, window_h - edge * 2);
-            wide : decimal = num.between(content.want_w, num.smaller(anchor.w, most), most);
+            wide : double = num.between(content.want_w, num.smaller(anchor.w, most), most);
             content.measure(wide, wide, 0, window_h - edge * 2);
 
             // under the anchor - or above it, when it would run off the bottom and there is more room above
-            top : decimal = anchor.y + anchor.h + 4;
+            top : double = anchor.y + anchor.h + 4;
             if(top + content.want_h > window_h - edge && anchor.y - 4 - content.want_h >= edge) {
                 top = anchor.y - 4 - content.want_h;
             }
-            left : decimal = num.between(anchor.x, edge, num.larger(edge, window_w - edge - content.want_w));
+            left : double = num.between(anchor.x, edge, num.larger(edge, window_w - edge - content.want_w));
             content.arrange(num.nearest(left), num.nearest(top), content.want_w, content.want_h);
         } else if(where == POPUP_AT_MOUSE) {
             if(opened_x < 0 && ui_host.current != null) {
@@ -136,18 +136,18 @@ stable class popup base widget : behavior, floater, stateful {
             // as wide as its content needs: asked first with no limit on the width
             // (so a "fill" inside has nothing to fill), then measured at that width
             content.measure(0, UNBOUNDED, 0, window_h - edge * 2);
-            natural : decimal = num.smaller(content.want_w, window_w - edge * 2);
+            natural : double = num.smaller(content.want_w, window_w - edge * 2);
             content.measure(natural, natural, 0, window_h - edge * 2);
 
             // its corner at the mouse - moved back in when it would run off the right or the bottom
-            left : decimal = num.between(opened_x, edge, num.larger(edge, window_w - edge - content.want_w));
-            top : decimal = num.between(opened_y, edge, num.larger(edge, window_h - edge - content.want_h));
+            left : double = num.between(opened_x, edge, num.larger(edge, window_w - edge - content.want_w));
+            top : double = num.between(opened_y, edge, num.larger(edge, window_h - edge - content.want_h));
             content.arrange(num.nearest(left), num.nearest(top), content.want_w, content.want_h);
         } else if(where == POPUP_BOTTOM) {
             // as wide as the window (up to a limit), as tall as its content, at most nine tenths of the window
-            wide : decimal = num.smaller(window_w, SHEET_WIDEST);
+            wide : double = num.smaller(window_w, SHEET_WIDEST);
             content.measure(wide, wide, 0, window_h * 0.9);
-            hidden_part : decimal = (1 - risen()) * content.want_h;     // how much of it is still below the edge
+            hidden_part : double = (1 - risen()) * content.want_h;     // how much of it is still below the edge
             content.arrange(num.nearest((window_w - wide) / 2), num.nearest(window_h - content.want_h + hidden_part), content.want_w, content.want_h);
         } else {
             content.measure(0, window_w - edge * 2, 0, window_h - edge * 2);
@@ -160,16 +160,16 @@ stable class popup base widget : behavior, floater, stateful {
      * place. It starts fast and settles gently (ease-out), like the screens
      * of a navigator. Everything that is not a sheet is simply there: 1.
      */
-    private def risen() : decimal {
+    private def risen() : double {
         if(where != POPUP_BOTTOM || ui_host.current == null) {
             return 1;
         }
-        clock : decimal = ui_host.current!!.now;
+        clock : double = ui_host.current!!.now;
         if(opened_at < 0) {
             opened_at = clock;
         }
-        through : decimal = num.between((clock - opened_at) / RISE_TIME, 0, 1);
-        left_to_go : decimal = 1 - through;
+        through : double = num.between((clock - opened_at) / RISE_TIME, 0, 1);
+        left_to_go : double = 1 - through;
         return 1 - left_to_go * left_to_go * left_to_go;
     }
 
@@ -186,7 +186,7 @@ stable class popup base widget : behavior, floater, stateful {
     }
 
     /** paint the popup over the page: a dialog first dims everything behind it */
-    def paint_floating(p: painter, window_w: decimal, window_h: decimal) {
+    def paint_floating(p: painter, window_w: double, window_h: double) {
         if(me.kid_count() == 0) {
             return;
         }
@@ -196,7 +196,7 @@ stable class popup base widget : behavior, floater, stateful {
         if(where == POPUP_BOTTOM) {
             // while it rises: the dimming deepens, the sheet is placed again for
             // this frame, and another frame is asked for
-            up : decimal = risen();
+            up : double = risen();
             p.rect(0, 0, window_w, window_h, new color(0, 0, 0, num.whole(130 * up)));
             if(up < 1) {
                 place_content(window_w, window_h);
@@ -207,7 +207,7 @@ stable class popup base widget : behavior, floater, stateful {
     }
 
     /** the view of this popup's content under the window point, or null when the point is outside the content */
-    def content_at(px: decimal, py: decimal) : view? {
+    def content_at(px: double, py: double) : view? {
         if(me.kid_count() == 0) {
             return null;
         }

@@ -8,24 +8,24 @@ import ( std.testing, std.math )
  */
 
 /** many square roots in one loop: long enough for the JIT to take the loop over */
-def sum_of_roots(count: _int64) : decimal {
-    sum : decimal = 0;
-    for(i : _int64 = 1; i <= count; i++) {
+def sum_of_roots(count: long) : double {
+    sum : double = 0;
+    for(i : long = 1; i <= count; i++) {
         sum += sqrt(i * i);
     }
     return sum;
 }
 
 /** the same root asked for in every round: the optimizer may take it once, before the loop */
-def same_root(count: _int64, of: decimal) : decimal {
-    sum : decimal = 0;
-    for(i : _int64 = 0; i < count; i++) {
+def same_root(count: long, of: double) : double {
+    sum : double = 0;
+    for(i : long = 0; i < count; i++) {
         sum += sqrt(of);
     }
     return sum;
 }
 
-def length_of(x: decimal, y: decimal, z: decimal) : decimal {
+def length_of(x: double, y: double, z: double) : double {
     return sqrt(x * x + y * y + z * z);
 }
 
@@ -39,11 +39,11 @@ tests "suite.library.math.sqrt_instruction" {
     test "sqrt of a negative number is NaN" { expect_true(is_nan(sqrt(0 - 1))); }
     test "sqrt of NaN is NaN" { expect_true(is_nan(sqrt(NaN))); }
     test "sqrt of a variable" {
-        v : decimal = 81;
+        v : double = 81;
         expect(sqrt(v)).should_be(9);
     }
     test "sqrt of a whole number variable" {
-        n : _int64 = 49;
+        n : long = 49;
         expect(sqrt(n)).should_be(7);
     }
     test "sqrt inside an expression" { expect(sqrt(9) * sqrt(4) + 1).should_be(7); }

@@ -8,11 +8,11 @@ import ( std.testing, std.io, suite.library.generate.checked_kit )
  * and the code it writes calls each one (checked_kit.sharp).
  */
 
-def positive(n: _int64) : bool { return n > 0; }
+def positive(n: long) : bool { return n > 0; }
 
 @checked
 class number_checks {
-    static def even(value: _int64) : bool { return value % 2 == 0; }
+    static def even(value: long) : bool { return value % 2 == 0; }
 
     @check_with(positive)
     def by_a_module_function() { }
@@ -28,10 +28,10 @@ tests "suite.library.generate.checked" {
     test "every detail of a named function, a static one and a lambda" {
         told : string = number_checks.describe_checks().replace_char('\\', '/');          // (a path has a backslash on Windows)
         expect(told).should_be(
-            "by_a_module_function: text=positive full=suite.library.generate.checked#positive lambda=false file=e/checked.sharp line=11 param n:_int64 gives bool|"
-            + "by_a_static_of_the_class: text=even full=suite.library.generate.checked#number_checks.even lambda=false file=e/checked.sharp line=15 param value:_int64 gives bool|"
-            + "by_a_name_and_a_lambda: text=number_checks.even full=suite.library.generate.checked#number_checks.even lambda=false file=e/checked.sharp line=15 param value:_int64 gives bool|"
-            + "by_a_name_and_a_lambda: text={ n -> n > 100 } full= lambda=true file=e/checked.sharp line=23 param n:_int64 gives bool|");
+            "by_a_module_function: text=positive full=suite.library.generate.checked#positive lambda=false file=e/checked.sharp line=11 param n:long gives bool|"
+            + "by_a_static_of_the_class: text=even full=suite.library.generate.checked#number_checks.even lambda=false file=e/checked.sharp line=15 param value:long gives bool|"
+            + "by_a_name_and_a_lambda: text=number_checks.even full=suite.library.generate.checked#number_checks.even lambda=false file=e/checked.sharp line=15 param value:long gives bool|"
+            + "by_a_name_and_a_lambda: text={ n -> n > 100 } full= lambda=true file=e/checked.sharp line=23 param n:long gives bool|");
     }
 
     test "the code the generator wrote calls each function" {

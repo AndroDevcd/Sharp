@@ -41,15 +41,15 @@ import (
  */
 class lambda_signature {
     names : list<string>;
-    nodes : _int64[];                           // where each parameter is written (the lambda itself for `it`)
+    nodes : long[];                           // where each parameter is written (the lambda itself for `it`)
     types : list<resolved_type>;
-    hidden_it : _int64 = 0;                     // 1: the one parameter is the `it` nobody wrote
+    hidden_it : long = 0;                     // 1: the one parameter is the `it` nobody wrote
     result : resolved_type?;                    // null: to be worked out from the body
-    mismatch : _int64 = 0;                      // 1: it does not fit the expected type (reported)
+    mismatch : long = 0;                      // 1: it does not fit the expected type (reported)
 
-    lambda_signature(count: _int64) {
+    lambda_signature(count: long) {
         names = new list<string>();
-        nodes = new _int64[count];
+        nodes = new long[count];
         types = new list<resolved_type>();
     }
 }
@@ -62,20 +62,20 @@ class lambda_signature {
  *        other than the expected one is then not E0803 but W1029, reported
  *        when the value is passed (lambdas.sharp, `loosely_converted`)
  */
-def lambda_signature_of(context: analysis_context, form: lambda_form, expected: resolved_type?, as_argument: _int64) : lambda_signature {
+def lambda_signature_of(context: analysis_context, form: lambda_form, expected: resolved_type?, as_argument: long) : lambda_signature {
     error_type : resolved_type = context.session.types.error_type;
     if(form.has_arrow == 0) { return signature_without_arrow(context, form, expected); }
 
-    count : _int64 = form.names.size();
+    count : long = form.names.size();
     made := new lambda_signature(count);
-    expected_count : _int64 = 0 - 1;
+    expected_count : long = 0 - 1;
     if(expected != null) { expected_count = expected!!.parameters!!.size(); }
     if(expected != null && expected_count != count) {
         report_parameter_count(context, form, expected!!);
         made.mismatch = 1;
     }
 
-    for(i : _int64 = 0; i < count; i++) {
+    for(i : long = 0; i < count; i++) {
         made.names.add(form.names.at(i));
         made.nodes[i] = form.name_nodes[i];
         wanted : resolved_type? = null;
@@ -128,7 +128,7 @@ def signature_without_arrow(context: analysis_context, form: lambda_form, expect
         made.hidden_it = 1;
         return made;
     }
-    count : _int64 = expected!!.parameters!!.size();
+    count : long = expected!!.parameters!!.size();
     if(count > 1) {
         report_needs_names(context, form, expected!!);
         made := new lambda_signature(1);
@@ -154,8 +154,8 @@ def signature_without_arrow(context: analysis_context, form: lambda_form, expect
 
 /** E0801: `{ x, y -> ... }` where one parameter is expected */
 def report_parameter_count(context: analysis_context, form: lambda_form, expected: resolved_type) {
-    count : _int64 = form.names.size();
-    expected_count : _int64 = expected.parameters!!.size();
+    count : long = form.names.size();
+    expected_count : long = expected.parameters!!.size();
     d := problem_at(context, "E0801", "this lambda takes " + count_words(count, "parameter") + ", but `"
                     + expected.to_text() + "` takes " + count_words(expected_count, "parameter"), form.node);
     d.with_label("written with " + count_words(count, "parameter"));
@@ -175,8 +175,8 @@ def report_needs_names(context: analysis_context, form: lambda_form, expected: r
 }
 
 /** E0802: a written parameter type that is not the one the function type passes */
-def report_parameter_type(context: analysis_context, form: lambda_form, position: _int64, written: resolved_type, wanted: resolved_type) {
-    node : _int64 = form.name_nodes[position];
+def report_parameter_type(context: analysis_context, form: lambda_form, position: long, written: resolved_type, wanted: resolved_type) {
+    node : long = form.name_nodes[position];
     d := problem_over(context, "E0802", "the parameter `" + form.names.at(position) + "` is written `" + written.to_text()
                       + "`, but the function type passes a `" + wanted.to_text() + "` there", node);
     d.with_label("`" + wanted.to_text() + "` is expected");
@@ -187,7 +187,7 @@ def report_parameter_type(context: analysis_context, form: lambda_form, position
 
 /** E0803: a written result type that is not the expected one */
 def report_result_type(context: analysis_context, form: lambda_form, written: resolved_type, wanted: resolved_type) {
-    node : _int64 = form.result_node;
+    node : long = form.result_node;
     if(node < 0) { node = form.node; }
     d := problem_over(context, "E0803", "this lambda returns `" + written.to_text() + "`, but `" + wanted.to_text()
                       + "` is expected", node);
@@ -199,7 +199,7 @@ def report_result_type(context: analysis_context, form: lambda_form, written: re
 }
 
 /** E0800: an untyped parameter and nothing that says its type */
-def report_untyped_parameter(context: analysis_context, form: lambda_form, position: _int64) {
+def report_untyped_parameter(context: analysis_context, form: lambda_form, position: long) {
     name := form.names.at(position);
     d := problem_at(context, "E0800", "the type of the lambda parameter `" + name + "` is not known", form.name_nodes[position]);
     d.with_label("no type written, and nothing here expects a function type");
@@ -218,7 +218,7 @@ def report_nothing_expected(context: analysis_context, form: lambda_form) {
 }
 
 /**
- * A lambda written fully typed in place (`apply({ x: string -> (decimal) ... }, 9)`)
+ * A lambda written fully typed in place (`apply({ x: string -> (double) ... }, 9)`)
  * that the one function it is passed to cannot take: the lambda rule's own
  * message, at the part of the lambda that is wrong - E0801 for the count,
  * E0802 at the parameter with the other type. Returns 1 when it reported,
@@ -226,10 +226,10 @@ def report_nothing_expected(context: analysis_context, form: lambda_form) {
  *
  * @param receiver  "`apply`": who passes the arguments, for the message
  */
-def report_written_lambda_against(context: analysis_context, lambda: bound_lambda, wanted: resolved_type, receiver: string) : _int64 {
+def report_written_lambda_against(context: analysis_context, lambda: bound_lambda, wanted: resolved_type, receiver: string) : long {
     function : sharp_function = lambda.function;
-    count : _int64 = function.parameters.size();
-    expected_count : _int64 = wanted.parameters!!.size();
+    count : long = function.parameters.size();
+    expected_count : long = wanted.parameters!!.size();
     if(count != expected_count) {
         d := problem_at(context, "E0801", "this lambda takes " + count_words(count, "parameter") + ", but " + receiver
                         + " passes " + count_words(expected_count, "value") + " (`" + wanted.to_text() + "`)", lambda.node);
@@ -239,7 +239,7 @@ def report_written_lambda_against(context: analysis_context, lambda: bound_lambd
         report(context, d);
         return 1;
     }
-    for(i : _int64 = 0; i < count; i++) {
+    for(i : long = 0; i < count; i++) {
         parameter := function.parameters.at(i);
         written : resolved_type? = parameter.value_type;
         passed : resolved_type = wanted.parameters!!.at(i);
@@ -256,7 +256,7 @@ def report_written_lambda_against(context: analysis_context, lambda: bound_lambd
 }
 
 /** "1 parameter", "2 parameters" */
-def count_words(count: _int64, word: string) : string {
+def count_words(count: long, word: string) : string {
     if(count == 1) { return "1 " + word; }
     return "" + count + " " + word + "s";
 }
@@ -264,7 +264,7 @@ def count_words(count: _int64, word: string) : string {
 /** "a: int, b: string": parameters to write for a function type */
 def parameter_list_for(expected: resolved_type) : string {
     text := new string_builder("");
-    for(i : _int64 = 0; i < expected.parameters!!.size(); i++) {
+    for(i : long = 0; i < expected.parameters!!.size(); i++) {
         if(i > 0) { text.append(", "); }
         text.append(parameter_letter(i));
         text.append(": " + expected.parameters!!.at(i).to_text());
@@ -273,7 +273,7 @@ def parameter_list_for(expected: resolved_type) : string {
 }
 
 /** a, b, c, d, then p5, p6 ...: names for the parameters of a suggested lambda */
-def parameter_letter(position: _int64) : string {
+def parameter_letter(position: long) : string {
     if(position == 0) { return "a"; }
     if(position == 1) { return "b"; }
     if(position == 2) { return "c"; }

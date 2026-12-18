@@ -35,7 +35,7 @@ import (
  * if every object had its own. (The C++ compiler warns here too:
  * "accessing static localized field through instance".)
  */
-def warn_localized_through_object(context: analysis_context, field: sharp_field, receiver: bound_expression, name_node: _int64) {
+def warn_localized_through_object(context: analysis_context, field: sharp_field, receiver: bound_expression, name_node: long) {
     owner_name := field.owner!!.written.name;
     d := problem_at(context, "W1012", "`" + field.name + "` is a static localized field of `" + owner_name
                     + "`, read through an object", name_node);
@@ -46,7 +46,7 @@ def warn_localized_through_object(context: analysis_context, field: sharp_field,
 }
 
 /** E0405: `.name` on a number, an array, `object`, a function value or `null` */
-def report_no_members(context: analysis_context, type: resolved_type, name: string, name_node: _int64, object_node: _int64) {
+def report_no_members(context: analysis_context, type: resolved_type, name: string, name_node: long, object_node: long) {
     written := source_text_of(context, object_node);
     d := problem_at(context, "E0405", "`" + written + "` is " + described_type(type) + ": it has no member `" + name + "`", name_node);
     if(type.is_array == 1) {
@@ -82,7 +82,7 @@ def report_no_members(context: analysis_context, type: resolved_type, name: stri
  * (An enum, an enum value and an alias may be reached through an object; a
  * class may not - the C++ compiler: "cannot access inner class through field".)
  */
-def report_class_through_object(context: analysis_context, inner: sharp_declaration, receiver: bound_expression, name_node: _int64) {
+def report_class_through_object(context: analysis_context, inner: sharp_declaration, receiver: bound_expression, name_node: long) {
     owner_name := "its class";
     if(inner.owner != null) { owner_name = "`" + inner.owner!!.written.name + "`"; }
     d := problem_at(context, "E0405", "`" + inner.name + "` is a class declared inside " + owner_name
@@ -94,8 +94,8 @@ def report_class_through_object(context: analysis_context, inner: sharp_declarat
 }
 
 /** W1005: `point?.count` / `point!!.count` - a `?.` or `!!.` after the NAME OF A CLASS, which is never null */
-def warn_mark_after_type(context: analysis_context, target: bound_expression, node: _int64) {
-    mark : _int64 = token_kind_at(context, node);
+def warn_mark_after_type(context: analysis_context, target: bound_expression, node: long) {
+    mark : long = token_kind_at(context, node);
     if(mark != P_SAFE_DOT && mark != P_FORCE_DOT) { return; }
     if(target.type.kind == RT_ERROR) { return; }
     d := problem_at(context, "W1005", "this mark is not needed: `" + target.type.to_text() + "` is a class, and a class is never null", node);
@@ -109,17 +109,17 @@ def warn_mark_after_type(context: analysis_context, target: bound_expression, no
  * it is only read: a help that rewrites the receiver must keep the call, or
  * the text it offers reads the function without calling it.
  */
-def call_after(context: analysis_context, name_node: _int64) : string {
+def call_after(context: analysis_context, name_node: long) : string {
     tree : syntax_tree = context.tree;
-    member : _int64 = tree.parents!![name_node];
+    member : long = tree.parents!![name_node];
     if(member < 0 || tree.kinds!![member] != N_MEMBER) { return ""; }
-    call : _int64 = tree.parents!![member];
+    call : long = tree.parents!![member];
     if(call < 0 || tree.kinds!![call] != N_CALL || tree.first_child!![call] != member) { return ""; }
-    arguments : _int64 = tree.child_of_kind(call, N_ARGUMENTS);
+    arguments : long = tree.child_of_kind(call, N_ARGUMENTS);
     text := new string_builder("(");
-    argument : _int64 = 0 - 1;
+    argument : long = 0 - 1;
     if(arguments >= 0) { argument = tree.first_child!![arguments]; }
-    count : _int64 = 0;
+    count : long = 0;
     while(argument >= 0) {
         if(count > 0) { text.append(", "); }
         text.append(source_text_of(context, argument));
@@ -131,7 +131,7 @@ def call_after(context: analysis_context, name_node: _int64) : string {
 }
 
 /** is `item` (the item type of an array) a class with a member called `name`? */
-def item_class_has(context: analysis_context, item: resolved_type, name: string) : _int64 {
+def item_class_has(context: analysis_context, item: resolved_type, name: string) : long {
     if(item.kind != RT_CLASS || item.is_array == 1) { return 0; }
     owner : sharp_class? = item.class_or_null();
     if(owner == null) { return 0; }
@@ -140,8 +140,8 @@ def item_class_has(context: analysis_context, item: resolved_type, name: string)
     return found.kind != FOUND_NOTHING;
 }
 
-/** does the number CLASS of a plain number type (`int` for `_int32`, `double` for `decimal`) have a member called `name`? */
-def box_class_has(context: analysis_context, type: resolved_type, name: string) : _int64 {
+/** does the number CLASS of a plain number type (`int_ref` for `int`, `double_ref` for `double`) have a member called `name`? */
+def box_class_has(context: analysis_context, type: resolved_type, name: string) : long {
     box : sharp_class? = context.session.known.box_of(type);
     if(box == null) { return 0; }
     found := new lookup_result();

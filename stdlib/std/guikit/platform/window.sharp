@@ -54,7 +54,7 @@ enum window_mode {
 stable class window {
     // The native backend's id for this window (0 = not open). Private: the
     // outside world speaks to a window through its methods, never its handle.
-    private handle : _int64 = 0;
+    private handle : long = 0;
 
     // The one event object, refilled by next_event() (no garbage per event),
     // and the one painter.
@@ -67,10 +67,10 @@ stable class window {
     // ---- A WINDOW THAT IS NOT THERE (window(w, h), below): what stands in for the real one
     private pretend : bool = false;
     private pretend_open : bool = false;
-    private pretend_w : _int32 = 0;
-    private pretend_h : _int32 = 0;
+    private pretend_w : int = 0;
+    private pretend_h : int = 0;
     private sent : list<event> = new list<event>();        // the events send(...) put in, the oldest first
-    private static pretend_clock : decimal = 0;              // seconds: moved only by pass_time (never back, also between windows)
+    private static pretend_clock : double = 0;              // seconds: moved only by pass_time (never back, also between windows)
 
     /**
      * A WINDOW THAT IS NOT THERE: nothing opens on any screen and the native
@@ -85,7 +85,7 @@ stable class window {
      * (std.guikit.testing): the screen is built, laid out and clicked exactly
      * as on a real window, in no time, on a machine without a display.
      */
-    window(w: _int32, h: _int32) {
+    window(w: int, h: int) {
         current = new event();
         brush = new painter();
         brush.silent = true;                           // it paints nowhere (painter.sharp)
@@ -112,17 +112,17 @@ stable class window {
     }
 
     /** a window that is not there: its clock moves on by this many seconds */
-    def pass_time(seconds: decimal) {
+    def pass_time(seconds: double) {
         if(seconds > 0) { pretend_clock = pretend_clock + seconds; }
     }
 
     /** a window that is not there: it has this size from now on */
-    def resize(w: _int32, h: _int32) {
+    def resize(w: int, h: int) {
         pretend_w = w;
         pretend_h = h;
     }
 
-    window(title: string, w: _int32, h: _int32) {
+    window(title: string, w: int, h: int) {
         font.by_rule = false;
         surface.ensure_loaded();                       // first window loads the native lib
         current = new event();
@@ -134,12 +134,12 @@ stable class window {
      * The same, opened in a mode. w and h are still the size of the window
      * itself: what it has when it is, or goes back to being, windowed.
      */
-    window(title: string, w: _int32, h: _int32, opened_as: window_mode) {
+    window(title: string, w: int, h: int, opened_as: window_mode) {
         font.by_rule = false;
         surface.ensure_loaded();
         current = new event();
         brush = new painter();
-        code : _int64 = opened_as.ordinal;
+        code : long = opened_as.ordinal;
         surface_mode(code);                            // before the window exists: the mode it opens in
         handle = surface_open(title, w, h);
     }
@@ -149,14 +149,14 @@ stable class window {
         if(handle == 0) {
             return;
         }
-        code : _int64 = next.ordinal;
+        code : long = next.ordinal;
         surface_mode(code);
     }
 
     /** how the window sits on the screen right now (the user's own maximize button counts) */
     def mode() : window_mode {
         if(pretend) { return window_mode.windowed; }
-        code : _int64 = surface_mode(0 - 1);           // a number that is no mode: only asks
+        code : long = surface_mode(0 - 1);           // a number that is no mode: only asks
         if(code == 2) { return window_mode.fullscreen; }
         if(code == 1) { return window_mode.maximized; }
         return window_mode.windowed;
@@ -214,13 +214,13 @@ stable class window {
     }
 
     /** the width of the drawing area right now, in pixels */
-    def width() : _int32 {
+    def width() : int {
         if(pretend) { return pretend_w; }
         return surface_width();
     }
 
     /** the height of the drawing area right now, in pixels */
-    def height() : _int32 {
+    def height() : int {
         if(pretend) { return pretend_h; }
         return surface_height();
     }
@@ -230,7 +230,7 @@ stable class window {
      * seconds). Animations and games measure with it: remember the last
      * frame's time and move things by (now - last) * speed.
      */
-    def time() : decimal {
+    def time() : double {
         if(pretend) { return pretend_clock; }
         return surface_time();
     }

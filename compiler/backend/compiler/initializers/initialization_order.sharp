@@ -26,7 +26,7 @@ import (
  * field named in the value (or read through its getter), not what a called
  * function may read.
  *
- * When values read each other in a circle (`a : int = b; b : int = a;`)
+ * When values read each other in a circle (`a : int_ref = b; b : int_ref = a;`)
  * there is no such order. The circle is then placed as ONE unit - after
  * everything its members read from outside it - and inside it the written
  * order is kept, as the C++ compiler runs them: the first value of the
@@ -51,20 +51,20 @@ import (
 class reading_order {
     session : analysis_session;
     fields : list<sharp_field>;
-    instance : _int64;                      // 1: instance fields, read through `self`; 0: static fields or globals
-    state : _int64[];                       // 0 not visited, 1 being placed, 2 placed
-    circle_of : _int64[];                   // 0: in no circle; otherwise the number of the circle the field is in
-    circles : _int64 = 0;                   // how many circles were found
+    instance : long;                      // 1: instance fields, read through `self`; 0: static fields or globals
+    state : long[];                       // 0 not visited, 1 being placed, 2 placed
+    circle_of : long[];                   // 0: in no circle; otherwise the number of the circle the field is in
+    circles : long = 0;                   // how many circles were found
     being_placed : list<sharp_field>;       // the chain of fields from the one started with to the one being placed
     ordered : list<sharp_field>;
 
-    reading_order(session: analysis_session, fields: list<sharp_field>, instance: _int64) {
+    reading_order(session: analysis_session, fields: list<sharp_field>, instance: long) {
         self->session = session;
         self->fields = fields;
         self->instance = instance;
-        count : _int64 = fields.size();
-        state = new _int64[count];
-        circle_of = new _int64[count];
+        count : long = fields.size();
+        state = new long[count];
+        circle_of = new long[count];
         being_placed = new list<sharp_field>();
         ordered = new list<sharp_field>();
     }
@@ -76,16 +76,16 @@ class reading_order {
  *
  * @param instance  1: instance fields, read through `self`; 0: static fields or globals
  */
-def in_reading_order(session: analysis_session, fields: list<sharp_field>, instance: _int64) : list<sharp_field> {
+def in_reading_order(session: analysis_session, fields: list<sharp_field>, instance: long) : list<sharp_field> {
     order := new reading_order(session, fields, instance);
-    count : _int64 = fields.size();
-    for(i : _int64 = 0; i < count; i++) { place_after_reads(order, i); }
+    count : long = fields.size();
+    for(i : long = 0; i < count; i++) { place_after_reads(order, i); }
     if(order.circles == 0) { return order.ordered; }
 
     // circles are rare: the order is worked out once more, each circle as one unit
-    for(i : _int64 = 0; i < count; i++) { order.state[i] = 0; }
+    for(i : long = 0; i < count; i++) { order.state[i] = 0; }
     order.ordered = new list<sharp_field>();
-    for(i : _int64 = 0; i < count; i++) { place_with_circles(order, i); }
+    for(i : long = 0; i < count; i++) { place_with_circles(order, i); }
     return order.ordered;
 }
 
@@ -95,7 +95,7 @@ def in_reading_order(session: analysis_session, fields: list<sharp_field>, insta
  * means the chain has come back to it: a circle (a "back edge" of the
  * depth-first search).
  */
-def place_after_reads(order: reading_order, i: _int64) {
+def place_after_reads(order: reading_order, i: long) {
     if(order.state[i] == 2) { return; }
     if(order.state[i] == 1) {
         note_circle(order, i);
@@ -106,8 +106,8 @@ def place_after_reads(order: reading_order, i: _int64) {
     order.being_placed.add(field);
     reads := new list<sharp_field>();
     if(field.bound_initializer != null) { collect_reads(field.bound_initializer!!, order.instance, reads); }
-    for(r : _int64 = 0; r < reads.size(); r++) {
-        j : _int64 = index_in(order.fields, reads.at(r));
+    for(r : long = 0; r < reads.size(); r++) {
+        j : long = index_in(order.fields, reads.at(r));
         if(j == i) { warn_reads_itself(order.session, field); }
         else if(j >= 0) { place_after_reads(order, j); }
     }
@@ -121,19 +121,19 @@ def place_after_reads(order: reading_order, i: _int64) {
  * its end read each other in a circle. They get one circle number (a circle
  * that shares a field with an earlier one is the same circle), and W1031.
  */
-def note_circle(order: reading_order, i: _int64) {
+def note_circle(order: reading_order, i: long) {
     chain : list<sharp_field> = order.being_placed;
-    start : _int64 = index_in(chain, order.fields.at(i));
+    start : long = index_in(chain, order.fields.at(i));
     if(start < 0) { return; }
 
     order.circles++;
-    number : _int64 = order.circles;
-    for(k : _int64 = start; k < chain.size(); k++) {
-        member : _int64 = index_in(order.fields, chain.at(k));
-        earlier : _int64 = order.circle_of[member];
+    number : long = order.circles;
+    for(k : long = start; k < chain.size(); k++) {
+        member : long = index_in(order.fields, chain.at(k));
+        earlier : long = order.circle_of[member];
         if(earlier != 0 && earlier != number) {
             // part of a circle found before: the two are one
-            for(m : _int64 = 0; m < sizeof(order.circle_of); m++) {
+            for(m : long = 0; m < sizeof(order.circle_of); m++) {
                 if(order.circle_of[m] == earlier) { order.circle_of[m] = number; }
             }
         }
@@ -149,10 +149,10 @@ def note_circle(order: reading_order, i: _int64) {
  * order the C++ compiler runs them in, so a program with such a circle
  * behaves as it does there.
  */
-def place_with_circles(order: reading_order, i: _int64) {
+def place_with_circles(order: reading_order, i: long) {
     if(order.state[i] != 0) { return; }
-    number : _int64 = order.circle_of[i];
-    count : _int64 = order.fields.size();
+    number : long = order.circle_of[i];
+    count : long = order.fields.size();
 
     if(number == 0) {
         order.state[i] = 2;
@@ -160,25 +160,25 @@ def place_with_circles(order: reading_order, i: _int64) {
         order.ordered.add(order.fields.at(i));
         return;
     }
-    for(m : _int64 = 0; m < count; m++) {
+    for(m : long = 0; m < count; m++) {
         if(order.circle_of[m] == number) { order.state[m] = 2; }
     }
-    for(m : _int64 = 0; m < count; m++) {
+    for(m : long = 0; m < count; m++) {
         if(order.circle_of[m] == number) { place_what_it_reads(order, m, number); }
     }
-    for(m : _int64 = 0; m < count; m++) {
+    for(m : long = 0; m < count; m++) {
         if(order.circle_of[m] == number) { order.ordered.add(order.fields.at(m)); }
     }
 }
 
 /** place the fields `fields[i]` reads, except those of the circle `inside` (0: none) */
-def place_what_it_reads(order: reading_order, i: _int64, inside: _int64) {
+def place_what_it_reads(order: reading_order, i: long, inside: long) {
     field := order.fields.at(i);
     if(field.bound_initializer == null) { return; }
     reads := new list<sharp_field>();
     collect_reads(field.bound_initializer!!, order.instance, reads);
-    for(r : _int64 = 0; r < reads.size(); r++) {
-        j : _int64 = index_in(order.fields, reads.at(r));
+    for(r : long = 0; r < reads.size(); r++) {
+        j : long = index_in(order.fields, reads.at(r));
         if(j < 0 || j == i) { continue; }
         if(inside != 0 && order.circle_of[j] == inside) { continue; }
         place_with_circles(order, j);
@@ -191,9 +191,9 @@ def place_what_it_reads(order: reading_order, i: _int64, inside: _int64) {
  * runs when the lambda is called, not when the value is made (and it is no
  * part of the expression: tree_parts.sharp).
  */
-def collect_reads(expression: bound_expression, instance: _int64, reads: list<sharp_field>) {
+def collect_reads(expression: bound_expression, instance: long, reads: list<sharp_field>) {
     every := all_expressions_in(expression);
-    for(i : _int64 = 0; i < every.size(); i++) {
+    for(i : long = 0; i < every.size(); i++) {
         next := every.at(i);
         if(next.kind == BX_FIELD) {
             read := next as bound_field;
@@ -210,8 +210,8 @@ def collect_reads(expression: bound_expression, instance: _int64, reads: list<sh
 }
 
 /** the position of `field` in `fields`; -1 when it is not there */
-def index_in(fields: list<sharp_field>, field: sharp_field) : _int64 {
-    for(i : _int64 = 0; i < fields.size(); i++) {
+def index_in(fields: list<sharp_field>, field: sharp_field) : long {
+    for(i : long = 0; i < fields.size(); i++) {
         if(fields.at(i) == field) { return i; }
     }
     return 0 - 1;
@@ -223,11 +223,11 @@ def index_in(fields: list<sharp_field>, field: sharp_field) : _int64 {
  * the member written FIRST: the members of a circle run in the order
  * written, so that one runs first and finds the others not yet set.
  */
-def warn_reading_circle(order: reading_order, start: _int64) {
+def warn_reading_circle(order: reading_order, start: long) {
     chain : list<sharp_field> = order.being_placed;
     first : sharp_field = chain.at(start);          // the member written first
     circle := new string_builder("");
-    for(i : _int64 = start; i < chain.size(); i++) {
+    for(i : long = start; i < chain.size(); i++) {
         reader := chain.at(i);
         read : sharp_field = chain.at(start);       // the last of the chain reads the first again
         if(i + 1 < chain.size()) { read = chain.at(i + 1); }
@@ -244,7 +244,7 @@ def warn_reading_circle(order: reading_order, start: _int64) {
 
     d := problem_at(context, "W1031", "the value of `" + first.name + "` is part of a circle of field values that read each other", first.node);
     d.with_label("runs first of the circle: what it reads of the others is still their start value (0 or null)");
-    for(i : _int64 = start; i < chain.size(); i++) {
+    for(i : long = start; i < chain.size(); i++) {
         other := chain.at(i);
         if(other != first) { d.with_related_place(place_of_declaration(other, "`" + other.name + "` is part of the circle")); }
     }
@@ -254,7 +254,7 @@ def warn_reading_circle(order: reading_order, start: _int64) {
     report(context, d);
 }
 
-/** W1031 for the smallest circle: `x : _int64 = x + 1;` */
+/** W1031 for the smallest circle: `x : long = x + 1;` */
 def warn_reads_itself(session: analysis_session, field: sharp_field) {
     if(field.value_type == null || field.value_type!!.kind == RT_ERROR) { return; }
     file := session.prog.file_of(field.unit);

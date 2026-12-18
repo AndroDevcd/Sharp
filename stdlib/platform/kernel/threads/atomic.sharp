@@ -1,16 +1,16 @@
 mod std.io;
 
 // what the VM is asked for (runtime interrupts/atomics.cpp)
-protected const ATOMIC_LOAD : _int64 = 0;
-protected const ATOMIC_STORE : _int64 = 1;
-protected const ATOMIC_EXCHANGE : _int64 = 2;
-protected const ATOMIC_COMPARE_AND_SET : _int64 = 3;
-protected const ATOMIC_ADD : _int64 = 4;
-protected const ATOMIC_ADD_DECIMAL : _int64 = 5;
+protected const ATOMIC_LOAD : long = 0;
+protected const ATOMIC_STORE : long = 1;
+protected const ATOMIC_EXCHANGE : long = 2;
+protected const ATOMIC_COMPARE_AND_SET : long = 3;
+protected const ATOMIC_ADD : long = 4;
+protected const ATOMIC_ADD_DECIMAL : long = 5;
 
 /** one atomic step on a whole number: the cell, which step, its values; the answer */
-protected def whole_step(cell: _int64[], operation: _int64, first: _int64, second: _int64) : _int64 {
-    answer : _int64 = 0;
+protected def whole_step(cell: long[], operation: long, first: long, second: long) : long {
+    answer : long = 0;
     asm {
         pushl [cell]
         loadl ebx, [operation]
@@ -23,8 +23,8 @@ protected def whole_step(cell: _int64[], operation: _int64, first: _int64, secon
 }
 
 /** one atomic step on a decimal whose answer is a decimal */
-protected def decimal_step(cell: decimal[], operation: _int64, first: decimal) : decimal {
-    answer : decimal = 0;
+protected def decimal_step(cell: double[], operation: long, first: double) : double {
+    answer : double = 0;
     asm {
         pushl [cell]
         loadl ebx, [operation]
@@ -36,9 +36,9 @@ protected def decimal_step(cell: decimal[], operation: _int64, first: decimal) :
 }
 
 /** "becomes `wanted` if it is `expected`" on a decimal; 1 when it did */
-protected def decimal_swap(cell: decimal[], expected: decimal, wanted: decimal) : _int64 {
-    operation : _int64 = ATOMIC_COMPARE_AND_SET;
-    answer : _int64 = 0;
+protected def decimal_swap(cell: double[], expected: double, wanted: double) : long {
+    operation : long = ATOMIC_COMPARE_AND_SET;
+    answer : long = 0;
     asm {
         pushl [cell]
         loadl ebx, [operation]
@@ -51,7 +51,7 @@ protected def decimal_swap(cell: decimal[], expected: decimal, wanted: decimal) 
 }
 
 protected def reference_load(cell: object[]) : object? {
-    operation : _int64 = ATOMIC_LOAD;
+    operation : long = ATOMIC_LOAD;
     asm {
         pushl [cell]
         loadl ebx, [operation]
@@ -69,7 +69,7 @@ protected def reference_load(cell: object[]) : object? {
  * atomic_ref<shape?> holding null could not be read.)
  */
 protected def reference_load_as<t>(cell: object[]) : t {
-    operation : _int64 = ATOMIC_LOAD;
+    operation : long = ATOMIC_LOAD;
     asm {
         pushl [cell]
         loadl ebx, [operation]
@@ -82,7 +82,7 @@ protected def reference_load_as<t>(cell: object[]) : t {
 }
 
 protected def reference_exchange_as<t>(cell: object[], value: object?) : t {
-    operation : _int64 = ATOMIC_EXCHANGE;
+    operation : long = ATOMIC_EXCHANGE;
     asm {
         pushl [cell]
         pushl [value]
@@ -96,7 +96,7 @@ protected def reference_exchange_as<t>(cell: object[], value: object?) : t {
 }
 
 protected def reference_store(cell: object[], value: object?) {
-    operation : _int64 = ATOMIC_STORE;
+    operation : long = ATOMIC_STORE;
     asm {
         pushl [cell]
         pushl [value]
@@ -105,9 +105,9 @@ protected def reference_store(cell: object[], value: object?) {
     }
 }
 
-protected def reference_swap(cell: object[], expected: object?, value: object?) : _int64 {
-    operation : _int64 = ATOMIC_COMPARE_AND_SET;
-    answer : _int64 = 0;
+protected def reference_swap(cell: object[], expected: object?, value: object?) : long {
+    operation : long = ATOMIC_COMPARE_AND_SET;
+    answer : long = 0;
     asm {
         pushl [cell]
         pushl [expected]

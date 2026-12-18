@@ -128,11 +128,11 @@ class tracer {
         trace_id : string = parent == null ? trace_ids.trace_id() : parent!!.trace_id;
         span_id : string = trace_ids.span_id();
         wanted : bool = chosen.should_sample(parent, trace_id, name);
-        flags : _int64 = wanted ? trace_context.SAMPLED : 0;
+        flags : long = wanted ? trace_context.SAMPLED : 0;
         if(parent != null) { flags = (parent!!.flags & 254) | flags; }
         context := new trace_context(trace_id, span_id, flags);
         if(parent != null) { context.state = parent!!.state; }
-        made := new span(self, name, context, wanted, nano_time().value);
+        made := new span(self, name, context, wanted, nano_time());
         made.kind = kind;
         if(parent != null) {
             made.parent_id = parent!!.span_id;

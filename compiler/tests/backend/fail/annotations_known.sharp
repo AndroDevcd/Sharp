@@ -6,7 +6,7 @@ import ( std.io )
 annotation deprecated_here(reason: string = "")             // the same word in another module: only an annotation
 
 @deprecated("use new_shape")
-class old_shape { sides : _int64 = 3; }
+class old_shape { sides : long = 3; }
 
 class new_shape base old_shape { }                          // W1050: a base class
 
@@ -14,7 +14,7 @@ class user {
     name : string = "ann";
 
     @deprecated
-    old_field : _int64 = 1;
+    old_field : long = 1;
 
     @deprecated("use full_name()")
     def display_name() : string { return name + old_field; }       // quiet: the class its members are in
@@ -26,19 +26,19 @@ class user {
 }
 
 @deprecated
-def old_helper() : _int64 { return new old_shape().sides; }        // quiet: deprecated itself
+def old_helper() : long { return new old_shape().sides; }        // quiet: deprecated itself
 
 @suppress("W1050")
-def allowed() : _int64 { return old_helper() + new user().old_field; }     // silenced
+def allowed() : long { return old_helper() + new user().old_field; }     // silenced
 
 @suppress("W1050")
 class allowed_class {
     held : old_shape? = null;                                       // silenced: inside the class
-    def take() : _int64 { return old_helper(); }
+    def take() : long { return old_helper(); }
 }
 
 @suppress("W1036")
-field_of_a_module : _int64 = 0;                                     // E0989: a variable of a module takes no annotation
+field_of_a_module : long = 0;                                     // E0989: a variable of a module takes no annotation
 
 def main() {
     someone := new user();

@@ -26,31 +26,31 @@ import ( std.io )
  */
 class ansi {
     /* the eight basic colours */
-    static const black   : _int64 = 0;
-    static const red     : _int64 = 1;
-    static const green   : _int64 = 2;
-    static const yellow  : _int64 = 3;
-    static const blue    : _int64 = 4;
-    static const magenta : _int64 = 5;
-    static const cyan    : _int64 = 6;
-    static const white   : _int64 = 7;
+    static const black   : long = 0;
+    static const red     : long = 1;
+    static const green   : long = 2;
+    static const yellow  : long = 3;
+    static const blue    : long = 4;
+    static const magenta : long = 5;
+    static const cyan    : long = 6;
+    static const white   : long = 7;
 
     /* their bright variants */
-    static const bright_black   : _int64 = 8;
-    static const bright_red     : _int64 = 9;
-    static const bright_green   : _int64 = 10;
-    static const bright_yellow  : _int64 = 11;
-    static const bright_blue    : _int64 = 12;
-    static const bright_magenta : _int64 = 13;
-    static const bright_cyan    : _int64 = 14;
-    static const bright_white   : _int64 = 15;
+    static const bright_black   : long = 8;
+    static const bright_red     : long = 9;
+    static const bright_green   : long = 10;
+    static const bright_yellow  : long = 11;
+    static const bright_blue    : long = 12;
+    static const bright_magenta : long = 13;
+    static const bright_cyan    : long = 14;
+    static const bright_white   : long = 15;
 
     /* styles for styled() */
-    static const bold      : _int64 = 1;
-    static const dim       : _int64 = 2;
-    static const italic    : _int64 = 3;
-    static const underline : _int64 = 4;
-    static const inverse   : _int64 = 7;
+    static const bold      : long = 1;
+    static const dim       : long = 2;
+    static const italic    : long = 3;
+    static const underline : long = 4;
+    static const inverse   : long = 7;
 
     /** true while codes are produced, false when they are switched off */
     private static enabled : bool = true;
@@ -77,7 +77,7 @@ class ansi {
         return buf.build();
     }
 
-    private static def check_color(color: _int64) {
+    private static def check_color(color: long) {
         if(color < 0 || color > 15) {
             throw new illegal_argument_exception("ansi: not a colour (0..15): " + io_strings.int_to_string(color));
         }
@@ -89,7 +89,7 @@ class ansi {
      * reset().
      * Throws illegal_argument_exception when color is not 0..15.
      */
-    static def foreground(color: _int64) : string {
+    static def foreground(color: long) : string {
         check_color(color);
         if(color < 8) {
             return sequence(io_strings.int_to_string(30 + color) + "m");
@@ -101,7 +101,7 @@ class ansi {
      * The code that switches the background colour to `color` (0..15).
      * Throws illegal_argument_exception when color is not 0..15.
      */
-    static def background(color: _int64) : string {
+    static def background(color: long) : string {
         check_color(color);
         if(color < 8) {
             return sequence(io_strings.int_to_string(40 + color) + "m");
@@ -110,7 +110,7 @@ class ansi {
     }
 
     /** the code that switches a style on: one of bold, dim, italic, underline, inverse */
-    static def style(which: _int64) : string {
+    static def style(which: long) : string {
         return sequence(io_strings.int_to_string(which) + "m");
     }
 
@@ -124,7 +124,7 @@ class ansi {
      * reset code. Throws illegal_argument_exception when color is not
      * 0..15.
      */
-    static def colored(text: string, color: _int64) : string {
+    static def colored(text: string, color: long) : string {
         return wrap(foreground(color), text);
     }
 
@@ -132,12 +132,12 @@ class ansi {
      * `text` in the colour `color` on the background `back`.
      * Throws illegal_argument_exception when a colour is not 0..15.
      */
-    static def colored(text: string, color: _int64, back: _int64) : string {
+    static def colored(text: string, color: long, back: long) : string {
         return wrap(foreground(color) + background(back), text);
     }
 
     /** `text` in the style `which` (bold, dim, italic, underline, inverse), followed by the reset code */
-    static def styled(text: string, which: _int64) : string {
+    static def styled(text: string, which: long) : string {
         return wrap(style(which), text);
     }
 
@@ -174,7 +174,7 @@ class ansi {
      * 1 at the top left corner.
      * Throws illegal_argument_exception when one of them is below 1.
      */
-    static def move_to(row: _int64, column: _int64) : string {
+    static def move_to(row: long, column: long) : string {
         if(row < 1 || column < 1) {
             throw new illegal_argument_exception("ansi: rows and columns count from 1");
         }
@@ -194,9 +194,9 @@ class ansi {
      * to a log file, or measuring how wide a text is on screen).
      */
     static def strip(text: string) : string {
-        n : _int64 = sizeof(text.data);
+        n : long = sizeof(text.data);
         buf := new char_buffer(n);
-        i : _int64 = 0;
+        i : long = 0;
         while(i < n) {
             if(text.data[i] == 27 && i + 1 < n && text.data[i + 1] == '[') {
                 // skip to the letter that ends the sequence

@@ -31,11 +31,11 @@ mod std.math;
  */
 class fraction {
     /** the top number; carries the sign of the fraction (read only) */
-    numerator : decimal = 0;
+    numerator : double = 0;
         private set v -> { numerator = v; }
 
     /** the bottom number; always >= 1 (read only) */
-    denominator : decimal = 1;
+    denominator : double = 1;
         private set v -> { denominator = v; }
 
     /**
@@ -44,7 +44,7 @@ class fraction {
      * Throws division_by_zero_exception when denominator is 0 and
      * illegal_argument_exception when either number is not whole.
      */
-    fraction(numerator: decimal, denominator: decimal) {
+    fraction(numerator: double, denominator: double) {
         if(denominator == 0)
             throw new division_by_zero_exception("fraction: the denominator cannot be 0");
         if(floor(numerator) != numerator || floor(denominator) != denominator)
@@ -56,7 +56,7 @@ class fraction {
             denominator = 0 - denominator;
         }
 
-        divisor : decimal = gcd(numerator, denominator);
+        divisor : double = gcd(numerator, denominator);
         if(divisor > 1) {
             numerator = numerator / divisor;
             denominator = denominator / divisor;
@@ -74,7 +74,7 @@ class fraction {
      *
      * Throws illegal_argument_exception when it is not whole (see from_decimal).
      */
-    static def of(whole: decimal): fraction {
+    static def of(whole: double): fraction {
         return new fraction(whole, 1);
     }
 
@@ -98,10 +98,10 @@ class fraction {
      * division_by_zero_exception when the denominator is 0.
      */
     static def parse(text: string): fraction {
-        length : _int64 = text.size();
-        slash : _int64 = 0 - 1;
-        for(i : _int64 = 0; i < length; i++) {
-            if(text.at(i).value == '/') {
+        length : long = text.size();
+        slash : long = 0 - 1;
+        for(i : long = 0; i < length; i++) {
+            if(text.at(i) == '/') {
                 slash = i;
                 break;
             }
@@ -114,21 +114,21 @@ class fraction {
     }
 
     /** read the whole number in text[from .. to), with an optional leading sign */
-    private static def parse_whole(text: string, from: _int64, to: _int64): decimal {
-        position : _int64 = from;
+    private static def parse_whole(text: string, from: long, to: long): double {
+        position : long = from;
         negative : bool = false;
 
-        if(position < to && (text.at(position).value == '-' || text.at(position).value == '+')) {
-            negative = text.at(position).value == '-';
+        if(position < to && (text.at(position) == '-' || text.at(position) == '+')) {
+            negative = text.at(position) == '-';
             position++;
         }
 
         if(position >= to)
             throw new number_format_exception("fraction: not a fraction: " + text);
 
-        result : decimal = 0;           // a decimal on purpose: the text may have more digits than 64 bits hold
+        result : double = 0;           // a decimal on purpose: the text may have more digits than 64 bits hold
         while(position < to) {
-            digit : _int64 = text.at(position).value - '0';
+            digit : long = text.at(position) - '0';
             if(digit < 0 || digit > 9)
                 throw new number_format_exception("fraction: not a fraction: " + text);
             result = result * 10 + digit;
@@ -153,25 +153,25 @@ class fraction {
      * Throws illegal_argument_exception when value is NaN or infinite or
      * max_denominator is < 1.
      */
-    static def from_decimal(value: decimal, max_denominator: decimal): fraction {
+    static def from_decimal(value: double, max_denominator: double): fraction {
         if((value - value) != 0)
             throw new illegal_argument_exception("fraction: NaN and infinity are not fractions");
         if(max_denominator < 1)
             throw new illegal_argument_exception("fraction: max_denominator must be >= 1");
 
-        negative : decimal = value < 0;
-        remaining : decimal = abs(value);
+        negative : double = value < 0;
+        remaining : double = abs(value);
 
         // h(-2) / k(-2) = 0 / 1 and h(-1) / k(-1) = 1 / 0
-        h_before : decimal = 0;
-        k_before : decimal = 1;
-        h_last : decimal = 1;
-        k_last : decimal = 0;
+        h_before : double = 0;
+        k_before : double = 1;
+        h_last : double = 1;
+        k_last : double = 0;
 
-        for(step : _int64 = 0; step < 64; step++) {
-            term : decimal = floor(remaining);
-            h_next : decimal = term * h_last + h_before;
-            k_next : decimal = term * k_last + k_before;
+        for(step : long = 0; step < 64; step++) {
+            term : double = floor(remaining);
+            h_next : double = term * h_last + h_before;
+            k_next : double = term * k_last + k_before;
 
             if(k_next > max_denominator) break;
 
@@ -180,7 +180,7 @@ class fraction {
             h_last = h_next;
             k_last = k_next;
 
-            rest : decimal = remaining - term;
+            rest : double = remaining - term;
             if(rest < 0.000000000001) break;         // the expansion has ended
             remaining = 1 / rest;
         }
@@ -197,7 +197,7 @@ class fraction {
     }
 
     /** add a whole number */
-    def operator+(whole: decimal): fraction {
+    def operator+(whole: double): fraction {
         return operator+(new fraction(whole, 1));
     }
 
@@ -209,7 +209,7 @@ class fraction {
     }
 
     /** subtract a whole number */
-    def operator-(whole: decimal): fraction {
+    def operator-(whole: double): fraction {
         return operator-(new fraction(whole, 1));
     }
 
@@ -224,7 +224,7 @@ class fraction {
     }
 
     /** multiply by a whole number */
-    def operator*(whole: decimal): fraction {
+    def operator*(whole: double): fraction {
         return operator*(new fraction(whole, 1));
     }
 
@@ -242,7 +242,7 @@ class fraction {
      * Divide by a whole number.
      * Throws division_by_zero_exception when it is 0.
      */
-    def operator/(whole: decimal): fraction {
+    def operator/(whole: double): fraction {
         return operator/(new fraction(whole, 1));
     }
 
@@ -250,9 +250,9 @@ class fraction {
      * Three-way comparison: -1 when this < other, 0 when equal, 1 when
      * this > other. Compares a d with c b (both denominators are positive).
      */
-    def compare_to(other: fraction): decimal {
-        left : decimal = numerator * other.denominator;
-        right : decimal = other.numerator * denominator;
+    def compare_to(other: fraction): double {
+        left : double = numerator * other.denominator;
+        right : double = other.numerator * denominator;
         if(left < right) return 0 - 1;
         if(left > right) return 1;
         return 0;
@@ -310,7 +310,7 @@ class fraction {
      * Throws illegal_argument_exception when exponent is not whole and
      * division_by_zero_exception for zero raised to a negative power.
      */
-    def pow(exponent: decimal): fraction {
+    def pow(exponent: double): fraction {
         if(floor(exponent) != exponent)
             throw new illegal_argument_exception("fraction: the exponent must be a whole number");
 
@@ -323,7 +323,7 @@ class fraction {
     }
 
     /** -1, 0 or 1: the sign of the fraction */
-    def sign(): decimal {
+    def sign(): double {
         if(numerator > 0) return 1;
         if(numerator < 0) return 0 - 1;
         return 0;
@@ -340,27 +340,27 @@ class fraction {
     }
 
     /** the value as a native floating point number: numerator / denominator */
-    def to_var(): decimal {
+    def to_var(): double {
         return numerator / denominator;
     }
 
     /** the largest whole number <= the fraction: floor(7/2) == 3, floor(-7/2) == -4 */
-    def floor(): decimal {
+    def floor(): double {
         return floor(numerator / denominator);
     }
 
     /** the smallest whole number >= the fraction: ceil(7/2) == 4, ceil(-7/2) == -3 */
-    def ceil(): decimal {
+    def ceil(): double {
         return ceil(numerator / denominator);
     }
 
     /** the nearest whole number, ties away from zero: round(5/2) == 3, round(-5/2) == -3 */
-    def round(): decimal {
+    def round(): double {
         return round_half_away(numerator / denominator);
     }
 
     /** the whole part, rounded toward zero: 7/4 -> 1, -7/4 -> -1 */
-    def whole_part(): decimal {
+    def whole_part(): double {
         return trunc(numerator / denominator);
     }
 
@@ -377,8 +377,8 @@ class fraction {
      * "-1 3/4", 3/4 is "3/4" and 8/4 is "2".
      */
     def to_mixed_string(): string {
-        whole : decimal = trunc(numerator / denominator);
-        rest : decimal = abs(numerator) - abs(whole) * denominator;
+        whole : double = trunc(numerator / denominator);
+        rest : double = abs(numerator) - abs(whole) * denominator;
 
         if(rest == 0) return number_to_string(whole);
         if(whole == 0) return number_to_string(numerator) + "/" + number_to_string(denominator);
@@ -386,7 +386,7 @@ class fraction {
     }
 
     /** a hash code built from numerator and denominator (equal fractions have equal hashes) */
-    override def hash_code() : _int64 {
+    override def hash_code() : long {
         return (numerator * 31 + denominator) % 2147483647;
     }
 }

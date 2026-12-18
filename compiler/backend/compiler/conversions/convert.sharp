@@ -28,7 +28,7 @@ import (
  *   - or reports why the value does not fit and returns an error node, which
  *     has the error type - so whatever uses the result stays silent.
  *
- * The number of a constant survives a number conversion (`x : decimal = 5;`
+ * The number of a constant survives a number conversion (`x : double = 5;`
  * is still known to be 5), cut down the way the VM cuts it.
  */
 def convert(context: analysis_context, value: bound_expression, wanted: resolved_type, purpose: string) : bound_expression {
@@ -48,7 +48,7 @@ def convert(context: analysis_context, value: bound_expression, wanted: resolved
  * declared with (E0410, reported by `convert`)? `value` is what `convert`
  * gave back for that value.
  *
- *      ages : _int64 = { "ann": 31 };      E0410
+ *      ages : long = { "ann": 31 };      E0410
  *      ages.put("bob", 42);                quiet
  *      foreach(name in ages.keys()) { }    quiet
  *
@@ -58,10 +58,10 @@ def convert(context: analysis_context, value: bound_expression, wanted: resolved
  * the one line. So such a variable is read as the ERROR type (6.2), which
  * fits everywhere and says nothing: a local in found_names.sharp, a field
  * in field_access.sharp. A value that was itself broken
- * (`n : _int64 = nothing_here;`) is another matter: there the written type
+ * (`n : long = nothing_here;`) is another matter: there the written type
  * stands, and the variable is used as written.
  */
-def written_type_refused(value: bound_expression?) : _int64 {
+def written_type_refused(value: bound_expression?) : long {
     if(value == null || value!!.kind != BX_ERROR) { return 0; }
     failed : bound_expression = value!!;
     refused : bound_expression? = (failed as bound_error).inner;        // what `convert` could not convert
@@ -94,7 +94,7 @@ def apply_conversion(context: analysis_context, value: bound_expression, how: co
 
     converted := new bound_conversion(value, how);
     if(how.kind == CONV_NUMERIC && value.constant != null && is_whole_past_int64(context, value, how.to)) {
-        // 18446744073709551615 given to a `_uint64`: the 64 bits it writes - or E0425 when it fits no such type
+        // 18446744073709551615 given to a `ulong`: the 64 bits it writes - or E0425 when it fits no such type
         bits : string = "";
         if(how.to.is_signed == 0 && how.to.bits == 64 && how.to.is_bool_type == 0) {
             bits = hexadecimal_of_digits(source_text_of(context, value.node));
@@ -120,8 +120,8 @@ def apply_conversion(context: analysis_context, value: bound_expression, how: co
 
 /**
  * W1037: a decimal the compiler knows, stored in a whole-number type that
- * cannot hold it - `x : _int64 = 99999999999999999999999;` (a whole number
- * too big for 64 bits is a decimal, 7.2) or `n : _int64 = 1e30;`. The value
+ * cannot hold it - `x : long = 99999999999999999999999;` (a whole number
+ * too big for 64 bits is a decimal, 7.2) or `n : long = 1e30;`. The value
  * stored is not the number written; the message says which value it is,
  * worked out by the same fold the program would do (`converted_constant`):
  * the decimal is first made a 64-bit whole number the way the VM's `d2i`
@@ -131,57 +131,57 @@ def apply_conversion(context: analysis_context, value: bound_expression, how: co
  * out of range, also for a positive one; its program then disagrees with
  * itself when the same conversion happens while it runs: backend.md D97.)
  * Only for numbers outside the 64-bit range: a fraction dropped
- * (`n : _int64 = 2.5;`) is the ordinary rule of 7.5.2.
+ * (`n : long = 2.5;`) is the ordinary rule of 7.5.2.
  *
- * `z : _uint64 = 18446744073709551615;` is the case that misleads: the
- * number FITS a `_uint64`, but written in digits it is a decimal, and that
+ * `z : ulong = 18446744073709551615;` is the case that misleads: the
+ * number FITS a `ulong`, but written in digits it is a decimal, and that
  * decimal is stored as 9223372036854775807. So the message says what is
  * stored, not that the type is too small.
  */
 def warn_if_number_does_not_fit(context: analysis_context, value: bound_expression, to: resolved_type) {
     constant : constant_value = value.constant!!;
     if(constant.kind != CONST_DECIMAL || to.kind != RT_INTEGER) { return; }
-    number : decimal = constant.number;
+    number : double = constant.number;
     // 2^63 = 9223372036854775808: no 64-bit whole number reaches it
     if(number < 9223372036854775807.0 && number > -9223372036854775807.0) { return; }
-    // ... but one is exactly its negative: the smallest `_int64`, written as it must be
+    // ... but one is exactly its negative: the smallest `long`, written as it must be
     if(to.bits == 64 && to.is_signed == 1 && is_smallest_int64_written(context, value.node)) { return; }
-    stored : _int64 = 0;
+    stored : long = 0;
     folded : constant_value? = converted_constant(constant, to);
     if(folded != null) { stored = folded!!.integer; }
-    written_in_digits : _int64 = is_whole_in_digits(context, value.node);
-    // a whole number up to 2^64 - 1 fits the 64 bits of a `_uint64`: only its spelling is the problem
+    written_in_digits : long = is_whole_in_digits(context, value.node);
+    // a whole number up to 2^64 - 1 fits the 64 bits of a `ulong`: only its spelling is the problem
     bits_in_hexadecimal : string = "";
     if(written_in_digits == 1 && to.is_signed == 0 && to.bits == 64) {
         bits_in_hexadecimal = hexadecimal_of_digits(source_text_of(context, value.node));
     }
-    fits_unsigned : _int64 = sizeof(bits_in_hexadecimal.data) > 0;
+    fits_unsigned : long = sizeof(bits_in_hexadecimal.data) > 0;
 
     d := problem_over(context, "W1037", "this number is stored in `" + to.to_text() + "` as " + exact_text(stored), value.node);
     if(written_in_digits == 1) {
-        d.with_label("written in digits above 9223372036854775807, it is a `decimal`");
-        d.with_note("a whole number written in digits is a whole number up to 9223372036854775807 (63 bits and a sign); a bigger one is a `decimal`, and a decimal past the end of a 64-bit whole number becomes that end");
+        d.with_label("written in digits above 9223372036854775807, it is a `double`");
+        d.with_note("a whole number written in digits is a whole number up to 9223372036854775807 (63 bits and a sign); a bigger one is a `double`, and a decimal past the end of a 64-bit whole number becomes that end");
     } else {
         d.with_label("this decimal is past the end of a 64-bit whole number");
         d.with_note("a decimal past the end of a 64-bit whole number becomes that end (9223372036854775807 or -9223372036854775808), the same as when the program converts it while it runs");
     }
     if(fits_unsigned == 1) {
         // the top half of an unsigned 64-bit number can only be written as its bits, in hexadecimal
-        d.with_help("write the bits in hexadecimal: `0x" + bits_in_hexadecimal + "` (this compiler reads a hexadecimal number as the 64 bits it writes; the first Sharp compiler does not, and stores 9223372036854775807 for it as well); or keep it a decimal (`x : decimal = ...`)");
+        d.with_help("write the bits in hexadecimal: `0x" + bits_in_hexadecimal + "` (this compiler reads a hexadecimal number as the 64 bits it writes; the first Sharp compiler does not, and stores 9223372036854775807 for it as well); or keep it a decimal (`x : double = ...`)");
     } else {
-        d.with_help("keep it a decimal (`x : decimal = ...`), or write a number that fits: from -9223372036854775808 to 9223372036854775807");
+        d.with_help("keep it a decimal (`x : double = ...`), or write a number that fits: from -9223372036854775808 to 9223372036854775807");
     }
     report(context, d);
 }
 
 /**
  * Is `value` a whole number written in decimal digits that is past the
- * largest `_int64` (so the literal itself is a decimal, 7.2), given to a
+ * largest `long` (so the literal itself is a decimal, 7.2), given to a
  * whole-number type?
  *
- *      u : _uint64 = 18446744073709551615;     the largest `_uint64`: it means those 64 bits
- *      n : _int64 = 9223372036854775808;       E0425: one more than an `_int64` holds
- *      u : _uint64 = 18446744073709551616;     E0425: one more than 64 bits hold
+ *      u : ulong = 18446744073709551615;     the largest `ulong`: it means those 64 bits
+ *      n : long = 9223372036854775808;       E0425: one more than an `long` holds
+ *      u : ulong = 18446744073709551616;     E0425: one more than 64 bits hold
  *
  * Until 0.5.47 each of these was stored as 9223372036854775807 with the
  * warning W1037 - a number the program did not write. (A decimal that is not
@@ -189,7 +189,7 @@ def warn_if_number_does_not_fit(context: analysis_context, value: bound_expressi
  * converted as it would be while the program runs. A narrower type cut down
  * from a number that fits 64 bits keeps W1043.)
  */
-def is_whole_past_int64(context: analysis_context, value: bound_expression, to: resolved_type) : _int64 {
+def is_whole_past_int64(context: analysis_context, value: bound_expression, to: resolved_type) : long {
     if(value.constant!!.kind != CONST_DECIMAL || to.kind != RT_INTEGER) { return 0; }
     return is_whole_in_digits(context, value.node);
 }
@@ -198,32 +198,32 @@ def is_whole_past_int64(context: analysis_context, value: bound_expression, to: 
 def report_whole_number_too_big(context: analysis_context, value: bound_expression, to: resolved_type) {
     written := source_text_of(context, value.node);
     d := problem_over(context, "E0425", "`" + written + "` does not fit `" + to.to_text() + "`", value.node);
-    fits_unsigned : _int64 = sizeof(hexadecimal_of_digits(written).data) > 0;
+    fits_unsigned : long = sizeof(hexadecimal_of_digits(written).data) > 0;
     if(fits_unsigned == 1) {
         d.with_label("more than 9223372036854775807, the largest `" + to.to_text() + "` there is to write in digits");
-        d.with_note("a whole number above 9223372036854775807 fits one type only: `_uint64`, up to 18446744073709551615");
-        d.with_help("give it to a `_uint64`, or keep it a decimal (`x : decimal = ...`), or write a number that fits");
+        d.with_note("a whole number above 9223372036854775807 fits one type only: `ulong`, up to 18446744073709551615");
+        d.with_help("give it to a `ulong`, or keep it a decimal (`x : double = ...`), or write a number that fits");
     } else {
         d.with_label("more than 18446744073709551615, the largest whole number 64 bits hold");
-        d.with_note("no whole-number type holds it; as a `decimal` it is kept to about 16 digits");
-        d.with_help("keep it a decimal (`x : decimal = ...`), or write a number that fits");
+        d.with_note("no whole-number type holds it; as a `double` it is kept to about 16 digits");
+        d.with_help("keep it a decimal (`x : double = ...`), or write a number that fits");
     }
     report(context, d);
 }
 
-/** the 64 bits sixteen hexadecimal digits write ("FFFFFFFFFFFFFFFF" is -1 as an `_int64`) */
-def whole_of_hexadecimal(digits: string) : _int64 {
-    value : _int64 = 0;
+/** the 64 bits sixteen hexadecimal digits write ("FFFFFFFFFFFFFFFF" is -1 as an `long`) */
+def whole_of_hexadecimal(digits: string) : long {
+    value : long = 0;
     foreach(c in digits) {
-        digit : _int64 = c - '0';
+        digit : long = c - '0';
         if(c >= 'A') { digit = c - 'A' + 10; }
         value = (value << 4) | digit;
     }
     return value;
 }
 
-/** is the expression at `node` the smallest `_int64` as it is written: `-9223372036854775808`, or `0 - 9223372036854775808`? */
-def is_smallest_int64_written(context: analysis_context, node: _int64) : _int64 {
+/** is the expression at `node` the smallest `long` as it is written: `-9223372036854775808`, or `0 - 9223372036854775808`? */
+def is_smallest_int64_written(context: analysis_context, node: long) : long {
     if(node < 0) { return 0; }
     text := new string_builder("");
     foreach(c in source_text_of(context, node)) {
@@ -241,14 +241,14 @@ def is_smallest_int64_written(context: analysis_context, node: _int64) : _int64 
  * 9223372036854775807 as -9223372036854775808, backend.md D13; and 64-bit
  * division is no better there, so the two ends are written out.)
  */
-def exact_text(number: _int64) : string {
+def exact_text(number: long) : string {
     if(number > 4611686018427387904) { return "9223372036854775807"; }
     if(number < 0 - 4611686018427387904) { return "-9223372036854775808"; }
     return "" + number;
 }
 
 /** is the literal at `node` a whole number written in decimal digits (no point, no exponent, no `0x`)? */
-def is_whole_in_digits(context: analysis_context, node: _int64) : _int64 {
+def is_whole_in_digits(context: analysis_context, node: long) : long {
     if(node < 0 || context.tree.kinds!![node] != N_LITERAL) { return 0; }
     text : string = source_text_of(context, node);
     if(sizeof(text.data) == 0) { return 0; }
@@ -268,27 +268,27 @@ def is_whole_in_digits(context: analysis_context, node: _int64) : _int64 {
  */
 def hexadecimal_of_digits(digits: string) : string {
     hex := "0123456789ABCDEF";
-    values := new _int64[sizeof(digits.data)];
-    count : _int64 = 0;
+    values := new long[sizeof(digits.data)];
+    count : long = 0;
     foreach(c in digits) {
         if(c >= '0' && c <= '9') { values[count] = c - '0'; count++; }
     }
     made := new string_builder("");
-    for(round : _int64 = 0; round < 16; round++) {
-        carry : _int64 = 0;
-        for(i : _int64 = 0; i < count; i++) {
-            current : _int64 = carry * 10 + values[i];
+    for(round : long = 0; round < 16; round++) {
+        carry : long = 0;
+        for(i : long = 0; i < count; i++) {
+            current : long = carry * 10 + values[i];
             values[i] = current >> 4;
             carry = current & 15;
         }
         made.append(hex.at(carry));         // the lowest digit that is left
     }
-    for(i : _int64 = 0; i < count; i++) {
+    for(i : long = 0; i < count; i++) {
         if(values[i] != 0) { return ""; }        // more than 16 hexadecimal digits
     }
     lowest_first : string = made.build();
     text := new string_builder("");
-    for(i : _int64 = 15; i >= 0; i--) { text.append(lowest_first.at(i)); }
+    for(i : long = 15; i >= 0; i--) { text.append(lowest_first.at(i)); }
     return text.build();
 }
 
@@ -296,22 +296,22 @@ def hexadecimal_of_digits(digits: string) : string {
  * W1043: a whole number the compiler knows, stored in a narrower whole-number
  * type that cannot hold it:
  *
- *      b : _int8 = 200;        holds -56
- *      c : _uint8 = 256;       holds 0
- *      a : _int8 = 127 + 1;    (the sum is folded first) holds -128
+ *      b : char = 200;        holds -56
+ *      c : uchar = 256;       holds 0
+ *      a : char = 127 + 1;    (the sum is folded first) holds -128
  *
  * Sharp has no narrowing error (7.5.2): the number is cut to the size of the
  * type, silently in the C++ compiler. The cut is almost never what the
  * writer meant, so it gets a warning with the value that is really stored.
- * Written as a cast (`200 as _int8`) it is deliberate and gets nothing.
+ * Written as a cast (`200 as char`) it is deliberate and gets nothing.
  * 64-bit types are W1037's (a number past 64 bits is a decimal).
  */
 def warn_if_whole_number_does_not_fit(context: analysis_context, value: bound_expression, to: resolved_type) {
     constant : constant_value = value.constant!!;
     if(constant.kind != CONST_INTEGER || to.kind != RT_INTEGER || to.bits >= 64) { return; }
-    number : _int64 = constant.integer;
-    lowest : _int64 = 0;
-    highest : _int64 = 0;
+    number : long = constant.integer;
+    lowest : long = 0;
+    highest : long = 0;
     if(to.is_signed == 1) {
         highest = (1 << (to.bits - 1)) - 1;
         lowest = 0 - highest - 1;
@@ -324,13 +324,13 @@ def warn_if_whole_number_does_not_fit(context: analysis_context, value: bound_ex
     d := problem_over(context, "W1043", "`" + number + "` does not fit `" + to.to_text() + "`", value.node);
     if(stored != null) { d.with_label("stored as `" + stored!!.integer + "`"); }
     d.with_note("a `" + to.to_text() + "` holds " + lowest + " to " + highest + "; a whole number outside that is cut down to its last " + to.bits + " bits");
-    d.with_help("use a type that holds it (`_int64`), or write the cut on purpose: `(" + source_text_of(context, value.node) + ") as " + to.to_text() + "`");
+    d.with_help("use a type that holds it (`long`), or write the cut on purpose: `(" + source_text_of(context, value.node) + ") as " + to.to_text() + "`");
     report(context, d);
 }
 
 /**
  * E0503: `x : point = value;` where two constructors of point take the value
- * equally well (`point(a: _int64)`, `point(a: string?)` and a `null`).
+ * equally well (`point(a: long)`, `point(a: string?)` and a `null`).
  */
 def report_undecided_construction(context: analysis_context, value: bound_expression, how: conversion) {
     target := how.to.to_text();
@@ -345,7 +345,7 @@ def report_undecided_construction(context: analysis_context, value: bound_expres
 /**
  * A number the compiler knows, as it is after being stored in a variable of
  * type `to`: a decimal loses its fraction when it becomes a whole number, a
- * whole number is cut to the size of the type (300 in an _int8 is 44).
+ * whole number is cut to the size of the type (300 in an char is 44).
  */
 def converted_constant(value: constant_value, to: resolved_type) : constant_value? {
     if(value.kind == CONST_TEXT) { return null; }
@@ -353,16 +353,16 @@ def converted_constant(value: constant_value, to: resolved_type) : constant_valu
         if(value.kind == CONST_DECIMAL) { return value; }
         return decimal_constant(value.integer);
     }
-    whole : _int64 = value.integer;
-    if(value.kind == CONST_DECIMAL) { whole = value.number as _int64; }
+    whole : long = value.integer;
+    if(value.kind == CONST_DECIMAL) { whole = value.number as long; }
     return integer_constant(cut_to_size(whole, to.bits, to.is_signed));
 }
 
 /** a 64-bit whole number as it is when kept in `bits` bits */
-def cut_to_size(value: _int64, bits: _int64, is_signed: _int64) : _int64 {
+def cut_to_size(value: long, bits: long, is_signed: long) : long {
     if(bits >= 64) { return value; }
-    range : _int64 = 1 << bits;                // 256 for 8 bits
-    low : _int64 = value & (range - 1);         // the bits that are kept
+    range : long = 1 << bits;                // 256 for 8 bits
+    low : long = value & (range - 1);         // the bits that are kept
     if(is_signed == 1 && low >= range / 2) { return low - range; }
     return low;
 }

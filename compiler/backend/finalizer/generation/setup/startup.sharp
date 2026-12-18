@@ -42,10 +42,11 @@ def set_main_value(g: generator) {
     field_name := "main";
     if(analysed.main_form == MAIN_ARGS) { field_name = "main2"; }
     if(analysed.main_form == MAIN_NO_ARGS) { field_name = "main3"; }
-    if(analysed.main_form == MAIN_NO_ARGS_INT) { field_name = "main4"; }
+    if(analysed.main_form == MAIN_ARGS_PLAIN) { field_name = "main5"; }
+    if(analysed.main_form == MAIN_NO_ARGS_PLAIN) { field_name = "main6"; }
     main_field := field_named(platform!!, field_name);
     if(main_field == null || main_field!!.address < 0) { return; }
-    made : _int64 = make_function_value(g, main_of!!);
+    made : long = make_function_value(g, main_of!!);
     if(made < 0) { return; }
     g.b.set_static(platform!!.address, main_field!!, made, NARROW_NONE);
     g.b.release(made);
@@ -60,16 +61,16 @@ def generate_platform_tls_init(g: generator) {
 /** every kept `localized` field gets its start value in the fiber that runs this */
 def set_fiber_local_values(g: generator) {
     order := g.layout.initialization_order;
-    for(i : _int64 = 0; i < order.size(); i++) {
+    for(i : long = 0; i < order.size(); i++) {
         made := order.at(i);
         entries : list<sharp_declaration>? = made.of.fiber_initializers;
         if(made.is_module_globals == 1) { entries = made.module.fiber_initializers; }
         if(entries == null) { continue; }
-        for(j : _int64 = 0; j < entries!!.size(); j++) {
+        for(j : long = 0; j < entries!!.size(); j++) {
             entry := entries!!.at(j);
             if(entry.kind != D_FIELD || entry.kept == 0) { continue; }
             field := entry as sharp_field;
-            value : _int64 = field_start_value(g, field);
+            value : long = field_start_value(g, field);
             if(value < 0) { continue; }
             g.b.set_static(made.address, field, value, narrowing_of(field.value_type));
             g.b.release(value);

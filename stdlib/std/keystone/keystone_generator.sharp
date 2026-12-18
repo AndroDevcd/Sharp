@@ -15,7 +15,7 @@ class keystone_generator base generator<keystone> {
             return;
         }
         settings := target.find<keystone>()!!;
-        problems : _int64 = 0;
+        problems : long = 0;
         if(settings.version < 1) {
             code.error(target, "the version of the database `" + target.name + "` is " + settings.version + ": versions start at 1");
             return;
@@ -36,8 +36,8 @@ class keystone_generator base generator<keystone> {
             if(model == null) { problems++; continue; }
             models.add(model!!);
         }
-        for(i : _int64 = 0; i < models.size(); i++) {
-            for(k : _int64 = i + 1; k < models.size(); k++) {
+        for(i : long = 0; i < models.size(); i++) {
+            for(k : long = i + 1; k < models.size(); k++) {
                 if(models.at(i).table.name == models.at(k).table.name) {
                     code.error(target, "the name `" + models.at(i).table.name + "` is used by several entities: `" + models.at(i).entity.name + "` and `" + models.at(k).entity.name + "`");
                     problems++;
@@ -88,22 +88,22 @@ class keystone_generator base generator<keystone> {
         made_daos := new list<string>();
         foreach(function in target.functions) {
             if(function.is_static || function.parameters.size() > 0 || function.result == null) { continue; }
-            for(i : _int64 = 0; i < daos.size(); i++) {
+            for(i : long = 0; i < daos.size(); i++) {
                 if(function.result!!.class_name == daos.at(i).dao.full_name && !function.result!!.is_nullable) {
                     getters.add(`override def ${function.name}() : ${daos.at(i).dao.full_name} { return __dao_$i!!; }`);
                 }
             }
         }
-        for(i : _int64 = 0; i < daos.size(); i++) {
+        for(i : long = 0; i < daos.size(); i++) {
             made_daos.add(`__dao_$i = new ${dao_writer.impl_name(target, daos.at(i))}(self);`);
         }
         dao_fields := new list<string>();
-        for(i : _int64 = 0; i < daos.size(); i++) { dao_fields.add(`private __dao_$i : ${dao_writer.impl_name(target, daos.at(i))}? = null;`); }
+        for(i : long = 0; i < daos.size(); i++) { dao_fields.add(`private __dao_$i : ${dao_writer.impl_name(target, daos.at(i))}? = null;`); }
         step_text : string = generated_code.lines(steps);
         rows : list<entity_model> = row_set.collect(models, daos);
         mapping : string = mapping_writer.code(target, rows);
         dao_code := new list<string>();
-        for(i : _int64 = 0; i < daos.size(); i++) { dao_code.add(dao_writer.code(target, daos.at(i), rows, schema)); }
+        for(i : long = 0; i < daos.size(); i++) { dao_code.add(dao_writer.code(target, daos.at(i), rows, schema)); }
 
         code.add(`
             /** written by std.keystone#keystone_generator for \`@keystone ${target.name}\` */
@@ -157,8 +157,8 @@ class keystone_generator base generator<keystone> {
     }
 
     /** the parents of the foreign keys: they must be entities of this database; the columns they refer to unique */
-    private def resolve_foreign_keys(target: declared, models: list<entity_model>, code: generated_code) : _int64 {
-        problems : _int64 = 0;
+    private def resolve_foreign_keys(target: declared, models: list<entity_model>, code: generated_code) : long {
+        problems : long = 0;
         foreach(model in models) {
             foreach(pending in model.pending_keys) {
                 parent : entity_model? = null;
@@ -172,7 +172,7 @@ class keystone_generator base generator<keystone> {
                 }
                 to_names := new list<string>();
                 bad : bool = false;
-                for(i : _int64 = 0; i < pending.from.size(); i++) {
+                for(i : long = 0; i < pending.from.size(); i++) {
                     named : string = pending.to.at(i);
                     if(named == "") {
                         if(parent!!.key.size() != pending.from.size()) {
@@ -198,7 +198,7 @@ class keystone_generator base generator<keystone> {
                     continue;
                 }
                 key := new foreign_key_shape(parent!!.table.name);
-                for(i : _int64 = 0; i < pending.from.size(); i++) { key.from(pending.from.at(i), to_names.at(i)); }
+                for(i : long = 0; i < pending.from.size(); i++) { key.from(pending.from.at(i), to_names.at(i)); }
                 key.actions(action_sql(pending.on_delete), action_sql(pending.on_update));
                 model.table.add(key);
                 if(!covered_by_index(model, pending.from)) {
@@ -252,9 +252,9 @@ class keystone_generator base generator<keystone> {
 
     private def starts_with_all(list_of: list<string>, names: list<string>) : bool {
         if(names.size() > list_of.size()) { return false; }
-        for(i : _int64 = 0; i < names.size(); i++) {
+        for(i : long = 0; i < names.size(); i++) {
             found : bool = false;
-            for(k : _int64 = 0; k < names.size(); k++) { if(list_of.at(k) == names.at(i)) { found = true; } }
+            for(k : long = 0; k < names.size(); k++) { if(list_of.at(k) == names.at(i)) { found = true; } }
             if(!found) { return false; }
         }
         return true;
@@ -297,8 +297,8 @@ class keystone_generator base generator<keystone> {
     }
 
     private def folder_of(path: string) : string {
-        last : _int64 = io_strings.last_index_of(path, '/');
-        other : _int64 = io_strings.last_index_of(path, '\\');
+        last : long = io_strings.last_index_of(path, '/');
+        other : long = io_strings.last_index_of(path, '\\');
         if(other > last) { last = other; }
         if(last < 0) { return "."; }
         return io_strings.slice(path, 0, last);
@@ -309,7 +309,7 @@ class keystone_generator base generator<keystone> {
 class shape_writer {
     static def lines(schema: schema_shape) : list<string> {
         found := new list<string>();
-        for(i : _int64 = 0; i < schema.tables.size(); i++) {
+        for(i : long = 0; i < schema.tables.size(); i++) {
             table := schema.tables.at(i);
             found.add(`__table_$i := new std.keystone#table_shape(${generated_code.literal(table.name)});`);
             if(table.renamed_from != null) { found.add(`__table_$i.renamed(${generated_code.literal(table.renamed_from!!)});`); }
@@ -328,14 +328,14 @@ class shape_writer {
             }
             foreach(key in table.foreign_keys) {
                 chain : string = "";
-                for(k : _int64 = 0; k < key.columns.size(); k++) {
+                for(k : long = 0; k < key.columns.size(); k++) {
                     chain = chain + `.from(${generated_code.literal(key.columns.at(k))}, ${generated_code.literal(key.parent_columns.at(k))})`;
                 }
                 found.add(`__table_$i.add(new std.keystone#foreign_key_shape(${generated_code.literal(key.parent)})$chain.actions(${generated_code.literal(key.on_delete)}, ${generated_code.literal(key.on_update)}));`);
             }
         }
         found.add("__shape := new std.keystone#schema_shape();");
-        for(i : _int64 = 0; i < schema.tables.size(); i++) { found.add(`__shape.add(__table_$i);`); }
+        for(i : long = 0; i < schema.tables.size(); i++) { found.add(`__shape.add(__table_$i);`); }
         return found;
     }
 }

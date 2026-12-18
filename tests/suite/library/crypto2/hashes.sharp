@@ -4,116 +4,116 @@ import ( std.testing, std.io, std.data, std.crypto )
 
 /** std.crypto: SHA-2 (beyond sha256), SHA-3, SHAKE and BLAKE2: published values and values of Python's hashlib (OpenSSL) for every message length from 0 to 199 bytes (the padding of every block boundary). */
 
-def from_hex(text: string) : _int8[] {
-    if(text.size() == 0) { return new _int8[0]; }
+def from_hex(text: string) : char[] {
+    if(text.size() == 0) { return new char[0]; }
     return hex.decode_bytes(text)!!;
 }
 
-def to_hex(data: _int8[]?) : string { return hex.encode_bytes(data); }
+def to_hex(data: char[]?) : string { return hex.encode_bytes(data); }
 
 /** the bytes (i * 7 + 3) & 255 for i below `count` */
-def pattern(count: _int64) : _int8[] {
-    made := new _int8[count];
-    for(i : _int64 = 0; i < count; i++) { made[i] = (i * 7 + 3) & 0xFF; }
+def pattern(count: long) : char[] {
+    made := new char[count];
+    for(i : long = 0; i < count; i++) { made[i] = (i * 7 + 3) & 0xFF; }
     return made;
 }
 
 /** the digests of the messages of 0 to 199 bytes (pattern), one after the other, hashed again by the same function: one fingerprint for all the lengths */
 def chain_sha224() : string {
-    all := new _int8[200 * 28];
-    for(n : _int64 = 0; n < 200; n++) {
-        d : _int8[] = sha224.bytes_of(pattern(n));
-        for(i : _int64 = 0; i < 28; i++) { all[n * 28 + i] = d[i]; }
+    all := new char[200 * 28];
+    for(n : long = 0; n < 200; n++) {
+        d : char[] = sha224.bytes_of(pattern(n));
+        for(i : long = 0; i < 28; i++) { all[n * 28 + i] = d[i]; }
     }
     return sha224.hex_of(all);
 }
 
 def chain_sha384() : string {
-    all := new _int8[200 * 48];
-    for(n : _int64 = 0; n < 200; n++) {
-        d : _int8[] = sha384.bytes_of(pattern(n));
-        for(i : _int64 = 0; i < 48; i++) { all[n * 48 + i] = d[i]; }
+    all := new char[200 * 48];
+    for(n : long = 0; n < 200; n++) {
+        d : char[] = sha384.bytes_of(pattern(n));
+        for(i : long = 0; i < 48; i++) { all[n * 48 + i] = d[i]; }
     }
     return sha384.hex_of(all);
 }
 
 def chain_sha512() : string {
-    all := new _int8[200 * 64];
-    for(n : _int64 = 0; n < 200; n++) {
-        d : _int8[] = sha512.bytes_of(pattern(n));
-        for(i : _int64 = 0; i < 64; i++) { all[n * 64 + i] = d[i]; }
+    all := new char[200 * 64];
+    for(n : long = 0; n < 200; n++) {
+        d : char[] = sha512.bytes_of(pattern(n));
+        for(i : long = 0; i < 64; i++) { all[n * 64 + i] = d[i]; }
     }
     return sha512.hex_of(all);
 }
 
 def chain_sha512_224() : string {
-    all := new _int8[200 * 28];
-    for(n : _int64 = 0; n < 200; n++) {
-        d : _int8[] = sha512_224.bytes_of(pattern(n));
-        for(i : _int64 = 0; i < 28; i++) { all[n * 28 + i] = d[i]; }
+    all := new char[200 * 28];
+    for(n : long = 0; n < 200; n++) {
+        d : char[] = sha512_224.bytes_of(pattern(n));
+        for(i : long = 0; i < 28; i++) { all[n * 28 + i] = d[i]; }
     }
     return sha512_224.hex_of(all);
 }
 
 def chain_sha512_256() : string {
-    all := new _int8[200 * 32];
-    for(n : _int64 = 0; n < 200; n++) {
-        d : _int8[] = sha512_256.bytes_of(pattern(n));
-        for(i : _int64 = 0; i < 32; i++) { all[n * 32 + i] = d[i]; }
+    all := new char[200 * 32];
+    for(n : long = 0; n < 200; n++) {
+        d : char[] = sha512_256.bytes_of(pattern(n));
+        for(i : long = 0; i < 32; i++) { all[n * 32 + i] = d[i]; }
     }
     return sha512_256.hex_of(all);
 }
 
 def chain_sha3_224() : string {
-    all := new _int8[200 * 28];
-    for(n : _int64 = 0; n < 200; n++) {
-        d : _int8[] = sha3_224.bytes_of(pattern(n));
-        for(i : _int64 = 0; i < 28; i++) { all[n * 28 + i] = d[i]; }
+    all := new char[200 * 28];
+    for(n : long = 0; n < 200; n++) {
+        d : char[] = sha3_224.bytes_of(pattern(n));
+        for(i : long = 0; i < 28; i++) { all[n * 28 + i] = d[i]; }
     }
     return sha3_224.hex_of(all);
 }
 
 def chain_sha3_256() : string {
-    all := new _int8[200 * 32];
-    for(n : _int64 = 0; n < 200; n++) {
-        d : _int8[] = sha3_256.bytes_of(pattern(n));
-        for(i : _int64 = 0; i < 32; i++) { all[n * 32 + i] = d[i]; }
+    all := new char[200 * 32];
+    for(n : long = 0; n < 200; n++) {
+        d : char[] = sha3_256.bytes_of(pattern(n));
+        for(i : long = 0; i < 32; i++) { all[n * 32 + i] = d[i]; }
     }
     return sha3_256.hex_of(all);
 }
 
 def chain_sha3_384() : string {
-    all := new _int8[200 * 48];
-    for(n : _int64 = 0; n < 200; n++) {
-        d : _int8[] = sha3_384.bytes_of(pattern(n));
-        for(i : _int64 = 0; i < 48; i++) { all[n * 48 + i] = d[i]; }
+    all := new char[200 * 48];
+    for(n : long = 0; n < 200; n++) {
+        d : char[] = sha3_384.bytes_of(pattern(n));
+        for(i : long = 0; i < 48; i++) { all[n * 48 + i] = d[i]; }
     }
     return sha3_384.hex_of(all);
 }
 
 def chain_sha3_512() : string {
-    all := new _int8[200 * 64];
-    for(n : _int64 = 0; n < 200; n++) {
-        d : _int8[] = sha3_512.bytes_of(pattern(n));
-        for(i : _int64 = 0; i < 64; i++) { all[n * 64 + i] = d[i]; }
+    all := new char[200 * 64];
+    for(n : long = 0; n < 200; n++) {
+        d : char[] = sha3_512.bytes_of(pattern(n));
+        for(i : long = 0; i < 64; i++) { all[n * 64 + i] = d[i]; }
     }
     return sha3_512.hex_of(all);
 }
 
 def chain_blake2b() : string {
-    all := new _int8[200 * 64];
-    for(n : _int64 = 0; n < 200; n++) {
-        d : _int8[] = blake2b.bytes_of(pattern(n));
-        for(i : _int64 = 0; i < 64; i++) { all[n * 64 + i] = d[i]; }
+    all := new char[200 * 64];
+    for(n : long = 0; n < 200; n++) {
+        d : char[] = blake2b.bytes_of(pattern(n));
+        for(i : long = 0; i < 64; i++) { all[n * 64 + i] = d[i]; }
     }
     return blake2b.hex_of(all);
 }
 
 def chain_blake2s() : string {
-    all := new _int8[200 * 32];
-    for(n : _int64 = 0; n < 200; n++) {
-        d : _int8[] = blake2s.bytes_of(pattern(n));
-        for(i : _int64 = 0; i < 32; i++) { all[n * 32 + i] = d[i]; }
+    all := new char[200 * 32];
+    for(n : long = 0; n < 200; n++) {
+        d : char[] = blake2s.bytes_of(pattern(n));
+        for(i : long = 0; i < 32; i++) { all[n * 32 + i] = d[i]; }
     }
     return blake2s.hex_of(all);
 }
@@ -124,7 +124,7 @@ tests "suite.library.crypto2.hashes" {
     test "sha224: every length from 0 to 199" { expect(chain_sha224()).should_be("8aab3992ee131bf5186b566c49085edf97b0c3f992786f1985667c5f"); }
     test "sha224: a thousand a, in pieces of 7" {
         running := new sha224();
-        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        for(i : long = 0; i < 142; i++) { running.add("aaaaaaa"); }
         running.add("aaaaaa");
         expect(running.hex()).should_be("4e8f0ce90b64661a2b5e84be6d93a7d9b76871062f1814433d04a03d");
     }
@@ -141,7 +141,7 @@ tests "suite.library.crypto2.hashes" {
     test "sha384: every length from 0 to 199" { expect(chain_sha384()).should_be("841b741274639b88ff0f02ae0dff6e2f53c2e8ed6aa1c87ac211c490be36caec85f046bcd8b30b7c833e659b7dcc128c"); }
     test "sha384: a thousand a, in pieces of 7" {
         running := new sha384();
-        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        for(i : long = 0; i < 142; i++) { running.add("aaaaaaa"); }
         running.add("aaaaaa");
         expect(running.hex()).should_be("f54480689c6b0b11d0303285d9a81b21a93bca6ba5a1b4472765dca4da45ee328082d469c650cd3b61b16d3266ab8ced");
     }
@@ -158,7 +158,7 @@ tests "suite.library.crypto2.hashes" {
     test "sha512: every length from 0 to 199" { expect(chain_sha512()).should_be("408c4c83d3fc0bec4084fba1a0a230f9928cec7e461a080033d23bc415a80ae75f2a0416b9bc6d7ab4ddd75b5e81aa1bc1595e57efc45dc38b355d31cc6d2ab4"); }
     test "sha512: a thousand a, in pieces of 7" {
         running := new sha512();
-        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        for(i : long = 0; i < 142; i++) { running.add("aaaaaaa"); }
         running.add("aaaaaa");
         expect(running.hex()).should_be("67ba5535a46e3f86dbfbed8cbbaf0125c76ed549ff8b0b9e03e0c88cf90fa634fa7b12b47d77b694de488ace8d9a65967dc96df599727d3292a8d9d447709c97");
     }
@@ -175,7 +175,7 @@ tests "suite.library.crypto2.hashes" {
     test "sha512_224: every length from 0 to 199" { expect(chain_sha512_224()).should_be("7b205c3487b7bc64acb359dd77b90e0736dcae82dca658809c80e16c"); }
     test "sha512_224: a thousand a, in pieces of 7" {
         running := new sha512_224();
-        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        for(i : long = 0; i < 142; i++) { running.add("aaaaaaa"); }
         running.add("aaaaaa");
         expect(running.hex()).should_be("ffdfa284ae9e562222e2a37cd683823f7e669f3636477701f4ce9abe");
     }
@@ -192,7 +192,7 @@ tests "suite.library.crypto2.hashes" {
     test "sha512_256: every length from 0 to 199" { expect(chain_sha512_256()).should_be("0cc8964813d0a5b6774586f89e5661eb26850fd55afda4f43063088025777814"); }
     test "sha512_256: a thousand a, in pieces of 7" {
         running := new sha512_256();
-        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        for(i : long = 0; i < 142; i++) { running.add("aaaaaaa"); }
         running.add("aaaaaa");
         expect(running.hex()).should_be("40eb4a70d4d69815407a9e272f0101cd67e3d11262a4a0bfc087712749c7fb53");
     }
@@ -209,7 +209,7 @@ tests "suite.library.crypto2.hashes" {
     test "sha3_224: every length from 0 to 199" { expect(chain_sha3_224()).should_be("7e3985780abd2d3b8ad0ee970ea2b91c1081e7f3d981b471837082c5"); }
     test "sha3_224: a thousand a, in pieces of 7" {
         running := new sha3_224();
-        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        for(i : long = 0; i < 142; i++) { running.add("aaaaaaa"); }
         running.add("aaaaaa");
         expect(running.hex()).should_be("2461344b84416db8fe01c2a4966fea019590c231dd5724c1bfc26745");
     }
@@ -226,7 +226,7 @@ tests "suite.library.crypto2.hashes" {
     test "sha3_256: every length from 0 to 199" { expect(chain_sha3_256()).should_be("d8c67696d0739edf3db2f37ef380eff74d26b6fc47c38d24b3dfbc2ddb4c94ee"); }
     test "sha3_256: a thousand a, in pieces of 7" {
         running := new sha3_256();
-        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        for(i : long = 0; i < 142; i++) { running.add("aaaaaaa"); }
         running.add("aaaaaa");
         expect(running.hex()).should_be("8f3934e6f7a15698fe0f396b95d8c4440929a8fa6eae140171c068b4549fbf81");
     }
@@ -243,7 +243,7 @@ tests "suite.library.crypto2.hashes" {
     test "sha3_384: every length from 0 to 199" { expect(chain_sha3_384()).should_be("1fc6eb498c1f67848873b5716b55dcbcf771d275a45f71d8e3b1422806b82a70ee9963c2b1c7f7c57077c95b8d17ae30"); }
     test "sha3_384: a thousand a, in pieces of 7" {
         running := new sha3_384();
-        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        for(i : long = 0; i < 142; i++) { running.add("aaaaaaa"); }
         running.add("aaaaaa");
         expect(running.hex()).should_be("ccf4495ff20b4b33a1cc1917f9f0fe0fcb5e3d08e542cf4d4a90dd950b748e7e1cc07d2f3b36d62dd240724417cdd81b");
     }
@@ -260,7 +260,7 @@ tests "suite.library.crypto2.hashes" {
     test "sha3_512: every length from 0 to 199" { expect(chain_sha3_512()).should_be("899cbf56525c9b351baf3a3746be38946f0cc4839c18537d0d9d637cfc996db008f995ca2f0359fe7a2a2f53b367da33890a9490bbe0dc6609246d99e8ce366a"); }
     test "sha3_512: a thousand a, in pieces of 7" {
         running := new sha3_512();
-        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        for(i : long = 0; i < 142; i++) { running.add("aaaaaaa"); }
         running.add("aaaaaa");
         expect(running.hex()).should_be("ac7e95cc95aa7f24aaa95e040ca0c79b39cd9cc84a10abb84ddd8dd5e4b45cf96543aaa70d0ef99fbf8d2769639981ee1fd0b0276f4756b9d504d0b7de19b700");
     }
@@ -277,7 +277,7 @@ tests "suite.library.crypto2.hashes" {
     test "blake2b: every length from 0 to 199" { expect(chain_blake2b()).should_be("0e7e02770f20c1249c608cf70b05bb0109a4996aee73e2a51bb3f2b77b9ec377210839b305aefa2811070ba8a69d6492022f65a6d4fe162858d19740b4456ffd"); }
     test "blake2b: a thousand a, in pieces of 7" {
         running := new blake2b();
-        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        for(i : long = 0; i < 142; i++) { running.add("aaaaaaa"); }
         running.add("aaaaaa");
         expect(running.hex()).should_be("d6a69459fe93fc6b9537ed4336e5099e0dcca3e97290a412500ed7a0daffb03d80cf3650a20e0591f748e10c3c534945ee83d5f2c9722f1a68d98b8c01af23fd");
     }
@@ -293,7 +293,7 @@ tests "suite.library.crypto2.hashes" {
     test "blake2s: every length from 0 to 199" { expect(chain_blake2s()).should_be("e53e45366e93e069e9342f3d1ea8413f232b2228e3a788fa44663cac968a5c7c"); }
     test "blake2s: a thousand a, in pieces of 7" {
         running := new blake2s();
-        for(i : _int64 = 0; i < 142; i++) { running.add("aaaaaaa"); }
+        for(i : long = 0; i < 142; i++) { running.add("aaaaaaa"); }
         running.add("aaaaaa");
         expect(running.hex()).should_be("a4691c2bf852334ece63c024234338fc6c150bdf04fa3f6e0e4c5209b326438d");
     }
@@ -313,9 +313,9 @@ tests "suite.library.crypto2.hashes" {
     test "shake128: abc, 300 bytes (more than one block of output)" { expect(shake128.hex("abc", 300)).should_be("5881092dd818bf5cf8a3ddb793fbcba74097d5c526a6d35f97b83351940f2cc844c50af32acd3f2cdd066568706f509bc1bdde58295dae3f891a9a0fca5783789a41f8611214ce612394df286a62d1a2252aa94db9c538956c717dc2bed4f232a0294c857c730aa16067ac1062f1201fb0d377cfb9cde4c63599b27f3462bba4a0ed296c801f9ff7f57302bb3076ee145f97a32ae68e76ab66c48d51675bd49acc29082f5647584e6aa01b3f5af057805f973ff8ecb8b226ac32ada6f01c1fcd4818cb006aa5b4cdb3611eb1e533c8964cacfdf31012cd3fb744d02225b988b475375faad996eb1b9176ecb0f8b2871723d6dbb804e23357e50732f5cfc904b1319795000d7361d9e5e1b77b4b8f5774aa1482cfa58f83096bdb2e06a3eed543a38919b57ecbec737f4086be"); }
     test "shake128: nothing, 0 bytes" { expect(sizeof(shake128.bytes("", 0))).should_be(0); }
     test "shake128: the same output at any length is a prefix" {
-        long := shake128.hex("prefix", 100);
-        short := shake128.hex("prefix", 40);
-        expect(long.substring(0, 80)).should_be(short);
+        longer := shake128.hex("prefix", 100);
+        shorter := shake128.hex("prefix", 40);
+        expect(longer.substring(0, 80)).should_be(shorter);
     }
     test "shake128: pieces" {
         running := new shake128();
@@ -324,10 +324,10 @@ tests "suite.library.crypto2.hashes" {
     }
     test "shake128: a length below 0 is refused" { expect_throws<illegal_argument_exception>() { shake128.bytes("x", 0 - 1); }; }
     test "shake128: every length from 0 to 199" {
-        all := new _int8[200 * 50];
-        for(n : _int64 = 0; n < 200; n++) {
-            d : _int8[] = shake128.bytes_of(pattern(n), 50);
-            for(i : _int64 = 0; i < 50; i++) { all[n * 50 + i] = d[i]; }
+        all := new char[200 * 50];
+        for(n : long = 0; n < 200; n++) {
+            d : char[] = shake128.bytes_of(pattern(n), 50);
+            for(i : long = 0; i < 50; i++) { all[n * 50 + i] = d[i]; }
         }
         expect(shake128.hex_of(all, 64)).should_be("3a4102466ffb80f16a2d548dfc1ea7246b7cec355f6dc8720727615eccf447732394cdbb23c4320521730465fce26762f4281bfa7d5c2bf3399c7459c002fbe0");
     }
@@ -335,9 +335,9 @@ tests "suite.library.crypto2.hashes" {
     test "shake256: abc, 300 bytes (more than one block of output)" { expect(shake256.hex("abc", 300)).should_be("483366601360a8771c6863080cc4114d8db44530f8f1e1ee4f94ea37e78b5739d5a15bef186a5386c75744c0527e1faa9f8726e462a12a4feb06bd8801e751e41385141204f329979fd3047a13c5657724ada64d2470157b3cdc288620944d78dbcddbd912993f0913f164fb2ce95131a2d09a3e6d51cbfc622720d7a75c6334e8a2d7ec71a7cc29cf0ea610eeff1a588290a53000faa79932becec0bd3cd0b33a7e5d397fed1ada9442b99903f4dcfd8559ed3950faf40fe6f3b5d710ed3b677513771af6bfe11934817e8762d9896ba579d88d84ba7aa3cdc7055f6796f195bd9ae788f2f5bb96100d6bbaff7fbc6eea24d4449a2477d172a5507dcc931412fc346b1bb39b878330e026b12ddf384af3334560ea1d363966caa7d8ddcbec7da52b42215c11d5f8ee57f341"); }
     test "shake256: nothing, 0 bytes" { expect(sizeof(shake256.bytes("", 0))).should_be(0); }
     test "shake256: the same output at any length is a prefix" {
-        long := shake256.hex("prefix", 100);
-        short := shake256.hex("prefix", 40);
-        expect(long.substring(0, 80)).should_be(short);
+        longer := shake256.hex("prefix", 100);
+        shorter := shake256.hex("prefix", 40);
+        expect(longer.substring(0, 80)).should_be(shorter);
     }
     test "shake256: pieces" {
         running := new shake256();
@@ -346,10 +346,10 @@ tests "suite.library.crypto2.hashes" {
     }
     test "shake256: a length below 0 is refused" { expect_throws<illegal_argument_exception>() { shake256.bytes("x", 0 - 1); }; }
     test "shake256: every length from 0 to 199" {
-        all := new _int8[200 * 50];
-        for(n : _int64 = 0; n < 200; n++) {
-            d : _int8[] = shake256.bytes_of(pattern(n), 50);
-            for(i : _int64 = 0; i < 50; i++) { all[n * 50 + i] = d[i]; }
+        all := new char[200 * 50];
+        for(n : long = 0; n < 200; n++) {
+            d : char[] = shake256.bytes_of(pattern(n), 50);
+            for(i : long = 0; i < 50; i++) { all[n * 50 + i] = d[i]; }
         }
         expect(shake256.hex_of(all, 64)).should_be("bef8db39a4a53804c95044a350bba21ff2686629a9e6642f0a12498656bdb975b03ee90db1c88e6d129f7a0499095b50a9283ee68f3cd55220e41cdd6d1ac7b2");
     }
@@ -360,25 +360,25 @@ tests "suite.library.crypto2.hashes" {
         expect(to_hex(blake2b.bytes_of("abc".data, 64))).named("blake2b: abc with 64 bytes").should_be("ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923");
     }
     test "blake2b: keyed with a key of 1 bytes, a message of 77" {
-        key := new _int8[1];
-        for(i : _int64 = 0; i < 1; i++) { key[i] = (i * 11 + 5) & 0xFF; }
+        key := new char[1];
+        for(i : long = 0; i < 1; i++) { key[i] = (i * 11 + 5) & 0xFF; }
         expect(to_hex(blake2b.keyed_bytes(key, pattern(77), 64))).should_be("591e61277d6e16dde635539befef502555229edc80eaa4e701d7b7564e81c2a23aebde91a8a12956b58b7ac631a64105ab8d50c77440b70b4ba4d14f73a1f530");
     }
     test "blake2b: keyed with a key of 16 bytes, a message of 77" {
-        key := new _int8[16];
-        for(i : _int64 = 0; i < 16; i++) { key[i] = (i * 11 + 5) & 0xFF; }
+        key := new char[16];
+        for(i : long = 0; i < 16; i++) { key[i] = (i * 11 + 5) & 0xFF; }
         expect(to_hex(blake2b.keyed_bytes(key, pattern(77), 64))).should_be("645bc9c8b47addb8e797d1dd0da33dbad3c1fa641022b6e94de3b36e79977b1aceb4aedf98256202853b228c8a6377ecc31ecc5a291558b4f0fcfcca2218d5f0");
     }
     test "blake2b: keyed with a key of 64 bytes, a message of 77" {
-        key := new _int8[64];
-        for(i : _int64 = 0; i < 64; i++) { key[i] = (i * 11 + 5) & 0xFF; }
+        key := new char[64];
+        for(i : long = 0; i < 64; i++) { key[i] = (i * 11 + 5) & 0xFF; }
         expect(to_hex(blake2b.keyed_bytes(key, pattern(77), 64))).should_be("dab5266485c8e9895b2df00ad2b363ba2c3a992634ce2332271456a6e74b26cea1610f8c077a00f510bb88ecbdc5f9ff5c3754efb66f52708610eba5e02dd4db");
     }
     test "blake2b: a size of 0 or too big is refused" {
         expect_throws<crypto_exception>() { new blake2b(0); };
         expect_throws<crypto_exception>() { new blake2b(65); };
     }
-    test "blake2b: a key that is too long is refused" { expect_throws<crypto_exception>() { new blake2b(64, new _int8[65]); }; }
+    test "blake2b: a key that is too long is refused" { expect_throws<crypto_exception>() { new blake2b(64, new char[65]); }; }
     test "blake2b: default size" { expect(sizeof(new blake2b().bytes())).should_be(64); }
     test "blake2s: abc at every output size" {
         expect(to_hex(blake2s.bytes_of("abc".data, 1))).named("blake2s: abc with 1 bytes").should_be("0d");
@@ -387,25 +387,25 @@ tests "suite.library.crypto2.hashes" {
         expect(to_hex(blake2s.bytes_of("abc".data, 32))).named("blake2s: abc with 32 bytes").should_be("508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982");
     }
     test "blake2s: keyed with a key of 1 bytes, a message of 77" {
-        key := new _int8[1];
-        for(i : _int64 = 0; i < 1; i++) { key[i] = (i * 11 + 5) & 0xFF; }
+        key := new char[1];
+        for(i : long = 0; i < 1; i++) { key[i] = (i * 11 + 5) & 0xFF; }
         expect(to_hex(blake2s.keyed_bytes(key, pattern(77), 32))).should_be("ba5ab37d778026cac6bbf0e3b3da0e52a7a63c448699d0e643416e5194de1a9a");
     }
     test "blake2s: keyed with a key of 16 bytes, a message of 77" {
-        key := new _int8[16];
-        for(i : _int64 = 0; i < 16; i++) { key[i] = (i * 11 + 5) & 0xFF; }
+        key := new char[16];
+        for(i : long = 0; i < 16; i++) { key[i] = (i * 11 + 5) & 0xFF; }
         expect(to_hex(blake2s.keyed_bytes(key, pattern(77), 32))).should_be("b916dbba6310180ad0ca2f47c119b7ec86cc76f5194c6688ea81885915c7de32");
     }
     test "blake2s: keyed with a key of 32 bytes, a message of 77" {
-        key := new _int8[32];
-        for(i : _int64 = 0; i < 32; i++) { key[i] = (i * 11 + 5) & 0xFF; }
+        key := new char[32];
+        for(i : long = 0; i < 32; i++) { key[i] = (i * 11 + 5) & 0xFF; }
         expect(to_hex(blake2s.keyed_bytes(key, pattern(77), 32))).should_be("010c3494ebe1937f5ed15d442a4fca31c538d50fa8d1b311f3f9dc79910b4eee");
     }
     test "blake2s: a size of 0 or too big is refused" {
         expect_throws<crypto_exception>() { new blake2s(0); };
         expect_throws<crypto_exception>() { new blake2s(33); };
     }
-    test "blake2s: a key that is too long is refused" { expect_throws<crypto_exception>() { new blake2s(32, new _int8[33]); }; }
+    test "blake2s: a key that is too long is refused" { expect_throws<crypto_exception>() { new blake2s(32, new char[33]); }; }
     test "blake2s: default size" { expect(sizeof(new blake2s().bytes())).should_be(32); }
     test "hash_kind: digest and names" {
         expect(to_hex(hash_kind.digest(hash_kind.SHA384, "abc".data))).should_be(sha384.hex("abc"));
@@ -421,8 +421,8 @@ tests "suite.library.crypto2.hashes" {
         expect(to_hex(hash_kind.digest(hash_kind.SHA1, "abc".data))).should_be(sha1.hex("abc"));
     }
     test "a hash of a megabyte of data in one call" {
-        big := new _int8[1048576];
-        for(i : _int64 = 0; i < 1048576; i++) { big[i] = i & 0xFF; }
+        big := new char[1048576];
+        for(i : long = 0; i < 1048576; i++) { big[i] = i & 0xFF; }
         expect(sha512.hex_of(big)).should_be("ac1d097b4ea6f6ad7ba640275b9ac290e4828cd760a0ebf76d555463a4f505f95df4f611629539a2dd1848e7c1304633baa1826462b3c87521c0c6e3469b67af");
         expect(sha3_256.hex_of(big)).should_be("d968751128cfec8780ddfe859f11bdcd8b84e1f2175a1093fa9e776ad7fac6b1");
         expect(blake2b.hex_of(big)).should_be("988b9f48e713f594ab9d5bbac2de5f1f04714169d0ff806844089dfed9d7dcad92d90e5c7d9d0676042e059ab231b6839113f2d2b8abf631ee0a49c593d4491d");

@@ -59,10 +59,10 @@ class found_member {
     functions := new list<sharp_function>();
 
     // how many classes up the first hit was: 0 the class itself, 1 its base class ...
-    distance : _int64 = 0 - 1;
+    distance : long = 0 - 1;
 
     /** nothing of that name was found at all */
-    def is_empty() : _int64 {
+    def is_empty() : long {
         return declaration == null && functions.size() == 0;
     }
 
@@ -77,18 +77,18 @@ class found_member {
 def find_member(prog: sharp_program, declared: sharp_class, name: string) : found_member {
     found := new found_member();
     visited := new list<sharp_class>();
-    still_looking_for_a_value : _int64 = 1;
+    still_looking_for_a_value : long = 1;
 
     current : sharp_class? = declared;
-    for(distance : _int64 = 0; current != null && distance < 256; distance++) {
+    for(distance : long = 0; current != null && distance < 256; distance++) {
         owner : sharp_class = current!!;
         ensure_members(prog, owner);
         link_families(prog, owner);     // (which function hides which is only known then)
 
         same_name := owner.members!!.find(name);
         if(same_name != null) {
-            had_any : _int64 = 0;
-            for(i : _int64 = 0; i < same_name!!.size(); i++) {
+            had_any : long = 0;
+            for(i : long = 0; i < same_name!!.size(); i++) {
                 candidate := same_name!!.at(i);
                 if(candidate.kind == D_FUNCTION) {
                     add_unless_hidden(found.functions, candidate as sharp_function);
@@ -107,7 +107,7 @@ def find_member(prog: sharp_program, declared: sharp_class, name: string) : foun
 
         // the interfaces of this class: only functions live there
         resolve_bases(prog, owner);
-        for(i : _int64 = 0; i < owner.interfaces.size(); i++) {
+        for(i : long = 0; i < owner.interfaces.size(); i++) {
             add_interface_functions(prog, owner.interfaces.at(i), name, found, visited);
         }
         current = owner.base_class;
@@ -125,7 +125,7 @@ def add_interface_functions(prog: sharp_program, from: sharp_class, name: string
     resolve_bases(prog, from);
     same_name := from.members!!.find(name);
     if(same_name != null) {
-        for(i : _int64 = 0; i < same_name!!.size(); i++) {
+        for(i : long = 0; i < same_name!!.size(); i++) {
             if(same_name!!.at(i).kind == D_FUNCTION) {
                 add_unless_hidden(found.functions, same_name!!.at(i) as sharp_function);
             }
@@ -135,7 +135,7 @@ def add_interface_functions(prog: sharp_program, from: sharp_class, name: string
     if(from.base_class != null && from.base_class!!.is_interface()) {
         add_interface_functions(prog, from.base_class!!, name, found, visited);
     }
-    for(i : _int64 = 0; i < from.interfaces.size(); i++) {
+    for(i : long = 0; i < from.interfaces.size(); i++) {
         add_interface_functions(prog, from.interfaces.at(i), name, found, visited);
     }
 }
@@ -151,7 +151,7 @@ def add_interface_functions(prog: sharp_program, from: sharp_class, name: string
  * that could not be resolved must not make one of them disappear.
  */
 def add_unless_hidden(functions: list<sharp_function>, candidate: sharp_function) {
-    for(i : _int64 = 0; i < functions.size(); i++) {
+    for(i : long = 0; i < functions.size(); i++) {
         nearer := functions.at(i);
         if(nearer == candidate || nearer.overrides == candidate) { return; }
         if(nearer.owner != candidate.owner && !nearer.is_generic() && !candidate.is_generic()
@@ -175,10 +175,10 @@ def find_functions(prog: sharp_program, declared: sharp_class, name: string) : l
  * ones a lookup would find that it does not declare itself. (For the
  * -declarations listing.)
  */
-def count_inherited_members(prog: sharp_program, declared: sharp_class) : _int64 {
-    count : _int64 = 0;
+def count_inherited_members(prog: sharp_program, declared: sharp_class) : long {
+    count : long = 0;
     current := real_base_of(prog, declared);
-    for(depth : _int64 = 0; current != null && depth < 256; depth++) {
+    for(depth : long = 0; current != null && depth < 256; depth++) {
         ensure_members(prog, current!!);
         count += current!!.fields.size() + current!!.functions.size();
         current = real_base_of(prog, current!!);

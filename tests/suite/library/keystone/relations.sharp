@@ -12,7 +12,7 @@ import ( std.testing, std.io, std.data, std.keystone )
 class address {
     street : string = "";
     city : string = "";
-    zip : _int32 = 0;
+    zip : int = 0;
 }
 
 class contact {
@@ -22,7 +22,7 @@ class contact {
 
 @entity
 class author {
-    @primary_key(auto: true) id : _int64 = 0;
+    @primary_key(auto: true) id : long = 0;
     name : string = "";
     @embedded(of: address, prefix: "home_") home : address = new address();
     @embedded(of: contact) reach : contact = new contact();
@@ -30,51 +30,51 @@ class author {
 
 @entity
 class book {
-    @primary_key(auto: true) id : _int64 = 0;
-    @foreign_key(parent: author, on_delete: foreign_action.cascade) @index author_id : _int64 = 0;
+    @primary_key(auto: true) id : long = 0;
+    @foreign_key(parent: author, on_delete: foreign_action.cascade) @index author_id : long = 0;
     title : string = "";
 }
 
 @entity
 class tag {
-    @primary_key(auto: true) id : _int64 = 0;
+    @primary_key(auto: true) id : long = 0;
     @index(unique: true) label : string = "";
 }
 
 @entity
 class book_tag {
-    @primary_key(place: 1) @foreign_key(parent: book, on_delete: foreign_action.cascade) book_id : _int64 = 0;
-    @primary_key(place: 2) @foreign_key(parent: tag, on_delete: foreign_action.cascade) @index tag_id : _int64 = 0;
+    @primary_key(place: 1) @foreign_key(parent: book, on_delete: foreign_action.cascade) book_id : long = 0;
+    @primary_key(place: 2) @foreign_key(parent: tag, on_delete: foreign_action.cascade) @index tag_id : long = 0;
 }
 
 class author_with_books {
-    id : _int64 = 0;
+    id : long = 0;
     name : string = "";
     @relation(entity: book, parent_column: "id", child_column: "author_id") books : list<book> = new list<book>();
 }
 
 class book_with_author {
-    id : _int64 = 0;
+    id : long = 0;
     title : string = "";
-    author_id : _int64 = 0;
+    author_id : long = 0;
     @relation(entity: author, parent_column: "author_id", child_column: "id") writer : author? = null;
 }
 
 class book_with_tags {
-    id : _int64 = 0;
+    id : long = 0;
     title : string = "";
     @relation_via(entity: tag, parent_column: "id", link: book_tag, link_parent: "book_id", link_child: "tag_id", child_column: "id") tags : list<tag> = new list<tag>();
 }
 
 @dao(results: { author_with_books, book_with_author, book_with_tags })
 class library_dao {
-    @insert def add_author(person: author) : _int64;
-    @insert def add_book(item: book) : _int64;
-    @insert def add_tag(label: tag) : _int64;
+    @insert def add_author(person: author) : long;
+    @insert def add_book(item: book) : long;
+    @insert def add_tag(label: tag) : long;
     @insert def link(pair: book_tag);
-    @query("select * from author where id = :id") def author_of(id: _int64) : author?;
+    @query("select * from author where id = :id") def author_of(id: long) : author?;
     @query("select id, name from author order by id") def authors_with_books() : list<author_with_books>;
-    @query("select id, name from author where id = :id") def one_author_with_books(id: _int64) : author_with_books?;
+    @query("select id, name from author where id = :id") def one_author_with_books(id: long) : author_with_books?;
     @query("select id, title, author_id from book order by id") def books_with_writer() : list<book_with_author>;
     @query("select id, title from book order by id") def books_with_tags() : list<book_with_tags>;
     @query("select * from author where home_city = :city") def living_in(city: string) : list<author>;
@@ -103,7 +103,7 @@ def author_named(name: string, city: string) : author {
     return made;
 }
 
-def book_of(owner: _int64, title: string) : book {
+def book_of(owner: long, title: string) : book {
     made := new book();
     made.author_id = owner;
     made.title = title;
@@ -123,7 +123,7 @@ tests "suite.library.keystone.relations" {
     test "the fields of an embedded class are columns, with the prefix in front" {
         columns := data.connection().sql("select * from author").columns();
         names := "";
-        for(i : _int64 = 0; i < sizeof(columns); i++) { names = names + columns[i] + " "; }
+        for(i : long = 0; i < sizeof(columns); i++) { names = names + columns[i] + " "; }
         expect(names).should_be("id name home_street home_city home_zip work_street work_city work_zip phone ");
     }
 

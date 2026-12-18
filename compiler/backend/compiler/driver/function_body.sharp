@@ -66,7 +66,7 @@ def analyse_function_body(session: analysis_session, function: sharp_function) {
         if(file != null) {
             // no body to analyse, but its parameter list is still held to the rule of every list
             context := context_of_function(session, function, file!!);
-            for(i : _int64 = 0; i < function.parameters.size(); i++) { report_if_parameter_twice(context, function, i); }
+            for(i : long = 0; i < function.parameters.size(); i++) { report_if_parameter_twice(context, function, i); }
         }
         return;
     }
@@ -136,7 +136,7 @@ def expected_result_of(context: analysis_context, function: sharp_function) : re
 
 /** step 2: the parameters, as the first local variables */
 def declare_parameters(context: analysis_context, function: sharp_function) {
-    for(i : _int64 = 0; i < function.parameters.size(); i++) {
+    for(i : long = 0; i < function.parameters.size(); i++) {
         parameter := function.parameters.at(i);
         type : resolved_type = context.session.types.error_type;
         if(parameter.value_type != null) {
@@ -154,7 +154,7 @@ def declare_parameters(context: analysis_context, function: sharp_function) {
 }
 
 /**
- * E0600: `def f(a: _int64, a: string)` - two parameters with one name. The
+ * E0600: `def f(a: long, a: string)` - two parameters with one name. The
  * body could reach only one of them (the second would hide the first), so
  * the name must be unique in the parameter list, as a local must be unique
  * among the locals in scope (7.4.2). Reported at the second, once.
@@ -164,9 +164,9 @@ def declare_parameters(context: analysis_context, function: sharp_function) {
  *      function whose first parameter cannot be read has no meaning a caller
  *      could rely on.
  */
-def report_if_parameter_twice(context: analysis_context, function: sharp_function, index: _int64) {
+def report_if_parameter_twice(context: analysis_context, function: sharp_function, index: long) {
     parameter := function.parameters.at(index);
-    for(i : _int64 = 0; i < index; i++) {
+    for(i : long = 0; i < index; i++) {
         earlier := function.parameters.at(i);
         if(!(earlier.name == parameter.name)) { continue; }
         d := problem_at(context, "E0600", "`" + parameter.name + "` is already a parameter of " + function_words(function), parameter.node);
@@ -192,14 +192,14 @@ def function_words(function: sharp_function) : string {
  */
 def analyse_expression_body(context: analysis_context, function: sharp_function) : bound_statement {
     session : analysis_session = context.session;
-    node : _int64 = function.expression;
+    node : long = function.expression;
 
     if(function.type_state == TYPE_UNKNOWN) {
         // (the function mock<t>() wrote for one of a class whose result type is not written: stand_in_results.sharp)
         if(holds_stand_in_answers(context, function)) { return analyse_stand_in_result(context, function); }
         found := analyse_expression(context, node, null);
         if(found.type.kind == RT_NIL) {
-            // `def sleep(ms: decimal) := thread.sleep(ms);` - the call returns nothing, and so does the function
+            // `def sleep(ms: double) := thread.sleep(ms);` - the call returns nothing, and so does the function
             function.result_type = session.types.nil_type;
             function.type_state = TYPE_KNOWN;
             return new bound_expression_statement(context.unit, node, found);

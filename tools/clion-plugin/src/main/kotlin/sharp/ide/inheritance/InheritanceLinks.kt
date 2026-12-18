@@ -7,10 +7,10 @@
  *   base and its interfaces, and this turns that into the links the editor draws in the gutter:
  *
  *     v interface clock {                     implemented by wall_clock, fixed_clock
- *     v     def now_ms() : _int64;            implemented in wall_clock, fixed_clock
+ *     v     def now_ms() : long;            implemented in wall_clock, fixed_clock
  *       }
  *       class wall_clock : clock {
- *     ^     override def now_ms() : _int64 {  implements clock.now_ms
+ *     ^     override def now_ms() : long {  implements clock.now_ms
  *
  *   The same goes for a class and the classes based on it ("has subclasses", "overridden in",
  *   "overrides"): one rule for both.

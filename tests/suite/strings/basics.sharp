@@ -18,15 +18,15 @@ def greet(name: string): string {
     return "hello " + name;
 }
 
-def repeat(piece: string, times: decimal): string {
+def repeat(piece: string, times: double): string {
     result := "";
-    for(i : decimal = 0; i < times; i++) {
+    for(i : double = 0; i < times; i++) {
         result += piece;
     }
     return result;
 }
 
-def double_it(n: decimal): decimal { return n * 2; }
+def double_it(n: double): double { return n * 2; }
 
 tests "suite.strings.basics" {
     // ---- joining with +
@@ -78,7 +78,7 @@ tests "suite.strings.basics" {
     }
     test "+= in a loop" {
         built := "";
-        for(i : decimal = 0; i < 5; i++) {
+        for(i : double = 0; i < 5; i++) {
             built += "ab";
         }
         expect(built).should_be("ababababab");
@@ -103,32 +103,32 @@ tests "suite.strings.basics" {
     test "string + 0" { expect("n" + 0).should_be("n0"); }
     test "string + a large literal" { expect("n" + 123456789).should_be("n123456789"); }
     test "string + int object" {
-        count : int = 42;
+        count : int_ref = 42;
         expect("count=" + count).should_be("count=42");
     }
     test "string + negative int object" {
-        minus : int = 0 - 7;
+        minus : int_ref = 0 - 7;
         expect("t=" + minus).should_be("t=-7");
     }
     test "string + long object" {
-        big : long = 5000000000;
+        big : long_ref = 5000000000;
         expect("big=" + big).should_be("big=5000000000");
     }
     test "string + var is written the short way" {
-        number : decimal = 2.5;
+        number : double = 2.5;
         expect("n=" + number).should_be("n=2.5");
     }
     test "...also for a whole number" {
-        whole : decimal = 3;
+        whole : double = 3;
         expect("n=" + whole).should_be("n=3");
     }
     test "string + number + string" {
-        count : int = 42;
+        count : int_ref = 42;
         expect("<" + count + ">").should_be("<42>");
     }
     test "the numbers are joined, not added" { expect("1" + 2 + 3).should_be("123"); }
     test "parentheses add first" {
-        two : int = 2;
+        two : int_ref = 2;
         expect("1" + (two + 3)).should_be("15");
     }
 
@@ -142,7 +142,7 @@ tests "suite.strings.basics" {
         expect("it is " + no).should_be("it is false");
     }
     test "string + char object" {
-        letter : char = 'q';
+        letter : char_ref = 'q';
         expect("letter " + letter).should_be("letter q");
     }
 
@@ -150,11 +150,11 @@ tests "suite.strings.basics" {
         a : string;
         b : string;
         name : string;
-        count : int;
-        number : decimal;
+        count : int_ref;
+        number : double;
         yes : bool;
         no : bool;
-        letter : char;
+        letter : char_ref;
         before_each {
             a = "ab";
             b = "cd";
@@ -214,7 +214,7 @@ tests "suite.strings.basics" {
     test "$$$$ is one character, a dollar sign" {
         price := "$$5";
         expect(price.size()).named("size").should_be(2);
-        expect(price.at(0).value).named("the character").should_be(36);
+        expect(price.at(0)).named("the character").should_be(36);
     }
 
     // ---- comparing with == and !=
@@ -297,9 +297,9 @@ tests "suite.strings.basics" {
         test "digits are characters" {
             expect(digits).named("\"12\" + \"34\"").should_be("1234");
             expect(digits.size()).named("...has 4 characters").should_be(4);
-            expect(digits.at(0).value).named("the first is the character '1'").should_be('1');
-            expect(digits.at(0).value).named("...which is 49, not 1").should_be(49);
-            expect(digits.at(3).value - '0').named("a digit's value is the character - '0'").should_be(4);
+            expect(digits.at(0)).named("the first is the character '1'").should_be('1');
+            expect(digits.at(0)).named("...which is 49, not 1").should_be(49);
+            expect(digits.at(3) - '0').named("a digit's value is the character - '0'").should_be(4);
         }
     }
     test "\"1\" is not \"1.0\"" { expect_false(("1" == "1.0")); }
@@ -310,7 +310,7 @@ tests "suite.strings.basics" {
     }
     test "a version number" { expect("v" + 9 + "." + 99).should_be("v9.99"); }
     test "an int turned into a string" {
-        seven : int = 7;
+        seven : int_ref = 7;
         expect_true(("" + seven == "7"));
     }
 

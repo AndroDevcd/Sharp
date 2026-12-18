@@ -11,10 +11,10 @@ import ( std.testing )
 
 /* every ticket takes the next number from the one counter the class has */
 class ticket {
-    static next_number : decimal = 1;
-    static issued : decimal = 0;
+    static next_number : double = 1;
+    static issued : double = 0;
 
-    number : decimal = 0;
+    number : double = 0;
 
     ticket() {
         number = next_number;
@@ -27,54 +27,54 @@ class ticket {
         issued = 0;
     }
 
-    static def upcoming(): decimal {
+    static def upcoming(): double {
         return next_number;
     }
 
     /* an ordinary method reading a static field */
-    def is_newest(): decimal {
+    def is_newest(): double {
         return number == next_number - 1;
     }
 
     /* an ordinary method writing a static field */
-    def skip_ahead(by: decimal) {
+    def skip_ahead(by: double) {
         next_number += by;
     }
 }
 
 /* a class used only as a place to keep functions */
 class calc {
-    static def square(x: decimal): decimal {
+    static def square(x: double): double {
         return x * x;
     }
 
-    static def largest(a: decimal, b: decimal): decimal {
+    static def largest(a: double, b: double): double {
         if(a > b) {
             return a;
         }
         return b;
     }
 
-    static def total(numbers: decimal[]): decimal {
-        sum : decimal = 0;
-        for(i : decimal = 0; i < sizeof(numbers); i++) {
+    static def total(numbers: double[]): double {
+        sum : double = 0;
+        for(i : double = 0; i < sizeof(numbers); i++) {
             sum += numbers[i];
         }
         return sum;
     }
 
     /* a static method calling other static methods of its class */
-    static def largest_square(a: decimal, b: decimal): decimal {
+    static def largest_square(a: double, b: double): double {
         return largest(square(a), square(b));
     }
 
     /* overloads */
-    static def describe(a: decimal): decimal { return 1; }
-    static def describe(a: decimal, b: decimal): decimal { return 2; }
-    static def describe(s: string): decimal { return 3; }
+    static def describe(a: double): double { return 1; }
+    static def describe(a: double, b: double): double { return 2; }
+    static def describe(s: string): double { return 3; }
 
     /* recursion */
-    static def factorial(n: decimal): decimal {
+    static def factorial(n: double): double {
         if(n <= 1) {
             return 1;
         }
@@ -84,25 +84,25 @@ class calc {
 
 /* static fields of several types, each with an initial value */
 class settings {
-    static level : decimal = 3;
-    static ratio : decimal = 0.75;
-    static negative : decimal = 0 - 40;
-    static from_expression : decimal = 6 * 7;
+    static level : double = 3;
+    static ratio : double = 0.75;
+    static negative : double = 0 - 40;
+    static from_expression : double = 6 * 7;
     static title : string = "untitled";
-    static sizes : decimal[] = new decimal[] { 10, 20, 30 };
-    static not_set : decimal;
+    static sizes : double[] = new double[] { 10, 20, 30 };
+    static not_set : double;
     static no_object : settings?;
 }
 
 class point {
-    x : decimal = 0;
-    y : decimal = 0;
+    x : double = 0;
+    y : double = 0;
 
     /* static fields holding objects of the class itself */
-    static made : decimal = 0;
+    static made : double = 0;
     static last_made : point?;
 
-    point(px: decimal, py: decimal) {
+    point(px: double, py: double) {
         x = px;
         y = py;
         made++;
@@ -114,14 +114,14 @@ class point {
         return new point(0, 0);
     }
 
-    static def diagonal(n: decimal): point {
+    static def diagonal(n: double): point {
         return new point(n, n);
     }
 
     /* a static method working on objects it is given */
-    static def distance_squared(a: point, b: point): decimal {
-        dx : decimal = a.x - b.x;
-        dy : decimal = a.y - b.y;
+    static def distance_squared(a: point, b: point): double {
+        dx : double = a.x - b.x;
+        dy : double = a.y - b.y;
         return dx * dx + dy * dy;
     }
 }
@@ -129,9 +129,9 @@ class point {
 /* one shared object, made the first time it is asked for */
 class shared_log {
     static instance : shared_log?;
-    static times_created : decimal = 0;
+    static times_created : double = 0;
 
-    lines : decimal = 0;
+    lines : double = 0;
 
     shared_log() {
         times_created++;
@@ -147,37 +147,37 @@ class shared_log {
 
 /* two classes with a static field of the same name do not share it */
 class left_side {
-    static count : decimal = 100;
-    static def bump(): decimal {
+    static count : double = 100;
+    static def bump(): double {
         count++;
         return count;
     }
 }
 
 class right_side {
-    static count : decimal = 200;
-    static def bump(): decimal {
+    static count : double = 200;
+    static def bump(): double {
         count += 10;
         return count;
     }
 }
 
 // ---- globals: variables and functions outside every class
-global_number : decimal = 5;
-global_fraction : decimal = 1.5;
-global_from_expression : decimal = 3 * 4 + 1;
+global_number : double = 5;
+global_fraction : double = 1.5;
+global_from_expression : double = 3 * 4 + 1;
 global_text : string = "global";
-global_numbers : decimal[] = new decimal[] { 7, 8, 9 };
+global_numbers : double[] = new double[] { 7, 8, 9 };
 global_object : point = new point(11, 22);
-global_not_set : decimal;
+global_not_set : double;
 global_nothing : point?;
 global_boxed := 9;                  // an int object, like a local declared with :=
 
-def add_to_global(amount: decimal) {
+def add_to_global(amount: double) {
     global_number += amount;
 }
 
-def read_global(): decimal {
+def read_global(): double {
     return global_number;
 }
 
@@ -185,16 +185,16 @@ def append_to_global_text(more: string) {
     global_text = global_text + more;
 }
 
-def set_global_number_at(index: decimal, value: decimal) {
+def set_global_number_at(index: double, value: double) {
     global_numbers[index] = value;
 }
 
-def next_id(): decimal {
+def next_id(): double {
     id_counter++;
     return id_counter;
 }
 
-id_counter : decimal = 1000;            // declared after the function that uses it
+id_counter : double = 1000;            // declared after the function that uses it
 
 tests "suite.classes.static_members" {
     // Static fields and globals live as long as the program. The tests that change them
@@ -254,14 +254,14 @@ tests "suite.classes.static_members" {
     test "a static method" { expect(calc.square(9)).should_be(81); }
     test "a static method with two parameters" { expect(calc.largest(3, 8)).should_be(8); }
     test "...the other way round" { expect(calc.largest(8, 3)).should_be(8); }
-    test "a static method taking an array" { expect(calc.total(new decimal[] { 1, 2, 3, 4, 5 })).should_be(15); }
+    test "a static method taking an array" { expect(calc.total(new double[] { 1, 2, 3, 4, 5 })).should_be(15); }
     test "a static method calling static methods" { expect(calc.largest_square(0 - 5, 4)).should_be(25); }
     test "static overload with one number" {
-        one : decimal = 1;
+        one : double = 1;
         expect(calc.describe(one)).should_be(1);
     }
     test "static overload with two numbers" {
-        one : decimal = 1;
+        one : double = 1;
         expect(calc.describe(one, one)).should_be(2);
     }
     test "static overload with a string" { expect(calc.describe("text")).should_be(3); }
@@ -408,7 +408,7 @@ tests "suite.classes.static_members" {
     test "global object" { expect(global_object.x + global_object.y).should_be(33); }
     test "global without a value starts at 0" { expect(global_not_set).should_be(0); }
     test "global object without a value starts as null" { expect_null(global_nothing); }
-    test "global declared with := is an int object" { expect(global_boxed.value).should_be(9); }
+    test "global declared with := is an int object" { expect(global_boxed).should_be(9); }
 
     // ---- globals written here and in functions
     tests "globals_written" {
@@ -462,7 +462,7 @@ tests "suite.classes.static_members" {
         // ---- a local variable does not disturb a global of another name
         test "a local computed from a global, the global is unchanged" {
             global_number = 17;
-            local_number : decimal = global_number * 2;
+            local_number : double = global_number * 2;
             local_number++;
             expect(local_number).named("the local").should_be(35);
             expect(global_number).named("the global").should_be(17);

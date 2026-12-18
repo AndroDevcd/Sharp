@@ -31,34 +31,34 @@ mutate string {
     }
 
     /** A new string of the characters the block says yes to, in order. */
-    def filter_chars(wanted: (_int8)(bool)): string {
+    def filter_chars(wanted: (char)(bool)): string {
         kept := new string_builder();
-        for(i : _int64 = 0; i < sizeof(data); i++) {
+        for(i : long = 0; i < sizeof(data); i++) {
             if(wanted(data[i])) kept.append(data[i]);
         }
         return kept.to_string()!!;
     }
 
     /** How many characters the block says yes to. */
-    def count_chars(wanted: (_int8)(bool)): decimal {
-        hits : decimal = 0;
-        for(i : _int64 = 0; i < sizeof(data); i++) {
+    def count_chars(wanted: (char)(bool)): double {
+        hits : double = 0;
+        for(i : long = 0; i < sizeof(data); i++) {
             if(wanted(data[i])) hits++;
         }
         return hits;
     }
 
     /** true when the block says yes to at least one character. */
-    def any_char(wanted: (_int8)(bool)): bool {
-        for(i : _int64 = 0; i < sizeof(data); i++) {
+    def any_char(wanted: (char)(bool)): bool {
+        for(i : long = 0; i < sizeof(data); i++) {
             if(wanted(data[i])) return true;
         }
         return false;
     }
 
     /** true when the block says yes to every character (and for an empty string). */
-    def all_chars(wanted: (_int8)(bool)): bool {
-        for(i : _int64 = 0; i < sizeof(data); i++) {
+    def all_chars(wanted: (char)(bool)): bool {
+        for(i : long = 0; i < sizeof(data); i++) {
             if(!wanted(data[i])) return false;
         }
         return true;

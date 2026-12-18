@@ -19,14 +19,14 @@ import (
 /**
  * `==` AND `!=` ON REFERENCES: objects, arrays, function values
  *
- *      x == null           "is there an object?" - an _int8, 1 or 0. Never the class's own
+ *      x == null           "is there an object?" - an char, 1 or 0. Never the class's own
  *                          operator== (it compares CONTENTS, and cannot be called on null)
  *      a == b              a class with an operator== that takes b: that function (operator_calls.sharp);
  *                          otherwise "the same object?"
  *      an_object == other  `object`, arrays: the same object?  (both sides arrays, or neither)
  *      a == b  (arrays)    only when one array COULD be both: items of the same number type,
  *                          or classes one of which is the other or below it (E0511 otherwise -
- *                          `_int64[] == _int32[]` can never be true)
+ *                          `long[] == int[]` can never be true)
  *      f == g              two function values: `function_value.same(f, g)` - the same function
  *                          with the same captured variables (doc/backend.md 4.3); a new function
  *                          value is made every time a function's name is used, so "the same
@@ -37,12 +37,12 @@ import (
  */
 
 /**
- * A NUMBER THAT MAY BE NULL (`_int64?`, `decimal?`, `bool?`) on one side or both:
+ * A NUMBER THAT MAY BE NULL (`long?`, `double?`, `bool?`) on one side or both:
  *
  *      found == null       is there a number?            (a null test, like any other)
  *      found == 3          the same VALUE: false when found is null; otherwise what the two
  *                          plain numbers give (`found == 3.5` is false for 3, `tiny == 255`
- *                          is false for an `_int8?` of -1): the plain side is never cut down
+ *                          is false for an `char?` of -1): the plain side is never cut down
  *                          to the other's type first
  *      found == other      both null, or the same number
  *
@@ -50,12 +50,12 @@ import (
  * see, so two numbers that may be null are equal exactly when a reader would
  * say so. The comparison is the library's (std nullable_whole.same / differ;
  * nullable_decimal's): two numbers that may be null as the type of the left
- * one, a plain number as an `_int64` - or as a `decimal`, when either side is one.
+ * one, a plain number as an `long` - or as a `double`, when either side is one.
  *
  * Nothing else is defined on it - `found + 1`, `found < 3` are refused
  * (E0511) with the way out: take the number first (`found!!`, `found ?: 0`).
  */
-def nullable_number_operation(context: analysis_context, node: _int64, operation: _int64, left: bound_expression,
+def nullable_number_operation(context: analysis_context, node: long, operation: long, left: bound_expression,
                               right: bound_expression) : bound_expression {
     error_type : resolved_type = context.session.types.error_type;
     if(operation != P_EQEQ && operation != P_NOTEQ) {
@@ -73,8 +73,8 @@ def nullable_number_operation(context: analysis_context, node: _int64, operation
     if(!compared_as.is_nullable_number()) { compared_as = right.type; }
     first : bound_expression = left;
     second : bound_expression = right;
-    plain_at : _int64 = 0 - 1;              // which side is a plain number: 0 the left, 1 the right, -1 neither
-    plain_kind : _int64 = RT_INTEGER;
+    plain_at : long = 0 - 1;              // which side is a plain number: 0 the left, 1 the right, -1 neither
+    plain_kind : long = RT_INTEGER;
     if(left.type.is_number() || right.type.is_number()) {
         plain : bound_expression = right;
         plain_at = 1;
@@ -114,12 +114,12 @@ def nullable_number_operation(context: analysis_context, node: _int64, operation
  * 1), and what carries a number that may be null everywhere else. Null when
  * the library has none.
  */
-def comparison_taking(functions: list<sharp_function>, plain_at: _int64, plain_kind: _int64) : sharp_function? {
-    for(i : _int64 = 0; i < functions.size(); i++) {
+def comparison_taking(functions: list<sharp_function>, plain_at: long, plain_kind: long) : sharp_function? {
+    for(i : long = 0; i < functions.size(); i++) {
         function := functions.at(i);
         if(function.parameters.size() != 2) { continue; }
-        fits : _int64 = 1;
-        for(j : _int64 = 0; j < 2; j++) {
+        fits : long = 1;
+        for(j : long = 0; j < 2; j++) {
             type := function.parameters.at(j).value_type;
             if(type == null) { fits = 0; }
             else if(j == plain_at) { if(!type!!.is_number() || type!!.kind != plain_kind) { fits = 0; } }
@@ -131,7 +131,7 @@ def comparison_taking(functions: list<sharp_function>, plain_at: _int64, plain_k
 }
 
 /** `left == null` / `left != null` */
-def null_test(context: analysis_context, node: _int64, operation: _int64, left: bound_expression, right: bound_expression) : bound_expression {
+def null_test(context: analysis_context, node: long, operation: long, left: bound_expression, right: bound_expression) : bound_expression {
     return new bound_binary(context.unit, node, operation, left, right, OPERANDS_NULL_TEST, context.session.types.bool_type);
 }
 
@@ -140,11 +140,11 @@ def null_test(context: analysis_context, node: _int64, operation: _int64, left: 
  * compared that way (one is not a reference, or one is an array and the
  * other is not): the caller reports.
  */
-def same_object_test(context: analysis_context, node: _int64, operation: _int64, left: bound_expression,
+def same_object_test(context: analysis_context, node: long, operation: long, left: bound_expression,
                      right: bound_expression) : bound_expression? {
     if(right.type.kind == RT_NULL) { return null_test(context, node, operation, left, right); }
     if(!right.type.is_reference()) { return null; }
-    is_object_either : _int64 = (left.type.kind == RT_OBJECT && left.type.is_array == 0)
+    is_object_either : long = (left.type.kind == RT_OBJECT && left.type.is_array == 0)
                                || (right.type.kind == RT_OBJECT && right.type.is_array == 0);
     if(left.type.is_array != right.type.is_array && is_object_either == 0) { return null; }
     return new bound_binary(context.unit, node, operation, left, right, OPERANDS_REFERENCE, context.session.types.bool_type);
@@ -154,10 +154,10 @@ def same_object_test(context: analysis_context, node: _int64, operation: _int64,
  * Could one array be both `left` and `right`? Only then is "the same
  * array?" a question with two answers:
  *
- *      _int64[] == _int64[]        yes                 _int64[] == _int32[]    never (E0511)
+ *      long[] == long[]        yes                 long[] == int[]    never (E0511)
  *      animal[] == dog[]           yes: a dog[] is     k[] == string[]         never (E0511)
- *                                  stored as animals   _int64[] == k[]         never (E0511)
- *      object[] == k[]             yes                 object[] == _int64[]    never (E0511)
+ *                                  stored as animals   long[] == k[]         never (E0511)
+ *      object[] == k[]             yes                 object[] == long[]    never (E0511)
  *      fn[] == fn[]                yes (the same function type)
  *
  *      C++ comparison: "expected object type" for number arrays of different
@@ -165,7 +165,7 @@ def same_object_test(context: analysis_context, node: _int64, operation: _int64,
  *      compiler says for EVERY two class arrays, even `k[] == k[]` (a bug:
  *      D91). Here related classes are accepted.
  */
-def arrays_can_be_the_same(context: analysis_context, left: resolved_type, right: resolved_type) : _int64 {
+def arrays_can_be_the_same(context: analysis_context, left: resolved_type, right: resolved_type) : long {
     if(left.is_array == 0 || right.is_array == 0) { return 1; }
     a : resolved_type = left.element_type().as_non_null();
     b : resolved_type = right.element_type().as_non_null();
@@ -180,7 +180,7 @@ def arrays_can_be_the_same(context: analysis_context, left: resolved_type, right
 }
 
 /** E0511 for `a == b` with two arrays no array can be at once */
-def report_arrays_never_the_same(context: analysis_context, node: _int64, left: bound_expression, right: bound_expression) {
+def report_arrays_never_the_same(context: analysis_context, node: long, left: bound_expression, right: bound_expression) {
     a : resolved_type = left.type.element_type().as_non_null();
     b : resolved_type = right.type.element_type().as_non_null();
     note := "an array has ONE item type: no array is both a `" + left.type.to_text() + "` and a `" + right.type.to_text()
@@ -197,7 +197,7 @@ def report_arrays_never_the_same(context: analysis_context, node: _int64, left: 
  * `f == g` for two function values: `function_value.same(f, g)` /
  * `different(f, g)`. Null when the library has no such class or function.
  */
-def function_value_test(context: analysis_context, node: _int64, operation: _int64, left: bound_expression,
+def function_value_test(context: analysis_context, node: long, operation: long, left: bound_expression,
                         right: bound_expression) : bound_expression? {
     holder := context.session.known.function_value_class;
     if(holder == null) { return null; }

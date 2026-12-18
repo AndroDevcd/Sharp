@@ -27,7 +27,7 @@ import (
  *   - every generic function as written is listed (sharp_program.generic_functions)
  *     and its declaration is checked;
  *   - `instantiate_function` is provided for the calls stage, which is the
- *     one that meets `largest<int>(...)`.
+ *     one that meets `largest<int_ref>(...)`.
  *
  * A generic function inside a generic class is copied into each instance of
  * the class like any other member and is still a blueprint there (its own T
@@ -36,7 +36,7 @@ import (
  *
  *      E0358   two generic functions of one name with the same NUMBER of type
  *              parameters and the same NUMBER of parameters in one place. A
- *              call says `name<int, string>(a, b)`: the two numbers are what
+ *              call says `name<int_ref, string>(a, b)`: the two numbers are what
  *              pick the blueprint, the parameter types are only known after.
  *              (So `def fetch<T>(route: string)` and `def fetch<T>(route: string,
  *              extras: ()())` stand side by side: every blueprint the type
@@ -49,7 +49,7 @@ import (
  * a promise that every class below has it; which one runs is decided at run
  * time by the object's class, through a table with one entry per function
  * (backend.md 7.7.3). A generic function is not one function: every call
- * `f<int>(...)`, `f<string>(...)` makes its own from the text, and which
+ * `f<int_ref>(...)`, `f<string>(...)` makes its own from the text, and which
  * ones exist is only known when the whole program has been read. There is
  * no entry to look up. So a generic function always has its body where it
  * is declared and is never `override`. [differs from the C++ compiler, which
@@ -57,10 +57,10 @@ import (
  * other generic function.]
  */
 def register_generic_functions(prog: sharp_program, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+    for(i : long = 0; i < prog.module_list.size(); i++) {
         register_generic_functions_of(prog, prog.module_list.at(i).functions, problems);
     }
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) {
+    for(i : long = 0; i < prog.all_classes.size(); i++) {
         declared := prog.all_classes.at(i);
         report_repeated_type_parameters(declared.type_parameters, "class `" + declared.name + "`", problems);
         register_generic_functions_of(prog, declared.functions, problems);
@@ -69,7 +69,7 @@ def register_generic_functions(prog: sharp_program, problems: list<diagnostic>) 
 
 /** list the generic functions among `functions` (of one module, or of one class) and check each declaration */
 def register_generic_functions_of(prog: sharp_program, functions: list<sharp_function>, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < functions.size(); i++) {
+    for(i : long = 0; i < functions.size(); i++) {
         function := functions.at(i);
         if(!function.is_generic()) { continue; }
 
@@ -78,13 +78,13 @@ def register_generic_functions_of(prog: sharp_program, functions: list<sharp_fun
         report_if_meant_to_be_overridden(function, problems);
 
         // against the generic functions of the same name before it in the same place
-        for(j : _int64 = 0; j < i; j++) {
+        for(j : long = 0; j < i; j++) {
             earlier := functions.at(j);
             if(earlier.is_generic() && earlier.name == function.name && earlier.owner == function.owner
                && earlier.type_parameters.size() == function.type_parameters.size()
                && earlier.parameters.size() == function.parameters.size()) {
-                count : _int64 = function.type_parameters.size();
-                takes : _int64 = function.parameters.size();
+                count : long = function.type_parameters.size();
+                takes : long = function.parameters.size();
                 problems.add(error_at_node("E0358", "generic function `" + function.name + "` is declared twice with " + count
                                            + " type parameter(s) and " + takes + " parameter(s)", function.unit, function.node)
                     .with_label("a second `" + function.name + "<...>` with the same number of type parameters and of parameters")
@@ -124,8 +124,8 @@ def report_if_meant_to_be_overridden(function: sharp_function, problems: list<di
 
 /** E0359: <T, T> */
 def report_repeated_type_parameters(parameters: list<sharp_type_parameter>, where: string, problems: list<diagnostic>) {
-    for(i : _int64 = 1; i < parameters.size(); i++) {
-        for(j : _int64 = 0; j < i; j++) {
+    for(i : long = 1; i < parameters.size(); i++) {
+        for(j : long = 0; j < i; j++) {
             if(parameters.at(j).name == parameters.at(i).name) {
                 second := parameters.at(i);
                 problems.add(error_at_node("E0359", "the type parameter `" + second.name + "` of " + where + " is named twice",
@@ -149,7 +149,7 @@ def report_repeated_type_parameters(parameters: list<sharp_type_parameter>, wher
  */
 def instantiate_function(prog: sharp_program, blueprint: sharp_function, arguments: list<resolved_type>) : sharp_function {
     key := new string_builder("");
-    for(i : _int64 = 0; i < arguments.size(); i++) {
+    for(i : long = 0; i < arguments.size(); i++) {
         if(i > 0) { key.append(","); }
         key.append(arguments.at(i).key());
     }
@@ -159,7 +159,7 @@ def instantiate_function(prog: sharp_program, blueprint: sharp_function, argumen
     if(found != null) { return found!!; }
 
     outer : type_environment? = null;
-    owner_is_open : _int64 = 0;
+    owner_is_open : long = 0;
     if(blueprint.owner != null) {
         outer = blueprint.owner!!.environment;
         owner_is_open = blueprint.owner!!.is_open();

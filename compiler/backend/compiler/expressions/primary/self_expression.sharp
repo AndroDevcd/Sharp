@@ -32,7 +32,7 @@ import (
  */
 
 /** `self`: the object the function runs on */
-def analyse_self(context: analysis_context, node: _int64) : bound_expression {
+def analyse_self(context: analysis_context, node: long) : bound_expression {
     if(context.is_static == 1 || context.class_of == null) {
         report_no_object_here(context, node, "self");
         return new bound_error(context.unit, node, context.session.types.error_type);
@@ -47,7 +47,7 @@ def what_is_above(context: analysis_context, declared: sharp_class) : string {
     text := new string_builder("`" + declared.written.name + "`");
     above := real_base_of(context.prog, declared);
     if(above != null) { text.append(" inherits from `" + above!!.qualified_name() + "`"); }
-    for(i : _int64 = 0; i < declared.interfaces.size(); i++) {
+    for(i : long = 0; i < declared.interfaces.size(); i++) {
         if(i == 0 && above != null) { text.append(" and has the interface "); }
         else if(i == 0) { text.append(" has the interface "); }
         else { text.append(", "); }
@@ -62,7 +62,7 @@ def what_is_above(context: analysis_context, declared: sharp_class) : string {
  * `base` and `base@type`: the object seen as a class above this one - the
  * class directly above, or the one named after the `@`.
  */
-def analyse_base(context: analysis_context, node: _int64) : bound_expression {
+def analyse_base(context: analysis_context, node: long) : bound_expression {
     error_type : resolved_type = context.session.types.error_type;
     if(context.is_static == 1 || context.class_of == null) {
         report_no_object_here(context, node, "base");
@@ -71,7 +71,7 @@ def analyse_base(context: analysis_context, node: _int64) : bound_expression {
     declared : sharp_class = context.class_of!!;
 
     // base@type: the class above that is meant
-    type_node : _int64 = context.tree.child_of_kind(node, N_TYPE);
+    type_node : long = context.tree.child_of_kind(node, N_TYPE);
     if(type_node >= 0) {
         named := resolve_type_at(context, type_node);
         if(named.kind == RT_ERROR) { return new bound_error(context.unit, node, error_type); }
@@ -93,7 +93,7 @@ def analyse_base(context: analysis_context, node: _int64) : bound_expression {
 }
 
 /** E0421 */
-def report_no_object_here(context: analysis_context, node: _int64, word: string) {
+def report_no_object_here(context: analysis_context, node: long, word: string) {
     d := problem_at(context, "E0421", "`" + word + "` cannot be used here: this code does not run on an object", node);
     if(context.class_of == null) {
         d.with_label("not inside a class");
@@ -110,7 +110,7 @@ def report_no_object_here(context: analysis_context, node: _int64, word: string)
 }
 
 /** `base` seen as `above`; inside a lambda the object is the one of the function around it (a capture) */
-def based(context: analysis_context, node: _int64, above: sharp_class) : bound_expression {
+def based(context: analysis_context, node: long, above: sharp_class) : bound_expression {
     made := new bound_base(context.unit, node, above, type_of_class(above));
     made.depth = note_self_capture(context);
     return made;

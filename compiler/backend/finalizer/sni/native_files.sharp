@@ -11,7 +11,7 @@ import (
 /**
  * THE C++ FILES `sharpc -sni <folder>` WRITES
  *
- *      native "sensors" { def read(port: _int32) : decimal; }
+ *      native "sensors" { def read(port: int) : decimal; }
  *
  *      <folder>/sni.h              the interface itself (the VM's runtime/sni/sni.h)
  *      <folder>/sensors_sni.h      what YOU write:   double sensors_read(sni_env* env, int32_t port);
@@ -39,16 +39,16 @@ import (
 def cpp_type_of(type: resolved_type?) : string {
     text := signature_type_text(type);
     if(text == "nil") { return "void"; }
-    if(text == "decimal") { return "double"; }
+    if(text == "double") { return "double"; }
     if(text == "bool") { return "bool"; }
-    if(text == "_int8") { return "int8_t"; }
-    if(text == "_int16") { return "int16_t"; }
-    if(text == "_int32") { return "int32_t"; }
-    if(text == "_int64") { return "int64_t"; }
-    if(text == "_uint8") { return "uint8_t"; }
-    if(text == "_uint16") { return "uint16_t"; }
-    if(text == "_uint32") { return "uint32_t"; }
-    if(text == "_uint64") { return "uint64_t"; }
+    if(text == "char") { return "int8_t"; }
+    if(text == "short") { return "int16_t"; }
+    if(text == "int") { return "int32_t"; }
+    if(text == "long") { return "int64_t"; }
+    if(text == "uchar") { return "uint8_t"; }
+    if(text == "ushort") { return "uint16_t"; }
+    if(text == "uint") { return "uint32_t"; }
+    if(text == "ulong") { return "uint64_t"; }
     return "sni_ref";                   // text, an array, any object
 }
 
@@ -68,7 +68,7 @@ def sharp_declaration_text(made: function_layout) : string {
     text := new string_builder("def ");
     text.append(made.of.name);
     text.append("(");
-    for(i : _int64 = 0; i < made.of.parameters.size(); i++) {
+    for(i : long = 0; i < made.of.parameters.size(); i++) {
         if(i > 0) { text.append(", "); }
         parameter := made.of.parameters.at(i);
         text.append(parameter.name);
@@ -85,7 +85,7 @@ def sharp_declaration_text(made: function_layout) : string {
     return text.build();
 }
 
-/** `double sensors_read(sni_env* env, int32_t port)` */
+/** `double_ref sensors_read(sni_env* env, int32_t port)` */
 def cpp_prototype(entry: native_function) : string {
     made := entry.made;
     text := new string_builder("");
@@ -94,7 +94,7 @@ def cpp_prototype(entry: native_function) : string {
     text.append(entry.cpp_name);
     text.append("(sni_env* env");
     if(made.is_static == 0) { text.append(", sni_ref self"); }
-    for(i : _int64 = 0; i < made.of.parameters.size(); i++) {
+    for(i : long = 0; i < made.of.parameters.size(); i++) {
         parameter := made.of.parameters.at(i);
         text.append(", ");
         text.append(cpp_type_of(parameter.value_type));
@@ -120,7 +120,7 @@ def header_text(library: native_library) : string {
     text.append("// The program loads it before the first call:  load_library(\"" + library.name + "\");\n");
     text.append("// (the path of the library file; the ending may be left off. Nothing is searched for.)\n//\n\n");
     text.append("#ifndef " + guard + "\n#define " + guard + "\n\n#include \"sni.h\"\n");
-    for(i : _int64 = 0; i < library.functions.size(); i++) {
+    for(i : long = 0; i < library.functions.size(); i++) {
         entry := library.functions.at(i);
         text.append("\n/** Sharp: " + sharp_declaration_text(entry.made) + "    (" + entry.made.full_name + ")");
         if(entry.made.is_static == 0) { text.append("\n *  `self` is the object the function was called on."); }
@@ -132,7 +132,7 @@ def header_text(library: native_library) : string {
 }
 
 /** how the glue reads argument `index` as a value of this type: `(int32_t) a[0].i`, `a[1].d`, `a[2].r` */
-def glue_argument(type: resolved_type?, index: _int64) : string {
+def glue_argument(type: resolved_type?, index: long) : string {
     cpp := cpp_type_of(type);
     if(cpp == "double") { return "a[" + index + "].d"; }
     if(cpp == "sni_ref") { return "a[" + index + "].r"; }
@@ -146,7 +146,7 @@ def glue_text(library: native_library) : string {
     text.append("// Written by `sharpc -sni`, and written again by every compile: do not edit.\n");
     text.append("// Build this file into the library together with your own code.\n//\n\n");
     text.append("#include \"" + library.identifier + "_sni.h\"\n\n");
-    for(i : _int64 = 0; i < library.functions.size(); i++) {
+    for(i : long = 0; i < library.functions.size(); i++) {
         entry := library.functions.at(i);
         made := entry.made;
         text.append("static void glue_" + entry.cpp_name + "(sni_env* env, sni_value* a, sni_value* r) {\n    ");
@@ -155,12 +155,12 @@ def glue_text(library: native_library) : string {
         else if(result == "sni_ref") { text.append("r->r = "); }
         else if(result != "void") { text.append("r->i = (int64_t) "); }
         text.append(entry.cpp_name + "(env");
-        index : _int64 = 0;
+        index : long = 0;
         if(made.is_static == 0) {
             text.append(", a[0].r");
             index = 1;
         }
-        for(j : _int64 = 0; j < made.of.parameters.size(); j++) {
+        for(j : long = 0; j < made.of.parameters.size(); j++) {
             text.append(", " + glue_argument(made.of.parameters.at(j).value_type, index));
             index++;
         }
@@ -171,7 +171,7 @@ def glue_text(library: native_library) : string {
     }
     text.append("// the name of each function in Sharp, its signature as the program was compiled, its glue\n");
     text.append("static const sni_function functions[] = {\n");
-    for(i : _int64 = 0; i < library.functions.size(); i++) {
+    for(i : long = 0; i < library.functions.size(); i++) {
         entry := library.functions.at(i);
         text.append("    { \"" + entry.made.full_name + "\", \"" + entry.signature + "\", glue_" + entry.cpp_name + " },\n");
     }
@@ -205,7 +205,7 @@ def write_native_files(layout: program_layout, folder: string) : string {
         directory := new file(folder);
         if(!directory.exists()) { directory.mkdirs(); }
         write_when_changed(folder + "/sni.h", sni_header_text());
-        for(i : _int64 = 0; i < libraries.size(); i++) {
+        for(i : long = 0; i < libraries.size(); i++) {
             library := libraries.at(i);
             write_when_changed(folder + "/" + library.identifier + "_sni.h", header_text(library));
             write_when_changed(folder + "/" + library.identifier + "_sni.cpp", glue_text(library));

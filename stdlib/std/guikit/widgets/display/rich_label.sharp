@@ -39,7 +39,7 @@ stable class rich_text {
         return gathering!!;
     }
 
-    def add(words: string, heavy: _int64, dimmed: _int64, tint: color?) {
+    def add(words: string, heavy: long, dimmed: long, tint: color?) {
         parts.add(new rich_part(words, heavy, dimmed, tint));
     }
 }
@@ -47,11 +47,11 @@ stable class rich_text {
 /** one part of a rich text: some words and how they look */
 local stable class rich_part {
     words : string = "";
-    heavy : _int64 = 0;             // 1: bold
-    dimmed : _int64 = 0;            // 1: in the theme's quiet colour
+    heavy : long = 0;             // 1: bold
+    dimmed : long = 0;            // 1: in the theme's quiet colour
     tint : color?;                  // a colour of its own (null: the theme's)
 
-    rich_part(text: string, bold: _int64, dim: _int64, c: color?) {
+    rich_part(text: string, bold: long, dim: long, c: color?) {
         words = new string(text);
         heavy = bold;
         dimmed = dim;
@@ -69,19 +69,19 @@ local stable class rich_part {
  */
 stable class rich_label base widget : behavior {
     private pieces : list<rich_piece> = new list<rich_piece>();
-    private pixels : decimal = 0;               // 0: the theme's text size
-    private line_count : _int64 = 0;
+    private pixels : double = 0;               // 0: the theme's text size
+    private line_count : long = 0;
 
     rich_label(content: rich_text) {
         attach(self);
-        count : _int64 = content.parts.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = content.parts.size();
+        for(i : long = 0; i < count; i++) {
             cut_up(content.parts.at(i));
         }
     }
 
     /** the size of the letters, for every part */
-    def size(px: decimal) : rich_label {
+    def size(px: double) : rich_label {
         pixels = px;
         return self;
     }
@@ -89,39 +89,39 @@ stable class rich_label base widget : behavior {
     /** one part into words: a word is its letters and the spaces after it; a line end is a piece of its own */
     private def cut_up(part: rich_part) {
         words : string = part.words;
-        length : _int64 = words.size();
-        at : _int64 = 0;
+        length : long = words.size();
+        at : long = 0;
         while(at < length) {
-            if(words.at(at).value == 10) {
+            if(words.at(at) == 10) {
                 pieces.add(new rich_piece("", part, 1));
                 at = at + 1;
             } else {
-                stop : _int64 = at;
-                while(stop < length && words.at(stop).value != 32 && words.at(stop).value != 10) { stop = stop + 1; }
-                while(stop < length && words.at(stop).value == 32) { stop = stop + 1; }
+                stop : long = at;
+                while(stop < length && words.at(stop) != 32 && words.at(stop) != 10) { stop = stop + 1; }
+                while(stop < length && words.at(stop) == 32) { stop = stop + 1; }
                 pieces.add(new rich_piece(txt.slice(words, at, stop), part, 0));
                 at = stop;
             }
         }
     }
 
-    private def face(heavy: _int64) : font {
+    private def face(heavy: long) : font {
         host := ui_host.current!!;
-        px : decimal = pixels;
+        px : double = pixels;
         if(px <= 0) { px = host.look.text_size; }
         return host.font_of(px, heavy);
     }
 
     override def kind() : string { return "rich_label"; }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
-        tall : decimal = face(0).line_height;
-        line : _int64 = 0;
-        across : decimal = 0;
-        widest : decimal = 0;
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
+        tall : double = face(0).line_height;
+        line : long = 0;
+        across : double = 0;
+        widest : double = 0;
 
-        count : _int64 = pieces.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = pieces.size();
+        for(i : long = 0; i < count; i++) {
             piece : rich_piece = pieces.at(i);
             if(piece.breaks == 1) {
                 line = line + 1;
@@ -150,10 +150,10 @@ stable class rich_label base widget : behavior {
     override def paint(p: painter) {
         host := ui_host.current!!;
         t : theme = host.look;
-        tall : decimal = face(0).line_height;
+        tall : double = face(0).line_height;
 
-        count : _int64 = pieces.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = pieces.size();
+        for(i : long = 0; i < count; i++) {
             piece : rich_piece = pieces.at(i);
             if(piece.breaks == 1) {
                 continue;
@@ -170,12 +170,12 @@ stable class rich_label base widget : behavior {
 local stable class rich_piece {
     words : string = "";
     part : rich_part;               // the part it came from: how it looks
-    breaks : _int64 = 0;            // 1: not a word but a line end
-    wide : decimal = 0;
-    line : _int64 = 0;              // which line it is on (0 is the first)
-    across : decimal = 0;           // how far from the left edge
+    breaks : long = 0;            // 1: not a word but a line end
+    wide : double = 0;
+    line : long = 0;              // which line it is on (0 is the first)
+    across : double = 0;           // how far from the left edge
 
-    rich_piece(text: string, from: rich_part, line_end: _int64) {
+    rich_piece(text: string, from: rich_part, line_end: long) {
         words = text;
         part = from;
         breaks = line_end;

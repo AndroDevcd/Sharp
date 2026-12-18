@@ -9,24 +9,24 @@ import ( std.io )
  */
 
 interface movable {
-    def moved(by: decimal) : self;
+    def moved(by: double) : self;
 }
 
 class thing : movable {
-    x : decimal = 0;
-    tint : _int64 = 0;
+    x : double = 0;
+    tint : long = 0;
 
-    def at(px: decimal) : self { x = px; return self; }
-    def color(packed: _int64) : self { tint = packed; return touched(); }       // what a `: self` call on this object gives
+    def at(px: double) : self { x = px; return self; }
+    def color(packed: long) : self { tint = packed; return touched(); }       // what a `: self` call on this object gives
     def home() : self = at(0);                                                  // the one-line form
     def here() : self { return self.at(x); }
     private def touched() : self { return self; }
-    override def moved(by: decimal) : self { x = x + by; return self; }
+    override def moved(by: double) : self { x = x + by; return self; }
 }
 
 class flock base thing {
-    gap : decimal = 0;
-    def spread(distance: decimal) : self { gap = distance; return self; }
+    gap : double = 0;
+    def spread(distance: double) : self { gap = distance; return self; }
     def far() : self { return at(100).spread(50); }             // inside flock, `at` gives a flock
     def reset() : self { base->at(1); return base->home(); }     // `base` is the same object
 }

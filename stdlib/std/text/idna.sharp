@@ -37,19 +37,19 @@ import ( std.io )
  * Punycode itself is the RFC's algorithm and passes every sample string of its section 7.1.
  */
 class idna {
-    private static const radix : _int64 = 36;
-    private static const t_min : _int64 = 1;
-    private static const t_max : _int64 = 26;
-    private static const skew : _int64 = 38;
-    private static const damp : _int64 = 700;
-    private static const initial_bias : _int64 = 72;
-    private static const initial_n : _int64 = 128;
+    private static const radix : long = 36;
+    private static const t_min : long = 1;
+    private static const t_max : long = 26;
+    private static const skew : long = 38;
+    private static const damp : long = 700;
+    private static const initial_bias : long = 72;
+    private static const initial_n : long = 128;
 
-    private static def adapt(delta_in: _int64, points: _int64, first: bool) : _int64 {
-        delta : _int64 = delta_in;
+    private static def adapt(delta_in: long, points: long, first: bool) : long {
+        delta : long = delta_in;
         if(first) { delta = delta / damp; } else { delta = delta / 2; }
         delta = delta + delta / points;
-        k : _int64 = 0;
+        k : long = 0;
         while(delta > ((radix - t_min) * t_max) / 2) {
             delta = delta / (radix - t_min);
             k += radix;
@@ -57,12 +57,12 @@ class idna {
         return k + ((radix - t_min + 1) * delta) / (delta + skew);
     }
 
-    private static def digit_char(d: _int64) : _int64 {
+    private static def digit_char(d: long) : long {
         if(d < 26) { return 97 + d; }
         return 22 + d;
     }
 
-    private static def digit_value(c: _int64) : _int64 {
+    private static def digit_value(c: long) : long {
         if(c >= 48 && c <= 57) { return c - 22; }
         if(c >= 65 && c <= 90) { return c - 65; }
         if(c >= 97 && c <= 122) { return c - 97; }
@@ -76,34 +76,34 @@ class idna {
      */
     static def punycode_encode(label: string) : string {
         points := utf8.code_points_strict(label);
-        n : _int64 = sizeof(points);
+        n : long = sizeof(points);
         out := new string_builder("");
-        basic : _int64 = 0;
-        for(i : _int64 = 0; i < n; i++) {
+        basic : long = 0;
+        for(i : long = 0; i < n; i++) {
             if(points[i] < 128) { out.append(utf8.from_code_point(points[i])); basic++; }
         }
-        handled : _int64 = basic;
+        handled : long = basic;
         if(basic > 0) { out.append("-"); }
-        code : _int64 = initial_n;
-        delta : _int64 = 0;
-        bias : _int64 = initial_bias;
+        code : long = initial_n;
+        delta : long = 0;
+        bias : long = initial_bias;
         while(handled < n) {
-            m : _int64 = 2147483647;
-            for(i : _int64 = 0; i < n; i++) {
+            m : long = 2147483647;
+            for(i : long = 0; i < n; i++) {
                 if(points[i] >= code && points[i] < m) { m = points[i]; }
             }
             if(m - code > (2147483647 - delta) / (handled + 1)) { throw new illegal_argument_exception("punycode: the label is too long to encode"); }
             delta += (m - code) * (handled + 1);
             code = m;
-            for(i : _int64 = 0; i < n; i++) {
-                c : _int64 = points[i];
+            for(i : long = 0; i < n; i++) {
+                c : long = points[i];
                 if(c < code) { delta++; }
                 if(c == code) {
-                    q : _int64 = delta;
-                    k : _int64 = radix;
+                    q : long = delta;
+                    k : long = radix;
                     done : bool = false;
                     while(!done) {
-                        t : _int64 = t_min;
+                        t : long = t_min;
                         if(k > bias) { t = k - bias; }
                         if(k >= bias + t_max) { t = t_max; }
                         if(q < t) {
@@ -132,33 +132,33 @@ class idna {
      */
     static def punycode_decode(encoded: string) : string {
         data := utf8.bytes_of(encoded);
-        n : _int64 = sizeof(data);
-        last : _int64 = 0 - 1;
-        for(i : _int64 = 0; i < n; i++) {
+        n : long = sizeof(data);
+        last : long = 0 - 1;
+        for(i : long = 0; i < n; i++) {
             if(data[i] < 0) { throw new illegal_argument_exception("punycode: the encoded text must be ASCII"); }
             if(data[i] == 45) { last = i; }
         }
-        out := new _int64[n + 1];
-        count : _int64 = 0;
-        for(i : _int64 = 0; i < last; i++) { out[count] = data[i]; count++; }
-        code : _int64 = initial_n;
-        delta : _int64 = 0;
-        bias : _int64 = initial_bias;
-        at : _int64 = 0;
+        out := new long[n + 1];
+        count : long = 0;
+        for(i : long = 0; i < last; i++) { out[count] = data[i]; count++; }
+        code : long = initial_n;
+        delta : long = 0;
+        bias : long = initial_bias;
+        at : long = 0;
         if(last >= 0) { at = last + 1; }
         while(at < n) {
-            old : _int64 = delta;
-            w : _int64 = 1;
-            k : _int64 = radix;
+            old : long = delta;
+            w : long = 1;
+            k : long = radix;
             done : bool = false;
             while(!done) {
                 if(at >= n) { throw new illegal_argument_exception("punycode: the encoded text ends in the middle of a number"); }
-                d : _int64 = digit_value(data[at]);
+                d : long = digit_value(data[at]);
                 at++;
                 if(d < 0) { throw new illegal_argument_exception("punycode: not a digit of the encoding: " + utf8.from_code_point(data[at - 1])); }
                 if(d > (2147483647 - delta) / w) { throw new illegal_argument_exception("punycode: a number is too large"); }
                 delta += d * w;
-                t : _int64 = t_min;
+                t : long = t_min;
                 if(k > bias) { t = k - bias; }
                 if(k >= bias + t_max) { t = t_max; }
                 if(d < t) {
@@ -174,17 +174,17 @@ class idna {
             code += delta / (count + 1);
             delta = delta % (count + 1);
             if(code > 1114111 || (code >= 55296 && code <= 57343)) { throw new illegal_argument_exception("punycode: not a Unicode character: " + code); }
-            for(j : _int64 = count; j > delta; j--) { out[j] = out[j - 1]; }
+            for(j : long = count; j > delta; j--) { out[j] = out[j - 1]; }
             out[delta] = code;
             count++;
             delta++;
         }
-        result := new _int64[count];
-        for(i : _int64 = 0; i < count; i++) { result[i] = out[i]; }
+        result := new long[count];
+        for(i : long = 0; i < count; i++) { result[i] = out[i]; }
         return utf8.from_code_points(result);
     }
 
-    private static def is_dot(p: _int64) : bool {
+    private static def is_dot(p: long) : bool {
         return p == 46 || p == 12290 || p == 65294 || p == 65377;
     }
 
@@ -192,11 +192,11 @@ class idna {
     private static def split_labels(domain: string) : list<string> {
         points := utf8.code_points(domain);
         labels := new list<string>();
-        start : _int64 = 0;
-        for(i : _int64 = 0; i <= sizeof(points); i++) {
+        start : long = 0;
+        for(i : long = 0; i <= sizeof(points); i++) {
             if(i == sizeof(points) || is_dot(points[i])) {
-                piece := new _int64[i - start];
-                for(k : _int64 = start; k < i; k++) { piece[k - start] = points[k]; }
+                piece := new long[i - start];
+                for(k : long = start; k < i; k++) { piece[k - start] = points[k]; }
                 labels.add(utf8.from_code_points(piece));
                 start = i + 1;
             }
@@ -205,7 +205,7 @@ class idna {
     }
 
     /** true when the code point is one that non-transitional processing keeps as it is */
-    private static def is_deviation(p: _int64) : bool {
+    private static def is_deviation(p: long) : bool {
         return p == 223 || p == 962 || p == 8204 || p == 8205;
     }
 
@@ -216,7 +216,7 @@ class idna {
         out := new string_builder("");
         run := new string_builder("");
         run_used : bool = false;
-        for(i : _int64 = 0; i <= sizeof(points); i++) {
+        for(i : long = 0; i <= sizeof(points); i++) {
             if(i == sizeof(points) || (!transitional && is_deviation(points[i]))) {
                 if(run_used) {
                     out.append(unicode_text.search_key(run.build()));
@@ -235,7 +235,7 @@ class idna {
     /** the first problem of an ASCII label (as text), or "" when it is right */
     private static def label_problem(label: string, was_xn: bool) : string {
         data := utf8.bytes_of(label);
-        n : _int64 = sizeof(data);
+        n : long = sizeof(data);
         if(n == 0) { return "a label is empty"; }
         if(n > 63) { return "a label is longer than 63 bytes: " + label; }
         if(data[0] == 45 || data[n - 1] == 45) { return "a label begins or ends with a hyphen: " + label; }
@@ -256,7 +256,7 @@ class idna {
         if(!utf8.is_valid(domain)) { throw new illegal_argument_exception("idna: the name is not well-formed UTF-8"); }
         labels := split_labels(domain);
         out := new list<string>();
-        for(i : _int64 = 0; i < labels.size(); i++) {
+        for(i : long = 0; i < labels.size(); i++) {
             raw := labels.at(i);
             is_last : bool = i == labels.size() - 1;
             if(raw == "" && is_last && labels.size() > 1) {
@@ -290,7 +290,7 @@ class idna {
             }
         }
         result := io_strings.join(out, ".");
-        limit : _int64 = 253;
+        limit : long = 253;
         if(io_strings.ends_with(result, ".")) { limit = 254; }
         if(sizeof(result.data) > limit) { throw new illegal_argument_exception("idna: the name is longer than 253 bytes"); }
         return result;
@@ -303,7 +303,7 @@ class idna {
     static def to_unicode(domain: string) : string {
         labels := split_labels(domain);
         out := new list<string>();
-        for(i : _int64 = 0; i < labels.size(); i++) {
+        for(i : long = 0; i < labels.size(); i++) {
             label := labels.at(i);
             if(io_strings.starts_with(io_strings.to_lower(label), "xn--") && unicode_text.is_ascii(label)) {
                 try {
@@ -329,10 +329,10 @@ class idna {
      */
     static def is_single_script(domain: string) : bool {
         labels := split_labels(domain);
-        for(i : _int64 = 0; i < labels.size(); i++) {
+        for(i : long = 0; i < labels.size(); i++) {
             points := utf8.code_points(labels.at(i));
             first : string = "";
-            for(k : _int64 = 0; k < sizeof(points); k++) {
+            for(k : long = 0; k < sizeof(points); k++) {
                 script := unicode.script(points[k]);
                 if(script != "Common" && script != "Inherited" && script != "Unknown") {
                     if(first == "") { first = script; }

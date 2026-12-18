@@ -7,7 +7,7 @@ mod std.util;
  *
  * A lambda can use the objects around it but cannot assign to an outer
  * native variable, so `total += x` inside a lambda does not work on a
- * `decimal`. A counter is an object, so this does:
+ * `double`. A counter is an object, so this does:
  *
  *     seen := new counter();
  *     items.for_each({ item: string -> seen.increment(); });
@@ -21,35 +21,35 @@ mod std.util;
  */
 class counter {
     /** the current count */
-    value : decimal = 0;
+    value : double = 0;
 
     /** the value reset() returns to */
-    private start : decimal = 0;
+    private start : double = 0;
 
     /** a counter that starts at 0 */
     counter() {
     }
 
     /** a counter that starts at `start` (and returns there on reset()) */
-    counter(start: decimal) {
+    counter(start: double) {
         value = start;
         self->start = start;
     }
 
     /** add 1 and return the new value */
-    def increment(): decimal {
+    def increment(): double {
         value = value + 1;
         return value;
     }
 
     /** subtract 1 and return the new value */
-    def decrement(): decimal {
+    def decrement(): double {
         value = value - 1;
         return value;
     }
 
     /** add `amount` (which may be negative or fractional) and return the new value */
-    def add(amount: decimal): decimal {
+    def add(amount: double): double {
         value = value + amount;
         return value;
     }
@@ -58,8 +58,8 @@ class counter {
      * Return the current value and THEN add 1 (like value++): calling
      * next() repeatedly on a new counter gives 0, 1, 2 ...
      */
-    def next(): decimal {
-        current : decimal = value;
+    def next(): double {
+        current : double = value;
         value = value + 1;
         return current;
     }
@@ -76,7 +76,7 @@ class counter {
 
     /** the count as text, without decimals for whole numbers: "42" */
     override def to_string(): string? {
-        if(value == (value as _int64)) {
+        if(value == (value as long)) {
             return snprintf('l', value, 0);
         }
         return snprintf('g', value, 0);

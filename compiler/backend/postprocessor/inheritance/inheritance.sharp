@@ -55,23 +55,23 @@ def check_classes(prog: sharp_program, problems: list<diagnostic>) {
  * E0310, reported at each alias that is part of such a circle.
  */
 def check_aliases(prog: sharp_program, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+    for(i : long = 0; i < prog.module_list.size(); i++) {
         check_aliases_in(prog.module_list.at(i).aliases, problems);
     }
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) {
+    for(i : long = 0; i < prog.all_classes.size(); i++) {
         check_aliases_in(prog.all_classes.at(i).aliases, problems);
     }
 }
 
 /** E0310 for each alias of the list that, followed through what it stands for, comes back to itself */
 def check_aliases_in(aliases: list<sharp_alias>, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < aliases.size(); i++) {
+    for(i : long = 0; i < aliases.size(); i++) {
         declared := aliases.at(i);
         chain := new string_builder(declared.name);
 
         // follow what the alias stands for; coming back to it is the mistake
         current : sharp_alias = declared;
-        for(step : _int64 = 0; step < 64; step++) {
+        for(step : long = 0; step < 64; step++) {
             target := current.target;
             if(target == null || target!!.form != TYPE_NAMED || target!!.declaration == null
                || target!!.declaration!!.kind != D_ALIAS) {

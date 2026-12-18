@@ -23,7 +23,7 @@ class mock_keystone_engine : keystone_engine {
 
     override def connect(path: string) : sqlite {
         lock(self) {
-            at : _int64 = index_of(path);
+            at : long = index_of(path);
             if(at >= 0) { return connections.at(at); }
             made := sqlite.memory();
             log := new list<string>();
@@ -39,8 +39,8 @@ class mock_keystone_engine : keystone_engine {
     override def release(path: string, connection: sqlite) {
     }
 
-    private def index_of(path: string) : _int64 {
-        for(i : _int64 = 0; i < paths.size(); i++) {
+    private def index_of(path: string) : long {
+        for(i : long = 0; i < paths.size(); i++) {
             if(paths.at(i) == path) { return i; }
         }
         return 0 - 1;
@@ -49,7 +49,7 @@ class mock_keystone_engine : keystone_engine {
     /** (written code's) the program opened a database at this path: the log starts here, with what the program does next */
     def opened(path: string, made: keystone_database) {
         lock(self) {
-            at : _int64 = index_of(path);
+            at : long = index_of(path);
             if(at >= 0) { logs.at(at).clear(); }
             opened_databases.add(made);
         }
@@ -61,7 +61,7 @@ class mock_keystone_engine : keystone_engine {
      */
     def database<t>(path: string) : t {
         lock(self) {
-            for(i : _int64 = opened_databases.size() - 1; i >= 0; i--) {
+            for(i : long = opened_databases.size() - 1; i >= 0; i--) {
                 if(opened_databases.at(i).path() == path && opened_databases.at(i) is t) {
                     opened_databases.at(i).reopen();            // (the program closed it: what it held is still here)
                     return opened_databases.at(i) as t;
@@ -76,7 +76,7 @@ class mock_keystone_engine : keystone_engine {
      * `select * from user where id = ?  [3]`. A test can say "no N+1": `expect(store.queries("app.db").size()).should_be(2)`.
      */
     def queries(path: string) : list<string> {
-        at : _int64 = index_of(path);
+        at : long = index_of(path);
         if(at < 0) { throw new keystone_exception("no database was opened at `" + path + "` in this test (opened: " + io_strings.join(paths, ", ") + ")"); }
         return logs.at(at);
     }
@@ -115,7 +115,7 @@ class mock_keystone_engine : keystone_engine {
      *      old.run("insert into user (name) values ('ann')");
      *      data := app_data.open("app.db");        // the program's code: migrates version 1 to the current one
      */
-    def start_at(path: string, version: _int64) : sqlite {
+    def start_at(path: string, version: long) : sqlite {
         old := connect(path);
         old.run("pragma user_version = " + version);
         return old;
@@ -133,7 +133,7 @@ class mock_keystone_engine : keystone_engine {
 
     /** the connection of the database at that path, to ask it anything: store.connection("app.db").sql("select ...") */
     def connection(path: string) : sqlite {
-        at : _int64 = index_of(path);
+        at : long = index_of(path);
         if(at < 0) { throw new keystone_exception("no database was opened at `" + path + "` in this test (opened: " + io_strings.join(paths, ", ") + ")"); }
         return connections.at(at);
     }
@@ -147,14 +147,14 @@ class mock_keystone_engine : keystone_engine {
     def tables(path: string) : list<string> {
         names := new list<string>();
         rows := connection(path).sql("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name != '" + keystone_opening.MASTER + "' order by name").rows();
-        for(i : _int64 = 0; i < rows.size(); i++) { names.add(rows.at(i).text_at(0)); }
+        for(i : long = 0; i < rows.size(); i++) { names.add(rows.at(i).text_at(0)); }
         return names;
     }
 
     /** close every database: the data is gone */
     def forget() {
         lock(self) {
-            for(i : _int64 = 0; i < connections.size(); i++) { connections.at(i).close(); }
+            for(i : long = 0; i < connections.size(); i++) { connections.at(i).close(); }
             paths = new list<string>();
             connections = new list<sqlite>();
             logs = new list<list<string>>();

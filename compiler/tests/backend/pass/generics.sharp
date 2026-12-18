@@ -9,7 +9,7 @@ import ( std.io, std.collections ) as tools;
  */
 
 interface comparable_to<T> {
-    def compare(other: T) : int;
+    def compare(other: T) : int_ref;
 }
 
 interface described {
@@ -22,7 +22,7 @@ class shape : described {
 }
 
 class circle base shape {
-    radius : decimal = 1;
+    radius : double = 1;
 }
 
 // ---- a generic class that uses its type parameter in every position
@@ -30,7 +30,7 @@ class box<T> {
     excuse item : T;
     items : T[]?;
     next : box<T>?;                     // a class that uses itself with its own parameter
-    static made : _int64 = 0;           // one per instance of the class
+    static made : long = 0;           // one per instance of the class
 
     box(first: T) { item = first; }
 
@@ -65,7 +65,7 @@ class cell<T> { excuse value : T; }
 
 // ---- constraints, a generic base class, a generic interface with the class itself as argument
 class shape_box<S base shape> base box<S> : comparable_to<shape_box<S> > {
-    override def compare(other: shape_box<S>) : int { return 0; }
+    override def compare(other: shape_box<S>) : int_ref { return 0; }
 }
 
 class pair_of<A, B base list<A> > {
@@ -74,40 +74,40 @@ class pair_of<A, B base list<A> > {
 }
 
 // ---- an ordinary class below a generic one, and one that implements a generic interface
-class numbers base cell<_int64> { }     // a plain number as type argument: `value` is a number field there
+class numbers base cell<long> { }     // a plain number as type argument: `value` is a number field there
 
 class money : comparable_to<money> {
-    amount : decimal = 0;
-    override def compare(other: money) : int { return 0; }
+    amount : double = 0;
+    override def compare(other: money) : int_ref { return 0; }
 }
 
 // two levels up: holder defines what comparable_to asks for, with its own T
 class holder<T> : comparable_to<T> {
-    override def compare(other: T) : int { return 0; }
+    override def compare(other: T) : int_ref { return 0; }
 }
 class text_holder base holder<string> { }
 
 // ---- an interface that inherits a generic interface
 interface ordered<T> base comparable_to<T> {
-    def before(other: T) : int;
+    def before(other: T) : int_ref;
 }
 class version : ordered<version> {
-    override def compare(other: version) : int { return 0; }
-    override def before(other: version) : int { return 0; }
+    override def compare(other: version) : int_ref { return 0; }
+    override def before(other: version) : int_ref { return 0; }
 }
 
 // ---- the same generic interface twice, with different type arguments: two interfaces
-class two_ways : comparable_to<int>, comparable_to<string> {
-    override def compare(other: int) : int { return 0; }
-    override def compare(other: string) : int { return 0; }
+class two_ways : comparable_to<int_ref>, comparable_to<string> {
+    override def compare(other: int_ref) : int_ref { return 0; }
+    override def compare(other: string) : int_ref { return 0; }
 }
 class either_way<A, B> : comparable_to<A>, comparable_to<B> {
-    override def compare(other: A) : int { return 0; }
-    override def compare(other: B) : int { return 0; }
+    override def compare(other: A) : int_ref { return 0; }
+    override def compare(other: B) : int_ref { return 0; }
     def put(value: A) { }
     def put(value: B) { }               // two functions, as long as A and B differ
 }
-both_ways : either_way<int, string>?;
+both_ways : either_way<int_ref, string>?;
 
 // ---- a type parameter as the base class, or as an interface ("mixin")
 class named_thing {
@@ -115,7 +115,7 @@ class named_thing {
     def label() : string;
 }
 class counted<T> base T {
-    count : _int64 = 0;
+    count : long = 0;
     override def label() : string { return ""; }       // overrides what T has: known per instance
 }
 class also<T> : T {
@@ -142,14 +142,14 @@ b : text_box?;                          // the same class as `a`
 c : same_box[]?;
 d : shape_box<circle>?;
 e : box<box<string> >?;                 // type arguments that are generic themselves
-f : (box<int>, string)(decimal)?;
+f : (box<int_ref>, string)(double)?;
 g : cell<string[]>?;
 h : string[]??;                         // an array whose items may be null
 i : cell<shape?>?;
 j : tools#file?;
-k : pair_of<int, list<int> >?;
+k : pair_of<int_ref, list<int_ref> >?;
 l : dictionary<string, list<circle> >?;
-m : box<(int)(string)>?;
+m : box<(int_ref)(string)>?;
 
 // ---- mutate: members added to the blueprint are in every instance
 mutate box {

@@ -7,10 +7,10 @@ mod app;
  */
 import ( std.io, std.json, std.net, std.net.api )
 
-class plain { n : _int64 = 0; }
+class plain { n : long = 0; }
 
 @json
-class fine { n : _int64 = 0; }
+class fine { n : long = 0; }
 
 @api(base_url: "https://x.test")
 interface body_without_json {                           // E0718: the body is a class without @json
@@ -38,7 +38,7 @@ interface route_not_filled {                            // E0718: nothing fills 
 @api(base_url: "https://x.test")
 interface path_not_in_route {                           // E0718: @path("id"), and the route has no {id}
     @GET("/things")
-    def one(@path("id") id: _int64) : fine;
+    def one(@path("id") id: long) : fine;
 }
 
 @api(base_url: "https://x.test")
@@ -94,7 +94,7 @@ class server_name_taken {                               // E0718: @server writes
 @server
 class good_server {
     @GET("/things/{id}")
-    def one(id: _int64, @query("q") words: string?, asked: http_exchange) : fine? { return null; }
+    def one(id: long, @query("q") words: string?, asked: http_exchange) : fine? { return null; }
 
     @POST("/things") @status(201)
     def add(thing: fine) : fine { return thing; }
@@ -103,7 +103,7 @@ class good_server {
 @api(base_url: "https://x.test")
 interface good {
     @GET("/things/{id}")
-    def one(id: _int64, @query("q") words: string?) : fine?;
+    def one(id: long, @query("q") words: string?) : fine?;
 
     @POST("/things")
     def add(thing: fine) : fine;

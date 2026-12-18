@@ -20,19 +20,19 @@ import ( std.io, std.data, platform.kernel )
  * Java: KeyPairGenerator "Ed25519" (15+); Go: crypto/ed25519 (it keeps seed + public as the "private key": here that is seed()).
  */
 class ed25519_public_key : public_key, verifier {
-    private raw : _int8[];
+    private raw : char[];
 
-    private ed25519_public_key(raw: _int8[]) {
+    private ed25519_public_key(raw: char[]) {
         self->raw = raw;
     }
 
     /** a public key from its 32 bytes */
-    static def from_bytes(bytes: _int8[]?) : ed25519_public_key {
+    static def from_bytes(bytes: char[]?) : ed25519_public_key {
         if(sizeof(bytes) != 32) { throw new crypto_exception("an Ed25519 public key is 32 bytes, not " + sizeof(bytes)); }
         return new ed25519_public_key(native_crypto.copy_of(bytes));
     }
 
-    static def from_der(bytes: _int8[]?) : ed25519_public_key {
+    static def from_der(bytes: char[]?) : ed25519_public_key {
         key : public_key = keys.public_key_from_der(bytes);
         if(!(key is ed25519_public_key)) { throw new crypto_exception("this is not an Ed25519 key but " + key.algorithm()); }
         return key as ed25519_public_key;
@@ -47,13 +47,13 @@ class ed25519_public_key : public_key, verifier {
     override def algorithm() : string { return "Ed25519"; }
 
     /** the 32 bytes */
-    def bytes() : _int8[] { return native_crypto.copy_of(raw); }
+    def bytes() : char[] { return native_crypto.copy_of(raw); }
 
-    override def to_der() : _int8[] { return keys.spki(keys.OID_ED25519, null, raw); }
+    override def to_der() : char[] { return keys.spki(keys.OID_ED25519, null, raw); }
     override def to_pem() : string { return pem.encode("PUBLIC KEY", to_der()); }
 
     /** is `signature` (64 bytes) the signature of `message` under this key? */
-    override def verify(message: _int8[]?, signature: _int8[]?) : bool {
+    override def verify(message: char[]?, signature: char[]?) : bool {
         if(sizeof(signature) != 64) { return false; }
         return native_crypto.call(124, raw, signature, message, null, 0, 0).answer == 1;
     }
@@ -61,10 +61,10 @@ class ed25519_public_key : public_key, verifier {
 
 /** The private half of Ed25519: the 32 byte seed. See ed25519_public_key for what Ed25519 is and does. */
 class ed25519_private_key : private_key, signer {
-    private seed_bytes : _int8[];
+    private seed_bytes : char[];
     private public_cache : ed25519_public_key?;
 
-    private ed25519_private_key(seed: _int8[]) {
+    private ed25519_private_key(seed: char[]) {
         seed_bytes = seed;
         public_cache = ed25519_public_key.from_bytes(native_crypto.bytes_of(native_crypto.call(122, seed, null, null, null, 0, 0)));
     }
@@ -75,12 +75,12 @@ class ed25519_private_key : private_key, signer {
     }
 
     /** the key of a 32 byte seed (any 32 bytes are a key: make them with secure_random) */
-    static def from_seed(seed: _int8[]?) : ed25519_private_key {
+    static def from_seed(seed: char[]?) : ed25519_private_key {
         if(sizeof(seed) != 32) { throw new crypto_exception("an Ed25519 seed is 32 bytes, not " + sizeof(seed)); }
         return new ed25519_private_key(native_crypto.copy_of(seed));
     }
 
-    static def from_der(bytes: _int8[]?) : ed25519_private_key {
+    static def from_der(bytes: char[]?) : ed25519_private_key {
         key : private_key = keys.private_key_from_der(bytes);
         if(!(key is ed25519_private_key)) { throw new crypto_exception("this is not an Ed25519 key but " + key.algorithm()); }
         return key as ed25519_private_key;
@@ -95,17 +95,17 @@ class ed25519_private_key : private_key, signer {
     override def algorithm() : string { return "Ed25519"; }
 
     /** the 32 byte seed */
-    def seed() : _int8[] { return native_crypto.copy_of(seed_bytes); }
+    def seed() : char[] { return native_crypto.copy_of(seed_bytes); }
 
     override def public_part() : public_key { return public_cache!!; }
     def ed25519_public() : ed25519_public_key { return public_cache!!; }
 
     /** PKCS#8 (RFC 8410): the seed in an octet string in an octet string */
-    override def to_der() : _int8[] { return keys.pkcs8(keys.OID_ED25519, null, der.octet_string(seed_bytes)); }
+    override def to_der() : char[] { return keys.pkcs8(keys.OID_ED25519, null, der.octet_string(seed_bytes)); }
     override def to_pem() : string { return pem.encode("PRIVATE KEY", to_der()); }
 
     /** the 64 byte signature of the message */
-    override def sign(message: _int8[]?) : _int8[] {
+    override def sign(message: char[]?) : char[] {
         return native_crypto.bytes_of(native_crypto.call(123, seed_bytes, message, null, null, 0, 0));
     }
 }
@@ -128,13 +128,13 @@ class ed25519_private_key : private_key, signer {
  * Go: crypto/ecdh X25519(); Java: KeyAgreement "X25519" (11+).
  */
 class x25519_public_key : public_key {
-    private raw : _int8[];
+    private raw : char[];
 
-    private x25519_public_key(raw: _int8[]) {
+    private x25519_public_key(raw: char[]) {
         self->raw = raw;
     }
 
-    static def from_bytes(bytes: _int8[]?) : x25519_public_key {
+    static def from_bytes(bytes: char[]?) : x25519_public_key {
         if(sizeof(bytes) != 32) { throw new crypto_exception("an X25519 public key is 32 bytes, not " + sizeof(bytes)); }
         return new x25519_public_key(native_crypto.copy_of(bytes));
     }
@@ -146,16 +146,16 @@ class x25519_public_key : public_key {
     }
 
     override def algorithm() : string { return "X25519"; }
-    def bytes() : _int8[] { return native_crypto.copy_of(raw); }
-    override def to_der() : _int8[] { return keys.spki(keys.OID_X25519, null, raw); }
+    def bytes() : char[] { return native_crypto.copy_of(raw); }
+    override def to_der() : char[] { return keys.spki(keys.OID_X25519, null, raw); }
     override def to_pem() : string { return pem.encode("PUBLIC KEY", to_der()); }
 }
 
 class x25519_private_key : private_key {
-    private secret : _int8[];
+    private secret : char[];
     private public_cache : x25519_public_key?;
 
-    private x25519_private_key(secret: _int8[]) {
+    private x25519_private_key(secret: char[]) {
         self->secret = secret;
         public_cache = x25519_public_key.from_bytes(native_crypto.bytes_of(native_crypto.call(121, secret, null, null, null, 0, 0)));
     }
@@ -165,7 +165,7 @@ class x25519_private_key : private_key {
     }
 
     /** the key of 32 random bytes (the bytes are "clamped" as the RFC says when they are used: any 32 bytes work) */
-    static def from_bytes(bytes: _int8[]?) : x25519_private_key {
+    static def from_bytes(bytes: char[]?) : x25519_private_key {
         if(sizeof(bytes) != 32) { throw new crypto_exception("an X25519 private key is 32 bytes, not " + sizeof(bytes)); }
         return new x25519_private_key(native_crypto.copy_of(bytes));
     }
@@ -177,14 +177,14 @@ class x25519_private_key : private_key {
     }
 
     override def algorithm() : string { return "X25519"; }
-    def bytes() : _int8[] { return native_crypto.copy_of(secret); }
+    def bytes() : char[] { return native_crypto.copy_of(secret); }
     override def public_part() : public_key { return public_cache!!; }
     def x25519_public() : x25519_public_key { return public_cache!!; }
-    override def to_der() : _int8[] { return keys.pkcs8(keys.OID_X25519, null, der.octet_string(secret)); }
+    override def to_der() : char[] { return keys.pkcs8(keys.OID_X25519, null, der.octet_string(secret)); }
     override def to_pem() : string { return pem.encode("PRIVATE KEY", to_der()); }
 
     /** the 32 shared secret bytes with the other party's public key (derive keys from them with hkdf) */
-    def agree(other: x25519_public_key) : _int8[] {
+    def agree(other: x25519_public_key) : char[] {
         answer : native_answer = native_crypto.call(120, secret, other.bytes(), null, null, 0, 0);
         if(answer.answer != 1) { throw new crypto_exception("the other public key is a point of small order: no shared secret"); }
         return native_crypto.bytes_of(answer);

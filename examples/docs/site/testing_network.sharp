@@ -2,13 +2,13 @@ mod app;
 
 import ( std.testing, std.net )
 
-class rate { value : decimal = 0; }
+class rate { value : double = 0; }
 
 // the program: it asks a server
 class exchange_rates base http_service {
     exchange_rates() { base_url("https://api.rates.example"); }
 
-    def euro() : decimal { return GET<rate>("/latest/{code}") { path("code", "EUR"); }.value; }
+    def euro() : double { return GET<rate>("/latest/{code}") { path("code", "EUR"); }.value; }
 }
 
 tests "rates" {

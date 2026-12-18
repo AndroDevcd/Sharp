@@ -9,12 +9,12 @@ mod std.image;
  * A BMP is 4 bytes a pixel plus 122 bytes: the format for a program that wants something every tool opens, not a small file.
  */
 class bmp_writer {
-    private static def put16(out: _int8[], at: _int64, v: _int64) {
+    private static def put16(out: char[], at: long, v: long) {
         out[at] = v & 255;
         out[at + 1] = (v >> 8) & 255;
     }
 
-    private static def put32(out: _int8[], at: _int64, v: _int64) {
+    private static def put32(out: char[], at: long, v: long) {
         out[at] = v & 255;
         out[at + 1] = (v >> 8) & 255;
         out[at + 2] = (v >> 16) & 255;
@@ -22,10 +22,10 @@ class bmp_writer {
     }
 
     /** the file for `width` x `height` RGBA pixels */
-    static def write(width: _int64, height: _int64, pixels: _int8[]) : _int8[] {
+    static def write(width: long, height: long, pixels: char[]) : char[] {
         data := width * height * 4;
         if(data + 122 > 2147483000) { throw new image_limit_exception("the picture is too large for a BMP file in an array"); }
-        out := new _int8[122 + data];
+        out := new char[122 + data];
         out[0] = 0x42;
         out[1] = 0x4D;
         put32(out, 2, 122 + data);
@@ -45,10 +45,10 @@ class bmp_writer {
         put32(out, 66, 0xFF000000);           // alpha
         put32(out, 70, 0x73524742);           // "sRGB"
         row := width * 4;
-        for(y : _int64 = 0; y < height; y++) {
+        for(y : long = 0; y < height; y++) {
             from := (height - 1 - y) * row;
             to := 122 + y * row;
-            for(x : _int64 = 0; x < width; x++) {
+            for(x : long = 0; x < width; x++) {
                 s := from + x * 4;
                 d := to + x * 4;
                 out[d] = pixels[s + 2];

@@ -20,7 +20,7 @@ import (
  * null). Calling one is `calld`:
  *
  *      f := twice;             %f = new function_value; %f.address = <address of twice>
- *      g := { x: _int64 -> x * 2 };   the same, with the lambda's own function
+ *      g := { x: long -> x * 2 };   the same, with the lambda's own function
  *      f(21)                   pushl %f; ipushl 21; calld 1; ipopl %t
  *
  * `calld n` takes the value out from under its n arguments, pushes the
@@ -38,7 +38,7 @@ import (
  */
 
 /** `twice` used as a value: a function value of it, capturing nothing */
-def function_reference_value(g: generator, e: bound_function_reference) : _int64 {
+def function_reference_value(g: generator, e: bound_function_reference) : long {
     return function_value_of(g, e.function, e);
 }
 
@@ -47,9 +47,9 @@ def function_reference_value(g: generator, e: bound_function_reference) : _int64
  * around it carries the closure record it needs in `captured` (6.12): `calld`
  * hands that record to the lambda as its hidden last argument.
  */
-def lambda_value(g: generator, e: bound_lambda) : _int64 {
-    record : _int64 = record_for_lambda(g, e);
-    made : _int64 = function_value_of(g, e.function, e);
+def lambda_value(g: generator, e: bound_lambda) : long {
+    record : long = record_for_lambda(g, e);
+    made : long = function_value_of(g, e.function, e);
     if(record >= 0) {
         captured := function_value_field(g, "captured");
         if(captured == null) { g.stop("a function value (platform.kernel#function_value has no field `captured`)", e.unit, e.node); }
@@ -71,11 +71,11 @@ def function_value_field(g: generator, name: string) : sharp_field? {
 }
 
 /** a new function value whose `address` is `function`'s, nothing captured */
-def function_value_of(g: generator, function: sharp_function, at: bound_expression) : _int64 {
+def function_value_of(g: generator, function: sharp_function, at: bound_expression) : long {
     if(function.address <= 0) {
         g.stop("a function value of `" + function.full_name() + "`, which is not in the executable", at.unit, at.node);
     }
-    target : _int64 = make_function_value(g, function);
+    target : long = make_function_value(g, function);
     if(target < 0) { g.stop("a function value (the class platform.kernel#function_value is missing)", at.unit, at.node); }
     return target;
 }
@@ -85,7 +85,7 @@ def function_value_of(g: generator, function: sharp_function, at: bound_expressi
  * the program has no function_value class (only a program without the
  * library). Its `captured` stays null (`newclass` sets every reference to null).
  */
-def make_function_value(g: generator, function: sharp_function) : _int64 {
+def make_function_value(g: generator, function: sharp_function) : long {
     module := g.layout.analysed.prog.find_module("platform.kernel");
     if(module == null) { return 0 - 1; }
     value_class := class_named(module!!, "function_value");
@@ -93,9 +93,9 @@ def make_function_value(g: generator, function: sharp_function) : _int64 {
     address_field := field_named(value_class!!, "address");
     if(address_field == null || address_field!!.address < 0) { return 0 - 1; }
 
-    made : _int64 = g.b.temp(SLOT_REF);
+    made : long = g.b.temp(SLOT_REF);
     g.b.new_object(made, value_class!!);
-    address : _int64 = g.b.temp(SLOT_INT);
+    address : long = g.b.temp(SLOT_INT);
     g.b.int_constant(address, function.address);
     g.b.set_field(made, address_field!!, address, NARROW_NONE);
     g.b.release(address);
@@ -110,7 +110,7 @@ def make_function_value(g: generator, function: sharp_function) : _int64 {
  * `result_dropper_for`). Null stays null. Any other conversion of that kind
  * changes nothing: the result is read as it is.
  */
-def result_dropped(g: generator, value: _int64, how: conversion, at: bound_expression) : _int64 {
+def result_dropped(g: generator, value: long, how: conversion, at: bound_expression) : long {
     if(how.function == null) { return value; }
     if(how.function!!.address <= 0) {
         g.stop("a function value whose result is dropped (`" + how.function!!.name + "` is not in the executable)", at.unit, at.node);
@@ -118,19 +118,19 @@ def result_dropped(g: generator, value: _int64, how: conversion, at: bound_expre
     captured := function_value_field(g, "captured");
     if(captured == null) { g.stop("a function value (platform.kernel#function_value has no field `captured`)", at.unit, at.node); }
 
-    wrapped : _int64 = g.b.temp(SLOT_REF);
-    past : _int64 = 0 - 1;
+    wrapped : long = g.b.temp(SLOT_REF);
+    past : long = 0 - 1;
     if(how.from.is_nullable == 1) {
         g.b.copy(wrapped, value, NARROW_NONE);
         past = g.b.new_label();
-        missing : _int64 = g.b.temp(SLOT_INT);
+        missing : long = g.b.temp(SLOT_INT);
         test := g.b.emit(IR_IS_NULL);
         test.target = missing;
         test.first = value;
         g.b.jump_if(missing, past);
         g.b.release(missing);
     }
-    made : _int64 = function_value_of(g, how.function!!, at);
+    made : long = function_value_of(g, how.function!!, at);
     g.b.set_field(made, captured!!, value, NARROW_NONE);
     g.b.copy(wrapped, made, NARROW_NONE);
     g.b.release(made);
@@ -144,15 +144,15 @@ def result_dropped(g: generator, value: _int64, how: conversion, at: bound_expre
  * left to right (each already converted to its parameter), then `calld`.
  * `used` 0: the result, if any, is dropped (`pop`).
  */
-def value_call_value(g: generator, e: bound_value_call, used: _int64) : _int64 {
-    callee : _int64 = held_over_all(g, value_of(g, e.callee), e.arguments, 0);
+def value_call_value(g: generator, e: bound_value_call, used: long) : long {
+    callee : long = held_over_all(g, value_of(g, e.callee), e.arguments, 0);
     if(g.b.kind_of(callee) != SLOT_REF) { g.stop("a call of something that is not a function value", e.unit, e.node); }
     arguments := new number_list();
     add_arguments(g, arguments, e.arguments);
     release_all(g, arguments);
     g.b.release(callee);
-    returns : _int64 = !e.type.is_nil();
-    target : _int64 = 0 - 1;
+    returns : long = !e.type.is_nil();
+    target : long = 0 - 1;
     if(used == 1 && returns == 1) { target = g.temp_for(e.type); }
     g.line_of_node(e.unit, e.node);
     call := g.b.emit(IR_CALL_VALUE);
@@ -165,7 +165,7 @@ def value_call_value(g: generator, e: bound_value_call, used: _int64) : _int64 {
 
 /** the field of a class written with this name; null when it has none */
 def field_named(holder: sharp_class, name: string) : sharp_field? {
-    for(i : _int64 = 0; i < holder.fields.size(); i++) {
+    for(i : long = 0; i < holder.fields.size(); i++) {
         if(holder.fields.at(i).name == name) { return holder.fields.at(i); }
     }
     return null;
@@ -173,7 +173,7 @@ def field_named(holder: sharp_class, name: string) : sharp_field? {
 
 /** the class of a module written with this name; null when it has none */
 def class_named(module: sharp_module, name: string) : sharp_class? {
-    for(i : _int64 = 0; i < module.classes.size(); i++) {
+    for(i : long = 0; i < module.classes.size(); i++) {
         if(module.classes.at(i).name == name) { return module.classes.at(i); }
     }
     return null;

@@ -14,7 +14,7 @@ import ( std.io )
  *
  *     def main(args: string[]) {
  *         run_blocking({ ->                         // returns when everything inside is done
- *             for(i : _int64 = 0; i < 10000; i++) {
+ *             for(i : long = 0; i < 10000; i++) {
  *                 launch({ -> hits.increment(); }); // 10,000 coroutines, children of run_blocking
  *             }
  *
@@ -201,6 +201,10 @@ def start_coroutine(coroutine: job, owner: job?, where: coroutine_dispatcher?) :
     p := parent_job!!;
 
     placer := where;
+    if(placer == null && global_scope.is_root(p)) {
+        // a top level coroutine: the shared pool asked for each time (a test may have put its own in place: std.testing test_dispatchers())
+        placer = dispatchers.default_pool();
+    }
     if(placer == null) {
         placer = p.dispatcher;
     }
@@ -260,7 +264,7 @@ def run_blocking(block: ()()) {
 
     outer := current_job();
     error : throwable? = null;
-    cancellation : _int64 = 0;
+    cancellation : long = 0;
 
     // the block is called from here and not from a helper shared with the other
     // scope functions, see THE NESTING RULE in scope/scopes.sharp
@@ -320,14 +324,14 @@ private def finish_context(work: job) {
  * Kotlin: joinAll(a, b, c)
  */
 def join_all(jobs: job[]) {
-    for(i : _int64 = 0; i < sizeof(jobs); i++) {
+    for(i : long = 0; i < sizeof(jobs); i++) {
         jobs[i].join();
     }
 }
 
 /** join_all() for a list of jobs. Kotlin: jobs.joinAll() */
 def join_all(jobs: list<job>) {
-    for(i : _int64 = 0; i < jobs.size(); i++) {
+    for(i : long = 0; i < jobs.size(); i++) {
         jobs.at(i).join();
     }
 }

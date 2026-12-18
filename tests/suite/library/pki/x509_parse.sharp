@@ -7,17 +7,17 @@ import ( std.testing, std.io, std.data, std.crypto, std.pki, suite.library.pki.f
  * reader refuses.
  */
 
-def from_hex(text: string) : _int8[] {
-    if(text.size() == 0) { return new _int8[0]; }
+def from_hex(text: string) : char[] {
+    if(text.size() == 0) { return new char[0]; }
     return hex.decode_bytes(text)!!;
 }
 
-def to_hex(data: _int8[]?) : string { return hex.encode_bytes(data); }
+def to_hex(data: char[]?) : string { return hex.encode_bytes(data); }
 
 /** the DER of a PEM certificate */
-def der_of(pem_text: string) : _int8[] { return pem_codec.decode_one(pem_text, "CERTIFICATE"); }
+def der_of(pem_text: string) : char[] { return pem_codec.decode_one(pem_text, "CERTIFICATE"); }
 
-def parse_reason(bytes: _int8[]) : string {
+def parse_reason(bytes: char[]) : string {
     try {
         x509_certificate.parse_der(bytes);
         return "parsed";
@@ -174,7 +174,7 @@ tests "suite.library.pki.x509_parse" {
 
     tests "refusals" {
         test "garbage is malformed" {
-            expect(parse_reason(new _int8[0])).should_be("malformed");
+            expect(parse_reason(new char[0])).should_be("malformed");
             expect(parse_reason(from_hex("3000"))).should_be("malformed");
             expect(parse_reason(from_hex("0500"))).should_be("malformed");
             expect(parse_reason(from_hex("30030201"))).should_be("malformed");
@@ -183,8 +183,8 @@ tests "suite.library.pki.x509_parse" {
             expect(parse_reason(native_crypto.join(der_of(pki_fixtures.rsa_leaf), from_hex("00")))).should_be("malformed");
         }
         test "a truncated certificate at every length" {
-            full : _int8[] = der_of(pki_fixtures.ec_leaf);
-            for(n : _int64 = 0; n < sizeof(full); n = n + 7) {
+            full : char[] = der_of(pki_fixtures.ec_leaf);
+            for(n : long = 0; n < sizeof(full); n = n + 7) {
                 expect(parse_reason(native_crypto.slice(full, 0, n))).should_be("malformed");
             }
         }
@@ -193,9 +193,9 @@ tests "suite.library.pki.x509_parse" {
             expect_throws<certificate_exception>() { x509_certificate.parse_pem(pki_fixtures.csr); };
         }
         test "every single byte flipped either fails to parse or changes something, and never crashes" {
-            full : _int8[] = der_of(pki_fixtures.ed_leaf);
-            for(i : _int64 = 0; i < sizeof(full); i++) {
-                copy : _int8[] = native_crypto.copy_of(full);
+            full : char[] = der_of(pki_fixtures.ed_leaf);
+            for(i : long = 0; i < sizeof(full); i++) {
+                copy : char[] = native_crypto.copy_of(full);
                 copy[i] = copy[i] ^ 0x55;
                 try {
                     x509_certificate.parse_der(copy);

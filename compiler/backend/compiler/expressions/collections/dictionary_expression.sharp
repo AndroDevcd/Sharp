@@ -26,14 +26,14 @@ import (
  * per `key : value`. The key and value types are the ones written after
  * `as`, or else the types of the FIRST pair. A later pair whose key (or
  * value) does not fit the type so far, while the type so far fits IT, widens
- * the type to its own (`{ "a" : 1, "b" : 2.5 }` has `double` values).
+ * the type to its own (`{ "a" : 1, "b" : 2.5 }` has `double_ref` values).
  *
  * Types that were not written are then given their OBJECT form, as
  * `name := value` does (conversions/inferred_types.sharp): text is a
- * `string`, a whole number an `int`, a number with a fraction a `double`. A
+ * `string`, a whole number an `int_ref`, a number with a fraction a `double_ref`. A
  * dictionary looks its keys up by `hash_code()` and `==`, which a plain number or
  * a plain text array does not have. (Until November 2026 they stayed plain
- * - dictionary<_int8[], _int32> - and a dictionary could not look anything up.)
+ * - dictionary<char[], int> - and a dictionary could not look anything up.)
  * Then every key and value must convert to its type (a construction
  * included).
  *
@@ -42,27 +42,27 @@ import (
  *
  *      C++ comparison: compiler/expressions/dictionary_expression.cpp.
  */
-def analyse_dictionary(context: analysis_context, node: _int64) : bound_expression {
+def analyse_dictionary(context: analysis_context, node: long) : bound_expression {
     tree : syntax_tree = context.tree;
     error_type : resolved_type = context.session.types.error_type;
     key_type : resolved_type? = null;
     value_type : resolved_type? = null;
     keys := new list<bound_expression>();
     values := new list<bound_expression>();
-    written_types : _int64 = 0;
+    written_types : long = 0;
 
-    child : _int64 = tree.first_child!![node];
+    child : long = tree.first_child!![node];
     while(child >= 0) {
-        kind : _int64 = tree.kinds!![child];
+        kind : long = tree.kinds!![child];
         if(kind == N_DICTIONARY_TYPE) {
-            first_type : _int64 = tree.child_of_kind(child, N_TYPE);
+            first_type : long = tree.child_of_kind(child, N_TYPE);
             if(first_type >= 0 && tree.next_sibling!![first_type] >= 0) {
                 key_type = resolve_type_at(context, first_type);
                 value_type = resolve_type_at(context, tree.next_sibling!![first_type]);
                 written_types = 1;
             }
         } else if(kind == N_DICTIONARY_PAIR) {
-            key_node : _int64 = tree.first_child!![child];
+            key_node : long = tree.first_child!![child];
             key := analyse_value(context, key_node, null);
             value := analyse_value(context, tree.next_sibling!![key_node], null);
             keys.add(key);
@@ -83,7 +83,7 @@ def analyse_dictionary(context: analysis_context, node: _int64) : bound_expressi
     if(key_type == null || value_type == null || key_type!!.kind == RT_NULL || value_type!!.kind == RT_NULL) {
         d := problem_at(context, "E0419", "the types of this dictionary cannot be told", node);
         d.with_label("no pair says what its keys and values are");
-        d.with_help("write the types: `{ as <string, int> : }`, or start with a pair whose key and value are not null");
+        d.with_help("write the types: `{ as <string, int_ref> : }`, or start with a pair whose key and value are not null");
         report(context, d);
         return new bound_error(context.unit, node, error_type);
     }
@@ -92,8 +92,8 @@ def analyse_dictionary(context: analysis_context, node: _int64) : bound_expressi
 }
 
 /**
- * The object form of a key or value type nobody wrote: `string` for text, `int`
- * (`long` for 64 bits) for a whole number, `double` for a number with a fraction.
+ * The object form of a key or value type nobody wrote: `string` for text, `int_ref`
+ * (`long_ref` for 64 bits) for a whole number, `double_ref` for a number with a fraction.
  * Every other type, a class above all, is given back as it is.
  */
 def object_form(context: analysis_context, type: resolved_type) : resolved_type {
@@ -121,8 +121,8 @@ def widened(context: analysis_context, so_far: resolved_type?, given: resolved_t
 }
 
 /** the instances of pair and dictionary, the constructors, every key and value converted */
-def build_dictionary(context: analysis_context, node: _int64, key_type: resolved_type, value_type: resolved_type,
-                     keys: list<bound_expression>, values: list<bound_expression>, written_types: _int64) : bound_expression {
+def build_dictionary(context: analysis_context, node: long, key_type: resolved_type, value_type: resolved_type,
+                     keys: list<bound_expression>, values: list<bound_expression>, written_types: long) : bound_expression {
     error_type : resolved_type = context.session.types.error_type;
     known : well_known_classes = context.session.known;
     if(known.pair_class == null || known.dictionary_class == null) { return new bound_error(context.unit, node, error_type); }
@@ -140,8 +140,8 @@ def build_dictionary(context: analysis_context, node: _int64, key_type: resolved
     pair_constructor : sharp_function? = null;
     converted_keys := new list<bound_expression>();
     converted_values := new list<bound_expression>();
-    failed : _int64 = 0;
-    for(i : _int64 = 0; i < keys.size(); i++) {
+    failed : long = 0;
+    for(i : long = 0; i < keys.size(); i++) {
         key := fitted(context, keys.at(i), key_type, "key", written_types);
         value := fitted(context, values.at(i), value_type, "value", written_types);
         if(key == null || value == null) {
@@ -181,12 +181,12 @@ def build_dictionary(context: analysis_context, node: _int64, key_type: resolved
  * A key or value converted to the dictionary's key or value type; null
  * (E0419, reported) when it does not fit.
  *
- * @param written_types  1 when the literal wrote its types (`{ as <string, int> ... }`):
+ * @param written_types  1 when the literal wrote its types (`{ as <string, int_ref> ... }`):
  *                       then those are what the value has to fit, and the note says so
  *                       rather than proposing what was already written
  */
 def fitted(context: analysis_context, value: bound_expression, wanted: resolved_type, what: string,
-           written_types: _int64) : bound_expression? {
+           written_types: long) : bound_expression? {
     if(value.type.kind == RT_ERROR) { return value; }
     how := find_conversion(context.session, value.type, wanted, 1);
     if(how.converts()) { return apply_conversion(context, value, how); }
@@ -199,7 +199,7 @@ def fitted(context: analysis_context, value: bound_expression, wanted: resolved_
         d.with_note("the " + what + "s of this dictionary are the type written after `as`");
     } else {
         // the form the parser takes: `as <k, v>` and then the first pair, with no `:` between
-        d.with_note("the types of a dictionary literal are those of its first pair, unless they are written after `as`, with no `:` before the first pair: `{ as <string, int> \"a\" : 1 }`");
+        d.with_note("the types of a dictionary literal are those of its first pair, unless they are written after `as`, with no `:` before the first pair: `{ as <string, int_ref> \"a\" : 1 }`");
     }
     report(context, d);
     return null;

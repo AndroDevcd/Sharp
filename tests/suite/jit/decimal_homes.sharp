@@ -12,10 +12,10 @@ import ( std.testing, std.io )
  */
 
 /** the sums of ten decimals, one loop: out[k] = n * (k + 0.5) */
-def ten_sums(n: _int64, out: decimal[]) {
-    a0 : decimal = 0; a1 : decimal = 0; a2 : decimal = 0; a3 : decimal = 0; a4 : decimal = 0;
-    a5 : decimal = 0; a6 : decimal = 0; a7 : decimal = 0; a8 : decimal = 0; a9 : decimal = 0;
-    for(i : _int64 = 0; i < n; i++) {
+def ten_sums(n: long, out: double[]) {
+    a0 : double = 0; a1 : double = 0; a2 : double = 0; a3 : double = 0; a4 : double = 0;
+    a5 : double = 0; a6 : double = 0; a7 : double = 0; a8 : double = 0; a9 : double = 0;
+    for(i : long = 0; i < n; i++) {
         a0 = a0 + 0.5; a1 = a1 + 1.5; a2 = a2 + 2.5; a3 = a3 + 3.5; a4 = a4 + 4.5;
         a5 = a5 + 5.5; a6 = a6 + 6.5; a7 = a7 + 7.5; a8 = a8 + 8.5; a9 = a9 + 9.5;
     }
@@ -24,10 +24,10 @@ def ten_sums(n: _int64, out: decimal[]) {
 }
 
 /** twelve: more than there are registers, so two of them live in memory */
-def twelve_sums(n: _int64, out: decimal[]) {
-    a0 : decimal = 0; a1 : decimal = 0; a2 : decimal = 0; a3 : decimal = 0; a4 : decimal = 0; a5 : decimal = 0;
-    a6 : decimal = 0; a7 : decimal = 0; a8 : decimal = 0; a9 : decimal = 0; a10 : decimal = 0; a11 : decimal = 0;
-    for(i : _int64 = 0; i < n; i++) {
+def twelve_sums(n: long, out: double[]) {
+    a0 : double = 0; a1 : double = 0; a2 : double = 0; a3 : double = 0; a4 : double = 0; a5 : double = 0;
+    a6 : double = 0; a7 : double = 0; a8 : double = 0; a9 : double = 0; a10 : double = 0; a11 : double = 0;
+    for(i : long = 0; i < n; i++) {
         a0 = a0 + 0.5; a1 = a1 + 1.5; a2 = a2 + 2.5; a3 = a3 + 3.5; a4 = a4 + 4.5; a5 = a5 + 5.5;
         a6 = a6 + 6.5; a7 = a7 + 7.5; a8 = a8 + 8.5; a9 = a9 + 9.5; a10 = a10 + 10.5; a11 = a11 + 11.5;
     }
@@ -36,34 +36,34 @@ def twelve_sums(n: _int64, out: decimal[]) {
 }
 
 /** a compiled function with decimals of its own, called from a loop that has eight of its own alive: returns i + 6 */
-def callee(i: _int64) : decimal {
-    b0 : decimal = 0; b1 : decimal = 0; b2 : decimal = 0; b3 : decimal = 0; b4 : decimal = 0; b5 : decimal = 0;
-    for(k : _int64 = 0; k < 4; k++) {
+def callee(i: long) : double {
+    b0 : double = 0; b1 : double = 0; b2 : double = 0; b3 : double = 0; b4 : double = 0; b5 : double = 0;
+    for(k : long = 0; k < 4; k++) {
         b0 = b0 + 0.25; b1 = b1 + 0.25; b2 = b2 + 0.25; b3 = b3 + 0.25; b4 = b4 + 0.25; b5 = b5 + 0.25;
     }
     return b0 + b1 + b2 + b3 + b4 + b5 + i;
 }
 
 /** out[k] = sum over i of (k + 0.5 + (i + 6)): the callee runs between every two additions */
-def sums_across_calls(n: _int64, out: decimal[]) {
-    a0 : decimal = 0; a1 : decimal = 0; a2 : decimal = 0; a3 : decimal = 0;
-    a4 : decimal = 0; a5 : decimal = 0; a6 : decimal = 0; a7 : decimal = 0;
-    for(i : _int64 = 0; i < n; i++) {
+def sums_across_calls(n: long, out: double[]) {
+    a0 : double = 0; a1 : double = 0; a2 : double = 0; a3 : double = 0;
+    a4 : double = 0; a5 : double = 0; a6 : double = 0; a7 : double = 0;
+    for(i : long = 0; i < n; i++) {
         a0 = a0 + 0.5 + callee(i); a1 = a1 + 1.5 + callee(i); a2 = a2 + 2.5 + callee(i); a3 = a3 + 3.5 + callee(i);
         a4 = a4 + 4.5 + callee(i); a5 = a5 + 5.5 + callee(i); a6 = a6 + 6.5 + callee(i); a7 = a7 + 7.5 + callee(i);
     }
     out[0] = a0; out[1] = a1; out[2] = a2; out[3] = a3; out[4] = a4; out[5] = a5; out[6] = a6; out[7] = a7;
 }
 
-def sometimes_throws(i: _int64) : decimal {
+def sometimes_throws(i: long) : double {
     if(i % 7 == 0) { throw new illegal_state_exception("seven"); }
     return 0.25;
 }
 
 /** six decimals alive across a try that catches an exception on every seventh trip */
-def sums_across_exceptions(n: _int64, out: decimal[]) {
-    a0 : decimal = 0; a1 : decimal = 0; a2 : decimal = 0; a3 : decimal = 0; a4 : decimal = 0; a5 : decimal = 0;
-    for(i : _int64 = 0; i < n; i++) {
+def sums_across_exceptions(n: long, out: double[]) {
+    a0 : double = 0; a1 : double = 0; a2 : double = 0; a3 : double = 0; a4 : double = 0; a5 : double = 0;
+    for(i : long = 0; i < n; i++) {
         a0 = a0 + 0.5; a1 = a1 + 1.5; a2 = a2 + 2.5;
         try {
             a3 = a3 + sometimes_throws(i);
@@ -76,24 +76,24 @@ def sums_across_exceptions(n: _int64, out: decimal[]) {
 }
 
 /** the n-th Fibonacci number, with five decimals alive across the two recursive calls; the extras add up to zero */
-def fib_with_locals(n: _int64) : decimal {
+def fib_with_locals(n: long) : double {
     if(n < 2) { return n; }
-    c0 : decimal = n + 0.5;
-    c1 : decimal = n * 2 + 0.25;
-    c2 : decimal = n * 3 + 0.125;
-    c3 : decimal = n * 4 + 0.75;
-    c4 : decimal = n * 5 + 0.375;
-    x : decimal = fib_with_locals(n - 1);
-    y : decimal = fib_with_locals(n - 2);
-    extra : decimal = (c0 - n - 0.5) + (c1 - n * 2 - 0.25) + (c2 - n * 3 - 0.125) + (c3 - n * 4 - 0.75) + (c4 - n * 5 - 0.375);
+    c0 : double = n + 0.5;
+    c1 : double = n * 2 + 0.25;
+    c2 : double = n * 3 + 0.125;
+    c3 : double = n * 4 + 0.75;
+    c4 : double = n * 5 + 0.375;
+    x : double = fib_with_locals(n - 1);
+    y : double = fib_with_locals(n - 2);
+    extra : double = (c0 - n - 0.5) + (c1 - n * 2 - 0.25) + (c2 - n * 3 - 0.125) + (c3 - n * 4 - 0.75) + (c4 - n * 5 - 0.375);
     return x + y + extra;
 }
 
 /** ten sums, with the thread giving the processor away now and then */
-def ten_sums_with_yields(n: _int64, out: decimal[]) {
-    a0 : decimal = 0; a1 : decimal = 0; a2 : decimal = 0; a3 : decimal = 0; a4 : decimal = 0;
-    a5 : decimal = 0; a6 : decimal = 0; a7 : decimal = 0; a8 : decimal = 0; a9 : decimal = 0;
-    for(i : _int64 = 0; i < n; i++) {
+def ten_sums_with_yields(n: long, out: double[]) {
+    a0 : double = 0; a1 : double = 0; a2 : double = 0; a3 : double = 0; a4 : double = 0;
+    a5 : double = 0; a6 : double = 0; a7 : double = 0; a8 : double = 0; a9 : double = 0;
+    for(i : long = 0; i < n; i++) {
         a0 = a0 + 0.5; a1 = a1 + 1.5; a2 = a2 + 2.5; a3 = a3 + 3.5; a4 = a4 + 4.5;
         a5 = a5 + 5.5; a6 = a6 + 6.5; a7 = a7 + 7.5; a8 = a8 + 8.5; a9 = a9 + 9.5;
         if(i % 2000 == 0) { thread.yield(); }
@@ -103,8 +103,8 @@ def ten_sums_with_yields(n: _int64, out: decimal[]) {
 }
 
 class job {
-    n : _int64 = 0;
-    out : decimal[] = new decimal[10];
+    n : long = 0;
+    out : double[] = new double[10];
 }
 
 def run_job(args: object[]) : int {
@@ -125,43 +125,43 @@ def wait_for(t: thread) {
 
 tests "suite.jit.decimal_homes" {
     test "ten sums in one loop" {
-        out := new decimal[10];
+        out := new double[10];
         ten_sums(200000, out);
-        for(k : _int64 = 0; k < 10; k++) {
+        for(k : long = 0; k < 10; k++) {
             expect(out[k]).named("sum " + k).should_be(200000.0 * (k + 0.5));
         }
     }
 
     test "ten sums again, called twice: the first call leaves nothing behind in the second" {
-        first := new decimal[10];
-        second := new decimal[10];
+        first := new double[10];
+        second := new double[10];
         ten_sums(150000, first);
         ten_sums(150000, second);
-        for(k : _int64 = 0; k < 10; k++) { expect(second[k]).should_be(first[k]); }
+        for(k : long = 0; k < 10; k++) { expect(second[k]).should_be(first[k]); }
     }
 
     test "twelve sums: ten in registers, two in memory" {
-        out := new decimal[12];
+        out := new double[12];
         twelve_sums(200000, out);
-        for(k : _int64 = 0; k < 12; k++) {
+        for(k : long = 0; k < 12; k++) {
             expect(out[k]).named("sum " + k).should_be(200000.0 * (k + 0.5));
         }
     }
 
     test "eight sums kept across calls of a function that has decimals of its own" {
-        out := new decimal[8];
+        out := new double[8];
         sums_across_calls(30000, out);
-        n : decimal = 30000;
-        arithmetic : decimal = n * (n - 1) / 2 + 6 * n;         // the sum of i + 6, i = 0 .. n - 1
-        for(k : _int64 = 0; k < 8; k++) {
+        n : double = 30000;
+        arithmetic : double = n * (n - 1) / 2 + 6 * n;         // the sum of i + 6, i = 0 .. n - 1
+        for(k : long = 0; k < 8; k++) {
             expect(out[k]).named("sum " + k).should_be(30000.0 * (k + 0.5) + arithmetic);
         }
     }
 
     test "six decimals alive across exceptions caught in the loop" {
-        out := new decimal[6];
+        out := new double[6];
         sums_across_exceptions(100000, out);
-        thrown : decimal = 14286;           // i = 0, 7, ... 99995: 100000 / 7 rounded up
+        thrown : double = 14286;           // i = 0, 7, ... 99995: 100000 / 7 rounded up
         expect(out[0]).should_be(100000.0 * 0.5);
         expect(out[1]).should_be(100000.0 * 1.5);
         expect(out[2]).should_be(100000.0 * 2.5);
@@ -177,15 +177,15 @@ tests "suite.jit.decimal_homes" {
     test "the same sums on four threads at once, giving the processor away on the way" {
         jobs := new job[4];
         workers := new thread[4];
-        for(w : _int64 = 0; w < 4; w++) {
+        for(w : long = 0; w < 4; w++) {
             jobs[w] = new job();
             jobs[w].n = 60000 + w * 20000;
             workers[w] = new thread("sums " + w, run_job);
             workers[w].start(one_argument(jobs[w]));
         }
-        for(w : _int64 = 0; w < 4; w++) { wait_for(workers[w]); }
-        for(w : _int64 = 0; w < 4; w++) {
-            for(k : _int64 = 0; k < 10; k++) {
+        for(w : long = 0; w < 4; w++) { wait_for(workers[w]); }
+        for(w : long = 0; w < 4; w++) {
+            for(k : long = 0; k < 10; k++) {
                 expect(jobs[w].out[k]).named("thread " + w + " sum " + k).should_be(jobs[w].n * (k + 0.5));
             }
         }

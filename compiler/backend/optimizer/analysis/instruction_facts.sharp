@@ -37,27 +37,27 @@ import (
  * (`sharp_declaration.optimizer_facts`; worked out for the whole program by
  * passes/calls/pure_functions.sharp, which explains each). 0: nothing known.
  */
-const FACT_WRITES_NOTHING   : _int64 = 1;      // changes nothing that existed before the call
-const FACT_ONLY_INITIALIZES : _int64 = 2;      // ... except that it may run the once-only static part of a class
-const FACT_WRITES_ONLY_SELF : _int64 = 4;      // ... or changes only fields of its own object
-const FACT_READS_NOTHING    : _int64 = 8;      // its result depends on the values of its arguments alone
-const FACT_NEVER_RAISES     : _int64 = 16;     // no exception can leave it
-const FACT_ALWAYS_ENDS      : _int64 = 32;     // no loop, no recursion: it comes back
-const FACT_SAFE_WITH_SELF   : _int64 = 64;     // no exception can leave it as long as its own object is not null
-const FACT_NO_STATIC_PART   : _int64 = 128;    // it never runs the static part of a class (so it may be left out
+const FACT_WRITES_NOTHING   : long = 1;      // changes nothing that existed before the call
+const FACT_ONLY_INITIALIZES : long = 2;      // ... except that it may run the once-only static part of a class
+const FACT_WRITES_ONLY_SELF : long = 4;      // ... or changes only fields of its own object
+const FACT_READS_NOTHING    : long = 8;      // its result depends on the values of its arguments alone
+const FACT_NEVER_RAISES     : long = 16;     // no exception can leave it
+const FACT_ALWAYS_ENDS      : long = 32;     // no loop, no recursion: it comes back
+const FACT_SAFE_WITH_SELF   : long = 64;     // no exception can leave it as long as its own object is not null
+const FACT_NO_STATIC_PART   : long = 128;    // it never runs the static part of a class (so it may be left out
                                                // without a class being set up later than the program says)
 /** a call of such a function whose result nobody reads does nothing at all */
-const FACTS_REMOVABLE       : _int64 = 49;     // FACT_WRITES_NOTHING | FACT_NEVER_RAISES | FACT_ALWAYS_ENDS
+const FACTS_REMOVABLE       : long = 49;     // FACT_WRITES_NOTHING | FACT_NEVER_RAISES | FACT_ALWAYS_ENDS
 
 /** the facts known about the function a direct call goes to; 0 for every other call */
-def facts_of_call(made: ir_instruction) : _int64 {
+def facts_of_call(made: ir_instruction) : long {
     if(made.kind != IR_CALL || made.number != CALL_HOW_DIRECT || made.declaration == null) { return 0; }
     return made.declaration!!.optimizer_facts;
 }
 
 /** the k-th slot the instruction reads (k = 0, 1, ...), or -1 when it reads fewer */
-def slot_read(made: ir_instruction, k: _int64) : _int64 {
-    kind : _int64 = made.kind;
+def slot_read(made: ir_instruction, k: long) : long {
+    kind : long = made.kind;
     if(kind == IR_CALL) {
         if(made.arguments == null || k >= made.arguments!!.count) { return 0 - 1; }
         return made.arguments!!.at(k);
@@ -107,8 +107,8 @@ def slot_read(made: ir_instruction, k: _int64) : _int64 {
 }
 
 /** the k-th slot read becomes `slot` (the same numbering as `slot_read`) */
-def replace_slot_read(made: ir_instruction, k: _int64, slot: _int64) {
-    kind : _int64 = made.kind;
+def replace_slot_read(made: ir_instruction, k: long, slot: long) {
+    kind : long = made.kind;
     if(kind == IR_CALL) { made.arguments!!.replace(k, slot); return; }
     if(kind == IR_CALL_VALUE) {
         if(k == 0) { made.first = slot; } else { made.arguments!!.replace(k - 1, slot); }
@@ -122,11 +122,11 @@ def replace_slot_read(made: ir_instruction, k: _int64, slot: _int64) {
 }
 
 /** how many times the instruction reads `slot` */
-def times_read(made: ir_instruction, slot: _int64) : _int64 {
+def times_read(made: ir_instruction, slot: long) : long {
     // the slots read come one after the other from k = 0; the first -1 is the end
-    count : _int64 = 0;
-    k : _int64 = 0;
-    read : _int64 = slot_read(made, 0);
+    count : long = 0;
+    k : long = 0;
+    read : long = slot_read(made, 0);
     while(read >= 0) {
         if(read == slot) { count++; }
         k++;
@@ -136,13 +136,13 @@ def times_read(made: ir_instruction, slot: _int64) : _int64 {
 }
 
 /** does the instruction read `slot` at all? */
-def reads_slot(made: ir_instruction, slot: _int64) : _int64 {
+def reads_slot(made: ir_instruction, slot: long) : long {
     return times_read(made, slot) > 0;
 }
 
 /** the slot the instruction writes, or -1 when it writes none */
-def slot_written(made: ir_instruction) : _int64 {
-    kind : _int64 = made.kind;
+def slot_written(made: ir_instruction) : long {
+    kind : long = made.kind;
     if(kind == IR_INT_CONSTANT || kind == IR_DECIMAL_CONSTANT || kind == IR_NULL || kind == IR_TEXT || kind == IR_COPY
        || kind == IR_CONVERT || kind == IR_INT_BINARY || kind == IR_DECIMAL_BINARY || kind == IR_INT_COMPARE
        || kind == IR_DECIMAL_COMPARE || kind == IR_NEGATE || kind == IR_NOT || kind == IR_SAME_OBJECT
@@ -163,8 +163,8 @@ def slot_written(made: ir_instruction) : _int64 {
  * element (null, or out of range), a call (whatever the callee raises), a
  * cast, `%` and `/` on whole numbers (by zero), anything that makes an object (memory), a lock.
  */
-def may_raise(made: ir_instruction) : _int64 {
-    kind : _int64 = made.kind;
+def may_raise(made: ir_instruction) : long {
+    kind : long = made.kind;
     if(kind == IR_GET_FIELD || kind == IR_SET_FIELD) {
         // a `localized` field lives in the fiber, not in an object: nothing can be null
         return made.first >= 0;
@@ -188,8 +188,8 @@ def may_raise(made: ir_instruction) : _int64 {
  * entering ANY function can run out of stack, and a `try` around the call
  * may be there to catch exactly that.)
  */
-def has_effect(made: ir_instruction) : _int64 {
-    kind : _int64 = made.kind;
+def has_effect(made: ir_instruction) : long {
+    kind : long = made.kind;
     // a call of a function known to change nothing, raise nothing and come back is only its result
     if(kind == IR_CALL && (facts_of_call(made) & FACTS_REMOVABLE) == FACTS_REMOVABLE) { return 0; }
     if(may_raise(made) && kind != IR_NEW_OBJECT && kind != IR_TEXT) { return 1; }
@@ -202,14 +202,14 @@ def has_effect(made: ir_instruction) : _int64 {
 }
 
 /** does control never go on to the next instruction (it jumps, returns or raises)? */
-def ends_the_way(made: ir_instruction) : _int64 {
-    kind : _int64 = made.kind;
+def ends_the_way(made: ir_instruction) : long {
+    kind : long = made.kind;
     return kind == IR_JUMP || kind == IR_RETURN || kind == IR_RETURN_VALUE || kind == IR_THROW;
 }
 
 /** is it a jump (to `made.number`), with or without a condition? (A jump table is not: `jumps_somewhere`.) */
-def is_jump(made: ir_instruction) : _int64 {
-    kind : _int64 = made.kind;
+def is_jump(made: ir_instruction) : long {
+    kind : long = made.kind;
     return kind == IR_JUMP || kind == IR_JUMP_IF || kind == IR_JUMP_UNLESS;
 }
 
@@ -220,26 +220,26 @@ def is_jump(made: ir_instruction) : _int64 {
  * renumbers labels asks here, so that a jump table is a jump like any other
  * to it: `targets_of(made)` labels, the k-th being `target_of(made, k)`.
  */
-def targets_of(made: ir_instruction) : _int64 {
+def targets_of(made: ir_instruction) : long {
     if(made.kind == IR_JUMP_TABLE) { return made.arguments!!.count; }
     if(is_jump(made)) { return 1; }
     return 0;
 }
 
 /** the k-th label the instruction may go to (k < targets_of) */
-def target_of(made: ir_instruction, k: _int64) : _int64 {
+def target_of(made: ir_instruction, k: long) : long {
     if(made.kind == IR_JUMP_TABLE) { return made.arguments!!.at(k); }
     return made.number;
 }
 
 /** the k-th label the instruction may go to becomes `label` */
-def set_target(made: ir_instruction, k: _int64, label: _int64) {
+def set_target(made: ir_instruction, k: long, label: long) {
     if(made.kind == IR_JUMP_TABLE) { made.arguments!!.replace(k, label); }
     else { made.number = label; }
 }
 
 /** may control leave for a label here: a jump, or a jump table? */
-def jumps_somewhere(made: ir_instruction) : _int64 {
+def jumps_somewhere(made: ir_instruction) : long {
     return is_jump(made) || made.kind == IR_JUMP_TABLE;
 }
 
@@ -249,10 +249,10 @@ def jumps_somewhere(made: ir_instruction) : _int64 {
  * the optimizer cannot see which. And not when `@unoptimized` stands on it or
  * around it: it was asked to be left as written.
  */
-def can_be_optimized(code: ir_function) : _int64 {
+def can_be_optimized(code: ir_function) : long {
     if(code.left_alone == 1) { return 0; }
-    total : _int64 = code.instructions.size();
-    for(i : _int64 = 0; i < total; i++) {
+    total : long = code.instructions.size();
+    for(i : long = 0; i < total; i++) {
         if(code.instructions.at(i).kind == IR_ASM) { return 0; }
     }
     return 1;
@@ -292,9 +292,9 @@ def copy_of_instruction(made: ir_instruction) : ir_instruction {
 def remove_instructions(code: ir_function, indexes: number_list) {
     if(indexes.count == 0) { return; }
     kept := new list<ir_instruction>();
-    next : _int64 = 0;
-    total : _int64 = code.instructions.size();
-    for(i : _int64 = 0; i < total; i++) {
+    next : long = 0;
+    total : long = code.instructions.size();
+    for(i : long = 0; i < total; i++) {
         if(next < indexes.count && indexes.at(next) == i) {
             next++;
             continue;

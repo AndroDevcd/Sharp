@@ -11,28 +11,28 @@ import ( std.testing, std.io, std.system )
  *      the numbers     memory in use, the limit, what was made since, how many collections, how long
  *      threads         every function from several threads at once: the mode ends as it began
  */
-kept : _int8[]?;                // the last piece of garbage made: the optimizer may not drop a `new` nobody keeps
-wrong_modes : _int64 = 0;       // threads: how often a block saw a mode it must not see
-finished : _int64 = 0;          // threads: how many came to their end
+kept : char[]?;                // the last piece of garbage made: the optimizer may not drop a `new` nobody keeps
+wrong_modes : long = 0;       // threads: how often a block saw a mode it must not see
+finished : long = 0;          // threads: how many came to their end
 guard : string = "gc case";     // locked while a thread changes the two counts
 
 /** make `megabytes` of objects nobody refers to afterwards */
-def make_garbage(megabytes: _int64) {
-    for(i : _int64 = 0; i < megabytes * 16; i++) {
-        piece := new _int8[64 * 1024];
+def make_garbage(megabytes: long) {
+    for(i : long = 0; i < megabytes * 16; i++) {
+        piece := new char[64 * 1024];
         piece[0] = 1;
         kept = piece;
     }
     kept = null;
 }
 
-def megabytes(bytes: _int64) : _int64 {
+def megabytes(bytes: long) : long {
     return bytes / (1024 * 1024);
 }
 
 /** a thread that asks for manual blocks, makes garbage in them and collects it */
 def manual_worker(args: object[]) : int {
-    for(i : _int64 = 0; i < 150; i++) {
+    for(i : long = 0; i < 150; i++) {
         gc.during(gc_mode.manual) {
             if(gc.mode() != gc_mode.manual) { lock(guard) { wrong_modes++; } }
             make_garbage(1);
@@ -48,7 +48,7 @@ def manual_worker(args: object[]) : int {
 
 /** a thread that asks for normal blocks beside them, and one of whose blocks throws now and then */
 def normal_worker(args: object[]) : int {
-    for(i : _int64 = 0; i < 150; i++) {
+    for(i : long = 0; i < 150; i++) {
         try {
             gc.during(gc_mode.normal) {
                 make_garbage(1);
@@ -65,12 +65,12 @@ def normal_worker(args: object[]) : int {
 /** six threads, four asking for manual blocks and two for normal ones; waits for all of them */
 def run_six_workers() {
     workers := new thread[6];
-    for(i : _int64 = 0; i < 6; i++) {
+    for(i : long = 0; i < 6; i++) {
         if(i % 3 == 2) { workers[i] = new thread("gc normal " + i, normal_worker); }
         else { workers[i] = new thread("gc manual " + i, manual_worker); }
     }
-    for(i : _int64 = 0; i < 6; i++) { workers[i].start(); }
-    for(i : _int64 = 0; i < 6; i++) { workers[i].join(); }
+    for(i : long = 0; i < 6; i++) { workers[i].start(); }
+    for(i : long = 0; i < 6; i++) { workers[i].join(); }
 }
 
 tests "suite.library.system.gc" {
@@ -139,9 +139,9 @@ tests "suite.library.system.gc" {
     }
 
     tests "manual" {
-        collections : _int64;
-        full : _int64;
-        in_use : _int64;
+        collections : long;
+        full : long;
+        in_use : long;
         before_each {
             gc.collect();
             gc.set_mode(gc_mode.manual);
@@ -181,7 +181,7 @@ tests "suite.library.system.gc" {
         //  free the same and keep the same - under SHARP_GC=parallel the true one is marked by several)
         test "collect(false) and collect(true): each one full collection, the garbage gone, what is kept whole, still manual" {
             kept := new list<string>();
-            for(i : _int64 = 0; i < 20000; i++) { kept.add("kept " + i); }
+            for(i : long = 0; i < 20000; i++) { kept.add("kept " + i); }
             make_garbage(20);
             full = gc.full_collections();
             gc.collect(false);
@@ -221,7 +221,7 @@ tests "suite.library.system.gc" {
         test "the limit is above what is in use" { expect_true(gc.memory_limit() > gc.memory_in_use() && gc.memory_in_use() > 0); }
         test "pressure is between 0 and 1, and is in use / limit" {
             expect(gc.pressure()).should_be_between(0, 1);
-            limit : decimal = gc.memory_limit();
+            limit : double = gc.memory_limit();
             expect(gc.pressure()).should_be_near(gc.memory_in_use() / limit, 0.01);
         }
         test "a pause is not negative" { expect(gc.last_pause()).should_be_at_least(0); }
@@ -234,8 +234,8 @@ tests "suite.library.system.gc" {
         test "one object of 1 KB after a collection counts a few KB as made, not a whole page" {
             gc.set_mode(gc_mode.manual);
             gc.collect();
-            before : _int64 = gc.allocated_since_collection();
-            piece := new _int8[1000];
+            before : long = gc.allocated_since_collection();
+            piece := new char[1000];
             piece[0] = 1;
             kept = piece;
             expect(gc.allocated_since_collection() - before).named("bytes counted as made").should_be_at_most(16 * 1024);
@@ -278,7 +278,7 @@ tests "suite.library.system.gc" {
             gc.set_mode(gc_mode.manual);
             expect_true(gc.mode() == gc_mode.manual);
             gc.set_mode(gc_mode.normal);
-            collections : _int64 = gc.collections();
+            collections : long = gc.collections();
             make_garbage(40);
             expect(gc.collections() - collections).should_be_at_least(1);
         }

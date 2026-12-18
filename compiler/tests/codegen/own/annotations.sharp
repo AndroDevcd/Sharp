@@ -31,7 +31,7 @@ import ( std.reflect )
  * The classes are found by an object of them (`reflect.of(object)`), which
  * keeps nothing by itself - `reflect.of<t>()` would keep all of t.
  */
-annotation route(path: string, weight: _int64 = 7) on function
+annotation route(path: string, weight: long = 7) on function
 
 class user {
     name : string = "ann";
@@ -51,7 +51,7 @@ class user {
 
 @keep
 class kept_whole {
-    a : _int64 = 1;
+    a : long = 1;
     @route("/one", 1) def one() { }
     @route("/two", 2) def two() { }
 }
@@ -60,8 +60,8 @@ def main() {
     someone := new user();
     shape := reflect.of(someone)!!;
 
-    routes : _int64 = 0;
-    weight : _int64 = 0;
+    routes : long = 0;
+    weight : long = 0;
     foreach(function in shape.functions()) {
         with(function.find<route>()) as found {
             routes++;
@@ -73,8 +73,8 @@ def main() {
 
     // the class nothing uses is there, with both functions and their annotations
     whole := reflect.find("main#kept_whole")!!;
-    kept : _int64 = 0;
-    total : _int64 = 0;
+    kept : long = 0;
+    total : long = 0;
     foreach(function in whole.functions()) {
         with(function.find<route>()) as found {
             kept++;

@@ -15,24 +15,24 @@ enum state { open, paid, shipped }
 class address {
     street : string = "";
     city : string = "";
-    zip : _int64 = 0;
+    zip : long = 0;
 }
 
 @json
 class line {
-    @key("product_id") product : _int64 = 0;
+    @key("product_id") product : long = 0;
     title : string = "";
-    count : _int64 = 0;
-    price : decimal = 0;
+    count : long = 0;
+    price : double = 0;
 }
 
 @json
 class order {
-    @key("order_id") id : _int64 = 0;
+    @key("order_id") id : long = 0;
     customer : string = "";
     note : string? = null;
     is_gift : bool = false;
-    total : decimal = 0;
+    total : double = 0;
     status : state = state.open;
     ship_to : address = new address();
     lines : list<line> = new list<line>();
@@ -49,7 +49,7 @@ def an_order() : order {
     made.ship_to.street = "12 Main Street";
     made.ship_to.city = "Springfield";
     made.ship_to.zip = 62704;
-    for(i : _int64 = 0; i < 5; i++) {
+    for(i : long = 0; i < 5; i++) {
         one := new line();
         one.product = 5000 + i;
         one.title = "A product with a \"quoted\" name " + i;
@@ -63,24 +63,24 @@ def an_order() : order {
 }
 
 def main() {
-    rounds : _int64 = 200000;
+    rounds : long = 200000;
     made := an_order();
     text : string = made.to_json();
 
     // (warm up)
-    for(i : _int64 = 0; i < 20000; i++) { made.to_json(); order.from_json(text); }
+    for(i : long = 0; i < 20000; i++) { made.to_json(); order.from_json(text); }
 
-    check : _int64 = 0;
-    started : decimal = system_clock.instance.nanos();
-    for(i : _int64 = 0; i < rounds; i++) { check += made.to_json().size(); }
-    wrote : decimal = (system_clock.instance.nanos() - started) / rounds;
+    check : long = 0;
+    started : double = system_clock.instance.nanos();
+    for(i : long = 0; i < rounds; i++) { check += made.to_json().size(); }
+    wrote : double = (system_clock.instance.nanos() - started) / rounds;
 
-    sum : _int64 = 0;
+    sum : long = 0;
     started = system_clock.instance.nanos();
-    for(i : _int64 = 0; i < rounds; i++) { sum += order.from_json(text).lines.size(); }
-    read : decimal = (system_clock.instance.nanos() - started) / rounds;
+    for(i : long = 0; i < rounds; i++) { sum += order.from_json(text).lines.size(); }
+    read : double = (system_clock.instance.nanos() - started) / rounds;
 
     println("bytes " + text.size());
-    println("write " + (wrote as _int64) + " ns " + check);
-    println("read " + (read as _int64) + " ns " + sum);
+    println("write " + (wrote as long) + " ns " + check);
+    println("read " + (read as long) + " ns " + sum);
 }

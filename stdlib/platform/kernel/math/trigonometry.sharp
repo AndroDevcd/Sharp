@@ -1,8 +1,8 @@
 mod std.math;
 
 /** arc sine as a native number, in -pi/2 .. pi/2; NaN outside -1 .. 1 */
-def asin(v: decimal): decimal {
-    result : decimal = 0;
+def asin(v: double): double {
+    result : double = 0;
     asm {
         loadl ebx, [v]
         dmath ebx, ebx, 0x6
@@ -12,8 +12,8 @@ def asin(v: decimal): decimal {
 }
 
 /** arc cosine as a native number, in 0 .. pi; NaN outside -1 .. 1 */
-def acos(v: decimal): decimal {
-    result : decimal = 0;
+def acos(v: double): double {
+    result : double = 0;
     asm {
         loadl ebx, [v]
         dmath ebx, ebx, 0x7
@@ -23,8 +23,8 @@ def acos(v: decimal): decimal {
 }
 
 /** arc tangent as a native number, in -pi/2 .. pi/2 */
-def atan(v: decimal): decimal {
-    result : decimal = 0;
+def atan(v: double): double {
+    result : double = 0;
     asm {
         loadl ebx, [v]
         dmath ebx, ebx, 0x8
@@ -39,8 +39,8 @@ def atan(v: decimal): decimal {
  * atan2(1, 1) == pi/4, atan2(1, -1) == 3pi/4, atan2(-1, 0) == -pi/2.
  * Note the argument order: y first (the same as C, Java and Kotlin).
  */
-def atan2(y: decimal, x: decimal): decimal {
-    result : decimal = 0;
+def atan2(y: double, x: double): double {
+    result : double = 0;
     asm {
         loadl ebx, [y]
         loadl egx, [x]
@@ -51,8 +51,8 @@ def atan2(y: decimal, x: decimal): decimal {
 }
 
 /** hyperbolic sine as a native number: (e^v - e^-v) / 2 */
-def sinh(v: decimal): decimal {
-    result : decimal = 0;
+def sinh(v: double): double {
+    result : double = 0;
     asm {
         loadl ebx, [v]
         dmath ebx, ebx, 0x3
@@ -62,8 +62,8 @@ def sinh(v: decimal): decimal {
 }
 
 /** hyperbolic cosine as a native number: (e^v + e^-v) / 2 */
-def cosh(v: decimal): decimal {
-    result : decimal = 0;
+def cosh(v: double): double {
+    result : double = 0;
     asm {
         loadl ebx, [v]
         dmath ebx, ebx, 0x4
@@ -73,8 +73,8 @@ def cosh(v: decimal): decimal {
 }
 
 /** hyperbolic tangent as a native number: sinh / cosh, always in -1 .. 1 */
-def tanh(v: decimal): decimal {
-    result : decimal = 0;
+def tanh(v: double): double {
+    result : double = 0;
     asm {
         loadl ebx, [v]
         dmath ebx, ebx, 0x5

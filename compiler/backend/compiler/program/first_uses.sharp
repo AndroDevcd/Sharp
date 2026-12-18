@@ -10,7 +10,7 @@ import (
 /**
  * THE FIRST THING A PIECE OF CODE DOES WITH EACH FIELD OF ITS OBJECT
  *
- *      holder(n: _int64) {
+ *      holder(n: long) {
  *          println(count);         count: READ first
  *          item = new node();      item:  WRITTEN first
  *          count = n;              (count was read before: it stays READ)
@@ -35,30 +35,30 @@ import (
  *      C++ comparison: finalizer/optimization/initialization_validator.cpp
  *      (the first `dependency` on the field in the function's code).
  */
-const FIRST_NOTHING : _int64 = 0;   // the field is not used at all
-const FIRST_WRITE   : _int64 = 1;   // assigned before anything reads it
-const FIRST_READ    : _int64 = 2;   // read before anything assigns it
+const FIRST_NOTHING : long = 0;   // the field is not used at all
+const FIRST_WRITE   : long = 1;   // assigned before anything reads it
+const FIRST_READ    : long = 2;   // read before anything assigns it
 
 class first_uses {
     fields : list<sharp_field>;     // the fields asked about
-    states : _int64[];              // per field: FIRST_...
+    states : long[];              // per field: FIRST_...
 
     first_uses(fields: list<sharp_field>) {
         self->fields = fields;
-        states = new _int64[fields.size()];
+        states = new long[fields.size()];
     }
 
     /** what was seen first for the field (FIRST_NOTHING for one not asked about) */
-    def state_of(field: sharp_field) : _int64 {
-        for(i : _int64 = 0; i < fields.size(); i++) {
+    def state_of(field: sharp_field) : long {
+        for(i : long = 0; i < fields.size(); i++) {
             if(fields.at(i) == field) { return states[i]; }
         }
         return FIRST_NOTHING;
     }
 
     /** the field is read or written here: remembered when it is the first time */
-    def see(field: sharp_field, how: _int64) {
-        for(i : _int64 = 0; i < fields.size(); i++) {
+    def see(field: sharp_field, how: long) {
+        for(i : long = 0; i < fields.size(); i++) {
             if(fields.at(i) == field) {
                 if(states[i] == FIRST_NOTHING) { states[i] = how; }
                 return;
@@ -90,8 +90,8 @@ def note_first_uses_in_statement(statement: bound_statement, uses: first_uses) {
         expressions.clear();
         inside.clear();
         statement_parts(next, expressions, inside);
-        for(i : _int64 = 0; i < expressions.size(); i++) { note_first_uses_in_expression(expressions.at(i), uses); }
-        for(i : _int64 = inside.size() - 1; i >= 0; i--) { waiting.add(inside.at(i)); }
+        for(i : long = 0; i < expressions.size(); i++) { note_first_uses_in_expression(expressions.at(i), uses); }
+        for(i : long = inside.size() - 1; i >= 0; i--) { waiting.add(inside.at(i)); }
     }
 }
 
@@ -130,7 +130,7 @@ def note_first_uses_in_expression(expression: bound_expression, uses: first_uses
         }
         parts.clear();
         add_parts(next, parts);
-        for(i : _int64 = parts.size() - 1; i >= 0; i--) { waiting.add(parts.at(i)); }
+        for(i : long = parts.size() - 1; i >= 0; i--) { waiting.add(parts.at(i)); }
     }
 }
 

@@ -67,8 +67,8 @@ class program_layout {
     file_units : list<source_unit>;                 // the same files as the units that hold their text (-dbg writes it)
     fiber_slots : numbered;                         // how many fiber-local slots `localized` fields take
     entry : function_layout?;                       // where the VM starts (the manifest's entry)
-    kept_functions : _int64 = 0;
-    application_id : _int64 = 0;
+    kept_functions : long = 0;
+    application_id : long = 0;
     direct_calls : number_list;                     // per function address: may a virtual call of it go straight to its
                                                     // body? 1 / 0, -1 not asked yet (generation/calls/dispatch.sharp)
 
@@ -120,7 +120,7 @@ class program_layout {
  *      6. what the file says about each: delegate, source file,   note_what_the_file_names
  *         the types it names
  */
-def lay_out_program(analysed: analysed_program, eager: _int64, file_order: list<string>) : program_layout {
+def lay_out_program(analysed: analysed_program, eager: long, file_order: list<string>) : program_layout {
     layout := new program_layout(analysed);
     walk := walk_kept(analysed, eager);
     order := new program_order(file_order);
@@ -131,6 +131,8 @@ def lay_out_program(analysed: analysed_program, eager: _int64, file_order: list<
     lay_out_class_contents(layout);
     give_fiber_slots_to_localized_locals(layout, walk);
     per_class := functions_per_class(layout, walk, order, definitions);
+    // where every field is in its object: after step 4, which adds the static fields of component definitions
+    for(i : long = 0; i < layout.classes.size(); i++) { place_fields(layout.classes.at(i)); }
     number_the_functions(layout, per_class);
     note_what_the_file_names(layout);
 
@@ -138,7 +140,7 @@ def lay_out_program(analysed: analysed_program, eager: _int64, file_order: list<
     start : sharp_function? = analysed.startup_function;
     if(start != null && start!!.kept == 1) { layout.entry = layout.function_of(start!!); }
     layout.kept_functions = layout.functions.size();
-    for(i : _int64 = 0; i < layout.functions.size(); i++) { layout.direct_calls.add(0 - 1); }
+    for(i : long = 0; i < layout.functions.size(); i++) { layout.direct_calls.add(0 - 1); }
     return layout;
 }
 
@@ -154,8 +156,8 @@ def number_the_classes(layout: program_layout, walk: kept_walk, order: program_o
 
     // the kept classes, sorted into their modules
     per_module := new name_table<list<class_layout>>();
-    for(i : _int64 = 0; i < modules.size(); i++) { per_module.put(modules.at(i).name, new list<class_layout>()); }
-    for(i : _int64 = 0; i < walk.classes.size(); i++) {
+    for(i : long = 0; i < modules.size(); i++) { per_module.put(modules.at(i).name, new list<class_layout>()); }
+    for(i : long = 0; i < walk.classes.size(); i++) {
         declared := walk.classes.at(i);
         made := new class_layout(declared, declared.module);
         name_class(made);
@@ -167,7 +169,7 @@ def number_the_classes(layout: program_layout, walk: kept_walk, order: program_o
     needs_globals := modules_with_something_kept(walk, definitions);
     globals_first := new list<class_layout>();
     others := new list<class_layout>();
-    for(i : _int64 = 0; i < modules.size(); i++) {
+    for(i : long = 0; i < modules.size(); i++) {
         module := modules.at(i);
         if(needs_globals.at(module.name) != null) {
             globals_class := make_module_globals_class(module);
@@ -182,7 +184,7 @@ def number_the_classes(layout: program_layout, walk: kept_walk, order: program_o
         }
         classes_of := per_module.at(module.name)!!;
         sort_classes(classes_of);
-        for(j : _int64 = 0; j < classes_of.size(); j++) {
+        for(j : long = 0; j < classes_of.size(); j++) {
             layout.initialization_order.add(classes_of.at(j));
             others.add(classes_of.at(j));
         }
@@ -191,14 +193,14 @@ def number_the_classes(layout: program_layout, walk: kept_walk, order: program_o
     // the classes of the closure records (codegen.md 6.12), after every class the program declares
     // (first every record learns its parent, now that every capture is known: closure_record.sharp)
     closures := new name_table<numbered>();
-    for(i : _int64 = 0; i < walk.functions.size(); i++) { wire_closure_records(walk.functions.at(i)); }
-    for(i : _int64 = 0; i < walk.functions.size(); i++) {
+    for(i : long = 0; i < walk.functions.size(); i++) { wire_closure_records(walk.functions.at(i)); }
+    for(i : long = 0; i < walk.functions.size(); i++) {
         function := walk.functions.at(i);
         if(function.closure != null) {
             add_closure_class(layout, others, function.closure!!, "closure_" + function.full_name(), function.module, closures);
         }
         if(function.loop_records != null) {
-            for(j : _int64 = 0; j < function.loop_records!!.size(); j++) {
+            for(j : long = 0; j < function.loop_records!!.size(); j++) {
                 record := function.loop_records!!.at(j);
                 if(record.is_used()) {
                     add_closure_class(layout, others, record, "closure_" + function.full_name() + "@loop", function.module, closures);
@@ -206,15 +208,15 @@ def number_the_classes(layout: program_layout, walk: kept_walk, order: program_o
             }
         }
     }
-    for(i : _int64 = 0; i < walk.fields.size(); i++) {
+    for(i : long = 0; i < walk.fields.size(); i++) {
         field := walk.fields.at(i);
         if(field.closure != null) {
             add_closure_class(layout, others, field.closure!!, "closure_" + field.full_name(), field.module, closures);
         }
     }
 
-    for(i : _int64 = 0; i < globals_first.size(); i++) { number_class(layout, globals_first.at(i)); }
-    for(i : _int64 = 0; i < others.size(); i++) { number_class(layout, others.at(i)); }
+    for(i : long = 0; i < globals_first.size(); i++) { number_class(layout, globals_first.at(i)); }
+    for(i : long = 0; i < others.size(); i++) { number_class(layout, others.at(i)); }
 }
 
 /**
@@ -224,10 +226,10 @@ def number_the_classes(layout: program_layout, walk: kept_walk, order: program_o
  */
 def modules_with_something_kept(walk: kept_walk, definitions: list<type_definition>) : name_table<numbered> {
     needs_globals := new name_table<numbered>();
-    for(i : _int64 = 0; i < definitions.size(); i++) { needs_globals.put(definitions.at(i).owner.module.name, new numbered(1)); }
-    for(i : _int64 = 0; i < walk.classes.size(); i++) { needs_globals.put(walk.classes.at(i).module.name, new numbered(1)); }
-    for(i : _int64 = 0; i < walk.fields.size(); i++) { needs_globals.put(walk.fields.at(i).module.name, new numbered(1)); }
-    for(i : _int64 = 0; i < walk.functions.size(); i++) { needs_globals.put(walk.functions.at(i).module.name, new numbered(1)); }
+    for(i : long = 0; i < definitions.size(); i++) { needs_globals.put(definitions.at(i).owner.module.name, new numbered(1)); }
+    for(i : long = 0; i < walk.classes.size(); i++) { needs_globals.put(walk.classes.at(i).module.name, new numbered(1)); }
+    for(i : long = 0; i < walk.fields.size(); i++) { needs_globals.put(walk.fields.at(i).module.name, new numbered(1)); }
+    for(i : long = 0; i < walk.functions.size(); i++) { needs_globals.put(walk.functions.at(i).module.name, new numbered(1)); }
     return needs_globals;
 }
 
@@ -239,8 +241,8 @@ def modules_with_something_kept(walk: kept_walk, definitions: list<type_definiti
  */
 def lay_out_class_contents(layout: program_layout) {
     prog := layout.analysed.prog;
-    for(i : _int64 = 0; i < layout.classes.size(); i++) { link_class(layout, layout.classes.at(i)); }
-    for(i : _int64 = 0; i < layout.classes.size(); i++) {
+    for(i : long = 0; i < layout.classes.size(); i++) { link_class(layout, layout.classes.at(i)); }
+    for(i : long = 0; i < layout.classes.size(); i++) {
         made := layout.classes.at(i);
         lay_out_fields(made, layout.fiber_slots, prog);
         collect_entries(made);
@@ -259,10 +261,10 @@ def lay_out_class_contents(layout: program_layout) {
  * 6.17): one value per fiber, so its home is the fiber, not the frame.
  */
 def give_fiber_slots_to_localized_locals(layout: program_layout, walk: kept_walk) {
-    for(i : _int64 = 0; i < walk.functions.size(); i++) {
+    for(i : long = 0; i < walk.functions.size(); i++) {
         function := walk.functions.at(i);
         if(function.locals == null) { continue; }
-        for(j : _int64 = 0; j < function.locals!!.size(); j++) {
+        for(j : long = 0; j < function.locals!!.size(); j++) {
             variable := function.locals!!.at(j);
             if(variable.is_localized == 1) {
                 make_fiber_local_field(variable, function.module, layout.fiber_slots.value);
@@ -279,7 +281,7 @@ def give_fiber_slots_to_localized_locals(layout: program_layout, walk: kept_walk
  * function-type table and the VM's type numbers: function_types.sharp).
  */
 def note_what_the_file_names(layout: program_layout) {
-    for(i : _int64 = 0; i < layout.functions.size(); i++) {
+    for(i : long = 0; i < layout.functions.size(); i++) {
         made := layout.functions.at(i);
         root := made.of.family_root;
         // (a function WITH a body at the top of a family - one a class mock stands in for,
@@ -290,17 +292,17 @@ def note_what_the_file_names(layout: program_layout) {
         }
         made.file_index = layout.files.number_of(made.of.unit.shown_file());
         if(layout.files.count() > layout.file_units.size()) { layout.file_units.add(made.of.unit); }
-        for(j : _int64 = 0; j < made.of.parameters.size(); j++) {
+        for(j : long = 0; j < made.of.parameters.size(); j++) {
             layout.function_types.note(made.of.parameters.at(j).value_type);
         }
         layout.function_types.note(made.of.result_type);
     }
-    for(i : _int64 = 0; i < layout.classes.size(); i++) {
+    for(i : long = 0; i < layout.classes.size(); i++) {
         made := layout.classes.at(i);
-        for(j : _int64 = 0; j < made.instance_fields.size(); j++) {
+        for(j : long = 0; j < made.instance_fields.size(); j++) {
             layout.function_types.note(made.instance_fields.at(j).value_type);
         }
-        for(j : _int64 = 0; j < made.static_fields.size(); j++) {
+        for(j : long = 0; j < made.static_fields.size(); j++) {
             declared := made.static_fields.at(j);
             if(declared.kind == D_FIELD) { layout.function_types.note((declared as sharp_field).value_type); }
         }
@@ -340,12 +342,12 @@ def add_closure_class(layout: program_layout, others: list<class_layout>, record
  */
 def kept_definitions(prog: sharp_program) : list<type_definition> {
     found := new list<type_definition>();
-    for(i : _int64 = 0; i < prog.components.size(); i++) {
+    for(i : long = 0; i < prog.components.size(); i++) {
         definitions := prog.components.at(i).definitions;
-        for(j : _int64 = 0; j < definitions.size(); j++) {
+        for(j : long = 0; j < definitions.size(); j++) {
             definition := definitions.at(j);
             if(definition.value == null || definition.provides == null) { continue; }
-            for(k : _int64 = 0; k < definition.requested_by.size(); k++) {
+            for(k : long = 0; k < definition.requested_by.size(); k++) {
                 if(definition.requested_by.at(k).kept == 1) {
                     found.add(definition);
                     break;

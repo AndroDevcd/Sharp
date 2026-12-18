@@ -3,7 +3,7 @@ mod suite.language.nullable_numbers;
 import ( std.testing, std.io )
 
 /**
- * A number that may be null: `_int64?`, `decimal?`, `bool?` and the other
+ * A number that may be null: `long?`, `double?`, `bool?` and the other
  * number types with a `?`. To a program it is the number or null; it has no
  * members, is equal by its value, and is taken out with `!!` and `?:`.
  * (What a program must NOT be able to do with it is in
@@ -11,11 +11,11 @@ import ( std.testing, std.io )
  */
 
 class reading {
-    count : _int64? = null;
-    ratio : decimal? = null;
+    count : long? = null;
+    ratio : double? = null;
     on : bool? = null;
-    small : _int8? = null;
-    static last : _int64? = null;
+    small : char? = null;
+    static last : long? = null;
 }
 
 class slot<T> {
@@ -24,61 +24,61 @@ class slot<T> {
     def take() : T? { taken := held; held = null; return taken; }
 }
 
-def maybe(wanted: bool) : _int64? {
+def maybe(wanted: bool) : long? {
     if(wanted) { return 41; }
     return null;
 }
 
-def half(value: decimal?) : decimal {
+def half(value: double?) : double {
     return (value ?: 0) / 2;
 }
 
-def or_minus_one(value: _int64?) : _int64 {
+def or_minus_one(value: long?) : long {
     return value ?: 0 - 1;
 }
 
 /** the order two sides of a comparison were worked out in */
 order_seen : string = "";
-def noted_maybe(name: string, value: _int64) : _int64? { order_seen = order_seen + name; return value; }
-def noted_plain(name: string, value: _int64) : _int64 { order_seen = order_seen + name; return value; }
+def noted_maybe(name: string, value: long) : long? { order_seen = order_seen + name; return value; }
+def noted_plain(name: string, value: long) : long { order_seen = order_seen + name; return value; }
 
 tests "suite.language.nullable_numbers" {
     tests "values" {
         test "a number given to it is there; null is not" {
-            there : _int64? = 5;
-            none : _int64? = null;
+            there : long? = 5;
+            none : long? = null;
             expect(there != null);
             expect(none == null);
             expect_false(there == null);
             expect_false(none != null);
         }
         test "!! gives the number" {
-            there : _int64? = 5;
+            there : long? = 5;
             expect(there!!).should_be(5);
             expect(there!! + 1).should_be(6);
         }
         test "!! on null throws" {
-            none : _int64? = null;
+            none : long? = null;
             threw : bool = false;
-            try { number : _int64 = none!!; note("never", number); } catch(nothing: throwable) { threw = true; }
+            try { number : long = none!!; note("never", number); } catch(nothing: throwable) { threw = true; }
             expect(threw);
         }
         test "?: gives the number, or the fallback" {
-            there : _int64? = 5;
-            none : _int64? = null;
+            there : long? = 5;
+            none : long? = null;
             expect(there ?: 7).should_be(5);
             expect(none ?: 7).should_be(7);
             expect((none ?: 7) + 1).should_be(8);
         }
         test "?: with a fallback that may be null too stays one that may be null" {
-            none : _int64? = null;
-            other : _int64? = 9;
-            both : _int64? = none ?: other;
+            none : long? = null;
+            other : long? = 9;
+            both : long? = none ?: other;
             expect(both!!).should_be(9);
         }
         test "a decimal that may be null" {
-            ratio : decimal? = 2.5;
-            none : decimal? = null;
+            ratio : double? = 2.5;
+            none : double? = null;
             expect(ratio!!).should_be(2.5);
             expect(none ?: 0.25).should_be(0.25);
             expect(half(9)).should_be(4.5);
@@ -95,25 +95,25 @@ tests "suite.language.nullable_numbers" {
             expect_false(no ?: true);
         }
         test "the small and the unsigned number types" {
-            tiny : _int8? = 0 - 7;
-            wide : _uint32? = 4000000000;
-            big : _int64? = 9007199254740993;
+            tiny : char? = 0 - 7;
+            wide : uint? = 4000000000;
+            big : long? = 9007199254740993;
             expect(tiny!!).should_be(0 - 7);
             expect(wide!!).should_be(4000000000);
             expect(big!! == 9007199254740993);
         }
         test "a whole number is turned into the type it is given to" {
-            ratio : decimal? = 3;
+            ratio : double? = 3;
             expect(ratio!!).should_be(3);
-            count : _int64? = 2.9;
+            count : long? = 2.9;
             expect(count!!).should_be(2);
         }
     }
 
     tests "equality" {
         test "with a number: the same value; null is equal to no number" {
-            there : _int64? = 5;
-            none : _int64? = null;
+            there : long? = 5;
+            none : long? = null;
             expect(there == 5);
             expect_false(there == 6);
             expect(there != 6);
@@ -123,11 +123,11 @@ tests "suite.language.nullable_numbers" {
             expect(6 != there);
         }
         test "two that may be null: both null, or the same number - never which object carries it" {
-            first : _int64? = 1000;
-            second : _int64? = 1000;
-            third : _int64? = 1001;
-            none : _int64? = null;
-            nothing : _int64? = null;
+            first : long? = 1000;
+            second : long? = 1000;
+            third : long? = 1001;
+            none : long? = null;
+            nothing : long? = null;
             expect(first == second);
             expect_false(first != second);
             expect(first != third);
@@ -136,8 +136,8 @@ tests "suite.language.nullable_numbers" {
             expect_false(none == first);
         }
         test "decimals and bools" {
-            ratio : decimal? = 0.5;
-            same : decimal? = 0.5;
+            ratio : double? = 0.5;
+            same : double? = 0.5;
             yes : bool? = true;
             expect(ratio == same);
             expect(ratio == 0.5);
@@ -149,8 +149,8 @@ tests "suite.language.nullable_numbers" {
 
     tests "held" {
         test "a copy is a value of its own: changing one does not change the other" {
-            first : _int64? = 5;
-            second : _int64? = first;
+            first : long? = 5;
+            second : long? = first;
             first = 9;
             expect(second!!).should_be(5);
             expect(first!!).should_be(9);
@@ -185,14 +185,14 @@ tests "suite.language.nullable_numbers" {
             expect(or_minus_one(null)).should_be(0 - 1);
         }
         test "a variable a block takes with it" {
-            total : _int64? = null;
-            add := { amount: _int64 -> total = (total ?: 0) + amount; };
+            total : long? = null;
+            add := { amount: long -> total = (total ?: 0) + amount; };
             add(4);
             add(6);
             expect(total!!).should_be(10);
         }
         test "a block gives one back" {
-            first_even := { from: _int64 -> (_int64?)
+            first_even := { from: long -> (long?)
                 if(from % 2 == 0) { return from; }
                 return null;
             };
@@ -203,20 +203,20 @@ tests "suite.language.nullable_numbers" {
 
     tests "generic" {
         test "a class written with T? takes a plain number" {
-            place := new slot<_int64>();
+            place := new slot<long>();
             expect(place.take() == null);
             place.put(8);
             expect(place.take()!!).should_be(8);
             expect(place.take() == null);
-            ratios := new slot<decimal>();
+            ratios := new slot<double>();
             ratios.put(0.5);
             expect(ratios.take() ?: 0).should_be(0.5);
             flags := new slot<bool>();
             flags.put(true);
             expect(flags.take()!!);
         }
-        test "list<_int64>: the plain list, and what gives null when there is nothing" {
-            numbers := new list<_int64>();
+        test "list<long>: the plain list, and what gives null when there is nothing" {
+            numbers := new list<long>();
             expect(numbers.first_or_null() == null);
             expect(numbers.last_or_null() == null);
             numbers.add(3);
@@ -236,7 +236,7 @@ tests "suite.language.nullable_numbers" {
             expect(numbers.size()).should_be(2);
         }
         test "list<decimal> and list<bool>" {
-            ratios := new list<decimal>();
+            ratios := new list<double>();
             ratios.add(0.5);
             ratios.add(1.5);
             expect(ratios.first_or_null()!!).should_be(0.5);
@@ -248,16 +248,16 @@ tests "suite.language.nullable_numbers" {
             expect_false(flags.last_or_null()!!);
         }
         test "what a list of plain numbers does with blocks" {
-            numbers := new list<_int64>();
+            numbers := new list<long>();
             numbers.add(1);
             numbers.add(2);
             numbers.add(3);
             numbers.add(4);
             even := numbers.filter { it % 2 == 0 };
             expect(even.size()).should_be(2);
-            doubled := numbers.map<_int64>() { it * 2 };
+            doubled := numbers.map<long>() { it * 2 };
             expect(doubled.at(3)).should_be(8);
-            total : _int64 = 0;
+            total : long = 0;
             foreach(number in numbers) { total = total + number; }
             expect(total).should_be(10);
         }
@@ -291,7 +291,7 @@ tests "suite.language.nullable_numbers" {
     // (once an internal error of the compiler, E0970: the name was given what carries the number)
     tests "with" {
         test "the name is the number itself, inside the block" {
-            seen : _int64 = 0;
+            seen : long = 0;
             with(maybe(true)) as n { seen = n + 1; }
             expect(seen).should_be(42);
         }
@@ -303,9 +303,9 @@ tests "suite.language.nullable_numbers" {
             expect(ran).should_be("block 41");
         }
         test "a decimal and a bool that may be null" {
-            ratio : decimal? = 2.5;
+            ratio : double? = 2.5;
             on : bool? = false;
-            half_of : decimal = 0;
+            half_of : double = 0;
             said : string = "";
             with(ratio) as r { half_of = r / 2; }
             with(on) as flag { if(flag) { said = "on"; } else { said = "off"; } } else { said = "none"; }
@@ -319,15 +319,15 @@ tests "suite.language.nullable_numbers" {
             expect_true(none == null);
         }
         test "a lambda in the block keeps the number" {
-            add : (_int64)(_int64)? = null;
-            with(maybe(true)) as n { add = { more: _int64 -> (_int64) return n + more; }; }
+            add : (long)(long)? = null;
+            with(maybe(true)) as n { add = { more: long -> (long) return n + more; }; }
             expect(add!!(1)).should_be(42);
         }
         test "what a list's find gives" {
-            numbers := new list<_int64>();
+            numbers := new list<long>();
             numbers.add(3);
             numbers.add(8);
-            found : _int64 = 0;
+            found : long = 0;
             with(numbers.find { it > 4 }) as n { found = n; } else { found = 0 - 1; }
             expect(found).should_be(8);
             with(numbers.find { it > 40 }) as n { found = n; } else { found = 0 - 1; }
@@ -338,41 +338,41 @@ tests "suite.language.nullable_numbers" {
     // (once: the plain side was first cut down to the type of the one that may be null, so 3 == 3.5 was true)
     tests "compared_with_plain" {
         test "with a decimal: as the two plain numbers compare" {
-            three : _int64? = 3;
-            half : decimal = 3.5;
+            three : long? = 3;
+            half : double = 3.5;
             expect_false(three == 3.5);
             expect_true(three != 3.5);
             expect_false(3.5 == three);
             expect_false(three == half);
             expect_true(three == 3.0);
-            ratio : decimal? = 2.5;
-            two : _int64 = 2;
+            ratio : double? = 2.5;
+            two : long = 2;
             expect_false(ratio == 2);
             expect_false(ratio == two);
             expect_true(ratio != two);
             expect_true(ratio == 2.5);
         }
         test "the plain side is not cut down to a smaller type first" {
-            tiny : _int8? = 0 - 1;
+            tiny : char? = 0 - 1;
             expect_false(tiny == 255);
             expect_true(tiny == 0 - 1);
-            byte : _uint8? = 255;
-            expect_false(byte == 0 - 1);
-            expect_true(byte == 255);
-            narrow : _int32? = 3;
+            octet : uchar? = 255;
+            expect_false(octet == 0 - 1);
+            expect_true(octet == 255);
+            narrow : int? = 3;
             expect_false(narrow == 4294967299);
             expect_true(narrow != 4294967299);
         }
         test "whole numbers past 2^53 stay exact" {
-            big : _int64? = 9007199254740993;
-            near : _int64 = 9007199254740992;
+            big : long? = 9007199254740993;
+            near : long = 9007199254740992;
             expect_false(big == near);
             expect_true(big != near);
             expect_true(big == 9007199254740993);
         }
         test "null is equal to no number" {
-            none : _int64? = null;
-            nothing : decimal? = null;
+            none : long? = null;
+            nothing : double? = null;
             expect_false(none == 0);
             expect_true(none != 0);
             expect_false(0 == none);
@@ -390,9 +390,9 @@ tests "suite.language.nullable_numbers" {
 
     tests "text" {
         test "in a text: the number, or null" {
-            there : _int64? = 5;
-            none : _int64? = null;
-            ratio : decimal? = 2.5;
+            there : long? = 5;
+            none : long? = null;
+            ratio : double? = 2.5;
             yes : bool? = true;
             expect("" + there).should_be("5");
             expect("" + none).should_be("null");

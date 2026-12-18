@@ -20,18 +20,18 @@ mutate string {
      * (found left to right, starting at `first_at`) with `replacement`.
      * The result is allocated once at its final size.
      */
-    private def rebuild(old: _int8[]?, replacement: _int8[]?, first_at: decimal, matches: decimal): string {
-        n : decimal = sizeof(data);
-        m : decimal = sizeof(old);
-        r : decimal = sizeof(replacement);
-        total : decimal = n + matches * (r - m);
+    private def rebuild(old: char[]?, replacement: char[]?, first_at: double, matches: double): string {
+        n : double = sizeof(data);
+        m : double = sizeof(old);
+        r : double = sizeof(replacement);
+        total : double = n + matches * (r - m);
         if(total == 0) return new string();
 
-        out := new _int8[total];
-        src : decimal = 0;              // next character of this string to copy
-        dst : decimal = 0;              // next free position in out
-        at : decimal = first_at;
-        done : decimal = 0;
+        out := new char[total];
+        src : double = 0;              // next character of this string to copy
+        dst : double = 0;              // next free position in out
+        at : double = first_at;
+        done : double = 0;
         while(done < matches && at >= 0) {
             if(at > src) {
                 memcopy(data!!, out, dst, src, at);
@@ -60,7 +60,7 @@ mutate string {
         if(sizeof(old.data) == 0)
             throw new illegal_argument_exception("replace_all: the text to replace cannot be empty");
 
-        first_at : decimal = string_support.find_forward(data, old.data, 0);
+        first_at : double = string_support.find_forward(data, old.data, 0);
         if(first_at < 0) return string_support.slice(data, 0, sizeof(data));
         return rebuild(old.data, replacement.data, first_at, string_support.count(data, old.data));
     }
@@ -75,7 +75,7 @@ mutate string {
         if(sizeof(old.data) == 0)
             throw new illegal_argument_exception("replace_first: the text to replace cannot be empty");
 
-        at : decimal = string_support.find_forward(data, old.data, 0);
+        at : double = string_support.find_forward(data, old.data, 0);
         if(at < 0) return string_support.slice(data, 0, sizeof(data));
         return rebuild(old.data, replacement.data, at, 1);
     }
@@ -90,7 +90,7 @@ mutate string {
         if(sizeof(old.data) == 0)
             throw new illegal_argument_exception("replace_last: the text to replace cannot be empty");
 
-        at : decimal = string_support.find_backward(data, old.data, sizeof(data));
+        at : double = string_support.find_backward(data, old.data, sizeof(data));
         if(at < 0) return string_support.slice(data, 0, sizeof(data));
         return rebuild(old.data, replacement.data, at, 1);
     }
@@ -100,14 +100,14 @@ mutate string {
      * ("a.b.c".replace_char('.', '/') is "a/b/c"). Returns a new string.
      */
     def replace_char(old: char, replacement: char): string {
-        n : decimal = sizeof(data);
+        n : double = sizeof(data);
         if(n == 0) return new string();
 
-        from : decimal = old.value;
-        to : decimal = replacement.value;
-        out := new _int8[n];
-        for(i : decimal = 0; i < n; i++) {
-            c : decimal = data[i];
+        from : double = old;
+        to : double = replacement;
+        out := new char[n];
+        for(i : double = 0; i < n; i++) {
+            c : double = data[i];
             if(c == from) out[i] = to;
             else out[i] = c;
         }
@@ -122,17 +122,17 @@ mutate string {
      * (start < 0, end > length or end < start).
      */
     def replace_range(start: int, end: int, replacement: string): string {
-        n : decimal = sizeof(data);
-        from : decimal = start.value;
-        to : decimal = end.value;
+        n : double = sizeof(data);
+        from : double = start;
+        to : double = end;
         if(from < 0 || to > n || to < from)
             throw new out_of_bounds_exception("replace_range: range $start..$end is not inside a string of ${size()} characters");
 
-        r : decimal = sizeof(replacement.data);
-        total : decimal = n - (to - from) + r;
+        r : double = sizeof(replacement.data);
+        total : double = n - (to - from) + r;
         if(total == 0) return new string();
 
-        out := new _int8[total];
+        out := new char[total];
         if(from > 0) memcopy(data!!, out, 0, 0, from);
         if(r > 0) memcopy(replacement.data!!, out, from, 0, r);
         if(to < n) memcopy(data!!, out, from + r, to, n);
@@ -145,7 +145,7 @@ mutate string {
      * Throws out_of_bounds_exception if position is negative or > length.
      */
     def insert(position: int, text: string): string {
-        if(position.value < 0 || position.value > sizeof(data))
+        if(position < 0 || position > sizeof(data))
             throw new out_of_bounds_exception("insert: position $position is outside of a string of ${size()} characters");
         return replace_range(position, position, text);
     }
@@ -166,13 +166,13 @@ mutate string {
      * ("(555) 123-4567".remove_chars("() -") is "5551234567").
      */
     def remove_chars(chars: string): string {
-        n : decimal = sizeof(data);
+        n : double = sizeof(data);
         if(n == 0) return new string();
 
-        out := new _int8[n];
-        used : decimal = 0;
-        for(i : decimal = 0; i < n; i++) {
-            c : decimal = data[i];
+        out := new char[n];
+        used : double = 0;
+        for(i : double = 0; i < n; i++) {
+            c : double = data[i];
             if(!string_support.in_set(c, chars.data)) out[used++] = c;
         }
         return string_support.of_buffer(out, used);
@@ -183,13 +183,13 @@ mutate string {
      * original order ("a1b2c3".retain_chars("0123456789") is "123").
      */
     def retain_chars(chars: string): string {
-        n : decimal = sizeof(data);
+        n : double = sizeof(data);
         if(n == 0) return new string();
 
-        out := new _int8[n];
-        used : decimal = 0;
-        for(i : decimal = 0; i < n; i++) {
-            c : decimal = data[i];
+        out := new char[n];
+        used : double = 0;
+        for(i : double = 0; i < n; i++) {
+            c : double = data[i];
             if(string_support.in_set(c, chars.data)) out[used++] = c;
         }
         return string_support.of_buffer(out, used);

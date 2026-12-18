@@ -158,8 +158,8 @@ void ArmGenerator::pick_local_homes() {
             case Opcode::ASTORE8_S: case Opcode::ASTORE16_S: case Opcode::ASTORE32_S: case Opcode::ASTORE64_S:
                 use(GET_Bb(word), 1); use(GET_Bc(word), 0);
                 break;
-            case Opcode::GETF_S: use(GET_Ba(word), 0); break;
-            case Opcode::PUTF_S: use(GET_Bc(word), 0); break;
+            case Opcode::GETF_S: use((word >> 11u) & BA_MAX, 0); break;      // (unsigned operands: see decode())
+            case Opcode::PUTF_S: use((word >> 25u) & BA_MAX, 0); break;
             case Opcode::SIZEOF_S: use(GET_Ba(word), 1); break;
             case Opcode::AGETOBJ_S: use(GET_Bc(word), 1); break;
             case Opcode::JNZ_S: case Opcode::JZ_S: use(GET_Da(word), 1); break;
@@ -241,6 +241,17 @@ void ArmGenerator::decode() {
     triple1 = GET_Ba(word);
     triple2 = GET_Bb(word);
     triple3 = GET_Bc(word);
+    // a number field: its byte offset and its kind (memory/sharp_object.h, THE FIELDS OF A CLASS INSTANCE)
+    if(op == Opcode::GETF_S || op == Opcode::PUTF_S) {
+        triple1 = (word >> 11u) & BA_MAX;           // (never negative: the kind is where the signs would be)
+        triple2 = (word >> 18u) & BA_MAX;
+        triple3 = (word >> 25u) & BA_MAX;
+        fieldKind = (int)((word >> 8u) & 7u);
+        fieldOffset = (op == Opcode::GETF_S ? triple3 : triple2) * field_size(fieldKind);
+    } else if(op == Opcode::GETF || op == Opcode::PUTF) {
+        fieldKind = (int) FIELD_KIND(dual2);
+        fieldOffset = FIELD_OFFSET(dual2);
+    }
     raw = pc + 1 < count ? (int32_t)code[pc + 1] : 0;
     next = pc + instruction_length(op);
 }

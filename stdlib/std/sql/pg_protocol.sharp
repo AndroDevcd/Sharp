@@ -10,43 +10,43 @@ import ( std.io, std.data, std.crypto )
  * endian. pg_connection (pg_connection.sharp) is the conversation made of them.
  */
 class pg_reader {
-    private body : _int8[];
-    private at : _int64 = 0;
-    private size : _int64;
+    private body : char[];
+    private at : long = 0;
+    private size : long;
 
-    pg_reader(body: _int8[]) {
+    pg_reader(body: char[]) {
         self->body = body;
         size = sizeof(body);
     }
 
-    def remaining() : _int64 { return size - at; }
-    def position() : _int64 { return at; }
-    def data() : _int8[] { return body; }
+    def remaining() : long { return size - at; }
+    def position() : long { return at; }
+    def data() : char[] { return body; }
 
-    private def need(count: _int64) {
+    private def need(count: long) {
         if(count < 0 || at + count > size) { throw new db_protocol_error("a message is cut short: " + count + " bytes wanted, " + (size - at) + " left"); }
     }
 
-    def int8() : _int64 { need(1); v : _int64 = body[at] & 0xFF; at++; return v; }
-    def int16() : _int64 {
+    def int8() : long { need(1); v : long = body[at] & 0xFF; at++; return v; }
+    def int16() : long {
         need(2);
-        v : _int64 = ((body[at] & 0xFF) << 8) | (body[at + 1] & 0xFF);
+        v : long = ((body[at] & 0xFF) << 8) | (body[at + 1] & 0xFF);
         at = at + 2;
         return v;
     }
     /** a 16 bit number as a signed one */
-    def int16_signed() : _int64 {
-        v : _int64 = int16();
+    def int16_signed() : long {
+        v : long = int16();
         if(v >= 32768) { return v - 65536; }
         return v;
     }
     /** a 32 bit number, signed */
-    def int32() : _int64 { need(4); v : _int64 = db_bytes.be32_signed(body, at); at = at + 4; return v; }
-    def uint32() : _int64 { need(4); v : _int64 = db_bytes.be32(body, at); at = at + 4; return v; }
+    def int32() : long { need(4); v : long = db_bytes.be32_signed(body, at); at = at + 4; return v; }
+    def uint32() : long { need(4); v : long = db_bytes.be32(body, at); at = at + 4; return v; }
 
     /** a text ending in a zero byte (the zero is taken) */
     def cstring() : string {
-        end : _int64 = at;
+        end : long = at;
         while(end < size && body[end] != 0) { end++; }
         if(end >= size) { throw new db_protocol_error("a text in a message does not end"); }
         text : string = db_bytes.text_of(body, at, end);
@@ -55,23 +55,23 @@ class pg_reader {
     }
 
     /** the position and length of the next `count` bytes are the caller's to use; skip them */
-    def skip(count: _int64) { need(count); at = at + count; }
+    def skip(count: long) { need(count); at = at + count; }
 
-    def bytes(count: _int64) : _int8[] {
+    def bytes(count: long) : char[] {
         need(count);
-        made := new _int8[count];
+        made := new char[count];
         if(count > 0) { memcopy(body, made, 0, at, at + count); }
         at = at + count;
         return made;
     }
 
-    def rest() : _int8[] { return bytes(size - at); }
+    def rest() : char[] { return bytes(size - at); }
 }
 
 /** one message from the server */
 class pg_message {
-    kind : _int64 = 0;
-    body : _int8[] = new _int8[0];
+    kind : long = 0;
+    body : char[] = new char[0];
 
     def type_text() : string { return io_strings.from_char(kind); }
 }
@@ -87,11 +87,11 @@ class pg_error_fields {
     position_text : string = "";
 
     /** read `S`everity, `V` (the unlocalised one wins), `C`ode, `M`essage, `D`etail, `H`int, `P`osition, `W`here */
-    static def read(body: _int8[]) : pg_error_fields {
+    static def read(body: char[]) : pg_error_fields {
         made := new pg_error_fields();
         reader := new pg_reader(body);
         while(reader.remaining() > 0) {
-            code : _int64 = reader.int8();
+            code : long = reader.int8();
             if(code == 0) { break; }
             value : string = reader.cstring();
             if(code == 'S') { if(made.severity.size() == 0) { made.severity = value; } }
@@ -126,20 +126,20 @@ class pg_error_fields {
 }
 
 class pg_protocol {
-    static const PROTOCOL_3 : _int64 = 196608;
-    static const SSL_REQUEST : _int64 = 80877103;
-    static const CANCEL_REQUEST : _int64 = 80877102;
+    static const PROTOCOL_3 : long = 196608;
+    static const SSL_REQUEST : long = 80877103;
+    static const CANCEL_REQUEST : long = 80877102;
 
     /** `put_int32` of a message's length once its body is complete: the message begun at `start` */
-    static def begin_message(out: byte_buffer, kind: _int64) : _int64 {
-        start : _int64 = out.size();
+    static def begin_message(out: byte_buffer, kind: long) : long {
+        start : long = out.size();
         out.put_int8(kind);
         out.put_int32(0);
         return start;
     }
 
-    static def end_message(out: byte_buffer, start: _int64) {
-        length : _int64 = out.size() - start - 1;
+    static def end_message(out: byte_buffer, start: long) {
+        length : long = out.size() - start - 1;
         out.set_byte(start + 1, (length >> 24) & 0xFF);
         out.set_byte(start + 2, (length >> 16) & 0xFF);
         out.set_byte(start + 3, (length >> 8) & 0xFF);
@@ -148,8 +148,8 @@ class pg_protocol {
 
     /** a text with a zero byte after it; a zero inside the text is refused (it would end it early) */
     static def put_cstring(out: byte_buffer, text: string) {
-        raw : _int8[]? = text.data;
-        for(i : _int64 = 0; i < sizeof(raw); i++) {
+        raw : char[]? = text.data;
+        for(i : long = 0; i < sizeof(raw); i++) {
             if(raw!![i] == 0) { throw new db_error("a text with a zero byte cannot be sent to PostgreSQL"); }
         }
         out.put_bytes(raw);
@@ -171,14 +171,14 @@ class pg_protocol {
         put_cstring(out, "DateStyle");
         put_cstring(out, "ISO, MDY");
         keys : list<string> = settings.options.keys();
-        for(i : _int64 = 0; i < keys.size(); i++) {
+        for(i : long = 0; i < keys.size(); i++) {
             key : string = keys.at(i);
             if(key == "user" || key == "database" || key == "client_encoding" || key == "DateStyle" || key == "binary" || key == "statement_cache" || key == "max_message_bytes") { continue; }
             put_cstring(out, key);
             put_cstring(out, settings.options.at(key)!!);
         }
         out.put_int8(0);
-        length : _int64 = out.size();
+        length : long = out.size();
         out.set_byte(0, (length >> 24) & 0xFF);
         out.set_byte(1, (length >> 16) & 0xFF);
         out.set_byte(2, (length >> 8) & 0xFF);
@@ -195,7 +195,7 @@ class pg_protocol {
     }
 
     /** the CancelRequest: 16 bytes, with the process id and the secret key the server gave at login */
-    static def cancel_request(pid: _int64, secret: _int64) : byte_buffer {
+    static def cancel_request(pid: long, secret: long) : byte_buffer {
         out := new byte_buffer();
         out.put_int32(16);
         out.put_int32(CANCEL_REQUEST);
@@ -205,7 +205,7 @@ class pg_protocol {
     }
 
     /** the password message for `md5` login: "md5" + hex(md5(hex(md5(password + user)) + salt)) */
-    static def md5_password(user: string, password: string, salt: _int8[]) : string {
+    static def md5_password(user: string, password: string, salt: char[]) : string {
         inner : string = md5.hex(password + user);
         joined := new byte_buffer();
         joined.put_string(inner);
@@ -214,10 +214,10 @@ class pg_protocol {
     }
 
     /** how many rows a command tag says ("INSERT 0 5" -> 5, "UPDATE 3" -> 3, "CREATE TABLE" -> 0) */
-    static def rows_of_tag(tag: string) : _int64 {
-        space : _int64 = io_strings.last_index_of(tag, ' ');
+    static def rows_of_tag(tag: string) : long {
+        space : long = io_strings.last_index_of(tag, ' ');
         if(space < 0) { return 0; }
-        found : _int64? = db_value.parse_whole(tag.substring(space + 1, tag.size()));
+        found : long? = db_value.parse_whole(tag.substring(space + 1, tag.size()));
         if(found == null) { return 0; }
         return found!!;
     }
@@ -228,24 +228,24 @@ class pg_protocol {
      * that already holds `$1` is left alone (the caller counts them).
      */
     static def numbered(text: string) : string {
-        raw : _int8[]? = text.data;
-        size : _int64 = sizeof(raw);
+        raw : char[]? = text.data;
+        size : long = sizeof(raw);
         if(size == 0) { return text; }
         has_mark : bool = false;
-        for(i : _int64 = 0; i < size; i++) { if(raw!![i] == '?') { has_mark = true; break; } }
+        for(i : long = 0; i < size; i++) { if(raw!![i] == '?') { has_mark = true; break; } }
         if(!has_mark) { return text; }
         out := new byte_buffer(size + 16);
-        number : _int64 = 0;
-        i : _int64 = 0;
+        number : long = 0;
+        i : long = 0;
         while(i < size) {
-            ch : _int64 = raw!![i];
+            ch : long = raw!![i];
             if(ch == '\'') {
                 // a string; after E (or e), a backslash escapes the next character
                 escapes : bool = i > 0 && (raw!![i - 1] == 'E' || raw!![i - 1] == 'e') && (i < 2 || !is_name_char(raw!![i - 2]));
                 out.put_int8(ch);
                 i++;
                 while(i < size) {
-                    c : _int64 = raw!![i];
+                    c : long = raw!![i];
                     out.put_int8(c);
                     i++;
                     if(escapes && c == '\\' && i < size) { out.put_int8(raw!![i]); i++; continue; }
@@ -260,7 +260,7 @@ class pg_protocol {
                 out.put_int8(ch);
                 i++;
                 while(i < size) {
-                    c : _int64 = raw!![i];
+                    c : long = raw!![i];
                     out.put_int8(c);
                     i++;
                     if(c == '"') {
@@ -275,7 +275,7 @@ class pg_protocol {
                 continue;
             }
             if(ch == '/' && i + 1 < size && raw!![i + 1] == '*') {
-                depth : _int64 = 0;
+                depth : long = 0;
                 while(i < size) {
                     if(raw!![i] == '/' && i + 1 < size && raw!![i + 1] == '*') { depth++; out.put_int8('/'); out.put_int8('*'); i = i + 2; continue; }
                     if(raw!![i] == '*' && i + 1 < size && raw!![i + 1] == '/') {
@@ -292,12 +292,12 @@ class pg_protocol {
             }
             if(ch == '$' && (i == 0 || !is_name_char(raw!![i - 1]))) {
                 // $tag$ ... $tag$ (a tag is empty or starts with a letter; $1 is a parameter)
-                end : _int64 = i + 1;
+                end : long = i + 1;
                 while(end < size && is_name_char(raw!![end]) && !(end == i + 1 && raw!![end] >= '0' && raw!![end] <= '9')) { end++; }
                 if(end < size && raw!![end] == '$' && !(end > i + 1 && raw!![i + 1] >= '0' && raw!![i + 1] <= '9')) {
                     tag : string = db_bytes.text_of(raw!!, i, end + 1);
-                    close : _int64 = index_from(text, tag, end + 1);
-                    stop : _int64 = size;
+                    close : long = index_from(text, tag, end + 1);
+                    stop : long = size;
                     if(close >= 0) { stop = close + tag.size(); }
                     while(i < stop) { out.put_int8(raw!![i]); i++; }
                     continue;
@@ -316,17 +316,17 @@ class pg_protocol {
         return out.to_string() ?: text;
     }
 
-    private static def is_name_char(ch: _int64) : bool {
+    private static def is_name_char(ch: long) : bool {
         return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch >= 128;
     }
 
-    private static def index_from(text: string, what: string, from: _int64) : _int64 {
-        raw : _int8[] = text.data!!;
-        needle : _int8[] = what.data!!;
-        last : _int64 = sizeof(raw) - sizeof(needle);
-        for(i : _int64 = from; i <= last; i++) {
+    private static def index_from(text: string, what: string, from: long) : long {
+        raw : char[] = text.data!!;
+        needle : char[] = what.data!!;
+        last : long = sizeof(raw) - sizeof(needle);
+        for(i : long = from; i <= last; i++) {
             matched : bool = true;
-            for(k : _int64 = 0; k < sizeof(needle); k++) {
+            for(k : long = 0; k < sizeof(needle); k++) {
                 if(raw[i + k] != needle[k]) { matched = false; break; }
             }
             if(matched) { return i; }

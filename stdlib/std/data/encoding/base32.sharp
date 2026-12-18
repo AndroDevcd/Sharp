@@ -56,7 +56,7 @@ class base32 {
     }
 
     /** `bytes` in base32 with '=' padding; null gives "" */
-    static def encode_bytes(bytes: _int8[]?) : string {
+    static def encode_bytes(bytes: char[]?) : string {
         return encode_with(bytes, standard_alphabet, 1);
     }
 
@@ -66,7 +66,7 @@ class base32 {
     }
 
     /** `bytes` in base32 without padding; null gives "" */
-    static def encode_unpadded_bytes(bytes: _int8[]?) : string {
+    static def encode_unpadded_bytes(bytes: char[]?) : string {
         return encode_with(bytes, standard_alphabet, 0);
     }
 
@@ -76,7 +76,7 @@ class base32 {
     }
 
     /** `bytes` in base32hex (0-9 A-V) with '=' padding; null gives "" */
-    static def encode_hex_bytes(bytes: _int8[]?) : string {
+    static def encode_hex_bytes(bytes: char[]?) : string {
         return encode_with(bytes, hex_alphabet, 1);
     }
 
@@ -86,7 +86,7 @@ class base32 {
     }
 
     /** `bytes` in base32hex (0-9 A-V) without padding; null gives "" */
-    static def encode_hex_unpadded_bytes(bytes: _int8[]?) : string {
+    static def encode_hex_unpadded_bytes(bytes: char[]?) : string {
         return encode_with(bytes, hex_alphabet, 0);
     }
 
@@ -95,8 +95,8 @@ class base32 {
      * a byte array of the right size - no call per character - and the array
      * becomes the string.
      */
-    private static def encode_with(bytes: _int8[]?, alphabet: string, pad: _int64) : string {
-        n : _int64 = sizeof(bytes);
+    private static def encode_with(bytes: char[]?, alphabet: string, pad: long) : string {
+        n : long = sizeof(bytes);
         if(n == 0) {
             return "";
         }
@@ -104,17 +104,17 @@ class base32 {
         source := bytes!!;
 
         // eight characters for every five bytes, rounded up: never too small
-        capacity : _int64 = (n + 4) / 5 * 8 + 8;
-        out := new _int8[capacity];
-        count : _int64 = 0;
+        capacity : long = (n + 4) / 5 * 8 + 8;
+        out := new char[capacity];
+        count : long = 0;
 
         // five bytes (40 bits) become eight characters (5 bits each)
-        i : _int64 = 0;
-        b0 : _int64 = 0;
-        b1 : _int64 = 0;
-        b2 : _int64 = 0;
-        b3 : _int64 = 0;
-        b4 : _int64 = 0;
+        i : long = 0;
+        b0 : long = 0;
+        b1 : long = 0;
+        b2 : long = 0;
+        b3 : long = 0;
+        b4 : long = 0;
         while(i + 4 < n) {
             b0 = source[i] & 0xff;
             b1 = source[i + 1] & 0xff;
@@ -134,7 +134,7 @@ class base32 {
         }
 
         // one to four bytes are left over: 2, 4, 5 or 7 characters, padded to 8
-        left : _int64 = n - i;
+        left : long = n - i;
         if(left > 0) {
             b0 = source[i] & 0xff;
             b1 = 0;
@@ -167,7 +167,7 @@ class base32 {
     }
 
     /** the 5-bit value of a base32 character (either case), or -1 when it is not one */
-    private static def standard_value_of(ch: _int64) : _int64 {
+    private static def standard_value_of(ch: long) : long {
         if(ch >= 'A' && ch <= 'Z') return ch - 'A';
         if(ch >= 'a' && ch <= 'z') return ch - 'a';
         if(ch >= '2' && ch <= '7') return ch - '2' + 26;
@@ -175,7 +175,7 @@ class base32 {
     }
 
     /** the 5-bit value of a base32hex character (either case), or -1 when it is not one */
-    private static def hex_value_of(ch: _int64) : _int64 {
+    private static def hex_value_of(ch: long) : long {
         if(ch >= '0' && ch <= '9') return ch - '0';
         if(ch >= 'A' && ch <= 'V') return ch - 'A' + 10;
         if(ch >= 'a' && ch <= 'v') return ch - 'a' + 10;
@@ -205,16 +205,16 @@ class base32 {
      * The bytes that `text` encodes in base32 as an array; null when it
      * encodes no bytes at all. Accepts and throws like decode().
      */
-    static def decode_bytes(text: string) : _int8[]? {
+    static def decode_bytes(text: string) : char[]? {
         return decode_with(text, 0);
     }
 
     /** the bytes that `text` encodes in base32hex as an array; null when there are none */
-    static def decode_hex_bytes(text: string) : _int8[]? {
+    static def decode_hex_bytes(text: string) : char[]? {
         return decode_with(text, 1);
     }
 
-    private static def to_text(bytes: _int8[]?) : string {
+    private static def to_text(bytes: char[]?) : string {
         if(bytes == null) {
             return "";
         }
@@ -222,8 +222,8 @@ class base32 {
     }
 
     /** the work of every decode function; `hex` is 1 for base32hex */
-    private static def decode_with(text: string, hex: _int64) : _int8[]? {
-        n : _int64 = sizeof(text.data);
+    private static def decode_with(text: string, hex: long) : char[]? {
+        n : long = sizeof(text.data);
         if(n == 0) {
             return null;
         }
@@ -238,21 +238,21 @@ class base32 {
         //      0..31   its 5-bit value (either case)
         //      -1      not a character of the alphabet
         //      -3      '=' padding
-        table := new _int8[256];
-        for(c : _int64 = 0; c < 256; c++) {
+        table := new char[256];
+        for(c : long = 0; c < 256; c++) {
             table[c] = hex ? hex_value_of(c) : standard_value_of(c);
         }
         table['='] = 0 - 3;
 
         // five bytes for every eight characters: never too small
-        out := new _int8[(n >> 3) * 5 + 5];
-        count : _int64 = 0;
+        out := new char[(n >> 3) * 5 + 5];
+        count : long = 0;
 
-        bits : _int64 = 0;      // the bits collected so far (at most 40)
-        have : _int64 = 0;      // how many 5-bit groups are in `bits` (0..7)
-        padding : _int64 = 0;   // '=' characters seen
-        value : _int64 = 0;
-        for(i : _int64 = 0; i < n; i++) {
+        bits : long = 0;      // the bits collected so far (at most 40)
+        have : long = 0;      // how many 5-bit groups are in `bits` (0..7)
+        padding : long = 0;   // '=' characters seen
+        value : long = 0;
+        for(i : long = 0; i < n; i++) {
             value = table[chars[i] & 0xff];
             if(value < 0) {
                 if(value == 0 - 3) {
@@ -286,13 +286,13 @@ class base32 {
         }
         if(have > 0) {
             // 5 * have bits hold (5 * have) / 8 bytes; the rest must be zero
-            given : _int64 = (have * 5) >> 3;
-            stray : _int64 = have * 5 - given * 8;
+            given : long = (have * 5) >> 3;
+            stray : long = have * 5 - given * 8;
             if((bits & ((1 << stray) - 1)) != 0) {
                 throw new parse_exception(name + ": the last character has bits set that belong to no byte");
             }
             bits = bits >> stray;
-            for(k : _int64 = given - 1; k >= 0; k--) {
+            for(k : long = given - 1; k >= 0; k--) {
                 out[count + k] = bits & 0xff;
                 bits = bits >> 8;
             }
@@ -304,7 +304,7 @@ class base32 {
         if(count == 0) {
             return null;
         }
-        result := new _int8[count];
+        result := new char[count];
         memcopy(out, result, 0, 0, count);
         return result;
     }

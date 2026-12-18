@@ -20,17 +20,17 @@ import (
  *      generated code of the expression (`MOVI`) and reads it back out of
  *      there; here it is a small object of its own.
  */
-const CONST_INTEGER : _int64 = 1;   // a whole number
-const CONST_DECIMAL : _int64 = 2;   // a number with a fraction
-const CONST_TEXT    : _int64 = 3;   // the characters of a string literal
+const CONST_INTEGER : long = 1;   // a whole number
+const CONST_DECIMAL : long = 2;   // a number with a fraction
+const CONST_TEXT    : long = 3;   // the characters of a string literal
 
 class constant_value {
-    kind : _int64;              // CONST_...
-    integer : _int64 = 0;
-    number : decimal = 0;
+    kind : long;              // CONST_...
+    integer : long = 0;
+    number : double = 0;
     text : string?;
 
-    constant_value(kind: _int64) {
+    constant_value(kind: long) {
         self->kind = kind;
     }
 
@@ -43,14 +43,14 @@ class constant_value {
 }
 
 /** the constant for a whole number */
-def integer_constant(value: _int64) : constant_value {
+def integer_constant(value: long) : constant_value {
     made := new constant_value(CONST_INTEGER);
     made.integer = value;
     return made;
 }
 
 /** the constant for a number with a fraction */
-def decimal_constant(value: decimal) : constant_value {
+def decimal_constant(value: double) : constant_value {
     made := new constant_value(CONST_DECIMAL);
     made.number = value;
     return made;

@@ -61,7 +61,7 @@ class analysis_context {
     // the condition (as written) whose part is being analysed only because the condition tests a type
     // parameter and still depends on the running program; "" otherwise (statements/branches/decided_conditions.sharp)
     undecided_condition : string = "";
-    is_static : _int64 = 0;
+    is_static : long = 0;
     scope : local_scope?;
 
     // The `x?.` whose chain is still being read: `user?.address.city` is one
@@ -72,15 +72,15 @@ class analysis_context {
     // the receiver of (expressions.sharp `analyse_chain_from_front`): the next
     // analyse_expression of exactly this node takes the value instead of
     // analysing the node again. -1: nothing waiting.
-    ready_node : _int64 = 0 - 1;
-    statement_depth : _int64 = 0;           // how many statements the analysis is inside of (ANALYSIS_NESTING_LIMIT, reporting.sharp)
-    scope_blocks : _int64 = 0;              // how many `with` / `apply` expressions this body has had so far (statements.sharp marks
+    ready_node : long = 0 - 1;
+    statement_depth : long = 0;           // how many statements the analysis is inside of (ANALYSIS_NESTING_LIMIT, reporting.sharp)
+    scope_blocks : long = 0;              // how many `with` / `apply` expressions this body has had so far (statements.sharp marks
                                             // the statements they are in for the flow analysis)
     ready_value : bound_expression?;
-    reading_a_target : _int64 = 0;          // 1 while the left side of an assignment is analysed (assignment_targets.sharp)
+    reading_a_target : long = 0;          // 1 while the left side of an assignment is analysed (assignment_targets.sharp)
 
     locals : list<local_variable>;          // every variable declared so far, parameters first
-    alias_count : _int64 = 0;               // local aliases declared so far (nearly always 0: lets type lookup skip the scopes)
+    alias_count : long = 0;               // local aliases declared so far (nearly always 0: lets type lookup skip the scopes)
 
     // What a `return` in this body must give: the function's result type (the
     // nil type for "nothing"). Null for the value of a field, where there is no
@@ -88,10 +88,10 @@ class analysis_context {
     expected_result : resolved_type?;
 
     // A lambda written without its result type and with nothing around it to
-    // say it (`f := { x: int -> return x * 2; };`) gets the type its `return`s
+    // say it (`f := { x: int_ref -> return x * 2; };`) gets the type its `return`s
     // give. While its body is analysed `inferring_result` is 1, `expected_result`
     // is null, and every `return` is listed here (backend/compiler/lambdas).
-    inferring_result : _int64 = 0;
+    inferring_result : long = 0;
     returns : list<bound_statement>?;
 
     // The loops, locks and try statements around the statement being
@@ -111,7 +111,7 @@ class analysis_context {
     }
 
     /** the body of a loop, lock or try begins: jumps inside it can reach `statement` (jump_frames.sharp) */
-    def enter_frame(kind: _int64, statement: bound_statement) {
+    def enter_frame(kind: long, statement: bound_statement) {
         jumps.add(new jump_frame(kind, statement));
     }
 
@@ -125,7 +125,7 @@ class analysis_context {
      * subject of a `when`, the array of a `foreach`. It gets a slot in
      * `locals` like any other, but no name in a scope, so no code can name it.
      */
-    def hidden_local(name: string, type: resolved_type, node: _int64) : local_variable {
+    def hidden_local(name: string, type: resolved_type, node: long) : local_variable {
         variable := new local_variable(name, type, unit, node);
         variable.is_hidden = 1;
         variable.function = function;

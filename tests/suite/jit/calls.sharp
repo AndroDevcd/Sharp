@@ -13,54 +13,54 @@ import ( std.testing )
  */
 
 class animal {
-    def legs() : _int64;
+    def legs() : long;
 }
-class bird base animal    { override def legs() : _int64 { return 2; } }
-class dog base animal     { override def legs() : _int64 { return 4; } }
-class ant base animal     { override def legs() : _int64 { return 6; } }
-class spider base animal  { override def legs() : _int64 { return 8; } }
-class crab base animal    { override def legs() : _int64 { return 10; } }
-class snail base animal   { override def legs() : _int64 { return 0; } }
+class bird base animal    { override def legs() : long { return 2; } }
+class dog base animal     { override def legs() : long { return 4; } }
+class ant base animal     { override def legs() : long { return 6; } }
+class spider base animal  { override def legs() : long { return 8; } }
+class crab base animal    { override def legs() : long { return 10; } }
+class snail base animal   { override def legs() : long { return 0; } }
 
 class puppy base dog { }      // inherits legs() from dog: found through the base class
 
-def count_legs(zoo: animal[], rounds: _int64) : _int64 {
-    total : _int64 = 0;
-    for(round : _int64 = 0; round < rounds; round++) {
-        for(i : _int64 = 0; i < sizeof(zoo); i++) {
+def count_legs(zoo: animal[], rounds: long) : long {
+    total : long = 0;
+    for(round : long = 0; round < rounds; round++) {
+        for(i : long = 0; i < sizeof(zoo); i++) {
             total += zoo[i].legs();
         }
     }
     return total;
 }
 
-def apply(f: (_int64)(_int64), count: _int64) : _int64 {
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < count; i++) {
+def apply(f: (long)(long), count: long) : long {
+    total : long = 0;
+    for(i : long = 0; i < count; i++) {
         total += f(i % 10);
     }
     return total;
 }
 
-def triple(n: _int64) : _int64 { return n * 3; }
+def triple(n: long) : long { return n * 3; }
 
-def depth(n: _int64) : _int64 {
+def depth(n: long) : long {
     // (the locals are checked after the call: a caller's frame must be its own again)
-    before : _int64 = n * 7;
+    before : long = n * 7;
     if(n == 0) { return 0; }
-    below : _int64 = depth(n - 1);
+    below : long = depth(n - 1);
     if(before != n * 7) { return 0 - 1000000; }
     return below + 1;
 }
 
-def risky(n: _int64) : _int64 {
+def risky(n: long) : long {
     if(n % 5 == 0) { throw new illegal_state_exception("five"); }
     return n;
 }
 
-def sum_with_catches(count: _int64) : _int64 {
-    total : _int64 = 0;
-    for(i : _int64 = 1; i <= count; i++) {
+def sum_with_catches(count: long) : long {
+    total : long = 0;
+    for(i : long = 1; i <= count; i++) {
         try { total += risky(i); } catch(e: illegal_state_exception) { total += 1000; }
     }
     return total;
@@ -94,19 +94,19 @@ tests "suite.jit.calls" {
 
     // ---- function values: a function, a lambda, a lambda with a captured variable
     test "a function as a value" {
-        plain : (_int64)(_int64) = triple;
+        plain : (long)(long) = triple;
         expect(apply(plain, 100000)).should_be(1350000);
     }
     test "a lambda" {
-        squared : (_int64)(_int64) = { n: _int64 -> (_int64) return n * n; };
+        squared : (long)(long) = { n: long -> (long) return n * n; };
         expect(apply(squared, 100000)).should_be(2850000);
     }
     test "a lambda with a captured variable, and captured again with another value" {
-        step : _int64 = 4;
-        stepped : (_int64)(_int64) = { n: _int64 -> (_int64) return n + step; };
+        step : long = 4;
+        stepped : (long)(long) = { n: long -> (long) return n + step; };
         expect(apply(stepped, 100000)).named("step 4").should_be(850000);
         step = 9;
-        stepped = { n: _int64 -> (_int64) return n + step; };
+        stepped = { n: long -> (long) return n + step; };
         expect(apply(stepped, 100000)).named("captured again, step 9").should_be(1350000);
     }
 

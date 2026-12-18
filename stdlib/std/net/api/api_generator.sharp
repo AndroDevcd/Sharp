@@ -10,9 +10,9 @@ import ( std.io, std.generate )
  * log are ordinary library code (api_client, std.net#http_service).
  *
  *      @GET("/users/{name}/repos")
- *      def repos(name: string, @query("per_page") count: _int64) : list<repo>;
+ *      def repos(name: string, @query("per_page") count: long) : list<repo>;
  *
- *      override def repos(name: std#string, count: _int64) : std#list<shop#repo> {
+ *      override def repos(name: std#string, count: long) : std#list<shop#repo> {
  *          __request := api_request("GET", "/users/{name}/repos");
  *          __request.path("name", name);
  *          __request.query("per_page", count);
@@ -32,7 +32,7 @@ class request_said {
     method : string = "";
     route : string = "";
     /** how many of the six were written: 0 is no request, 2 or more is a mistake */
-    count : _int64 = 0;
+    count : long = 0;
 
     def say(method: string, route: string) {
         self->method = method;
@@ -126,8 +126,9 @@ class api_generator base generator<api> {
         }
 
         lines := new list<string>();
-        if(whole != "") { lines.add(`${u}request := api_request_at("$method", $whole);`); }
-        else { lines.add(`${u}request := api_request("$method", ${generated_code.literal(route)});`); }
+        called : string = generated_code.literal(function.name);
+        if(whole != "") { lines.add(`${u}request := api_request_at("$method", $whole, $called);`); }
+        else { lines.add(`${u}request := api_request("$method", ${generated_code.literal(route)}, $called);`); }
         only := function.find<headers>();
         if(only != null) {
             foreach(line in only!!.lines) {
@@ -161,7 +162,7 @@ class api_generator base generator<api> {
             as_header := parameter.find<header>();
             as_body : bool = parameter.has<body>();
             as_form := parameter.find<form>();
-            said : _int64 = 0;
+            said : long = 0;
             if(as_path != null) { said++; }
             if(as_query != null) { said++; }
             if(as_header != null) { said++; }
@@ -336,9 +337,9 @@ class api_generator base generator<api> {
     /** `{owner}` and `{repo}` of "/repos/{owner}/{repo}": owner, repo */
     static def names_in(route: string) : list<string> {
         names := new list<string>();
-        open : _int64 = 0 - 1;
-        for(i : _int64 = 0; i < route.size(); i++) {
-            ch : _int64 = route.at(i).value;
+        open : long = 0 - 1;
+        for(i : long = 0; i < route.size(); i++) {
+            ch : long = route.at(i);
             if(ch == '{') { open = i; }
             else if(ch == '}' && open >= 0) {
                 if(i > open + 1) { names.add(route.substring(open + 1, i)); }
@@ -350,9 +351,9 @@ class api_generator base generator<api> {
 
     /** "Accept: text/json" as two literals, the name and the value; null when it is not `name: value` */
     private def header_parts(line: string) : string[]? {
-        colon : _int64 = 0 - 1;
-        for(i : _int64 = 0; i < line.size() && colon < 0; i++) {
-            if(line.at(i).value == ':') { colon = i; }
+        colon : long = 0 - 1;
+        for(i : long = 0; i < line.size() && colon < 0; i++) {
+            if(line.at(i) == ':') { colon = i; }
         }
         if(colon <= 0) { return null; }
         parts := new string[2];

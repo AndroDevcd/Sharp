@@ -60,14 +60,14 @@ def talking_child() : subprocess {
 def lost_on_the_way(arguments: string[]) : string {
     all := new string[sizeof(arguments) + 1];
     all[0] = "arguments";
-    for(i : _int64 = 0; i < sizeof(arguments); i++) { all[i + 1] = arguments[i]; }
+    for(i : long = 0; i < sizeof(arguments); i++) { all[i + 1] = arguments[i]; }
     started := subprocess.run(child_program(), all);
     got := io_strings.split_lines(started.read_all_text());
     code := started.wait();
     started.close();
     if(code != 0) { return "the program ended with " + code; }
     if(got.size() != sizeof(arguments)) { return "" + got.size() + " arguments arrived, not " + sizeof(arguments); }
-    for(i : _int64 = 0; i < sizeof(arguments); i++) {
+    for(i : long = 0; i < sizeof(arguments); i++) {
         if(got.at(i) != "[" + arguments[i] + "]") { return "argument " + i + " arrived as " + got.at(i) + ", not [" + arguments[i] + "]"; }
     }
     return "";
@@ -82,7 +82,7 @@ def lost_on_the_way(arguments: string[]) : string {
 def main(args: string[]) {
     if(sizeof(args) > 0 && args[0] == "arguments") {
         // (started to say what arguments reached it: each on a line of its own, in brackets)
-        for(i : _int64 = 1; i < sizeof(args); i++) { println("[" + args[i] + "]"); }
+        for(i : long = 1; i < sizeof(args); i++) { println("[" + args[i] + "]"); }
         return;
     }
     if(sizeof(args) > 0 && args[0] == "child") {
@@ -152,7 +152,7 @@ tests "subprocess" {
     test "the id of a started program is the one the program itself has, and not this program's" {
         numbered := subprocess.run(child_program(), { "id" });
         child = numbered;
-        its_id : _int64 = numbered.id();
+        its_id : long = numbered.id();
         said_id := io_strings.trim(numbered.read_all_text());
         expect(said_id).should_be("" + its_id);
         expect_true(its_id != process.id());
@@ -266,7 +266,7 @@ tests "subprocess" {
         }
         test "300 arguments" {
             many := new string[300];
-            for(i : _int64 = 0; i < 300; i++) { many[i] = "a \"" + i + "\" \\"; }
+            for(i : long = 0; i < 300; i++) { many[i] = "a \"" + i + "\" \\"; }
             expect(lost_on_the_way(many)).should_be("");
         }
     }
@@ -294,7 +294,7 @@ tests "subprocess" {
         if(on_windows()) { many = "for /L %i in (1,1,5000) do @echo %i"; }
         counter := subprocess.start(many);
         child = counter;
-        lines : decimal = 0;
+        lines : double = 0;
         last : string = "";
         while(true) {
             line := counter.read_line();

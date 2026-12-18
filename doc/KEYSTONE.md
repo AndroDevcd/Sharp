@@ -18,21 +18,21 @@ import ( std.keystone )
 
 @entity
 class user {
-    @primary_key(auto: true) id : _int64 = 0;
+    @primary_key(auto: true) id : long = 0;
     name : string = "";
     @index(unique: true) email : string? = null;
-    age : _int32 = 0;
+    age : int = 0;
 }
 
 @dao
 class user_dao {
-    @insert def add(person: user) : _int64;                                  // the id SQLite gave it
-    @update def change(person: user) : _int64;                               // rows changed
-    @delete def remove(person: user) : _int64;
-    @query("select * from user where id = :id") def find(id: _int64) : user?;
+    @insert def add(person: user) : long;                                  // the id SQLite gave it
+    @update def change(person: user) : long;                               // rows changed
+    @delete def remove(person: user) : long;
+    @query("select * from user where id = :id") def find(id: long) : user?;
     @query("select * from user where name like :pattern order by name") def named(pattern: string) : list<user>;
-    @query("select * from user where id in (:ids)") def by_ids(ids: list<_int64>) : list<user>;
-    @query("select count(*) from user") def how_many() : _int64;
+    @query("select * from user where id in (:ids)") def by_ids(ids: list<long>) : list<user>;
+    @query("select count(*) from user") def how_many() : long;
     @query("select * from user order by name") def everyone() : flow<list<user>>;
 }
 
@@ -57,7 +57,7 @@ parameters (or none).
 
 | annotation | on | meaning |
 |---|---|---|
-| `@primary_key(auto: bool, place: n)` | field | the key. `auto: true` lets SQLite choose (a single `_int64` key; a key of 0 is "not given yet"). A key of several fields: `place: 1`, `place: 2` ... |
+| `@primary_key(auto: bool, place: n)` | field | the key. `auto: true` lets SQLite choose (a single `long` key; a key of 0 is "not given yet"). A key of several fields: `place: 1`, `place: 2` ... |
 | `@column(name, default_value, collate, renamed_from)` | field | the column's name, what SQLite fills in when the column is left out (`"0"`, `"'none'"`, `"CURRENT_TIMESTAMP"`: SQL as written), its collation, its old name |
 | `@index(unique, group, name)` | field | an index. Fields that share a `group` make ONE index over all of them (a composite index); a field alone makes its own |
 | `@foreign_key(parent: user, column, group, on_delete, on_update)` | field | the column refers to another entity (its key unless `column:` says another). Actions: `foreign_action.no_action / restrict / set_null / set_default / cascade` |
@@ -68,17 +68,17 @@ What a field can be, and what SQLite stores:
 
 | field | column |
 |---|---|
-| `_int8` ... `_int64`, `_uint8` ... `_uint64` | INTEGER (exact to the last digit) |
-| `decimal` | REAL |
+| `char` ... `long`, `uchar` ... `ulong` | INTEGER (exact to the last digit) |
+| `double` | REAL |
 | `bool` | INTEGER 0 / 1 |
 | `string` | TEXT |
-| `_int8[]` | BLOB |
+| `char[]` | BLOB |
 | an enum | TEXT, by the name of its value (`role.admin` is `admin`) |
 | `date`, `date_time`, `instant` of `std.time` | TEXT (ISO) |
 | `T?` | the column may be NULL; every other column is NOT NULL |
 | any other type | a converter (below) |
 
-Checked while compiling, in Room's words: a missing primary key, a nullable key (but a single `_int64` key may be),
+Checked while compiling, in Room's words: a missing primary key, a nullable key (but a single `long` key may be),
 `auto` on a key that is not a whole number or has several fields, two columns of one name, two indices of one name, a
 foreign key to an entity that is not in the database or to columns that are not unique, a field no column can hold. A
 foreign key whose column has no index is a warning.
@@ -90,7 +90,7 @@ bodiless functions is abstract.) Each function has exactly one of:
 
 | annotation | the function |
 |---|---|
-| `@insert(on_conflict: conflict.replace)` | takes an entity or a list of them; gives nothing, the id (`_int64`), or the ids (`list<_int64>`). Conflicts: `abort` (default), `replace`, `ignore`, `fail`, `rollback` |
+| `@insert(on_conflict: conflict.replace)` | takes an entity or a list of them; gives nothing, the id (`long`), or the ids (`list<long>`). Conflicts: `abort` (default), `replace`, `ignore`, `fail`, `rollback` |
 | `@update` | by primary key; gives nothing or the number of rows changed |
 | `@delete` | by primary key; gives nothing or the number of rows deleted |
 | `@upsert` | updates the row of the key, or inserts; gives the id of an inserted row, `-1` for an updated one |
@@ -109,10 +109,10 @@ as one: give the class `base keystone_dao`, and call `database().transaction { .
 * Values go in with `:name`; each is a parameter of the function of that name. `?` is refused. A name used twice binds
   twice. A parameter that is a list expands for `in (:ids)` (an empty list is `in ()`: no row).
 * A parameter is a type a column holds (or a converted one), or a list of them.
-* **What a function gives**: one value (`_int64`, `string`, a converted type ...; `?` for "maybe no row"), a list of
+* **What a function gives**: one value (`long`, `string`, a converted type ...; `?` for "maybe no row"), a list of
   values, an entity or a class from `@dao(results: { ... })` (a column fills the field of its name), `?` of that,
   a list of them. A non-null result with no row throws a `keystone_exception` that says the result was empty.
-* **A class for some of the columns**: `@dao(results: { user_card })` and `class user_card { id : _int64 = 0; name : string = ""; }`.
+* **A class for some of the columns**: `@dao(results: { user_card })` and `class user_card { id : long = 0; name : string = ""; }`.
   The query's columns are matched with the fields by name; columns the class does not use are a warning.
 * For an `insert` query the function may give the new id, for `update` / `delete` the rows changed.
 
@@ -246,13 +246,13 @@ query for all the parents (inside one transaction with the first):
 
 ```
 class author_with_books {
-    id : _int64 = 0;
+    id : long = 0;
     name : string = "";
     @relation(entity: book, parent_column: "id", child_column: "author_id") books : list<book> = new list<book>();
 }
 
 class book_with_tags {
-    id : _int64 = 0;
+    id : long = 0;
     title : string = "";
     @relation_via(entity: tag, parent_column: "id", link: book_tag, link_parent: "book_id", link_child: "tag_id", child_column: "id")
     tags : list<tag> = new list<tag>();
@@ -266,8 +266,8 @@ A `list<book>` is one to many; a `writer : author?` is one to one. `@relation_vi
 
 ```
 class money_converter {
-    @converter static def to_cents(value: money) : _int64 { return value.cents; }
-    @converter static def from_cents(value: _int64) : money { return new money(value); }
+    @converter static def to_cents(value: money) : long { return value.cents; }
+    @converter static def from_cents(value: long) : money { return new money(value); }
 }
 
 @keystone(version: 1, entities: { invoice }, daos: { invoice_dao }, converters: { money_converter })

@@ -17,36 +17,36 @@ import ( std.testing )
 
 /** a class of our own used as a key: hash_code() says which slot of the table it goes in */
 class badge {
-    id : decimal;
-    badge(i: decimal) { id = i; }
-    override def hash_code() : _int64 { return id; }
+    id : double;
+    badge(i: double) { id = i; }
+    override def hash_code() : long { return id; }
 }
 
 /** a class of our own used as a value */
 class person {
     name : string;
-    age : decimal;
-    person(n: string, a: decimal) { name = n; age = a; }
+    age : double;
+    person(n: string, a: double) { name = n; age = a; }
 }
 
-def count_pairs(d: dictionary<string, int>) : decimal { return d.size(); }
+def count_pairs(d: dictionary<string, int_ref>) : double { return d.size(); }
 
-def sum_values(d: dictionary<string, int>) : decimal {
-    total : decimal = 0;
+def sum_values(d: dictionary<string, int_ref>) : double {
+    total : double = 0;
     foreach(entry in d) {
         total += entry.second.value;
     }
     return total;
 }
 
-def make_scores() : dictionary<string, int> {
-    return { as <string, int> "x" : 10, "y" : 20, "z" : 30 };
+def make_scores() : dictionary<string, int_ref> {
+    return { as <string, int_ref> "x" : 10, "y" : 20, "z" : 30 };
 }
 
 tests "suite.arrays.dictionaries" {
     // ---- a plain literal: string keys and int values, in the order written
     tests "plain" {
-        ages : dictionary<string, int>;
+        ages : dictionary<string, int_ref>;
         before_each { ages = { "ann" : 31, "bob" : 45 }; }
 
         test "two pairs" { expect(ages.size()).should_be(2); }
@@ -56,7 +56,7 @@ tests "suite.arrays.dictionaries" {
         test "second value" { expect(ages.values().at(1).value).should_be(45); }
         test "[] with a key" { expect(ages["bob"].value).should_be(45); }
         test "foreach over the pairs: 31 + 45" {
-            total : decimal = 0;
+            total : double = 0;
             foreach(entry in ages) {
                 total += entry.second;
             }
@@ -66,7 +66,7 @@ tests "suite.arrays.dictionaries" {
 
     // ---- other kinds of keys and values
     tests "number_keys" {
-        names : dictionary<int, string>;
+        names : dictionary<int_ref, string>;
         before_each { names = { 1 : "one", 2 : "two", 3 : "three" }; }
 
         test "number keys: size" { expect(names.size()).should_be(3); }
@@ -84,7 +84,7 @@ tests "suite.arrays.dictionaries" {
 
     // values can be any expression
     test "expression values: 4 * 4 and 4 + 1" {
-        x : decimal = 4;
+        x : double = 4;
         computed := { "square" : x * x, "next" : x + 1 };
         expect(computed.values().at(0).value).named("4 * 4").should_be(16);
         expect(computed.values().at(1).value).named("4 + 1").should_be(5);
@@ -99,7 +99,7 @@ tests "suite.arrays.dictionaries" {
 
     // reading, writing and removing by key
     tests "by_key" {
-        stock : dictionary<string, int>;
+        stock : dictionary<string, int_ref>;
         before_each {
             stock = { "tea" : 4, "cake" : 0 };
             stock["tea"] = 3;
@@ -135,17 +135,17 @@ tests "suite.arrays.dictionaries" {
 
     // many keys: the table grows, the order stays
     tests "many" {
-        many : dictionary<int, int>;
+        many : dictionary<int_ref, int_ref>;
         before_each {
-            many = { as <int, int> : };
-            for(i : _int64 = 0; i < 2000; i++) { many[i] = i * 3; }
+            many = { as <int_ref, int_ref> : };
+            for(i : long = 0; i < 2000; i++) { many[i] = i * 3; }
         }
 
         test "2000 keys" { expect(many.size()).should_be(2000); }
         test "the last one" { expect(many[1999].value).should_be(5997); }
         test "the first key is still first" { expect(many.keys().at(0).value).should_be(0); }
         test "half removed: the odd keys stay, in order" {
-            for(i : _int64 = 0; i < 2000; i = i + 2) { many.remove(i); }
+            for(i : long = 0; i < 2000; i = i + 2) { many.remove(i); }
             expect(many.size()).named("half removed").should_be(1000);
             expect(many[1001].value).named("an odd key is still there").should_be(3003);
             expect(many.keys().at(0).value).named("the first key is now 1").should_be(1);
@@ -158,8 +158,8 @@ tests "suite.arrays.dictionaries" {
 
     // ---- a typed literal: keys and values are objects
     tests "typed" {
-        scores : dictionary<string, int>;
-        before_each { scores = { as <string, int> "a" : 1, "b" : 2 }; }
+        scores : dictionary<string, int_ref>;
+        before_each { scores = { as <string, int_ref> "a" : 1, "b" : 2 }; }
 
         test "typed: size" { expect(scores.size()).should_be(2); }
         test "typed: key is a string object" { expect(scores.keys().at(1)).should_be("b"); }
@@ -195,7 +195,7 @@ tests "suite.arrays.dictionaries" {
         expect(words.values().at(1).size()).named("string value size").should_be(9);
     }
 
-    test "a literal as an argument" { expect(count_pairs({ as <string, int> "k" : 1 })).should_be(1); }
+    test "a literal as an argument" { expect(count_pairs({ as <string, int_ref> "k" : 1 })).should_be(1); }
     test "as a result" {
         made := make_scores();
         expect(made.size()).named("size").should_be(3);
@@ -206,24 +206,24 @@ tests "suite.arrays.dictionaries" {
 
     // ---- a pair on its own
     test "a pair holds first and second" {
-        p := new pair<string, int>("k", 5);
+        p := new pair<string, int_ref>("k", 5);
         expect(p.first).named("pair.first").should_be("k");
         expect(p.second.value).named("pair.second").should_be(5);
     }
 
     // ---- hash_map: put and at
     test "a new map is empty" {
-        m := new hash_map<string, int>();
+        m := new hash_map<string, int_ref>();
         expect(m.size()).should_be(0);
     }
     test "put a new key says true" {
-        m := new hash_map<string, int>();
+        m := new hash_map<string, int_ref>();
         expect_true(m.put("one", 1));
     }
     tests "hash_map" {
-        m : hash_map<string, int>;
+        m : hash_map<string, int_ref>;
         before_each {
-            m = new hash_map<string, int>();
+            m = new hash_map<string, int_ref>();
             m.put("one", 1);
             m.put("two", 2);
             m.put("three", 3);
@@ -273,9 +273,9 @@ tests "suite.arrays.dictionaries" {
 
     // ---- many keys
     tests "big" {
-        big : hash_map<string, int>;
+        big : hash_map<string, int_ref>;
         before_each {
-            big = new hash_map<string, int>();
+            big = new hash_map<string, int_ref>();
             for(i := 0; i < 300; i++) {
                 big.put("k" + i, i * 2);
             }
@@ -299,9 +299,9 @@ tests "suite.arrays.dictionaries" {
 
     // ---- number keys. 5, 133 and 261 land in the same slot of the table (128 slots)
     tests "number_slots" {
-        by_number : hash_map<int, string>;
+        by_number : hash_map<int_ref, string>;
         before_each {
-            by_number = new hash_map<int, string>();
+            by_number = new hash_map<int_ref, string>();
             by_number.put(5, "five");
             by_number.put(133, "one hundred thirty three");
             by_number.put(261, "two hundred sixty one");
@@ -357,7 +357,7 @@ tests "suite.arrays.dictionaries" {
 
     // ---- our own class as the key
     test "our own class as the key" {
-        doors := new hash_map<badge, int>();
+        doors := new hash_map<badge, int_ref>();
         red := new badge(1);
         blue := new badge(2);
         doors.put(red, 100);
@@ -369,7 +369,7 @@ tests "suite.arrays.dictionaries" {
 
     // ---- a small starting capacity
     test "a map with a starting capacity of 4 holds three keys" {
-        small := new hash_map<string, int>(4);
+        small := new hash_map<string, int_ref>(4);
         small.put("a", 1);
         small.put("b", 2);
         small.put("c", 3);

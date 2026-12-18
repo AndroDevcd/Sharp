@@ -21,11 +21,11 @@ class case_row {
     op : string;
     a : string;
     b : string;
-    precision : _int64 = 0;
-    mode : _int64 = 0;
+    precision : long = 0;
+    mode : long = 0;
     expected : string;
 
-    case_row(name: string, op: string, a: string, b: string, precision: _int64, mode: _int64, expected: string) {
+    case_row(name: string, op: string, a: string, b: string, precision: long, mode: long, expected: string) {
         self->name = name;
         self->op = op;
         self->a = a;
@@ -44,10 +44,10 @@ class case_table {
         if(rows == null) {
             found := new list<case_row>();
             foreach(line in io_strings.split_lines(decimal_js_cases.text())) {
-                if(line.size() == 0 || line.at(0).value == '#') continue;
+                if(line.size() == 0 || line.at(0) == '#') continue;
                 cells := io_strings.split(line, '\t');
-                precision : _int64 = 0;
-                mode : _int64 = 0;
+                precision : long = 0;
+                mode : long = 0;
                 if(cells[4].size() > 0) precision = io_strings.parse_number(cells[4]);
                 if(cells[5].size() > 0) mode = io_strings.parse_number(cells[5]);
                 found.add(new case_row(cells[0], cells[1], cells[2], cells[3], precision, mode, cells[6]));
@@ -59,7 +59,7 @@ class case_table {
 }
 
 /** decimal.js's rounding numbers 0 .. 8 */
-def mode_of(n: _int64): rounding_mode {
+def mode_of(n: long): rounding_mode {
     if(n == 0) return up;
     if(n == 1) return down;
     if(n == 2) return toward_ceiling;
@@ -74,12 +74,12 @@ def mode_of(n: _int64): rounding_mode {
 /** an operand: "s:<text>" read as text, "n:<number>" a native number (decimal.js was given a JavaScript number) */
 def operand(cell: string): big_decimal {
     text := cell.substring(2, cell.size());
-    if(cell.at(0).value == 'n') return big_decimal.of(io_strings.parse_number(text));
+    if(cell.at(0) == 'n') return big_decimal.of(io_strings.parse_number(text));
     return big_decimal.of(text);
 }
 
-def whole(cell: string): _int64 {
-    n : _int64 = io_strings.parse_number(cell);
+def whole(cell: string): long {
+    n : long = io_strings.parse_number(cell);
     return n;
 }
 
@@ -148,8 +148,8 @@ def outcome(r: case_row): string {
  */
 def failures_of(ops: string): string {
     wanted := io_strings.split(ops, ' ');
-    count : _int64 = 0;
-    failed : _int64 = 0;
+    count : long = 0;
+    failed : long = 0;
     report := new string_builder();
     foreach(r in case_table.all()) {
         if(!wanted.contains(r.op)) continue;
@@ -207,7 +207,7 @@ tests "suite.library.math.big_decimal" {
             expect(text_of(-price)).named("unary -").should_be("-19.99");
             expect((price * 3).divide(7, 10, half_even).to_fixed(2)).named("divide(7, 10, half_even).to_fixed(2)").should_be("8.57");
             total := big_decimal.of(0);
-            for(i : _int64 = 0; i < 1000; i++) { total = total + 0.01; }
+            for(i : long = 0; i < 1000; i++) { total = total + 0.01; }
             expect(text_of(total)).named("a thousand cents").should_be("10");
         }
 
@@ -219,8 +219,8 @@ tests "suite.library.math.big_decimal" {
             expect(text_of(big_decimal.exactly(1e22))).named("exactly(1e22)").should_be("1e+22");
             expect(big_decimal.exactly(5e-324).to_exponential(4)).named("exactly(the smallest number)").should_be("4.9407e-324");
             expect(big_decimal.exactly(1e300).to_fixed().size()).named("exactly(1e300) has 301 digits").should_be(301);
-            big : _int64 = 9223372036854775807;
-            expect(text_of(big_decimal.of(big))).named("of(_int64 max)").should_be("9223372036854775807");
+            big : long = 9223372036854775807;
+            expect(text_of(big_decimal.of(big))).named("of(long max)").should_be("9223372036854775807");
             expect(big_decimal.of(big_integer.of(2).pow(100)).to_fixed()).named("of(big_integer)").should_be("1267650600228229401496703205376");
             expect(text_of(dec("1_000_000.5"))).named("digits with _").should_be("1000000.5");
             expect(text_of(dec(".5"))).named(".5").should_be("0.5");
@@ -279,9 +279,9 @@ tests "suite.library.math.big_decimal" {
                 "3 3 4 -2 -2",      // half_ceiling
                 "2 3 3 -3 -2"       // half_floor
             };
-            for(m : _int64 = 0; m < sizeof(modes); m++) {
+            for(m : long = 0; m < sizeof(modes); m++) {
                 got := "";
-                for(v : _int64 = 0; v < sizeof(values); v++) {
+                for(v : long = 0; v < sizeof(values); v++) {
                     if(v > 0) got = got + " ";
                     got = got + text_of(dec(values[v]).round_to_places(0, modes[m]));
                 }

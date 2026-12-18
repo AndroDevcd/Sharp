@@ -30,7 +30,7 @@ import (
 def report_no_conversion(context: analysis_context, value: bound_expression, how: conversion, purpose: string) {
     from : resolved_type = how.from;
     to : resolved_type = how.to;
-    node : _int64 = value.node;
+    node : long = value.node;
 
     if(how.problem == WHY_NO_VALUE) {
         if(is_call_of_function_missing_its_result_type(value)) { return; }
@@ -71,7 +71,7 @@ def report_no_conversion(context: analysis_context, value: bound_expression, how
     }
 
     found := described_type(from);
-    if(value.literal == LIT_TEXT) { found = "a text literal (an `_int8[]`)"; }
+    if(value.literal == LIT_TEXT) { found = "a text literal (an `char[]`)"; }
     d := problem_over(context, "E0410", "expected `" + to.to_text() + "` for " + purpose + ", found " + found, node);
     d.with_label("this is " + found);
     explain_mismatch(context, d, value, how);
@@ -84,9 +84,9 @@ def report_no_conversion(context: analysis_context, value: bound_expression, how
  * more than a name or a chain is put in parentheses so the suggestion is
  * right as written (`(a ? b : c)!!`).
  */
-def add_null_fixes(context: analysis_context, d: diagnostic, node: _int64) {
+def add_null_fixes(context: analysis_context, d: diagnostic, node: long) {
     tree : syntax_tree = context.tree;
-    kind : _int64 = tree.kinds!![node];
+    kind : long = tree.kinds!![node];
     written := source_text_of(context, node);
 
     if(kind == N_ELVIS) {
@@ -103,12 +103,12 @@ def add_null_fixes(context: analysis_context, d: diagnostic, node: _int64) {
  * The source text of the expression at `node`, ready to have something
  * put after it - `!!`, `.value`, ` as t`: in parentheses unless it is a
  * name, a chain, a call or an index, so the suggestion means what it says.
- * (`r * r` + `.value` must be `(r * r).value`; `r * r.value` is still `int * _int64`.)
+ * (`r * r` + `.value` must be `(r * r).value`; `r * r.value` is still `int_ref * long`.)
  */
-def as_operand_text(context: analysis_context, node: _int64) : string {
-    kind : _int64 = context.tree.kinds!![node];
+def as_operand_text(context: analysis_context, node: long) : string {
+    kind : long = context.tree.kinds!![node];
     written := source_text_of(context, node);
-    is_simple : _int64 = kind == N_IDENTIFIER || kind == N_MEMBER || kind == N_CALL || kind == N_INDEX || kind == N_SELF
+    is_simple : long = kind == N_IDENTIFIER || kind == N_MEMBER || kind == N_CALL || kind == N_INDEX || kind == N_SELF
         || kind == N_PAREN || kind == N_MODULE_NAME || kind == N_LITERAL;
     if(is_simple == 0 && !(written == "<value>")) { return "(" + written + ")"; }
     return written;
@@ -185,7 +185,7 @@ def result_dropper_for(session: analysis_session, how: conversion) : sharp_funct
     if(holder == null) { return null; }
 
     shape := new string_builder("");
-    for(i : _int64 = 0; i < wanted.parameters!!.size(); i++) {
+    for(i : long = 0; i < wanted.parameters!!.size(); i++) {
         type : resolved_type = wanted.parameters!!.at(i);
         if(type.kind == RT_ERROR) { return null; }
         if(type.is_number() && type.kind == RT_DECIMAL) { shape.append("d"); }
@@ -195,7 +195,7 @@ def result_dropper_for(session: analysis_session, how: conversion) : sharp_funct
     kinds : string = shape.build();
     name := "@drop_result_" + kinds;
     droppers : list<sharp_function> = session.prog.result_droppers;
-    for(i : _int64 = 0; i < droppers.size(); i++) {
+    for(i : long = 0; i < droppers.size(); i++) {
         if(droppers.at(i).name == name) { return droppers.at(i); }
     }
 
@@ -204,7 +204,7 @@ def result_dropper_for(session: analysis_session, how: conversion) : sharp_funct
     made.result_type = session.types.nil_type;
     made.takes_record = 1;
     made.kept = 1;
-    for(i : _int64 = 0; i < sizeof(kinds.data); i++) {
+    for(i : long = 0; i < sizeof(kinds.data); i++) {
         parameter := new sharp_parameter("p" + (i + 1), null, holder!!.node);
         parameter.value_type = session.types.object_type;
         if(kinds.at(i) == 'd') { parameter.value_type = session.types.decimal_type; }
@@ -228,7 +228,7 @@ def report_unsafe_result(context: analysis_context, value: bound_expression, how
                       + result_words(wanted.result!!), value.node);
     d.with_label("the parameters fit; the result does not");
     if(wanted.result!!.is_nullable_number() && given.result!!.is_number()) {
-        // `()(_int64?)` given a function that returns an `_int64`
+        // `()(long?)` given a function that returns an `long`
         d.with_note("whoever calls it reads the result as " + result_words(wanted.result!!) + ", and a number that may be null is carried differently from a plain number: the one is not read as the other");
         d.with_help("make it return `" + wanted.result!!.to_text() + "`, or pass a lambda that calls it and leaves its result type out");
     } else {
@@ -238,7 +238,7 @@ def report_unsafe_result(context: analysis_context, value: bound_expression, how
     report(context, d);
 }
 
-/** "a `decimal`", "nothing" */
+/** "a `double`", "nothing" */
 def result_words(result: resolved_type) : string {
     if(result.kind == RT_NIL) { return "nothing"; }
     return "a `" + result.to_text() + "`";
@@ -255,7 +255,7 @@ def result_ignored_conversion(from: resolved_type, to: resolved_type) : conversi
     given : resolved_type = from.as_non_null();
     wanted : resolved_type = to.as_non_null();
     if(given.parameters!!.size() != wanted.parameters!!.size()) { return null; }
-    for(i : _int64 = 0; i < given.parameters!!.size(); i++) {
+    for(i : long = 0; i < given.parameters!!.size(); i++) {
         if(!parameter_takes(given.parameters!!.at(i), wanted.parameters!!.at(i))) { return null; }
     }
     made := new conversion(CONV_RESULT_IGNORED, from, to);
@@ -267,17 +267,17 @@ def result_ignored_conversion(from: resolved_type, to: resolved_type) : conversi
  * Is `value` a call of a function that was declared WITHOUT a result type,
  * though its body returns values?
  *
- *      def total(n: _int64) { if(n == 0) return 0; return n + total(n - 1); }     E0606 at `return 0`
- *      a : _int64 = total(3);                                                       quiet
+ *      def total(n: long) { if(n == 0) return 0; return n + total(n - 1); }     E0606 at `return 0`
+ *      a : long = total(3);                                                       quiet
  *
- * The one mistake is the missing `: _int64` (E0606, with that help, at the
+ * The one mistake is the missing `: long` (E0606, with that help, at the
  * function). Every caller that uses the result - five, ten in a real
  * program - would otherwise get its own "this expression has no value"
  * (E0406), all fixed by the one edit. The answer is looked up in the body's
  * syntax tree (a `return` with a value, not inside a lambda), once per
  * function: the callers are often analysed before the body.
  */
-def is_call_of_function_missing_its_result_type(value: bound_expression) : _int64 {
+def is_call_of_function_missing_its_result_type(value: bound_expression) : long {
     if(value.kind != BX_CALL) { return 0; }
     function : sharp_function = (value as bound_call).function;
     if(function.returns_unwritten_value >= 0) { return function.returns_unwritten_value; }
@@ -286,17 +286,17 @@ def is_call_of_function_missing_its_result_type(value: bound_expression) : _int6
     if(function.body < 0 || function.unit.parsed == null) { return 0; }
 
     tree : syntax_tree = function.unit.parsed!!.tree;
-    waiting := new list<int>();             // an explicit work list: a body can nest deeply (completeness, 10.8)
-    waiting.add(new int(function.body));
+    waiting := new list<int_ref>();             // an explicit work list: a body can nest deeply (completeness, 10.8)
+    waiting.add(new int_ref(function.body));
     while(waiting.size() > 0) {
-        node : _int64 = waiting.pop_last().value as _int64;
-        kind : _int64 = tree.kinds!![node];
+        node : long = waiting.pop_last().value as long;
+        kind : long = tree.kinds!![node];
         if(kind == N_LAMBDA) { continue; }                 // a lambda's `return` is its own
         if(kind == N_RETURN && tree.first_child!![node] >= 0) {
             function.returns_unwritten_value = 1;
             return 1;
         }
-        for(child : _int64 = tree.first_child!![node]; child >= 0; child = tree.next_sibling!![child]) { waiting.add(new int(child)); }
+        for(child : long = tree.first_child!![node]; child >= 0; child = tree.next_sibling!![child]) { waiting.add(new int_ref(child)); }
     }
     return 0;
 }

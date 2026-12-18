@@ -20,9 +20,9 @@ mod main;
  * `"ab" + n + "cd"`. Nothing a program prints may change by it.
  *
  * The first line below only compiles BECAUSE of it: a text literal is an
- * `_int8[]`, and "a" + "b" was a `string` while the program did the joining.
+ * `char[]`, and "a" + "b" was a `string` while the program did the joining.
  */
-def same(text: string, wanted: string) : _int64 {
+def same(text: string, wanted: string) : long {
     if(text == wanted) { return 1; }
     return 0;
 }
@@ -31,17 +31,17 @@ def around(n: string) : string {
     return "a" + "b" + n + "c" + "d";
 }
 
-def counted(n: _int64) : string {
+def counted(n: long) : string {
     // a number between the texts is joined as a number, one after the other: "n12", never "n3"
     return "n" + n + 1 + 2 + "x" + "y";
 }
 
 def main() {
-    letters : _int8[] = "a" + "b";
+    letters : char[] = "a" + "b";
     show(sizeof(letters));                                              // 2
     show(same("a" + "b", "ab"));                                        // 1
 
-    three : _int8[] = "ab" + "c" + "d";
+    three : char[] = "ab" + "c" + "d";
     show(sizeof(three));                                                // 4: three literals in a row
 
     show(sizeof(around("-").data));                                     // 5: "ab-cd"

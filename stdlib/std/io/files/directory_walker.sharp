@@ -37,14 +37,14 @@ mod std.io;
 class directory_walker {
     /** the entries waiting to be visited, with their depths in `pending_depths` at the same positions */
     private pending := new list<file>();
-    private pending_depths := new list<int>();
+    private pending_depths := new list<int_ref>();
     /** breadth first takes entries from the front of `pending` without moving the rest: this is where the front is */
-    private head : _int64 = 0;
+    private head : long = 0;
 
     private root : file;
     private started : bool = false;
     private breadth : bool = false;
-    private max_depth : _int64 = 64;
+    private max_depth : long = 64;
     private with_root : bool = false;
     private want_files : bool = true;
     private want_directories : bool = true;
@@ -56,9 +56,9 @@ class directory_walker {
 
     /** the next entry to return once it has been found, and its depth */
     private upcoming : file?;
-    private upcoming_depth : _int64 = 0;
+    private upcoming_depth : long = 0;
     /** the depth of the entry next() returned last */
-    private last_depth : _int64 = 0;
+    private last_depth : long = 0;
 
     /**
      * A walker for the directory `root`. When `root` is a plain file the
@@ -94,7 +94,7 @@ class directory_walker {
      *
      * Throws illegal_argument_exception when depth is below 0.
      */
-    def set_max_depth(depth: _int64) : directory_walker {
+    def set_max_depth(depth: long) : directory_walker {
         check_not_started();
         if(depth < 0) {
             throw new illegal_argument_exception("set_max_depth: the depth cannot be negative");
@@ -159,7 +159,7 @@ class directory_walker {
     private def start() {
         started = true;
         pending.add(root);
-        pending_depths.add(new int(0));
+        pending_depths.add(new int_ref(0));
     }
 
     /** take the next entry to visit off the list: from the end (depth first) or from the front (breadth first) */
@@ -175,9 +175,9 @@ class directory_walker {
         return pending.pop_last();
     }
 
-    private last_taken_depth : _int64 = 0;
+    private last_taken_depth : long = 0;
 
-    private def pending_count() : _int64 {
+    private def pending_count() : long {
         if(breadth) {
             return pending.size() - head;
         }
@@ -192,7 +192,7 @@ class directory_walker {
 
         while(upcoming == null && pending_count() > 0) {
             entry := take();
-            depth : _int64 = last_taken_depth;
+            depth : long = last_taken_depth;
             is_dir : bool = entry.is_directory();
 
             // put the content of a directory on the list
@@ -203,17 +203,17 @@ class directory_walker {
                 }
                 if(enter) {
                     names := directory_listing.names(entry.path);
-                    count : _int64 = names.size();
+                    count : long = names.size();
                     if(breadth) {
-                        for(i : _int64 = 0; i < count; i++) {
+                        for(i : long = 0; i < count; i++) {
                             pending.add(entry.child(names.at(i)));
-                            pending_depths.add(new int(depth + 1));
+                            pending_depths.add(new int_ref(depth + 1));
                         }
                     } else {
                         // the list is used as a stack: push in reverse so the first name is taken first
-                        for(i : _int64 = count - 1; i >= 0; i--) {
+                        for(i : long = count - 1; i >= 0; i--) {
                             pending.add(entry.child(names.at(i)));
-                            pending_depths.add(new int(depth + 1));
+                            pending_depths.add(new int_ref(depth + 1));
                         }
                     }
                 }
@@ -261,7 +261,7 @@ class directory_walker {
     }
 
     /** the depth of the entry next() returned last: 0 for the root, 1 for what is directly in it, ... */
-    def depth() : _int64 {
+    def depth() : long {
         return last_depth;
     }
 
@@ -275,8 +275,8 @@ class directory_walker {
     }
 
     /** call `action` for every remaining entry of the walk, in walking order; returns how many there were */
-    def for_each(action: (file)()) : _int64 {
-        count : _int64 = 0;
+    def for_each(action: (file)()) : long {
+        count : long = 0;
         while(has_next()) {
             action(next());
             count++;

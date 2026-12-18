@@ -7,11 +7,11 @@
  *   (doc/ide.md 6.11):
  *
  *       class circle base shape
- *           radius : decimal
- *           area(scale: decimal) : decimal
+ *           radius : double
+ *           area(scale: double) : double
  *       enum color
  *           red  green  blue
- *       def total(scale: decimal) : decimal
+ *       def total(scale: double) : double
  *       string.shout() : string            <- an extension function written in this file
  *
  *   Positions are moved onto the CURRENT text (a declaration whose name was edited is left out until

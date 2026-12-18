@@ -121,9 +121,9 @@ class hone_context {
 
     /** the first `1.2.3` in a line (what follows it, like `-snapshot`, is not part of it) */
     private static def first_version(line: string) : semver? {
-        for(start : _int64 = 0; start < line.size(); start++) {
+        for(start : long = 0; start < line.size(); start++) {
             if(!line.substring(start, start + 1).is_digits()) { continue; }
-            end : _int64 = start;
+            end : long = start;
             while(end < line.size() && (line.substring(end, end + 1).is_digits() || line.substring(end, end + 1) == ".")) { end++; }
             candidate := semver.parse(line.substring(start, end));
             if(candidate != null) { return candidate; }

@@ -9,13 +9,13 @@ import ( std.io )
  * trim_to_size), char_at / first / last, index_of / last_index_of / contains,
  * equals, and slice (a part of the text as a string).
  *
- * Positions and yes/no answers are native numbers (`decimal`); -1 = not found.
+ * Positions and yes/no answers are native numbers (`double`); -1 = not found.
  * None of these change the text.
  */
 mutate string_builder {
 
     /** The number of characters in the text, as a native number. */
-    def length() : decimal {
+    def length() : double {
         return cursor;
     }
 
@@ -30,7 +30,7 @@ mutate string_builder {
     }
 
     /** How many characters the buffer can hold before it has to grow. Always >= length(). */
-    def capacity() : decimal {
+    def capacity() : double {
         return sizeof(data);
     }
 
@@ -40,7 +40,7 @@ mutate string_builder {
      * of known size to avoid repeated growing. Never shrinks; never changes the text.
      */
     def ensure_capacity(min_capacity: int) : string_builder {
-        if(min_capacity.value > cursor) reserve(min_capacity.value - cursor);
+        if(min_capacity > cursor) reserve(min_capacity - cursor);
         return self;
     }
 
@@ -50,7 +50,7 @@ mutate string_builder {
      * kept around after a large text was built in it.
      */
     def trim_to_size() : string_builder {
-        wanted : decimal = cursor > 0 ? cursor : 1;
+        wanted : double = cursor > 0 ? cursor : 1;
         if(data != null && sizeof(data) > wanted) data = resized(data!!, wanted);
         return self;
     }
@@ -59,27 +59,27 @@ mutate string_builder {
      * The character at `pos` as a native number.
      * Throws out_of_bounds_exception if pos is not a position inside the text.
      */
-    def char_at(pos: int) : decimal {
-        at : decimal = pos.value;
+    def char_at(pos: int) : double {
+        at : double = pos;
         if(at < 0 || at >= cursor)
             throw new out_of_bounds_exception("char_at: index $pos is outside of a text of ${size()} characters");
         return data[at];
     }
 
     /** The first character. Throws out_of_bounds_exception if the builder is empty. */
-    def first() : decimal {
+    def first() : double {
         if(cursor == 0) throw new out_of_bounds_exception("first: the builder is empty");
         return data[0];
     }
 
     /** The last character. Throws out_of_bounds_exception if the builder is empty. */
-    def last() : decimal {
+    def last() : double {
         if(cursor == 0) throw new out_of_bounds_exception("last: the builder is empty");
         return data[cursor - 1];
     }
 
     /** Position of the first occurrence of `text`, or -1. "" is found at 0. */
-    def index_of(text: string) : decimal {
+    def index_of(text: string) : double {
         return find_from(text.data, sizeof(text.data), 0);
     }
 
@@ -87,14 +87,14 @@ mutate string_builder {
      * Position of the first occurrence of `text` at or after `start`, or -1.
      * A negative start counts as 0.
      */
-    def index_of(text: string, start: int) : decimal {
-        return find_from(text.data, sizeof(text.data), start.value);
+    def index_of(text: string, start: int) : double {
+        return find_from(text.data, sizeof(text.data), start);
     }
 
     /** Position of the last occurrence of `text`, or -1. "" is found at length(). */
-    def last_index_of(text: string) : decimal {
-        len : decimal = sizeof(text.data);
-        for(i : decimal = cursor - len; i >= 0; i--) {
+    def last_index_of(text: string) : double {
+        len : double = sizeof(text.data);
+        for(i : double = cursor - len; i >= 0; i--) {
             if(matches_at(i, text.data, len)) return i;
         }
         return -1;
@@ -117,8 +117,8 @@ mutate string_builder {
      * (`substring(start, end)` returns the same part as a new builder.)
      */
     def slice(start: int, end: int) : string {
-        from : decimal = start.value;
-        to : decimal = end.value;
+        from : double = start;
+        to : double = end;
         if(from < 0 || to > cursor || to < from)
             throw new out_of_bounds_exception("slice: range $start..$end is not inside a text of ${size()} characters");
         if(from == to) return new string();

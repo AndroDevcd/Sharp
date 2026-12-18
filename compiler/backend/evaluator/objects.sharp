@@ -33,7 +33,7 @@ import (
  * a write into it gives up (the program's own text would have been changed).
  *
  * A whole number written into an array of a smaller type is cut to it
- * (`_int8[]`: mov8 ...), as the VM's store does; a field's cut is in the
+ * (`char[]`: mov8 ...), as the VM's store does; a field's cut is in the
  * instruction and made by the machine.
  *
  * THE LIMITS, with the step limits of evaluator.sharp: MOST_OBJECTS objects
@@ -41,42 +41,42 @@ import (
  */
 
 /** objects and arrays one evaluation may make */
-const MOST_OBJECTS : _int64 = 10000;
+const MOST_OBJECTS : long = 10000;
 /** ... and the fields and elements of all of them together */
-const MOST_CELLS : _int64 = 200000;
+const MOST_CELLS : long = 200000;
 
 class machine_object {
-    class_address : _int64 = 0 - 1;     // the class of an object; -1 for an array
+    class_address : long = 0 - 1;     // the class of an object; -1 for an array
     of_class : sharp_declaration?;      // ... and its declaration (to make the object again when it is a result)
-    element : _int64 = 0 - 1;           // an array: what it holds (ELEMENT_...: the VM's number type, or references); -1 for an object
-    element_class : _int64 = 0 - 1;     // an array of references: the address of the class it holds, -1 for any object
+    element : long = 0 - 1;           // an array: what it holds (ELEMENT_...: the VM's number type, or references); -1 for an object
+    element_class : long = 0 - 1;     // an array of references: the address of the class it holds, -1 for any object
     fields : list<sharp_declaration>;   // an object: the fields that were written ...
     field_cells : number_list;          // ... and the cell of each
-    length : _int64 = 0;                // an array: its length; an object: the cells in use
-    text : _int64 = 0;                  // an array of characters that is a string (made by a text literal, or out of characters)
-    locked : _int64 = 0;                // 1: a write gives up
-    outside : _int64 = 0;               // 1: handed in from the program - it cannot be part of a result
-    wholes : _int64[];
-    reals : decimal[];
-    holds : _int8[];
+    length : long = 0;                // an array: its length; an object: the cells in use
+    text : long = 0;                  // an array of characters that is a string (made by a text literal, or out of characters)
+    locked : long = 0;                // 1: a write gives up
+    outside : long = 0;               // 1: handed in from the program - it cannot be part of a result
+    wholes : long[];
+    reals : double[];
+    holds : char[];
 
-    machine_object(cells: _int64) {
+    machine_object(cells: long) {
         fields = new list<sharp_declaration>();
         field_cells = new number_list();
-        wholes = new _int64[cells];
-        reals = new decimal[cells];
-        holds = new _int8[cells];
+        wholes = new long[cells];
+        reals = new double[cells];
+        holds = new char[cells];
     }
 
     /** an object: room for field `cell` */
-    def grow_to(cell: _int64) {
+    def grow_to(cell: long) {
         if(cell < sizeof(holds)) { return; }
-        size : _int64 = sizeof(holds) * 2;
+        size : long = sizeof(holds) * 2;
         if(size <= cell) { size = cell + 1; }
-        more_wholes := new _int64[size];
-        more_reals := new decimal[size];
-        more_holds := new _int8[size];
-        for(i : _int64 = 0; i < sizeof(holds); i++) {
+        more_wholes := new long[size];
+        more_reals := new double[size];
+        more_holds := new char[size];
+        for(i : long = 0; i < sizeof(holds); i++) {
             more_wholes[i] = wholes[i];
             more_reals[i] = reals[i];
             more_holds[i] = holds[i];
@@ -89,9 +89,9 @@ class machine_object {
 
 class machine_heap {
     objects : list<machine_object>;
-    cells : _int64 = 0;
-    read_whole : _int64 = 0;        // what `read` found
-    read_real : decimal = 0;
+    cells : long = 0;
+    read_whole : long = 0;        // what `read` found
+    read_real : double = 0;
 
     machine_heap() {
         objects = new list<machine_object>();
@@ -104,7 +104,7 @@ class machine_heap {
     }
 
     /** a new object of the class at `class_address`: its number, or 0 (too many) */
-    def new_object(of_class: sharp_declaration) : _int64 {
+    def new_object(of_class: sharp_declaration) : long {
         if(objects.size() >= MOST_OBJECTS || cells + 8 > MOST_CELLS) { return 0; }
         made := new machine_object(8);
         made.class_address = of_class.address;
@@ -115,7 +115,7 @@ class machine_heap {
     }
 
     /** a new array of `length` elements of the kind `element`: its number, or 0 (a length or a kind the machine refuses) */
-    def new_array(length: _int64, element: _int64, element_class: _int64) : _int64 {
+    def new_array(length: long, element: long, element_class: long) : long {
         if(length < 0 || objects.size() >= MOST_OBJECTS || cells + length > MOST_CELLS) { return 0; }
         if(kind_of_element(element) == HOLDS_NOTHING) { return 0; }
         made := new machine_object(length + 1);
@@ -131,12 +131,12 @@ class machine_heap {
      * A new string of the characters wholes[from .. to - 1] (each cut to a character): its
      * number, or 0 (too many objects or cells).
      */
-    def new_text(characters: _int64[], from: _int64, to: _int64) : _int64 {
-        made_at : _int64 = new_array(to - from, VM_TYPE_INT8, 0 - 1);
+    def new_text(characters: long[], from: long, to: long) : long {
+        made_at : long = new_array(to - from, VM_TYPE_INT8, 0 - 1);
         if(made_at == 0) { return 0; }
         made := objects.at(made_at - 1);
         made.text = 1;
-        for(i : _int64 = from; i < to; i++) {
+        for(i : long = from; i < to; i++) {
             made.wholes[i - from] = narrowed(characters[i], NARROW_I8);
             made.holds[i - from] = HOLDS_WHOLE;
         }
@@ -144,20 +144,20 @@ class machine_heap {
     }
 
     /** a new string of the characters of `text` (a text of the program's string table) */
-    def text_from(text: string) : _int64 {
-        count : _int64 = text.size();
-        characters := new _int64[count + 1];
-        for(i : _int64 = 0; i < count; i++) { characters[i] = text.data[i]; }
+    def text_from(text: string) : long {
+        count : long = text.size();
+        characters := new long[count + 1];
+        for(i : long = 0; i < count; i++) { characters[i] = text.data[i]; }
         return new_text(characters, 0, count);
     }
 
     /** the characters of array `number` as a string of the compiler (a result's text); null for what is no array of characters */
-    def text_of(number: _int64) : string? {
+    def text_of(number: long) : string? {
         if(number <= 0 || number > objects.size()) { return null; }
         from := objects.at(number - 1);
         if(from.element != VM_TYPE_INT8) { return null; }
-        bytes := new _int8[from.length];
-        for(i : _int64 = 0; i < from.length; i++) { bytes[i] = from.wholes[i]; }
+        bytes := new char[from.length];
+        for(i : long = 0; i < from.length; i++) { bytes[i] = from.wholes[i]; }
         return new string(bytes, 0, from.length);
     }
 
@@ -166,8 +166,8 @@ class machine_heap {
      * is a text of no characters (`found` null, count 0), as it is to the VM.
      */
     found : machine_object?;
-    found_count : _int64 = 0;
-    def characters_of(number: _int64, bytes_only: _int64) : _int64 {
+    found_count : long = 0;
+    def characters_of(number: long, bytes_only: long) : long {
         found = null;
         found_count = 0;
         if(number == 0) { return 1; }
@@ -181,7 +181,7 @@ class machine_heap {
     }
 
     /** what an array of this kind holds in each element (HOLDS_...); HOLDS_NOTHING for a kind the machine does not know */
-    def kind_of_element(element: _int64) : _int64 {
+    def kind_of_element(element: long) : long {
         if(element == ELEMENT_REFERENCE) { return HOLDS_OBJECT; }
         if(element == VM_TYPE_DECIMAL) { return HOLDS_DECIMAL; }
         if(element >= VM_TYPE_INT8 && element <= VM_TYPE_UINT64) { return HOLDS_WHOLE; }
@@ -189,7 +189,7 @@ class machine_heap {
     }
 
     /** the cut a whole number gets when it is stored into an array of this kind (NARROW_...) */
-    def cut_of_element(element: _int64) : _int64 {
+    def cut_of_element(element: long) : long {
         if(element == VM_TYPE_INT8) { return NARROW_I8; }
         if(element == VM_TYPE_INT16) { return NARROW_I16; }
         if(element == VM_TYPE_INT32) { return NARROW_I32; }
@@ -203,10 +203,10 @@ class machine_heap {
      * Cell `cell` of object `number` - a field (in_array 0) or an element (1) - read as a value
      * of the kind `wanted`: 1 and the value in read_whole / read_real, or 0.
      */
-    def read(number: _int64, cell: _int64, wanted: _int64, in_array: _int64) : _int64 {
+    def read(number: long, cell: long, wanted: long, in_array: long) : long {
         if(number <= 0 || number > objects.size() || cell < 0) { return 0; }
         from := objects.at(number - 1);
-        is_array : _int64 = from.element >= 0;
+        is_array : long = from.element >= 0;
         if(is_array != in_array) { return 0; }
         read_whole = 0;
         read_real = 0;
@@ -215,7 +215,7 @@ class machine_heap {
         } else if(cell >= sizeof(from.holds)) {
             return 1;                                   // a field never written: 0, 0.0, null
         }
-        held : _int64 = from.holds[cell];
+        held : long = from.holds[cell];
         if(held == HOLDS_NOTHING) { return 1; }
         if(held != wanted) { return 0; }
         read_whole = from.wholes[cell];
@@ -224,12 +224,12 @@ class machine_heap {
     }
 
     /** cell `cell` of object `number` = a value of the kind `what`: 1, or 0 */
-    def write(number: _int64, cell: _int64, what: _int64, whole: _int64, real: decimal, in_array: _int64) : _int64 {
+    def write(number: long, cell: long, what: long, whole: long, real: double, in_array: long) : long {
         if(number <= 0 || number > objects.size() || cell < 0) { return 0; }
         into := objects.at(number - 1);
-        is_array : _int64 = into.element >= 0;
+        is_array : long = into.element >= 0;
         if(is_array != in_array || into.locked == 1) { return 0; }
-        stored : _int64 = whole;
+        stored : long = whole;
         if(in_array == 1) {
             if(cell >= into.length || kind_of_element(into.element) != what) { return 0; }
             if(what == HOLDS_WHOLE) { stored = narrowed(whole, cut_of_element(into.element)); }
@@ -239,7 +239,7 @@ class machine_heap {
                 cells = cells + cell;
                 into.grow_to(cell);
             }
-            held : _int64 = into.holds[cell];
+            held : long = into.holds[cell];
             if(held != HOLDS_NOTHING && held != what) { return 0; }
         }
         into.wholes[cell] = stored;
@@ -249,15 +249,15 @@ class machine_heap {
     }
 
     /** field `field` of object `number` was written, into `cell` (noted once: what a result is made of again) */
-    def note_field(number: _int64, cell: _int64, field: sharp_declaration) {
+    def note_field(number: long, cell: long, field: sharp_declaration) {
         into := objects.at(number - 1);
-        for(i : _int64 = 0; i < into.field_cells.count; i++) { if(into.field_cells.at(i) == cell) { return; } }
+        for(i : long = 0; i < into.field_cells.count; i++) { if(into.field_cells.at(i) == cell) { return; } }
         into.field_cells.add(cell);
         into.fields.add(field);
     }
 
     /** the length of array `number` (0 for null); -1 for what is no array */
-    def length_of(number: _int64) : _int64 {
+    def length_of(number: long) : long {
         if(number == 0) { return 0; }
         if(number < 0 || number > objects.size()) { return 0 - 1; }
         from := objects.at(number - 1);

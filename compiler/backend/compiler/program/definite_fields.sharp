@@ -13,7 +13,7 @@ import (
  *
  *      class holder {
  *          item : node;
- *          holder(n: _int64) {
+ *          holder(n: long) {
  *              if(n > 0) { item = new node(); }        only on one path: `item` is not
  *          }                                           certainly assigned when the constructor ends
  *      }
@@ -71,17 +71,17 @@ import (
  */
 class field_flow {
     fields : list<sharp_field>;         // the fields asked about
-    assigned : _int8[];                 // per field: 1 when it is assigned for certain where the walk stands
-    at_return : _int8[];                // per field: 1 when it was assigned at every `return` met so far
-    returned : _int64 = 0;              // 1: a `return` was met
+    assigned : char[];                 // per field: 1 when it is assigned for certain where the walk stands
+    at_return : char[];                // per field: 1 when it was assigned at every `return` met so far
+    returned : long = 0;              // 1: a `return` was met
     first_read : bound_expression[]??;  // per field: the first read of it while it was not assigned; null: none
     helpers : list<sharp_function>;     // the private functions of the class looked into so far ...
     helper_assigns : list<field_flow>;  // ... and what each assigns for certain (nothing, while it is being walked)
 
     field_flow(fields: list<sharp_field>) {
         self->fields = fields;
-        assigned = new _int8[fields.size()];
-        at_return = new _int8[fields.size()];
+        assigned = new char[fields.size()];
+        at_return = new char[fields.size()];
         first_read = new bound_expression[fields.size()];
         helpers = new list<sharp_function>();
         helper_assigns = new list<field_flow>();
@@ -90,7 +90,7 @@ class field_flow {
     /** the private function `helper` is called on the object itself: what it assigns for certain is assigned now */
     def call_helper(helper: sharp_function) {
         found : field_flow? = null;
-        for(i : _int64 = 0; i < helpers.size(); i++) {
+        for(i : long = 0; i < helpers.size(); i++) {
             if(helpers.at(i) == helper) { found = helper_assigns.at(i); }
         }
         if(found == null && helper.bound_body != null) {
@@ -105,44 +105,44 @@ class field_flow {
             walked.helpers = helpers;
             walked.helper_assigns = helper_assigns;
             walked.close(assign_in_statement(body, walked));
-            for(i : _int64 = 0; i < sizeof(assigned); i++) { inside.assigned[i] = walked.assigned[i]; }
+            for(i : long = 0; i < sizeof(assigned); i++) { inside.assigned[i] = walked.assigned[i]; }
             found = inside;
         }
         if(found == null) { return; }
-        for(i : _int64 = 0; i < sizeof(assigned); i++) {
+        for(i : long = 0; i < sizeof(assigned); i++) {
             if(found!!.assigned[i] == 1) { assigned[i] = 1; }
         }
     }
 
     /** the position of a field asked about; -1 for any other */
-    def index_of(field: sharp_field) : _int64 {
-        for(i : _int64 = 0; i < fields.size(); i++) {
+    def index_of(field: sharp_field) : long {
+        for(i : long = 0; i < fields.size(); i++) {
             if(fields.at(i) == field) { return i; }
         }
         return 0 - 1;
     }
 
     /** what is assigned where the walk stands, to go back to (`restore`) or to compare with */
-    def saved() : _int8[] {
-        copy := new _int8[sizeof(assigned)];
-        for(i : _int64 = 0; i < sizeof(assigned); i++) { copy[i] = assigned[i]; }
+    def saved() : char[] {
+        copy := new char[sizeof(assigned)];
+        for(i : long = 0; i < sizeof(assigned); i++) { copy[i] = assigned[i]; }
         return copy;
     }
 
-    def restore(from: _int8[]) {
-        for(i : _int64 = 0; i < sizeof(assigned); i++) { assigned[i] = from[i]; }
+    def restore(from: char[]) {
+        for(i : long = 0; i < sizeof(assigned); i++) { assigned[i] = from[i]; }
     }
 
     /** only what `other` has too stays assigned (two ways arrive here) */
-    def keep_common(other: _int8[]) {
-        for(i : _int64 = 0; i < sizeof(assigned); i++) {
+    def keep_common(other: char[]) {
+        for(i : long = 0; i < sizeof(assigned); i++) {
             if(other[i] == 0) { assigned[i] = 0; }
         }
     }
 
     /** a `return`: the code ends here with what is assigned now */
     def note_return() {
-        for(i : _int64 = 0; i < sizeof(assigned); i++) {
+        for(i : long = 0; i < sizeof(assigned); i++) {
             if(returned == 0) { at_return[i] = assigned[i]; }
             else if(assigned[i] == 0) { at_return[i] = 0; }
         }
@@ -155,8 +155,8 @@ class field_flow {
      * its end and each `return` - and the returns are forgotten, ready for
      * the next piece of code that runs after this one.
      */
-    def close(completes: _int64) {
-        for(i : _int64 = 0; i < sizeof(assigned); i++) {
+    def close(completes: long) {
+        for(i : long = 0; i < sizeof(assigned); i++) {
             if(completes == 0) { assigned[i] = 1; }                        // the end is never reached: it asks nothing
             if(returned == 1 && at_return[i] == 0) { assigned[i] = 0; }
         }
@@ -169,11 +169,11 @@ class field_flow {
  * assigned where execution goes on. Returns 1 when it can go on after the
  * statement, 0 when it never does (a `return`, a `throw`, an endless loop).
  */
-def assign_in_statement(statement: bound_statement, flow: field_flow) : _int64 {
-    kind : _int64 = statement.kind;
+def assign_in_statement(statement: bound_statement, flow: field_flow) : long {
+    kind : long = statement.kind;
     if(kind == BS_BLOCK) {
         statements := (statement as bound_block).statements;
-        for(i : _int64 = 0; i < statements.size(); i++) {
+        for(i : long = 0; i < statements.size(); i++) {
             if(assign_in_statement(statements.at(i), flow) == 0) { return 0; }      // (what follows is never reached)
         }
         return 1;
@@ -213,13 +213,13 @@ def assign_in_statement(statement: bound_statement, flow: field_flow) : _int64 {
 }
 
 /** `if(c) a else b`: what both branches assign; a branch that cannot go on does not count */
-def assign_in_if(branch: bound_if, flow: field_flow) : _int64 {
+def assign_in_if(branch: bound_if, flow: field_flow) : long {
     assign_in_expression(branch.condition, flow);
     before := flow.saved();
-    then_goes_on : _int64 = assign_in_statement(branch.then_part, flow);
+    then_goes_on : long = assign_in_statement(branch.then_part, flow);
     after_then := flow.saved();
     flow.restore(before);
-    else_goes_on : _int64 = 1;
+    else_goes_on : long = 1;
     if(branch.else_part != null) { else_goes_on = assign_in_statement(branch.else_part!!, flow); }
     if(then_goes_on == 1 && else_goes_on == 1) { flow.keep_common(after_then); }
     else if(then_goes_on == 1) { flow.restore(after_then); }
@@ -227,18 +227,18 @@ def assign_in_if(branch: bound_if, flow: field_flow) : _int64 {
 }
 
 /** a loop: its body may run not at all (but the body of a `do` runs once) */
-def assign_in_loop(loop: bound_loop, flow: field_flow) : _int64 {
-    kind : _int64 = loop.kind;
+def assign_in_loop(loop: bound_loop, flow: field_flow) : long {
+    kind : long = loop.kind;
     if(kind == BS_WHILE) { assign_in_expression((loop as bound_while).condition, flow); }
     if(kind == BS_FOREACH) { assign_in_expression((loop as bound_foreach).collection, flow); }
     if(kind == BS_FOR) {
         counted := loop as bound_for;
-        for(i : _int64 = 0; i < counted.initializers.size(); i++) { assign_in_statement(counted.initializers.at(i), flow); }
+        for(i : long = 0; i < counted.initializers.size(); i++) { assign_in_statement(counted.initializers.at(i), flow); }
         if(counted.condition != null) { assign_in_expression(counted.condition!!, flow); }
     }
     if(kind == BS_DO_WHILE && loop.left_by_break == 0 && loop.continued == 0) {
         // the body runs once, to its end, before anything is asked
-        goes_on : _int64 = assign_in_statement(loop.body, flow);
+        goes_on : long = assign_in_statement(loop.body, flow);
         condition := (loop as bound_do_while).condition;
         if(goes_on == 1 && condition != null) { assign_in_expression(condition!!, flow); }
         return goes_on == 1 && loop.is_endless == 0;
@@ -253,12 +253,12 @@ def assign_in_loop(loop: bound_loop, flow: field_flow) : _int64 {
 }
 
 /** `try { } catch { } finally { }` (the header says what counts) */
-def assign_in_try(tried: bound_try, flow: field_flow) : _int64 {
+def assign_in_try(tried: bound_try, flow: field_flow) : long {
     before := flow.saved();
-    goes_on : _int64 = assign_in_statement(tried.body, flow);
-    common : _int8[]? = null;
+    goes_on : long = assign_in_statement(tried.body, flow);
+    common : char[]? = null;
     if(goes_on == 1) { common = flow.saved(); }
-    for(i : _int64 = 0; i < tried.catches.size(); i++) {
+    for(i : long = 0; i < tried.catches.size(); i++) {
         flow.restore(before);           // the try block may have stopped anywhere
         if(assign_in_statement(tried.catches.at(i).body, flow) == 0) { continue; }
         if(common == null) { common = flow.saved(); }
@@ -277,18 +277,18 @@ def assign_in_try(tried: bound_try, flow: field_flow) : _int64 {
 }
 
 /** `when`: what every clause and the `else` assign; without an `else` no clause may run at all */
-def assign_in_when(chosen: bound_when, flow: field_flow) : _int64 {
+def assign_in_when(chosen: bound_when, flow: field_flow) : long {
     if(chosen.subject != null) { assign_in_expression(chosen.subject!!, flow); }
     before := flow.saved();
-    common : _int8[]? = null;
+    common : char[]? = null;
     if(chosen.else_part == null) { common = flow.saved(); }
-    goes_on : _int64 = chosen.else_part == null;
-    for(i : _int64 = 0; i <= chosen.clauses.size(); i++) {
+    goes_on : long = chosen.else_part == null;
+    for(i : long = 0; i <= chosen.clauses.size(); i++) {
         flow.restore(before);
         body : bound_statement? = chosen.else_part;
         if(i < chosen.clauses.size()) {
             clause := chosen.clauses.at(i);
-            for(t : _int64 = 0; t < clause.tests.size(); t++) { assign_in_condition(clause.tests.at(t), flow); }
+            for(t : long = 0; t < clause.tests.size(); t++) { assign_in_condition(clause.tests.at(t), flow); }
             flow.restore(before);
             body = clause.body;
         }
@@ -317,7 +317,7 @@ def assign_in_expression(expression: bound_expression, flow: field_flow) {
     waiting.add(expression);
     while(waiting.size() > 0) {
         next : bound_expression = waiting.pop_last();
-        kind : _int64 = next.kind;
+        kind : long = next.kind;
         if(kind == BX_LAMBDA) { continue; }             // its body runs later, when it is called
 
         if(kind == BX_ASSIGN) {
@@ -326,14 +326,14 @@ def assign_in_expression(expression: bound_expression, flow: field_flow) {
             if(assign.operation == 0 && target != null) {
                 // (the one place that calls itself: once per `a = b = c`, never deep)
                 assign_in_expression(assign.value, flow);       // the value first ...
-                at : _int64 = flow.index_of(target!!);
+                at : long = flow.index_of(target!!);
                 if(at >= 0) { flow.assigned[at] = 1; }          // ... then the store
                 continue;
             }
         }
         read := field_of_this_object(next);
         if(read != null) {
-            at : _int64 = flow.index_of(read!!);
+            at : long = flow.index_of(read!!);
             if(at >= 0 && flow.assigned[at] == 0 && flow.first_read!![at] == null) { flow.first_read!![at] = next; }
             continue;
         }
@@ -345,19 +345,19 @@ def assign_in_expression(expression: bound_expression, flow: field_flow) {
             // its arguments first (once per such call, never deep), then what its body assigns
             call := next as bound_call;
             if(call.arguments != null) {
-                for(i : _int64 = 0; i < call.arguments!!.size(); i++) { assign_in_expression(call.arguments!!.at(i), flow); }
+                for(i : long = 0; i < call.arguments!!.size(); i++) { assign_in_expression(call.arguments!!.at(i), flow); }
             }
             flow.call_helper(call.function);
             continue;
         }
         parts.clear();
         add_parts(next, parts);
-        for(i : _int64 = parts.size() - 1; i >= 0; i--) { waiting.add(parts.at(i)); }
+        for(i : long = parts.size() - 1; i >= 0; i--) { waiting.add(parts.at(i)); }
     }
 }
 
 /** is it a call of a private function of the class on the object itself (`set_up()`, `self->set_up()`)? */
-def is_private_helper_call(call: bound_call) : _int64 {
+def is_private_helper_call(call: bound_call) : long {
     if(call.dispatch != CALL_DIRECT || call.on == null || call.on!!.kind != BX_SELF) { return 0; }
     function : sharp_function = call.function;
     return function.kind == D_FUNCTION && function.has(FLAG_PRIVATE) && !function.has(FLAG_STATIC);
@@ -375,13 +375,13 @@ def assign_in_condition(expression: bound_expression, flow: field_flow) {
     waiting.add(expression);
     while(waiting.size() > 0) {
         next : bound_expression = waiting.pop_last();
-        kind : _int64 = next.kind;
+        kind : long = next.kind;
         if(kind == BX_LAMBDA) { continue; }
         if(kind == BX_ASSIGN) {
             assign := next as bound_assign;
             target := field_of_this_object(assign.target);
             if(assign.operation == 0 && target != null) {
-                at : _int64 = flow.index_of(target!!);
+                at : long = flow.index_of(target!!);
                 if(at >= 0) { flow.assigned[at] = 1; }
                 waiting.add(assign.value);
                 continue;
@@ -389,7 +389,7 @@ def assign_in_condition(expression: bound_expression, flow: field_flow) {
         }
         read := field_of_this_object(next);
         if(read != null) {
-            at : _int64 = flow.index_of(read!!);
+            at : long = flow.index_of(read!!);
             if(at >= 0 && flow.assigned[at] == 0 && flow.first_read!![at] == null) { flow.first_read!![at] = next; }
             continue;
         }
@@ -406,7 +406,7 @@ def assign_in_condition(expression: bound_expression, flow: field_flow) {
         }
         parts.clear();
         add_parts(next, parts);
-        for(i : _int64 = parts.size() - 1; i >= 0; i--) { waiting.add(parts.at(i)); }
+        for(i : long = parts.size() - 1; i >= 0; i--) { waiting.add(parts.at(i)); }
     }
     flow.restore(before);
 }

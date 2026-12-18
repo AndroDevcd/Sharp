@@ -10,10 +10,10 @@ import ( std.testing, std.reflect )
  *
  * Every before_each prints "said: before <test>", so the tries can be counted.
  */
-annotation issue(number: _int64) on test
+annotation issue(number: long) on test
 
-third_time : _int64 = 0;
-never : _int64 = 0;
+third_time : long = 0;
+never : long = 0;
 
 tests "flaky_child" {
     before_each { println("said: before " + current_test().name); }
@@ -55,8 +55,8 @@ tests "flaky_child" {
     }
 }
 
-group_tries : _int64 = 0;
-own_tries : _int64 = 0;
+group_tries : long = 0;
+own_tries : long = 0;
 
 // a flaky GROUP: every test in it is flaky, the groups inside it too; the nearest @flaky says how often
 @flaky(1)

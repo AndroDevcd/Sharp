@@ -54,9 +54,9 @@ import (
  */
 
 /** is this declaration left for later: library text, with nothing of the program in its type arguments? */
-def left_for_later(prog: sharp_program, declared: sharp_declaration) : _int64 {
+def left_for_later(prog: sharp_program, declared: sharp_declaration) : long {
     if(prog.library_on_demand == 0 || declared.unit.on_demand == 0) { return 0; }
-    kind : _int64 = declared.kind;
+    kind : long = declared.kind;
     if(kind == D_CLASS || kind == D_INTERFACE || kind == D_ENUM) {
         return environment_is_library_only((declared as sharp_class).environment, 0);
     }
@@ -69,10 +69,10 @@ def left_for_later(prog: sharp_program, declared: sharp_declaration) : _int64 {
 }
 
 /** does every type argument around this place name only library and built-in types? (no environment: yes) */
-def environment_is_library_only(environment: type_environment?, depth: _int64) : _int64 {
+def environment_is_library_only(environment: type_environment?, depth: long) : long {
     current : type_environment? = environment;
     while(current != null) {
-        for(i : _int64 = 0; i < current!!.arguments.size(); i++) {
+        for(i : long = 0; i < current!!.arguments.size(); i++) {
             if(type_is_library_only(current!!.arguments.at(i), depth) == 0) { return 0; }
         }
         current = current!!.outer;
@@ -81,9 +81,9 @@ def environment_is_library_only(environment: type_environment?, depth: _int64) :
 }
 
 /** `list<string>[]?`: yes. `list<shape>`, a type that is not known, a type parameter: no */
-def type_is_library_only(type: resolved_type, depth: _int64) : _int64 {
+def type_is_library_only(type: resolved_type, depth: long) : long {
     if(depth > 32) { return 0; }
-    kind : _int64 = type.kind;
+    kind : long = type.kind;
     if(kind == RT_ERROR || kind == RT_TYPE_PARAMETER || type.is_open_type == 1) { return 0; }
     if(kind == RT_CLASS) {
         if(type.class_of == null) { return 0; }
@@ -93,7 +93,7 @@ def type_is_library_only(type: resolved_type, depth: _int64) : _int64 {
     }
     if(kind == RT_FUNCTION) {
         if(type.parameters != null) {
-            for(i : _int64 = 0; i < type.parameters!!.size(); i++) {
+            for(i : long = 0; i < type.parameters!!.size(); i++) {
                 if(type_is_library_only(type.parameters!!.at(i), depth + 1) == 0) { return 0; }
             }
         }
@@ -109,11 +109,11 @@ def type_is_library_only(type: resolved_type, depth: _int64) : _int64 {
  */
 def analyse_what_the_program_added(session: analysis_session, declared: sharp_class) {
     if(declared.is_open()) { return; }
-    for(i : _int64 = 0; i < declared.functions.size(); i++) {
+    for(i : long = 0; i < declared.functions.size(); i++) {
         function := declared.functions.at(i);
         if(function.unit.on_demand == 0 && !function.is_generic()) { analyse_function_body(session, function); }
     }
-    for(i : _int64 = 0; i < declared.classes.size(); i++) {
+    for(i : long = 0; i < declared.classes.size(); i++) {
         inner := declared.classes.at(i);
         if(inner.bodies_analysed == 0) { analyse_what_the_program_added(session, inner); }
     }
@@ -133,7 +133,7 @@ def analyse_functions_the_compiler_fills(session: analysis_session) {
     if(found == null || found!!.kind != D_CLASS) { return; }
     declared : sharp_declaration = found!!;
     platform := declared as sharp_class;
-    for(i : _int64 = 0; i < platform.functions.size(); i++) {
+    for(i : long = 0; i < platform.functions.size(); i++) {
         function := platform.functions.at(i);
         if(function.name == "static_init" || function.name == "tls_init") { analyse_function_body(session, function); }
     }
@@ -149,19 +149,19 @@ def analyse_functions_the_compiler_fills(session: analysis_session) {
 def analyse_inferred_library_types(session: analysis_session) {
     prog : sharp_program = session.prog;
     if(prog.library_on_demand == 0 || prog.types_for_editor == 0) { return; }
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+    for(i : long = 0; i < prog.module_list.size(); i++) {
         module := prog.module_list.at(i);
-        for(j : _int64 = 0; j < module.fields.size(); j++) { analyse_if_type_is_inferred(session, module.fields.at(j)); }
-        for(j : _int64 = 0; j < module.functions.size(); j++) {
+        for(j : long = 0; j < module.fields.size(); j++) { analyse_if_type_is_inferred(session, module.fields.at(j)); }
+        for(j : long = 0; j < module.functions.size(); j++) {
             if(module.functions.at(j).owner == null) { analyse_if_result_is_inferred(session, module.functions.at(j)); }
         }
     }
-    classes : _int64 = prog.all_classes.size();         // (fixed: analysing may make instances)
-    for(i : _int64 = 0; i < classes; i++) {
+    classes : long = prog.all_classes.size();         // (fixed: analysing may make instances)
+    for(i : long = 0; i < classes; i++) {
         declared := prog.all_classes.at(i);
         if(declared.unit.on_demand == 0 || declared.bodies_analysed == 1 || declared.is_open()) { continue; }
-        for(j : _int64 = 0; j < declared.fields.size(); j++) { analyse_if_type_is_inferred(session, declared.fields.at(j)); }
-        for(j : _int64 = 0; j < declared.functions.size(); j++) { analyse_if_result_is_inferred(session, declared.functions.at(j)); }
+        for(j : long = 0; j < declared.fields.size(); j++) { analyse_if_type_is_inferred(session, declared.fields.at(j)); }
+        for(j : long = 0; j < declared.functions.size(); j++) { analyse_if_result_is_inferred(session, declared.functions.at(j)); }
     }
 }
 

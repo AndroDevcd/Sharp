@@ -12,11 +12,11 @@ enum colour { red, green }
 
 @data
 class point {
-    x : _int64 = 0;
-    y : _int64 = 0;
+    x : long = 0;
+    y : long = 0;
 
     point() { }
-    point(x: _int64, y: _int64) {
+    point(x: long, y: long) {
         self->x = x;
         self->y = y;
     }
@@ -28,12 +28,12 @@ class shape {
     corner : point = new point();
     tint : colour = colour.red;
     label : string? = null;
-    sides : _int64[] = new _int64[0];
-    static made : _int64 = 0;               // static: not a field of the data
+    sides : long[] = new long[0];
+    static made : long = 0;               // static: not a field of the data
 }
 
 /** not @data: compared as the same object, shown by its class and where it is */
-class plain { n : _int64 = 0; }
+class plain { n : long = 0; }
 
 @data
 class holds_a_plain {
@@ -43,14 +43,14 @@ class holds_a_plain {
 
 @data
 class fixed {
-    const id : _int64 = 7;
+    const id : long = 7;
     name : string = "";
 }
 
 @data
 class needs_arguments {
-    value : _int64 = 0;
-    needs_arguments(value: _int64) { self->value = value; }
+    value : long = 0;
+    needs_arguments(value: long) { self->value = value; }
 }
 
 @data
@@ -88,11 +88,11 @@ tests "suite.library.data_class" {
         s := new shape();
         s.name = "box";
         s.corner = new point(5, 5);
-        s.sides = new _int64[] { 4, 4, 4, 4 };
+        s.sides = new long[] { 4, 4, 4, 4 };
         expect(s.to_string()!!).should_be("shape(name=box, corner=point(x=5, y=5), tint=red, label=null, sides=[4, 4, 4, 4])");
         s.label = "marked";
         s.tint = colour.green;
-        s.sides = new _int64[0];
+        s.sides = new long[0];
         expect(s.to_string()!!).should_be("shape(name=box, corner=point(x=5, y=5), tint=green, label=marked, sides=[])");
     }
 
@@ -137,13 +137,13 @@ tests "suite.library.data_class" {
         expect(a != b);
         b.label = "l";
         expect(a == b);
-        a.sides = new _int64[] { 1, 2 };
+        a.sides = new long[] { 1, 2 };
         expect(a != b);
-        b.sides = new _int64[] { 1, 3 };
+        b.sides = new long[] { 1, 3 };
         expect(a != b);
-        b.sides = new _int64[] { 1, 2 };
+        b.sides = new long[] { 1, 2 };
         expect(a == b);
-        b.sides = new _int64[] { 1, 2, 3 };
+        b.sides = new long[] { 1, 2, 3 };
         expect(a != b);
     }
 

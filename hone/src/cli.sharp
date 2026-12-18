@@ -36,7 +36,7 @@ class hone_cli {
     }
 
     /** run a command line; the exit code: 0 when it worked, 1 when hone refused */
-    static def run(args: string[], context: hone_context) : _int64 {
+    static def run(args: string[], context: hone_context) : long {
         try {
             go(args, context);
             return 0;
@@ -56,7 +56,7 @@ class hone_cli {
         locked : bool = false;
         tag : string = "";
         words := new list<string>();
-        for(i : _int64 = 0; i < sizeof(args); i++) {
+        for(i : long = 0; i < sizeof(args); i++) {
             word : string = args[i];
             if(word == "-p" || word == "--project") {
                 if(i + 1 >= sizeof(args)) { throw new hone_error(word + " needs the project's folder: -p <project>"); }
@@ -89,7 +89,7 @@ class hone_cli {
         }
         if(words.size() == 0 || words.at(0) == "help" || words.at(0) == "--help" || words.at(0) == "-h") {
             rest := new list<string>();
-            for(w : _int64 = 1; w < words.size(); w++) { rest.add(words.at(w)); }
+            for(w : long = 1; w < words.size(); w++) { rest.add(words.at(w)); }
             context.out.say(hone_help.about(rest, version()));
             return;
         }
@@ -111,7 +111,7 @@ class hone_cli {
             return;
         }
         commands := new hone_commands(context, project);
-        count : _int64 = words.size() - 1;
+        count : long = words.size() - 1;
         if(command == "install") {
             if(count == 0) { commands.install_all(locked); }
             else if(locked) { throw new hone_error("--locked is for `hone install` with no package: it installs what packages.lock says"); }
@@ -158,7 +158,7 @@ class hone_cli {
     private static def config_command(words: list<string>, context: hone_context) {
         manager := new config_commands(context);
         sub : string = words.size() < 2 ? "list" : words.at(1);
-        count : _int64 = words.size() - 2;
+        count : long = words.size() - 2;
         if(sub == "list") {
             need("config", words.size() - 1 < 1 ? 0 : count, 0, "");
             manager.list();
@@ -182,7 +182,7 @@ class hone_cli {
         command : string = words.at(0);
         if(command == "search") {
             rest := new list<string>();
-            for(i : _int64 = 1; i < words.size(); i++) { rest.add(words.at(i)); }
+            for(i : long = 1; i < words.size(); i++) { rest.add(words.at(i)); }
             manager.search(rest, tag);
             return;
         }
@@ -197,7 +197,7 @@ class hone_cli {
                 .with_help("hone index update fetches the list of packages there are (only what changed); hone search looks through it");
         }
         sub : string = words.at(1);
-        count : _int64 = words.size() - 2;
+        count : long = words.size() - 2;
         if(sub == "update") {
             need("index update", count, 0, "");
             manager.update();
@@ -217,7 +217,7 @@ class hone_cli {
                 .with_help("hone sharp list shows the versions installed here and the ones available");
         }
         sub : string = words.at(1);
-        count : _int64 = words.size() - 2;
+        count : long = words.size() - 2;
         if(sub == "list") {
             need("sharp list", count, 0, "");
             manager.list();
@@ -252,11 +252,11 @@ class hone_cli {
                 .with_help("hone " + words.at(0) + " <package>@1.2.x  or  hone " + words.at(0) + " <package> 1.2.x");
         }
         rest := new list<string>();
-        for(i : _int64 = 2; i < words.size(); i++) { rest.add(words.at(i)); }
+        for(i : long = 2; i < words.size(); i++) { rest.add(words.at(i)); }
         return words.at(1) + "@" + io_strings.join(rest, " ");
     }
 
-    private static def need(command: string, count: _int64, wanted: _int64, shape: string) {
+    private static def need(command: string, count: long, wanted: long, shape: string) {
         if(count != wanted) {
             throw new hone_error("`" + command + "` takes " + (wanted == 0 ? "nothing more" : shape) + ": hone " + command + (shape == "" ? "" : " " + shape));
         }

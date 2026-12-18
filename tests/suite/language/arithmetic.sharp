@@ -7,7 +7,7 @@ import ( std.testing )
  * precedence, parentheses, unary minus, compound assignment, ++ and --.
  */
 
-def add(a: decimal, b: decimal): decimal { return a + b; }
+def add(a: double, b: double): double { return a + b; }
 
 tests "suite.language.arithmetic" {
     // ---- the basic operations
@@ -37,8 +37,8 @@ tests "suite.language.arithmetic" {
 
     // ---- variables
     tests "variables" {
-        a : decimal;
-        b : decimal;
+        a : double;
+        b : double;
         before_each { a = 12; b = 5; }
 
         test "arithmetic on variables" {
@@ -61,46 +61,46 @@ tests "suite.language.arithmetic" {
 
     // ---- compound assignment
     test "+=" {
-        c : decimal = 10;
+        c : double = 10;
         c += 5;
         expect(c).should_be(15);
     }
     test "-=" {
-        c : decimal = 15;
+        c : double = 15;
         c -= 3;
         expect(c).should_be(12);
     }
     test "*=" {
-        c : decimal = 12;
+        c : double = 12;
         c *= 4;
         expect(c).should_be(48);
     }
     test "/=" {
-        c : decimal = 48;
+        c : double = 48;
         c /= 6;
         expect(c).should_be(8);
     }
     test "%=" {
-        c : decimal = 8;
+        c : double = 8;
         c %= 5;
         expect(c).should_be(3);
     }
 
     // ---- increment and decrement
     test "d++" {
-        d : decimal = 7;
+        d : double = 7;
         d++;
         expect(d).should_be(8);
     }
     test "d-- twice" {
-        d : decimal = 8;
+        d : double = 8;
         d--;
         d--;
         expect(d).should_be(6);
     }
     test "post increment gives the old value, and then adds one" {
-        d : decimal = 6;
-        e : decimal = d++;
+        d : double = 6;
+        e : double = d++;
         expect(e).should_be(6);
         expect(d).should_be(7);
     }
@@ -117,7 +117,7 @@ tests "suite.language.arithmetic" {
     // ---- many terms in one expression
     test "sum of ten terms" { expect(1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10).should_be(55); }
     test "ten variables in one expression" {
-        f : decimal = 2;
+        f : double = 2;
         expect(f + f * f + f - f / f + f * 3 + f + f + f - f).should_be(17);
     }
 }

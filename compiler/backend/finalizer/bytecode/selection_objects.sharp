@@ -27,7 +27,7 @@ import (
  */
 
 /** does a field (or enum value) hold a number, not a reference? */
-def holds_number(declared: sharp_declaration) : _int64 {
+def holds_number(declared: sharp_declaration) : long {
     if(declared.kind != D_FIELD) { return 0; }
     type := (declared as sharp_field).value_type;
     return type != null && type!!.is_number();
@@ -42,7 +42,7 @@ def point_at_holder(out: code_emitter, made: ir_instruction) {
 /** d = a field: of an object, of a class's static object, or of the fiber (`localized`) */
 def select_get_field(out: code_emitter, made: ir_instruction) {
     field := made.declaration!!;
-    slot : _int64 = field.address;
+    slot : long = field.address;
     if(field.has(FLAG_LOCALIZED)) {
         // a fiber local: slot k at the bottom of the fiber's stack (codegen.md 4.8)
         if(holds_number(field)) {
@@ -54,17 +54,20 @@ def select_get_field(out: code_emitter, made: ir_instruction) {
         }
         return;
     }
-    if(made.kind == IR_GET_FIELD && slots_in_reach(made.target, made.first, slot)) {
-        if(holds_number(field)) { out.class_b(OP_GETF_S, made.target, made.first, slot); }
-        else { out.class_b(OP_GETOBJ_S, made.target, made.first, slot); }
+    // (an object field's place: its byte offset and kind - field_packing.sharp; the slot forms count it in
+    //  units of the field's size, which an offset always is a multiple of)
+    in_units : long = field.offset / field_size(field.field_kind);
+    if(made.kind == IR_GET_FIELD && slots_in_reach(made.target, made.first, in_units)) {
+        if(holds_number(field)) { out.class_b_field(OP_GETF_S, made.target, made.first, in_units, field.field_kind); }
+        else { out.class_b(OP_GETOBJ_S, made.target, made.first, in_units); }
         return;
     }
     point_at_holder(out, made);
     if(holds_number(field)) {
-        out.class_c(OP_GETF, REG_EBX, slot);
+        out.class_c(OP_GETF, REG_EBX, field.offset * 8 + field.field_kind);
         out.class_c(OP_SMOVR_2, REG_EBX, made.target);
     } else {
-        out.e_and_raw(OP_MOVN, slot);
+        out.e_and_raw(OP_MOVN, field.offset);
         out.class_d(OP_SMOVR_3, made.target);
     }
 }
@@ -72,7 +75,7 @@ def select_get_field(out: code_emitter, made: ir_instruction) {
 /** a field = b, a number cut to the field's type first */
 def select_set_field(out: code_emitter, made: ir_instruction) {
     field := made.declaration!!;
-    slot : _int64 = field.address;
+    slot : long = field.address;
     if(field.has(FLAG_LOCALIZED)) {
         if(holds_number(field)) {
             out.class_c(OP_LOADL, REG_EBX, made.second);
@@ -85,23 +88,28 @@ def select_set_field(out: code_emitter, made: ir_instruction) {
         }
         return;
     }
+    in_units : long = field.offset / field_size(field.field_kind);
+    // (a field narrower than 8 bytes keeps only its own bytes and is read back with or without its sign:
+    //  the store itself is the narrowing)
+    narrows : long = made.number;
+    if(field.field_kind != FK_CELL) { narrows = NARROW_NONE; }
     if(holds_number(field)) {
-        if(made.kind == IR_SET_FIELD && made.number == NARROW_NONE && slots_in_reach(made.first, slot, made.second)) {
-            out.class_b(OP_PUTF_S, made.first, slot, made.second);
+        if(made.kind == IR_SET_FIELD && narrows == NARROW_NONE && slots_in_reach(made.first, in_units, made.second)) {
+            out.class_b_field(OP_PUTF_S, made.first, in_units, made.second, field.field_kind);
             return;
         }
         out.class_c(OP_LOADL, REG_EBX, made.second);
-        narrow(out, REG_EBX, made.number);
+        narrow(out, REG_EBX, narrows);
         point_at_holder(out, made);
-        out.class_c(OP_PUTF, REG_EBX, slot);
+        out.class_c(OP_PUTF, REG_EBX, field.offset * 8 + field.field_kind);
     } else {
-        if(made.kind == IR_SET_FIELD && slots_in_reach(made.first, slot, made.second)) {
-            out.class_b(OP_PUTOBJ_S, made.first, slot, made.second);
+        if(made.kind == IR_SET_FIELD && slots_in_reach(made.first, in_units, made.second)) {
+            out.class_b(OP_PUTOBJ_S, made.first, in_units, made.second);
             return;
         }
         out.class_d(OP_PUSHL, made.second);
         point_at_holder(out, made);
-        out.e_and_raw(OP_MOVN, slot);
+        out.e_and_raw(OP_MOVN, field.offset);
         out.class_e(OP_POPOBJ);
     }
 }
@@ -119,7 +127,7 @@ def select_new_array(out: code_emitter, made: ir_instruction) {
 }
 
 /** the load instruction for an element of a number array of this VM type (its width and sign: codegen.md 4.5) */
-def element_load(element: _int64) : _int64 {
+def element_load(element: long) : long {
     if(element == VM_TYPE_INT8) { return OP_ALOAD8; }
     if(element == VM_TYPE_UINT8) { return OP_ALOADU8; }
     if(element == VM_TYPE_INT16) { return OP_ALOAD16; }
@@ -130,7 +138,7 @@ def element_load(element: _int64) : _int64 {
 }
 
 /** the store instruction for an element of a number array of this VM type (its width) */
-def element_store(element: _int64) : _int64 {
+def element_store(element: long) : long {
     if(element == VM_TYPE_INT8 || element == VM_TYPE_UINT8) { return OP_ASTORE8; }
     if(element == VM_TYPE_INT16 || element == VM_TYPE_UINT16) { return OP_ASTORE16; }
     if(element == VM_TYPE_INT32 || element == VM_TYPE_UINT32) { return OP_ASTORE32; }

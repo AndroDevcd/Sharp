@@ -36,9 +36,9 @@ def type_text(type: resolved_type?) : string {
 }
 
 /** two spaces per level of the tree */
-def indent(depth: _int64) : string {
+def indent(depth: long) : string {
     text := new string_builder("");
-    for(i : _int64 = 0; i < depth; i++) { text.append("  "); }
+    for(i : long = 0; i < depth; i++) { text.append("  "); }
     return text.build();
 }
 
@@ -47,22 +47,22 @@ def indent(depth: _int64) : string {
 // ---------------------------------------------------------------------------
 
 /** one line for the node, then its parts one level deeper */
-def print_expression(expression: bound_expression, depth: _int64) {
-    kind : _int64 = expression.kind;
+def print_expression(expression: bound_expression, depth: long) {
+    kind : long = expression.kind;
     line := new string_builder(indent(depth));
     line.append(described_node(expression));
     if(kind != BX_PENDING && kind != BX_ERROR && kind != BX_FUNCTIONS) { line.append(" : " + type_text(expression.type)); }
     if(expression.constant != null) { line.append("  [" + expression.constant!!.to_text() + "]"); }
     println(line.build());
 
-    next : _int64 = depth + 1;
+    next : long = depth + 1;
     if(kind == BX_ERROR) {
         failed := expression as bound_error;
         if(failed.inner != null) { print_expression(failed.inner!!, next); }
     } else if(kind == BX_PENDING) {
         waiting := expression as bound_pending;
         if(waiting.parts != null) {
-            for(i : _int64 = 0; i < waiting.parts!!.size(); i++) { print_expression(waiting.parts!!.at(i), next); }
+            for(i : long = 0; i < waiting.parts!!.size(); i++) { print_expression(waiting.parts!!.at(i), next); }
         }
     } else if(kind == BX_FIELD) {
         if((expression as bound_field).on != null) { print_expression((expression as bound_field).on!!, next); }
@@ -72,7 +72,7 @@ def print_expression(expression: bound_expression, depth: _int64) {
         call := expression as bound_call;
         if(call.on != null) { print_expression(call.on!!, next); }
         if(call.arguments != null) {
-            for(i : _int64 = 0; i < call.arguments!!.size(); i++) { print_expression(call.arguments!!.at(i), next); }
+            for(i : long = 0; i < call.arguments!!.size(); i++) { print_expression(call.arguments!!.at(i), next); }
         }
     } else if(kind == BX_CONVERSION) {
         print_expression((expression as bound_conversion).operand, next);
@@ -105,15 +105,15 @@ def print_expression(expression: bound_expression, depth: _int64) {
         made := expression as bound_new_array;
         if(made.size != null) { print_expression(made.size!!, next); }
         if(made.items != null) {
-            for(i : _int64 = 0; i < made.items!!.size(); i++) { print_expression(made.items!!.at(i), next); }
+            for(i : long = 0; i < made.items!!.size(); i++) { print_expression(made.items!!.at(i), next); }
         }
     } else if(kind == BX_ARRAY_LITERAL) {
         items := (expression as bound_array_literal).items;
-        for(i : _int64 = 0; i < items.size(); i++) { print_expression(items.at(i), next); }
+        for(i : long = 0; i < items.size(); i++) { print_expression(items.at(i), next); }
     } else if(kind == BX_STRING_TEMPLATE) {
         template := expression as bound_string_template;
         if(template.start != null) { print_expression(template.start!!, next); }
-        for(i : _int64 = 0; i < template.appends.size(); i++) { print_expression(template.appends.at(i), next); }
+        for(i : long = 0; i < template.appends.size(); i++) { print_expression(template.appends.at(i), next); }
     } else {
         print_operator_parts(expression, next);
     }
@@ -121,7 +121,7 @@ def print_expression(expression: bound_expression, depth: _int64) {
 
 /** the words for one node: its kind and what it refers to */
 def described_node(expression: bound_expression) : string {
-    kind : _int64 = expression.kind;
+    kind : long = expression.kind;
     if(kind == BX_ERROR) {
         // a mistake of its own, or something that only follows from the part below it (shown one level deeper)
         inner := (expression as bound_error).inner;
@@ -218,15 +218,15 @@ def described_node(expression: bound_expression) : string {
 }
 
 /** the parts of the operator, call and assignment nodes of the calls stage */
-def print_operator_parts(expression: bound_expression, next: _int64) {
-    kind : _int64 = expression.kind;
+def print_operator_parts(expression: bound_expression, next: long) {
+    kind : long = expression.kind;
     if(kind == BX_VALUE_CALL) {
         called := expression as bound_value_call;
         print_expression(called.callee, next);
-        for(i : _int64 = 0; i < called.arguments.size(); i++) { print_expression(called.arguments.at(i), next); }
+        for(i : long = 0; i < called.arguments.size(); i++) { print_expression(called.arguments.at(i), next); }
     } else if(kind == BX_NEW) {
         made := expression as bound_new;
-        for(i : _int64 = 0; i < made.arguments.size(); i++) { print_expression(made.arguments.at(i), next); }
+        for(i : long = 0; i < made.arguments.size(); i++) { print_expression(made.arguments.at(i), next); }
     } else if(kind == BX_BINARY) {
         print_expression((expression as bound_binary).left, next);
         print_expression((expression as bound_binary).right, next);
@@ -242,7 +242,7 @@ def print_operator_parts(expression: bound_expression, next: _int64) {
         print_expression((expression as bound_assign).value, next);
     } else if(kind == BX_DICTIONARY) {
         dictionary := expression as bound_dictionary;
-        for(i : _int64 = 0; i < dictionary.keys.size(); i++) {
+        for(i : long = 0; i < dictionary.keys.size(); i++) {
             print_expression(dictionary.keys.at(i), next);
             print_expression(dictionary.values.at(i), next);
         }
@@ -251,13 +251,13 @@ def print_operator_parts(expression: bound_expression, next: _int64) {
     }
 }
 
-/** "dd(a: _int64)": the function a call chose */
+/** "dd(a: long)": the function a call chose */
 def function_text(function: sharp_function) : string {
     text := new string_builder("");
     if(function.kind == D_CONSTRUCTOR && function.owner != null) { text.append(function.owner!!.qualified_name()); }
     else { text.append(function.name); }
     text.append("(");
-    for(i : _int64 = 0; i < function.parameters.size(); i++) {
+    for(i : long = 0; i < function.parameters.size(); i++) {
         if(i > 0) { text.append(", "); }
         type := function.parameters.at(i).value_type;
         if(type != null) { text.append(type!!.to_text()); } else { text.append("?"); }
@@ -267,7 +267,7 @@ def function_text(function: sharp_function) : string {
 }
 
 /** "static", "direct" ...: which body runs */
-def dispatch_name(dispatch: _int64) : string {
+def dispatch_name(dispatch: long) : string {
     if(dispatch == CALL_STATIC) { return "static"; }
     if(dispatch == CALL_DIRECT) { return "direct"; }
     if(dispatch == CALL_VIRTUAL) { return "virtual"; }
@@ -276,7 +276,7 @@ def dispatch_name(dispatch: _int64) : string {
 }
 
 /** how the call was written, when it was not a plain call */
-def how_written(written_as: _int64) : string {
+def how_written(written_as: long) : string {
     if(written_as == AS_OPERATOR) { return ", an operator"; }
     if(written_as == AS_INDEX) { return ", o[i]"; }
     if(written_as == AS_INDEX_STORE) { return ", o[i] = v"; }
@@ -287,7 +287,7 @@ def how_written(written_as: _int64) : string {
 }
 
 /** the text of an operator token kind */
-def operator_text(operation: _int64) : string {
+def operator_text(operation: long) : string {
     if(operation == P_PLUS) { return "+"; }
     if(operation == P_MINUS) { return "-"; }
     if(operation == P_STAR) { return "*"; }
@@ -310,7 +310,7 @@ def operator_text(operation: _int64) : string {
 }
 
 /** " (whole numbers)" ...: how a binary operation is worked out */
-def operands_name(operands: _int64) : string {
+def operands_name(operands: long) : string {
     if(operands == OPERANDS_INTEGER) { return " (whole numbers)"; }
     if(operands == OPERANDS_DECIMAL) { return " (decimals)"; }
     if(operands == OPERANDS_REFERENCE) { return " (the same object?)"; }
@@ -342,9 +342,9 @@ def lambda_text(made: bound_lambda) : string {
 }
 
 /** a lambda's parameters, the record it keeps, and its body, one level deeper */
-def print_lambda_body(function: sharp_function, depth: _int64) {
+def print_lambda_body(function: sharp_function, depth: long) {
     if(function.locals != null) {
-        for(i : _int64 = 0; i < function.locals!!.size(); i++) {
+        for(i : long = 0; i < function.locals!!.size(); i++) {
             variable := function.locals!!.at(i);
             if(variable.is_parameter == 1) {
                 println(indent(depth) + "parameter " + variable.name + " : " + variable.type.to_text() + captured_text(variable));
@@ -364,7 +364,7 @@ def captured_text(variable: local_variable) : string {
 /** "count, total, self; parent: the record of outer" */
 def record_text(record: closure_record) : string {
     text := new string_builder("");
-    for(i : _int64 = 0; i < record.variables.size(); i++) {
+    for(i : long = 0; i < record.variables.size(); i++) {
         if(i > 0) { text.append(", "); }
         text.append(record.variables.at(i).name);
     }

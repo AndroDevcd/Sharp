@@ -30,21 +30,21 @@ class sizes base generator<sized> {
                 return;
             }
         }
-        code.add(`mutate ${target.name} { def size() : _int64 { return ${target.fields.size()}; } }`);
+        code.add(`mutate ${target.name} { def size() : long { return ${target.fields.size()}; } }`);
     }
 }
 
-class plain { n : _int64 = 0; }
+class plain { n : long = 0; }
 
 @sized
-stable class fixed { n : _int64 = 0; }                  // E0718: what the generator says
+stable class fixed { n : long = 0; }                  // E0718: what the generator says
 
 @sized
 class holds_a_class { inner : plain = new plain(); }    // E0718: what the generator says
 
-class only_a_field { @sized n : _int64 = 0; }           // E0718: the library's own rule
+class only_a_field { @sized n : long = 0; }           // E0718: the library's own rule
 
 @sized
-class fine { a : _int64 = 0; b : _int64 = 0; }
+class fine { a : long = 0; b : long = 0; }
 
 def main() { }

@@ -26,11 +26,11 @@ below were corrected where they said the opposite, but the rule text of section 
 through rule by rule. What it does not say yet (the sources and `doc/CHANGELIST.md` are right):
 
 - `bool` is a type of its own: comparisons, `!`, `&&`, `||` and `is` give a `bool`, and a bool is
-  not a number (`flag + 1` is `E0511`). Places below that give `_int32` or `_int8` for a
+  not a number (`flag + 1` is `E0511`). Places below that give `int` or `char` for a
   truth value, or say `true` is the constant 1, are from before.
 - Two whole numbers divide to a whole number, toward zero; by zero the program stops with
   `invalid_operation_exception`. "`/` always decimal" below is from before.
-- Numbers that may be null (`_int64?`, `decimal?`, `bool?`): `E0355` is gone, `CONV_BOX` is the
+- Numbers that may be null (`long?`, `double?`, `bool?`): `E0355` is gone, `CONV_BOX` is the
   conversion, `E0726` is `is` with such a number.
 - `: self` results (`E0347`, `E0428`); `with ... as` / `apply` (`E0620` - `E0622`,
   `compiler/statements/scope_blocks.sharp`); `expect(a == b)` (`expressions/calls/expect_sides.sharp`).
@@ -307,7 +307,7 @@ A file that reads such a field must import the module of `x` too, or it gets
 | blueprint | a generic class or function as written: `class list<T>`. Not a real class: `T` is not known. |
 | instance (of a generic) | the real class made from a blueprint for particular types: `list<string>`. |
 | overload | one of several functions with the same name and different parameters. Overload resolution picks the one a call means. |
-| conversion | turning a value of one type into another. Implicit: the compiler does it without being asked (`_int32` to `decimal`). Explicit: the programmer wrote `as`. |
+| conversion | turning a value of one type into another. Implicit: the compiler does it without being asked (`int` to `double`). Explicit: the programmer wrote `as`. |
 | error type | the type given to an expression that was already reported as wrong. It fits everywhere, so one mistake gives one message. |
 | lvalue | something that can stand on the left of `=`: a variable, a field, an array element. |
 | reachability | whether execution can get to a statement at all. `return; x = 1;` - the second statement is unreachable. |
@@ -470,7 +470,7 @@ does, in this order:
 | `ensure_members` for every written class, `resolve_global_types` | `member_types.sharp`, `postprocessor/generics/resolve_written_type.sharp` (messages: `postprocessor/generics/type_use_messages.sharp`), `generic_classes.sharp` | `value_type` / `result_type` of every member; generic instances are made as their names are met | `E0350`-`E0357`, `E0368` (a class inside a generic class named from outside it), `E0396` (internal: a type the compiler could not follow) |
 | `attach_instance_extensions` | `extension_functions.sharp` | the extension functions written for one instance | `E0374`, `E0331` |
 | `link_families` for every written class | `class_bases.sharp`, `override_families.sharp` (messages: `override_family_messages.sharp`) | `base_class` / `interfaces` of every real class become REAL classes (`list<string>`, not the blueprint `list`); for `class mixin<T> base T` / `: T` the checks of stage 4 are made here, per instance; override links recomputed with resolved types: `overrides`, `overridden_by`, `family_root` | `E0341`, `E0342`, `E0343` (only what the exact comparison adds); `E0320`-`E0325` for an instance |
-| `complete_generic_instances` | `members.sharp`, `instance_duplicates.sharp` | the work list: every instance gets its members, is checked for functions / constructors that fall together with its type arguments, and gets its override families; new instances met on the way are appended and handled too | the same, plus `E0331`, `E0332` for an instance - each with the note "found while checking `box<_int64>`" and the place that uses that instance |
+| `complete_generic_instances` | `members.sharp`, `instance_duplicates.sharp` | the work list: every instance gets its members, is checked for functions / constructors that fall together with its type arguments, and gets its override families; new instances met on the way are appended and handled too | the same, plus `E0331`, `E0332` for an instance - each with the note "found while checking `box<long>`" and the place that uses that instance |
 
 Two things were added to EARLIER stages, because that is where they are
 needed:
@@ -550,7 +550,7 @@ These three are decided. Stages implement them; they do not reopen them.
 class box<T> { item : T;  def get() : T { return item; } }
 
 a : box<string>;        // first use: the class box<string> is made
-b : box<_int64>;        // another class, box<_int64>
+b : box<long>;        // another class, box<long>
 c : box<string>;        // the same box<string> as above
 ```
 
@@ -559,7 +559,7 @@ c : box<string>;        // the same box<string> as above
 `sharp_class`, an INSTANCE, made the first time that use is seen. (Textbook
 name: monomorphisation. C++ templates work this way; Java generics do not.)
 Why: the VM stores a number field in its slot and an object field as a
-reference, so `box<_int64>` and `box<string>` are laid out differently and
+reference, so `box<long>` and `box<string>` are laid out differently and
 their code uses different instructions. It is also what the C++ compiler does
 with its "generic clones", so the meaning of the language is unchanged.
 
@@ -627,14 +627,14 @@ in any program, was judged by the result type of a guessed overload.
 | `instances : hash_map<string, sharp_class>` | on a BLUEPRINT: its instances by key (below) |
 | `instance_list : list<sharp_class>` | on a blueprint: the same, in the order they were made |
 | `environment : type_environment?` | on an instance: "T is string", chained to the environment of the class it is nested in (section 6.1) |
-| `members_resolved : _int64` | 1 once stage 5 gave its members their resolved types |
+| `members_resolved : long` | 1 once stage 5 gave its members their resolved types |
 
 Its name is the blueprint's with the arguments: `box<string>`; `full_name()`
 is `main#box<std#string>`.
 
 **The key.** The canonical text of the arguments, comma separated, each
 written as `resolved_type.key()` - the full name of the class, the native
-keyword, `[]` and `?` included: `std#string`, `_int64[]`, `std#list<std#string>?`.
+keyword, `[]` and `?` included: `std#string`, `long[]`, `std#list<std#string>?`.
 Two uses are the same instance when their keys are equal. Aliases and type
 parameters never appear in a key: they are looked through before it is built.
 
@@ -710,7 +710,7 @@ happens to have.) Consequences, all intended:
 - a mistake in a generic body would be reported once per instance. The
   diagnostics sink drops a diagnostic whose code and source range it has
   already seen (section 9), so it is reported once; when the mistake depends
-  on the type argument the message gets the note "while checking `box<_int64>`";
+  on the type argument the message gets the note "while checking `box<long>`";
 - every body of every instance is analysed, used or not. This is what the
   C++ compiler does for the user's own generic classes, and for library
   classes when it is run with `-eager`; by default it puts library function
@@ -732,11 +732,11 @@ instance when the work list reaches it:
 
 | what | example | code |
 |---|---|---|
-| a type that is fine for most `T` | `value : T?` in `optional<_int64>` | `E0355`-`E0357` |
+| a type that is fine for most `T` | `value : T?` in `optional<long>` | `E0355`-`E0357` |
 | two functions or constructors that fall together | `def put(a: A)` and `def put(b: B)` in `either<int, int>` | `E0331`, `E0332` (`instance_duplicates.sharp`) |
 | the same interface twice | `class both<A, B> : source<A>, source<B>` as `both<int, int>` | `E0325` |
 | an `override` that fits `T` but not what `T` stands for; a required function that only looked defined; another result type | section 3.5 | `E0341`-`E0343` |
-| a base class that is a type parameter | `class mixin<T> base T` as `mixin<_int64>`, `mixin<an_interface>`, `mixin<an_enum>`, or so that it inherits from itself | `E0320`-`E0323`; `: T` with something that is not an interface: `E0324` |
+| a base class that is a type parameter | `class mixin<T> base T` as `mixin<long>`, `mixin<an_interface>`, `mixin<an_enum>`, or so that it inherits from itself | `E0320`-`E0323`; `: T` with something that is not an interface: `E0324` |
 
 Every such message stands inside the generic class - which is fine as written
 - so it gets a note naming the instance ("found while checking `either<int,
@@ -783,7 +783,7 @@ instance's.
 
 The syntax tree is never changed and never annotated. One tree node means
 different things in different instances of a generic class - in `box<string>`
-the node `item` has the type `string`, in `box<_int64>` it is a number - so
+the node `item` has the type `string`, in `box<long>` it is a number - so
 nothing can be stored "on the node". Instead analysis BUILDS a second tree,
 the typed tree (section 6.4), and each tree belongs to the declaration it was
 built for:
@@ -808,7 +808,7 @@ A constructor the compiler adds (7.7.5) is an ordinary `sharp_function` with
 a written one.
 
 Every typed-tree object keeps the `unit` and `node` it came from, for messages
-and later for line numbers. `box<string>.get` and `box<_int64>.get` are two
+and later for line numbers. `box<string>.get` and `box<long>.get` are two
 `sharp_function` objects (4.1), so each has its own typed tree.
 
 A code generator will walk `sharp_program` -> classes -> functions ->
@@ -846,7 +846,7 @@ A function value - a lambda, or the name of a function used as a value - is an
 object of `platform.kernel#function_value` with two slots: `address` (which
 function) and `captured` (an object holding the variables the function uses
 from around it, or null). Calling it (`CALLD`) passes `captured` as a hidden
-last argument. Its TYPE is a function type, `(int, int)(decimal)`: the hidden
+last argument. Its TYPE is a function type, `(int, int)(double)`: the hidden
 argument is not part of it.
 
 ```
@@ -875,7 +875,7 @@ def make_counter() : ()(int) {
    |---|---|
    | `function : sharp_function` | the function whose variables these are |
    | `variables : list<local_variable>` | the captured ones, in order of first capture |
-   | `captures_self : _int64` | 1 when a lambda inside uses `self` or an instance member (allowed only when `function`, or the function around it, is an instance function) |
+   | `captures_self : long` | 1 when a lambda inside uses `self` or an instance member (allowed only when `function`, or the function around it, is an instance function) |
    | `parent : closure_record?` | for a lambda that itself has lambdas inside: the record it received |
 
    Whether a variable is captured is a fact about the VARIABLE, and it is
@@ -884,7 +884,7 @@ def make_counter() : ()(int) {
    when nobody knew. So a `bound_local` does not say "captured"; it points at
    its `local_variable` (whose `is_captured` the code generator reads when
    analysis is over) and records only what is known at that moment and never
-   changes: `depth : _int64`, how many function boundaries lie between this
+   changes: `depth : long`, how many function boundaries lie between this
    use and the function the variable belongs to (0: the function's own
    variable; 1: used in a lambda directly inside it; 2: a lambda in that
    lambda ...). A use with `depth > 0` is what MAKES the variable captured.
@@ -913,7 +913,7 @@ def make_counter() : ()(int) {
    keeps the variable in the frame as well and copies every write, which only
    works for references - hence its error "cannot capture closure of local
    field ... Only arrays, classes and objects are allowed". The bootstrap has
-   no such restriction: a captured `_int64` is a number field of the record.
+   no such restriction: a captured `long` is a number field of the record.
 
 **A function's name as a value** (`f := twice;`) is a `bound_function_reference`
 with nothing captured. Only functions that need no object qualify: global
@@ -980,9 +980,9 @@ file, or make sure the names in the messages differ.
 | D9 | operator on a class without that operator | a BINARY operator (`a + b`, `a < b`) compiles and the expression has no type: using its value is an error somewhere else, not using it is silent. `==` `!=` fall back to "same object". Unary `-a`, `!a` and `a += 1` are errors | `==` / `!=` fall back to "same object"; every other operator is an error where it stands (`E0511`) | stricter: the C++ result has no type |
 | D10 | captures | numbers cannot be captured by a lambda | anything can (4.3) | wider |
 | D11 | lambda result | a lambda without a written `(t)` is "not fully qualified" unless the place it is used gives the type | also inferred from its `return` statements when neither is there | wider |
-| D12 | "every path returns" | eight flags per block; misses `while(true)`, `try`/`finally`, nested blocks (`def f() : _int64 { while(true) { } }` is "not all code paths return a value") | a flow analysis (section 7.13) | wider |
-| D13 | type of integer arithmetic | `_int32` whatever the operands are. The label is not harmless: it picks the overload. With two `_int64` variables holding 5000000000 and 1, `"" + (big + one)` calls `string.operator+(_int32)` and prints `705032705`, and `k := big + one` makes `k` an `_int32` holding the same wrong number | `_int64` (`_uint64` when both are) when either operand is a 64-bit integer, otherwise `_int32` exactly as before. Operands of 32 bits or less, and literals that fit 32 bits, are typed as the C++ compiler types them, so those programs call the same overloads | fixes a bug; decision 6 in section 11 |
-| D14 | truth values | number comparisons and `&&` `\|\|` give `_int32`; `!x`, null tests, "same object" tests and `is` give `_int8` | the same. Making them all one type looks tidy and would change programs: `"" + (a < b)` prints `1` because the result is an `_int32`; as an `_int8` it would be appended as the CHARACTER with code 1 | same |
+| D12 | "every path returns" | eight flags per block; misses `while(true)`, `try`/`finally`, nested blocks (`def f() : long { while(true) { } }` is "not all code paths return a value") | a flow analysis (section 7.13) | wider |
+| D13 | type of integer arithmetic | `int` whatever the operands are. The label is not harmless: it picks the overload. With two `long` variables holding 5000000000 and 1, `"" + (big + one)` calls `string.operator+(int)` and prints `705032705`, and `k := big + one` makes `k` an `int` holding the same wrong number | `long` (`ulong` when both are) when either operand is a 64-bit integer, otherwise `int` exactly as before. Operands of 32 bits or less, and literals that fit 32 bits, are typed as the C++ compiler types them, so those programs call the same overloads | fixes a bug; decision 6 in section 11 |
+| D14 | truth values | number comparisons and `&&` `\|\|` give `int`; `!x`, null tests, "same object" tests and `is` give `char` | the same. Making them all one type looks tidy and would change programs: `"" + (a < b)` prints `1` because the result is an `int`; as an `char` it would be appended as the CHARACTER with code 1 | same |
 | D15 | enum numbering | a value without `=` takes the next number of a counter that starts, for each enum, at a program-wide number depending on compile order (`red` was 16612 in a probe); after `green = 5` the next value is 6. The source says the start is unspecified on purpose: such values "are only meant to be told apart" | the same rule, stated: a value written `= n` is `n`; a value after it is one more; a value before any `=` has NO number a program may rely on, only that it differs from the other values of its enum. `sharp_enum_value.constant` is set only where the program fixes the number; code generation picks the rest | same language; design |
 | D16 | `mutate` on a generic class | applied only to instances that exist at that moment | part of the blueprint, so in every instance | fixes a bug |
 | D17 | member lookup in a base class | written out separately for fields, aliases, functions, function-typed fields | one `find_member` (section 7.4.3) | design |
@@ -992,11 +992,11 @@ file, or make sure the names in the messages differ.
 | D21 | repeated messages | once per generic instance - and the opposite fault: a second error with the same TEXT anywhere in the program is dropped | once per place (code + file + range, section 9) | design |
 | D22 | cast between a class and an interface | only when the class is known to implement it | always allowed (a subclass may implement it); checked at run time | wider |
 | D23 | unknown name | "could not resolve symbol" + sometimes a class with a similar name | did-you-mean over everything visible, "exists but ..." explanations (section 9) | design |
-| D24 | `x?.member` where the member is a plain number | a field read gets the type `_int64?`, which nothing accepts (not a variable, not a parameter, not `+`); compared with `==` it compiles and raises `nullptr_exception` when `x` is null. A call (`x?.count()`) is the error "cannot be nullable" | an error for both (`E0725`); the help gives the ways out: `x!!.member`, or `x == null ? 0 : x!!.member` | stricter: the C++ result cannot be used |
+| D24 | `x?.member` where the member is a plain number | a field read gets the type `long?`, which nothing accepts (not a variable, not a parameter, not `+`); compared with `==` it compiles and raises `nullptr_exception` when `x` is null. A call (`x?.count()`) is the error "cannot be nullable" | an error for both (`E0725`); the help gives the ways out: `x!!.member`, or `x == null ? 0 : x!!.member` | stricter: the C++ result cannot be used |
 | D25 | items of a `t[]??` array | the source means an item to be a `t?` (`array_expression.cpp:46`, `for_each_statement.cpp:85`), but the mark is lost when the array is a variable or a field: `take(xs[0])` and `foreach(s in xs) { s.size(); }` compile | an item read from a `t[]??`, and a `foreach` variable over one, is a `t?` (7.11). Neither the library nor the suite declares such an array (searched), so nothing that exists changes | stricter: what the C++ source intends |
 | D26 | `new` of an interface or an enum | accepted | `E0507`: an interface has no bodies; an enum's values are made by the compiler | stricter: no meaning |
 | D27 | `null` for a function-typed variable | `f : ()()? = null;` is "types do not match" in a declaration (a slip: the same field left without a value is null) | accepted like any other nullable type | wider |
-| D28 | `_int64?` written directly | accepted in a declaration (the check "cannot be nullable" only runs for a type reached through a NAME: an alias, a type parameter, a member) and then unusable | `E0355` wherever it is written or arises. Neither the library nor the suite has one (searched) | stricter: no meaning |
+| D28 | `long?` written directly | accepted in a declaration (the check "cannot be nullable" only runs for a type reached through a NAME: an alias, a type parameter, a member) and then unusable | `E0355` wherever it is written or arises. Neither the library nor the suite has one (searched) | stricter: no meaning |
 | D29 | interface with a field, a constructor or `init` | the C++ PARSER refuses the field ("unexpected variable declaration"); the bootstrap parser accepts all three | reported by stage 5 (`E0379`) | same language |
 | D30 | modifiers on a constructor | a constructor is processed as a function and may be written `override`, `static`, `native`, `local` | only `public` / `private` / `protected` (`E0360`) | stricter: no meaning |
 | D31 | which generic bodies are checked | every body of every instance for the user's classes; library function bodies only when the program reaches them, unless run with `-eager` | every body of every instance, always (4.1) | design; decision 3 in section 11 |
@@ -1016,10 +1016,10 @@ file, or make sure the names in the messages differ.
 
 | D45 | `base.name` (a dot after `base`) | means `base` alone: `s : string = base.name;` is "cannot assign ... type `circle`" (a parser accident) | the member `name` of the base class, like `base->name` | wider |
 | D47 | where type parameters are looked for when a plain name is resolved | first | last (after locals, the class, the modules) | design: no program names a local like a type parameter, and it saves a tree walk per name |
-| D48 | `s : string = c;` with `c : _int8`; `b : long = an_int;` (a conversion through the class in a declaration) | refused in a declaration, accepted as an argument | accepted everywhere (the one rule of 7.5.4, D5) | wider |
-| D49 | a field declared `half := width;` whose value names another instance field by its plain name | "could not resolve symbol `width`" - although `half : decimal = width;` and `half := self->width;` compile (the value of an untyped field is looked at once without an object) | accepted: the value of an instance field has a `self`, typed or not | wider |
+| D48 | `s : string = c;` with `c : char`; `b : long = an_int;` (a conversion through the class in a declaration) | refused in a declaration, accepted as an argument | accepted everywhere (the one rule of 7.5.4, D5) | wider |
+| D49 | a field declared `half := width;` whose value names another instance field by its plain name | "could not resolve symbol `width`" - although `half : double = width;` and `half := self->width;` compile (the value of an untyped field is looked at once without an object) | accepted: the value of an instance field has a `self`, typed or not | wider |
 | D50 | `{ maybe }` / `{ sure, maybe }` with `maybe : node?` | the array literal copies the first item's `?` onto the ARRAY (`{ maybe }` cannot be given to a `node[]`), and later items are compared without their `?` | the array is a `node[]`; every item that may be null is `W1026` (7.7.5) | wider for `{ maybe }`, plus a warning |
-| D51 | a local used in its own declaration: `n : _int64 = n + 1;` | accepted; the variable is read before it has a value | `E0407` "used in its own declaration" | stricter: no meaning |
+| D51 | a local used in its own declaration: `n : long = n + 1;` | accepted; the variable is read before it has a value | `E0407` "used in its own declaration" | stricter: no meaning |
 | D52 | `x as t?` for an `x : t`; `anything!!` / `anything ?: y` for an `object` | warnings ("redundant cast", "redundant use of `!!`", "found to be non nullable") | `W1003` for the cast; nothing for `object`, which may hold null without the `?` (D33) | same language |
 | D53 | a generic function called without its type arguments (`first_or(names, "-")`) | "could not resolve symbol": the type arguments must be written | worked out from the arguments by unification (10.3), also from what a lambda argument returns (`deferred { return 7; }`); `E0517` only when one cannot be | wider |
 | D54 | `p?.x` read as a plain number where a number is wanted (`expect("...", a.next?.value, 4)`, suite case `nullability.sharp`) | accepted; the read throws when `p` is null | accepted with `W1027`, typed as the plain number (the first plan made it `E0725`; the suite case shows it has a meaning). A CALL through `?.` that gives a number stays `E0725`, as in the C++ compiler | same language, plus a warning |
@@ -1030,13 +1030,13 @@ file, or make sure the names in the messages differ.
 | D59 | an object target that is no place: `make() = other;`, `(a ?: b) = c;` | a class-typed left side is never checked for being a place: the value is stored into a temporary and lost | `E0711` - unless the class of the object has an `operator=` that takes the value (`title() = "x";` changes the string the call gave back, in both compilers, 7.10) | stricter: no effect |
 | D60 | a type argument that breaks `T base x` on a generic FUNCTION, written out: `only_animals<table>(t)` | accepted (the constraint is checked for generic classes only) | `E0518` | stricter: the constraint is what the body relies on |
 | D61 | `break;` / `continue;` outside every loop | the C++ compiler crashes (segmentation fault: `retrieve_loop_block` returns null) - checked | `E0602` / `E0603` | stricter: no meaning |
-| D62 | `lock(items) { }` with `items` an array held in a variable or parameter | "attempt to lock non-lockable object of type `_int64[]`" (it tests the variable's type, which is not marked as an array) - checked | accepted: every object has a lock, an array too (7.12.2) | wider |
+| D62 | `lock(items) { }` with `items` an array held in a variable or parameter | "attempt to lock non-lockable object of type `long[]`" (it tests the variable's type, which is not marked as an array) - checked | accepted: every object has a lock, an array too (7.12.2) | wider |
 | D63 | an `asm` label defined twice (`.here: .here:`), or jumped to and never defined (`jmp @nowhere`) | accepted silently: a label is made on its first mention - checked | `E0921`, `E0922` | stricter: no meaning (the jump has no place, or two) |
 | D65 | a loop INSIDE a `finally` block, left with its own `break` / `continue`: `finally { for(;;) { break; } }` | "control cannot leave body of finally clause" (it asks "is there a finally block anywhere around the jump", not "between the jump and its loop") - checked | accepted: the jump stays inside the finally block. Only a jump that would LEAVE the block is `E0604` | wider |
 | D66 | a `bool?` as the condition of a statement: `if(flag)` with `flag : bool?` | accepted (the condition is asked for the class `std#bool` by name; the `?` is not looked at); null throws when it runs - checked | accepted with the warning `W1028`, read as `flag!!` (7.12.1) | same language, plus a warning |
 | D67 | an ARRAY of exceptions thrown: `throw new oops[2];` | accepted (the class of the array's items is tested) - checked | `E0612`: only one object can be thrown, and no `catch` can name an array (`E0613` in both compilers) | stricter: no meaning |
 | D68 | a clause after the `else` of a `when`, or a second `else` | refused by the PARSER ("expected `}`") | the bootstrap parser reads the clauses in any order; stage 8 reports `E0619` with what to move | same language |
-| D69 | a function value passed as an ARGUMENT whose result differs from the parameter's function type (`new thread("w", worker)`, `worker : (object[])(decimal)` for `(object[])(int)`; `fiber_main` returning nothing for `(object[]?)(decimal)`) | accepted: only the parameters of an argument's function type are compared (`is_explicit_type_match`); in a declaration the result is compared - checked | accepted with `W1029` (the conversion `CONV_RESULT_IGNORED`, nothing at run time); refused in a declaration as there | same language, plus a warning |
+| D69 | a function value passed as an ARGUMENT whose result differs from the parameter's function type (`new thread("w", worker)`, `worker : (object[])(double)` for `(object[])(int)`; `fiber_main` returning nothing for `(object[]?)(double)`) | accepted: only the parameters of an argument's function type are compared (`is_explicit_type_match`); in a declaration the result is compared - checked | accepted with `W1029` (the conversion `CONV_RESULT_IGNORED`, nothing at run time); refused in a declaration as there | same language, plus a warning |
 | D70 | the order field values run in | as written: `a := b + 1; b := 5;` (globals) compiles and stops with `nullptr_exception` when the program starts - checked | each value after the values it reads directly (a topological order, the written order otherwise); a circle keeps the written order with `W1031` | wider: the C++ order has no meaning when it reads a value not set yet |
 | D71 | overloads that differ only in the function type an untyped lambda argument would get | the first in candidate order (an untyped lambda is a "direct match") | the same - not the first plan's `E0503` | same |
 | D72 | a lambda's result neither written nor expected (`f := { x: int -> return x.value * 2; };`); a one-expression body after an arrow (`{ x -> x * 2 }`); calling a lambda where it is written (`{ -> (int) return 7; }()`) | "not a fully qualified lambda expression"; "expected `;`" - checked | worked out from the body (D11); accepted | wider |
@@ -1046,10 +1046,10 @@ file, or make sure the names in the messages differ.
 | D76 | what a definition `single { 8080 }` / `{ "text" }` provides | not established (the C++ search fails before the type matters, D75) | as `x := value;`: an `int`, a `string` | - |
 | D77 | a lambda as a definition whose types are not all written | "lambda must be fully qualified to be injected" | typed like any lambda with nothing expected: `E0800` for a parameter without a type; a result that is not written is worked out (D72) | wider, as D72 |
 | D78 | `[name]` in `asm` inside a lambda, naming a local of the function around it | not probed | `E0924` | stricter: the variable is not in the lambda's frame |
-| D79 | a field value that reads its own field (`z : _int64 = z + 1;`) | accepted silently | accepted with `W1031` | same language, plus a warning |
+| D79 | a field value that reads its own field (`z : long = z + 1;`) | accepted silently | accepted with `W1031` | same language, plus a warning |
 | D80 | a field listed in an `obfuscate` block (`obfuscate -keep { point.x }`, `{ total }`) | the compiler crashes (segmentation fault) - checked | resolved like any name | wider |
 | D64 | unreachable code | warning S607 "unreachable statement" only right after a `return` / `throw` / `break` / `continue` in the same block | `W1002` also after a loop that never ends, and after an `if` / `when` / `try` whose every way ends in a jump - except the `return` the C++ compiler demands after an endless loop (7.13) | same language, more warnings |
-| D81 | a global `main` that is not one of the four forms | "main method might not be executed" only when the parameters fit and the result does not (`def main() : _int64`); `def main(n: int)` is silently not the entry point - checked | `W1015` for both | same language, one more warning |
+| D81 | a global `main` that is not one of the four forms | "main method might not be executed" only when the parameters fit and the result does not (`def main() : long`); `def main(n: int)` is silently not the entry point - checked | `W1015` for both | same language, one more warning |
 | D82 | a non-nullable object field nothing gives a value | `initialization_validator.cpp` would say "field `x` must be initialized", but it never fires: a field no constructor sets, a global without a value, a static field read before it is set - all compile (checked), the last two stop with `nullptr_exception` | the warning `W1032` (off unless -wextra: it fires 37 times in the library), with the same rule: the first use in every constructor that can run, or an `init` block, is an assignment | same language, plus a warning |
 | D83 | `base->f()` where `f` has no body in the class above | compiles and calls `f` VIRTUALLY - which runs the very function that made the call: `stack_overflow_exception` (checked) | `E0510` | stricter: the C++ result has no meaning |
 | D84 | `new c()` where `c` still has a function without a body (declared in `c` or above it, defined by nothing on the way down) | compiles and runs until the function is called (checked) | the warning `W1033` | same language, plus a warning |
@@ -1058,14 +1058,14 @@ file, or make sure the names in the messages differ.
 | D87 | `def main() := start();` - a `main` whose result is worked out from its expression | looked at before the result is known: "main method might not be executed", and then no `main` is found (checked: `def main() := println("x");` does not build) | the entry point when the result turns out to be nothing or an `int` | wider: the function is what it says |
 | D88 | calling a `static` function of a class that has no body (`class t { static def f(); }` ... `t.f();`) | compiles; the VM stops with "attempting to call non-native static delegate function" (checked), also when a class below "overrides" it | `E0510` | stricter: the C++ result has no meaning |
 | D89 | the modules and classes the VM needs (`std#throwable`, `std.io#thread` ...; `validate_required_dependencies`) | one fatal line per missing name, without a place, when the executable is written; a class the program does not USE counts as missing; a name an `obfuscate` block renamed counts as missing | one `E0962` at `main` listing everything missing, in the whole-program checks; the classes are made roots of the reachability walk instead of being required to be used; the obfuscation half is left to code generation | design; same programs accepted |
-| D90 | two parameters with one name (`def f(a: _int64, a: string)`) | accepted; the body's `a` is the last one (checked) | `E0600` at the second | stricter: the first parameter could never be read |
-| D91 | `==` / `!=` between two arrays | number arrays of different types and `_int64[] == object` refused; EVERY two class arrays refused ("mismatched array types", even `k[] == k[]`) - checked | refused only when no array can be both (`E0511`): different number types, a number and a class, unrelated classes. `k[] == dog[]` with `dog` below `k`, and an array against `object`, are accepted | same language where C++ has a meaning; wider for related class arrays |
+| D90 | two parameters with one name (`def f(a: long, a: string)`) | accepted; the body's `a` is the last one (checked) | `E0600` at the second | stricter: the first parameter could never be read |
+| D91 | `==` / `!=` between two arrays | number arrays of different types and `long[] == object` refused; EVERY two class arrays refused ("mismatched array types", even `k[] == k[]`) - checked | refused only when no array can be both (`E0511`): different number types, a number and a class, unrelated classes. `k[] == dog[]` with `dog` below `k`, and an array against `object`, are accepted | same language where C++ has a meaning; wider for related class arrays |
 | D92 | `local` / `private` / `protected` on a function declared in a module, called from another file or module | not checked (checked) | `E0700` - `E0702`, as for a global variable (until 0.5.16 the warning `W1022`) | **stricter** |
-| D93 | `o as T[]` in a generic instance where `T` is a function type (`list<(decimal)(decimal)>.to_array()`) | refused when that function is compiled ("cast expression of type `*(decimal)(decimal)[]` not allowed"); written directly (`o as fn[]`) refused too | written directly: `E0412` as in C++. In an instance body, where the cast names a type parameter: accepted, tested when the program runs - every body of every instance is analysed (decision 2), so refusing it would make every list of lambdas an error, used or not | wider in instances |
+| D93 | `o as T[]` in a generic instance where `T` is a function type (`list<(double)(double)>.to_array()`) | refused when that function is compiled ("cast expression of type `*(double)(double)[]` not allowed"); written directly (`o as fn[]`) refused too | written directly: `E0412` as in C++. In an instance body, where the cast names a type parameter: accepted, tested when the program runs - every body of every instance is analysed (decision 2), so refusing it would make every list of lambdas an error, used or not | wider in instances |
 | D94 | a mistake in a declaration (stages 1-5) | reports everything it finds, bodies included | the members and body stages, flow and the unused-generics pass run as well; everything they report is kept except a repeat (same code, same place); a class declared twice or with a base that was not found is `members_uncertain` and gets no `E0402` / `E0341`; components, initializers and program checks wait for a sound program | design: one compile shows the mistakes of the bodies too |
 | D95 | a lambda item without types in `new t[] { ... }` | "lambda must be fully qualified" | the item type gives it its types (the same rule as any place that expects a function type, D11) | wider |
-| D96 | what a text definition of a component provides (`single("greeting") { "hello" }`) | an `_int8[]` (checked: `get<string>("greeting")` is "Type mismatch on type definition ... `_int8[]`"; `get<_int8[]>` crashes the C++ compiler) | a `string`, as `x := "hello";` makes a string (7.20) | design: what the text is everywhere else |
-| D97 | a decimal out of the 64-bit range stored in a whole-number type - a constant (`n : _int64 = 1e30;`, a decimal integer literal too big for 64 bits, `(1.0e30 as _int64)`, `2 ** 63`); a decimal literal past 1.8e308 | silent. A CONSTANT is folded with a C++ cast, which gives the smallest `_int64` (-9223372036854775808) for every number out of range, positive ones too; the same conversion while the program runs (`d2i`, `decimal_to_integer` in stdimports.h) gives the nearest end (9223372036854775807 for a positive one), so its program disagrees with itself (`pw(2, 63)` gives ...807, `2 ** 63` ...808); `1e400` is infinity | the constant is folded as the VM converts it while the program runs - the nearest end - so a constant and the same value computed agree; with `W1037` (which names the value stored) / `W1038`. (Corrected in the completeness stage: this row said "the same values" - they differ for positive numbers, codegen.md G42) | same language for values in range; the C++ fold is an accident (undefined behaviour of a C++ cast) |
+| D96 | what a text definition of a component provides (`single("greeting") { "hello" }`) | an `char[]` (checked: `get<string>("greeting")` is "Type mismatch on type definition ... `char[]`"; `get<char[]>` crashes the C++ compiler) | a `string`, as `x := "hello";` makes a string (7.20) | design: what the text is everywhere else |
+| D97 | a decimal out of the 64-bit range stored in a whole-number type - a constant (`n : long = 1e30;`, a decimal integer literal too big for 64 bits, `(1.0e30 as long)`, `2 ** 63`); a decimal literal past 1.8e308 | silent. A CONSTANT is folded with a C++ cast, which gives the smallest `long` (-9223372036854775808) for every number out of range, positive ones too; the same conversion while the program runs (`d2i`, `decimal_to_integer` in stdimports.h) gives the nearest end (9223372036854775807 for a positive one), so its program disagrees with itself (`pw(2, 63)` gives ...807, `2 ** 63` ...808); `1e400` is infinity | the constant is folded as the VM converts it while the program runs - the nearest end - so a constant and the same value computed agree; with `W1037` (which names the value stored) / `W1038`. (Corrected in the completeness stage: this row said "the same values" - they differ for positive numbers, codegen.md G42) | same language for values in range; the C++ fold is an accident (undefined behaviour of a C++ cast) |
 | D98 | `f := twice<int>;` (a generic function named with type arguments, as a value) | "could not resolve symbol twice" | the parser reads the name with its type arguments when `;`, `)` or `,` follows the `>` (no comparison ends that way), and the backend says `E0805` with the lambda to write | same programs accepted, a better message |
 | D99 | the body of a generic class or function nothing instantiates | never looked at: any mistake in it goes unseen until the first use | analysed once as a stand-in instance with unknown type arguments (4.1); a mistake that does not depend on the type arguments is the warning `W1039` | same programs accepted; the mistake is shown before the first user meets it |
 | D100 | `maybe?.x ?: -1` with a number `x` | accepted; the program stops when `maybe` is null (the `?:` never runs) | `W1027` alone, saying that the `?:` never runs and giving `maybe != null ? maybe!!.x : -1`; no `W1006` on top | one mistake, one message |
@@ -1140,8 +1140,8 @@ written type  (sharp_type)   --resolve_written_type(written, environment)-->   r
 
 | field | meaning |
 |---|---|
-| `kind : _int64` | `RT_ERROR` already reported, fits everywhere - `RT_NIL` "no value" (a function that returns nothing) - `RT_NULL` the type of the word `null` - `RT_INTEGER` - `RT_DECIMAL` - `RT_OBJECT` the built-in `object` - `RT_CLASS` an object of a class, interface or enum - `RT_FUNCTION` a function value - `RT_TYPE_PARAMETER` a `T` nothing is known about (only in blueprint signatures; never in a body) |
-| `bits : _int64`, `is_signed : _int64` | for `RT_INTEGER`: 8, 16, 32, 64; `_uint8` is 8 / 0 |
+| `kind : long` | `RT_ERROR` already reported, fits everywhere - `RT_NIL` "no value" (a function that returns nothing) - `RT_NULL` the type of the word `null` - `RT_INTEGER` - `RT_DECIMAL` - `RT_OBJECT` the built-in `object` - `RT_CLASS` an object of a class, interface or enum - `RT_FUNCTION` a function value - `RT_TYPE_PARAMETER` a `T` nothing is known about (only in blueprint signatures; never in a body) |
+| `bits : long`, `is_signed : long` | for `RT_INTEGER`: 8, 16, 32, 64; `uchar` is 8 / 0 |
 | `class_of : sharp_class?` | for `RT_CLASS`: the class - for a generic, the INSTANCE (`list<string>` is one class object, so there is no argument list here) |
 | `parameters : list<resolved_type>`, `result : resolved_type` | for `RT_FUNCTION`; `result` is the nil type for "returns nothing" |
 | `parameter : sharp_type_parameter?` | for `RT_TYPE_PARAMETER` |
@@ -1160,7 +1160,7 @@ A `resolved_type` is never changed after it is made (`as_nullable()` and the
 others return another object). That is what allows them to be shared.
 
 The native types, the error type, the nil type and the null type exist ONCE
-each (`types.int64`, `types.decimal`, `types.error` ... in a `type_table`
+each (`types.int64`, `types.double`, `types.error` ... in a `type_table`
 hanging off `sharp_program`), so most comparisons are one pointer test. Class
 types are small objects made on demand.
 
@@ -1220,14 +1220,14 @@ analysed and HAS BEEN REPORTED. The rules every analysis function follows:
 - a condition, an index, a `throw` operand of the error type is accepted;
 - a local declared `x := <error>` gets the error type and is declared anyway,
   so later uses of `x` are not "unknown name";
-- a local whose WRITTEN type refused its value (`ages : _int64 = { ... };`,
+- a local whose WRITTEN type refused its value (`ages : long = { ... };`,
   E0410) is READ as the error type afterwards (`local_variable.value_refused`,
   set by `written_type_refused` in conversions/convert.sharp, applied
   where a name becomes a `bound_local`, primary/found_names.sharp; a FIELD
   declared that way is read as the error type too, `field_value_refused` in
   driver/lazy_types.sharp, 10.11): whether the
   type or the value is the mistake is not known, so no use is judged by it. A
-  local whose value was itself broken (`n : _int64 = nothing_here;`) keeps its
+  local whose value was itself broken (`n : long = nothing_here;`) keeps its
   written type.
 
 `bound_error` is the tree node; `bound_pending` is its sibling for "a later
@@ -1240,7 +1240,7 @@ stage builds this" (counted, never reported).
 | field | meaning |
 |---|---|
 | `kind` | `CONST_INTEGER`, `CONST_DECIMAL`, `CONST_TEXT` |
-| `integer : _int64`, `number : decimal`, `text : string` | the value |
+| `integer : long`, `number : double`, `text : string` | the value |
 
 `bound_expression.constant` is set for literals and for operations on
 constants (`constant_folding.sharp`): `+ - * / % ** & | ^ << >>`, the
@@ -1256,8 +1256,8 @@ Literals keep a mark of what they were written as (`bound_expression.literal`:
 which survives folding of `+ - *` on two whole-number literals (`2 + 3` is
 still `LIT_INTEGER`; that is all the C++ compiler folds into a literal, see
 `compile_binary_integer_expression`). A literal has an ordinary type like
-every expression (7.2: `5` is an `_int32`); the mark matters in exactly two
-places: `x := 5` makes `x` an `int` OBJECT, not an `_int32` (7.3), and a text
+every expression (7.2: `5` is an `int`); the mark matters in exactly two
+places: `x := 5` makes `x` an `int` OBJECT, not an `int` (7.3), and a text
 literal becomes a `string` where an object is needed (7.2).
 
 ### 6.4 The typed tree
@@ -1270,36 +1270,36 @@ Section 4.2 gives the test every node has to pass.
 
 | class | fields |
 |---|---|
-| `bound_node` | `kind : _int64` (`BX_...` / `BS_...`), `unit : source_unit`, `node : _int64` (the syntax node it was built from; for a node the compiler added - an implicit `self`, a conversion - the node of the expression it belongs to) |
-| `bound_expression base bound_node` | `type : resolved_type`; `constant : constant_value?`; `literal : _int64`; `storage : _int64` - what kind of lvalue it is: `STORE_NONE` (a value only), `STORE_LOCAL`, `STORE_FIELD`, `STORE_ELEMENT` (an item of a real array). Only these three can be assigned to; a property and `o[i]` on an object are not storage, they are calls (below) |
-| `bound_statement base bound_node` | `completes : _int64` - can execution continue after it (section 7.13) |
+| `bound_node` | `kind : long` (`BX_...` / `BS_...`), `unit : source_unit`, `node : long` (the syntax node it was built from; for a node the compiler added - an implicit `self`, a conversion - the node of the expression it belongs to) |
+| `bound_expression base bound_node` | `type : resolved_type`; `constant : constant_value?`; `literal : long`; `storage : long` - what kind of lvalue it is: `STORE_NONE` (a value only), `STORE_LOCAL`, `STORE_FIELD`, `STORE_ELEMENT` (an item of a real array). Only these three can be assigned to; a property and `o[i]` on an object are not storage, they are calls (below) |
+| `bound_statement base bound_node` | `completes : long` - can execution continue after it (section 7.13) |
 
 **Expressions**
 
 | class (`BX_` kind) | file | fields beyond the base | built by |
 |---|---|---|---|
 | `bound_error` (`BX_ERROR`) | bound_node | - | 6 |
-| `bound_pending` (`BX_PENDING`) | bound_node | `what : _int64` (the kind of syntax node it stands for), `parts`. Since stage 9: only the placeholder of an ARGUMENT that waits for its parameter (an untyped lambda, a function name, a `get()` in a component definition) until the call is bound; it stays only in a call that failed and was reported | 6 |
+| `bound_pending` (`BX_PENDING`) | bound_node | `what : long` (the kind of syntax node it stands for), `parts`. Since stage 9: only the placeholder of an ARGUMENT that waits for its parameter (an untyped lambda, a function name, a `get()` in a component definition) until the call is bound; it stays only in a call that failed and was reported | 6 |
 | `bound_literal` (`BX_LITERAL`) | bound_values | (value in `constant`) | 6 |
 | `bound_null` (`BX_NULL`) | bound_values | - | 6 |
-| `bound_local` (`BX_LOCAL`) | bound_values | `variable : local_variable`; `depth : _int64` (function boundaries between this use and the variable's function, 4.3; 0 for an ordinary use) | 6, 9 |
+| `bound_local` (`BX_LOCAL`) | bound_values | `variable : local_variable`; `depth : long` (function boundaries between this use and the variable's function, 4.3; 0 for an ordinary use) | 6, 9 |
 | `bound_field` (`BX_FIELD`) | bound_values | `object : bound_expression?` (null: static or global; an implicit `self` is made explicit as a `bound_self`); `field : sharp_field`. Always the STORED value: a read through a getter is a `bound_call` | 6 |
 | `bound_enum_value` (`BX_ENUM_VALUE`) | bound_values | `value : sharp_enum_value` | 6 |
-| `bound_self` (`BX_SELF`) | bound_values | `depth : _int64` (0 in the function itself; in a lambda, how many records out the object is, 4.3) | 6, 9 |
+| `bound_self` (`BX_SELF`) | bound_values | `depth : long` (0 in the function itself; in a lambda, how many records out the object is, 4.3) | 6, 9 |
 | `bound_base` (`BX_BASE`) | bound_values | `class_of : sharp_class` (the base class named, `base@type`); `depth` (as for `bound_self`; added by stage 9); only legal in front of `->` / `.` | 6, 9 |
 | `bound_type_name` (`BX_TYPE_NAME`) | bound_values | `named : resolved_type` - a class written where a value is expected; only legal in front of `.` or `(` (anything else is `E0404`), so it never reaches a code generator | 6 |
-| `bound_call` (`BX_CALL`) | bound_calls | `function : sharp_function`; `object : bound_expression?` (null for a static / global call); `arguments : list<bound_expression>` (each already converted to its parameter); `dispatch : _int64` (below); `written_as : _int64` - `AS_CALL`, `AS_OPERATOR` (`a + b`), `AS_INDEX` (`o[i]`), `AS_INDEX_STORE` (`o[i] = v`, a call of `put`), `AS_GETTER` (`o.size`), `AS_SETTER` (`o.size = 3`), `AS_ASSIGN_OPERATOR` (`o = v` / `o += v` through `operator=` / `operator+=`), `AS_ITERATE` (the `get_elements()` of a `foreach`); for messages and the printer only | 6 (getter), 7 |
+| `bound_call` (`BX_CALL`) | bound_calls | `function : sharp_function`; `object : bound_expression?` (null for a static / global call); `arguments : list<bound_expression>` (each already converted to its parameter); `dispatch : long` (below); `written_as : long` - `AS_CALL`, `AS_OPERATOR` (`a + b`), `AS_INDEX` (`o[i]`), `AS_INDEX_STORE` (`o[i] = v`, a call of `put`), `AS_GETTER` (`o.size`), `AS_SETTER` (`o.size = 3`), `AS_ASSIGN_OPERATOR` (`o = v` / `o += v` through `operator=` / `operator+=`), `AS_ITERATE` (the `get_elements()` of a `foreach`); for messages and the printer only | 6 (getter), 7 |
 | `bound_value_call` (`BX_VALUE_CALL`) | bound_calls | `callee : bound_expression` (a function value); `arguments` | 7 |
-| `bound_new` (`BX_NEW`) | bound_calls | `class_of : sharp_class`; `constructor : sharp_function`; `arguments`; `without_new : _int64` (`point(1, 2)`) | 7 |
+| `bound_new` (`BX_NEW`) | bound_calls | `class_of : sharp_class`; `constructor : sharp_function`; `arguments`; `without_new : long` (`point(1, 2)`) | 7 |
 | `bound_function_reference` (`BX_FUNCTION_REFERENCE`) | bound_function_values | `function : sharp_function` (a global or static function; the overload the expected type chose); its type is the function's type | 9 |
 | `bound_lambda` (`BX_LAMBDA`) | bound_function_values | `function : sharp_function` (the lambda: `is_lambda`, its parameters, result, `bound_body`, `locals`, `closure`); `record : closure_record?` (the record it is handed: that of the function it is written in, or of the field whose value it is; null when it captures nothing) | 9 |
-| `bound_binary` (`BX_BINARY`) | bound_operators | `operator : _int64` (token kind); `left`, `right`; `operands : _int64` - `OPERANDS_INTEGER`, `OPERANDS_DECIMAL` (how it is CALCULATED, 7.8.1), `OPERANDS_REFERENCE` (same object?), `OPERANDS_NULL_TEST`. Only numbers and references: an operator on an object is a `bound_call` | 7 |
+| `bound_binary` (`BX_BINARY`) | bound_operators | `operator : long` (token kind); `left`, `right`; `operands : long` - `OPERANDS_INTEGER`, `OPERANDS_DECIMAL` (how it is CALCULATED, 7.8.1), `OPERANDS_REFERENCE` (same object?), `OPERANDS_NULL_TEST`. Only numbers and references: an operator on an object is a `bound_call` | 7 |
 | `bound_logical` (`BX_LOGICAL`) | bound_operators | `is_or`; `left`, `right` (the right side runs only when needed) | 7 |
 | `bound_unary` (`BX_UNARY`) | bound_operators | `operator`; `operand` (a number) | 7 |
 | `bound_increment` (`BX_INCREMENT`) | bound_operators | `target : bound_expression` (storage of a number; its object / index parts are evaluated once); `is_decrement`; `is_postfix` (the value is the old one); `getter`, `setter : sharp_function?` - set when the target is a property: read through `getter`, write through `setter`, either may be null (then the slot is used directly) | 7 |
-| `bound_assign` (`BX_ASSIGN`) | bound_operators | `target` (storage); `value` (converted to the target's type); `operator : _int64` (0 for `=`; else the arithmetic operator of `+=` on NUMBERS, with `operands` as in `bound_binary` and `store : conversion`, the conversion of the result back to the target's type); `getter`, `setter : sharp_function?` as in `bound_increment`, for a compound assignment to a property. A plain `=` to a property with a setter, `o[i] = v`, and an assignment through `operator=` / `operator+=` are `bound_call`s, not this node | 7 |
+| `bound_assign` (`BX_ASSIGN`) | bound_operators | `target` (storage); `value` (converted to the target's type); `operator : long` (0 for `=`; else the arithmetic operator of `+=` on NUMBERS, with `operands` as in `bound_binary` and `store : conversion`, the conversion of the result back to the target's type); `getter`, `setter : sharp_function?` as in `bound_increment`, for a compound assignment to a property. A plain `=` to a property with a setter, `o[i] = v`, and an assignment through `operator=` / `operator+=` are `bound_call`s, not this node | 7 |
 | `bound_conversion` (`BX_CONVERSION`) | bound_operators | `operand`; `conversion : conversion` (6.5) - every implicit conversion is an explicit node in the tree | 6, 7 |
-| `bound_cast` (`BX_CAST`) | bound_operators | `operand`; `conversion : conversion` (number to number, upcast, or `CONV_DOWNCAST`); `checked : _int64` (needs a run-time test) | 6 |
+| `bound_cast` (`BX_CAST`) | bound_operators | `operand`; `conversion : conversion` (number to number, upcast, or `CONV_DOWNCAST`); `checked : long` (needs a run-time test) | 6 |
 | `bound_is` (`BX_IS`) | bound_operators | `operand`; `tested : resolved_type` (`constant` set when known while compiling) | 6 |
 | `bound_not_null` (`BX_NOT_NULL`) | bound_operators | `operand` | 6 |
 | `bound_safe_navigation` (`BX_SAFE_NAVIGATION`) | bound_operators | `receiver : bound_expression` (the `x` of `x?.a.b()`; evaluated once and tested); `rest : bound_expression` (the WHOLE chain after it, `<x>.a.b()`, in which the receiver appears as a `bound_receiver`). Its value is null when the receiver is null, else the value of `rest`; its type is `rest`'s type made nullable | 6 |
@@ -1330,7 +1330,7 @@ is one). The `BS_` kinds are in the package's front door, `statements.sharp`.
 |---|---|---|
 | `bound_block` | bound_simple_statements | `statements : list<bound_statement>`. (The plan gave it its `local_scope`; scopes belong to the compiler, which `types` may not import, and a code generator needs only each variable's slot, `local_variable.index`) |
 | `bound_local_declaration` | bound_simple_statements | `variable : local_variable`; `value : bound_expression?` (converted; null: none); `default_constructor : sharp_function?` (`n : int;` starts as an `int` made by `int()`, 7.3); `is_injected` (`inject x : t;`, resolved by stage 10). `a : int = 1, b = 2;` is two of these in a row |
-| `bound_expression_statement` | bound_simple_statements | `expression`; `is_result : _int64` (the value of a lambda written without `return`, 7.14; set by stage 9) |
+| `bound_expression_statement` | bound_simple_statements | `expression`; `is_result : long` (the value of a lambda written without `return`, 7.14; set by stage 9) |
 | `bound_empty` | bound_simple_statements | - (`;`, a local alias, a statement the parser gave up on) |
 | `bound_if` | bound_branches | `condition` (a plain number); `then_part`; `else_part : bound_statement?` |
 | `bound_when` | bound_branches | `subject : bound_expression?`; `subject_variable : local_variable?` (a hidden local holding the subject: evaluated once); `clauses : list<bound_when_clause>`; `else_part : bound_statement?` |
@@ -1375,12 +1375,12 @@ value of one type becomes another; `convert(value, to, context, place)` in
 |---|---|
 | `kind` | `CONV_NONE` (does not convert), `CONV_IDENTITY`, `CONV_NUMERIC` (number to number: widen, narrow, integer <-> decimal), `CONV_NULL` (`null` to a nullable type or `object`), `CONV_TO_NULLABLE` (`t` to `t?`), `CONV_UPCAST` (to a base class or interface), `CONV_TO_OBJECT`, `CONV_DOWNCAST` (to a class below, or from an interface to a class: implicit with `W1017`, or written `as`), `CONV_UNBOX` (an `int` object to its number: the field `value`), `CONV_CONSTRUCT` (through a one-argument constructor or `init(x)`), `CONV_LITERAL_TEXT` (a text literal to a `string` object: `CONV_CONSTRUCT` under the name messages use), `CONV_ERROR` (the error type: nothing to do) |
 | `from`, `to : resolved_type` | the two types (the generator needs both for a number conversion) |
-| `rank : _int64` | how good it is, for overload resolution (section 7.6): 0 identity ... 5 construct |
-| `checked : _int64` | 1 when the VM has to test at run time (`CONV_DOWNCAST`) |
+| `rank : long` | how good it is, for overload resolution (section 7.6): 0 identity ... 5 construct |
+| `checked : long` | 1 when the VM has to test at run time (`CONV_DOWNCAST`) |
 | `function : sharp_function?` | the constructor / `init(x)` for `CONV_CONSTRUCT` and `CONV_LITERAL_TEXT` |
 | `field : sharp_field?` | the `value` field for `CONV_UNBOX` |
-| `inner : conversion?` | the conversion applied to the value before constructing (`_int32` to a class built from a `decimal`) |
-| `problem : _int64` | for `CONV_NONE`, why: `WHY_UNRELATED`, `WHY_NULLABLE` (only the `?` is in the way), `WHY_ARRAY` (array against non-array), `WHY_NO_VALUE` (nil), `WHY_NUMBER_TO_OBJECT` (a plain number where an object is wanted and no constructor takes it), `WHY_OBJECT_TO_NUMBER` (the reverse: help `.value`) |
+| `inner : conversion?` | the conversion applied to the value before constructing (`int` to a class built from a `double`) |
+| `problem : long` | for `CONV_NONE`, why: `WHY_UNRELATED`, `WHY_NULLABLE` (only the `?` is in the way), `WHY_ARRAY` (array against non-array), `WHY_NO_VALUE` (nil), `WHY_NUMBER_TO_OBJECT` (a plain number where an object is wanted and no constructor takes it), `WHY_OBJECT_TO_NUMBER` (the reverse: help `.value`) |
 
 `find_conversion(from, to, allow_user)` is the pure question (no reporting);
 overload resolution asks it for every argument of every candidate. The
@@ -1396,10 +1396,10 @@ allocate nothing.
 |---|---|
 | `name`, `type : resolved_type`, `unit`, `node` | |
 | `function : sharp_function` | the function (or lambda) it belongs to |
-| `index : _int64` | its position in `function.locals` |
+| `index : long` | its position in `function.locals` |
 | `is_parameter`, `is_const`, `is_localized` (one per fiber), `is_hidden` (made by the compiler: the `it` of a lambda) | |
-| `is_captured : _int64` | a lambda inside uses it (4.3) |
-| `reads`, `writes : _int64` | counted, for later warnings |
+| `is_captured : long` | a lambda inside uses it (4.3) |
+| `reads`, `writes : long` | counted, for later warnings |
 
 **`local_scope`** (`backend/compiler/context/local_scope.sharp`) - one per block,
 `for`, `foreach`, `catch`, lambda and function body. The textbook scope chain:
@@ -1423,7 +1423,7 @@ every function (no global state):
 | `function : sharp_function?` | the function being analysed; null for a field value |
 | `field : sharp_field?` | the field whose value is being analysed |
 | `environment : type_environment?` | type parameters in force |
-| `is_static : _int64` | no `self` here |
+| `is_static : long` | no `self` here |
 | `scope : local_scope?` | the innermost scope |
 | `expected_result : resolved_type?` | what `return` must give: the result type, the nil type for "nothing", the field's type in a getter (set by `driver/function_body.sharp`). A function whose result is inferred (`def f() := value;`) has an expression body, never a `return` |
 | `jumps : list<jump_frame>` | the loops, locks and try statements around the statement being analysed, innermost last (`context/jump_frames.sharp`: `FRAME_LOOP`, `FRAME_LOCK`, `FRAME_GUARDED` - the body or a catch of a try with a finally - and `FRAME_FINALLY`). `enter_frame` / `leave_frame`; a jump walks it from the top to find its loop and what it passes |
@@ -1460,7 +1460,7 @@ do with it (a field becomes a `bound_field`, a class a `bound_type_name` ...).
 | `functions : list<sharp_function>` | every function of that name in the scope it was found in, own class before base classes |
 | `type : resolved_type?`, `module : sharp_module?` | |
 | `owner : sharp_class?` | the class the member was found in |
-| `through_self : _int64` | found as a member of the class the code is in (needs `self`, or is static) |
+| `through_self : long` | found as a member of the class the code is in (needs `self`, or is static) |
 | `hidden : list<sharp_declaration>` | things with that name that exist but cannot be used from here (private, another module not imported, an instance member seen from static code) - for the message |
 
 ### 6.8 Choosing an overload: `call_argument`, `call_candidate`, `overload_result`
@@ -1473,26 +1473,26 @@ whether to ask the next scope or to report.
 | `call_argument` | meaning |
 |---|---|
 | `value : bound_expression`, `node` | the argument, analysed, and where it is written |
-| `is_lambda : _int64` | 1: a lambda or a function name the lambda stage has not typed yet; it fits any function-typed parameter with the right number of parameters |
-| `lambda_parameters : _int64` | how many parameters the lambda was written with; -1 for the `{ it }` form and for a function name |
+| `is_lambda : long` | 1: a lambda or a function name the lambda stage has not typed yet; it fits any function-typed parameter with the right number of parameters |
+| `lambda_parameters : long` | how many parameters the lambda was written with; -1 for the `{ it }` form and for a function name |
 
 | `call_candidate` | meaning |
 |---|---|
 | `function : sharp_function` | for a generic function: its INSTANCE for this call |
 | `conversions : list<conversion>` | one per argument, when applicable |
-| `applicable : _int64` | every argument converts and the count is right |
-| `failed_argument : _int64`, `reason : string` | when not applicable: which argument (or -1 for the count or a type argument) and the sentence for the message ("argument 2 is `string`, but parameter `count` is a `decimal`") |
+| `applicable : long` | every argument converts and the count is right |
+| `failed_argument : long`, `reason : string` | when not applicable: which argument (or -1 for the count or a type argument) and the sentence for the message ("argument 2 is `string`, but parameter `count` is a `double`") |
 | `type_argument_code : string` | `E0515` .. `E0518` when the TYPE arguments are what is wrong (7.19), "" otherwise |
-| `distance : _int64` | how many classes above the object's class the function is declared (step 7b of 7.6) |
-| `waits_for_lambda : _int64` | a lambda argument was accepted by its parameter count only |
+| `distance : long` | how many classes above the object's class the function is declared (step 7b of 7.6) |
+| `waits_for_lambda : long` | a lambda argument was accepted by its parameter count only |
 
 | `overload_result` | meaning |
 |---|---|
 | `best : call_candidate?` | the winner |
 | `tied : list<call_candidate>` | the equally good best ones when there is no single winner (`E0503`) |
 | `rejected : list<call_candidate>` | everything that did not fit, for the message (`E0501`) |
-| `applicable_count : _int64` | how many candidates could take the arguments |
-| `waits_for_lambda : _int64` | the candidates left want different function types from a lambda argument: the call stays pending until stage 9 |
+| `applicable_count : long` | how many candidates could take the arguments |
+| `waits_for_lambda : long` | the candidates left want different function types from a lambda argument: the call stays pending until stage 9 |
 | `type_argument_problem : string` | the first `type_argument_code` met, "" when none |
 
 The algorithm is section 7.6.
@@ -1510,13 +1510,13 @@ One `type_definition` per `single { }` / `factory("name") { }` (7.20):
 |---|---|
 | `owner : sharp_component` | the component block it is written in |
 | `name : string?` | the name given in `single("name")`, or null |
-| `is_factory : _int64` | 1: a new object for every `get`; 0: one object, made on first use |
+| `is_factory : long` | 1: a new object for every `get`; 0: one object, made on first use |
 | `unit`, `node`, `value_node` | where it is written (`N_COMPONENT_TYPE`), and its expression |
 | `state` | `TYPE_UNKNOWN` / `TYPE_IN_PROGRESS` / `TYPE_KNOWN`: a definition is analysed the first time something asks for its type |
 | `value : bound_expression?` | the typed expression that makes the object |
 | `provides : resolved_type?` | the type of `value`: what a `get` / `inject` of that type receives. The error type when the expression was reported as wrong; the nil type when it has no value (`E0905`) |
 | `needs : list<type_definition>` | the definitions its own `get`s were resolved to: the edges of the dependency graph the circle test (`E0908`) walks |
-| `put_back : _int64` | 1 while the definition, analysed too early inside another one's analysis, waits to be analysed afresh (below) [completeness fixes] |
+| `put_back : long` | 1 while the definition, analysed too early inside another one's analysis, waits to be analysed afresh (below) [completeness fixes] |
 | `lambdas : list<sharp_function>` | the lambdas written in its expression, as its analysis made them; taken out of the program again when that analysis is dropped (below) [completeness fixes] |
 
 A `component_request` is what one `get` or `inject` asks for - `type`, `name`,
@@ -1617,7 +1617,7 @@ in the order written (7.25).
 | `sharp_module` | `reached` | 10 | something of the module is reached: its global values run at start |
 | `sharp_class` | `promise_checked`, `unkept_promise` | 10 | a function without a body the class still has (W1033) |
 | `sharp_type` | `last_environment`, `last_resolved` | 10 | a one-entry cache: the answer of `resolve_written_type` under the environment asked last (speed, 10.6) |
-| `local_scope` | `variables : list`, `hashes : _int64[]` | 10 | was a `hash_map<string, ...>` per block (speed, 10.6) |
+| `local_scope` | `variables : list`, `hashes : long[]` | 10 | was a `hash_map<string, ...>` per block (speed, 10.6) |
 | `sharp_enum_value` | `value_type`, `has_number`, `number`, `origin` | 5 | its enum's type; the number a declaration fixes (`green = 5` and what follows it) |
 | | `constant`, `bound_value` | 9 | 7.16 (`initializers/enum_values.sharp`) |
 | `sharp_alias` | (no `target_type`: an alias inside a generic class means a different type per instance, so its target is resolved where it is used, under the user's environment; the written target caches the answer when it does not depend on a type parameter) | 5 | |
@@ -1640,13 +1640,13 @@ difference is on purpose, adds it to section 5. `S` is the type of the value,
 
 | type | values | notes |
 |---|---|---|
-| `_int8 _int16 _int32 _int64 _uint8 _uint16 _uint32 _uint64` | integers | one 64-bit cell in the VM; the type says how a value is cut down when stored |
-| `decimal` (old name `var`) | a 64-bit IEEE double | |
+| `char short int long uchar ushort uint ulong` | integers | one 64-bit cell in the VM; the type says how a value is cut down when stored |
+| `double` (old name `var`) | a 64-bit IEEE double | |
 | `object` | any object or array, or null | nothing can be done with it but pass it on, compare it, cast it, lock it. It is the one type that may hold null without being written `object?` (7.5.1) |
 | a class, interface or enum | an object of that class (or a class below it) | |
 | `(a, b)(r)`, `()()` | a function value | `()()` and `(a)(nil)` return nothing |
 | `t[]` | an array | one dimension only: no `t[][]` (`E0357`; C++: "array arrays are not supported") |
-| `t?` | `t` or `null` | not for a plain number: `_int64?` is `E0355` (C++: "cannot be nullable" - reported there only when the type is reached through a name, **[differs D28]**). `_int64[]?` is fine: the ARRAY may be null |
+| `t?` | `t` or `null` | not for a plain number: `long?` is `E0355` (C++: "cannot be nullable" - reported there only when the type is reached through a name, **[differs D28]**). `long[]?` is fine: the ARRAY may be null |
 | `t[]??` | an array whose items may be null | only for arrays (`E0356`), not for arrays of numbers (C++ `ast_parser.cpp`: "cannot specify non-nullable integer array items as nullable", "nullable array items on non-array type") |
 | `nil` | no value | only as a result type |
 
@@ -1659,16 +1659,16 @@ difference is on purpose, adds it to section 5. `S` is the type of the value,
 
 | literal | type | constant | mark |
 |---|---|---|---|
-| `12`, `0xff`, `1_000` | `_int32`, or `_int64` when it does not fit 32 bits | integer | `LIT_INTEGER` |
-| `1.5`, `1e3` | `decimal` | decimal | `LIT_DECIMAL` |
-| `'a'`, `'\n'` | `_int8` | its code | `LIT_CHAR` |
-| `true`, `false` | `_int8` | 1, 0 | `LIT_BOOL` |
-| `"text"` | `_int8[]` (an array of characters, NOT a `string` object) | text | `LIT_TEXT` |
+| `12`, `0xff`, `1_000` | `int`, or `long` when it does not fit 32 bits | integer | `LIT_INTEGER` |
+| `1.5`, `1e3` | `double` | decimal | `LIT_DECIMAL` |
+| `'a'`, `'\n'` | `char` | its code | `LIT_CHAR` |
+| `true`, `false` | `char` | 1, 0 | `LIT_BOOL` |
+| `"text"` | `char[]` (an array of characters, NOT a `string` object) | text | `LIT_TEXT` |
 | `null` | the null type | - | - |
 
 These are the types a literal has as an ARGUMENT, which is where it shows:
-with `def f(a: _int32)` and `def f(a: _int64)`, `f(5)` calls the first and
-`f(5000000000)` the second; with `def f(a: _int64)` and `def f(a: decimal)`,
+with `def f(a: int)` and `def f(a: long)`, `f(5)` calls the first and
+`f(5000000000)` the second; with `def f(a: long)` and `def f(a: double)`,
 `f(2)` is ambiguous (checked: `expression_type_to_normal_type` in
 `dependency.cpp`). A literal converts to any other number type like any
 number does.
@@ -1693,29 +1693,29 @@ type is "not given a value yet" (for fields see 7.15.4).
 
 | the value is | the variable's type |
 |---|---|
-| marked `LIT_INTEGER` (`5`, `2 + 3`) | `std#int` - also when the number needs 64 bits: `big := 3000000000 * 4;` holds -884901888 in the C++ compiler. The bootstrap keeps the type and adds `W1023` ("does not fit an `int`; write `big : _int64 = ...` or `new long(...)`") |
-| marked `LIT_DECIMAL` | `std#double` |
-| marked `LIT_CHAR` | `std#char` |
-| marked `LIT_BOOL` | `std#bool` |
+| marked `LIT_INTEGER` (`5`, `2 + 3`) | a plain `int`; a `long` when the number needs more than 32 bits |
+| marked `LIT_DECIMAL` | a plain `double` |
+| marked `LIT_CHAR` | a plain `char` |
+| marked `LIT_BOOL` | a plain `bool` |
 | marked `LIT_TEXT` | `std#string` |
 | `null` | `object?` (C++ says `object`; the bootstrap adds the `?`, since null is what it holds) |
-| any other value (a variable, a call, arithmetic on variables, `new`) | the value's type, nullability included: `k := a + b;` with two `_int64` is an `_int64` (7.8.1; **[differs D13]**), `h := a / b;` a `decimal`, `t := a < b;` an `_int32` |
+| any other value (a variable, a call, arithmetic on variables, `new`) | the value's type, nullability included: `k := a + b;` with two `long` is an `long` (7.8.1; **[differs D13]**), `h := a / b;` a `double`, `t := a < b;` an `int` |
 | a lambda | its function type; every parameter must have a type (`E0800`) |
 | no value (`nil`, a call that returns nothing) | `E0406` |
 | a type name (`x := string;`) | `E0404` |
 | a circle of fields or globals (`a := b; b := a;`) | `E0408` |
-| itself, for a LOCAL (`x := x;`, and also `n : _int64 = n + 1;`) | `E0407` "used in its own declaration": the local does not exist until its declaration is complete. (The C++ compiler accepts `n : _int64 = n;` and reads the variable before it has a value - no meaning, so refused: **D51**) |
+| itself, for a LOCAL (`x := x;`, and also `n : long = n + 1;`) | `E0407` "used in its own declaration": the local does not exist until its declaration is complete. (The C++ compiler accepts `n : long = n;` and reads the variable before it has a value - no meaning, so refused: **D51**) |
 
 The same table gives the type of a field `name := value;`. The result of
 `def f() := value;` follows a DIFFERENT table (found by the calls stage, checked
 with the C++ compiler, `validate_function_type` in `function_processor.cpp`):
-a literal stays a plain number (`5` an `_int32`, `1.5` a `decimal`, `'a'` and
-`true` an `_int8`, `"x"` an `_int8[]`, `null` `object`); a variable or field
+a literal stays a plain number (`5` an `int`, `1.5` a `double`, `'a'` and
+`true` an `char`, `"x"` an `char[]`, `null` `object`); a variable or field
 named by itself keeps its type (`def width() := w;`); any OTHER plain number
 (`w * 2`, `sizeof(data)`, a call, a cast) becomes its number class - `def
 size() := sizeof(data);` returns an `int` OBJECT, which is why the library names the type:
-`def size() : _int64 = sizeof(data);`; a value of type nil makes the function return nothing
-(`def sleep(ms: decimal) := thread.sleep(ms);`).
+`def size() : long = sizeof(data);`; a value of type nil makes the function return nothing
+(`def sleep(ms: double) := thread.sleep(ms);`).
 
 Several names in one statement, `a : int = 1, b = 2;`, share the type of the
 first (checked; `variables_multiple.sharp` in the suite).
@@ -1777,7 +1777,7 @@ Notes.
 | local | a local or parameter of the SAME function in the same or an enclosing block | `E0600` "already declared" (C++: "local field is already defined in function") |
 | local | a local of a block that has ended (a sibling block, an earlier loop) | fine: that name is gone |
 | local or parameter | a field of the class, a global, a function | fine: the local wins; the field is `self->name` |
-| lambda parameter or local in a lambda | a local of the enclosing function | fine: the lambda is a function of its own and its name wins inside it (checked: `x : _int64 = 1; f := { x: _int64 -> (_int64) return x; };` compiles). The outer `x` is then simply not captured |
+| lambda parameter or local in a lambda | a local of the enclosing function | fine: the lambda is a function of its own and its name wins inside it (checked: `x : long = 1; f := { x: long -> (long) return x; };` compiles). The outer `x` is then simply not captured |
 | field | a field of a base class | fine: the nearest wins (7.4.3) |
 
 A local exists from its declaration to the end of its block. Using it earlier
@@ -1818,7 +1818,7 @@ not compared this way (their parameter types are not real types yet).
 | a class name (`bound_type_name`) | a static field, an enum value, an alias, a class declared inside, a static function; an INSTANCE member here is `E0703` |
 | an enum type | one of its values |
 | a module (`std.io#x`) | handled before, by 7.4.1 |
-| a number, an array, `object`, a function value | nothing: `E0405` ("`count` is an `_int64`; it has no members"). Arrays have no members; their length is `sizeof(a)` |
+| a number, an array, `object`, a function value | nothing: `E0405` ("`count` is an `long`; it has no members"). Arrays have no members; their length is `sizeof(a)` |
 | a nullable value | see 7.11 first |
 
 For a CALL `a.name(args)` see 7.7.
@@ -1841,7 +1841,7 @@ Rank is used by overload resolution (7.6); lower is better.
 | `null` | any nullable class, a function type `?`, an array `?`, `object` and `object?` | yes (checked: `o : object = null;`; for the function type see **D27**) | 1 | null |
 | `null` | any other non-nullable type | NO - `E0720` | | |
 | `null` | a plain number | NO - `E0720` (help: numbers are never null) | | |
-| integer or decimal (not an array) | any other integer type or `decimal` | yes, always - there is no "narrowing" error; the value is cut down or its fraction dropped (`big : _int8 = 300;` holds 44) | 1 | numeric |
+| integer or decimal (not an array) | any other integer type or `double` | yes, always - there is no "narrowing" error; the value is cut down or its fraction dropped (`big : char = 300;` holds 44) | 1 | numeric |
 | a number array `n[]` | the SAME `n[]` only | yes | 0 | identity |
 | class `C` | a base class of `C`, an interface `C` (or a base of `C`) implements | yes | 2 | upcast |
 | class or interface `B` | a class `C` BELOW `B` (or one that implements `B`) | yes, with `W1017` - the C++ compiler's class match is symmetric, in arguments too **[D6]**. The value is tested at run time (`conversion.checked`) | 4 | downcast |
@@ -1854,12 +1854,12 @@ Rank is used by overload resolution (7.6); lower is better.
 | `C[]` | `object[]` | yes | 3 | to object |
 | a plain number | `object` | NO (wrap it: `new int(n)`) | | |
 | function type | the same function type: same number of parameters, each the same type, the same result | yes | 0 | identity |
-| function type | one that differs only by a `?` on the SAFE side: a parameter that takes `t?` where the wanted type hands it a `t`, a result `t` where a `t?` is promised. Never for a number (`_int64?` is a reference, `_int64` the number itself) | yes | 0 | to nullable |
+| function type | one that differs only by a `?` on the SAFE side: a parameter that takes `t?` where the wanted type hands it a `t`, a result `t` where a `t?` is promised. Never for a number (`long?` is a reference, `long` the number itself) | yes | 0 | to nullable |
 | function type | any other function type - also a parameter `t` where a `t?` is handed (null would reach a parameter that takes none; the C++ compiler lets the receiving side be nullable there) | NO; the message names the parameter or the result in the way | | |
-| a box object (`int`, `bool` ...) | a plain number | only in the places of 7.5.6 (checked: `m : _int64 = an_int;` is an error; help `.value`) | 1 | unbox |
+| a box object (`int`, `bool` ...) | a plain number | only in the places of 7.5.6 (checked: `m : long = an_int;` is an error; help `.value`) | 1 | unbox |
 | an enum value | a plain number | NO (checked; help `.ordinal`, 7.16) | | |
 | `S` | class `C` that can be built from one `S` | yes (7.5.4) | 5 | construct |
-| `_int8[]` text literal | `std#string` | yes (a case of the line above; named for messages) | 5 | literal text |
+| `char[]` text literal | `std#string` | yes (a case of the line above; named for messages) | 5 | literal text |
 | a value of type nil | anything | NO - `E0406` | | |
 | the error type | anything, and back | yes, silently | 0 | error |
 | array | non-array (or the reverse), other than the `object` lines | NO | | |
@@ -1868,26 +1868,26 @@ Nullability is checked LAST: when everything but the `?` fits, the error is
 the nullability one (`E0721`), not "cannot convert" (C++:
 `indirect_match_w_nullability_mismatch`). A value that may be null is still
 accepted where a constructor of the target takes a nullable value
-(`return name;` with `name : _int8[]?` in a function returning `string` -
+(`return name;` with `name : char[]?` in a function returning `string` -
 `std#_enum_.to_string` - works because `string` has a constructor from
-`_int8[]?`).
+`char[]?`).
 
 #### 7.5.2 Numbers
 
 - All number types convert to each other implicitly, at rank 1. A literal is
-  no exception: `5` IS an `_int32` (7.2), identical to an `_int32` parameter
+  no exception: `5` IS an `int` (7.2), identical to an `int` parameter
   and one conversion away from every other number type.
 - Within rank 1, when a call would otherwise be a tie, conversions are
   graded (7.6 step 7a): to the same kind of number without losing anything
-  (an integer to an integer at least as wide; `decimal` to `decimal`) is
-  better than integer to `decimal`, which is better than a conversion that
-  can lose something (to a narrower integer; `decimal` to an integer). The
+  (an integer to an integer at least as wide; `double` to `double`) is
+  better than integer to `double`, which is better than a conversion that
+  can lose something (to a narrower integer; `double` to an integer). The
   C++ compiler has no grades: more than one number overload that is not the
   exact type is "ambiguous" there.
 - A number is NOT text: `string` has a constructor from one character, and
-  only a CHARACTER-sized value (an `_int8` or `_uint8` variable, a char
+  only a CHARACTER-sized value (an `char` or `uchar` variable, a char
   literal) is accepted for a `string` through it - checked: `takes_text('a')`
-  and `takes_text(c)` with `c : _int8` run, `takes_text(300)` is an error
+  and `takes_text(c)` with `c : char` run, `takes_text(300)` is an error
   (`sharp_type.cpp`, the "A number is not text" comment).
 - A number does not become a box where a choice would have to be made:
   `bx('c')` with `bx(int)` and `bx(string)` is ambiguous in both compilers.
@@ -1933,7 +1933,7 @@ value runs, even when a constructor takes it too - the C++-built program
 prints "init" there and "ctor" for an argument or a returned value (checked
 by running; `with_init_block_preferred` in conversions/class_conversion.sharp,
 10.10). `-analysis` names the function a construction runs:
-`conversion (construct, init block init(_int64))`.
+`conversion (construct, init block init(long))`.
 
 A value that already IS of the class (or of a class below it) is never
 built into a new object: `w : item?` given where an `item` is wanted is the
@@ -1956,7 +1956,7 @@ for a function type or nil).
 | a class | a class below it | allowed, checked at run time |
 | a class or interface | an interface, or an interface to a class | allowed, checked at run time **[differs D22]** |
 | a class | an unrelated class | `E0412` ("`circle` is never a `string`") |
-| a number | a class, or a class to a number | `E0412` (help: `new int(n)` / `.value`) - checked: `an_int as _int64` is "cannot cast `std#int` to `_int64`" |
+| a number | a class, or a class to a number | `E0412` (help: `new int(n)` / `.value`) - checked: `an_int as long` is "cannot cast `std#int` to `long`" |
 | a nullable value `s?` | `t` | allowed when `s` to `t` is: the result has exactly the type written after `as`, so `maybe_animal as dog` is a `dog`, not a `dog?` (checked: it is then accepted where a `dog` is wanted). To keep the `?`, write it: `x as dog?` |
 
 The result type is always the type as written. `as` binds tighter than the
@@ -1972,8 +1972,8 @@ condition of a STATEMENT takes only a `bool` object, 7.12.1); both sides of `&&`
 arithmetic, comparison and bit operators when the left is a plain number; an
 array index; the size in `new t[n]`. Everywhere else a box is an ordinary
 object, and operators on it are its operator functions (7.8). Checked:
-`if(a_bool) { }`, `5 + an_int` use the number; `m : _int64 = an_int;` and
-`an_int as _int64` are errors. In the typed tree each use is a
+`if(a_bool) { }`, `5 + an_int` use the number; `m : long = an_int;` and
+`an_int as long` are errors. In the typed tree each use is a
 `bound_conversion` of kind `CONV_UNBOX`.
 
 The other way round - a plain number where a box is wanted - is the
@@ -2030,7 +2030,7 @@ gets the same function here and ranking only decides where it gives up.
    one is left:
 
    a. *the grades of number conversions* (7.5.2): one that keeps its kind and
-      loses nothing, before integer to `decimal`, before one that can lose
+      loses nothing, before integer to `double`, before one that can lose
       something (among those, the wider target first);
    b. *nearer class*: a candidate declared in a class nearer to the object's
       class beats one further up.
@@ -2042,19 +2042,19 @@ Checked against the C++ compiler with probes:
 
 | call | candidates | C++ compiler | here |
 |---|---|---|---|
-| `lit(5)` | `(_int32)`, `(_int64)` | `(_int32)`, exact | the same (step 3) |
-| `lit(5000000000)` | the same | `(_int64)`, exact | the same |
-| `mix(5)` | `(_int32)`, `(decimal)` | `(_int32)`, exact | the same |
-| `ch('a')`, `ch(true)` | `(_int8)`, `(_int64)` | `(_int8)`, exact | the same |
+| `lit(5)` | `(int)`, `(long)` | `(int)`, exact | the same (step 3) |
+| `lit(5000000000)` | the same | `(long)`, exact | the same |
+| `mix(5)` | `(int)`, `(double)` | `(int)`, exact | the same |
+| `ch('a')`, `ch(true)` | `(char)`, `(long)` | `(char)`, exact | the same |
 | `nul(a_string)` | `(string)`, `(string?)` | the one declared first | the same (step 3) |
 | `two(an_animal)` | `(animal)`, `(dog)` | `(animal)`, exact | the same |
 | `one(an_animal)` | `(dog)` only | `(dog)`, base to derived | the same (step 4), with `W1017` |
-| `of(2024, 2, 29)` | `(decimal, decimal, decimal)`, `(decimal, month_like, decimal)`; `month_like` has a constructor from a number | the first, by the plain-number rule | the same (step 5) |
-| `dd(2)` | `(_int64)`, `(decimal)` | ambiguous | `(_int64)` (step 7a) - wider |
+| `of(2024, 2, 29)` | `(double, double, double)`, `(double, month_like, double)`; `month_like` has a constructor from a number | the first, by the plain-number rule | the same (step 5) |
+| `dd(2)` | `(long)`, `(double)` | ambiguous | `(long)` (step 7a) - wider |
 | `obj(new dog())` | `(object)`, `(animal)` | ambiguous | `(animal)` (step 6: rank 2 before 3) - wider |
 | `three(an_animal)` | `(cat)`, `(dog)` | ambiguous | ambiguous (both rank 4) |
 | `bx('c')` | `(int)`, `(string)` | ambiguous | ambiguous (both rank 5) |
-| `ar(big + one)`, both `_int64` | `(_int8)`, `(_int32)`, `(_int64)` | `(_int32)`: the sum is labelled `_int32` | `(_int64)`: the sum is an `_int64` **[D13]** - the one place a winner differs, and on purpose |
+| `ar(big + one)`, both `long` | `(char)`, `(int)`, `(long)` | `(int)`: the sum is labelled `int` | `(long)`: the sum is an `long` **[D13]** - the one place a winner differs, and on purpose |
 
 After the winner is known: each argument is wrapped in its conversion; an
 untyped lambda argument gets its parameter and result types from the winning
@@ -2171,13 +2171,13 @@ name: `handlers[i](x)`, `make_adder(2)(3)`, `(pick())()`.
 | `new C(args)` | `C` is a class - not an `ext` class, a type parameter that is not a class; not an interface or an enum **[differs D26]** (`E0507`). Overload resolution among `C`'s constructors only (never a base class's); none fits: `E0506`. A private CLASS used outside its class is `E0700`; a private CONSTRUCTOR used outside is `W1022` **[D8]** (7.9) |
 | `new t[n]` | `t` a number type, a class, `object`, or a function type (`E0417`); `n` a number or a box (7.5.6), turned into an integer. Result `t[]` |
 | `new t[] { a, b }` | every item converts to `t`, construction allowed (`E0410`); a lambda item takes its parameter and result types from the item type `t` when it does not write them (the C++ compiler wants it fully typed: "lambda must be fully qualified" - **[differs D95]**). Result `t[]`. An item that MAY BE NULL (`new node[] { sure, maybe }`) is accepted with `W1026`: the C++ compiler compares item types without looking at the `?`, and a slot of an object array can hold null anyway (`new node[3]` is three nulls) - the rule of section 5 for what the old compiler accepts and gives a meaning to. `null` written out as an item is `E0720` (C++: "cannot assign array item of type `unknown`") |
-| `{ a, b }` | an array literal: the item type is the FIRST item's type without its `?` (a literal's as in 7.2; a text literal first makes it `string`; a box literal does not happen: `{ 1, 2 }` is an `_int32[]`), and every later item must convert to it, construction allowed (`E0410`) - checked: `{ 1, 2.5 }` is an `_int32[]` holding 1 and 2. An item that may be null: `W1026`, as above. No items, or `null` first: `E0418` - an empty `{ }` is refused also where an array type is expected (checked: `a : _int64[] = { };` is "could not determine the type of the array"; help: `new _int64[0]`) (`vector_array_expression.cpp`) |
+| `{ a, b }` | an array literal: the item type is the FIRST item's type without its `?` (a literal's as in 7.2; a text literal first makes it `string`; a box literal does not happen: `{ 1, 2 }` is an `int[]`), and every later item must convert to it, construction allowed (`E0410`) - checked: `{ 1, 2.5 }` is an `int[]` holding 1 and 2. An item that may be null: `W1026`, as above. No items, or `null` first: `E0418` - an empty `{ }` is refused also where an array type is expected (checked: `a : long[] = { };` is "could not determine the type of the array"; help: `new long[0]`) (`vector_array_expression.cpp`) |
 | `{ k : v, ... }`, `{ as <k, v> : }` | a dictionary: `std#dictionary<k, v>` built from `std#pair<k, v>` objects; key and value types from the first pair or from `as <k, v>`; every pair must fit (`E0419`) (`dictionary_expression.cpp`) |
 
 Every class has a constructor without parameters: when none is written the
 compiler adds a public one (`create_default_constructor` - also when the class
 has OTHER constructors). So `new point()` always exists, and a class whose
-base class only declares `base_one(n: _int64)` may still leave out
+base class only declares `base_one(n: long)` may still leave out
 `-> base(...)` (checked).
 
 ### 7.8 Operators
@@ -2190,7 +2190,7 @@ base class only declares `base_one(n: _int64)` may still leave out
 | a text literal | `+ == !=` | the literal becomes a `string` object, then as a class. Other operators: `E0511` |
 | a class | `== null`, `!= null` | "is there an object" - never the class's own `operator==` (it cannot be called on null) |
 | a class | any operator | the class's function `operator<op>` with one parameter, by overload resolution (7.6) on the right operand: a `bound_call` with the function's own result type (`t == "abc"` on a `string` is a `bool` OBJECT, `"a" + 1` a `string`). None: for `==` `!=` "the same object"; for anything else `E0511` **[differs D9]** |
-| `object`, an array | `== !=` | "the same object" / null test; arrays must both be arrays, and one array must be able to be both: items of the same number type, or classes one of which is the other or below it (`_int64[] == _int32[]`, `k[] == string[]`: `E0511`, the C++ "expected object type" / "mismatched array types"; `object[]` and `object` compare with any array) **[differs D91]**. Any other operator: `E0512` for `object` ("cast it first: `(x as t) + ...`"), `E0513` for an array |
+| `object`, an array | `== !=` | "the same object" / null test; arrays must both be arrays, and one array must be able to be both: items of the same number type, or classes one of which is the other or below it (`long[] == int[]`, `k[] == string[]`: `E0511`, the C++ "expected object type" / "mismatched array types"; `object[]` and `object` compare with any array) **[differs D91]**. Any other operator: `E0512` for `object` ("cast it first: `(x as t) + ...`"), `E0513` for an array |
 | a function value | `== !=` | against `null`: null test; against a function value: `function_value.same` / `different` (4.3) |
 | a value of type nil | any | `E0406` |
 
@@ -2204,17 +2204,17 @@ decides which overload a result is passed to (`"" + x` has nine).
 
 | operator | calculated as | result type |
 |---|---|---|
-| `/` | decimal when either side is a decimal (`7 / 2.0` is `3.5`); two whole numbers divide to a whole number, toward zero (`7 / 2` is `3`, `-7 / 2` is `-3`), and by zero the program stops with `invalid_operation_exception` | `decimal` when either side is; else as `+ - *` |
-| `+ - * **` | decimal when either side is a decimal, else integer (`**` is calculated with pow and cut back) | `decimal` when either side is; else `_int64` when either side is a 64-bit integer (`_uint64` when both are unsigned); else `_int32` |
-| `% & \| ^ << >>` | integer (a decimal operand is cut to an integer first) | `_int64` / `_uint64` when either side is a 64-bit integer, else `_int32` |
+| `/` | decimal when either side is a decimal (`7 / 2.0` is `3.5`); two whole numbers divide to a whole number, toward zero (`7 / 2` is `3`, `-7 / 2` is `-3`), and by zero the program stops with `invalid_operation_exception` | `double` when either side is; else as `+ - *` |
+| `+ - * **` | decimal when either side is a decimal, else integer (`**` is calculated with pow and cut back) | `double` when either side is; else `long` when either side is a 64-bit integer (`ulong` when both are unsigned); else `int` |
+| `% & \| ^ << >>` | integer (a decimal operand is cut to an integer first) | `long` / `ulong` when either side is a 64-bit integer, else `int` |
 | `== != < > <= >=` | decimal when either side is | `bool` |
-| `&& \|\|` | each side is "not zero"; the right side runs only when needed | `_int32` |
+| `&& \|\|` | each side is "not zero"; the right side runs only when needed | `int` |
 | `== !=` against `null`, between references | - | `bool` |
 
 Two LITERALS fold to a literal, typed as the C++ compiler types it (checked
 in the calls stage: `x := 1 < 2;` makes `x` a `double`, and `"" + (1 < 2)`
 prints `1.0000000000000000`): `+ - *` without a decimal literal, and
-`% & | ^ << >> && ||`, give a whole-number literal (`_int32`, or `_int64` when
+`% & | ^ << >> && ||`, give a whole-number literal (`int`, or `long` when
 it does not fit); `/ ** == != < > <= >=`, and `+ - *` with a decimal literal,
 give a DECIMAL literal. The table above is for operands that are not both
 literals. Other constant operands are folded too (6.3), but the result is an
@@ -2225,12 +2225,12 @@ ordinary value of the type in the table. `x % 0` with a constant 0 is `E0427`
 
 | form | operand | rule |
 |---|---|---|
-| `-x` | number | the same type (`-big` is an `_int64`; a literal: folded, still a literal) |
-| `!x` | number | `_int8`; on a literal `W1010` ("could be written `false`") |
+| `-x` | number | the same type (`-big` is an `long`; a literal: folded, still a literal) |
+| `!x` | number | `char`; on a literal `W1010` ("could be written `false`") |
 | `-x`, `!x` | class | `operator-` / `operator!` with NO parameter (told apart from binary `-` by the parameter count); none: `E0511` (as in the C++ compiler: "does not have any qualified overloads") |
 | `++x`, `--x` | a number that can be assigned (local, field, array element, property) | the new value; type unchanged |
 | `x++`, `x--` | the same | the OLD value |
-| `++x` / `x++` | class | `operator++` with no parameter (prefix) / with one `decimal` parameter that is given 1 (postfix) |
+| `++x` / `x++` | class | `operator++` with no parameter (prefix) / with one `double` parameter that is given 1 (postfix) |
 | any | `object` | `E0512` |
 | any | array, text, nil, `++` on `true` | `E0514` |
 | `++ --` | not assignable (`5++`, `f()++`) | `E0711` |
@@ -2242,7 +2242,7 @@ On a property (7.17) `p.count++` is getter, add, setter.
 On an array: one index (`E0416` for `a[i, j]`; C++: "Multi-dimensional arrays
 are not supported"), a number or box turned into an integer (`E0415`); the
 result is the item type, nullable when the array is a `t[]??` **[D25]**. An
-array that may itself be null (`numbers : decimal[]?`) is indexed WITHOUT
+array that may itself be null (`numbers : double[]?`) is indexed WITHOUT
 `!!` (the suite relies on it: `non_null_index.sharp`, "index without !!");
 `numbers!![1]` is allowed too.
 On a class: `operator[]` by overload resolution on the index (`E0414` when the
@@ -2265,8 +2265,8 @@ Compound assignment `o[i] += v` on an object is always the second form:
 | `c ? a : b` (`inline_if_expression.cpp`) | `c` a condition (7.12.1). Type: for two plain numbers the one that holds both - a decimal when either is one (`flag ? 1 : 2.5` is a decimal and gives 1 or 2.5), else the wider whole number; otherwise `a`'s type when `b` converts to it without construction, else `b`'s type when `a` converts to it. When the two differ only in `?` (or one is `null`) the result is the nullable type (`flag ? node : null`). A text literal next to a `string` becomes a `string`. Otherwise `E0420` |
 | `a ?: b` | 7.11 |
 | `a!!` | 7.11 |
-| `sizeof(e)` (`sizeof_expression.cpp`) | `e` a class value, `object`, an array or a text literal: `_int32`. A plain number or `null`: `E0413` (checked: "cannot get sizeof from expression of type `null`") |
-| `e is t` (`is_expression.cpp`) | `_int8`. Known while compiling: constant 1 when `e`'s class is `t` or below it and `e` cannot be null, when `e` is a plain number and `t` a number type (`n is decimal` is 1 for an `_int64` n too: 12.4.2), and when `t` is `object` / `object[]` and `e` cannot be null; constant 0 when exactly one of the two is a plain number (`n is string`, `thing is _int64`: 12.4.3); otherwise tested at run time. `t` any type. Allowed on a nullable value |
+| `sizeof(e)` (`sizeof_expression.cpp`) | `e` a class value, `object`, an array or a text literal: `int`. A plain number or `null`: `E0413` (checked: "cannot get sizeof from expression of type `null`") |
+| `e is t` (`is_expression.cpp`) | `char`. Known while compiling: constant 1 when `e`'s class is `t` or below it and `e` cannot be null, when `e` is a plain number and `t` a number type (`n is double` is 1 for an `long` n too: 12.4.2), and when `t` is `object` / `object[]` and `e` cannot be null; constant 0 when exactly one of the two is a plain number (`n is string`, `thing is long`: 12.4.3); otherwise tested at run time. `t` any type. Allowed on a nullable value |
 | `(e)` | `e`; no node of its own in the typed tree |
 
 #### 7.8.5 Declaring operators
@@ -2382,14 +2382,14 @@ that may be null is left to the run time, which raises `nullptr_exception`.
 |---|---|---|
 | `x.member`, `x.f()` - also after a call, `maybe().name`, and with an implicit `self`, `other.show()` where `other` is a nullable field | `E0722` ("`x` may be null": help `x?.member`, `x!!.member`) | fine |
 | assigned / passed / returned to a `t` | `E0721` | fine |
-| `x(args)` where `x` is a function value | allowed (`f : (_int64)(_int64)? = ...; f(1)` compiles) | fine |
+| `x(args)` where `x` is a function value | allowed (`f : (long)(long)? = ...; f(1)` compiles) | fine |
 | `x[i]` on an array that may be null | allowed (`non_null_index.sharp`) | fine |
 | `x + y`, `-x` ... : an operator function called on `x` | allowed | fine |
 | `foreach(i in x)`, `lock(x)`, `throw x`, `sizeof(x)`, `x is t`, `x as t` | allowed | fine |
 | `x?.member`, `x?.f()` | the member is read only when `x` is not null; otherwise the WHOLE chain to its end gives null: in `a?.b.c.d()` nothing after `?.` needs another `?.` on account of `a` (checked: `i.other?.other.weight` wants nothing more for the first `other`; the library writes `base_field?.type.type_class?.get_field(...)`). Result type: the chain's, made nullable. A chain that ends in a plain number: `E0725` **[differs D24]** | `W1005` "unnecessary `?.`" |
 | `x!!.member`, `x!!` | asserts: type `t`; null raises `nullptr_exception` at the `!!` (since 0.5.47 it is tested there, one instruction `not_null`; the C++ compiler tests nothing, and a null went on until a field of it was read). Not for an array: one of no elements is a null reference on the VM | `W1004` "redundant `!!`"; on a plain number `E0723` |
 | `x ?: fallback` (`elvis_expression.cpp`) | `fallback` must convert to `x`'s type (construction allowed), else `E0724`. Result: `x`'s type, non-null when `fallback` is non-null | `W1006`; the result is `x` |
-| `x == null`, `x != null` | `_int8` | allowed (always false / true) |
+| `x == null`, `x != null` | `char` | allowed (always false / true) |
 
 In the typed tree `x?.rest` is a `bound_safe_navigation` (6.4); `x!!` a
 `bound_not_null`.
@@ -2567,12 +2567,12 @@ the library and the suite: no call there depends on it.)
 **The result of a function passed as an ARGUMENT is not compared**
 **[differs D69]**. The C++ compiler compares only the parameters of two
 function types when it matches an argument - `new thread("w", worker)` with
-`worker` returning a `decimal` where `(object[])(int)` is expected, and
+`worker` returning a `double` where `(object[])(int)` is expected, and
 `vm.start_fiber(..., fiber_main)` with `fiber_main` returning nothing, both
 compile, and the suite and the library rely on them (checked). The bootstrap
 accepts them with `W1029` and the conversion `CONV_RESULT_IGNORED` (nothing
 changes at run time). In a declaration or an assignment the result IS
-compared, in both compilers (`k : (decimal)(decimal) = gives_text;` is
+compared, in both compilers (`k : (double)(double) = gives_text;` is
 `E0410`), and a lambda's written result against the expected type there is
 `E0803`.
 
@@ -2607,7 +2607,7 @@ generation/setup/components.sharp, generation/calls/function_values.sharp).
 (`E0804`); not a generic function (`E0805`). Its type is its parameters and
 result. With several overloads: the one whose function type is the same as
 the expected type; without an expected type the first declared, with `W1011`
-("`twice` has 2 overloads; `twice(_int64)` was taken"). A name is tried as a
+("`twice` has 2 overloads; `twice(long)` was taken"). A name is tried as a
 function value LAST (7.4.1 step 6), so a variable or class of the same name
 wins.
 
@@ -2656,7 +2656,7 @@ outside the circle - and keep the written order among themselves, as the
 C++ compiler runs them, with `W1031` (the message lists the circle: "`x`
 reads `y`, `y` reads `x`", and stands at the member written first, which
 finds the others not yet set). A value that reads its own field
-(`z : _int64 = z + 1;`) is `W1031` too. A lambda in a value reads nothing yet:
+(`z : long = z + 1;`) is `W1031` too. A lambda in a value reads nothing yet:
 its body runs when it is called. An injected field (7.20) stands in the same
 lists.
 
@@ -2664,7 +2664,7 @@ There is no `-> self(args)`: one constructor cannot hand over to another.
 The arguments of `-> base(...)` are analysed in the constructor's scope, as
 instance code: its parameters are visible, and so are `self` and the fields
 of the object. They run BEFORE step 3, so a field read there still holds its
-start value - checked: with `w : _int64 = 4;` and `-> base(n + w)`, the base
+start value - checked: with `w : long = 4;` and `-> base(n + w)`, the base
 constructor receives `n + 0`. The bootstrap accepts this like the C++ compiler
 and adds `W1024` when an argument reads an instance field of the class itself
 ("`w` has not been given its value yet when the base constructor runs").
@@ -2733,7 +2733,7 @@ D42). Numbering **[D15]**:
   the code generator numbers them.
 - A constant is what folding gives (literals, `+ - * / ...` on them), and a
   `const` field whose value is a constant counts as one (`= top + 1` with
-  `const top : _int64 = 10;` is 11): reading such a field carries its value
+  `const top : long = 10;` is 11): reading such a field carries its value
   (`bound_field.constant`, `field_access.sharp`). Checked with the C++
   compiler: `= "text"` and `= shade.light` are refused ("expected numeric
   type for enum field"), `= limit * 2` with a plain global compiles. Two
@@ -2741,12 +2741,12 @@ D42). Numbering **[D15]**:
   (they compare equal).
 
 Each value is an OBJECT, built when the program starts by
-`std#_enum_(name: _int8[], ordinal: _int64)` (`well_known.enum_constructor`)
+`std#_enum_(name: char[], ordinal: long)` (`well_known.enum_constructor`)
 and stored in a static field of the enum's type; the initialisation is part of
 the enum's `static_initializers` (4.2). Its number is read as
-`color.blue.ordinal` (an `_int64` property with a private setter) and its
+`color.blue.ordinal` (an `long` property with a private setter) and its
 name as `.name`; it does not convert to a number implicitly
-(`i : _int64 = color.red;` is `E0410`, help: `.ordinal`).
+(`i : long = color.red;` is `E0410`, help: `.ordinal`).
 
 Values are compared with `==` / `!=` - these are the operator functions of
 `_enum_` (`operator==(e: _enum_) : bool`, `operator==(num: int) : bool`), so
@@ -2757,7 +2757,7 @@ the result is a `bool` object - and used in `when` (`when(c) { color.red ->
 ### 7.17 Getters and setters (`field_processor.cpp`, `assign_expression.cpp`)
 
 ```
-width : decimal;
+width : double;
     get { return width * scale; }
     set value -> { width = value / scale; }
 ```
@@ -2835,9 +2835,9 @@ Section 4.1 has the mechanism. The rules:
   (`E0368`, 4.1);
 - a use names every argument: `list<int>`; `list` alone where a type is needed
   is `E0354`, `list<int, int>` is `E0350`, `string<int>` is `E0353`;
-- an argument may be any type, numbers included (`box<_int64>`). `T?` inside
-  the class is then `_int64?`, which is `E0355` - reported at the use, with
-  the note "while checking `box<_int64>`"; library classes that need `T?`
+- an argument may be any type, numbers included (`box<long>`). `T?` inside
+  the class is then `long?`, which is `E0355` - reported at the use, with
+  the note "while checking `box<long>`"; library classes that need `T?`
   constrain `T base _object_`;
 - instances are unrelated classes (7.5.3);
 - inside the class its own name without arguments means "this instance":
@@ -2846,7 +2846,7 @@ Section 4.1 has the mechanism. The rules:
   which no value converts to - "returning `gen<string>` from a function
   returning `gen<T>`" - so nothing that compiles there changes meaning);
 - a type argument may be a plain number type, and the library does it:
-  `std#number<_int32, std#int>`. Inside such an instance `T` IS `_int32`: a
+  `std#number<int, std#int>`. Inside such an instance `T` IS `int`: a
   field `value : T` is a number field, `value > other.value` is number
   arithmetic, `T?` is `E0355`;
 - static members exist per instance: `box<int>.count` and `box<string>.count`
@@ -2881,7 +2881,7 @@ w := get<worker>("worker", app);
 - each `single` / `factory` is a DEFINITION: an expression, optionally with a
   name. The expression is analysed like the value of a global (no object, no
   locals); its type - worked out as for `x := value;`, so `{ 8080 }` is an
-  `int` and `{ "text" }` a `string` (the C++ compiler: an `_int8[]`, D96) - is what the definition PROVIDES. An
+  `int` and `{ "text" }` a `string` (the C++ compiler: an `char[]`, D96) - is what the definition PROVIDES. An
   expression without a value (a call that returns nothing, `null`) is
   `E0905`. A lambda there is typed like any lambda with nothing expected
   (`E0800` when a parameter has no type: the plan's `E0907` is not used);
@@ -2953,13 +2953,13 @@ kind of its operands. Analysis resolves the operands that are names:
 | operand | must be | error |
 |---|---|---|
 | `[name]` | looked up like a plain name (7.4.1): a local or parameter, else a field or function (its address) of the class or a class above it, else a global variable or function of the modules the file sees | `E0920` |
-| `$type` | a class (a name that is no type at all is `E0301` from the type-name stage, which visits the types written in asm blocks too) | `E0923` (a type that is not a class: `$_int64`) |
+| `$type` | a class (a name that is no type at all is `E0301` from the type-name stage, which visits the types written in asm blocks too) | `E0923` (a type that is not a class: `$long`) |
 | `$type[member]` | a field or function of that class or a class above it | `E0923` |
 | `$module#__srt_global[name]` | a global variable (its slot) or global function (its address) of that module: `__srt_global` is the C++ compiler's name for what a module declares outside any class; the library uses it for the thread entry point (`platform/kernel/vm.sharp`). The function is then reached from main like a called one | `E0923` (no such global; `$m#__srt_global` alone) |
 | `.name:` | a label, once per block | `E0921` |
 | `@name` | a label of the same block | `E0922` |
 
-An operand that names an OVERLOADED function (`[h]` with `h(_int64)` and
+An operand that names an OVERLOADED function (`[h]` with `h(long)` and
 `h(string)`) is the address of the first declared, as in the C++ compiler,
 with `W1042` saying which (the C++ compiler also reads `[h + 1]` as the second;
 the bootstrap's parser has no offsets). A GENERIC function has no address
@@ -2998,10 +2998,10 @@ This is exactly what the C++ compiler does, one step earlier: its TOKENIZER
 rewrites the string into `"total: " + (a + b) + " for " + name` before the
 parser sees it. So the overload of `string.operator+` picked for each piece
 is the one a hand-written `+` chain would pick: a number is appended as text
-by its own overload (an `_int8` as a CHARACTER), a `string`, an `_int8[]` and
+by its own overload (an `char` as a CHARACTER), a `string`, an `char[]` and
 any `printable` object by theirs. Every class is `printable` through
 `_object_` (checked: `"${c}"` with a plain class compiles), so in practice
-`E0423` is for function values and for numbers arrays other than `_int8[]`.
+`E0423` is for function values and for numbers arrays other than `char[]`.
 `$$` is a literal `$`.
 
 ### 7.23 `main` (`check_main_method_signature`) - stage 10
@@ -3021,7 +3021,7 @@ None of its own and one in a library: `E0931`.
 Two such functions in the program: `E0930` (the first is shown). A global
 `main` with other parameters or another result: `W1015` ("will not be run";
 the C++ compiler warns only about the result, D81). `int` is the class
-`std#int`, not `_int32` or `_int64`; the parameter is any `string[]` (also
+`std#int`, not `int` or `long`; the parameter is any `string[]` (also
 `string[]?`: the C++ compiler compares parameters without the `?`); the
 result may be written `int?` (it compares the class alone, and runs such a
 `main` - checked). `def main() := e;` counts with the result its expression
@@ -3068,7 +3068,7 @@ is not a tests build leaves the declarations out; when it then has no `main`, co
 ### 7.25 `obfuscate` blocks (`obfuscate_compiler.cpp`) - stage 9
 
 ```
-obfuscate -keep { "std.io", point, point.x, point.move(decimal, decimal), start(string[]), std#string.at(int) }
+obfuscate -keep { "std.io", point, point.x, point.move(double, double), start(string[]), std#string.at(int) }
 ```
 
 - the option after `-` is `keep`, `keep_inclusive` or `inclusive`, or there is
@@ -3079,7 +3079,7 @@ obfuscate -keep { "std.io", point, point.x, point.move(decimal, decimal), start(
   field (also a global) or a function; a function is written WITH its
   parameter types, also when it has none, and they must be exactly those of
   one overload (`E0951` otherwise, with did-you-mean or the overloads that
-  exist). `point(decimal)` names a constructor; `mod#name` names something of
+  exist). `point(double)` names a constructor; `mod#name` names something of
   a module that is not imported. For a function of a generic class as written
   (`list.add(T)`) only the number of parameters is compared;
 - a generic class with type arguments (`list<int>`) is that instance; without
@@ -3106,7 +3106,7 @@ block only matters to code generation.
 | `stable class` | cannot be the target of `mutate` (`E0381`) | GM |
 | `ext class` | cannot be made with `new` (`E0507`); the compiler itself makes objects of `ext` classes (`_enum_`) | CO |
 | a declaration the parser recovered from (`N_ERROR` anywhere) | the parser has reported it. In a body it becomes a `bound_error` (an `N_ERROR` statement: a `bound_empty`), silently | EF, SF |
-| a type or a function type written as an expression (`_int8;`, the parser allows it) | `E0404` | EF |
+| a type or a function type written as an expression (`char;`, the parser allows it) | `E0404` | EF |
 
 ---
 
@@ -3216,7 +3216,7 @@ the library; each is assigned to a stage like the rows above.
 | A103 | `native` functions; `stable` / `ext` classes; `localized`, `excuse` | 7.26 | GM | [x] |
 | A104 | members of an instance made on first use (`ensure_members`) | 4.1 | GM | [x] |
 | A105 | generic function inside a generic class: per class instance, then per call | 4.1 | GM, CO | [x] GM part |
-| A106 | a plain number type as a type argument (`number<_int32, int>`) | 7.19 | GM | [x] |
+| A106 | a plain number type as a type argument (`number<int, int>`) | 7.19 | GM | [x] |
 | A107 | `sharp_function.overridden_by`, `family_root` for every override link, instances included | 7.7.3 | GM | [x] |
 | A110 | types written in bodies: `written_type_at`, `sharp_file.body_types`; local aliases | 6.1 | EF | [x] |
 | A111 | field values: every `x : t = v` checked against `t`; default objects for box / `string` fields | 7.3, 4.2 | EF | [x] values checked; default objects set (`-analysis` shows "(a default object)", checked in 10.10) |
@@ -3232,7 +3232,7 @@ the library; each is assigned to a stage like the rows above.
 | A121 | assignment to a property that has only a getter (direct store); compound assignment to one | 7.10 | CO | [x] |
 | A122 | `dispatch` of every call, set when bound | 7.7.3 | CO | [x] |
 | A123 | calling any expression that is a function value: `a[i](x)`, `f(1)(2)` | 7.7.4 | CO | [x] |
-| A124 | result types of number operators (64-bit rule; `_int32` comparisons; `_int8` null tests) | 7.8.1 | CO | [x] |
+| A124 | result types of number operators (64-bit rule; `int` comparisons; `char` null tests) | 7.8.1 | CO | [x] |
 | A125 | global functions: nearer module hides the name | 7.6 | CO | [x] |
 | A126 | the plain-number rule; number conversion grades | 7.6 | CO | [x] |
 | A127 | a call left pending because only a lambda argument could decide | 7.6 | CO (LI removes it) | [x] |
@@ -3391,7 +3391,6 @@ its gist.
 | B141 | (not reported) `x?.member` giving a plain number | dependency:3340 reports the call form only ("cannot be nullable") | `E0725` | EF | [x] |
 | B142 | (not reported) `new` of an interface or enum | - | `E0507` | CO | [x] |
 | B143 | (fatal error in the C++ code generator) compound assignment to a property that has only a getter; `break` / `continue` inside a lambda that is inside a loop | - | accepted (7.10) / `E0602`, `E0603` | CO, SF | [x] |
-| B144 | (not reported) an integer literal that does not fit the `int` it is inferred to be | - | `W1023` | EF | [x] |
 | B145 | (not reported) `-> base(...)` argument reads a field that has no value yet | - | `W1024` | LI | [x] |
 
 **Statements and flow**
@@ -3598,8 +3597,8 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0421` | `self` or `base` in static code [EF] |
 | `E0422` | `base@t` where `t` is not a base class [EF] |
 | `E0423` | a value in a string template that cannot become text [CO] |
-| `E0424` | (not used: a whole-number literal that needs more than 64 bits is a `decimal`, as in the C++ compiler - 10.2) |
-| `E0425` | a whole number written in decimal digits, above 9223372036854775807, given to a whole-number type that cannot hold it (`n : _int64 = 9223372036854775808;`, `u : _uint64 = 18446744073709551616;`). Given to a `_uint64` a number up to 18446744073709551615 is the 64 bits it means; `-9223372036854775808` is the smallest `_int64`. (0.5.47; these were stored as 9223372036854775807 with `W1037`) |
+| `E0424` | (not used: a whole-number literal that needs more than 64 bits is a `double`, as in the C++ compiler - 10.2) |
+| `E0425` | a whole number written in decimal digits, above 9223372036854775807, given to a whole-number type that cannot hold it (`n : long = 9223372036854775808;`, `u : ulong = 18446744073709551616;`). Given to a `ulong` a number up to 18446744073709551615 is the 64 bits it means; `-9223372036854775808` is the smallest `long`. (0.5.47; these were stored as 9223372036854775807 with `W1037`) |
 | `E0427` | division remainder by constant zero [CO] |
 | `E0428` | a function declared `: self` returns something other than `self` |
 | `E0500` | nothing callable has that name [CO] |
@@ -3737,7 +3736,6 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `W1020` | the same `when` value twice [SF] |
 | `W1021` | RETIRED in 0.5.16, the number is kept: assigning a `const` is the error `E0714` (D7) |
 | `W1022` | RETIRED in 0.5.16, the number is kept: a private or protected function, constructor or setter used from outside is `E0700` / `E0701`, a `local` function from another file `E0702` (D8, D92) |
-| `W1023` | `x := <whole number>` where the number does not fit the `int` it becomes [EF] |
 | `W1024` | a `-> base(...)` argument reads a field of the object before it has its value [LI] |
 | `W1025` | an operator function with a number of parameters the operator can never be used with [GM] |
 | `W1026` | RETIRED in 0.5.16, the number is kept: an item that may be null written into a new array of items that cannot be (`{ sure, maybe }`, `new node[] { sure, maybe }`) is the error `E0721`, as `nodes[1] = maybe;` always was |
@@ -3751,7 +3749,7 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `W1034` | a local variable never used after its declaration; off unless -wextra [WP] |
 | `W1035` | a private field or function nothing uses; off unless -wextra [WP] |
 | `W1036` | a local variable with the name of a field of its class: the field is hidden [WP] |
-| `W1037` | a decimal the compiler knows (a whole number too big for 64 bits is one) stored in a whole-number type that cannot hold it (D97) [CP]. The headline names the value stored ("this number is stored in `_uint64` as 9223372036854775807"), not "does not fit": `18446744073709551615` FITS a `_uint64` - the problem is that written in digits it is a decimal. For a `_uint64` the help gives the hexadecimal bits, worked out from the digits (`0xFFFFFFFFFFFFFFFF`), and says the first Sharp compiler reads those differently (codegen.md G43) [completeness fixes] |
+| `W1037` | a decimal the compiler knows (a whole number too big for 64 bits is one) stored in a whole-number type that cannot hold it (D97) [CP]. The headline names the value stored ("this number is stored in `ulong` as 9223372036854775807"), not "does not fit": `18446744073709551615` FITS a `ulong` - the problem is that written in digits it is a decimal. For a `ulong` the help gives the hexadecimal bits, worked out from the digits (`0xFFFFFFFFFFFFFFFF`), and says the first Sharp compiler reads those differently (codegen.md G43) [completeness fixes] |
 | `W1038` | a decimal literal too big for 64-bit floating point: it becomes infinity (D97) [CP] |
 | `W1039` | a mistake in generic code nothing instantiates, found in its stand-in instance; the message is the error's own, whose code is named in a note (4.1, D99) [CP] |
 | `W1040` | `public` / `private` / `protected` / `local` written on an alias: it has no effect; an alias in a class is always private, one in a module always public (7.24, D102) [C2] |
@@ -3760,7 +3758,7 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0346` | a class lists an interface and declares one of its functions again WITHOUT a body (7.4.3) [LR] |
 | `E0952` | a generic function listed in an `obfuscate` block: it has no one function to keep or rename (7.25) [LR] |
 | `W1042` | an asm operand names an overloaded function: the address is of the first declared (7.21) [LR] |
-| `W1043` | a whole number the compiler knows stored in a narrower whole-number type that cannot hold it (`b : _int8 = 200;`): it is cut (7.5.2) [LR] |
+| `W1043` | a whole number the compiler knows stored in a narrower whole-number type that cannot hold it (`b : char = 200;`): it is cut (7.5.2) [LR] |
 | `W1044` | `x / 0` with a constant whole-number zero: the result is infinity or not a number; `1.0 / 0.0` (a decimal zero) is how infinity is written on purpose and is quiet (7.8.1) [LR] |
 | `W1045` | an assignment written as the whole condition of `if` / `while` / `for` / `do` (`if(x = 5)`); parentheses of its own silence it (7.12.1) [LR] |
 | `W1046` | a global `main` in the project's tests folder, in a build that keeps the folder (`-tests`, `-ide`): it is not called (a tests build starts at `test_run@entry`, 7.23), and is never an entry point; kind `main` [tests] |
@@ -3818,14 +3816,14 @@ error[E0400]: there is no variable, field or function named `totl`
 ```
 
 ```
-error[E0501]: no `add` takes (string, _int32)
+error[E0501]: no `add` takes (string, int)
   --> shop.sharp:20:10
    |
 20 |     cart.add("pen", 3);
-   |          ^^^ called with (string, _int32)
+   |          ^^^ called with (string, int)
    |
    = note: add(item: product)                 takes 1 argument, 2 were given
-   = note: add(item: product, count: decimal) argument 1 is `string` but `product` is expected
+   = note: add(item: product, count: double) argument 1 is `string` but `product` is expected
    = help: make a product first: cart.add(new product("pen"), 3)
 ```
 
@@ -3851,7 +3849,7 @@ Rules for particular kinds:
 | ambiguous (`E0503`) | the tied candidates and what to write to choose (a cast on the argument, `module#f`) |
 | operator (`E0511`) | the operand types; when the class has the operator for another right-hand type, say which; when the other operand order would work, say so |
 | habits from other languages | `name_in_sharp` in `type_names.sharp` is the model: `this` -> `self`, `super` -> `base`, `&&=`, `x instanceof t` -> `x is t`, `(t) x` -> `x as t`, `x.length` on an array -> `sizeof(x)`, `var x = 1` -> `x := 1`, `function` / `fn` -> `def`, `nullptr` / `None` / `nil` as a value -> `null`. BUILT (10.11): the syntax habits in the package frontend/syntax/parser/habits (reported once, then parsed as the Sharp form), keywords with a slip in frontend/syntax/parser/habits/misspelt_keywords.sharp, `elif`, `switch`, keyword typos in call form, `len`, `math.sqrt` and `equals` in backend/compiler/names/other_language_habits.sharp |
-| in generic code | when the type argument matters: the note "while checking `box<_int64>` (T is `_int64`)" |
+| in generic code | when the type argument matters: the note "while checking `box<long>` (T is `long`)" |
 
 Helpers the stages share (stage 6 creates them in `backend/types/program/node_helpers.sharp`
 and `backend/compiler/names/not_found.sharp` and `no_member.sharp`): `error_at_node`, `error_at_range(first_node,
@@ -3987,7 +3985,7 @@ longer an error; `E0320` is shown with an alias for a number).
 - *One type object per type.* `resolved_type` is interned further than 6.1
   asked: also `t[]`, `t?`, `t[]??` exist once per plain type (`with_marks`),
   so comparing two non-function types is a pointer test. The fields of the
-  type table are `error_type`, `nil_type`, `decimal_type` (`nil` and `decimal`
+  type table are `error_type`, `nil_type`, `decimal_type` (`nil` and `double`
   are keywords).
 - *Open types.* `RT_TYPE_PARAMETER` is used for a single `T` (`parameter`
   set) and for "something that depends on a type parameter" (`list<T>` in a
@@ -4044,7 +4042,7 @@ one-mistake files, in the job folder `tmp/gmr`). Found and fixed:
 **Rules checked against the C++ compiler** (one mistake per file, probes in
 the job folders `tmp/gm/p` and `tmp/gmr`): `E0350`, `E0351` (also arrays and
 nullable arguments), `E0353` (it says "could not resolve symbol"), `E0355` in
-an instance (`list<_int64>` is refused by the
+an instance (`list<long>` is refused by the
 C++ compiler exactly as here: `list.find` returns `T?`), `E0356`, `E0357`,
 `E0358`, `E0359`, `E0362` and the order it accepts (`public const static`
 passes in both), `E0363`, `E0370`, `E0371`, `E0372`, `E0375`, `E0377`, exact
@@ -4263,18 +4261,18 @@ it as `bodies`.
 |---|---|
 | a statement's condition takes a plain number or a `bool` object ONLY; `if(an_int)`, `while(a_double)` are errors. `? :`, an index and an array size take any number object | `if(i)` with `i : int` is rejected, `c ? 1 : 2` with `c : long` and `a[i]` are accepted (`compile_cond_expression` passes `"std#bool"`) |
 | the plain name of an enum value resolves anywhere its enum is visible | `e : color = red;` in a global function compiles |
-| `{ a, b }` takes its type from the FIRST item whatever is expected: `d : decimal[] = { 1, 2 };` is an error | "cannot assign field `b: decimal[]` type `_int32[]`" |
+| `{ a, b }` takes its type from the FIRST item whatever is expected: `d : double[] = { 1, 2 };` is an error | "cannot assign field `b: double[]` type `int[]`" |
 | `base` alone is a value (the object) | `x : a = base;` compiles |
 | `point.x` for an instance field is an error also inside `point`'s own functions | "cannot access instance field from static context" |
 | a class and a function of one name: in front of `.` the class is meant | `build.is_windows()` in a class that has a function `build` (library, `std/io/path.sharp`) |
-| `_int64[] as object[]` is refused; `x as (a)(b)` is refused; `c as _int64` for an enum is refused | probes p9, p3, p8 |
+| `long[] as object[]` is refused; `x as (a)(b)` is refused; `c as long` for an enum is refused | probes p9, p3, p8 |
 | after a `?.`, later links of the chain that may be null need no mark | section 7.11; the library relies on it |
-| a whole-number literal that needs more than 64 bits is a `decimal` (so `E0424` is not used) | `double.max_value > 1000000000000000000000` in the suite (`lib_math_primitives.sharp`) |
+| a whole-number literal that needs more than 64 bits is a `double` (so `E0424` is not used) | `double.max_value > 1000000000000000000000` in the suite (`lib_math_primitives.sharp`) |
 | a local alias (`alias t as name;` in a block) is accepted | probe; stage 3 reported it as an unknown type before this stage taught `find_in_enclosing_scopes` about blocks |
 | (review) `private` on a global / a module-level class: only the GLOBAL code of its module; `protected`: the whole module, no other | a class reading a private global of its own module: "cannot access private field `main#__srt_global.own_private`"; a global function in another file of the module: accepted; another module reading a protected global: refused |
 | (review) a `private` / `local` class or alias is refused in TYPE position too | `a : vault.plate? = null;`, `x : secret_class? = null;` from another file |
 | (review) `"abc" as string` is refused | "cannot cast `string_literal: "abc"` to `std#string`" |
-| (review) `sizeof(null)` is refused; an empty `{ }` is refused also where an array type is expected | "cannot get sizeof from expression of type `null`"; "could not determine the type of the array" for `a : _int64[] = { };` |
+| (review) `sizeof(null)` is refused; an empty `{ }` is refused also where an array type is expected | "cannot get sizeof from expression of type `null`"; "could not determine the type of the array" for `a : long[] = { };` |
 | (review) an array item that may be null is accepted (`{ sure, maybe }`, `new node[] { sure, maybe }`); `null` written out as an item is not | compiles / "cannot assign array item of type `unknown`" |
 | (review) a class declared inside a class cannot be reached through an OBJECT (`v.plate.depth`); an enum, an enum value and an alias can | "cannot access inner class through field `v`" |
 | (review) the items of a `t[]??` read as `t` in a declaration (`s : string = nullable_items[0];` compiles): the bootstrap keeps D25 and reports `E0721` | probe b1 |
@@ -4286,7 +4284,7 @@ it as `bodies`.
 `E0414`, `E0415`, `E0416`, `E0417`, `E0418`, `E0420`, `E0421`, `E0422`,
 `E0600`, `E0700`, `E0701`, `E0702`, `E0703`, `E0720`, `E0721`,
 `E0722`, `E0723`, `E0724`, `E0725`, `E0990`; `W1003`, `W1004`, `W1005`,
-`W1006`, `W1012`, `W1017`, `W1023`, `W1026`. Meanings: section 9.2. Every
+`W1006`, `W1012`, `W1017`, `W1026`. Meanings: section 9.2. Every
 one except `E0409`, `E0701`, `E0702` and `E0990` has a line in
 `tests/backend/fail/names.sharp`, `conversions.sharp`,
 `null_and_operators.sharp` or `type_access.sharp` (the type-position checks
@@ -4320,7 +4318,7 @@ Messages:
 
 - `maybe.nothng` gave two errors (`E0722` and `E0402`); the member is looked
   up first now, so it is `E0402` alone.
-- `x := x;` / `n : _int64 = n + 1;` said "there is no variable named `x`"
+- `x := x;` / `n : long = n + 1;` said "there is no variable named `x`"
   and suggested other names; it is `E0407` "used in its own declaration".
 - `E0400` finds a static member of ANY class with the name
   (`processor_count` -> "`platform_info.processor_count` exists ... add
@@ -4328,7 +4326,7 @@ Messages:
 - `E0402` with no close name lists what the class has (`color` has: `red`,
   `green`); an enum is called an enum.
 - `E0410` always carries the text to write (`"" + n`, `{ "text" }`,
-  `numbers[0]`, `new decimal[] { ... }`, `class rock : walker`); a text
+  `numbers[0]`, `new double[] { ... }`, `class rock : walker`); a text
   literal given to a `string[]` no longer talks about arrays of numbers.
 - `E0415` says what the index IS and how to get a number from it
   (`.ordinal`, `!!.value`); `E0411` no longer suggests `null != null` or
@@ -4519,11 +4517,11 @@ lambdas (8).
 
 | rule | probe |
 |---|---|
-| the result of `def f() := value;` has a table of its own (7.3): a literal stays plain, a variable keeps its type, any other plain number becomes its number class | `def fc() := w * 2;` is `std#int`, `def fb() := w;` is `_int64`, `def fd() := sizeof(data);` is `std#int` |
+| the result of `def f() := value;` has a table of its own (7.3): a literal stays plain, a variable keeps its type, any other plain number becomes its number class | `def fc() := w * 2;` is `std#int`, `def fb() := w;` is `long`, `def fd() := sizeof(data);` is `std#int` |
 | `def f() := g();` with `g` returning nothing returns nothing | `thread.sleep` in the library |
 | two literals fold to a literal; comparisons, `/`, `**` and arithmetic with a decimal literal to a DECIMAL literal (7.8.1) | `x := 1 < 2;` is a `std#double`; `"" + (1 < 2)` prints `1.0000000000000000` |
 | `null == x` is an error | "unqualified use of operator `==` with type `null`" |
-| a generic function without its type arguments is not found | `gen(5)`: "could not resolve symbol `gen(_int32)`" (D53) |
+| a generic function without its type arguments is not found | `gen(5)`: "could not resolve symbol `gen(int)`" (D53) |
 | function types: the receiving side's parameters and result may have a `?` the given function's lack (NO LONGER for a parameter, and never for a number: 7.5.1 - a parameter is checked the safe way round; `main` in `std/io/thread.sharp` and `fiber.sharp` is a `(object[])(int)` now) | `self->main = main;` with `(object[]?)(int)` and `(object[])(int)` in `std/io/thread.sharp` |
 | `nul("x")` with `nul(string)` and `nul(string?)` is ambiguous (both build a string); `nul(new string("x"))` takes the first | the pass test |
 | inside `either<L, R>`, `either<R, L>.left(...)` names the OTHER instance | `std/util/either.sharp` |
@@ -4544,9 +4542,9 @@ warnings it does not have (`W1021`, `W1022`). The accepted forms are
 `tests/backend/pass/calls_and_operators.sharp` (the C++ compiler accepts it
 too) and `pass/calls_wider.sharp` (D3, D53: what only the bootstrap accepts).
 The probe rows of 7.6 are lines of these two, and `-analysis` shows the
-winners the table gives: `lit(_int32)`, `lit(_int64)`, `mix(_int32)`,
-`ch(_int8)`, `nul(string)`, `two(animal)`, `of(decimal, decimal, decimal)`,
-`dd(_int64)`, `obj(animal)`; `three(an_animal)` is `E0503`.
+winners the table gives: `lit(int)`, `lit(long)`, `mix(int)`,
+`ch(char)`, `nul(string)`, `two(animal)`, `of(double, double, double)`,
+`dd(long)`, `obj(animal)`; `three(an_animal)` is `E0503`.
 
 #### Fixes to earlier stages
 
@@ -4611,7 +4609,7 @@ Messages:
   object would be built. For `nul(string)` / `nul(string?)` it no longer
   prints the same text twice.
 - A function name passed where a number is expected was called "a lambda";
-  a text literal was "`_int8[]`" in one line and "`_int8[] (text)`" in the
+  a text literal was "`char[]`" in one line and "`char[] (text)`" in the
   next - both are "a function" / "a text literal" throughout now.
 - `n += "x"` suggested `"" + n + "x"` and `n += an_object` suggested
   `an_object += n` (helps meant for `a + b`); `n ** text` suggested putting
@@ -4624,7 +4622,7 @@ Messages:
   that `operator+`, else the `operator+=` to declare (for a class of the
   program's own module).
 - A number or text given where a FUNCTION VALUE is wanted (`each(items, 5)`)
-  said "`(_int64)()` has no constructor that takes one"; text given where a
+  said "`(long)()` has no constructor that takes one"; text given where a
   number is wanted said "an object does not become a number by itself".
 - `E0509` is placed over the whole `-> base(...)`, not on the `->`.
 
@@ -4656,7 +4654,7 @@ wrong number of parameters costs nothing in the quick pass.
 - An assignment through `?.` is `E0711` by decision (D58), not bound.
 - Type arguments worked out from the arguments: the first argument that says
   something about `T` decides it; no common type of several is looked for. A
-  text literal makes `T` an `_int8[]`, not a `string`.
+  text literal makes `T` an `char[]`, not a `string`.
 - Time: `bodies` is 1.7 - 1.8 s on the library (1.0 s after stage 6). The
   stage has no line of its own in `time:` because stages 6 to 9 are one walk
   over the bodies (section 2). The 35,000 expressions that were pending after
@@ -4705,7 +4703,7 @@ assigns a `const`.
 - Found by the review: `nonnull_in(null)` with `def nonnull_in(a: animal)` -
   `null` given to a parameter that cannot be null - crashes the C++ compiler
   (segmentation fault) instead of reporting it. `f()` and `g(1)` on function
-  values `f : (_int64)(_int64)`, `g : ()(nil)` - a wrong number of arguments -
+  values `f : (long)(long)`, `g : ()(nil)` - a wrong number of arguments -
   report the error and then abort ("Aborted").
 - `maybe?.age = 5;` is compiled as `maybe!!.age = 5` (D58).
 - `def animal.shout() : string { return name + "!"; }` - an extension function
@@ -4779,7 +4777,7 @@ whole files compiled and run:
 | an array held in a variable cannot be locked; `null` cannot | D62; "non-lockable object of type `null`" |
 | `foreach` over `object`, a number, a class that is not loopable | "foreach expression ... must be an array type" |
 | an asm label twice, a jump to a label never defined | accepted (D63) |
-| `$_int64` in asm; `$plain[nowhere]` | "invalid asm type: _int64, expected class"; "attempt to get address of a member" |
+| `$long` in asm; `$plain[nowhere]` | "invalid asm type: long, expected class"; "attempt to get address of a member" |
 | the old "not all code paths" check | refuses `{ { return 1; } }`, `while(true) { }`, `do { } while(true);`, `for(;;) { }`, and accepts `if` / `else`, `try` / `catch`, `when` / `else` whose every branch returns (D12) |
 | `for(i = 0; ...)` with an existing variable | does not PARSE in the C++ compiler; the bootstrap parser reads it, so it is analysed here (a parser difference, `pass/flow_wider.sharp`) |
 | a local declared without a value and read | accepted, no check: no definite-assignment analysis of locals in the C++ compiler |
@@ -4840,7 +4838,7 @@ have: `W1018`, `W1019`, `W1020`.
   code generator can derive it from the tree (6.4).
 - A FUNCTION NAME or a LAMBDA written where a statement needs a value of a
   certain kind - `if(refresh) { }`, `throw refresh;`, `foreach(x in refresh)`,
-  `x : _int64 = refresh;` - is not reported yet: until stage 9 such a value is
+  `x : long = refresh;` - is not reported yet: until stage 9 such a value is
   a `bound_pending` with the error type, which passes every check silently.
   Nothing has to change here: once stage 9 gives the value its function type
   where `as_value` makes the pending node today, the checks of this stage
@@ -4875,7 +4873,7 @@ of them with the bootstrap (the probes are in the job's `sf` folder, `rv_*`).
 | the step of a `for` (and a start expression) that changes nothing was not reported | `W1018` for both (`loops/for_statement.sharp`); the warning now says "this step does nothing" |
 | `E0606` in a setter said "`size` returns nothing"; in a constructor and an init block it named them like functions | "the setter of `size`", "the constructor `maker`", "an `init` block" (`result_owner_text`) |
 | `E0605` for a getter put the backticks around the whole phrase ("`the getter of size`") | "the getter of `size`" |
-| `E0612` / `E0615` called a text literal "an array (`_int8[]`)" | "a text literal" (`described_value`) |
+| `E0612` / `E0615` called a text literal "an array (`char[]`)" | "a text literal" (`described_value`) |
 | `E0609` had no help for `null` and other values; the help for `object` used a made-up variable name; the `loopable` example lacked `override` | a help in every case |
 | `E0920` and `E0923` had no help when no similar name exists; `E0923` did not say what `$type[name]` means | a note with the rule, and a help with what to write, in each case |
 | every new file imported a broad set of modules (98 imports that nothing in the file used) | removed, for every file of `compiler/statements`, `compiler/flow`, `typed_tree/statements` and `reports/statement_printer.sharp`; checked by building, and by the bootstrap compiling its own source (which enforces imports): 0 errors |
@@ -4930,7 +4928,7 @@ in `switch_when.sharp`, which tests exactly that.
   "non-lockable" (D62).
 - A label defined twice in an asm block, or jumped to and never defined, is
   accepted silently (D63).
-- `"items " + ((thing as holder).items.size().value as _int64)` - a cast inside
+- `"items " + ((thing as holder).items.size().value as long)` - a cast inside
   parentheses, read further and cast again, as the right side of `+` - crashes
   the C++ compiler (segmentation fault in `compile_paren_expression`).
   Reproduction (whole file):
@@ -4938,7 +4936,7 @@ in `switch_when.sharp`, which tests exactly that.
   mod app;
   class holder { items := new list<string>(); }
   def describe(thing: object) : string {
-      return "items " + ((thing as holder).items.size().value as _int64);
+      return "items " + ((thing as holder).items.size().value as long);
   }
   def main() { print(describe(new holder())); }
   ```
@@ -5021,11 +5019,11 @@ of `obfuscate` blocks, added by the review: 6.9.)
 |---|---|---|
 | `f := d.bark;`, `f := bark;` in its class | "cannot get address of non-static function" | `E0804` |
 | `h := generic_one;` | "could not resolve symbol" | `E0805` |
-| `g : (decimal)(decimal) = twice;` with two `twice` | a warning "ambiguous function reference" although the type decides | the overload of that type, no warning; `W1011` only with no type expected |
+| `g : (double)(double) = twice;` with two `twice` | a warning "ambiguous function reference" although the type decides | the overload of that type, no warning; `W1011` only with no type expected |
 | `{ x -> return x; }` with no expected type; `{ -> n += 1; }` with no result | "not a fully qualified lambda expression" | `E0800`; the second is accepted (D72) |
-| `b : (decimal)(decimal) = { x, y -> ... }`, a parameter or result of another type | "cannot assign field ... as types do not match" | `E0801`, `E0802`, `E0803` |
+| `b : (double)(double) = { x, y -> ... }`, a parameter or result of another type | "cannot assign field ... as types do not match" | `E0801`, `E0802`, `E0803` |
 | `apply(gives_text, 1)`, `new thread("w", worker)` (results differ) | accepted (parameters only) | `W1029` (D69) |
-| `k : (decimal)(decimal) = gives_text;` (result differs) | refused | `E0410` |
+| `k : (double)(double) = gives_text;` (result differs) | refused | `E0410` |
 | `run { break; }` / `run { continue; }` in a loop | accepted, then a code-generator crash / accepted | `E0602` / `E0603` |
 | a lambda as an operand of `+` | "unqualified use of operator `+`" | `E0808` |
 | `enum c { a = "text" }`, `= shade.light` | "expected numeric type for enum field" | `E0940` |
@@ -5195,12 +5193,12 @@ lambda, W1029, the bootstrap-only inferred results).
    kept.value; }; }` warns S607 at the inner `return`.
 2. Function types of ARGUMENTS are compared by their parameters only:
    `apply(gives_text, 1)` with `gives_text` returning a `string` where
-   `(decimal)(decimal)` is expected compiles, and `apply` then reads a
+   `(double)(double)` is expected compiles, and `apply` then reads a
    string as a number (D69 keeps it, with W1029, because the library and the
    suite rely on the same rule for results that are ignored).
 3. Global field values run in the written order, so `a := b + 1; b := 5;`
    compiles and stops with `nullptr_exception` when the program starts (D70).
-4. `g : (decimal)(decimal) = twice;` warns "ambiguous function reference"
+4. `g : (double)(double) = twice;` warns "ambiguous function reference"
    although the declared type picks one overload.
 5. (review) A `get` / `inject` that names no component finds a definition
    only in the component declared LAST: with `component app { single { new
@@ -5210,7 +5208,7 @@ lambda, W1029, the bootstrap-only inferred results).
    `dependency/component_manager.cpp` assigns its result in the condition of
    every round of its loop and returns the last one (D75).
 6. (review) A FIELD listed in an `obfuscate` block crashes the compiler
-   (segmentation fault): `class point { x : decimal; }` with `obfuscate -keep
+   (segmentation fault): `class point { x : double; }` with `obfuscate -keep
    { point.x }`, or a global `total : decimal = 0;` with `obfuscate -keep {
    total }`. A class, a function with its parameters and a module in quotes
    are fine (D80).
@@ -5304,9 +5302,9 @@ and `settings.sharp`, where it was missing), -werror, -errlmt and the new
 them.
 
 `-analysis` prints, besides the typed trees: the parameter types in the
-heading of every function (`constructor app#holder.holder(_int64) : nil`:
+heading of every function (`constructor app#holder.holder(long) : nil`:
 two overloads are two headings; a static init block is called one), every
-local of a function with its slot (`local #2 i : _int64`, with "parameter", "made by the compiler",
+local of a function with its slot (`local #2 i : long`, with "parameter", "made by the compiler",
 "const", "localized", "captured by a lambda"), `[reached from main]` after
 the heading of a function the program reaches, and the analysed program in a
 few lines (`reports/program_printer.sharp`; also printed by -analysis-stats):
@@ -5604,7 +5602,7 @@ errors and two warnings and do what 10.6 says.
 #### C++ compiler bugs found
 
 1. The initialization validator never fires (D82): `class holder { item :
-   node; holder(x: _int64) { println(item.n); item = new node(); } }` with
+   node; holder(x: long) { println(item.n); item = new node(); } }` with
    `def main() { h := new holder(1); }` compiles, and stops with
    `nullptr_exception` at `item.n`; a global `g : node;` read in `main` the
    same.
@@ -5641,11 +5639,11 @@ Rules that were wrong and are corrected:
 |---|---|---|
 | base to derived without `as` is an error | accepted with `W1017`; it also applies to ARGUMENTS and so is a rank in overload resolution | D6, 7.5.1, 7.6 |
 | `const` and private functions are errors, with a "fallback" | warnings `W1021`, `W1022`, decided; private CONSTRUCTORS are unchecked in the C++ compiler too | D7, D8, 7.9, 7.10 |
-| a literal takes any number type at rank 0 | a literal is an `_int32` / `_int64` / `decimal` / `_int8` like any value; the old rule made `lit(5)` ambiguous where the C++ compiler picks `lit(_int32)` | 7.2, 7.5.2 |
+| a literal takes any number type at rank 0 | a literal is an `int` / `long` / `double` / `char` like any value; the old rule made `lit(5)` ambiguous where the C++ compiler picks `lit(int)` | 7.2, 7.5.2 |
 | all modules' global functions ranked together | nearer module hides the name, as in the C++ compiler | D4, 7.6 |
 | ranking replaces the C++ steps | the C++ steps (exact, only one, plain-number rule) come first, ranking only where they give up | 7.6 |
-| comparisons give `_int8` (D14) | `_int32` for number comparisons and `&&` `\|\|`, `_int8` for `!`, null tests, `is` - it decides which `string.operator+` runs | D14, 7.8.1 |
-| integer arithmetic is the wider operand type | `_int64` only when an operand is 64 bits wide, else `_int32` as before; with the evidence of what the C++ rule breaks | D13 |
+| comparisons give `char` (D14) | `int` for number comparisons and `&&` `\|\|`, `char` for `!`, null tests, `is` - it decides which `string.operator+` runs | D14, 7.8.1 |
+| integer arithmetic is the wider operand type | `long` only when an operand is 64 bits wide, else `int` as before; with the evidence of what the C++ rule breaks | D13 |
 | enums count 0, 1, 2 | a value without `=` has no promised number (the C++ source says so on purpose); `= e` may be any number expression | D15, 7.16 |
 | `x[i]`, operators, `foreach`, `lock`, `throw`, calling a function value need `!!` on a nullable | allowed; only `.member` / `.call()` and giving a `t?` to a `t` are errors | 7.11 |
 | assigning a property without a setter is `E0714` | it stores directly (the suite has a case for it) | 7.10, 7.17 |
@@ -5684,8 +5682,8 @@ C++ compiler behaviour found on the way that is a bug rather than a rule
 1. An error whose TEXT was already printed is dropped, wherever it is. Two
    lines with the same mistake show one error. Reproduce: two functions each
    containing `i : item? = null; a := i.weight;`.
-2. Integer arithmetic is labelled `_int32`: with `big : _int64 = 5000000000;
-   one : _int64 = 1;`, `println("" + (big + one));` prints `705032705`.
+2. Integer arithmetic is labelled `int`: with `big : long = 5000000000;
+   one : long = 1;`, `println("" + (big + one));` prints `705032705`.
 3. `c.n += 2;` where `n` has a getter and no setter: "code-generator fatal
    error: attempting to set temporary data from register".
 4. `for(...) { run({ -> break; }); }`: "code-generator fatal error: attempting
@@ -5720,19 +5718,19 @@ were fixed there; the table says which.
 | silently unknown expressions in a user program ended "analysis complete: no errors" | the self-check only counted, and only with `-timings` | the self-check moved to `compiler/program/completeness.sharp` (`check_completeness`), runs on every build, and reports `E0991` at the first such expression of each file. Its three known causes were fixed: `f;` (a function name as a statement, W1018) became a statement of nothing (or of the object it was named on) instead of an untyped node (statements/expression_statement.sharp); a local alias INSIDE type arguments (`list<s>` after `alias string as s;`) is now followed (context/body_types.sharp `give_local_alias_its_target`: the stand-in alias the type-names stage made gets the type its `alias` statement writes); the components case above |
 | two parameters with one name accepted, the second won | parameters were declared without the check locals get | `E0600` at the second (driver/function_body.sharp `report_if_parameter_twice`); D90 |
 | `local` / `private` / `protected` functions of a module usable from anywhere | access of functions was only checked for functions of a class | `warn_global_function_access` (calls/bind_call.sharp), also for a function named as a value (lambdas/function_references.sharp): `W1022`, as for class functions (D92) |
-| `_int64[] == _int32[]`, `k[] == string[]` accepted | 7.8.1 only asked "both arrays?" | `arrays_can_be_the_same` / `report_arrays_never_the_same` (arithmetic/equality.sharp): `E0511` when no array can be both (D91) |
+| `long[] == int[]`, `k[] == string[]` accepted | 7.8.1 only asked "both arrays?" | `arrays_can_be_the_same` / `report_arrays_never_the_same` (arithmetic/equality.sharp): `E0511` when no array can be both (D91) |
 | `account.total` / `x.size` / `s.length` where a number is wanted: messages without "call it" | the help for a function value meeting a non-function target did not exist; E0804 always offered a lambda | `E0410` gets the note and help "call it: `account.total()`" (conversions/mismatch_explanations.sharp); `E0804` offers the lambda only where a function type is expected, else "call it: `x.size()`" (lambdas/function_references.sharp) |
 | helps dropped the start of a chain: `m?.n` for `x.m.n`, `(o as <type>)` for `x.o`, `b.ordinal` for `e.b` | a member's value is bound at the NAME node of the member, and `source_text_of` printed that node | `source_text_of` (moved from conversions to `context/tree_reading.sharp`, where every package can use it) prints the whole member chain when given the name of a member - one fix for every message |
-| `r * r.value` as the fix for an `int` object | the help appended `.value` to the text without parentheses | `as_operand_text` (conversions/conversion_messages.sharp) parenthesises anything that is not a name, chain, call, index or literal; used for `.value`, `.ordinal`, `!!`, `as t`, `[0]`. A second help says where the `int` came from: "declare `r` as a plain number where it is made: `r : _int64 = ...` (`r := 0` makes an `int` object)" (`add_inferred_box_help`) |
+| `r * r.value` as the fix for an `int` object | the help appended `.value` to the text without parentheses | `as_operand_text` (conversions/conversion_messages.sharp) parenthesises anything that is not a name, chain, call, index or literal; used for `.value`, `.ordinal`, `!!`, `as t`, `[0]`. A second help says where the `int` came from: "declare `r` as a plain number where it is made: `r : long = ...` (`r := 0` makes an `int` object)" (`add_inferred_box_help`) |
 | an undeclared name reported at every use; `for(count; ...)` reported four times with irrelevant helps | one E0400 per place | `session.unknown_names`: E0400 once per name and function; later uses become places of that message (at most three). At a plain `=` (a statement or a `for` start) the help is the declaration: "declare it here: `total := 0;`". `for(count; ...)` gets one message at the start part: "write `for(count := 0; ...)`" (names/not_found.sharp; the habits of other languages are in names/other_language_habits.sharp) |
 | `{ f(), f() }`, `c ? f() : f()` with `f` returning nothing: two E0406 | each part reported "no value" | `analyse_value_after` (expressions/values.sharp): the second part is quiet when the first had no value (array_literal_expression.sharp, ternary_expression.sharp) |
 | `true++`: "`++` cannot be used on a number" | `true` was sent to E0514 | it is a number that is not a place: `E0711`, as `5++` (assignment/increment_expression.sharp) |
 | `base->f()` without a base class; `f(alpha = 1)`; `if("x")`; `brake;`; an enum value's members; `catch(e: string)`; `item()` in a candidate list; "is a `item`" | messages without the help the reader needs | `add_base_without_base_class`, `add_statement_keyword` (+ `same_letters`), named arguments (`call_of_named_argument`, `report_named_argument`: "Sharp has no named arguments", the call with values in order, did-you-mean among the parameters), an enum value lists `_enum_`'s members (names/no_member.sharp, not_found.sharp); text conditions say "text in quotes" with a help (values.sharp); a library class is never suggested to be edited (`sharp_module.is_library`, catch_clause.sharp, throw_statement.sharp); the constructor the compiler added is left out of a candidate list when others exist (`without_added_constructors`, overload_messages.sharp); articles (`a_type_word`, applicability.sharp); `get<svc>("main")` with no named definitions says to ask by type (request_messages.sharp) |
 | a lambda that does not fit: E0801 and then E0606 for its body | the expected result was still given to a lambda already reported as not fitting | `lambda_signature_of`: after a mismatch the result is worked out from the lambda's own returns; the no-arrow form with several values gets a hidden `it` of the error type (lambdas/lambda_signature.sharp) |
-| a lambda written in place that does not fit the ONE function called: E0501 with "wrap it in a function" | the overload message was used | `report_lambda_against_parameter` (calls/call_by_name.sharp): with one candidate and a lambda argument, the lambda's own rule reports - `E0801` (count) or `E0802` at the wrong parameter, "write `x: decimal`" (`report_written_lambda_against`, lambdas/lambda_signature.sharp, for a lambda already typed) |
-| `f := twice<int>;`: "a value is missing here"; `x := (_int64)(_int64);`: "found the type `_int64`" | parser messages | the parser reads `name<types>` as a name with type arguments also when `;`, `)` or `,` follows (`generic_arguments_follow`); the backend then gives `E0805` with "`{ x: int -> twice<int>(x) }`". A function type where a value is expected is named whole (`function_type_end`, parse_expressions.sharp). Frontend tests pass |
-| a decimal too big for 64 bits stored in `_int64`; `1e400` | silent | `W1037` (conversions/convert.sharp `warn_if_number_does_not_fit`), `W1038` (literal_expression.sharp) (D97) |
-| `class m : sized<string> { override def size_of(item: _int64) }`: E0341 and E0342 | the missing check did not know the function was ATTEMPTED | `not_attempted` (inheritance/overrides.sharp) and `has_override_named` (override_families.sharp): an `override` of that name means E0342 alone |
+| a lambda written in place that does not fit the ONE function called: E0501 with "wrap it in a function" | the overload message was used | `report_lambda_against_parameter` (calls/call_by_name.sharp): with one candidate and a lambda argument, the lambda's own rule reports - `E0801` (count) or `E0802` at the wrong parameter, "write `x: double`" (`report_written_lambda_against`, lambdas/lambda_signature.sharp, for a lambda already typed) |
+| `f := twice<int>;`: "a value is missing here"; `x := (long)(long);`: "found the type `long`" | parser messages | the parser reads `name<types>` as a name with type arguments also when `;`, `)` or `,` follows (`generic_arguments_follow`); the backend then gives `E0805` with "`{ x: int -> twice<int>(x) }`". A function type where a value is expected is named whole (`function_type_end`, parse_expressions.sharp). Frontend tests pass |
+| a decimal too big for 64 bits stored in `long`; `1e400` | silent | `W1037` (conversions/convert.sharp `warn_if_number_does_not_fit`), `W1038` (literal_expression.sharp) (D97) |
+| `class m : sized<string> { override def size_of(item: long) }`: E0341 and E0342 | the missing check did not know the function was ATTEMPTED | `not_attempted` (inheritance/overrides.sharp) and `has_override_named` (override_families.sharp): an `override` of that name means E0342 alone |
 | `o as fn[]` accepted; `list<fn>.to_array()` | `object` to an array of function values was "tested at run time" | written directly: `E0412` with a note and help (explicit_conversion.sharp, cast_expression.sharp). In an instance body, where the written type names a type parameter: accepted (`is_instance_cast_to_function_array`, D93) |
 | one declaration error hid every body error of the program | `main.sharp` skipped stages 5-9 after any earlier error | `analyse_bodies_after_declaration_errors` (main.sharp): the body stages run and their body messages are kept (D94) |
 
@@ -5752,9 +5750,9 @@ every new message as printed, and changed this:
 | `take(twice<int>)`: "has no overload of type ..." | the candidate's reason says it is a generic function and what to pass (`fits_function_name`, overloads/applicability.sharp) |
 | `if(is_ready)` with a function name: no help | `E0411` says "call it: `is_ready()`" (expressions/values.sharp) |
 | the help "declare `b` as a plain number" on `a < b` (a `bool` because of both sides) | only when the value has the type of that local (`add_inferred_box_help`) |
-| `s.x` on a `decimal`: "the class `double` has members: `new double(s).x`" although `double` has no `x` | only when the number class has that member (`box_class_has`, member_messages.sharp) |
-| `object[] == _int64[]` accepted | `E0511`: an `object[]` holds objects, never plain numbers (`arrays_can_be_the_same`) |
-| `W1037` for a `_uint64` said "at most 9223372036854775807" | says how such a number is written (hexadecimal) |
+| `s.x` on a `double`: "the class `double` has members: `new double(s).x`" although `double` has no `x` | only when the number class has that member (`box_class_has`, member_messages.sharp) |
+| `object[] == long[]` accepted | `E0511`: an `object[]` holds objects, never plain numbers (`arrays_can_be_the_same`) |
+| `W1037` for a `ulong` said "at most 9223372036854775807" | says how such a number is written (hexadecimal) |
 | an unknown name used in a lambda of the same function was reported a second time; `for(i = 0; ...)` got "did you mean `f` or `g`?" | the key of `unknown_names` is the enclosing function of a lambda; no guesses for a one-letter name when the declaration is already offered (names/not_found.sharp) |
 | `pick(nope).length()` with two `pick`: after `E0400` for `nope`, the first overload's result type was taken and `.length()` judged by it | an overload chosen through an unknown argument, when another one fits and returns another type, is a quiet tie with the error type (`is_a_guess`, overloads/overloads.sharp) |
 | the completeness pass took about 600 ms on the library | it looked every function's file name up in a hash map (hashing the path each time); `files_with_errors.has` answers at once when no file has an error: about 130 ms |
@@ -5782,7 +5780,7 @@ followed by the body errors, and the uses of a class declared twice and of a
 class without its base, which stay quiet: E0302 E0301 E0301 E0341 E0342 E0402
 E0506 E0350 E0605), `tests/backend/pass/completeness.sharp` (a local alias in type
 arguments, related arrays compared, a list of lambdas with `to_array`,
-`twice<_int64>(4)` and `<` as a comparison, a whole number past 64 bits kept
+`twice<long>(4)` and `<` as a comparison, a whole number past 64 bits kept
 as a decimal). Changed: `fail/lambdas.sharp` (two E0501 are now the lambda
 rule's E0801), `fail/class_checks.sharp` (`wrong_parameters` now gives E0342 alone, one E0341 fewer), `fail/type_access.sharp` (its cast line cast an unrelated class,
 which the bodies now report: the line casts an `object` instead). The
@@ -5831,7 +5829,7 @@ lives. "[C2]" in the code table marks what this round added.
 | `private alias` in a module refused from another module, `public alias` in a class accepted from outside: the opposite of the C++ compiler | the written words were taken at their word; the C++ parser drops them (grammar.md 2.1) | the words are ignored, as there (D102), and get `W1040`, which says what the alias really is (checks/modifiers.sharp `report_alias_access_word`) |
 | `a[0] = "s"` on a `list<int>`: E0711 "cannot be assigned to", help "give `list<int>` a function put" - which it has | `store_through_index` reported the missing store whenever no `put` FITTED | a `put` that takes the index and refuses only the value means the value is the mistake: `E0410` on the value, naming `list<int>.put` and its parameter (assignment/index_store.sharp `put_refusing_only_the_value`). The "give it a put" help is never given for a library class |
 | `when(n) { }`, `when(n) { else -> { } }`, `when { }` accepted | the parser read any number of clauses | `E0100` "this `when` has no clauses" / "has only an `else`" (parse_statements.sharp `report_when_without_clauses`) |
-| `class c { ; }`, `def f() { };`, `n : _int64 = 0;;` in a class accepted | a stray `;` was skipped everywhere | in a class it is `E0100` "a `;` cannot stand alone in a class", with "a member that ends with `}` needs no `;`" after a block (parse_declarations.sharp `report_semicolon_in_class`) |
+| `class c { ; }`, `def f() { };`, `n : long = 0;;` in a class accepted | a stray `;` was skipped everywhere | in a class it is `E0100` "a `;` cannot stand alone in a class", with "a member that ends with `}` needs no `;`" after a block (parse_declarations.sharp `report_semicolon_in_class`) |
 | `import (one) as q;` then `thing`: help "add it to the import list: import ( one )"; `r#thing`: no did-you-mean `q` | the messages knew only plain imports and module names | the help says the module is imported as the group `q`: write `q#thing` (type_names.sharp, names/not_found.sharp, `sharp_file.group_importing`); E0303 looks among the file's groups for did-you-mean and lists them in a note (`module_and_group_names`, `add_group_list_note`) |
 | `take("5")` for `n: int`, `a["k"]` on a `list<int>`, `s.equals("y")`: help "use one of its items: `"5"[0]`" | a text literal is an array, so the array help fired when the target was a class | `explain_text_for_object` (conversions/mismatch_explanations.sharp): for a number class "write the number without the quotes: `5`" (or "give a number here"), for any other class "`new string("y")`" |
 | foreach over a `hash_map`, `m["a"]` on one: helps to edit the library class | the library rule (`is_library`) was applied only to catch and throw | foreach names what the class hands over: "walk what it hands over (`keys()`, `values()`, `entries()`): `foreach(x in m.keys())`" (loops/iterable.sharp `add_walkable_parts`); `m["a"]` names `m.at("a")`, and on the left of `=` `m.put("a", <value>)` (collections/index_expression.sharp `add_library_item_access`) |
@@ -5843,7 +5841,7 @@ lives. "[C2]" in the code table marks what this round added.
 | D44 said "same", but the C++ compiler calls `new leaf().plain("x")` ambiguous when `leaf.plain` redeclares `base_node.plain` | only the nearest function was ever a candidate, silently | probed: in Sharp only a function WITHOUT a body is replaced at run time; one with a body is hidden, not overridden (`b : base_node = a_leaf; b.plain(...)` runs the base's, and `override` on it is "overrides nothing" in both compilers). D44 is now "wider", and the redeclaration gets `W1041` with the two ways out (inheritance/hidden_functions.sharp). Functions without parameters (`to_string()`) cannot be called ambiguously and get no warning. The E0342 help for `override` on such a function no longer says only "remove `override`" (overrides.sharp) |
 | E0501 for a `visitor<double>` given where a `visitor<string>` is wanted: "list it on the class: `class evaluator : visitor`" | the help used the blueprint's name and did not look at what the class already lists | the help writes `visitor<string>`; when the class lists the same interface with other arguments the note says "`evaluator` has the interface `visitor<double>`, not `visitor<string>`" and the help says to pass something that is one (`other_instance_listed`, mismatch_explanations.sharp) |
 | every build printed about 50 warnings about the library (about 700 lines) | warnings were printed wherever they were located | a warning located in a library module is left out unless `-wlib`, and one line counts them: "(51 warning(s) in the standard library not shown; -wlib shows them)" (program/warning_options.sharp `is_in_library`, `library_warnings_line`). Errors in the library are always shown. A side effect: `-werror` no longer turns the library's warnings into errors |
-| `ages : _int64 = { ... }` and then seven uses: one E0410 and seven E0405 | each use was judged by the declared type | `local_variable.value_refused`: a local whose written type refused its value is read as the error type (6.2), so every use is quiet - members, `foreach`, an index, an assignment, an argument (statements/local_declaration.sharp `written_type_refused`, primary/found_names.sharp) |
+| `ages : long = { ... }` and then seven uses: one E0410 and seven E0405 | each use was judged by the declared type | `local_variable.value_refused`: a local whose written type refused its value is read as the error type (6.2), so every use is quiet - members, `foreach`, an index, an assignment, an argument (statements/local_declaration.sharp `written_type_refused`, primary/found_names.sharp) |
 | `current := node;` (a `node?`), then `current.value` and `current.after`: two E0722 | one message per use | `local_variable.null_reported`: the first E0722 on a local says later uses are not reported again and shows the fix at the declaration (members/member_receiver.sharp) |
 
 #### What the independent review changed
@@ -5955,27 +5953,27 @@ to the next stage; the editor's are the IDE stream's.
 | asm `[g]` / `$m#__srt_global[g]` naming a GENERIC function | its address, silently - of a function that does not exist until it is called with types (the C++ compiler: "attempt to get address ... none were found") | `E0805`: it has no address (asm_globals.sharp `report_address_of_generic`) [verifier] |
 | asm `$__srt_global[name]` with no module | `E0301` "no type named `__srt_global`"; the C++ compiler accepts it | the globals of the module the code is in. And `x : app#__srt_global?` outside asm, which was silently the error type, is `E0304` (names/type_names.sharp `is_asm_operand`) [verifier] |
 | `w : item?` given where an `item` is wanted, with a constructor `item(owner: object)` | the nullable value was wrapped in a NEW `item` built by that constructor: the null rule bypassed and a different object passed | a value that already is the class (or below it) is never built into a new one: `E0501` / `E0721` with the `w!!` help, as the C++ compiler (conversions/class_conversion.sharp) |
-| `v : c = 5;` with both `init(x: _int64)` and `c(x: _int64)` | the constructor; the C++-built program runs the init block (checked by running) | a declaration with a value prefers a fitting `init(x)` (`with_init_block_preferred`; D5, 7.5.4). `-analysis` names what a construction runs |
+| `v : c = 5;` with both `init(x: long)` and `c(x: long)` | the constructor; the C++-built program runs the init block (checked by running) | a declaration with a value prefers a fitting `init(x)` (`with_init_block_preferred`; D5, 7.5.4). `-analysis` names what a construction runs |
 | two `init(x)` blocks with the same parameter types | accepted; a use got `E0503` "more than one constructor" | `E0333` at the second (checks/duplicates.sharp `check_init_blocks`); the second is `declared_twice` and no longer a choice, so the use is quiet. The same flag is set by `E0332` |
-| `class g<T> { init(x: T) { } init(y: _int64) { } }` used as `g<_int64>` | accepted (the C++ compiler: "function `init<g<_int64>>` is already defined") | `E0333` for the instance, as `E0331` / `E0332` are (generics/instance_duplicates.sharp `check_instance_init_blocks`); two blocks that take the very same type are never "a tie" for `E0503` [verifier] |
-| `class shape : drawable { def draw(n: _int64); }` - the interface function declared again without a body | accepted: the promise silently became an abstract function nobody had to define | `E0346` (inheritance/overrides.sharp), and no `E0341` on top. A body-less function of a base CLASS may still be declared again below |
+| `class g<T> { init(x: T) { } init(y: long) { } }` used as `g<long>` | accepted (the C++ compiler: "function `init<g<long>>` is already defined") | `E0333` for the instance, as `E0331` / `E0332` are (generics/instance_duplicates.sharp `check_instance_init_blocks`); two blocks that take the very same type are never "a tie" for `E0503` [verifier] |
+| `class shape : drawable { def draw(n: long); }` - the interface function declared again without a body | accepted: the promise silently became an abstract function nobody had to define | `E0346` (inheritance/overrides.sharp), and no `E0341` on top. A body-less function of a base CLASS may still be declared again below |
 | `mutate i { def f() { ... } }` on an interface | `E0379` "cannot have a body" - a false error on a program the C++ compiler accepts and runs | accepted (members/interface_members.sharp): the function belongs to the interface, like an extension function (D105) |
 | `obfuscate { twice<int>(x: int) }` with a generic `twice` | accepted silently | `E0952` (obfuscation/obfuscated_names.sharp); the C++ compiler: "generic functions are not supported." |
-| `const c : _int64 = 1, d = 2;` | `const` for `c` only | for every name of the statement, as for fields and globals and in the C++ compiler (statements/local_declaration.sharp, `shared_flags`) |
-| `b : _int8 = 200;`, `c : _uint8 = 256;`, `a : _int8 = 127 + 1;` | silent (the value is cut) | `W1043`, with the value really stored; a cast (`300 as _int8`) is quiet (conversions/convert.sharp) |
+| `const c : long = 1, d = 2;` | `const` for `c` only | for every name of the statement, as for fields and globals and in the C++ compiler (statements/local_declaration.sharp, `shared_flags`) |
+| `b : char = 200;`, `c : uchar = 256;`, `a : char = 127 + 1;` | silent (the value is cut) | `W1043`, with the value really stored; a cast (`300 as char`) is quiet (conversions/convert.sharp) |
 | `if(x = 5)`, `while(x = 0)` | silent in both compilers | `W1045` "did you mean `==`?"; `if((x = next()))` is quiet (expressions/values.sharp `analyse_condition`) |
-| `x / 0` with a constant whole-number zero | silent; the VM gives infinity (`-9223372036854775808` stored in an `_int64`, checked by running) | `W1044` (arithmetic/constant_folding.sharp); `1.0 / 0.0` and `0.0 / 0.0`, the library's way of writing infinity and NaN, are quiet. `x % 0` stays `E0427`. The warned division is not folded, so `n : _int64 = 4 / 0;` is `W1044` alone (it was followed by `W1037` "does not fit" about the infinity); `x /= 0` is `W1044` and `x %= 0` is `E0427` too (assignment/compound_assignment.sharp) [verifier] |
+| `x / 0` with a constant whole-number zero | silent; the VM gives infinity (`-9223372036854775808` stored in an `long`, checked by running) | `W1044` (arithmetic/constant_folding.sharp); `1.0 / 0.0` and `0.0 / 0.0`, the library's way of writing infinity and NaN, are quiet. `x % 0` stays `E0427`. The warned division is not folded, so `n : long = 4 / 0;` is `W1044` alone (it was followed by `W1037` "does not fit" about the infinity); `x /= 0` is `W1044` and `x %= 0` is `E0427` too (assignment/compound_assignment.sharp) [verifier] |
 | `colour.red++`, `colour.red += 1` | `E0511` / `E0712` with a help to declare an operator in the enum | `E0711`, as for `colour.red = x` (assignment/increment_expression.sharp, compound_assignment.sharp) |
 | `f := tool.promise;` with `static def promise();` | accepted; the C++-built program dies at the call (SIGSEGV, checked) | `E0510`, as for a static call of it (lambdas/function_references.sharp) |
 | a misspelt base class: `class oops base exeption` | `E0301` plus `E0509` at `-> base(...)`, `E0612` / `E0613` at every throw and catch, `E0351` at every bound | `E0301` alone: a class whose bases are uncertain (`sharp_class.inherits_uncertainly()`) is not judged as a `throwable`, against a bound, or by its base's constructors |
 | a misspelt import: `import ( std.utils )` | `E0303` plus one `E0301` per use of every type the import was meant to bring | `E0303` alone: a type name that is not found, but is declared in a module the file does not import, is quiet when one of the modules the misspelt import most likely meant - the ones its `E0303` offers as "did you mean" - declares it (`sharp_file.meant_imports`, `brought_by_a_misspelt_import`). The same holds for a VALUE name (`range.of(1, 2)`, `sqrt(2.0)`: `E0400` held back in names/not_found.sharp). A name no such module declares is still reported [the verifier narrowed the rule from "any module the file does not import" and added the value names] |
-| `new hash_map<(decimal)(decimal), string>()` (a type argument a bound refuses) | `E0351`, then `E0405` inside the library's `entry<...>`, which the refused instance had made | `E0351` alone: an instance made while resolving a refused instance is marked `inside_refused_instance` and its bodies are not analysed (generics/resolve_written_type.sharp) |
-| a function that returns values but declares no result type | `E0606`, then `E0406` at every caller (5 - 10 messages) | `E0606` alone (with its help `def total(...) : _int64`); a call of such a function is quiet (conversions/conversion_messages.sharp, looked up in the callee's tree once) |
+| `new hash_map<(double)(double), string>()` (a type argument a bound refuses) | `E0351`, then `E0405` inside the library's `entry<...>`, which the refused instance had made | `E0351` alone: an instance made while resolving a refused instance is marked `inside_refused_instance` and its bodies are not analysed (generics/resolve_written_type.sharp) |
+| a function that returns values but declares no result type | `E0606`, then `E0406` at every caller (5 - 10 messages) | `E0606` alone (with its help `def total(...) : long`); a call of such a function is quiet (conversions/conversion_messages.sharp, looked up in the callee's tree once) |
 | `def point.twice()` clashing with `point.twice()` | `E0331`, then `E0421` / `E0400` from the body analysed as a module function | `E0331` alone: the refused function leaves the module's names and its body is not analysed until it is renamed (members/extension_functions.sharp `refuse_extension`) |
 | `def box<X>.f() : X` - an extension function with its own name for the class's `T` | `E0301` for every `X`, `E0400` for every field in the body, `E0402` at every call | accepted: `X` is box's `T` (names/renamed_type_parameters.sharp, the last lookup rule of a type name) [verifier] |
 | `def pair<B, A>.f()`, `def pair<string, B>.f()`, `def box<list<T>>.f()` | `E0396` "internal: could not work out what `B?` is", then `E0400` in the body | `E0384` alone, with the form to write (members/extension_functions.sharp) [verifier] |
 | `wrap<list<T>>` making ever deeper instances | `E0352` twice (once per written type in the chain) | once per chain (generics/generic_classes.sharp `first_report_of_endless_nesting`) |
-| `class h { alias _int64 as x; class x { } }` | `E0302` and `W1001` for the same pair | `E0302` alone (checks/name_conflicts.sharp) |
+| `class h { alias long as x; class x { } }` | `E0302` and `W1001` for the same pair | `E0302` alone (checks/name_conflicts.sharp) |
 | `component a { }` written twice | `E0900` and `E0901` for each definition of the second block | `E0900` alone; definitions inside one block are still compared (components/components.sharp) |
 | `return; 5;` | `W1002` and `W1018` for the one dead statement | `W1002` alone: the flow pass takes back the `W1018` it explains (context/reporting.sharp `withdraw_earlier`) |
 | after declaration errors | flow and unused generics ran; components, obfuscate blocks, initializers and the program checks did not: `E0903`, `E0930`, `W1032` waited for the next build | they run too (main.sharp `analyse_bodies_after_declaration_errors`); only the completeness self-check waits for a sound program. Should one of these later passes fail on the broken program (an exception), only the later passes are given up: what the bodies found is kept [verifier] |
@@ -6054,10 +6052,10 @@ entry on the `time:` line; the line is unchanged within noise (bodies 856 -
   consistent one.
 - `return; f(); 5;` - `W1002` at the first dead statement, and still `W1018`
   for the `5;` after it (another statement).
-- `h : _int8 = 0xff;` gets `W1043` (255 does not fit; stored as -1) although
+- `h : char = 0xff;` gets `W1043` (255 does not fit; stored as -1) although
   the eight bits written are exactly the eight bits stored. Kept: the value
-  read back is not the one written. `0xff as _int8` is the quiet form.
-- `e : _uint64 = 0 - 1;` is quiet (64-bit types are outside `W1043`).
+  read back is not the one written. `0xff as char` is the quiet form.
+- `e : ulong = 0 - 1;` is quiet (64-bit types are outside `W1043`).
 - A rejected extension function's body is not analysed at all, so a second
   mistake inside it shows only after the rename.
 - Everything about message WORDING from section A of the leftovers (R3-6,
@@ -6096,7 +6094,7 @@ error productions, or phrase-level recovery (dragon book 4.1.4).
 | `x === 1`, `!==` | "`===` is written `==`" |
 | `ok &&= check();`, `\|\|=` | "Sharp has no `&&=`" - `ok = ok && check()` |
 | `o instanceof string` | "`instanceof` is written `is`" - `o is string` |
-| `(string) o`, `(_int64) x` | "a cast is written `value as type`" - `o as string`. `(f)(x)` (a call) and `(a) - b` are not taken for casts |
+| `(string) o`, `(long) x` | "a cast is written `value as type`" - `o as string`. `(f)(x)` (a call) and `(a) - b` are not taken for casts |
 | `x = nil;` | "`nil` is not a value ... written `null`" |
 | `new nil[3]` | "expected a type, found `nil`" - for any object `object` |
 | `function f() { }`, `fn`, `func`, `fun`, `void f()` | "a function is declared with `def`" - `def f()` |
@@ -6131,7 +6129,7 @@ turns the token into that keyword and reads the line as it was meant:
 | after an `if`'s body: a name, then `if` | `else` | `esle if(b) { }` |
 | a name, a name, then `{`, `base`, `:` or `<` | `class`, `interface`, `enum`, `mutate`, `component` | `calss point { }` |
 | a name, a name, then `(`, `.` or `<` | `def` | `dfe helper() { }` |
-| a name, a type, then `as` | `alias` | `alais _int64 as id;` |
+| a name, a type, then `as` | `alias` | `alais long as id;` |
 | top of a file: a name and a name, or a name and `(` | `mod`, `import` | `improt (std);` |
 
 Correct code is never touched: both the shape and the closeness must hold.
@@ -6179,7 +6177,7 @@ Habits whose wrong form PARSES are translated where the name is not found
 | `area(widht = 2, height = 3)` | an `E0400` per named argument | one per call; the other names are places of it |
 | `x && y` with `and` / `not` / C casts / `nil` | "expected `)`" and then "a declaration is written name first" | one `E0100` (above) |
 
-| a FIELD (or global) declared with a value its type refuses: `ages : _int64 = { 1, 2 };`, then `ages[0]`, `ages.put(..)` in the functions of the class | `E0410` at the value and one `E0414` / `E0405` per use (the first two passes of this stage wrote "found already right"; it was not) | one `E0410`. The cause was ORDER: function bodies are analysed before field values, so the uses were judged before the refusal was known. Now the first READ of a field analyses its value on the spot (`field_value_refused` in driver/lazy_types.sharp - the mechanism `name := value` fields already used), and a field whose written type refused its value is read as the error type (primary/field_access.sharp), exactly like a local. `written_type_refused` moved to conversions/convert.sharp, where both use it [verifying pass] |
+| a FIELD (or global) declared with a value its type refuses: `ages : long = { 1, 2 };`, then `ages[0]`, `ages.put(..)` in the functions of the class | `E0410` at the value and one `E0414` / `E0405` per use (the first two passes of this stage wrote "found already right"; it was not) | one `E0410`. The cause was ORDER: function bodies are analysed before field values, so the uses were judged before the refusal was known. Now the first READ of a field analyses its value on the spot (`field_value_refused` in driver/lazy_types.sharp - the mechanism `name := value` fields already used), and a field whose written type refused its value is read as the error type (primary/field_access.sharp), exactly like a local. `written_type_refused` moved to conversions/convert.sharp, where both use it [verifying pass] |
 | `println(a, b)`, `println(total)` with a function `total` | the six nearest of the fourteen `println`s, each with why it does not fit, and the helpful line last | the note and the help only: when a call is understood as Python's print of several values, or as a function named where its result was meant, the list of candidates is left out (it stays when there is one candidate) [verifying pass] |
 
 Checked and found already right: a misspelt base class, a misspelt import,
@@ -6190,17 +6188,17 @@ were made quiet by 10.10.
 
 | message | was | now |
 |---|---|---|
-| `E0366` (an operator outside a class) | `def _int64.operator+(...)` - an extension function, which the C++ compiler cannot compile, of a number, which nothing can be added to | for a class: the operator in the class, or `mutate money { def operator+(other: money) : money { ... } }`; for a number: the note that its operators are built in, and the form for a class |
+| `E0366` (an operator outside a class) | `def long.operator+(...)` - an extension function, which the C++ compiler cannot compile, of a number, which nothing can be added to | for a class: the operator in the class, or `mutate money { def operator+(other: money) : money { ... } }`; for a number: the note that its operators are built in, and the form for a class |
 | `E0379` (a body in an interface) | "add it from outside: `def i.f(...)`" (an extension function) | "move the function out of the interface into a `mutate` of it: `mutate i { def f() { ... } }`" - the form the C++ compiler accepts and runs (10.10) |
 | `E0381` (`mutate` of a stable class), `E0383` | `def h.name() { ... }` | a function that takes one: `def name(value: h) { ... }` |
 | `E0903` / `E0906` for an interface | `single { new clock(...) }` - `new` of an interface is itself an error | "no definition provides a `clock`; this one provides a `fixed_clock`" (exact types only) and `new fixed_clock(1000) as clock`; with no definition near: `single { new <class>(...) as clock }` |
-| `E0412` for `(c - 32) as _int8` | `c - 32.value` (reads `c - (32.value)`), labelled on `as` | labelled on the value; `(c - 32).value` when `value` already is the type asked for, else `n := c - 32;` then `n.value as T`. (`(c - 32).value as _int8` makes the C++ compiler dump core, see below.) Every help that puts `.value`, `.ordinal`, `!!` or `?.` after an expression now puts an operation in parentheses (`as_operand_text`) |
+| `E0412` for `(c - 32) as char` | `c - 32.value` (reads `c - (32.value)`), labelled on `as` | labelled on the value; `(c - 32).value` when `value` already is the type asked for, else `n := c - 32;` then `n.value as T`. (`(c - 32).value as char` makes the C++ compiler dump core, see below.) Every help that puts `.value`, `.ordinal`, `!!` or `?.` after an expression now puts an operation in parentheses (`as_operand_text`) |
 | `W1027` with a call as receiver | `r.find("ZZ") != null ? r.find("ZZ")!!.price : -1` - the lookup twice | `found := r.find("ZZ");` and then `found != null ? found!!.price : -1` |
-| `E0606` (a function returning values without a result type) | `def total(...) : _int32` | `def total(n: _int64) : _int64` - the real parameters, and a literal's type as a declared variable would get it |
+| `E0606` (a function returning values without a result type) | `def total(...) : int` | `def total(n: long) : long` - the real parameters, and a literal's type as a declared variable would get it |
 | `E0511` on two strings `<`, on text literals | "compare texts with `==`" (`==` does not order); "`def operator<` in `string`" (edit the library) | `s.compare_to(t) < 0` / `new string("a").compare_to("b") < 0`; a library class is never offered for editing |
-| `E0511` `chars == word` (`_int8[]`, `string`) | note only | "put the `string` first": `word == chars` |
+| `E0511` `chars == word` (`char[]`, `string`) | note only | "put the `string` first": `word == chars` |
 | `E0423` for an `object?` in a template | "+ takes numbers, text and objects" (it does not take `object`) | the note says objects OF A CLASS; for `object` the help is a cast into a variable of the class |
-| `E0355` inside generic code (`T?` with T a number) | helps to edit the `T?` - in the library too | the type argument to change at the use: `list<double>`, `pick<double>`; for a generic FUNCTION the call that made the instance is a related place and the note "found while checking `pick<decimal>`" is added (overloads/type_inference.sharp `point_at_the_call`) |
+| `E0355` inside generic code (`T?` with T a number) | helps to edit the `T?` - in the library too | the type argument to change at the use: `list<double>`, `pick<double>`; for a generic FUNCTION the call that made the instance is a related place and the note "found while checking `pick<double>`" is added (overloads/type_inference.sharp `point_at_the_call`) |
 | `E0352` from a generic function | "a class refers to itself ... move the wrapped use out of the generic class" | worded about the function: "`wrap` calls itself with its type parameter wrapped once more" |
 | the group help of `E0301` (`import (std.util) as u;` then `new range(1, 5)`) | `u#range` (the `new`, the arguments, any type arguments dropped) | `new u#range(1, 5)` |
 | `E0504` `counts.size()` on a field | note only | "`x.counts.size` is a field: read it without `( )`" |
@@ -6208,7 +6206,7 @@ were made quiet by 10.10.
 | `W1014`, `W1041` | "the C++ compiler refuses ..." | "the first Sharp compiler refuses ..." |
 | `E0410` a number where a `string` is wanted (`s : string = n + 1;`) | `"" + n + 1` - which is the text of `n` followed by `1` | `"" + (n + 1)`: an operation goes in parentheses (`as_operand_text`) [second pass] |
 | `E0405` `n.to_string()` on a plain number | `new long(n).to_string` - the call's `( )` dropped | `new long(n).to_string()`; the same for `(o as <class>).f(...)` (`call_after`) [second pass] |
-| `E0405` `a.first()` on an `_int64[]` | "to use an item write `a[index].first`" - an `_int64` has no members either | the item form only when the items are of a class that has that member [second pass] |
+| `E0405` `a.first()` on an `long[]` | "to use an item write `a[index].first`" - an `long` has no members either | the item form only when the items are of a class that has that member [second pass] |
 
 | a function NAMED where its result was meant, anywhere but a declaration: `println(total)`, `total + 1`, `"n: " + total`, `2 * total`, `take(scaled)` | `E0501` / `E0511` with notes only ("a function value can only be called ...") | the note "`total` names the function; only calling it gives its result" and "call it: `total()`" (`scaled(...)` when the function takes parameters) - `call_meant_by` / `add_call_it` in conversions/mismatch_explanations.sharp, used by the operator messages and by overloads/overload_messages.sharp `add_call_of_named_function` (not when a candidate takes a function at that place) [verifying pass] |
 
@@ -6217,7 +6215,7 @@ were made quiet by 10.10.
 By the verifying pass: `E0501` / `E0506` with ONE candidate and the wrong
 number of arguments ("give a value for `b` as well"; "`add` takes 2: remove
 `3`" - `add_count_fix`); `E0351` for a function type as a type argument
-(`hash_map<(decimal)(decimal), string>`: the class to keep the function in,
+(`hash_map<(double)(double), string>`: the class to keep the function in,
 `class action { run : (decimal)(decimal); action(f: (decimal)(decimal)) {
 run = f; } }`, and `action` as the type argument).
 
@@ -6236,8 +6234,8 @@ colour.green;`, or `x.ordinal`); `E0511` `-s` / `s++` on a string
   written first, the closest of them first: `to_decimal` gets `to_double()`,
   `to_int()` ... (`no_member.sharp` `written_prefix`), where it listed
   `data`, `replace()` ...
-- Text literals are no longer called arrays: `_int8[]` is "text as
-  characters (`_int8[]`, what a text literal is)" in every message that uses
+- Text literals are no longer called arrays: `char[]` is "text as
+  characters (`char[]`, what a text literal is)" in every message that uses
   `described_type`, and the keys of `{ "a" : 1 }` are "text literals".
 
 #### Library warnings
@@ -6310,7 +6308,7 @@ the `)` of every `foreach` once).
   `===` and the `not`.
 - `E0423` for an `object` in a template has no concrete fix: what class the
   object is cannot be known.
-- The local accessor's helps (`def x_value() : _int64 { ... }`) are not in
+- The local accessor's helps (`def x_value() : long { ... }`) are not in
   the help tests: they mean moving code out of the function, which the test
   format cannot express.
 - `x : int = 0; get { }` is caught only right after the local's
@@ -6324,7 +6322,7 @@ the `)` of every `foreach` once).
   without a statement after the `)`, in `new`, `as`, `is`, `in`, `base`;
   `const z = 3;` is still "expected `;`". After `improt std.io;` is read as
   `import`, the missing parentheses are a second (real) message.
-- A body that contradicts its declared result is three messages: `def name() : _int64 {
+- A body that contradicts its declared result is three messages: `def name() : long {
   return "x"; }` called as `s : string = name();` twice gives `E0410` at the
   `return` and at each caller. Each is a true statement about its own line
   and they are printed in source order; which line is the mistake is not
@@ -6340,9 +6338,9 @@ the `)` of every `foreach` once).
 
 #### C++ compiler bugs found
 
-- `s : string = "abc"; c := s.at(0); b : _int8 = (c - 32).value as _int8;`
+- `s : string = "abc"; c := s.at(0); b : char = (c - 32).value as char;`
   makes the C++ compiler dump core (`(c - 32).value` alone, and
-  `(c.value - 32) as _int8`, compile and run). Likely the same family as the
+  `(c.value - 32) as char`, compile and run). Likely the same family as the
   paren-expression crash of 10.4.
 - Two C++ compiles run at the same time in one folder spoil each other's
   build (library errors such as "could not resolve symbol `t`" in
@@ -6406,12 +6404,12 @@ what would have to change.
    `if(x != null)`, belong together and to 2.0; reachability (stage 8) is the
    analysis they would build on.
 6. **Types of number results (D13, D14).** Truth values stay exactly as the
-   C++ compiler has them (`_int32` for comparisons and logic, `_int8` for
+   C++ compiler has them (`int` for comparisons and logic, `char` for
    `!`, null tests and `is`), because the type picks the overload and
-   `"" + (a < b)` must keep printing `1`. Integer arithmetic stays `_int32`
+   `"" + (a < b)` must keep printing `1`. Integer arithmetic stays `int`
    EXCEPT when an operand is a 64-bit integer; then it is 64-bit. That one
-   change is on purpose: the C++ rule sends an `_int64` sum to
-   `string.operator+(_int32)` and prints the wrong number. It changes which
+   change is on purpose: the C++ rule sends an `long` sum to
+   `string.operator+(int)` and prints the wrong number. It changes which
    overload runs only for programs whose result was already wrong.
 7. **No `main` (D18): not an analysis error.** The library alone must analyse
    cleanly. Stage 10 still finds `main`, checks its signature and duplicates,
@@ -6433,7 +6431,7 @@ what would have to change.
     are now stated in section 7: a box does not cast to a number (`E0412`);
     `as` gives the type as written, `?` removed; `?.` on a number member
     (D24); `-> base(...)` arguments may read fields and get start values; an
-    enum's number is read as `.ordinal` (a `decimal`); constructors take only
+    enum's number is read as `.ordinal` (a `double`); constructors take only
     access modifiers (D30); an interface declares functions only (D29); the
     own name of a generic class means the instance; warnings do not fail the
     gates.
@@ -6573,8 +6571,8 @@ fields and nothing else? - answered for every class:
 `base_class_of` (postprocessor/names/type_names.sharp), the stage-3 lookup
 of the class a class's written `base` names, used to overwrite the base of
 a GENERIC INSTANCE that resolve_bases (inheritance/class_bases.sharp) had
-already worked out. For the library's `number<_int8, bool>` (through
-`class bool base number<_int8, bool>` and `number<T, NT> base
+already worked out. For the library's `number<char, bool>` (through
+`class bool base number<char, bool>` and `number<T, NT> base
 base_number<NT>`) the base became the blueprint `base_number<NT>`, and the
 implied base call of every constructor of the instance named the BLUEPRINT's
 constructor (`-analysis` printed `call base_number() (constructor)` where the
@@ -6587,12 +6585,12 @@ result changed.
 
 `analyse_is` (compiler/expressions/operators/is_expression.sharp) gave a
 plain number tested against a number type the constant 1 only when the two
-types were the same (`n is _int64` for an `_int64` n), and left `n is
+types were the same (`n is long` for an `long` n), and left `n is
 decimal` to be tested when the program runs. A number in a register carries
 no type, so there is nothing to test: the C++ compiler makes every such test
 the constant 1 (an explicit match from number to number; probed: `n is
-decimal`, `n is _int32`, `b is _int64` with `b : _int8` all print 1), and the
-library relies on it - `number<T>.parse` asks `number is decimal` for every
+decimal`, `n is int`, `b is long` with `b : char` all print 1), and the
+library relies on it - `number<T>.parse` asks `number is double` for every
 number class. The rule is now "a plain number `is` any number type: 1". No
 message and no test result changed.
 
@@ -6601,7 +6599,7 @@ message and no test result changed.
 Found by the verifier of the stage "Expressions and calls". `analyse_is` left
 three kinds of test to the generator that no instruction of the VM can make:
 a plain number against a class or `object` (`n is string`), an object against
-a plain number type (`thing is _int64`), and anything against `object` /
+a plain number type (`thing is long`), and anything against `object` /
 `object[]`. The C++ compiler was probed: the first two print 0; the third
 prints 1 whatever the value holds. So:
 

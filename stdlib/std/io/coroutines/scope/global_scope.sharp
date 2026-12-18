@@ -42,6 +42,11 @@ class global_scope {
         return r;
     }
 
+    /** is `j` the job every top level coroutine is a child of? (read without the lock: it is made once) */
+    static def is_root(j: job) : bool {
+        return j == root_job;
+    }
+
     /** Start a top level coroutine, also from inside another coroutine. THE CLOSURE RULE applies. Kotlin: GlobalScope.launch { } */
     static def launch(block: ()()) : job {
         return start_coroutine(new job(block), root(), null);
@@ -58,7 +63,7 @@ class global_scope {
     }
 
     /** number of top level coroutines that are not finished yet */
-    static def active_count() : _int64 {
+    static def active_count() : long {
         return root().child_count();
     }
 }

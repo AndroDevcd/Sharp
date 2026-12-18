@@ -21,7 +21,7 @@ class rate_event {
     /** "window" or "burst" ("" when it does not apply) */
     scope : string = "";
     /** the milliseconds until the call would fit again (for "blocked"), else 0 */
-    retry_ms : _int64 = 0;
+    retry_ms : long = 0;
     /** the exception of a store that failed, else "" */
     problem : string = "";
 }
@@ -31,7 +31,7 @@ class rate_route {
     private all_settings := new list<rate_settings>();
 
     /** (written by the compiler for a route) the settings of the bucket, as `setup` leaves them */
-    static def make(bucket: string, limit: _int64, per_ms: _int64, setup: (rate_settings)()) : rate_route {
+    static def make(bucket: string, limit: long, per_ms: long, setup: (rate_settings)()) : rate_route {
         route := new rate_route();
         primary := new rate_settings(bucket, limit, per_ms);
         setup(primary);
@@ -72,17 +72,17 @@ class rate_limiting {
     private static limiters := new list<rate_limiting>();
 
     private chosen : rate_store? = null;
-    private entry_limit : _int64 = 100000;
+    private entry_limit : long = 100000;
     private trusted_ranges := new list<ip_network>();
     private told : (rate_event)()? = null;
-    private time_source : ()(_int64)? = null;
+    private time_source : ()(long)? = null;
     private known := new hash_map<string, rate_settings>();
 
     /** the limits of `server` (made the first time they are asked for) */
     static def of(server: http_server) : rate_limiting {
         found : rate_limiting? = null;
         lock(servers) {
-            for(i : _int64 = 0; i < servers.size(); i++) {
+            for(i : long = 0; i < servers.size(); i++) {
                 if(servers.at(i) == server) { found = limiters.at(i); }
             }
             if(found == null) {
@@ -97,7 +97,7 @@ class rate_limiting {
     // ================================================================ where the counts are kept
 
     /** the counts in this process's memory (what there is without saying); `max_entries` callers at most (see memory_rate_store) */
-    def use_memory(max_entries: _int64) : self {
+    def use_memory(max_entries: long) : self {
         use_store(new memory_rate_store(max_entries));
         entry_limit = max_entries;
         return self;
@@ -156,7 +156,7 @@ class rate_limiting {
     }
 
     /** ... with `connections` connections to Redis (4 without saying) */
-    def use_redis(address: string, connections: _int64) : self {
+    def use_redis(address: string, connections: long) : self {
         return use_cas(redis_backend.at(address, connections).exact());
     }
 
@@ -201,7 +201,7 @@ class rate_limiting {
     private def is_trusted(address: string) : bool {
         wanted := ip_address.try_parse(ip_address.strip_brackets(io_strings.trim(address)));
         if(wanted == null) { return false; }
-        for(i : _int64 = 0; i < trusted_ranges.size(); i++) {
+        for(i : long = 0; i < trusted_ranges.size(); i++) {
             if(trusted_ranges.at(i).contains(wanted!!)) { return true; }
         }
         return false;
@@ -214,7 +214,7 @@ class rate_limiting {
         forwarded := call.header("X-Forwarded-For");
         if(forwarded == null) { return from; }
         parts := io_strings.split(forwarded!!, ',');
-        for(i : _int64 = parts.size() - 1; i >= 0; i--) {
+        for(i : long = parts.size() - 1; i >= 0; i--) {
             candidate : string = io_strings.trim(parts.at(i));
             if(sizeof(candidate.data) > 0 && !is_trusted(candidate)) { return candidate; }
         }
@@ -230,17 +230,17 @@ class rate_limiting {
     }
 
     /** the clock in milliseconds (the system clock without saying): for tests, which then do not have to wait */
-    def set_clock(milliseconds: ()(_int64)) : self {
+    def set_clock(milliseconds: ()(long)) : self {
         time_source = milliseconds;
         return self;
     }
 
-    private def now_ms() : _int64 {
+    private def now_ms() : long {
         if(time_source != null) { return time_source!!(); }
         return floor(system_clock.instance.nanos() / 1000000);
     }
 
-    private def say(kind: string, bucket: string, key: string, scope: string, retry_ms: _int64, problem: string) {
+    private def say(kind: string, bucket: string, key: string, scope: string, retry_ms: long, problem: string) {
         if(told == null) { return; }
         event := new rate_event();
         event.kind = kind;
@@ -284,12 +284,12 @@ class rate_limiting {
      *
      *      limits.fill("todo_add", limits.address_key("127.0.0.1"), 99);    // one more call fits, the one after is refused
      */
-    def fill(bucket: string, who: string, used: _int64) {
+    def fill(bucket: string, who: string, used: long) {
         fill(bucket, who, used, 0);
     }
 
     /** ... and `burst_used` calls in the burst window too */
-    def fill(bucket: string, who: string, used: _int64, burst_used: _int64) {
+    def fill(bucket: string, who: string, used: long, burst_used: long) {
         settings : rate_settings? = null;
         lock(self) { settings = known.at(bucket); }
         if(settings == null) {
@@ -310,18 +310,18 @@ class rate_limiting {
      * earlier ones: the counts are not taken back.)
      */
     def admit(call: http_exchange, route: rate_route) : bool {
-        now : _int64 = now_ms();
-        least_left : _int64 = 0 - 1;
-        show_limit : _int64 = 0;
-        show_reset : _int64 = 0;
+        now : long = now_ms();
+        least_left : long = 0 - 1;
+        show_limit : long = 0;
+        show_reset : long = 0;
         shows : bool = false;
         limits := route.limits();
-        for(i : _int64 = 0; i < limits.size(); i++) {
+        for(i : long = 0; i < limits.size(); i++) {
             settings : rate_settings = limits.at(i);
             if(settings.mode() == rate_rule.OFF || settings.is_exempt(call)) { continue; }
             key : string = settings.key_of(call);
             if(sizeof(key.data) == 0) { key = "ip:" + client_address(call); }
-            weight : _int64 = settings.cost_of(call);
+            weight : long = settings.cost_of(call);
             rule : rate_rule = settings.rule_for(settings.limit_of(call));
             result : rate_result? = null;
             try {
@@ -346,7 +346,7 @@ class rate_limiting {
                 }
             }
             if(!outcome.allowed) {
-                retry_ms : _int64 = outcome.reset_at_ms - now;
+                retry_ms : long = outcome.reset_at_ms - now;
                 say("blocked", settings.bucket(), key, scope_text, retry_ms, "");
                 refuse(call, settings, outcome, scope_text, now);
                 return false;
@@ -361,15 +361,15 @@ class rate_limiting {
     }
 
     /** whole seconds from `now` to `at` (milliseconds), at least 1 */
-    private static def seconds_until(at: _int64, now: _int64) : _int64 {
-        left : _int64 = at - now;
+    private static def seconds_until(at: long, now: long) : long {
+        left : long = at - now;
         if(left < 1) { return 1; }
         return (left + 999) / 1000;
     }
 
     /** the 429 */
-    private def refuse(call: http_exchange, settings: rate_settings, outcome: rate_result, scope_text: string, now: _int64) {
-        wait : _int64 = seconds_until(outcome.reset_at_ms, now);
+    private def refuse(call: http_exchange, settings: rate_settings, outcome: rate_result, scope_text: string, now: long) {
+        wait : long = seconds_until(outcome.reset_at_ms, now);
         call.status(429).header("Retry-After", "" + wait);
         if(settings.shows()) {
             call.header("RateLimit-Limit", "" + settings.limit());

@@ -43,25 +43,25 @@ import (
  */
 
 // ---- what kind of type it is
-const RT_ERROR          : _int64 = 1;   // something that was already reported; it fits everywhere, so one mistake gives one message
-const RT_NIL            : _int64 = 2;   // "no value": what a function that returns nothing returns
-const RT_NULL           : _int64 = 3;   // the type of the word `null`
-const RT_INTEGER        : _int64 = 4;   // _int8 ... _uint64, and bool (is_bool_type)
-const RT_DECIMAL        : _int64 = 5;   // decimal
-const RT_OBJECT         : _int64 = 6;   // the built-in `object`: any object or array
-const RT_CLASS          : _int64 = 7;   // an object of a class, interface or enum
-const RT_FUNCTION       : _int64 = 8;   // a function value: (int, int)(decimal)
-const RT_TYPE_PARAMETER : _int64 = 9;   // "depends on a type parameter": only in the declarations of a
+const RT_ERROR          : long = 1;   // something that was already reported; it fits everywhere, so one mistake gives one message
+const RT_NIL            : long = 2;   // "no value": what a function that returns nothing returns
+const RT_NULL           : long = 3;   // the type of the word `null`
+const RT_INTEGER        : long = 4;   // char ... ulong, and bool (is_bool_type)
+const RT_DECIMAL        : long = 5;   // decimal
+const RT_OBJECT         : long = 6;   // the built-in `object`: any object or array
+const RT_CLASS          : long = 7;   // an object of a class, interface or enum
+const RT_FUNCTION       : long = 8;   // a function value: (int, int)(decimal)
+const RT_TYPE_PARAMETER : long = 9;   // "depends on a type parameter": only in the declarations of a
                                         // generic class or function as written (a blueprint), never in an instance
 
 /** what a value is, once every name in its type has been followed (see the top of this file) */
 class resolved_type {
-    kind : _int64;                      // RT_...
+    kind : long;                      // RT_...
 
     // ---- RT_INTEGER
-    bits : _int64 = 0;                  // 8, 16, 32, 64
-    is_signed : _int64 = 0;             // _int8: 1, _uint8: 0
-    is_bool_type : _int64 = 0;          // 1: `bool` - stored like an _uint8 (one byte, 0 or 1), but a type of its own
+    bits : long = 0;                  // 8, 16, 32, 64
+    is_signed : long = 0;             // char: 1, uchar: 0
+    is_bool_type : long = 0;          // 1: `bool` - stored like an uchar (one byte, 0 or 1), but a type of its own
 
     // ---- RT_CLASS: the class. For a generic class this is the INSTANCE
     // (list<string> is one class object), so there is no argument list here.
@@ -74,12 +74,12 @@ class resolved_type {
     // ---- RT_TYPE_PARAMETER: which one; null for a type that only CONTAINS
     // one (`list<T>` inside the blueprint of a generic class)
     parameter : sharp_type_parameter?;
-    is_open_type : _int64 = 0;          // 1: a type parameter somewhere in it is not known
+    is_open_type : long = 0;          // 1: a type parameter somewhere in it is not known
 
     // ---- what can be added to any of them
-    is_array : _int64 = 0;              // t[]
-    is_nullable : _int64 = 0;           // t?
-    has_nullable_items : _int64 = 0;    // t[]??   the items of the array may be null
+    is_array : long = 0;              // t[]
+    is_nullable : long = 0;           // t?
+    has_nullable_items : long = 0;    // t[]??   the items of the array may be null
 
     // The same type without `[]` and `?` (itself, for a plain type), and the
     // marked forms made from it so far. Index: is_array + 2 * is_nullable +
@@ -87,12 +87,12 @@ class resolved_type {
     plain : resolved_type?;
     marked_forms : resolved_type[]??;
 
-    resolved_type(kind: _int64) {
+    resolved_type(kind: long) {
         self->kind = kind;
     }
 
     /** this type with exactly these marks: the SAME object every time it is asked for */
-    def with_marks(array: _int64, nullable: _int64, nullable_items: _int64) : resolved_type {
+    def with_marks(array: long, nullable: long, nullable_items: long) : resolved_type {
         if(array == is_array && nullable == is_nullable && nullable_items == has_nullable_items) {
             return self;
         }
@@ -102,7 +102,7 @@ class resolved_type {
         if(array == 0 && nullable == 0 && nullable_items == 0) { return root; }
 
         if(root.marked_forms == null) { root.marked_forms = new resolved_type[8]; }
-        slot : _int64 = array + 2 * nullable + 4 * nullable_items;
+        slot : long = array + 2 * nullable + 4 * nullable_items;
         found := root.marked_forms!![slot];
         if(found != null) { return found!!; }
 
@@ -137,29 +137,29 @@ class resolved_type {
 
     /**
      * An integer or a decimal - one PLAIN number, not an array of them and
-     * not one that may be null (`_int64?` is is_nullable_number: it is
+     * not one that may be null (`long?` is is_nullable_number: it is
      * carried as a reference and does none of what a number does).
      */
-    def is_number() : _int64 {
+    def is_number() : long {
         return (kind == RT_INTEGER || kind == RT_DECIMAL) && is_array == 0 && is_nullable == 0;
     }
 
     /** `bool`: true or false - one value, not an array of them, not one that may be null */
-    def is_boolean() : _int64 {
+    def is_boolean() : long {
         return is_bool_type == 1 && is_array == 0 && is_nullable == 0;
     }
 
     /**
-     * `_int64?`, `decimal?`, `bool?`: a number that may be null. The program
+     * `long?`, `double?`, `bool?`: a number that may be null. The program
      * sees a number or null; under it is a reference - null, or a small
      * object of the library that holds the number (nullable_numbers.sharp).
      */
-    def is_nullable_number() : _int64 {
+    def is_nullable_number() : long {
         return (kind == RT_INTEGER || kind == RT_DECIMAL) && is_array == 0 && is_nullable == 1;
     }
 
     /** everything `null` can stand for: an object of a class, `object`, a function value, any array, a number that may be null */
-    def is_reference() : _int64 {
+    def is_reference() : long {
         return is_array == 1 || kind == RT_CLASS || kind == RT_OBJECT || kind == RT_FUNCTION || kind == RT_NULL || is_nullable_number();
     }
 
@@ -167,16 +167,16 @@ class resolved_type {
      * May a value of this type be null? Written `?` - or the type `object`,
      * the one type that takes null without the mark (backend.md 7.5.1).
      */
-    def can_be_null() : _int64 {
+    def can_be_null() : long {
         return is_nullable == 1 || kind == RT_NULL || (kind == RT_OBJECT && is_array == 0);
     }
 
     /** the type of something already reported; it fits everywhere */
-    def is_error() : _int64 { return kind == RT_ERROR; }
+    def is_error() : long { return kind == RT_ERROR; }
     /** "no value": the result of a function that returns nothing */
-    def is_nil() : _int64 { return kind == RT_NIL; }
+    def is_nil() : long { return kind == RT_NIL; }
     /** does a type parameter in it still stand for nothing? (only inside a blueprint) */
-    def is_open() : _int64 { return is_open_type; }
+    def is_open() : long { return is_open_type; }
 
     /** the class of a value of this type; null for an array and for everything that is not an object of a class */
     def class_or_null() : sharp_class? {
@@ -200,18 +200,17 @@ class resolved_type {
     }
 
     /** the type as text: for a message (canonical 0, `list<string>`) or as a key (canonical 1, `std#list<std#string>`) */
-    def text_of(canonical: _int64) : string {
+    def text_of(canonical: long) : string {
         text := new string_builder("");
 
         if(kind == RT_ERROR) { text.append("?"); }
         else if(kind == RT_NIL) { text.append("nil"); }
         else if(kind == RT_NULL) { text.append("null"); }
-        else if(kind == RT_DECIMAL) { text.append("decimal"); }
+        else if(kind == RT_DECIMAL) { text.append("double"); }
         else if(kind == RT_OBJECT) { text.append("object"); }
         else if(kind == RT_INTEGER && is_bool_type == 1) { text.append("bool"); }
         else if(kind == RT_INTEGER) {
-            if(is_signed == 1) { text.append("_int"); } else { text.append("_uint"); }
-            text.append("" + bits);
+            text.append(whole_type_name(bits, is_signed));
         }
         else if(kind == RT_CLASS) {
             if(canonical == 1) { text.append(class_key(class_of!!)); }
@@ -219,7 +218,7 @@ class resolved_type {
         }
         else if(kind == RT_FUNCTION) {
             text.append("(");
-            for(i : _int64 = 0; i < parameters!!.size(); i++) {
+            for(i : long = 0; i < parameters!!.size(); i++) {
                 if(i > 0) { text.append(", "); }
                 text.append(parameters!!.at(i).text_of(canonical));
             }
@@ -250,7 +249,7 @@ class resolved_type {
  * same as nothing but itself here; "fits everywhere" is a rule of the
  * CONVERSIONS (stage 6), not of sameness.
  */
-def same_resolved_type(a: resolved_type, b: resolved_type) : _int64 {
+def same_resolved_type(a: resolved_type, b: resolved_type) : long {
     if(a == b) { return 1; }
     if(a.kind != RT_FUNCTION || b.kind != RT_FUNCTION) { return 0; }
     if(a.is_array != b.is_array || a.is_nullable != b.is_nullable || a.has_nullable_items != b.has_nullable_items) {
@@ -258,7 +257,7 @@ def same_resolved_type(a: resolved_type, b: resolved_type) : _int64 {
     }
 
     if(a.parameters!!.size() != b.parameters!!.size()) { return 0; }
-    for(i : _int64 = 0; i < a.parameters!!.size(); i++) {
+    for(i : long = 0; i < a.parameters!!.size(); i++) {
         if(!same_resolved_type(a.parameters!!.at(i), b.parameters!!.at(i))) { return 0; }
     }
     return same_resolved_type(a.result!!, b.result!!);
@@ -267,7 +266,7 @@ def same_resolved_type(a: resolved_type, b: resolved_type) : _int64 {
 /**
  * The name of a class as it is known program-wide, with the type arguments
  * of generic instances written canonically: `std#list<std#string>`,
- * `main#outer<_int64>.inner`.
+ * `main#outer<long>.inner`.
  */
 def class_key(declared: sharp_class) : string {
     if(declared.canonical_name != null) { return declared.canonical_name!!; }
@@ -294,8 +293,8 @@ def class_key(declared: sharp_class) : string {
  *
  * The built-in types, and the three that are not written by anyone: the
  * error type, the nil type and the type of `null`. One table per program
- * (sharp_program.types); everything that needs "the type _int64" takes it
- * from here, so two `_int64`s are the same object.
+ * (sharp_program.types); everything that needs "the type long" takes it
+ * from here, so two `long`s are the same object.
  */
 class type_table {
     error_type : resolved_type;     // already reported: fits everywhere
@@ -334,7 +333,7 @@ class type_table {
         open.is_open_type = 1;
     }
 
-    private def integer(bits: _int64, is_signed: _int64) : resolved_type {
+    private def integer(bits: long, is_signed: long) : resolved_type {
         made := new resolved_type(RT_INTEGER);
         made.bits = bits;
         made.is_signed = is_signed;
@@ -342,7 +341,7 @@ class type_table {
     }
 
     /** the type a built-in type keyword stands for (K_DECIMAL, K_OBJECT, K_INT8 ...) */
-    def native_type(keyword: _int64) : resolved_type {
+    def native_type(keyword: long) : resolved_type {
         if(keyword == K_INT64) { return int64; }
         if(keyword == K_DECIMAL) { return decimal_type; }
         if(keyword == K_BOOL) { return bool_type; }
@@ -385,8 +384,18 @@ def function_type_of(parameters: list<resolved_type>, result: resolved_type) : r
     made.parameters = parameters;
     made.result = result;
     made.is_open_type = result.is_open_type;
-    for(i : _int64 = 0; i < parameters.size(); i++) {
+    for(i : long = 0; i < parameters.size(); i++) {
         if(parameters.at(i).is_open_type == 1) { made.is_open_type = 1; }
     }
     return made;
+}
+
+/** the name of a whole number type: char, short, int, long and their unsigned uchar ... ulong */
+def whole_type_name(bits: long, is_signed: long) : string {
+    name : string = "long";
+    if(bits == 8) { name = "char"; }
+    else if(bits == 16) { name = "short"; }
+    else if(bits == 32) { name = "int"; }
+    if(is_signed == 0) { return "u" + name; }
+    return name;
 }

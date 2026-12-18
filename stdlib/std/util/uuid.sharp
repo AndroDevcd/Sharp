@@ -33,22 +33,22 @@ import ( std.crypto )
  */
 class uuid {
     /** the 16 bytes, most significant first, each 0 .. 255 */
-    private bytes : _int64[];
+    private bytes : long[];
 
-    private uuid(bytes: _int64[]) {
+    private uuid(bytes: long[]) {
         self->bytes = bytes;
     }
 
     /** the "nil" uuid: all 128 bits zero, 00000000-0000-0000-0000-000000000000 */
     static def nil_uuid(): uuid {
-        return new uuid(new _int64[16]);
+        return new uuid(new long[16]);
     }
 
     /** a new random version 4 uuid from the operating system's random generator */
     static def random(): uuid {
         raw := secure_random.bytes(16);
-        data := new _int64[16];
-        for(i : _int64 = 0; i < 16; i++) {
+        data := new long[16];
+        for(i : long = 0; i < 16; i++) {
             data[i] = raw[i] & 255;
         }
         return new uuid(stamp_version_4(data));
@@ -59,15 +59,15 @@ class uuid {
      * seed gives the same sequence of uuids.
      */
     static def random(generator: seeded_random): uuid {
-        data := new _int64[16];
-        for(i : _int64 = 0; i < 16; i++) {
+        data := new long[16];
+        for(i : long = 0; i < 16; i++) {
             data[i] = generator.next_int(256);
         }
         return new uuid(stamp_version_4(data));
     }
 
     /** overwrite the six fixed bits: version 4 in byte 6, variant "10" in byte 8 */
-    private static def stamp_version_4(data: _int64[]): _int64[] {
+    private static def stamp_version_4(data: long[]): long[] {
         data[6] = (data[6] & 15) | 64;          // 0100 xxxx
         data[8] = (data[8] & 63) | 128;         // 10xx xxxx
         return data;
@@ -78,13 +78,13 @@ class uuid {
      * Throws illegal_argument_exception when the array does not hold
      * exactly 16 numbers in 0 .. 255.
      */
-    static def from_bytes(values: _int64[]): uuid {
+    static def from_bytes(values: long[]): uuid {
         if(sizeof(values) != 16)
             throw new illegal_argument_exception("uuid: 16 bytes are needed");
 
-        data := new _int64[16];
-        for(i : _int64 = 0; i < 16; i++) {
-            value : _int64 = values[i];
+        data := new long[16];
+        for(i : long = 0; i < 16; i++) {
+            value : long = values[i];
             if(value < 0 || value > 255)
                 throw new illegal_argument_exception("uuid: a byte must be a whole number in 0 .. 255");
             data[i] = value;
@@ -103,18 +103,18 @@ class uuid {
         if(text.size() != 36)
             throw new parse_exception("uuid: a uuid has 36 characters: " + text);
 
-        data := new _int64[16];
-        index : _int64 = 0;
-        position : _int64 = 0;
+        data := new long[16];
+        index : long = 0;
+        position : long = 0;
 
         while(position < 36) {
             if(position == 8 || position == 13 || position == 18 || position == 23) {
-                if(text.at(position).value != '-')
+                if(text.at(position) != '-')
                     throw new parse_exception("uuid: expected '-' at position " + snprintf('l', position, 0) + ": " + text);
                 position++;
             } else {
-                high : _int64 = character.digit_value(text.at(position).value, 16);
-                low : _int64 = character.digit_value(text.at(position + 1).value, 16);
+                high : long = character.digit_value(text.at(position), 16);
+                low : long = character.digit_value(text.at(position + 1), 16);
                 if(high < 0 || low < 0)
                     throw new parse_exception("uuid: not a hexadecimal digit: " + text);
                 data[index++] = high * 16 + low;
@@ -139,7 +139,7 @@ class uuid {
     }
 
     /** the version number 0 .. 15: the top four bits of byte 6 (4 for random uuids, 0 for nil) */
-    def version_number(): _int64 {
+    def version_number(): long {
         return bytes[6] >> 4;
     }
 
@@ -148,8 +148,8 @@ class uuid {
      * are "10"), 0 for the old NCS layout ("0x"), 6 for Microsoft GUIDs
      * ("110") and 7 for the reserved pattern ("111").
      */
-    def variant(): _int64 {
-        top : _int64 = bytes[8] >> 5;          // the top three bits
+    def variant(): long {
+        top : long = bytes[8] >> 5;          // the top three bits
         if(top < 4) return 0;
         if(top < 6) return 2;
         return top;
@@ -157,16 +157,16 @@ class uuid {
 
     /** true for the nil uuid (all bits zero) */
     def is_nil(): bool {
-        for(i : _int64 = 0; i < 16; i++) {
+        for(i : long = 0; i < 16; i++) {
             if(bytes[i] != 0) return false;
         }
         return true;
     }
 
     /** a copy of the 16 bytes, most significant first */
-    def to_bytes(): _int64[] {
-        result := new _int64[16];
-        for(i : _int64 = 0; i < 16; i++) {
+    def to_bytes(): long[] {
+        result := new long[16];
+        for(i : long = 0; i < 16; i++) {
             result[i] = bytes[i];
         }
         return result;
@@ -176,8 +176,8 @@ class uuid {
      * Three-way comparison, byte by byte from the most significant: -1, 0
      * or 1. This is the same order as comparing the text forms.
      */
-    def compare_to(other: uuid): decimal {
-        for(i : _int64 = 0; i < 16; i++) {
+    def compare_to(other: uuid): double {
+        for(i : long = 0; i < 16; i++) {
             if(bytes[i] != other.bytes[i]) {
                 if(bytes[i] < other.bytes[i]) return 0 - 1;
                 return 1;
@@ -208,10 +208,10 @@ class uuid {
 
     /** the text form in small letters: "123e4567-e89b-42d3-a456-426614174000" */
     override def to_string(): string? {
-        text := new _int8[36];
-        position : _int64 = 0;
+        text := new char[36];
+        position : long = 0;
 
-        for(i : _int64 = 0; i < 16; i++) {
+        for(i : long = 0; i < 16; i++) {
             if(i == 4 || i == 6 || i == 8 || i == 10) {
                 text[position++] = '-';
             }
@@ -222,9 +222,9 @@ class uuid {
     }
 
     /** a hash code over all 16 bytes (equal uuids have equal hashes) */
-    override def hash_code() : _int64 {
-        result : _int64 = 17;
-        for(i : _int64 = 0; i < 16; i++) {
+    override def hash_code() : long {
+        result : long = 17;
+        for(i : long = 0; i < 16; i++) {
             result = (result * 31 + bytes[i]) % 2147483647;
         }
         return result;

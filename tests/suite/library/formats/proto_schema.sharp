@@ -9,11 +9,11 @@ import ( std.testing, std.io, std.data, std.proto, std.math )
  * source that to_sharp writes.
  */
 
-def hx(bytes: _int8[]) : string {
+def hx(bytes: char[]) : string {
     return hex.encode_bytes(bytes);
 }
 
-def bx(text: string) : _int8[] {
+def bx(text: string) : char[] {
     return hex.decode_bytes(text)!!;
 }
 
@@ -84,7 +84,7 @@ class phone_number {
 @proto_message
 class person {
     @proto_field(1) name : string = "";
-    @proto_field(2) id : _int32 = 0;
+    @proto_field(2) id : int = 0;
     @proto_field(3) email : string = "";
     @proto_field(4) phones : list<phone_number> = new list<phone_number>();
 }
@@ -279,7 +279,7 @@ tests "suite.library.formats.proto_schema" {
         }
         test "messages nested too deep" {
             text := "";
-            for(i : _int64 = 0; i < 40; i++) {
+            for(i : long = 0; i < 40; i++) {
                 text = text + "message M" + io_strings.int_to_string(i) + " { ";
             }
             text = text + io_strings.repeat("} ", 40);
@@ -295,8 +295,8 @@ tests "suite.library.formats.proto_schema" {
             must_fail("enum E { A = 2147483648; }");
         }
         test "binary garbage" {
-            bytes := new _int8[64];
-            for(i : _int64 = 0; i < 64; i++) {
+            bytes := new char[64];
+            for(i : long = 0; i < 64; i++) {
                 bytes[i] = (i * 37 + 11) % 256 - 128;
             }
             try {
@@ -435,7 +435,7 @@ tests "suite.library.formats.proto_schema" {
         test "an unknown message name" {
             schema := proto_schema.parse(tutorial());
             expect_throws<proto_exception>() { schema.encode("Nothing", j(`{}`)); };
-            expect_throws<proto_exception>() { schema.decode("Nothing", new _int8[0]); };
+            expect_throws<proto_exception>() { schema.decode("Nothing", new char[0]); };
         }
         test "a message name that two messages share" {
             schema := proto_schema.parse("syntax = \"proto3\"; message A { message M { int32 x = 1; } } message B { message M { int32 y = 1; } }");
@@ -474,13 +474,13 @@ tests "suite.library.formats.proto_schema" {
         test "a string that is not UTF-8" {
             schema := proto_schema.parse("syntax = \"proto3\"; message M { string a = 1; }");
             doc := json_value.new_object();
-            doc.put_string("a", new string(new _int8[] { 0 - 1 }, 0, 1));
+            doc.put_string("a", new string(new char[] { 0 - 1 }, 0, 1));
             expect_throws<proto_exception>() { schema.encode("M", doc); };
         }
         test "messages nested too deep" {
             schema := proto_schema.parse("syntax = \"proto3\"; message N { N n = 1; }");
             value := json_value.new_object();
-            for(i : _int64 = 0; i < 150; i++) {
+            for(i : long = 0; i < 150; i++) {
                 value = json_value.new_object().put("n", value);
             }
             expect_throws<proto_exception>() { schema.encode("N", value); };
@@ -500,13 +500,13 @@ tests "suite.library.formats.proto_schema" {
         test "messages nested too deep" {
             schema := proto_schema.parse("syntax = \"proto3\"; message N { N n = 1; }");
             inner : string = "";
-            for(i : _int64 = 0; i < 200; i++) {
+            for(i : long = 0; i < 200; i++) {
                 length := inner.size() / 2;
                 varint : string = "";
                 if(length < 128) {
-                    varint = hex.encode_bytes(new _int8[] { length });
+                    varint = hex.encode_bytes(new char[] { length });
                 } else {
-                    varint = hex.encode_bytes(new _int8[] { (length & 127) - 128, length >> 7 });
+                    varint = hex.encode_bytes(new char[] { (length & 127) - 128, length >> 7 });
                 }
                 inner = "0a" + varint + inner;
             }
@@ -514,10 +514,10 @@ tests "suite.library.formats.proto_schema" {
         }
         test "noise does not crash" {
             schema := proto_schema.parse(tutorial());
-            seed : _int64 = 31337;
-            for(round : _int64 = 0; round < 300; round++) {
-                bytes := new _int8[40];
-                for(i : _int64 = 0; i < 40; i++) {
+            seed : long = 31337;
+            for(round : long = 0; round < 300; round++) {
+                bytes := new char[40];
+                for(i : long = 0; i < 40; i++) {
                     seed = (seed * 1103515245 + 12345) % 2147483648;
                     bytes[i] = (seed / 65536) % 256 - 128;
                 }
@@ -531,7 +531,7 @@ tests "suite.library.formats.proto_schema" {
             text := proto_schema.parse(tutorial()).to_sharp("tutorial_messages");
             expect(text).should_be("mod tutorial_messages;\n\nimport ( std.proto )\n\n// written by std.proto#proto_code from a .proto file: the messages as classes, the enums as enums\n\n"
                 + "enum person_phone_type { mobile, home, work }\n\n"
-                + "@proto_message\nclass person {\n    @proto_field(1) name : string = \"\";\n    @proto_field(2) id : _int32 = 0;\n    @proto_field(3) email : string = \"\";\n    @proto_field(4) phones : list<person_phone_number> = new list<person_phone_number>();\n}\n\n"
+                + "@proto_message\nclass person {\n    @proto_field(1) name : string = \"\";\n    @proto_field(2) id : int = 0;\n    @proto_field(3) email : string = \"\";\n    @proto_field(4) phones : list<person_phone_number> = new list<person_phone_number>();\n}\n\n"
                 + "@proto_message\nclass person_phone_number {\n    @proto_field(1) number : string = \"\";\n    @proto_field(2) type : person_phone_type = person_phone_type.mobile;\n}\n\n"
                 + "@proto_message\nclass address_book {\n    @proto_field(1) people : list<person> = new list<person>();\n}\n\n");
         }
@@ -540,15 +540,15 @@ tests "suite.library.formats.proto_schema" {
                 optional string a = 1; sint32 b = 2; fixed64 c = 3; float d = 4; map<string, int64> e = 5; oneof x { int32 f = 6; M g = 7; } M h = 8; repeated bytes_holder i = 9; }
                 message bytes_holder { bytes data = 1; }`).to_sharp("m");
             expect(text).should_be("mod m;\n\nimport ( std.proto )\n\n// written by std.proto#proto_code from a .proto file: the messages as classes, the enums as enums\n\n"
-                + "@proto_message\nclass m {\n    @proto_field(1) a : string? = null;\n    @proto_field(2, \"sint32\") b : _int32 = 0;\n    @proto_field(3, \"fixed64\") c : _uint64 = 0;\n    @proto_field(4, \"float\") d : decimal = 0;\n"
-                + "    @proto_field(5) e : hash_map<string, _int64> = new hash_map<string, _int64>();\n    @proto_field(6) f : _int32? = null;\n    @proto_field(7) g : m? = null;\n    @proto_field(8) h : m? = null;\n    @proto_field(9) i : list<bytes_holder> = new list<bytes_holder>();\n}\n\n"
-                + "@proto_message\nclass bytes_holder {\n    @proto_field(1) data : _int8[] = new _int8[0];\n}\n\n");
+                + "@proto_message\nclass m {\n    @proto_field(1) a : string? = null;\n    @proto_field(2, \"sint32\") b : int = 0;\n    @proto_field(3, \"fixed64\") c : ulong = 0;\n    @proto_field(4, \"float\") d : double = 0;\n"
+                + "    @proto_field(5) e : hash_map<string, long> = new hash_map<string, long>();\n    @proto_field(6) f : int? = null;\n    @proto_field(7) g : m? = null;\n    @proto_field(8) h : m? = null;\n    @proto_field(9) i : list<bytes_holder> = new list<bytes_holder>();\n}\n\n"
+                + "@proto_message\nclass bytes_holder {\n    @proto_field(1) data : char[] = new char[0];\n}\n\n");
         }
         test "proto2 fields may be missing" {
             text := proto_schema.parse("syntax = \"proto2\"; message M { required int32 a = 1; optional string b = 2; repeated int32 c = 3; }").to_sharp("m");
-            expect_true(io_strings.contains(text, "@proto_field(1) a : _int32? = null;"));
+            expect_true(io_strings.contains(text, "@proto_field(1) a : int? = null;"));
             expect_true(io_strings.contains(text, "@proto_field(2) b : string? = null;"));
-            expect_true(io_strings.contains(text, "@proto_field(3) c : list<_int32> = new list<_int32>();"));
+            expect_true(io_strings.contains(text, "@proto_field(3) c : list<int> = new list<int>();"));
         }
         test "an enum with gaps gets place holders" {
             text := proto_schema.parse("syntax = \"proto3\"; enum Level { LOW = 0; HIGH = 3; } message M { Level l = 1; }").to_sharp("m");
@@ -570,9 +570,9 @@ tests "suite.library.formats.proto_schema" {
         }
         test "names that are keywords" {
             text := proto_schema.parse("syntax = \"proto3\"; message M { int32 new = 1; string class = 2; int32 base = 3; }").to_sharp("m");
-            expect_true(io_strings.contains(text, "new_ : _int32"));
+            expect_true(io_strings.contains(text, "new_ : int"));
             expect_true(io_strings.contains(text, "class_ : string"));
-            expect_true(io_strings.contains(text, "base_ : _int32"));
+            expect_true(io_strings.contains(text, "base_ : int"));
         }
         test "snake case of names" {
             expect(proto_code.snake("OrderLine")).should_be("order_line");

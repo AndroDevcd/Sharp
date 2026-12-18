@@ -45,7 +45,7 @@ def check_platform_functions(session: analysis_session, analysed: analysed_progr
     platform := declared as sharp_class;
     analysed.platform_class = platform;
 
-    for(i : _int64 = 0; i < platform.functions.size(); i++) {
+    for(i : long = 0; i < platform.functions.size(); i++) {
         function := platform.functions.at(i);
         if(function.name == "srt_init") { analysed.startup_function = function; }
         if(function.name == "static_init" || function.name == "tls_init" || function.name == "annotation_init") {
@@ -57,7 +57,7 @@ def check_platform_functions(session: analysis_session, analysed: analysed_progr
 
 /** E0961 when a function the code generator fills in has a statement or an expression body */
 def check_stays_empty(session: analysis_session, function: sharp_function) {
-    has_code : _int64 = function.expression >= 0;
+    has_code : long = function.expression >= 0;
     if(function.bound_body != null && function.bound_body!!.kind == BS_BLOCK) {
         body : bound_statement = function.bound_body!!;
         if((body as bound_block).statements.size() > 0) { has_code = 1; }

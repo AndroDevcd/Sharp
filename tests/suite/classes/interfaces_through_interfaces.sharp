@@ -9,28 +9,28 @@ import ( std.testing )
  * their base classes, not at the interfaces of those interfaces: `is` said
  * false and `as` threw class_cast_exception.)
  */
-interface shape { def area() : decimal; }
-interface solid : shape { def volume() : decimal; }
-interface heavy : solid { def weight() : decimal; }
+interface shape { def area() : double; }
+interface solid : shape { def volume() : double; }
+interface heavy : solid { def weight() : double; }
 interface other { def nothing(); }
 
 class cube : solid {
-    override def area() : decimal { return 6; }
-    override def volume() : decimal { return 1; }
+    override def area() : double { return 6; }
+    override def volume() : double { return 1; }
 }
 
 class lead_cube : heavy {
-    override def area() : decimal { return 24; }
-    override def volume() : decimal { return 8; }
-    override def weight() : decimal { return 90; }
+    override def area() : double { return 24; }
+    override def volume() : double { return 8; }
+    override def weight() : double { return 90; }
 }
 
 class small_cube base cube { }
 
-def is_shape(o: object) : decimal { return (o is shape) ? 1 : 0; }
-def is_solid(o: object) : decimal { return (o is solid) ? 1 : 0; }
-def is_heavy(o: object) : decimal { return (o is heavy) ? 1 : 0; }
-def is_other(o: object) : decimal { return (o is other) ? 1 : 0; }
+def is_shape(o: object) : double { return (o is shape) ? 1 : 0; }
+def is_solid(o: object) : double { return (o is solid) ? 1 : 0; }
+def is_heavy(o: object) : double { return (o is heavy) ? 1 : 0; }
+def is_other(o: object) : double { return (o is other) ? 1 : 0; }
 
 tests "suite.classes.interfaces_through_interfaces" {
     test "one step: the interface the class names" { expect(is_solid(new cube())).should_be(1); }

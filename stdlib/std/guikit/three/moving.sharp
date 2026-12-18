@@ -21,15 +21,15 @@ import (
  */
 class flock base thing {
     original : thing;               // the thing they are copies of
-    wanted : _int64 = 0;
-    reach : decimal = 6;            // how far from the middle the outermost swim
-    tall : decimal = 0.35;          // how high the flock is, against its width
+    wanted : long = 0;
+    reach : double = 6;            // how far from the middle the outermost swim
+    tall : double = 0.35;          // how high the flock is, against its width
     private placed : bool = false;
 
     private static keys : list<string> = new list<string>();
-    private static ids : list<long> = new list<long>();
+    private static ids : list<long_ref> = new list<long_ref>();
 
-    flock(of: thing, how_many: _int64) {
+    flock(of: thing, how_many: long) {
         stage.adopt(self);
         original = of;
         wanted = how_many;
@@ -42,7 +42,7 @@ class flock base thing {
     }
 
     /** how far from the middle the outermost swim, in metres */
-    def spread(metres: decimal) : self {
+    def spread(metres: double) : self {
         reach = metres;
         placed = false;
         thing.changes = thing.changes + 1;
@@ -50,7 +50,7 @@ class flock base thing {
     }
 
     /** how fast they go, in metres a second (below 0: the other way round) */
-    def speed(metres_a_second: decimal) : self {
+    def speed(metres_a_second: double) : self {
         flock_speed = metres_a_second;
         thing.changes = thing.changes + 1;
         return self;
@@ -64,14 +64,14 @@ class flock base thing {
         if(placed || wanted <= 0) { return; }
         placed = true;
         key : string = "" + wanted + " " + reach + " " + tall + " " + model;
-        for(i : _int64 = 0; i < keys.size(); i++) {
+        for(i : long = 0; i < keys.size(); i++) {
             if(keys.at(i) == key) { copies = ids.at(i).value; return; }
         }
-        places := new decimal[wanted * 5];
-        for(i : _int64 = 0; i < wanted; i++) {
+        places := new double[wanted * 5];
+        for(i : long = 0; i < wanted; i++) {
             // (more of them towards the middle, none right at it)
-            far : decimal = reach * (0.18 + 0.82 * sqrt(flock_chance(i * 3.1)));
-            turn : decimal = flock_chance(i * 7.7 + 1) * PI_VALUE * 2;
+            far : double = reach * (0.18 + 0.82 * sqrt(flock_chance(i * 3.1)));
+            turn : double = flock_chance(i * 7.7 + 1) * PI_VALUE * 2;
             places[i * 5] = cos(turn) * far;
             places[i * 5 + 1] = (flock_chance(i * 5.3 + 2) - 0.5) * 2 * reach * tall;
             places[i * 5 + 2] = sin(turn) * far;
@@ -80,7 +80,7 @@ class flock base thing {
         }
         copies = g3_copies(places, wanted);
         keys.add(key);
-        ids.add(new long(copies));
+        ids.add(new long_ref(copies));
     }
 }
 
@@ -98,7 +98,7 @@ class flock base thing {
  * with distance like everything else.
  */
 class motes base thing {
-    motes(how_many: _int64) {
+    motes(how_many: long) {
         stage.adopt(self);
         mote_count = how_many;
         size_x = 0.03;          // how large one is
@@ -108,28 +108,28 @@ class motes base thing {
     }
 
     /** how large one is, in metres (they vary a little) */
-    def size(metres: decimal) : self {
+    def size(metres: double) : self {
         size_x = metres;
         thing.changes = thing.changes + 1;
         return self;
     }
 
     /** how far from the eye they reach, in metres */
-    def within(metres: decimal) : self {
+    def within(metres: double) : self {
         size_y = metres * 2;
         thing.changes = thing.changes + 1;
         return self;
     }
 
     /** drifting up at so many metres a second (below 0: falling) */
-    def rising(metres_a_second: decimal) : self {
+    def rising(metres_a_second: double) : self {
         bob_height = metres_a_second;
         thing.changes = thing.changes + 1;
         return self;
     }
 
     /** how far one wanders about as it goes, in metres */
-    def wander(metres: decimal) : self {
+    def wander(metres: double) : self {
         size_z = metres;
         thing.changes = thing.changes + 1;
         return self;
@@ -143,7 +143,7 @@ class motes base thing {
     }
 }
 
-local def flock_chance(n: decimal) : decimal {
-    v : decimal = sin(n * 12.9898 + 1.7) * 43758.5453;
+local def flock_chance(n: double) : double {
+    v : double = sin(n * 12.9898 + 1.7) * 43758.5453;
     return v - floor(v);
 }

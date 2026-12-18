@@ -10,25 +10,25 @@ import ( std.testing )
  */
 
 // ---- globals
-counter : decimal = 0;
-start : decimal = 100;
-twice_start : decimal = start * 2;
-ratio : decimal = 0.75;
+counter : double = 0;
+start : double = 100;
+twice_start : double = start * 2;
+ratio : double = 0.75;
 title := "global title";
-boxed_count : int = 40;
-table : decimal[] = new decimal[3];
-hidden : decimal = 7;
-unset_number : decimal;
-first : decimal = 1, second = 2, third = 3;
+boxed_count : int_ref = 40;
+table : double[] = new double[3];
+hidden : double = 7;
+unset_number : double;
+first : double = 1, second = 2, third = 3;
 
-const LIMIT : decimal = 10;
+const LIMIT : double = 10;
 const GREETING := "hello";
 const DOZEN := 12;
 
 /** `localized` gives every thread its own copy (Sharp's thread-local storage) */
-localized per_thread : decimal = 5;
+localized per_thread : double = 5;
 
-def next(): decimal {
+def next(): double {
     counter++;
     return counter;
 }
@@ -37,9 +37,9 @@ def reset() {
     counter = 0;
 }
 
-def read_start(): decimal { return start; }
-def read_hidden(): decimal { return hidden; }
-def read_per_thread(): decimal { return per_thread; }
+def read_start(): double { return start; }
+def read_hidden(): double { return hidden; }
+def read_per_thread(): double { return per_thread; }
 
 def change_globals() {
     start = 150;
@@ -50,25 +50,25 @@ def change_globals() {
 }
 
 /** assigning to a parameter changes only the function's own copy */
-def add_one(n: decimal): decimal {
+def add_one(n: double): double {
     n = n + 1;
     return n;
 }
 
 /** a parameter with the name of a global hides the global */
-def use_parameter(hidden: decimal): decimal {
+def use_parameter(hidden: double): double {
     return hidden * 2;
 }
 
 /** every call starts with new locals */
-def fresh_local(): decimal {
-    n : decimal;
+def fresh_local(): double {
+    n : double;
     n += 3;
     return n;
 }
 
-def area(width: decimal, height: decimal): decimal {
-    result : decimal = width * height;
+def area(width: double, height: double): double {
+    result : double = width * height;
     return result;
 }
 
@@ -78,66 +78,66 @@ def restore_globals() {
     start = 100;
     title = "global title";
     boxed_count = 40;
-    table = new decimal[3];
+    table = new double[3];
     per_thread = 5;
 }
 
 tests "suite.language.variables" {
     // ---- a local with a type
     test "x : var = 1" {
-        x : decimal = 1;
+        x : double = 1;
         expect(x).should_be(1);
     }
     test "assigned again" {
-        x : decimal = 1;
+        x : double = 1;
         x = 2;
         expect(x).should_be(2);
     }
     test "x = x + 10" {
-        x : decimal = 2;
+        x : double = 2;
         x = x + 10;
         expect(x).should_be(12);
     }
     test "a fraction" {
-        fraction : decimal = 2.5;
+        fraction : double = 2.5;
         expect(fraction).should_be(2.5);
     }
     test "a negative number" {
-        negative : decimal = 0 - 8;
+        negative : double = 0 - 8;
         expect(negative).should_be(0 - 8);
     }
     test "declared from an expression" {
-        x : decimal = 12;
-        from_expression : decimal = x * 2 + 1;
+        x : double = 12;
+        from_expression : double = x * 2 + 1;
         expect(from_expression).should_be(25);
     }
     test "declared from a function call" {
-        from_call : decimal = area(3, 4);
+        from_call : double = area(3, 4);
         expect(from_call).should_be(12);
     }
 
     // ---- a local without a value starts at 0
     test "x : var; is 0" {
-        empty : decimal;
+        empty : double;
         expect(empty).should_be(0);
     }
     test "x : var; can be assigned later" {
-        empty : decimal;
+        empty : double;
         empty = 9;
         expect(empty).should_be(9);
     }
 
     // ---- one variable does not follow another
     test "b := a, then a = 6: a has the new value, b still has the old one" {
-        a : decimal = 5;
-        b : decimal = a;
+        a : double = 5;
+        b : double = a;
         a = 6;
         expect(a).named("a").should_be(6);
         expect(b).named("b").should_be(5);
     }
     test "b++ does not change a" {
-        a : decimal = 5;
-        b : decimal = a;
+        a : double = 5;
+        b : double = a;
         a = 6;
         b++;
         expect(a).should_be(6);
@@ -150,7 +150,7 @@ tests "suite.language.variables" {
     }
     test "z := 1 is an int object" {
         z := 1;
-        expect(z.value).should_be(1);
+        expect(z).should_be(1);
     }
     test "z := 1 prints without decimals" {
         z := 1;
@@ -158,11 +158,11 @@ tests "suite.language.variables" {
     }
     test "d := 2.5 is a double object" {
         d := 2.5;
-        expect(d.value).should_be(2.5);
+        expect(d).should_be(2.5);
     }
     test "c := 'a' is a char object" {
         c := 'a';
-        expect(c.value).should_be(97);
+        expect(c).should_be(97);
     }
     test "c := 'a' prints as a character" {
         c := 'a';
@@ -184,19 +184,19 @@ tests "suite.language.variables" {
 
     // ---- the number objects
     test "int" {
-        i : int = 42;
+        i : int_ref = 42;
         expect(i.value).should_be(42);
     }
     test "long holds more than 32 bits" {
-        l : long = 5000000000;
+        l : long_ref = 5000000000;
         expect(l.value).should_be(5000000000);
     }
     test "double" {
-        dd : double = 1.5;
+        dd : double_ref = 1.5;
         expect(dd.value).should_be(1.5);
     }
     test "char" {
-        ch : char = 'z';
+        ch : char_ref = 'z';
         expect(ch.value).should_be(122);
     }
     test "bool" {
@@ -204,14 +204,14 @@ tests "suite.language.variables" {
         expect_false(flag);
     }
     test "int assigned again" {
-        i : int = 42;
+        i : int_ref = 42;
         i = 43;
         expect(i.value).should_be(43);
     }
     test "an object's number in a var" {
-        i : int = 42;
+        i : int_ref = 42;
         i = 43;
-        back : decimal = i.value;
+        back : double = i.value;
         expect(back).should_be(43);
     }
 
@@ -313,19 +313,19 @@ tests "suite.language.variables" {
     test "a global const" { expect(LIMIT).should_be(10); }
     test "a const in arithmetic" { expect(LIMIT * 2 + 1).should_be(21); }
     test "a const string" { expect(GREETING).should_be("hello"); }
-    test "a const made with :=" { expect(DOZEN.value).should_be(12); }
+    test "a const made with :=" { expect(DOZEN).should_be(12); }
     test "a local const" {
-        const local_limit : decimal = 4;
+        const local_limit : double = 4;
         expect(local_limit).should_be(4);
     }
     test "a local const made with :=" {
         const local_dozen := 12;
-        expect(local_dozen.value).should_be(12);
+        expect(local_dozen).should_be(12);
     }
     test "consts in a loop" {
-        const local_limit : decimal = 4;
-        total : decimal = 0;
-        for(n : decimal = 0; n < LIMIT; n++) {
+        const local_limit : double = 4;
+        total : double = 0;
+        for(n : double = 0; n < LIMIT; n++) {
             total += local_limit;
         }
         expect(total).should_be(40);
@@ -333,15 +333,15 @@ tests "suite.language.variables" {
 
     // ---- a local hides a global with the same name
     test "the local" {
-        hidden : decimal = 99;
+        hidden : double = 99;
         expect(hidden).should_be(99);
     }
     test "functions still see the global" {
-        hidden : decimal = 99;
+        hidden : double = 99;
         expect(read_hidden()).should_be(7);
     }
     test "assigning changes the local, not the global" {
-        hidden : decimal = 99;
+        hidden : double = 99;
         hidden = 100;
         expect(hidden).named("the local").should_be(100);
         expect(read_hidden()).named("the global").should_be(7);
@@ -350,7 +350,7 @@ tests "suite.language.variables" {
 
     // ---- parameters are copies
     test "add_one(original), and original did not change" {
-        original : decimal = 1;
+        original : double = 1;
         expect(add_one(original)).should_be(2);
         expect(original).named("original").should_be(1);
     }
@@ -368,28 +368,28 @@ tests "suite.language.variables" {
     //      blocks side by side can use the same name
     test "two blocks side by side, one name" {
         {
-            inner : decimal = 1;
+            inner : double = 1;
             expect(inner).named("first block").should_be(1);
         }
         {
-            inner : decimal = 2;
+            inner : double = 2;
             expect(inner).named("second block").should_be(2);
         }
     }
     test "in an if branch" {
-        x : decimal = 12;
+        x : double = 12;
         if(x == 12) {
-            branch : decimal = 3;
+            branch : double = 3;
             expect(branch).should_be(3);
         } else {
-            branch : decimal = 4;
+            branch : double = 4;
             fail_test("the else branch ran");
         }
     }
 
     // ---- a block can read and change the variables around it
     test "changed in nested blocks" {
-        outside : decimal = 1;
+        outside : double = 1;
         {
             outside = outside + 1;
             {
@@ -401,12 +401,12 @@ tests "suite.language.variables" {
 
     // ---- a variable declared in a loop body is new every time round
     test "locals of a loop body" {
-        total : decimal = 0;
-        for(n : decimal = 0; n < 3; n++) {
-            fresh : decimal;
+        total : double = 0;
+        for(n : double = 0; n < 3; n++) {
+            fresh : double;
             fresh++;
             total += fresh;
-            ten : decimal = 10;
+            ten : double = 10;
             ten += n;
             total += ten;
         }
@@ -415,7 +415,7 @@ tests "suite.language.variables" {
 
     // ---- thread-local storage in a local
     test "a localized local" {
-        localized own : decimal = 3;
+        localized own : double = 3;
         own++;
         expect(own).should_be(4);
     }
@@ -425,44 +425,44 @@ tests "suite.language.variables" {
     test "second of three globals" { expect(second).should_be(2); }
     test "third of three globals" { expect(third).should_be(3); }
     test "p : var = 1, q; gives p its value" {
-        p : decimal = 1, q;
+        p : double = 1, q;
         expect(p).should_be(1);
     }
     test "p : var = 1, q; and q starts at 0" {
-        p : decimal = 1, q;
+        p : double = 1, q;
         expect(q).should_be(0);
     }
     test "q assigned later" {
-        p : decimal = 1, q;
+        p : double = 1, q;
         q = 2;
         expect(q).should_be(2);
     }
     test "p unchanged when q is assigned" {
-        p : decimal = 1, q;
+        p : double = 1, q;
         q = 2;
         expect(p).should_be(1);
     }
 
     // ---- assignment is an expression
     test "m = n = 5 sets m and n" {
-        m : decimal = 0;
-        n : decimal = 0;
+        m : double = 0;
+        n : double = 0;
         m = n = 5;
         expect(m).named("m").should_be(5);
         expect(n).named("n").should_be(5);
     }
     test "(m = 7) + 1, and m is 7" {
-        m : decimal = 5;
-        k : decimal = (m = 7) + 1;
+        m : double = 5;
+        k : double = (m = 7) + 1;
         expect(k).should_be(8);
         expect(m).named("m").should_be(7);
     }
 
     // ---- swapping through a third variable
     test "swapping through a third variable" {
-        left : decimal = 1;
-        right : decimal = 2;
-        keep : decimal = left;
+        left : double = 1;
+        right : double = 2;
+        keep : double = left;
         left = right;
         right = keep;
         expect(left).named("left after the swap").should_be(2);
@@ -471,27 +471,27 @@ tests "suite.language.variables" {
 
     // ---- names
     test "names with _, capitals and digits" {
-        with_underscore : decimal = 1;
-        camelCase : decimal = 2;
-        name2 : decimal = 3;
-        UPPER : decimal = 4;
+        with_underscore : double = 1;
+        camelCase : double = 2;
+        name2 : double = 3;
+        UPPER : double = 4;
         expect(with_underscore + camelCase + name2 + UPPER).should_be(10);
     }
 
     // ---- many locals at once
     test "twelve locals" {
-        v1 : decimal = 1;
-        v2 : decimal = 2;
-        v3 : decimal = 3;
-        v4 : decimal = 4;
-        v5 : decimal = 5;
-        v6 : decimal = 6;
-        v7 : decimal = 7;
-        v8 : decimal = 8;
-        v9 : decimal = 9;
-        v10 : decimal = 10;
-        v11 : decimal = 11;
-        v12 : decimal = 12;
+        v1 : double = 1;
+        v2 : double = 2;
+        v3 : double = 3;
+        v4 : double = 4;
+        v5 : double = 5;
+        v6 : double = 6;
+        v7 : double = 7;
+        v8 : double = 8;
+        v9 : double = 9;
+        v10 : double = 10;
+        v11 : double = 11;
+        v12 : double = 12;
         expect(v1 + v2 + v3 + v4 + v5 + v6 + v7 + v8 + v9 + v10 + v11 + v12).named("the sum").should_be(78);
         expect(v1 * 100 + v12).named("the first and the last").should_be(112);
     }

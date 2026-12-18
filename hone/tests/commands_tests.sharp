@@ -934,7 +934,7 @@ tests "hone.list" {
         fx.commands(app).list();
 
         expect(fx.context.out.lines().at(0)).should_be("app  (3 packages)");
-        count : _int64 = 0;
+        count : long = 0;
         foreach(line in fx.context.out.lines()) { if(line.contains("github.com/a/shared")) { count++; } }
         expect(count).should_be(1);
     }
@@ -958,7 +958,7 @@ tests "hone.list" {
     test "more than 50 packages at a console ask first; a no prints nothing, a yes prints them all" {
         fx := new fixture();
         rows := new list<listed_package>();
-        for(i : _int64 = 0; i < 51; i++) { rows.add(listed_package.plain("github.com/a/p" + i, "1.0.0", 1024)); }
+        for(i : long = 0; i < 51; i++) { rows.add(listed_package.plain("github.com/a/p" + i, "1.0.0", 1024)); }
         fx.context.out.console = true;
         fx.context.answers.add("n");
         expect_false(package_listing.show(fx.context, "app  (51 packages)", "app", rows));
@@ -973,7 +973,7 @@ tests "hone.list" {
     test "more than 50 packages in a pipe or a file are all printed, with no question" {
         fx := new fixture();
         rows := new list<listed_package>();
-        for(i : _int64 = 0; i < 80; i++) { rows.add(listed_package.plain("github.com/a/p" + i, "1.0.0", 1024)); }
+        for(i : long = 0; i < 80; i++) { rows.add(listed_package.plain("github.com/a/p" + i, "1.0.0", 1024)); }
         fx.context.out.console = false;
         expect_true(package_listing.show(fx.context, "app  (80 packages)", "app", rows));
         expect_false(fx.said().contains("Show all"));
@@ -983,7 +983,7 @@ tests "hone.list" {
     test "exactly 50 packages at a console are not asked about" {
         fx := new fixture();
         rows := new list<listed_package>();
-        for(i : _int64 = 0; i < 50; i++) { rows.add(listed_package.plain("github.com/a/p" + i, "1.0.0", 1024)); }
+        for(i : long = 0; i < 50; i++) { rows.add(listed_package.plain("github.com/a/p" + i, "1.0.0", 1024)); }
         fx.context.out.console = true;
         expect_true(package_listing.show(fx.context, "app  (50 packages)", "app", rows));
         expect_false(fx.said().contains("Show all"));

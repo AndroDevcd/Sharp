@@ -38,13 +38,13 @@ def fixed3(x: var) : string {
 def main(args: string[]) {
     megabytes : var = 16;
     rounds : var = 10;
-    if(sizeof(args) > 0) { megabytes = int.parse(args[0]); }
-    if(sizeof(args) > 1) { rounds = int.parse(args[1]); }
+    if(sizeof(args) > 0) { megabytes = int_ref.parse(args[0]); }
+    if(sizeof(args) > 1) { rounds = int_ref.parse(args[1]); }
 
     // one block of 32768 lines, then the block over and over
     tail : string = ",abcdefghijklmnopqrstuv\n";
     letters := tail.get_data();
-    block := new _int8[32768 * 32];
+    block := new char[32768 * 32];
     for(i : var = 0; i < 32768; i++) {
         at : var = i * 32;
         rest : var = i;
@@ -55,7 +55,7 @@ def main(args: string[]) {
         }
         for(k : var = 0; k < 24; k++) { block[at + 8 + k] = letters[k]; }
     }
-    bytes := new _int8[megabytes * 32768 * 32];
+    bytes := new char[megabytes * 32768 * 32];
     for(i : var = 0; i < megabytes; i++) {
         memcopy(block, bytes, i * 32768 * 32, 0, 32768 * 32);
     }

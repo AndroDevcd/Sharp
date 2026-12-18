@@ -14,15 +14,15 @@ import ( std.testing, std.di, std.io, std.system, platform )
 interface note_store {
     def load() : list<string>;
     def save(note: string);
-    def remove(note: string) : _int64;
+    def remove(note: string) : long;
     def title() : string;
 }
 
 // functions that give back number OBJECTS: returns(4) must reach them as one
 interface gauge {
-    def level() : int;
-    def total() : long;
-    def reading() : int?;
+    def level() : int_ref;
+    def total() : long_ref;
+    def reading() : int_ref?;
 }
 
 interface clock {
@@ -35,18 +35,18 @@ class system_clock : clock {
 
 // ONE of these for the whole program (a `single`), and still a test can put a stand-in in its place
 interface counter_store {
-    def next() : _int64;
+    def next() : long;
 }
 
 class real_store : counter_store {
-    static made : _int64 = 0;       // how many real stores were ever built
-    count : _int64 = 0;
+    static made : long = 0;       // how many real stores were ever built
+    count : long = 0;
     real_store() { made++; }
-    override def next() : _int64 { count++; return count; }
+    override def next() : long { count++; return count; }
 }
 
 class stuck_store : counter_store {
-    override def next() : _int64 { return 100; }
+    override def next() : long { return 100; }
 }
 
 component program {
@@ -56,7 +56,7 @@ component program {
 
 class teller {
     inject store : counter_store;
-    def ticket() : _int64 { return store.next(); }
+    def ticket() : long { return store.next(); }
 }
 
 class greeter {
@@ -246,7 +246,7 @@ tests "testing_mocks" {
         }
 
         test "expect_true and expect_false take a question: a number is asked about, not handed over" {
-            flag : _int64 = 1;
+            flag : long = 1;
             expect_true(flag != 0);
             expect_false(flag - 1 != 0);
             expect_throws<test_failure>() { expect_true(flag - 1 != 0); };

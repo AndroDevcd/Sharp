@@ -51,20 +51,20 @@ import ( std.io, std.util, std.reflect )
  * "seed-1.bin" you wrote by hand) is replayed, never deleted.
  */
 class fuzz_data {
-    private bytes : _int8[];
-    private at : _int64 = 0;
+    private bytes : char[];
+    private at : long = 0;
 
     /** reads values out of `bytes` */
-    fuzz_data(bytes: _int8[]) { self->bytes = bytes; }
+    fuzz_data(bytes: char[]) { self->bytes = bytes; }
 
     /** how many bytes are left */
-    def remaining() : _int64 { return sizeof(bytes) - at; }
+    def remaining() : long { return sizeof(bytes) - at; }
     def has_more() : bool { return at < sizeof(bytes); }
 
     /** the next byte as 0..255 (0 when the data is used up) */
-    def consume_byte() : _int64 {
+    def consume_byte() : long {
         if(at >= sizeof(bytes)) { return 0; }
-        value : _int64 = bytes[at] & 255;
+        value : long = bytes[at] & 255;
         at++;
         return value;
     }
@@ -73,12 +73,12 @@ class fuzz_data {
     def consume_bool() : bool { return (consume_byte() & 1) == 1; }
 
     /** a whole number from `low` to `high` (inclusive; at most 2^62 apart): the bytes that are needed are used */
-    def consume_int(low: _int64, high: _int64) : _int64 {
+    def consume_int(low: long, high: long) : long {
         if(high < low) { throw new illegal_argument_exception("fuzz_data.consume_int: high is below low"); }
-        span : _int64 = high - low;
+        span : long = high - low;
         if(span == 0) { return low; }
-        value : _int64 = 0;
-        reach : _int64 = 0;
+        value : long = 0;
+        reach : long = 0;
         while(reach < span && reach < 4611686018427387904) {
             value = (value * 256 + consume_byte()) % 4611686018427387904;
             reach = reach * 256 + 255;
@@ -88,50 +88,50 @@ class fuzz_data {
     }
 
     /** a decimal number between `low` and `high` */
-    def consume_decimal(low: decimal, high: decimal) : decimal {
-        part : decimal = consume_int(0, 1000000);
+    def consume_decimal(low: double, high: double) : double {
+        part : double = consume_int(0, 1000000);
         return low + (high - low) * part / 1000000;
     }
 
     /** an index 0 .. count - 1 (for picking from a list) */
-    def consume_choice(count: _int64) : _int64 {
+    def consume_choice(count: long) : long {
         if(count < 1) { throw new illegal_argument_exception("fuzz_data.consume_choice: nothing to choose from"); }
         return consume_int(0, count - 1);
     }
 
     /** how many things to make: 0 .. `most` */
-    def consume_list_size(most: _int64) : _int64 { return consume_int(0, most); }
+    def consume_list_size(most: long) : long { return consume_int(0, most); }
 
     /** up to `most` bytes (the length is read first, then the bytes; fewer when the data is short) */
-    def consume_bytes(most: _int64) : _int8[] {
-        want : _int64 = consume_int(0, most);
+    def consume_bytes(most: long) : char[] {
+        want : long = consume_int(0, most);
         if(want > remaining()) { want = remaining(); }
-        result := new _int8[want];
-        for(i : _int64 = 0; i < want; i++) { result[i] = bytes[at + i]; }
+        result := new char[want];
+        for(i : long = 0; i < want; i++) { result[i] = bytes[at + i]; }
         at = at + want;
         return result;
     }
 
     /** printable ASCII text up to `most` characters long (every byte becomes one of the 95 printable characters) */
-    def consume_text(most: _int64) : string {
-        raw : _int8[] = consume_bytes(most);
-        result := new _int8[sizeof(raw)];
-        for(i : _int64 = 0; i < sizeof(raw); i++) { result[i] = 32 + (raw[i] & 255) % 95; }
+    def consume_text(most: long) : string {
+        raw : char[] = consume_bytes(most);
+        result := new char[sizeof(raw)];
+        for(i : long = 0; i < sizeof(raw); i++) { result[i] = 32 + (raw[i] & 255) % 95; }
         if(sizeof(result) == 0) { return ""; }
         return new string(result, 0, sizeof(result));
     }
 
     /** text of any bytes up to `most` long (not always valid UTF-8: for code that must cope with that) */
-    def consume_raw_text(most: _int64) : string {
-        raw : _int8[] = consume_bytes(most);
+    def consume_raw_text(most: long) : string {
+        raw : char[] = consume_bytes(most);
         if(sizeof(raw) == 0) { return ""; }
         return new string(raw, 0, sizeof(raw));
     }
 
     /** all the bytes that are left */
-    def rest() : _int8[] {
-        result := new _int8[remaining()];
-        for(i : _int64 = 0; i < sizeof(result); i++) { result[i] = bytes[at + i]; }
+    def rest() : char[] {
+        result := new char[remaining()];
+        for(i : long = 0; i < sizeof(result); i++) { result[i] = bytes[at + i]; }
         at = sizeof(bytes);
         return result;
     }
@@ -144,8 +144,8 @@ class fuzz_data {
 
 /** an input held in a list (a list cannot hold arrays) */
 class fuzz_input {
-    bytes : _int8[];
-    fuzz_input(bytes: _int8[]) { self->bytes = bytes; }
+    bytes : char[];
+    fuzz_input(bytes: char[]) { self->bytes = bytes; }
 }
 
 /** thrown by fuzz_data.require */
@@ -157,37 +157,37 @@ class fuzz_failure_exception base exception {
 class fuzz_random {
     private generator : seeded_random;
 
-    fuzz_random(seed: _int64) { generator = new seeded_random(seed); }
+    fuzz_random(seed: long) { generator = new seeded_random(seed); }
 
     /** 0 .. bound - 1 */
-    def below(bound: _int64) : _int64 {
+    def below(bound: long) : long {
         if(bound <= 1) { return 0; }
         return generator.next_u32() % bound;
     }
 
-    def chance(percent: _int64) : bool { return below(100) < percent; }
+    def chance(percent: long) : bool { return below(100) < percent; }
 
-    def byte() : _int64 { return generator.next_u32() & 255; }
+    def any_byte() : long { return generator.next_u32() & 255; }
 }
 
 /** one input that made the function fail */
 class fuzz_failure {
     /** the input as found */
-    found : _int8[];
+    found : char[];
     /** the same, shrunk */
-    shrunk : _int8[];
+    shrunk : char[];
     /** the class of the exception */
     problem : string;
     /** what it said */
     message : string;
     /** which input of the run it was (0 for the first; replayed ones count too) */
-    number : _int64;
+    number : long;
     /** "replayed" for a corpus file, "slow" for a call over the time limit, else "" */
     note : string;
     /** the corpus file it was saved in, "" when none */
     saved_as : string = "";
 
-    fuzz_failure(found: _int8[], shrunk: _int8[], problem: string, message: string, number: _int64, note: string) {
+    fuzz_failure(found: char[], shrunk: char[], problem: string, message: string, number: long, note: string) {
         self->found = found;
         self->shrunk = shrunk;
         self->problem = problem;
@@ -210,15 +210,15 @@ class fuzz_failure {
 /** what a fuzzing run found */
 class fuzz_result {
     name : string;
-    seed : _int64;
+    seed : long;
     /** inputs run, corpus replays included */
-    runs : _int64 = 0;
+    runs : long = 0;
     /** corpus files replayed */
-    replayed : _int64 = 0;
-    elapsed_ms : _int64 = 0;
+    replayed : long = 0;
+    elapsed_ms : long = 0;
     failures := new list<fuzz_failure>();
 
-    fuzz_result(name: string, seed: _int64) {
+    fuzz_result(name: string, seed: long) {
         self->name = name;
         self->seed = seed;
     }
@@ -239,31 +239,31 @@ class fuzz_result {
 /** the driver; see the notes at the top of this file */
 class fuzzer {
     private label : string;
-    private target : (_int8[])();
+    private target : (char[])();
     private allowed : (throwable)(bool)? = null;
-    private seed_value : _int64 = 1;
-    private most_runs : _int64 = 1000;
-    private most_ms : _int64 = 0;
-    private largest : _int64 = 256;
-    private slow_ms : _int64 = 0;
-    private shrink_calls : _int64 = 2000;
+    private seed_value : long = 1;
+    private most_runs : long = 1000;
+    private most_ms : long = 0;
+    private largest : long = 256;
+    private slow_ms : long = 0;
+    private shrink_calls : long = 2000;
     private stop_at_first : bool = true;
     private given := new list<fuzz_input>();
     private corpus_read : fs? = null;
     private corpus_write : writable_fs? = null;
     private time_source : bench_clock = new real_bench_clock();
 
-    private fuzzer(label: string, target: (_int8[])()) {
+    private fuzzer(label: string, target: (char[])()) {
         self->label = label;
         self->target = target;
     }
 
     /** fuzz `target` with byte arrays */
-    static def on_bytes(label: string, target: (_int8[])()) : fuzzer { return new fuzzer(label, target); }
+    static def on_bytes(label: string, target: (char[])()) : fuzzer { return new fuzzer(label, target); }
 
     /** fuzz `target` with text (any bytes, so not always valid UTF-8) */
     static def on_text(label: string, target: (string)()) : fuzzer {
-        return new fuzzer(label, { bytes: _int8[] ->
+        return new fuzzer(label, { bytes: char[] ->
             text : string = "";
             if(sizeof(bytes) > 0) { text = new string(bytes, 0, sizeof(bytes)); }
             target(text);
@@ -272,7 +272,7 @@ class fuzzer {
 
     /** fuzz `target` with a reader of typed values (the structure-aware way) */
     static def on_data(label: string, target: (fuzz_data)()) : fuzzer {
-        return new fuzzer(label, { bytes: _int8[] -> target(new fuzz_data(bytes)); });
+        return new fuzzer(label, { bytes: char[] -> target(new fuzz_data(bytes)); });
     }
 
     // ================================================================ settings
@@ -280,21 +280,21 @@ class fuzzer {
     /** the exceptions that are right answers to bad input and not failures: the function says so */
     def allow(accept: (throwable)(bool)) : self { allowed = accept; return self; }
     /** the seed (default 1) */
-    def seed(value: _int64) : self { seed_value = value; return self; }
+    def seed(value: long) : self { seed_value = value; return self; }
     /** how many inputs to try after the corpus and seeds (default 1000) */
-    def iterations(count: _int64) : self { most_runs = count; return self; }
+    def iterations(count: long) : self { most_runs = count; return self; }
     /** stop after this many milliseconds even if iterations are left (0 = no limit); makes the count machine dependent */
-    def budget_ms(milliseconds: _int64) : self { most_ms = milliseconds; return self; }
+    def budget_ms(milliseconds: long) : self { most_ms = milliseconds; return self; }
     /** the longest input made fresh or by growing (default 256 bytes) */
-    def max_size(bytes: _int64) : self { largest = bytes; return self; }
+    def max_size(bytes: long) : self { largest = bytes; return self; }
     /** a call that takes longer than this is a failure (0 = not checked) */
-    def max_call_ms(milliseconds: _int64) : self { slow_ms = milliseconds; return self; }
+    def max_call_ms(milliseconds: long) : self { slow_ms = milliseconds; return self; }
     /** how many calls shrinking may use for each failure (default 2000) */
-    def shrink_steps(count: _int64) : self { shrink_calls = count; return self; }
+    def shrink_steps(count: long) : self { shrink_calls = count; return self; }
     /** keep going after the first failure (default: stop) */
     def keep_going() : self { stop_at_first = false; return self; }
     /** an input to start from (also tried as it is) */
-    def seed_input(bytes: _int8[]) : self { given.add(new fuzz_input(bytes)); return self; }
+    def seed_input(bytes: char[]) : self { given.add(new fuzz_input(bytes)); return self; }
     /** a text to start from */
     def seed_text(text: string) : self { given.add(new fuzz_input(text.data!!)); return self; }
     /** the corpus in memory */
@@ -307,11 +307,11 @@ class fuzzer {
     // ================================================================ running
 
     /** hex of bytes, 2 digits each */
-    static def hex(bytes: _int8[]) : string {
+    static def hex(bytes: char[]) : string {
         digits : string = "0123456789abcdef";
         made := new string_builder("");
-        for(i : _int64 = 0; i < sizeof(bytes); i++) {
-            v : _int64 = bytes[i] & 255;
+        for(i : long = 0; i < sizeof(bytes); i++) {
+            v : long = bytes[i] & 255;
             made.append(digits.substring(v / 16, v / 16 + 1));
             made.append(digits.substring(v % 16, v % 16 + 1));
         }
@@ -319,15 +319,15 @@ class fuzzer {
     }
 
     /** the bytes of a hex text (as hex() makes it) */
-    static def from_hex(text: string) : _int8[] {
-        result := new _int8[text.size() / 2];
-        for(i : _int64 = 0; i + 1 < text.size(); i = i + 2) {
-            result[i / 2] = digit(text.at(i).value) * 16 + digit(text.at(i + 1).value);
+    static def from_hex(text: string) : char[] {
+        result := new char[text.size() / 2];
+        for(i : long = 0; i + 1 < text.size(); i = i + 2) {
+            result[i / 2] = digit(text.at(i)) * 16 + digit(text.at(i + 1));
         }
         return result;
     }
 
-    private static def digit(ch: _int64) : _int64 {
+    private static def digit(ch: long) : long {
         if(ch >= 48 && ch <= 57) { return ch - 48; }
         if(ch >= 97 && ch <= 102) { return ch - 87; }
         if(ch >= 65 && ch <= 70) { return ch - 55; }
@@ -335,8 +335,8 @@ class fuzzer {
     }
 
     /** one call; the failure it is, or null */
-    private def attempt(input: _int8[]) : fuzz_failure? {
-        from : _int64 = time_source.nanos();
+    private def attempt(input: char[]) : fuzz_failure? {
+        from : long = time_source.nanos();
         try {
             target(input);
         } catch(e: throwable) {
@@ -358,10 +358,10 @@ class fuzzer {
     /** run it all */
     def run() : fuzz_result {
         result := new fuzz_result(label, seed_value);
-        begun : _int64 = time_source.nanos();
+        begun : long = time_source.nanos();
         random := new fuzz_random(seed_value);
         parents := new list<fuzz_input>();
-        number : _int64 = 0;
+        number : long = 0;
 
         // 1. the corpus, 2. the seeds
         corpus_inputs := read_corpus();
@@ -378,9 +378,9 @@ class fuzzer {
         }
 
         // 3. made up
-        for(i : _int64 = 0; i < most_runs; i++) {
+        for(i : long = 0; i < most_runs; i++) {
             if(most_ms > 0 && (time_source.nanos() - begun) / 1000000 >= most_ms) { break; }
-            input : _int8[] = next_input(random, parents);
+            input : char[] = next_input(random, parents);
             if(!try_input(result, input, number, "", true)) { break; }
             if(parents.size() < 64 && random.chance(5)) { parents.add(new fuzz_input(input)); }
             number++;
@@ -389,18 +389,18 @@ class fuzzer {
         return result;
     }
 
-    private def finish(result: fuzz_result, begun: _int64) {
+    private def finish(result: fuzz_result, begun: long) {
         result.elapsed_ms = (time_source.nanos() - begun) / 1000000;
     }
 
     /** runs one input; false when the run should stop (a failure and no keep_going) */
-    private def try_input(result: fuzz_result, input: _int8[], number: _int64, note: string, save: bool) : bool {
+    private def try_input(result: fuzz_result, input: char[], number: long, note: string, save: bool) : bool {
         result.runs++;
         failure : fuzz_failure? = attempt(input);
         if(failure == null) { return true; }
         failure!!.number = number;
         if(note != "") { failure!!.note = note; }
-        shrunk : _int8[] = shrink(input, failure!!);
+        shrunk : char[] = shrink(input, failure!!);
         failure!!.shrunk = shrunk;
         if(save && corpus_write != null) { failure!!.saved_as = save_failure(shrunk); }
         result.failures.add(failure!!);
@@ -409,29 +409,29 @@ class fuzzer {
 
     // ================================================================ making inputs
 
-    private def next_input(random: fuzz_random, parents: list<fuzz_input>) : _int8[] {
+    private def next_input(random: fuzz_random, parents: list<fuzz_input>) : char[] {
         if(parents.size() == 0 || random.chance(25)) {
-            length : _int64 = random.below(largest + 1);
-            fresh := new _int8[length];
-            style : _int64 = random.below(3);
-            for(i : _int64 = 0; i < length; i++) {
-                if(style == 0) { fresh[i] = random.byte(); }
+            length : long = random.below(largest + 1);
+            fresh := new char[length];
+            style : long = random.below(3);
+            for(i : long = 0; i < length; i++) {
+                if(style == 0) { fresh[i] = random.any_byte(); }
                 else if(style == 1) { fresh[i] = 32 + random.below(95); }
                 else { fresh[i] = interesting(random); }
             }
             return fresh;
         }
-        pick : _int8[] = parents.at(random.below(parents.size())).bytes;
-        pieces : _int64 = 1 + random.below(3);
-        current : _int8[] = pick;
-        for(k : _int64 = 0; k < pieces; k++) { current = change(random, current, parents); }
+        pick : char[] = parents.at(random.below(parents.size())).bytes;
+        pieces : long = 1 + random.below(3);
+        current : char[] = pick;
+        for(k : long = 0; k < pieces; k++) { current = change(random, current, parents); }
         if(sizeof(current) > largest * 4) { current = cut(current, 0, largest * 4); }
         return current;
     }
 
     /** a value that often matters: 0, 1, 127, 128, 255 and the characters of numbers and quotes */
-    private static def interesting(random: fuzz_random) : _int64 {
-        choice : _int64 = random.below(14);
+    private static def interesting(random: fuzz_random) : long {
+        choice : long = random.below(14);
         if(choice == 0) { return 0; }
         if(choice == 1) { return 1; }
         if(choice == 2) { return 127; }
@@ -448,102 +448,102 @@ class fuzzer {
         return 0 - 1;
     }
 
-    private static def cut(bytes: _int8[], from: _int64, to: _int64) : _int8[] {
-        result := new _int8[to - from];
-        for(i : _int64 = from; i < to; i++) { result[i - from] = bytes[i]; }
+    private static def cut(bytes: char[], from: long, to: long) : char[] {
+        result := new char[to - from];
+        for(i : long = from; i < to; i++) { result[i - from] = bytes[i]; }
         return result;
     }
 
-    private static def change(random: fuzz_random, bytes: _int8[], parents: list<fuzz_input>) : _int8[] {
-        size : _int64 = sizeof(bytes);
-        kind : _int64 = random.below(9);
+    private static def change(random: fuzz_random, bytes: char[], parents: list<fuzz_input>) : char[] {
+        size : long = sizeof(bytes);
+        kind : long = random.below(9);
         if(size == 0 && kind != 2 && kind != 8) { kind = 2; }
         if(kind == 0) {                                                  // flip a bit
-            copy : _int8[] = cut(bytes, 0, size);
-            at : _int64 = random.below(size);
+            copy : char[] = cut(bytes, 0, size);
+            at : long = random.below(size);
             copy[at] = copy[at] ^ (1 << random.below(8));
             return copy;
         }
         if(kind == 1) {                                                  // set a byte
-            copy : _int8[] = cut(bytes, 0, size);
-            if(random.chance(50)) { copy[random.below(size)] = interesting(random); } else { copy[random.below(size)] = random.byte(); }
+            copy : char[] = cut(bytes, 0, size);
+            if(random.chance(50)) { copy[random.below(size)] = interesting(random); } else { copy[random.below(size)] = random.any_byte(); }
             return copy;
         }
         if(kind == 2) {                                                  // insert a byte
-            at : _int64 = random.below(size + 1);
-            result := new _int8[size + 1];
-            for(i : _int64 = 0; i < at; i++) { result[i] = bytes[i]; }
+            at : long = random.below(size + 1);
+            result := new char[size + 1];
+            for(i : long = 0; i < at; i++) { result[i] = bytes[i]; }
             result[at] = interesting(random);
-            for(i : _int64 = at; i < size; i++) { result[i + 1] = bytes[i]; }
+            for(i : long = at; i < size; i++) { result[i + 1] = bytes[i]; }
             return result;
         }
         if(kind == 3 || kind == 4) {                                     // delete a byte or a piece
-            from : _int64 = random.below(size);
-            length : _int64 = 1;
+            from : long = random.below(size);
+            length : long = 1;
             if(kind == 4) { length = 1 + random.below(size - from); }
-            result := new _int8[size - length];
-            for(i : _int64 = 0; i < from; i++) { result[i] = bytes[i]; }
-            for(i : _int64 = from + length; i < size; i++) { result[i - length] = bytes[i]; }
+            result := new char[size - length];
+            for(i : long = 0; i < from; i++) { result[i] = bytes[i]; }
+            for(i : long = from + length; i < size; i++) { result[i - length] = bytes[i]; }
             return result;
         }
         if(kind == 5) {                                                  // repeat a piece
-            from : _int64 = random.below(size);
-            length : _int64 = 1 + random.below(size - from);
-            times : _int64 = 1 + random.below(4);
-            result := new _int8[size + length * times];
-            for(i : _int64 = 0; i < from + length; i++) { result[i] = bytes[i]; }
-            for(t : _int64 = 0; t < times; t++) {
-                for(i : _int64 = 0; i < length; i++) { result[from + length + t * length + i] = bytes[from + i]; }
+            from : long = random.below(size);
+            length : long = 1 + random.below(size - from);
+            times : long = 1 + random.below(4);
+            result := new char[size + length * times];
+            for(i : long = 0; i < from + length; i++) { result[i] = bytes[i]; }
+            for(t : long = 0; t < times; t++) {
+                for(i : long = 0; i < length; i++) { result[from + length + t * length + i] = bytes[from + i]; }
             }
-            for(i : _int64 = from + length; i < size; i++) { result[i + length * times] = bytes[i]; }
+            for(i : long = from + length; i < size; i++) { result[i + length * times] = bytes[i]; }
             return result;
         }
         if(kind == 6) {                                                  // swap two bytes
-            copy : _int8[] = cut(bytes, 0, size);
-            a : _int64 = random.below(size);
-            b : _int64 = random.below(size);
-            held : _int64 = copy[a];
+            copy : char[] = cut(bytes, 0, size);
+            a : long = random.below(size);
+            b : long = random.below(size);
+            held : long = copy[a];
             copy[a] = copy[b];
             copy[b] = held;
             return copy;
         }
         if(kind == 7) {                                                  // add to a byte
-            copy : _int8[] = cut(bytes, 0, size);
-            at : _int64 = random.below(size);
+            copy : char[] = cut(bytes, 0, size);
+            at : long = random.below(size);
             copy[at] = copy[at] + 1 - random.below(3) * 1;
             return copy;
         }
         // 8: splice in a piece of another input
-        other : _int8[] = parents.at(random.below(parents.size())).bytes;
+        other : char[] = parents.at(random.below(parents.size())).bytes;
         if(sizeof(other) == 0) { return bytes; }
-        from : _int64 = random.below(sizeof(other));
-        length : _int64 = 1 + random.below(sizeof(other) - from);
-        at : _int64 = random.below(size + 1);
-        result := new _int8[size + length];
-        for(i : _int64 = 0; i < at; i++) { result[i] = bytes[i]; }
-        for(i : _int64 = 0; i < length; i++) { result[at + i] = other[from + i]; }
-        for(i : _int64 = at; i < size; i++) { result[i + length] = bytes[i]; }
+        from : long = random.below(sizeof(other));
+        length : long = 1 + random.below(sizeof(other) - from);
+        at : long = random.below(size + 1);
+        result := new char[size + length];
+        for(i : long = 0; i < at; i++) { result[i] = bytes[i]; }
+        for(i : long = 0; i < length; i++) { result[at + i] = other[from + i]; }
+        for(i : long = at; i < size; i++) { result[i + length] = bytes[i]; }
         return result;
     }
 
     // ================================================================ shrinking
 
     /** the smallest input found that still fails with the same exception class */
-    private def shrink(input: _int8[], failure: fuzz_failure) : _int8[] {
-        best : _int8[] = input;
-        calls : _int64 = 0;
+    private def shrink(input: char[], failure: fuzz_failure) : char[] {
+        best : char[] = input;
+        calls : long = 0;
         // 1. cut pieces: halves, quarters ... single bytes
-        chunk : _int64 = sizeof(best) / 2;
+        chunk : long = sizeof(best) / 2;
         if(chunk < 1) { chunk = 1; }
         while(sizeof(best) > 0 && calls < shrink_calls) {
-            start : _int64 = 0;
+            start : long = 0;
             cut_any : bool = false;
             while(start < sizeof(best) && calls < shrink_calls) {
-                end : _int64 = start + chunk;
+                end : long = start + chunk;
                 if(end > sizeof(best)) { end = sizeof(best); }
-                trial := new _int8[sizeof(best) - (end - start)];
-                for(i : _int64 = 0; i < start; i++) { trial[i] = best[i]; }
-                for(i : _int64 = end; i < sizeof(best); i++) { trial[i - (end - start)] = best[i]; }
+                trial := new char[sizeof(best) - (end - start)];
+                for(i : long = 0; i < start; i++) { trial[i] = best[i]; }
+                for(i : long = end; i < sizeof(best); i++) { trial[i - (end - start)] = best[i]; }
                 calls++;
                 if(still_fails(trial, failure)) {
                     best = trial;
@@ -556,13 +556,13 @@ class fuzzer {
             if(chunk > 1) { chunk = chunk / 2; }
         }
         // 2. simpler bytes: 0, then half
-        for(i : _int64 = 0; i < sizeof(best) && calls < shrink_calls; i++) {
+        for(i : long = 0; i < sizeof(best) && calls < shrink_calls; i++) {
             if(best[i] == 0) { continue; }
-            trial : _int8[] = cut(best, 0, sizeof(best));
+            trial : char[] = cut(best, 0, sizeof(best));
             trial[i] = 0;
             calls++;
             if(still_fails(trial, failure)) { best = trial; continue; }
-            value : _int64 = best[i] & 255;
+            value : long = best[i] & 255;
             while(value > 1 && calls < shrink_calls) {
                 value = value / 2;
                 trial = cut(best, 0, sizeof(best));
@@ -574,7 +574,7 @@ class fuzzer {
         return best;
     }
 
-    private def still_fails(input: _int8[], original: fuzz_failure) : bool {
+    private def still_fails(input: char[], original: fuzz_failure) : bool {
         found : fuzz_failure? = attempt(input);
         return found != null && found!!.problem == original.problem;
     }
@@ -592,7 +592,7 @@ class fuzzer {
         return inputs;
     }
 
-    private def save_failure(input: _int8[]) : string {
+    private def save_failure(input: char[]) : string {
         name : string = "fail-" + hashing.fnv1a(input) + "-" + sizeof(input) + ".bin";
         existing : fs_entry? = corpus_read!!.stat(name);
         if(existing == null) { corpus_write!!.write_file(name, input); }

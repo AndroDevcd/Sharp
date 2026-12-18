@@ -49,12 +49,12 @@ import (
  */
 
 class switch_box {
-    value : decimal = 0;
+    value : double = 0;
 }
 
 switch_seen := new switch_box();
 
-def switch_get_value() : decimal {
+def switch_get_value() : double {
     return switch_seen.value;
 }
 
@@ -65,11 +65,11 @@ def switch_runner(body: ()()) {
 
 tests "suite.library.coroutines.switch_after_resume" {
     test "a fiber continued once stops at its next delay and reads the value after it" {
-        for(i : decimal = 0; i < 20; i++) {
+        for(i : double = 0; i < 20; i++) {
             switch_runner({ -> });
         }
         switch_seen.value = 0;
-        v : decimal = -1;
+        v : double = -1;
         switch_runner({ -> switch_runner({ -> switch_runner({ -> switch_runner({ -> switch_runner({ ->
             delay(1);                                           // continued once: rebuilt frames from here on
             launch({ -> delay(20); switch_seen.value = 1; });

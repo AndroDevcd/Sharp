@@ -6,18 +6,18 @@ import ( std.testing, std.io, std.data, std.crypto, std.pki )
  * std.pki: PEM (strict and lenient, bundles, encrypted refused) and the ASN.1 values and tree reader on top of std.crypto's DER.
  */
 
-def from_hex(text: string) : _int8[] {
-    if(text.size() == 0) { return new _int8[0]; }
+def from_hex(text: string) : char[] {
+    if(text.size() == 0) { return new char[0]; }
     return hex.decode_bytes(text)!!;
 }
 
-def to_hex(data: _int8[]?) : string { return hex.encode_bytes(data); }
+def to_hex(data: char[]?) : string { return hex.encode_bytes(data); }
 
-def item(tag: _int64, text: string) : der_item { return new der_item(tag, from_hex(text)); }
+def item(tag: long, text: string) : der_item { return new der_item(tag, from_hex(text)); }
 
-def text_item(tag: _int64, text: string) : der_item { return new der_item(tag, text.data!!); }
+def text_item(tag: long, text: string) : der_item { return new der_item(tag, text.data!!); }
 
-def time_reads(tag: _int64, text: string) : bool {
+def time_reads(tag: long, text: string) : bool {
     try {
         asn1.time_of(text_item(tag, text));
         return true;
@@ -26,7 +26,7 @@ def time_reads(tag: _int64, text: string) : bool {
     }
 }
 
-def string_reads(tag: _int64, text: string) : bool {
+def string_reads(tag: long, text: string) : bool {
     try {
         asn1.string_of(item(tag, text));
         return true;
@@ -53,15 +53,15 @@ def pem_reads(text: string, strict: bool) : bool {
     }
 }
 
-def nested(levels: _int64) : _int8[] {
-    inner : _int8[] = der.null_value();
-    for(i : _int64 = 0; i < levels; i++) { inner = der.sequence(inner); }
+def nested(levels: long) : char[] {
+    inner : char[] = der.null_value();
+    for(i : long = 0; i < levels; i++) { inner = der.sequence(inner); }
     return inner;
 }
 
-def counting(count: _int64) : _int8[] {
-    data := new _int8[count];
-    for(i : _int64 = 0; i < count; i++) { data[i] = i; }
+def counting(count: long) : char[] {
+    data := new char[count];
+    for(i : long = 0; i < count; i++) { data[i] = i; }
     return data;
 }
 
@@ -83,8 +83,8 @@ tests "suite.library.pki.pem_asn1" {
             expect(pem_codec.encode("EMPTY", null)).should_be("-----BEGIN EMPTY-----\n-----END EMPTY-----\n");
         }
         test "round trip at every length from 0 to 200" {
-            for(n : _int64 = 0; n <= 200; n++) {
-                data : _int8[] = counting(n);
+            for(n : long = 0; n <= 200; n++) {
+                data : char[] = counting(n);
                 blocks : list<pem_block> = pem_codec.decode_all(pem_codec.encode("X", data), true);
                 expect(blocks.size()).should_be(1);
                 expect(to_hex(blocks.at(0).bytes)).should_be(to_hex(data));
@@ -188,11 +188,11 @@ tests "suite.library.pki.pem_asn1" {
         test "a huge number of blocks is refused" {
             one : string = "-----BEGIN T-----\nAQI=\n-----END T-----\n";
             builder := new string_builder("");
-            for(i : _int64 = 0; i < 10001; i++) { builder.append(one); }
+            for(i : long = 0; i < 10001; i++) { builder.append(one); }
             expect_throws<pem_exception>() { pem_codec.decode_all(builder.build()); };
         }
         test "a very long body decodes" {
-            data : _int8[] = counting(100000);
+            data : char[] = counting(100000);
             blocks : list<pem_block> = pem_codec.decode_all(pem_codec.encode("BIG", data), true);
             expect(sizeof(blocks.at(0).bytes)).should_be(100000);
             expect(blocks.at(0).bytes[99999]).should_be(data[99999]);
@@ -244,7 +244,7 @@ tests "suite.library.pki.pem_asn1" {
             expect_throws<crypto_exception>() { asn1.bit_string_bits(from_hex("ff"), 3); };
         }
         test "bit_set counts from the top bit of the first byte" {
-            bits : _int8[] = from_hex("8040");
+            bits : char[] = from_hex("8040");
             expect_true(asn1.bit_set(bits, 0));
             expect_false(asn1.bit_set(bits, 1));
             expect_true(asn1.bit_set(bits, 9));
@@ -292,9 +292,9 @@ tests "suite.library.pki.pem_asn1" {
             expect(asn1.utc_or_generalized(0 - 631152000)[0]).should_be(0x17);
         }
         test "written times read back, including negative seconds and far years" {
-            values := new _int64[] { 0, 1, 86399, 86400, 1767225600, 2524607999, 2524608000, 253402300799, 0 - 1, 0 - 86400, 0 - 631152000, 0 - 631152001, 0 - 2000000000 };
-            for(i : _int64 = 0; i < sizeof(values); i++) {
-                made : _int8[] = asn1.utc_or_generalized(values[i]);
+            values := new long[] { 0, 1, 86399, 86400, 1767225600, 2524607999, 2524608000, 253402300799, 0 - 1, 0 - 86400, 0 - 631152000, 0 - 631152001, 0 - 2000000000 };
+            for(i : long = 0; i < sizeof(values); i++) {
+                made : char[] = asn1.utc_or_generalized(values[i]);
                 reader := new der_reader(made);
                 expect(asn1.time_of(reader.read_any())).should_be(values[i]);
             }

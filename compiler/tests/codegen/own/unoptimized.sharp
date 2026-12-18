@@ -20,46 +20,46 @@ import ( std.io )
  * the three functions of `kept_whole`, the getter of `shown`).
  */
 @unoptimized("a function the optimizer is asked to leave alone")
-def plain(a: _int64, b: _int64) : _int64 { return a * b + 2 * 3; }
+def plain(a: long, b: long) : long { return a * b + 2 * 3; }
 
 @unoptimized
-inline def told_twice(a: _int64) : _int64 { return a + a; }
+inline def told_twice(a: long) : long { return a + a; }
 
-def optimized(a: _int64) : _int64 { return a + 1; }
+def optimized(a: long) : long { return a + 1; }
 
 @unoptimized
 class kept_whole {
-    origin : _int64;
+    origin : long;
 
-    kept_whole(origin: _int64) { self->origin = origin; }
+    kept_whole(origin: long) { self->origin = origin; }
 
-    def sum_with(values: _int64[]) : _int64 {
-        total : _int64 = origin;
-        each : _int64 = 0;
-        for(i : _int64 = 0; i < sizeof(values); i++) { each = values[i]; total = total + each; }
+    def sum_with(values: long[]) : long {
+        total : long = origin;
+        each : long = 0;
+        for(i : long = 0; i < sizeof(values); i++) { each = values[i]; total = total + each; }
         return total;
     }
 
-    def twice_by(scale: _int64) : _int64 {
-        make : (_int64)(_int64) = { n: _int64 -> (_int64) return n * scale; };
+    def twice_by(scale: long) : long {
+        make : (long)(long) = { n: long -> (long) return n * scale; };
         return make(origin) + make(origin);
     }
 
-    def plus_one() : _int64 { return optimized(origin); }
+    def plus_one() : long { return optimized(origin); }
 }
 
 class around_a_field {
-    hidden : _int64 = 5;
+    hidden : long = 5;
 
     @unoptimized
-    shown : _int64 = 0;
+    shown : long = 0;
         get { return hidden + 2; }
 }
 
 def main(args: string[]) {
     println("" + plain(3, 2 + 2));
     println("" + (told_twice(10) + 10));
-    values := new _int64[3];
+    values := new long[3];
     values[0] = 5; values[1] = 6; values[2] = 7;
     held := new kept_whole(7);
     println("" + (held.sum_with(values) + held.plus_one() - 7 - 1));

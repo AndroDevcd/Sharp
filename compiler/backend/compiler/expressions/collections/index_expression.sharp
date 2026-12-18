@@ -21,9 +21,9 @@ import (
  * INDEXING:  a[i]
  *
  * On an ARRAY: one index, a number (a decimal is cut to a whole number, an
- * `int` object gives its number). The result is the item type - nullable
+ * `int_ref` object gives its number). The result is the item type - nullable
  * when the array is a `t[]??`. An array that may itself be null
- * (`numbers : decimal[]?`) is indexed without `!!`; the program throws when
+ * (`numbers : double[]?`) is indexed without `!!`; the program throws when
  * it is null (the language leaves this to run time).
  *
  * On an OBJECT: `o[i]` calls the class's `operator[]`, chosen by the type of
@@ -37,11 +37,11 @@ import (
  *
  *      C++ comparison: primary/array_expression.cpp.
  */
-def analyse_index(context: analysis_context, node: _int64) : bound_expression {
+def analyse_index(context: analysis_context, node: long) : bound_expression {
     tree : syntax_tree = context.tree;
     error_type : resolved_type = context.session.types.error_type;
-    target_node : _int64 = tree.first_child!![node];
-    index_node : _int64 = tree.next_sibling!![target_node];
+    target_node : long = tree.first_child!![node];
+    index_node : long = tree.next_sibling!![target_node];
     if(index_node < 0) { return new bound_error(context.unit, node, error_type); }
 
     target := analyse_value(context, target_node, null);
@@ -50,7 +50,7 @@ def analyse_index(context: analysis_context, node: _int64) : bound_expression {
     if(type.is_array == 0) {
         // an object (operator[]), something already reported, or something that cannot be indexed
         arguments := new list<call_argument>();
-        current : _int64 = index_node;
+        current : long = index_node;
         while(current >= 0) {
             arguments.add(new call_argument(analyse_value(context, current, null), current));
             current = tree.next_sibling!![current];
@@ -86,7 +86,7 @@ def analyse_index(context: analysis_context, node: _int64) : bound_expression {
  * (`a[0][0]` - Sharp arrays have one dimension, so `a[0]` already is the
  * number), or a number variable used as if it were an array.
  */
-def explain_index_of_number(context: analysis_context, d: diagnostic, target: bound_expression, target_node: _int64) {
+def explain_index_of_number(context: analysis_context, d: diagnostic, target: bound_expression, target_node: long) {
     tree : syntax_tree = context.tree;
     if(tree.kinds!![target_node] == N_INDEX) {
         array_text := source_text_of(context, tree.first_child!![target_node]);
@@ -109,7 +109,7 @@ def explain_index_of_number(context: analysis_context, d: diagnostic, target: bo
  *      E0414   the class has no operator[] at all
  *      E0501   it has, but none takes this index
  */
-def index_object(context: analysis_context, node: _int64, target: bound_expression, arguments: list<call_argument>) : bound_expression {
+def index_object(context: analysis_context, node: long, target: bound_expression, arguments: list<call_argument>) : bound_expression {
     error_type : resolved_type = context.session.types.error_type;
     owner : sharp_class = target.type.class_of!!;
     functions := operator_functions(context, owner, "operator[]");
@@ -119,7 +119,7 @@ def index_object(context: analysis_context, node: _int64, target: bound_expressi
         d.with_label("`" + owner.written.name + "` has no `operator[]`");
         d.with_note("`o[i]` on an object calls the function `operator[]` of its class");
         if(owner.module.is_library()) { add_library_item_access(context, d, owner, target, arguments); }
-        else { d.with_help("give `" + owner.written.name + "` a function `def operator[](index: _int64) : <type>`"); }
+        else { d.with_help("give `" + owner.written.name + "` a function `def operator[](index: long) : <type>`"); }
         report(context, d);
         return new bound_error(context.unit, node, error_type);
     }
@@ -150,8 +150,8 @@ def add_library_item_access(context: analysis_context, d: diagnostic, owner: sha
     receiver := as_operand_text(context, target.node);
     index := "<index>";
     if(arguments.size() == 1) { index = source_text_of(context, arguments.at(0).node); }
-    has_at : _int64 = operator_functions(context, owner, "at").size() > 0;
-    has_put : _int64 = operator_functions(context, owner, "put").size() > 0;
+    has_at : long = operator_functions(context, owner, "at").size() > 0;
+    has_put : long = operator_functions(context, owner, "put").size() > 0;
 
     if(context.reading_a_target == 1 && has_put) {
         d.with_help("store an item with `put`: `" + receiver + ".put(" + index + ", <value>);`");

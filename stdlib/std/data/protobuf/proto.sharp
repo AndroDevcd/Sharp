@@ -10,22 +10,22 @@ import ( std.generate, std.io )
  *      @proto_message
  *      class person {
  *          @proto_field(1) name : string = "";
- *          @proto_field(2) id : _int32 = 0;
+ *          @proto_field(2) id : int = 0;
  *          @proto_field(3) email : string? = null;                          // optional: written when it is not null
  *          @proto_field(4) phones : list<phone> = new list<phone>();        // repeated
  *          @proto_field(5) status : status = status.active;                 // an enum, as its number
- *          @proto_field(6, "sint64") balance : _int64 = 0;                  // another encoding of a number
+ *          @proto_field(6, "sint64") balance : long = 0;                  // another encoding of a number
  *          @proto_field(7) labels : hash_map<string, string> = new hash_map<string, string>();     // map<string, string>
  *      }
  *
- *      bytes := someone.to_proto();                // _int8[], the message on the wire
+ *      bytes := someone.to_proto();                // char[], the message on the wire
  *      back := person.from_proto(bytes);
  *
  * `@proto_message` in front of a class gives it its functions, written while the program is compiled (std.generate: no
  * reflection, nothing done when the program starts):
  *
- *      to_proto() : _int8[]                                   the object as a message
- *      static from_proto(bytes: _int8[]) : person              an object from a message
+ *      to_proto() : char[]                                   the object as a message
+ *      static from_proto(bytes: char[]) : person              an object from a message
  *      write_proto(out: std.proto#proto_writer)               ... into a message that is being written
  *      static read_proto(from: std.proto#proto_reader) : person    ... from a message that is being read
  *      proto_unknown() : std.proto#proto_unknown?             the fields the class did not know when it read
@@ -35,21 +35,21 @@ import ( std.generate, std.io )
  * The second argument is the protobuf type, for when the usual one for the Sharp type is not the one the .proto has:
  *
  *      the Sharp type                          the usual protobuf type      the others that fit
- *      _int8 _int16 _int32 int short           int32                        sint32 sfixed32 int64 sint64 sfixed64 uint32 uint64 fixed32 fixed64
- *      _int64 long                             int64                        (the same)
- *      _uint8 _uint16 _uint32 uint ushort byte uint32                       (the same)
- *      _uint64 ulong                           uint64                       (the same)
+ *      char short int int short           int32                        sint32 sfixed32 int64 sint64 sfixed64 uint32 uint64 fixed32 fixed64
+ *      long long                             int64                        (the same)
+ *      uchar ushort uint uint ushort byte uint32                       (the same)
+ *      ulong ulong                           uint64                       (the same)
  *      decimal double                          double                       float
  *      bool                                    bool
  *      string                                  string
- *      _int8[]                                 bytes
+ *      char[]                                 bytes
  *      an enum                                 enum (the number is its place among the values, from 0)
  *      a class with @proto_message             a message
  *      list<one of these>                      repeated (numbers, bools and enums packed, as proto3 does)
  *      hash_map<k, v>  dictionary<k, v>        map<k, v>; k is a whole number, bool or string, v anything above but a list
  *
  * Proto3 rules: a field that holds its default (0, false, "", no bytes, the first enum value) is not written; a field
- * that may be null (`string?`, `_int32?`, `person?`) is written whenever it is not null, which is proto3's `optional`. A
+ * that may be null (`string?`, `int?`, `person?`) is written whenever it is not null, which is proto3's `optional`. A
  * message that is not null is always written, even when empty. A list is written when it has items.
  *
  * Reading: the class is made with its constructor without parameters, then every field the message has is set; the last
@@ -67,7 +67,7 @@ import ( std.generate, std.io )
 annotation proto_message on class
 
 /** the field number of a field in its message, and - when the usual one is not right - its protobuf type ("sint32", "fixed64", "float" ...) */
-annotation proto_field(number: _int64, kind: string = "") on field
+annotation proto_field(number: long, kind: string = "") on field
 
 /** what a type is in a message (a helper of the generator: the class of the item, the number type ...) */
 class proto_shape {
@@ -77,7 +77,7 @@ class proto_shape {
     kind : string = "";
     /** the class of an enum or a message, with its module */
     class_name : string = "";
-    /** the Sharp type is one of the library's number classes (`int`): its number is `.value` */
+    /** the Sharp type is one of the library's number classes (`int_ref`): its number is `.value` */
     number_class : bool = false;
     /** the type as source, without `?` */
     source : string = "";
@@ -85,7 +85,7 @@ class proto_shape {
 
 class proto_generator base generator<proto_message> {
     private classes : list<declared> = new list<declared>();
-    private locals : _int64 = 0;
+    private locals : long = 0;
     private unknown_field : string = "__proto_unknown";       // the field that keeps a message's unknown fields, named for the class being written (internal_name)
 
     /** (everything is written in `finish`: a field that is another class with @proto_message has to be known as one) */
@@ -104,18 +104,18 @@ class proto_generator base generator<proto_message> {
     // ------------------------------------------------------------------ what a type is
 
     private def without_mark(source: string) : string {
-        if(source.size() > 0 && source.at(source.size() - 1).value == '?') { return source.substring(0, source.size() - 1); }
+        if(source.size() > 0 && source.at(source.size() - 1) == '?') { return source.substring(0, source.size() - 1); }
         return source;
     }
 
     private def is_plain_number(source: string) : bool {
-        return source == "decimal" || source == "_int8" || source == "_int16" || source == "_int32" || source == "_int64"
-            || source == "_uint8" || source == "_uint16" || source == "_uint32" || source == "_uint64";
+        return source == "double" || source == "char" || source == "short" || source == "int" || source == "long"
+            || source == "uchar" || source == "ushort" || source == "uint" || source == "ulong";
     }
 
     private def is_number_class(name: string) : bool {
-        return name == "std#int" || name == "std#long" || name == "std#short" || name == "std#double" || name == "std#uint"
-            || name == "std#ulong" || name == "std#ushort" || name == "std#char" || name == "std#uchar" || name == "std#byte";
+        return name == "std#int_ref" || name == "std#long_ref" || name == "std#short_ref" || name == "std#double_ref" || name == "std#uint_ref"
+            || name == "std#ulong_ref" || name == "std#ushort_ref" || name == "std#char_ref" || name == "std#uchar_ref" || name == "std#byte_ref";
     }
 
     private def is_map(name: string) : bool {
@@ -136,16 +136,16 @@ class proto_generator base generator<proto_message> {
 
     /** the usual protobuf type of a Sharp number type; "" for one that is none */
     private def usual_kind(source: string, class_name: string) : string {
-        if(source == "_int8" || source == "_int16" || source == "_int32") { return "int32"; }
-        if(source == "_int64") { return "int64"; }
-        if(source == "_uint8" || source == "_uint16" || source == "_uint32") { return "uint32"; }
-        if(source == "_uint64") { return "uint64"; }
-        if(source == "decimal") { return "double"; }
-        if(class_name == "std#int" || class_name == "std#short") { return "int32"; }
-        if(class_name == "std#long") { return "int64"; }
-        if(class_name == "std#double") { return "double"; }
-        if(class_name == "std#uint" || class_name == "std#ushort" || class_name == "std#byte" || class_name == "std#uchar" || class_name == "std#char") { return "uint32"; }
-        if(class_name == "std#ulong") { return "uint64"; }
+        if(source == "char" || source == "short" || source == "int") { return "int32"; }
+        if(source == "long") { return "int64"; }
+        if(source == "uchar" || source == "ushort" || source == "uint") { return "uint32"; }
+        if(source == "ulong") { return "uint64"; }
+        if(source == "double") { return "double"; }
+        if(class_name == "std#int_ref" || class_name == "std#short_ref") { return "int32"; }
+        if(class_name == "std#long_ref") { return "int64"; }
+        if(class_name == "std#double_ref") { return "double"; }
+        if(class_name == "std#uint_ref" || class_name == "std#ushort_ref" || class_name == "std#byte_ref" || class_name == "std#uchar_ref" || class_name == "std#char_ref") { return "uint32"; }
+        if(class_name == "std#ulong_ref") { return "uint64"; }
         return "";
     }
 
@@ -158,7 +158,7 @@ class proto_generator base generator<proto_message> {
         source : string = without_mark(type.source);
         shape.source = source;
         if(type.is_array) {
-            if(source != "_int8[]") { return "is an array of something other than bytes (`_int8[]`); use a list"; }
+            if(source != "char[]") { return "is an array of something other than bytes (`char[]`); use a list"; }
             if(hint != "" && hint != "bytes") { return "is bytes: its protobuf type is `bytes`, not `" + hint + "`"; }
             shape.category = "scalar";
             shape.kind = "bytes";
@@ -206,7 +206,7 @@ class proto_generator base generator<proto_message> {
         return "is `" + type.source + "`, which a message cannot hold (see the table in std.proto#proto_message: numbers, bool, text, bytes, enums, classes with @proto_message, lists and maps of those)";
     }
 
-    private def wire_of(shape: proto_shape) : _int64 {
+    private def wire_of(shape: proto_shape) : long {
         if(shape.category == "enum") { return 0; }
         if(shape.category == "message") { return 2; }
         k : string = shape.kind;
@@ -230,7 +230,7 @@ class proto_generator base generator<proto_message> {
     // ------------------------------------------------------------------ writing
 
     /** the statements that write `value` (of this shape, not null) as field `number`; `always`: also when it holds the default */
-    private def written(shape: proto_shape, number: _int64, value: string, always: bool, out: string) : string {
+    private def written(shape: proto_shape, number: long, value: string, always: bool, out: string) : string {
         n : string = io_strings.int_to_string(number);
         if(shape.category == "message") {
             sub : string = fresh("sub");
@@ -273,7 +273,7 @@ class proto_generator base generator<proto_message> {
     }
 
     /** the statements that write a list of `shape` items as field `number` */
-    private def written_list(shape: proto_shape, number: _int64, value: string) : string {
+    private def written_list(shape: proto_shape, number: long, value: string) : string {
         n : string = io_strings.int_to_string(number);
         item : string = fresh("item");
         if(!is_packable(shape)) {
@@ -293,7 +293,7 @@ class proto_generator base generator<proto_message> {
         if(k == "fixed32" || k == "sfixed32") {
             return `
                 if($value.size() > 0) {
-                    $run := new std#list<_int64>();
+                    $run := new std#list<long>();
                     foreach($item in $value) { $run.add($element); }
                     __writer.write_packed_fixed32($n, $run);
                 }
@@ -302,7 +302,7 @@ class proto_generator base generator<proto_message> {
         if(k == "fixed64" || k == "sfixed64") {
             return `
                 if($value.size() > 0) {
-                    $run := new std#list<_int64>();
+                    $run := new std#list<long>();
                     foreach($item in $value) { $run.add($element); }
                     __writer.write_packed_fixed64($n, $run);
                 }
@@ -312,7 +312,7 @@ class proto_generator base generator<proto_message> {
             call : string = k == "float" ? "write_packed_floats" : "write_packed_doubles";
             return `
                 if($value.size() > 0) {
-                    $run := new std#list<decimal>();
+                    $run := new std#list<double>();
                     foreach($item in $value) { $run.add($element); }
                     __writer.$call($n, $run);
                 }
@@ -320,7 +320,7 @@ class proto_generator base generator<proto_message> {
         }
         return `
             if($value.size() > 0) {
-                $run := new std#list<_int64>();
+                $run := new std#list<long>();
                 foreach($item in $value) { $run.add($element); }
                 __writer.write_packed_varints($n, "$k", $run);
             }
@@ -328,7 +328,7 @@ class proto_generator base generator<proto_message> {
     }
 
     /** the statements that write a map as field `number` */
-    private def written_map(key: proto_shape, held: proto_shape, number: _int64, value: string) : string {
+    private def written_map(key: proto_shape, held: proto_shape, number: long, value: string) : string {
         n : string = io_strings.int_to_string(number);
         k : string = fresh("key");
         v : string = fresh("value");
@@ -376,7 +376,7 @@ class proto_generator base generator<proto_message> {
         if(shape.category == "enum") { return `${shape.class_name}.values()[0]`; }
         k : string = shape.kind;
         if(k == "string") { return `""`; }
-        if(k == "bytes") { return `new _int8[0]`; }
+        if(k == "bytes") { return `new char[0]`; }
         if(k == "bool") { return `false`; }
         if(shape.number_class) { return `new ${shape.source}(0)`; }
         return `0`;
@@ -417,7 +417,7 @@ class proto_generator base generator<proto_message> {
     }
 
     /** the branch of the reading loop for one field: `if(...) { ... }` (without a leading else) */
-    private def branch(field: declared_field, number: _int64, shape: proto_shape, kind_of_field: string, key: proto_shape?, held: proto_shape?) : string {
+    private def branch(field: declared_field, number: long, shape: proto_shape, kind_of_field: string, key: proto_shape?, held: proto_shape?) : string {
         n : string = io_strings.int_to_string(number);
         target : string = "made." + field.name;
         if(kind_of_field == "list") {
@@ -493,24 +493,24 @@ class proto_generator base generator<proto_message> {
         }
 
         unknown_field = target.internal_name("proto_unknown");
-        numbers := new list<_int64>();
+        numbers := new list<long>();
         order := new list<declared_field>();
         foreach(field in target.fields_with<proto_field>()) {
             if(field.is_static) { continue; }
             marked := field.find<proto_field>()!!;
-            number : _int64 = marked.number;
+            number : long = marked.number;
             if(number < 1 || number > 536870911 || (number >= 19000 && number <= 19999)) {
                 code.error_at(target, field, "has the field number " + io_strings.int_to_string(number) + ": it is 1 to 536870911, and not 19000 to 19999");
                 return;
             }
-            for(i : _int64 = 0; i < numbers.size(); i++) {
+            for(i : long = 0; i < numbers.size(); i++) {
                 if(numbers.at(i) == number) {
                     code.error(target, "the fields `" + order.at(i).name + "` and `" + field.name + "` both have the field number " + io_strings.int_to_string(number));
                     return;
                 }
             }
             // in the order of the numbers, as protobuf writes
-            at : _int64 = numbers.size();
+            at : long = numbers.size();
             while(at > 0 && numbers.at(at - 1) > number) { at--; }
             numbers.insert(at, number);
             order.insert(at, field);
@@ -518,9 +518,9 @@ class proto_generator base generator<proto_message> {
 
         writes := new list<string>();
         reads := new list<string>();
-        for(i : _int64 = 0; i < order.size(); i++) {
+        for(i : long = 0; i < order.size(); i++) {
             field : declared_field = order.at(i);
-            number : _int64 = numbers.at(i);
+            number : long = numbers.at(i);
             marked := field.find<proto_field>()!!;
             type : declared_type = field.type;
             what : string = target.describe(field);
@@ -573,7 +573,7 @@ class proto_generator base generator<proto_message> {
 
         // the branches of the reading loop: the first is an `if`, the others `else if`
         chain := new list<string>();
-        for(i : _int64 = 0; i < reads.size(); i++) {
+        for(i : long = 0; i < reads.size(); i++) {
             chain.add(reads.at(i));
         }
         loop_body : string = "";
@@ -600,7 +600,7 @@ class proto_generator base generator<proto_message> {
             }
 
             /** this object as a message */
-            def to_proto() : _int8[] {
+            def to_proto() : char[] {
                 __writer := new std.proto#proto_writer();
                 write_proto(__writer);
                 return __writer.to_bytes();
@@ -613,7 +613,7 @@ class proto_generator base generator<proto_message> {
             }
 
             /** an object from a message */
-            static def from_proto(__bytes: _int8[]) : $own {
+            static def from_proto(__bytes: char[]) : $own {
                 return read_proto(new std.proto#proto_reader(__bytes));
             }
 

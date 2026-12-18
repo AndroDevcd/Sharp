@@ -18,12 +18,12 @@ import (
  *          local names : list<string>
  *        block
  *          if
- *            binary == (whole numbers) : _int32
+ *            binary == (whole numbers) : int
  *            ...
  *            continue (repeats: foreach)  (does not complete)
  */
-def print_statement(statement: bound_statement, depth: _int64) {
-    kind : _int64 = statement.kind;
+def print_statement(statement: bound_statement, depth: long) {
+    kind : long = statement.kind;
     line := new string_builder(indent(depth) + statement_line(statement));
     if(statement.completes == 0 && kind != BS_RETURN && kind != BS_THROW && kind != BS_BREAK && kind != BS_CONTINUE) {
         line.append("  (does not complete)");
@@ -34,7 +34,7 @@ def print_statement(statement: bound_statement, depth: _int64) {
 
 /** the words for one statement */
 def statement_line(statement: bound_statement) : string {
-    kind : _int64 = statement.kind;
+    kind : long = statement.kind;
     if(kind == BS_LOCAL_DECLARATION) {
         declared := statement as bound_local_declaration;
         text := "local " + declared.variable.name + " : " + type_text(declared.variable.type);
@@ -73,7 +73,7 @@ def statement_line(statement: bound_statement) : string {
     if(kind == BS_LOCK) { return "lock (the object in a hidden local)"; }
     if(kind == BS_ASM) {
         block := statement as bound_asm;
-        count : _int64 = block.instructions.size();
+        count : long = block.instructions.size();
         return "asm (" + count + " line(s))";
     }
     return statement_kind_name(kind);
@@ -83,17 +83,17 @@ def statement_line(statement: bound_statement) : string {
 def leaves_text(leaves: list<bound_statement>) : string {
     if(leaves.size() == 0) { return ""; }
     text := new string_builder(" (passes:");
-    for(i : _int64 = 0; i < leaves.size(); i++) { text.append(" " + statement_kind_name(leaves.at(i).kind)); }
+    for(i : long = 0; i < leaves.size(); i++) { text.append(" " + statement_kind_name(leaves.at(i).kind)); }
     text.append(")");
     return text.build();
 }
 
 /** what is inside a statement */
-def print_statement_parts(statement: bound_statement, next: _int64) {
-    kind : _int64 = statement.kind;
+def print_statement_parts(statement: bound_statement, next: long) {
+    kind : long = statement.kind;
     if(kind == BS_BLOCK) {
         block := statement as bound_block;
-        for(i : _int64 = 0; i < block.statements.size(); i++) { print_statement(block.statements.at(i), next); }
+        for(i : long = 0; i < block.statements.size(); i++) { print_statement(block.statements.at(i), next); }
     } else if(kind == BS_LOCAL_DECLARATION) {
         if((statement as bound_local_declaration).value != null) { print_expression((statement as bound_local_declaration).value!!, next); }
     } else if(kind == BS_EXPRESSION_STATEMENT) {
@@ -118,7 +118,7 @@ def print_statement_parts(statement: bound_statement, next: _int64) {
         if((statement as bound_do_while).condition != null) { print_expression((statement as bound_do_while).condition!!, next); }
     } else if(kind == BS_FOR) {
         loop := statement as bound_for;
-        for(i : _int64 = 0; i < loop.initializers.size(); i++) { print_statement(loop.initializers.at(i), next); }
+        for(i : long = 0; i < loop.initializers.size(); i++) { print_statement(loop.initializers.at(i), next); }
         if(loop.condition != null) { print_expression(loop.condition!!, next); }
         if(loop.step != null) { print_expression(loop.step!!, next); }
         print_statement(loop.body, next);
@@ -138,9 +138,9 @@ def print_statement_parts(statement: bound_statement, next: _int64) {
 }
 
 /** body, each catch, finally */
-def print_try_parts(statement: bound_try, next: _int64) {
+def print_try_parts(statement: bound_try, next: long) {
     print_statement(statement.body, next);
-    for(i : _int64 = 0; i < statement.catches.size(); i++) {
+    for(i : long = 0; i < statement.catches.size(); i++) {
         clause := statement.catches.at(i);
         text := "catch ";
         if(clause.caught != null) { text = text + clause.caught!!.qualified_name(); } else { text = text + "?"; }
@@ -155,12 +155,12 @@ def print_try_parts(statement: bound_try, next: _int64) {
 }
 
 /** the subject, each clause with its tests, the else */
-def print_when_parts(statement: bound_when, next: _int64) {
+def print_when_parts(statement: bound_when, next: long) {
     if(statement.subject != null) { print_expression(statement.subject!!, next); }
-    for(i : _int64 = 0; i < statement.clauses.size(); i++) {
+    for(i : long = 0; i < statement.clauses.size(); i++) {
         clause := statement.clauses.at(i);
         println(indent(next) + "clause");
-        for(j : _int64 = 0; j < clause.tests.size(); j++) { print_expression(clause.tests.at(j), next + 1); }
+        for(j : long = 0; j < clause.tests.size(); j++) { print_expression(clause.tests.at(j), next + 1); }
         print_statement(clause.body, next + 1);
     }
     if(statement.else_part != null) {
@@ -170,15 +170,15 @@ def print_when_parts(statement: bound_when, next: _int64) {
 }
 
 /** one line per instruction, with what each operand names */
-def print_asm_lines(statement: bound_asm, next: _int64) {
-    for(i : _int64 = 0; i < statement.instructions.size(); i++) {
+def print_asm_lines(statement: bound_asm, next: long) {
+    for(i : long = 0; i < statement.instructions.size(); i++) {
         instruction := statement.instructions.at(i);
         if(instruction.is_label == 1) {
             println(indent(next) + "." + instruction.mnemonic + ":");
             continue;
         }
         text := new string_builder(indent(next) + instruction.mnemonic);
-        for(j : _int64 = 0; j < instruction.operands.size(); j++) {
+        for(j : long = 0; j < instruction.operands.size(); j++) {
             if(j > 0) { text.append(","); }
             text.append(" " + asm_operand_text(statement, instruction.operands.at(j)));
         }
@@ -188,7 +188,7 @@ def print_asm_lines(statement: bound_asm, next: _int64) {
 
 /** "ebx", "12", "local count", "@again" ... */
 def asm_operand_text(statement: bound_asm, operand: bound_asm_operand) : string {
-    kind : _int64 = operand.kind;
+    kind : long = operand.kind;
     if(kind == ASM_REGISTER) { return operand.register; }
     if(kind == ASM_NUMBER) { return "" + operand.number; }
     if(kind == ASM_TEXT) { return "\"" + operand.text + "\""; }

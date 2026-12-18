@@ -38,7 +38,7 @@ import (
  * first one that is not (reported as E0970: a bug of the compiler).
  */
 def check_slot_kinds(code: ir_function) : string? {
-    for(i : _int64 = 0; i < code.instructions.size(); i++) {
+    for(i : long = 0; i < code.instructions.size(); i++) {
         made := code.instructions.at(i);
         if(kinds_fit(code, made) == 0) {
             return "IR instruction " + i + " reads or writes a slot of the wrong kind: `" + instruction_text(made)
@@ -46,10 +46,10 @@ def check_slot_kinds(code: ir_function) : string? {
         }
     }
     // the VM stores a caught exception (an object) into the slot a catch clause or a finally names
-    for(i : _int64 = 0; i < code.tries.size(); i++) {
+    for(i : long = 0; i < code.tries.size(); i++) {
         region := code.tries.at(i);
-        for(j : _int64 = 0; j < region.catch_slots.count; j++) {
-            slot : _int64 = region.catch_slots.at(j);
+        for(j : long = 0; j < region.catch_slots.count; j++) {
+            slot : long = region.catch_slots.at(j);
             if(slot >= 0 && !holds(code, slot, SLOT_REF)) { return "try " + i + ": catch clause " + j + " stores its exception into a slot that is not a reference"; }
         }
         if(region.has_finally == 1 && !holds(code, region.finally_slot, SLOT_REF)) {
@@ -60,8 +60,8 @@ def check_slot_kinds(code: ir_function) : string? {
 }
 
 /** 1 when every slot of the instruction is of the kind the instruction works on */
-def kinds_fit(code: ir_function, made: ir_instruction) : _int64 {
-    kind : _int64 = made.kind;
+def kinds_fit(code: ir_function, made: ir_instruction) : long {
+    kind : long = made.kind;
     if(kind == IR_INT_CONSTANT) { return holds(code, made.target, SLOT_INT); }
     if(kind == IR_DECIMAL_CONSTANT) { return holds(code, made.target, SLOT_DEC); }
     if(kind == IR_NULL || kind == IR_TEXT || kind == IR_NEW_OBJECT) { return holds(code, made.target, SLOT_REF); }
@@ -70,8 +70,8 @@ def kinds_fit(code: ir_function, made: ir_instruction) : _int64 {
                && code.slot_kinds.at(made.target) == code.slot_kinds.at(made.first);
     }
     if(kind == IR_CONVERT) {
-        from : _int64 = SLOT_INT;
-        to : _int64 = SLOT_INT;
+        from : long = SLOT_INT;
+        to : long = SLOT_INT;
         if(made.number == CONVERT_INT_TO_DECIMAL) { to = SLOT_DEC; }
         if(made.number == CONVERT_DECIMAL_TO_INT || made.number == CONVERT_TRUTH) { from = SLOT_DEC; }
         return holds(code, made.first, from) && holds(code, made.target, to);
@@ -128,7 +128,7 @@ def kinds_fit(code: ir_function, made: ir_instruction) : _int64 {
  * argument slot of the kind its parameter takes (`self`, when the function
  * has an object, is the argument before the parameters).
  */
-def call_fits(code: ir_function, made: ir_instruction) : _int64 {
+def call_fits(code: ir_function, made: ir_instruction) : long {
     if(made.declaration == null || made.arguments == null) { return 0; }
     function := made.declaration as sharp_function;
     if(made.target >= 0) {
@@ -136,11 +136,11 @@ def call_fits(code: ir_function, made: ir_instruction) : _int64 {
         if(!holds(code, made.target, kind_of_type(function.result_type!!))) { return 0; }
     }
     arguments : number_list = made.arguments!!;
-    parameters : _int64 = function.parameters.size();
-    before : _int64 = arguments.count - parameters;         // 1 when `self` is handed over first, else 0
+    parameters : long = function.parameters.size();
+    before : long = arguments.count - parameters;         // 1 when `self` is handed over first, else 0
     if(before < 0 || before > 1) { return 1; }              // (a function the generator made itself: nothing to compare with)
     if(before == 1 && !holds(code, arguments.at(0), SLOT_REF)) { return 0; }
-    for(i : _int64 = 0; i < parameters; i++) {
+    for(i : long = 0; i < parameters; i++) {
         type := function.parameters.at(i).value_type;
         if(type != null && !holds(code, arguments.at(before + i), kind_of_type(type!!))) { return 0; }
     }
@@ -148,15 +148,15 @@ def call_fits(code: ir_function, made: ir_instruction) : _int64 {
 }
 
 /** the kind of slot a value of this type lives in (the same rule as generation's `slot_kind_of`) */
-def kind_of_type(type: resolved_type) : _int64 {
-    // (a number that may be null, `_int64?`, is carried as a reference)
+def kind_of_type(type: resolved_type) : long {
+    // (a number that may be null, `long?`, is carried as a reference)
     if(type.is_array == 0 && type.is_nullable == 0 && type.kind == RT_INTEGER) { return SLOT_INT; }
     if(type.is_array == 0 && type.is_nullable == 0 && type.kind == RT_DECIMAL) { return SLOT_DEC; }
     return SLOT_REF;
 }
 
 /** what a field holds; an enum value (and anything that is not a field) holds a reference */
-def kind_a_field_holds(declared: sharp_declaration?) : _int64 {
+def kind_a_field_holds(declared: sharp_declaration?) : long {
     if(declared == null || declared!!.kind != D_FIELD) { return SLOT_REF; }
     type := (declared as sharp_field).value_type;
     if(type == null) { return SLOT_REF; }
@@ -164,23 +164,23 @@ def kind_a_field_holds(declared: sharp_declaration?) : _int64 {
 }
 
 /** what an element of an array holds, from its ELEMENT_... code: a reference, a decimal, a whole number */
-def kind_of_element(element: _int64) : _int64 {
+def kind_of_element(element: long) : long {
     if(element == ELEMENT_REFERENCE) { return SLOT_REF; }
     if(element == VM_TYPE_DECIMAL) { return SLOT_DEC; }
     return SLOT_INT;
 }
 
 /** is `slot` a slot of this function's frame? */
-def known(code: ir_function, slot: _int64) : _int64 {
+def known(code: ir_function, slot: long) : long {
     return slot >= 0 && slot < code.slot_kinds.count;
 }
 
 /** is `slot` a slot of the frame, of kind `wanted`? */
-def holds(code: ir_function, slot: _int64, wanted: _int64) : _int64 {
+def holds(code: ir_function, slot: long, wanted: long) : long {
     return slot >= 0 && slot < code.slot_kinds.count && code.slot_kinds.at(slot) == wanted;
 }
 
 /** `d = a op b`: both operands of kind `operands`, the target of kind `result` */
-def operation_fits(code: ir_function, made: ir_instruction, operands: _int64, result: _int64) : _int64 {
+def operation_fits(code: ir_function, made: ir_instruction, operands: long, result: long) : long {
     return holds(code, made.first, operands) && holds(code, made.second, operands) && holds(code, made.target, result);
 }

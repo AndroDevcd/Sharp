@@ -21,7 +21,7 @@ import ( std.testing )
 
 class animal {
     name : string = "";
-    legs : decimal = 4;
+    legs : double = 4;
     order : string = "";            // every constructor adds a letter: shows the order they ran in
 
     animal(name: string) {
@@ -33,12 +33,12 @@ class animal {
         return "...";
     }
 
-    def kind(): decimal {
+    def kind(): double {
         return 1;
     }
 
     /* not overridden anywhere: every animal inherits it as it is */
-    def leg_count(): decimal {
+    def leg_count(): double {
         return legs;
     }
 
@@ -47,13 +47,13 @@ class animal {
         return name + " says " + speak();
     }
 
-    def kind_times_100(): decimal {
+    def kind_times_100(): double {
         return kind() * 100;
     }
 }
 
 class dog base animal {
-    tricks : decimal = 0;
+    tricks : double = 0;
 
     dog(name: string) -> base(name) {
         order = order + "D";
@@ -64,7 +64,7 @@ class dog base animal {
         return "woof";
     }
 
-    def kind(): decimal {
+    def kind(): double {
         return 2;
     }
 
@@ -73,14 +73,14 @@ class dog base animal {
     }
 
     /* uses a field and a method that are declared in animal */
-    def legs_and_tricks(): decimal {
+    def legs_and_tricks(): double {
         return leg_count() * 10 + tricks;
     }
 }
 
 /* third level: a puppy is a dog is an animal */
 class puppy base dog {
-    age_in_weeks : decimal = 8;
+    age_in_weeks : double = 8;
 
     puppy(name: string) -> base(name) {
         order = order + "P";
@@ -92,7 +92,7 @@ class puppy base dog {
     }
 
     /* base-> runs the version of the class above */
-    def kind(): decimal {
+    def kind(): double {
         return base->kind() * 10 + 3;
     }
 
@@ -124,56 +124,56 @@ class cat base animal {
 
 // ---- behaviour that follows the object: declared in an interface, written with `override`
 interface has_area {
-    def area(): decimal;
+    def area(): double;
 }
 
 class shape : has_area {
-    sides : decimal = 0;
+    sides : double = 0;
 
-    shape(sides: decimal) {
+    shape(sides: double) {
         self->sides = sides;
     }
 
-    override def area(): decimal {
+    override def area(): double {
         return 0;
     }
 }
 
 class rectangle base shape {
-    width : decimal = 0;
-    height : decimal = 0;
+    width : double = 0;
+    height : double = 0;
 
     /* the base constructor gets an argument worked out here */
-    rectangle(w: decimal, h: decimal) -> base(4) {
+    rectangle(w: double, h: double) -> base(4) {
         width = w;
         height = h;
     }
 
-    override def area(): decimal {
+    override def area(): double {
         return width * height;
     }
 
-    def perimeter(): decimal {
+    def perimeter(): double {
         return 2 * (width + height);
     }
 }
 
 /* two base constructors in a row; area() is inherited from rectangle */
 class square base rectangle {
-    square(side: decimal) -> base(side, side) {
+    square(side: double) -> base(side, side) {
     }
 }
 
 class triangle base shape {
-    base_length : decimal = 0;
-    height : decimal = 0;
+    base_length : double = 0;
+    height : double = 0;
 
-    triangle(b: decimal, h: decimal) -> base(3) {
+    triangle(b: double, h: double) -> base(3) {
         base_length = b;
         height = h;
     }
 
-    override def area(): decimal {
+    override def area(): double {
         return base_length * height / 2;
     }
 }
@@ -181,7 +181,7 @@ class triangle base shape {
 // ---- a base class with two constructors: the class below picks one
 class labelled {
     label : string = "none";
-    number : decimal = 0;
+    number : double = 0;
 
     labelled() {
         number = 1;
@@ -207,15 +207,15 @@ def speak_for(a: animal): string {
     return a.speak();
 }
 
-def area_of(s: has_area): decimal {
+def area_of(s: has_area): double {
     return s.area();
 }
 
-def legs_of(a: animal): decimal {
+def legs_of(a: animal): double {
     return a.leg_count();
 }
 
-def make_animal(which: decimal): animal {
+def make_animal(which: double): animal {
     if(which == 1) {
         return new dog("made dog");
     }
@@ -372,8 +372,8 @@ tests "suite.classes.inheritance" {
         expect(zoo[1].name).named("element 1").should_be("tweety");
         expect(zoo[2].name).named("element 2").should_be("bit");
         expect(zoo[3].name).named("element 3").should_be("generic");
-        legs : decimal = 0;
-        for(i : decimal = 0; i < sizeof(zoo); i++) {
+        legs : double = 0;
+        for(i : double = 0; i < sizeof(zoo); i++) {
             legs += zoo[i].leg_count();
         }
         expect(legs).named("sum of leg_count() over the array: 3 + 2 + 4 + 4").should_be(13);
@@ -413,8 +413,8 @@ tests "suite.classes.inheritance" {
         shapes[0] = new rectangle(3, 4);
         shapes[1] = new square(5);
         shapes[2] = new triangle(6, 5);
-        total_area : decimal = 0;
-        for(i : decimal = 0; i < 3; i++) {
+        total_area : double = 0;
+        for(i : double = 0; i < 3; i++) {
             total_area += shapes[i].area();
         }
         expect(total_area).should_be(52);

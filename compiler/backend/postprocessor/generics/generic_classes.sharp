@@ -20,7 +20,7 @@ import (
  *      class box<T> { item : T;  def get() : T { return item; } }
  *
  *      a : box<string>;        first use: the class box<string> is made
- *      b : box<_int64>;        another class, box<_int64>
+ *      b : box<long>;        another class, box<long>
  *      c : box<string>;        the same box<string> as above
  *
  * `box<T>` as written is a BLUEPRINT: nothing can be laid out or checked
@@ -28,12 +28,12 @@ import (
  * sharp_class of its own, an INSTANCE, made the first time that use is seen
  * and found again afterwards. (Textbook name: monomorphisation - what C++
  * templates do. Java instead keeps one class and forgets the arguments.)
- * Sharp needs the copies: a `_int64` field is stored as a number and a
+ * Sharp needs the copies: a `long` field is stored as a number and a
  * `string` field as a reference, so the two classes are laid out differently.
  *
  * HOW A USE FINDS ITS INSTANCE: THE KEY
  * The type arguments, each as its canonical text (resolved_type.key()),
- * joined with commas: "std#string", "_int64[],std#list<std#string>?". Aliases
+ * joined with commas: "std#string", "long[],std#list<std#string>?". Aliases
  * and type parameters are looked through before the key is built, so
  * `box<names>` and `box<list<string>>` are the same instance.
  *
@@ -66,7 +66,7 @@ import (
  */
 
 /** the deepest a type argument may nest: box<box<box<...>>> */
-const DEEPEST_GENERIC_NESTING : _int64 = 32;
+const DEEPEST_GENERIC_NESTING : long = 32;
 
 /**
  * The instance of `blueprint` for these type arguments: found, or made.
@@ -78,13 +78,13 @@ def instantiate(prog: sharp_program, blueprint: sharp_class, arguments: list<res
                 environment: type_environment?, problems: list<diagnostic>) : sharp_class? {
     key := new string_builder("");
     text := new string_builder("");
-    depth : _int64 = 0;
-    for(i : _int64 = 0; i < arguments.size(); i++) {
+    depth : long = 0;
+    for(i : long = 0; i < arguments.size(); i++) {
         if(i > 0) { key.append(","); text.append(", "); }
         argument := arguments.at(i);
         key.append(argument.key());
         text.append(argument.to_text());
-        nested : _int64 = nesting_depth_of(argument);
+        nested : long = nesting_depth_of(argument);
         if(nested > depth) { depth = nested; }
     }
 
@@ -129,12 +129,12 @@ def instantiate(prog: sharp_program, blueprint: sharp_class, arguments: list<res
 }
 
 /** how deep the generic instances in a type nest: 0 for `string`, 2 for `box<box<string>>` */
-def nesting_depth_of(type: resolved_type) : _int64 {
+def nesting_depth_of(type: resolved_type) : long {
     if(type.kind == RT_CLASS) { return type.class_of!!.nesting_depth; }
     if(type.kind == RT_FUNCTION) {
-        depth : _int64 = nesting_depth_of(type.result!!);
-        for(i : _int64 = 0; i < type.parameters!!.size(); i++) {
-            nested : _int64 = nesting_depth_of(type.parameters!!.at(i));
+        depth : long = nesting_depth_of(type.result!!);
+        for(i : long = 0; i < type.parameters!!.size(); i++) {
+            nested : long = nesting_depth_of(type.parameters!!.at(i));
             if(nested > depth) { depth = nested; }
         }
         return depth;
@@ -148,11 +148,11 @@ def nesting_depth_of(type: resolved_type) : _int64 {
  *
  * A copy of an ordinary class is a real class. A copy of a class that is
  * itself generic (`class a<T> { class b<U> { } }`) is still a blueprint: it
- * keeps b's type parameters, and `b<int>` inside `a<string>` is an instance
+ * keeps b's type parameters, and `b<int_ref>` inside `a<string>` is an instance
  * of that copy.
  */
 def copy_nested_classes(prog: sharp_program, source: sharp_class, made: sharp_class) {
-    for(i : _int64 = 0; i < source.classes.size(); i++) {
+    for(i : long = 0; i < source.classes.size(); i++) {
         inner := source.classes.at(i);
 
         copy := new sharp_class(inner.kind, inner.name, inner.unit, inner.node, made, inner.module);
@@ -186,7 +186,7 @@ def check_constraints(prog: sharp_program, blueprint: sharp_class, instance: sha
     if(instance.constraints_checked == 1) { return; }
     instance.constraints_checked = 1;
 
-    for(i : _int64 = 0; i < blueprint.type_parameters.size() && i < instance.type_arguments!!.size(); i++) {
+    for(i : long = 0; i < blueprint.type_parameters.size() && i < instance.type_arguments!!.size(); i++) {
         parameter := blueprint.type_parameters.at(i);
         if(parameter.constraint == null) { continue; }
 
@@ -200,9 +200,9 @@ def check_constraints(prog: sharp_program, blueprint: sharp_class, instance: sha
 }
 
 /** is a type argument what `T base wanted` asks for? What cannot be decided counts as fine. */
-def satisfies_constraint(prog: sharp_program, given: resolved_type, wanted: resolved_type) : _int64 {
+def satisfies_constraint(prog: sharp_program, given: resolved_type, wanted: resolved_type) : long {
     if(wanted.is_error() || wanted.is_open() || given.is_error() || given.is_open()) { return 1; }
-    // `T base object`: anything that is not a number - also not one that may be null (`_int64?`), which is no object
+    // `T base object`: anything that is not a number - also not one that may be null (`long?`), which is no object
     if(wanted.kind == RT_OBJECT) { return given.is_reference() && !given.is_nullable_number(); }
     if(wanted.kind != RT_CLASS) { return same_resolved_type(given.as_non_null(), wanted.as_non_null()); }
     if(given.kind != RT_CLASS || given.is_array != wanted.is_array) { return 0; }
@@ -219,7 +219,7 @@ def satisfies_constraint(prog: sharp_program, given: resolved_type, wanted: reso
 def report_constraint(prog: sharp_program, written: sharp_type, instance: sharp_class, environment: type_environment?,
                       problems: list<diagnostic>) {
     blueprint : sharp_class = instance.blueprint!!;
-    index : _int64 = instance.failed_constraint;
+    index : long = instance.failed_constraint;
     parameter := blueprint.type_parameters.at(index);
     given := instance.type_arguments!!.at(index);
     wanted := resolve_written_type(prog, parameter.constraint!!, instance.environment, problems);
@@ -254,7 +254,7 @@ def report_constraint(prog: sharp_program, written: sharp_type, instance: sharp_
                         + blueprint.written.name + "<" + box + ">`");
         }
     } else if(given.kind == RT_FUNCTION && given.is_array == 0) {
-        // `hash_map<(decimal)(decimal), string>`: a function value is not an object either
+        // `hash_map<(double)(double), string>`: a function value is not an object either
         d.with_note("`" + given.to_text() + "` is the type of a function value, not a class; it inherits from nothing");
         d.with_help("keep the function in a class of your own:  class action { run : " + given.to_text() + "; action(f: " + given.to_text()
                     + ") { run = f; } }");
@@ -264,7 +264,7 @@ def report_constraint(prog: sharp_program, written: sharp_type, instance: sharp_
                     + "` has; a `" + given.to_text() + "` does not promise to have it");
         // (a class of another module - `string` - is not the reader's to change)
         user_file := prog.file_of(written.unit);
-        is_own_class : _int64 = user_file != null && user_file!!.module == given.class_of!!.module;
+        is_own_class : long = user_file != null && user_file!!.module == given.class_of!!.module;
         if(is_own_class == 0) {
             d.with_help("use `" + blueprint.written.name + "` with `" + wanted.to_text() + "` or a class that inherits from it");
         } else if(wanted.class_of!!.is_interface()) {
@@ -313,7 +313,7 @@ def generic_function_causing(environment: type_environment?) : string {
     if(current == null || current!!.instance != null) { return ""; }
     parameter := current!!.parameters.at(0);
     tree : syntax_tree = parameter.unit.parsed!!.tree;
-    up : _int64 = parameter.node;
+    up : long = parameter.node;
     while(up >= 0 && tree.kinds!![up] != N_FUNCTION) { up = tree.parents!![up]; }
     if(up < 0) { return ""; }
     return node_text(parameter.unit, up);
@@ -367,7 +367,7 @@ def ensure_members(prog: sharp_program, declared: sharp_class) {
 
 /** give `made` a member object of its own for every member of `source` */
 def copy_members(source: sharp_class, made: sharp_class) {
-    for(i : _int64 = 0; i < source.enum_values.size(); i++) {
+    for(i : long = 0; i < source.enum_values.size(); i++) {
         value := source.enum_values.at(i);
         copy := new sharp_enum_value(value.name, value.unit, value.node, made, value.module);
         copy.flags = value.flags;
@@ -381,12 +381,12 @@ def copy_members(source: sharp_class, made: sharp_class) {
 
     // an alias is a name for a written type; what that type means is asked
     // under the environment of whoever uses it, so the object itself is shared
-    for(i : _int64 = 0; i < source.aliases.size(); i++) {
+    for(i : long = 0; i < source.aliases.size(); i++) {
         made.aliases.add(source.aliases.at(i));
         made.members!!.add(source.aliases.at(i));
     }
 
-    for(i : _int64 = 0; i < source.fields.size(); i++) {
+    for(i : long = 0; i < source.fields.size(); i++) {
         field := source.fields.at(i);
         copy := new sharp_field(field.name, field.unit, field.node, made, field.module);
         copy.flags = field.flags;
@@ -406,16 +406,16 @@ def copy_members(source: sharp_class, made: sharp_class) {
         made.members!!.add(copy);
     }
 
-    for(i : _int64 = 0; i < source.constructors.size(); i++) {
+    for(i : long = 0; i < source.constructors.size(); i++) {
         copy := copy_function(source.constructors.at(i), made);
         made.constructors.add(copy);
         made.members!!.add(copy);
         if(source.default_constructor == source.constructors.at(i)) { made.default_constructor = copy; }
     }
-    for(i : _int64 = 0; i < source.init_blocks.size(); i++) {
+    for(i : long = 0; i < source.init_blocks.size(); i++) {
         made.init_blocks.add(copy_function(source.init_blocks.at(i), made));
     }
-    for(i : _int64 = 0; i < source.functions.size(); i++) {
+    for(i : long = 0; i < source.functions.size(); i++) {
         copy := copy_function(source.functions.at(i), made);
         made.functions.add(copy);
         made.members!!.add(copy);
@@ -443,7 +443,7 @@ def copy_function(function: sharp_function, owner: sharp_class?) : sharp_functio
     copy.field = function.field;
     copy.origin = function;
 
-    for(i : _int64 = 0; i < function.parameters.size(); i++) {
+    for(i : long = 0; i < function.parameters.size(); i++) {
         parameter := function.parameters.at(i);
         copy.parameters.add(new sharp_parameter(parameter.name, parameter.type, parameter.node));
     }
@@ -455,7 +455,7 @@ def copy_function(function: sharp_function, owner: sharp_class?) : sharp_functio
  * instances are being made here? One endless chain is one mistake, however
  * many types written in it take part:
  *
- *      def wrap<T>(x: T, depth: _int64) : _int64 {
+ *      def wrap<T>(x: T, depth: long) : long {
  *          l := new list<T>();             each wrap<...> makes a list<...> one level deeper
  *          ... wrap<list<T>>(l, depth - 1);    ... and the next wrap<...>
  *      }
@@ -464,7 +464,7 @@ def copy_function(function: sharp_function, owner: sharp_class?) : sharp_functio
  * `wrap`; only the first is reported. The chain is known by the type
  * parameters of the innermost environment (the function's or the class's).
  */
-def first_report_of_endless_nesting(environment: type_environment?) : _int64 {
+def first_report_of_endless_nesting(environment: type_environment?) : long {
     current : type_environment? = environment;
     while(current != null && current!!.parameters.size() == 0) { current = current!!.outer; }
     if(current == null) { return 1; }

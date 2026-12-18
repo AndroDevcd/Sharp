@@ -28,7 +28,7 @@ import (
 def apply_wanted_files(folder: string, files: ide_files, prog: sharp_program) {
     listing := new file(folder + "/bodies_for.txt");
     if(!listing.exists()) {
-        for(i : _int64 = 0; i < files.count(); i++) {
+        for(i : long = 0; i < files.count(); i++) {
             f := files.at(i);
             // (a unit the compiler wrote is nobody's file: no editor has it open)
             if(f.is_readable() == 0 || f.unit.written_by_compiler == 1) { continue; }
@@ -40,10 +40,10 @@ def apply_wanted_files(folder: string, files: ide_files, prog: sharp_program) {
 
     text : string? = file_natives.read(listing.path);
     if(text == null) { return; }                // an empty list: nothing is wanted
-    data : _int8[]? = text!!.data;
-    size : _int64 = sizeof(data);
-    start : _int64 = 0;
-    for(i : _int64 = 0; i <= size; i++) {
+    data : char[]? = text!!.data;
+    size : long = sizeof(data);
+    start : long = 0;
+    for(i : long = 0; i <= size; i++) {
         if(i == size || data!![i] == 10) {
             mark_wanted(files, new string(data!!, start, i));
             start = i + 1;
@@ -53,9 +53,9 @@ def apply_wanted_files(folder: string, files: ide_files, prog: sharp_program) {
 
 /** one line of the list: the spaces and a `\r` around it are not part of the path */
 private def mark_wanted(files: ide_files, line: string) {
-    data : _int8[]? = line.data;
-    first : _int64 = 0;
-    last : _int64 = sizeof(data);
+    data : char[]? = line.data;
+    first : long = 0;
+    last : long = sizeof(data);
     while(first < last && (data!![first] == ' ' || data!![first] == 13 || data!![first] == 9)) { first++; }
     while(last > first && (data!![last - 1] == ' ' || data!![last - 1] == 13 || data!![last - 1] == 9)) { last--; }
     if(last == first) { return; }

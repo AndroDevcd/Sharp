@@ -5,10 +5,10 @@ import (
 )
 
 /** how one screen gives way to the next (screen_host.transition) */
-const TRANSITION_NONE  : _int64 = 0;    // the new screen is simply there
-const TRANSITION_SLIDE : _int64 = 1;    // forward: the new screen slides in from the right; back: it slides out again
-const TRANSITION_RISE  : _int64 = 2;    // forward: the new screen rises from the bottom; back: it drops away
-const TRANSITION_FADE  : _int64 = 3;    // the new screen fades in over the old one
+const TRANSITION_NONE  : long = 0;    // the new screen is simply there
+const TRANSITION_SLIDE : long = 1;    // forward: the new screen slides in from the right; back: it slides out again
+const TRANSITION_RISE  : long = 2;    // forward: the new screen rises from the bottom; back: it drops away
+const TRANSITION_FADE  : long = 3;    // the new screen fades in over the old one
 
 /**
  * screen_host - shows the top screen of a navigator, and animates the change
@@ -62,14 +62,14 @@ const TRANSITION_FADE  : _int64 = 3;    // the new screen fades in over the old 
  */
 stable class screen_host base widget : behavior, clipper, stateful {
     private nav : navigator;
-    private style : _int64 = TRANSITION_SLIDE;
+    private style : long = TRANSITION_SLIDE;
 
     private showing : view?;            // the screen on top of the stack
     private leaving : view?;            // the screen being moved away (null: no transition running)
-    private progress : decimal = 1;     // 0 .. 1 through the transition
-    private direction : _int64 = 1;     // 1: forward, -1: back
+    private progress : double = 1;     // 0 .. 1 through the transition
+    private direction : long = 1;     // 1: forward, -1: back
 
-    private static const TIME : decimal = 0.24;         // seconds a transition takes
+    private static const TIME : double = 0.24;         // seconds a transition takes
 
     screen_host(stack: navigator) {
         attach(self);
@@ -82,7 +82,7 @@ stable class screen_host base widget : behavior, clipper, stateful {
     }
 
     /** how screens give way to each other: TRANSITION_NONE, TRANSITION_SLIDE (the default), TRANSITION_RISE */
-    def transition(how: _int64) : screen_host {
+    def transition(how: long) : screen_host {
         style = how;
         return self;
     }
@@ -93,17 +93,17 @@ stable class screen_host base widget : behavior, clipper, stateful {
         me.add_kid(screen);
     }
 
-    override def clips() : _int64 { return 1; }
+    override def clips() : long { return 1; }
 
     override def kind() : string { return "screens"; }
 
     // ------------------------------------------------------------ layout: every screen is exactly the host's size
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
-        widest : decimal = 0;
-        tallest : decimal = 0;
-        count : _int64 = me.kid_count();
-        for(i : _int64 = 0; i < count; i++) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
+        widest : double = 0;
+        tallest : double = 0;
+        count : long = me.kid_count();
+        for(i : long = 0; i < count; i++) {
             kid : view = me.kids.at(i);
             kid.fill_w = 1;                             // a screen fills the host, whatever it says itself
             kid.fill_h = 1;
@@ -120,22 +120,22 @@ stable class screen_host base widget : behavior, clipper, stateful {
             ui_host.current!!.set_back_stack(nav);      // Escape steps back in this stack
         }
 
-        wide : decimal = me.inner_w();
-        tall : decimal = me.inner_h();
+        wide : double = me.inner_w();
+        tall : double = me.inner_h();
 
         // how far through the movement: fast at first, settling at the end
-        left_to_go : decimal = 1 - progress;
-        moved : decimal = 1 - left_to_go * left_to_go * left_to_go;
+        left_to_go : double = 1 - progress;
+        moved : double = 1 - left_to_go * left_to_go * left_to_go;
 
-        count : _int64 = me.kid_count();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = me.kid_count();
+        for(i : long = 0; i < count; i++) {
             kid : view = me.kids.at(i);
-            shift_x : decimal = 0;
-            shift_y : decimal = 0;
+            shift_x : double = 0;
+            shift_y : double = 0;
             kid.opacity = 1;                            // fully there, unless a fade says otherwise just below
 
             if(leaving != null) {
-                is_leaving : _int64 = 0;
+                is_leaving : long = 0;
                 if(kid == leaving!!) { is_leaving = 1; }
 
                 if(style == TRANSITION_FADE) {
@@ -233,7 +233,7 @@ stable class screen_host base widget : behavior, clipper, stateful {
      * new screen covers the old one; going back the old one is on top and
      * moves off the one below.
      */
-    private def begin(away: view, which_way: _int64, from: decimal) {
+    private def begin(away: view, which_way: long, from: double) {
         leaving = away;
         direction = which_way;
         progress = from;

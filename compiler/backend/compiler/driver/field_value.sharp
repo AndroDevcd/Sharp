@@ -17,18 +17,18 @@ import (
 /**
  * THE VALUE OF A FIELD OR GLOBAL VARIABLE
  *
- *      count : _int64 = 0;         the value must convert to the type
+ *      count : long = 0;         the value must convert to the type
  *      names := new list<string>();the type IS the type of the value
- *      limit : _int64;             nothing to analyse
+ *      limit : long;             nothing to analyse
  *
  * The value is analysed in a context of its own: there are no local
  * variables, and there is a `self` exactly when the field is an instance
- * field (`w : _int64 = self->v;` is fine; the value of a static field or of
+ * field (`w : long = self->v;` is fine; the value of a static field or of
  * a global cannot use instance members - E0703).
  *
  * The result is stored on the field: `bound_initializer` (already converted
  * to the field's type) and, for `name := value`, `value_type` - with the
- * same table that types a local variable, so `total := 5` is an `int` object
+ * same table that types a local variable, so `total := 5` is an `int_ref` object
  * as a field too. The getter's result and the setter's parameter follow.
  *
  *      C++ comparison: compiler/field_compiler.cpp and `validate_field_type`

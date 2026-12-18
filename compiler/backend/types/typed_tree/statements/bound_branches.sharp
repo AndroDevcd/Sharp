@@ -31,7 +31,7 @@ class bound_if base bound_statement {
                                             // question rung after rung (`n == 1` ... `n == 2`, `s is circle` ...):
                                             // the ladder as a `when` that is looked up (looked_up_ladders.sharp)
 
-    bound_if(unit: source_unit, node: _int64, condition: bound_expression, then_part: bound_statement)
+    bound_if(unit: source_unit, node: long, condition: bound_expression, then_part: bound_statement)
             -> base(BS_IF, unit, node) {
         self->condition = condition;
         self->then_part = then_part;
@@ -64,11 +64,11 @@ class bound_when base bound_statement {
     else_part : bound_statement?;                   // null: no `else ->`
     number_field : sharp_field?;                    // the subject is a value of an enum: std#_enum_'s `ordinal`
     text_hash : bound_expression?;                  // the subject is a `string`, the values text constants: `subject.hash_code()`
-    by_class : _int64 = 0;                          // 1: every test is `subject is <class>` - looked up by the object's class
+    by_class : long = 0;                          // 1: every test is `subject is <class>` - looked up by the object's class
     as_when : bound_when?;                          // on a `when` without a subject whose conditions all ask one variable
                                                     // the same kind of question: the `when` over that variable (looked_up_ladders.sharp)
 
-    bound_when(unit: source_unit, node: _int64) -> base(BS_WHEN, unit, node) {
+    bound_when(unit: source_unit, node: long) -> base(BS_WHEN, unit, node) {
         clauses = new list<bound_when_clause>();
     }
 }
@@ -79,7 +79,7 @@ class bound_when_clause base bound_node {
     body : bound_statement;
     values : list<bound_expression>;                // with a subject: the value each test compares it with
 
-    bound_when_clause(unit: source_unit, node: _int64, body: bound_statement) -> base(BS_WHEN_CLAUSE, unit, node) {
+    bound_when_clause(unit: source_unit, node: long, body: bound_statement) -> base(BS_WHEN_CLAUSE, unit, node) {
         tests = new list<bound_expression>();
         values = new list<bound_expression>();
         self->body = body;

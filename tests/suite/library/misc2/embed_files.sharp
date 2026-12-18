@@ -44,7 +44,7 @@ tests "suite.library.misc2.embed_files" {
             bytes := data_file.bytes();
             expect(sizeof(bytes)).should_be(512);
             ok := true;
-            for(i : _int64 = 0; i < 512; i++) {
+            for(i : long = 0; i < 512; i++) {
                 if((bytes[i] & 255) != i % 256) { ok = false; }
             }
             expect_true(ok);
@@ -124,16 +124,16 @@ tests "suite.library.misc2.embed_files" {
         }
         test "repetitive text is compressed" {
             text := "";
-            for(i : _int64 = 0; i < 200; i++) { text = text + "again and again "; }
+            for(i : long = 0; i < 200; i++) { text = text + "again and again "; }
             stored := embedded_files.encode(text.data!!);
             expect(stored.at(0)).should_be("z");
             expect(stored.at(1).size() < text.size() / 4);
             expect(sizeof(embedded_files.decode(stored.at(1), "z", text.size()))).should_be(text.size());
         }
         test "bytes that do not compress are stored in base 64" {
-            bytes := new _int8[300];
-            seed : _int64 = 12345;
-            for(i : _int64 = 0; i < 300; i++) {
+            bytes := new char[300];
+            seed : long = 12345;
+            for(i : long = 0; i < 300; i++) {
                 seed = (seed * 1103515245 + 12345) % 2147483648;
                 bytes[i] = (seed / 65536) % 256;
             }

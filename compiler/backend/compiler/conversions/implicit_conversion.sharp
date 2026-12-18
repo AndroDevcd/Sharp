@@ -71,7 +71,7 @@ import (
  *        conversions do not chain.
  */
 def find_conversion(session: analysis_session, from: resolved_type, to: resolved_type,
-                    allow_construction: _int64) : conversion {
+                    allow_construction: long) : conversion {
     session.counters.conversions++;
     if(from == to) { return session.nothing_to_do; }
 
@@ -105,14 +105,14 @@ def find_conversion(session: analysis_session, from: resolved_type, to: resolved
 }
 
 /** "does not convert", with the reason */
-def refused(from: resolved_type, to: resolved_type, why: _int64) : conversion {
+def refused(from: resolved_type, to: resolved_type, why: long) : conversion {
     answer := new conversion(CONV_NONE, from, to);
     answer.problem = why;
     return answer;
 }
 
 /** a conversion that works */
-def accepted(kind: _int64, from: resolved_type, to: resolved_type, rank: _int64) : conversion {
+def accepted(kind: long, from: resolved_type, to: resolved_type, rank: long) : conversion {
     answer := new conversion(kind, from, to);
     answer.rank = rank;
     return answer;
@@ -126,11 +126,11 @@ def conversion_of_null(from: resolved_type, to: resolved_type) : conversion {
 
 /**
  * A plain number. Every number type converts to every other one - there is
- * no "narrowing" error in Sharp: `small : _int8 = 300;` holds 44. A number is
- * never an object by itself; a class may be built from it (`n : int = 5;`).
+ * no "narrowing" error in Sharp: `small : char = 300;` holds 44. A number is
+ * never an object by itself; a class may be built from it (`n : int_ref = 5;`).
  */
 def conversion_of_number(session: analysis_session, from: resolved_type, to: resolved_type,
-                         allow_construction: _int64) : conversion {
+                         allow_construction: long) : conversion {
     if(to.is_boolean() && !from.is_boolean()) { return refused(from, to, WHY_NUMBER_TO_BOOL); }
     if(to.is_number()) { return accepted(CONV_NUMERIC, from, to, 1); }
     if(to.is_nullable_number()) { return boxed(session, from, to); }
@@ -143,7 +143,7 @@ def conversion_of_number(session: analysis_session, from: resolved_type, to: res
 }
 
 /**
- * A plain number given to a number that may be null: `count : _int64? = 5;`.
+ * A plain number given to a number that may be null: `count : long? = 5;`.
  * It becomes the plain type first (as between two plain numbers), and an
  * object of the library is made to carry it (CONV_BOX).
  */
@@ -165,10 +165,10 @@ def boxed(session: analysis_session, from: resolved_type, to: resolved_type) : c
  * A number that may be null on one side, and not a plain number on the other
  * (that is conversion_of_number). It is only ever a number that may be null:
  *
- *      _int64? to _int64       refused: only the `?` is in the way (`!!`, `?:`)
- *      _int32? to _int64?      the same object carries both: nothing to do. (Whole
+ *      long? to long       refused: only the `?` is in the way (`!!`, `?:`)
+ *      int? to long?      the same object carries both: nothing to do. (Whole
  *                              numbers only, and never to a smaller one.)
- *      _int64? to object, to a class; an object to _int64?     refused: what carries
+ *      long? to object, to a class; an object to long?     refused: what carries
  *                              the number is not an object a program gets to hold
  */
 def conversion_of_nullable_number(from: resolved_type, to: resolved_type) : conversion {
@@ -178,7 +178,7 @@ def conversion_of_nullable_number(from: resolved_type, to: resolved_type) : conv
         return answer;
     }
     if(from.is_nullable_number() && to.is_nullable_number()) {
-        both_whole : _int64 = from.kind == RT_INTEGER && to.kind == RT_INTEGER && from.is_bool_type == to.is_bool_type;
+        both_whole : long = from.kind == RT_INTEGER && to.kind == RT_INTEGER && from.is_bool_type == to.is_bool_type;
         if(both_whole == 1 && to.bits >= from.bits) { return accepted(CONV_TO_NULLABLE, from, to, 1); }
         return refused(from, to, WHY_UNRELATED);
     }
@@ -197,10 +197,10 @@ def conversion_of_reference(session: analysis_session, from: resolved_type, to: 
         return refused(from, to, WHY_ARRAY);
     }
 
-    from_is_number_array : _int64 = from.kind == RT_INTEGER || from.kind == RT_DECIMAL;
-    to_is_number_array : _int64 = to.kind == RT_INTEGER || to.kind == RT_DECIMAL;
+    from_is_number_array : long = from.kind == RT_INTEGER || from.kind == RT_DECIMAL;
+    to_is_number_array : long = to.kind == RT_INTEGER || to.kind == RT_DECIMAL;
     if(from_is_number_array == 1 || to_is_number_array == 1) {
-        // _int8[] is only ever an _int8[]: the items of a number array are not objects
+        // char[] is only ever an char[]: the items of a number array are not objects
         if(from.kind == to.kind && from.bits == to.bits && from.is_signed == to.is_signed && from.is_bool_type == to.is_bool_type) {
             return accepted(CONV_TO_NULLABLE, from, to, 0);
         }
@@ -236,29 +236,29 @@ def conversion_of_reference(session: analysis_session, from: resolved_type, to: 
  *                      `(animal?)(string)`, and never the other way round
  *      the result      the same type - or `t` where `to` promises a `t?`
  *
- * Neither holds for a number: `_int64?` is a reference to a small object and
- * `_int64` the number itself, so the one cannot be read as the other.
+ * Neither holds for a number: `long?` is a reference to a small object and
+ * `long` the number itself, so the one cannot be read as the other.
  * (The C++ compiler's comparison lets the receiving side be nullable in both
  * places; for a parameter that hands null to a function that takes none.)
  */
-def function_types_fit(from: resolved_type, to: resolved_type) : _int64 {
+def function_types_fit(from: resolved_type, to: resolved_type) : long {
     if(same_resolved_type(from, to)) { return 1; }
     if(from.parameters!!.size() != to.parameters!!.size()) { return 0; }
-    for(i : _int64 = 0; i < from.parameters!!.size(); i++) {
+    for(i : long = 0; i < from.parameters!!.size(); i++) {
         if(!parameter_takes(from.parameters!!.at(i), to.parameters!!.at(i))) { return 0; }
     }
     return result_reads_as(from.result!!, to.result!!);
 }
 
 /** does a parameter written `own` take everything a function type hands it as `passed`: the same type, or `passed` with a `?` */
-def parameter_takes(own: resolved_type, passed: resolved_type) : _int64 {
+def parameter_takes(own: resolved_type, passed: resolved_type) : long {
     if(same_resolved_type(own, passed)) { return 1; }
     if(own.is_nullable == 1 && passed.is_nullable == 0 && !own.is_nullable_number()) { return same_resolved_type(own, passed.as_nullable()); }
     return 0;
 }
 
 /** may a result of type `given` be read as the `wanted` a function type promises: the same type, or `given` with a `?` */
-def result_reads_as(given: resolved_type, wanted: resolved_type) : _int64 {
+def result_reads_as(given: resolved_type, wanted: resolved_type) : long {
     if(same_resolved_type(given, wanted)) { return 1; }
     if(wanted.is_nullable == 1 && given.is_nullable == 0 && !wanted.is_nullable_number()) { return same_resolved_type(given.as_nullable(), wanted); }
     return 0;
@@ -267,15 +267,15 @@ def result_reads_as(given: resolved_type, wanted: resolved_type) : _int64 {
 /**
  * The first part of the function type `from` that keeps it from fitting
  * `to`, as the end of a sentence about the function: "takes 2 parameters,
- * but `(int)()` passes 1", "returns `_int64`, but ...". "" when it fits.
+ * but `(int_ref)()` passes 1", "returns `long`, but ...". "" when it fits.
  */
 def function_part_in_the_way(from: resolved_type, to: resolved_type) : string {
-    count : _int64 = from.parameters!!.size();
-    passed_count : _int64 = to.parameters!!.size();
+    count : long = from.parameters!!.size();
+    passed_count : long = to.parameters!!.size();
     if(count != passed_count) {
         return "takes " + count + " parameter(s), but `" + to.to_text() + "` passes " + passed_count;
     }
-    for(i : _int64 = 0; i < count; i++) {
+    for(i : long = 0; i < count; i++) {
         own : resolved_type = from.parameters!!.at(i);
         passed : resolved_type = to.parameters!!.at(i);
         if(own.kind == RT_ERROR || passed.kind == RT_ERROR || parameter_takes(own, passed)) { continue; }
@@ -307,11 +307,11 @@ def function_part_in_the_way(from: resolved_type, to: resolved_type) : string {
 /**
  * Is `wanted` the type `given`, or `given` with a `?`? What a component
  * definition provides against what a `get` / `inject` asks for. Not for a
- * number: a definition that gives an `_int64` does not answer a request for
- * an `_int64?` - the value is handed over as it is, and the one is the
+ * number: a definition that gives an `long` does not answer a request for
+ * an `long?` - the value is handed over as it is, and the one is the
  * number itself, the other a reference.
  */
-def same_or_nullable_of(given: resolved_type, wanted: resolved_type) : _int64 {
+def same_or_nullable_of(given: resolved_type, wanted: resolved_type) : long {
     if(same_resolved_type(given, wanted)) { return 1; }
     if(wanted.is_nullable == 1 && given.is_nullable == 0 && !wanted.is_nullable_number()) { return same_resolved_type(given.as_nullable(), wanted); }
     return 0;

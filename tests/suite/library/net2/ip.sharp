@@ -62,7 +62,7 @@ tests "suite.library.net2.ip" {
             expect(sizeof(a.bytes())).should_be(4);
             expect(a.byte_at(2)).should_be(3);
             expect(ip_address.of_bytes(a.bytes()).to_string()!!).should_be("1.2.3.4");
-            expect_throws<illegal_argument_exception>() { ip_address.of_bytes(new _int8[5]); };
+            expect_throws<illegal_argument_exception>() { ip_address.of_bytes(new char[5]); };
             expect_true(a.is_v4());
             expect_false(a.is_v6());
         }

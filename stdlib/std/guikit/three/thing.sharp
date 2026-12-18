@@ -92,41 +92,41 @@ stable class stage {
  * (three.js: Object3D / Mesh. Godot: Node3D.)
  */
 class thing {
-    model : _int64 = 0;             // what it looks like: a model on the graphics card (0: only a group)
+    model : long = 0;             // what it looks like: a model on the graphics card (0: only a group)
     shape : mesh? = null;           // the mesh it was made from, when it was: sent again when it changes
 
-    x : decimal = 0;
-    y : decimal = 0;
-    z : decimal = 0;
-    heading : decimal = 0;          // degrees
-    pitch : decimal = 0;
-    roll : decimal = 0;
-    size_x : decimal = 1;
-    size_y : decimal = 1;
-    size_z : decimal = 1;
+    x : double = 0;
+    y : double = 0;
+    z : double = 0;
+    heading : double = 0;          // degrees
+    pitch : double = 0;
+    roll : double = 0;
+    size_x : double = 1;
+    size_y : double = 1;
+    size_z : double = 1;
 
-    spin_heading : decimal = 0;     // degrees a second
-    spin_pitch : decimal = 0;
-    spin_roll : decimal = 0;
-    bob_height : decimal = 0;
-    bob_rate : decimal = 0;
-    sway_amount : decimal = 0;      // how far it bends in a current or a wind (sway): 0, it stands still
-    roughness : decimal = 0;        // how much of the grain of stone its surface has (rough): 0, smooth
-    wag_degrees : decimal = 0;      // swinging round its up axis, this far each way (wag) ...
-    flap_degrees : decimal = 0;     // ... or round its length (flap) ...
-    beat : decimal = 0;             // ... so many swings in 6.28 seconds
-    circle_radius : decimal = 0;    // going round a circle this wide (circling) ...
-    circle_seconds : decimal = 0;   // ... once in so many seconds
-    flock_speed : decimal = 0;      // a flock: how fast its copies go round it
-    mote_count : _int64 = 0;        // motes: how many
+    spin_heading : double = 0;     // degrees a second
+    spin_pitch : double = 0;
+    spin_roll : double = 0;
+    bob_height : double = 0;
+    bob_rate : double = 0;
+    sway_amount : double = 0;      // how far it bends in a current or a wind (sway): 0, it stands still
+    roughness : double = 0;        // how much of the grain of stone its surface has (rough): 0, smooth
+    wag_degrees : double = 0;      // swinging round its up axis, this far each way (wag) ...
+    flap_degrees : double = 0;     // ... or round its length (flap) ...
+    beat : double = 0;             // ... so many swings in 6.28 seconds
+    circle_radius : double = 0;    // going round a circle this wide (circling) ...
+    circle_seconds : double = 0;   // ... once in so many seconds
+    flock_speed : double = 0;      // a flock: how fast its copies go round it
+    mote_count : long = 0;        // motes: how many
     bubble_look : bool = false;     // motes: drawn as bubbles
 
-    tinted : _int64 = 0xFFFFFFFF;
-    picture : _int64 = 0;           // a texture over the model's own (0: the model's)
-    repeats : decimal = 1;
-    shine : decimal = 0 - 1;        // below 0: the model's own
-    light : decimal = 0 - 1;
-    own_shader : _int64 = 0;        // its own pixel code (shader): 0, the library's
+    tinted : long = 0xFFFFFFFF;
+    picture : long = 0;           // a texture over the model's own (0: the model's)
+    repeats : double = 1;
+    shine : double = 0 - 1;        // below 0: the model's own
+    light : double = 0 - 1;
+    own_shader : long = 0;        // its own pixel code (shader): 0, the library's
 
     hidden : bool = false;
     faces_eye : bool = false;       // always turned towards the camera (billboard)
@@ -137,18 +137,18 @@ class thing {
     kids : list<thing>? = null;
     parent : thing? = null;
 
-    copies : _int64 = 0;            // many copies of the model (scatter): the id of their places
-    far_model : _int64 = 0;         // ... and the cheaper model the far ones are drawn with
-    far_from : decimal = 0;
+    copies : long = 0;            // many copies of the model (scatter): the id of their places
+    far_model : long = 0;         // ... and the cheaper model the far ones are drawn with
+    far_from : double = 0;
 
     on_click : ()()? = null;
     on_double_click : ()()? = null;
     on_right_click : ()()? = null;
 
-    slot : _int64 = 0 - 1;          // its number in the scene, as last packed (scene.sharp)
+    slot : long = 0 - 1;          // its number in the scene, as last packed (scene.sharp)
 
     /** counted up by everything that changes a thing: a scene packs itself again when it has moved on */
-    static changes : _int64 = 0;
+    static changes : long = 0;
 
     thing() {
         stage.adopt(self);
@@ -161,14 +161,14 @@ class thing {
 
     // ---------------------------------------------------------------- where it is
 
-    def at(px: decimal, py: decimal, pz: decimal) : self {
+    def at(px: double, py: double, pz: double) : self {
         x = px;
         y = py;
         z = pz;
         return touched();
     }
 
-    def move_by(dx: decimal, dy: decimal, dz: decimal) : self {
+    def move_by(dx: double, dy: double, dz: double) : self {
         x = x + dx;
         y = y + dy;
         z = z + dz;
@@ -176,32 +176,32 @@ class thing {
     }
 
     /** degrees round the up axis: 0 faces along -z, 90 along +x */
-    def turn(degrees: decimal) : self {
+    def turn(degrees: double) : self {
         heading = degrees;
         return touched();
     }
 
     /** heading, then nose up by `nose_up` degrees, then rolled */
-    def turn(degrees: decimal, nose_up: decimal, rolled: decimal) : self {
+    def turn(degrees: double, nose_up: double, rolled: double) : self {
         heading = degrees;
         pitch = nose_up;
         roll = rolled;
         return touched();
     }
 
-    def turn_by(degrees: decimal) : self {
+    def turn_by(degrees: double) : self {
         heading = heading + degrees;
         return touched();
     }
 
-    def scale(s: decimal) : self {
+    def scale(s: double) : self {
         size_x = s;
         size_y = s;
         size_z = s;
         return touched();
     }
 
-    def scale(sx: decimal, sy: decimal, sz: decimal) : self {
+    def scale(sx: double, sy: double, sz: double) : self {
         size_x = sx;
         size_y = sy;
         size_z = sz;
@@ -209,18 +209,18 @@ class thing {
     }
 
     /** this far the way it faces (below 0: backwards) */
-    def forward(distance: decimal) : self {
+    def forward(distance: double) : self {
         x = x + sin(heading * PI_VALUE / 180) * distance;
         z = z - cos(heading * PI_VALUE / 180) * distance;
         return touched();
     }
 
-    def back(distance: decimal) : self {
+    def back(distance: double) : self {
         return forward(0 - distance);
     }
 
     /** this far to its right (below 0: to its left) */
-    def sideways(distance: decimal) : self {
+    def sideways(distance: double) : self {
         x = x + cos(heading * PI_VALUE / 180) * distance;
         z = z + sin(heading * PI_VALUE / 180) * distance;
         return touched();
@@ -228,7 +228,7 @@ class thing {
 
     // ---------------------------------------------------------------- how it looks
 
-    def color(packed: _int64) : self {
+    def color(packed: long) : self {
         tinted = packed;
         return touched();
     }
@@ -239,30 +239,30 @@ class thing {
     }
 
     /** a picture laid `times` times across it (a floor of tiles, a field of grass) */
-    def texture(path: string, times: decimal) : self {
+    def texture(path: string, times: double) : self {
         picture = g3_texture(path);
         repeats = times;
         return touched();
     }
 
     /** a texture that is already loaded or made, by its id */
-    def texture(id: _int64) : self {
+    def texture(id: long) : self {
         picture = id;
         return touched();
     }
 
-    def texture(id: _int64, times: decimal) : self {
+    def texture(id: long, times: double) : self {
         picture = id;
         repeats = times;
         return touched();
     }
 
-    def shiny(amount: decimal) : self {
+    def shiny(amount: double) : self {
         shine = amount;
         return touched();
     }
 
-    def glow(amount: decimal) : self {
+    def glow(amount: double) : self {
         light = amount;
         return touched();
     }
@@ -324,12 +324,12 @@ class thing {
     // ---------------------------------------------------------------- moving by itself
 
     /** turning round the up axis, this many degrees a second */
-    def spin(degrees_a_second: decimal) : self {
+    def spin(degrees_a_second: double) : self {
         spin_heading = degrees_a_second;
         return touched();
     }
 
-    def spin(heading_rate: decimal, pitch_rate: decimal, roll_rate: decimal) : self {
+    def spin(heading_rate: double, pitch_rate: double, roll_rate: double) : self {
         spin_heading = heading_rate;
         spin_pitch = pitch_rate;
         spin_roll = roll_rate;
@@ -337,7 +337,7 @@ class thing {
     }
 
     /** floating up and down: `height` metres each way, `rate` turns of the wave a second times 6.28 */
-    def bob(height: decimal, rate: decimal) : self {
+    def bob(height: double, rate: double) : self {
         bob_height = height;
         bob_rate = rate;
         return touched();
@@ -353,7 +353,7 @@ class thing {
      *
      * (It is the shape's own "up" that leans: make the shape standing on y = 0.)
      */
-    def sway(amount: decimal) : self {
+    def sway(amount: double) : self {
         sway_amount = amount;
         return touched();
     }
@@ -363,14 +363,14 @@ class thing {
      * `times_a_second` there and back. A tail, a rudder, a head saying no.
      * (Put the part where its hinge is: it swings round its own (0, 0, 0).)
      */
-    def wag(degrees: decimal, times_a_second: decimal) : self {
+    def wag(degrees: double, times_a_second: double) : self {
         wag_degrees = degrees;
         beat = times_a_second * 6.2832;
         return touched();
     }
 
     /** swinging up and down, round its own length (its z axis): a wing, a flipper, a lid */
-    def flap(degrees: decimal, times_a_second: decimal) : self {
+    def flap(degrees: double, times_a_second: double) : self {
         flap_degrees = degrees;
         beat = times_a_second * 6.2832;
         return touched();
@@ -381,7 +381,7 @@ class thing {
      * nose first, once in `seconds` (below 0: the other way round). A shark on
      * patrol, a bird over a field, a car on a track.
      */
-    def circling(radius: decimal, seconds: decimal) : self {
+    def circling(radius: double, seconds: double) : self {
         circle_radius = radius;
         circle_seconds = seconds;
         return touched();
@@ -398,7 +398,7 @@ class thing {
      *
      * (It needs no picture file and no texture points on the shape.)
      */
-    def rough(amount: decimal) : self {
+    def rough(amount: double) : self {
         roughness = amount;
         return touched();
     }
@@ -442,8 +442,8 @@ class thing {
 
     def remove(kid: thing) : self {
         if(kids != null) {
-            count : _int64 = kids!!.size();
-            for(i : _int64 = 0; i < count; i++) {
+            count : long = kids!!.size();
+            for(i : long = 0; i < count; i++) {
                 if(kids!!.at(i) == kid) {
                     kids!!.remove_at(i);
                     kid.parent = null;
@@ -477,7 +477,7 @@ class thing {
      * (terrain, endless) answers from its heights; any other thing is flat ground at
      * its own height.
      */
-    def height_at(px: decimal, pz: decimal) : decimal {
+    def height_at(px: double, pz: double) : double {
         if(self is terrain) {
             return (self as terrain).land_height(px, pz);
         }
@@ -490,10 +490,10 @@ class thing {
     // ---------------------------------------------------------------- questions
 
     /** how far from another thing, middle to middle, in metres (both in the same scene or group) */
-    def distance_to(other: thing) : decimal {
-        dx : decimal = other.x - x;
-        dy : decimal = other.y - y;
-        dz : decimal = other.z - z;
+    def distance_to(other: thing) : double {
+        dx : double = other.x - x;
+        dy : double = other.y - y;
+        dz : double = other.z - z;
         return sqrt(dx * dx + dy * dy + dz * dz);
     }
 
@@ -512,17 +512,17 @@ class thing {
     }
 
     /** the upright box round it where it stands: low x y z, high x y z (null: nothing to measure) */
-    def reach() : decimal[]? {
+    def reach() : double[]? {
         if(model == 0) { return null; }
-        box := new decimal[6];
+        box := new double[6];
         g3_model_box(model, box);
-        low_x : decimal = box[0] * size_x;
-        high_x : decimal = box[3] * size_x;
-        low_z : decimal = box[2] * size_z;
-        high_z : decimal = box[5] * size_z;
+        low_x : double = box[0] * size_x;
+        high_x : double = box[3] * size_x;
+        low_z : double = box[2] * size_z;
+        high_z : double = box[5] * size_z;
         if(heading != 0 || spin_heading != 0) {
             // turned: the box that holds it whichever way it faces
-            far : decimal = abs(low_x);
+            far : double = abs(low_x);
             if(abs(high_x) > far) { far = abs(high_x); }
             if(abs(low_z) > far) { far = abs(low_z); }
             if(abs(high_z) > far) { far = abs(high_z); }

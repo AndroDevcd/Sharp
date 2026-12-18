@@ -57,15 +57,15 @@ class openssl {
         static def SSL_set1_host(ssl: pointer, name: string) : c_int;
         static def SSL_set_verify(ssl: pointer, mode: c_int, callback: pointer);
         static def SSL_connect(ssl: pointer) : c_int;
-        static def SSL_read(ssl: pointer, into: _int8[], count: c_int) : c_int;
-        static def SSL_write(ssl: pointer, data: _int8[], count: c_int) : c_int;
+        static def SSL_read(ssl: pointer, into: char[], count: c_int) : c_int;
+        static def SSL_write(ssl: pointer, data: char[], count: c_int) : c_int;
         static def SSL_get_error(ssl: pointer, result: c_int) : c_int;
         static def SSL_shutdown(ssl: pointer) : c_int;
         static def SSL_get_verify_result(ssl: pointer) : c_long;
     }
     extern "unix:crypto" {
         static def ERR_get_error() : c_ulong;
-        static def ERR_error_string_n(code: c_ulong, into: _int8[], count: c_size);
+        static def ERR_error_string_n(code: c_ulong, into: char[], count: c_size);
         static def X509_verify_cert_error_string(code: c_long) : string;
     }
     extern "unix:c" {
@@ -107,7 +107,7 @@ class tls_socket : connection {
     private static credential_unchecked : c_memory?;        // ... and for trust_everyone
 
     private wire : tcp_socket;
-    private handle : _int64 = 0;
+    private handle : long = 0;
     private name : string = "";
     private open : bool = false;
     private ended : bool = false;                           // the other side has said it is done
@@ -117,21 +117,21 @@ class tls_socket : connection {
 
     // ---- OpenSSL
     private ssl : pointer = 0;
-    private chunk := new _int8[16384];
+    private chunk := new char[16384];
 
     // ---- SChannel: its memory stays at one address, so it is C's own (c_memory)
-    private static const INCOMING : _int64 = 40000;         // more than two of TLS's largest records
+    private static const INCOMING : long = 40000;         // more than two of TLS's largest records
     private context : c_memory?;                            // the connection's handle (CtxtHandle)
     private incoming : c_memory?;                           // what arrived and is still encrypted ...
-    private held : _int64 = 0;                              // ... and how many bytes of it there are
+    private held : long = 0;                              // ... and how many bytes of it there are
     private outgoing : c_memory?;                           // one record being encrypted: header, data, trailer
     private buffers : c_memory?;                            // four SecBuffer (16 bytes each: size, kind, address)
     private described : c_memory?;                          // the SecBufferDesc that points at them
-    private header : _int64 = 0;
-    private trailer : _int64 = 0;
-    private most_message : _int64 = 0;
-    private plain : _int8[]?;                               // decrypted and not yet read ...
-    private plain_at : _int64 = 0;                          // ... from here on
+    private header : long = 0;
+    private trailer : long = 0;
+    private most_message : long = 0;
+    private plain : char[]?;                               // decrypted and not yet read ...
+    private plain_at : long = 0;                          // ... from here on
 
     private tls_socket(wire: tcp_socket, name: string) {
         self->wire = wire;
@@ -146,7 +146,7 @@ class tls_socket : connection {
      * tls_exception when the server's certificate is not one this machine
      * trusts, is not for `host`, or the two sides cannot agree on how to encrypt.
      */
-    static def connect(host: string, port: _int64) : tls_socket {
+    static def connect(host: string, port: long) : tls_socket {
         return over(tcp_socket.connect(host, port), host);
     }
 
@@ -206,7 +206,7 @@ class tls_socket : connection {
     }
 
     /** (server side) the TLS version spoken, 0x0303 for TLS 1.2 */
-    def version() : _int64 {
+    def version() : long {
         if(served == null) { return 0; }
         return served!!.version();
     }
@@ -225,10 +225,10 @@ class tls_socket : connection {
     /** the host this is connected to */
     def host() : string { return name; }
 
-    def port() : _int64 { return wire.port(); }
+    def port() : long { return wire.port(); }
 
     /** give up a read or a write that takes longer than this (0: wait as long as it takes) */
-    def set_timeout(milliseconds: _int64) : tls_socket {
+    def set_timeout(milliseconds: long) : tls_socket {
         usable();
         wire.set_timeout(milliseconds);
         if(served != null) { served!!.set_timeout(milliseconds); }
@@ -242,23 +242,23 @@ class tls_socket : connection {
     // ================================================================ reading and writing
 
     /** send all of `data`; returns how many bytes that was */
-    def write(data: _int8[]) : _int64 {
+    def write(data: char[]) : long {
         return write(data, sizeof(data));
     }
 
     /** send the first `count` bytes of `data` */
-    override def write(data: _int8[], count: _int64) : _int64 {
+    override def write(data: char[], count: long) : long {
         usable();
         if(served != null) { return served!!.write(data, count); }
         if(count > sizeof(data)) { count = sizeof(data); }
         if(count <= 0) { return 0; }
         if(bare) { return wire.write(data, count); }
         if(socket_system.is_windows()) { return write_schannel(data, count); }
-        sent : _int64 = 0;
+        sent : long = 0;
         while(sent < count) {
-            rest : _int8[] = data;
+            rest : char[] = data;
             if(sent > 0) { rest = copy(data, sent, count)!!; }
-            took : _int64 = openssl.SSL_write(ssl, rest, count - sent);
+            took : long = openssl.SSL_write(ssl, rest, count - sent);
             if(took <= 0) { failed_openssl("write", took); }
             sent = sent + took;
         }
@@ -266,7 +266,7 @@ class tls_socket : connection {
     }
 
     /** send a text, as its bytes */
-    def write_text(text: string) : _int64 {
+    def write_text(text: string) : long {
         if(sizeof(text.data) == 0) { return 0; }
         return write(text.data!!);
     }
@@ -276,53 +276,53 @@ class tls_socket : connection {
      * `most`. An EMPTY array means the other side has closed the connection
      * and everything it sent has been read.
      */
-    override def read(most: _int64) : _int8[] {
+    override def read(most: long) : char[] {
         usable();
-        if(most < 1) { return new _int8[0]; }
+        if(most < 1) { return new char[0]; }
         if(served != null) { return served!!.read(most); }
         if(bare) { return wire.read(most); }
         if(socket_system.is_windows()) { return read_schannel(most); }
-        if(ended) { return new _int8[0]; }
+        if(ended) { return new char[0]; }
         if(most > sizeof(chunk)) { most = sizeof(chunk); }
-        got : _int64 = openssl.SSL_read(ssl, chunk, most);
+        got : long = openssl.SSL_read(ssl, chunk, most);
         if(got <= 0) {
-            why : _int64 = openssl.SSL_get_error(ssl, got);
+            why : long = openssl.SSL_get_error(ssl, got);
             // 6: the other side said goodbye; 5 with nothing read: it just hung up
-            if(why == 6 || (why == 5 && got == 0)) { ended = true; return new _int8[0]; }
+            if(why == 6 || (why == 5 && got == 0)) { ended = true; return new char[0]; }
             failed_openssl("read", got);
         }
         return copy(chunk, 0, got)!!;
     }
 
     /** read as read() does, as a text ("" when the other side has closed) */
-    def read_text(most: _int64) : string {
+    def read_text(most: long) : string {
         bytes := read(most);
         if(sizeof(bytes) == 0) { return ""; }
         return new string(bytes, 0, sizeof(bytes));
     }
 
     /** read exactly `count` bytes; socket_exception when the other side closes before that many came */
-    def read_exactly(count: _int64) : _int8[] {
-        whole := new _int8[count];
-        have : _int64 = 0;
+    def read_exactly(count: long) : char[] {
+        whole := new char[count];
+        have : long = 0;
         while(have < count) {
             part := read(count - have);
             if(sizeof(part) == 0) { throw new socket_exception("the other side closed the connection after " + have + " of " + count + " bytes"); }
-            for(i : _int64 = 0; i < sizeof(part); i++) { whole[have + i] = part[i]; }
+            for(i : long = 0; i < sizeof(part); i++) { whole[have + i] = part[i]; }
             have = have + sizeof(part);
         }
         return whole;
     }
 
     /** read until the other side closes: everything it sent */
-    def read_all() : _int8[] {
+    def read_all() : char[] {
         whole := new byte_buffer();
         while(true) {
             part := read(16384);
             if(sizeof(part) == 0) { break; }
             whole.put_bytes(part);
         }
-        return whole.to_array() ?: new _int8[0];
+        return whole.to_array() ?: new char[0];
     }
 
     /** read until the other side closes, as a text */
@@ -383,7 +383,7 @@ class tls_socket : connection {
         ssl_names := new string[] { "libssl.so.3", "libssl.so.1.1", "libssl.so.1.0.0", "libssl.so" };
         crypto_names := new string[] { "libcrypto.so.3", "libcrypto.so.1.1", "libcrypto.so.1.0.0", "libcrypto.so" };
         found : bool = false;
-        for(i : _int64 = 0; i < sizeof(ssl_names); i++) {
+        for(i : long = 0; i < sizeof(ssl_names); i++) {
             if(openssl.dlopen(ssl_names[i], 2) != 0) {
                 c_library("ssl", ssl_names[i]);
                 c_library("crypto", crypto_names[i]);
@@ -415,9 +415,9 @@ class tls_socket : connection {
         } else {
             openssl.SSL_set_verify(ssl, 0, 0);
         }
-        result : _int64 = openssl.SSL_connect(ssl);
+        result : long = openssl.SSL_connect(ssl);
         if(result != 1) {
-            verdict : _int64 = openssl.SSL_get_verify_result(ssl);
+            verdict : long = openssl.SSL_get_verify_result(ssl);
             if(verdict != 0) {
                 throw new tls_exception("the certificate of " + name + " was not accepted: " + openssl.X509_verify_cert_error_string(verdict));
             }
@@ -429,20 +429,20 @@ class tls_socket : connection {
 
     /** OpenSSL's own words for its last error ("" when it has none) */
     private static def openssl_said() : string {
-        code : _int64 = openssl.ERR_get_error();
+        code : long = openssl.ERR_get_error();
         if(code == 0) { return ""; }
-        text := new _int8[256];
+        text := new char[256];
         openssl.ERR_error_string_n(code, text, 256);
-        length : _int64 = 0;
+        length : long = 0;
         while(length < 256 && text[length] != 0) { length++; }
         // drain what else is queued, so the next error is not an old one
         while(openssl.ERR_get_error() != 0) { }
         return new string(text, 0, length);
     }
 
-    private def failed_openssl(what: string, result: _int64) {
-        why : _int64 = openssl.SSL_get_error(ssl, result);
-        code : _int64 = socket_system.last_code();
+    private def failed_openssl(what: string, result: long) {
+        why : long = openssl.SSL_get_error(ssl, result);
+        code : long = socket_system.last_code();
         if((why == 2 || why == 3 || why == 5) && socket_system.timed_out(code)) {
             throw new socket_timeout("the " + what + " took longer than the socket's timeout");
         }
@@ -456,12 +456,12 @@ class tls_socket : connection {
 
     // ================================================================ SChannel (Windows)
 
-    private static const CONTINUE : _int64 = 0x00090312;        // the handshake wants another round
-    private static const INCOMPLETE : _int64 = 0x80090318;      // not a whole record yet: more bytes have to arrive
-    private static const EXPIRED : _int64 = 0x00090317;         // the other side said goodbye
-    private static const RENEGOTIATE : _int64 = 0x00090321;     // the other side wants the handshake again
-    private static const CREDENTIALS : _int64 = 0x00090320;     // the server asked who we are (we go on without saying)
-    private static const REQUEST : _int64 = 0xC11C;             // encrypted, ordered, a stream, SChannel allocates its answers
+    private static const CONTINUE : long = 0x00090312;        // the handshake wants another round
+    private static const INCOMPLETE : long = 0x80090318;      // not a whole record yet: more bytes have to arrive
+    private static const EXPIRED : long = 0x00090317;         // the other side said goodbye
+    private static const RENEGOTIATE : long = 0x00090321;     // the other side wants the handshake again
+    private static const CREDENTIALS : long = 0x00090320;     // the server asked who we are (we go on without saying)
+    private static const REQUEST : long = 0xC11C;             // encrypted, ordered, a stream, SChannel allocates its answers
 
     /** the settings every connection shares: which protocol versions, and whether certificates are checked */
     private static def schannel_credential(check: bool) : c_memory {
@@ -476,13 +476,13 @@ class tls_socket : connection {
         socket_system.start();
         wish := new c_memory(80);                               // SCHANNEL_CRED
         wish.put_int32(0, 4);                                   //   its version
-        flags : _int64 = 0x00400010;                            //   strong ciphers only, no certificate of ours
+        flags : long = 0x00400010;                            //   strong ciphers only, no certificate of ours
         if(check) { flags = flags | 0x20; }                     //   Windows checks the server's certificate and its name
         else { flags = flags | 0x8; }                           //   (or it is told to leave that alone)
         wish.put_int32(72, flags);
         made := new c_memory(16);
         expiry := new c_memory(8);
-        status : _int64 = schannel.AcquireCredentialsHandleA(0, "Microsoft Unified Security Protocol Provider", 2, 0, wish.address(),
+        status : long = schannel.AcquireCredentialsHandleA(0, "Microsoft Unified Security Protocol Provider", 2, 0, wish.address(),
                                                               0, 0, made.address(), expiry.address()) & 0xFFFFFFFF;
         wish.release();
         expiry.release();
@@ -500,7 +500,7 @@ class tls_socket : connection {
         handshake(true);
 
         sizes := new c_memory(20);                              // SecPkgContext_StreamSizes: five numbers
-        status : _int64 = schannel.QueryContextAttributesA(context!!.address(), 4, sizes.address()) & 0xFFFFFFFF;
+        status : long = schannel.QueryContextAttributesA(context!!.address(), 4, sizes.address()) & 0xFFFFFFFF;
         header = sizes.uint32_at(0);
         trailer = sizes.uint32_at(4);
         most_message = sizes.uint32_at(8);
@@ -510,15 +510,15 @@ class tls_socket : connection {
     }
 
     /** one SecBuffer of the four: its size, its kind and where it is */
-    private def set_buffer(number: _int64, size: _int64, kind: _int64, where: pointer) {
-        at : _int64 = number * 16;
+    private def set_buffer(number: long, size: long, kind: long, where: pointer) {
+        at : long = number * 16;
         buffers!!.put_int32(at, size);
         buffers!!.put_int32(at + 4, kind);
         buffers!!.put_pointer(at + 8, where);
     }
 
     /** the description of the first `count` buffers, starting at buffer `from` */
-    private def describe_buffers(into: c_memory, from: _int64, count: _int64) {
+    private def describe_buffers(into: c_memory, from: long, count: long) {
         into.put_int32(0, 0);
         into.put_int32(4, count);
         into.put_pointer(8, buffers!!.address_at(from * 16));
@@ -535,7 +535,7 @@ class tls_socket : connection {
         answer := new c_memory(16);             // describes buffers 2 and 3: what SChannel wants sent
         attributes := new c_memory(4);
         expiry := new c_memory(8);
-        status : _int64 = CONTINUE;
+        status : long = CONTINUE;
         had_input : bool = false;
         need_more : bool = held == 0;
         try {
@@ -551,7 +551,7 @@ class tls_socket : connection {
                 if(first || had_input) {
                     if(status == CONTINUE || status == 0 || status == CREDENTIALS) {
                         // what SChannel wrote for the other side
-                        size : _int64 = buffers!!.uint32_at(32);
+                        size : long = buffers!!.uint32_at(32);
                         token : pointer = buffers!!.pointer_at(40);
                         if(token != 0) {
                             if(size > 0) { send_all(token, size); }
@@ -560,7 +560,7 @@ class tls_socket : connection {
                         // input it did not use belongs to what comes next
                         if(had_input) {
                             if(buffers!!.uint32_at(20) == 5) {
-                                rest : _int64 = buffers!!.uint32_at(16);
+                                rest : long = buffers!!.uint32_at(16);
                                 schannel.memmove(incoming!!.address(), incoming!!.address_at(held - rest), rest);
                                 held = rest;
                             } else {
@@ -577,7 +577,7 @@ class tls_socket : connection {
                 }
                 if(need_more) {
                     if(held >= INCOMING) { throw new tls_exception("TLS could not be started with " + name + ": the server's message is too large"); }
-                    got : _int64 = schannel.recv(handle, incoming!!.address_at(held), INCOMING - held, 0);
+                    got : long = schannel.recv(handle, incoming!!.address_at(held), INCOMING - held, 0);
                     if(got == 0) { throw new tls_exception("TLS could not be started with " + name + ": the server closed the connection"); }
                     if(got < 0) { failed_socket("read"); }
                     held = held + got;
@@ -599,7 +599,7 @@ class tls_socket : connection {
         }
     }
 
-    private def handshake_failure(status: _int64) : string {
+    private def handshake_failure(status: long) : string {
         if(status == 0x80090325 || status == 0x80090322 || status == 0x80090328 || status == 0x800B0109
             || status == 0x800B010F || status == 0x800B0101 || status == 0x80092012 || status == 0x80092013) {
             return "the certificate of " + name + " was not accepted: " + schannel_said(status);
@@ -608,7 +608,7 @@ class tls_socket : connection {
     }
 
     /** a status of SChannel in words */
-    private static def schannel_said(status: _int64) : string {
+    private static def schannel_said(status: long) : string {
         said : string = "";
         if(status == 0x80090325 || status == 0x800B0109) { said = "it is not signed by anyone this machine trusts"; }
         else if(status == 0x80090322 || status == 0x800B010F) { said = "it is for another host name"; }
@@ -624,33 +624,33 @@ class tls_socket : connection {
     }
 
     /** a status of Windows as its eight hexadecimal digits */
-    private static def hex_of(number: _int64) : string {
+    private static def hex_of(number: long) : string {
         return io_strings.to_upper(io_strings.int_to_hex(number & 0xFFFFFFFF, 8));
     }
 
     /** send `count` bytes that are at an address */
-    private def send_all(from: pointer, count: _int64) {
-        sent : _int64 = 0;
+    private def send_all(from: pointer, count: long) {
+        sent : long = 0;
         while(sent < count) {
-            took : _int64 = schannel.send(handle, from + sent, count - sent, 0);
+            took : long = schannel.send(handle, from + sent, count - sent, 0);
             if(took < 0) { failed_socket("write"); }
             sent = sent + took;
         }
     }
 
     private def failed_socket(what: string) {
-        code : _int64 = socket_system.last_code();
+        code : long = socket_system.last_code();
         if(socket_system.timed_out(code)) { throw new socket_timeout("the " + what + " took longer than the socket's timeout"); }
         throw new socket_exception("the " + what + " failed: " + socket_system.describe(code));
     }
 
-    private def write_schannel(data: _int8[], count: _int64) : _int64 {
-        sent : _int64 = 0;
+    private def write_schannel(data: char[], count: long) : long {
+        sent : long = 0;
         out : c_memory = outgoing!!;
         while(sent < count) {
-            size : _int64 = count - sent;
+            size : long = count - sent;
             if(size > most_message) { size = most_message; }
-            piece : _int8[] = data;
+            piece : char[] = data;
             if(sent > 0 || size < sizeof(data)) { piece = copy(data, sent, sent + size)!!; }
             out.put_bytes(header, piece);
             set_buffer(0, header, 7, out.address());
@@ -658,7 +658,7 @@ class tls_socket : connection {
             set_buffer(2, trailer, 6, out.address_at(header + size));
             set_buffer(3, 0, 0, 0);
             describe_buffers(described!!, 0, 4);
-            status : _int64 = schannel.EncryptMessage(context!!.address(), 0, described!!.address(), 0) & 0xFFFFFFFF;
+            status : long = schannel.EncryptMessage(context!!.address(), 0, described!!.address(), 0) & 0xFFFFFFFF;
             if(status != 0) { throw new socket_exception("the write failed: " + schannel_said(status)); }
             send_all(out.address(), buffers!!.uint32_at(0) + buffers!!.uint32_at(16) + buffers!!.uint32_at(32));
             sent = sent + size;
@@ -667,34 +667,34 @@ class tls_socket : connection {
     }
 
     /** up to `most` of the bytes that are decrypted and waiting */
-    private def take_plain(most: _int64) : _int8[] {
-        whole : _int8[] = plain!!;
-        left : _int64 = sizeof(whole) - plain_at;
+    private def take_plain(most: long) : char[] {
+        whole : char[] = plain!!;
+        left : long = sizeof(whole) - plain_at;
         if(plain_at == 0 && left <= most) { plain = null; return whole; }
         if(left > most) { left = most; }
-        part : _int8[] = copy(whole, plain_at, plain_at + left)!!;
+        part : char[] = copy(whole, plain_at, plain_at + left)!!;
         plain_at = plain_at + left;
         if(plain_at >= sizeof(whole)) { plain = null; plain_at = 0; }
         return part;
     }
 
-    private def read_schannel(most: _int64) : _int8[] {
+    private def read_schannel(most: long) : char[] {
         while(true) {
             if(plain != null) { return take_plain(most); }
-            if(ended) { return new _int8[0]; }
+            if(ended) { return new char[0]; }
             if(held > 0) {
                 set_buffer(0, held, 1, incoming!!.address());
                 set_buffer(1, 0, 0, 0);
                 set_buffer(2, 0, 0, 0);
                 set_buffer(3, 0, 0, 0);
                 describe_buffers(described!!, 0, 4);
-                status : _int64 = schannel.DecryptMessage(context!!.address(), described!!.address(), 0, 0) & 0xFFFFFFFF;
+                status : long = schannel.DecryptMessage(context!!.address(), described!!.address(), 0, 0) & 0xFFFFFFFF;
                 if(status == 0 || status == EXPIRED || status == RENEGOTIATE) {
-                    rest : _int64 = 0;
+                    rest : long = 0;
                     rest_at : pointer = 0;
-                    for(i : _int64 = 0; i < 4; i++) {
-                        kind : _int64 = buffers!!.uint32_at(i * 16 + 4);
-                        size : _int64 = buffers!!.uint32_at(i * 16);
+                    for(i : long = 0; i < 4; i++) {
+                        kind : long = buffers!!.uint32_at(i * 16 + 4);
+                        size : long = buffers!!.uint32_at(i * 16);
                         if(kind == 1 && size > 0 && status != EXPIRED) {         // (at the other side's goodbye the data buffer is the goodbye record itself, not bytes)
                             plain = c_memory.view(buffers!!.pointer_at(i * 16 + 8), size).bytes_at(0, size);
                             plain_at = 0;
@@ -713,12 +713,12 @@ class tls_socket : connection {
                 if(status != INCOMPLETE) { throw new socket_exception("the read failed: " + schannel_said(status)); }
             }
             if(held >= INCOMING) { throw new socket_exception("the read failed: a TLS record larger than TLS allows"); }
-            got : _int64 = schannel.recv(handle, incoming!!.address_at(held), INCOMING - held, 0);
+            got : long = schannel.recv(handle, incoming!!.address_at(held), INCOMING - held, 0);
             if(got < 0) { failed_socket("read"); }
-            if(got == 0) { ended = true; return new _int8[0]; }
+            if(got == 0) { ended = true; return new char[0]; }
             held = held + got;
         }
-        return new _int8[0];
+        return new char[0];
     }
 
     /** tell the other side this end is done (TLS's own goodbye, so it knows nothing was cut off) */
@@ -739,7 +739,7 @@ class tls_socket : connection {
                 describe_buffers(answer, 2, 2);
                 schannel.InitializeSecurityContextA(cred.address(), context!!.address(), name, REQUEST, 0, 0, 0, 0, context!!.address(),
                                                     answer.address(), attributes.address(), expiry.address());
-                size : _int64 = buffers!!.uint32_at(32);
+                size : long = buffers!!.uint32_at(32);
                 token : pointer = buffers!!.pointer_at(40);
                 if(token != 0) {
                     if(size > 0) { schannel.send(handle, token, size, 0); }

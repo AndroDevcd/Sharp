@@ -1,0 +1,290 @@
+mod std;
+
+/**
+ * @class flat_hash_map
+ *
+ * A hash map with no object per entry: a faster, smaller companion to hash_map.
+ *
+ *     users := new flat_hash_map<string, user>();
+ *     users.put(u.email, u);
+ *     found := users.at("ana@example.com");          // the user, or null
+ *     users.remove("ana@example.com");
+ *
+ *     counts := new flat_hash_map<string, long>();
+ *     counts.update(word, 0) { old -> old + 1 };
+ *
+ * WHY. hash_map keeps one `entry` object per key (its header and four slots: key, value, next,
+ * hash) plus a bucket slot, and every put allocates. flat_hash_map keeps three plain arrays side
+ * by side and allocates nothing per put:
+ *
+ *      slot_keys   k[]      the key in slot i
+ *      slot_vals   v[]      its value
+ *      codes       int[]    what slot i holds: 0 empty, -1 removed, else the key's hash (1 .. 2^30)
+ *
+ * which is about half the memory per entry, and puts and lookups are faster.
+ *
+ * HOW (open addressing, linear probing). A key's slot is its hash & mask. When that slot is
+ * taken by another key, the next slot is tried, and the next, until the key or an empty slot is
+ * found. `codes` is read first: a different hash means a different key, so `==` on a key is only
+ * asked when the hashes agree - and a missing key usually stops at the first slot.
+ *
+ * REMOVAL marks the slot (-1, a "tombstone") instead of moving entries: lookups walk over marks,
+ * a put reuses the first mark it meets. The marks go when the table is rebuilt - at twice the size
+ * when the entries fill half of it, else at the same size - so a map that keeps removing and
+ * adding does not fill up with marks.
+ *
+ * GROWTH. At 3/4 full (entries and marks) the table is rebuilt. flat_hash_map(capacity) makes it
+ * big enough for `capacity` entries at once: no rebuild.
+ *
+ * WHEN TO USE WHICH.
+ *      flat_hash_map   most maps: faster puts and lookups, about half the memory per entry.
+ *      hash_map        a map whose keys have PATTERNED hashes (many keys whose hashes share their
+ *                      low bits: multiples of 1024): linear probing clusters on them, chaining
+ *                      suffers less. And code that relies on hash_map's behaviour as it is.
+ * Neither keeps the order of insertion: keys(), values() and entries() come in slot order.
+ *
+ * Keys are hashed as hash_map hashes them: hash_code(), or a plain number as itself.
+ *
+ * NOT THREAD-SAFE, like hash_map: share one between threads only behind a lock.
+ *
+ *      C++ comparison: absl::flat_hash_map (Abseil's Swiss table), without its SIMD probing.
+ */
+class flat_hash_map<k, v> {
+    // the three parallel arrays (made with the first put, or by the capacity constructor)
+    private excuse codes : int[];
+    private excuse slot_keys : k[];
+    private excuse slot_vals : v[];
+    /** entries in the map */
+    private count : long = 0;
+    /** slots that are not empty: the entries and the removal marks (what decides the rebuild) */
+    private used : long = 0;
+    /** slots - 1 (the number of slots is a power of two): `code & mask` is a slot */
+    private mask : long = 0;
+    /** `used` at which the table is rebuilt: 3/4 of the slots */
+    private max_size : long = 0;
+
+    private static const EMPTY : int = 0;
+    private static const REMOVED : int = -1;
+    private static const FIRST_SLOTS : long = 16;
+
+    /** An empty map; its first 16 slots are made with the first put. */
+    public flat_hash_map() { }
+
+    /** An empty map with room for `capacity` entries before it has to grow. */
+    public flat_hash_map(capacity: long) {
+        slots : long = FIRST_SLOTS;
+        while(slots * 3 / 4 < capacity) { slots = slots * 2; }
+        make(slots);
+    }
+
+    /** The key's hash, exactly as hash_map works it out: hash_code(), or a number as itself. */
+    private def code_of(key: k) : long {
+        if(k is object) {
+            return key.hash_code();
+        } else if(k is double) {
+            code : int = key;
+            return code;
+        } else {
+            return key;
+        }
+    }
+
+    /** What `codes` keeps for a hash: its low 30 bits plus one - never EMPTY (0) or REMOVED (-1). */
+    private def stored(code: long) : int {
+        kept : int = (code & 1073741823) + 1;
+        return kept;
+    }
+
+    /** New, empty arrays of `slots` slots (a power of two). */
+    private def make(slots: long) {
+        codes = new int[slots];
+        slot_keys = new k[slots];
+        slot_vals = new v[slots];
+        mask = slots - 1;
+        max_size = slots * 3 / 4;
+        used = 0;
+    }
+
+    /**
+     * Rebuild the table: twice the slots when the entries fill half of it or more, else the same
+     * number (then only the removal marks are dropped). Every entry is put in its slot again by
+     * the hash it was stored with: nothing is hashed again.
+     */
+    private def rebuild() {
+        if(codes == null) { make(FIRST_SLOTS); return; }
+        old_codes := codes;
+        old_keys := slot_keys;
+        old_vals := slot_vals;
+        slots : long = sizeof(old_codes);
+        if(count >= slots / 2) { slots = slots * 2; }
+        make(slots);
+        for(i : long = 0; i < sizeof(old_codes); i++) {
+            c : int = old_codes[i];
+            if(c > 0) {
+                at : long = c & mask;
+                while(codes[at] != EMPTY) { at = (at + 1) & mask; }
+                codes[at] = c;
+                slot_keys[at] = old_keys[i];
+                slot_vals[at] = old_vals[i];
+            }
+        }
+        used = count;
+    }
+
+    /** The slot that holds `key` (`c` is stored(code_of(key))), or -1. */
+    private def find(key: k, c: int) : long {
+        if(count == 0) return -1;
+        at : long = c & mask;
+        while(true) {
+            here : int = codes[at];
+            if(here == EMPTY) return -1;                        // the end of the run: not here
+            if(here == c && slot_keys[at] == key) return at;    // the hash first, `==` only then
+            at = (at + 1) & mask;                               // another key, or a mark: walk on
+        }
+        return -1;
+    }
+
+    /** Store a key that is not in the map (`c` is its stored hash): in the first empty or removed slot of its run. */
+    private def add(key: k, value: v, c: int) {
+        if(used >= max_size) rebuild();
+        at : long = c & mask;
+        while(codes[at] > 0) { at = (at + 1) & mask; }
+        if(codes[at] == EMPTY) used++;                          // a reused mark was counted already
+        codes[at] = c;
+        slot_keys[at] = key;
+        slot_vals[at] = value;
+        count++;
+    }
+
+    /**
+     * Store a value for a key, replacing the value the key had before. O(1) on average.
+     * @return true when the key is new, false when an existing value was replaced
+     */
+    public def put(key: k, value: v) : bool {
+        c : int = stored(code_of(key));
+        found : long = find(key, c);
+        if(found >= 0) { slot_vals[found] = value; return false; }
+        add(key, value, c);
+        return true;
+    }
+
+    /**
+     * Store a value only when the map does not have the key yet.
+     * @return true when it was stored, false when the key was there (nothing changes)
+     */
+    public def put_if_absent(key: k, value: v) : bool {
+        c : int = stored(code_of(key));
+        if(find(key, c) >= 0) return false;
+        add(key, value, c);
+        return true;
+    }
+
+    /**
+     * Change the value of a key with one lookup: the block gets the value the key has - or
+     * `start` when the map does not have it - and what it gives is stored and returned.
+     *
+     *     counts.update(word, 0) { old -> old + 1 };
+     *
+     * The block must not change the map.
+     */
+    public def update(key: k, start: v, change: (v)(v)) : v {
+        c : int = stored(code_of(key));
+        found : long = find(key, c);
+        if(found >= 0) {
+            slot_vals[found] = change(slot_vals[found]);
+            return slot_vals[found];
+        }
+        made : v = change(start);
+        add(key, made, c);
+        return made;
+    }
+
+    /** The value stored for a key, or null when the map does not have the key. O(1) on average. */
+    public def at(key: k) : v? {
+        found : long = find(key, stored(code_of(key)));
+        if(found < 0) return null;
+        return slot_vals[found];
+    }
+
+    /** The value stored for a key, or `fallback` when the map does not have the key. O(1) on average. */
+    public def at_or_default(key: k, fallback: v) : v {
+        found : long = find(key, stored(code_of(key)));
+        if(found < 0) return fallback;
+        return slot_vals[found];
+    }
+
+    /** true when the map has the key. O(1) on average. */
+    public def contains_key(key: k) : bool {
+        return find(key, stored(code_of(key))) >= 0;
+    }
+
+    /**
+     * Remove a key and its value: the slot is marked removed, no entry moves. O(1) on average.
+     * @return true when the key was removed, false when the map did not have it
+     */
+    public def remove(key: k) : bool {
+        found : long = find(key, stored(code_of(key)));
+        if(found < 0) return false;
+        forget(found);
+        return true;
+    }
+
+    /** Remove a key and return the value it had: null when the map did not have the key. */
+    public def take(key: k) : v? {
+        found : long = find(key, stored(code_of(key)));
+        if(found < 0) return null;
+        value : v = slot_vals[found];
+        forget(found);
+        return value;
+    }
+
+    /** Mark slot `at` removed, and let go of its key and value so the collector can free them. */
+    private def forget(at: long) {
+        codes[at] = REMOVED;
+        if(k is object) { excuse no_key : k; slot_keys[at] = no_key; }
+        if(v is object) { excuse no_value : v; slot_vals[at] = no_value; }
+        count--;
+    }
+
+    /** The number of entries. O(1). */
+    public def size() : long { return count; }
+
+    /** true when the map has no entries. O(1). */
+    public def is_empty() : bool { return count == 0; }
+
+    /** Remove every entry; the map goes back to 16 slots. */
+    public def clear() {
+        make(FIRST_SLOTS);
+        count = 0;
+    }
+
+    /** A new list with every key, in slot order. O(slots). */
+    public def keys() : list<k> {
+        result := new list<k>();
+        if(count == 0) return result;
+        for(i : long = 0; i < sizeof(codes); i++) {
+            if(codes[i] > 0) result.add(slot_keys[i]);
+        }
+        return result;
+    }
+
+    /** A new list with every value, in the same order as keys(). O(slots). */
+    public def values() : list<v> {
+        result := new list<v>();
+        if(count == 0) return result;
+        for(i : long = 0; i < sizeof(codes); i++) {
+            if(codes[i] > 0) result.add(slot_vals[i]);
+        }
+        return result;
+    }
+
+    /** A new list with a map_entry (a copy: changing it does not change the map) per entry. O(slots). */
+    public def entries() : list<map_entry<k, v> > {
+        result := new list<map_entry<k, v> >();
+        if(count == 0) return result;
+        for(i : long = 0; i < sizeof(codes); i++) {
+            if(codes[i] > 0) result.add(new map_entry<k, v>(slot_keys[i], slot_vals[i]));
+        }
+        return result;
+    }
+}

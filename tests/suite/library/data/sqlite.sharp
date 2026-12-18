@@ -15,17 +15,17 @@ import ( std.testing, std.io, std.data )
  */
 
 class user {
-    id : _int64 = 0;
+    id : long = 0;
     name : string = "";
-    age : _int64 = 0;
+    age : long = 0;
     admin : bool = false;
-    score : decimal = 0;
+    score : double = 0;
     email : string?;
     created_at : string = "";
 }
 
 class counted {
-    n : _int64 = 0;
+    n : long = 0;
 }
 
 /** does this machine have the SQLite library? */
@@ -66,7 +66,7 @@ tests "suite.library.data.sqlite" {
 
     // ---------------------------------------------------------------- values in
     test "insert: one row changed, and the id it got" {
-        changed : _int64 = db.sql("insert into users (name, age, admin, score, email, created_at) values (?, ?, ?, ?, ?, ?)")
+        changed : long = db.sql("insert into users (name, age, admin, score, email, created_at) values (?, ?, ?, ?, ?, ?)")
             .with("ann").with(31).with(true).with(9.5).with_null().with("2026-01-02").run();
         expect(changed).named("insert: one row changed").should_be(1);
         expect(db.last_id()).named("insert: the id it got").should_be(1);
@@ -132,7 +132,7 @@ tests "suite.library.data.sqlite" {
             expect(total!!.n).should_be(3);
         }
         test "each" {
-            ages : decimal = 0;
+            ages : double = 0;
             db.sql("select age from users").each { ages = ages + it.number_at(0); };
             expect(ages).should_be(88);
         }
@@ -221,8 +221,8 @@ tests "suite.library.data.sqlite" {
     // ---------------------------------------------------------------- bytes
     test "bytes: the length, with zeros inside" {
         db.run("create table files (name text, data blob)");
-        raw := new _int8[5];
-        raw[0] = 0; raw[1] = (255) as _int8; raw[2] = 10; raw[3] = 0; raw[4] = 65;
+        raw := new char[5];
+        raw[0] = 0; raw[1] = (255) as char; raw[2] = 10; raw[3] = 0; raw[4] = 65;
         db.sql("insert into files values (?, ?)").with("f").with_bytes(raw).run();
         stored := db.sql("select data from files").first_row()!!.bytes("data");
         expect(sizeof(stored)).named("bytes: the length").should_be(5);
@@ -246,10 +246,10 @@ tests "suite.library.data.sqlite" {
 
     // ---------------------------------------------------------------- exact whole numbers, and what a text asks
     test "a whole number is kept to the last digit" {
-        big : _int64 = 9223372036854775807;
+        big : long = 9223372036854775807;
         db.sql("insert into users (id, name) values (?, ?)").with(big).with("max").run();
         expect(db.sql("select id from users where name = 'max'").first_row()!!.whole("id")).should_be(big);
-        low : _int64 = 0 - 9007199254740993;                // one past what a decimal holds exactly
+        low : long = 0 - 9007199254740993;                // one past what a decimal holds exactly
         db.sql("insert into users (id, name) values (?, ?)").with(low).with("low").run();
         expect(db.sql("select id from users where name = 'low'").first_row()!!.whole_at(0)).should_be(low);
         expect(db.sql("select id from users where name = 'low'").first_row()!!.text_at(0)).should_be("-9007199254740993");

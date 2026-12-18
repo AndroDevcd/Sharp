@@ -49,23 +49,23 @@ def generate_component_function(g: generator) {
     if(definition.value == null) { g.stop("a component definition without its value", definition.unit, definition.node); }
     g.line_of_node(definition.unit, definition.value_node);
     if(definition.is_factory == 1 || definition.kept_by_library == 1) {
-        made : _int64 = value_of(g, definition.value!!);
+        made : long = value_of(g, definition.value!!);
         give_back(g, made);
         return;
     }
-    globals : _int64 = g.made.owner.address;
-    ready : _int64 = g.b.temp(SLOT_INT);
-    have_it : _int64 = g.b.new_label();
+    globals : long = g.made.owner.address;
+    ready : long = g.b.temp(SLOT_INT);
+    have_it : long = g.b.new_label();
     g.b.get_static(ready, globals, definition.made_flag!!);
     g.b.jump_if(ready, have_it);
-    made : _int64 = value_of(g, definition.value!!);
+    made : long = value_of(g, definition.value!!);
     g.b.set_static(globals, definition.storage!!, made, NARROW_NONE);
     g.b.release(made);
     g.b.int_constant(ready, 1);
     g.b.set_static(globals, definition.made_flag!!, ready, NARROW_I8);
     g.b.place(have_it);
     g.b.release(ready);
-    kept : _int64 = g.temp_for(definition.provides!!);
+    kept : long = g.temp_for(definition.provides!!);
     g.b.get_static(kept, globals, definition.storage!!);
     give_back(g, kept);
 }
@@ -83,10 +83,10 @@ def generate_component_function(g: generator) {
 def generate_result_dropper(g: generator) {
     function := g.made.of;
     arguments := new number_list();
-    for(i : _int64 = 0; i < function.parameters.size(); i++) {
+    for(i : long = 0; i < function.parameters.size(); i++) {
         arguments.add(g.b.fixed_slot(slot_kind_of(function.parameters.at(i).value_type!!)));
     }
-    wrapped : _int64 = g.b.fixed_slot(SLOT_REF);
+    wrapped : long = g.b.fixed_slot(SLOT_REF);
     call := g.b.emit(IR_CALL_VALUE);
     call.target = 0 - 1;
     call.first = wrapped;
@@ -96,7 +96,7 @@ def generate_result_dropper(g: generator) {
 }
 
 /** `return` the value in a slot, as the function's result */
-def give_back(g: generator, value: _int64) {
+def give_back(g: generator, value: long) {
     returned := g.b.emit(IR_RETURN_VALUE);
     returned.first = value;
     returned.number = NARROW_NONE;
@@ -107,11 +107,11 @@ def give_back(g: generator, value: _int64) {
  * The object a definition gives, into a new slot: a call of its function.
  * Used for `get<t>()`, an injected field and an injected local.
  */
-def component_value(g: generator, definition: type_definition, unit: source_unit, node: _int64) : _int64 {
+def component_value(g: generator, definition: type_definition, unit: source_unit, node: long) : long {
     if(definition.function == null || definition.function!!.address < 0) {
         g.stop("a component definition that is not in the executable", unit, node);
     }
-    target : _int64 = g.temp_for(definition.provides!!);
+    target : long = g.temp_for(definition.provides!!);
     g.line_of_node(unit, node);
     g.b.call(target, definition.function!!, new number_list(), CALL_HOW_DIRECT);
     return target;
@@ -133,24 +133,24 @@ def component_value(g: generator, definition: type_definition, unit: source_unit
  * The function is handed the object being set up (`self` of init<C>): that
  * is how it tells the subject from another object of the class made meanwhile.
  */
-def subject_field_value(g: generator, field: sharp_field) : _int64 {
+def subject_field_value(g: generator, field: sharp_field) : long {
     fill : sharp_function = field.filled_by!!;
     if(fill.address < 0) { g.stop("the function that fills an injected field of a subject is not in the executable", field.unit, field.node); }
-    target : _int64 = g.b.temp(SLOT_REF);
+    target : long = g.b.temp(SLOT_REF);
     g.line_of_node(field.unit, field.node);
     arguments := new number_list();
     arguments.add(g.self_slot);
     g.b.call(target, fill, arguments, CALL_HOW_DIRECT);
     if(field.injected_from == null) { return target; }
 
-    have : _int64 = g.b.new_label();
-    missing : _int64 = g.b.temp(SLOT_INT);
+    have : long = g.b.new_label();
+    missing : long = g.b.temp(SLOT_INT);
     test := g.b.emit(IR_IS_NULL);
     test.target = missing;
     test.first = target;
     g.b.jump_unless(missing, have);
     g.b.release(missing);
-    given : _int64 = component_value(g, field.injected_from!!, field.unit, field.node);
+    given : long = component_value(g, field.injected_from!!, field.unit, field.node);
     g.b.copy(target, given, NARROW_NONE);
     g.b.release(given);
     g.b.place(have);
@@ -158,6 +158,6 @@ def subject_field_value(g: generator, field: sharp_field) : _int64 {
 }
 
 /** `get<t>()`, `get("name", app)`: the object its definition gives */
-def get_component_value(g: generator, e: bound_get_component) : _int64 {
+def get_component_value(g: generator, e: bound_get_component) : long {
     return component_value(g, e.definition, e.unit, e.node);
 }

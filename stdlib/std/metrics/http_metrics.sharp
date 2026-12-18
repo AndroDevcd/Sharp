@@ -71,7 +71,7 @@ localized pending_requests : list<request_timing>?;
 /** when a request began and the route it is counted under: what the hooks of `attach` keep between before and after */
 class request_timing {
     owner : http_metrics? = null;
-    began : _int64 = 0;
+    began : long = 0;
     method : string = "";
     route : string = "";
     finished : bool = false;
@@ -111,9 +111,9 @@ class http_metrics {
     def wrap(method: string, pattern: string, handler: (http_exchange)()) : (http_exchange)() {
         verb : string = io_strings.to_upper(method);
         return { call: http_exchange ->
-            began : _int64 = nano_time().value;
+            began : long = nano_time();
             busy.increment();
-            code : _int64 = 0;
+            code : long = 0;
             try {
                 handler(call);
                 code = status_of(call);
@@ -131,18 +131,18 @@ class http_metrics {
     }
 
     /** what the server will answer: 204 when the handler said nothing, as the server does */
-    private static def status_of(call: http_exchange) : _int64 {
-        code : _int64 = call.answered_status();
+    private static def status_of(call: http_exchange) : long {
+        code : long = call.answered_status();
         if(code == 0) { return 204; }
         return code;
     }
 
     /** a request is over: in flight no more, counted, timed */
-    private def finish(method: string, route: string, code: _int64, began: _int64, bytes: _int64) {
+    private def finish(method: string, route: string, code: long, began: long, bytes: long) {
         busy.decrement();
         status : string = "" + code;
         requests.with(method, route, status).increment();
-        duration.with(method, route, status).observe((nano_time().value - began) / 1000000000.0);
+        duration.with(method, route, status).observe((nano_time() - began) / 1000000000.0);
         sizes.with(method, route).observe(bytes);
     }
 
@@ -153,7 +153,7 @@ class http_metrics {
      * patterns the server has, as registered ("/users/{id}"); a path that fits none is counted as "unmatched". Call it before `start`.
      */
     def attach(server: http_server, routes: string[]) {
-        for(i : _int64 = 0; i < sizeof(routes); i++) {
+        for(i : long = 0; i < sizeof(routes); i++) {
             patterns.add(parts_of(routes[i]));
             pattern_texts.add(routes[i]);
         }
@@ -172,11 +172,11 @@ class http_metrics {
     /** the pattern of `listed` that the path fits ("unmatched" when none does) */
     def route_of(path: string) : string {
         asked := parts_of(path);
-        for(i : _int64 = 0; i < patterns.size(); i++) {
+        for(i : long = 0; i < patterns.size(); i++) {
             known := patterns.at(i);
             if(known.size() != asked.size()) { continue; }
             fits : bool = true;
-            for(k : _int64 = 0; k < known.size(); k++) {
+            for(k : long = 0; k < known.size(); k++) {
                 part : string = known.at(k);
                 braces : bool = sizeof(part.data) > 1 && part.data!![0] == '{';
                 if(!braces && part != asked.at(k)) { fits = false; break; }
@@ -190,7 +190,7 @@ class http_metrics {
     private def own_entry() : request_timing? {
         list_of : list<request_timing>? = pending_requests;
         if(list_of == null) { return null; }
-        for(i : _int64 = 0; i < list_of!!.size(); i++) {
+        for(i : long = 0; i < list_of!!.size(); i++) {
             if(list_of!!.at(i).owner == self) { return list_of!!.at(i); }
         }
         return null;
@@ -206,7 +206,7 @@ class http_metrics {
         }
         mine := new request_timing();
         mine.owner = self;
-        mine.began = nano_time().value;
+        mine.began = nano_time();
         mine.method = io_strings.to_upper(call.method());
         mine.route = route_of(call.path());
         busy.increment();

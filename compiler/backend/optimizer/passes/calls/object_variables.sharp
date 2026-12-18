@@ -67,14 +67,14 @@ import (
  * Run with box elimination, after it: an object that is changed all through a
  * function but never copied is box elimination's, which has no such rule.
  */
-def replace_object_variables(analyses: function_analyses, parameters: _int64) : _int64 {
+def replace_object_variables(analyses: function_analyses, parameters: long) : long {
     code := analyses.code;
     if(code.tries.size() > 0) { return 0; }
-    count : _int64 = code.instructions.size();
-    slots : _int64 = code.slot_count();
-    any_new : _int64 = 0;
-    any_copy : _int64 = 0;
-    for(i : _int64 = 0; i < count; i++) {
+    count : long = code.instructions.size();
+    slots : long = code.slot_count();
+    any_new : long = 0;
+    any_copy : long = 0;
+    for(i : long = 0; i < count; i++) {
         made := code.instructions.at(i);
         if(made.kind == IR_NEW_OBJECT) { any_new = 1; }
         if(made.kind == IR_COPY && made.target >= 0 && code.slot_kinds.at(made.target) == SLOT_REF) { any_copy = 1; }
@@ -82,33 +82,33 @@ def replace_object_variables(analyses: function_analyses, parameters: _int64) : 
     if(any_new == 0 || any_copy == 0) { return 0; }        // (no copies: box elimination has seen to it)
 
     // ---- the groups: reference slots joined by copies
-    group := new _int64[slots + 1];
-    for(s : _int64 = 0; s <= slots; s++) { group[s] = s; }
-    for(i : _int64 = 0; i < count; i++) {
+    group := new long[slots + 1];
+    for(s : long = 0; s <= slots; s++) { group[s] = s; }
+    for(i : long = 0; i < count; i++) {
         made := code.instructions.at(i);
         if(made.kind != IR_COPY || made.target < 0 || made.first < 0) { continue; }
         if(code.slot_kinds.at(made.target) != SLOT_REF || code.slot_kinds.at(made.first) != SLOT_REF) { continue; }
-        a : _int64 = group_of(group, made.target);
-        b : _int64 = group_of(group, made.first);
+        a : long = group_of(group, made.target);
+        b : long = group_of(group, made.first);
         if(a != b) { group[a] = b; }
     }
 
     // ---- which groups keep to the rules
-    refused := new _int8[slots + 1];
-    has_new := new _int8[slots + 1];
-    has_copy := new _int8[slots + 1];
+    refused := new char[slots + 1];
+    has_new := new char[slots + 1];
+    has_copy := new char[slots + 1];
     class_of := new list<sharp_declaration>();     // per group that has a `new_object`: its class ...
     class_group := new number_list();               // ... and which group that is
-    for(s : _int64 = 0; s < parameters && s < slots; s++) { refused[group_of(group, s)] = 1; }
-    for(i : _int64 = 0; i < count; i++) {
+    for(s : long = 0; s < parameters && s < slots; s++) { refused[group_of(group, s)] = 1; }
+    for(i : long = 0; i < count; i++) {
         made := code.instructions.at(i);
-        written : _int64 = slot_written(made);
+        written : long = slot_written(made);
         if(written >= 0 && code.slot_kinds.at(written) == SLOT_REF) {
-            g : _int64 = group_of(group, written);
+            g : long = group_of(group, written);
             if(made.kind == IR_NEW_OBJECT && made.declaration != null) {
                 has_new[g] = 1;
-                known : _int64 = 0 - 1;
-                for(c : _int64 = 0; c < class_group.count; c++) { if(class_group.at(c) == g) { known = c; } }
+                known : long = 0 - 1;
+                for(c : long = 0; c < class_group.count; c++) { if(class_group.at(c) == g) { known = c; } }
                 if(known < 0) {
                     class_group.add(g);
                     class_of.add(made.declaration!!);
@@ -121,20 +121,20 @@ def replace_object_variables(analyses: function_analyses, parameters: _int64) : 
                 refused[g] = 1;
             }
         }
-        k : _int64 = 0;
-        read : _int64 = slot_read(made, 0);
+        k : long = 0;
+        read : long = slot_read(made, 0);
         while(read >= 0) {
             if(code.slot_kinds.at(read) == SLOT_REF) {
-                as_object : _int64 = k == 0 && (made.kind == IR_GET_FIELD || made.kind == IR_SET_FIELD);
-                as_copied : _int64 = k == 0 && made.kind == IR_COPY;
+                as_object : long = k == 0 && (made.kind == IR_GET_FIELD || made.kind == IR_SET_FIELD);
+                as_copied : long = k == 0 && made.kind == IR_COPY;
                 if(!as_object && !as_copied) { refused[group_of(group, read)] = 1; }
             }
             k++;
             read = slot_read(made, k);
         }
     }
-    candidates : _int64 = 0;
-    for(s : _int64 = 0; s < slots; s++) {
+    candidates : long = 0;
+    for(s : long = 0; s < slots; s++) {
         if(group[s] == s && refused[s] == 0 && has_new[s] == 1 && has_copy[s] == 1) { candidates++; }
     }
     if(candidates == 0) { return 0; }
@@ -142,12 +142,12 @@ def replace_object_variables(analyses: function_analyses, parameters: _int64) : 
     // ---- a store only while the object is being made; every read reached by a write on every way
     graph := analyses.graph();
     found := new number_list();
-    for(i : _int64 = 0; i < count; i++) {
+    for(i : long = 0; i < count; i++) {
         made := code.instructions.at(i);
-        reads_object : _int64 = (made.kind == IR_GET_FIELD || made.kind == IR_SET_FIELD || made.kind == IR_COPY) && made.first >= 0
+        reads_object : long = (made.kind == IR_GET_FIELD || made.kind == IR_SET_FIELD || made.kind == IR_COPY) && made.first >= 0
                                 && code.slot_kinds.at(made.first) == SLOT_REF;
         if(!reads_object) { continue; }
-        g : _int64 = group_of(group, made.first);
+        g : long = group_of(group, made.first);
         if(refused[g] == 1 || has_new[g] == 0 || has_copy[g] == 0) { continue; }
         if(made.kind == IR_SET_FIELD && !is_being_made(code, graph, i, made.first)) { refused[g] = 1; continue; }
         found.count = 0;
@@ -155,15 +155,15 @@ def replace_object_variables(analyses: function_analyses, parameters: _int64) : 
     }
 
     // ---- the fields of each group that is left, and a slot for each field of each of its slots
-    replaced : _int64 = 0;
+    replaced : long = 0;
     field_slots := new list<number_list>();         // per slot of the function: the slots of its fields (empty: not replaced)
-    for(s : _int64 = 0; s < slots; s++) { field_slots.add(new number_list()); }
+    for(s : long = 0; s < slots; s++) { field_slots.add(new number_list()); }
     fields_of_group := new list<list<sharp_declaration> >();
     groups := new number_list();
-    for(g : _int64 = 0; g < slots; g++) {
+    for(g : long = 0; g < slots; g++) {
         if(group[g] != g || refused[g] == 1 || has_new[g] == 0 || has_copy[g] == 0) { continue; }
         fields := new list<sharp_declaration>();
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             made := code.instructions.at(i);
             if((made.kind != IR_GET_FIELD && made.kind != IR_SET_FIELD) || made.declaration == null) { continue; }
             if(group_of(group, made.first) != g) { continue; }
@@ -171,9 +171,9 @@ def replace_object_variables(analyses: function_analyses, parameters: _int64) : 
         }
         groups.add(g);
         fields_of_group.add(fields);
-        for(s : _int64 = 0; s < slots; s++) {
+        for(s : long = 0; s < slots; s++) {
             if(code.slot_kinds.at(s) != SLOT_REF || group_of(group, s) != g) { continue; }
-            for(f : _int64 = 0; f < fields.size(); f++) {
+            for(f : long = 0; f < fields.size(); f++) {
                 field_slots.at(s).add(code.slot_kinds.count);
                 code.slot_kinds.add(kind_of_field(fields.at(f)));
             }
@@ -184,22 +184,22 @@ def replace_object_variables(analyses: function_analyses, parameters: _int64) : 
 
     // ---- the instructions, rewritten
     made_list := new list<ir_instruction>();
-    for(i : _int64 = 0; i < count; i++) {
+    for(i : long = 0; i < count; i++) {
         made := code.instructions.at(i);
-        written : _int64 = slot_written(made);
-        which : _int64 = 0 - 1;
+        written : long = slot_written(made);
+        which : long = 0 - 1;
         if(written >= 0 && written < slots && code.slot_kinds.at(written) == SLOT_REF) { which = place_of_group(groups, group_of(group, written)); }
         if(which >= 0 && made.kind == IR_NEW_OBJECT) {
             // the start value of every field
             own := field_slots.at(written);
-            for(f : _int64 = 0; f < own.count; f++) { made_list.add(start_value(code, own.at(f))); }
+            for(f : long = 0; f < own.count; f++) { made_list.add(start_value(code, own.at(f))); }
             continue;
         }
         if(which >= 0 && made.kind == IR_COPY) {
             // one name takes the other's object: field by field
             to := field_slots.at(written);
             from := field_slots.at(made.first);
-            for(f : _int64 = 0; f < to.count; f++) {
+            for(f : long = 0; f < to.count; f++) {
                 moved := new ir_instruction(IR_COPY);
                 moved.target = to.at(f);
                 moved.first = from.at(f);
@@ -208,11 +208,11 @@ def replace_object_variables(analyses: function_analyses, parameters: _int64) : 
             continue;
         }
         if((made.kind == IR_GET_FIELD || made.kind == IR_SET_FIELD) && made.first >= 0 && made.first < slots) {
-            g : _int64 = place_of_group(groups, group_of(group, made.first));
+            g : long = place_of_group(groups, group_of(group, made.first));
             if(g >= 0) {
-                field_slot : _int64 = field_slots.at(made.first).at(place_of_field(fields_of_group.at(g), made.declaration!!));
+                field_slot : long = field_slots.at(made.first).at(place_of_field(fields_of_group.at(g), made.declaration!!));
                 if(made.kind == IR_SET_FIELD) {
-                    narrowing : _int64 = made.number;
+                    narrowing : long = made.number;
                     made.kind = IR_COPY;
                     made.target = field_slot;
                     made.first = made.second;
@@ -234,21 +234,21 @@ def replace_object_variables(analyses: function_analyses, parameters: _int64) : 
 }
 
 /** the group a slot is in (the slot the others of the group point to in the end) */
-def group_of(group: _int64[], slot: _int64) : _int64 {
-    at : _int64 = slot;
+def group_of(group: long[], slot: long) : long {
+    at : long = slot;
     while(group[at] != at) { at = group[at]; }
     return at;
 }
 
 /** which of `groups` is `g`, -1 when it is none of them */
-def place_of_group(groups: number_list, g: _int64) : _int64 {
-    for(i : _int64 = 0; i < groups.count; i++) { if(groups.at(i) == g) { return i; } }
+def place_of_group(groups: number_list, g: long) : long {
+    for(i : long = 0; i < groups.count; i++) { if(groups.at(i) == g) { return i; } }
     return 0 - 1;
 }
 
 /** which of `fields` is this field (the same place in the object holding the same kind of value: box_elimination.sharp), -1: none */
-def place_of_field(fields: list<sharp_declaration>, field: sharp_declaration) : _int64 {
-    for(i : _int64 = 0; i < fields.size(); i++) {
+def place_of_field(fields: list<sharp_declaration>, field: sharp_declaration) : long {
+    for(i : long = 0; i < fields.size(); i++) {
         known := fields.at(i);
         if(known == field) { return i; }
         if(known.address >= 0 && known.address == field.address && kind_of_field(known) == kind_of_field(field)) { return i; }
@@ -261,9 +261,9 @@ def place_of_field(fields: list<sharp_declaration>, field: sharp_declaration) : 
  * straight run of code, is the slot's `new_object` met before a label, a jump, another write
  * of the slot, or a copy of the slot to another name?
  */
-def is_being_made(code: ir_function, graph: flow_graph, at: _int64, slot: _int64) : _int64 {
-    block : _int64 = graph.block_of[at];
-    for(i : _int64 = at - 1; i >= graph.starts[block]; i--) {
+def is_being_made(code: ir_function, graph: flow_graph, at: long, slot: long) : long {
+    block : long = graph.block_of[at];
+    for(i : long = at - 1; i >= graph.starts[block]; i--) {
         made := code.instructions.at(i);
         if(slot_written(made) == slot) { return made.kind == IR_NEW_OBJECT; }
         if(made.kind == IR_COPY && made.first == slot) { return 0; }

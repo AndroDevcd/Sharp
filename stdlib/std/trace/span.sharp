@@ -8,7 +8,7 @@ class span_attribute {
     kind : string;
     key : string;
     text : string = "";
-    number : decimal = 0;
+    number : double = 0;
     flag : bool = false;
 
     span_attribute(key: string, text: string) {
@@ -17,7 +17,7 @@ class span_attribute {
         kind = "string";
     }
 
-    span_attribute(key: string, number: decimal) {
+    span_attribute(key: string, number: double) {
         self->key = key;
         self->number = number;
         kind = (number == floor_of(number) && number > 0 - 9.0e15 && number < 9.0e15) ? "int" : "double";
@@ -29,9 +29,9 @@ class span_attribute {
         kind = "bool";
     }
 
-    private static def floor_of(value: decimal) : decimal {
+    private static def floor_of(value: double) : double {
         if(value != value) { return value; }
-        whole : _int64 = value as _int64;
+        whole : long = value as long;
         if(whole > value) { whole = whole - 1; }
         return whole;
     }
@@ -47,16 +47,16 @@ class span_attribute {
 /** something that happened during a span, with the time it did (nanoseconds since 1970) */
 class span_event {
     name : string;
-    at_nanos : _int64;
+    at_nanos : long;
     attributes : list<span_attribute> = new list<span_attribute>();
 
-    span_event(name: string, at_nanos: _int64) {
+    span_event(name: string, at_nanos: long) {
         self->name = name;
         self->at_nanos = at_nanos;
     }
 
     def attribute(key: string, value: string) : span_event { attributes.add(new span_attribute(key, value)); return self; }
-    def attribute(key: string, value: decimal) : span_event { attributes.add(new span_attribute(key, value)); return self; }
+    def attribute(key: string, value: double) : span_event { attributes.add(new span_attribute(key, value)); return self; }
 }
 
 /** a pointer from a span to another span, of the same trace or not (a batch job that handles many messages links to the span of each) */
@@ -95,10 +95,10 @@ class span_link {
  *      Java/Kotlin comparison: OpenTelemetry's Span and tracer.spanBuilder(...).startSpan(); Go: trace.Span.
  */
 class span {
-    static const MOST_ATTRIBUTES : _int64 = 128;
-    static const MOST_EVENTS : _int64 = 128;
-    static const MOST_LINKS : _int64 = 32;
-    static const LONGEST_TEXT : _int64 = 4096;
+    static const MOST_ATTRIBUTES : long = 128;
+    static const MOST_EVENTS : long = 128;
+    static const MOST_LINKS : long = 32;
+    static const LONGEST_TEXT : long = 4096;
 
     name : string;
     kind : string = "internal";
@@ -108,19 +108,19 @@ class span {
     parent_id : string = "";
     /** true when the parent came from another service */
     parent_is_remote : bool = false;
-    start_nanos : _int64 = 0;
-    end_nanos : _int64 = 0;
+    start_nanos : long = 0;
+    end_nanos : long = 0;
     /** "unset", "ok" or "error" */
     status : string = "unset";
     status_message : string = "";
     attributes : list<span_attribute> = new list<span_attribute>();
     events : list<span_event> = new list<span_event>();
     links : list<span_link> = new list<span_link>();
-    dropped_attributes : _int64 = 0;
-    dropped_events : _int64 = 0;
-    dropped_links : _int64 = 0;
+    dropped_attributes : long = 0;
+    dropped_events : long = 0;
+    dropped_links : long = 0;
 
-    private flags : _int64 = 0;
+    private flags : long = 0;
     private recording : bool = true;
     private finished : bool = false;
     private state : trace_state = new trace_state();
@@ -128,7 +128,7 @@ class span {
     private guard : object = new _object_();
 
     /** (for tracer.start) */
-    span(owner: tracer?, name: string, context: trace_context, recording: bool, start_nanos: _int64) {
+    span(owner: tracer?, name: string, context: trace_context, recording: bool, start_nanos: long) {
         self->owner = owner;
         self->name = name;
         trace_id = context.trace_id;
@@ -154,9 +154,9 @@ class span {
     def is_sampled() : bool { return (flags & trace_context.SAMPLED) != 0; }
 
     /** nanoseconds from start to end (to now while it runs) */
-    def duration_nanos() : _int64 {
+    def duration_nanos() : long {
         if(finished) { return end_nanos - start_nanos; }
-        return nano_time().value - start_nanos;
+        return nano_time() - start_nanos;
     }
 
     private static def cut(text: string) : string {
@@ -167,7 +167,7 @@ class span {
     private def keep(one: span_attribute) {
         lock(guard) {
             if(finished) { return; }
-            for(i : _int64 = 0; i < attributes.size(); i++) {
+            for(i : long = 0; i < attributes.size(); i++) {
                 if(attributes.at(i).key == one.key) { attributes.put(i, one); return; }
             }
             if(attributes.size() >= MOST_ATTRIBUTES) { dropped_attributes++; return; }
@@ -181,7 +181,7 @@ class span {
         return self;
     }
 
-    def attribute(key: string, value: decimal) : span {
+    def attribute(key: string, value: double) : span {
         if(recording) { keep(new span_attribute(key, value)); }
         return self;
     }
@@ -193,7 +193,7 @@ class span {
 
     /** something that happened now */
     def event(name: string) : span_event {
-        made := new span_event(name, nano_time().value);
+        made := new span_event(name, nano_time());
         if(!recording) { return made; }
         lock(guard) {
             if(finished) { return made; }
@@ -237,11 +237,11 @@ class span {
 
     /** the span is over: the end time is now; the exporters get it. (Ending a second time does nothing.) */
     def end() {
-        end_at(nano_time().value);
+        end_at(nano_time());
     }
 
     /** the span is over at `at` (nanoseconds since 1970) */
-    def end_at(at: _int64) {
+    def end_at(at: long) {
         lock(guard) {
             if(finished) { return; }
             finished = true;

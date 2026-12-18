@@ -57,7 +57,7 @@ import (
  * WHEN. A definition is analysed the first time something needs its type -
  * a `get` in a function body, or another definition - and at the latest by
  * `analyse_definitions`, which the driver of the body stages calls (a
- * definition may name a generic class, `single { new list<int>() }`, whose
+ * definition may name a generic class, `single { new list<int_ref>() }`, whose
  * instance then joins the driver's work list). When every body is done,
  * `check_components` does what needs the whole picture.
  *
@@ -71,9 +71,9 @@ import (
 /** every definition of every component, analysed (those already analysed on demand are skipped) */
 def analyse_definitions(session: analysis_session) {
     components : list<sharp_component> = session.prog.components;
-    for(i : _int64 = 0; i < components.size(); i++) {
+    for(i : long = 0; i < components.size(); i++) {
         definitions := components.at(i).definitions;
-        for(j : _int64 = 0; j < definitions.size(); j++) { provides_of(session, definitions.at(j)); }
+        for(j : long = 0; j < definitions.size(); j++) { provides_of(session, definitions.at(j)); }
     }
 }
 
@@ -84,8 +84,8 @@ def analyse_definitions(session: analysis_session) {
  */
 def check_components(session: analysis_session) {
     components : list<sharp_component> = session.prog.components;
-    for(i : _int64 = 0; i < components.size(); i++) {
-        declared_again : _int64 = report_if_declared_twice(session, components, i);
+    for(i : long = 0; i < components.size(); i++) {
+        declared_again : long = report_if_declared_twice(session, components, i);
         report_definitions_twice(session, components, i, declared_again);
     }
     settle_waiting_requests(session);
@@ -93,21 +93,21 @@ def check_components(session: analysis_session) {
 }
 
 /** are these two blocks the same component? Blocks without a name are all the main component */
-def same_component(first: sharp_component, second: sharp_component) : _int64 {
+def same_component(first: sharp_component, second: sharp_component) : long {
     if(first.name == second.name) { return 1; }
     return 0;
 }
 
 /** E0900: `component app { }` a second time. (Blocks without a name are one component and may be many.) */
-def report_if_declared_twice(session: analysis_session, components: list<sharp_component>, position: _int64) : _int64 {
+def report_if_declared_twice(session: analysis_session, components: list<sharp_component>, position: long) : long {
     declared := components.at(position);
     if(declared.is_main()) { return 0; }
-    for(i : _int64 = 0; i < position; i++) {
+    for(i : long = 0; i < position; i++) {
         earlier := components.at(i);
         if(!same_component(earlier, declared)) { continue; }
         context := context_of_component(session, declared);
         if(context == null) { return 0; }
-        name_node : _int64 = context!!.tree.child_of_kind(declared.node, N_NAME);
+        name_node : long = context!!.tree.child_of_kind(declared.node, N_NAME);
         d := problem_at(context!!, "E0900", "the component `" + declared.name + "` is declared twice", name_node);
         d.with_label("a second `" + declared.name + "`");
         d.with_related_place(place_of_declaration(earlier, "the first `" + declared.name + "` is declared here"));
@@ -128,9 +128,9 @@ def report_if_declared_twice(session: analysis_session, components: list<sharp_c
  * its definitions are not compared with those of the first block: they only
  * clash because the component was declared twice, which is reported once.
  */
-def report_definitions_twice(session: analysis_session, components: list<sharp_component>, position: _int64, declared_again: _int64) {
+def report_definitions_twice(session: analysis_session, components: list<sharp_component>, position: long, declared_again: long) {
     declared := components.at(position);
-    for(i : _int64 = 0; i < declared.definitions.size(); i++) {
+    for(i : long = 0; i < declared.definitions.size(); i++) {
         later := declared.definitions.at(i);
         earlier : type_definition? = earlier_same_definition(components, position, i);
         if(earlier == null) { continue; }
@@ -156,16 +156,16 @@ def report_definitions_twice(session: analysis_session, components: list<sharp_c
 }
 
 /** the definition before `components[position].definitions[index]`, in the same component, that answers the same request */
-def earlier_same_definition(components: list<sharp_component>, position: _int64, index: _int64) : type_definition? {
+def earlier_same_definition(components: list<sharp_component>, position: long, index: long) : type_definition? {
     declared := components.at(position);
     later := declared.definitions.at(index);
     if(!provides_a_type(later)) { return null; }
-    for(c : _int64 = 0; c <= position; c++) {
+    for(c : long = 0; c <= position; c++) {
         block := components.at(c);
         if(!same_component(block, declared)) { continue; }
-        last : _int64 = block.definitions.size();
+        last : long = block.definitions.size();
         if(c == position) { last = index; }
-        for(i : _int64 = 0; i < last; i++) {
+        for(i : long = 0; i < last; i++) {
             earlier := block.definitions.at(i);
             if(answers_the_same(earlier, later)) { return earlier; }
         }
@@ -174,7 +174,7 @@ def earlier_same_definition(components: list<sharp_component>, position: _int64,
 }
 
 /** would one request find both? The same name; or no name on either and the same type */
-def answers_the_same(first: type_definition, second: type_definition) : _int64 {
+def answers_the_same(first: type_definition, second: type_definition) : long {
     if(first.name != null && second.name != null) {
         if(first.name!! == second.name!!) { return 1; }
         return 0;
@@ -194,8 +194,8 @@ def context_of_component(session: analysis_session, declared: sharp_component) :
 }
 
 /** is `definition` one of the definitions written in this block? */
-def is_definition_of(block: sharp_component, definition: type_definition) : _int64 {
-    for(i : _int64 = 0; i < block.definitions.size(); i++) {
+def is_definition_of(block: sharp_component, definition: type_definition) : long {
+    for(i : long = 0; i < block.definitions.size(); i++) {
         if(block.definitions.at(i) == definition) { return 1; }
     }
     return 0;

@@ -2,31 +2,31 @@ mod app;
 
 interface shape {
     def name() : string;
-    def area() : decimal;
+    def area() : double;
 }
 
 class circle : shape {
-    radius : decimal;
-    circle(radius: decimal) { self->radius = radius; }
+    radius : double;
+    circle(radius: double) { self->radius = radius; }
 
     override def name() : string { return "circle"; }
-    override def area() : decimal { return 3.14159 * radius * radius; }
+    override def area() : double { return 3.14159 * radius * radius; }
 }
 
 class rectangle : shape {
-    width : decimal;
-    height : decimal;
-    rectangle(width: decimal, height: decimal) {
+    width : double;
+    height : double;
+    rectangle(width: double, height: double) {
         self->width = width;
         self->height = height;
     }
 
     override def name() : string { return "rectangle"; }
-    override def area() : decimal { return width * height; }
+    override def area() : double { return width * height; }
 }
 
 // a generic function: one definition, any type
-def largest<T>(items: list<T>, score: (T)(decimal)) : T {
+def largest<T>(items: list<T>, score: (T)(double)) : T {
     best := items.at(0);
     foreach(item in items) {
         if(score(item) > score(best)) { best = item; }
@@ -42,7 +42,7 @@ def find(shapes: list<shape>, name: string) : shape? {
     return null;
 }
 
-def corners(s: shape) : decimal {
+def corners(s: shape) : double {
     when(s.name()) {
         "circle" -> { return 0; }
         "rectangle", "square" -> { return 4; }

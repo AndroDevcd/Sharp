@@ -5,7 +5,7 @@ import ( std.io )
 /** run the block, its time counted under `name` in a program built with -profile (see `timings`) */
 @profile(skip: true)
 inline def timed(name: string, block: ()()) {
-    id : _int64 = 0;
+    id : long = 0;
     asm {
         pushl [name]
         movi ebx, 0
@@ -22,7 +22,7 @@ inline def timed(name: string, block: ()()) {
 /** as timed(name, block), for a block that gives something: `line := timed<string>("read a line") { reader.read_line() };` */
 @profile(skip: true)
 inline def timed<t>(name: string, block: ()(t)) : t {
-    id : _int64 = 0;
+    id : long = 0;
     asm {
         pushl [name]
         movi ebx, 0
@@ -71,8 +71,8 @@ mutate timings {
         }
     }
 
-    private static def kept(name: string, which: _int64) : _int64 {
-        answer : _int64 = 0;
+    private static def kept(name: string, which: long) : long {
+        answer : long = 0;
         asm {
             pushl [name]
             loadl ecx, [which]
@@ -91,15 +91,15 @@ mutate timings {
      * the table (runtime/interrupts/timings.cpp).
      */
     private static def measure_cost() {
-        for(round : _int64 = 0; round < 2; round++) {       // (the first round: until the loop is compiled)
-            id : _int64 = 0 - 1;
+        for(round : long = 0; round < 2; round++) {       // (the first round: until the loop is compiled)
+            id : long = 0 - 1;
             asm {
                 movi ebx, 10
                 int 0x7d
                 smovr2 [id], ebx
             }
             if(id < 0) { return; }
-            for(i : _int64 = 0; i < 200000; i++) {
+            for(i : long = 0; i < 200000; i++) {
                 asm {
                     loadl ebx, [id]
                     int 0x7b

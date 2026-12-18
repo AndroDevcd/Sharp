@@ -32,27 +32,27 @@ class dashboard base composable {
     months : string[] = new string[] { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
     days : string[] = new string[] { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
 
-    revenue : decimal[] = new decimal[12];
-    target : decimal[] = new decimal[12];
-    visitors : decimal[] = new decimal[12];
-    returning : decimal[] = new decimal[12];
-    phones : decimal[] = new decimal[7];
-    laptops : decimal[] = new decimal[7];
-    tablets : decimal[] = new decimal[7];
-    profit : decimal[] = new decimal[12];
-    steps : decimal[] = new decimal[7];
-    live : decimal[] = new decimal[30];
+    revenue : double[] = new double[12];
+    target : double[] = new double[12];
+    visitors : double[] = new double[12];
+    returning : double[] = new double[12];
+    phones : double[] = new double[7];
+    laptops : double[] = new double[7];
+    tablets : double[] = new double[7];
+    profit : double[] = new double[12];
+    steps : double[] = new double[7];
+    live : double[] = new double[30];
 
-    seed : _int64 = 20261123;
+    seed : long = 20261123;
 
     dashboard() {
         new_numbers();
-        for(i : _int64 = 0; i < 30; i++) {
+        for(i : long = 0; i < 30; i++) {
             live[i] = 40 + random() * 30;
         }
         // the live chart: a new reading every second, the oldest one dropped
         every(1) {
-            for(i : _int64 = 0; i < 29; i++) {
+            for(i : long = 0; i < 29; i++) {
                 live[i] = live[i + 1];
             }
             live[29] = num.between(live[28] + (random() - 0.5) * 30, 5, 95);
@@ -61,21 +61,21 @@ class dashboard base composable {
     }
 
     /** a number from 0 up to (not including) 1, different every time */
-    def random() : decimal {
+    def random() : double {
         seed = (seed * 1103515245 + 12345) % 2147483648;
-        part : decimal = seed;
+        part : double = seed;
         return part / 2147483648;
     }
 
     def new_numbers() {
-        for(i : _int64 = 0; i < 12; i++) {
+        for(i : long = 0; i < 12; i++) {
             revenue[i] = num.nearest(30 + random() * 70 + i * 4);
             target[i] = num.nearest(45 + i * 5 + random() * 10);
             visitors[i] = num.nearest(800 + random() * 2400);
             returning[i] = num.nearest(visitors[i] * (0.25 + random() * 0.3));
             profit[i] = num.nearest((random() - 0.35) * 60);
         }
-        for(i : _int64 = 0; i < 7; i++) {
+        for(i : long = 0; i < 7; i++) {
             phones[i] = num.nearest(20 + random() * 40);
             laptops[i] = num.nearest(10 + random() * 30);
             tablets[i] = num.nearest(5 + random() * 20);
@@ -85,7 +85,7 @@ class dashboard base composable {
 
     /** give a chart the entrance chosen in the dropdown (the first choice leaves each chart its own) */
     def with_entrance(made: chart) {
-        which : _int64 = entrance.value;
+        which : long = entrance.value;
         if(which == 1) { made.enter(motion.grow().stagger(0.05)); }
         if(which == 2) { made.enter(motion.draw_on().over(1.4)); }
         if(which == 3) { made.enter(motion.rise().stagger(0.04)); }
@@ -94,7 +94,7 @@ class dashboard base composable {
         if(which == 6) { made.enter(motion.grow().over(0.9).stagger(0.05).ease(EASE_BOUNCE)); }
         if(which == 7) {
             // one written here: the marks grow while they fade in, each a little after the one before
-            own := motion.custom { m: mark, t: decimal ->
+            own := motion.custom { m: mark, t: double ->
                 m.grow(t);
                 m.opacity = t;
             };
@@ -103,13 +103,13 @@ class dashboard base composable {
     }
 
     /** the box of a chart: its key changes with every Replay, so the chart is a new one and appears again */
-    def chart_box(name: string, tall: decimal) : modifier {
+    def chart_box(name: string, tall: double) : modifier {
         return modifier().fill_width().height(tall).key(name + replays.value);
     }
 
     override def build() : element {
         t := gui.current_theme();
-        numbers : _int64 = version.value;           // read it: this screen is built again when the numbers change
+        numbers : long = version.value;           // read it: this screen is built again when the numbers change
 
         blue := rgb(80, 140, 255);
         sky := rgb(120, 200, 255);
@@ -157,8 +157,8 @@ class dashboard base composable {
                                 text("bars with a gradient, a line on top, legend, marker - click a month").dim();
                             }
                         };
-                        best : _int64 = 0;                  // the month with the most revenue
-                        for(i : _int64 = 1; i < 12; i++) {
+                        best : long = 0;                  // the month with the most revenue
+                        for(i : long = 1; i < 12; i++) {
                             if(revenue[i] > revenue[best]) { best = i; }
                         }
                         sales := chart(chart_box("revenue", 260)) {
@@ -179,15 +179,15 @@ class dashboard base composable {
                             };
                             // any widget can be written in a chart: this one stands on the best month's bar
                             chip("best month", modifier().at(best, revenue[best]));
-                            y_axis().ticks(5).format { v: decimal -> return "$" + chart_text.number(v) + "k"; };
+                            y_axis().ticks(5).format { v: double -> return "$" + chart_text.number(v) + "k"; };
                             grid_lines().dashed();
                             // the legend below, in the middle, as pills with dots; the place pointed at
                             // gets a tinted band while the other bars fade, and the box its own heading
                             legend().bottom().align(ALIGN_CENTER).sign(LEGEND_DOT).pills();
                             marker().guide(GUIDE_BAND).dim_others()
-                                    .title { i: _int64 -> return months[i] + " 2026"; };
+                                    .title { i: long -> return months[i] + " 2026"; };
                         };
-                        sales.on_select { i: _int64 -> picked.value = i; };
+                        sales.on_select { i: long -> picked.value = i; };
                         with_entrance(sales);
                     };
 
@@ -207,8 +207,8 @@ class dashboard base composable {
                                 // the legend's block builds each entry from widgets: the name in the series'
                                 // colour and the year's total beside it
                                 legend {
-                                    total : decimal = 0;
-                                    for(i : _int64 = 0; i < 12; i++) {
+                                    total : double = 0;
+                                    for(i : long = 0; i < 12; i++) {
                                         if(it.index == 0) { total = total + visitors[i]; }
                                         else { total = total + returning[i]; }
                                     }
@@ -217,7 +217,7 @@ class dashboard base composable {
                                 }.align(ALIGN_END);
                                 // ... and the marker's block builds the box at the mouse: texts, rows and a progress bar
                                 marker {
-                                    month : _int64 = it.index;
+                                    month : long = it.index;
                                     text(months[month] + " 2026").size(13).bold();
                                     row {
                                         text("All").size(13).dim();
@@ -238,7 +238,7 @@ class dashboard base composable {
                             text("Sales by product").bold();
                             // the chart keeps `pointed` at the day under the mouse: this line is built from it
                             if(pointed.value >= 0) {
-                                day : _int64 = pointed.value;
+                                day : long = pointed.value;
                                 text(days[day] + ": " + chart_text.number(phones[day] + laptops[day] + tablets[day]) + " sold in all").dim();
                             } else {
                                 text("three series of bars: switch Stacked on and off").dim();
@@ -271,7 +271,7 @@ class dashboard base composable {
                             text("Profit and loss").bold();
                             text("a colour for each bar, its number on it, new numbers spring in").dim();
                             result := chart(chart_box("profit", 220)) {
-                                bars(profit).corner(5).value_labels().color_each { i: _int64, v: decimal ->
+                                bars(profit).corner(5).value_labels().color_each { i: long, v: double ->
                                     if(v < 0) { return red; }
                                     return green;
                                 };
@@ -296,7 +296,7 @@ class dashboard base composable {
                                         gap(8);                 // room for the ball this chart paints on the bar's end
                                     }
                                 }.color(teal).draw_bar { p: painter, b: mark ->
-                                    middle : decimal = b.x + b.width / 2;
+                                    middle : double = b.x + b.width / 2;
                                     p.rect(middle - 2, b.y, 4, b.height, 2, b.tint!!.with_alpha(110));
                                     p.circle(middle, b.y, 9, b.tint!!);
                                     p.circle(middle, b.y, 4, t.surface);

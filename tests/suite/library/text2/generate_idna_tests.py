@@ -14,7 +14,7 @@ domains = ["münchen.de", "bücher.example", "日本語.jp", "ドメイン.テ�
 
 
 def pts(s):
-    return "new _int64[] { " + ", ".join(str(ord(c)) for c in s) + " }"
+    return "new long[] { " + ", ".join(str(ord(c)) for c in s) + " }"
 
 
 print("    tests \"punycode_vectors\" {")

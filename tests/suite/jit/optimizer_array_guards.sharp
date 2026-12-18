@@ -14,22 +14,22 @@ import ( std.testing, std.io )
  */
 
 @unoptimized
-def element_of(a: decimal[], i: _int64) : decimal { return a[i]; }
+def element_of(a: double[], i: long) : double { return a[i]; }
 
 @unoptimized
-def store_in(a: decimal[], i: _int64, v: decimal) { a[i] = v; }
+def store_in(a: double[], i: long, v: double) { a[i] = v; }
 
 @unoptimized
-def element32(a: _int32[], i: _int64) : _int64 { return a[i]; }
+def element32(a: int[], i: long) : long { return a[i]; }
 
 @unoptimized
-def store32(a: _int32[], i: _int64, v: _int64) { a[i] = v; }
+def store32(a: int[], i: long, v: long) { a[i] = v; }
 
 @unoptimized
-def element8(a: _int8[], i: _int64) : _int64 { return a[i]; }
+def element8(a: char[], i: long) : long { return a[i]; }
 
 @unoptimized
-def store8(a: _int8[], i: _int64, v: _int64) { a[i] = v; }
+def store8(a: char[], i: long, v: long) { a[i] = v; }
 
 /** how a run ended: "ok", or the exception's message */
 def outcome(body: ()()) : string {
@@ -37,120 +37,120 @@ def outcome(body: ()()) : string {
     return "ok";
 }
 
-def filled(n: _int64, seed: decimal) : decimal[] {
-    a := new decimal[n];
-    for(i : _int64 = 0; i < n; i++) { a[i] = i * 0.5 + seed; }
+def filled(n: long, seed: double) : double[] {
+    a := new double[n];
+    for(i : long = 0; i < n; i++) { a[i] = i * 0.5 + seed; }
     return a;
 }
 
-def same(a: decimal[]?, b: decimal[]?) : bool {
+def same(a: double[]?, b: double[]?) : bool {
     if(a == null || b == null) { return a == null && b == null; }
     if(sizeof(a!!) != sizeof(b!!)) { return false; }
-    for(i : _int64 = 0; i < sizeof(a!!); i++) { if(a!![i] != b!![i]) { return false; } }
+    for(i : long = 0; i < sizeof(a!!); i++) { if(a!![i] != b!![i]) { return false; } }
     return true;
 }
 
 /** an array of `n` elements, or null when `n` is below 0 */
-def made(n: _int64, seed: decimal) : decimal[]? {
+def made(n: long, seed: double) : double[]? {
     if(n < 0) { return null; }
     return filled(n, seed);
 }
 
 // ---------------------------------------------------------------------------------------------------- the loops
 
-def axpy(dst: decimal[], w: decimal[], len: _int64, x: decimal) {
-    for(j : _int64 = 0; j < len; j++) { dst[j] += x * w[j]; }
+def axpy(dst: double[], w: double[], len: long, x: double) {
+    for(j : long = 0; j < len; j++) { dst[j] += x * w[j]; }
 }
 
 @unoptimized
-def axpy_ref(dst: decimal[], w: decimal[], len: _int64, x: decimal) {
-    for(j : _int64 = 0; j < len; j++) { store_in(dst, j, element_of(dst, j) + x * element_of(w, j)); }
+def axpy_ref(dst: double[], w: double[], len: long, x: double) {
+    for(j : long = 0; j < len; j++) { store_in(dst, j, element_of(dst, j) + x * element_of(w, j)); }
 }
 
-def over_a_range(a: decimal[], from: _int64, to: _int64) {
-    for(j : _int64 = from; j < to; j++) { a[j] = a[j] + 1.0; }
-}
-
-@unoptimized
-def over_a_range_ref(a: decimal[], from: _int64, to: _int64) {
-    for(j : _int64 = from; j < to; j++) { store_in(a, j, element_of(a, j) + 1.0); }
-}
-
-def smooth(a: decimal[], b: decimal[], n: _int64) {
-    for(i : _int64 = 1; i < n - 1; i++) { b[i] = a[i - 1] + a[i] + a[i + 1]; }
+def over_a_range(a: double[], from: long, to: long) {
+    for(j : long = from; j < to; j++) { a[j] = a[j] + 1.0; }
 }
 
 @unoptimized
-def smooth_ref(a: decimal[], b: decimal[], n: _int64) {
-    for(i : _int64 = 1; i < n - 1; i++) { store_in(b, i, element_of(a, i - 1) + element_of(a, i) + element_of(a, i + 1)); }
+def over_a_range_ref(a: double[], from: long, to: long) {
+    for(j : long = from; j < to; j++) { store_in(a, j, element_of(a, j) + 1.0); }
 }
 
-def prefix_down(a: decimal[], n: _int64) {
-    for(i : _int64 = n - 1; i > 0; i--) { a[i] = a[i] + a[i - 1]; }
-}
-
-@unoptimized
-def prefix_down_ref(a: decimal[], n: _int64) {
-    for(i : _int64 = n - 1; i > 0; i--) { store_in(a, i, element_of(a, i) + element_of(a, i - 1)); }
-}
-
-def prefix_up(a: decimal[], n: _int64) {
-    for(i : _int64 = 1; i < n; i++) { a[i] = a[i] + a[i - 1]; }
+def smooth(a: double[], b: double[], n: long) {
+    for(i : long = 1; i < n - 1; i++) { b[i] = a[i - 1] + a[i] + a[i + 1]; }
 }
 
 @unoptimized
-def prefix_up_ref(a: decimal[], n: _int64) {
-    for(i : _int64 = 1; i < n; i++) { store_in(a, i, element_of(a, i) + element_of(a, i - 1)); }
+def smooth_ref(a: double[], b: double[], n: long) {
+    for(i : long = 1; i < n - 1; i++) { store_in(b, i, element_of(a, i - 1) + element_of(a, i) + element_of(a, i + 1)); }
 }
 
-def row_sums(m: decimal[], rows: _int64, cols: _int64, out: decimal[]) {
-    for(i : _int64 = 0; i < rows; i++) {
-        row_start : _int64 = i * cols;
-        s : decimal = 0;
-        for(j : _int64 = 0; j < cols; j++) { s = s + m[row_start + j]; }
+def prefix_down(a: double[], n: long) {
+    for(i : long = n - 1; i > 0; i--) { a[i] = a[i] + a[i - 1]; }
+}
+
+@unoptimized
+def prefix_down_ref(a: double[], n: long) {
+    for(i : long = n - 1; i > 0; i--) { store_in(a, i, element_of(a, i) + element_of(a, i - 1)); }
+}
+
+def prefix_up(a: double[], n: long) {
+    for(i : long = 1; i < n; i++) { a[i] = a[i] + a[i - 1]; }
+}
+
+@unoptimized
+def prefix_up_ref(a: double[], n: long) {
+    for(i : long = 1; i < n; i++) { store_in(a, i, element_of(a, i) + element_of(a, i - 1)); }
+}
+
+def row_sums(m: double[], rows: long, cols: long, out: double[]) {
+    for(i : long = 0; i < rows; i++) {
+        row_start : long = i * cols;
+        s : double = 0;
+        for(j : long = 0; j < cols; j++) { s = s + m[row_start + j]; }
         out[i] = s;
     }
 }
 
 @unoptimized
-def row_sums_ref(m: decimal[], rows: _int64, cols: _int64, out: decimal[]) {
-    for(i : _int64 = 0; i < rows; i++) {
-        row_start : _int64 = i * cols;
-        s : decimal = 0;
-        for(j : _int64 = 0; j < cols; j++) { s = s + element_of(m, row_start + j); }
+def row_sums_ref(m: double[], rows: long, cols: long, out: double[]) {
+    for(i : long = 0; i < rows; i++) {
+        row_start : long = i * cols;
+        s : double = 0;
+        for(j : long = 0; j < cols; j++) { s = s + element_of(m, row_start + j); }
         store_in(out, i, s);
     }
 }
 
-def through_the_end(a: decimal[], n: _int64) {
-    for(i : _int64 = 0; i <= n; i++) { a[i] = i; }
+def through_the_end(a: double[], n: long) {
+    for(i : long = 0; i <= n; i++) { a[i] = i; }
 }
 
 @unoptimized
-def through_the_end_ref(a: decimal[], n: _int64) {
-    for(i : _int64 = 0; i <= n; i++) { store_in(a, i, i); }
+def through_the_end_ref(a: double[], n: long) {
+    for(i : long = 0; i <= n; i++) { store_in(a, i, i); }
 }
 
-def ints(a: _int32[], n: _int64) {
-    for(i : _int64 = 0; i < n; i++) { a[i] = a[i] + i; }
-}
-
-@unoptimized
-def ints_ref(a: _int32[], n: _int64) {
-    for(i : _int64 = 0; i < n; i++) { store32(a, i, element32(a, i) + i); }
-}
-
-def bytes(a: _int8[], n: _int64) {
-    for(i : _int64 = 0; i < n; i++) { a[i] = a[i] + 3; }
+def ints(a: int[], n: long) {
+    for(i : long = 0; i < n; i++) { a[i] = a[i] + i; }
 }
 
 @unoptimized
-def bytes_ref(a: _int8[], n: _int64) {
-    for(i : _int64 = 0; i < n; i++) { store8(a, i, element8(a, i) + 3); }
+def ints_ref(a: int[], n: long) {
+    for(i : long = 0; i < n; i++) { store32(a, i, element32(a, i) + i); }
 }
 
-def skipping(a: decimal[], n: _int64) {
-    for(i : _int64 = 0; i < n; i++) {
+def bytes(a: char[], n: long) {
+    for(i : long = 0; i < n; i++) { a[i] = a[i] + 3; }
+}
+
+@unoptimized
+def bytes_ref(a: char[], n: long) {
+    for(i : long = 0; i < n; i++) { store8(a, i, element8(a, i) + 3); }
+}
+
+def skipping(a: double[], n: long) {
+    for(i : long = 0; i < n; i++) {
         if(i % 3 == 0) { continue; }
         if(i > 50) { break; }
         a[i] = a[i] + 1.0;
@@ -158,8 +158,8 @@ def skipping(a: decimal[], n: _int64) {
 }
 
 @unoptimized
-def skipping_ref(a: decimal[], n: _int64) {
-    for(i : _int64 = 0; i < n; i++) {
+def skipping_ref(a: double[], n: long) {
+    for(i : long = 0; i < n; i++) {
         if(i % 3 == 0) { continue; }
         if(i > 50) { break; }
         store_in(a, i, element_of(a, i) + 1.0);
@@ -167,44 +167,44 @@ def skipping_ref(a: decimal[], n: _int64) {
 }
 
 /** a counter in the loop's body that changes the position: not guarded, and still right */
-def steps_by_two(a: decimal[], n: _int64) {
-    for(i : _int64 = 0; i < n; i++) {
+def steps_by_two(a: double[], n: long) {
+    for(i : long = 0; i < n; i++) {
         a[i] = a[i] + 1.0;
         i++;
     }
 }
 
 @unoptimized
-def steps_by_two_ref(a: decimal[], n: _int64) {
-    for(i : _int64 = 0; i < n; i++) {
+def steps_by_two_ref(a: double[], n: long) {
+    for(i : long = 0; i < n; i++) {
         store_in(a, i, element_of(a, i) + 1.0);
         i++;
     }
 }
 
-class tally { count : _int64 = 0; }
+class tally { count : long = 0; }
 
 /** something happens in every round before the array is touched: the guard must not make it happen earlier or not at all */
-def counted(t: tally, dst: decimal[], n: _int64) {
-    for(j : _int64 = 0; j < n; j++) {
+def counted(t: tally, dst: double[], n: long) {
+    for(j : long = 0; j < n; j++) {
         t.count = t.count + 1;
         dst[j] = j;
     }
 }
 
 @unoptimized
-def counted_ref(t: tally, dst: decimal[], n: _int64) {
-    for(j : _int64 = 0; j < n; j++) {
+def counted_ref(t: tally, dst: double[], n: long) {
+    for(j : long = 0; j < n; j++) {
         t.count = t.count + 1;
         store_in(dst, j, j);
     }
 }
 
 /** sorts with a counter that goes down and a position one above it */
-def insertion_sort(a: _int32[], n: _int64) {
-    for(i : _int64 = 1; i < n; i++) {
-        key : _int64 = a[i];
-        j : _int64 = i - 1;
+def insertion_sort(a: int[], n: long) {
+    for(i : long = 1; i < n; i++) {
+        key : long = a[i];
+        j : long = i - 1;
         while(j >= 0) {
             if(a[j] <= key) { break; }
             a[j + 1] = a[j];
@@ -215,10 +215,10 @@ def insertion_sort(a: _int32[], n: _int64) {
 }
 
 @unoptimized
-def insertion_sort_ref(a: _int32[], n: _int64) {
-    for(i : _int64 = 1; i < n; i++) {
-        key : _int64 = element32(a, i);
-        j : _int64 = i - 1;
+def insertion_sort_ref(a: int[], n: long) {
+    for(i : long = 1; i < n; i++) {
+        key : long = element32(a, i);
+        j : long = i - 1;
         while(j >= 0) {
             if(element32(a, j) <= key) { break; }
             store32(a, j + 1, element32(a, j));
@@ -229,20 +229,20 @@ def insertion_sort_ref(a: _int32[], n: _int64) {
 }
 
 /** the counter counts down against a limit that is a slot: positions made from the counter and a slot */
-def down_to(a: _int32[], top: _int64, floor: _int64, shift: _int64) {
-    for(c : _int64 = top; c >= floor; c--) { a[c - shift] = a[c - shift] + c; }
+def down_to(a: int[], top: long, floor: long, shift: long) {
+    for(c : long = top; c >= floor; c--) { a[c - shift] = a[c - shift] + c; }
 }
 
 @unoptimized
-def down_to_ref(a: _int32[], top: _int64, floor: _int64, shift: _int64) {
-    for(c : _int64 = top; c >= floor; c--) { store32(a, c - shift, element32(a, c - shift) + c); }
+def down_to_ref(a: int[], top: long, floor: long, shift: long) {
+    for(c : long = top; c >= floor; c--) { store32(a, c - shift, element32(a, c - shift) + c); }
 }
 
 // ---------------------------------------------------------------------------------------------------- the checks
 
 /** all the sizes and starts a case is tried with: the guard says yes for some and no for the others */
-def run_many(case_number: _int64) : string {
-    for(rep : _int64 = 0; rep < 300; rep++) {
+def run_many(case_number: long) : string {
+    for(rep : long = 0; rep < 300; rep++) {
         mine : string = case_of(case_number, rep % 12);
         if(mine != "") { return "case " + case_number + " variant " + (rep % 12) + ": " + mine; }
     }
@@ -250,11 +250,11 @@ def run_many(case_number: _int64) : string {
 }
 
 /** one run of case `which` with variant `v`: "" when the loop and its reference ended the same way */
-def case_of(which: _int64, v: _int64) : string {
+def case_of(which: long, v: long) : string {
     // (a negative size is a null array)
-    sizes_dst : _int64[] = new _int64[12];
-    sizes_w : _int64[] = new _int64[12];
-    lens : _int64[] = new _int64[12];
+    sizes_dst : long[] = new long[12];
+    sizes_w : long[] = new long[12];
+    lens : long[] = new long[12];
     sizes_dst[0] = 100; sizes_w[0] = 100; lens[0] = 100;       // fits
     sizes_dst[1] = 100; sizes_w[1] = 100; lens[1] = 0;         // runs no round
     sizes_dst[2] = 100; sizes_w[2] = 100; lens[2] = 101;       // one past the end of both
@@ -267,7 +267,7 @@ def case_of(which: _int64, v: _int64) : string {
     sizes_dst[9] = 0;   sizes_w[9] = 0;   lens[9] = 0;
     sizes_dst[10] = 100; sizes_w[10] = 100; lens[10] = 99;
     sizes_dst[11] = 100; sizes_w[11] = 100; lens[11] = 4000000000;      // a limit far beyond any array
-    n : _int64 = lens[v];
+    n : long = lens[v];
     mine_a := made(sizes_dst[v], 1.0);
     mine_b := made(sizes_w[v], 2.0);
     ref_a := made(sizes_dst[v], 1.0);
@@ -278,7 +278,7 @@ def case_of(which: _int64, v: _int64) : string {
         first = outcome() { axpy(mine_a!!, mine_b!!, n, 1.5); };
         second = outcome() { axpy_ref(ref_a!!, ref_b!!, n, 1.5); };
     } else if(which == 1) {
-        start : _int64 = v - 6;                     // from -6 to 5: below 0 for the first six
+        start : long = v - 6;                     // from -6 to 5: below 0 for the first six
         first = outcome() { over_a_range(mine_a!!, start, 60); };
         second = outcome() { over_a_range_ref(ref_a!!, start, 60); };
     } else if(which == 2) {
@@ -292,12 +292,12 @@ def case_of(which: _int64, v: _int64) : string {
         second = outcome() { prefix_up_ref(ref_a!!, n); };
     } else if(which == 5) {
         // a matrix of rows * cols with the numbers of this variant: too small for 12 x 12 when v is 3 or 4
-        rows : _int64 = v == 3 ? 13 : 12;
-        cols : _int64 = v == 4 ? 13 : 12;
+        rows : long = v == 3 ? 13 : 12;
+        cols : long = v == 4 ? 13 : 12;
         m1 := filled(144, 1.0);
         m2 := filled(144, 1.0);
-        o1 := new decimal[20];
-        o2 := new decimal[20];
+        o1 := new double[20];
+        o2 := new double[20];
         first = outcome() { row_sums(m1, rows, cols, o1); };
         second = outcome() { row_sums_ref(m2, rows, cols, o2); };
         mine_a = o1;
@@ -306,19 +306,19 @@ def case_of(which: _int64, v: _int64) : string {
         first = outcome() { through_the_end(mine_a!!, n < 0 || n > 200 ? 100 : n); };
         second = outcome() { through_the_end_ref(ref_a!!, n < 0 || n > 200 ? 100 : n); };
     } else if(which == 7) {
-        i1 := new _int32[100];
-        i2 := new _int32[100];
-        for(k : _int64 = 0; k < 100; k++) { i1[k] = k; i2[k] = k; }
+        i1 := new int[100];
+        i2 := new int[100];
+        for(k : long = 0; k < 100; k++) { i1[k] = k; i2[k] = k; }
         first = outcome() { ints(i1, n > 4000 ? 100 : n); };
         second = outcome() { ints_ref(i2, n > 4000 ? 100 : n); };
-        for(k : _int64 = 0; k < 100; k++) { if(i1[k] != i2[k]) { return "the _int32 arrays differ at " + k; } }
+        for(k : long = 0; k < 100; k++) { if(i1[k] != i2[k]) { return "the int arrays differ at " + k; } }
     } else if(which == 8) {
-        b1 := new _int8[100];
-        b2 := new _int8[100];
-        for(k : _int64 = 0; k < 100; k++) { b1[k] = k; b2[k] = k; }
+        b1 := new char[100];
+        b2 := new char[100];
+        for(k : long = 0; k < 100; k++) { b1[k] = k; b2[k] = k; }
         first = outcome() { bytes(b1, n > 4000 ? 100 : n); };
         second = outcome() { bytes_ref(b2, n > 4000 ? 100 : n); };
-        for(k : _int64 = 0; k < 100; k++) { if(b1[k] != b2[k]) { return "the _int8 arrays differ at " + k; } }
+        for(k : long = 0; k < 100; k++) { if(b1[k] != b2[k]) { return "the char arrays differ at " + k; } }
     } else if(which == 9) {
         first = outcome() { skipping(mine_a!!, n); };
         second = outcome() { skipping_ref(ref_a!!, n); };
@@ -332,23 +332,23 @@ def case_of(which: _int64, v: _int64) : string {
         second = outcome() { counted_ref(t2, ref_a!!, n); };
         if(t1.count != t2.count) { return "the rounds that ran differ: " + t1.count + " and " + t2.count; }
     } else if(which == 12) {
-        i1 := new _int32[200];
-        i2 := new _int32[200];
-        for(k : _int64 = 0; k < 200; k++) { i1[k] = (k * 7919) % 101; i2[k] = (k * 7919) % 101; }
-        len : _int64 = v == 3 ? 250 : 200;      // 250: the sort reads past the end
+        i1 := new int[200];
+        i2 := new int[200];
+        for(k : long = 0; k < 200; k++) { i1[k] = (k * 7919) % 101; i2[k] = (k * 7919) % 101; }
+        len : long = v == 3 ? 250 : 200;      // 250: the sort reads past the end
         first = outcome() { insertion_sort(i1, len); };
         second = outcome() { insertion_sort_ref(i2, len); };
-        for(k : _int64 = 0; k < 200; k++) { if(i1[k] != i2[k]) { return "the sorted arrays differ at " + k; } }
+        for(k : long = 0; k < 200; k++) { if(i1[k] != i2[k]) { return "the sorted arrays differ at " + k; } }
     } else {
-        i1 := new _int32[100];
-        i2 := new _int32[100];
-        for(k : _int64 = 0; k < 100; k++) { i1[k] = k; i2[k] = k; }
-        top : _int64 = 60 + v * 10;             // up to 170
-        floor : _int64 = v - 3;                 // from -3 to 8
-        shift : _int64 = v % 4 * 5;             // 0, 5, 10, 15
+        i1 := new int[100];
+        i2 := new int[100];
+        for(k : long = 0; k < 100; k++) { i1[k] = k; i2[k] = k; }
+        top : long = 60 + v * 10;             // up to 170
+        floor : long = v - 3;                 // from -3 to 8
+        shift : long = v % 4 * 5;             // 0, 5, 10, 15
         first = outcome() { down_to(i1, top, floor, shift); };
         second = outcome() { down_to_ref(i2, top, floor, shift); };
-        for(k : _int64 = 0; k < 100; k++) { if(i1[k] != i2[k]) { return "the _int32 arrays differ at " + k; } }
+        for(k : long = 0; k < 100; k++) { if(i1[k] != i2[k]) { return "the int arrays differ at " + k; } }
     }
     if(first != second) { return "ended differently: " + first + " | " + second; }
     if(which <= 4 || which == 6 || which == 9 || which == 10 || which == 11) {
@@ -369,8 +369,8 @@ tests "suite.jit.optimizer_array_guards" {
     test "counting up: a[i] += a[i - 1], the same array read and written" { expect(run_many(4)).should_be(""); }
     test "rows of a matrix: a position made from the row and the column" { expect(run_many(5)).should_be(""); }
     test "i <= n reaches one past the end" { expect(run_many(6)).should_be(""); }
-    test "_int32 elements" { expect(run_many(7)).should_be(""); }
-    test "_int8 elements" { expect(run_many(8)).should_be(""); }
+    test "int elements" { expect(run_many(7)).should_be(""); }
+    test "char elements" { expect(run_many(8)).should_be(""); }
     test "continue and break" { expect(run_many(9)).should_be(""); }
     test "the counter changed in the body" { expect(run_many(10)).should_be(""); }
     test "what a round does before the element happens in every round that runs" { expect(run_many(11)).should_be(""); }

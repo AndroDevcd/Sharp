@@ -10,18 +10,18 @@ import ( std.io )
  */
 class level_filter : log_handler {
     private inner : log_handler;
-    private least : _int64;
+    private least : long;
 
-    level_filter(inner: log_handler, least: _int64) {
+    level_filter(inner: log_handler, least: long) {
         self->inner = inner;
         self->least = least;
     }
 
-    def set_level(level: _int64) : self { least = level; return self; }
+    def set_level(level: long) : self { least = level; return self; }
 
-    def get_level() : _int64 { return least; }
+    def get_level() : long { return least; }
 
-    override def enabled(level: _int64) : bool { return level >= least && inner.enabled(level); }
+    override def enabled(level: long) : bool { return level >= least && inner.enabled(level); }
 
     override def handle(record: log_record) {
         if(record.level >= least) { inner.handle(record); }
@@ -102,16 +102,16 @@ class redacting_handler : log_handler {
     /** true when a value under `key` is hidden */
     def is_secret(key: string) : bool {
         low : string = normal(key);
-        for(i : _int64 = 0; i < kept.size(); i++) { if(kept.at(i) == low) { return false; } }
-        for(i : _int64 = 0; i < exact.size(); i++) { if(exact.at(i) == low) { return true; } }
-        for(i : _int64 = 0; i < words.size(); i++) { if(io_strings.contains(low, words.at(i))) { return true; } }
+        for(i : long = 0; i < kept.size(); i++) { if(kept.at(i) == low) { return false; } }
+        for(i : long = 0; i < exact.size(); i++) { if(exact.at(i) == low) { return true; } }
+        for(i : long = 0; i < words.size(); i++) { if(io_strings.contains(low, words.at(i))) { return true; } }
         return false;
     }
 
     /** the attributes with the secrets replaced; the very list when there is nothing to replace */
     private def scrub(items: list<attr>) : list<attr> {
         out : list<attr>? = null;
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             one : attr = items.at(i);
             replaced : attr? = null;
             if(is_secret(one.key)) {
@@ -122,7 +122,7 @@ class redacting_handler : log_handler {
             }
             if(replaced != null && out == null) {
                 out = new list<attr>();
-                for(k : _int64 = 0; k < i; k++) { out!!.add(items.at(k)); }
+                for(k : long = 0; k < i; k++) { out!!.add(items.at(k)); }
             }
             if(out != null) {
                 if(replaced != null) { out!!.add(replaced!!); } else { out!!.add(one); }
@@ -132,7 +132,7 @@ class redacting_handler : log_handler {
         return out!!;
     }
 
-    override def enabled(level: _int64) : bool { return inner.enabled(level); }
+    override def enabled(level: long) : bool { return inner.enabled(level); }
 
     override def handle(record: log_record) {
         scrubbed : list<attr> = scrub(record.attrs);
@@ -147,9 +147,9 @@ class redacting_handler : log_handler {
 
 /** the count of one repeated message inside sampling_handler */
 class sample_entry {
-    window_start : _int64 = 0;
-    seen : _int64 = 0;
-    held_back : _int64 = 0;
+    window_start : long = 0;
+    seen : long = 0;
+    held_back : long = 0;
 }
 
 /**
@@ -167,14 +167,14 @@ class sample_entry {
  */
 class sampling_handler : log_handler {
     private inner : log_handler;
-    private allowed : _int64;
-    private window : _int64;
-    private bypass : _int64 = 8;
-    private most_kinds : _int64 = 1000;
+    private allowed : long;
+    private window : long;
+    private bypass : long = 8;
+    private most_kinds : long = 1000;
     private kinds := new hash_map<string, sample_entry>();
-    private total_dropped : _int64 = 0;
+    private total_dropped : long = 0;
 
-    sampling_handler(inner: log_handler, first: _int64, window_ms: _int64) {
+    sampling_handler(inner: log_handler, first: long, window_ms: long) {
         if(first < 1) { throw new illegal_argument_exception("log: a sampling window lets at least one record through"); }
         if(window_ms < 1) { throw new illegal_argument_exception("log: a sampling window is at least a millisecond"); }
         self->inner = inner;
@@ -183,20 +183,20 @@ class sampling_handler : log_handler {
     }
 
     /** records of `level` and above are never thinned (log_level.error, the default) */
-    def pass_from(level: _int64) : self { bypass = level; return self; }
+    def pass_from(level: long) : self { bypass = level; return self; }
 
     /** how many kinds of message are remembered at most */
-    def remember(most: _int64) : self { most_kinds = most; return self; }
+    def remember(most: long) : self { most_kinds = most; return self; }
 
     /** how many records were held back so far */
-    def dropped() : _int64 { return total_dropped; }
+    def dropped() : long { return total_dropped; }
 
-    override def enabled(level: _int64) : bool { return inner.enabled(level); }
+    override def enabled(level: long) : bool { return inner.enabled(level); }
 
     override def handle(record: log_record) {
         if(record.level >= bypass) { inner.handle(record); return; }
         key : string = "" + record.level + "|" + record.message;
-        report : _int64 = 0;
+        report : long = 0;
         pass : bool = true;
         lock(self) {
             if(kinds.size() >= most_kinds) { kinds = new hash_map<string, sample_entry>(); }
@@ -220,7 +220,7 @@ class sampling_handler : log_handler {
         if(!pass) { return; }
         if(report > 0) {
             more := new list<attr>();
-            for(i : _int64 = 0; i < record.attrs.size(); i++) { more.add(record.attrs.at(i)); }
+            for(i : long = 0; i < record.attrs.size(); i++) { more.add(record.attrs.at(i)); }
             more.add(attr.integer("suppressed", report));
             inner.handle(record.with_attrs(more));
             return;

@@ -3,11 +3,11 @@ mod std.reflect;
 import ( std.io )
 
 /**
- * WHAT A FIELD, A PARAMETER OR A RESULT IS: `_int64`, `string`, `user[]`,
+ * WHAT A FIELD, A PARAMETER OR A RESULT IS: `long`, `string`, `user[]`,
  * `list<string>`, `object`, a function, or nothing (a function without a result).
  *
  *      field.type.name             // "list<string>"
- *      field.type.is_number        // 1 for _int8 ... _uint64 and decimal (not for arrays of them)
+ *      field.type.is_number        // 1 for char ... ulong and decimal (not for arrays of them)
  *      field.type.class_of()       // the class_info, when the type is a class
  *      field.type.arguments()      // for list<string>: the type `string`
  *
@@ -16,37 +16,37 @@ import ( std.io )
  */
 class type_info {
     // `kind` is one of these
-    static const INT8 : _int64 = 0;
-    static const INT16 : _int64 = 1;
-    static const INT32 : _int64 = 2;
-    static const INT64 : _int64 = 3;
-    static const UINT8 : _int64 = 4;        // also what `bool` is
-    static const UINT16 : _int64 = 5;
-    static const UINT32 : _int64 = 6;
-    static const UINT64 : _int64 = 7;
-    static const DECIMAL : _int64 = 9;
-    static const OBJECT : _int64 = 10;      // `object`: anything
-    static const CLASS : _int64 = 11;
-    static const FUNCTION : _int64 = 12;    // a function value: `(int)(string)`
-    static const NOTHING : _int64 = 99;
+    static const INT8 : long = 0;
+    static const INT16 : long = 1;
+    static const INT32 : long = 2;
+    static const INT64 : long = 3;
+    static const UINT8 : long = 4;        // also what `bool` is
+    static const UINT16 : long = 5;
+    static const UINT32 : long = 6;
+    static const UINT64 : long = 7;
+    static const DECIMAL : long = 9;
+    static const OBJECT : long = 10;      // `object`: anything
+    static const CLASS : long = 11;
+    static const FUNCTION : long = 12;    // a function value: `(int_ref)(string)`
+    static const NOTHING : long = 99;
 
-    kind : _int64;
-    is_array : decimal;
-    /** the type as it is written: "_int64", "string", "user[]", "list<string>" */
+    kind : long;
+    is_array : double;
+    /** the type as it is written: "long", "string", "user[]", "list<string>" */
     name : string;
     /** with the modules: "std#list<std#string>" */
     full_name : string;
     /** 1 for a plain number (not an array of them) */
-    is_number : decimal;
+    is_number : double;
     /** 1 for a class (not an array of them): class_of() gives it */
-    is_class : decimal;
+    is_class : double;
     /** 1 for the type `string` */
-    is_text : decimal;
+    is_text : double;
     /** 1 for what a function without a result gives, and for what null is */
-    is_nothing : decimal;
-    private class_id : _int64;
+    is_nothing : double;
+    private class_id : long;
 
-    type_info(kind: _int64, class_id: _int64, is_array: decimal) {
+    type_info(kind: long, class_id: long, is_array: double) {
         self->kind = kind > FUNCTION ? NOTHING : kind;
         self->class_id = kind == CLASS ? class_id : 0 - 1;
         self->is_array = is_array != 0;
@@ -69,7 +69,7 @@ class type_info {
         found := new list<type_info>();
         if(class_id < 0) { return found; }
         names := reflect_names.parts(reflect_names.inside(reflect_vm.text(1, class_id, 0)));
-        for(i : _int64 = 0; i < names.size(); i++) { found.add(named(names.at(i))); }
+        for(i : long = 0; i < names.size(); i++) { found.add(named(names.at(i))); }
         return found;
     }
 
@@ -91,38 +91,38 @@ class type_info {
         return name;
     }
 
-    /** the type with a name as the program holds it: "std#string", "_int64", "std#list<std#int>" */
+    /** the type with a name as the program holds it: "std#string", "long", "std#list<std#int_ref>" */
     static def named(written: string) : type_info {
-        if(written == "_int8") { return new type_info(INT8, 0 - 1, 0); }
-        if(written == "_int16") { return new type_info(INT16, 0 - 1, 0); }
-        if(written == "_int32") { return new type_info(INT32, 0 - 1, 0); }
-        if(written == "_int64") { return new type_info(INT64, 0 - 1, 0); }
-        if(written == "_uint8") { return new type_info(UINT8, 0 - 1, 0); }
-        if(written == "_uint16") { return new type_info(UINT16, 0 - 1, 0); }
-        if(written == "_uint32") { return new type_info(UINT32, 0 - 1, 0); }
-        if(written == "_uint64") { return new type_info(UINT64, 0 - 1, 0); }
-        if(written == "var" || written == "decimal") { return new type_info(DECIMAL, 0 - 1, 0); }
-        id : _int64 = reflect_vm.find(written);
+        if(written == "char") { return new type_info(INT8, 0 - 1, 0); }
+        if(written == "short") { return new type_info(INT16, 0 - 1, 0); }
+        if(written == "int") { return new type_info(INT32, 0 - 1, 0); }
+        if(written == "long") { return new type_info(INT64, 0 - 1, 0); }
+        if(written == "uchar") { return new type_info(UINT8, 0 - 1, 0); }
+        if(written == "ushort") { return new type_info(UINT16, 0 - 1, 0); }
+        if(written == "uint") { return new type_info(UINT32, 0 - 1, 0); }
+        if(written == "ulong") { return new type_info(UINT64, 0 - 1, 0); }
+        if(written == "var" || written == "double") { return new type_info(DECIMAL, 0 - 1, 0); }
+        id : long = reflect_vm.find(written);
         if(id < 0) { return new type_info(OBJECT, 0 - 1, 0); }
         return new type_info(CLASS, id, 0);
     }
 
-    private def written(full: decimal) : string {
+    private def written(full: double) : string {
         text : string = new string("nothing");
-        if(kind == INT8) { text = new string("_int8"); }
-        else if(kind == INT16) { text = new string("_int16"); }
-        else if(kind == INT32) { text = new string("_int32"); }
-        else if(kind == INT64) { text = new string("_int64"); }
-        else if(kind == UINT8) { text = new string("_uint8"); }
-        else if(kind == UINT16) { text = new string("_uint16"); }
-        else if(kind == UINT32) { text = new string("_uint32"); }
-        else if(kind == UINT64) { text = new string("_uint64"); }
-        else if(kind == DECIMAL) { text = new string("decimal"); }
+        if(kind == INT8) { text = new string("char"); }
+        else if(kind == INT16) { text = new string("short"); }
+        else if(kind == INT32) { text = new string("int"); }
+        else if(kind == INT64) { text = new string("long"); }
+        else if(kind == UINT8) { text = new string("uchar"); }
+        else if(kind == UINT16) { text = new string("ushort"); }
+        else if(kind == UINT32) { text = new string("uint"); }
+        else if(kind == UINT64) { text = new string("ulong"); }
+        else if(kind == DECIMAL) { text = new string("double"); }
         else if(kind == OBJECT) { text = new string("object"); }
         else if(kind == FUNCTION) { text = new string("function"); }
         else if(kind == CLASS && class_id >= 0) {
             text = reflect_vm.text(1, class_id, 0);
-            if(!full) { text = reflect_names.short(text); }
+            if(!full) { text = reflect_names.short_name(text); }
         }
         if(is_array) { return text + "[]"; }
         return text;

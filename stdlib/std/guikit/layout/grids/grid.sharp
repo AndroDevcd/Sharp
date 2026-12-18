@@ -8,7 +8,7 @@ import (
  * grid - children in equal columns, filling row after row.
  *
  *      grid(3) {                                  // always three columns
- *          for(i : _int64 = 0; i < count; i++) { photo_card(i); }
+ *          for(i : long = 0; i < count; i++) { photo_card(i); }
  *      }.gap(12)
  *
  *      grid_fit(160) { ... }.gap(12)              // as many columns as fit, each at least 160 wide
@@ -33,16 +33,16 @@ import (
  * LazyVerticalGrid. CSS: display: grid with repeat(auto-fill, minmax()).)
  */
 stable class grid base widget : behavior {
-    private fixed_columns : _int64 = 2;     // how many columns (when cell_least is 0)
-    private cell_least : decimal = 0;       // grid_fit: every column at least this wide; 0: fixed_columns is used
-    private space : decimal = 0;
+    private fixed_columns : long = 2;     // how many columns (when cell_least is 0)
+    private cell_least : double = 0;       // grid_fit: every column at least this wide; 0: fixed_columns is used
+    private space : double = 0;
 
     // worked out by measure, used by arrange
-    private columns : _int64 = 1;
-    private cell_wide : decimal = 0;
-    private row_tall : decimal[]?;          // the height of each row
+    private columns : long = 1;
+    private cell_wide : double = 0;
+    private row_tall : double[]?;          // the height of each row
 
-    grid(across: _int64, least: decimal) {
+    grid(across: long, least: double) {
         attach(self);
         fixed_columns = across;
         if(fixed_columns < 1) { fixed_columns = 1; }
@@ -62,7 +62,7 @@ stable class grid base widget : behavior {
     }
 
     /** room between the cells, both ways, in pixels */
-    def gap(pixels: decimal) : grid {
+    def gap(pixels: double) : grid {
         space = pixels;
         return self;
     }
@@ -70,23 +70,23 @@ stable class grid base widget : behavior {
     override def kind() : string { return "grid"; }
 
     /** the children that take a cell: the shown ones, in order */
-    private def cell_count() : _int64 {
-        shown : _int64 = 0;
-        count : _int64 = me.kid_count();
-        for(i : _int64 = 0; i < count; i++) {
+    private def cell_count() : long {
+        shown : long = 0;
+        count : long = me.kid_count();
+        for(i : long = 0; i < count; i++) {
             if(me.kids.at(i).shown == 1) { shown = shown + 1; }
         }
         return shown;
     }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
-        count : _int64 = me.kid_count();
-        cells : _int64 = cell_count();
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
+        count : long = me.kid_count();
+        cells : long = cell_count();
 
         // how many columns
         columns = fixed_columns;
         if(cell_least > 0 && num.is_bounded(max_w) == 1) {
-            fit : _int64 = (max_w + space) / (cell_least + space);
+            fit : long = (max_w + space) / (cell_least + space);
             columns = fit;
             if(columns < 1) { columns = 1; }
         }
@@ -97,7 +97,7 @@ stable class grid base widget : behavior {
             cell_wide = num.whole((max_w - space * (columns - 1)) / columns);
         } else {
             cell_wide = cell_least;
-            for(i : _int64 = 0; i < count; i++) {
+            for(i : long = 0; i < count; i++) {
                 kid : view = me.kids.at(i);
                 if(kid.shown == 0) { continue; }
                 kid.measure(0, UNBOUNDED, 0, UNBOUNDED);
@@ -106,32 +106,32 @@ stable class grid base widget : behavior {
         }
         if(cell_wide < 0) { cell_wide = 0; }
 
-        rows : _int64 = 0;
+        rows : long = 0;
         if(cells > 0) { rows = (cells + columns - 1) / columns; }
-        row_tall = new decimal[rows];
+        row_tall = new double[rows];
 
         // first: every child at the column's width, as tall as it likes -> the tallest of each row
-        cell : _int64 = 0;
-        for(i : _int64 = 0; i < count; i++) {
+        cell : long = 0;
+        for(i : long = 0; i < count; i++) {
             kid : view = me.kids.at(i);
             if(kid.shown == 0) { continue; }
             kid.measure(cell_wide, cell_wide, 0, UNBOUNDED);
-            in_row : _int64 = cell / columns;
+            in_row : long = cell / columns;
             if(kid.want_h > row_tall!![in_row]) { row_tall!![in_row] = kid.want_h; }
             cell = cell + 1;
         }
 
         // then: every child exactly as tall as its row, so a row of cards lines up
         cell = 0;
-        total : decimal = 0;
-        for(i : _int64 = 0; i < count; i++) {
+        total : double = 0;
+        for(i : long = 0; i < count; i++) {
             kid : view = me.kids.at(i);
             if(kid.shown == 0) { continue; }
-            in_row : _int64 = cell / columns;
+            in_row : long = cell / columns;
             kid.measure(cell_wide, cell_wide, row_tall!![in_row], row_tall!![in_row]);
             cell = cell + 1;
         }
-        for(r : _int64 = 0; r < rows; r++) {
+        for(r : long = 0; r < rows; r++) {
             total = total + row_tall!![r];
         }
         if(rows > 1) { total = total + space * (rows - 1); }
@@ -144,17 +144,17 @@ stable class grid base widget : behavior {
         if(row_tall == null) {
             return;
         }
-        left : decimal = me.inner_x();
-        top : decimal = me.inner_y();
+        left : double = me.inner_x();
+        top : double = me.inner_y();
 
-        count : _int64 = me.kid_count();
-        cell : _int64 = 0;
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = me.kid_count();
+        cell : long = 0;
+        for(i : long = 0; i < count; i++) {
             kid : view = me.kids.at(i);
             if(kid.shown == 0) { continue; }
 
-            in_row : _int64 = cell / columns;
-            in_column : _int64 = cell - in_row * columns;
+            in_row : long = cell / columns;
+            in_column : long = cell - in_row * columns;
             if(in_column == 0 && in_row > 0) {
                 top = top + row_tall!![in_row - 1] + space;         // a new row starts under the one before
             }

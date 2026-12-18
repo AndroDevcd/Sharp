@@ -63,7 +63,7 @@ class sharp_version_folder {
     def is_release() : bool { return kind == "release"; }
 
     /** release first, then dev, then snapshot (for the order of the same number) */
-    def rank() : _int64 { return kind == "release" ? 0 : (kind == "dev" ? 1 : 2); }
+    def rank() : long { return kind == "release" ? 0 : (kind == "dev" ? 1 : 2); }
 
     /** a line of VERSION.txt: the text after `label:` (the first of the labels that is there); "" when none is */
     private def said(labels: list<string>) : string {
@@ -90,7 +90,7 @@ class sharp_version_folder {
         labels.add("released");
         labels.add("built");
         text : string = said(labels);
-        comma : _int64 = text.index_of(",") as _int64;
+        comma : long = text.index_of(",") as long;
         if(comma >= 0) { text = text.substring(0, comma); }
         return text.trim();
     }
@@ -168,17 +168,17 @@ class sharp_folders {
             source : string = carried + "/" + parts[0];
             destination : string = root + "/bin/" + parts[1];
             if(!new file(source).is_file()) { continue; }
-            bytes : _int8[] = new file(source).read_bytes() ?: new _int8[0];
-            if(new file(destination).is_file() && same_bytes(bytes, new file(destination).read_bytes() ?: new _int8[0])) { continue; }
+            bytes : char[] = new file(source).read_bytes() ?: new char[0];
+            if(new file(destination).is_file() && same_bytes(bytes, new file(destination).read_bytes() ?: new char[0])) { continue; }
             put_starter(bytes, destination, windows);
             changed.add(parts[1]);
         }
         return changed;
     }
 
-    private def same_bytes(first: _int8[], second: _int8[]) : bool {
+    private def same_bytes(first: char[], second: char[]) : bool {
         if(sizeof(first) != sizeof(second)) { return false; }
-        for(i : _int64 = 0; i < sizeof(first); i++) { if(first[i] != second[i]) { return false; } }
+        for(i : long = 0; i < sizeof(first); i++) { if(first[i] != second[i]) { return false; } }
         return true;
     }
 
@@ -186,7 +186,7 @@ class sharp_folders {
      * a starter written beside its place, then put in it. On Windows a starter that is running (a .cmd is read line by line while it
      * runs) is renamed out of the way and not deleted or overwritten: the one that runs goes on with its own file.
      */
-    private def put_starter(bytes: _int8[], destination: string, windows: bool) {
+    private def put_starter(bytes: char[], destination: string, windows: bool) {
         file_utils.ensure_directory(root + "/bin");
         fresh : string = destination + ".new";
         if(new file(fresh).exists()) { new file(fresh).remove(); }
@@ -226,7 +226,7 @@ class sharp_folders {
 class sharp_download {
     platform : string;
     url : string = "";
-    size : decimal = 0;
+    size : double = 0;
     sha256 : string = "";
 
     sharp_download(platform: string) {
@@ -276,7 +276,7 @@ class sharp_release {
  * An unknown `format` is refused ("update hone first").
  */
 class sharp_manifest {
-    static const understood : decimal = 2;
+    static const understood : double = 2;
 
     static def parse(text: string) : list<sharp_release> {
         document : json_value? = null;
@@ -293,7 +293,7 @@ class sharp_manifest {
         found := new list<sharp_release>();
         listed := document!!.find("releases");
         if(listed == null || !listed!!.is_array()) { throw new hone_error("versions.json has no list of releases"); }
-        for(i : _int64 = 0; i < listed!!.size(); i++) {
+        for(i : long = 0; i < listed!!.size(); i++) {
             entry := listed!!.at(i);
             number := semver.parse(entry.string_or("version", ""));
             if(number == null) { throw new hone_error("versions.json has a release with no version like 0.7.0"); }

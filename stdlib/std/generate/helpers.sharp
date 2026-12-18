@@ -11,7 +11,7 @@ import ( std.io, std.reflect )
  * up with the same loops and tests: skip the static fields, find the fields with @x, is this type a number,
  * is it a `list<...>` and of what, refuse a `stable` class, refuse a class whose names clash with what will be
  * written, say "the field `x` of `c`" in every message. The library's own generators wrote each of those
- * five to twenty times, each a little differently (one number list left out `std#char`, one check let a
+ * five to twenty times, each a little differently (one number list left out `std#char_ref`, one check let a
  * private constructor pass).
  *
  * These are those words, written once, as extension functions of the classes of generate.sharp - so they
@@ -55,9 +55,9 @@ import ( std.io, std.reflect )
  * generator that wants the facts still has them. They are the library's own way of saying things, used by
  * every generator in it - so when one of the facts changes, the library's own build says where.
  *
- * NUMBERS. `declared_type.is_number` is true for a plain number as the compiler marks it (`_int64`,
- * `decimal`), and false for one that may be null (`_int64?`: carried as a reference) and for the library's
- * number classes (`std#int`, `std#long` ...: objects that hold a number). `is_any_number()` is all three, and
+ * NUMBERS. `declared_type.is_number` is true for a plain number as the compiler marks it (`long`,
+ * `double`), and false for one that may be null (`long?`: carried as a reference) and for the library's
+ * number classes (`std#int_ref`, `std#long_ref` ...: objects that hold a number). `is_any_number()` is all three, and
  * is what a generator that reads or writes a number nearly always means.
  */
 
@@ -153,7 +153,7 @@ def declared.has_public_plain_constructor() : bool {
 /**
  * THE `__` CONVENTION. What a generator writes and the user never names - a field it adds to the class to
  * keep its own state, a local in a function it writes - starts with two underscores and says what it is, in
- * words: `__plan`, `__request`, `__out`. One underscore is the language's own mark (`_int64`, `_object_`);
+ * words: `__plan`, `__request`, `__out`. One underscore is the language's own mark (`long`, `_object_`);
  * two mean "a generator wrote this". When the name is taken - the class has a `__plan` of its own - one
  * underscore more is added, and again, until the name is free: `___plan`, `____plan`. The first free spelling
  * wins, the way a file is named "x", then "x (2)", then "x (3)": `__plan` is `__plan` even when a `___plan`
@@ -175,7 +175,7 @@ def declared.internal_name(wanted: string) : string {
  */
 def declared_function.internal_prefix() : string {
     prefix : string = "__";
-    for(tries : _int64 = 0; tries < 64; tries++) {
+    for(tries : long = 0; tries < 64; tries++) {
         taken : bool = false;
         foreach(parameter in parameters) {
             if(parameter.name.starts_with(prefix)) { taken = true; }
@@ -247,25 +247,25 @@ def declared.refuse_names_taken(code: generated_code, writer: string, names: str
 
 /** the source without a `?` at its end: "std#list<shop#order>" for "std#list<shop#order>?" */
 def declared_type.plain_source() : string {
-    if(source.size() > 0 && source.at(source.size() - 1).value == '?') { return source.substring(0, source.size() - 1); }
+    if(source.size() > 0 && source.at(source.size() - 1) == '?') { return source.substring(0, source.size() - 1); }
     return source;
 }
 
-/** a plain number as written: `decimal`, `_int8` ... `_uint64` (the `?` left out of the question) */
+/** a plain number as written: `double`, `char` ... `ulong` (the `?` left out of the question) */
 def declared_type.is_plain_number() : bool {
     plain : string = plain_source();
-    return plain == "decimal" || plain == "_int8" || plain == "_int16" || plain == "_int32" || plain == "_int64"
-        || plain == "_uint8" || plain == "_uint16" || plain == "_uint32" || plain == "_uint64";
+    return plain == "double" || plain == "char" || plain == "short" || plain == "int" || plain == "long"
+        || plain == "uchar" || plain == "ushort" || plain == "uint" || plain == "ulong";
 }
 
-/** one of the library's number classes, an object that holds a number: `std#int`, `std#long`, `std#double` ... `std#byte` */
+/** one of the library's number classes, an object that holds a number: `std#int_ref`, `std#long_ref`, `std#double_ref` ... `std#byte_ref` */
 def declared_type.is_number_class() : bool {
-    return class_name == "std#int" || class_name == "std#long" || class_name == "std#short" || class_name == "std#double"
-        || class_name == "std#uint" || class_name == "std#ulong" || class_name == "std#ushort" || class_name == "std#char"
-        || class_name == "std#uchar" || class_name == "std#byte";
+    return class_name == "std#int_ref" || class_name == "std#long_ref" || class_name == "std#short_ref" || class_name == "std#double_ref"
+        || class_name == "std#uint_ref" || class_name == "std#ulong_ref" || class_name == "std#ushort_ref" || class_name == "std#char_ref"
+        || class_name == "std#uchar_ref" || class_name == "std#byte_ref";
 }
 
-/** a number of any spelling: a plain one, one that may be null (`_int64?`), or a number class (`std#int`) - not bool */
+/** a number of any spelling: a plain one, one that may be null (`long?`), or a number class (`std#int_ref`) - not bool */
 def declared_type.is_any_number() : bool {
     return is_number || is_plain_number() || is_number_class();
 }
@@ -307,9 +307,9 @@ def declared_type.short_name() : string {
 /** the source as a person reads it, every module left out: "list<order>?" for "std#list<shop#order>?" */
 def declared_type.shown() : string {
     made := new string_builder("");
-    from : _int64 = 0;
-    for(i : _int64 = 0; i < source.size(); i++) {
-        ch : _int64 = source.at(i).value;
+    from : long = 0;
+    for(i : long = 0; i < source.size(); i++) {
+        ch : long = source.at(i);
         if(ch == '#') { from = i + 1; continue; }
         if(ch == '<' || ch == ',' || ch == '>' || ch == ' ' || ch == '?' || ch == '[') {
             made.append(source.substring(from, i + 1));
@@ -322,9 +322,9 @@ def declared_type.shown() : string {
 
 /** what stands after the last `#` of a name ("order" of "shop#order"); the name itself without one */
 def after_last_hash(name: string) : string {
-    cut : _int64 = 0 - 1;
-    for(i : _int64 = 0; i < name.size(); i++) {
-        if(name.at(i).value == '#') { cut = i; }
+    cut : long = 0 - 1;
+    for(i : long = 0; i < name.size(); i++) {
+        if(name.at(i) == '#') { cut = i; }
     }
     if(cut < 0) { return name; }
     return name.substring(cut + 1, name.size());
@@ -337,7 +337,7 @@ def declared_function.gives_nothing() : bool {
     return result == null || !result!!.is_known;
 }
 
-/** "a: _int64, b: std#string": its parameters as they are declared, to write them again */
+/** "a: long, b: std#string": its parameters as they are declared, to write them again */
 def declared_function.parameter_list() : string {
     parts := new list<string>();
     foreach(parameter in parameters) { parts.add(parameter.name + ": " + parameter.type.source); }
@@ -351,7 +351,7 @@ def declared_function.argument_list() : string {
     return join(parts, ", ");
 }
 
-/** "move(a: _int64, b: std#string) : shop#point" - without the result when it gives nothing: the function as a declaration names it */
+/** "move(a: long, b: std#string) : shop#point" - without the result when it gives nothing: the function as a declaration names it */
 def declared_function.signature() : string {
     made : string = name + "(" + parameter_list() + ")";
     if(!gives_nothing()) { made = made + " : " + result!!.source; }
@@ -395,7 +395,7 @@ def generated_code.add_to(target: declared, written_by: string, body: string) {
 /** the parts with the separator between them: "a, b, c" */
 def join(parts: list<string>, separator: string) : string {
     made := new string_builder("");
-    for(i : _int64 = 0; i < parts.size(); i++) {
+    for(i : long = 0; i < parts.size(); i++) {
         if(i > 0) { made.append(separator); }
         made.append(parts.at(i));
     }

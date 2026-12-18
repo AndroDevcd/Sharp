@@ -37,8 +37,8 @@ import (
  *      C++ comparison: compiler/functions/statements/statement_compiler.cpp,
  *      `case ast_expression` (no check).
  */
-def analyse_expression_statement(context: analysis_context, node: _int64) : bound_statement {
-    expression_node : _int64 = context.tree.first_child!![node];
+def analyse_expression_statement(context: analysis_context, node: long) : bound_statement {
+    expression_node : long = context.tree.first_child!![node];
     if(expression_node < 0) { return new bound_empty(context.unit, node); }
 
     found := analyse_expression(context, expression_node, null);
@@ -56,14 +56,14 @@ def analyse_expression_statement(context: analysis_context, node: _int64) : boun
  * the object it was named on, if any - that is still evaluated, as the C++
  * compiler does - and otherwise nothing.
  */
-def named_function_statement(context: analysis_context, node: _int64, named: bound_functions) : bound_statement {
+def named_function_statement(context: analysis_context, node: long, named: bound_functions) : bound_statement {
     if(named.on == null) { return new bound_empty(context.unit, node); }
     return new bound_expression_statement(context.unit, node, named.on!!);
 }
 
 /** does evaluating the expression change anything (or may it: a call may do anything)? */
-def has_effect(expression: bound_expression) : _int64 {
-    kind : _int64 = expression.kind;
+def has_effect(expression: bound_expression) : long {
+    kind : long = expression.kind;
     if(kind == BX_CALL || kind == BX_VALUE_CALL || kind == BX_NEW || kind == BX_ASSIGN || kind == BX_INCREMENT) { return 1; }
     if(kind == BX_ERROR) { return 1; }          // reported already: one message is enough
     if(kind == BX_WITH) { return 1; }           // `with(...) as x { }` / `apply(...) { }`: its blocks are what it is for
@@ -94,7 +94,7 @@ def has_effect(expression: bound_expression) : _int64 {
  *
  * @param what  what the expression is, for the message: "statement", or "step" / "start part" of a `for`
  */
-def warn_no_effect(context: analysis_context, expression: bound_expression, node: _int64, what: string) {
+def warn_no_effect(context: analysis_context, expression: bound_expression, node: long, what: string) {
     d := problem_over(context, "W1018", "this " + what + " does nothing", node);
     d.with_label("its value is computed and thrown away");
     d.with_note("an expression that stands alone is carried out for what it CHANGES: a call, an assignment, `++`, `new`");
@@ -104,7 +104,7 @@ def warn_no_effect(context: analysis_context, expression: bound_expression, node
         d.with_note("`" + written + "` names a function; naming it does not call it");
         d.with_help("to call the function write `" + written + "();`");
     } else if(expression.kind == BX_BINARY) {
-        operation : _int64 = (expression as bound_binary).operation;
+        operation : long = (expression as bound_binary).operation;
         if(operation == P_EQEQ) {
             d.with_help("to give it a value write `=`: `" + source_text_of(context, (expression as bound_binary).left.node) + " = "
                         + source_text_of(context, (expression as bound_binary).right.node) + ";`");

@@ -53,9 +53,9 @@ import ( std.io, std.crypto, std.system, std.time, std.math )
  */
 class dns_cached {
     message : dns_message;
-    expires_ms : _int64;
+    expires_ms : long;
 
-    dns_cached(message: dns_message, expires_ms: _int64) {
+    dns_cached(message: dns_message, expires_ms: long) {
         self->message = message;
         self->expires_ms = expires_ms;
     }
@@ -63,30 +63,30 @@ class dns_cached {
 
 class dns_resolver {
     /** milliseconds to wait for one server's answer (2000) */
-    timeout_ms : _int64 = 2000;
+    timeout_ms : long = 2000;
     /** how many times the whole list of servers is tried (2) */
-    attempts : _int64 = 2;
+    attempts : long = 2;
     /** ask again over TCP when an answer is truncated (true) */
     use_tcp : bool = true;
     /** the port of the servers (53) */
-    port : _int64 = 53;
+    port : long = 53;
     /** seconds an answer is kept at most (86400) and at least (0) */
-    most_ttl : _int64 = 86400;
-    least_ttl : _int64 = 0;
+    most_ttl : long = 86400;
+    least_ttl : long = 0;
     /** seconds "no such name" / "no such records" is kept (30) */
-    negative_ttl : _int64 = 30;
+    negative_ttl : long = 30;
     /** how many answers the cache holds (1000) */
-    cache_size : _int64 = 1000;
+    cache_size : long = 1000;
 
     private servers := new list<string>();
     private cache := new hash_map<string, dns_cached>();
     private cached_keys := new list<string>();
-    private time_source : ()(_int64)? = null;
+    private time_source : ()(long)? = null;
 
     /** a resolver that asks `servers` (version 4 addresses as texts), in this order */
     static def at(servers: list<string>) : dns_resolver {
         made := new dns_resolver();
-        for(i : _int64 = 0; i < servers.size(); i++) { made.servers.add(servers.at(i)); }
+        for(i : long = 0; i < servers.size(); i++) { made.servers.add(servers.at(i)); }
         return made;
     }
 
@@ -122,11 +122,11 @@ class dns_resolver {
 
     /** the `nameserver` lines of a resolv.conf (comments with # or ; and anything not a version 4 address are skipped) */
     static def read_resolv_conf(lines: list<string>, into: list<string>) {
-        for(i : _int64 = 0; i < lines.size(); i++) {
+        for(i : long = 0; i < lines.size(); i++) {
             line : string = io_strings.trim(lines.at(i));
             if(!io_strings.starts_with(line, "nameserver")) { continue; }
             rest : string = io_strings.trim(io_strings.slice_from(line, 10));
-            space : _int64 = io_strings.index_of(rest, ' ') as _int64;
+            space : long = io_strings.index_of(rest, ' ') as long;
             if(space > 0) { rest = io_strings.slice(rest, 0, space); }
             add_server(into, rest);
         }
@@ -135,9 +135,9 @@ class dns_resolver {
     /** the addresses under a label with "DNS" in it in the output of `ipconfig /all` (the label ends at a colon, more addresses follow on lines of their own) */
     static def read_ipconfig(lines: list<string>, into: list<string>) {
         inside : bool = false;
-        for(i : _int64 = 0; i < lines.size(); i++) {
+        for(i : long = 0; i < lines.size(); i++) {
             line : string = lines.at(i);
-            colon : _int64 = io_strings.index_of(line, ':') as _int64;
+            colon : long = io_strings.index_of(line, ':') as long;
             trimmed : string = io_strings.trim(line);
             if(sizeof(trimmed.data) == 0) { inside = false; continue; }
             if(colon >= 0 && io_strings.contains(io_strings.to_upper(io_strings.slice(line, 0, colon)), "DNS")) {
@@ -156,7 +156,7 @@ class dns_resolver {
     private static def add_server(into: list<string>, text: string) {
         address : ip_address? = ip_address.try_parse(text);
         if(address == null || !address!!.is_v4()) { return; }
-        for(i : _int64 = 0; i < into.size(); i++) { if(into.at(i) == text) { return; } }
+        for(i : long = 0; i < into.size(); i++) { if(into.at(i) == text) { return; } }
         into.add(text);
     }
 
@@ -164,12 +164,12 @@ class dns_resolver {
     def server_list() : list<string> { return servers; }
 
     /** the clock of the cache in milliseconds (the system clock without saying): for tests */
-    def set_clock(milliseconds: ()(_int64)) : self {
+    def set_clock(milliseconds: ()(long)) : self {
         time_source = milliseconds;
         return self;
     }
 
-    private def now_ms() : _int64 {
+    private def now_ms() : long {
         if(time_source != null) { return time_source!!(); }
         return floor(system_clock.instance.nanos() / 1000000);
     }
@@ -183,8 +183,8 @@ class dns_resolver {
     }
 
     /** how many answers are kept right now */
-    def cached_count() : _int64 {
-        count : _int64 = 0;
+    def cached_count() : long {
+        count : long = 0;
         lock(cache) { count = cached_keys.size(); }
         return count;
     }
@@ -196,15 +196,15 @@ class dns_resolver {
      * dns_name_error for a name that does not exist, dns_timeout when no server answered, dns_exception when they all
      * refused or sent what is no DNS message.
      */
-    def query(name: string, type: _int64) : dns_message {
+    def query(name: string, type: long) : dns_message {
         key : string = io_strings.to_lower(name) + "/" + type;
-        now : _int64 = now_ms();
+        now : long = now_ms();
         found : dns_cached? = null;
         lock(cache) {
             found = cache.at(key);
             if(found != null && found!!.expires_ms <= now) {
                 cache.remove(key);
-                for(i : _int64 = 0; i < cached_keys.size(); i++) { if(cached_keys.at(i) == key) { cached_keys.remove_at(i); break; } }
+                for(i : long = 0; i < cached_keys.size(); i++) { if(cached_keys.at(i) == key) { cached_keys.remove_at(i); break; } }
                 found = null;
             }
         }
@@ -219,12 +219,12 @@ class dns_resolver {
         return answer;
     }
 
-    private def keep(key: string, answer: dns_message, now: _int64) {
+    private def keep(key: string, answer: dns_message, now: long) {
         if(answer.rcode() != 0 && answer.rcode() != 3) { return; }
-        ttl : _int64 = negative_ttl;
+        ttl : long = negative_ttl;
         if(answer.rcode() == 0 && answer.answers().size() > 0) {
             ttl = answer.answers().at(0).ttl;
-            for(i : _int64 = 1; i < answer.answers().size(); i++) { if(answer.answers().at(i).ttl < ttl) { ttl = answer.answers().at(i).ttl; } }
+            for(i : long = 1; i < answer.answers().size(); i++) { if(answer.answers().at(i).ttl < ttl) { ttl = answer.answers().at(i).ttl; } }
         }
         if(ttl > most_ttl) { ttl = most_ttl; }
         if(ttl < least_ttl) { ttl = least_ttl; }
@@ -241,21 +241,21 @@ class dns_resolver {
         }
     }
 
-    private def ask_servers(name: string, type: _int64) : dns_message {
+    private def ask_servers(name: string, type: long) : dns_message {
         if(servers.size() == 0) { throw new dns_exception("the resolver has no name server to ask"); }
         last_problem : string = "";
         timed_out : bool = true;
-        tries : _int64 = attempts < 1 ? 1 : attempts;
-        for(round : _int64 = 0; round < tries; round++) {
-            for(s : _int64 = 0; s < servers.size(); s++) {
+        tries : long = attempts < 1 ? 1 : attempts;
+        for(round : long = 0; round < tries; round++) {
+            for(s : long = 0; s < servers.size(); s++) {
                 server : string = servers.at(s);
-                id : _int64 = secure_random.below(65536);
-                wire : _int8[] = dns_message.query(id, name, type, true).to_bytes();
+                id : long = secure_random.below(65536);
+                wire : char[] = dns_message.query(id, name, type, true).to_bytes();
                 try {
                     answer : dns_message? = exchange(server, id, name, type, wire);
                     if(answer == null) { last_problem = server + " did not answer in " + timeout_ms + " ms"; continue; }
                     timed_out = false;
-                    code : _int64 = answer!!.rcode();
+                    code : long = answer!!.rcode();
                     if(code == 1 || code == 2 || code == 4 || code == 5) {
                         last_problem = server + " answered with rcode " + code;
                         continue;
@@ -274,14 +274,14 @@ class dns_resolver {
     }
 
     /** one question to one server: over UDP, and TCP when it was truncated; null when nothing fitting came in time */
-    private def exchange(server: string, id: _int64, name: string, type: _int64, wire: _int8[]) : dns_message? {
+    private def exchange(server: string, id: long, name: string, type: long, wire: char[]) : dns_message? {
         socket : udp_socket = udp_socket.open();
         answer : dns_message? = null;
         try {
             socket.send(server, port, wire);
-            deadline : _int64 = now_nanos() + timeout_ms * 1000000;
+            deadline : long = now_nanos() + timeout_ms * 1000000;
             while(answer == null) {
-                left : _int64 = (deadline - now_nanos()) / 1000000;
+                left : long = (deadline - now_nanos()) / 1000000;
                 if(left < 1) { break; }
                 socket.set_timeout(left);
                 got : datagram? = null;
@@ -307,26 +307,26 @@ class dns_resolver {
         return answer;
     }
 
-    private static def now_nanos() : _int64 { return system_clock.instance.nanos(); }
+    private static def now_nanos() : long { return system_clock.instance.nanos(); }
 
     /** does the message answer the question that was asked? */
-    private static def fits(reply: dns_message, id: _int64, name: string, type: _int64) : bool {
+    private static def fits(reply: dns_message, id: long, name: string, type: long) : bool {
         if(!reply.is_response() || reply.id() != id || reply.questions().size() != 1) { return false; }
         asked : dns_question = reply.questions().at(0);
         return asked.type == type && asked.klass == dns_type.IN && dns_message.same_name(asked.name, name);
     }
 
-    private def over_tcp(server: string, id: _int64, name: string, type: _int64, wire: _int8[]) : dns_message? {
+    private def over_tcp(server: string, id: long, name: string, type: long, wire: char[]) : dns_message? {
         line : tcp_socket = tcp_socket.connect(server, port);
         try {
             line.set_timeout(timeout_ms);
-            framed := new _int8[sizeof(wire) + 2];
+            framed := new char[sizeof(wire) + 2];
             framed[0] = (sizeof(wire) >> 8) & 0xFF;
             framed[1] = sizeof(wire) & 0xFF;
-            for(i : _int64 = 0; i < sizeof(wire); i++) { framed[i + 2] = wire[i]; }
+            for(i : long = 0; i < sizeof(wire); i++) { framed[i + 2] = wire[i]; }
             line.write(framed);
-            head : _int8[] = line.read_exactly(2);
-            size : _int64 = ((head[0] & 0xFF) << 8) | (head[1] & 0xFF);
+            head : char[] = line.read_exactly(2);
+            size : long = ((head[0] & 0xFF) << 8) | (head[1] & 0xFF);
             if(size < 12) { throw new dns_format_exception("a TCP answer of " + size + " bytes is no message"); }
             reply : dns_message = dns_message.parse(line.read_exactly(size));
             if(!fits(reply, id, name, type)) { throw new dns_format_exception("the TCP answer is not to our question"); }
@@ -341,17 +341,17 @@ class dns_resolver {
     // ================================================================ the lookups
 
     /** the records of `type` at `name` (or at the end of its CNAME chain) in `answer` */
-    private static def chain_records(answer: dns_message, name: string, type: _int64) : list<dns_record> {
+    private static def chain_records(answer: dns_message, name: string, type: long) : list<dns_record> {
         found := new list<dns_record>();
         current : string = name;
-        for(hop : _int64 = 0; hop <= 10; hop++) {
+        for(hop : long = 0; hop <= 10; hop++) {
             records := answer.answers();
-            for(i : _int64 = 0; i < records.size(); i++) {
+            for(i : long = 0; i < records.size(); i++) {
                 if(records.at(i).type == type && dns_message.same_name(records.at(i).name, current)) { found.add(records.at(i)); }
             }
             if(found.size() > 0 || type == dns_type.CNAME) { return found; }
             next : string? = null;
-            for(i : _int64 = 0; i < records.size(); i++) {
+            for(i : long = 0; i < records.size(); i++) {
                 if(records.at(i).type == dns_type.CNAME && dns_message.same_name(records.at(i).name, current)) { next = records.at(i).target; break; }
             }
             if(next == null) { return found; }
@@ -362,7 +362,7 @@ class dns_resolver {
 
     private static def addresses_of(records: list<dns_record>) : list<ip_address> {
         made := new list<ip_address>();
-        for(i : _int64 = 0; i < records.size(); i++) { if(records.at(i).address != null) { made.add(records.at(i).address!!); } }
+        for(i : long = 0; i < records.size(); i++) { if(records.at(i).address != null) { made.add(records.at(i).address!!); } }
         return made;
     }
 
@@ -402,7 +402,7 @@ class dns_resolver {
     static def lookup_system(host: string) : list<ip_address> {
         made := new list<ip_address>();
         found : list<string> = dns.lookup(host);
-        for(i : _int64 = 0; i < found.size(); i++) { made.add(ip_address.parse(found.at(i))); }
+        for(i : long = 0; i < found.size(); i++) { made.add(ip_address.parse(found.at(i))); }
         return made;
     }
 
@@ -410,8 +410,8 @@ class dns_resolver {
     def lookup_mx(domain: string) : list<dns_record> {
         records : list<dns_record> = chain_records(query(domain, dns_type.MX), domain, dns_type.MX);
         ordered := new list<dns_record>();
-        for(i : _int64 = 0; i < records.size(); i++) {
-            at : _int64 = ordered.size();
+        for(i : long = 0; i < records.size(); i++) {
+            at : long = ordered.size();
             while(at > 0 && (ordered.at(at - 1).preference > records.at(i).preference
                 || (ordered.at(at - 1).preference == records.at(i).preference && io_strings.compare(ordered.at(at - 1).target, records.at(i).target) > 0))) { at--; }
             ordered.insert(at, records.at(i));
@@ -423,7 +423,7 @@ class dns_resolver {
     def lookup_txt(name: string) : list<string> {
         records : list<dns_record> = chain_records(query(name, dns_type.TXT), name, dns_type.TXT);
         made := new list<string>();
-        for(i : _int64 = 0; i < records.size(); i++) { made.add(records.at(i).text()); }
+        for(i : long = 0; i < records.size(); i++) { made.add(records.at(i).text()); }
         return made;
     }
 
@@ -431,8 +431,8 @@ class dns_resolver {
     def lookup_srv(name: string) : list<dns_record> {
         records : list<dns_record> = chain_records(query(name, dns_type.SRV), name, dns_type.SRV);
         ordered := new list<dns_record>();
-        for(i : _int64 = 0; i < records.size(); i++) {
-            at : _int64 = ordered.size();
+        for(i : long = 0; i < records.size(); i++) {
+            at : long = ordered.size();
             while(at > 0 && (ordered.at(at - 1).priority > records.at(i).priority
                 || (ordered.at(at - 1).priority == records.at(i).priority && ordered.at(at - 1).weight < records.at(i).weight))) { at--; }
             ordered.insert(at, records.at(i));
@@ -458,7 +458,7 @@ class dns_resolver {
 
     private static def targets_of(records: list<dns_record>) : list<string> {
         made := new list<string>();
-        for(i : _int64 = 0; i < records.size(); i++) { made.add(records.at(i).target); }
+        for(i : long = 0; i < records.size(); i++) { made.add(records.at(i).target); }
         return made;
     }
 }

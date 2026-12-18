@@ -28,13 +28,13 @@ class string_reader {
     private text : string = "";
 
     /* number of characters in text */
-    private size : decimal = 0;
+    private size : double = 0;
 
     /* index of the next character to read: 0 .. size */
-    private cursor : decimal = 0;
+    private cursor : double = 0;
 
     /* position saved by mark(), -1 = no mark set */
-    private marked : decimal = -1;
+    private marked : double = -1;
 
     /** A reader at the start of `text`. */
     string_reader(text: string) {
@@ -45,17 +45,17 @@ class string_reader {
     // ------------------------------------------------------------------ position
 
     /** Index of the next character to read: 0 at the start, length() at the end. */
-    def position(): decimal {
+    def position(): double {
         return cursor;
     }
 
     /** The number of characters in the whole text. */
-    def length(): decimal {
+    def length(): double {
         return size;
     }
 
     /** How many characters are left to read. */
-    def remaining(): decimal {
+    def remaining(): double {
         return size - cursor;
     }
 
@@ -74,9 +74,9 @@ class string_reader {
      * Throws out_of_bounds_exception if it is outside of that range.
      */
     def seek(new_position: int): string_reader {
-        if(new_position.value < 0 || new_position.value > size)
-            throw new out_of_bounds_exception("seek: position $new_position is outside of a text of ${new int(size)} characters");
-        cursor = new_position.value;
+        if(new_position < 0 || new_position > size)
+            throw new out_of_bounds_exception("seek: position $new_position is outside of a text of ${new int_ref(size)} characters");
+        cursor = new_position;
         return self;
     }
 
@@ -104,18 +104,18 @@ class string_reader {
     }
 
     /** The line the cursor is on, counting from 1 (a line ends at "\n"). */
-    def line(): decimal {
-        result : decimal = 1;
-        for(i : decimal = 0; i < cursor; i++) {
+    def line(): double {
+        result : double = 1;
+        for(i : double = 0; i < cursor; i++) {
             if(text.data[i] == '\n') result++;
         }
         return result;
     }
 
     /** The column the cursor is at within its line, counting from 1. */
-    def column(): decimal {
-        result : decimal = 1;
-        for(i : decimal = cursor - 1; i >= 0; i--) {
+    def column(): double {
+        result : double = 1;
+        for(i : double = cursor - 1; i >= 0; i--) {
             if(text.data[i] == '\n') return result;
             result++;
         }
@@ -125,7 +125,7 @@ class string_reader {
     // ------------------------------------------------------------------ single characters
 
     /** The next character without taking it, or -1 at the end. */
-    def peek(): decimal {
+    def peek(): double {
         if(cursor >= size) return -1;
         return text.data[cursor];
     }
@@ -135,21 +135,21 @@ class string_reader {
      * (peek(0) is peek(), peek(1) the one after it). -1 if that is beyond the
      * end or before the start.
      */
-    def peek(offset: int): decimal {
-        at : decimal = cursor + offset.value;
+    def peek(offset: int): double {
+        at : double = cursor + offset;
         if(at < 0 || at >= size) return -1;
         return text.data[at];
     }
 
     /** Takes the next character and returns it, or returns -1 at the end (and stays there). */
-    def next(): decimal {
+    def next(): double {
         if(cursor >= size) return -1;
         return text.data[cursor++];
     }
 
     /** Skips up to `count` characters (fewer if the end comes first). Returns how many were skipped. */
-    def skip(count: int): decimal {
-        step : decimal = count.value;
+    def skip(count: int): double {
+        step : double = count;
         if(step < 0) step = 0;
         if(step > size - cursor) step = size - cursor;
         cursor += step;
@@ -166,9 +166,9 @@ class string_reader {
 
     /** true if the text continues with `expected` at the cursor. Takes nothing. "" always matches. */
     def looking_at(expected: string): bool {
-        m : decimal = sizeof(expected.data);
+        m : double = sizeof(expected.data);
         if(cursor + m > size) return false;
-        for(j : decimal = 0; j < m; j++) {
+        for(j : double = 0; j < m; j++) {
             if(text.data[cursor + j] != expected.data[j]) return false;
         }
         return true;
@@ -186,7 +186,7 @@ class string_reader {
 
     /** If the next character is `c`, takes it and returns 1; otherwise returns 0. */
     def match_char(c: char): bool {
-        if(cursor < size && text.data[cursor] == c.value) {
+        if(cursor < size && text.data[cursor] == c) {
             cursor++;
             return true;
         }
@@ -210,23 +210,23 @@ class string_reader {
     // ------------------------------------------------------------------ runs of characters
 
     /** true if the character `c` is one of the characters of `chars`. */
-    private static def one_of(c: decimal, chars: string): bool {
-        m : decimal = sizeof(chars.data);
-        for(j : decimal = 0; j < m; j++) {
+    private static def one_of(c: double, chars: string): bool {
+        m : double = sizeof(chars.data);
+        for(j : double = 0; j < m; j++) {
             if(chars.data[j] == c) return true;
         }
         return false;
     }
 
     /** The characters from `start` up to the cursor as a string. */
-    private def taken_since(start: decimal): string {
+    private def taken_since(start: double): string {
         if(cursor <= start) return new string();
         return new string(text.data!!, start, cursor);
     }
 
     /** Skips whitespace (space, tab, \n, \r, vertical tab, form feed). Returns how many characters were skipped. */
-    def skip_whitespace(): decimal {
-        start : decimal = cursor;
+    def skip_whitespace(): double {
+        start : double = cursor;
         while(cursor < size && (text.data[cursor] == ' ' || (text.data[cursor] >= 9 && text.data[cursor] <= 13))) {
             cursor++;
         }
@@ -234,8 +234,8 @@ class string_reader {
     }
 
     /** Skips characters as long as they are one of `chars`. Returns how many were skipped. */
-    def skip_while_in(chars: string): decimal {
-        start : decimal = cursor;
+    def skip_while_in(chars: string): double {
+        start : double = cursor;
         while(cursor < size && one_of(text.data[cursor], chars)) {
             cursor++;
         }
@@ -244,11 +244,11 @@ class string_reader {
 
     /**
      * Skips characters as long as `accept` says yes for them, e.g.
-     * `r.skip_while({ c: char -> (bool) return c.value != ';'; })`.
+     * `r.skip_while({ c: char_ref -> (bool) return c.value != ';'; })`.
      * Returns how many were skipped.
      */
-    def skip_while(accept: (char)(bool)): decimal {
-        start : decimal = cursor;
+    def skip_while(accept: (char_ref)(bool)): double {
+        start : double = cursor;
         while(cursor < size && accept(text.data[cursor])) {
             cursor++;
         }
@@ -257,7 +257,7 @@ class string_reader {
 
     /** Takes characters as long as they are one of `chars` and returns them ("" if the first one already is not). */
     def read_while_in(chars: string): string {
-        start : decimal = cursor;
+        start : double = cursor;
         while(cursor < size && one_of(text.data[cursor], chars)) {
             cursor++;
         }
@@ -265,8 +265,8 @@ class string_reader {
     }
 
     /** Takes characters as long as `accept` says yes for them and returns them ("" if none). */
-    def read_while(accept: (char)(bool)): string {
-        start : decimal = cursor;
+    def read_while(accept: (char_ref)(bool)): string {
+        start : double = cursor;
         while(cursor < size && accept(text.data[cursor])) {
             cursor++;
         }
@@ -284,7 +284,7 @@ class string_reader {
         if(sizeof(delimiter.data) == 0)
             throw new illegal_argument_exception("read_until: the delimiter cannot be empty");
 
-        start : decimal = cursor;
+        start : double = cursor;
         while(cursor < size && !looking_at(delimiter)) {
             cursor++;
         }
@@ -297,7 +297,7 @@ class string_reader {
      * character everything up to the end is taken.
      */
     def read_until_any(chars: string): string {
-        start : decimal = cursor;
+        start : double = cursor;
         while(cursor < size && !one_of(text.data[cursor], chars)) {
             cursor++;
         }
@@ -306,14 +306,14 @@ class string_reader {
 
     /** Takes up to `count` characters (fewer at the end) and returns them. */
     def read(count: int): string {
-        start : decimal = cursor;
+        start : double = cursor;
         skip(count);
         return taken_since(start);
     }
 
     /** Takes a run of digits 0-9 and returns it ("" if the next character is not a digit). */
     def read_digits(): string {
-        start : decimal = cursor;
+        start : double = cursor;
         while(cursor < size && text.data[cursor] >= '0' && text.data[cursor] <= '9') {
             cursor++;
         }
@@ -326,7 +326,7 @@ class string_reader {
      * next character cannot start a name.
      */
     def read_identifier(): string {
-        start : decimal = cursor;
+        start : double = cursor;
         if(cursor < size && character.is_identifier_start(text.data[cursor])) {
             cursor++;
             while(cursor < size && character.is_identifier_part(text.data[cursor])) {
@@ -342,7 +342,7 @@ class string_reader {
      * the text it returns "".
      */
     def read_line(): string {
-        start : decimal = cursor;
+        start : double = cursor;
         while(cursor < size && text.data[cursor] != '\n' && text.data[cursor] != '\r') {
             cursor++;
         }
@@ -356,7 +356,7 @@ class string_reader {
 
     /** Takes everything that is left and returns it ("" at the end). */
     def read_rest(): string {
-        start : decimal = cursor;
+        start : double = cursor;
         cursor = size;
         return taken_since(start);
     }

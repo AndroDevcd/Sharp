@@ -28,7 +28,7 @@ import (
  *      E0804   an instance function used as a value (`d.bark`, or `bark` inside its class):
  *              a function value carries no object. The help writes the lambda that does.
  *      E0805   a generic function used as a value: there is no one function to point at -
- *              each `f<int>(...)` call makes its own
+ *              each `f<int_ref>(...)` call makes its own
  *      W1011   an overloaded name with nothing to say which overload: the first declared is taken
  *      E0510   a `static` function without a body used as a value: there is nothing to call
  *
@@ -81,8 +81,8 @@ def function_value_of(context: analysis_context, named: bound_functions, wanted:
  * whatever it returns - what an argument of a function type needs in the C++
  * compiler (W1029 when it is passed, lambdas.sharp `loosely_converted`).
  */
-def overload_of_type(context: analysis_context, named: bound_functions, expected: resolved_type, ignoring_result: _int64) : sharp_function? {
-    for(i : _int64 = 0; i < named.candidates.size(); i++) {
+def overload_of_type(context: analysis_context, named: bound_functions, expected: resolved_type, ignoring_result: long) : sharp_function? {
+    for(i : long = 0; i < named.candidates.size(); i++) {
         candidate := named.candidates.at(i);
         if(candidate.is_generic()) { continue; }
         type := type_of_function(context, candidate, named.node);
@@ -93,26 +93,26 @@ def overload_of_type(context: analysis_context, named: bound_functions, expected
 }
 
 /** the same number of parameters, each taking what the expected type hands it (that type, or that type with a `?`) */
-def parameters_fit(given: resolved_type, expected: resolved_type) : _int64 {
+def parameters_fit(given: resolved_type, expected: resolved_type) : long {
     if(given.parameters!!.size() != expected.parameters!!.size()) { return 0; }
-    for(i : _int64 = 0; i < given.parameters!!.size(); i++) {
+    for(i : long = 0; i < given.parameters!!.size(); i++) {
         if(!parameter_takes(given.parameters!!.at(i), expected.parameters!!.at(i))) { return 0; }
     }
     return 1;
 }
 
-/** the function type wanted at a place, when it is one: `(decimal)(decimal)` of a `(decimal)(decimal)?` */
+/** the function type wanted at a place, when it is one: `(double)(double)` of a `(double)(double)?` */
 def function_type_expected(wanted: resolved_type?) : resolved_type? {
     if(wanted == null) { return null; }
     if(wanted!!.kind != RT_FUNCTION || wanted!!.is_array == 1) { return null; }
     return wanted!!.as_non_null();
 }
 
-/** `(decimal)(decimal)`: the type of a value that is this function */
-def type_of_function(context: analysis_context, function: sharp_function, node: _int64) : resolved_type {
+/** `(double)(double)`: the type of a value that is this function */
+def type_of_function(context: analysis_context, function: sharp_function, node: long) : resolved_type {
     session : analysis_session = context.session;
     parameters := new list<resolved_type>();
-    for(i : _int64 = 0; i < function.parameters.size(); i++) {
+    for(i : long = 0; i < function.parameters.size(); i++) {
         type := function.parameters.at(i).value_type;
         if(type != null) { parameters.add(type!!); } else { parameters.add(session.types.error_type); }
     }
@@ -124,7 +124,7 @@ def type_of_function(context: analysis_context, function: sharp_function, node: 
 /**
  * E0804, with the fix for what was most likely meant: where a function type
  * is expected, the lambda that does the same, ready to paste; anywhere else
- * (`n : _int64 = x.size;`, `n := s.length;`) the `()` that calls it.
+ * (`n : long = x.size;`, `n := s.length;`) the `()` that calls it.
  */
 def report_instance_function_as_value(context: analysis_context, named: bound_functions, function: sharp_function, wanted: resolved_type?) {
     owner_name := function.owner!!.written.name;
@@ -148,7 +148,7 @@ def report_instance_function_as_value(context: analysis_context, named: bound_fu
 
     parameters := new string_builder("");
     arguments := new string_builder("");
-    for(i : _int64 = 0; i < function.parameters.size(); i++) {
+    for(i : long = 0; i < function.parameters.size(); i++) {
         parameter := function.parameters.at(i);
         if(i > 0) {
             parameters.append(", ");
@@ -180,7 +180,7 @@ def report_generic_as_value(context: analysis_context, named: bound_functions, f
     d.with_note("a generic function is made anew for every list of type arguments it is called with; there is no single function to point at");
     written := written_type_arguments(context, named.node);
     if(written.size() > 0) {
-        // `f := twice<int>;` - the type arguments are there, but a value still needs a function to point at
+        // `f := twice<int_ref>;` - the type arguments are there, but a value still needs a function to point at
         d.with_note("even with its type arguments written, `" + function.name + "<" + comma_separated(written)
                     + ">` names a family member that exists only where it is called");
         d.with_help("wrap the call in a lambda: `" + lambda_calling_generic(context, named.node, function, written) + "`");
@@ -191,20 +191,20 @@ def report_generic_as_value(context: analysis_context, named: bound_functions, f
 }
 
 /**
- * The lambda to write instead of `pair<int, string>` as a value:
- * `{ a: int, b: string -> pair<int, string>(a, b) }` - the function's own
+ * The lambda to write instead of `pair<int_ref, string>` as a value:
+ * `{ a: int_ref, b: string -> pair<int_ref, string>(a, b) }` - the function's own
  * parameters, each with its type as the written type arguments make it (a
  * parameter declared `T` becomes the type written for `T`), and the call
  * with whatever was written in front of the name (`tools.pair`).
  */
-def lambda_calling_generic(context: analysis_context, name_node: _int64, function: sharp_function, written: list<string>) : string {
+def lambda_calling_generic(context: analysis_context, name_node: long, function: sharp_function, written: list<string>) : string {
     parameters := new string_builder("");
     arguments := new string_builder("");
-    for(i : _int64 = 0; i < function.parameters.size(); i++) {
+    for(i : long = 0; i < function.parameters.size(); i++) {
         parameter := function.parameters.at(i);
         type_text := "<type>";
         if(parameter.type != null) { type_text = parameter.type!!.to_text(); }
-        for(j : _int64 = 0; j < function.type_parameters.size() && j < written.size(); j++) {
+        for(j : long = 0; j < function.type_parameters.size() && j < written.size(); j++) {
             if(function.type_parameters.at(j).name == type_text) { type_text = written.at(j); }
         }
         if(i > 0) {
@@ -215,14 +215,14 @@ def lambda_calling_generic(context: analysis_context, name_node: _int64, functio
         arguments.append(parameter.name);
     }
 
-    // `box<int>.make<string>`: what stands in front of the name is part of the call
+    // `box<int_ref>.make<string>`: what stands in front of the name is part of the call
     tree : syntax_tree = context.tree;
     receiver := "";
-    parent : _int64 = tree.parents!![name_node];
+    parent : long = tree.parents!![name_node];
     if(parent >= 0 && tree.kinds!![parent] == N_MEMBER && tree.first_child!![parent] != name_node) {
-        before : _int64 = tree.first_child!![parent];
+        before : long = tree.first_child!![parent];
         receiver = source_text_of(context, before);
-        // (the closing `>` of type arguments belongs to no node, so the text of `box<int>` stops short of it)
+        // (the closing `>` of type arguments belongs to no node, so the text of `box<int_ref>` stops short of it)
         if(written_type_arguments(context, before).size() > 0) { receiver = receiver + ">"; }
         receiver = receiver + ".";
     }
@@ -234,7 +234,7 @@ def lambda_calling_generic(context: analysis_context, name_node: _int64, functio
 /** "int, string" */
 def comma_separated(parts: list<string>) : string {
     text := new string_builder("");
-    for(i : _int64 = 0; i < parts.size(); i++) {
+    for(i : long = 0; i < parts.size(); i++) {
         if(i > 0) { text.append(", "); }
         text.append(parts.at(i));
     }
@@ -251,12 +251,12 @@ def warn_first_overload_taken(context: analysis_context, named: bound_functions,
     report(context, d);
 }
 
-/** `int` / `string`, `int`: the type arguments written after a function's name, as text; empty when none are */
-def written_type_arguments(context: analysis_context, name_node: _int64) : list<string> {
+/** `int_ref` / `string`, `int_ref`: the type arguments written after a function's name, as text; empty when none are */
+def written_type_arguments(context: analysis_context, name_node: long) : list<string> {
     tree : syntax_tree = context.tree;
     written := new list<string>();
     if(name_node < 0 || tree.kinds!![name_node] != N_IDENTIFIER) { return written; }
-    child : _int64 = tree.first_child!![name_node];
+    child : long = tree.first_child!![name_node];
     while(child >= 0) {
         if(tree.kinds!![child] == N_TYPE) { written.add(source_text_of(context, child)); }
         child = tree.next_sibling!![child];

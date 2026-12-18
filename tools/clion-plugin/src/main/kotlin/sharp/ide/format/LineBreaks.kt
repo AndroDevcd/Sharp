@@ -226,7 +226,7 @@ internal class LineBreaks(private val text: FormatText) {
     }
 
     /**
-     * `{ a: int -> (decimal)` names the lambda's result behind the arrow: the `)` of that type ends the header.
+     * `{ a: int -> (double)` names the lambda's result behind the arrow: the `)` of that type ends the header.
      * A bracketed VALUE there (`{ -> (a + b) * 2 }`) is told apart by what is in it and what follows it.
      */
     private fun resultTypeEnd(arrow: Int, close: Int): Int {

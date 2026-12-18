@@ -25,7 +25,7 @@ import (
  */
 
 class flag {
-    value : decimal = 0;
+    value : double = 0;
     name : string = "";
 }
 
@@ -45,11 +45,11 @@ handler := new quiet_handler();
 shared := new flag();
 plain_total := new flag();
 thread_names := new flag();
-warmed_up : decimal = 0;          // warm_up() runs once in the program, before the first test of this file
+warmed_up : double = 0;          // warm_up() runs once in the program, before the first test of this file
 
 class adder : coroutine_body {
-    amount : decimal = 0;
-    adder(amount: decimal) { self->amount = amount; }
+    amount : double = 0;
+    adder(amount: double) { self->amount = amount; }
     override def run_body() { hits.add(amount); }
 }
 
@@ -97,7 +97,7 @@ def warm_up() {
     if(warmed_up == 1) { return; }
     warmed_up = 1;
     run_blocking({ ->
-        for(i : decimal = 0; i < 30; i++) {
+        for(i : double = 0; i < 30; i++) {
             w := deferred { delay(1); return 10; };
             w.await();
             k := launch({ -> yield(); delay(1); });
@@ -163,7 +163,7 @@ tests "suite.library.coroutines.core" {
             run_blocking({ ->
                 // in-line block: capturing a local is fine
                 local_total.value = 3;
-                for(i : decimal = 0; i < 1000; i++) {
+                for(i : double = 0; i < 1000; i++) {
                     launch({ -> hits.increment(); });
                 }
                 if(current_job() != null) { local_total.value = local_total.value + 1; }
@@ -177,7 +177,7 @@ tests "suite.library.coroutines.core" {
         test "children of run_blocking never ran in parallel" {
             plain_total.value = 0;
             run_blocking({ ->
-                for(i : decimal = 0; i < 500; i++) {
+                for(i : double = 0; i < 500; i++) {
                     launch({ -> plain_total.value = plain_total.value + 1; });
                 }
             });
@@ -198,20 +198,20 @@ tests "suite.library.coroutines.core" {
 
     tests "async" {
         test "await of a quick async" {
-            got : decimal = 0;
+            got : double = 0;
             run_blocking({ ->
-                a := deferred<int>() { return 6 * 7; };
+                a := deferred<int_ref>() { return 6 * 7; };
                 got = a.await().value;
             });
             expect(got).should_be(42);
         }
 
         test "a sleeping async: await gives its value, twice the same, and then it is completed with that value" {
-            first : decimal = 0;
-            second : decimal = 0;
-            kept : deferred<int>? = null;
+            first : double = 0;
+            second : double = 0;
+            kept : deferred<int_ref>? = null;
             run_blocking({ ->
-                b := deferred<int>() { delay(5); return 58; };
+                b := deferred<int_ref>() { delay(5); return 58; };
                 first = b.await().value;
                 second = b.await().value;
                 kept = b;
@@ -223,7 +223,7 @@ tests "suite.library.coroutines.core" {
         }
 
         test "async with a state object" {
-            got : decimal = 0;
+            got : double = 0;
             run_blocking({ ->
                 box := new flag();
                 box.value = 20;
@@ -243,16 +243,16 @@ tests "suite.library.coroutines.core" {
         }
 
         test "await_all returned every result" {
-            count : decimal = 0;
-            sum : decimal = 0;
+            count : double = 0;
+            sum : double = 0;
             run_blocking({ ->
-                items := new deferred<int>[5];
-                for(i : decimal = 0; i < 5; i++) {
-                    items[i] = deferred_on<int>(dispatchers.default_pool()) { delay(3); return 10; };
+                items := new deferred<int_ref>[5];
+                for(i : double = 0; i < 5; i++) {
+                    items[i] = deferred_on<int_ref>(dispatchers.default_pool()) { delay(3); return 10; };
                 }
-                results := deferred<int>.await_all(items);
+                results := deferred<int_ref>.await_all(items);
                 count = results.size();
-                for(i : decimal = 0; i < results.size(); i++) { sum += results.at(i).value; }
+                for(i : double = 0; i < results.size(); i++) { sum += results.at(i).value; }
             });
             expect(count).named("results").should_be(5);
             expect(sum).named("their sum").should_be(50);
@@ -264,7 +264,7 @@ tests "suite.library.coroutines.core" {
             message : string = "";
             try {
                 coroutine_scope({ ->
-                    d := deferred<int>() { throw new illegal_state_exception("async failed"); };
+                    d := deferred<int_ref>() { throw new illegal_state_exception("async failed"); };
                     try {
                         d.await();
                         fail_test("await of a failed async returned normally");
@@ -282,11 +282,11 @@ tests "suite.library.coroutines.core" {
 
         // in a supervisor the failure stays in the deferred
         test "in a supervisor: await threw, the deferred is cancelled and failed with no result, and it is never reported as uncaught" {
-            before : decimal = handler.seen.read();
+            before : double = handler.seen.read();
             message : string = "";
-            kept : deferred<int>? = null;
+            kept : deferred<int_ref>? = null;
             supervisor_scope({ ->
-                d := deferred<int>() { throw new illegal_state_exception("kept"); };
+                d := deferred<int_ref>() { throw new illegal_state_exception("kept"); };
                 kept = d;
                 try {
                     d.await();
@@ -458,7 +458,7 @@ tests "suite.library.coroutines.core" {
         }
 
         test "supervisor_scope: the sibling of a failed child completed, and the failure went to the exception handler" {
-            before : decimal = handler.seen.read();
+            before : double = handler.seen.read();
             hits.write(0);
             supervisor_scope({ ->
                 launch({ -> throw new illegal_state_exception("lonely failure"); });
@@ -472,7 +472,7 @@ tests "suite.library.coroutines.core" {
         // nested scopes (of different kinds, see THE NESTING RULE)
         test "nested scopes: the inner scope finished before the outer block continued" {
             hits.write(0);
-            seen_inside : decimal = 0 - 1;
+            seen_inside : double = 0 - 1;
             coroutine_scope({ ->
                 supervisor_scope({ ->
                     launch({ -> delay(5); hits.add(1); });
@@ -505,7 +505,7 @@ tests "suite.library.coroutines.core" {
         // the catch is the point here: the outer scope goes on after it
         test "a failure caught around an inner scope does not cancel the outer one" {
             hits.write(0);
-            active_inside : decimal = 0;
+            active_inside : double = 0;
             run_blocking({ ->
                 try {
                     coroutine_scope({ ->
@@ -600,7 +600,7 @@ tests "suite.library.coroutines.core" {
         test "a scope object: join_children waits and leaves it open, complete_and_join waits for the last one and completes it" {
             hits.write(0);
             open := new coroutine_scope();
-            for(i : decimal = 0; i < 50; i++) {
+            for(i : double = 0; i < 50; i++) {
                 open.launch({ -> delay(3); hits.increment(); });
             }
             open.join_children();
@@ -626,7 +626,7 @@ tests "suite.library.coroutines.core" {
 
         test "a supervisor scope object: the other coroutine was not cancelled, the scope is still active and reported the failure" {
             hits.write(0);
-            before : decimal = handler.seen.read();
+            before : double = handler.seen.read();
             careful := coroutine_scope.supervisor();
             steady := careful.launch({ -> delay(20); hits.add(100); });
             broken := careful.launch({ -> throw new illegal_state_exception("supervised failure"); });
@@ -648,7 +648,7 @@ tests "suite.library.coroutines.core" {
             j.invoke_on_completion(on_done);
             j.invoke_on_completion({ done: job -> handler_calls.add(10); });
             j.join();
-            for(i : decimal = 0; i < 1000 && handler_calls.read() < 11; i++) { delay(1); }
+            for(i : double = 0; i < 1000 && handler_calls.read() < 11; i++) { delay(1); }
             expect(handler_calls.read()).should_be(11);
         }
 
@@ -656,7 +656,7 @@ tests "suite.library.coroutines.core" {
             j := launch({ -> delay(10); });
             j.join();
             j.invoke_on_completion(on_done);
-            for(i : decimal = 0; i < 1000 && handler_calls.read() < 1; i++) { delay(1); }
+            for(i : double = 0; i < 1000 && handler_calls.read() < 1; i++) { delay(1); }
             expect(handler_calls.read()).should_be(1);
         }
 
@@ -664,7 +664,7 @@ tests "suite.library.coroutines.core" {
             c := launch({ -> sleeper(); });
             c.invoke_on_completion({ done: job -> if(done.is_cancelled()) { handler_calls.add(100); } });
             c.cancel_and_join();
-            for(i : decimal = 0; i < 1000 && handler_calls.read() < 100; i++) { delay(1); }
+            for(i : double = 0; i < 1000 && handler_calls.read() < 100; i++) { delay(1); }
             expect(handler_calls.read()).should_be(100);
         }
     }
@@ -763,7 +763,7 @@ tests "suite.library.coroutines.core" {
         test "200 coroutines each timed out" {
             hits.write(0);
             run_blocking({ ->
-                for(i : decimal = 0; i < 200; i++) {
+                for(i : double = 0; i < 200; i++) {
                     launch({ ->
                         got := with_timeout_or_null(5, { -> (object) delay(1000000); return new flag(); });
                         if(got == null) { hits.increment(); }
@@ -795,7 +795,7 @@ tests "suite.library.coroutines.core" {
             test "2,000 coroutines on one thread, unsynchronised counter" {
                 plain_total.value = 0;
                 coroutine_scope({ ->
-                    for(i : decimal = 0; i < 2000; i++) {
+                    for(i : double = 0; i < 2000; i++) {
                         launch_on(solo_thread, { -> plain_total.value = plain_total.value + 1; });
                     }
                 });
@@ -855,7 +855,7 @@ tests "suite.library.coroutines.core" {
         test "join_all waited for 20 jobs" {
             all := new job[20];
             hits.write(0);
-            for(i : decimal = 0; i < 20; i++) {
+            for(i : double = 0; i < 20; i++) {
                 all[i] = launch({ -> delay(2); hits.increment(); });
             }
             join_all(all);
@@ -865,13 +865,13 @@ tests "suite.library.coroutines.core" {
 
     tests "uncaught" {
         test "a failed top level job is cancelled and failed, keeps its failure, and the handler is called once with it" {
-            before : decimal = handler.seen.read();
+            before : double = handler.seen.read();
             j := launch({ -> throw new illegal_state_exception("top level failure"); });
             j.join();
             expect_true(j.is_cancelled());
             expect_true(j.is_failed());
             expect(j.get_failure()!!.get_message()).named("its failure is kept").should_be("top level failure");
-            for(i : decimal = 0; i < 1000 && handler.seen.read() == before; i++) { delay(1); }
+            for(i : double = 0; i < 1000 && handler.seen.read() == before; i++) { delay(1); }
             expect(handler.seen.read()).named("calls of the handler").should_be(before + 1);
             expect(handler.last_message).named("with the exception").should_be("top level failure");
             expect_true(coroutine_exceptions.count() >= 1);
@@ -899,7 +899,7 @@ tests "suite.library.coroutines.core" {
         test "10,000 coroutines on the pool each added 1" {
             hits.write(0);
             coroutine_scope({ ->
-                for(i : decimal = 0; i < 10000; i++) {
+                for(i : double = 0; i < 10000; i++) {
                     launch_on(dispatchers.default_pool(), { -> hits.increment(); });
                 }
             });
@@ -909,7 +909,7 @@ tests "suite.library.coroutines.core" {
         test "10,000 yielding coroutines on one thread each added 1" {
             hits.write(0);
             run_blocking({ ->
-                for(i : decimal = 0; i < 10000; i++) {
+                for(i : double = 0; i < 10000; i++) {
                     launch({ -> yield(); hits.increment(); });
                 }
             });
@@ -919,7 +919,7 @@ tests "suite.library.coroutines.core" {
         test "2,000 sleeping coroutines all came back" {
             hits.write(0);
             coroutine_scope({ ->
-                for(i : decimal = 0; i < 2000; i++) {
+                for(i : double = 0; i < 2000; i++) {
                     launch_on(dispatchers.default_pool(), { -> delay(2); hits.increment(); });
                 }
             });

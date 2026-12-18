@@ -24,7 +24,7 @@ if(info.pixels() > 4000000) { /* too large: refuse before decoding */ }
 | GIF | the first frame (`image`) or all frames with delays and loop count (`animated_image`), disposal and transparency applied | a palette of up to 256 colours per frame, optional dithering, animation with delays and loop count |
 | BMP | the common bit depths, bottom-up and top-down | 32 bits with alpha |
 
-Everything arrives as **RGBA**, 8 bits a channel, alpha not premultiplied, in one `_int8[]` (`image.pixels`, width * height * 4
+Everything arrives as **RGBA**, 8 bits a channel, alpha not premultiplied, in one `char[]` (`image.pixels`, width * height * 4
 bytes, row after row from the top). Colours are numbers `0xRRGGBBAA` (`image.rgba(r, g, b, a)`, `image.red_of(c)` ...).
 `encode_options` holds the choices for writing (`quality`, `chroma_subsampled`, `png_level`, `png_palette` ...).
 

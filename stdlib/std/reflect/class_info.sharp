@@ -38,7 +38,7 @@ import ( std.io )
  */
 class class_info {
     /** the VM's number for the class (there is one class_info for each class, and one more from open(): `==` compares them) */
-    id : _int64;
+    id : long;
     /** the name as it is written: "user", "list<string>" */
     name : string;
     /** with the modules: "app.models#user", "std#list<std#string>" */
@@ -46,18 +46,18 @@ class class_info {
     /** the module it is declared in */
     module : string;
     /** 1 for an enum */
-    is_enum : decimal;
+    is_enum : double;
     /** 1 for an interface */
-    is_interface : decimal;
+    is_interface : double;
     /** 1 for a class made of a generic one: list<string> */
-    is_generic : decimal;
+    is_generic : double;
 
-    private base_id : _int64;
-    private owner_id : _int64;
-    private flags : _int64;
-    private instance_fields : _int64;
-    private static_field_count : _int64;
-    private interface_ids : list<int> = new list<int>();
+    private base_id : long;
+    private owner_id : long;
+    private flags : long;
+    private instance_fields : long;
+    private static_field_count : long;
+    private interface_ids : list<int_ref> = new list<int_ref>();
     private field_list : list<field_info>?;
     private static_list : list<field_info>?;
     private own_list : list<function_info>?;
@@ -65,7 +65,7 @@ class class_info {
     private opened : bool = false;
     private open_one : class_info?;
 
-    class_info(id: _int64) {
+    class_info(id: long) {
         self->id = id;
         said := reflect_vm.facts(1, id, 0);
         base_id = said[0];
@@ -73,9 +73,9 @@ class class_info {
         flags = said[2];
         instance_fields = said[3];
         static_field_count = said[4];
-        for(i : _int64 = 0; i < said[6]; i++) { interface_ids.add(said[7 + i]); }
+        for(i : long = 0; i < said[6]; i++) { interface_ids.add(said[7 + i]); }
         full_name = reflect_vm.text(1, id, 0);
-        name = reflect_names.short(full_name);
+        name = reflect_names.short_name(full_name);
         module = reflect_names.module_of(full_name);
         is_generic = io_strings.index_of(name, '<') >= 0;
         is_enum = base_id >= 0 && reflect_vm.text(1, base_id, 0) == "std#_enum_";
@@ -90,7 +90,7 @@ class class_info {
     }
 
     /** where an annotation on it stands, for the annotation's `on`: annotation.on_class, on_interface or on_enum */
-    private def annotation_place() : _int64 {
+    private def annotation_place() : long {
         if(is_interface) { return annotation.on_interface; }
         if(is_enum) { return annotation.on_enum; }
         return annotation.on_class;
@@ -131,14 +131,14 @@ class class_info {
     /** the interfaces it implements, those of the classes above it too */
     def interfaces() : list<class_info> {
         found := new list<class_info>();
-        for(i : _int64 = 0; i < interface_ids.size(); i++) { found.add(reflect.by_number(interface_ids.at(i).value)); }
+        for(i : long = 0; i < interface_ids.size(); i++) { found.add(reflect.by_number(interface_ids.at(i).value)); }
         return found;
     }
 
     /** true when an object of this class can stand where `other` is asked for: the same class, a class below it, or one that implements it */
     def is_a(other: class_info) : bool {
         current : class_info? = self;
-        for(depth : _int64 = 0; current != null && depth < 64; depth++) {
+        for(depth : long = 0; current != null && depth < 64; depth++) {
             if(current!!.id == other.id) { return true; }
             if(current!!.implements(other)) { return true; }
             current = current!!.base_class();
@@ -148,9 +148,9 @@ class class_info {
 
     /** true when `other` (or an interface based on it) is among interfaces() */
     def implements(other: class_info) : bool {
-        for(i : _int64 = 0; i < interface_ids.size(); i++) {
+        for(i : long = 0; i < interface_ids.size(); i++) {
             named : class_info? = reflect.by_number(interface_ids.at(i).value);
-            for(depth : _int64 = 0; named != null && depth < 64; depth++) {
+            for(depth : long = 0; named != null && depth < 64; depth++) {
                 if(named!!.id == other.id) { return true; }
                 named = named!!.base_class();
             }
@@ -192,7 +192,7 @@ class class_info {
         reflects_fields();
         if(field_list == null) {
             found := new list<field_info>();
-            for(place : _int64 = 0; place < instance_fields; place++) { found.add(new field_info(self, place)); }
+            for(place : long = 0; place < instance_fields; place++) { found.add(new field_info(self, place)); }
             field_list = found;
         }
         return field_list!!;
@@ -202,7 +202,7 @@ class class_info {
     def static_fields() : list<field_info> {
         if(static_list == null) {
             found := new list<field_info>();
-            for(place : _int64 = 0; place < static_field_count; place++) {
+            for(place : long = 0; place < static_field_count; place++) {
                 next := new field_info(self, instance_fields + place);
                 // (a name with `@` is the compiler's own: the flag that says the static fields are set up)
                 if(sizeof(next.name.data) > 0 && next.name.data!![0] != '@') { found.add(next); }
@@ -216,9 +216,9 @@ class class_info {
     def field(name: string) : field_info? {
         mine := fields();
         // the nearest class's field of a name wins: the list has the classes above first
-        for(i : _int64 = (mine.size() - 1); i >= 0; i--) { if(mine.at(i).name == name) { return mine.at(i); } }
+        for(i : long = (mine.size() - 1); i >= 0; i--) { if(mine.at(i).name == name) { return mine.at(i); } }
         shared := static_fields();
-        for(i : _int64 = 0; i < shared.size(); i++) { if(shared.at(i).name == name) { return shared.at(i); } }
+        for(i : long = 0; i < shared.size(); i++) { if(shared.at(i).name == name) { return shared.at(i); } }
         return null;
     }
 
@@ -228,7 +228,7 @@ class class_info {
         if(found != null) { return found!!; }
         has := new string_builder();
         mine := fields();
-        for(i : _int64 = 0; i < mine.size(); i++) {
+        for(i : long = 0; i < mine.size(); i++) {
             if(i > 0) { has.append(", "); }
             has.append(mine.at(i).name);
         }
@@ -241,7 +241,7 @@ class class_info {
     def own_functions() : list<function_info> {
         found := new list<function_info>();
         all := functions();
-        for(i : _int64 = 0; i < all.size(); i++) { if(all.at(i).owner_id == id) { found.add(all.at(i)); } }
+        for(i : long = 0; i < all.size(); i++) { if(all.at(i).owner_id == id) { found.add(all.at(i)); } }
         return found;
     }
 
@@ -251,14 +251,14 @@ class class_info {
             found := new list<function_info>();
             every := every_function();
             // (the VM lists the classes above first: from the end, the nearest class's function of a shape comes first)
-            for(i : _int64 = (every.size() - 1); i >= 0; i--) {
+            for(i : long = (every.size() - 1); i >= 0; i--) {
                 next := every.at(i);
                 if(next.is_constructor || next.is_setup) { continue; }
                 // (with -O the optimizer adds functions made from the program's own - `move$rare`,
                 // `scale$value` - which run their code; a name the program writes has no `$`)
                 if(next.name.find("$$")) { continue; }
                 replaced : bool = false;
-                for(j : _int64 = 0; j < found.size(); j++) { if(found.at(j).same_shape(next)) { replaced = true; break; } }
+                for(j : long = 0; j < found.size(); j++) { if(found.at(j).same_shape(next)) { replaced = true; break; } }
                 if(!replaced) { found.add(next); }
             }
             function_list = found;
@@ -271,7 +271,7 @@ class class_info {
         if(own_list == null) {
             found := new list<function_info>();
             ids := reflect_vm.facts(3, id, 0);
-            for(i : _int64 = 0; i < sizeof(ids); i++) {
+            for(i : long = 0; i < sizeof(ids); i++) {
                 next := new function_info(ids[i]);
                 if(opened) { next = next.open(); }
                 found.add(next);
@@ -284,14 +284,14 @@ class class_info {
     /** the first function with a name; null when there is none (or the program did not keep it) */
     def function(name: string) : function_info? {
         all := functions();
-        for(i : _int64 = 0; i < all.size(); i++) { if(all.at(i).name == name) { return all.at(i); } }
+        for(i : long = 0; i < all.size(); i++) { if(all.at(i).name == name) { return all.at(i); } }
         return null;
     }
 
     /** the function with a name that takes `count` parameters; null when there is none */
-    def function(name: string, count: _int64) : function_info? {
+    def function(name: string, count: long) : function_info? {
         all := functions();
-        for(i : _int64 = 0; i < all.size(); i++) { if(all.at(i).name == name && all.at(i).parameters.size() == count) { return all.at(i); } }
+        for(i : long = 0; i < all.size(); i++) { if(all.at(i).name == name && all.at(i).parameters.size() == count) { return all.at(i); } }
         return null;
     }
 
@@ -299,7 +299,7 @@ class class_info {
     def functions_named(name: string) : list<function_info> {
         found := new list<function_info>();
         all := functions();
-        for(i : _int64 = 0; i < all.size(); i++) { if(all.at(i).name == name) { found.add(all.at(i)); } }
+        for(i : long = 0; i < all.size(); i++) { if(all.at(i).name == name) { found.add(all.at(i)); } }
         return found;
     }
 
@@ -307,7 +307,7 @@ class class_info {
     def constructors() : list<function_info> {
         found := new list<function_info>();
         mine := every_function();
-        for(i : _int64 = 0; i < mine.size(); i++) { if(mine.at(i).is_constructor && mine.at(i).owner_id == id) { found.add(mine.at(i)); } }
+        for(i : long = 0; i < mine.size(); i++) { if(mine.at(i).is_constructor && mine.at(i).owner_id == id) { found.add(mine.at(i)); } }
         return found;
     }
 
@@ -353,7 +353,7 @@ class class_info {
      */
     def create_with(values: object[]?) : object {
         all := constructors();
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             if(all.at(i).takes(values)) {
                 made : object = reflect_vm.make(id, 0 - 1)!!;
                 all.at(i).call_on(made, values);
@@ -361,7 +361,7 @@ class class_info {
             }
         }
         has := new string_builder();
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             if(i > 0) { has.append(", "); }
             has.append(all.at(i).to_string()!!);
         }
@@ -370,7 +370,7 @@ class class_info {
     }
 
     /** an array with room for `count` objects of the class, every item null; null for a count of 0, which is what an empty array is */
-    def create_array(count: _int64) : object? {
+    def create_array(count: long) : object? {
         if(count < 0) { throw new illegal_argument_exception("create_array: the count cannot be negative"); }
         if(count == 0) { return null; }
         return reflect_vm.make(id, count);
@@ -383,7 +383,7 @@ class class_info {
         found := new list<enum_value>();
         if(!is_enum) { return found; }
         shared := open().static_fields();
-        for(i : _int64 = 0; i < shared.size(); i++) {
+        for(i : long = 0; i < shared.size(); i++) {
             held : object? = shared.at(i).read(null);
             if(held == null) { continue; }
             said := reflect_vm.class_of(held);
@@ -396,14 +396,14 @@ class class_info {
     /** the value of an enum with a name; null when it has none */
     def value(name: string) : enum_value? {
         all := values();
-        for(i : _int64 = 0; i < all.size(); i++) { if(all.at(i).name == name) { return all.at(i); } }
+        for(i : long = 0; i < all.size(); i++) { if(all.at(i).name == name) { return all.at(i); } }
         return null;
     }
 
     /** the value of an enum with a number; null when it has none */
-    def value_at(number: _int64) : enum_value? {
+    def value_at(number: long) : enum_value? {
         all := values();
-        for(i : _int64 = 0; i < all.size(); i++) { if(all.at(i).number == number) { return all.at(i); } }
+        for(i : long = 0; i < all.size(); i++) { if(all.at(i).number == number) { return all.at(i); } }
         return null;
     }
 
@@ -415,10 +415,10 @@ class class_info {
 /** one value of an enum: its name, its number, and the value itself (what a field of the enum's type holds) */
 class enum_value {
     name : string;
-    number : _int64;
+    number : long;
     value : object;
 
-    enum_value(name: string, number: _int64, value: object) {
+    enum_value(name: string, number: long, value: object) {
         self->name = name;
         self->number = number;
         self->value = value;

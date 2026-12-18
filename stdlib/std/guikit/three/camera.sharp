@@ -6,11 +6,11 @@ import (
     std.guikit.*
 )
 
-const CAMERA_STILL : _int64 = 0;        // where the program puts it
-const CAMERA_ORBIT : _int64 = 1;        // drag to look round a point, wheel to come closer
-const CAMERA_WALK  : _int64 = 2;        // keys to walk, drag to look; feet on the ground
-const CAMERA_FLY   : _int64 = 3;        // the same, moving the way it looks
-const CAMERA_SWIM  : _int64 = 4;        // the mouse looks (kept in the window), keys move the way it looks, also up and down
+const CAMERA_STILL : long = 0;        // where the program puts it
+const CAMERA_ORBIT : long = 1;        // drag to look round a point, wheel to come closer
+const CAMERA_WALK  : long = 2;        // keys to walk, drag to look; feet on the ground
+const CAMERA_FLY   : long = 3;        // the same, moving the way it looks
+const CAMERA_SWIM  : long = 4;        // the mouse looks (kept in the window), keys move the way it looks, also up and down
 
 /**
  * camera - the eye a scene is seen through. Inside a scene:
@@ -42,37 +42,37 @@ const CAMERA_SWIM  : _int64 = 4;        // the mouse looks (kept in the window),
  * (three.js: PerspectiveCamera + OrbitControls / PointerLockControls. Godot: Camera3D.)
  */
 stable class camera {
-    x : decimal = 0;
-    y : decimal = 1.6;
-    z : decimal = 6;
-    heading : decimal = 0;
-    tilt : decimal = 0;
+    x : double = 0;
+    y : double = 1.6;
+    z : double = 6;
+    heading : double = 0;
+    tilt : double = 0;
 
     aimed : bool = false;           // looks at a point (look_at) instead of along heading and tilt
-    aim_x : decimal = 0;
-    aim_y : decimal = 0;
-    aim_z : decimal = 0;
+    aim_x : double = 0;
+    aim_y : double = 0;
+    aim_z : double = 0;
 
-    wide : decimal = 60;            // how much it takes in, top to bottom, in degrees
-    nearest : decimal = 0.1;        // nothing nearer than this is drawn ...
-    furthest : decimal = 1000;      // ... or further than this
+    wide : double = 60;            // how much it takes in, top to bottom, in degrees
+    nearest : double = 0.1;        // nothing nearer than this is drawn ...
+    furthest : double = 1000;      // ... or further than this
 
-    mode : _int64 = CAMERA_STILL;
+    mode : long = CAMERA_STILL;
     placed : bool = false;          // the program said where it stands (else: far enough back to see it all)
 
     // orbit: round this point, this far away
-    round_x : decimal = 0;
-    round_y : decimal = 0;
-    round_z : decimal = 0;
+    round_x : double = 0;
+    round_y : double = 0;
+    round_z : double = 0;
     round_set : bool = false;
-    away : decimal = 0;             // 0: far enough to see everything
+    away : double = 0;             // 0: far enough to see everything
 
     // walk and fly
-    pace : decimal = 5;             // metres a second
-    eye_height : decimal = 1.7;
+    pace : double = 5;             // metres a second
+    eye_height : double = 1.7;
     ground : thing? = null;
 
-    def at(px: decimal, py: decimal, pz: decimal) : self {
+    def at(px: double, py: double, pz: double) : self {
         x = px;
         y = py;
         z = pz;
@@ -81,7 +81,7 @@ stable class camera {
     }
 
     /** look at this point, wherever the camera stands */
-    def look_at(px: decimal, py: decimal, pz: decimal) : self {
+    def look_at(px: double, py: double, pz: double) : self {
         aimed = true;
         aim_x = px;
         aim_y = py;
@@ -90,7 +90,7 @@ stable class camera {
     }
 
     /** look this way: degrees round (0 along -z, 90 along +x), and degrees down */
-    def facing(degrees: decimal, down: decimal) : self {
+    def facing(degrees: double, down: double) : self {
         aimed = false;
         heading = degrees;
         tilt = down;
@@ -98,13 +98,13 @@ stable class camera {
     }
 
     /** how much it takes in, top to bottom, in degrees: 60 is natural, 30 a long lens, 90 a wide one */
-    def lens(degrees: decimal) : self {
+    def lens(degrees: double) : self {
         wide = degrees;
         return self;
     }
 
     /** draw only what is between `near` and `far` metres from the eye */
-    def sees(near: decimal, far: decimal) : self {
+    def sees(near: double, far: double) : self {
         nearest = near;
         furthest = far;
         return self;
@@ -117,7 +117,7 @@ stable class camera {
     }
 
     /** the same round a point of your own, starting `distance` metres from it */
-    def orbit(px: decimal, py: decimal, pz: decimal, distance: decimal) : self {
+    def orbit(px: double, py: double, pz: double, distance: double) : self {
         mode = CAMERA_ORBIT;
         round_x = px;
         round_y = py;
@@ -166,13 +166,13 @@ stable class camera {
     }
 
     /** how fast it walks or flies, in metres a second */
-    def speed(metres_a_second: decimal) : self {
+    def speed(metres_a_second: double) : self {
         pace = metres_a_second;
         return self;
     }
 
     /** how high the eye is above the land when walking */
-    def height(metres: decimal) : self {
+    def height(metres: double) : self {
         eye_height = metres;
         return self;
     }
@@ -198,13 +198,13 @@ stable class camera {
     }
 
     /** the way it looks, as a direction of length 1: [x, y, z] */
-    def looks_along() : decimal[] {
-        along := new decimal[3];
+    def looks_along() : double[] {
+        along := new double[3];
         if(aimed) {
             along[0] = aim_x - x;
             along[1] = aim_y - y;
             along[2] = aim_z - z;
-            length : decimal = sqrt(along[0] * along[0] + along[1] * along[1] + along[2] * along[2]);
+            length : double = sqrt(along[0] * along[0] + along[1] * along[1] + along[2] * along[2]);
             if(length > 0) {
                 along[0] = along[0] / length;
                 along[1] = along[1] / length;
@@ -214,8 +214,8 @@ stable class camera {
             }
             return along;
         }
-        round : decimal = heading * PI_VALUE / 180;
-        down : decimal = tilt * PI_VALUE / 180;
+        round : double = heading * PI_VALUE / 180;
+        down : double = tilt * PI_VALUE / 180;
         along[0] = sin(round) * cos(down);
         along[1] = 0 - sin(down);
         along[2] = 0 - cos(round) * cos(down);
@@ -233,7 +233,7 @@ stable class camera {
     }
 
     /** the mouse was dragged this far, in pixels */
-    def dragged(dx: decimal, dy: decimal) {
+    def dragged(dx: double, dy: double) {
         if(mode == CAMERA_STILL) { return; }
         heading = heading + dx * 0.35;
         tilt = tilt + dy * 0.3;
@@ -247,7 +247,7 @@ stable class camera {
     }
 
     /** the wheel was turned; true when the camera used it */
-    def wheeled(turn: decimal) : bool {
+    def wheeled(turn: double) : bool {
         if(mode != CAMERA_ORBIT) { return false; }
         if(turn > 0) { away = away * 0.88; }
         if(turn < 0) { away = away / 0.88; }
@@ -259,9 +259,9 @@ stable class camera {
     def stepped(f: frame) : bool {
         if(mode == CAMERA_SWIM) { return swum(f); }
         if(mode != CAMERA_WALK && mode != CAMERA_FLY) { return false; }
-        ahead : decimal = 0;
-        aside : decimal = 0;
-        turn : decimal = 0;
+        ahead : double = 0;
+        aside : double = 0;
+        turn : double = 0;
         if(f.key_down(KEY_UP) == 1 || f.key_down('w') == 1) { ahead = ahead + 1; }
         if(f.key_down(KEY_DOWN) == 1 || f.key_down('s') == 1) { ahead = ahead - 1; }
         if(f.key_down('d') == 1) { aside = aside + 1; }
@@ -271,8 +271,8 @@ stable class camera {
 
         moved : bool = ahead != 0 || aside != 0 || turn != 0;
         heading = heading + turn * 90 * f.step;
-        round : decimal = heading * PI_VALUE / 180;
-        far : decimal = pace * f.step;
+        round : double = heading * PI_VALUE / 180;
+        far : double = pace * f.step;
         if(mode == CAMERA_FLY) {
             along := looks_along();
             x = x + along[0] * ahead * far;
@@ -316,25 +316,25 @@ stable class camera {
         if(tilt > 88) { tilt = 88; }
         if(tilt < 0 - 88) { tilt = 0 - 88; }
 
-        ahead : decimal = 0;
-        aside : decimal = 0;
-        up : decimal = 0;
+        ahead : double = 0;
+        aside : double = 0;
+        up : double = 0;
         if(f.key_down('w') == 1 || f.key_down(KEY_UP) == 1) { ahead = ahead + 1; }
         if(f.key_down('s') == 1 || f.key_down(KEY_DOWN) == 1) { ahead = ahead - 1; }
         if(f.key_down('d') == 1) { aside = aside + 1; }
         if(f.key_down('a') == 1) { aside = aside - 1; }
         if(f.key_down('e') == 1 || f.key_down(KEY_SPACE) == 1) { up = up + 1; }
         if(f.key_down('q') == 1) { up = up - 1; }
-        far : decimal = pace * f.step;
+        far : double = pace * f.step;
         if(f.key_down(KEY_SHIFT) == 1) { far = far * 3; }
 
-        round : decimal = heading * PI_VALUE / 180;
+        round : double = heading * PI_VALUE / 180;
         along := looks_along();
         x = x + along[0] * ahead * far + cos(round) * aside * far;
         y = y + along[1] * ahead * far + up * far;
         z = z + along[2] * ahead * far + sin(round) * aside * far;
         if(ground != null) {
-            lowest : decimal = ground!!.height_at(x, z) + 0.8;
+            lowest : double = ground!!.height_at(x, z) + 0.8;
             if(y < lowest) { y = lowest; }
         }
         aimed = false;

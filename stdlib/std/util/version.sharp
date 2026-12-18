@@ -29,15 +29,15 @@ mod std.util;
  */
 class version {
     /** incremented for incompatible changes (read only) */
-    major : _int64 = 0;
+    major : long = 0;
         private set v -> { major = v; }
 
     /** incremented for new, backward compatible functionality (read only) */
-    minor : _int64 = 0;
+    minor : long = 0;
         private set v -> { minor = v; }
 
     /** incremented for backward compatible bug fixes (read only) */
-    patch : _int64 = 0;
+    patch : long = 0;
         private set v -> { patch = v; }
 
     /** the part after "-", e.g. "rc.1"; empty for a release version (read only) */
@@ -52,7 +52,7 @@ class version {
      * The release version major.minor.patch.
      * Throws illegal_argument_exception when a number is negative.
      */
-    version(major: _int64, minor: _int64, patch: _int64) {
+    version(major: long, minor: long, patch: long) {
         check_number(major);
         check_number(minor);
         check_number(patch);
@@ -67,7 +67,7 @@ class version {
      * Throws illegal_argument_exception when a number is negative, and
      * parse_exception when the pre-release text is malformed (see parse()).
      */
-    version(major: _int64, minor: _int64, patch: _int64, pre_release: string) {
+    version(major: long, minor: long, patch: long, pre_release: string) {
         check_number(major);
         check_number(minor);
         check_number(patch);
@@ -78,7 +78,7 @@ class version {
         self->pre_release = pre_release;
     }
 
-    private static def check_number(n: _int64) {
+    private static def check_number(n: long) {
         if(n < 0)
             throw new illegal_argument_exception("version: major, minor and patch must be whole numbers >= 0");
     }
@@ -96,12 +96,12 @@ class version {
      * "1.2.x", "1.2.3-", "1.2.3-a..b", "v1.2.3", "".
      */
     static def parse(text: string): version {
-        length : _int64 = text.size();
+        length : long = text.size();
 
         // find where the numbers end: at the first '-' or '+'
-        numbers_end : _int64 = length;
-        for(i : _int64 = 0; i < length; i++) {
-            ch : _int64 = text.at(i).value;
+        numbers_end : long = length;
+        for(i : long = 0; i < length; i++) {
+            ch : long = text.at(i);
             if(ch == '-' || ch == '+') {
                 numbers_end = i;
                 break;
@@ -109,19 +109,19 @@ class version {
         }
 
         // the build part starts at the first '+', the pre-release part lies between
-        plus : _int64 = length;
-        for(i : _int64 = numbers_end; i < length; i++) {
-            if(text.at(i).value == '+') {
+        plus : long = length;
+        for(i : long = numbers_end; i < length; i++) {
+            if(text.at(i) == '+') {
                 plus = i;
                 break;
             }
         }
 
         // three numbers separated by exactly two dots
-        first_dot : _int64 = 0 - 1;
-        second_dot : _int64 = 0 - 1;
-        for(i : _int64 = 0; i < numbers_end; i++) {
-            if(text.at(i).value == '.') {
+        first_dot : long = 0 - 1;
+        second_dot : long = 0 - 1;
+        for(i : long = 0; i < numbers_end; i++) {
+            if(text.at(i) == '.') {
                 if(first_dot < 0) {
                     first_dot = i;
                 } else if(second_dot < 0) {
@@ -139,7 +139,7 @@ class version {
             parse_number(text, first_dot + 1, second_dot),
             parse_number(text, second_dot + 1, numbers_end));
 
-        if(numbers_end < length && text.at(numbers_end).value == '-') {
+        if(numbers_end < length && text.at(numbers_end) == '-') {
             check_identifiers(text, numbers_end + 1, plus, true, text);
             result.pre_release = slice(text, numbers_end + 1, plus);
         }
@@ -168,27 +168,27 @@ class version {
     }
 
     /** the characters text[from .. to) as a new string ("" when the interval is empty) */
-    private static def slice(text: string, from: _int64, to: _int64): string {
+    private static def slice(text: string, from: long, to: long): string {
         if(to <= from) return "";
-        result := new _int8[to - from];
-        for(i : _int64 = from; i < to; i++) {
-            result[i - from] = text.at(i).value;
+        result := new char[to - from];
+        for(i : long = from; i < to; i++) {
+            result[i - from] = text.at(i);
         }
         return new string(result);
     }
 
     /** read the number in text[from .. to): digits only, at least one, no leading zero */
-    private static def parse_number(text: string, from: _int64, to: _int64): _int64 {
+    private static def parse_number(text: string, from: long, to: long): long {
         if(to <= from)
             throw new parse_exception("version: not a semantic version: " + text);
-        if(to - from > 1 && text.at(from).value == '0')
+        if(to - from > 1 && text.at(from) == '0')
             throw new parse_exception("version: a number has a leading zero: " + text);
         if(to - from > 15)
             throw new parse_exception("version: a number is too long: " + text);
 
-        result : _int64 = 0;
-        for(i : _int64 = from; i < to; i++) {
-            digit : _int64 = text.at(i).value - '0';
+        result : long = 0;
+        for(i : long = from; i < to; i++) {
+            digit : long = text.at(i) - '0';
             if(digit < 0 || digit > 9)
                 throw new parse_exception("version: not a semantic version: " + text);
             result = result * 10 + digit;
@@ -203,23 +203,23 @@ class version {
      * An empty interval is accepted only when the whole text is empty (the
      * "no pre-release" case of the constructor).
      */
-    private static def check_identifiers(text: string, from: _int64, to: _int64, numeric_rule: bool, whole: string) {
+    private static def check_identifiers(text: string, from: long, to: long, numeric_rule: bool, whole: string) {
         if(to <= from) {
             if(text.size() == 0) return;
             throw new parse_exception("version: an empty pre-release or build part: " + whole);
         }
 
-        start : _int64 = from;
-        for(i : _int64 = from; i <= to; i++) {
+        start : long = from;
+        for(i : long = from; i <= to; i++) {
             at_end : bool = i == to;
-            ch : _int64 = 0;
-            if(!at_end) ch = text.at(i).value;
+            ch : long = 0;
+            if(!at_end) ch = text.at(i);
 
             if(at_end || ch == '.') {
                 if(i == start)
                     throw new parse_exception("version: an empty identifier: " + whole);
 
-                if(numeric_rule && i - start > 1 && text.at(start).value == '0' && all_digits(text, start, i))
+                if(numeric_rule && i - start > 1 && text.at(start) == '0' && all_digits(text, start, i))
                     throw new parse_exception("version: a numeric identifier has a leading zero: " + whole);
                 start = i + 1;
             } else {
@@ -231,9 +231,9 @@ class version {
         }
     }
 
-    private static def all_digits(text: string, from: _int64, to: _int64): bool {
-        for(i : _int64 = from; i < to; i++) {
-            ch : _int64 = text.at(i).value;
+    private static def all_digits(text: string, from: long, to: long): bool {
+        for(i : long = from; i < to; i++) {
+            ch : long = text.at(i);
             if(ch < '0' || ch > '9') return false;
         }
         return true;
@@ -290,13 +290,13 @@ class version {
      * comment): -1 when this version is older than `other`, 1 when it is
      * newer, 0 when they have the same precedence (build parts may differ).
      */
-    def compare_to(other: version): decimal {
+    def compare_to(other: version): double {
         if(major != other.major) return direction(major - other.major);
         if(minor != other.minor) return direction(minor - other.minor);
         if(patch != other.patch) return direction(patch - other.patch);
 
-        mine : _int64 = pre_release.size();
-        theirs : _int64 = other.pre_release.size();
+        mine : long = pre_release.size();
+        theirs : long = other.pre_release.size();
         if(mine == 0 && theirs == 0) return 0;
         if(mine == 0) return 1;             // a release is newer than its pre-releases
         if(theirs == 0) return 0 - 1;
@@ -304,27 +304,27 @@ class version {
         return compare_pre_release(pre_release, other.pre_release);
     }
 
-    private static def direction(difference: _int64): _int64 {
+    private static def direction(difference: long): long {
         if(difference < 0) return 0 - 1;
         if(difference > 0) return 1;
         return 0;
     }
 
     /** compare two non-empty pre-release texts identifier by identifier (rule 3 of the class comment) */
-    private static def compare_pre_release(a: string, b: string): _int64 {
-        size_a : _int64 = a.size();
-        size_b : _int64 = b.size();
-        start_a : _int64 = 0;
-        start_b : _int64 = 0;
+    private static def compare_pre_release(a: string, b: string): long {
+        size_a : long = a.size();
+        size_b : long = b.size();
+        start_a : long = 0;
+        start_b : long = 0;
 
         while(start_a <= size_a && start_b <= size_b) {
             // the identifier of each side runs up to the next dot
-            end_a : _int64 = start_a;
-            while(end_a < size_a && a.at(end_a).value != '.') { end_a++; }
-            end_b : _int64 = start_b;
-            while(end_b < size_b && b.at(end_b).value != '.') { end_b++; }
+            end_a : long = start_a;
+            while(end_a < size_a && a.at(end_a) != '.') { end_a++; }
+            end_b : long = start_b;
+            while(end_b < size_b && b.at(end_b) != '.') { end_b++; }
 
-            order : _int64 = compare_identifier(a, start_a, end_a, b, start_b, end_b);
+            order : long = compare_identifier(a, start_a, end_a, b, start_b, end_b);
             if(order != 0) return order;
 
             start_a = end_a + 1;
@@ -337,7 +337,7 @@ class version {
         return 0;
     }
 
-    private static def compare_identifier(a: string, from_a: _int64, to_a: _int64, b: string, from_b: _int64, to_b: _int64): _int64 {
+    private static def compare_identifier(a: string, from_a: long, to_a: long, b: string, from_b: long, to_b: long): long {
         numeric_a : bool = all_digits(a, from_a, to_a);
         numeric_b : bool = all_digits(b, from_b, to_b);
 
@@ -350,13 +350,13 @@ class version {
             return 1;
         }
 
-        length_a : _int64 = to_a - from_a;
-        length_b : _int64 = to_b - from_b;
-        shared : _int64 = length_a;
+        length_a : long = to_a - from_a;
+        length_b : long = to_b - from_b;
+        shared : long = length_a;
         if(length_b < shared) shared = length_b;
 
-        for(i : _int64 = 0; i < shared; i++) {
-            difference : _int64 = a.at(from_a + i).value - b.at(from_b + i).value;
+        for(i : long = 0; i < shared; i++) {
+            difference : long = a.at(from_a + i) - b.at(from_b + i);
             if(difference != 0) return direction(difference);
         }
         return direction(length_a - length_b);
@@ -408,12 +408,12 @@ class version {
      * A hash code from the numbers and the pre-release part (not the build
      * part, so versions that compare equal have equal hashes).
      */
-    override def hash_code() : _int64 {
+    override def hash_code() : long {
         // the first step in decimal, as it always was: a huge major (above 2^53 / 961) rounds the same way
-        first : decimal = major;
-        result : _int64 = ((first * 31 + minor) * 31 + patch) % 2147483647;
-        for(i : _int64 = 0; i < pre_release.size(); i++) {
-            result = (result * 31 + pre_release.at(i).value) % 2147483647;
+        first : double = major;
+        result : long = ((first * 31 + minor) * 31 + patch) % 2147483647;
+        for(i : long = 0; i < pre_release.size(); i++) {
+            result = (result * 31 + pre_release.at(i)) % 2147483647;
         }
         return result;
     }

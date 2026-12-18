@@ -53,20 +53,20 @@ def write_file_entry(w: json_writer, f: ide_file, prog: sharp_program?) {
     w.key(KEY_IMPORTS);
     w.begin_array();
     if(declared != null) {
-        for(i : _int64 = 0; i < declared!!.imports.size(); i++) { w.text(declared!!.imports.at(i).name); }
+        for(i : long = 0; i < declared!!.imports.size(); i++) { w.text(declared!!.imports.at(i).name); }
     }
     w.end_array();
 
     w.key(KEY_GROUPS);
     w.begin_array();
     if(declared != null) {
-        for(i : _int64 = 0; i < declared!!.import_groups.size(); i++) {
+        for(i : long = 0; i < declared!!.import_groups.size(); i++) {
             group := declared!!.import_groups.at(i);
             w.begin_object();
             w.key(KEY_NAME);  w.text(group.name);
             w.key(KEY_MODULES);
             w.begin_array();
-            for(j : _int64 = 0; j < group.modules.size(); j++) { w.text(group.modules.at(j).name); }
+            for(j : long = 0; j < group.modules.size(); j++) { w.text(group.modules.at(j).name); }
             w.end_array();
             w.end_object();
         }

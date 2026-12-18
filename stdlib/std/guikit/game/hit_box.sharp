@@ -18,12 +18,12 @@ import (
  * only share an edge do not overlap.
  */
 stable class hit_box {
-    x : decimal = 0;
-    y : decimal = 0;
-    w : decimal = 0;
-    h : decimal = 0;
+    x : double = 0;
+    y : double = 0;
+    w : double = 0;
+    h : double = 0;
 
-    hit_box(left: decimal, top: decimal, width: decimal, height: decimal) {
+    hit_box(left: double, top: double, width: double, height: double) {
         x = left;
         y = top;
         w = width;
@@ -36,12 +36,12 @@ stable class hit_box {
     }
 
     /** the same against a box given as four numbers */
-    def overlaps(left: decimal, top: decimal, width: decimal, height: decimal) : bool {
+    def overlaps(left: double, top: double, width: double, height: double) : bool {
         return x < left + width && left < x + w && y < top + height && top < y + h;
     }
 
     /** is the point (px, py) inside the box? */
-    def contains(px: decimal, py: decimal) : bool {
+    def contains(px: double, py: double) : bool {
         return px >= x && px < x + w && py >= y && py < y + h;
     }
 

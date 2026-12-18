@@ -14,7 +14,7 @@ mod main;
  * The operands of asm instructions that NAME something (doc/codegen.md 6.17;
  * cases/assembly.sharp has registers, numbers, locals and labels):
  *
- *      "hello"                 a text: its number in the string table (newString pushes its _int8[])
+ *      "hello"                 a text: its number in the string table (newString pushes its char[])
  *      $point                  a class: its address (newClass pushes an object of it, no constructor runs)
  *      $point[name]            a field: its slot in the object (movn; pushObj, popl copy it into a local)
  *      $point[count]           a static field: its slot in the class's static object (movg, getf)
@@ -28,16 +28,16 @@ mod main;
 
 class point {
     name : string?;
-    x : _int64;
-    static count : _int64 = 0;
+    x : long;
+    static count : long = 0;
     point() { }
 }
 
-def seven() : _int64 { return 7; }
-def twice(n: _int64) : _int64 { return n * 2; }
+def seven() : long { return 7; }
+def twice(n: long) : long { return n * 2; }
 
 def main() {
-    chars : _int8[]? = null;
+    chars : char[]? = null;
     asm {
         newString "hello"
         popl [chars]
@@ -64,7 +64,7 @@ def main() {
     println(text!!);
 
     point.count = 3;
-    counted : _int64 = 0;
+    counted : long = 0;
     asm {
         movg $point
         getf ebx, $point[count]
@@ -72,7 +72,7 @@ def main() {
     }
     show(counted);
 
-    result : _int64 = 0;
+    result : long = 0;
     asm {
         call [seven]
         loadVal ebx

@@ -71,10 +71,10 @@ class preconditions {
      * Throws out_of_bounds_exception unless 0 <= index < size; returns the
      * index otherwise. The message names the index and the size.
      */
-    static def require_index(index: _int64, size: _int64): _int64 {
+    static def require_index(index: long, size: long): long {
         if(index < 0 || index >= size) {
-            shown : long = index;
-            limit : long = size;
+            shown : long_ref = index;
+            limit : long_ref = size;
             throw new out_of_bounds_exception("index " + shown + " is outside 0 .. " + limit + " (exclusive)");
         }
         return index;
@@ -84,7 +84,7 @@ class preconditions {
      * Throws illegal_argument_exception with `message` unless
      * low <= value <= high; returns the value otherwise.
      */
-    static def require_in_range(value: decimal, low: decimal, high: decimal, message: string): decimal {
+    static def require_in_range(value: double, low: double, high: double, message: string): double {
         if(value < low || value > high || value != value)
             throw new illegal_argument_exception(message);
         return value;

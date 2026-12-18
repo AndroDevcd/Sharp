@@ -39,7 +39,7 @@ import (
  * stage (it checks every type name of the tree), so nothing is reported for
  * it here: the type simply becomes the error type.
  *
- * A LOCAL alias (`alias list<int> as numbers;` in a block) is looked for
+ * A LOCAL alias (`alias list<int_ref> as numbers;` in a block) is looked for
  * first, in the scope chain; it answers with a resolved type directly.
  *
  *      C++ comparison: `resolve()` in dependency/dependency.cpp, called
@@ -48,7 +48,7 @@ import (
  */
 
 /** step 1: the written type of an N_TYPE node in a body, with its names looked up; made once per node */
-def written_type_at(context: analysis_context, type_node: _int64) : sharp_type {
+def written_type_at(context: analysis_context, type_node: long) : sharp_type {
     file : sharp_file = context.file;
     if(file.body_types == null) { file.body_types = new sharp_type[context.tree.count]; }
     known := file.body_types!![type_node];
@@ -63,14 +63,14 @@ def written_type_at(context: analysis_context, type_node: _int64) : sharp_type {
 /** look up every name in a written type (the name itself, its type arguments, the parts of a function type) */
 def tie_names_of(context: analysis_context, written: sharp_type) {
     if(written.form == TYPE_NAMED) {
-        name_node : _int64 = name_node_of(written);
+        name_node : long = name_node_of(written);
         if(name_node >= 0 && written.declaration == null) {
             written.declaration = resolve_type_name(context.prog, context.file, name_node, null, 1, blueprint_function_of(context));
             give_local_alias_its_target(context, written);
         }
-        for(i : _int64 = 0; i < written.arguments.size(); i++) { tie_names_of(context, written.arguments.at(i)); }
+        for(i : long = 0; i < written.arguments.size(); i++) { tie_names_of(context, written.arguments.at(i)); }
     } else if(written.form == TYPE_FUNCTION) {
-        for(i : _int64 = 0; i < written.parameters.size(); i++) { tie_names_of(context, written.parameters.at(i)); }
+        for(i : long = 0; i < written.parameters.size(); i++) { tie_names_of(context, written.parameters.at(i)); }
         if(written.result != null) { tie_names_of(context, written.result!!); }
     }
 }
@@ -90,7 +90,7 @@ def give_local_alias_its_target(context: analysis_context, written: sharp_type) 
     stand_in := declared as sharp_alias;
     if(stand_in.target != null || stand_in.owner != null) { return; }
     if(stand_in.unit != context.unit || context.tree.kinds!![stand_in.node] != N_ALIAS) { return; }
-    target_node : _int64 = context.tree.child_of_kind(stand_in.node, N_TYPE);
+    target_node : long = context.tree.child_of_kind(stand_in.node, N_TYPE);
     if(target_node < 0) { return; }
     stand_in.target = written_type_at(context, target_node);
 }
@@ -118,7 +118,7 @@ def blueprint_function_of(context: analysis_context) : sharp_function? {
 }
 
 /** step 2: the resolved type of an N_TYPE node in a body, under the context's environment */
-def resolve_type_at(context: analysis_context, type_node: _int64) : resolved_type {
+def resolve_type_at(context: analysis_context, type_node: long) : resolved_type {
     if(context.alias_count > 0) {
         through_alias := local_alias_type_at(context, type_node);
         if(through_alias != null) { return through_alias!!; }
@@ -131,18 +131,18 @@ def resolve_type_at(context: analysis_context, type_node: _int64) : resolved_typ
  * When the type at this node is a single name that a local alias of the
  * scope chain has: the alias's type, with the `[]` and `?` written here.
  */
-def local_alias_type_at(context: analysis_context, type_node: _int64) : resolved_type? {
+def local_alias_type_at(context: analysis_context, type_node: long) : resolved_type? {
     tree : syntax_tree = context.tree;
-    name_node : _int64 = tree.child_of_kind(type_node, N_TYPE_NAME);
+    name_node : long = tree.child_of_kind(type_node, N_TYPE_NAME);
     if(name_node < 0 || context.scope == null) { return null; }
-    part : _int64 = tree.first_child!![name_node];
+    part : long = tree.first_child!![name_node];
     if(part < 0 || tree.kinds!![part] != N_TYPE_PART || tree.next_sibling!![part] >= 0) { return null; }
 
     found := context.scope!!.find_alias(name_at(context, part));
     if(found == null) { return null; }
     type : resolved_type = found!!;
-    is_array : _int64 = tree.child_of_kind(type_node, N_ARRAY_SUFFIX) >= 0;
-    is_nullable : _int64 = tree.child_of_kind(type_node, N_NULLABLE) >= 0;
+    is_array : long = tree.child_of_kind(type_node, N_ARRAY_SUFFIX) >= 0;
+    is_nullable : long = tree.child_of_kind(type_node, N_NULLABLE) >= 0;
     if(is_array == 0 && is_nullable == 0) { return type; }
     return type.with_marks(is_array == 1 || type.is_array == 1, is_nullable == 1 || type.is_nullable == 1, type.has_nullable_items);
 }

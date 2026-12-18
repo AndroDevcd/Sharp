@@ -15,7 +15,7 @@ import ( std.io, std.time, std.json, std.net.api )
 
 @json
 class person {
-    id : _int64 = 0;
+    id : long = 0;
     name : string = "";
     username : string = "";
     email : string = "";
@@ -23,8 +23,8 @@ class person {
 
 @json
 class post {
-    @key("userId") user : _int64 = 0;
-    id : _int64 = 0;
+    @key("userId") user : long = 0;
+    id : long = 0;
     title : string = "";
     body : string = "";
 }
@@ -32,37 +32,37 @@ class post {
 @api(base_url: "https://jsonplaceholder.typicode.com")
 interface placeholder {
     @GET("/users/{id}")
-    def person(id: _int64) : person;
+    def person(id: long) : person;
 
     @GET("/posts")
-    def posts(@query("userId") user: _int64) : list<post>;
+    def posts(@query("userId") user: long) : list<post>;
 
     @POST("/posts")
     def add(entry: post) : post;
 }
 
 /** `rounds` calls: the name, the middle time of one call in milliseconds, the sum of what the calls gave */
-def timed(name: string, rounds: _int64, work: ()(_int64)) {
-    times := new decimal[rounds];
-    check : _int64 = 0;
-    for(i : _int64 = 0; i < rounds; i++) {
-        started : decimal = system_clock.instance.nanos();
+def timed(name: string, rounds: long, work: ()(long)) {
+    times := new double[rounds];
+    check : long = 0;
+    for(i : long = 0; i < rounds; i++) {
+        started : double = system_clock.instance.nanos();
         check += work();
         times[i] = system_clock.instance.nanos() - started;
     }
-    for(i : _int64 = 1; i < rounds; i++) {
-        for(k : _int64 = i; k > 0 && times[k - 1] > times[k]; k--) {
-            held : decimal = times[k];
+    for(i : long = 1; i < rounds; i++) {
+        for(k : long = i; k > 0 && times[k - 1] > times[k]; k--) {
+            held : double = times[k];
             times[k] = times[k - 1];
             times[k - 1] = held;
         }
     }
-    middle : _int64 = times[rounds / 2] / 1000000;
+    middle : long = times[rounds / 2] / 1000000;
     println(name + " " + middle + " " + check);
 }
 
 def main(args: string[]) {
-    rounds : _int64 = io_strings.parse_int(args[0]);
+    rounds : long = io_strings.parse_int(args[0]);
     client := new placeholder_api();
     entry := new post();
     entry.user = 1;

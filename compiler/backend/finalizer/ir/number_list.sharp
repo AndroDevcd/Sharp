@@ -10,8 +10,8 @@ import (
  * Code generation keeps many lists of plain numbers: the words of a
  * function's code, the kind of every slot, the position of every label, the
  * bytes of the file being written. The library's `list<T>` holds objects, so a
- * list of numbers there is a list of `int` OBJECTS - one allocation per
- * number. This is the plain version: one `_int64[]` that doubles when it is
+ * list of numbers there is a list of `int_ref` OBJECTS - one allocation per
+ * number. This is the plain version: one `long[]` that doubles when it is
  * full (the textbook "dynamic array": adding is constant time on average).
  *
  *      words := new number_list();
@@ -21,18 +21,18 @@ import (
  *      C++ comparison: std::vector<int64_t>.
  */
 class number_list {
-    items : _int64[];
-    count : _int64 = 0;
+    items : long[];
+    count : long = 0;
 
     number_list() {
-        items = new _int64[16];
+        items = new long[16];
     }
 
     /** add one number at the end */
-    def add(value: _int64) {
+    def add(value: long) {
         if(count >= sizeof(items)) {
-            grown := new _int64[sizeof(items) * 2];
-            for(i : _int64 = 0; i < count; i++) { grown[i] = items[i]; }
+            grown := new long[sizeof(items) * 2];
+            for(i : long = 0; i < count; i++) { grown[i] = items[i]; }
             items = grown;
         }
         items[count] = value;
@@ -40,28 +40,28 @@ class number_list {
     }
 
     /** the number at `index` (0 is the first) */
-    def at(index: _int64) : _int64 {
+    def at(index: long) : long {
         return items[index];
     }
 
     /** replace the number at `index` */
-    def replace(index: _int64, value: _int64) {
+    def replace(index: long, value: long) {
         items[index] = value;
     }
 
     /** the last number, taken off the list */
-    def pop_last() : _int64 {
+    def pop_last() : long {
         count--;
         return items[count];
     }
 
     /** does the list hold nothing? */
-    def is_empty() : _int64 {
+    def is_empty() : long {
         return count == 0;
     }
 
     /** every number of `other`, added at the end */
     def add_all(other: number_list) {
-        for(i : _int64 = 0; i < other.count; i++) { add(other.items[i]); }
+        for(i : long = 0; i < other.count; i++) { add(other.items[i]); }
     }
 }

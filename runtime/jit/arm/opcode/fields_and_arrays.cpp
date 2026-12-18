@@ -7,15 +7,15 @@ namespace armjit {
 
 emit_result ArmGenerator::emit_fields_and_arrays() {
     switch(op) {
-        case Opcode::GETF:      // regs[a] = ptr->o.<slot b>
+        case Opcode::GETF:      // regs[a] = ptr->o.<field b>   (its byte offset and kind: decode())
             load_object_or_throw(PA);
-            m.v_load(V0, PA, (int32_t) (OBJECT_DATA_OFFSET + dual2 * 8));     // the data: right behind the header
+            load_field(V0, PA, (int32_t) (OBJECT_DATA_OFFSET + fieldOffset));     // the fields: right behind the header
             store_register(dual1, V0);
             return emitted;
-        case Opcode::PUTF:      // ptr->o.<slot b> = regs[a]
+        case Opcode::PUTF:      // ptr->o.<field b> = regs[a]
             load_object_or_throw(PA);
             load_register(V0, dual1);
-            m.v_store(V0, PA, (int32_t) (OBJECT_DATA_OFFSET + dual2 * 8));
+            store_field(V0, PA, (int32_t) (OBJECT_DATA_OFFSET + fieldOffset));
             return emitted;
         case Opcode::ALOAD8: case Opcode::ALOADU8: case Opcode::ALOAD16: case Opcode::ALOADU16:
         case Opcode::ALOAD32: case Opcode::ALOADU32: case Opcode::ALOAD64: {

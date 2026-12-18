@@ -58,7 +58,7 @@ public class file {
     }
 
     /** the same as file(string), for an array of characters */
-    file(path: _int8[]) {
+    file(path: char[]) {
         if(sizeof(path) == 0)
             throw new nullptr_exception("file path cannot be empty");
 
@@ -116,17 +116,17 @@ public class file {
     /* -- times: seconds since 1970 -- */
 
     /** when the content was last changed */
-    def last_modified() : _int64 {
+    def last_modified() : long {
         return file_natives.time_of(path, file_natives.time_modified);
     }
 
     /** when the name, the owner or the permissions were last changed (on windows: when the file was created) */
-    def last_status_changed() : _int64 {
+    def last_status_changed() : long {
         return file_natives.time_of(path, file_natives.time_status_changed);
     }
 
     /** when the file was last read */
-    def last_accessed() : _int64 {
+    def last_accessed() : long {
         return file_natives.time_of(path, file_natives.time_accessed);
     }
 
@@ -134,7 +134,7 @@ public class file {
      * Set the time the content was last changed.
      * Returns true when it worked. Throws illegal_argument_exception for a negative time.
      */
-    def set_last_modified(time: _int64) : bool {
+    def set_last_modified(time: long) : bool {
         if (time < 0) throw new illegal_argument_exception("Negative time");
         return file_natives.set_modified_time(path, time) == time;
     }
@@ -186,17 +186,17 @@ public class file {
     /* -- the disk the program runs on, in bytes (the runtime reports that one, whatever this path is) -- */
 
     /** the size of the disk */
-    def total_space() : _int64 {
+    def total_space() : long {
         return file_natives.disk_space(0);
     }
 
     /** the bytes nothing uses */
-    def free_space() : _int64 {
+    def free_space() : long {
         return file_natives.disk_space(1);
     }
 
     /** the bytes this program could use (less than free_space() where part of the disk is kept for the system) */
-    def usable_space() : _int64 {
+    def usable_space() : long {
         return file_natives.disk_space(2);
     }
 

@@ -13,11 +13,11 @@ import (
 /**
  * OVERLOAD RESOLUTION: which of several functions of one name a call means
  *
- *      def show(n: _int64)     def show(text: string)     def show(p: point, indent: _int32)
+ *      def show(n: long)     def show(text: string)     def show(p: point, indent: int)
  *
- *      show(5)                 show(_int64): the number fits without being turned into an object
+ *      show(5)                 show(long): the number fits without being turned into an object
  *      show("hi")              show(string): the text literal becomes a string
- *      show(p)                 none fits: "show(p: point, indent: _int32) takes 2 arguments, 1 was given"
+ *      show(p)                 none fits: "show(p: point, indent: int) takes 2 arguments, 1 was given"
  *
  * This is the textbook RANKED CANDIDATE SEARCH: collect the functions the
  * name can mean in one scope (the caller knows which scopes, and asks them
@@ -48,7 +48,7 @@ import (
  * Nothing is reported here: the caller decides whether to try another scope
  * or to report (report_no_fit, report_ambiguous).
  *
- * @param type_arguments  written at the call (`f<int>(x)`), null when none
+ * @param type_arguments  written at the call (`f<int_ref>(x)`), null when none
  * @param receiver        the class of the object the function is called on (for "nearer
  *                        class wins"); null for a global or static call
  */
@@ -60,7 +60,7 @@ def resolve_overload(context: analysis_context, functions: list<sharp_function>,
         made := instances_for_call(context, functions, arguments, type_arguments);
         candidates = made.functions;
         result.type_argument_problem = made.type_argument_problem;
-        for(i : _int64 = 0; i < made.rejected.size(); i++) { result.rejected.add(made.rejected.at(i)); }
+        for(i : long = 0; i < made.rejected.size(); i++) { result.rejected.add(made.rejected.at(i)); }
     }
     candidates = without_the_other_main(context, candidates);
     choose_overload(context.session, candidates, arguments, receiver, result);
@@ -86,13 +86,13 @@ def without_the_other_main(context: analysis_context, functions: list<sharp_func
     if(first.name != "main" || first.owner != null || first.extends != null) { return functions; }
 
     prog : sharp_program = context.session.prog;
-    here : _int64 = prog.side_of(context.unit.file);
+    here : long = prog.side_of(context.unit.file);
     kept := new list<sharp_function>();
-    for(i : _int64 = 0; i < functions.size(); i++) {
+    for(i : long = 0; i < functions.size(); i++) {
         function := functions.at(i);
-        twin_here : _int64 = 0;
+        twin_here : long = 0;
         if(prog.side_of(function.unit.file) != here) {
-            for(j : _int64 = 0; j < functions.size(); j++) {
+            for(j : long = 0; j < functions.size(); j++) {
                 other := functions.at(j);
                 if(j != i && prog.side_of(other.unit.file) == here && same_parameters(function, other, null, 0)) { twin_here = 1; }
             }
@@ -116,8 +116,8 @@ def without_the_other_main(context: analysis_context, functions: list<sharp_func
  * (Overloads that all return the same type are no guess: `new point(nope)`.)
  */
 def is_a_guess(session: analysis_session, candidates: list<sharp_function>, arguments: list<call_argument>,
-               best: call_candidate) : _int64 {
-    for(i : _int64 = 0; i < candidates.size(); i++) {
+               best: call_candidate) : long {
+    for(i : long = 0; i < candidates.size(); i++) {
         other := candidates.at(i);
         if(other == best.function || other.parameters.size() != arguments.size()) { continue; }
         if(other.result_type != null && best.function.result_type != null
@@ -128,16 +128,16 @@ def is_a_guess(session: analysis_session, candidates: list<sharp_function>, argu
 }
 
 /** is any of the functions generic? (nearly never: the common case skips the instance step) */
-def has_generic(functions: list<sharp_function>) : _int64 {
-    for(i : _int64 = 0; i < functions.size(); i++) {
+def has_generic(functions: list<sharp_function>) : long {
+    for(i : long = 0; i < functions.size(); i++) {
         if(functions.at(i).is_generic()) { return 1; }
     }
     return 0;
 }
 
 /** does any argument have the error type? Then a failed call says nothing more (one mistake, one message) */
-def has_error_argument(arguments: list<call_argument>) : _int64 {
-    for(i : _int64 = 0; i < arguments.size(); i++) {
+def has_error_argument(arguments: list<call_argument>) : long {
+    for(i : long = 0; i < arguments.size(); i++) {
         if(arguments.at(i).is_lambda == 0 && arguments.at(i).value.type.kind == RT_ERROR) { return 1; }
     }
     return 0;

@@ -30,30 +30,30 @@ import (
  */
 stable class sprite_sheet {
     picture : image;
-    frame_width : decimal = 0;      // the size of one frame, in the picture's pixels
-    frame_height : decimal = 0;
-    margin : decimal = 0;           // the gap around all the frames
-    spacing : decimal = 0;          // the gap between two frames
-    columns : _int64 = 1;           // frames in a row
-    rows : _int64 = 1;
+    frame_width : double = 0;      // the size of one frame, in the picture's pixels
+    frame_height : double = 0;
+    margin : double = 0;           // the gap around all the frames
+    spacing : double = 0;          // the gap between two frames
+    columns : long = 1;           // frames in a row
+    rows : long = 1;
 
-    sprite_sheet(path: string, frame_w: decimal, frame_h: decimal) {
+    sprite_sheet(path: string, frame_w: double, frame_h: double) {
         picture = new image(path);
         cut(frame_w, frame_h, 0, 0);
     }
 
-    sprite_sheet(path: string, frame_w: decimal, frame_h: decimal, edge: decimal, gap: decimal) {
+    sprite_sheet(path: string, frame_w: double, frame_h: double, edge: double, gap: double) {
         picture = new image(path);
         cut(frame_w, frame_h, edge, gap);
     }
 
     /** a sheet over a picture that is already loaded */
-    sprite_sheet(loaded: image, frame_w: decimal, frame_h: decimal) {
+    sprite_sheet(loaded: image, frame_w: double, frame_h: double) {
         picture = loaded;
         cut(frame_w, frame_h, 0, 0);
     }
 
-    private def cut(frame_w: decimal, frame_h: decimal, edge: decimal, gap: decimal) {
+    private def cut(frame_w: double, frame_h: double, edge: double, gap: double) {
         frame_width = frame_w;
         frame_height = frame_h;
         margin = edge;
@@ -67,17 +67,17 @@ stable class sprite_sheet {
     }
 
     /** how many frames the sheet holds */
-    def frames() : _int64 {
+    def frames() : long {
         return columns * rows;
     }
 
     /** where a frame's box starts in the picture, across and down */
-    def frame_x(frame: _int64) : decimal {
+    def frame_x(frame: long) : double {
         return margin + (frame % columns) * (frame_width + spacing);
     }
 
-    def frame_y(frame: _int64) : decimal {
-        row : _int64 = frame / columns;
+    def frame_y(frame: long) : double {
+        row : long = frame / columns;
         return margin + row * (frame_height + spacing);
     }
 

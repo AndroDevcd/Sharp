@@ -20,15 +20,15 @@ import (
  * The FIRST item decides what the array is an array of; every further item
  * must convert to that type:
  *
- *      { 1, 2, 3 }         an _int32[]
- *      { 1, 2.5 }          an _int32[] too: 2.5 is cut down to 2
+ *      { 1, 2, 3 }         an int[]
+ *      { 1, 2.5 }          an int[] too: 2.5 is cut down to 2
  *      { "a", "b" }        a string[]  (a text literal as an item becomes a string object)
  *      { a_dog, a_cat }    a dog[] - and the cat is a mistake
  *
  * The type the surroundings want does NOT change this - as in the C++
- * compiler, `d : decimal[] = { 1, 2 };` is an error (write `{ 1.0, 2.0 }`
- * or `new decimal[] { 1, 2 }`), and an empty `{ }` is an array of nothing
- * that can be named (write `new decimal[0]`).
+ * compiler, `d : double[] = { 1, 2 };` is an error (write `{ 1.0, 2.0 }`
+ * or `new double[] { 1, 2 }`), and an empty `{ }` is an array of nothing
+ * that can be named (write `new double[0]`).
  *
  * An item that MAY BE NULL is accepted with a warning (array_items.sharp).
  *
@@ -41,10 +41,10 @@ import (
  * @param wanted  the type the surroundings expect, or null. Used only to
  *                write a better help for `{ }`.
  */
-def analyse_array_literal(context: analysis_context, node: _int64, wanted: resolved_type?) : bound_expression {
+def analyse_array_literal(context: analysis_context, node: long, wanted: resolved_type?) : bound_expression {
     tree : syntax_tree = context.tree;
     error_type : resolved_type = context.session.types.error_type;
-    first_node : _int64 = tree.first_child!![node];
+    first_node : long = tree.first_child!![node];
     items := new list<bound_expression>();
 
     if(first_node < 0) {
@@ -53,7 +53,7 @@ def analyse_array_literal(context: analysis_context, node: _int64, wanted: resol
     }
 
     first_found := analyse_expression(context, first_node, null);
-    first_had_no_value : _int64 = gives_nothing(first_found);
+    first_had_no_value : long = gives_nothing(first_found);
     first := as_value_for(context, first_found, null);
     element : resolved_type = first.type;
     if(first.literal == LIT_TEXT) { element = context.session.string_type(); }
@@ -69,7 +69,7 @@ def analyse_array_literal(context: analysis_context, node: _int64, wanted: resol
 
     purpose := "an item of this array (its first item makes it a `" + element.to_text() + "[]`)";
     items.add(convert_array_item(context, first, element, purpose));
-    item : _int64 = tree.next_sibling!![first_node];
+    item : long = tree.next_sibling!![first_node];
     while(item >= 0) {
         items.add(convert_array_item(context, analyse_value_after(context, item, element, first_had_no_value), element, purpose));
         item = tree.next_sibling!![item];
@@ -81,7 +81,7 @@ def analyse_array_literal(context: analysis_context, node: _int64, wanted: resol
 }
 
 /** E0418 for `{ null, a }` and the like */
-def report_untyped_array(context: analysis_context, node: _int64, why: string) {
+def report_untyped_array(context: analysis_context, node: long, why: string) {
     d := problem_over(context, "E0418", "the type of this array cannot be worked out: " + why, node);
     d.with_label("an array of what?");
     d.with_note("`{ a, b }` is an array of whatever its FIRST item is");
@@ -90,7 +90,7 @@ def report_untyped_array(context: analysis_context, node: _int64, why: string) {
 }
 
 /** E0418 for `{ }`: with no first item there is nothing to take the type from */
-def report_empty_array(context: analysis_context, node: _int64, wanted: resolved_type?) {
+def report_empty_array(context: analysis_context, node: long, wanted: resolved_type?) {
     d := problem_over(context, "E0418", "the type of this array cannot be worked out: an empty `{ }` does not say what it is an array of", node);
     d.with_label("an array of what?");
     d.with_note("`{ a, b }` is an array of whatever its FIRST item is - also where the surroundings expect a certain array");

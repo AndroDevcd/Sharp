@@ -7,9 +7,9 @@ mod std.time;
  * How the value is stored - and why
  * ---------------------------------
  * The obvious representation, "nanoseconds since 1970", does not fit in a
- * `decimal`: a `decimal` holds whole numbers exactly only up to 2^53 (about 9.0e15)
+ * `double`: a `double` holds whole numbers exactly only up to 2^53 (about 9.0e15)
  * and the present is about 1.7e18 ns after 1970, so the last digits would be
- * rounded away (the spacing between neighbouring `decimal` values at that size
+ * rounded away (the spacing between neighbouring `double` values at that size
  * is 256 ns). An instant therefore keeps TWO numbers, like java.time.Instant:
  *
  *     epoch_second   whole seconds since 1970-01-01T00:00:00Z, negative before  (exact)
@@ -35,10 +35,10 @@ class instant {
     /** 1970-01-01T00:00:00Z */
     static const epoch : instant = new instant(0, 0);
 
-    private secs : decimal = 0;
-    private nano_part : decimal = 0;
+    private secs : double = 0;
+    private nano_part : double = 0;
 
-    private instant(epoch_second: decimal, nano: decimal) {
+    private instant(epoch_second: double, nano: double) {
         secs = epoch_second;
         nano_part = nano;
     }
@@ -52,7 +52,7 @@ class instant {
      * it when negative).
      * @throws date_time_exception when it is not a whole number below 2^53
      */
-    static def of_epoch_second(epoch_second: decimal): instant {
+    static def of_epoch_second(epoch_second: double): instant {
         time_math.check_whole("epoch second", epoch_second);
         return new instant(epoch_second, 0);
     }
@@ -63,7 +63,7 @@ class instant {
      * it is carried into the seconds: (10, -1) is 9.999999999 s.
      * @throws date_time_exception when an argument is not a whole number below 2^53
      */
-    static def of_epoch_second(epoch_second: decimal, nano_adjustment: decimal): instant {
+    static def of_epoch_second(epoch_second: double, nano_adjustment: double): instant {
         time_math.check_whole("epoch second", epoch_second);
         time_math.check_whole("nanoseconds", nano_adjustment);
         return new instant(epoch_second + time_math.floor_div(nano_adjustment, 1000000000),
@@ -75,7 +75,7 @@ class instant {
      * negative) - the timestamp format of Java, JavaScript and `utc_mills()`.
      * @throws date_time_exception when it is not a whole number below 2^53
      */
-    static def of_epoch_milli(epoch_milli: decimal): instant {
+    static def of_epoch_milli(epoch_milli: double): instant {
         time_math.check_whole("epoch millisecond", epoch_milli);
         return new instant(time_math.floor_div(epoch_milli, 1000), time_math.floor_mod(epoch_milli, 1000) * 1000000);
     }
@@ -93,17 +93,17 @@ class instant {
     // ------------------------------------------------------------------
 
     /** whole seconds since 1970-01-01T00:00:00Z, rounded down (negative before 1970) */
-    def epoch_second(): decimal { return secs; }
+    def epoch_second(): double { return secs; }
 
     /** nanoseconds after `epoch_second()`: 0 .. 999,999,999 */
-    def nano(): decimal { return nano_part; }
+    def nano(): double { return nano_part; }
 
     /**
      * Whole milliseconds since the epoch, rounded down:
      * epoch_second * 1000 + nano / 1,000,000. Exact (the result stays below
      * 2^53 for the whole supported range).
      */
-    def to_epoch_milli(): decimal {
+    def to_epoch_milli(): double {
         return secs * 1000 + time_math.trunc_div(nano_part, 1000000);
     }
 
@@ -131,16 +131,16 @@ class instant {
         return of_epoch_second(secs - amount.seconds(), nano_part - amount.nanos());
     }
 
-    def plus_seconds(seconds: decimal): instant {
+    def plus_seconds(seconds: double): instant {
         time_math.check_whole("seconds", seconds);
         return new instant(secs + seconds, nano_part);
     }
 
-    def plus_millis(millis: decimal): instant { return plus(duration.of_millis(millis)); }
-    def plus_nanos(nanos: decimal): instant { return of_epoch_second(secs, nano_part + nanos); }
-    def minus_seconds(seconds: decimal): instant { return plus_seconds(0 - seconds); }
-    def minus_millis(millis: decimal): instant { return plus_millis(0 - millis); }
-    def minus_nanos(nanos: decimal): instant { return plus_nanos(0 - nanos); }
+    def plus_millis(millis: double): instant { return plus(duration.of_millis(millis)); }
+    def plus_nanos(nanos: double): instant { return of_epoch_second(secs, nano_part + nanos); }
+    def minus_seconds(seconds: double): instant { return plus_seconds(0 - seconds); }
+    def minus_millis(millis: double): instant { return plus_millis(0 - millis); }
+    def minus_nanos(nanos: double): instant { return plus_nanos(0 - nanos); }
 
     /** the time from this instant to `other`: positive when `other` is later. Exact. */
     def until(other: instant): duration {
@@ -162,7 +162,7 @@ class instant {
     // ------------------------------------------------------------------
 
     /** -1 when this instant is before `other`, 0 when it is the same moment, 1 when after */
-    def compare_to(other: instant): decimal {
+    def compare_to(other: instant): double {
         if(secs != other.secs) {
             return time_math.compare(secs, other.secs);
         }
@@ -185,7 +185,7 @@ class instant {
     def operator-(amount: duration): instant { return minus(amount); }
 
     /** a hash that is the same for equal instants */
-    override def hash_code() : _int64 {
+    override def hash_code() : long {
         return (secs * 31 + nano_part) % 2147483647;
     }
 

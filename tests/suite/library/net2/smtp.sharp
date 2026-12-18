@@ -13,7 +13,7 @@ class fake_smtp : connection {
     private line_buffer := new char_buffer();
     private data_buffer := new char_buffer();
     private in_data : bool = false;
-    private login_step : _int64 = 0;
+    private login_step : long = 0;
     private cram : bool = false;
     private closed : bool = false;
     tls : bool = false;
@@ -47,14 +47,14 @@ class fake_smtp : connection {
 
     def no_extensions() { extensions.clear(); }
 
-    override def read(most: _int64) : _int8[] {
-        if(outbox.size() == 0) { return new _int8[0]; }
+    override def read(most: long) : char[] {
+        if(outbox.size() == 0) { return new char[0]; }
         first : string = outbox.at(0);
         outbox.remove_at(0);
         return first.data!!;
     }
 
-    override def write(data: _int8[], count: _int64) : _int64 {
+    override def write(data: char[], count: long) : long {
         text := new string(data, 0, count);
         written.append(text);
         if(in_data) {
@@ -71,7 +71,7 @@ class fake_smtp : connection {
         line_buffer.append(text);
         while(true) {
             all : string = line_buffer.build();
-            end : _int64 = io_strings.index_of_text(all, "\r\n", 0) as _int64;
+            end : long = io_strings.index_of_text(all, "\r\n", 0) as long;
             if(end < 0) { break; }
             line_buffer.clear();
             line_buffer.append(io_strings.slice_from(all, end + 2));
@@ -90,13 +90,13 @@ class fake_smtp : connection {
         if(login_step == 1) { login_step = 2; say("334 UGFzc3dvcmQ6"); return; }
         if(login_step == 2) { login_step = 0; say("235 2.7.0 welcome"); return; }
         if(cram) { cram = false; say("235 2.7.0 welcome"); return; }
-        space : _int64 = io_strings.index_of(line, ' ') as _int64;
+        space : long = io_strings.index_of(line, ' ') as long;
         verb : string = io_strings.to_upper(space < 0 ? line : io_strings.slice(line, 0, space));
         verbs.add(verb);
         if(verb == "EHLO") {
             if(answers.contains_key("EHLO")) { say(answers.at("EHLO")!!); return; }
             say("250" + (extensions.size() > 0 ? "-" : " ") + "fake.example greets " + io_strings.slice_from(line, 5));
-            for(i : _int64 = 0; i < extensions.size(); i++) {
+            for(i : long = 0; i < extensions.size(); i++) {
                 if(tls && extensions.at(i) == "STARTTLS") { continue; }
                 say("250" + (i == extensions.size() - 1 ? " " : "-") + extensions.at(i));
             }
@@ -109,7 +109,7 @@ class fake_smtp : connection {
             else { say(answer_for("AUTH", "235 2.7.0 welcome")); }
         } else if(verb == "MAIL") { say(answer_for("MAIL", "250 2.1.0 sender ok")); }
         else if(verb == "RCPT") {
-            for(i : _int64 = 0; i < rejected.size(); i++) {
+            for(i : long = 0; i < rejected.size(); i++) {
                 if(io_strings.contains(line, "<" + rejected.at(i) + ">")) { say("550 5.1.1 no such user"); return; }
             }
             say(answer_for("RCPT", "250 2.1.5 recipient ok"));
@@ -128,7 +128,7 @@ class fake_smtp : connection {
     def client_text() : string { return written.build(); }
 }
 
-def client_on(server: fake_smtp, security: _int64) : smtp_client {
+def client_on(server: fake_smtp, security: long) : smtp_client {
     client := smtp_client.over(server, "mail.example.org");
     client.security = security;
     client.hello_name = "client.example.com";
@@ -143,7 +143,7 @@ def simple_mail() : mail_message {
     return mail;
 }
 
-def bytes_text(data: _int8[]) : string {
+def bytes_text(data: char[]) : string {
     return new string(data, 0, sizeof(data));
 }
 
@@ -284,8 +284,8 @@ tests "suite.library.net2.smtp" {
         test "the server's SIZE is kept: nothing is sent when it is too big" {
             server := new fake_smtp();
             client : smtp_client = client_on(server, smtp_client.NONE);
-            big := new _int8[1000100];
-            for(i : _int64 = 0; i < sizeof(big); i++) { big[i] = (i % 60 == 59) ? 10 : 97; }
+            big := new char[1000100];
+            for(i : long = 0; i < sizeof(big); i++) { big[i] = (i % 60 == 59) ? 10 : 97; }
             e : smtp_exception? = null;
             try { client.send_raw("me@example.com", one_of("you@example.org"), big); } catch(caught: smtp_exception) { e = caught; }
             expect(e!!.code).should_be(552);
@@ -336,7 +336,7 @@ tests "suite.library.net2.smtp" {
         test "a body without a final line end gets one" {
             expect(bytes_text(smtp_client.stuffed("abc".data!!))).should_be("abc\r\n.\r\n");
             expect(bytes_text(smtp_client.stuffed("abc\r\n".data!!))).should_be("abc\r\n.\r\n");
-            expect(bytes_text(smtp_client.stuffed(new _int8[0]))).should_be(".\r\n");
+            expect(bytes_text(smtp_client.stuffed(new char[0]))).should_be(".\r\n");
         }
         test "a lone dot line inside a message cannot end it early" {
             server := new fake_smtp();
@@ -460,7 +460,7 @@ tests "suite.library.net2.smtp" {
             encoded : string = mail_mime.encode_words(text);
             words := io_strings.split(encoded, ' ');
             expect_true(words.size() >= 3);
-            for(i : _int64 = 0; i < words.size(); i++) {
+            for(i : long = 0; i < words.size(); i++) {
                 expect_true(sizeof(words.at(i).data) <= 75);
                 expect_true(io_strings.starts_with(words.at(i), "=?UTF-8?B?") && io_strings.ends_with(words.at(i), "?="));
             }
@@ -478,21 +478,21 @@ tests "suite.library.net2.smtp" {
             text : string = io_strings.repeat("zażółć gęślą jaźń 0123456789 ", 40) + "\n" + io_strings.repeat("x", 300);
             encoded : string = mail_mime.quoted_printable(text.data!!);
             lines := io_strings.split_lines(encoded);
-            for(i : _int64 = 0; i < lines.size(); i++) { expect_true(sizeof(lines.at(i).data) <= 76); }
+            for(i : long = 0; i < lines.size(); i++) { expect_true(sizeof(lines.at(i).data) <= 76); }
             expect(bytes_text(mail_mime.decode_quoted_printable(encoded))).should_be(mail_mime.crlf(text));
         }
         test "decoding quoted-printable" {
             expect(bytes_text(mail_mime.decode_quoted_printable("soft=\r\nbreak =3d =3D=zz=\n!"))).should_be("softbreak = ==zz!");
         }
         test "base64 lines" {
-            data := new _int8[200];
-            for(i : _int64 = 0; i < 200; i++) { data[i] = i; }
+            data := new char[200];
+            for(i : long = 0; i < 200; i++) { data[i] = i; }
             encoded : string = mail_mime.base64_lines(data);
             lines := io_strings.split_lines(encoded);
             expect(lines.size()).should_be(4);
-            for(i : _int64 = 0; i < 3; i++) { expect(sizeof(lines.at(i).data)).should_be(76); }
+            for(i : long = 0; i < 3; i++) { expect(sizeof(lines.at(i).data)).should_be(76); }
             expect_false(io_strings.ends_with(encoded, "\n"));
-            decoded : _int8[]? = base64.decode_bytes(encoded);
+            decoded : char[]? = base64.decode_bytes(encoded);
             expect(sizeof(decoded!!)).should_be(200);
             expect(decoded!![199]).should_be(199 - 256);
         }
@@ -501,7 +501,7 @@ tests "suite.library.net2.smtp" {
             folded : string = mail_mime.fold("Subject", io_strings.trim(value));
             lines := io_strings.split_lines(folded);
             expect_true(lines.size() >= 3);
-            for(i : _int64 = 0; i < lines.size(); i++) {
+            for(i : long = 0; i < lines.size(); i++) {
                 expect_true(sizeof(lines.at(i).data) <= 78);
                 if(i > 0) { expect_true(io_strings.starts_with(lines.at(i), " ")); }
             }
@@ -592,11 +592,11 @@ tests "suite.library.net2.smtp" {
             mail := simple_mail();
             mail.html("<img src=\"cid:logo\">");
             mail.inline_image("logo", "image/png; name=x", "PNGDATA".data!!);
-            mail.attach("report.pdf", "application/pdf", new _int8[100]);
+            mail.attach("report.pdf", "application/pdf", new char[100]);
             text : string = bytes_text(mail.build());
-            mixed : _int64 = io_strings.index_of_text(text, "multipart/mixed", 0) as _int64;
-            related : _int64 = io_strings.index_of_text(text, "multipart/related", 0) as _int64;
-            alternative : _int64 = io_strings.index_of_text(text, "multipart/alternative", 0) as _int64;
+            mixed : long = io_strings.index_of_text(text, "multipart/mixed", 0) as long;
+            related : long = io_strings.index_of_text(text, "multipart/related", 0) as long;
+            alternative : long = io_strings.index_of_text(text, "multipart/alternative", 0) as long;
             expect_true(mixed > 0 && related > mixed && alternative > related);
             expect_true(io_strings.contains(text, "Content-ID: <logo>"));
             expect_true(io_strings.contains(text, "Content-Disposition: inline"));
@@ -611,8 +611,8 @@ tests "suite.library.net2.smtp" {
             text : string = bytes_text(mail.build());
             lines := io_strings.split_lines(text);
             opened := new list<string>();
-            closed : _int64 = 0;
-            for(i : _int64 = 0; i < lines.size(); i++) {
+            closed : long = 0;
+            for(i : long = 0; i < lines.size(); i++) {
                 line : string = lines.at(i);
                 if(io_strings.starts_with(line, "--sharp-") && io_strings.ends_with(line, "--")) { closed++; }
             }
@@ -629,11 +629,11 @@ tests "suite.library.net2.smtp" {
             mail := simple_mail();
             mail.subject(io_strings.repeat("lots of words ", 30));
             mail.text(io_strings.repeat("long ", 400) + "\n" + io_strings.repeat("y", 900));
-            mail.attach("blob.bin", "application/octet-stream", new _int8[5000]);
+            mail.attach("blob.bin", "application/octet-stream", new char[5000]);
             lines := io_strings.split_lines(bytes_text(mail.build()));
-            for(i : _int64 = 0; i < lines.size(); i++) { expect_true(sizeof(lines.at(i).data) <= 998); }
-            subject_lines : _int64 = 0;
-            for(i : _int64 = 0; i < lines.size(); i++) {
+            for(i : long = 0; i < lines.size(); i++) { expect_true(sizeof(lines.at(i).data) <= 998); }
+            subject_lines : long = 0;
+            for(i : long = 0; i < lines.size(); i++) {
                 if(io_strings.starts_with(lines.at(i), "Subject:") || (subject_lines > 0 && io_strings.starts_with(lines.at(i), " "))) {
                     subject_lines++;
                     expect_true(sizeof(lines.at(i).data) <= 78);
@@ -647,7 +647,7 @@ tests "suite.library.net2.smtp" {
             text : string = bytes_text(mail.build());
             expect_true(io_strings.contains(text, "Content-Transfer-Encoding: quoted-printable"));
             lines := io_strings.split_lines(text);
-            for(i : _int64 = 0; i < lines.size(); i++) { expect_true(sizeof(lines.at(i).data) <= 998); }
+            for(i : long = 0; i < lines.size(); i++) { expect_true(sizeof(lines.at(i).data) <= 998); }
         }
         test "header injection through every setter" {
             mail := new mail_message();
@@ -656,10 +656,10 @@ tests "suite.library.net2.smtp" {
             expect_throws<illegal_argument_exception>() { mail.from("me@example.com", "Me\r\nBcc: victim@example.com"); };
             expect_throws<illegal_argument_exception>() { mail.header("X-A", "v\r\nBcc: victim@example.com"); };
             expect_throws<illegal_argument_exception>() { mail.header("X-A\r\nBcc", "v"); };
-            expect_throws<illegal_argument_exception>() { mail.attach("a\r\nBcc: x.txt", "text/plain", new _int8[1]); };
-            expect_throws<illegal_argument_exception>() { mail.attach("a.txt", "text/plain\r\nBcc: x", new _int8[1]); };
+            expect_throws<illegal_argument_exception>() { mail.attach("a\r\nBcc: x.txt", "text/plain", new char[1]); };
+            expect_throws<illegal_argument_exception>() { mail.attach("a.txt", "text/plain\r\nBcc: x", new char[1]); };
             expect_throws<illegal_argument_exception>() { mail.message_id("<a@b>\r\nBcc: x"); };
-            expect_throws<illegal_argument_exception>() { mail.inline_image("a\r\nb", "image/png", new _int8[1]); };
+            expect_throws<illegal_argument_exception>() { mail.inline_image("a\r\nb", "image/png", new char[1]); };
             expect_throws<illegal_argument_exception>() { mail.reply_to("a@example.com, Bcc: b@example.com"); };
         }
         test "headers this class writes itself cannot be set as custom ones" {
@@ -678,7 +678,7 @@ tests "suite.library.net2.smtp" {
             bad_ones.add("a..b@example.com"); bad_ones.add("a@-example.com"); bad_ones.add("\"a\"@example.com"); bad_ones.add("a<b>@example.com");
             bad_ones.add("a@example.com>"); bad_ones.add("a,b@example.com"); bad_ones.add("a@exämple.com"); bad_ones.add("é@example.com");
             bad_ones.add(io_strings.repeat("a", 65) + "@example.com"); bad_ones.add("a@" + io_strings.repeat("b", 64) + ".com");
-            for(i : _int64 = 0; i < bad_ones.size(); i++) {
+            for(i : long = 0; i < bad_ones.size(); i++) {
                 try {
                     mail_address.check(bad_ones.at(i));
                     expect_true(false);

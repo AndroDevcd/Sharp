@@ -25,7 +25,7 @@ def be_the_child(what: string) {
         signals.on_interrupt({ ->
             println("second hook");
             std.io.console#flush();
-            exit(new int(7));
+            exit(7);
         });
     } else if(what == "terminate") {
         signals.on_terminate({ -> println("asked to end"); std.io.console#flush(); });
@@ -40,7 +40,7 @@ def be_the_child(what: string) {
     std.io.console#flush();
 
     // long enough for the parent to send its signals; a child that ran on says so
-    for(i : _int64 = 0; i < 40; i++) {
+    for(i : long = 0; i < 40; i++) {
         thread.sleep(50);
         if(what == "terminate" && i == 20) {
             println("still running");
@@ -50,13 +50,13 @@ def be_the_child(what: string) {
 }
 
 /** start the child, wait for "ready", send it `signal` `times` times */
-def child_sent(what: string, signal: string, times: _int64) : subprocess {
+def child_sent(what: string, signal: string, times: long) : subprocess {
     child := subprocess.run(program_folder() + "/isolated_signals_child", { what }, true);
     while(true) {
         line := child.read_line();
         if(line == null || line!! == "ready") { break; }
     }
-    for(i : _int64 = 0; i < times; i++) {
+    for(i : long = 0; i < times; i++) {
         sender := subprocess.start("kill -" + signal + " " + child.id());
         sender.wait();
         sender.close();

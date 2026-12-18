@@ -10,7 +10,7 @@ import ( std.testing, std.io, std.net, std.data, std.vars )
 def bump(args: object[]) : int {
     (args[0] as var_integer).increment();
     mine := args[1] as var_counts;
-    for(i : _int64 = 0; i < 2000; i++) {
+    for(i : long = 0; i < 2000; i++) {
         (args[0] as var_integer).increment();
         mine.increment("route" + (i % 5));
         (args[2] as var_decimal).add(0.5);
@@ -164,12 +164,12 @@ tests "suite.library.observability.vars" {
             hits := all.counts("hits");
             load := all.decimal_number("load");
             started := new list<thread>();
-            for(i : _int64 = 0; i < 8; i++) {
+            for(i : long = 0; i < 8; i++) {
                 one := new thread("bump", 1, bump);
                 one.start(new object[] { jobs, hits, load });
                 started.add(one);
             }
-            for(i : _int64 = 0; i < started.size(); i++) { started.at(i).join(); }
+            for(i : long = 0; i < started.size(); i++) { started.at(i).join(); }
             expect(jobs.read()).should_be(8 * 2001);
             expect(hits.size()).should_be(5);
             expect(hits.read("route0")).should_be(8 * 400);
@@ -178,12 +178,12 @@ tests "suite.library.observability.vars" {
         test "the same name asked for by many threads is one variable" {
             all := new vars();
             started := new list<thread>();
-            for(i : _int64 = 0; i < 8; i++) {
+            for(i : long = 0; i < 8; i++) {
                 one := new thread("ask", 1, ask_for_integer);
                 one.start(new object[] { all });
                 started.add(one);
             }
-            for(i : _int64 = 0; i < started.size(); i++) { started.at(i).join(); }
+            for(i : long = 0; i < started.size(); i++) { started.at(i).join(); }
             expect(all.integer("shared").read()).should_be(8 * 100);
         }
     }
@@ -240,13 +240,13 @@ tests "suite.library.observability.vars" {
             expect(http.GET(root + "/debug/vars").status).should_be(200);
         }
         test "is_local knows the addresses of this machine" {
-            expect_true(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new _int8[0], "127.0.0.1")));
-            expect_true(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new _int8[0], "127.0.5.9")));
-            expect_true(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new _int8[0], "::1")));
-            expect_false(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new _int8[0], "203.0.113.7")));
-            expect_false(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new _int8[0], "10.0.0.5")));
-            expect_false(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new _int8[0], "")));
-            expect_false(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new _int8[0], "1127.0.0.1")));
+            expect_true(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new char[0], "127.0.0.1")));
+            expect_true(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new char[0], "127.0.5.9")));
+            expect_true(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new char[0], "::1")));
+            expect_false(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new char[0], "203.0.113.7")));
+            expect_false(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new char[0], "10.0.0.5")));
+            expect_false(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new char[0], "")));
+            expect_false(vars_http.is_local(new http_exchange("GET", "/", "", new http_headers(), new char[0], "1127.0.0.1")));
         }
         test "/debug/profile says plainly that the program was not compiled with -profile" {
             vars_http.mount(server!!, mine!!, { call: http_exchange -> true });
@@ -270,6 +270,6 @@ tests "suite.library.observability.vars" {
 
 def ask_for_integer(args: object[]) : int {
     all := args[0] as vars;
-    for(i : _int64 = 0; i < 100; i++) { all.integer("shared").increment(); }
+    for(i : long = 0; i < 100; i++) { all.integer("shared").increment(); }
     return 0;
 }

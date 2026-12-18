@@ -7,7 +7,7 @@ import ( std.testing, std.io )
  * program can tell. With -O the compiler makes a literal that is only read
  * once and shares it (backend/optimizer, shared_literals.sharp); these checks
  * are the cases where it must NOT: the literal is written into (as the
- * `_int8[]` it can be taken as), kept, handed to something that writes into it
+ * `char[]` it can be taken as), kept, handed to something that writes into it
  * or keeps it, or compared by identity - and the cases where a string made
  * from it is added to (`+=` gives a new string: the literal stays as it is).
  * Each one runs the same line more than once and looks at what the second run
@@ -16,11 +16,11 @@ import ( std.testing, std.io )
 
 saved : string = "";
 
-def read_length(s: string) : _int64 {
+def read_length(s: string) : long {
     return sizeof(s.data);
 }
 
-def read_first(s: string) : _int64 {
+def read_first(s: string) : long {
     return s.data[0];
 }
 
@@ -33,11 +33,11 @@ def give_back(s: string) : string {
     return s;
 }
 
-def change_letter(s: _int8[]) {
+def change_letter(s: char[]) {
     s[0] = 'X';
 }
 
-def pass_on(s: _int8[]) {
+def pass_on(s: char[]) {
     change_letter(s);
 }
 
@@ -53,7 +53,7 @@ def save(s: string) {
     saved = s;
 }
 
-def in_a_try(n: _int64) : _int64 {
+def in_a_try(n: long) : long {
     try {
         if(n < 0) {
             throw new illegal_argument_exception("negative");
@@ -77,8 +77,8 @@ class holder {
 tests "suite.language.literals_shared" {
     tests "changed" {
         test "assigned and appended to: new each time" {
-            lengths : _int64 = 0;
-            for(i : _int64 = 0; i < 3; i++) {
+            lengths : long = 0;
+            for(i : long = 0; i < 3; i++) {
                 name := "brian";
                 name += "!";
                 lengths += sizeof(name.data);
@@ -87,16 +87,16 @@ tests "suite.language.literals_shared" {
         }
 
         test "appended to by the function it is handed to" {
-            lengths : _int64 = 0;
-            for(i : _int64 = 0; i < 3; i++) {
+            lengths : long = 0;
+            for(i : long = 0; i < 3; i++) {
                 lengths += sizeof(add_mark("abc").data);
             }
             expect(lengths).should_be(12);
         }
 
         test "returned by a function, then appended to" {
-            lengths : _int64 = 0;
-            for(i : _int64 = 0; i < 3; i++) {
+            lengths : long = 0;
+            for(i : long = 0; i < 3; i++) {
                 s := give_back("abc");
                 s += "d";
                 lengths += sizeof(s.data);
@@ -104,10 +104,10 @@ tests "suite.language.literals_shared" {
             expect(lengths).should_be(12);
         }
 
-        test "a character written into the literal, taken as an _int8[]" {
-            firsts : _int64 = 0;
-            for(i : _int64 = 0; i < 2; i++) {
-                s : _int8[] = "abc";
+        test "a character written into the literal, taken as an char[]" {
+            firsts : long = 0;
+            for(i : long = 0; i < 2; i++) {
+                s : char[] = "abc";
                 firsts += s[0];
                 change_letter(s);
                 firsts += s[0];
@@ -125,8 +125,8 @@ tests "suite.language.literals_shared" {
         }
 
         test "changed inside a try" {
-            lengths : _int64 = 0;
-            for(i : _int64 = 0; i < 2; i++) {
+            lengths : long = 0;
+            for(i : long = 0; i < 2; i++) {
                 lengths += in_a_try(i);
             }
             expect(lengths).should_be(8);
@@ -134,8 +134,8 @@ tests "suite.language.literals_shared" {
         test "the other way out of that try" { expect(in_a_try(0 - 1)).should_be(0 - 1); }
 
         test "the empty literal appended to" {
-            lengths : _int64 = 0;
-            for(i : _int64 = 0; i < 2; i++) {
+            lengths : long = 0;
+            for(i : long = 0; i < 2; i++) {
                 e := "";
                 e += "x";
                 lengths += sizeof(e.data);
@@ -149,7 +149,7 @@ tests "suite.language.literals_shared" {
 
         test "kept in a field, then appended to" {
             h := new holder();
-            for(i : _int64 = 0; i < 2; i++) {
+            for(i : long = 0; i < 2; i++) {
                 h.keep("kept");
                 h.kept += "+";
             }
@@ -157,7 +157,7 @@ tests "suite.language.literals_shared" {
         }
 
         test "kept in a global, then appended to" {
-            for(i : _int64 = 0; i < 2; i++) {
+            for(i : long = 0; i < 2; i++) {
                 save("global");
                 saved += "+";
             }
@@ -166,7 +166,7 @@ tests "suite.language.literals_shared" {
 
         test "kept in a list: the first changed, the second as written" {
             items := new list<string>();
-            for(i : _int64 = 0; i < 2; i++) {
+            for(i : long = 0; i < 2; i++) {
                 items.add("item");
             }
             items.put(0, items.at(0) + "0");
@@ -184,9 +184,9 @@ tests "suite.language.literals_shared" {
         test "two literals of the same text are two objects" { expect_false(is_same("twin", "twin")); }
 
         test "a literal in a loop is a new object each round" {
-            same : _int64 = 0;
+            same : long = 0;
             previous : string = "";
-            for(i : _int64 = 0; i < 3; i++) {
+            for(i : long = 0; i < 3; i++) {
                 current := "loop";
                 if(is_same(previous, current)) {
                     same++;
@@ -199,8 +199,8 @@ tests "suite.language.literals_shared" {
 
     tests "only_read" {
         test "read a thousand times" {
-            total : _int64 = 0;
-            for(i : _int64 = 0; i < 1000; i++) {
+            total : long = 0;
+            for(i : long = 0; i < 1000; i++) {
                 total += read_length("hello");
                 total += read_first("hello");
             }
@@ -211,10 +211,10 @@ tests "suite.language.literals_shared" {
         test "==, != and io_strings.equals with a literal, a hundred times" {
             who : string = "bri";
             who += "an";
-            equal : _int64 = 0;
-            different : _int64 = 0;
-            by_function : _int64 = 0;
-            for(i : _int64 = 0; i < 100; i++) {
+            equal : long = 0;
+            different : long = 0;
+            by_function : long = 0;
+            for(i : long = 0; i < 100; i++) {
                 if(who == "brian") { equal++; }
                 if(who != "brian") { different++; }
                 if(who != "brain") { different++; }

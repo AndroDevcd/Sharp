@@ -57,14 +57,14 @@ def code_generators(runner: generator_runner?) : list<code_generator> {
  *                 (a project's build/generated); "" for none
  * @param runner   what running the program's own generators takes; null: they are not run
  */
-def write_generated_code(units: list<source_unit>, collects_tests: _int64, library_folders: list<string>,
+def write_generated_code(units: list<source_unit>, collects_tests: long, library_folders: list<string>,
                          read_in: string, runner: generator_runner?) : code_generation {
     build := new code_generation(units, collects_tests, library_folders);
     if(read_in != "") { build.put_for_reading_in(read_in); }
     generators := code_generators(runner);
 
     // 1. from the syntax alone
-    for(i : _int64 = 0; i < generators.size(); i++) {
+    for(i : long = 0; i < generators.size(); i++) {
         generator := generators.at(i);
         if(generator.needs_declarations() == 1 || generator.has_work(build) == 0) { continue; }
         generator.write(build);
@@ -73,7 +73,7 @@ def write_generated_code(units: list<source_unit>, collects_tests: _int64, libra
 
     // 2. from what the program declares
     waiting := new list<code_generator>();
-    for(i : _int64 = 0; i < generators.size(); i++) {
+    for(i : long = 0; i < generators.size(); i++) {
         generator := generators.at(i);
         if(generator.needs_declarations() == 1 && generator.has_work(build) == 1) { waiting.add(generator); }
     }
@@ -93,20 +93,20 @@ def write_generated_code(units: list<source_unit>, collects_tests: _int64, libra
     }
 
     build.declared = declared_first;
-    for(i : _int64 = 0; i < waiting.size(); i++) { waiting.at(i).write(build); }
+    for(i : long = 0; i < waiting.size(); i++) { waiting.at(i).write(build); }
 
     // THE ROUNDS of the program's own generators (std.generate: ordering.sharp, repeat.sharp): while they want
     // another round, what the last one wrote joins the program, the program is declared again - the new classes
     // and what `mutate` added are seen - and they are asked again. Then `on_finish` for each that ran; what that
     // writes is declared once more, only to say that no generator runs over it.
     own : library_generators? = null;
-    for(i : _int64 = 0; i < waiting.size(); i++) {
+    for(i : long = 0; i < waiting.size(); i++) {
         if(waiting.at(i) is library_generators) { own = waiting.at(i) as library_generators; }
     }
-    rounds : _int64 = 0;
+    rounds : long = 0;
     while(own != null && build.another_round != 0 && build.stopped() == 0 && rounds < 64) {
         rounds++;
-        asked : _int64 = build.another_round;
+        asked : long = build.another_round;
         if(build.take_written() == 0) { break; }
         if(declare_again(build, units, collects_tests, library_folders) == 0) { break; }
         if(asked == 2) { own!!.check_nothing_left(build); }
@@ -128,7 +128,7 @@ def write_generated_code(units: list<source_unit>, collects_tests: _int64, libra
 }
 
 /** the program declared once more, with everything written so far among its files; 0 when the declarations have mistakes (the compile proper reports them) */
-def declare_again(build: code_generation, units: list<source_unit>, collects_tests: _int64, library_folders: list<string>) : _int64 {
+def declare_again(build: code_generation, units: list<source_unit>, collects_tests: long, library_folders: list<string>) : long {
     found := new list<diagnostic>();
     declared := pre_process(units, found, collects_tests, library_folders);
     process_imports(declared, found);
@@ -151,9 +151,9 @@ def declare_again(build: code_generation, units: list<source_unit>, collects_tes
  * `@api` - and those do not exist yet this first time. A name that nothing
  * writes is reported by the compile proper, as ever.
  */
-def errors_that_stop(found: list<diagnostic>) : _int64 {
-    errors : _int64 = 0;
-    for(i : _int64 = 0; i < found.size(); i++) {
+def errors_that_stop(found: list<diagnostic>) : long {
+    errors : long = 0;
+    for(i : long = 0; i < found.size(); i++) {
         if(found.at(i).severity == SEVERITY_ERROR && found.at(i).code != "E0301") { errors++; }
     }
     return errors;

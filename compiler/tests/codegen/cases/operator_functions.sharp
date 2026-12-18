@@ -18,25 +18,25 @@ import (std.io)
 /*
  * Operators that are calls (doc/codegen.md 6.4, 6.6): `+`, `-`, `==`, `<`
  * and `+=` of a class (its operator functions, called on the left operand),
- * `g[i]` through `operator[]`, and the number classes of the library (`int`,
- * `long`): `+=` and `++` on them, `+` making a new one, `.value` unboxed.
+ * `g[i]` through `operator[]`, and the number classes of the library (`int_ref`,
+ * `long_ref`): `+=` and `++` on them, `+` making a new one, `.value` unboxed.
  *
- * (Not here: `(count + 1).value` with `count : int` makes the C++ compiler
+ * (Not here: `(count + 1).value` with `count : int_ref` makes the C++ compiler
  * crash with a segmentation fault.)
  */
 class money {
-    cents : _int64;
-    money(cents: _int64) { self->cents = cents; }
+    cents : long;
+    money(cents: long) { self->cents = cents; }
     def operator+(other: money) : money { return new money(cents + other.cents); }
     def operator-(other: money) : money { return new money(cents - other.cents); }
     def operator==(other: money) : bool { return cents == other.cents; }
     def operator<(other: money) : bool { return cents < other.cents; }
-    def operator+=(more: _int64) : money { cents += more; return self; }
+    def operator+=(more: long) : money { cents += more; return self; }
 }
 
 class grid {
-    cells : _int64[] = new _int64[4];
-    def operator[](i: _int64) : _int64 { return cells[i]; }
+    cells : long[] = new long[4];
+    def operator[](i: long) : long { return cells[i]; }
 }
 
 def main() {
@@ -53,15 +53,15 @@ def main() {
     g := new grid();
     g.cells[2] = 9;
     show(g[2]);
-    total : int = 5;
+    total : int_ref = 5;
     total += 3;
-    show(total.value as _int64);
-    count : int = 7;
-    more : int = count + 1;
-    show(more.value as _int64);
-    n : _int64 = count.value;
+    show(total.value as long);
+    count : int_ref = 7;
+    more : int_ref = count + 1;
+    show(more.value as long);
+    n : long = count.value;
     show(n);
-    k : long = 3;
+    k : long_ref = 3;
     k++;
-    show(k.value as _int64);
+    show(k.value as long);
 }

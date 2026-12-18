@@ -5,7 +5,7 @@ import ( std.testing, std.text, std.io )
 /** collects the cases that went wrong */
 class cases {
     wrong : string = "";
-    count : _int64 = 0;
+    count : long = 0;
 
     /** the pattern must match the text */
     def yes(pattern: string, text: string) {
@@ -216,7 +216,7 @@ tests "suite.library.text2.glob_tests" {
         }
         test "escape turns any text into a pattern for exactly that text" {
             texts := new string[] { "plain", "a*b", "a?b", "[x]", "{a,b}", "back\\slash", "a,b", "100%", "é*日", "", "**", "{{}}" };
-            for(i : _int64 = 0; i < sizeof(texts); i++) {
+            for(i : long = 0; i < sizeof(texts); i++) {
                 expect_true(glob.matches(glob.escape(texts[i]), texts[i]));
             }
             expect_false(glob.matches(glob.escape("a*b"), "axb"));
@@ -256,8 +256,8 @@ tests "suite.library.text2.glob_tests" {
             expect_false(glob.matches("**/**/**/**/**/x", io_strings.repeat("ab/", 150)));
         }
         test "ill-formed text is scrubbed, an empty text is fine" {
-            expect_false(glob.matches("a", new string(new _int8[] { 0 - 1 }, 0, 1)));
-            expect_true(glob.matches("?", new string(new _int8[] { 0 - 1 }, 0, 1)));
+            expect_false(glob.matches("a", new string(new char[] { 0 - 1 }, 0, 1)));
+            expect_true(glob.matches("?", new string(new char[] { 0 - 1 }, 0, 1)));
             expect_true(glob.matches("*", ""));
         }
     }

@@ -40,14 +40,14 @@ class jwt_claims {
         v : json_value? = body.find("aud");
         if(v == null) { return made; }
         if(v!!.is_string()) { made.add(v!!.as_string()); return made; }
-        for(i : _int64 = 0; i < v!!.size(); i++) { made.add(v!!.at(i).as_string()); }
+        for(i : long = 0; i < v!!.size(); i++) { made.add(v!!.at(i).as_string()); }
         return made;
     }
 
     /** exp, nbf and iat as seconds since 1970; 0 when the claim is not there */
-    def expires_at() : decimal { return body.number_or("exp", 0); }
-    def not_before() : decimal { return body.number_or("nbf", 0); }
-    def issued_at() : decimal { return body.number_or("iat", 0); }
+    def expires_at() : double { return body.number_or("exp", 0); }
+    def not_before() : double { return body.number_or("nbf", 0); }
+    def issued_at() : double { return body.number_or("iat", 0); }
 
     def has(name: string) : bool { return body.has(name); }
 
@@ -58,7 +58,7 @@ class jwt_claims {
     def text(name: string, fallback: string) : string { return body.string_or(name, fallback); }
 
     /** a claim that is a number */
-    def number(name: string, fallback: decimal) : decimal { return body.number_or(name, fallback); }
+    def number(name: string, fallback: double) : double { return body.number_or(name, fallback); }
 
     private static def text_of(source: json_value, name: string) : string? {
         v : json_value? = source.find(name);
@@ -101,10 +101,10 @@ class jwt_verifier {
     private wanted_subject : string? = null;
     private wanted_type : string? = null;
     private required : list<string> = new list<string>();
-    private tolerance : decimal = 0;
-    private oldest : decimal = 0 - 1;
+    private tolerance : double = 0;
+    private oldest : double = 0 - 1;
     private expiry_needed : bool = true;
-    private moment : decimal = 0 - 1;
+    private moment : double = 0 - 1;
     private source : clock = system_clock.instance;
     private limits : jws_limits = new jws_limits();
 
@@ -131,7 +131,7 @@ class jwt_verifier {
     }
 
     /** trust a symmetric secret (for HS256 / HS384 / HS512) */
-    def secret(bytes: _int8[]) : self {
+    def secret(bytes: char[]) : self {
         trusted.add(jwk.of_secret(bytes));
         return self;
     }
@@ -139,7 +139,7 @@ class jwt_verifier {
     /** trust every key of a set */
     def keys(key_set: jwk_set) : self {
         all : list<jwk> = key_set.keys();
-        for(i : _int64 = 0; i < all.size(); i++) { trusted.add(all.at(i)); }
+        for(i : long = 0; i < all.size(); i++) { trusted.add(all.at(i)); }
         return self;
     }
 
@@ -179,14 +179,14 @@ class jwt_verifier {
     }
 
     /** seconds of tolerance for exp, nbf and iat (0 by default; 30 to 60 is usual) */
-    def leeway(seconds: decimal) : self {
+    def leeway(seconds: double) : self {
         if(seconds < 0) { throw new illegal_argument_exception("the leeway cannot be negative"); }
         tolerance = seconds;
         return self;
     }
 
     /** the token's iat must be no more than this many seconds ago (it must have an iat) */
-    def max_age(seconds: decimal) : self {
+    def max_age(seconds: double) : self {
         oldest = seconds;
         return self;
     }
@@ -198,7 +198,7 @@ class jwt_verifier {
     }
 
     /** check the claims at this time (seconds since 1970) instead of now */
-    def at_time(seconds: decimal) : self {
+    def at_time(seconds: double) : self {
         moment = seconds;
         return self;
     }
@@ -209,13 +209,13 @@ class jwt_verifier {
     }
 
     /** the longest token in characters (16384 by default) */
-    def max_size(characters: _int64) : self {
+    def max_size(characters: long) : self {
         limits.most_size = characters;
         return self;
     }
 
     /** the smallest RSA key in bits (2048 by default) */
-    def min_rsa_bits(bits: _int64) : self {
+    def min_rsa_bits(bits: long) : self {
         limits.min_rsa_bits = bits;
         return self;
     }
@@ -226,14 +226,14 @@ class jwt_verifier {
         candidates : list<jwk> = trusted;
         if(provider != null) {
             candidates = new list<jwk>();
-            for(i : _int64 = 0; i < trusted.size(); i++) { candidates.add(trusted.at(i)); }
+            for(i : long = 0; i < trusted.size(); i++) { candidates.add(trusted.at(i)); }
             kid_value : json_value? = jws.peek_header(token).find("kid");
             if(kid_value != null && kid_value!!.is_string()) {
                 found : jwk? = provider!!.find(kid_value!!.as_string());
                 if(found != null) { candidates.add(found!!); }
             } else if(kid_value == null) {
                 all : list<jwk> = provider!!.keys().keys();
-                for(i : _int64 = 0; i < all.size(); i++) { candidates.add(all.at(i)); }
+                for(i : long = 0; i < all.size(); i++) { candidates.add(all.at(i)); }
             }
         }
         result : jws_result = jws.verify(token, algorithms, candidates, limits);
@@ -250,9 +250,9 @@ class jwt_verifier {
     }
 
     private def check_claims(head: json_value, body: json_value) {
-        now : decimal = moment;
+        now : double = moment;
         if(now < 0) { now = pki_util.seconds_of(source); }
-        for(i : _int64 = 0; i < required.size(); i++) {
+        for(i : long = 0; i < required.size(); i++) {
             if(!body.has(required.at(i))) { throw new token_exception("missing_claim", "the token has no " + required.at(i)); }
         }
         if(wanted_type != null) {
@@ -293,14 +293,14 @@ class jwt_verifier {
         if(aud != null) {
             if(!aud!!.is_string() && !aud!!.is_array()) { throw new token_exception("malformed", "aud must be a text or an array of texts"); }
             if(aud!!.is_array()) {
-                for(i : _int64 = 0; i < aud!!.size(); i++) { if(!aud!!.at(i).is_string()) { throw new token_exception("malformed", "aud must hold texts"); } }
+                for(i : long = 0; i < aud!!.size(); i++) { if(!aud!!.at(i).is_string()) { throw new token_exception("malformed", "aud must hold texts"); } }
             }
         }
         if(audiences.size() > 0) {
             if(aud == null) { throw new token_exception("audience", "the token has no audience"); }
             matched : bool = false;
             if(aud!!.is_string()) { matched = audiences.contains(aud!!.as_string()); }
-            else { for(i : _int64 = 0; i < aud!!.size(); i++) { if(audiences.contains(aud!!.at(i).as_string())) { matched = true; } } }
+            else { for(i : long = 0; i < aud!!.size(); i++) { if(audiences.contains(aud!!.at(i).as_string())) { matched = true; } } }
             if(!matched) { throw new token_exception("audience", "the token is not for this audience"); }
         }
     }
@@ -321,8 +321,8 @@ class jwt_verifier {
  */
 class jwt {
     /** a claims object with iss, sub, aud, iat, nbf, exp (iat + lifetime) and a random jti; null `issuer`, `subject` or `audience` leave that claim out */
-    static def claims(issuer: string?, subject: string?, audience: string?, lifetime_seconds: _int64, source: clock) : json_value {
-        now : _int64 = pki_util.seconds_of(source);
+    static def claims(issuer: string?, subject: string?, audience: string?, lifetime_seconds: long, source: clock) : json_value {
+        now : long = pki_util.seconds_of(source);
         made := json_value.new_object();
         if(issuer != null) { made.put_string("iss", issuer!!); }
         if(subject != null) { made.put_string("sub", subject!!); }
@@ -376,30 +376,30 @@ class jwt {
  */
 class jwks_client {
     /** how long a fetched set is kept without a Cache-Control hint (seconds) */
-    ttl : _int64 = 600;
+    ttl : long = 600;
     /** the shortest time between two fetches caused by an unknown kid (seconds) */
-    min_refresh : _int64 = 30;
+    min_refresh : long = 30;
     /** how long after its expiry a set may still be used when the provider cannot be reached (seconds) */
-    stale_for : _int64 = 3600;
+    stale_for : long = 3600;
     /** the bounds for a Cache-Control max-age (seconds) */
-    min_ttl : _int64 = 60;
-    max_ttl : _int64 = 86400;
+    min_ttl : long = 60;
+    max_ttl : long = 86400;
     /** the largest answer taken (bytes) */
-    most_bytes : _int64 = 1048576;
+    most_bytes : long = 1048576;
     /** use the answer's Cache-Control max-age */
     follow_cache_control : bool = true;
     /** milliseconds to wait for the provider */
-    timeout : _int64 = 10000;
+    timeout : long = 10000;
 
     private address : string;
     private engine : http_engine;
     private source : clock;
     private insecure : bool = false;
     private current : jwk_set? = null;
-    private fetched_at : _int64 = 0 - 1;
-    private expires_at : _int64 = 0;
-    private tried_at : _int64 = 0 - 1;
-    private fetch_count : _int64 = 0;
+    private fetched_at : long = 0 - 1;
+    private expires_at : long = 0;
+    private tried_at : long = 0 - 1;
+    private fetch_count : long = 0;
 
     /** a client for this address using a new http client and the system clock */
     jwks_client(address: string) {
@@ -421,12 +421,12 @@ class jwks_client {
     }
 
     /** how many times the provider was asked */
-    def fetches() : _int64 { return fetch_count; }
+    def fetches() : long { return fetch_count; }
 
     /** the current key set, fetched when there is none or it is too old; token_exception("key") when it cannot be had */
     def keys() : jwk_set {
         lock(self) {
-            now : _int64 = pki_util.seconds_of(source);
+            now : long = pki_util.seconds_of(source);
             if(current != null && now < expires_at) { return current!!; }
             return refresh(now);
         }
@@ -436,7 +436,7 @@ class jwks_client {
     /** the key with this id; fetches again when it is unknown and the last fetch is older than min_refresh; null when it is still not there */
     def find(kid: string) : jwk? {
         lock(self) {
-            now : _int64 = pki_util.seconds_of(source);
+            now : long = pki_util.seconds_of(source);
             if(current == null || now >= expires_at) { refresh(now); }
             found : jwk? = current!!.find(kid);
             if(found != null) { return found; }
@@ -454,7 +454,7 @@ class jwks_client {
         lock(self) { expires_at = 0; }
     }
 
-    private def refresh(now: _int64) : jwk_set {
+    private def refresh(now: long) : jwk_set {
         tried_at = now;
         try {
             made : jwk_set = fetch();
@@ -468,7 +468,7 @@ class jwks_client {
         }
     }
 
-    private last_ttl : _int64 = 600;
+    private last_ttl : long = 600;
 
     private def fetch() : jwk_set {
         if(!address.starts_with("https://") && !(insecure && address.starts_with("http://"))) {
@@ -479,7 +479,7 @@ class jwks_client {
         try {
             asked := new http_request("GET", address);
             asked.header("Accept", "application/json, application/jwk-set+json");
-            asked.timeout(timeout);
+            asked.silence_timeout(timeout);
             answer = engine.send(asked);
         } catch(e: exception) {
             throw new token_exception("key", "fetching " + address + " failed: " + e.get_message());
@@ -492,7 +492,7 @@ class jwks_client {
         if(follow_cache_control) {
             hint : string? = answer.header("Cache-Control");
             if(hint != null) {
-                seconds : _int64 = max_age_of(hint!!);
+                seconds : long = max_age_of(hint!!);
                 if(seconds >= 0) {
                     last_ttl = seconds;
                     if(last_ttl < min_ttl) { last_ttl = min_ttl; }
@@ -504,12 +504,12 @@ class jwks_client {
     }
 
     /** the max-age of a Cache-Control value; -1 when there is none (or "no-store" / "no-cache": those are not obeyed as zero, the bounds apply) */
-    static def max_age_of(value: string) : _int64 {
+    static def max_age_of(value: string) : long {
         text : string = io_strings.to_lower(value);
-        at : _int64 = pki_util.find(text, "max-age=");
+        at : long = pki_util.find(text, "max-age=");
         if(at < 0) { return 0 - 1; }
         digits : string = "";
-        i : _int64 = at + 8;
+        i : long = at + 8;
         while(i < text.size() && text.data!![i] >= 48 && text.data!![i] <= 57 && digits.size() < 9) {
             digits = digits + io_strings.from_char(text.data!![i] & 0xFF);
             i++;

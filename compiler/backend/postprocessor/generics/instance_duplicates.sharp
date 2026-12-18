@@ -38,7 +38,7 @@ import (
  *      E0331   two functions with one name and the same parameter types
  *      E0332   two constructors with the same parameter types
  *      E0333   two `init(x)` conversion blocks with the same parameter types
- *              (`class g<T> { init(x: T) { }  init(y: _int64) { } }` as g<_int64>)
+ *              (`class g<T> { init(x: T) { }  init(y: long) { } }` as g<long>)
  *
  * Called for every class made from another (members.sharp); a class as
  * written was checked by stage 4 and is left alone.
@@ -51,15 +51,15 @@ def check_instance_duplicates(prog: sharp_program, instance: sharp_class) {
     // are ever compared: the cost is the number of overloads, not the square
     // of the number of functions.
     names : scope = instance.members!!;
-    for(i : _int64 = 0; i < names.ordered.size(); i++) {
+    for(i : long = 0; i < names.ordered.size(); i++) {
         declared := names.ordered.at(i);
 
         // everything with this name is looked at together, when the first of them comes by
         same_name : list<sharp_declaration> = names.find(declared.name)!!;
         if(same_name.size() < 2 || same_name.at(0) != declared) { continue; }
 
-        for(second : _int64 = 1; second < same_name.size(); second++) {
-            for(first : _int64 = 0; first < second; first++) {
+        for(second : long = 1; second < same_name.size(); second++) {
+            for(first : long = 0; first < second; first++) {
                 if(report_if_same_in_instance(prog, instance, same_name.at(first), same_name.at(second))) {
                     break;      // one message for the second is enough
                 }
@@ -76,14 +76,14 @@ def check_instance_duplicates(prog: sharp_program, instance: sharp_class) {
  */
 def check_instance_init_blocks(prog: sharp_program, instance: sharp_class) {
     blocks := instance.init_blocks;
-    for(second : _int64 = 1; second < blocks.size(); second++) {
+    for(second : long = 1; second < blocks.size(); second++) {
         later := blocks.at(second);
         if(later.parameters.size() == 0 || later.declared_twice == 1) { continue; }     // `init { }`; or E0333 as written
-        for(first : _int64 = 0; first < second; first++) {
+        for(first : long = 0; first < second; first++) {
             earlier := blocks.at(first);
             if(earlier.parameters.size() == 0 || earlier.declared_twice == 1) { continue; }
             if(!certainly_same_parameters(earlier, later)) { continue; }
-            later.declared_twice = 1;       // not a second choice for `v : g<_int64> = 5;` (no E0503 on top)
+            later.declared_twice = 1;       // not a second choice for `v : g<long> = 5;` (no E0503 on top)
             report_duplicate_in_instance(prog, instance, earlier, later);
             break;
         }
@@ -92,9 +92,9 @@ def check_instance_init_blocks(prog: sharp_program, instance: sharp_class) {
 
 /** report `second` when, in this instance, it cannot be told apart from `first`; 1 when it was reported */
 def report_if_same_in_instance(prog: sharp_program, instance: sharp_class, first: sharp_declaration,
-                               second: sharp_declaration) : _int64 {
-    both_functions : _int64 = first.kind == D_FUNCTION && second.kind == D_FUNCTION;
-    both_constructors : _int64 = first.kind == D_CONSTRUCTOR && second.kind == D_CONSTRUCTOR;
+                               second: sharp_declaration) : long {
+    both_functions : long = first.kind == D_FUNCTION && second.kind == D_FUNCTION;
+    both_constructors : long = first.kind == D_CONSTRUCTOR && second.kind == D_CONSTRUCTOR;
     if(both_functions == 0 && both_constructors == 0) { return 0; }
 
     earlier : sharp_function = first as sharp_function;
@@ -114,9 +114,9 @@ def report_if_same_in_instance(prog: sharp_program, instance: sharp_class, first
  * could not be resolved counts as DIFFERENT here: two functions are only
  * "declared twice" when that is certain.
  */
-def certainly_same_parameters(a: sharp_function, b: sharp_function) : _int64 {
+def certainly_same_parameters(a: sharp_function, b: sharp_function) : long {
     if(a.parameters.size() != b.parameters.size()) { return 0; }
-    for(i : _int64 = 0; i < a.parameters.size(); i++) {
+    for(i : long = 0; i < a.parameters.size(); i++) {
         left := a.parameters.at(i).value_type;
         right := b.parameters.at(i).value_type;
         if(left == null || right == null) { return 0; }

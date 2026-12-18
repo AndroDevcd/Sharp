@@ -59,19 +59,19 @@ import (
  *      entered with a stored return address, left by `brh`).
  */
 
-const WAY_RETURN   : _int64 = 1;
-const WAY_BREAK    : _int64 = 2;
-const WAY_CONTINUE : _int64 = 3;
+const WAY_RETURN   : long = 1;
+const WAY_BREAK    : long = 2;
+const WAY_CONTINUE : long = 3;
 
 /** one way out of a `try` with a finally: where its stub begins and the rest of the way after the try */
 class way_out {
-    kind : _int64;                      // WAY_...
+    kind : long;                      // WAY_...
     loop : bound_statement?;            // the loop a break / continue goes to; null for a return
-    label : _int64;                     // where the stub begins
+    label : long;                     // where the stub begins
     leaves : list<bound_statement>;     // the `leaves` of the jump that first asked for it ...
-    at : _int64;                        // ... and the try's position in it: the rest of the way is leaves[at + 1 ..]
+    at : long;                        // ... and the try's position in it: the rest of the way is leaves[at + 1 ..]
 
-    way_out(kind: _int64, loop: bound_statement?, label: _int64, leaves: list<bound_statement>, at: _int64) {
+    way_out(kind: long, loop: bound_statement?, label: long, leaves: list<bound_statement>, at: long) {
         self->kind = kind;
         self->loop = loop;
         self->label = label;
@@ -91,8 +91,8 @@ class try_exits {
     }
 
     /** the label of the stub for this way out; the first jump that asks makes it */
-    def stub_label(b: ir_builder, kind: _int64, loop: bound_statement?, leaves: list<bound_statement>, at: _int64) : _int64 {
-        for(i : _int64 = 0; i < ways.size(); i++) {
+    def stub_label(b: ir_builder, kind: long, loop: bound_statement?, leaves: list<bound_statement>, at: long) : long {
+        for(i : long = 0; i < ways.size(); i++) {
             known := ways.at(i);
             if(known.kind == kind && known.loop == loop) { return known.label; }
         }
@@ -107,9 +107,9 @@ class try_exits {
  * lock until the first `try` with a finally, then jump to that try's stub;
  * with none left, the final jump.
  */
-def leave_by(g: generator, kind: _int64, loop: bound_statement?, leaves: list<bound_statement>, from: _int64,
-             unit: source_unit, node: _int64) {
-    for(i : _int64 = from; i < leaves.size(); i++) {
+def leave_by(g: generator, kind: long, loop: bound_statement?, leaves: list<bound_statement>, from: long,
+             unit: source_unit, node: long) {
+    for(i : long = from; i < leaves.size(); i++) {
         passed := leaves.at(i);
         if(passed.kind == BS_LOCK) {
             held := (passed as bound_lock).held;
@@ -126,14 +126,14 @@ def leave_by(g: generator, kind: _int64, loop: bound_statement?, leaves: list<bo
 
 /** the try's record of ways out, while its block or handlers are being generated; null otherwise */
 def exits_of(g: generator, statement: bound_try) : try_exits? {
-    for(i : _int64 = g.finally_tries.size() - 1; i >= 0; i--) {
+    for(i : long = g.finally_tries.size() - 1; i >= 0; i--) {
         if(g.finally_tries.at(i).statement == statement) { return g.finally_tries.at(i); }
     }
     return null;
 }
 
 /** the end of a way out: the return (of the hidden return slot, for a function with a result), or the loop's jump */
-def final_jump(g: generator, kind: _int64, loop: bound_statement?, unit: source_unit, node: _int64) {
+def final_jump(g: generator, kind: long, loop: bound_statement?, unit: source_unit, node: long) {
     if(kind == WAY_RETURN) {
         if(g.made.returns_value()) {
             returned := g.b.emit(IR_RETURN_VALUE);
@@ -148,8 +148,8 @@ def final_jump(g: generator, kind: _int64, loop: bound_statement?, unit: source_
 }
 
 /** where a `break` (the loop's end) or a `continue` (its next round) of a loop around this statement goes */
-def loop_label(g: generator, kind: _int64, loop: bound_statement?, unit: source_unit, node: _int64) : _int64 {
-    for(i : _int64 = g.loops.size() - 1; i >= 0; i--) {
+def loop_label(g: generator, kind: long, loop: bound_statement?, unit: source_unit, node: long) : long {
+    for(i : long = g.loops.size() - 1; i >= 0; i--) {
         if(g.loops.at(i) == loop) {
             if(kind == WAY_BREAK) { return g.break_labels.at(i); }
             return g.continue_labels.at(i);

@@ -7,7 +7,7 @@ mod std;
  * static: `character.is_digit('7')`.
  *
  * A character is its code, a plain number: a literal ('a') or what
- * `text.char_at(i)` and `text.data[i]` give (for a `char` object: its
+ * `text.char_at(i)` and `text.data[i]` give (for a `char_ref` object: its
  * `value`, or the same questions asked of the object - `c.is_digit()`).
  * A question is answered with a bool; a conversion gives the code.
  *
@@ -20,19 +20,19 @@ mod std;
 class character {
 
     /** true if `c` is one of the digits '0' to '9'. */
-    static def is_digit(c: _int64): bool {
+    static def is_digit(c: long): bool {
         return c >= '0' && c <= '9';
     }
 
     /** true if `c` is an ASCII letter, 'a'-'z' or 'A'-'Z'. */
-    static def is_letter(c: _int64): bool {
-        v : _int64 = c;
+    static def is_letter(c: long): bool {
+        v : long = c;
         return (v >= 'a' && v <= 'z') || (v >= 'A' && v <= 'Z');
     }
 
     /** true if `c` is an ASCII letter or a digit. */
-    static def is_letter_or_digit(c: _int64): bool {
-        v : _int64 = c;
+    static def is_letter_or_digit(c: long): bool {
+        v : long = c;
         return (v >= 'a' && v <= 'z') || (v >= 'A' && v <= 'Z') || (v >= '0' && v <= '9');
     }
 
@@ -40,48 +40,48 @@ class character {
      * true if `c` is whitespace: space, tab (9), line feed (10), vertical tab
      * (11), form feed (12) or carriage return (13).
      */
-    static def is_whitespace(c: _int64): bool {
-        v : _int64 = c;
+    static def is_whitespace(c: long): bool {
+        v : long = c;
         return v == ' ' || (v >= 9 && v <= 13);
     }
 
     /** true if `c` is a capital letter 'A'-'Z'. */
-    static def is_upper(c: _int64): bool {
+    static def is_upper(c: long): bool {
         return c >= 'A' && c <= 'Z';
     }
 
     /** true if `c` is a small letter 'a'-'z'. */
-    static def is_lower(c: _int64): bool {
+    static def is_lower(c: long): bool {
         return c >= 'a' && c <= 'z';
     }
 
     /** The capital letter for a small letter; any other character is returned unchanged. */
-    static def to_upper(c: _int64): _int64 {
-        v : _int64 = c;
+    static def to_upper(c: long): long {
+        v : long = c;
         if(v >= 'a' && v <= 'z') return v - 32;
         return v;
     }
 
     /** The small letter for a capital letter; any other character is returned unchanged. */
-    static def to_lower(c: _int64): _int64 {
-        v : _int64 = c;
+    static def to_lower(c: long): long {
+        v : long = c;
         if(v >= 'A' && v <= 'Z') return v + 32;
         return v;
     }
 
     /** true if `c` is a hexadecimal digit: '0'-'9', 'a'-'f' or 'A'-'F'. */
-    static def is_hex_digit(c: _int64): bool {
-        v : _int64 = c;
+    static def is_hex_digit(c: long): bool {
+        v : long = c;
         return (v >= '0' && v <= '9') || (v >= 'a' && v <= 'f') || (v >= 'A' && v <= 'F');
     }
 
     /** true if `c` is an octal digit '0'-'7'. */
-    static def is_octal_digit(c: _int64): bool {
+    static def is_octal_digit(c: long): bool {
         return c >= '0' && c <= '7';
     }
 
     /** true if `c` is a binary digit, '0' or '1'. */
-    static def is_binary_digit(c: _int64): bool {
+    static def is_binary_digit(c: long): bool {
         return c == '0' || c == '1';
     }
 
@@ -90,40 +90,40 @@ class character {
      * character that is not a letter or a digit ( ! " # $ % & ' ( ) * + , - . /
      * : ; < = > ? @ [ \ ] ^ _ ` { | } ~ ). The space is not punctuation.
      */
-    static def is_punctuation(c: _int64): bool {
-        v : _int64 = c;
+    static def is_punctuation(c: long): bool {
+        v : long = c;
         return (v >= 33 && v <= 47) || (v >= 58 && v <= 64) || (v >= 91 && v <= 96) || (v >= 123 && v <= 126);
     }
 
     /** true if `c` is an ASCII control character: code 0 to 31, or 127 (delete). Tab and newline are control characters. */
-    static def is_control(c: _int64): bool {
-        v : _int64 = c;
+    static def is_control(c: long): bool {
+        v : long = c;
         return (v >= 0 && v <= 31) || v == 127;
     }
 
     /** true if `c` is a visible ASCII character or the space: code 32 to 126. */
-    static def is_printable(c: _int64): bool {
+    static def is_printable(c: long): bool {
         return c >= 32 && c <= 126;
     }
 
     /** true if `c` is an ASCII character: code 0 to 127. */
-    static def is_ascii(c: _int64): bool {
+    static def is_ascii(c: long): bool {
         return c >= 0 && c <= 127;
     }
 
     /** true if `c` is one of the vowels a e i o u, capital or small. */
-    static def is_vowel(c: _int64): bool {
-        v : _int64 = to_lower(c);
+    static def is_vowel(c: long): bool {
+        v : long = to_lower(c);
         return v == 'a' || v == 'e' || v == 'i' || v == 'o' || v == 'u';
     }
 
     /** true if a name in a program may START with `c`: a letter or the underscore. */
-    static def is_identifier_start(c: _int64): bool {
+    static def is_identifier_start(c: long): bool {
         return is_letter(c) || c == '_';
     }
 
     /** true if `c` may appear INSIDE a name in a program: a letter, a digit or the underscore. */
-    static def is_identifier_part(c: _int64): bool {
+    static def is_identifier_part(c: long): bool {
         return is_letter_or_digit(c) || c == '_';
     }
 
@@ -131,8 +131,8 @@ class character {
      * The value of `c` as a decimal digit: 0 to 9 for '0' to '9'.
      * Returns -1 if `c` is not a digit (it never throws).
      */
-    static def digit_value(c: _int64): _int64 {
-        v : _int64 = c;
+    static def digit_value(c: long): long {
+        v : long = c;
         if(v >= '0' && v <= '9') return v - '0';
         return -1;
     }
@@ -144,12 +144,12 @@ class character {
      * radix ('8' in radix 8, 'g' in radix 16).
      * Throws illegal_argument_exception if radix is not between 2 and 36.
      */
-    static def digit_value(c: _int64, radix: _int64): _int64 {
+    static def digit_value(c: long, radix: long): long {
         if(radix < 2 || radix > 36)
             throw new illegal_argument_exception("digit_value: radix must be between 2 and 36, but was $radix");
 
-        v : _int64 = c;
-        digit : _int64 = -1;
+        v : long = c;
+        digit : long = -1;
         if(v >= '0' && v <= '9') digit = v - '0';
         else if(v >= 'a' && v <= 'z') digit = v - 'a' + 10;
         else if(v >= 'A' && v <= 'Z') digit = v - 'A' + 10;
@@ -164,7 +164,7 @@ class character {
      * Throws illegal_argument_exception if radix is not between 2 and 36 or
      * value is not between 0 and radix - 1.
      */
-    static def for_digit(value: _int64, radix: _int64): _int64 {
+    static def for_digit(value: long, radix: long): long {
         if(radix < 2 || radix > 36)
             throw new illegal_argument_exception("for_digit: radix must be between 2 and 36, but was $radix");
         if(value < 0 || value >= radix)
@@ -175,23 +175,23 @@ class character {
     }
 
     /** true if `a` and `b` are the same character when capital and small ASCII letters are treated as equal. */
-    static def equals_ignore_case(a: _int64, b: _int64): bool {
+    static def equals_ignore_case(a: long, b: long): bool {
         return to_lower(a) == to_lower(b);
     }
 
     /** A string holding just the character `c`. */
-    static def to_string(c: _int64): string {
-        return new string(c as _int8);
+    static def to_string(c: long): string {
+        return new string(c as char);
     }
 
     /** A string holding the character `c` `count` times; "" for a count of 0 or less. */
-    static def repeat(c: _int64, count: _int64): string {
-        n : _int64 = count;
+    static def repeat(c: long, count: long): string {
+        n : long = count;
         if(n <= 0) return new string();
 
-        buffer := new _int8[n];
-        v : _int64 = c;
-        for(i : _int64 = 0; i < n; i++) {
+        buffer := new char[n];
+        v : long = c;
+        for(i : long = 0; i < n; i++) {
             buffer[i] = v;
         }
         return new string(buffer);

@@ -19,46 +19,46 @@ import ( std.testing )
 
 class text_from_outside {
     static empty : string = "";
-    static zero : _int64 = 0;
-    static calls : _int64 = 0;
+    static zero : long = 0;
+    static calls : long = 0;
 }
 
 /** the same text and number, by a way the compiler cannot follow */
 def unknown_text(text: string) : string { return text + text_from_outside.empty; }
-def unknown_whole(n: _int64) : _int64 { return n + text_from_outside.zero; }
+def unknown_whole(n: long) : long { return n + text_from_outside.zero; }
 
 class named_width {
     name : string;
-    width : _int64 = 0;
+    width : long = 0;
 
-    named_width(name: string, width: _int64) {
+    named_width(name: string, width: long) {
         self->name = name;
         self->width = width;
     }
 }
 
-def vowels_in(text: string) : _int64 {
-    count : _int64 = 0;
-    for(i : _int64 = 0; i < text.size(); i++) {
+def vowels_in(text: string) : long {
+    count : long = 0;
+    for(i : long = 0; i < text.size(); i++) {
         c := text.data[i];
         if(c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u') { count++; }
     }
     return count;
 }
 
-def is_width(key: string) : _int64 {
+def is_width(key: string) : long {
     if(key == "width") { return 1; }
     return 0;
 }
 
-def numbered(prefix: string, n: _int64) : string { return prefix + n; }
+def numbered(prefix: string, n: long) : string { return prefix + n; }
 
 def around(a: string, b: string) : string { return a + b + a; }
 
 def initials(full: string) : string {
     out : string = "";
-    take : _int64 = 1;
-    for(i : _int64 = 0; i < full.size(); i++) {
+    take : long = 1;
+    for(i : long = 0; i < full.size(); i++) {
         c := full.data[i];
         if(c == ' ') { take = 1; }
         else if(take == 1) {
@@ -71,37 +71,37 @@ def initials(full: string) : string {
 
 def quiet(text: string) : string { return text.to_lower(); }
 
-def has(text: string, part: string) : _int64 {
+def has(text: string, part: string) : long {
     if(text.find(part)) { return 1; }
     return 0;
 }
 
-def starts(text: string, part: string) : _int64 {
+def starts(text: string, part: string) : long {
     if(text.starts_with(part)) { return 1; }
     return 0;
 }
 
-def ends(text: string, part: string) : _int64 {
+def ends(text: string, part: string) : long {
     if(text.ends_with(part)) { return 1; }
     return 0;
 }
 
-def hashed(text: string) : _int64 { return text.hash_code(); }
+def hashed(text: string) : long { return text.hash_code(); }
 
-def third_character(text: string) : _int64 { return text.at(2).value; }
+def third_character(text: string) : long { return text.at(2); }
 
 def made_width(name: string) : named_width { return new named_width(name + "!", name.size() + 1); }
 
-def repeated(piece: string, times: _int64) : string {
+def repeated(piece: string, times: long) : string {
     out : string = "";
-    for(i : _int64 = 0; i < times; i++) { out = out + piece; }
+    for(i : long = 0; i < times; i++) { out = out + piece; }
     return out;
 }
 
 /** as the VM has it: `new T[0]` is null; `"".data` is not */
-def nothing_made(n: _int64) : _int64 {
-    seen : _int64 = 0;
-    made := new _int64[n];
+def nothing_made(n: long) : long {
+    seen : long = 0;
+    made := new long[n];
     if(made == null) { seen += 1; }
     empty := new string("");
     if(empty.data == null) { seen += 10; }
@@ -109,16 +109,16 @@ def nothing_made(n: _int64) : _int64 {
 }
 
 // ---- what must not be worked out in a way that shows
-def first_character(text: _int8[]) : _int64 { return text[0]; }
+def first_character(text: char[]) : long { return text[0]; }
 
-def stamped(text: _int8[]) : _int64 {
+def stamped(text: char[]) : long {
     text[0] = 'X';
     return text[0];
 }
 
 def itself(text: string) : string { return text; }
 
-def counted(text: string) : _int64 {
+def counted(text: string) : long {
     text_from_outside.calls++;
     return text.size();
 }
@@ -203,9 +203,9 @@ tests "suite.language.compile_time_text" {
     }
 
     test "a text worked out is a new text every time" {
-        total : _int64 = 0;
-        for(round : _int64 = 0; round < 3; round++) {
-            made : _int8[] = numbered("id-", 42).data!!;
+        total : long = 0;
+        for(round : long = 0; round < 3; round++) {
+            made : char[] = numbered("id-", 42).data!!;
             total += made[0];
         }
         expect(total).should_be(3 * 'i');
@@ -223,13 +223,13 @@ tests "suite.language.compile_time_text" {
     }
 
     test "a text written into before the call is read as it is then" {
-        buffer : _int8[] = "abc";
+        buffer : char[] = "abc";
         buffer[0] = 'z';
         expect(first_character(buffer)).should_be('z');
     }
 
     test "a function that writes into the text it is handed still does" {
-        buffer : _int8[] = "abc";
+        buffer : char[] = "abc";
         expect(stamped(buffer)).should_be('X');
         expect(buffer[0]).should_be('X');
     }
@@ -248,7 +248,7 @@ tests "suite.language.compile_time_text" {
     }
 
     test "a call that raises still raises, when it runs" {
-        raised : _int64 = 0;
+        raised : long = 0;
         try {
             cut_past_the_end("abc");
         } catch(e: exception) {

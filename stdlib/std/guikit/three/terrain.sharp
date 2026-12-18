@@ -40,31 +40,31 @@ import (
  * its heights moved.)
  */
 class terrain base thing {
-    side : decimal = 0;             // metres along one edge
-    squares : _int64 = 0;           // squares along one edge
-    heights : decimal[];            // the height at every corner of the grid, row after row along z
+    side : double = 0;             // metres along one edge
+    squares : long = 0;           // squares along one edge
+    heights : double[];            // the height at every corner of the grid, row after row along z
 
-    terrain(size: decimal, cells: _int64, rise: (decimal, decimal)(decimal)) {
+    terrain(size: double, cells: long, rise: (double, double)(double)) {
         stage.adopt(self);
         if(cells < 1) { cells = 1; }
         side = size;
         squares = cells;
-        heights = new decimal[(cells + 1) * (cells + 1)];
+        heights = new double[(cells + 1) * (cells + 1)];
 
         land := new mesh();
-        step : decimal = size / cells;
-        for(j : _int64 = 0; j <= cells; j++) {
-            for(i : _int64 = 0; i <= cells; i++) {
-                high : decimal = rise(i * step, j * step);
+        step : double = size / cells;
+        for(j : long = 0; j <= cells; j++) {
+            for(i : long = 0; i <= cells; i++) {
+                high : double = rise(i * step, j * step);
                 heights[j * (cells + 1) + i] = high;
-                at : _int64 = land.corner(i * step, high, j * step);
+                at : long = land.corner(i * step, high, j * step);
                 land.texture_point(at, 1.0 * i / cells, 1.0 * j / cells);
             }
         }
-        row : _int64 = cells + 1;
-        for(j : _int64 = 0; j < cells; j++) {
-            for(i : _int64 = 0; i < cells; i++) {
-                here : _int64 = j * row + i;
+        row : long = cells + 1;
+        for(j : long = 0; j < cells; j++) {
+            for(i : long = 0; i < cells; i++) {
+                here : long = j * row + i;
                 land.triangle(here, here + row, here + 1);
                 land.triangle(here + 1, here + row, here + row + 1);
             }
@@ -81,30 +81,30 @@ class terrain base thing {
      * no seam. (What endless land is made of. It is not put into the scene
      * being written: add(...) it.)
      */
-    terrain(size: decimal, cells: _int64, around: decimal[]) {
+    terrain(size: double, cells: long, around: double[]) {
         side = size;
         squares = cells;
-        heights = new decimal[(cells + 1) * (cells + 1)];
+        heights = new double[(cells + 1) * (cells + 1)];
 
         land := new mesh();
-        step : decimal = size / cells;
-        wide : _int64 = cells + 3;
-        for(j : _int64 = 0; j <= cells; j++) {
-            for(i : _int64 = 0; i <= cells; i++) {
-                here : _int64 = (j + 1) * wide + i + 1;
-                high : decimal = around[here];
+        step : double = size / cells;
+        wide : long = cells + 3;
+        for(j : long = 0; j <= cells; j++) {
+            for(i : long = 0; i <= cells; i++) {
+                here : long = (j + 1) * wide + i + 1;
+                high : double = around[here];
                 heights[j * (cells + 1) + i] = high;
                 // (it faces away from the way it rises, to the east and to the south)
-                nx : decimal = (around[here - 1] - around[here + 1]) / (step * 2);
-                nz : decimal = (around[here - wide] - around[here + wide]) / (step * 2);
-                length : decimal = sqrt(nx * nx + 1 + nz * nz);
+                nx : double = (around[here - 1] - around[here + 1]) / (step * 2);
+                nz : double = (around[here - wide] - around[here + wide]) / (step * 2);
+                length : double = sqrt(nx * nx + 1 + nz * nz);
                 land.corner(i * step, high, j * step, nx / length, 1 / length, nz / length, 1.0 * i / cells, 1.0 * j / cells);
             }
         }
-        row : _int64 = cells + 1;
-        for(j : _int64 = 0; j < cells; j++) {
-            for(i : _int64 = 0; i < cells; i++) {
-                here : _int64 = j * row + i;
+        row : long = cells + 1;
+        for(j : long = 0; j < cells; j++) {
+            for(i : long = 0; i < cells; i++) {
+                here : long = j * row + i;
                 land.triangle(here, here + row, here + 1);
                 land.triangle(here + 1, here + row, here + row + 1);
             }
@@ -113,33 +113,33 @@ class terrain base thing {
     }
 
     /** how high the land is at (px, pz) of the scene */
-    def land_height(px: decimal, pz: decimal) : decimal {
-        step : decimal = side / squares;
-        gx : decimal = (px - x) / step;
-        gz : decimal = (pz - z) / step;
+    def land_height(px: double, pz: double) : double {
+        step : double = side / squares;
+        gx : double = (px - x) / step;
+        gz : double = (pz - z) / step;
         if(gx < 0) { gx = 0; }
         if(gz < 0) { gz = 0; }
         if(gx > squares) { gx = squares; }
         if(gz > squares) { gz = squares; }
-        i : _int64 = gx;
-        j : _int64 = gz;
+        i : long = gx;
+        j : long = gz;
         if(i >= squares) { i = squares - 1; }
         if(j >= squares) { j = squares - 1; }
-        fx : decimal = gx - i;
-        fz : decimal = gz - j;
-        row : _int64 = squares + 1;
-        a : decimal = heights[j * row + i];
-        b : decimal = heights[j * row + i + 1];
-        c : decimal = heights[(j + 1) * row + i];
-        d : decimal = heights[(j + 1) * row + i + 1];
+        fx : double = gx - i;
+        fz : double = gz - j;
+        row : long = squares + 1;
+        a : double = heights[j * row + i];
+        b : double = heights[j * row + i + 1];
+        c : double = heights[(j + 1) * row + i];
+        d : double = heights[(j + 1) * row + i + 1];
         return y + a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
     }
 
     /** how steep the land is at (px, pz): 0 flat, 1 rising a metre for every metre across, more for a cliff */
-    def steep_at(px: decimal, pz: decimal) : decimal {
-        step : decimal = side / squares;
-        east : decimal = (land_height(px + step, pz) - land_height(px - step, pz)) / (step * 2);
-        south : decimal = (land_height(px, pz + step) - land_height(px, pz - step)) / (step * 2);
+    def steep_at(px: double, pz: double) : double {
+        step : double = side / squares;
+        east : double = (land_height(px + step, pz) - land_height(px - step, pz)) / (step * 2);
+        south : double = (land_height(px, pz + step) - land_height(px, pz - step)) / (step * 2);
         return sqrt(east * east + south * south);
     }
 
@@ -148,12 +148,12 @@ class terrain base thing {
      * every corner of the grid, given the height there and how steep it is
      * (as steep_at). Returns the land.
      */
-    def colored(paint: (decimal, decimal)(_int64)) : self {
+    def colored(paint: (double, double)(long)) : self {
         land := shape!!;
-        step : decimal = side / squares;
-        row : _int64 = squares + 1;
-        for(j : _int64 = 0; j <= squares; j++) {
-            for(i : _int64 = 0; i <= squares; i++) {
+        step : double = side / squares;
+        row : long = squares + 1;
+        for(j : long = 0; j <= squares; j++) {
+            for(i : long = 0; i <= squares; i++) {
                 land.tint(j * row + i, paint(heights[j * row + i], steep_at(x + i * step, z + j * step)));
             }
         }
@@ -194,26 +194,26 @@ class terrain base thing {
  */
 class scattering base thing {
     original : thing;
-    wanted : _int64 = 0;
+    wanted : long = 0;
     land : thing? = null;
-    lowest : decimal = 0 - 1000000;
-    highest : decimal = 1000000;
-    steepest : decimal = 1000000;
-    least_steep : decimal = 0;
+    lowest : double = 0 - 1000000;
+    highest : double = 1000000;
+    steepest : double = 1000000;
+    least_steep : double = 0;
     area_set : bool = false;
-    x0 : decimal = 0;
-    z0 : decimal = 0;
-    x1 : decimal = 100;
-    z1 : decimal = 100;
-    smallest : decimal = 0.8;
-    largest : decimal = 1.25;
-    arrangement : decimal = 1;
+    x0 : double = 0;
+    z0 : double = 0;
+    x1 : double = 100;
+    z1 : double = 100;
+    smallest : double = 0.8;
+    largest : double = 1.25;
+    arrangement : double = 1;
     cheaper : thing? = null;
-    private clearings : decimal[] = new decimal[3 * 16];       // x z radius of each place kept clear
-    private clearing_count : _int64 = 0;
+    private clearings : double[] = new double[3 * 16];       // x z radius of each place kept clear
+    private clearing_count : long = 0;
     private placed : bool = false;
 
-    scattering(of: thing, how_many: _int64) {
+    scattering(of: thing, how_many: long) {
         stage.adopt(self);
         original = of;
         wanted = how_many;
@@ -231,27 +231,27 @@ class scattering base thing {
         return self;
     }
 
-    def between(low: decimal, high: decimal) : self {
+    def between(low: double, high: double) : self {
         lowest = low;
         highest = high;
         placed = false;
         return self;
     }
 
-    def slopes(most: decimal) : self {
+    def slopes(most: double) : self {
         steepest = most;
         placed = false;
         return self;
     }
 
     /** only where the land is at least this steep (as steep_at): what stands on a cliff's face */
-    def steeper(least: decimal) : self {
+    def steeper(least: double) : self {
         least_steep = least;
         placed = false;
         return self;
     }
 
-    def within(from_x: decimal, from_z: decimal, to_x: decimal, to_z: decimal) : self {
+    def within(from_x: double, from_z: double, to_x: double, to_z: double) : self {
         area_set = true;
         x0 = from_x;
         z0 = from_z;
@@ -262,7 +262,7 @@ class scattering base thing {
     }
 
     /** keep the ground within `radius` metres of (px, pz) clear (up to sixteen such places) */
-    def clear_of(px: decimal, pz: decimal, radius: decimal) : self {
+    def clear_of(px: double, pz: double, radius: double) : self {
         if(clearing_count < 16) {
             clearings[clearing_count * 3] = px;
             clearings[clearing_count * 3 + 1] = pz;
@@ -273,21 +273,21 @@ class scattering base thing {
         return self;
     }
 
-    def sizes(least: decimal, most: decimal) : self {
+    def sizes(least: double, most: double) : self {
         smallest = least;
         largest = most;
         placed = false;
         return self;
     }
 
-    def seed(n: decimal) : self {
+    def seed(n: double) : self {
         arrangement = n;
         placed = false;
         return self;
     }
 
     /** beyond `from` metres draw `simpler` in the original's place */
-    def far(simpler: thing, from: decimal) : self {
+    def far(simpler: thing, from: double) : self {
         cheaper = simpler;
         far_from = from;
         if(simpler.parent != null) { simpler.parent!!.remove(simpler); }
@@ -296,8 +296,8 @@ class scattering base thing {
     }
 
     /** a number from 0 to 1 that looks random and is always the same for the same n */
-    private static def chance(n: decimal) : decimal {
-        v : decimal = sin(n * 12.9898) * 43758.5453;
+    private static def chance(n: double) : double {
+        v : double = sin(n * 12.9898) * 43758.5453;
         return v - floor(v);
     }
 
@@ -332,31 +332,31 @@ class scattering base thing {
         key : string = "" + wanted + " " + arrangement + " " + x0 + " " + z0 + " " + x1 + " " + z1 + " " + lowest + " "
             + highest + " " + steepest + " " + least_steep + " " + smallest + " " + largest;
         if(land != null) { key = key + " on " + land!!.model + " " + land!!.x + " " + land!!.y + " " + land!!.z; }
-        for(c : _int64 = 0; c < clearing_count * 3; c++) { key = key + " " + clearings[c]; }
-        known : _int64 = copies_store.find(key);
+        for(c : long = 0; c < clearing_count * 3; c++) { key = key + " " + clearings[c]; }
+        known : long = copies_store.find(key);
         if(known != 0) {
             copies = known;
             return;
         }
 
-        places := new decimal[wanted * 5];
-        found : _int64 = 0;
-        tries : _int64 = 0;
+        places := new double[wanted * 5];
+        found : long = 0;
+        tries : long = 0;
         steps_ground : terrain? = null;
         if(land != null && land is terrain) { steps_ground = land as terrain; }
         wide_ground : endless? = null;
         if(land != null && land is endless) { wide_ground = land as endless; }
         ask_steep : bool = steepest < 1000 || least_steep > 0;
         while(found < wanted && tries < wanted * 30) {
-            n : decimal = arrangement * 7919 + tries * 3;
+            n : double = arrangement * 7919 + tries * 3;
             tries = tries + 1;
-            px : decimal = x0 + (x1 - x0) * chance(n);
-            pz : decimal = z0 + (z1 - z0) * chance(n + 1);
-            py : decimal = 0;
+            px : double = x0 + (x1 - x0) * chance(n);
+            pz : double = z0 + (z1 - z0) * chance(n + 1);
+            py : double = 0;
             kept_clear : bool = false;
-            for(c : _int64 = 0; c < clearing_count; c++) {
-                cx : decimal = px - clearings[c * 3];
-                cz : decimal = pz - clearings[c * 3 + 1];
+            for(c : long = 0; c < clearing_count; c++) {
+                cx : double = px - clearings[c * 3];
+                cz : double = pz - clearings[c * 3 + 1];
                 if(cx * cx + cz * cz < clearings[c * 3 + 2] * clearings[c * 3 + 2]) { kept_clear = true; }
             }
             if(kept_clear) { continue; }
@@ -368,11 +368,11 @@ class scattering base thing {
                 py = part != null ? part!!.land_height(px, pz) : land!!.height_at(px, pz);
                 if(py < lowest || py > highest) { continue; }
                 if(ask_steep && (part != null || wide_ground != null)) {
-                    steep : decimal = part != null ? part!!.steep_at(px, pz) : wide_ground!!.steep_at(px, pz);
+                    steep : double = part != null ? part!!.steep_at(px, pz) : wide_ground!!.steep_at(px, pz);
                     if(steep > steepest || steep < least_steep) { continue; }
                 }
             }
-            at : _int64 = found * 5;
+            at : long = found * 5;
             places[at] = px;
             places[at + 1] = py;
             places[at + 2] = pz;
@@ -392,7 +392,7 @@ class scattering base thing {
      * they are shown again. (Endless land does this for each piece it leaves
      * far behind, so that a long journey does not fill the machine.)
      */
-    static def forget_within(from_x: decimal, from_z: decimal, to_x: decimal, to_z: decimal) {
+    static def forget_within(from_x: double, from_z: double, to_x: double, to_z: double) {
         copies_store.drop_within(from_x, from_z, to_x, to_z);
     }
 }
@@ -400,22 +400,22 @@ class scattering base thing {
 /** the places of scattered copies that are already on the graphics card, by the question that made them */
 local stable class copies_store {
     private static keys : list<string> = new list<string>();
-    private static ids : list<long> = new list<long>();
-    private static areas : decimal[] = new decimal[4 * 64];     // the area each was scattered over: x0 z0 x1 z1
+    private static ids : list<long_ref> = new list<long_ref>();
+    private static areas : double[] = new double[4 * 64];     // the area each was scattered over: x0 z0 x1 z1
 
-    static def find(key: string) : _int64 {
-        count : _int64 = keys.size();
-        for(i : _int64 = 0; i < count; i++) {
+    static def find(key: string) : long {
+        count : long = keys.size();
+        for(i : long = 0; i < count; i++) {
             if(keys.at(i) == key) { return ids.at(i).value; }
         }
         return 0;
     }
 
-    static def keep(key: string, id: _int64, x0: decimal, z0: decimal, x1: decimal, z1: decimal) {
-        at : _int64 = keys.size() * 4;
+    static def keep(key: string, id: long, x0: double, z0: double, x1: double, z1: double) {
+        at : long = keys.size() * 4;
         if(at + 4 > sizeof(areas)) {
-            more := new decimal[sizeof(areas) * 2];
-            for(i : _int64 = 0; i < at; i++) { more[i] = areas[i]; }
+            more := new double[sizeof(areas) * 2];
+            for(i : long = 0; i < at; i++) { more[i] = areas[i]; }
             areas = more;
         }
         areas[at] = x0;
@@ -423,22 +423,22 @@ local stable class copies_store {
         areas[at + 2] = x1;
         areas[at + 3] = z1;
         keys.add(key);
-        ids.add(new long(id));
+        ids.add(new long_ref(id));
     }
 
     /** forget every one whose area lies inside this one */
-    static def drop_within(x0: decimal, z0: decimal, x1: decimal, z1: decimal) {
-        count : _int64 = keys.size();
+    static def drop_within(x0: double, z0: double, x1: double, z1: double) {
+        count : long = keys.size();
         kept_keys := new list<string>();
-        kept_ids := new list<long>();
-        kept : _int64 = 0;
-        for(i : _int64 = 0; i < count; i++) {
-            at : _int64 = i * 4;
+        kept_ids := new list<long_ref>();
+        kept : long = 0;
+        for(i : long = 0; i < count; i++) {
+            at : long = i * 4;
             if(areas[at] >= x0 && areas[at + 1] >= z0 && areas[at + 2] <= x1 && areas[at + 3] <= z1) {
                 g3_drop(0, ids.at(i).value);
                 continue;
             }
-            for(k : _int64 = 0; k < 4; k++) { areas[kept * 4 + k] = areas[at + k]; }
+            for(k : long = 0; k < 4; k++) { areas[kept * 4 + k] = areas[at + k]; }
             kept_keys.add(keys.at(i));
             kept_ids.add(ids.at(i));
             kept = kept + 1;

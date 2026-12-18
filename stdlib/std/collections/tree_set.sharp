@@ -25,7 +25,7 @@ mod std.collections;
  * It is built on `tree_map` (an AVL tree; each element is a key).
  *
  * Limitation: the element type has to be an object type; native types such
- * as `decimal` cannot be used as T.
+ * as `double` cannot be used as T.
  */
 class tree_set<T> : loopable<T>, iterable<T> {
     /** the elements are the keys of this map (each key maps to itself) */
@@ -36,12 +36,12 @@ class tree_set<T> : loopable<T>, iterable<T> {
      *
      * @param compare the ordering of the elements, see the class comment
      */
-    tree_set(compare: (T, T)(decimal)) {
+    tree_set(compare: (T, T)(double)) {
         members = new tree_map<T, T>(compare);
     }
 
     /** Number of elements. O(1). */
-    def size() : _int64 {
+    def size() : long {
         return members.size();
     }
 
@@ -65,10 +65,10 @@ class tree_set<T> : loopable<T>, iterable<T> {
      *
      * @return how many elements were actually added
      */
-    def add_all(elements: list<T>) : _int64 {
-        added : _int64 = 0;
-        n : _int64 = elements.size();
-        for(i : _int64 = 0; i < n; i++)
+    def add_all(elements: list<T>) : long {
+        added : long = 0;
+        n : long = elements.size();
+        for(i : long = 0; i < n; i++)
             if(add(elements.at(i))) added++;
         return added;
     }
@@ -169,7 +169,7 @@ class tree_set<T> : loopable<T>, iterable<T> {
         result := new list<T>();
         items := members.key_array();
         compare := members.comparison();
-        for(i : _int64 = 0; i < sizeof(items); i++) {
+        for(i : long = 0; i < sizeof(items); i++) {
             if(compare(items[i], to) >= 0) break;
             result.add(items[i]);
         }
@@ -221,9 +221,9 @@ class tree_set<T> : loopable<T>, iterable<T> {
     /** An iterator over a snapshot of the elements in descending order. O(n) to create. */
     def descending_iterator() : iterator<T> {
         items := members.key_array();
-        n : _int64 = sizeof(items);
+        n : long = sizeof(items);
         reversed := new T[n];
-        for(i : _int64 = 0; i < n; i++)
+        for(i : long = 0; i < n; i++)
             reversed[i] = items[n - 1 - i];
         return new array_iterator<T>(reversed);
     }

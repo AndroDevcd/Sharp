@@ -51,22 +51,22 @@ mod main;
  */
 
 class holder {
-    value : _int64 = 0;
-    items : _int64[];
-    holder() { items = new _int64[4]; }
+    value : long = 0;
+    items : long[];
+    holder() { items = new long[4]; }
 }
 
-def raise_if(a: _int64) : _int64 {
+def raise_if(a: long) : long {
     if(a > 2) { throw new exception("too big"); }
     return a;
 }
 
-def zero() : _int64 { return 0; }
+def zero() : long { return 0; }
 
 /** values a catch reads were set right before something raised */
-def stages(limit: _int64) : _int64 {
-    stage : _int64 = 0;
-    seen : _int64 = 0;
+def stages(limit: long) : long {
+    stage : long = 0;
+    seen : long = 0;
     try {
         stage = 1;
         seen = seen + raise_if(limit);
@@ -81,8 +81,8 @@ def stages(limit: _int64) : _int64 {
     return stage * 100 + seen + 50;
 }
 
-def with_finally(limit: _int64) : _int64 {
-    result : _int64 = 1;
+def with_finally(limit: long) : long {
+    result : long = 1;
     try {
         result = 2;
         raise_if(limit);
@@ -95,8 +95,8 @@ def with_finally(limit: _int64) : _int64 {
     return result;
 }
 
-def finally_passes(limit: _int64, h: holder) : _int64 {
-    step : _int64 = 0;
+def finally_passes(limit: long, h: holder) : long {
+    step : long = 0;
     try {
         step = 1;
         try {
@@ -114,10 +114,10 @@ def finally_passes(limit: _int64, h: holder) : _int64 {
     return step;
 }
 
-def loop_with_try(n: _int64) : _int64 {
-    total : _int64 = 0;
-    last : _int64 = 0 - 1;
-    for(i : _int64 = 0; i < n; i++) {
+def loop_with_try(n: long) : long {
+    total : long = 0;
+    last : long = 0 - 1;
+    for(i : long = 0; i < n; i++) {
         try {
             last = i;
             total = total + raise_if(i);
@@ -132,9 +132,9 @@ def loop_with_try(n: _int64) : _int64 {
     return total * 1000 + last;
 }
 
-def element_in_try(a: _int64[], at: _int64) : _int64 {
-    got : _int64 = 0 - 1;
-    k : _int64 = 10;
+def element_in_try(a: long[], at: long) : long {
+    got : long = 0 - 1;
+    k : long = 10;
     try {
         k = 20;
         got = a[at];
@@ -145,9 +145,9 @@ def element_in_try(a: _int64[], at: _int64) : _int64 {
     return got + k;
 }
 
-def remainder_in_try(a: _int64, b: _int64) : _int64 {
-    k : _int64 = 1;
-    result : _int64 = 0;
+def remainder_in_try(a: long, b: long) : long {
+    k : long = 1;
+    result : long = 0;
     try {
         k = 2;
         result = a % b;
@@ -158,8 +158,8 @@ def remainder_in_try(a: _int64, b: _int64) : _int64 {
     return result * 10 + k;
 }
 
-def null_field_in_try(h: holder?) : _int64 {
-    k : _int64 = 1;
+def null_field_in_try(h: holder?) : long {
+    k : long = 1;
     try {
         k = 2;
         k = h!!.value;
@@ -169,8 +169,8 @@ def null_field_in_try(h: holder?) : _int64 {
     return k;
 }
 
-def cast_in_try(o: object) : _int64 {
-    k : _int64 = 1;
+def cast_in_try(o: object) : long {
+    k : long = 1;
     try {
         k = 2;
         h := o as holder;
@@ -181,8 +181,8 @@ def cast_in_try(o: object) : _int64 {
     }
 }
 
-def rethrown(a: _int64) : _int64 {
-    k : _int64 = 0;
+def rethrown(a: long) : long {
+    k : long = 0;
     try {
         try {
             k = 1;
@@ -198,8 +198,8 @@ def rethrown(a: _int64) : _int64 {
     return k;
 }
 
-def known_in_try() : _int64 {
-    a : _int64 = 5;
+def known_in_try() : long {
+    a : long = 5;
     try {
         a = 6;
         raise_if(3);
@@ -212,7 +212,7 @@ def known_in_try() : _int64 {
     return 2;
 }
 
-def return_in_try(a: _int64, h: holder) : _int64 {
+def return_in_try(a: long, h: holder) : long {
     try {
         if(a == 1) { return 10; }
         raise_if(a);
@@ -225,7 +225,7 @@ def return_in_try(a: _int64, h: holder) : _int64 {
 }
 
 def main() {
-    for(i : _int64 = 0; i < 5; i++) { show(stages(i)); }
+    for(i : long = 0; i < 5; i++) { show(stages(i)); }
     show(with_finally(0));
     show(with_finally(9));
     h := new holder();
@@ -234,7 +234,7 @@ def main() {
     show(finally_passes(9, h));
     show(h.value);
     show(loop_with_try(9));
-    a := new _int64[3];
+    a := new long[3];
     a[1] = 4;
     show(element_in_try(a, 1));
     show(element_in_try(a, 3));
@@ -254,7 +254,7 @@ def main() {
     show(return_in_try(3, h));
     show(h.value);
     show(raise_if(1));
-    b := new _int64[2];
+    b := new long[2];
     try { show(b[zero() + 2]); } catch(e: exception) { show(0 - 99); }
     show(99);
 }

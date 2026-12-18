@@ -22,8 +22,8 @@ import (
  */
 
 class typed_work {
-    static boxes_made : _int64 = 0;
-    static parts_made : _int64 = 0;
+    static boxes_made : long = 0;
+    static parts_made : long = 0;
 }
 
 // ---------------------------------------------------------------- above
@@ -42,7 +42,7 @@ class typed_label base typed_holder<string> {
 
 interface typed_source<t> {
     def next() : t?;
-    def left() : _int64;
+    def left() : long;
 }
 
 /** extends an interface WITH a type argument */
@@ -61,7 +61,7 @@ alias typed_label as typed_tag;
 
 class typed_outer {
     class typed_inner {
-        def depth() : _int64 { return 2; }
+        def depth() : long { return 2; }
     }
     def inner() : typed_inner { return new typed_inner(); }
 }
@@ -70,7 +70,7 @@ class typed_outer {
 
 class typed_part {
     typed_part() { typed_work.parts_made = typed_work.parts_made + 1; }
-    def weight() : _int64 { return 5; }
+    def weight() : long { return 5; }
 }
 
 /** a class with a type parameter that injects - one field's type uses the parameter */
@@ -84,7 +84,7 @@ class typed_box<t> {
         typed_work.boxes_made = typed_work.boxes_made + 1;
     }
 
-    def weighs() : _int64 { return part.weight() + (inside.filled() ? 1 : 0); }
+    def weighs() : long { return part.weight() + (inside.filled() ? 1 : 0); }
     def put(item: t) { inside.keep(item); }
 }
 
@@ -98,9 +98,9 @@ component typed_parts {
 
 class typed_desk {
     /** parameters with the names the written class uses for its own locals */
-    def take(args: string, sharp_mock_args: _int64, made: string) : string { return args + made; }
+    def take(args: string, sharp_mock_args: long, made: string) : string { return args + made; }
     def turn(on: bool) : bool { return on; }
-    def level() : _int64? { return 4; }
+    def level() : long? { return 4; }
     def ready() : bool? { return true; }
     def anything() : object { return "real"; }
 }
@@ -109,9 +109,9 @@ class typed_desk {
 class typed_crate {
     inject part : typed_part;
     made : string = "";
-    parts : _int64 = 0;
+    parts : long = 0;
 
-    typed_crate(made: string, parts: _int64, sharp_subject_made: _int64) {
+    typed_crate(made: string, parts: long, sharp_subject_made: long) {
         self->made = made;
         self->parts = parts;
     }
@@ -174,8 +174,8 @@ tests "suite.library.testing.subject_typed" {
 
     tests "subjects" {
         test "a class with a type parameter: made by its constructor, its injected fields mocks" {
-            before_boxes : _int64 = typed_work.boxes_made;
-            before_parts : _int64 = typed_work.parts_made;
+            before_boxes : long = typed_work.boxes_made;
+            before_parts : long = typed_work.parts_made;
             box := subject<typed_box<string>>("fragile");
             expect(box.label).should_be("fragile");
             expect(typed_work.boxes_made - before_boxes).should_be(1);

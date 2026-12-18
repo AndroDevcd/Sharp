@@ -6,7 +6,7 @@
  *   (SharpLineIndentProvider). The answer is the formatter's own rule (Indentation.kt) for the
  *   text up to that line, so what Enter gives is what Reformat Code would leave:
  *
- *       def area() : decimal {|         Enter ->   one level in
+ *       def area() : double {|         Enter ->   one level in
  *       return row(|                    Enter ->   one level in
  *           .padding(8)|                Enter ->   the same as this chain line (the chain goes on)
  *       total := first +|               Enter ->   one level in (the statement goes on)

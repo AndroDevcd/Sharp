@@ -12,11 +12,11 @@ folders; not in git).
    tests vanish with no diagnostic; alone it says only "no main". Hit by markdown and mustache, both lost builds to it.
    Either no nesting, or an error at end of file inside a comment (Rust nests and reports).
    `markdown/repro_nested_comment.sharp:4`, `mustache/findings/unclosed_comment.sharp:9`.
-2. **A ternary of two text literals has type `_int8[]`, not `string`.** `(flag ? "a" : "b") + "x"` is E0513
+2. **A ternary of two text literals has type `char[]`, not `string`.** `(flag ? "a" : "b") + "x"` is E0513
    "`+` cannot be used on an array"; with string variables it works. Hit by markdown and cli.
    `markdown/repro_ternary_literals.sharp:6`, `cli/exp4/ternary_literals.sharp:16`.
-3. **`string_builder.append(n)` with an `_int64` appends the CHARACTER with that code**, silently taking the
-   `append(_int8)` overload. qrcode lost a fixture to it. A number should append its digits, or the narrowing should
+3. **`string_builder.append(n)` with an `long` appends the CHARACTER with that code**, silently taking the
+   `append(char)` overload. qrcode lost a fixture to it. A number should append its digits, or the narrowing should
    be refused. `qrcode/append_number.sharp:10`.
 4. **No way to write a control character in a string.** `"\x1b"`, `"\u001b"`, `"\e"`, `"\u0000"`, `"\u0001"`,
    `"\u0080"`, `"\xEF"` are all E0114 "not an escape", while `"é"`, `"�"` compile: `\u` is refused by code
@@ -30,7 +30,7 @@ folders; not in git).
    also imports std.time: std.time's wins, and the error reads "expected `calendar` ... found `calendar` ... does not
    inherit from `calendar`" with no module named. ics renamed its class to `ics_calendar`. (The third time a
    same-name import costs a port: see the abyssal findings.) `ics_repro/same_name/`.
-7. **`list<decimal[]>` (an array as a generic argument) silently stops the generators.** In the package build
+7. **`list<double[]>` (an array as a generic argument) silently stops the generators.** In the package build
    build/generators was never made and `@embed` classes lost `text()` / `bytes()`, reported only as "has no member
    named text"; the reduced case also shows E0357, the package build did not. pdf lost a long bisection.
    Related: E0357's six errors point into stdlib's list.sharp / loopable.sharp, not at the user's line (fulltext).
@@ -92,7 +92,7 @@ folders; not in git).
 ## Reserved words that are ordinary domain names
 
 `get`, `set`, `single`, `mod`, `inline`, `base` (even as a parameter), `object`, `is`, `component`, `local`, `when`,
-`decimal` (as a function name), `alias` (hit while writing hone's help). Every port renamed something; `get`/`set`/`single`/`component`/`local`/`base` were
+`double` (as a function name), `alias` (hit while writing hone's help). Every port renamed something; `get`/`set`/`single`/`component`/`local`/`base` were
 the surprises. The errors (E0100/E0101) are clear and suggest a name.
 
 ## Facts, not faults, that cost time
@@ -120,7 +120,7 @@ From barcode (reproductions under the session scratchpad wave3/barcode/repro):
   library cannot offer both a path and a file form (barcode takes a path; qrcode takes a file: inconsistent).
 - A literal `$` followed by a letter: `"$A"` interpolates (E0400), `"\$A"` was E0114 (`"$$A"` did give `$A`).
   FIXED 2026-12-14: `\$` is an escape in every string.
-- Known again: `single` reserved; `"" + an _int8` appends a character; a lambda inside call parentheses.
+- Known again: `single` reserved; `"" + an char` appends a character; a lambda inside call parentheses.
 
 From big_decimal (reproductions under the session scratchpad wave3/big_decimal):
 - THE BUILD CACHE IGNORES A CHANGED @embed FILE: change the embedded file, rebuild, the program still holds the old
@@ -133,5 +133,5 @@ From big_decimal (reproductions under the session scratchpad wave3/big_decimal):
 From sse:
 - The comment at stdlib/std/net/http/http_server.sharp:1203 (assigning a quoted text "changes the string it shares")
   does not reproduce on 0.7.8 (locals, fields, method results, split parts; -O and not): stale since immutable strings.
-- `new string(_int8[]?, _int64, _int64)` refused (E0506) in test code but accepted in unused library code (same cause
+- `new string(char[]?, long, long)` refused (E0506) in test code but accepted in unused library code (same cause
   as above).

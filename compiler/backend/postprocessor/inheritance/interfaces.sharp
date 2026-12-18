@@ -26,7 +26,7 @@ import (
  *      E0325   the same interface twice    class circle : printable, printable
  *
  * A generic interface may be listed several times with DIFFERENT type
- * arguments - `class both : comparable<int>, comparable<string>` are two
+ * arguments - `class both : comparable<int_ref>, comparable<string>` are two
  * interfaces, each asking for its own `compare`. Only the same interface with
  * the same arguments is "twice". (For a generic class, `: comparable<A>,
  * comparable<B>` can still turn out to be the same interface in one instance;
@@ -35,9 +35,9 @@ import (
  * (Whether the class DEFINES what its interfaces ask for: overrides.sharp.)
  */
 def link_interfaces(prog: sharp_program, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) {
+    for(i : long = 0; i < prog.all_classes.size(); i++) {
         declared := prog.all_classes.at(i);
-        for(j : _int64 = 0; j < declared.interface_types.size(); j++) {
+        for(j : long = 0; j < declared.interface_types.size(); j++) {
             add_interface(declared, declared.interface_types.at(j), problems);
         }
     }
@@ -49,10 +49,10 @@ def link_interfaces(prog: sharp_program, problems: list<diagnostic>) {
  * named type is a plain class (not an array, not an interface or enum), and
  * when taking it makes no circle (`class a : b` and `class b : a`).
  */
-def can_take_as_base(declared: sharp_class, named: sharp_declaration?, plain: _int64) : _int64 {
+def can_take_as_base(declared: sharp_class, named: sharp_declaration?, plain: long) : long {
     if(named == null || named!!.kind != D_CLASS || declared.kind != D_CLASS || declared.base_type != null || plain == 0) { return 0; }
     up : sharp_class? = named as sharp_class;
-    for(depth : _int64 = 0; up != null && depth < 256; depth++) {
+    for(depth : long = 0; up != null && depth < 256; depth++) {
         if(up == declared) { return 0; }
         up = up!!.base_class;
     }
@@ -90,7 +90,7 @@ def add_interface(declared: sharp_class, written: sharp_type, problems: list<dia
                             + "`, and a class has one base class only");
             }
         } else if(seen.type.form == TYPE_NATIVE || seen.is_array == 1) {
-            // `alias _int64 as num;  class c : num { }`: a number (or an array) where an interface belongs
+            // `alias long as num;  class c : num { }`: a number (or an array) where an interface belongs
             what := "the number type `" + seen.type.to_text() + "`";
             if(seen.type.form != TYPE_NATIVE) { what = "an array type"; }
             if(seen.is_array == 1) { what = "an array type"; }
@@ -120,7 +120,7 @@ def add_interface(declared: sharp_class, written: sharp_type, problems: list<dia
     }
 
     found : sharp_class = named as sharp_class;
-    for(i : _int64 = 0; i < declared.interfaces.size(); i++) {
+    for(i : long = 0; i < declared.interfaces.size(); i++) {
         if(declared.interfaces.at(i) == found
            && same_type_arguments(declared.interface_bindings.at(i).arguments, seen.type.arguments)) {
             problems.add(error_at_node("E0325", "`" + declared.name + "` lists the interface `" + found.name + "` twice",
@@ -136,9 +136,9 @@ def add_interface(declared: sharp_class, written: sharp_type, problems: list<dia
 }
 
 /** are two lists of written type arguments the same types, one by one? (two empty lists are) */
-def same_type_arguments(first: list<sharp_type>, second: list<sharp_type>) : _int64 {
+def same_type_arguments(first: list<sharp_type>, second: list<sharp_type>) : long {
     if(first.size() != second.size()) { return 0; }
-    for(i : _int64 = 0; i < first.size(); i++) {
+    for(i : long = 0; i < first.size(); i++) {
         if(!same_type(first.at(i), second.at(i), null, 0)) { return 0; }
     }
     return 1;

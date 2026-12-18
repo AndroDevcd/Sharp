@@ -9,7 +9,7 @@ import ( std.testing, std.io, std.data, std.crypto, std.time, std.net, std.pki, 
  */
 
 /** the time the fixtures' good tokens are valid at (between their nbf 1700000000 and exp 1800000000) */
-def mid() : _int64 { return 1750000000; }
+def mid() : long { return 1750000000; }
 
 def pub(json: string) : jwk { return jwk.parse(json); }
 
@@ -37,10 +37,10 @@ def hs_token(header_text: string, payload_text: string) : string {
 
 class fake_provider : http_engine {
     body : string = "";
-    status : _int64 = 200;
+    status : long = 200;
     cache_control : string? = null;
     fails : bool = false;
-    calls : _int64 = 0;
+    calls : long = 0;
     last_address : string = "";
 
     override def send(asked: http_request) : http_response {
@@ -75,7 +75,7 @@ tests "suite.library.pki.jwt_tokens" {
         test "RFC 7515 A.1: signing the same input gives the same signature" {
             key := jwk.of_secret(pki_util.base64url_decode("AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-1qS0gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow", "k"));
             input : string = "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ";
-            signature : _int8[] = jws.sign_input("HS256", key, input.data!!, new jws_limits());
+            signature : char[] = jws.sign_input("HS256", key, input.data!!, new jws_limits());
             expect(pki_util.base64url_encode(signature)).should_be("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk");
         }
         test "RFC 7515 A.1: a changed payload byte does not verify" {
@@ -126,7 +126,7 @@ tests "suite.library.pki.jwt_tokens" {
         test "PyJWT's HMAC tokens verify" {
             algs := new string[] { "HS256", "HS384", "HS512" };
             tokens := new string[] { jwt_fixtures.token_HS256, jwt_fixtures.token_HS384, jwt_fixtures.token_HS512 };
-            for(i : _int64 = 0; i < 3; i++) {
+            for(i : long = 0; i < 3; i++) {
                 claims : jwt_claims = verifier_with(algs[i], jwt_fixtures.hs_jwk).verify(tokens[i]);
                 expect(claims.algorithm()).should_be(algs[i]);
                 expect(claims.subject()!!).should_be("alice");
@@ -135,7 +135,7 @@ tests "suite.library.pki.jwt_tokens" {
         test "PyJWT's RSA tokens verify: RS256 RS384 RS512 PS256 PS384 PS512" {
             algs := new string[] { "RS256", "RS384", "RS512", "PS256", "PS384", "PS512" };
             tokens := new string[] { jwt_fixtures.token_RS256, jwt_fixtures.token_RS384, jwt_fixtures.token_RS512, jwt_fixtures.token_PS256, jwt_fixtures.token_PS384, jwt_fixtures.token_PS512 };
-            for(i : _int64 = 0; i < 6; i++) {
+            for(i : long = 0; i < 6; i++) {
                 claims : jwt_claims = verifier_with(algs[i], jwt_fixtures.rsa_jwk_public).verify(tokens[i]);
                 expect(claims.key_id()!!).should_be("rsa1");
                 expect(claims.text("role", "")).should_be("admin");
@@ -154,7 +154,7 @@ tests "suite.library.pki.jwt_tokens" {
             privates := new string[] { jwt_fixtures.ec256_jwk_private, jwt_fixtures.ec384_jwk_private, jwt_fixtures.ec521_jwk_private, jwt_fixtures.ed_jwk_private,
                 jwt_fixtures.rsa_jwk_private, jwt_fixtures.rsa_jwk_private, jwt_fixtures.rsa_jwk_private, jwt_fixtures.rsa_jwk_private, jwt_fixtures.rsa_jwk_private, jwt_fixtures.rsa_jwk_private,
                 jwt_fixtures.hs_jwk, jwt_fixtures.hs_jwk, jwt_fixtures.hs_jwk };
-            for(i : _int64 = 0; i < sizeof(names); i++) {
+            for(i : long = 0; i < sizeof(names); i++) {
                 key := jwk.parse(privates[i]);
                 token : string = jwt.sign(names[i], key, claims);
                 checking : jwk = key;
@@ -202,13 +202,13 @@ tests "suite.library.pki.jwt_tokens" {
             expect(reason_of(verifier, jwt_fixtures.token_HS256)).should_be("key");
         }
         test "a token without kid is tried against the keys that suit" {
-            verifier := new jwt_verifier().allow("HS256").key(jwk.of_secret(new _int8[40])).key(jwk.parse(jwt_fixtures.hs_jwk)).at_time(mid());
+            verifier := new jwt_verifier().allow("HS256").key(jwk.of_secret(new char[40])).key(jwk.parse(jwt_fixtures.hs_jwk)).at_time(mid());
             expect(verifier.verify(jwt_fixtures.claims_no_kid).subject()!!).should_be("alice");
         }
         test "HMAC keys shorter than the hash are refused on both sides" {
-            short := jwk.of_secret(new _int8[] { 1, 2, 3 });
-            expect_throws<token_exception>() { jws.sign("HS256", short, "x".data); };
-            weak := new jwt_verifier().allow("HS256").key(short).at_time(mid());
+            shorter := jwk.of_secret(new char[] { 1, 2, 3 });
+            expect_throws<token_exception>() { jws.sign("HS256", shorter, "x".data); };
+            weak := new jwt_verifier().allow("HS256").key(shorter).at_time(mid());
             expect(reason_of(weak, jwt_fixtures.claims_no_kid)).should_be("key");
         }
         test "an RSA key of 1024 bits is refused unless the minimum is lowered" {
@@ -284,7 +284,7 @@ tests "suite.library.pki.jwt_tokens" {
             expect(reason_of(hs_verifier(), jwt_fixtures.attack_jku)).should_be("ok");
             // a token that carries its own key does not make that key trusted
             embedded := hs_token("{\"alg\":\"HS256\",\"jwk\":{\"kty\":\"oct\",\"k\":\"AAAA\"}}", "{\"exp\":1800000000}");
-            expect(reason_of(new jwt_verifier().allow("HS256").key(jwk.of_secret(new _int8[32])).at_time(mid()), embedded)).should_be("signature");
+            expect(reason_of(new jwt_verifier().allow("HS256").key(jwk.of_secret(new char[32])).at_time(mid()), embedded)).should_be("signature");
         }
         test "crit and b64 headers are refused" {
             expect(reason_of(hs_verifier(), jwt_fixtures.attack_crit)).should_be("unsupported");
@@ -358,16 +358,16 @@ tests "suite.library.pki.jwt_tokens" {
         }
         test "huge tokens are refused before any decoding" {
             huge := new string_builder("");
-            for(i : _int64 = 0; i < 20000; i++) { huge.append("A"); }
+            for(i : long = 0; i < 20000; i++) { huge.append("A"); }
             expect(reason_of(hs_verifier(), huge.build() + "." + huge.build() + ".x")).should_be("malformed");
             // the limit can be changed
             expect(reason_of(hs_verifier().max_size(40), jwt_fixtures.token_HS256)).should_be("malformed");
         }
         test "a payload nested deeper than the limit" {
             deep := new string_builder("");
-            for(i : _int64 = 0; i < 40; i++) { deep.append("{\"a\":"); }
+            for(i : long = 0; i < 40; i++) { deep.append("{\"a\":"); }
             deep.append("1");
-            for(i : _int64 = 0; i < 40; i++) { deep.append("}"); }
+            for(i : long = 0; i < 40; i++) { deep.append("}"); }
             expect(reason_of(hs_verifier(), hs_token("{\"alg\":\"HS256\"}", "{\"exp\":1800000000,\"x\":" + deep.build() + "}"))).should_be("malformed");
         }
         test "a header or payload that is not JSON, or empty" {
@@ -386,10 +386,10 @@ tests "suite.library.pki.jwt_tokens" {
             good : string = jwt_fixtures.token_ES256;
             verifier := verifier_with("ES256", jwt_fixtures.ec256_jwk_public);
             expect(reason_of(verifier, good)).should_be("ok");
-            seed : _int64 = 12345;
-            for(i : _int64 = 0; i < 1000; i++) {
+            seed : long = 12345;
+            for(i : long = 0; i < 1000; i++) {
                 seed = (seed * 1103515245 + 12345) % 2147483648;
-                at : _int64 = seed % good.size();
+                at : long = seed % good.size();
                 if(good.data!![at] == '.') { continue; }
                 seed = (seed * 1103515245 + 12345) % 2147483648;
                 replacement : string = io_strings.from_char(65 + seed % 26);
@@ -507,7 +507,7 @@ tests "suite.library.pki.jwt_tokens" {
     tests "keys" {
         test "every kind of key reads and writes JSON again" {
             texts := new string[] { jwt_fixtures.rsa_jwk_private, jwt_fixtures.ec256_jwk_private, jwt_fixtures.ec384_jwk_private, jwt_fixtures.ec521_jwk_private, jwt_fixtures.ed_jwk_private, jwt_fixtures.hs_jwk };
-            for(i : _int64 = 0; i < sizeof(texts); i++) {
+            for(i : long = 0; i < sizeof(texts); i++) {
                 key := jwk.parse(texts[i]);
                 expect_true(key.is_private());
                 again := jwk.parse(key.to_json(true).to_string()!!);
@@ -518,7 +518,7 @@ tests "suite.library.pki.jwt_tokens" {
         }
         test "public JSON never holds private numbers" {
             texts := new string[] { jwt_fixtures.rsa_jwk_private, jwt_fixtures.ec256_jwk_private, jwt_fixtures.ed_jwk_private };
-            for(i : _int64 = 0; i < sizeof(texts); i++) {
+            for(i : long = 0; i < sizeof(texts); i++) {
                 shown : string = jwk.parse(texts[i]).to_string()!!;
                 expect_false(shown.contains("\"d\""));
                 expect_false(shown.contains("\"p\""));
@@ -570,9 +570,9 @@ tests "suite.library.pki.jwt_tokens" {
             off : json_value = good.deep_copy();
             off.put_string("y", good.member("x").as_string());
             expect_throws<token_exception>() { jwk.from_json(off); };
-            short : json_value = good.deep_copy();
-            short.put_string("x", "AAAA");
-            expect_throws<token_exception>() { jwk.from_json(short); };
+            shorter : json_value = good.deep_copy();
+            shorter.put_string("x", "AAAA");
+            expect_throws<token_exception>() { jwk.from_json(shorter); };
             other : json_value = good.deep_copy();
             other.put_string("d", json_parser.parse(jwt_fixtures.ec256_jwk_private).member("x").as_string());
             expect_throws<token_exception>() { jwk.from_json(other); };
@@ -623,13 +623,13 @@ tests "suite.library.pki.jwt_tokens" {
             expect(jwk_set.parse("{\"keys\":[]}").size()).should_be(0);
         }
         test "two keys with one kid are both kept (a rotation)" {
-            a := jwk.of_secret(new _int8[40]).with_kid("same");
-            b := jwk.of_secret(new _int8[] { 1, 2, 3 }).with_kid("same");
+            a := jwk.of_secret(new char[40]).with_kid("same");
+            b := jwk.of_secret(new char[] { 1, 2, 3 }).with_kid("same");
             keyset := new jwk_set().add(a).add(b);
             expect(keyset.find_all("same").size()).should_be(2);
         }
         test "symmetric keys are left out of the public JSON of a set" {
-            keyset := new jwk_set().add(jwk.of_secret(new _int8[40])).add(jwk.parse(jwt_fixtures.ec256_jwk_public));
+            keyset := new jwk_set().add(jwk.of_secret(new char[40])).add(jwk.parse(jwt_fixtures.ec256_jwk_public));
             expect(jwk_set.parse(keyset.to_string()!!).size()).should_be(1);
         }
     }
@@ -664,7 +664,7 @@ tests "suite.library.pki.jwt_tokens" {
             clock_at.advance(duration.of_seconds(31));
             expect_true(client.find("unknown-2") == null);
             expect(provider.calls).should_be(2);
-            for(i : _int64 = 0; i < 50; i++) { client.find("random-" + i); }
+            for(i : long = 0; i < 50; i++) { client.find("random-" + i); }
             expect(provider.calls).should_be(2);
         }
         test "a new key that appears at the provider is found after the minimum refresh" {
@@ -755,7 +755,7 @@ tests "suite.library.pki.jwt_tokens" {
             provider.body = jwt_fixtures.jwks_public;
             client := new jwks_client("https://login.test/jwks.json", provider, new manual_clock(instant.of_epoch_second(1000)));
             verifier := new jwt_verifier().allow("HS256").keys_from(client).at_time(mid());
-            for(i : _int64 = 0; i < 30; i++) {
+            for(i : long = 0; i < 30; i++) {
                 token : string = hs_token("{\"alg\":\"HS256\",\"kid\":\"fake-" + i + "\"}", "{\"exp\":1800000000}");
                 expect(reason_of(verifier, token)).should_be("key");
             }
@@ -769,7 +769,7 @@ tests "suite.library.pki.jwt_tokens" {
             others := new thread("jwks2", 1, ask_keys);
             worker.start(new object[] { client });
             others.start(new object[] { client });
-            for(i : _int64 = 0; i < 20; i++) { client.keys(); }
+            for(i : long = 0; i < 20; i++) { client.keys(); }
             worker.join();
             others.join();
             expect(provider.calls).should_be(1);
@@ -791,6 +791,6 @@ def keys_of(key: jwk) : list<jwk> {
 
 def ask_keys(args: object[]) : int {
     client : jwks_client = args[0] as jwks_client;
-    for(i : _int64 = 0; i < 20; i++) { client.keys(); }
+    for(i : long = 0; i < 20; i++) { client.keys(); }
     return 0;
 }

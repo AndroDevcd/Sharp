@@ -21,9 +21,9 @@ class array_iterator<T> : iterator<T> {
     /** the array being walked; null means "no elements" */
     private items : T[]?;
     /** index of the element the next call of next() returns */
-    private position : _int64;
+    private position : long;
     /** one past the index of the last element to return */
-    private limit : _int64;
+    private limit : long;
 
     /**
      * Walk the whole array. A null array is treated as an empty one.
@@ -41,15 +41,15 @@ class array_iterator<T> : iterator<T> {
      * @throws out_of_bounds_exception when the range is not inside the array
      *         (from < 0, to > length, or from > to)
      */
-    array_iterator(items: T[]?, from: int, to: int) {
-        length : _int64 = 0;
+    array_iterator(items: T[]?, from: long, to: long) {
+        length : long = 0;
         if(items != null) length = sizeof(items);
-        if(from.value < 0 || to.value > length || from.value > to.value)
+        if(from < 0 || to > length || from > to)
             throw new out_of_bounds_exception("array_iterator: range $from..$to is outside the array");
 
         self->items = items;
-        position = from.value;
-        limit = to.value;
+        position = from;
+        limit = to;
     }
 
     /** 1 while there are elements left. O(1). */
@@ -69,7 +69,7 @@ class array_iterator<T> : iterator<T> {
     }
 
     /** How many elements are still to be returned by next(). O(1). */
-    def remaining() : _int64 {
+    def remaining() : long {
         return limit - position;
     }
 }

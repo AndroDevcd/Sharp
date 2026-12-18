@@ -9,7 +9,7 @@ import ( std, std.io, std.testing, std.guikit.*, std.guikit.testing, soak.monito
  */
 
 /** a line of server.jsonl; `i` counts the lines, one every 10 seconds, from `t` */
-def server_text(t: _int64, i: _int64) : string {
+def server_text(t: long, i: long) : string {
     return "{\"t\":" + t + ",\"up\":" + (i * 10) + ",\"requests\":" + (i * 1000) + ",\"errors\":" + i + ",\"memory_mb\":120.5,\"memory_limit_mb\":2048,"
          + "\"pressure\":0.06,\"rss_mb\":-1,\"threads\":30,\"open_files\":-1,\"gc_collections\":" + (i * 5) + ",\"gc_full\":" + (i / 10)
          + ",\"gc_longest_ms\":4.5,\"gc_last_ms\":1.5,\"gc_total_ms\":" + (i * 2) + ",\"cpu_s\":" + (i * 3) + ",\"users\":" + (100 + i) + ",\"posts\":500,"
@@ -17,22 +17,22 @@ def server_text(t: _int64, i: _int64) : string {
 }
 
 /** a line of load.jsonl */
-def load_text(t: _int64, i: _int64, phase: string) : string {
+def load_text(t: long, i: long, phase: string) : string {
     return "{\"t\":" + t + ",\"elapsed\":" + (i * 10) + ",\"phase\":\"" + phase + "\",\"target\":10000,\"rate\":9990.5,\"sent\":" + (i * 100000)
          + ",\"ok\":" + (i * 100000 - i * 2) + ",\"failed\":" + i + ",\"timeouts\":" + i + ",\"wrong\":0,\"behind_ms\":2.5,\"p50\":0.4,\"p90\":1.1,"
          + "\"p99\":3.2,\"p999\":9.9,\"max\":40.1,\"users\":400,\"actions\":{\"feed\":4500,\"post\":1000}}";
 }
 
-def event_text(t: _int64, kind: string, text: string) : string {
+def event_text(t: long, kind: string, text: string) : string {
     return "{\"t\":" + t + ",\"kind\":\"" + kind + "\",\"text\":\"" + text + "\"}";
 }
 
 /** `count` lines of both files in `folder`, ending at `last`, ten seconds apart */
-def write_run(folder: string, count: _int64, last: _int64) {
+def write_run(folder: string, count: long, last: long) {
     servers : string = "";
     loads : string = "";
-    for(i : _int64 = 0; i < count; i++) {
-        t : _int64 = last - (count - 1 - i) * 10000;
+    for(i : long = 0; i < count; i++) {
+        t : long = last - (count - 1 - i) * 10000;
         servers = servers + server_text(t, i + 1) + "\n";
         loads = loads + load_text(t, i + 1, "steady") + "\n";
     }
@@ -41,14 +41,14 @@ def write_run(folder: string, count: _int64, last: _int64) {
 }
 
 /** a line of server.jsonl with the optional fields: the collector's window, the server's own times, the totals by status code */
-def server_more_text(t: _int64, i: _int64, c404: _int64, c5xx: _int64) : string {
+def server_more_text(t: long, i: long, c404: long, c5xx: long) : string {
     return "{\"t\":" + t + ",\"up\":" + (i * 10) + ",\"requests\":" + (i * 1000) + ",\"errors\":" + c5xx + ",\"memory_mb\":120.5,\"threads\":30,"
          + "\"cpu_s\":" + (i * 3) + ",\"gc_window_max_ms\":12.5,\"gc_slow_pauses\":2,\"srv_p50\":0.25,\"srv_p90\":0.6,\"srv_p99\":1.5,"
          + "\"srv_p999\":3.5,\"srv_max\":7.25,\"status\":{\"200\":" + (i * 900) + ",\"400\":5,\"404\":" + c404 + ",\"5xx\":" + c5xx + ",\"other\":0}}";
 }
 
 /** a line of load.jsonl with the generator's own health and the times of each action */
-def load_more_text(t: _int64, i: _int64) : string {
+def load_more_text(t: long, i: long) : string {
     return "{\"t\":" + t + ",\"elapsed\":" + (i * 10) + ",\"phase\":\"steady\",\"target\":10000,\"rate\":9990.5,\"sent\":" + (i * 100000) + ",\"ok\":" + (i * 100000)
          + ",\"p50\":0.4,\"p99\":3.2,\"actions\":{\"feed\":4500,\"post\":1000,\"search\":2000},"
          + "\"action_p50\":{\"feed\":0.7,\"post\":0.5,\"search\":1.2},\"action_p99\":{\"feed\":4.5,\"post\":9.75,\"search\":6.5},"
@@ -127,7 +127,7 @@ tests "soak.monitor" {
     tests "the_run" {
         test "lines are read, the ones that are not what the file holds are counted and skipped" {
             folder := fresh_folder();
-            now : _int64 = 1800000000000;
+            now : long = 1800000000000;
             new file(run_file(folder, "server.jsonl")).write_text(server_text(now, 1) + "\nthis is not json\n" + server_text(now + 10000, 2) + "\n");
             run := new soak_run(folder);
             expect_true(run.refresh());
@@ -151,7 +151,7 @@ tests "soak.monitor" {
 
         test "what changed since the line before is worked out, and a total that went down starts again from 0" {
             folder := fresh_folder();
-            now : _int64 = 1800000000000;
+            now : long = 1800000000000;
             new file(run_file(folder, "server.jsonl")).write_text(server_text(now, 3) + "\n" + server_text(now + 10000, 5) + "\n" + server_text(now + 20000, 1) + "\n");
             new file(run_file(folder, "load.jsonl")).write_text(load_text(now, 3, "steady") + "\n" + load_text(now + 12000, 5, "steady") + "\n");
             run := new soak_run(folder);
@@ -171,7 +171,7 @@ tests "soak.monitor" {
         test "events are kept, newest last, and only the newest ones when there are very many" {
             folder := fresh_folder();
             text : string = "";
-            for(i : _int64 = 0; i < 1000; i++) { text = text + event_text(1800000000000 + i * 1000, "error", "number " + i) + "\n"; }
+            for(i : long = 0; i < 1000; i++) { text = text + event_text(1800000000000 + i * 1000, "error", "number " + i) + "\n"; }
             new file(run_file(folder, "events.jsonl")).write_text(text);
             run := new soak_run(folder);
             run.refresh();
@@ -181,7 +181,7 @@ tests "soak.monitor" {
 
         test "a list that grew too long loses every second of its older half, the newest half stays whole" {
             items := new list<event_line>();
-            for(i : _int64 = 0; i < 100; i++) {
+            for(i : long = 0; i < 100; i++) {
                 one := new event_line();
                 one.t = i;
                 items.add(one);
@@ -199,8 +199,8 @@ tests "soak.monitor" {
         test "the time between lines is the middle gap, a stall in the middle does not change it" {
             folder := fresh_folder();
             text : string = "";
-            now : _int64 = 1800000000000;
-            for(i : _int64 = 0; i < 30; i++) { text = text + load_text(now + i * 10000 + (i > 15 ? 300000 : 0), i + 1, "steady") + "\n"; }
+            now : long = 1800000000000;
+            for(i : long = 0; i < 30; i++) { text = text + load_text(now + i * 10000 + (i > 15 ? 300000 : 0), i + 1, "steady") + "\n"; }
             new file(run_file(folder, "load.jsonl")).write_text(text);
             run := new soak_run(folder);
             run.refresh();
@@ -211,7 +211,7 @@ tests "soak.monitor" {
 
     tests "the_buckets_of_a_chart" {
         test "a day of lines becomes at most 150 buckets, and a short range keeps the width of one line" {
-            day : _int64 = 24 * 3600 * 1000;
+            day : long = 24 * 3600 * 1000;
             all := timeline.of(0 + 1000, day, 0, 10000, 150);
             expect(all.count).should_be_at_most(150);
             expect(all.width).should_be_at_least(10000);
@@ -224,14 +224,14 @@ tests "soak.monitor" {
         test "no data is one empty bucket, and a run shorter than the range is shown whole" {
             empty := timeline.of(0, 0, 0, 10000, 150);
             expect(empty.count).should_be(1);
-            short := timeline.of(5000, 65000, 3600 * 1000, 10000, 150);
-            expect(short.start).should_be(5000);
-            expect(short.count).should_be(7);
-            expect(short.place(5000)).should_be(0);
-            expect(short.place(65000)).should_be(6);
-            expect(short.place(65001)).should_be(6);
-            expect(short.place(4999)).should_be(0 - 1);
-            expect(short.place(75000)).should_be(0 - 1);
+            shorter := timeline.of(5000, 65000, 3600 * 1000, 10000, 150);
+            expect(shorter.start).should_be(5000);
+            expect(shorter.count).should_be(7);
+            expect(shorter.place(5000)).should_be(0);
+            expect(shorter.place(65000)).should_be(6);
+            expect(shorter.place(65001)).should_be(6);
+            expect(shorter.place(4999)).should_be(0 - 1);
+            expect(shorter.place(75000)).should_be(0 - 1);
         }
 
         test "the words under the axis are the time since the start of the run" {
@@ -276,7 +276,7 @@ tests "soak.monitor" {
 
         test "a series of a run has a number for every bucket, from the lines in it" {
             folder := fresh_folder();
-            now : _int64 = 1800000000000;
+            now : long = 1800000000000;
             write_run(folder, 20, now);
             run := new soak_run(folder);
             run.refresh();
@@ -293,7 +293,7 @@ tests "soak.monitor" {
     tests "a_short_range" {
         test "a short range looks at the newest lines only, and its first bucket is the line it begins with" {
             folder := fresh_folder();
-            now : _int64 = 1800000000000;
+            now : long = 1800000000000;
             write_run(folder, 400, now);
             run := new soak_run(folder);
             run.refresh();
@@ -311,7 +311,7 @@ tests "soak.monitor" {
     tests "the_newer_fields" {
         test "the optional fields of a server line are read, and a line without them says not known" {
             folder := fresh_folder();
-            now : _int64 = 1800000000000;
+            now : long = 1800000000000;
             new file(run_file(folder, "server.jsonl")).write_text(server_text(now, 1) + "\n" + server_more_text(now + 10000, 2, 14, 1) + "\n");
             run := new soak_run(folder);
             run.refresh();
@@ -347,7 +347,7 @@ tests "soak.monitor" {
 
         test "the 4xx and 5xx of a window are the change of the totals, and the totals are the sum of the codes" {
             folder := fresh_folder();
-            now : _int64 = 1800000000000;
+            now : long = 1800000000000;
             new file(run_file(folder, "server.jsonl")).write_text(server_more_text(now, 1, 10, 1) + "\n" + server_more_text(now + 10000, 2, 14, 3) + "\n"
                                                                   + server_more_text(now + 20000, 3, 14, 3) + "\n" + server_more_text(now + 30000, 4, 2, 0) + "\n");
             run := new soak_run(folder);
@@ -364,7 +364,7 @@ tests "soak.monitor" {
         }
 
         test "the totals by status code are written in the order of the codes" {
-            codes := new hash_map<string, _int64>();
+            codes := new hash_map<string, long>();
             codes.put("404", 12);
             codes.put("5xx", 0);
             codes.put("200", 1204);
@@ -373,7 +373,7 @@ tests "soak.monitor" {
 
         test "the generator's own processor time is the change of its total, and not known when a line does not say" {
             folder := fresh_folder();
-            now : _int64 = 1800000000000;
+            now : long = 1800000000000;
             new file(run_file(folder, "load.jsonl")).write_text(load_text(now, 1, "steady") + "\n" + load_more_text(now + 10000, 2) + "\n" + load_more_text(now + 20000, 3) + "\n");
             run := new soak_run(folder);
             run.refresh();
@@ -424,7 +424,7 @@ tests "soak.monitor" {
             expect(soak_run.log_known(0 - 1)).should_be(how_to_join.NO_VALUE);
             expect(soak_run.log_known(10)).should_be(1);
             folder := fresh_folder();
-            now : _int64 = 1800000000000;
+            now : long = 1800000000000;
             write_run(folder, 10, now);                                          // cpu_s: 3 seconds more every 10 seconds
             run := new soak_run(folder);
             run.refresh();
@@ -435,10 +435,10 @@ tests "soak.monitor" {
 
         test "the screen shows the new charts, the table of the actions and the generator's own health" {
             folder := fresh_folder();
-            now : _int64 = 1800000000000;
+            now : long = 1800000000000;
             servers : string = "";
             loads : string = "";
-            for(i : _int64 = 0; i < 12; i++) {
+            for(i : long = 0; i < 12; i++) {
                 servers = servers + server_more_text(now - 5000 - (11 - i) * 10000, i + 1, 10 + i, i / 4) + "\n";
                 loads = loads + load_more_text(now - 5000 - (11 - i) * 10000, i + 1) + "\n";
             }
@@ -465,7 +465,7 @@ tests "soak.monitor" {
 
         test "a run of the first version shows none of them" {
             folder := fresh_folder();
-            now : _int64 = 1800000000000;
+            now : long = 1800000000000;
             write_run(folder, 12, now - 5000);
             screen := new soak_screen(folder);
             screen.fixed_now = now;
@@ -480,7 +480,7 @@ tests "soak.monitor" {
 
     tests "is_the_run_going" {
         test "a line older than 30 seconds is a run that stopped, and a line that says done is an end" {
-            now : _int64 = 1800000000000;
+            now : long = 1800000000000;
             expect(run_status.of(0, now, false)).should_be(run_status.WAITING);
             expect(run_status.of(now - 5000, now, false)).should_be(run_status.RUNNING);
             expect(run_status.of(now - 30000, now, false)).should_be(run_status.RUNNING);
@@ -495,7 +495,7 @@ tests "soak.monitor" {
     tests "the_screen" {
         test "a run that is going: the status, the totals and the events" {
             folder := fresh_folder();
-            now : _int64 = 1800000000000;
+            now : long = 1800000000000;
             write_run(folder, 30, now - 5000);
             new file(run_file(folder, "events.jsonl")).write_text(event_text(now - 100000, "error", "first") + "\n" + event_text(now - 50000, "wrong", "second") + "\n");
             screen := new soak_screen(folder);
@@ -515,7 +515,7 @@ tests "soak.monitor" {
 
         test "the same run with no new line for a minute is STALE, and new lines make it run again" {
             folder := fresh_folder();
-            now : _int64 = 1800000000000;
+            now : long = 1800000000000;
             write_run(folder, 12, now - 5000);
             screen := new soak_screen(folder);
             screen.fixed_now = now;
@@ -532,7 +532,7 @@ tests "soak.monitor" {
 
         test "a line that says done is a run that ended" {
             folder := fresh_folder();
-            now : _int64 = 1800000000000;
+            now : long = 1800000000000;
             write_run(folder, 5, now - 5000);
             new file(run_file(folder, "load.jsonl")).append_text(load_text(now, 6, "done") + "\n");
             screen := new soak_screen(folder);
@@ -553,7 +553,7 @@ tests "soak.monitor" {
 
         test "the time range can be changed" {
             folder := fresh_folder();
-            now : _int64 = 1800000000000;
+            now : long = 1800000000000;
             write_run(folder, 400, now - 1000);
             screen := new soak_screen(folder);
             screen.fixed_now = now;
@@ -570,7 +570,7 @@ tests "soak.monitor" {
 
         test "lines that cannot be read are said, not hidden" {
             folder := fresh_folder();
-            now : _int64 = 1800000000000;
+            now : long = 1800000000000;
             write_run(folder, 3, now - 5000);
             new file(run_file(folder, "load.jsonl")).append_text("{ half a line\n");
             screen := new soak_screen(folder);

@@ -30,7 +30,7 @@ import (
  *
  *      &&:   %d = 0; c = a; jump_unless c, end; c = b; jump_unless c, end; %d = 1; end:
  */
-def logical_value(g: generator, e: bound_logical) : _int64 {
+def logical_value(g: generator, e: bound_logical) : long {
     // down the left side: `a || b || c` is `(a || b) || c`, each operator the left operand of the
     // next. Every one gets its result slot (holding the answer its left side alone would decide)
     // and its end label, outermost first - what one call of this function per operator would do,
@@ -41,7 +41,7 @@ def logical_value(g: generator, e: bound_logical) : _int64 {
     finishes := new number_list();
     link : bound_logical = e;
     while(true) {
-        target : _int64 = g.b.temp(SLOT_INT);
+        target : long = g.b.temp(SLOT_INT);
         g.b.int_constant(target, link.is_or);       // `||` is decided by a left side that holds (1), `&&` by one that does not (0)
         chain.add(link);
         targets.add(target);
@@ -51,14 +51,14 @@ def logical_value(g: generator, e: bound_logical) : _int64 {
     }
 
     // back up: the innermost left side, then each operator with the result so far as its left side
-    left : _int64 = condition_of(g, link.left);
-    for(i : _int64 = chain.size() - 1; i >= 0; i--) {
+    left : long = condition_of(g, link.left);
+    for(i : long = chain.size() - 1; i >= 0; i--) {
         link = chain.at(i);
-        target : _int64 = targets.at(i);
-        finish : _int64 = finishes.at(i);
+        target : long = targets.at(i);
+        finish : long = finishes.at(i);
         if(link.is_or == 1) { g.b.jump_if(left, finish); } else { g.b.jump_unless(left, finish); }
         g.b.release(left);
-        right : _int64 = condition_of(g, link.right);
+        right : long = condition_of(g, link.right);
         if(link.is_or == 1) { g.b.jump_if(right, finish); } else { g.b.jump_unless(right, finish); }
         g.b.release(right);
         g.b.int_constant(target, 1 - link.is_or);
@@ -75,13 +75,13 @@ def logical_value(g: generator, e: bound_logical) : _int64 {
  * leaves `t > 3 ? 1.5 : t` with the `t` unconverted, as for operators) is
  * made a decimal here, as the C++-built program does.
  */
-def ternary_value(g: generator, e: bound_ternary) : _int64 {
-    target : _int64 = g.temp_for(e.type);
-    finish : _int64 = g.b.new_label();
+def ternary_value(g: generator, e: bound_ternary) : long {
+    target : long = g.temp_for(e.type);
+    finish : long = g.b.new_label();
     link : bound_ternary = e;
     while(true) {
-        otherwise : _int64 = g.b.new_label();
-        condition : _int64 = condition_of(g, link.condition);
+        otherwise : long = g.b.new_label();
+        condition : long = condition_of(g, link.condition);
         g.b.jump_unless(condition, otherwise);
         g.b.release(condition);
         copy_into(g, target, value_of(g, link.when_true));
@@ -105,13 +105,13 @@ def ternary_value(g: generator, e: bound_ternary) : _int64 {
  * a long ladder: backend.md D103). Not when its value is known (value_of
  * writes the constant) or lives in another kind of slot.
  */
-def continues_ladder(g: generator, rest: bound_expression, target: _int64) : _int64 {
+def continues_ladder(g: generator, rest: bound_expression, target: long) : long {
     if(rest.kind != BX_TERNARY || rest.constant != null) { return 0; }
     return slot_kind_of(rest.type) == g.b.kind_of(target);
 }
 
 /** target = value (a whole number made a decimal when the target holds decimals); the value's slot is given back */
-def copy_into(g: generator, target: _int64, value: _int64) {
+def copy_into(g: generator, target: long, value: long) {
     if(g.b.kind_of(target) == SLOT_DEC && g.b.kind_of(value) == SLOT_INT) {
         g.b.convert(target, value, CONVERT_INT_TO_DECIMAL, NARROW_NONE);
     } else {

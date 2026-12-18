@@ -74,7 +74,7 @@ tests "suite.library.testing.sockets" {
         }
         test "bytes back, read exactly" {
             radio.on_line {
-                raw := new _int8[3];
+                raw := new char[3];
                 raw[0] = 1; raw[1] = 2; raw[2] = 3;
                 it.respond.bytes(raw);
             };
@@ -259,7 +259,7 @@ tests "suite.library.testing.sockets" {
         test "what the program sent: text and bytes" {
             chat := web_socket.connect("wss://chat.example/room/7");
             chat.send("one");
-            raw := new _int8[2];
+            raw := new char[2];
             raw[0] = 7; raw[1] = 9;
             chat.send_bytes(raw);
             expect(live.received().size()).should_be(2);
@@ -269,7 +269,7 @@ tests "suite.library.testing.sockets" {
         }
         test "a message of 70000 characters, whole, both ways" {
             big := new char_buffer();
-            for(i : _int64 = 0; i < 70000; i++) { big.append_char('a' + (i % 26)); }
+            for(i : long = 0; i < 70000; i++) { big.append_char('a' + (i % 26)); }
             chat := web_socket.connect("wss://chat.example/room/7");
             chat.receive();
             chat.send(big.build());

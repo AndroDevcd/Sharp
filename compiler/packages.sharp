@@ -81,13 +81,13 @@ def read_json_object(path: string, what: string) : json_value? {
 }
 
 /** the numbers of a version text: "0.6.29" -> 0, 6, 29 ("0.6.29-dev" -> the same; a word is 0) */
-def version_numbers(text: string) : list<_int64> {
-    numbers := new list<_int64>();
-    current : _int64 = 0;
+def version_numbers(text: string) : list<long> {
+    numbers := new list<long>();
+    current : long = 0;
     seen : bool = false;
-    size : _int64 = sizeof(text.data);
-    for(i : _int64 = 0; i < size; i++) {
-        ch : _int64 = text.data!![i];
+    size : long = sizeof(text.data);
+    for(i : long = 0; i < size; i++) {
+        ch : long = text.data!![i];
         if(ch >= '0' && ch <= '9') { current = current * 10 + (ch - '0'); seen = true; continue; }
         if(ch == '.') { numbers.add(current); current = 0; seen = false; continue; }
         break;
@@ -100,9 +100,9 @@ def version_numbers(text: string) : list<_int64> {
 def version_is_older(have: string, wanted: string) : bool {
     a := version_numbers(have);
     b := version_numbers(wanted);
-    for(i : _int64 = 0; i < a.size() || i < b.size(); i++) {
-        x : _int64 = 0;
-        y : _int64 = 0;
+    for(i : long = 0; i < a.size() || i < b.size(); i++) {
+        x : long = 0;
+        y : long = 0;
         if(i < a.size()) { x = a.at(i); }
         if(i < b.size()) { y = b.at(i); }
         if(x < y) { return true; }
@@ -166,7 +166,7 @@ def tree_hash_of(folder: string) : string {
     }
     io_strings.sort(paths);
     running := new sha256();
-    zero := new _int8[1];
+    zero := new char[1];
     foreach(path in paths) {
         source := new file(folder + "/" + path);
         running.add(path);
@@ -180,8 +180,8 @@ def tree_hash_of(folder: string) : string {
 /** 64 lower-case hex digits? */
 def is_sha256_text(text: string) : bool {
     if(text.size() != 64) { return false; }
-    for(i : _int64 = 0; i < 64; i++) {
-        ch : _int64 = text.data!![i];
+    for(i : long = 0; i < 64; i++) {
+        ch : long = text.data!![i];
         if(!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'))) { return false; }
     }
     return true;
@@ -208,7 +208,7 @@ def link_folder(written: string) : string {
 
 /** the version a list of pairs (address, version) says for an address; "" when it does not */
 def version_in(pairs: list<string>, address: string) : string {
-    for(i : _int64 = 0; i + 1 < pairs.size(); i = i + 2) {
+    for(i : long = 0; i + 1 < pairs.size(); i = i + 2) {
         if(pairs.at(i) == address) { return pairs.at(i + 1); }
     }
     return "";
@@ -216,7 +216,7 @@ def version_in(pairs: list<string>, address: string) : string {
 
 /** is this address one of the pairs? */
 def has_address(pairs: list<string>, address: string) : bool {
-    for(i : _int64 = 0; i + 1 < pairs.size(); i = i + 2) {
+    for(i : long = 0; i + 1 < pairs.size(); i = i + 2) {
         if(pairs.at(i) == address) { return true; }
     }
     return false;
@@ -353,7 +353,7 @@ def load_packages() {
             hashes.add(hash);
         }
     }
-    for(i : _int64 = 0; i + 1 < options.settings_packages.size(); i = i + 2) {
+    for(i : long = 0; i + 1 < options.settings_packages.size(); i = i + 2) {
         address : string = options.settings_packages.at(i);
         if(!has_address(asked, address)) {
             asked.add(address);
@@ -362,7 +362,7 @@ def load_packages() {
     }
 
     // each one, and (as they are found) what the packages themselves ask for
-    done : _int64 = 0;
+    done : long = 0;
     while(done + 1 < asked.size()) {
         address : string = asked.at(done);
         version : string = asked.at(done + 1);
@@ -372,14 +372,14 @@ def load_packages() {
         found := options.packages_in_use.at(options.packages_in_use.size() - 1);
         // two packages whose repositories have the same name would be one library file
         mine : string = package_library_name(found.address);
-        for(k : _int64 = 0; k + 1 < options.packages_in_use.size(); k++) {
+        for(k : long = 0; k + 1 < options.packages_in_use.size(); k++) {
             other := options.packages_in_use.at(k);
             if(package_library_name(other.address) == mine) {
                 error_with_help("the packages " + other.address + " and " + found.address + " have the same repository name `" + mine + "`",
                                 "a package's native library is named from its repository name only, so two of them in one build would be one file");
             }
         }
-        for(i : _int64 = 0; i + 1 < found.wanted.size(); i = i + 2) {
+        for(i : long = 0; i + 1 < found.wanted.size(); i = i + 2) {
             if(!has_address(asked, found.wanted.at(i))) {
                 asked.add(found.wanted.at(i));
                 asked.add(found.wanted.at(i + 1));
@@ -410,7 +410,7 @@ def package_entry_unit() : source_unit {
 }
 
 /** the build of a package ended well: no program is kept, because a package has none to run */
-def finish_package_build(written: string) : _int64 {
+def finish_package_build(written: string) : long {
     made := new file(written);
     if(made.exists()) { made.remove(); }
     label : string = options.package_address;
@@ -439,8 +439,8 @@ def library_names_of(file_path: string) : list<string> {
     names := new list<string>();
     stem : string = name_of(file_path);
     lower := stem.to_lower();
-    cut : _int64 = stem.size();
-    for(i : _int64 = 0; i < stem.size(); i++) {
+    cut : long = stem.size();
+    for(i : long = 0; i < stem.size(); i++) {
         if(lower.substring(i, lower.size()).starts_with(".so") || lower.substring(i, lower.size()).starts_with(".dll")
            || lower.substring(i, lower.size()).starts_with(".dylib")) { cut = i; break; }
     }

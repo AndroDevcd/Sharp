@@ -15,7 +15,7 @@ import ( std.io, std.testing, suite.helpers )
  */
 
 steps : string = "";            // what the steps and the blocks around them wrote, in order
-ran_once : _int64 = 0;          // how many times the step of "a step runs once" ran
+ran_once : long = 0;          // how many times the step of "a step runs once" ran
 heard_failure : string = "?";   // what failure_so_far() said to a step of a test that passed
 heard_name : string = "";       // what test_name() said to a step
 refused : string = "";          // what at_end_of_test said in a group's lines
@@ -49,7 +49,7 @@ giver : late_giver = new late_giver();
 def give_until_refused(args: object[]) : int {
     from := args[0] as late_giver;
     // it stops at the first refusal: from then until the next test starts, every step is refused
-    for(i : _int64 = 0; i < 100000; i++) {
+    for(i : long = 0; i < 100000; i++) {
         before : string = test_run.test_name();
         // (once the test is over a step it took would be the next test's: the thread stops there too)
         if(before != from.test_name) { return 0; }
@@ -150,13 +150,13 @@ tests "suite.library.testing.end_steps" {
         giver.worker = new thread("late giver", give_until_refused);
         giver.worker!!.start(args);
         // the test ends while the thread is giving steps
-        for(waited : _int64 = 0; giver.given.size() == 0 && waited < 500; waited++) { thread.sleep(2); }
+        for(waited : long = 0; giver.given.size() == 0 && waited < 500; waited++) { thread.sleep(2); }
     }
 
     test "... and none of its steps reached the test after it" {
         giver.worker!!.join();
         expect(giver.given.size()).named("steps the thread gave that were taken").should_be_above(0);
-        for(i : _int64 = 0; i < giver.given.size(); i++) {
+        for(i : long = 0; i < giver.given.size(); i++) {
             one : late_step = giver.given.at(i);
             if(one.in_the_test) {
                 expect(one.ran_in).named("where step " + (i + 1) + " of " + giver.given.size() + " ran").should_be(giver.test_name);

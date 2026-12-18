@@ -4,7 +4,8 @@ import (
     std.testing,
     std.io,
     std.net,
-    std.data
+    std.data,
+    std.resilience
 )
 
 /**
@@ -28,9 +29,9 @@ import (
 // ============================================================================ the program
 
 class repo {
-    id : _int64 = 0;
+    id : long = 0;
     full_name : string = "";
-    stargazers_count : _int64 = 0;
+    stargazers_count : long = 0;
 }
 
 class new_repo {
@@ -44,7 +45,7 @@ class github base http_service {
         base_url("https://api.github.com");
         header("Accept", "application/vnd.github+json");
         before { it.bearer(token); };
-        retry(2, 1);
+        retry(retry.times(3).exponential(1, 2, 0));
     }
 
     def repo(owner: string, name: string) : repo? {
@@ -63,7 +64,7 @@ class github base http_service {
 class radio_link {
     private link : tcp_socket;
 
-    radio_link(host: string, port: _int64) {
+    radio_link(host: string, port: long) {
         link = tcp_socket.connect(host, port);
         link.set_timeout(2000);
         greeting := link.read_line();
@@ -80,7 +81,7 @@ class radio_link {
 }
 
 /** ask the local network who is there; the answers that come within `wait` milliseconds */
-def find_devices(wait: _int64) : list<string> {
+def find_devices(wait: long) : list<string> {
     found := new list<string>();
     asking := udp_socket.open().allow_broadcast().set_timeout(wait);
     asking.send_text("255.255.255.255", 9100, "who is there?");
@@ -104,7 +105,7 @@ def say_in_room(room: string, words: string) : string {
 
 // ============================================================================ the tests
 
-def a_repo(id: _int64, full_name: string, stars: _int64) : repo {
+def a_repo(id: long, full_name: string, stars: long) : repo {
     made := new repo();
     made.id = id;
     made.full_name = full_name;

@@ -7,9 +7,9 @@ mod app;
 // that object's, and it has its value already.
 
 class tally {
-    const start : _int64;
+    const start : long;
     const label : string;
-    count : _int64 = 0;
+    count : long = 0;
 
     tally() { start = 1; self.label = "a"; }                // the object's own: fine, both ways of writing it
     tally(from: tally) {
@@ -20,7 +20,7 @@ class tally {
         from.start++;                                       // E0714: `++` writes too
         from.count = 2;                                     // an ordinary field: fine
     }
-    tally(a: _int64, b: tally) {
+    tally(a: long, b: tally) {
         start = a;
         label = "b";
         other := new tally();

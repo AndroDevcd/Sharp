@@ -15,25 +15,25 @@ import (
  * of the way is done" (0 at the start, 1 at the end; two of them go past 1 on
  * the way and come back, which is what makes a bar bounce into place).
  */
-const EASE_LINEAR    : _int64 = 0;      // the same speed all the way
-const EASE_OUT       : _int64 = 1;      // quick at first, settling gently (the default)
-const EASE_IN        : _int64 = 2;      // slow at first, quick at the end
-const EASE_IN_OUT    : _int64 = 3;      // slow, quick, slow
-const EASE_OVERSHOOT : _int64 = 4;      // a little past the end, and back
-const EASE_SPRING    : _int64 = 5;      // past the end and back a few times, like a spring
-const EASE_BOUNCE    : _int64 = 6;      // drops onto the end and bounces, like a ball
+const EASE_LINEAR    : long = 0;      // the same speed all the way
+const EASE_OUT       : long = 1;      // quick at first, settling gently (the default)
+const EASE_IN        : long = 2;      // slow at first, quick at the end
+const EASE_IN_OUT    : long = 3;      // slow, quick, slow
+const EASE_OVERSHOOT : long = 4;      // a little past the end, and back
+const EASE_SPRING    : long = 5;      // past the end and back a few times, like a spring
+const EASE_BOUNCE    : long = 6;      // drops onto the end and bounces, like a ball
 
 /** easing - the curves above as one function: easing.at(EASE_OUT, 0.5) */
 stable class easing {
 
     /** how much of the way is done when `through` (0 .. 1) of the time has passed */
-    static def at(curve: _int64, through: decimal) : decimal {
-        t : decimal = through;
+    static def at(curve: long, through: double) : double {
+        t : double = through;
         if(t <= 0) { return 0; }
         if(t >= 1) { return 1; }
 
         if(curve == EASE_OUT) {
-            left : decimal = 1 - t;
+            left : double = 1 - t;
             return 1 - left * left * left;
         }
         if(curve == EASE_IN) {
@@ -41,13 +41,13 @@ stable class easing {
         }
         if(curve == EASE_IN_OUT) {
             if(t < 0.5) { return 4 * t * t * t; }
-            left : decimal = 1 - t;
+            left : double = 1 - t;
             return 1 - 4 * left * left * left;
         }
         if(curve == EASE_OVERSHOOT) {
             // the "back" curve: it leaves the end by a tenth of the way before settling on it
-            back : decimal = 1.70158;
-            left : decimal = t - 1;
+            back : double = 1.70158;
+            left : double = t - 1;
             return 1 + (back + 1) * left * left * left + back * left * left;
         }
         if(curve == EASE_SPRING) {
@@ -81,25 +81,25 @@ stable class easing {
  * hangs from it, when its value is below 0).
  */
 stable class mark {
-    index : _int64 = 0;             // which one of its series: 0 is the first
-    count : _int64 = 0;             // how many the series has
-    value : decimal = 0;            // the number it shows
-    x : decimal = 0;
-    y : decimal = 0;
-    width : decimal = 0;
-    height : decimal = 0;
-    baseline : decimal = 0;
-    size : decimal = 0;             // a point's radius
-    opacity : decimal = 1;          // 0: invisible .. 1: solid
+    index : long = 0;             // which one of its series: 0 is the first
+    count : long = 0;             // how many the series has
+    value : double = 0;            // the number it shows
+    x : double = 0;
+    y : double = 0;
+    width : double = 0;
+    height : double = 0;
+    baseline : double = 0;
+    size : double = 0;             // a point's radius
+    opacity : double = 1;          // 0: invisible .. 1: solid
     tint : color?;                  // its colour
-    is_bar : _int64 = 0;            // 1: a bar; 0: a point of a line
+    is_bar : long = 0;            // 1: a bar; 0: a point of a line
 
     /**
      * Only `part` of the way from the baseline: 0 is flat on the baseline, 1
      * is the full bar (or the point at its place). The everyday movement of a
      * chart, written once for bars above 0, bars below 0 and points.
      */
-    def grow(part: decimal) {
+    def grow(part: double) {
         if(is_bar == 1) {
             y = baseline + (y - baseline) * part;
             height = height * part;
@@ -155,21 +155,21 @@ stable class mark {
  * CSS: a transition with its timing function and delay.)
  */
 stable class motion {
-    private static const NONE : _int64 = 0;
-    private static const GROW : _int64 = 1;
-    private static const SWEEP : _int64 = 2;
-    private static const RISE : _int64 = 3;
-    private static const FADE : _int64 = 4;
-    private static const CUSTOM : _int64 = 5;
+    private static const NONE : long = 0;
+    private static const GROW : long = 1;
+    private static const SWEEP : long = 2;
+    private static const RISE : long = 3;
+    private static const FADE : long = 4;
+    private static const CUSTOM : long = 5;
 
-    private how : _int64 = 1;
-    private seconds : decimal = 0.5;
-    private later : decimal = 0;                        // the stagger: seconds between one mark's start and the next
-    private curve : _int64 = EASE_OUT;
-    private own_curve : (decimal)(decimal)?;
-    private shaper : (mark, decimal)()?;
+    private how : long = 1;
+    private seconds : double = 0.5;
+    private later : double = 0;                        // the stagger: seconds between one mark's start and the next
+    private curve : long = EASE_OUT;
+    private own_curve : (double)(double)?;
+    private shaper : (mark, double)()?;
 
-    private motion(kind_of: _int64, time: decimal) {
+    private motion(kind_of: long, time: double) {
         how = kind_of;
         seconds = time;
     }
@@ -185,51 +185,51 @@ stable class motion {
         return made;
     }
 
-    static def custom(shape_it: (mark, decimal)()) : motion {
+    static def custom(shape_it: (mark, double)()) : motion {
         made := new motion(CUSTOM, 0.5);
         made.shaper = shape_it;
         return made;
     }
 
     /** how long one mark takes, in seconds */
-    def over(time: decimal) : motion {
+    def over(time: double) : motion {
         seconds = time;
         return self;
     }
 
     /** each mark starts this many seconds after the one before it */
-    def stagger(seconds_each: decimal) : motion {
+    def stagger(seconds_each: double) : motion {
         later = seconds_each;
         return self;
     }
 
     /** the curve the movement follows: EASE_OUT, EASE_SPRING ... */
-    def ease(which: _int64) : motion {
+    def ease(which: long) : motion {
         curve = which;
         own_curve = null;
         return self;
     }
 
     /** a curve of your own: the share of the time that has passed in, the share of the way out */
-    def ease(which: (decimal)(decimal)) : motion {
+    def ease(which: (double)(double)) : motion {
         own_curve = which;
         return self;
     }
 
     /** does it move at all? */
-    def moves() : _int64 {
+    def moves() : long {
         if(how == NONE || seconds <= 0) { return 0; }
         return 1;
     }
 
     /** is it the kind that uncovers a line from left to right (draw_on)? */
-    def sweeps() : _int64 {
+    def sweeps() : long {
         if(how == SWEEP) { return 1; }
         return 0;
     }
 
     /** how long it takes until the last of `count` marks has arrived, in seconds */
-    def total(count: _int64) : decimal {
+    def total(count: long) : double {
         if(moves() == 0) { return 0; }
         if(how == SWEEP) { return seconds; }
         if(count < 1) { return seconds; }
@@ -240,13 +240,13 @@ stable class motion {
      * How much of its way mark `index` of `count` has come when `elapsed`
      * seconds have passed since the movement began - after the easing.
      */
-    def progress(elapsed: decimal, index: _int64, count: _int64) : decimal {
+    def progress(elapsed: double, index: long, count: long) : double {
         if(moves() == 0) { return 1; }
 
-        through : decimal = 0;
+        through : double = 0;
         if(how == SWEEP) {
             // the marks share the whole time: each takes four tenths of it, and they start evenly spread over the rest
-            wait : decimal = 0;
+            wait : double = 0;
             if(count > 1) { wait = seconds * 0.6 * index / (count - 1); }
             through = (elapsed - wait) / (seconds * 0.4);
         } else {
@@ -256,12 +256,12 @@ stable class motion {
     }
 
     /** how much of the WHOLE movement is done (no stagger): what a line being drawn, or a scale that changes, follows */
-    def overall(elapsed: decimal) : decimal {
+    def overall(elapsed: double) : double {
         if(moves() == 0) { return 1; }
         return eased(elapsed / seconds);
     }
 
-    private def eased(through: decimal) : decimal {
+    private def eased(through: double) : double {
         if(through <= 0) { return 0; }
         if(through >= 1) { return 1; }
         if(own_curve != null) { return own_curve!!(through); }
@@ -269,7 +269,7 @@ stable class motion {
     }
 
     /** change a mark at rest into what it looks like when it has come `t` of its way */
-    def shape(m: mark, t: decimal) {
+    def shape(m: mark, t: double) {
         if(how == GROW) {
             m.grow(t);
         } else if(how == SWEEP) {

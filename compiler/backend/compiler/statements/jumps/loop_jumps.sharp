@@ -30,7 +30,7 @@ import (
  *      C++ comparison: compiler/functions/statements/break_statement.cpp,
  *      continue_statement.cpp.
  */
-def analyse_break(context: analysis_context, node: _int64) : bound_statement {
+def analyse_break(context: analysis_context, node: long) : bound_statement {
     path := passed_on_the_way(context, 1);
     loop : bound_loop? = null;
     if(path.target != null) {
@@ -38,7 +38,7 @@ def analyse_break(context: analysis_context, node: _int64) : bound_statement {
         loop = target as bound_loop;
     }
     made := new bound_break(context.unit, node, loop);
-    for(i : _int64 = 0; i < path.leaves.size(); i++) { made.leaves.add(path.leaves.at(i)); }
+    for(i : long = 0; i < path.leaves.size(); i++) { made.leaves.add(path.leaves.at(i)); }
 
     if(loop == null) {
         report_outside_loop(context, node, "E0602", "break");
@@ -51,7 +51,7 @@ def analyse_break(context: analysis_context, node: _int64) : bound_statement {
 }
 
 /** `continue;` - the same search as `break` */
-def analyse_continue(context: analysis_context, node: _int64) : bound_statement {
+def analyse_continue(context: analysis_context, node: long) : bound_statement {
     path := passed_on_the_way(context, 1);
     loop : bound_loop? = null;
     if(path.target != null) {
@@ -59,7 +59,7 @@ def analyse_continue(context: analysis_context, node: _int64) : bound_statement 
         loop = target as bound_loop;
     }
     made := new bound_continue(context.unit, node, loop);
-    for(i : _int64 = 0; i < path.leaves.size(); i++) { made.leaves.add(path.leaves.at(i)); }
+    for(i : long = 0; i < path.leaves.size(); i++) { made.leaves.add(path.leaves.at(i)); }
 
     if(loop == null) {
         report_outside_loop(context, node, "E0603", "continue");
@@ -72,12 +72,12 @@ def analyse_continue(context: analysis_context, node: _int64) : bound_statement 
 }
 
 /** E0602 / E0603, with what the programmer may have had in mind */
-def report_outside_loop(context: analysis_context, node: _int64, code: string, word: string) {
+def report_outside_loop(context: analysis_context, node: long, code: string, word: string) {
     d := problem_at(context, code, "`" + word + "` is not inside a loop", node);
     d.with_label("there is no loop around it to " + loop_verb(word));
     d.with_note("`" + word + "` acts on the innermost `while`, `do`, `for` or `foreach` around it, in the same function");
 
-    around : _int64 = enclosing_kind(context, node);
+    around : long = enclosing_kind(context, node);
     if(around == N_WHEN_CLAUSE || around == N_WHEN_ELSE) {
         d.with_note("a `when` is not a loop, and its clauses do not fall through into each other (as the cases of a C `switch` do)");
         d.with_help("remove the `" + word + "`: a clause of a `when` ends by itself");
@@ -99,11 +99,11 @@ def loop_verb(word: string) : string {
 }
 
 /** the nearest `when` clause or lambda around a node in the syntax tree (N_WHEN_CLAUSE, N_WHEN_ELSE, N_LAMBDA), or 0 */
-def enclosing_kind(context: analysis_context, node: _int64) : _int64 {
+def enclosing_kind(context: analysis_context, node: long) : long {
     tree : syntax_tree = context.tree;
-    current : _int64 = tree.parents!![node];
+    current : long = tree.parents!![node];
     while(current >= 0) {
-        kind : _int64 = tree.kinds!![current];
+        kind : long = tree.kinds!![current];
         if(kind == N_WHEN_CLAUSE || kind == N_WHEN_ELSE || kind == N_LAMBDA) { return kind; }
         if(kind == N_FUNCTION || kind == N_CONSTRUCTOR || kind == N_INIT || kind == N_GETTER || kind == N_SETTER) { return 0; }
         current = tree.parents!![current];

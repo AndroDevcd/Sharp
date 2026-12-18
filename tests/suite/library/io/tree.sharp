@@ -38,9 +38,9 @@ def at(name: string): file {
 /** the paths of `files` below the test directory, joined with spaces (and written with slashes on every system) */
 def names_of(files: list<file>): string {
     buf := new char_buffer();
-    skip : decimal = io_strings.length(base_dir) + 1;
-    count : decimal = files.size();
-    for(i : decimal = 0; i < count; i++) {
+    skip : double = io_strings.length(base_dir) + 1;
+    count : double = files.size();
+    for(i : double = 0; i < count; i++) {
         if(i > 0) {
             buf.append_char(' ');
         }
@@ -84,7 +84,7 @@ def build_o() {
 def build_chain() {
     chain := new char_buffer();
     chain.append("deepchain");
-    for(i : decimal = 0; i < 80; i++) {
+    for(i : double = 0; i < 80; i++) {
         chain.append("/n");
     }
     at(chain.build()).mkdirs();
@@ -93,7 +93,7 @@ def build_chain() {
 /** a walker over t/sub that has been walked to its end by hand */
 def walked_sub(): directory_walker {
     w := new directory_walker(at("t/sub"));
-    for(i : decimal = 0; i < 4; i++) { w.next(); }
+    for(i : double = 0; i < 4; i++) { w.next(); }
     return w;
 }
 
@@ -415,7 +415,7 @@ tests "suite.library.io.tree" {
             expect(inside.parent_path()!!).should_be(base_dir);
         }
         test "pending, and cleanup deletes all three" {
-            before : decimal = temp_files.pending();
+            before : double = temp_files.pending();
             temp_files.new_path("sharp_suite_io_", ".tmp");
             f := temp_files.create_file("sharp_suite_io_", ".txt");
             d := temp_files.create_directory("sharp_suite_io_dir_");

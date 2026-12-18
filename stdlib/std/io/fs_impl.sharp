@@ -15,19 +15,19 @@ import ( platform, std.compress, std.data )
 /** where a lazily loaded file's bytes come from (a zip entry, a baked-in text) */
 interface fs_content {
     /** the bytes - made each time they are asked for */
-    def load() : _int8[];
+    def load() : char[];
 }
 
 /** one place of a memory_fs */
 class fs_node {
     is_directory : bool = false;
     /** the bytes of a file that is held; null for a directory and for a lazily loaded file */
-    data : _int8[]? = null;
+    data : char[]? = null;
     /** true when `data` is the content (an empty file's data may be an empty array, which must not be taken for "no data") */
     held : bool = false;
     content : fs_content? = null;
-    size : _int64 = 0;
-    modified : _int64 = 0;
+    size : long = 0;
+    modified : long = 0;
     /** the names inside, for a directory */
     names := new list<string>();
 }
@@ -68,7 +68,7 @@ class memory_fs : fs, writable_fs {
     }
 
     /** a file whose bytes come from `content` when it is read, `size` bytes long (the size must be right: it is what stat says) */
-    def add_lazy(path: string, size: _int64, content: fs_content) : self {
+    def add_lazy(path: string, size: long, content: fs_content) : self {
         clean_path : string = fs_utils.clean(path);
         lock(self) {
             node := new_file(clean_path);
@@ -95,11 +95,11 @@ class memory_fs : fs, writable_fs {
             existing!!.data = null;
             existing!!.held = false;
             existing!!.content = null;
-            existing!!.modified = utc_mills().value;
+            existing!!.modified = utc_mills();
             return existing!!;
         }
         node := new fs_node();
-        node.modified = utc_mills().value;
+        node.modified = utc_mills();
         nodes.put(clean_path, node);
         nodes.at(parent)!!.names.add(name);
         return node;
@@ -117,14 +117,14 @@ class memory_fs : fs, writable_fs {
         ensure_dir(parent);
         node := new fs_node();
         node.is_directory = true;
-        node.modified = utc_mills().value;
+        node.modified = utc_mills();
         nodes.put(clean_path, node);
         nodes.at(parent)!!.names.add(fs_utils.base_name(clean_path));
     }
 
-    override def write_file(path: string, content: _int8[]) {
+    override def write_file(path: string, content: char[]) {
         clean_path : string = fs_utils.clean(path);
-        copy := new _int8[sizeof(content)];
+        copy := new char[sizeof(content)];
         memcopy(content, copy, 0, 0, sizeof(content));
         lock(self) {
             node := new_file(clean_path);
@@ -229,9 +229,9 @@ class memory_fs : fs, writable_fs {
         return result;
     }
 
-    override def read_file(path: string) : _int8[] {
+    override def read_file(path: string) : char[] {
         clean_path : string = fs_utils.clean(path);
-        data : _int8[]? = null;
+        data : char[]? = null;
         held : bool = false;
         content : fs_content? = null;
         missing : bool = false;
@@ -251,8 +251,8 @@ class memory_fs : fs, writable_fs {
         if(missing) { throw new fs_not_found_exception("no such file: \"" + clean_path + "\""); }
         if(wrong) { throw new fs_wrong_kind_exception("a directory, not a file: \"" + clean_path + "\""); }
         if(held) {
-            if(data == null) { return new _int8[0]; }
-            copy := new _int8[sizeof(data!!)];
+            if(data == null) { return new char[0]; }
+            copy := new char[sizeof(data!!)];
             memcopy(data!!, copy, 0, 0, sizeof(data!!));
             return copy;
         }
@@ -308,7 +308,7 @@ class sub_fs : fs {
         return result;
     }
 
-    override def read_file(path: string) : _int8[] { return inner.read_file(outer(path)); }
+    override def read_file(path: string) : char[] { return inner.read_file(outer(path)); }
     override def open(path: string) : byte_reader { return inner.open(outer(path)); }
 }
 
@@ -371,9 +371,9 @@ class dir_fs : fs, writable_fs {
         return disk_path(clean_path);
     }
 
-    override def read_file(path: string) : _int8[] {
-        bytes : _int8[]? = new file(require_file(path)).read_bytes();
-        if(bytes == null) { return new _int8[0]; }
+    override def read_file(path: string) : char[] {
+        bytes : char[]? = new file(require_file(path)).read_bytes();
+        if(bytes == null) { return new char[0]; }
         return bytes!!;
     }
 
@@ -381,7 +381,7 @@ class dir_fs : fs, writable_fs {
         return new stream_reader(file_stream.open(require_file(path), "r"));
     }
 
-    override def write_file(path: string, content: _int8[]) {
+    override def write_file(path: string, content: char[]) {
         clean_path : string = fs_utils.clean(path);
         if(clean_path == "") { throw new fs_wrong_kind_exception("the root is a directory"); }
         make_dirs(fs_utils.parent_of(clean_path));
@@ -415,7 +415,7 @@ class zip_content : fs_content {
         self->entry = entry;
     }
 
-    override def load() : _int8[] { return archive.read_entry(entry); }
+    override def load() : char[] { return archive.read_entry(entry); }
 }
 
 /**
@@ -433,7 +433,7 @@ class fs_zip {
     /** the archive as a read-only file system */
     static def of(archive: zip_archive) : memory_fs {
         files := new memory_fs();
-        for(i : _int64 = 0; i < archive.size(); i++) {
+        for(i : long = 0; i < archive.size(); i++) {
             entry := archive.entry_at(i);
             try {
                 name : string = entry.name;
@@ -459,7 +459,7 @@ class fs_zip {
     }
 
     /** the zip archive in `data` as a read-only file system */
-    static def of_bytes(data: _int8[]) : memory_fs {
+    static def of_bytes(data: char[]) : memory_fs {
         return of(zip_archive.of_bytes(data));
     }
 }

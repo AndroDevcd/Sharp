@@ -35,11 +35,11 @@ def users_v2() : schema_shape {
     return new schema_shape().add(table);
 }
 
-def plan_of(version: _int64, shape: schema_shape) : keystone_plan {
+def plan_of(version: long, shape: schema_shape) : keystone_plan {
     return new keystone_plan("app", version, shape);
 }
 
-def version_of(db: sqlite) : _int64 {
+def version_of(db: sqlite) : long {
     return db.sql("pragma user_version").first_row()!!.whole_at(0);
 }
 

@@ -129,15 +129,15 @@ import (
  */
 stable class test_screen {
     static host : ui_host?;
-    static wide : _int32 = 960;
-    static tall : _int32 = 640;
+    static wide : int = 960;
+    static tall : int = 640;
 
     static title : string = "";             // the name of the test the screen belongs to (a watched test's window shows it)
     static ends_with_test : bool = false;   // true: the running test has set a screen up, and its end step is given
 
     // ---- a test that is watched (watch_ui_tests, or the argument -watch)
-    static watching : _int64 = 0 - 1;       // 1: on a real window. 0: not. -1: the arguments were not looked at yet
-    static rest : decimal = 0.6;            // seconds the screen rests after each thing the test does
+    static watching : long = 0 - 1;       // 1: on a real window. 0: not. -1: the arguments were not looked at yet
+    static rest : double = 0.6;            // seconds the screen rests after each thing the test does
     static holding : bool = false;          // hold_on_failure(): a watched test that fails keeps its window up
 
     /**
@@ -190,7 +190,7 @@ stable class test_screen {
         if(watching < 0) {
             watching = 0;
             given : string[] = program_arguments();
-            for(i : _int64 = 0; i < sizeof(given); i++) {
+            for(i : long = 0; i < sizeof(given); i++) {
                 if(given[i] == "-watch") { watching = 1; }
             }
         }
@@ -210,14 +210,14 @@ stable class test_screen {
      * and the loop turned once; on a real one the loop is turned until that
      * much time has really gone.
      */
-    static def pass(seconds: decimal) {
+    static def pass(seconds: double) {
         h := running("the clock");
         if(h.win.is_pretend()) {
             h.win.pass_time(seconds);
             h.turn();
             return;
         }
-        from : decimal = h.win.time();
+        from : double = h.win.time();
         while(h.win.is_open() && h.win.time() - from < seconds) {
             h.turn();
         }
@@ -272,7 +272,7 @@ stable class test_screen {
     /** turn the loop until nothing is waiting to be built again or laid out */
     static def settle() {
         h := running("idle()");
-        for(i : _int64 = 0; i < 100; i++) {
+        for(i : long = 0; i < 100; i++) {
             open_still(h);
             h.turn();
             if(h.settled()) { return; }
@@ -290,7 +290,7 @@ stable class test_screen {
     }
 
     /** an event at a place: a mouse press, release, move or a turn of the wheel */
-    static def event_at(kind: _int64, px: decimal, py: decimal) : event {
+    static def event_at(kind: long, px: double, py: double) : event {
         e := new event();
         e.kind = kind;
         e.x = px;
@@ -300,7 +300,7 @@ stable class test_screen {
     }
 
     /** a key going down or coming up */
-    static def event_key(kind: _int64, key: _int64) : event {
+    static def event_key(kind: long, key: long) : event {
         e := new event();
         e.kind = kind;
         e.key = key;
@@ -323,10 +323,10 @@ stable class test_screen {
     }
 
     // the part of a view that can be seen: worked out by visible_part
-    static part_x : decimal = 0;
-    static part_y : decimal = 0;
-    static part_w : decimal = 0;
-    static part_h : decimal = 0;
+    static part_x : double = 0;
+    static part_y : double = 0;
+    static part_w : double = 0;
+    static part_h : double = 0;
 
     /**
      * Can any of this view be seen? It must be there, not hidden, have a size,
@@ -336,10 +336,10 @@ stable class test_screen {
     static def visible_part(v: view) : bool {
         h := running("a check");
         if(!is_there(v) || v.w <= 0 || v.h <= 0) { return false; }
-        left : decimal = v.x;
-        top : decimal = v.y;
-        right : decimal = v.x + v.w;
-        bottom : decimal = v.y + v.h;
+        left : double = v.x;
+        top : double = v.y;
+        right : double = v.x + v.w;
+        bottom : double = v.y + v.h;
         if(left < 0) { left = 0; }
         if(top < 0) { top = 0; }
         if(right > h.win.width()) { right = h.win.width(); }
@@ -410,12 +410,12 @@ stable class test_screen {
         return lines_of(host!!.root()!!, 1);
     }
 
-    private static def lines_of(v: view, depth: _int64) : string {
+    private static def lines_of(v: view, depth: long) : string {
         if(v.shown == 0) {
             return "";
         }
         line : string = "";
-        for(i : _int64 = 0; i < depth; i++) { line = line + "    "; }
+        for(i : long = 0; i < depth; i++) { line = line + "    "; }
         line = line + v.how.kind();
         if(v.tag != "") { line = line + "  tag `" + v.tag + "`"; }
         if(v.how is shows_words) {
@@ -436,14 +436,14 @@ stable class test_screen {
         if(v.enabled == 0) { line = line + "  disabled"; }
         if(v.hidden == 1) { line = line + "  hidden"; }
         if(host!!.focused() != null && host!!.focused()!! == v) { line = line + "  has the keyboard"; }
-        left : _int64 = v.x;
-        top : _int64 = v.y;
-        wide_now : _int64 = v.w;
-        tall_now : _int64 = v.h;
+        left : long = v.x;
+        top : long = v.y;
+        wide_now : long = v.w;
+        tall_now : long = v.h;
         line = line + "   (" + left + ", " + top + "  " + wide_now + " x " + tall_now + ")\n";
 
-        count : _int64 = v.kid_count();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = v.kid_count();
+        for(i : long = 0; i < count; i++) {
             line = line + lines_of(v.kids.at(i), depth + 1);
         }
         return line;
@@ -468,7 +468,7 @@ def hold_on_failure() {
  * `seconds` after every thing it does (see WATCHING A TEST above). The same
  * as starting the program with -watch, for a program that always wants it.
  */
-def watch_ui_tests(seconds: decimal) {
+def watch_ui_tests(seconds: double) {
     test_screen.watching = 1;
     test_screen.rest = seconds;
 }
@@ -523,7 +523,7 @@ def set_content(block: ()()) {
  * The size of the screen, in pixels: for the screens set after it, and - when
  * one is up - for that one at once (as when a window is resized).
  */
-def screen_size(width: _int32, height: _int32) {
+def screen_size(width: int, height: int) {
     test_screen.wide = width;
     test_screen.tall = height;
     if(test_screen.host != null) {

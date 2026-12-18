@@ -11,9 +11,9 @@ import ( std.io, platform )
  * stubborn one) - and the program still ends when `main` does.
  */
 native "stop" {
-    def spin_politely() : _int64;
+    def spin_politely() : long;
     def spin_stubbornly();
-    def started() : _int32;
+    def started() : int;
 }
 
 def polite(args: object[]) : int {
@@ -27,7 +27,7 @@ def stubborn(args: object[]) : int {
 }
 
 /** wait until the C++ loop of the thread started last is running */
-def wait_until_started(count: _int32) {
+def wait_until_started(count: int) {
     while(started() < count) { thread.sleep(5); }
 }
 

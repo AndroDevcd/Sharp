@@ -41,10 +41,10 @@ import (
 def functions_per_class(layout: program_layout, walk: kept_walk, order: program_order,
                         definitions: list<type_definition>) : list<list<function_layout>> {
     per_class := new list<list<function_layout>>();
-    for(i : _int64 = 0; i < layout.classes.size(); i++) { per_class.add(new list<function_layout>()); }
+    for(i : long = 0; i < layout.classes.size(); i++) { per_class.add(new list<function_layout>()); }
 
     // the functions the program has
-    for(i : _int64 = 0; i < walk.functions.size(); i++) {
+    for(i : long = 0; i < walk.functions.size(); i++) {
         function := walk.functions.at(i);
         // an `init { }` block is not a function of its own: it is generated inside init<C> or
         // static_init<C> (codegen.md 6.14), as the C++ compiler does
@@ -58,12 +58,12 @@ def functions_per_class(layout: program_layout, walk: kept_walk, order: program_
     add_result_droppers(layout, per_class);
 
     // in written order, described; then what the generator adds to the class, last
-    lambdas : _int64 = 0;
-    for(i : _int64 = 0; i < layout.classes.size(); i++) {
+    lambdas : long = 0;
+    for(i : long = 0; i < layout.classes.size(); i++) {
         owner := layout.classes.at(i);
         found := per_class.at(i);
         sort_functions(found);
-        for(j : _int64 = 0; j < found.size(); j++) {
+        for(j : long = 0; j < found.size(); j++) {
             made := found.at(j);
             if(made.made_from == MADE_COMPONENT || made.made_from == MADE_RESULT_DROPPER) { continue; }     // described when it was made
             describe_function(layout, made, lambdas);
@@ -83,7 +83,7 @@ def functions_per_class(layout: program_layout, walk: kept_walk, order: program_
 def add_component_functions(layout: program_layout, definitions: list<type_definition>,
                             per_class: list<list<function_layout>>) {
     prog := layout.analysed.prog;
-    for(i : _int64 = 0; i < definitions.size(); i++) {
+    for(i : long = 0; i < definitions.size(); i++) {
         definition := definitions.at(i);
         globals := layout.module_globals.at(definition.owner.module.name)!!;
         giver := new function_layout(make_component_function(definition, i, globals, prog), globals, "");
@@ -106,7 +106,7 @@ def add_component_functions(layout: program_layout, definitions: list<type_defin
  */
 def add_result_droppers(layout: program_layout, per_class: list<list<function_layout>>) {
     droppers := layout.analysed.prog.result_droppers;
-    for(i : _int64 = 0; i < droppers.size(); i++) {
+    for(i : long = 0; i < droppers.size(); i++) {
         function := droppers.at(i);
         holder : sharp_class = function.owner!!;
         if(holder.kept == 0 || holder.address < 0) { continue; }       // no function value is ever made
@@ -155,23 +155,23 @@ def add_initializer_functions(layout: program_layout, owner: class_layout, found
  * class - and each class's list of methods, in address order.
  */
 def number_the_functions(layout: program_layout, per_class: list<list<function_layout>>) {
-    for(i : _int64 = 0; i < per_class.size(); i++) {
+    for(i : long = 0; i < per_class.size(); i++) {
         found := per_class.at(i);
-        for(j : _int64 = 0; j < found.size(); j++) {
+        for(j : long = 0; j < found.size(); j++) {
             if(found.at(j).made_from == MADE_PLATFORM_TLS_INIT) { number_function(layout, found.at(j)); }
         }
     }
-    for(i : _int64 = 0; i < per_class.size(); i++) {
+    for(i : long = 0; i < per_class.size(); i++) {
         found := per_class.at(i);
-        for(j : _int64 = 0; j < found.size(); j++) {
+        for(j : long = 0; j < found.size(); j++) {
             made := found.at(j);
             if(made.address < 0) { number_function(layout, made); }
         }
     }
-    for(i : _int64 = 0; i < layout.classes.size(); i++) {
+    for(i : long = 0; i < layout.classes.size(); i++) {
         owner := layout.classes.at(i);
         found := per_class.at(i);
-        for(j : _int64 = 0; j < found.size(); j++) { owner.methods.add(found.at(j)); }
+        for(j : long = 0; j < found.size(); j++) { owner.methods.add(found.at(j)); }
     }
     sort_methods_by_address(layout);
 }
@@ -197,7 +197,7 @@ def vm_owner_of(layout: program_layout, function: sharp_function) : class_layout
 }
 
 /** the name, kind, flags and what the code is made from, of a function the program has */
-def describe_function(layout: program_layout, made: function_layout, lambda_number: _int64) {
+def describe_function(layout: program_layout, made: function_layout, lambda_number: long) {
     function := made.of;
     made.name = name_in_executable(function, lambda_number);
     made.full_name = made.owner.full_name + "." + made.name;
@@ -219,10 +219,10 @@ def describe_function(layout: program_layout, made: function_layout, lambda_numb
 
 /** each class's methods in address order */
 def sort_methods_by_address(layout: program_layout) {
-    for(i : _int64 = 0; i < layout.classes.size(); i++) {
+    for(i : long = 0; i < layout.classes.size(); i++) {
         methods := layout.classes.at(i).methods;
         // already in address order but for tls_init, which was numbered first: move it to the front
-        for(j : _int64 = 1; j < methods.size(); j++) {
+        for(j : long = 1; j < methods.size(); j++) {
             if(methods.at(j).address == 0) {
                 moved := methods.at(j);
                 methods.remove_at(j);

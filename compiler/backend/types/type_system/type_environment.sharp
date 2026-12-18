@@ -53,7 +53,7 @@ class type_environment {
     def lookup(parameter: sharp_declaration) : resolved_type? {
         current : type_environment? = self;
         while(current != null) {
-            for(i : _int64 = 0; i < current!!.parameters.size() && i < current!!.arguments.size(); i++) {
+            for(i : long = 0; i < current!!.parameters.size() && i < current!!.arguments.size(); i++) {
                 if(current!!.parameters.at(i) == parameter) { return current!!.arguments.at(i); }
             }
             current = current!!.outer;
@@ -77,14 +77,14 @@ class type_environment {
         return null;
     }
 
-    /** the generic instance these types are being worked out for, for the note "while checking `box<_int64>`" */
+    /** the generic instance these types are being worked out for, for the note "while checking `box<long>`" */
     def described() : string {
         made := described_instance();
         if(made == null) { return ""; }
         return made!!.qualified_name();
     }
 
-    /** the nearest generic instance around this place (`box<_int64>` for box<_int64>.slot); null when there is none */
+    /** the nearest generic instance around this place (`box<long>` for box<long>.slot); null when there is none */
     def described_instance() : sharp_class? {
         current : type_environment? = self;
         while(current != null) {

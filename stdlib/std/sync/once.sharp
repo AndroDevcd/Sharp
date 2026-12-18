@@ -58,7 +58,7 @@ class once_gate {
 
     private lk : object = lock_stripes.next();
     /** 0 not run, 1 running, 2 done */
-    private state : _int64 = 0;
+    private state : long = 0;
     private waiters : wait_queue = new wait_queue();
     private retry : bool = false;
 
@@ -72,13 +72,13 @@ class once_gate {
      *         was done (by this or another caller); 2 waiting for the runner timed out
      * SUSPENDS while another caller runs the code. A cancellation point.
      */
-    def enter(ms: decimal) : _int64 {
+    def enter(ms: double) : long {
         ensure_active();
-        started : decimal = sync_support.now();
+        started : double = sync_support.now();
 
         for( ;; ) {
             w : waiter? = null;
-            verdict : _int64 = 0 - 1;
+            verdict : long = 0 - 1;
             lock(lk) {
                 if(state == 2) {
                     verdict = 0;
@@ -94,14 +94,14 @@ class once_gate {
                 return verdict;
             }
 
-            left : decimal = ms;
+            left : double = ms;
             if(ms >= 0) {
                 left = ms - (sync_support.now() - started);
                 if(left < 0) {
                     left = 0;
                 }
             }
-            outcome : _int64 = sync_support.wait_on(w!!, waiters, lk, left);
+            outcome : long = sync_support.wait_on(w!!, waiters, lk, left);
             if(outcome == 2) {
                 throw_cancellation();
             }
@@ -127,7 +127,7 @@ class once_gate {
     }
 
     def is_done() : bool {
-        seen : _int64 = 0;
+        seen : long = 0;
         lock(lk) {
             seen = state;
         }
@@ -186,9 +186,9 @@ class once {
      * finished.
      * @return false when it timed out waiting (the code did not run for this caller)
      */
-    def run_for(ms: decimal, code: ()()) : bool {
+    def run_for(ms: double, code: ()()) : bool {
         check_scope_nesting(sync_support.ONCE_RUN, "once.run_for");
-        verdict : _int64 = gate.enter(ms);
+        verdict : long = gate.enter(ms);
         if(verdict == 2) {
             return false;
         }
@@ -250,7 +250,7 @@ class once_value<t> {
      * @throws what the computation threw (remembered, unless retrying)
      */
     def value() : t {
-        verdict : _int64 = gate.enter(0 - 1);
+        verdict : long = gate.enter(0 - 1);
         settle(verdict);
         return result as t;
     }
@@ -259,8 +259,8 @@ class once_value<t> {
      * value() that waits at most `ms` milliseconds for a computation that is
      * not finished. Null when it timed out.
      */
-    def value_for(ms: decimal) : t? {
-        verdict : _int64 = gate.enter(ms);
+    def value_for(ms: double) : t? {
+        verdict : long = gate.enter(ms);
         if(verdict == 2) {
             return null;
         }
@@ -269,7 +269,7 @@ class once_value<t> {
     }
 
     /** after enter(): compute when it is our turn, rethrow a remembered failure */
-    private def settle(verdict: _int64) {
+    private def settle(verdict: long) {
         if(verdict == 1) {
             error : throwable? = null;
             made : t? = null;

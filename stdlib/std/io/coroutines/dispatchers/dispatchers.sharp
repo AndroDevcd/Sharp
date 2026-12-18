@@ -1,6 +1,6 @@
 mod std.io.coroutines;
 
-import ( std.io )
+import ( std.io, std.di )
 
 /**
  * dispatchers - the ready made coroutine dispatchers.
@@ -32,7 +32,7 @@ class dispatchers {
     private static pool : pool_dispatcher?;
     private static loose : unconfined_dispatcher?;
     private static timer_thread : thread_dispatcher?;
-    private static wanted_parallelism : _int64 = 0;
+    private static wanted_parallelism : long = 0;
     private static io_pool : pool_dispatcher?;
 
     /**
@@ -41,6 +41,8 @@ class dispatchers {
      * coroutine. Kotlin: Dispatchers.Default
      */
     static def default_pool() : coroutine_dispatcher {
+        chosen := replacements.find<dispatcher_stand_ins>();
+        if(chosen != null && chosen!!.default_stand_in != null) { return chosen!!.default_stand_in!!; }
         return shared_pool();
     }
 
@@ -61,7 +63,7 @@ class dispatchers {
      * first coroutine is started on the pool, afterwards it has no effect.
      * @return true when the value was taken
      */
-    static def set_parallelism(threads: _int64) : bool {
+    static def set_parallelism(threads: long) : bool {
         if(threads < 1) {
             return false;
         }
@@ -102,6 +104,8 @@ class dispatchers {
      * Kotlin: Dispatchers.IO
      */
     static def io() : coroutine_dispatcher {
+        chosen := replacements.find<dispatcher_stand_ins>();
+        if(chosen != null && chosen!!.io_stand_in != null) { return chosen!!.io_stand_in!!; }
         result : pool_dispatcher? = null;
         lock(guard) {
             if(io_pool == null) {
@@ -161,7 +165,7 @@ class dispatchers {
             // created outside the lock (starting a thread takes a while); if two
             // fibers race here the thread that lost is closed again
             created := new thread_dispatcher("coroutine-timers");
-            surplus : _int64 = 0;
+            surplus : long = 0;
             lock(guard) {
                 if(timer_thread == null) {
                     timer_thread = created;
@@ -177,4 +181,13 @@ class dispatchers {
         }
         return result!!;
     }
+}
+
+/**
+ * What io() and default_pool() are while a test says (std.testing: test_dispatchers());
+ * null: the real one.
+ */
+class dispatcher_stand_ins {
+    io_stand_in : coroutine_dispatcher? = null;
+    default_stand_in : coroutine_dispatcher? = null;
 }

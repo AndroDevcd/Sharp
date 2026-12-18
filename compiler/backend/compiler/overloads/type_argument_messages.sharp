@@ -19,10 +19,10 @@ import (
  *      def first<T>(items: T[]) : T { ... }
  *      def empty<T>() : list<T> { ... }
  *      def bounded<T base animal>(a: T) : T { ... }
- *      def add(a: _int64, b: _int64) : _int64 { ... }
+ *      def add(a: long, b: long) : long { ... }
  *
- *      first<_int64, string>(numbers)      E0515   one type argument is asked for, two are written
- *      add<_int64>(1, 2)                   E0516   `add` is not generic
+ *      first<long, string>(numbers)      E0515   one type argument is asked for, two are written
+ *      add<long>(1, 2)                   E0516   `add` is not generic
  *      empty()                             E0517   nothing says what `T` is: write `empty<string>()`
  *      bounded(a_table)                    E0518   `T` must be an `animal`
  *
@@ -41,10 +41,10 @@ import (
  * @param name_node the name of the function at the call
  * @param rejected  the candidates, each with its reason
  */
-def report_type_arguments(context: analysis_context, code: string, name: string, name_node: _int64,
+def report_type_arguments(context: analysis_context, code: string, name: string, name_node: long,
                           rejected: list<call_candidate>, arguments: list<call_argument>) {
     first : sharp_function = rejected.at(0).function;
-    for(i : _int64 = 0; i < rejected.size(); i++) {
+    for(i : long = 0; i < rejected.size(); i++) {
         if(rejected.at(i).type_argument_code == code) {
             first = rejected.at(i).function;
             break;
@@ -75,7 +75,7 @@ def report_type_arguments(context: analysis_context, code: string, name: string,
 
     d := problem_at(context, code, heading, name_node);
     d.with_label(label);
-    for(i : _int64 = 0; i < rejected.size() && i < 6; i++) {
+    for(i : long = 0; i < rejected.size() && i < 6; i++) {
         d.with_note(signature_of(rejected.at(i).function) + "    " + rejected.at(i).reason_text());
     }
     if(code == "E0517") {

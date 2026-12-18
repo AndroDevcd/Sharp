@@ -56,7 +56,7 @@ import (
  */
 def list_of<T>(items: T[]?) : list<T> {
     made := new list<T>();
-    for(i : _int64 = 0; i < sizeof(items); i++) { made.add(items[i]); }
+    for(i : long = 0; i < sizeof(items); i++) { made.add(items[i]); }
     return made;
 }
 
@@ -68,7 +68,7 @@ def list_of<T>(items: T[]?) : list<T> {
 inline def list<T>.filter(wanted: (T)(bool)) : list<T> {
     made := new list<T>();
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { if(wanted(items[i])) { made.add(items[i]); } }
+    for(i : long = 0; i < sizeof(items); i++) { if(wanted(items[i])) { made.add(items[i]); } }
     return made;
 }
 
@@ -76,15 +76,15 @@ inline def list<T>.filter(wanted: (T)(bool)) : list<T> {
 inline def list<T>.filter_not(unwanted: (T)(bool)) : list<T> {
     made := new list<T>();
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { if(!unwanted(items[i])) { made.add(items[i]); } }
+    for(i : long = 0; i < sizeof(items); i++) { if(!unwanted(items[i])) { made.add(items[i]); } }
     return made;
 }
 
 /** filter, with the position of the element (0 for the first) given to the block as well */
-inline def list<T>.filter_indexed(wanted: (_int64, T)(bool)) : list<T> {
+inline def list<T>.filter_indexed(wanted: (long, T)(bool)) : list<T> {
     made := new list<T>();
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { if(wanted(i, items[i])) { made.add(items[i]); } }
+    for(i : long = 0; i < sizeof(items); i++) { if(wanted(i, items[i])) { made.add(items[i]); } }
     return made;
 }
 
@@ -92,7 +92,7 @@ inline def list<T>.filter_indexed(wanted: (_int64, T)(bool)) : list<T> {
 inline def list<T>.partition(wanted: (T)(bool)) : two_lists<T> {
     halves := new two_lists<T>();
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) {
+    for(i : long = 0; i < sizeof(items); i++) {
         if(wanted(items[i])) { halves.first.add(items[i]); } else { halves.second.add(items[i]); }
     }
     return halves;
@@ -108,7 +108,7 @@ class two_lists<T> {
 def list<T>.distinct() : list<T> {
     made := new list<T>();
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { if(!made.contains(items[i])) { made.add(items[i]); } }
+    for(i : long = 0; i < sizeof(items); i++) { if(!made.contains(items[i])) { made.add(items[i]); } }
     return made;
 }
 
@@ -117,7 +117,7 @@ inline def list<T>.distinct_by<K>(key: (T)(K)) : list<T> {
     made := new list<T>();
     seen := new list<K>();
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) {
+    for(i : long = 0; i < sizeof(items); i++) {
         found := key(items[i]);
         if(!seen.contains(found)) { seen.add(found); made.add(items[i]); }
     }
@@ -129,38 +129,38 @@ inline def list<T>.distinct_by<K>(key: (T)(K)) : list<T> {
 // ----------------------------------------------------------------------
 
 /** the first `count` elements (all of them when there are fewer) */
-def list<T>.take(count: _int64) : list<T> {
+def list<T>.take(count: long) : list<T> {
     made := new list<T>();
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items) && i < count; i++) { made.add(items[i]); }
+    for(i : long = 0; i < sizeof(items) && i < count; i++) { made.add(items[i]); }
     return made;
 }
 
 /** the last `count` elements */
-def list<T>.take_last(count: _int64) : list<T> {
+def list<T>.take_last(count: long) : list<T> {
     made := new list<T>();
     items := get_elements();
-    start : _int64 = sizeof(items) - count;
+    start : long = sizeof(items) - count;
     if(start < 0) { start = 0; }
-    for(i : _int64 = start; i < sizeof(items); i++) { made.add(items[i]); }
+    for(i : long = start; i < sizeof(items); i++) { made.add(items[i]); }
     return made;
 }
 
 /** all but the first `count` elements */
-def list<T>.drop(count: _int64) : list<T> {
+def list<T>.drop(count: long) : list<T> {
     made := new list<T>();
     items := get_elements();
-    start : _int64 = count < 0 ? 0 : count;
-    for(i : _int64 = start; i < sizeof(items); i++) { made.add(items[i]); }
+    start : long = count < 0 ? 0 : count;
+    for(i : long = start; i < sizeof(items); i++) { made.add(items[i]); }
     return made;
 }
 
 /** all but the last `count` elements */
-def list<T>.drop_last(count: _int64) : list<T> {
+def list<T>.drop_last(count: long) : list<T> {
     made := new list<T>();
     items := get_elements();
-    kept : _int64 = count < 0 ? sizeof(items) : sizeof(items) - count;
-    for(i : _int64 = 0; i < kept; i++) { made.add(items[i]); }
+    kept : long = count < 0 ? sizeof(items) : sizeof(items) - count;
+    for(i : long = 0; i < kept; i++) { made.add(items[i]); }
     return made;
 }
 
@@ -168,7 +168,7 @@ def list<T>.drop_last(count: _int64) : list<T> {
 inline def list<T>.take_while(wanted: (T)(bool)) : list<T> {
     made := new list<T>();
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) {
+    for(i : long = 0; i < sizeof(items); i++) {
         if(!wanted(items[i])) { break; }
         made.add(items[i]);
     }
@@ -178,39 +178,39 @@ inline def list<T>.take_while(wanted: (T)(bool)) : list<T> {
 /** the elements at the end for as long as the block says yes, in their order */
 inline def list<T>.take_last_while(wanted: (T)(bool)) : list<T> {
     items := get_elements();
-    start : _int64 = sizeof(items);
+    start : long = sizeof(items);
     while(start > 0 && wanted(items[start - 1])) { start--; }
     made := new list<T>();
-    for(i : _int64 = start; i < sizeof(items); i++) { made.add(items[i]); }
+    for(i : long = start; i < sizeof(items); i++) { made.add(items[i]); }
     return made;
 }
 
 /** the elements from the first one the block says no to */
 inline def list<T>.drop_while(unwanted: (T)(bool)) : list<T> {
     items := get_elements();
-    start : _int64 = 0;
+    start : long = 0;
     while(start < sizeof(items) && unwanted(items[start])) { start++; }
     made := new list<T>();
-    for(i : _int64 = start; i < sizeof(items); i++) { made.add(items[i]); }
+    for(i : long = start; i < sizeof(items); i++) { made.add(items[i]); }
     return made;
 }
 
 /** the elements without the ones at the end the block says yes to */
 inline def list<T>.drop_last_while(unwanted: (T)(bool)) : list<T> {
     items := get_elements();
-    end : _int64 = sizeof(items);
+    end : long = sizeof(items);
     while(end > 0 && unwanted(items[end - 1])) { end--; }
     made := new list<T>();
-    for(i : _int64 = 0; i < end; i++) { made.add(items[i]); }
+    for(i : long = 0; i < end; i++) { made.add(items[i]); }
     return made;
 }
 
 /** the elements at positions from .. to - 1; positions outside the collection are left out */
-def list<T>.slice(from: _int64, to: _int64) : list<T> {
+def list<T>.slice(from: long, to: long) : list<T> {
     made := new list<T>();
     items := get_elements();
-    start : _int64 = from < 0 ? 0 : from;
-    for(i : _int64 = start; i < to && i < sizeof(items); i++) { made.add(items[i]); }
+    start : long = from < 0 ? 0 : from;
+    for(i : long = start; i < to && i < sizeof(items); i++) { made.add(items[i]); }
     return made;
 }
 
@@ -235,28 +235,28 @@ def list<T>.last_or_null() : T? {
 /** the first element the block says yes to; throws no_such_element_exception when there is none */
 inline def list<T>.first(wanted: (T)(bool)) : T {
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { if(wanted(items[i])) { return items[i]; } }
+    for(i : long = 0; i < sizeof(items); i++) { if(wanted(items[i])) { return items[i]; } }
     throw new no_such_element_exception("first: no element is what the block asks for");
 }
 
 /** the last element the block says yes to; throws no_such_element_exception when there is none */
 inline def list<T>.last(wanted: (T)(bool)) : T {
     items := get_elements();
-    for(i : _int64 = sizeof(items) - 1; i >= 0; i--) { if(wanted(items[i])) { return items[i]; } }
+    for(i : long = sizeof(items) - 1; i >= 0; i--) { if(wanted(items[i])) { return items[i]; } }
     throw new no_such_element_exception("last: no element is what the block asks for");
 }
 
 /** the first element the block says yes to, or null */
 inline def list<T>.first_or_null(wanted: (T)(bool)) : T? {
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { if(wanted(items[i])) { return items[i]; } }
+    for(i : long = 0; i < sizeof(items); i++) { if(wanted(items[i])) { return items[i]; } }
     return null;
 }
 
 /** the last element the block says yes to, or null */
 inline def list<T>.last_or_null(wanted: (T)(bool)) : T? {
     items := get_elements();
-    for(i : _int64 = sizeof(items) - 1; i >= 0; i--) { if(wanted(items[i])) { return items[i]; } }
+    for(i : long = sizeof(items) - 1; i >= 0; i--) { if(wanted(items[i])) { return items[i]; } }
     return null;
 }
 
@@ -287,9 +287,9 @@ def list<T>.only_or_null() : T? {
 /** the one element the block says yes to, or null when it is none or more than one */
 inline def list<T>.only_or_null(wanted: (T)(bool)) : T? {
     found : T? = null;
-    hits : _int64 = 0;
+    hits : long = 0;
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) {
+    for(i : long = 0; i < sizeof(items); i++) {
         if(wanted(items[i])) { found = items[i]; hits++; }
     }
     if(hits != 1) { return null; }
@@ -297,14 +297,14 @@ inline def list<T>.only_or_null(wanted: (T)(bool)) : T? {
 }
 
 /** the element at a position, or null when the collection has no such position */
-def list<T>.at_or_null(index: _int64) : T? {
+def list<T>.at_or_null(index: long) : T? {
     items := get_elements();
     if(index < 0 || index >= sizeof(items)) { return null; }
     return items[index];
 }
 
 /** the element at a position, or `otherwise` when the collection has no such position */
-def list<T>.at_or(index: _int64, otherwise: T) : T {
+def list<T>.at_or(index: long, otherwise: T) : T {
     items := get_elements();
     if(index < 0 || index >= sizeof(items)) { return otherwise; }
     return items[index];
@@ -314,27 +314,27 @@ def list<T>.at_or(index: _int64, otherwise: T) : T {
 def list<T>.random() : T {
     items := get_elements();
     if(sizeof(items) == 0) { throw new no_such_element_exception("random: the collection is empty"); }
-    return items[rand_int(0, sizeof(items) - 1).value];
+    return items[rand_int(0, sizeof(items) - 1)];
 }
 
 /** an element picked at random, or null when there is none */
 def list<T>.random_or_null() : T? {
     items := get_elements();
     if(sizeof(items) == 0) { return null; }
-    return items[rand_int(0, sizeof(items) - 1).value];
+    return items[rand_int(0, sizeof(items) - 1)];
 }
 
 /** the position of the first element the block says yes to, or -1 */
-inline def list<T>.index_of_first(wanted: (T)(bool)) : _int64 {
+inline def list<T>.index_of_first(wanted: (T)(bool)) : long {
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { if(wanted(items[i])) { return i; } }
+    for(i : long = 0; i < sizeof(items); i++) { if(wanted(items[i])) { return i; } }
     return 0 - 1;
 }
 
 /** the position of the last element the block says yes to, or -1 */
-inline def list<T>.index_of_last(wanted: (T)(bool)) : _int64 {
+inline def list<T>.index_of_last(wanted: (T)(bool)) : long {
     items := get_elements();
-    for(i : _int64 = sizeof(items) - 1; i >= 0; i--) { if(wanted(items[i])) { return i; } }
+    for(i : long = sizeof(items) - 1; i >= 0; i--) { if(wanted(items[i])) { return i; } }
     return 0 - 1;
 }
 
@@ -360,21 +360,21 @@ def list<T>.none() : bool {
 /** true when the block says yes to at least one element */
 inline def list<T>.any(wanted: (T)(bool)) : bool {
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { if(wanted(items[i])) { return true; } }
+    for(i : long = 0; i < sizeof(items); i++) { if(wanted(items[i])) { return true; } }
     return false;
 }
 
 /** true when the block says yes to every element (and when there is none) */
 inline def list<T>.all(wanted: (T)(bool)) : bool {
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { if(!wanted(items[i])) { return false; } }
+    for(i : long = 0; i < sizeof(items); i++) { if(!wanted(items[i])) { return false; } }
     return true;
 }
 
 /** true when the block says yes to no element */
 inline def list<T>.none(wanted: (T)(bool)) : bool {
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { if(wanted(items[i])) { return false; } }
+    for(i : long = 0; i < sizeof(items); i++) { if(wanted(items[i])) { return false; } }
     return true;
 }
 
@@ -382,9 +382,9 @@ inline def list<T>.none(wanted: (T)(bool)) : bool {
 def list<T>.contains_all(others: loopable<T>) : bool {
     mine := get_elements();
     theirs := others.get_elements();
-    for(i : _int64 = 0; i < sizeof(theirs); i++) {
+    for(i : long = 0; i < sizeof(theirs); i++) {
         found : bool = false;
-        for(j : _int64 = 0; j < sizeof(mine); j++) { if(mine[j] == theirs[i]) { found = true; break; } }
+        for(j : long = 0; j < sizeof(mine); j++) { if(mine[j] == theirs[i]) { found = true; break; } }
         if(!found) { return false; }
     }
     return true;
@@ -395,23 +395,23 @@ def list<T>.contains_all(others: loopable<T>) : bool {
 // ----------------------------------------------------------------------
 
 /** how many elements there are */
-def list<T>.count() : _int64 {
+def list<T>.count() : long {
     return sizeof(get_elements());
 }
 
 /** how many elements equal `element` */
-def list<T>.count_of(element: T) : _int64 {
-    hits : _int64 = 0;
+def list<T>.count_of(element: T) : long {
+    hits : long = 0;
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { if(items[i] == element) { hits++; } }
+    for(i : long = 0; i < sizeof(items); i++) { if(items[i] == element) { hits++; } }
     return hits;
 }
 
 /** true when the other list has as many elements and an equal one at every position */
 def list<T>.equals(other: list<T>) : bool {
-    count : _int64 = size();
+    count : long = size();
     if(count != other.size()) { return false; }
-    for(i : _int64 = 0; i < count; i++) { if(at(i) != other.at(i)) { return false; } }
+    for(i : long = 0; i < count; i++) { if(at(i) != other.at(i)) { return false; } }
     return true;
 }
 
@@ -424,109 +424,109 @@ def list<T>.iterator() : iterator<T> {
 }
 
 /** how many elements the block says yes to */
-inline def list<T>.count(wanted: (T)(bool)) : _int64 {
-    hits : _int64 = 0;
+inline def list<T>.count(wanted: (T)(bool)) : long {
+    hits : long = 0;
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { if(wanted(items[i])) { hits++; } }
+    for(i : long = 0; i < sizeof(items); i++) { if(wanted(items[i])) { hits++; } }
     return hits;
 }
 
 /** the numbers the block gives for the elements, added up */
-inline def list<T>.sum_of(number: (T)(decimal)) : decimal {
-    total : decimal = 0;
+inline def list<T>.sum_of(number: (T)(double)) : double {
+    total : double = 0;
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { total += number(items[i]); }
+    for(i : long = 0; i < sizeof(items); i++) { total += number(items[i]); }
     return total;
 }
 
 /** the average of the numbers the block gives; 0 when there is no element */
-inline def list<T>.average_of(number: (T)(decimal)) : decimal {
+inline def list<T>.average_of(number: (T)(double)) : double {
     items := get_elements();
     if(sizeof(items) == 0) { return 0; }
-    total : decimal = 0;
-    for(i : _int64 = 0; i < sizeof(items); i++) { total += number(items[i]); }
+    total : double = 0;
+    for(i : long = 0; i < sizeof(items); i++) { total += number(items[i]); }
     return total / sizeof(items);
 }
 
 /** the smallest number the block gives; throws no_such_element_exception when there is no element */
-inline def list<T>.min_of(number: (T)(decimal)) : decimal {
+inline def list<T>.min_of(number: (T)(double)) : double {
     items := get_elements();
     if(sizeof(items) == 0) { throw new no_such_element_exception("min_of: the collection is empty"); }
-    best : decimal = number(items[0]);
-    for(i : _int64 = 1; i < sizeof(items); i++) {
-        found : decimal = number(items[i]);
+    best : double = number(items[0]);
+    for(i : long = 1; i < sizeof(items); i++) {
+        found : double = number(items[i]);
         if(found < best) { best = found; }
     }
     return best;
 }
 
 /** the largest number the block gives; throws no_such_element_exception when there is no element */
-inline def list<T>.max_of(number: (T)(decimal)) : decimal {
+inline def list<T>.max_of(number: (T)(double)) : double {
     items := get_elements();
     if(sizeof(items) == 0) { throw new no_such_element_exception("max_of: the collection is empty"); }
-    best : decimal = number(items[0]);
-    for(i : _int64 = 1; i < sizeof(items); i++) {
-        found : decimal = number(items[i]);
+    best : double = number(items[0]);
+    for(i : long = 1; i < sizeof(items); i++) {
+        found : double = number(items[i]);
         if(found > best) { best = found; }
     }
     return best;
 }
 
 /** the element the block gives the smallest number for (the first of them), or null when there is none */
-inline def list<T>.min_by_or_null(number: (T)(decimal)) : T? {
+inline def list<T>.min_by_or_null(number: (T)(double)) : T? {
     items := get_elements();
     if(sizeof(items) == 0) { return null; }
-    best : _int64 = 0;
-    least : decimal = number(items[0]);
-    for(i : _int64 = 1; i < sizeof(items); i++) {
-        found : decimal = number(items[i]);
+    best : long = 0;
+    least : double = number(items[0]);
+    for(i : long = 1; i < sizeof(items); i++) {
+        found : double = number(items[i]);
         if(found < least) { least = found; best = i; }
     }
     return items[best];
 }
 
 /** the element the block gives the largest number for (the first of them), or null when there is none */
-inline def list<T>.max_by_or_null(number: (T)(decimal)) : T? {
+inline def list<T>.max_by_or_null(number: (T)(double)) : T? {
     items := get_elements();
     if(sizeof(items) == 0) { return null; }
-    best : _int64 = 0;
-    most : decimal = number(items[0]);
-    for(i : _int64 = 1; i < sizeof(items); i++) {
-        found : decimal = number(items[i]);
+    best : long = 0;
+    most : double = number(items[0]);
+    for(i : long = 1; i < sizeof(items); i++) {
+        found : double = number(items[i]);
         if(found > most) { most = found; best = i; }
     }
     return items[best];
 }
 
 /** the element the block gives the smallest number for; throws no_such_element_exception when there is none */
-inline def list<T>.min_by(number: (T)(decimal)) : T {
+inline def list<T>.min_by(number: (T)(double)) : T {
     found := min_by_or_null(number);
     if(found == null) { throw new no_such_element_exception("min_by: the collection is empty"); }
     return found!!;
 }
 
 /** the element the block gives the largest number for; throws no_such_element_exception when there is none */
-inline def list<T>.max_by(number: (T)(decimal)) : T {
+inline def list<T>.max_by(number: (T)(double)) : T {
     found := max_by_or_null(number);
     if(found == null) { throw new no_such_element_exception("max_by: the collection is empty"); }
     return found!!;
 }
 
 /** the element that comes first by `compare` (negative: the first argument comes first), or null when there is none */
-inline def list<T>.min_with_or_null(compare: (T, T)(decimal)) : T? {
+inline def list<T>.min_with_or_null(compare: (T, T)(double)) : T? {
     items := get_elements();
     if(sizeof(items) == 0) { return null; }
-    best : _int64 = 0;
-    for(i : _int64 = 1; i < sizeof(items); i++) { if(compare(items[i], items[best]) < 0) { best = i; } }
+    best : long = 0;
+    for(i : long = 1; i < sizeof(items); i++) { if(compare(items[i], items[best]) < 0) { best = i; } }
     return items[best];
 }
 
 /** the element that comes last by `compare`, or null when there is none */
-inline def list<T>.max_with_or_null(compare: (T, T)(decimal)) : T? {
+inline def list<T>.max_with_or_null(compare: (T, T)(double)) : T? {
     items := get_elements();
     if(sizeof(items) == 0) { return null; }
-    best : _int64 = 0;
-    for(i : _int64 = 1; i < sizeof(items); i++) { if(compare(items[i], items[best]) > 0) { best = i; } }
+    best : long = 0;
+    for(i : long = 1; i < sizeof(items); i++) { if(compare(items[i], items[best]) > 0) { best = i; } }
     return items[best];
 }
 
@@ -535,19 +535,19 @@ inline def list<T>.max_with_or_null(compare: (T, T)(decimal)) : T? {
 // ----------------------------------------------------------------------
 
 /** the elements in the order `compare` gives (negative: the first argument comes first). Equal ones keep their order. */
-inline def list<T>.sorted_with(compare: (T, T)(decimal)) : list<T> {
+inline def list<T>.sorted_with(compare: (T, T)(double)) : list<T> {
     made := to_list();
     made.sort(compare);
     return made;
 }
 
 /** the elements by the number the block gives, smallest first */
-inline def list<T>.sorted_by(number: (T)(decimal)) : list<T> {
+inline def list<T>.sorted_by(number: (T)(double)) : list<T> {
     return ordered_by_number(number, false);
 }
 
 /** the elements by the number the block gives, largest first */
-inline def list<T>.sorted_by_descending(number: (T)(decimal)) : list<T> {
+inline def list<T>.sorted_by_descending(number: (T)(double)) : list<T> {
     return ordered_by_number(number, true);
 }
 
@@ -562,43 +562,43 @@ inline def list<T>.sorted_by_text_descending(text: (T)(string)) : list<T> {
 }
 
 /** (the work of sorted_by: the block is asked once for each element, then the positions are put in the order of the numbers) */
-inline def list<T>.ordered_by_number(number: (T)(decimal), backwards: bool) : list<T> {
+inline def list<T>.ordered_by_number(number: (T)(double), backwards: bool) : list<T> {
     items := get_elements();
-    count : _int64 = sizeof(items);
+    count : long = sizeof(items);
     made := new list<T>();
     if(count == 0) { return made; }
-    keys := new decimal[count];
-    for(i : _int64 = 0; i < count; i++) { keys[i] = backwards ? 0 - number(items[i]) : number(items[i]); }
+    keys := new double[count];
+    for(i : long = 0; i < count; i++) { keys[i] = backwards ? 0 - number(items[i]) : number(items[i]); }
 
     // equal keys keep their order
     order := var_arrays.order_of(keys);
-    for(i : _int64 = 0; i < count; i++) { made.add(items[order[i]]); }
+    for(i : long = 0; i < count; i++) { made.add(items[order[i]]); }
     return made;
 }
 
 /** (the work of sorted_by_text: the block is asked once for each element, then the positions are sorted by their texts) */
 inline def list<T>.ordered_by_text(text: (T)(string), backwards: bool) : list<T> {
     items := get_elements();
-    count : _int64 = sizeof(items);
+    count : long = sizeof(items);
     made := new list<T>();
     if(count == 0) { return made; }
     keys := new string[count];
-    for(i : _int64 = 0; i < count; i++) { keys[i] = text(items[i]); }
+    for(i : long = 0; i < count; i++) { keys[i] = text(items[i]); }
 
-    order := new list<int>();
-    for(i : _int64 = 0; i < count; i++) { order.add(i); }
-    order.sort({ a: int, b: int -> (decimal)
-        way : decimal = keys[a.value].compare_to(keys[b.value]);
+    order := new list<int_ref>();
+    for(i : long = 0; i < count; i++) { order.add(i); }
+    order.sort({ a: int_ref, b: int_ref -> (double)
+        way : double = keys[a.value].compare_to(keys[b.value]);
         return backwards ? 0 - way : way;
     });
-    for(i : _int64 = 0; i < count; i++) { made.add(items[order.at(i).value]); }
+    for(i : long = 0; i < count; i++) { made.add(items[order.at(i).value]); }
     return made;
 }
 
 /** true when no element sorts before the one in front of it, by a comparison of two elements (also for an empty list) */
-inline def list<T>.is_sorted_with(compare: (T, T)(decimal)) : bool {
+inline def list<T>.is_sorted_with(compare: (T, T)(double)) : bool {
     items := get_elements();
-    for(i : _int64 = 1; i < sizeof(items); i++) { if(compare(items[i - 1], items[i]) > 0) { return false; } }
+    for(i : long = 1; i < sizeof(items); i++) { if(compare(items[i - 1], items[i]) > 0) { return false; } }
     return true;
 }
 
@@ -611,12 +611,12 @@ inline def list<T>.is_sorted_with(compare: (T, T)(decimal)) : bool {
  * have to go to keep the list sorted. So the answer is 0 or more exactly
  * when the key was found.
  */
-inline def list<T>.binary_search(key: T, compare: (T, T)(decimal)) : _int64 {
-    low : _int64 = 0;
-    high : _int64 = size() - 1;
+inline def list<T>.binary_search(key: T, compare: (T, T)(double)) : long {
+    low : long = 0;
+    high : long = size() - 1;
     while(low <= high) {
-        middle : _int64 = (low + high) >> 1;
-        order : decimal = compare(at(middle), key);
+        middle : long = (low + high) >> 1;
+        order : double = compare(at(middle), key);
         if(order == 0) { return middle; }
         if(order < 0) { low = middle + 1; }
         else { high = middle - 1; }
@@ -625,9 +625,9 @@ inline def list<T>.binary_search(key: T, compare: (T, T)(decimal)) : _int64 {
 }
 
 /** true when the numbers the block gives never go down from one element to the next */
-inline def list<T>.is_sorted_by(number: (T)(decimal)) : bool {
+inline def list<T>.is_sorted_by(number: (T)(double)) : bool {
     items := get_elements();
-    for(i : _int64 = 1; i < sizeof(items); i++) { if(number(items[i]) < number(items[i - 1])) { return false; } }
+    for(i : long = 1; i < sizeof(items); i++) { if(number(items[i]) < number(items[i - 1])) { return false; } }
     return true;
 }
 
@@ -635,7 +635,7 @@ inline def list<T>.is_sorted_by(number: (T)(decimal)) : bool {
 def list<T>.reversed() : list<T> {
     made := new list<T>();
     items := get_elements();
-    for(i : _int64 = sizeof(items) - 1; i >= 0; i--) { made.add(items[i]); }
+    for(i : long = sizeof(items) - 1; i >= 0; i--) { made.add(items[i]); }
     return made;
 }
 
@@ -654,7 +654,7 @@ def list<T>.shuffled() : list<T> {
 def list<T>.to_list() : list<T> {
     made := new list<T>();
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { made.add(items[i]); }
+    for(i : long = 0; i < sizeof(items); i++) { made.add(items[i]); }
     return made;
 }
 
@@ -662,7 +662,7 @@ def list<T>.to_list() : list<T> {
 def list<T>.plus(others: loopable<T>) : list<T> {
     made := to_list();
     theirs := others.get_elements();
-    for(i : _int64 = 0; i < sizeof(theirs); i++) { made.add(theirs[i]); }
+    for(i : long = 0; i < sizeof(theirs); i++) { made.add(theirs[i]); }
     return made;
 }
 
@@ -679,7 +679,7 @@ def list<T>.minus(others: loopable<T>) : list<T> {
     mine := get_elements();
     theirs := new list<T>();
     theirs.add_every(others);
-    for(i : _int64 = 0; i < sizeof(mine); i++) { if(!theirs.contains(mine[i])) { made.add(mine[i]); } }
+    for(i : long = 0; i < sizeof(mine); i++) { if(!theirs.contains(mine[i])) { made.add(mine[i]); } }
     return made;
 }
 
@@ -696,7 +696,7 @@ def list<T>.intersect(others: loopable<T>) : list<T> {
     mine := get_elements();
     theirs := new list<T>();
     theirs.add_every(others);
-    for(i : _int64 = 0; i < sizeof(mine); i++) {
+    for(i : long = 0; i < sizeof(mine); i++) {
         if(theirs.contains(mine[i]) && !made.contains(mine[i])) { made.add(mine[i]); }
     }
     return made;
@@ -712,7 +712,7 @@ def list<T>.zip<R>(others: loopable<R>) : list<pair<T, R> > {
     made := new list<pair<T, R> >();
     mine := get_elements();
     theirs := others.get_elements();
-    for(i : _int64 = 0; i < sizeof(mine) && i < sizeof(theirs); i++) { made.add(new pair<T, R>(mine[i], theirs[i])); }
+    for(i : long = 0; i < sizeof(mine) && i < sizeof(theirs); i++) { made.add(new pair<T, R>(mine[i], theirs[i])); }
     return made;
 }
 
@@ -724,15 +724,15 @@ def list<T>.zip<R>(others: loopable<R>) : list<pair<T, R> > {
 inline def list<T>.map<R>(made_of: (T)(R)) : list<R> {
     made := new list<R>();
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { made.add(made_of(items[i])); }
+    for(i : long = 0; i < sizeof(items); i++) { made.add(made_of(items[i])); }
     return made;
 }
 
 /** map, with the position of the element given to the block as well */
-inline def list<T>.map_indexed<R>(made_of: (_int64, T)(R)) : list<R> {
+inline def list<T>.map_indexed<R>(made_of: (long, T)(R)) : list<R> {
     made := new list<R>();
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { made.add(made_of(i, items[i])); }
+    for(i : long = 0; i < sizeof(items); i++) { made.add(made_of(i, items[i])); }
     return made;
 }
 
@@ -740,7 +740,7 @@ inline def list<T>.map_indexed<R>(made_of: (_int64, T)(R)) : list<R> {
 inline def list<T>.map_not_null<R>(made_of: (T)(R?)) : list<R> {
     made := new list<R>();
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) {
+    for(i : long = 0; i < sizeof(items); i++) {
         found := made_of(items[i]);
         if(found != null) { made.add(found!!); }
     }
@@ -751,14 +751,14 @@ inline def list<T>.map_not_null<R>(made_of: (T)(R?)) : list<R> {
 inline def list<T>.flat_map<R>(made_of: (T)(list<R>)) : list<R> {
     made := new list<R>();
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { made.add_all(made_of(items[i])); }
+    for(i : long = 0; i < sizeof(items); i++) { made.add_all(made_of(items[i])); }
     return made;
 }
 
 /** what the block first gives something other than null for; null when it never does */
 inline def list<T>.first_not_null_of<R>(made_of: (T)(R?)) : R? {
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) {
+    for(i : long = 0; i < sizeof(items); i++) {
         found := made_of(items[i]);
         if(found != null) { return found; }
     }
@@ -774,7 +774,7 @@ inline def list<T>.first_not_null_of<R>(made_of: (T)(R?)) : R? {
 inline def list<T>.fold<R>(start: R, next: (R, T)(R)) : R {
     value := start;
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { value = next(value, items[i]); }
+    for(i : long = 0; i < sizeof(items); i++) { value = next(value, items[i]); }
     return value;
 }
 
@@ -782,7 +782,7 @@ inline def list<T>.fold<R>(start: R, next: (R, T)(R)) : R {
 inline def list<T>.fold_right<R>(start: R, next: (T, R)(R)) : R {
     value := start;
     items := get_elements();
-    for(i : _int64 = sizeof(items) - 1; i >= 0; i--) { value = next(items[i], value); }
+    for(i : long = sizeof(items) - 1; i >= 0; i--) { value = next(items[i], value); }
     return value;
 }
 
@@ -792,7 +792,7 @@ inline def list<T>.running_fold<R>(start: R, next: (R, T)(R)) : list<R> {
     value := start;
     made.add(value);
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) {
+    for(i : long = 0; i < sizeof(items); i++) {
         value = next(value, items[i]);
         made.add(value);
     }
@@ -804,7 +804,7 @@ inline def list<T>.reduce(next: (T, T)(T)) : T {
     items := get_elements();
     if(sizeof(items) == 0) { throw new no_such_element_exception("reduce: the collection is empty"); }
     value := items[0];
-    for(i : _int64 = 1; i < sizeof(items); i++) { value = next(value, items[i]); }
+    for(i : long = 1; i < sizeof(items); i++) { value = next(value, items[i]); }
     return value;
 }
 
@@ -813,7 +813,7 @@ inline def list<T>.reduce_or_null(next: (T, T)(T)) : T? {
     items := get_elements();
     if(sizeof(items) == 0) { return null; }
     value := items[0];
-    for(i : _int64 = 1; i < sizeof(items); i++) { value = next(value, items[i]); }
+    for(i : long = 1; i < sizeof(items); i++) { value = next(value, items[i]); }
     return value;
 }
 
@@ -824,7 +824,7 @@ inline def list<T>.running_reduce(next: (T, T)(T)) : list<T> {
     if(sizeof(items) == 0) { return made; }
     value := items[0];
     made.add(value);
-    for(i : _int64 = 1; i < sizeof(items); i++) {
+    for(i : long = 1; i < sizeof(items); i++) {
         value = next(value, items[i]);
         made.add(value);
     }
@@ -835,7 +835,7 @@ inline def list<T>.running_reduce(next: (T, T)(T)) : list<T> {
 inline def list<T>.group_by<K>(key: (T)(K)) : linked_hash_map<K, list<T> > {
     groups := new linked_hash_map<K, list<T> >();
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) {
+    for(i : long = 0; i < sizeof(items); i++) {
         found := key(items[i]);
         group := groups.at(found);
         if(group == null) {
@@ -850,13 +850,13 @@ inline def list<T>.group_by<K>(key: (T)(K)) : linked_hash_map<K, list<T> > {
 }
 
 /** how many elements the block gives each key for */
-inline def list<T>.count_by<K>(key: (T)(K)) : linked_hash_map<K, int> {
-    counts := new linked_hash_map<K, int>();
+inline def list<T>.count_by<K>(key: (T)(K)) : linked_hash_map<K, int_ref> {
+    counts := new linked_hash_map<K, int_ref>();
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) {
+    for(i : long = 0; i < sizeof(items); i++) {
         found := key(items[i]);
         so_far := counts.at(found);
-        counts.put(found, so_far == null ? new int(1) : new int(so_far!!.value + 1));
+        counts.put(found, so_far == null ? new int_ref(1) : new int_ref(so_far!!.value + 1));
     }
     return counts;
 }
@@ -865,7 +865,7 @@ inline def list<T>.count_by<K>(key: (T)(K)) : linked_hash_map<K, int> {
 inline def list<T>.associate_by<K>(key: (T)(K)) : linked_hash_map<K, T> {
     made := new linked_hash_map<K, T>();
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { made.put(key(items[i]), items[i]); }
+    for(i : long = 0; i < sizeof(items); i++) { made.put(key(items[i]), items[i]); }
     return made;
 }
 
@@ -873,7 +873,7 @@ inline def list<T>.associate_by<K>(key: (T)(K)) : linked_hash_map<K, T> {
 inline def list<T>.associate_with<V>(value: (T)(V)) : linked_hash_map<T, V> {
     made := new linked_hash_map<T, V>();
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { made.put(items[i], value(items[i])); }
+    for(i : long = 0; i < sizeof(items); i++) { made.put(items[i], value(items[i])); }
     return made;
 }
 
@@ -881,7 +881,7 @@ inline def list<T>.associate_with<V>(value: (T)(V)) : linked_hash_map<T, V> {
 def list<T>.join_to_string(between: string) : string {
     text := new string_builder();
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) {
+    for(i : long = 0; i < sizeof(items); i++) {
         if(i > 0) { text.append(between); }
         shown := element_text(items[i]);
         if(shown != null) { text.append(shown!!); }
@@ -895,16 +895,16 @@ def element_text(element: object?) : string? {
     return (element as _object_).to_string();
 }
 
-// ... and of the plain numbers a list may hold (list<_int64>, list<decimal>, list<bool>)
-def element_text(element: _int64) : string? { return "" + element; }
-def element_text(element: decimal) : string? { return "" + element; }
+// ... and of the plain numbers a list may hold (list<long>, list<decimal>, list<bool>)
+def element_text(element: long) : string? { return "" + element; }
+def element_text(element: double) : string? { return "" + element; }
 def element_text(element: bool) : string? { return "" + element; }
 
 /** what the block gives for each element as one text: `people.join_to_string(", ") { it.name }` */
 inline def list<T>.join_to_string(between: string, shown: (T)(string)) : string {
     text := new string_builder();
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) {
+    for(i : long = 0; i < sizeof(items); i++) {
         if(i > 0) { text.append(between); }
         text.append(shown(items[i]));
     }
@@ -927,13 +927,13 @@ def list<T>.join_to_string(between: string, before: string, after: string) : str
 /** runs the block for each element */
 inline def list<T>.for_each(action: (T)()) {
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { action(items[i]); }
+    for(i : long = 0; i < sizeof(items); i++) { action(items[i]); }
 }
 
 /** runs the block for each element with its position: `names.for_each_indexed { at, name -> ... };` */
-inline def list<T>.for_each_indexed(action: (_int64, T)()) {
+inline def list<T>.for_each_indexed(action: (long, T)()) {
     items := get_elements();
-    for(i : _int64 = 0; i < sizeof(items); i++) { action(i, items[i]); }
+    for(i : long = 0; i < sizeof(items); i++) { action(i, items[i]); }
 }
 
 // ----------------------------------------------------------------------
@@ -941,82 +941,82 @@ inline def list<T>.for_each_indexed(action: (_int64, T)()) {
 // ----------------------------------------------------------------------
 
 /** the numbers added up */
-def list<int>.sum() : _int64 {
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < size(); i++) { total += at(i).value; }
+def list<int_ref>.sum() : long {
+    total : long = 0;
+    for(i : long = 0; i < size(); i++) { total += at(i).value; }
     return total;
 }
 
 /** the average of the numbers; 0 for an empty list */
-def list<int>.average() : decimal {
+def list<int_ref>.average() : double {
     if(size() == 0) { return 0; }
-    total : decimal = sum();
+    total : double = sum();
     return total / size();
 }
 
 /** the smallest number; throws no_such_element_exception for an empty list */
-def list<int>.min() : _int64 {
+def list<int_ref>.min() : long {
     if(size() == 0) { throw new no_such_element_exception("min: the list is empty"); }
-    best : _int64 = at(0).value;
-    for(i : _int64 = 1; i < size(); i++) { if(at(i).value < best) { best = at(i).value; } }
+    best : long = at(0).value;
+    for(i : long = 1; i < size(); i++) { if(at(i).value < best) { best = at(i).value; } }
     return best;
 }
 
 /** the largest number; throws no_such_element_exception for an empty list */
-def list<int>.max() : _int64 {
+def list<int_ref>.max() : long {
     if(size() == 0) { throw new no_such_element_exception("max: the list is empty"); }
-    best : _int64 = at(0).value;
-    for(i : _int64 = 1; i < size(); i++) { if(at(i).value > best) { best = at(i).value; } }
+    best : long = at(0).value;
+    for(i : long = 1; i < size(); i++) { if(at(i).value > best) { best = at(i).value; } }
     return best;
 }
 
 /** the numbers, smallest first */
-def list<int>.sorted() : list<int> {
+def list<int_ref>.sorted() : list<int_ref> {
     return sorted_by { it.value };
 }
 
 /** the numbers, largest first */
-def list<int>.sorted_descending() : list<int> {
+def list<int_ref>.sorted_descending() : list<int_ref> {
     return sorted_by_descending { it.value };
 }
 
 /** the numbers added up */
-def list<long>.sum() : _int64 {
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < size(); i++) { total += at(i).value; }
+def list<long_ref>.sum() : long {
+    total : long = 0;
+    for(i : long = 0; i < size(); i++) { total += at(i).value; }
     return total;
 }
 
 /** the numbers, smallest first */
-def list<long>.sorted() : list<long> {
+def list<long_ref>.sorted() : list<long_ref> {
     return sorted_by { it.value };
 }
 
 /** the numbers added up */
-def list<double>.sum() : decimal {
-    total : decimal = 0;
-    for(i : _int64 = 0; i < size(); i++) { total += at(i).value; }
+def list<double_ref>.sum() : double {
+    total : double = 0;
+    for(i : long = 0; i < size(); i++) { total += at(i).value; }
     return total;
 }
 
 /** the average of the numbers; 0 for an empty list */
-def list<double>.average() : decimal {
+def list<double_ref>.average() : double {
     if(size() == 0) { return 0; }
     return sum() / size();
 }
 
 /** the smallest number; throws no_such_element_exception for an empty list */
-def list<double>.min() : decimal {
+def list<double_ref>.min() : double {
     return min_of { it.value };
 }
 
 /** the largest number; throws no_such_element_exception for an empty list */
-def list<double>.max() : decimal {
+def list<double_ref>.max() : double {
     return max_of { it.value };
 }
 
 /** the numbers, smallest first */
-def list<double>.sorted() : list<double> {
+def list<double_ref>.sorted() : list<double_ref> {
     return sorted_by { it.value };
 }
 
@@ -1037,34 +1037,34 @@ def list<string>.sorted_descending() : list<string> {
 /** adds every element of another collection (a list, a set, a queue ...) at the end */
 def list<T>.add_every(others: loopable<T>) {
     theirs := others.get_elements();
-    for(i : _int64 = 0; i < sizeof(theirs); i++) { add(theirs[i]); }
+    for(i : long = 0; i < sizeof(theirs); i++) { add(theirs[i]); }
 }
 
 /** takes out every element the block says yes to; answers how many went */
-inline def list<T>.remove_all(unwanted: (T)(bool)) : _int64 {
+inline def list<T>.remove_all(unwanted: (T)(bool)) : long {
     kept := filter_not(unwanted);
-    gone : _int64 = size() - kept.size();
+    gone : long = size() - kept.size();
     if(gone > 0) { clear(); add_all(kept); }
     return gone;
 }
 
 /** keeps only the elements the block says yes to; answers how many went */
-inline def list<T>.retain_all(wanted: (T)(bool)) : _int64 {
+inline def list<T>.retain_all(wanted: (T)(bool)) : long {
     kept := filter(wanted);
-    gone : _int64 = size() - kept.size();
+    gone : long = size() - kept.size();
     if(gone > 0) { clear(); add_all(kept); }
     return gone;
 }
 
 /** puts the list in the order of the number the block gives, smallest first */
-inline def list<T>.sort_by(number: (T)(decimal)) {
+inline def list<T>.sort_by(number: (T)(double)) {
     ordered := sorted_by(number);
     clear();
     add_all(ordered);
 }
 
 /** puts the list in the order of the number the block gives, largest first */
-inline def list<T>.sort_by_descending(number: (T)(decimal)) {
+inline def list<T>.sort_by_descending(number: (T)(double)) {
     ordered := sorted_by_descending(number);
     clear();
     add_all(ordered);
@@ -1079,8 +1079,8 @@ inline def list<T>.sort_by_text(text: (T)(string)) {
 
 /** puts the elements in an order picked at random */
 def list<T>.shuffle() {
-    for(i : _int64 = size() - 1; i > 0; i--) {
-        other : _int64 = rand_int(0, i).value;
+    for(i : long = size() - 1; i > 0; i--) {
+        other : long = rand_int(0, i);
         held := at(i);
         put(i, at(other));
         put(other, held);
@@ -1089,11 +1089,11 @@ def list<T>.shuffle() {
 
 /** every position gets `element` */
 def list<T>.fill(element: T) {
-    for(i : _int64 = 0; i < size(); i++) { put(i, element); }
+    for(i : long = 0; i < size(); i++) { put(i, element); }
 }
 
 /** the elements at two positions change places; throws out_of_bounds_exception for a position outside the list */
-def list<T>.swap(first: _int64, second: _int64) {
+def list<T>.swap(first: long, second: long) {
     held := at(first);
     put(first, at(second));
     put(second, held);
@@ -1105,8 +1105,8 @@ def list<T>.swap(first: _int64, second: _int64) {
  * adds them at the end. A list can be put into itself.
  * Throws out_of_bounds_exception when index < 0 or index > size().
  */
-def list<T>.insert_all(index: _int64, others: loopable<T>) {
-    count : _int64 = size();
+def list<T>.insert_all(index: long, others: loopable<T>) {
+    count : long = size();
     if(index < 0 || index > count) {
         throw new out_of_bounds_exception("insert_all: position " + index + " is outside the list (size " + count + ")");
     }
@@ -1117,9 +1117,9 @@ def list<T>.insert_all(index: _int64, others: loopable<T>) {
     if(sizeof(theirs) == 0) { return; }
 
     clear();
-    for(i : _int64 = 0; i < index; i++) { add(mine[i]); }
-    for(i : _int64 = 0; i < sizeof(theirs); i++) { add(theirs[i]); }
-    for(i : _int64 = index; i < count; i++) { add(mine[i]); }
+    for(i : long = 0; i < index; i++) { add(mine[i]); }
+    for(i : long = 0; i < sizeof(theirs); i++) { add(theirs[i]); }
+    for(i : long = index; i < count; i++) { add(mine[i]); }
 }
 
 /**
@@ -1127,28 +1127,28 @@ def list<T>.insert_all(index: _int64, others: loopable<T>) {
  * them move up.
  * Throws out_of_bounds_exception when from < 0, to > size() or from > to.
  */
-def list<T>.remove_range(from: _int64, to: _int64) {
-    count : _int64 = size();
+def list<T>.remove_range(from: long, to: long) {
+    count : long = size();
     if(from < 0 || to > count || from > to) {
         throw new out_of_bounds_exception("remove_range: " + from + ".." + to + " is outside the list (size " + count + ")");
     }
 
-    gone : _int64 = to - from;
+    gone : long = to - from;
     if(gone == 0) { return; }
-    for(i : _int64 = to; i < count; i++) { put(i - gone, at(i)); }
-    for(i : _int64 = 0; i < gone; i++) { pop_back(); }
+    for(i : long = to; i < count; i++) { put(i - gone, at(i)); }
+    for(i : long = 0; i < gone; i++) { pop_back(); }
 }
 
 /** takes out EVERY element that equals `element` (remove takes the first only); answers how many went */
-def list<T>.remove_every(element: T) : _int64 {
-    count : _int64 = size();
-    kept : _int64 = 0;
-    for(i : _int64 = 0; i < count; i++) {
+def list<T>.remove_every(element: T) : long {
+    count : long = size();
+    kept : long = 0;
+    for(i : long = 0; i < count; i++) {
         current := at(i);
         if(current == element) { continue; }
         put(kept, current);
         kept++;
     }
-    for(i : _int64 = kept; i < count; i++) { pop_back(); }
+    for(i : long = kept; i < count; i++) { pop_back(); }
     return count - kept;
 }

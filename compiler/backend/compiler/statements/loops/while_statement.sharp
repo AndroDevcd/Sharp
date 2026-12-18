@@ -22,8 +22,8 @@ import (
  *      C++ comparison: compiler/functions/statements/while_statement.cpp and
  *      do_while_statement.cpp.
  */
-def analyse_while(context: analysis_context, node: _int64) : bound_statement {
-    condition_node : _int64 = context.tree.first_child!![node];
+def analyse_while(context: analysis_context, node: long) : bound_statement {
+    condition_node : long = context.tree.first_child!![node];
     loop := new bound_while(context.unit, node, analyse_condition(context, condition_node, 1));
     loop.is_endless = is_constant_true(loop.condition);
 
@@ -36,8 +36,8 @@ def analyse_while(context: analysis_context, node: _int64) : bound_statement {
 }
 
 /** `do body while(condition);` - the body (the first child) before the condition (the second) */
-def analyse_do_while(context: analysis_context, node: _int64) : bound_statement {
-    body_node : _int64 = context.tree.first_child!![node];
+def analyse_do_while(context: analysis_context, node: long) : bound_statement {
+    body_node : long = context.tree.first_child!![node];
     loop := new bound_do_while(context.unit, node);
 
     context.enter_frame(FRAME_LOOP, loop);

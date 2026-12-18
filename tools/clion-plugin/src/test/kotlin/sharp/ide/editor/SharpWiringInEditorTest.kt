@@ -90,7 +90,7 @@ class SharpWiringInEditorTest : BasePlatformTestCase() {
             text(),
             text().contains(
                 "class empty_clock : clock {\n" +
-                    "    override def now_ms() : _int64 {\n" +
+                    "    override def now_ms() : long {\n" +
                     "        throw new not_implemented_error(\"now_ms\");\n" +
                     "    }\n\n" +
                     "    override def name() : string {\n" +

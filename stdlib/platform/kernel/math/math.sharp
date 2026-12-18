@@ -16,8 +16,8 @@ mod std.math;
  * Throws invalid_operation_exception (raised by the runtime) when `proc` is
  * not one of these numbers.
  */
-def math_call(a: decimal, b: decimal, proc: _int64): decimal {
-    result : decimal = 0;
+def math_call(a: double, b: double, proc: long): double {
+    result : double = 0;
     asm {
         loadl ebx, [a]
         loadl egx, [b]
@@ -29,8 +29,8 @@ def math_call(a: decimal, b: decimal, proc: _int64): decimal {
 }
 
 /** sine of an angle in radians */
-def sin(radians: decimal): decimal {
-    result : decimal = 0;
+def sin(radians: double): double {
+    result : double = 0;
     asm {
         loadl ebx, [radians]
         dmath ebx, ebx, 0x0
@@ -40,8 +40,8 @@ def sin(radians: decimal): decimal {
 }
 
 /** cosine of an angle in radians */
-def cos(radians: decimal): decimal {
-    result : decimal = 0;
+def cos(radians: double): double {
+    result : double = 0;
     asm {
         loadl ebx, [radians]
         dmath ebx, ebx, 0x1
@@ -51,8 +51,8 @@ def cos(radians: decimal): decimal {
 }
 
 /** tangent of an angle in radians */
-def tan(radians: decimal): decimal {
-    result : decimal = 0;
+def tan(radians: double): double {
+    result : double = 0;
     asm {
         loadl ebx, [radians]
         dmath ebx, ebx, 0x2
@@ -62,8 +62,8 @@ def tan(radians: decimal): decimal {
 }
 
 /** e raised to the power v */
-def exp(v: decimal): decimal {
-    result : decimal = 0;
+def exp(v: double): double {
+    result : double = 0;
     asm {
         loadl ebx, [v]
         dmath ebx, ebx, 0xa
@@ -73,8 +73,8 @@ def exp(v: decimal): decimal {
 }
 
 /** the natural logarithm of v (base e); log(0) is negative infinity, of a negative number NaN */
-def log(v: decimal): decimal {
-    result : decimal = 0;
+def log(v: double): double {
+    result : double = 0;
     asm {
         loadl ebx, [v]
         dmath ebx, ebx, 0xb
@@ -84,8 +84,8 @@ def log(v: decimal): decimal {
 }
 
 /** the logarithm of v to the base 10: log10(1000) is 3 */
-def log10(v: decimal): decimal {
-    result : decimal = 0;
+def log10(v: double): double {
+    result : double = 0;
     asm {
         loadl ebx, [v]
         dmath ebx, ebx, 0xc
@@ -99,8 +99,8 @@ def log10(v: decimal): decimal {
  * pow(2, 0.5) is sqrt(2), pow(x, 0) is 1. A negative base with a
  * fractional exponent gives NaN.
  */
-def pow(base_value: decimal, exponent: decimal): decimal {
-    result : decimal = 0;
+def pow(base_value: double, exponent: double): double {
+    result : double = 0;
     asm {
         loadl ebx, [base_value]
         loadl egx, [exponent]
@@ -115,8 +115,8 @@ def pow(base_value: decimal, exponent: decimal): decimal {
  * runtime (`dsqrt`: the processor's own square root), and with -O a call of
  * this function becomes that instruction where it is written.
  */
-def sqrt(v: decimal): decimal {
-    result : decimal = 0;
+def sqrt(v: double): double {
+    result : double = 0;
     asm {
         loadl ebx, [v]
         dsqrt ebx, ebx
@@ -126,8 +126,8 @@ def sqrt(v: decimal): decimal {
 }
 
 /** the smallest whole number that is >= v: ceil(2.1) is 3, ceil(-2.5) is -2 */
-def ceil(v: decimal): decimal {
-    result : decimal = 0;
+def ceil(v: double): double {
+    result : double = 0;
     asm {
         loadl ebx, [v]
         dceil ebx, ebx
@@ -137,8 +137,8 @@ def ceil(v: decimal): decimal {
 }
 
 /** the largest whole number that is <= v: floor(2.9) is 2, floor(-2.5) is -3 */
-def floor(v: decimal): decimal {
-    result : decimal = 0;
+def floor(v: double): double {
+    result : double = 0;
     asm {
         loadl ebx, [v]
         dfloor ebx, ebx
@@ -148,8 +148,8 @@ def floor(v: decimal): decimal {
 }
 
 /** v * 2 to the power `exponent` */
-def ldexp(v: decimal, exponent: decimal): decimal {
-    result : decimal = 0;
+def ldexp(v: double, exponent: double): double {
+    result : double = 0;
     asm {
         loadl ebx, [v]
         loadl egx, [exponent]
@@ -160,8 +160,8 @@ def ldexp(v: decimal, exponent: decimal): decimal {
 }
 
 /** what is left of a / b, with the sign of a (the `%` of plain numbers, for fractions too): fmod(7.5, 2) is 1.5 */
-def fmod(a: decimal, b: decimal): decimal {
-    result : decimal = 0;
+def fmod(a: double, b: double): double {
+    result : double = 0;
     asm {
         loadl ebx, [a]
         loadl egx, [b]
@@ -172,8 +172,8 @@ def fmod(a: decimal, b: decimal): decimal {
 }
 
 /** the distance of v from zero: abs(-3) is 3 */
-def abs(v: decimal) : decimal {
-    result : decimal = 0;
+def abs(v: double) : double {
+    result : double = 0;
     asm {
         loadl ebx, [v]
         dabs ebx, ebx

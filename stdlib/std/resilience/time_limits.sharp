@@ -36,7 +36,7 @@ class resilience_job<t> {
  */
 class timeout_guard {
     /** run `work`, wait at most `milliseconds` for its value */
-    static def call<t>(milliseconds: _int64, work: ()(t)) : t {
+    static def call<t>(milliseconds: long, work: ()(t)) : t {
         if(milliseconds < 0) { throw new illegal_argument_exception("timeout_guard: a negative time"); }
         box := new resilience_box<t>();
         gate := new semaphore(0);
@@ -51,8 +51,8 @@ class timeout_guard {
     }
 
     /** run `work`, wait at most `milliseconds` for it to end */
-    static def run(milliseconds: _int64, work: ()()) {
-        call(milliseconds, { -> (_int64) work(); return 0; });
+    static def run(milliseconds: long, work: ()()) {
+        call(milliseconds, { -> (long) work(); return 0; });
     }
 
     static def go<t>(args: object[]) : int {
@@ -79,12 +79,12 @@ class timeout_guard {
  * for work that is safe to run twice at the same time (a read, an idempotent request) and keep `max_tries` small: it multiplies the load.
  */
 class hedge {
-    static def call<t>(after_ms: _int64, max_tries: _int64, work: ()(t)) : t {
+    static def call<t>(after_ms: long, max_tries: long, work: ()(t)) : t {
         if(max_tries < 1) { throw new illegal_argument_exception("hedge: at least 1 try"); }
         if(after_ms < 0) { throw new illegal_argument_exception("hedge: a negative delay"); }
         race := new hedge_race<t>(max_tries);
         threads := new list<thread>();
-        started : _int64 = 0;
+        started : long = 0;
         while(true) {
             if(started < max_tries) {
                 one := new thread("hedged try", 1, { x: object[] -> hedge.go<t>(x) });
@@ -138,11 +138,11 @@ class hedge {
 class hedge_race<t> {
     won : bool = false;
     value : t? = null;
-    failures : _int64 = 0;
+    failures : long = 0;
     last_problem : throwable? = null;
     gate := new semaphore(0);
 
-    hedge_race(tries: _int64) { }
+    hedge_race(tries: long) { }
 }
 
 /** the work and the race, for a thread */

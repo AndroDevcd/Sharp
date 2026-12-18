@@ -19,13 +19,13 @@ def show(parts: string[]): string {
     return string.of_int(sizeof(parts)) + ":" + joined;
 }
 
-def is_not_semicolon(c: char): bool {
+def is_not_semicolon(c: char_ref): bool {
     return c.value != ';';
 }
 
 /** appends 10000 letters, a..z over and over */
 def grow(buffer: char_buffer) {
-    for(i : decimal = 0; i < 10000; i++) {
+    for(i : double = 0; i < 10000; i++) {
         buffer.append_char('a' + i % 26);
     }
 }
@@ -70,8 +70,8 @@ def read_all_lines(input: scanner) {
 }
 
 /** adds up the whole numbers at the front of the scanner */
-def sum_ints(numbers: scanner): decimal {
-    total : decimal = 0;
+def sum_ints(numbers: scanner): double {
+    total : double = 0;
     while(numbers.has_next_int()) {
         total = total + numbers.next_int();
     }
@@ -407,7 +407,7 @@ tests "suite.library.text.readers" {
     test "read_while with a function, skip_while with a lambda, read_until without the delimiter" {
         fields := new string_reader("abc;def");
         expect(fields.read_while(is_not_semicolon)).named("read_while with a function").should_be("abc");
-        expect(fields.skip_while({ c: char -> (bool) return c.value == ';'; })).named("skip_while with a lambda").should_be(1);
+        expect(fields.skip_while({ c: char_ref -> (bool) return c.value == ';'; })).named("skip_while with a lambda").should_be(1);
         expect(fields.read_until("#")).named("read_until without the delimiter reads to the end").should_be("def");
     }
     tests "strict" {

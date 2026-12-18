@@ -40,34 +40,34 @@ import ( std.io )
  * Java analogue: logback's AsyncAppender (queueSize, discardingThreshold). Go: slog has none (people write one).
  */
 class async_handler : log_handler {
-    static const drop_newest : _int64 = 0;
-    static const drop_oldest : _int64 = 1;
-    static const block : _int64 = 2;
+    static const drop_newest : long = 0;
+    static const drop_oldest : long = 1;
+    static const block : long = 2;
 
     private inner : log_handler;
-    private capacity : _int64;
-    private policy : _int64;
+    private capacity : long;
+    private policy : long;
     private slots := new list<log_record>();
-    private head : _int64 = 0;
-    private count : _int64 = 0;
-    private working : _int64 = 0;
-    private lost : _int64 = 0;
-    private lost_unreported : _int64 = 0;
-    private failures : _int64 = 0;
+    private head : long = 0;
+    private count : long = 0;
+    private working : long = 0;
+    private lost : long = 0;
+    private lost_unreported : long = 0;
+    private failures : long = 0;
     private ending : bool = false;
     private done : bool = false;
     private worker : thread;
 
     /** a queue of `capacity` records in front of `inner`; drop_newest when it is full */
-    async_handler(inner: log_handler, capacity: _int64) {
+    async_handler(inner: log_handler, capacity: long) {
         setup(inner, capacity, drop_newest);
     }
 
-    async_handler(inner: log_handler, capacity: _int64, policy: _int64) {
+    async_handler(inner: log_handler, capacity: long, policy: long) {
         setup(inner, capacity, policy);
     }
 
-    private def setup(inner: log_handler, capacity: _int64, policy: _int64) {
+    private def setup(inner: log_handler, capacity: long, policy: long) {
         if(capacity < 1) { throw new illegal_argument_exception("log: the queue of an async handler holds at least one record"); }
         if(policy < 0 || policy > 2) { throw new illegal_argument_exception("log: not a policy of async_handler: " + policy); }
         self->inner = inner;
@@ -78,15 +78,15 @@ class async_handler : log_handler {
     }
 
     /** how many records were dropped so far (queue full, or logged after close) */
-    def dropped() : _int64 { return lost; }
+    def dropped() : long { return lost; }
 
     /** how many records the handler behind failed to write */
-    def failed() : _int64 { return failures; }
+    def failed() : long { return failures; }
 
     /** how many records wait right now */
-    def queued() : _int64 { return count; }
+    def queued() : long { return count; }
 
-    override def enabled(level: _int64) : bool { return inner.enabled(level); }
+    override def enabled(level: long) : bool { return inner.enabled(level); }
 
     override def handle(record: log_record) {
         while(true) {
@@ -118,7 +118,7 @@ class async_handler : log_handler {
 
     /** (inside lock(self)) add at the end of the queue; count < capacity */
     private def put_last(record: log_record) {
-        at : _int64 = (head + count) % capacity;
+        at : long = (head + count) % capacity;
         if(at >= slots.size()) { slots.add(record); } else { slots.put(at, record); }
         count++;
     }
@@ -133,11 +133,11 @@ class async_handler : log_handler {
     private def work() {
         while(true) {
             batch := new list<log_record>();
-            hole : _int64 = 0;
+            hole : long = 0;
             lock(self) {
-                taken : _int64 = count;
+                taken : long = count;
                 if(taken > 256) { taken = 256; }
-                for(i : _int64 = 0; i < taken; i++) {
+                for(i : long = 0; i < taken; i++) {
                     batch.add(slots.at(head));
                     head = (head + 1) % capacity;
                 }
@@ -153,14 +153,14 @@ class async_handler : log_handler {
                 thread.sleep_real(1);
                 continue;
             }
-            for(i : _int64 = 0; i < batch.size(); i++) {
+            for(i : long = 0; i < batch.size(); i++) {
                 try { inner.handle(batch.at(i)); } catch(e: throwable) { failures++; }
             }
             if(hole > 0) {
                 try {
                     notice := new list<attr>();
                     notice.add(attr.integer("count", hole));
-                    now : _int64 = nano_time().value / 1000000;
+                    now : long = nano_time() / 1000000;
                     inner.handle(new log_record(now, log_level.warn, "log records dropped", notice));
                 } catch(e: throwable) { failures++; }
             }

@@ -14,7 +14,11 @@ struct sharp_type;
 struct sharp_object;
 
 struct sharp_field {
+    // where it is: the byte after its object's header it starts at (an instance's field, or a static
+    // field in its class's static object); for a `localized` field (threadLocal) its fiber slot
     int32_t address;
+    // its kind (field_kind, memory/sharp_object.h): how many bytes it takes and how a number in it is read
+    int kind;
     int32_t guid;
     string name;
     string fullName;

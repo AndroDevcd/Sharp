@@ -8,22 +8,22 @@ class shape { }
 class circle base shape { }
 class only_shapes<S base shape> { excuse held : S; }
 alias box<string> as text_box;
-alias int[] as row;
+alias int_ref[] as row;
 
 // ---- what is wrong with a use, whatever the type arguments are
-a : box<int, int>?;                     // E0350  two arguments for one parameter
-b : string<int>?;                       // E0353  string is not generic
-c : text_box<int>?;                     // E0353  neither is an alias
-class d<T> { x : T<int>?; }             // E0353  nor a type parameter
+a : box<int_ref, int_ref>?;                     // E0350  two arguments for one parameter
+b : string<int_ref>?;                       // E0353  string is not generic
+c : text_box<int_ref>?;                     // E0353  neither is an alias
+class d<T> { x : T<int_ref>?; }             // E0353  nor a type parameter
 e : box?;                               // E0354  which box?
-f : _int64?;                            // fine: a number that may be null (pass/nullable_numbers.sharp)
+f : long?;                            // fine: a number that may be null (pass/nullable_numbers.sharp)
 g : string??;                           // E0356  nullable items, but no array
-h : _int64[]??;                         // E0356  nullable items of numbers
+h : long[]??;                         // E0356  nullable items of numbers
 i : row[]?;                             // E0357  an array of arrays, through an alias
 
 // ---- constraints
 j : only_shapes<string>?;               // E0351  string is not a shape
-k : only_shapes<_int64>?;               // E0351  a number is not a shape
+k : only_shapes<long>?;               // E0351  a number is not a shape
 l : only_shapes<circle>?;               // fine: a class below shape
 
 // ---- inside a blueprint that is never used: still checked
@@ -35,47 +35,47 @@ class unused<T> {
 
 // ---- mistakes that only an instance shows
 class endless<T> { deeper : endless<endless<T> >?; }
-p : endless<int>?;                      // E0352  an instance of an instance of ...
+p : endless<int_ref>?;                      // E0352  an instance of an instance of ...
 
 class optional<T> { value : T?; }
 q : optional<string>?;                  // fine
-r : optional<_int64>?;                  // fine: T? with T a number is a number that may be null
+r : optional<long>?;                  // fine: T? with T a number is a number that may be null
 
 // ---- overriding compared with the real types
-interface comparable_to<T> { def compare(other: T) : int; }
+interface comparable_to<T> { def compare(other: T) : int_ref; }
 class holder<T> : comparable_to<T> {
-    override def compare(other: T) : int { return 0; }
+    override def compare(other: T) : int_ref { return 0; }
 }
 class wrong base holder<string> {
-    override def compare(other: int) : int { return 0; }       // E0342  holder<string> has compare(string)
+    override def compare(other: int_ref) : int_ref { return 0; }       // E0342  holder<string> has compare(string)
 }
 
 class needs<T> : comparable_to<T> {
-    override def compare(other: string) : int { return 0; }
+    override def compare(other: string) : int_ref { return 0; }
 }
 s : needs<string>?;                     // fine: compare(string) is what comparable_to<string> asks for
-t : needs<int>?;                        // E0342  not what comparable_to<int> asks for
+t : needs<int_ref>?;                        // E0342  not what comparable_to<int> asks for
 
-interface ordered<T> base comparable_to<T> { def before(other: T) : int; }
+interface ordered<T> base comparable_to<T> { def before(other: T) : int_ref; }
 class version : ordered<version> {
-    override def before(other: version) : int { return 0; }
-    override def compare(other: version) : int { return 0; }
+    override def before(other: version) : int_ref { return 0; }
+    override def compare(other: version) : int_ref { return 0; }
 }
 class half_done<T> : ordered<T> {
-    override def before(other: T) : int { return 0; }
-    override def compare(other: version) : int { return 0; }
+    override def before(other: T) : int_ref { return 0; }
+    override def compare(other: version) : int_ref { return 0; }
 }
 u : half_done<version>?;                // fine
-v : half_done<int>?;                    // E0342 for compare(version) - and nothing else for the same mistake
+v : half_done<int_ref>?;                    // E0342 for compare(version) - and nothing else for the same mistake
 
-class nothing_done base holder<int> : comparable_to<string> { }    // E0341  compare(string) is missing
+class nothing_done base holder<int_ref> : comparable_to<string> { }    // E0341  compare(string) is missing
 
 interface source_of<T> { def next() : T; }
 class words<U> : source_of<U> {
     override def next() : string { return ""; }
 }
 w1 : words<string>?;                    // fine
-w2 : words<int>?;                       // E0343  source_of<int> promises an int
+w2 : words<int_ref>?;                       // E0343  source_of<int> promises an int
 
 // ---- declared twice, but only with these type arguments
 class either<A, B> {
@@ -84,13 +84,13 @@ class either<A, B> {
     def put(value: A) { }
     def put(value: B) { }
 }
-x1 : either<int, string>?;              // fine
-x2 : either<int, int>?;                 // E0332 E0331  two constructors and two put(int)
+x1 : either<int_ref, string>?;              // fine
+x2 : either<int_ref, int_ref>?;                 // E0332 E0331  two constructors and two put(int)
 
 class both<A, B> : comparable_to<A>, comparable_to<B> {
-    override def compare(other: A) : int { return 0; }
+    override def compare(other: A) : int_ref { return 0; }
 }
-y1 : both<int, int>?;                   // E0325  comparable_to<int> twice (and so one compare is enough)
+y1 : both<int_ref, int_ref>?;                   // E0325  comparable_to<int> twice (and so one compare is enough)
 
 // ---- a constraint and a type that may be null
 z1 : only_shapes<circle?>?;             // E0351  the class uses its S without asking for null
@@ -98,13 +98,13 @@ z1 : only_shapes<circle?>?;             // E0351  the class uses its S without a
 // ---- a class inside a generic class, named from outside
 class outer<T> { class inner { held : T; } }
 class stranger { lost : outer.inner?; }                 // E0368  which outer?
-class heir base outer<int> { mine : inner?; }           // E0368  also through the base class
+class heir base outer<int_ref> { mine : inner?; }           // E0368  also through the base class
 
 // ---- a type parameter as base class or interface: checked per instance
 enum color { red }
 class mixin<T> base T { }
 class tagged<T> : T { }
-m1 : mixin<_int64>?;                    // E0320  not a class
+m1 : mixin<long>?;                    // E0320  not a class
 m2 : mixin<described_thing>?;           // E0321  an interface
 m3 : mixin<color>?;                     // E0322  an enum
 class loop_back base mixin<loop_back> { }               // E0323  mixin<loop_back> inherits from loop_back, which inherits from it

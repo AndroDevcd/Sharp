@@ -77,7 +77,7 @@ tests "suite.library.data.json_pieces" {
     }
 
     test "output: a number JSON cannot express throws" {
-        zero : decimal = 0;
+        zero : double = 0;
         expect_throws<json_exception>() { new json_output().number(1 / zero); };
     }
 
@@ -99,7 +99,7 @@ tests "suite.library.data.json_pieces" {
 
     test "reader: members in turn, values of every kind" {
         from := new json_reader(" { \"id\" : 7 , \"name\" : \"an\\\"a\" , \"ok\" : false, \"tags\" : [ \"a\" , \"b\" ], \"none\": null } ");
-        id : _int64 = 0;
+        id : long = 0;
         name := "";
         ok := true;
         tags := "";
@@ -131,7 +131,7 @@ tests "suite.library.data.json_pieces" {
 
     test "reader: an empty array, and objects inside an array" {
         from := new json_reader("[[], [{\"n\": 1}, {\"n\": 2}]]");
-        sum : _int64 = 0;
+        sum : long = 0;
         from.begin_array();
         while(from.next_item()) {
             from.begin_array();
@@ -149,7 +149,7 @@ tests "suite.library.data.json_pieces" {
         from := new json_reader("{\"name\": \"x\", \"other\": 1, \"id\": 2, \"ok\": true}");
         from.begin_object();
         seen := "";
-        at : _int64 = -1;
+        at : long = -1;
         while(true) {
             at = from.next_member_among(names, at + 1);
             if(at == -2) { break; }

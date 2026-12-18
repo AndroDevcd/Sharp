@@ -6,21 +6,21 @@ import ( std.testing )
  * An index right after the non-null assertion: x!![i], also followed by a
  * member access and used as the target of an assignment.
  */
-class item { weight : decimal = 3; name : string = "n"; }
+class item { weight : double = 3; name : string = "n"; }
 
 class holder {
-    numbers : decimal[]?;
+    numbers : double[]?;
     items : item[]?;
-    def second() : decimal { return numbers!![1]; }
+    def second() : double { return numbers!![1]; }
 }
 
-def maybe(a: decimal[]?) : decimal { return a!![0] + a!![1]; }
+def maybe(a: double[]?) : double { return a!![0] + a!![1]; }
 
 tests "suite.language.non_null_index" {
     x : holder;
     before_each {
         x = new holder();
-        x.numbers = new decimal[] { 5, 6 };
+        x.numbers = new double[] { 5, 6 };
     }
 
     test "index without !!" { expect(x.numbers[1]).should_be(6); }
@@ -43,12 +43,12 @@ tests "suite.language.non_null_index" {
     }
 
     test "index is an expression" {
-        arr : decimal[]? = x.numbers;
-        i : decimal = 1;
+        arr : double[]? = x.numbers;
+        i : double = 1;
         expect(arr!![i - 1]).should_be(5);
     }
     test "out of bounds still throws" {
-        arr : decimal[]? = x.numbers;
-        expect_throws<exception>() { r : decimal = arr!![7]; };
+        arr : double[]? = x.numbers;
+        expect_throws<exception>() { r : double = arr!![7]; };
     }
 }

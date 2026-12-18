@@ -44,7 +44,7 @@ class ComponentLinksTest {
 
     @Test
     fun theIndexListsTheDefinitions() {
-        val definitions = parts.index.definitions
+        val definitions = parts.index.definitions.filter { it.file == parts.file }      // (the library has components of its own)
         assertEquals(listOf("single", "factory"), definitions.map { it.kind })
         assertEquals(listOf("clock", "engine"), definitions.map { it.type?.plainText })
         assertEquals(listOf(true, false), definitions.map { it.isReplaceable })
@@ -143,7 +143,7 @@ class ComponentLinksTest {
         }
         assertEquals(": clock", hints["now"])
         assertEquals(": engine", hints["motor"])
-        assertEquals(": _int64", hints["length"])
+        assertEquals(": long", hints["length"])
         assertTrue("a written type gets no hint", !hints.containsKey("width"))
     }
 }

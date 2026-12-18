@@ -17,7 +17,7 @@ def connected(server: fake_pg) : pg_connection {
     return pg_connection.connect(server.settings());
 }
 
-def hex_bytes(text: string) : _int8[] {
+def hex_bytes(text: string) : char[] {
     return hex.decode_bytes(text)!!;
 }
 
@@ -29,7 +29,7 @@ def values_of_text(first: string) : db_value[] {
     return made;
 }
 
-def values_of_whole(first: _int64) : db_value[] {
+def values_of_whole(first: long) : db_value[] {
     made := new db_value[1];
     made[0] = db_value.of_whole(first);
     return made;
@@ -42,10 +42,10 @@ def read_all(connection: pg_connection, text: string, args: db_value[]) : list<d
 def fetch_text(connection: pg_connection, text: string, args: db_value[]) : string {
     parts := new list<string>();
     rows := read_all(connection, text, args);
-    for(r : _int64 = 0; r < rows.size(); r++) {
+    for(r : long = 0; r < rows.size(); r++) {
         cells := new list<string>();
         row := rows.at(r);
-        for(i : _int64 = 0; i < row.size(); i++) { cells.add(row.is_null_at(i) ? "NULL" : row.text_at(i)); }
+        for(i : long = 0; i < row.size(); i++) { cells.add(row.is_null_at(i) ? "NULL" : row.text_at(i)); }
         parts.add(io_strings.join(cells, ","));
     }
     return io_strings.join(parts, ";");
@@ -406,7 +406,7 @@ tests "suite.library.sql.postgres_server" {
         test "rows are read as asked and a half-read result is finished by close" {
             server := server_started();
             rule := numbered_rule("select many");
-            for(i : _int64 = 0; i < 50; i++) { rule.row(two_values("" + i, "r" + i)); }
+            for(i : long = 0; i < 50; i++) { rule.row(two_values("" + i, "r" + i)); }
             server.add(rule);
             server.add(fake_rule.of("select 7").column("n", 23).row(one_value("7")));
             c := connected(server);
@@ -441,12 +441,12 @@ tests "suite.library.sql.postgres_server" {
         test "a big result streams through the buffer" {
             server := server_started();
             rule := numbered_rule("select big");
-            for(i : _int64 = 0; i < 2000; i++) { rule.row(two_values("" + i, io_strings.repeat("x", 100))); }
+            for(i : long = 0; i < 2000; i++) { rule.row(two_values("" + i, io_strings.repeat("x", 100))); }
             server.add(rule);
             c := connected(server);
             rows := new db_rows(c.query("select big", no_values()), null);
-            total : _int64 = 0;
-            count : _int64 = 0;
+            total : long = 0;
+            count : long = 0;
             while(rows.next()) { total = total + rows.row().text("name").size(); count++; }
             expect(count).should_be(2000);
             expect(total).should_be(200000);
@@ -457,7 +457,7 @@ tests "suite.library.sql.postgres_server" {
         test "a statement text with a zero byte is refused before it is sent" {
             server := server_started();
             c := connected(server);
-            zero := new string(new _int8[] { 's', 0, 'x' }, 0, 3);
+            zero := new string(new char[] { 's', 0, 'x' }, 0, 3);
             expect_throws<db_error>() { c.query(zero, no_values()); };
             expect(server.logged("Q:")).should_be(0);
             c.close();
@@ -780,7 +780,7 @@ tests "suite.library.sql.postgres_server" {
         test "the server cuts the connection in the middle of a result" {
             server := server_started();
             rule := numbered_rule("select cut");
-            for(i : _int64 = 0; i < 5; i++) { rule.row(two_values("" + i, "x")); }
+            for(i : long = 0; i < 5; i++) { rule.row(two_values("" + i, "x")); }
             server.add(rule);
             server.config().cut_after_rows = 2;
             c := connected(server);
@@ -948,22 +948,22 @@ tests "suite.library.sql.postgres_server" {
         }
 
         test "an error response without any fields still makes an error" {
-            err := pg_error_fields.read(new _int8[] { 0 });
+            err := pg_error_fields.read(new char[] { 0 });
             expect_true(err.to_error().get_message().size() > 0);
             expect(err.sqlstate).should_be("");
         }
 
         test "an error response cut in the middle of a field is a protocol error" {
-            expect_throws<db_protocol_error>() { pg_error_fields.read(new _int8[] { 'M', 'a', 'b' }); };
+            expect_throws<db_protocol_error>() { pg_error_fields.read(new char[] { 'M', 'a', 'b' }); };
         }
 
         test "a reader refuses to read past the end of a message" {
-            reader := new pg_reader(new _int8[] { 0, 1 });
+            reader := new pg_reader(new char[] { 0, 1 });
             expect(reader.int16()).should_be(1);
             expect_throws<db_protocol_error>() { reader.int8(); };
-            expect_throws<db_protocol_error>() { new pg_reader(new _int8[] { 0, 1, 2 }).int32(); };
-            expect_throws<db_protocol_error>() { new pg_reader(new _int8[] { 'a', 'b' }).cstring(); };
-            expect_throws<db_protocol_error>() { new pg_reader(new _int8[] { 1 }).bytes(2); };
+            expect_throws<db_protocol_error>() { new pg_reader(new char[] { 0, 1, 2 }).int32(); };
+            expect_throws<db_protocol_error>() { new pg_reader(new char[] { 'a', 'b' }).cstring(); };
+            expect_throws<db_protocol_error>() { new pg_reader(new char[] { 1 }).bytes(2); };
         }
     }
 

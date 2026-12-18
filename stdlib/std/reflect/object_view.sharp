@@ -58,7 +58,7 @@ class object_view {
     def read(path: string) : object? {
         names := reflect_names.steps(path);
         held : object? = target;
-        for(i : _int64 = 0; i < names.size(); i++) {
+        for(i : long = 0; i < names.size(); i++) {
             if(held == null) { return null; }
             mine := shape_of(held);
             if(mine == null) { throw new reflect_exception("`" + path + "`: what stands before `" + names.at(i) + "` is an array, not an object"); }
@@ -68,8 +68,8 @@ class object_view {
     }
 
     /** the number of a number field, by its name or path; 0 when an object on the way is null */
-    def number(path: string) : decimal {
-        last : _int64 = last_dot(path);
+    def number(path: string) : double {
+        last : long = last_dot(path);
         holder : object? = last < 0 ? target : read(new string(path.data!!, 0, last));
         if(holder == null) { return 0; }
         name : string = last < 0 ? path : new string(path.data!!, last + 1, sizeof(path.data));
@@ -78,7 +78,7 @@ class object_view {
 
     /** the value of a field as text, by its name or path; null for null */
     def text(path: string) : string? {
-        last : _int64 = last_dot(path);
+        last : long = last_dot(path);
         holder : object? = last < 0 ? target : read(new string(path.data!!, 0, last));
         if(holder == null) { return null; }
         name : string = last < 0 ? path : new string(path.data!!, last + 1, sizeof(path.data));
@@ -91,7 +91,7 @@ class object_view {
     }
 
     /** give a number field a number */
-    def write(name: string, value: decimal) {
+    def write(name: string, value: double) {
         shape.field_or_fail(name).write(target, value);
     }
 
@@ -122,7 +122,7 @@ class object_view {
     /** call the function with a name whose parameters take `values` (null: none) */
     def call_with(name: string, values: object[]?) : object? {
         named := shape.functions_named(name);
-        for(i : _int64 = 0; i < named.size(); i++) {
+        for(i : long = 0; i < named.size(); i++) {
             if(named.at(i).takes(values)) { return named.at(i).call_on(target, values); }
         }
         if(named.size() == 0) { throw new reflect_exception("`" + shape.full_name + "` has no function `" + name + "`"); }
@@ -133,7 +133,7 @@ class object_view {
     /** runs the block for each field of the object that the view may read, with its value: `it.name`, `it.value()`, `it.number()`, `it.text()`, `it.field` */
     def fields(action: (field_reading)()) {
         all := shape.fields();
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             if(all.at(i).is_open()) { action(new field_reading(all.at(i), target)); }
         }
     }
@@ -142,7 +142,7 @@ class object_view {
     def copy() : object {
         made : object = reflect_vm.make(shape.id, 0 - 1)!!;
         all := shape.open().fields();
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             // (what read gives is what write takes: a number comes and goes in its number class)
             reflect_vm.write(shape.id, i, made, all.at(i).read(target));
         }
@@ -168,13 +168,13 @@ class object_view {
         return to_text();
     }
 
-    private static def last_dot(path: string) : _int64 {
-        for(i : _int64 = sizeof(path.data) - 1; i >= 0; i--) { if(path.data!![i] == '.') { return i; } }
+    private static def last_dot(path: string) : long {
+        for(i : long = sizeof(path.data) - 1; i >= 0; i--) { if(path.data!![i] == '.') { return i; } }
         return 0 - 1;
     }
 
     /** field by field; objects in fields are compared the same way, 20 deep at most */
-    private static def same(a: object?, b: object?, depth: _int64) : bool {
+    private static def same(a: object?, b: object?, depth: long) : bool {
         if(a == null || b == null) { return a == null && b == null; }
         mine := reflect.of(a);
         theirs := reflect.of(b);
@@ -183,7 +183,7 @@ class object_view {
         if(mine!!.full_name == "std#string") { return (a as string) == (b as string); }
         if(depth > 20) { return true; }
         all := mine!!.open().fields();
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             field := all.at(i);
             if(field.type.is_number) {
                 if(field.number(a) != field.number(b)) { return false; }
@@ -192,7 +192,7 @@ class object_view {
         return true;
     }
 
-    private static def same_array(a: object?, b: object?, depth: _int64) : bool {
+    private static def same_array(a: object?, b: object?, depth: long) : bool {
         first := reflect.type_of(a);
         second := reflect.type_of(b);
         if(first.kind != second.kind || reflect_vm.class_of(a)[3] != reflect_vm.class_of(b)[3]) { return false; }
@@ -202,37 +202,37 @@ class object_view {
         }
         mine : object[] = a as object[];
         theirs : object[] = b as object[];
-        for(i : _int64 = 0; i < sizeof(mine); i++) { if(!same(mine[i], theirs[i], depth + 1)) { return false; } }
+        for(i : long = 0; i < sizeof(mine); i++) { if(!same(mine[i], theirs[i], depth + 1)) { return false; } }
         return true;
     }
 
-    private static def number_text(held: object?, kind: _int64) : string {
+    private static def number_text(held: object?, kind: long) : string {
         text := new string_builder();
-        if(kind == type_info.INT8) { items := held as _int8[]; for(i : _int64 = 0; i < sizeof(items); i++) { text.append("" + items[i] + " "); } }
-        else if(kind == type_info.INT16) { items := held as _int16[]; for(i : _int64 = 0; i < sizeof(items); i++) { text.append("" + items[i] + " "); } }
-        else if(kind == type_info.INT32) { items := held as _int32[]; for(i : _int64 = 0; i < sizeof(items); i++) { text.append("" + items[i] + " "); } }
-        else if(kind == type_info.UINT8) { items := held as _uint8[]; for(i : _int64 = 0; i < sizeof(items); i++) { text.append("" + items[i] + " "); } }
-        else if(kind == type_info.UINT16) { items := held as _uint16[]; for(i : _int64 = 0; i < sizeof(items); i++) { text.append("" + items[i] + " "); } }
-        else if(kind == type_info.UINT32) { items := held as _uint32[]; for(i : _int64 = 0; i < sizeof(items); i++) { text.append("" + items[i] + " "); } }
-        else if(kind == type_info.UINT64) { items := held as _uint64[]; for(i : _int64 = 0; i < sizeof(items); i++) { text.append("" + items[i] + " "); } }
-        else if(kind == type_info.DECIMAL) { items := held as decimal[]; for(i : _int64 = 0; i < sizeof(items); i++) { text.append("" + items[i] + " "); } }
-        else { items := held as _int64[]; for(i : _int64 = 0; i < sizeof(items); i++) { text.append("" + items[i] + " "); } }
+        if(kind == type_info.INT8) { items := held as char[]; for(i : long = 0; i < sizeof(items); i++) { text.append("" + items[i] + " "); } }
+        else if(kind == type_info.INT16) { items := held as short[]; for(i : long = 0; i < sizeof(items); i++) { text.append("" + items[i] + " "); } }
+        else if(kind == type_info.INT32) { items := held as int[]; for(i : long = 0; i < sizeof(items); i++) { text.append("" + items[i] + " "); } }
+        else if(kind == type_info.UINT8) { items := held as uchar[]; for(i : long = 0; i < sizeof(items); i++) { text.append("" + items[i] + " "); } }
+        else if(kind == type_info.UINT16) { items := held as ushort[]; for(i : long = 0; i < sizeof(items); i++) { text.append("" + items[i] + " "); } }
+        else if(kind == type_info.UINT32) { items := held as uint[]; for(i : long = 0; i < sizeof(items); i++) { text.append("" + items[i] + " "); } }
+        else if(kind == type_info.UINT64) { items := held as ulong[]; for(i : long = 0; i < sizeof(items); i++) { text.append("" + items[i] + " "); } }
+        else if(kind == type_info.DECIMAL) { items := held as double[]; for(i : long = 0; i < sizeof(items); i++) { text.append("" + items[i] + " "); } }
+        else { items := held as long[]; for(i : long = 0; i < sizeof(items); i++) { text.append("" + items[i] + " "); } }
         return text.to_string()!!;
     }
 
     /** an object as text: a string in itself, a list as [a, b], any other object as class(field=value, ...); 6 deep at most. `every`: private fields too. */
-    private static def show(text: string_builder, held: object?, depth: _int64, every: bool) {
+    private static def show(text: string_builder, held: object?, depth: long, every: bool) {
         if(held == null) { text.append("null"); return; }
         mine := reflect.of(held);
         if(mine == null) {
             said := reflect.type_of(held);
             if(said.kind == type_info.INT8) {
-                characters : _int8[] = held as _int8[];
+                characters : char[] = held as char[];
                 text.append(new string(characters, 0, sizeof(characters)));
             } else if(said.kind > type_info.DECIMAL) {
                 items : object[] = held as object[];
                 text.append("[");
-                for(i : _int64 = 0; i < sizeof(items); i++) {
+                for(i : long = 0; i < sizeof(items); i++) {
                     if(i > 0) { text.append(", "); }
                     show(text, items[i], depth + 1, every);
                 }
@@ -247,7 +247,7 @@ class object_view {
         shape : class_info = every ? inside : mine!!;
         if(shape.full_name == "std#string") { text.append(held as string); return; }
         if(shape.is_enum || shape.full_name == "std#_enum_") {
-            label : _int8[]? = (held as _enum_).name;
+            label : char[]? = (held as _enum_).name;
             if(sizeof(label) > 0) { text.append(new string(label!!, 0, sizeof(label))); }
             return;
         }
@@ -262,8 +262,8 @@ class object_view {
             text.append("[");
             if(storage != null && count != null) {
                 items : object[]? = storage!!.read(held) as object[];
-                size : _int64 = count!!.number(held);
-                for(i : _int64 = 0; i < size; i++) {
+                size : long = count!!.number(held);
+                for(i : long = 0; i < size; i++) {
                     if(i > 0) { text.append(", "); }
                     show(text, items[i], depth + 1, every);
                 }
@@ -275,8 +275,8 @@ class object_view {
         if(depth > 6) { text.append("(...)"); return; }
         text.append("(");
         all := shape.fields();
-        shown : _int64 = 0;
-        for(i : _int64 = 0; i < all.size(); i++) {
+        shown : long = 0;
+        for(i : long = 0; i < all.size(); i++) {
             field := all.at(i);
             if(!field.is_open()) { continue; }
             if(shown > 0) { text.append(", "); }
@@ -308,7 +308,7 @@ class field_reading {
     }
 
     /** the value as a number, for a number field */
-    def number() : decimal {
+    def number() : double {
         return field.number(holder);
     }
 

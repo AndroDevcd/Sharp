@@ -55,12 +55,12 @@ import (
  *     unlocks the wrong one.
  */
 
-class box { value : _int64 = 0; }
+class box { value : long = 0; }
 
-def more(n: _int64) : _int64 { show(10 + n); return n < 4; }
+def more(n: long) : long { show(10 + n); return n < 4; }
 
 def continue_in_do() {
-    n : _int64 = 0;
+    n : long = 0;
     do {
         n++;
         if(n == 2) { continue; }
@@ -69,20 +69,20 @@ def continue_in_do() {
 }
 
 /** 1 when another fiber can take `guard` within a quarter of a second */
-def is_free(guard: object) : _int64 {
+def is_free(guard: object) : long {
     answer := new box();
     slice({ a: object[] -> (int)
         lock(a[0]) { (a[1] as box).value = 1; }
         return 0;
     }, new object[] { guard, answer });
 
-    for(i : _int64 = 0; i < 50 && answer.value == 0; i++) {
+    for(i : long = 0; i < 50 && answer.value == 0; i++) {
         delay(5);
     }
     return answer.value;
 }
 
-def return_through(guard: object, second: object) : _int64 {
+def return_through(guard: object, second: object) : long {
     lock(guard) {
         try {
             lock(second) { return 1; }
@@ -105,7 +105,7 @@ def break_through(guard: object, second: object) {
     }
 }
 
-def lock_around(guard: object) : _int64 {
+def lock_around(guard: object) : long {
     lock(guard) {
         try {
             return 5;
@@ -116,7 +116,7 @@ def lock_around(guard: object) : _int64 {
     return 0;
 }
 
-def lock_in_finally(guard: object) : _int64 {
+def lock_in_finally(guard: object) : long {
     try {
         return 5;
     } finally {
@@ -127,7 +127,7 @@ def lock_in_finally(guard: object) : _int64 {
 }
 
 class gate {
-    hits : _int64 = 0;
+    hits : long = 0;
     def open() : gate { hits++; return self; }
 }
 

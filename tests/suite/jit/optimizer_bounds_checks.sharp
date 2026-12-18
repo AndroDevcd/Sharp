@@ -10,13 +10,13 @@ import ( std.testing, std.io )
  */
 
 class item {
-    n : _int64 = 0;
-    item(v: _int64) { n = v; }
+    n : long = 0;
+    item(v: long) { n = v; }
 }
 
 /** after a full search loop (no 0 found) i == sizeof(s): the store after it is one past the end */
-def store_after_search(s: item[], x: item) : _int64 {
-    i : _int64 = 0;
+def store_after_search(s: item[], x: item) : long {
+    i : long = 0;
     while(i < sizeof(s)) {
         if(s[i].n == 0) { break; }
         i++;
@@ -26,9 +26,9 @@ def store_after_search(s: item[], x: item) : _int64 {
 }
 
 /** the index moves on one branch: the read at the join may be one past the end */
-def read_after_branch(a: _int64[]) : _int64 {
-    n : _int64 = 0;
-    for(i : _int64 = 0; i < sizeof(a); i++) {
+def read_after_branch(a: long[]) : long {
+    n : long = 0;
+    for(i : long = 0; i < sizeof(a); i++) {
         if(a[i] == 92) { i++; }
         n = n + a[i];
     }
@@ -36,8 +36,8 @@ def read_after_branch(a: _int64[]) : _int64 {
 }
 
 /** the same with an array of objects (stores and reads of references) */
-def store_after_branch(a: item[], x: item) : _int64 {
-    for(i : _int64 = 0; i < sizeof(a); i++) {
+def store_after_branch(a: item[], x: item) : long {
+    for(i : long = 0; i < sizeof(a); i++) {
         if(a[i].n == 92) { i++; }
         a[i] = x;
     }
@@ -45,8 +45,8 @@ def store_after_branch(a: item[], x: item) : _int64 {
 }
 
 /** an inner loop that moves the index: its header is come back to after i++ */
-def inner_loop(a: item[], x: item) : _int64 {
-    for(i : _int64 = 0; i < sizeof(a); i++) {
+def inner_loop(a: item[], x: item) : long {
+    for(i : long = 0; i < sizeof(a); i++) {
         while(a[i].n == 7) {
             a[i] = x;
             i++;
@@ -56,8 +56,8 @@ def inner_loop(a: item[], x: item) : _int64 {
 }
 
 /** the array is replaced by a shorter one on one branch: the store at the join may be past the new end */
-def shrink_on_branch(a: item[], x: item, shrink: bool) : _int64 {
-    for(i : _int64 = 0; i < sizeof(a); i++) {
+def shrink_on_branch(a: item[], x: item, shrink: bool) : long {
+    for(i : long = 0; i < sizeof(a); i++) {
         if(shrink && i == 1) { a = resized(a, 1) as item[]; }     // (then a[1] is past the new end)
         a[i] = x;
     }
@@ -65,20 +65,20 @@ def shrink_on_branch(a: item[], x: item, shrink: bool) : _int64 {
 }
 
 /** proved: a sum and a copy over the whole array */
-def proved_sum(a: _int64[]) : _int64 {
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < sizeof(a); i++) { total = total + a[i]; }
+def proved_sum(a: long[]) : long {
+    total : long = 0;
+    for(i : long = 0; i < sizeof(a); i++) { total = total + a[i]; }
     return total;
 }
 
-def proved_copy(from: item[], to: item[]) : _int64 {
-    for(i : _int64 = 0; i < sizeof(from); i++) { to[i] = from[i]; }
+def proved_copy(from: item[], to: item[]) : long {
+    for(i : long = 0; i < sizeof(from); i++) { to[i] = from[i]; }
     return to[sizeof(to) - 1].n;
 }
 
-def items(count: _int64, value: _int64) : item[] {
+def items(count: long, value: long) : item[] {
     made := new item[count];
-    for(k : _int64 = 0; k < count; k++) { made[k] = new item(value); }
+    for(k : long = 0; k < count; k++) { made[k] = new item(value); }
     return made;
 }
 
@@ -92,7 +92,7 @@ tests "suite.jit.optimizer_bounds_checks" {
         expect(store_after_search(s, new item(5))).should_be(2);
     }
     test "a read at a join after the index moved raises" {
-        a := new _int64[4];
+        a := new long[4];
         a[3] = 92;
         expect_throws<out_of_bounds_exception>() { read_after_branch(a); };
     }
@@ -109,8 +109,8 @@ tests "suite.jit.optimizer_bounds_checks" {
     }
     test "the same loop without the shrink" { expect(shrink_on_branch(items(3, 0), new item(0), false)).should_be(1); }
     test "a proved sum" {
-        a := new _int64[100];
-        for(k : _int64 = 0; k < 100; k++) { a[k] = k; }
+        a := new long[100];
+        for(k : long = 0; k < 100; k++) { a[k] = k; }
         expect(proved_sum(a)).should_be(4950);
     }
     test "a proved copy" { expect(proved_copy(items(5, 9), items(5, 0))).should_be(9); }

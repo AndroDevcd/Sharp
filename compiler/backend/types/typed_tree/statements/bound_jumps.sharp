@@ -36,9 +36,9 @@ import (
 class bound_return base bound_statement {
     value : bound_expression?;                  // converted to what the function returns; null: no value
     leaves : list<bound_statement>;             // bound_lock / bound_try (with a finally) passed, innermost first
-    broken : _int64 = 0;                        // 1: reported as wrong (E0604); see above
+    broken : long = 0;                        // 1: reported as wrong (E0604); see above
 
-    bound_return(unit: source_unit, node: _int64, value: bound_expression?) -> base(BS_RETURN, unit, node) {
+    bound_return(unit: source_unit, node: long, value: bound_expression?) -> base(BS_RETURN, unit, node) {
         self->value = value;
         leaves = new list<bound_statement>();
     }
@@ -48,9 +48,9 @@ class bound_return base bound_statement {
 class bound_break base bound_statement {
     loop : bound_loop?;                         // the loop it leaves; null only after E0602 (no loop around it)
     leaves : list<bound_statement>;
-    broken : _int64 = 0;
+    broken : long = 0;
 
-    bound_break(unit: source_unit, node: _int64, loop: bound_loop?) -> base(BS_BREAK, unit, node) {
+    bound_break(unit: source_unit, node: long, loop: bound_loop?) -> base(BS_BREAK, unit, node) {
         self->loop = loop;
         leaves = new list<bound_statement>();
     }
@@ -60,9 +60,9 @@ class bound_break base bound_statement {
 class bound_continue base bound_statement {
     loop : bound_loop?;                         // the loop it repeats; null only after E0603
     leaves : list<bound_statement>;
-    broken : _int64 = 0;
+    broken : long = 0;
 
-    bound_continue(unit: source_unit, node: _int64, loop: bound_loop?) -> base(BS_CONTINUE, unit, node) {
+    bound_continue(unit: source_unit, node: long, loop: bound_loop?) -> base(BS_CONTINUE, unit, node) {
         self->loop = loop;
         leaves = new list<bound_statement>();
     }
@@ -72,7 +72,7 @@ class bound_continue base bound_statement {
 class bound_throw base bound_statement {
     value : bound_expression;
 
-    bound_throw(unit: source_unit, node: _int64, value: bound_expression) -> base(BS_THROW, unit, node) {
+    bound_throw(unit: source_unit, node: long, value: bound_expression) -> base(BS_THROW, unit, node) {
         self->value = value;
     }
 }

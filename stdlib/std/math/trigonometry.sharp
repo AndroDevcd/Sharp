@@ -6,18 +6,18 @@ mod std.math;
  * angle normalisation.
  *
  * sin / cos / tan / asin / acos / atan / sinh / cosh / tanh already exist in
- * math.sharp (they return `double` objects); sin_of / cos_of / tan_of in
+ * math.sharp (they return `double_ref` objects); sin_of / cos_of / tan_of in
  * native_math.sharp are the native twins of the first three. All angles are
  * in radians unless a function name says degrees.
  */
 
 /** degrees -> radians: to_radians(180) == pi */
-def to_radians(degrees: decimal): decimal {
+def to_radians(degrees: double): double {
     return degrees * RADIANS_PER_DEGREE;
 }
 
 /** radians -> degrees: to_degrees(pi) == 180 */
-def to_degrees(radians: decimal): decimal {
+def to_degrees(radians: double): double {
     return radians * DEGREES_PER_RADIAN;
 }
 
@@ -25,17 +25,17 @@ def to_degrees(radians: decimal): decimal {
 
 
 /** secant: 1 / cos. Infinite where the cosine is 0. */
-def sec(radians: decimal): decimal {
+def sec(radians: double): double {
     return 1 / cos(radians);
 }
 
 /** cosecant: 1 / sin. Infinite where the sine is 0. */
-def csc(radians: decimal): decimal {
+def csc(radians: double): double {
     return 1 / sin(radians);
 }
 
 /** cotangent: cos / sin. Infinite where the sine is 0. */
-def cot(radians: decimal): decimal {
+def cot(radians: double): double {
     return cos(radians) / sin(radians);
 }
 
@@ -44,7 +44,7 @@ def cot(radians: decimal): decimal {
  * Formula: log(v + sqrt(v^2 + 1)), using asinh(-v) == -asinh(v) so the sum
  * inside the logarithm never cancels for negative v.
  */
-def asinh(v: decimal): decimal {
+def asinh(v: double): double {
     if(v < 0) return 0 - log((0 - v) + sqrt(v * v + 1));
     return log(v + sqrt(v * v + 1));
 }
@@ -53,7 +53,7 @@ def asinh(v: decimal): decimal {
  * Inverse hyperbolic cosine, defined for v >= 1 (NaN below 1).
  * Formula: log(v + sqrt(v^2 - 1)).
  */
-def acosh(v: decimal): decimal {
+def acosh(v: double): double {
     return log(v + sqrt(v * v - 1));
 }
 
@@ -61,7 +61,7 @@ def acosh(v: decimal): decimal {
  * Inverse hyperbolic tangent, defined for -1 < v < 1 (+-infinity at +-1,
  * NaN outside). Formula: log((1 + v) / (1 - v)) / 2.
  */
-def atanh(v: decimal): decimal {
+def atanh(v: double): double {
     return log((1 + v) / (1 - v)) / 2;
 }
 
@@ -69,8 +69,8 @@ def atanh(v: decimal): decimal {
  * Bring an angle in radians into 0 <= angle < 2 pi by adding or removing
  * whole turns: normalize_radians(-pi/2) == 3pi/2.
  */
-def normalize_radians(radians: decimal): decimal {
-    result : decimal = radians - floor(radians / TAU) * TAU;
+def normalize_radians(radians: double): double {
+    result : double = radians - floor(radians / TAU) * TAU;
     if(result >= TAU) result = 0;       // rounding can land exactly on a full turn
     return result;
 }
@@ -79,8 +79,8 @@ def normalize_radians(radians: decimal): decimal {
  * Bring an angle in degrees into 0 <= angle < 360:
  * normalize_degrees(-90) == 270, normalize_degrees(725) == 5.
  */
-def normalize_degrees(degrees: decimal): decimal {
-    result : decimal = degrees - floor(degrees / 360) * 360;
+def normalize_degrees(degrees: double): double {
+    result : double = degrees - floor(degrees / 360) * 360;
     if(result >= 360) result = 0;
     return result;
 }
@@ -90,8 +90,8 @@ def normalize_degrees(degrees: decimal): decimal {
  * as a signed angle in -180 .. 180 (positive = counter clockwise):
  * angle_difference_degrees(350, 10) == 20, angle_difference_degrees(10, 350) == -20.
  */
-def angle_difference_degrees(from: decimal, to: decimal): decimal {
-    difference : decimal = normalize_degrees(to - from);
+def angle_difference_degrees(from: double, to: double): double {
+    difference : double = normalize_degrees(to - from);
     if(difference > 180) difference -= 360;
     return difference;
 }

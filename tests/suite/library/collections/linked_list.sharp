@@ -8,10 +8,10 @@ import ( std.testing, std.collections )
  */
 
 /** "1,2,3" for an array of ints ("" for null or empty) */
-def join(items: int[]?) : string {
+def join(items: int_ref[]?) : string {
     text := "";
     if(items == null) return text;
-    for(i : decimal = 0; i < sizeof(items); i++) {
+    for(i : double = 0; i < sizeof(items); i++) {
         if(i > 0) text = text + ",";
         text = text + items[i];
     }
@@ -19,9 +19,9 @@ def join(items: int[]?) : string {
 }
 
 /** "1,2,3" for everything an iterator still has to give */
-def drain(it: iterator<int>) : string {
+def drain(it: iterator<int_ref>) : string {
     text := "";
-    first : decimal = 1;
+    first : double = 1;
     while(it.has_next()) {
         if(!first) text = text + ",";
         first = 0;
@@ -31,16 +31,16 @@ def drain(it: iterator<int>) : string {
 }
 
 /** works with ANY collection of the module: that is the point of `iterable` */
-def total(numbers: iterable<int>) : decimal {
-    sum : decimal = 0;
+def total(numbers: iterable<int_ref>) : double {
+    sum : double = 0;
     it := numbers.iterator();
     while(it.has_next()) sum += it.next().value;
     return sum;
 }
 
 /** 1,2,3: added at the back, at the back again and at the front */
-def one_two_three() : linked_list<int> {
-    l := new linked_list<int>();
+def one_two_three() : linked_list<int_ref> {
+    l := new linked_list<int_ref>();
     l.add(2);
     l.add_last(3);
     l.add_first(1);
@@ -48,7 +48,7 @@ def one_two_three() : linked_list<int> {
 }
 
 /** 0,1,9,2,3,4: one_two_three() with inserts at the front, the back and the middle */
-def inserted() : linked_list<int> {
+def inserted() : linked_list<int_ref> {
     l := one_two_three();
     l.insert(0, 0);
     l.insert(4, 4);
@@ -57,7 +57,7 @@ def inserted() : linked_list<int> {
 }
 
 /** 1,3,5,8: inserted() after a put, removes from everywhere and two adds */
-def one_three_five_eight() : linked_list<int> {
+def one_three_five_eight() : linked_list<int_ref> {
     l := inserted();
     l.put(2, 7);
     l.remove_at(2);
@@ -69,17 +69,17 @@ def one_three_five_eight() : linked_list<int> {
 }
 
 /** 8,5,3,1 */
-def reversed_list() : linked_list<int> {
+def reversed_list() : linked_list<int_ref> {
     l := one_three_five_eight();
     l.reverse();
     return l;
 }
 
 tests "suite.library.collections.linked_list" {
-    l : linked_list<int>;
+    l : linked_list<int_ref>;
 
     tests "empty" {
-        before_each { l = new linked_list<int>(); }
+        before_each { l = new linked_list<int_ref>(); }
 
         test "ll new size" { expect(l.size()).should_be(0); }
         test "ll new is_empty" { expect(l.is_empty()); }
@@ -146,7 +146,7 @@ tests "suite.library.collections.linked_list" {
         before_each { l = one_three_five_eight(); }
 
         test "ll foreach" {
-            digits : decimal = 0;
+            digits : double = 0;
             foreach(x in l) { digits = digits * 10 + x.value; }
             expect(digits).should_be(1358);
         }
@@ -242,10 +242,10 @@ tests "suite.library.collections.linked_list" {
 
     // scale: 3000 elements, sum of 0..2999 = 4498500
     tests "big" {
-        big : linked_list<int>;
+        big : linked_list<int_ref>;
         before_each {
-            big = new linked_list<int>();
-            for(i : decimal = 0; i < 3000; i++) {
+            big = new linked_list<int_ref>();
+            for(i : double = 0; i < 3000; i++) {
                 if(i % 2 == 0) big.add_last(i);
                 else big.add_first(i);
             }
@@ -258,7 +258,7 @@ tests "suite.library.collections.linked_list" {
         test "ll big at(1499) is the last odd one" { expect(big.at(1499).value).should_be(1); }
         test "ll big at(1500) is the first even one" { expect(big.at(1500).value).should_be(0); }
         test "ll big removed from both ends down to the middle" {
-            removed : decimal = 0;
+            removed : double = 0;
             while(big.size() > 10) { big.remove_first(); big.remove_last(); removed += 2; }
             expect(removed).named("removed").should_be(2990);
             expect(join(big.to_array())).named("the middle").should_be("9,7,5,3,1,0,2,4,6,8");
@@ -266,35 +266,35 @@ tests "suite.library.collections.linked_list" {
     }
 
     tests "array_iterator" {
-        numbers : int[];
-        before_each { numbers = new int[] { 4, 5, 6, 7 }; }
+        numbers : int_ref[];
+        before_each { numbers = new int_ref[] { 4, 5, 6, 7 }; }
 
-        test "array_iterator remaining" { expect(new array_iterator<int>(numbers).remaining()).should_be(4); }
+        test "array_iterator remaining" { expect(new array_iterator<int_ref>(numbers).remaining()).should_be(4); }
         test "array_iterator next, and what remains after it" {
-            it := new array_iterator<int>(numbers);
+            it := new array_iterator<int_ref>(numbers);
             expect(it.next().value).should_be(4);
             expect(it.remaining()).named("remaining after next").should_be(3);
         }
         test "array_iterator rest, and then it is finished" {
-            it := new array_iterator<int>(numbers);
+            it := new array_iterator<int_ref>(numbers);
             it.next();
             expect(drain(it)).should_be("5,6,7");
             expect_false(it.has_next(), "finished");
         }
         test "array_iterator next when finished" {
-            it := new array_iterator<int>(numbers);
+            it := new array_iterator<int_ref>(numbers);
             drain(it);
             expect_throws<no_such_element_exception>() { it.next(); };
         }
 
-        test "array_iterator range" { expect(drain(new array_iterator<int>(numbers, 1, 3))).should_be("5,6"); }
-        test "array_iterator empty range" { expect_false(new array_iterator<int>(numbers, 2, 2).has_next()); }
+        test "array_iterator range" { expect(drain(new array_iterator<int_ref>(numbers, 1, 3))).should_be("5,6"); }
+        test "array_iterator empty range" { expect_false(new array_iterator<int_ref>(numbers, 2, 2).has_next()); }
         test "array_iterator bad range" {
-            expect_throws<out_of_bounds_exception>() { bad := new array_iterator<int>(numbers, 2, 5); };
+            expect_throws<out_of_bounds_exception>() { bad := new array_iterator<int_ref>(numbers, 2, 5); };
         }
         test "array_iterator over null" {
-            nothing : int[]? = null;
-            empty := new array_iterator<int>(nothing);
+            nothing : int_ref[]? = null;
+            empty := new array_iterator<int_ref>(nothing);
             expect_false(empty.has_next());
         }
     }

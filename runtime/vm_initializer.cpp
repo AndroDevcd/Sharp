@@ -56,16 +56,16 @@ int initialize_virtual_machine()
     vm.incompatible_class_except = locate_class("std#incompatible_class_exception");
     vm.object_import_error = locate_class("std#object_import_error");
     vm.string_class = locate_class("std#string");
-    vm.int_class = locate_class("std#int");
-    vm.char_class = locate_class("std#char");
-    vm.short_class = locate_class("std#short");
-    vm.byte_class = locate_class("std#byte");
-    vm.uint_class = locate_class("std#uint");
-    vm.uchar_class = locate_class("std#uchar");
-    vm.ushort_class = locate_class("std#ushort");
-    vm.long_class = locate_class("std#long");
-    vm.ulong_class = locate_class("std#ulong");
-    vm.double_class = locate_class("std#double");      // (reflection hands a decimal field out in one)
+    vm.int_class = locate_class("std#int_ref");
+    vm.char_class = locate_class("std#char_ref");
+    vm.short_class = locate_class("std#short_ref");
+    vm.byte_class = locate_class("std#byte_ref");
+    vm.uint_class = locate_class("std#uint_ref");
+    vm.uchar_class = locate_class("std#uchar_ref");
+    vm.ushort_class = locate_class("std#ushort_ref");
+    vm.long_class = locate_class("std#long_ref");
+    vm.ulong_class = locate_class("std#ulong_ref");
+    vm.double_class = locate_class("std#double_ref");      // (reflection hands a decimal field out in one)
     vm.stack_sate = locate_class("platform.kernel#stack_state");
     vm.thread_class = locate_class("std.io#thread");
     vm.exception_class = locate_class("std#exception");
@@ -74,6 +74,7 @@ int initialize_virtual_machine()
     vm.fiber_class = locate_class("std.io.fiber#fiber");
     cout.precision(16);
 
+    build_number_slot_maps();   // where every class's fields are: its words and which hold references (types/sharp_class.h)
     work_out_object_sizes();    // each class's object bytes and size class (memory/heap.h): before the first object
     copy_object(&vm.memoryExcept, create_object(vm.out_of_memory_except));
 
@@ -83,7 +84,6 @@ int initialize_virtual_machine()
      * Initialize all classes to be used for static access
      */
     setup_function_values();    // the slots of platform.kernel#function_value
-    build_number_slot_maps();   // which slots of each class hold numbers: needed before the first object exists
     build_class_relations();    // "is an object of this class a that?" as one bit (types/sharp_class.h)
     for(unsigned long i = 0; i < vm.mf.classes; i++) {
         copy_object(vm.staticHeap + i, create_static_object(vm.classes + i));

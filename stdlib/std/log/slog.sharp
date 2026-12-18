@@ -54,7 +54,7 @@ class log_scope {
 class slog {
     private target : log_handler;
     private scopes : list<log_scope>;
-    private clock_source : ()(_int64)? = null;
+    private clock_source : ()(long)? = null;
     private show_source : bool = false;
     private use_context : bool = true;
 
@@ -68,7 +68,7 @@ class slog {
     // ================================================================ settings
 
     /** take the time of records from `now` (milliseconds since 1970) instead of the clock - the same output on every run in a test */
-    def set_clock(now: ()(_int64)) : self {
+    def set_clock(now: ()(long)) : self {
         clock_source = now;
         return self;
     }
@@ -91,7 +91,7 @@ class slog {
     }
 
     /** true when a record of `level` would be written: ask before working out something costly for the message */
-    def enabled(level: _int64) : bool {
+    def enabled(level: long) : bool {
         return target.enabled(level);
     }
 
@@ -109,7 +109,7 @@ class slog {
     /** a logger that adds `items` to every record */
     def with(items: attr[]) : slog {
         more := new list<attr>();
-        for(i : _int64 = 0; i < sizeof(items); i++) { more.add(items[i]); }
+        for(i : long = 0; i < sizeof(items); i++) { more.add(items[i]); }
         return with(more);
     }
 
@@ -121,11 +121,11 @@ class slog {
 
     def with(items: list<attr>) : slog {
         layers := new list<log_scope>();
-        last : _int64 = scopes.size() - 1;
-        for(i : _int64 = 0; i < last; i++) { layers.add(scopes.at(i)); }
+        last : long = scopes.size() - 1;
+        for(i : long = 0; i < last; i++) { layers.add(scopes.at(i)); }
         merged := new list<attr>();
-        for(i : _int64 = 0; i < scopes.at(last).attrs.size(); i++) { merged.add(scopes.at(last).attrs.at(i)); }
-        for(i : _int64 = 0; i < items.size(); i++) { merged.add(items.at(i)); }
+        for(i : long = 0; i < scopes.at(last).attrs.size(); i++) { merged.add(scopes.at(last).attrs.at(i)); }
+        for(i : long = 0; i < items.size(); i++) { merged.add(items.at(i)); }
         layers.add(new log_scope(scopes.at(last).name, merged));
         return derived(layers);
     }
@@ -133,7 +133,7 @@ class slog {
     /** a logger whose attributes from here on (with() after this, and those of each call) are nested under `name` */
     def group(name: string) : slog {
         layers := new list<log_scope>();
-        for(i : _int64 = 0; i < scopes.size(); i++) { layers.add(scopes.at(i)); }
+        for(i : long = 0; i < scopes.size(); i++) { layers.add(scopes.at(i)); }
         layers.add(new log_scope(name, new list<attr>()));
         return derived(layers);
     }
@@ -165,48 +165,48 @@ class slog {
         if(!target.enabled(log_level.error)) { return; }
         more := new list<attr>();
         more.add(attr.problem("error", problem));
-        for(i : _int64 = 0; i < sizeof(items); i++) { more.add(items[i]); }
+        for(i : long = 0; i < sizeof(items); i++) { more.add(items[i]); }
         emit(log_level.error, message, more);
     }
 
     /** an exception at any level */
-    def log_problem(level: _int64, message: string, problem: throwable) {
+    def log_problem(level: long, message: string, problem: throwable) {
         log(level, message, attr.problem("error", problem));
     }
 
     /** write `message` at `level` (any number; see log_level) */
-    def log(level: _int64, message: string) {
+    def log(level: long, message: string) {
         if(!target.enabled(level)) { return; }
         emit(level, message, new list<attr>());
     }
 
-    def log(level: _int64, message: string, items: attr[]) {
+    def log(level: long, message: string, items: attr[]) {
         if(!target.enabled(level)) { return; }
         more := new list<attr>();
-        for(i : _int64 = 0; i < sizeof(items); i++) { more.add(items[i]); }
+        for(i : long = 0; i < sizeof(items); i++) { more.add(items[i]); }
         emit(level, message, more);
     }
 
-    def log(level: _int64, message: string, one: attr) {
+    def log(level: long, message: string, one: attr) {
         if(!target.enabled(level)) { return; }
         more := new list<attr>();
         more.add(one);
         emit(level, message, more);
     }
 
-    def log(level: _int64, message: string, items: list<attr>) {
+    def log(level: long, message: string, items: list<attr>) {
         if(!target.enabled(level)) { return; }
         emit(level, message, items);
     }
 
     /** (the level is enabled) make the record and hand it on */
-    private def emit(level: _int64, message: string, items: list<attr>) {
-        moment : _int64 = 0;
+    private def emit(level: long, message: string, items: list<attr>) {
+        moment : long = 0;
         if(clock_source != null) {
             read := clock_source!!;
             moment = read();
         } else {
-            moment = nano_time().value / 1000000;
+            moment = nano_time() / 1000000;
         }
         record := new log_record(moment, level, message, assemble(items));
         if(show_source) { record.source = source_of_call(); }
@@ -216,12 +216,12 @@ class slog {
     /** the attributes of a record: the context, then those of with() and group() with the attributes of the call in the innermost group; lazy ones worked out */
     private def assemble(items: list<attr>) : list<attr> {
         current : list<attr> = items;
-        last : _int64 = scopes.size() - 1;
-        for(i : _int64 = last; i >= 1; i--) {
+        last : long = scopes.size() - 1;
+        for(i : long = last; i >= 1; i--) {
             layer : log_scope = scopes.at(i);
             merged := new list<attr>();
-            for(k : _int64 = 0; k < layer.attrs.size(); k++) { merged.add(layer.attrs.at(k)); }
-            for(k : _int64 = 0; k < current.size(); k++) { merged.add(current.at(k)); }
+            for(k : long = 0; k < layer.attrs.size(); k++) { merged.add(layer.attrs.at(k)); }
+            for(k : long = 0; k < current.size(); k++) { merged.add(current.at(k)); }
             current = new list<attr>();
             if(merged.size() > 0) { current.add(attr.group(layer.name, merged)); }
         }
@@ -231,16 +231,16 @@ class slog {
         result : list<attr> = current;
         if(top.size() > 0 || context != null) {
             result = new list<attr>();
-            if(context != null) { for(k : _int64 = 0; k < context!!.size(); k++) { result.add(context!!.at(k)); } }
-            for(k : _int64 = 0; k < top.size(); k++) { result.add(top.at(k)); }
-            for(k : _int64 = 0; k < current.size(); k++) { result.add(current.at(k)); }
+            if(context != null) { for(k : long = 0; k < context!!.size(); k++) { result.add(context!!.at(k)); } }
+            for(k : long = 0; k < top.size(); k++) { result.add(top.at(k)); }
+            for(k : long = 0; k < current.size(); k++) { result.add(current.at(k)); }
         }
         if(has_lazy(result)) { return attr.resolve_all(result); }
         return result;
     }
 
     private static def has_lazy(items: list<attr>) : bool {
-        for(i : _int64 = 0; i < items.size(); i++) {
+        for(i : long = 0; i < items.size(); i++) {
             one : attr = items.at(i);
             if(one.kind == attr.kind_lazy) { return true; }
             if(one.kind == attr.kind_group && has_lazy(one.children!!)) { return true; }
@@ -254,24 +254,24 @@ class slog {
         trace : string? = probe.stack_trace;
         if(trace == null) { return ""; }
         lines : list<string> = io_strings.split_lines(trace!!);
-        for(i : _int64 = lines.size() - 1; i >= 0; i--) {
+        for(i : long = lines.size() - 1; i >= 0; i--) {
             line : string = lines.at(i);
             if(!io_strings.contains(line, "Source \"")) { continue; }
             if(io_strings.contains(line, "std\\log\\") || io_strings.contains(line, "std/log/")) { continue; }
-            data : _int8[] = line.data!!;
-            n : _int64 = sizeof(data);
-            open : _int64 = -1;
-            close : _int64 = -1;
-            for(k : _int64 = 0; k < n; k++) {
+            data : char[] = line.data!!;
+            n : long = sizeof(data);
+            open : long = -1;
+            close : long = -1;
+            for(k : long = 0; k < n; k++) {
                 if(data[k] == '"') {
                     if(open < 0) { open = k; } else { close = k; break; }
                 }
             }
             if(open < 0 || close < 0) { continue; }
             path : string = line.substring(open + 1, close);
-            digits : _int64 = close;
+            digits : long = close;
             while(digits < n && (data[digits] < '0' || data[digits] > '9')) { digits++; }
-            end : _int64 = digits;
+            end : long = digits;
             while(end < n && data[end] >= '0' && data[end] <= '9') { end++; }
             return path + ":" + line.substring(digits, end);
         }

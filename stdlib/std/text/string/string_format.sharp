@@ -28,13 +28,13 @@ mutate string {
      * that does not exist.
      */
     def format(args: string[]): string {
-        n : decimal = sizeof(data);
-        count : decimal = sizeof(args);
+        n : double = sizeof(data);
+        count : double = sizeof(args);
         out := new char_buffer();
-        next_arg : decimal = 0;             // which argument the next {} takes
-        i : decimal = 0;
+        next_arg : double = 0;             // which argument the next {} takes
+        i : double = 0;
         while(i < n) {
-            c : decimal = data[i];
+            c : double = data[i];
             if(c == '{' && i + 1 < n && data[i + 1] == '{') {
                 out.append_char('{');
                 i += 2;
@@ -43,9 +43,9 @@ mutate string {
                 i += 2;
             } else if(c == '{') {
                 // read digits up to the closing brace
-                j : decimal = i + 1;
-                index : decimal = 0;
-                digits : decimal = 0;
+                j : double = i + 1;
+                index : double = 0;
+                digits : double = 0;
                 while(j < n && data[j] >= '0' && data[j] <= '9') {
                     index = index * 10 + (data[j] - '0');
                     digits++;
@@ -54,7 +54,7 @@ mutate string {
                 if(j < n && data[j] == '}') {
                     if(digits == 0) index = next_arg++;
                     if(index >= count)
-                        throw new illegal_argument_exception("format: placeholder asks for argument ${new int(index)} but only ${new int(count)} were given");
+                        throw new illegal_argument_exception("format: placeholder asks for argument ${new int_ref(index)} but only ${new int_ref(count)} were given");
                     arg := args[index];
                     if((arg as object) != null) out.append(arg);
                     i = j + 1;
@@ -87,10 +87,10 @@ mutate string {
      * Everything else is copied. The opposite of unescape().
      */
     def escape(): string {
-        n : decimal = sizeof(data);
+        n : double = sizeof(data);
         out := new char_buffer();
-        for(i : decimal = 0; i < n; i++) {
-            c : decimal = data[i];
+        for(i : double = 0; i < n; i++) {
+            c : double = data[i];
             if(c == '\n') { out.append_char('\\'); out.append_char('n'); }
             else if(c == '\t') { out.append_char('\\'); out.append_char('t'); }
             else if(c == '\r') { out.append_char('\\'); out.append_char('r'); }
@@ -108,13 +108,13 @@ mutate string {
      * very end, is copied as it is (nothing is thrown).
      */
     def unescape(): string {
-        n : decimal = sizeof(data);
+        n : double = sizeof(data);
         out := new char_buffer();
-        i : decimal = 0;
+        i : double = 0;
         while(i < n) {
-            c : decimal = data[i];
+            c : double = data[i];
             if(c == '\\' && i + 1 < n) {
-                next : decimal = data[i + 1];
+                next : double = data[i + 1];
                 if(next == 'n') { out.append_char('\n'); i += 2; }
                 else if(next == 't') { out.append_char('\t'); i += 2; }
                 else if(next == 'r') { out.append_char('\r'); i += 2; }
@@ -160,9 +160,9 @@ mutate string {
      * Throws illegal_argument_exception if max_length is less than the length of the marker.
      */
     def ellipsize(max_length: int, marker: string): string {
-        n : decimal = sizeof(data);
-        limit : decimal = max_length.value;
-        m : decimal = sizeof(marker.data);
+        n : double = sizeof(data);
+        limit : double = max_length;
+        m : double = sizeof(marker.data);
         if(limit < m)
             throw new illegal_argument_exception("ellipsize: max_length $max_length leaves no room for the marker");
         if(n <= limit) return string_support.slice(data, 0, n);
@@ -177,7 +177,7 @@ mutate string {
      * The whole number `number` as text, without decimals: string.of_int(42)
      * is "42". A fraction is cut off. (`"" + n` prints 16 decimals for a native number.)
      */
-    static def of_int(number: decimal): string {
+    static def of_int(number: double): string {
         return number_format.integer(number);
     }
 
@@ -185,28 +185,28 @@ mutate string {
      * The number as short readable text: whole numbers without a point
      * ("42"), others with up to 6 decimals and no zeros at the end ("2.5").
      */
-    static def of_number(number: decimal): string {
+    static def of_number(number: double): string {
         return number_format.plain(number);
     }
 
     /** A string holding just the character `c`. */
     static def of_char(c: char): string {
-        return new string(c.value);
+        return new string(c);
     }
 
     /** "true" if `value` is not 0, otherwise "false". */
-    static def of_bool(value: decimal): string {
+    static def of_bool(value: double): string {
         if(value) return "true";
         return "false";
     }
 
     /** A string made of the given characters, in order. An empty array gives "". */
-    static def of_chars(chars: char[]): string {
-        n : decimal = sizeof(chars);
+    static def of_chars(chars: char_ref[]): string {
+        n : double = sizeof(chars);
         if(n == 0) return new string();
 
-        out := new _int8[n];
-        for(i : decimal = 0; i < n; i++) {
+        out := new char[n];
+        for(i : double = 0; i < n; i++) {
             out[i] = chars[i].value;
         }
         return string_support.of_buffer(out, n);

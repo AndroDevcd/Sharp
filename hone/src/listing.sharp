@@ -9,15 +9,15 @@ import ( std.io, std.util )
 class listed_package {
     name : string;
     version : string;
-    bytes : _int64;
+    bytes : long;
     prefix : string;
-    columns : _int64;
+    columns : long;
     /** the package is in the project but not on this machine: its size says so */
     missing : bool = false;
     /** a few words after the size (`newer installed: 1.9.0`) */
     note : string = "";
 
-    listed_package(name: string, version: string, bytes: _int64, prefix: string, columns: _int64) {
+    listed_package(name: string, version: string, bytes: long, prefix: string, columns: long) {
         self->name = name;
         self->version = version;
         self->bytes = bytes;
@@ -26,7 +26,7 @@ class listed_package {
     }
 
     /** a line with nothing before the name */
-    static def plain(name: string, version: string, bytes: _int64) : listed_package {
+    static def plain(name: string, version: string, bytes: long) : listed_package {
         return new listed_package(name, version, bytes, "", 0);
     }
 }
@@ -50,19 +50,19 @@ class listed_package {
  */
 class package_listing {
     /** above this many packages a console is asked before they are printed */
-    static many : _int64 = 50;
+    static many : long = 50;
 
-    static def count_text(count: _int64) : string {
+    static def count_text(count: long) : string {
         return "" + count + (count == 1 ? " package" : " packages");
     }
 
-    static def size_text(bytes: _int64) : string {
+    static def size_text(bytes: long) : string {
         return data_size.of_bytes(bytes).to_string() ?: "";
     }
 
-    private static def spaces(count: _int64) : string {
+    private static def spaces(count: long) : string {
         text : string = "";
-        for(i : _int64 = 0; i < count; i++) { text = text + " "; }
+        for(i : long = 0; i < count; i++) { text = text + " "; }
         return text;
     }
 
@@ -82,10 +82,10 @@ class package_listing {
         }
         context.out.say(heading);
         context.out.say("");
-        name_width : _int64 = "PACKAGE".size();
-        version_width : _int64 = "VERSION".size();
-        total : _int64 = 0;
-        absent : _int64 = 0;
+        name_width : long = "PACKAGE".size();
+        version_width : long = "VERSION".size();
+        total : long = 0;
+        absent : long = 0;
         foreach(row in rows) {
             if(row.columns + row.name.size() > name_width) { name_width = row.columns + row.name.size(); }
             if(row.version.size() > version_width) { version_width = row.version.size(); }

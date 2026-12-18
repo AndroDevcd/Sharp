@@ -31,17 +31,17 @@ import (
  * shares. So the answer cannot simply be stored in it. What is stored is the
  * answer when NOTHING is known about type parameters (`written.resolved`):
  *
- *      string, list<string>, _int64[]      a real type. No type parameter in it, so this is
+ *      string, list<string>, long[]      a real type. No type parameter in it, so this is
  *                                          the answer in every instance too (`is_closed`)
  *      T, list<T>, (T)(bool)               an "open" type (RT_TYPE_PARAMETER). The answer for
  *                                          an instance is worked out under its environment,
  *                                          and kept by whoever asked (the instance's member)
  *
  * WHEN A MISTAKE IS REPORTED
- * A mistake that does not depend on any type parameter - `list<int, int>`,
- * `string<int>`, `_int64?` - is reported when the type is first resolved,
+ * A mistake that does not depend on any type parameter - `list<int_ref, int_ref>`,
+ * `string<int_ref>`, `long?` - is reported when the type is first resolved,
  * once. A mistake that only exists in an instance - `T?` where T turned out
- * to be `_int64` - is reported the first time an instance shows it, with a
+ * to be `long` - is reported the first time an instance shows it, with a
  * note saying which instance.
  *
  *      E0350   wrong number of type arguments              list<int, int>
@@ -49,7 +49,7 @@ import (
  *      E0352   generic instances nest without end          (generic_classes.sharp)
  *      E0353   type arguments on something not generic     string<int>
  *      E0354   a generic class without type arguments      names : list;
- *      E0355   a plain number cannot be nullable           count : _int64?
+ *      E0355   a plain number cannot be nullable           count : long?
  *      E0356   `??` on something that is not an array of objects
  *      E0357   an array of arrays                          alias int[] as row;  grid : row[];
  *      E0368   a class inside a generic class, named       class list<T> { class node { } }
@@ -98,7 +98,7 @@ def work_out_type(prog: sharp_program, written: sharp_type, environment: type_en
         plain = types.native_type(written.native_kind);
     } else if(written.form == TYPE_FUNCTION) {
         parameters := new list<resolved_type>();
-        for(i : _int64 = 0; i < written.parameters.size(); i++) {
+        for(i : long = 0; i < written.parameters.size(); i++) {
             parameters.add(resolve_written_type(prog, written.parameters.at(i), environment, problems));
         }
         result : resolved_type = types.nil_type;
@@ -120,7 +120,7 @@ def work_out_type(prog: sharp_program, written: sharp_type, environment: type_en
         } else if(declared.kind == D_ALIAS) {
             plain = type_behind_alias(prog, declared as sharp_alias, environment, problems);
             if(written.arguments.size() > 0) {
-                // (an alias that is itself broken was reported; `broken<int>` is not a second mistake)
+                // (an alias that is itself broken was reported; `broken<int_ref>` is not a second mistake)
                 if(environment == null && !plain.is_error()) { report_arguments_on_non_generic(written, declared, problems); }
                 return types.error_type;
             }
@@ -196,8 +196,8 @@ def resolve_class_use(prog: sharp_program, written: sharp_type, declared: sharp_
     }
 
     arguments := new list<resolved_type>();
-    is_open : _int64 = 0;
-    for(i : _int64 = 0; i < written.arguments.size(); i++) {
+    is_open : long = 0;
+    for(i : long = 0; i < written.arguments.size(); i++) {
         argument := resolve_written_type(prog, written.arguments.at(i), environment, problems);
         if(argument.is_error()) { return types.error_type; }     // reported where it went wrong
         if(argument.is_nil()) { return types.error_type; }
@@ -255,7 +255,7 @@ def class_in_environment(declared: sharp_class, environment: type_environment?) 
     }
     if(around == null) { return null; }
 
-    for(i : _int64 = 0; i < around!!.classes.size(); i++) {
+    for(i : long = 0; i < around!!.classes.size(); i++) {
         if(around!!.classes.at(i).written == declared) { return around!!.classes.at(i); }
     }
     return null;
@@ -266,16 +266,16 @@ def class_in_environment(declared: sharp_class, environment: type_environment?) 
  * body, in a `mutate` block for it, or in an extension function of it?
  * There a generic class may be named without arguments: it means itself.
  */
-def is_written_inside(written: sharp_type, declared: sharp_class) : _int64 {
+def is_written_inside(written: sharp_type, declared: sharp_class) : long {
     if(written.node < 0) { return 0; }
     tree : syntax_tree = written.unit.parsed!!.tree;
 
-    up : _int64 = tree.parents!![written.node];
+    up : long = tree.parents!![written.node];
     while(up >= 0) {
-        kind : _int64 = tree.kinds!![up];
+        kind : long = tree.kinds!![up];
         if(up == declared.node && written.unit == declared.unit) { return 1; }
         if(kind == N_MUTATE || kind == N_FUNCTION) {
-            target : _int64 = tree.child_of_kind(up, N_TYPE_NAME);
+            target : long = tree.child_of_kind(up, N_TYPE_NAME);
             if(target >= 0 && target != written.node && last_name_of(written.unit, target) == declared.name) { return 1; }
             // `mutate box.kind { }` is written in `kind`, and `kind` is in `box`: inside box as well
             if(kind == N_MUTATE && target >= 0 && target != written.node && names_on_the_way(written.unit, target, declared.name) == 1) { return 1; }
@@ -286,16 +286,16 @@ def is_written_inside(written: sharp_type, declared: sharp_class) : _int64 {
 }
 
 /** is `name` one of the names of a type name node: `box` or `kind` of `box.kind` */
-def names_on_the_way(unit: source_unit, name_node: _int64, name: string) : _int64 {
+def names_on_the_way(unit: source_unit, name_node: long, name: string) : long {
     tree : syntax_tree = unit.parsed!!.tree;
-    for(part : _int64 = tree.first_child!![name_node]; part >= 0; part = tree.next_sibling!![part]) {
+    for(part : long = tree.first_child!![name_node]; part >= 0; part = tree.next_sibling!![part]) {
         if(tree.kinds!![part] == N_TYPE_PART && node_text(unit, part) == name) { return 1; }
     }
     return 0;
 }
 
 /** is this type written inside one of the classes `declared` is declared in (or a `mutate` / extension function of one)? */
-def is_written_inside_an_owner(written: sharp_type, declared: sharp_class) : _int64 {
+def is_written_inside_an_owner(written: sharp_type, declared: sharp_class) : long {
     if(written.node < 0) { return 1; }      // made by the compiler: nothing to point at, nothing to refuse
     around : sharp_class? = declared.owner;
     while(around != null) {
@@ -316,10 +316,10 @@ def generic_class_around(declared: sharp_class) : sharp_class {
 }
 
 /** the last name of a type name node: `inner` of `outer.inner` */
-def last_name_of(unit: source_unit, name_node: _int64) : string {
+def last_name_of(unit: source_unit, name_node: long) : string {
     tree : syntax_tree = unit.parsed!!.tree;
     name : string = "";
-    part : _int64 = tree.first_child!![name_node];
+    part : long = tree.first_child!![name_node];
     while(part >= 0) {
         if(tree.kinds!![part] == N_TYPE_PART) { name = node_text(unit, part); }
         part = tree.next_sibling!![part];
@@ -339,15 +339,15 @@ def add_marks(prog: sharp_program, plain: resolved_type, written: sharp_type, en
 
     // An open type cannot be checked: whether `T?` is a mistake depends on T.
     // In an instance the mistake is reported once, however many instances show it.
-    can_check : _int64 = plain.is_open() == 0;
-    may_report : _int64 = can_check;
+    can_check : long = plain.is_open() == 0;
+    may_report : long = can_check;
     if(environment != null && can_check == 1) {
         may_report = written.instance_problem_reported == 0;
     }
 
-    array : _int64 = plain.is_array;
-    nullable : _int64 = plain.is_nullable;
-    nullable_items : _int64 = plain.has_nullable_items;
+    array : long = plain.is_array;
+    nullable : long = plain.is_nullable;
+    nullable_items : long = plain.has_nullable_items;
 
     if(written.is_array == 1) {
         if(plain.is_array == 1 && can_check == 1) {
@@ -364,7 +364,7 @@ def add_marks(prog: sharp_program, plain: resolved_type, written: sharp_type, en
     }
     if(written.is_nullable == 1) { nullable = 1; }
     if(written.has_nullable_items == 1) {
-        is_number : _int64 = plain.kind == RT_INTEGER || plain.kind == RT_DECIMAL;
+        is_number : long = plain.kind == RT_INTEGER || plain.kind == RT_DECIMAL;
         if(can_check == 1 && (array == 0 || is_number == 1)) {
             if(may_report == 1) {
                 written.instance_problem_reported = environment != null;
@@ -375,9 +375,9 @@ def add_marks(prog: sharp_program, plain: resolved_type, written: sharp_type, en
         nullable_items = 1;
     }
 
-    // `_int64?` is a type: a number that may be null (resolved_type.is_nullable_number). An ARRAY of
+    // `long?` is a type: a number that may be null (resolved_type.is_nullable_number). An ARRAY of
     // them is not: the items of a number array are the numbers themselves, with no room for "none".
-    // (`t[]` in generic code made with `t` = `_int64?`: list<_int64?>.)
+    // (`t[]` in generic code made with `t` = `long?`: list<long?>.)
     if(array == 1 && nullable_items == 1 && can_check == 1 && (plain.kind == RT_INTEGER || plain.kind == RT_DECIMAL)) {
         if(may_report == 1) {
             written.instance_problem_reported = environment != null;
@@ -396,13 +396,13 @@ def add_marks(prog: sharp_program, plain: resolved_type, written: sharp_type, en
  *
  * The refused instance itself is never analysed (its `failed_constraint`).
  * But resolving its members makes the instances THEY name - here
- * `entry<(decimal)(decimal), string>` for its `data` field - and those have no
+ * `entry<(double)(double), string>` for its `data` field - and those have no
  * bound of their own to refuse the type. Analysed, their bodies would report
  * what the bound was there to prevent, inside the library, about code the
  * programmer cannot change: one mistake, many messages. So they are marked
  * and left alone too (driver/class_bodies.sharp).
  */
-def is_inside_refused_instance(environment: type_environment) : _int64 {
+def is_inside_refused_instance(environment: type_environment) : long {
     current : type_environment? = environment;
     while(current != null) {
         made := current!!.instance;

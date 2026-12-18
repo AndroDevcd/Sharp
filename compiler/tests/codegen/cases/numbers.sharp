@@ -41,11 +41,11 @@ mod main;
  * comparisons (1 or 0), bit operators, constants wider than 32 bits (built
  * exactly, G3), decimals from the constant section (the literal's own digits
  * or the exact hexadecimal form), conversions between integers and decimals,
- * and the narrowing of an integer to a smaller type (300 as _int8 is 44).
+ * and the narrowing of an integer to a smaller type (300 as char is 44).
  */
 def main() {
-    a : _int64 = 17;
-    b : _int64 = 5;
+    a : long = 17;
+    b : long = 5;
     show(a + b);
     show(a - b);
     show(a * b);
@@ -63,35 +63,35 @@ def main() {
     show(a == 17);
     show(a != 17);
 
-    d : decimal = 2.5;
+    d : double = 2.5;
     show_decimal(d * 4);
     show_decimal(d / 2);
     show_decimal(d ** 2);
     show_decimal(d - 0.1);
     show_decimal(1.0 / 3.0);
-    show(d as _int64);
-    e : decimal = a;
+    show(d as long);
+    e : double = a;
     show_decimal(e);
 
-    big : _int64 = 0x123456789;
+    big : long = 0x123456789;
     show(big);
     show(big + 1);
-    far : _int64 = 0 - 5000000000;
+    far : long = 0 - 5000000000;
     show(far);
 
-    n : _int64 = 300;
-    show(300 as _int8);
-    tiny : _int8 = n as _int8;
+    n : long = 300;
+    show(300 as char);
+    tiny : char = n as char;
     show(tiny);
-    unsigned : _uint8 = n as _uint8;
+    unsigned : uchar = n as uchar;
     show(unsigned);
 
     show(!0);
     show(!5);
-    both : _int64 = (a > 3) && (b > 3);
+    both : long = (a > 3) && (b > 3);
     show(both);
-    either : _int64 = (a > 100) || (b == 5);
+    either : long = (a > 100) || (b == 5);
     show(either);
-    neither : _int64 = (a > 100) || (b == 6);
+    neither : long = (a > 100) || (b == 6);
     show(neither);
 }

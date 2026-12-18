@@ -10,26 +10,26 @@ import ( std.testing, std.collections )
  */
 
 /** many remainders in one loop: long enough for the JIT to take the loop over */
-def sum_of_remainders(count: _int64, by: _int64) : _int64 {
-    sum : _int64 = 0;
-    for(i : _int64 = 0 - count; i < count; i++) {
+def sum_of_remainders(count: long, by: long) : long {
+    sum : long = 0;
+    for(i : long = 0 - count; i < count; i++) {
         sum += i % by;
     }
     return sum;
 }
 
-def sum_of_remainders_by_seven(count: _int64) : _int64 {
-    sum : _int64 = 0;
-    for(i : _int64 = 0 - count; i < count; i++) {
+def sum_of_remainders_by_seven(count: long) : long {
+    sum : long = 0;
+    for(i : long = 0 - count; i < count; i++) {
         sum += i % 7;
     }
     return sum;
 }
 
 /** a counter kept below a bound with `%=`: the remainder straight on a local */
-def wrapped(count: _int64, bound: _int64) : _int64 {
-    at : _int64 = 0;
-    for(i : _int64 = 0; i < count; i++) {
+def wrapped(count: long, bound: long) : long {
+    at : long = 0;
+    for(i : long = 0; i < count; i++) {
         at = at + 3;
         at %= bound;
     }
@@ -37,9 +37,9 @@ def wrapped(count: _int64, bound: _int64) : _int64 {
 }
 
 /** the loop divides by `by` in its last round only when `by` is 0: the exception comes from compiled code */
-def remainder_that_fails(count: _int64) : _int64 {
-    sum : _int64 = 0;
-    for(i : _int64 = count; i >= 0; i--) {
+def remainder_that_fails(count: long) : long {
+    sum : long = 0;
+    for(i : long = count; i >= 0; i--) {
         sum += 100 % i;
     }
     return sum;
@@ -47,8 +47,8 @@ def remainder_that_fails(count: _int64) : _int64 {
 
 tests "suite.jit.remainder_and_text_hash" {
     test "the remainder has the sign of the number divided" {
-        a : _int64 = 17;
-        b : _int64 = 5;
+        a : long = 17;
+        b : long = 5;
         expect(a % b).should_be(2);
         expect((0 - a) % b).should_be(0 - 2);
         expect(a % (0 - b)).should_be(2);
@@ -57,23 +57,23 @@ tests "suite.jit.remainder_and_text_hash" {
         expect(0 % b).should_be(0);
     }
     test "a divisor of 1 and of -1" {
-        a : _int64 = 17;
-        one : _int64 = 1;
+        a : long = 17;
+        one : long = 1;
         expect(a % one).should_be(0);
         expect(a % (0 - one)).should_be(0);
-        least : _int64 = 0 - 9223372036854775807;
+        least : long = 0 - 9223372036854775807;
         least = least - 1;
         expect(least % (0 - one)).should_be(0);
         expect(least % 2).should_be(0);
     }
     test "large numbers" {
-        big : _int64 = 9223372036854775807;
+        big : long = 9223372036854775807;
         expect(big % 1000000009).should_be(844428230);
         expect(big % 10).should_be(7);
     }
     test "a divisor of 0 raises" {
-        a : _int64 = 17;
-        zero : _int64 = 0;
+        a : long = 17;
+        zero : long = 0;
         expect_throws<invalid_operation_exception>() { a = a % zero; };
         expect(a).should_be(17);
     }
@@ -111,10 +111,10 @@ tests "suite.jit.remainder_and_text_hash" {
         expect(joined.hash_code()).should_be("key number 17".hash_code());
     }
     test "a map of texts finds every one of a thousand keys" {
-        names := new hash_map<string, int>();
-        for(i : _int64 = 0; i < 1000; i++) { names.put("name " + i, i); }
-        found : _int64 = 0;
-        for(i : _int64 = 0; i < 1000; i++) {
+        names := new hash_map<string, int_ref>();
+        for(i : long = 0; i < 1000; i++) { names.put("name " + i, i); }
+        found : long = 0;
+        for(i : long = 0; i < 1000; i++) {
             value := names.at("name " + i);
             if(value != null && value!!.value == i) { found++; }
         }
@@ -126,37 +126,37 @@ tests "suite.jit.remainder_and_text_hash" {
         expect(names.size()).should_be(999);
     }
     test "a map made with a number of buckets that is no power of two works the same" {
-        odd := new hash_map<int, int>(37);
-        for(i : _int64 = 0 - 500; i < 500; i++) { odd.put(i, i * 2); }
-        right : _int64 = 0;
-        for(i : _int64 = 0 - 500; i < 500; i++) {
+        odd := new hash_map<int_ref, int_ref>(37);
+        for(i : long = 0 - 500; i < 500; i++) { odd.put(i, i * 2); }
+        right : long = 0;
+        for(i : long = 0 - 500; i < 500; i++) {
             if(odd.at(i)!!.value == i * 2) { right++; }
         }
         expect(right).should_be(1000);
         expect(odd.size()).should_be(1000);
     }
     test "a map lists its keys in the order it always did" {
-        small := new hash_map<int, int>();
-        for(i : _int64 = 0; i < 40; i++) { small.put(i * 3, i); }
+        small := new hash_map<int_ref, int_ref>();
+        for(i : long = 0; i < 40; i++) { small.put(i * 3, i); }
         keys := small.keys();
         listed := new string_builder();
-        for(i : _int64 = 0; i < 8; i++) { listed.append("" + keys.at(i) + " "); }
+        for(i : long = 0; i < 8; i++) { listed.append("" + keys.at(i) + " "); }
         expect(listed.to_string()!!).should_be("0 66 3 69 6 72 9 75 ");
     }
     test "... a map of texts too" {
-        names := new hash_map<string, int>();
-        for(i : _int64 = 0; i < 30; i++) { names.put("name " + i, i); }
+        names := new hash_map<string, int_ref>();
+        for(i : long = 0; i < 30; i++) { names.put("name " + i, i); }
         keys := names.keys();
         listed := new string_builder();
-        for(i : _int64 = 0; i < 6; i++) { listed.append(keys.at(i) + ","); }
+        for(i : long = 0; i < 6; i++) { listed.append(keys.at(i) + ","); }
         expect(listed.to_string()!!).should_be("name 15,name 10,name 16,name 28,name 1,name 3,");
     }
     test "... and one whose number of buckets is no power of two, with keys below 0" {
-        odd := new hash_map<int, int>(37);
-        for(i : _int64 = 0 - 20; i < 20; i++) { odd.put(i, i); }
+        odd := new hash_map<int_ref, int_ref>(37);
+        for(i : long = 0 - 20; i < 20; i++) { odd.put(i, i); }
         keys := odd.keys();
         listed := new string_builder();
-        for(i : _int64 = 0; i < 9; i++) { listed.append("" + keys.at(i) + " "); }
+        for(i : long = 0; i < 9; i++) { listed.append("" + keys.at(i) + " "); }
         expect(listed.to_string()!!).should_be("0 -1 1 -2 2 -3 3 -4 4 ");
     }
 }

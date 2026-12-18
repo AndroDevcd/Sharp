@@ -39,26 +39,26 @@ import ( std.io, std.data, std.crypto, std.net )
  */
 class pg_field {
     name : string = "";
-    table_oid : _int64 = 0;
-    column_number : _int64 = 0;
-    type_oid : _int64 = 0;
-    size : _int64 = 0;
-    modifier : _int64 = 0;
+    table_oid : long = 0;
+    column_number : long = 0;
+    type_oid : long = 0;
+    size : long = 0;
+    modifier : long = 0;
     /** 0: text, 1: binary - how the values of this column come */
-    format : _int64 = 0;
+    format : long = 0;
 }
 
 /** a statement the server has parsed: its name there, the types of its parameters and the columns it gives */
 class pg_statement {
     name : string = "";
     text : string = "";
-    parameters : _int64[] = new _int64[0];
+    parameters : long[] = new long[0];
     fields : pg_field[] = new pg_field[0];
     pinned : bool = false;
 }
 
 class pg_notification {
-    pid : _int64 = 0;
+    pid : long = 0;
     channel : string = "";
     payload : string = "";
 }
@@ -67,20 +67,20 @@ class pg_connection : db_connection {
     private stream : db_stream;
     private settings : db_settings;
     private server_params := new hash_map<string, string>();
-    private process_id : _int64 = 0;
-    private secret : _int64 = 0;
-    private secret_bytes : _int8[]? = null;
-    private status : _int64 = 'I';
+    private process_id : long = 0;
+    private secret : long = 0;
+    private secret_bytes : char[]? = null;
+    private status : long = 'I';
     private closed : bool = false;
     private active : pg_cursor? = null;
     private statements := new hash_map<string, pg_statement>();
     private order := new list<string>();
     private doomed := new list<string>();
-    private counter : _int64 = 0;
-    private cache_limit : _int64 = 64;
+    private counter : long = 0;
+    private cache_limit : long = 64;
     private binary_results : bool = true;
-    private max_message : _int64 = 268435456;
-    private timeout_ms : _int64 = 0;
+    private max_message : long = 268435456;
+    private timeout_ms : long = 0;
     private notice_list := new list<string>();
     private waiting := new list<pg_notification>();
     private busy_notifying : bool = false;
@@ -99,7 +99,7 @@ class pg_connection : db_connection {
 
     /** connect to the server of the settings and log in; throws db_error (db_connection_lost when it cannot be reached) */
     static def connect(settings: db_settings) : pg_connection {
-        port : _int64 = settings.port_or(5432);
+        port : long = settings.port_or(5432);
         wire : tcp_socket? = null;
         try {
             wire = tcp_socket.connect(settings.host, port);
@@ -132,7 +132,7 @@ class pg_connection : db_connection {
     private def negotiate_tls(wire: tcp_socket) {
         stream.set_timeout(settings.connect_timeout_ms);
         stream.write_all(pg_protocol.ssl_request());
-        answer : _int64 = stream.take_byte();
+        answer : long = stream.take_byte();
         // whatever follows the one byte of an answer is not the server's: it would be read as TLS data (CVE-2021-23222)
         if(stream.held() > 0) { throw new db_protocol_error("the server sent more than one byte as the answer to the TLS request"); }
         if(answer == 'S') {
@@ -158,12 +158,12 @@ class pg_connection : db_connection {
             if(m.kind == 'N') { remember_notice(m); continue; }
             if(m.kind != 'R') { throw bad("a message of the type `" + m.type_text() + "` during login"); }
             reader := new pg_reader(m.body);
-            code : _int64 = reader.int32();
+            code : long = reader.int32();
             if(code == 0) { break; }
             if(code == 3) {
                 send_password(require_password());
             } else if(code == 5) {
-                salt : _int8[] = reader.bytes(4);
+                salt : char[] = reader.bytes(4);
                 send_password(pg_protocol.md5_password(settings.user, require_password(), salt));
             } else if(code == 10) {
                 found : bool = false;
@@ -175,7 +175,7 @@ class pg_connection : db_connection {
                 if(!found) { throw new db_error("the server offers no SASL method this client knows (SCRAM-SHA-256)"); }
                 scram = new pg_scram("", require_password());
                 out := new byte_buffer();
-                start : _int64 = pg_protocol.begin_message(out, 'p');
+                start : long = pg_protocol.begin_message(out, 'p');
                 pg_protocol.put_cstring(out, "SCRAM-SHA-256");
                 first : string = scram!!.first_message();
                 out.put_int32(sizeof(first.data));
@@ -184,16 +184,16 @@ class pg_connection : db_connection {
                 stream.write_all(out);
             } else if(code == 11) {
                 if(scram == null) { throw bad("SASL continue without SASL start"); }
-                rest_bytes : _int8[] = reader.rest();
+                rest_bytes : char[] = reader.rest();
                 reply : string = scram!!.final_message(new string(rest_bytes, 0, sizeof(rest_bytes)));
                 out := new byte_buffer();
-                start : _int64 = pg_protocol.begin_message(out, 'p');
+                start : long = pg_protocol.begin_message(out, 'p');
                 out.put_string(reply);
                 pg_protocol.end_message(out, start);
                 stream.write_all(out);
             } else if(code == 12) {
                 if(scram == null) { throw bad("SASL final without SASL start"); }
-                rest_bytes : _int8[] = reader.rest();
+                rest_bytes : char[] = reader.rest();
                 scram!!.verify_server(new string(rest_bytes, 0, sizeof(rest_bytes)));
             } else {
                 throw new db_error("the server wants a login method (code " + code + ") that this client does not have (cleartext, md5 and SCRAM-SHA-256 it has)");
@@ -228,7 +228,7 @@ class pg_connection : db_connection {
 
     private def send_password(text: string) {
         out := new byte_buffer();
-        start : _int64 = pg_protocol.begin_message(out, 'p');
+        start : long = pg_protocol.begin_message(out, 'p');
         pg_protocol.put_cstring(out, text);
         pg_protocol.end_message(out, start);
         stream.write_all(out);
@@ -245,10 +245,10 @@ class pg_connection : db_connection {
     /** one message, whatever it is */
     private def read_raw() : pg_message {
         try {
-            header : _int8[] = stream.take(5);
+            header : char[] = stream.take(5);
             made := new pg_message();
             made.kind = header[0] & 0xFF;
-            length : _int64 = db_bytes.be32_signed(header, 1);
+            length : long = db_bytes.be32_signed(header, 1);
             if(length < 4) { throw bad("a message with the length " + length); }
             if(length - 4 > max_message) { throw bad("a message of " + (length - 4) + " bytes (the limit is " + max_message + ")"); }
             made.body = stream.take(length - 4);
@@ -309,10 +309,10 @@ class pg_connection : db_connection {
     }
 
     def protocol_error(text: string) : db_protocol_error { return bad(text); }
-    def max_message_bytes() : _int64 { return max_message; }
+    def max_message_bytes() : long { return max_message; }
 
     /** (for the cursor) the conversation reached ReadyForQuery */
-    def ready(state: _int64) {
+    def ready(state: long) {
         status = state;
         active = null;
     }
@@ -340,7 +340,7 @@ class pg_connection : db_connection {
     /** a statement text sent in the simple protocol, its first result ready to be read */
     private def simple_cursor(text: string) : pg_cursor {
         out := new byte_buffer();
-        start : _int64 = pg_protocol.begin_message(out, 'Q');
+        start : long = pg_protocol.begin_message(out, 'Q');
         pg_protocol.put_cstring(out, text);
         pg_protocol.end_message(out, start);
         send(out);
@@ -365,8 +365,8 @@ class pg_connection : db_connection {
 
     /** the closes of statements the cache let go, to be sent in front of the next request */
     private def put_closes(out: byte_buffer) {
-        for(i : _int64 = 0; i < doomed.size(); i++) {
-            start : _int64 = pg_protocol.begin_message(out, 'C');
+        for(i : long = 0; i < doomed.size(); i++) {
+            start : long = pg_protocol.begin_message(out, 'C');
             out.put_int8('S');
             pg_protocol.put_cstring(out, doomed.at(i));
             pg_protocol.end_message(out, start);
@@ -378,7 +378,7 @@ class pg_connection : db_connection {
     private def describe(text: string, name: string) : pg_statement {
         out := new byte_buffer();
         put_closes(out);
-        start : _int64 = pg_protocol.begin_message(out, 'P');
+        start : long = pg_protocol.begin_message(out, 'P');
         pg_protocol.put_cstring(out, name);
         pg_protocol.put_cstring(out, text);
         out.put_int16(0);
@@ -400,12 +400,12 @@ class pg_connection : db_connection {
             if(m.kind == '1' || m.kind == '3' || m.kind == 'n') { continue; }
             if(m.kind == 't') {
                 reader := new pg_reader(m.body);
-                count : _int64 = reader.int16();
-                made.parameters = new _int64[count];
-                for(i : _int64 = 0; i < count; i++) { made.parameters[i] = reader.uint32(); }
+                count : long = reader.int16();
+                made.parameters = new long[count];
+                for(i : long = 0; i < count; i++) { made.parameters[i] = reader.uint32(); }
             } else if(m.kind == 'T') {
                 made.fields = fields_of(m);
-                for(i : _int64 = 0; i < sizeof(made.fields); i++) {
+                for(i : long = 0; i < sizeof(made.fields); i++) {
                     if(binary_results && pg_types.binary_ok(made.fields[i].type_oid)) { made.fields[i].format = 1; }
                 }
             } else if(m.kind == 'E') {
@@ -425,9 +425,9 @@ class pg_connection : db_connection {
     /** the columns of a RowDescription */
     def fields_of(m: pg_message) : pg_field[] {
         reader := new pg_reader(m.body);
-        count : _int64 = reader.int16();
+        count : long = reader.int16();
         made := new pg_field[count];
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             field := new pg_field();
             field.name = reader.cstring();
             field.table_oid = reader.uint32();
@@ -448,24 +448,24 @@ class pg_connection : db_connection {
         }
         out := new byte_buffer();
         put_closes(out);
-        start : _int64 = pg_protocol.begin_message(out, 'B');
+        start : long = pg_protocol.begin_message(out, 'B');
         pg_protocol.put_cstring(out, "");
         pg_protocol.put_cstring(out, statement.name);
         // the formats of the values: text, but raw bytes for bytea
         binary_values : bool = false;
-        for(i : _int64 = 0; i < sizeof(args); i++) {
+        for(i : long = 0; i < sizeof(args); i++) {
             if(args[i].kind == db_value.BYTES && statement.parameters[i] == pg_types.BYTEA) { binary_values = true; }
         }
         if(binary_values) {
             out.put_int16(sizeof(args));
-            for(i : _int64 = 0; i < sizeof(args); i++) {
+            for(i : long = 0; i < sizeof(args); i++) {
                 if(args[i].kind == db_value.BYTES && statement.parameters[i] == pg_types.BYTEA) { out.put_int16(1); } else { out.put_int16(0); }
             }
         } else {
             out.put_int16(0);
         }
         out.put_int16(sizeof(args));
-        for(i : _int64 = 0; i < sizeof(args); i++) {
+        for(i : long = 0; i < sizeof(args); i++) {
             value : db_value = args[i];
             if(value.is_null()) { out.put_int32(0 - 1); continue; }
             if(value.kind == db_value.BYTES && statement.parameters[i] == pg_types.BYTEA) {
@@ -473,7 +473,7 @@ class pg_connection : db_connection {
                 out.put_bytes(value.bytes);
             } else {
                 raw : string = pg_types.encode_text(value);
-                for(k : _int64 = 0; k < raw.size(); k++) {
+                for(k : long = 0; k < raw.size(); k++) {
                     if(raw.data!![k] == 0) { throw new db_error("a text with a zero byte cannot be sent to PostgreSQL").in_statement(text); }
                 }
                 out.put_int32(sizeof(raw.data));
@@ -481,10 +481,10 @@ class pg_connection : db_connection {
             }
         }
         wants_binary : bool = false;
-        for(i : _int64 = 0; i < sizeof(statement.fields); i++) { if(statement.fields[i].format == 1) { wants_binary = true; } }
+        for(i : long = 0; i < sizeof(statement.fields); i++) { if(statement.fields[i].format == 1) { wants_binary = true; } }
         if(wants_binary) {
             out.put_int16(sizeof(statement.fields));
-            for(i : _int64 = 0; i < sizeof(statement.fields); i++) { out.put_int16(statement.fields[i].format); }
+            for(i : long = 0; i < sizeof(statement.fields); i++) { out.put_int16(statement.fields[i].format); }
         } else {
             out.put_int16(0);
         }
@@ -575,7 +575,7 @@ class pg_connection : db_connection {
 
     // ================================================================ transactions
 
-    override def begin(level: _int64, read_only: bool) {
+    override def begin(level: long, read_only: bool) {
         text : string = "BEGIN";
         shown : string = db_isolation.sql_text(level);
         if(shown.size() > 0) { text = text + " ISOLATION LEVEL " + shown; }
@@ -613,7 +613,7 @@ class pg_connection : db_connection {
             closed = true;
             try {
                 out := new byte_buffer();
-                start : _int64 = pg_protocol.begin_message(out, 'X');
+                start : long = pg_protocol.begin_message(out, 'X');
                 pg_protocol.end_message(out, start);
                 stream.write_all(out);
             } catch(problem: throwable) { }
@@ -627,7 +627,7 @@ class pg_connection : db_connection {
         return server_params.at_or_default("server_version", "");
     }
 
-    override def set_timeout(milliseconds: _int64) {
+    override def set_timeout(milliseconds: long) {
         timeout_ms = milliseconds;
         if(!closed) { stream.set_timeout(milliseconds); }
     }
@@ -647,12 +647,12 @@ class pg_connection : db_connection {
             wire := tcp_socket.connect(settings.host, settings.port_or(5432));
             wire.set_timeout(2000);
             packet := new byte_buffer();
-            total : _int64 = 12 + (sizeof(secret_bytes) > 0 ? sizeof(secret_bytes) : 4);
+            total : long = 12 + (sizeof(secret_bytes) > 0 ? sizeof(secret_bytes) : 4);
             packet.put_int32(total);
             packet.put_int32(pg_protocol.CANCEL_REQUEST);
             packet.put_int32(process_id);
             if(sizeof(secret_bytes) > 0) { packet.put_bytes(secret_bytes); } else { packet.put_int32(secret); }
-            bytes : _int8[]? = packet.to_array();
+            bytes : char[]? = packet.to_array();
             wire.write(bytes!!, sizeof(bytes));
             try { wire.read(1); } catch(problem: throwable) { }
             wire.close();
@@ -666,7 +666,7 @@ class pg_connection : db_connection {
 
     /** the server's run-time parameter (server_version, TimeZone, server_encoding ...) as the server last said, or "" */
     def parameter(name: string) : string { return server_params.at_or_default(name, ""); }
-    def backend_process_id() : _int64 { return process_id; }
+    def backend_process_id() : long { return process_id; }
     /** the notices (RAISE NOTICE, warnings) the server sent, the last 100 */
     def notices() : list<string> { return notice_list; }
 
@@ -697,7 +697,7 @@ class pg_connection : db_connection {
      * Wait for a notification for at most `milliseconds` (0: only look at what has come); null when none came. The
      * connection must be idle (no result open).
      */
-    def wait_for_notification(milliseconds: _int64) : pg_notification? {
+    def wait_for_notification(milliseconds: long) : pg_notification? {
         usable();
         if(waiting.size() == 0 && milliseconds > 0) {
             stream.set_timeout(milliseconds);
@@ -726,10 +726,10 @@ class pg_connection : db_connection {
      *
      *      conn.copy_in("copy items (name, price) from stdin", "lamp\t19.5\nchair\t40\n".data);
      */
-    def copy_in(statement: string, data: _int8[]) : _int64 {
+    def copy_in(statement: string, data: char[]) : long {
         usable();
         out := new byte_buffer();
-        start : _int64 = pg_protocol.begin_message(out, 'Q');
+        start : long = pg_protocol.begin_message(out, 'Q');
         pg_protocol.put_cstring(out, statement);
         pg_protocol.end_message(out, start);
         send(out);
@@ -743,23 +743,23 @@ class pg_connection : db_connection {
             if(m.kind == 'C' || m.kind == 'I') { continue; }
             throw bad("a message of the type `" + m.type_text() + "` answering COPY FROM STDIN");
         }
-        total : _int64 = sizeof(data);
-        at : _int64 = 0;
+        total : long = sizeof(data);
+        at : long = 0;
         while(at < total) {
-            part : _int64 = total - at;
+            part : long = total - at;
             if(part > 65536) { part = 65536; }
             chunk := new byte_buffer(part + 8);
-            s : _int64 = pg_protocol.begin_message(chunk, 'd');
+            s : long = pg_protocol.begin_message(chunk, 'd');
             chunk.put_bytes(copy(data, at, at + part));
             pg_protocol.end_message(chunk, s);
             send(chunk);
             at = at + part;
         }
         done := new byte_buffer();
-        s2 : _int64 = pg_protocol.begin_message(done, 'c');
+        s2 : long = pg_protocol.begin_message(done, 'c');
         pg_protocol.end_message(done, s2);
         send(done);
-        rows : _int64 = 0;
+        rows : long = 0;
         while(true) {
             m : pg_message = next_message();
             if(m.kind == 'C') { rows = pg_protocol.rows_of_tag(new pg_reader(m.body).cstring()); }
@@ -772,10 +772,10 @@ class pg_connection : db_connection {
     }
 
     /** COPY ... TO STDOUT: the bytes the server sends, all in memory (for a table too large for that, read it in parts with a query) */
-    def copy_out(statement: string) : _int8[] {
+    def copy_out(statement: string) : char[] {
         usable();
         out := new byte_buffer();
-        start : _int64 = pg_protocol.begin_message(out, 'Q');
+        start : long = pg_protocol.begin_message(out, 'Q');
         pg_protocol.put_cstring(out, statement);
         pg_protocol.end_message(out, start);
         send(out);
@@ -792,7 +792,7 @@ class pg_connection : db_connection {
             else { throw bad("a message of the type `" + m.type_text() + "` during COPY TO STDOUT"); }
         }
         if(pending != null) { throw pending!!; }
-        return got.to_array() ?: new _int8[0];
+        return got.to_array() ?: new char[0];
     }
 }
 
@@ -806,8 +806,8 @@ class pg_cursor : db_cursor {
     private done : bool = false;
     private tag : string = "";
     private pending : db_error? = null;
-    private results : _int64 = 0;
-    private rows_seen : _int64 = 0;
+    private results : long = 0;
+    private rows_seen : long = 0;
 
     pg_cursor(owner: pg_connection, fields: pg_field[], text: string) {
         self->owner = owner;
@@ -826,7 +826,7 @@ class pg_cursor : db_cursor {
                 results++;
                 if(results == 1) {
                     fields = owner.fields_of(m);
-                    for(i : _int64 = 0; i < sizeof(fields); i++) {
+                    for(i : long = 0; i < sizeof(fields); i++) {
                         if(fields[i].format != 0 && fields[i].format != 1) { throw owner.protocol_error("a column with the format code " + fields[i].format); }
                     }
                     return;
@@ -860,7 +860,7 @@ class pg_cursor : db_cursor {
     }
 
     private def finish(m: pg_message) {
-        state : _int64 = 'I';
+        state : long = 'I';
         if(sizeof(m.body) > 0) { state = m.body[0] & 0xFF; }
         done = true;
         owner.ready(state);
@@ -874,7 +874,7 @@ class pg_cursor : db_cursor {
     override def columns() : db_column[] {
         if(columns_made == null) {
             made := new db_column[sizeof(fields)];
-            for(i : _int64 = 0; i < sizeof(fields); i++) {
+            for(i : long = 0; i < sizeof(fields); i++) {
                 made[i] = db_column.of(fields[i].name, pg_types.name_of(fields[i].type_oid), pg_types.kind_of(fields[i].type_oid));
             }
             columns_made = made;
@@ -884,15 +884,15 @@ class pg_cursor : db_cursor {
 
     private def decode(m: pg_message) : db_value[] {
         reader := new pg_reader(m.body);
-        count : _int64 = reader.int16();
+        count : long = reader.int16();
         if(count != sizeof(fields)) { throw owner.protocol_error("a row of " + count + " values for " + sizeof(fields) + " columns"); }
         values := new db_value[count];
-        data : _int8[] = m.body;
-        for(i : _int64 = 0; i < count; i++) {
-            length : _int64 = reader.int32();
+        data : char[] = m.body;
+        for(i : long = 0; i < count; i++) {
+            length : long = reader.int32();
             if(length == 0 - 1) { values[i] = db_value.nothing(); continue; }
             if(length < 0 || length > reader.remaining()) { throw owner.protocol_error("a value of " + length + " bytes in a row with " + reader.remaining() + " left"); }
-            at : _int64 = reader.position();
+            at : long = reader.position();
             try {
                 if(fields[i].format == 1) { values[i] = pg_types.decode_binary(fields[i].type_oid, data, at, length); }
                 else { values[i] = pg_types.decode_text(fields[i].type_oid, data, at, length); }
@@ -967,7 +967,7 @@ class pg_prepared : db_prepared {
         return owner.run_prepared(statement, args, text);
     }
 
-    override def parameter_count() : _int64 { return sizeof(statement.parameters); }
+    override def parameter_count() : long { return sizeof(statement.parameters); }
 
     override def close() {
         if(closed) { return; }

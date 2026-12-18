@@ -13,7 +13,7 @@ import ( std.testing, std.io, std.data, std.compress , std.util )
 
 base_dir : string = "/tmp/sharp_suite_compress";
 
-def text_of(bytes: _int8[]) : string {
+def text_of(bytes: char[]) : string {
     if(sizeof(bytes) == 0) { return ""; }
     return new string(bytes, 0, sizeof(bytes));
 }
@@ -21,21 +21,21 @@ def text_of(bytes: _int8[]) : string {
 /** the text everything is packed from: two sentences, six and five times; 475 bytes */
 def the_text() : string {
     original := new char_buffer();
-    for(i : _int64 = 0; i < 6; i++) { original.append("The quick brown fox jumps over the lazy dog. "); }
-    for(i : _int64 = 0; i < 5; i++) { original.append("Pack my box with five dozen liquor jugs! "); }
+    for(i : long = 0; i < 6; i++) { original.append("The quick brown fox jumps over the lazy dog. "); }
+    for(i : long = 0; i < 5; i++) { original.append("Pack my box with five dozen liquor jugs! "); }
     return original.build();
 }
 
 /** the text, packed by gzip */
-def theirs() : _int8[]? {
+def theirs() : char[]? {
     return base64.decode_bytes("H4sIAAAAAAACA93LwQFAMBAF0Va+BtTioAFhxZJkCUlI9bYNzvOmXwhH4nGDiVICZrmxJr+fkEwRl2Y31AeT2Bb933E3qPMPjKLC14KZM2mqFOD4SBL1tWfzCfgCIL/UMtsBAAA=");
 }
 
 /** bytes that do not repeat (every value, shuffled by a fixed rule) */
-def noise() : _int8[] {
-    made := new _int8[5000];
-    seed : _int64 = 12345;
-    for(i : _int64 = 0; i < 5000; i++) {
+def noise() : char[] {
+    made := new char[5000];
+    seed : long = 12345;
+    for(i : long = 0; i < 5000; i++) {
         seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
         made[i] = (seed >> 16) & 0xFF;
     }
@@ -45,7 +45,7 @@ def noise() : _int8[] {
 /** a long text with repeats far apart and near: 200000 bytes */
 def large_text() : string {
     large := new char_buffer();
-    for(i : _int64 = 0; i < 4000; i++) { large.append("row ").append_int(i * 7919 % 1000).append(": ").append_int(i).append(" some words that repeat\n"); }
+    for(i : long = 0; i < 4000; i++) { large.append("row ").append_int(i * 7919 % 1000).append(": ").append_int(i).append(" some words that repeat\n"); }
     return large.build();
 }
 
@@ -64,8 +64,8 @@ def their_archive() : zip_archive {
 def our_builder() : zip_builder {
     made := new zip_builder();
     made.add("readme.txt", the_text()).add("empty.txt", "").add_folder("data").add("data/a.txt", "the a file");
-    raw := new _int8[300];
-    for(i : _int64 = 0; i < 300; i++) { raw[i] = i; }
+    raw := new char[300];
+    for(i : long = 0; i < 300; i++) { raw[i] = i; }
     made.add_bytes("data/bytes.bin", raw);
     made.add("data/a.txt", "the a file, again");            // replaces the first
     return made;
@@ -103,8 +103,8 @@ tests "suite.library.compress" {
     test "one byte" { expect(gzip.decompress_text(gzip.compress_text("a"))).should_be("a"); }
     test "two bytes" { expect(gzip.decompress_text(gzip.compress_text("ab"))).should_be("ab"); }
     test "the same byte 1000 times" {
-        same := new _int8[1000];
-        for(i : _int64 = 0; i < 1000; i++) { same[i] = 'z'; }
+        same := new char[1000];
+        for(i : long = 0; i < 1000; i++) { same[i] = 'z'; }
         packed := deflate.compress(same);
         expect_true(sizeof(packed) < 30 && text_of(deflate.decompress(packed)) == text_of(same));
     }
@@ -113,7 +113,7 @@ tests "suite.library.compress" {
         sent := noise();
         back := deflate.decompress(deflate.compress(sent));
         expect(sizeof(back)).should_be(5000);
-        for(i : _int64 = 0; i < 5000; i++) { expect(back[i]).named("byte " + i).should_be(sent[i]); }
+        for(i : long = 0; i < 5000; i++) { expect(back[i]).named("byte " + i).should_be(sent[i]); }
     }
     test "a large text gets much smaller, and comes back the same" {
         text : string = large_text();

@@ -35,8 +35,8 @@ import (
  * the last one first, and an inner `try` starts after the one around it).
  */
 def check_try_records(words: number_list, starts: number_list, code: function_code, layout: program_layout) : string? {
-    previous_start : _int64 = 0 - 1;
-    for(i : _int64 = 0; i < code.tries.size(); i++) {
+    previous_start : long = 0 - 1;
+    for(i : long = 0; i < code.tries.size(); i++) {
         record := code.tries.at(i);
         name := "try record " + i;
         if(record.try_start < previous_start) { return name + " starts before the record ahead of it"; }
@@ -50,14 +50,14 @@ def check_try_records(words: number_list, starts: number_list, code: function_co
         if(problem != null) { return problem; }
         problem = check_range(words, starts, name + ": the guarded range", record.try_start, record.try_end);
         if(problem != null) { return problem; }
-        for(j : _int64 = 0; j < record.handler_pcs.count; j++) {
-            handler : _int64 = record.handler_pcs.at(j);
+        for(j : long = 0; j < record.handler_pcs.count; j++) {
+            handler : long = record.handler_pcs.at(j);
             if(handler <= record.block_end || handler > record.try_end || starts.at(handler) == 0) {
                 return name + ": catch clause " + j + " starts at " + handler + ", not at an instruction after the block";
             }
-            slot : _int64 = record.catch_slots.at(j);
+            slot : long = record.catch_slots.at(j);
             if(slot < 0 - 1 || slot >= code.stack_size) { return name + ": catch clause " + j + " stores into slot " + slot; }
-            address : _int64 = record.catch_classes.at(j);
+            address : long = record.catch_classes.at(j);
             if(address < 0 || address >= layout.classes.size()) { return name + ": catch clause " + j + " takes class " + address; }
         }
         if(record.has_finally == 1) {
@@ -81,7 +81,7 @@ def check_try_records(words: number_list, starts: number_list, code: function_co
  * the instruction before it is not a call (R2) and its last one is not a call
  * either (R1).
  */
-def check_range(words: number_list, starts: number_list, name: string, first: _int64, last: _int64) : string? {
+def check_range(words: number_list, starts: number_list, name: string, first: long, last: long) : string? {
     if(starts.at(first) == 0) { return name + " starts at " + first + ", inside an instruction"; }
     if(last + 1 < words.count && starts.at(last + 1) == 0) { return name + " ends at " + last + ", inside an instruction"; }
     if(first > 0 && is_call_opcode(words.at(start_of_instruction(starts, first - 1)) & 0xff)) {
@@ -94,8 +94,8 @@ def check_range(words: number_list, starts: number_list, name: string, first: _i
 }
 
 /** the first word of the instruction word `pc` belongs to */
-def start_of_instruction(starts: number_list, pc: _int64) : _int64 {
-    at : _int64 = pc;
+def start_of_instruction(starts: number_list, pc: long) : long {
+    at : long = pc;
     while(at > 0 && starts.at(at) == 0) { at--; }
     return at;
 }

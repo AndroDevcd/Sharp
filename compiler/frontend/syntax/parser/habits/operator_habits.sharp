@@ -31,9 +31,9 @@ import (
  * misread correct code. Returns the token kind of the Sharp operator
  * (`&&`, `||`, `is`), or 0.
  */
-def word_operator_here(p: parse_state) : _int64 {
+def word_operator_here(p: parse_state) : long {
     if(!p.at(T_IDENTIFIER) || p.position == 0 || !p.same_line(p.position - 1, p.position)) { return 0; }
-    next : _int64 = p.peek(1);
+    next : long = p.peek(1);
     if(token_is_word(p, p.position, "instanceof") && (next == T_IDENTIFIER || is_native_type(next))) { return K_IS; }
     if(!starts_a_plain_value(next) && next != P_LPAREN) { return 0; }
     if(token_is_word(p, p.position, "and")) { return P_ANDAND; }
@@ -42,7 +42,7 @@ def word_operator_here(p: parse_state) : _int64 {
 }
 
 /** the Sharp spelling of an operator kind, for the messages */
-def operator_spelling(kind: _int64) : string {
+def operator_spelling(kind: long) : string {
     if(kind == P_ANDAND) { return "&&"; }
     if(kind == P_OROR) { return "||"; }
     if(kind == K_IS) { return "is"; }
@@ -56,10 +56,10 @@ def operator_spelling(kind: _int64) : string {
  * said it is one) as the Sharp operator, and report it.
  * @return the N_BINARY (or N_IS) node
  */
-def parse_word_operator(p: parse_state, left: _int64) : _int64 {
-    sharp_kind : _int64 = word_operator_here(p);
-    word : _int64 = p.position;
-    node : _int64 = 0;
+def parse_word_operator(p: parse_state, left: long) : long {
+    sharp_kind : long = word_operator_here(p);
+    word : long = p.position;
+    node : long = 0;
     if(sharp_kind == K_IS) {
         node = p.node(N_IS);
         p.advance();
@@ -80,7 +80,7 @@ def parse_word_operator(p: parse_state, left: _int64) : _int64 {
  * the first token of the left operand, `word` the token of `and` / `or` /
  * `instanceof`, and the right side ends just before the current token.
  */
-def report_word_operator(p: parse_state, start: _int64, word: _int64, sharp_kind: _int64) {
+def report_word_operator(p: parse_state, start: long, word: long, sharp_kind: long) {
     written := token_text(p.source, p.table, word);
     sharp := operator_spelling(sharp_kind);
     corrected := tokens_text(p, start, word - 1) + " " + sharp + " " + tokens_text(p, word + 1, p.position - 1);
@@ -97,7 +97,7 @@ def report_word_operator(p: parse_state, start: _int64, word: _int64, sharp_kind
  * `operator==` (or, without one, by identity). The current token is the `==`.
  * @return 1 when it was this habit (both tokens are then read)
  */
-def read_triple_equals(p: parse_state) : _int64 {
+def read_triple_equals(p: parse_state) : long {
     if(!(p.at(P_EQEQ) || p.at(P_NOTEQ)) || p.peek(1) != P_ASSIGN || !tokens_touch(p, p.position, p.position + 1)) { return 0; }
     sharp := operator_spelling(p.kind());
     d := report_habit(p, p.position, p.position + 1, "`" + tokens_text(p, p.position, p.position + 1) + "` is written `" + sharp + "` in Sharp");
@@ -110,7 +110,7 @@ def read_triple_equals(p: parse_state) : _int64 {
 }
 
 /** is the current `&&` / `||` followed at once by `=` (`&&=`)? */
-def logical_assignment_here(p: parse_state) : _int64 {
+def logical_assignment_here(p: parse_state) : long {
     return (p.at(P_ANDAND) || p.at(P_OROR)) && p.peek(1) == P_ASSIGN && tokens_touch(p, p.position, p.position + 1);
 }
 
@@ -121,11 +121,11 @@ def logical_assignment_here(p: parse_state) : _int64 {
  * said so); `left` is the target.
  * @return the N_BINARY node of the repaired `target && value`
  */
-def parse_logical_assignment(p: parse_state, left: _int64) : _int64 {
-    start : _int64 = first_token_in(p.tree, left);
-    at_operator : _int64 = p.position;
+def parse_logical_assignment(p: parse_state, left: long) : long {
+    start : long = first_token_in(p.tree, left);
+    at_operator : long = p.position;
     sharp := operator_spelling(p.kind());
-    node : _int64 = p.node(N_BINARY);
+    node : long = p.node(N_BINARY);
     p.advance();
     p.advance();
     p.tree.append(node, left);
@@ -146,7 +146,7 @@ def parse_logical_assignment(p: parse_state, left: _int64) : _int64 {
  * cheap tests first: a name followed by a value is rare, the text is read
  * only then.)
  */
-def word_not_here(p: parse_state) : _int64 {
+def word_not_here(p: parse_state) : long {
     if(p.peek(1) == P_LPAREN || !starts_a_plain_value(p.peek(1)) || !p.same_line(p.position, p.position + 1)) { return 0; }
     return token_is_word(p, p.position, "not");
 }
@@ -155,9 +155,9 @@ def word_not_here(p: parse_state) : _int64 {
  * `not done`, read as `!done` and reported (word_not_here said it is one).
  * @return the N_UNARY node
  */
-def parse_word_not(p: parse_state) : _int64 {
-    word : _int64 = p.position;
-    node : _int64 = p.node(N_UNARY);
+def parse_word_not(p: parse_state) : long {
+    word : long = p.position;
+    node : long = p.node(N_UNARY);
     p.advance();
     p.tree.append(node, parse_unary(p));
     d := report_habit(p, word, word, "`not` is written `!` in Sharp");

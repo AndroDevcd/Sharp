@@ -34,9 +34,9 @@ class http_cookie {
     path : string = "";
     domain : string = "";
     /** seconds; below 0: no Max-Age attribute (a session cookie); 0: delete it */
-    max_age : _int64 = 0 - 1;
+    max_age : long = 0 - 1;
     /** the end of the cookie's life as seconds since 1970; below 0: none */
-    expires : _int64 = 0 - 1;
+    expires : long = 0 - 1;
     secure : bool = false;
     http_only : bool = false;
     same_site : string = "";
@@ -52,16 +52,16 @@ class http_cookie {
     static def check_name(name: string) {
         if(sizeof(name.data) == 0) { throw new illegal_argument_exception("a cookie needs a name"); }
         specials : string = "()<>@,;:\\\"/[]?={} \t";
-        for(i : _int64 = 0; i < sizeof(name.data); i++) {
-            ch : _int64 = name.data!![i];
+        for(i : long = 0; i < sizeof(name.data); i++) {
+            ch : long = name.data!![i];
             if(ch <= 32 || ch >= 127 || io_strings.index_of(specials, ch) >= 0) { throw new illegal_argument_exception("`" + shown(name) + "` is not a cookie name: its characters are visible ASCII without separators like ; = , space"); }
         }
     }
 
     /** `value` has only cookie octets */
     static def check_value(value: string) {
-        for(i : _int64 = 0; i < sizeof(value.data); i++) {
-            ch : _int64 = value.data!![i];
+        for(i : long = 0; i < sizeof(value.data); i++) {
+            ch : long = value.data!![i];
             if(ch <= 32 || ch >= 127 || ch == '"' || ch == ',' || ch == ';' || ch == '\\') {
                 throw new illegal_argument_exception("a cookie's value cannot hold the character at " + i + " (no space, quote, comma, semicolon, backslash or control character): encode it first");
             }
@@ -69,8 +69,8 @@ class http_cookie {
     }
 
     private static def check_attribute(text: string, what: string) {
-        for(i : _int64 = 0; i < sizeof(text.data); i++) {
-            ch : _int64 = text.data!![i];
+        for(i : long = 0; i < sizeof(text.data); i++) {
+            ch : long = text.data!![i];
             if(ch < 32 || ch == 127 || ch == ';') { throw new illegal_argument_exception("a cookie's " + what + " cannot hold a control character or ';'"); }
         }
     }
@@ -121,9 +121,9 @@ class http_cookie {
     static def parse_cookie_header(text: string) : list<http_cookie> {
         found := new list<http_cookie>();
         pairs := io_strings.split(text, ';');
-        for(i : _int64 = 0; i < pairs.size() && i < 100; i++) {
+        for(i : long = 0; i < pairs.size() && i < 100; i++) {
             pair : string = io_strings.trim(pairs.at(i));
-            eq : _int64 = io_strings.index_of(pair, '=') as _int64;
+            eq : long = io_strings.index_of(pair, '=') as long;
             if(eq <= 0) { continue; }
             key : string = io_strings.trim(io_strings.slice(pair, 0, eq));
             val : string = io_strings.trim(io_strings.slice_from(pair, eq + 1));
@@ -141,7 +141,7 @@ class http_cookie {
     static def find_in(header: string?, name: string) : http_cookie? {
         if(header == null) { return null; }
         all : list<http_cookie> = parse_cookie_header(header!!);
-        for(i : _int64 = 0; i < all.size(); i++) { if(all.at(i).name == name) { return all.at(i); } }
+        for(i : long = 0; i < all.size(); i++) { if(all.at(i).name == name) { return all.at(i); } }
         return null;
     }
 
@@ -149,10 +149,10 @@ class http_cookie {
      * The cookie a Set-Cookie header sets (RFC 6265 5.2); null when it is no cookie (no '=', a bad name, a value that is not cookie octets). Attributes that are
      * not understood are ignored; Max-Age wins over Expires; `now` (seconds since 1970) makes a Max-Age an absolute `expires`.
      */
-    static def parse_set_cookie(text: string, now: _int64) : http_cookie? {
+    static def parse_set_cookie(text: string, now: long) : http_cookie? {
         parts := io_strings.split(text, ';');
         first : string = io_strings.trim(parts.at(0));
-        eq : _int64 = io_strings.index_of(first, '=') as _int64;
+        eq : long = io_strings.index_of(first, '=') as long;
         if(eq <= 0) { return null; }
         made : http_cookie? = null;
         try {
@@ -161,18 +161,18 @@ class http_cookie {
             return null;
         }
         cookie : http_cookie = made!!;
-        for(i : _int64 = 1; i < parts.size(); i++) {
+        for(i : long = 1; i < parts.size(); i++) {
             attribute : string = io_strings.trim(parts.at(i));
-            equals : _int64 = io_strings.index_of(attribute, '=') as _int64;
+            equals : long = io_strings.index_of(attribute, '=') as long;
             key : string = io_strings.to_lower(equals < 0 ? attribute : io_strings.trim(io_strings.slice(attribute, 0, equals)));
             val : string = equals < 0 ? "" : io_strings.trim(io_strings.slice_from(attribute, equals + 1));
             if(key == "max-age") {
                 if(sizeof(val.data) > 0 && (io_strings.is_int(val))) {
-                    seconds : _int64 = io_strings.parse_int(val) as _int64;
+                    seconds : long = io_strings.parse_int(val) as long;
                     cookie.max_age = seconds < 0 ? 0 : seconds;
                 }
             } else if(key == "expires") {
-                at : _int64 = net_dates.parse_http(val);
+                at : long = net_dates.parse_http(val);
                 if(at >= 0) { cookie.expires = at; }
             } else if(key == "domain") {
                 if(sizeof(val.data) > 0) {

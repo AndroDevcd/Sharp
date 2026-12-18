@@ -13,7 +13,7 @@ import (
 /**
  * FUNCTIONS THAT ARE DECLARED IN A FORM THAT MEANS NOTHING
  *
- *      native def clock() : _int64 { return 0; }       E0365   native, and a body
+ *      native def clock() : long { return 0; }       E0365   native, and a body
  *      def operator+(other: money) : money { ... }     E0366   an operator outside any class
  *
  * NATIVE. `native` says "the runtime has this function"; the declaration is
@@ -31,9 +31,9 @@ import (
  * How many parameters an operator function can have: operator_functions.sharp.
  */
 def check_function_forms(prog: sharp_program, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+    for(i : long = 0; i < prog.module_list.size(); i++) {
         module := prog.module_list.at(i);
-        for(j : _int64 = 0; j < module.functions.size(); j++) {
+        for(j : long = 0; j < module.functions.size(); j++) {
             function := module.functions.at(j);
             report_native_with_body(function, problems);
             if(function.is_operator == 1 && function.owner == null && function.extends == null) {
@@ -42,9 +42,9 @@ def check_function_forms(prog: sharp_program, problems: list<diagnostic>) {
         }
     }
 
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) {
+    for(i : long = 0; i < prog.all_classes.size(); i++) {
         declared := prog.all_classes.at(i);
-        for(j : _int64 = 0; j < declared.functions.size(); j++) {
+        for(j : long = 0; j < declared.functions.size(); j++) {
             // (an extension function is in its module's list too, and was looked at there)
             if(declared.functions.at(j).extension_of == null) { report_native_with_body(declared.functions.at(j), problems); }
         }
@@ -62,7 +62,7 @@ def report_native_with_body(function: sharp_function, problems: list<diagnostic>
     }
     if(!function.has(FLAG_NATIVE) || !function.has_body()) { return; }
 
-    start : _int64 = function.body;
+    start : long = function.body;
     if(start < 0) { start = function.expression; }
     problems.add(error_at_node("E0365", "the native function `" + function.name + "` cannot have a body", function.unit, start)
         .with_label("this code would never run")
@@ -87,7 +87,7 @@ def report_operator_outside_class(function: sharp_function, problems: list<diagn
     // the class, or added to it with `mutate` (an extension function,
     // `def money.operator+`, is accepted by this compiler but not by the C++
     // one, so it is not offered). A plain number has its operators built in
-    // and cannot be given more: no `def _int64.operator+` either.
+    // and cannot be given more: no `def long.operator+` either.
     if(first == null || first!!.form != TYPE_NAMED || first!!.is_array == 1) {
         d.with_help("an operator is declared inside the class of the value on its left, with the value on the right as its one parameter:  class money { def " + function.name + "(other: money) : money { ... } }");
         if(first != null) {

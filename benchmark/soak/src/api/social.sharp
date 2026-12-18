@@ -19,17 +19,17 @@ class credentials {
 @json
 class sign_in {
     token : string = "";
-    id : _int64 = 0;
+    id : long = 0;
 }
 
 @json
 class account {
-    id : _int64 = 0;
+    id : long = 0;
     name : string = "";
     bio : string = "";
-    followers : _int64 = 0;
-    following : _int64 = 0;
-    posts : _int64 = 0;
+    followers : long = 0;
+    following : long = 0;
+    posts : long = 0;
 }
 
 @json
@@ -44,12 +44,12 @@ class new_post {
 
 @json
 class post {
-    id : _int64 = 0;
-    author : _int64 = 0;
+    id : long = 0;
+    author : long = 0;
     text : string = "";
-    likes : _int64 = 0;
-    comments : _int64 = 0;
-    created : _int64 = 0;
+    likes : long = 0;
+    comments : long = 0;
+    created : long = 0;
 }
 
 @json
@@ -59,8 +59,8 @@ class new_comment {
 
 @json
 class comment {
-    id : _int64 = 0;
-    author : _int64 = 0;
+    id : long = 0;
+    author : long = 0;
     text : string = "";
 }
 
@@ -78,46 +78,46 @@ interface social {
     def change_profile(change: profile_change, @header("Authorization") token: string) : account;
 
     @GET("/users/{id}")
-    def user(id: _int64) : account?;
+    def user(id: long) : account?;
 
     @GET("/users/{id}/posts")
-    def posts_of(id: _int64, limit: _int64) : list<post>;
+    def posts_of(id: long, limit: long) : list<post>;
 
     @GET("/search/users")
-    def search_users(q: string, limit: _int64) : list<account>;
+    def search_users(q: string, limit: long) : list<account>;
 
     @GET("/search/posts")
-    def search_posts(q: string, limit: _int64) : list<post>;
+    def search_posts(q: string, limit: long) : list<post>;
 
     @GET("/feed")
-    def feed(limit: _int64, @header("Authorization") token: string) : list<post>;
+    def feed(limit: long, @header("Authorization") token: string) : list<post>;
 
     @POST("/posts") @status(201)
     def add_post(wanted: new_post, @header("Authorization") token: string) : post;
 
     @GET("/posts/{id}")
-    def one_post(id: _int64) : post?;
+    def one_post(id: long) : post?;
 
     @DELETE("/posts/{id}")
-    def remove_post(id: _int64, @header("Authorization") token: string);
+    def remove_post(id: long, @header("Authorization") token: string);
 
     @POST("/posts/{id}/likes")
-    def like(id: _int64, @header("Authorization") token: string) : post;
+    def like(id: long, @header("Authorization") token: string) : post;
 
     @DELETE("/posts/{id}/likes")
-    def unlike(id: _int64, @header("Authorization") token: string) : post;
+    def unlike(id: long, @header("Authorization") token: string) : post;
 
     @POST("/posts/{id}/comments") @status(201)
-    def add_comment(id: _int64, wanted: new_comment, @header("Authorization") token: string) : comment;
+    def add_comment(id: long, wanted: new_comment, @header("Authorization") token: string) : comment;
 
     @GET("/posts/{id}/comments")
-    def comments_of(id: _int64) : list<comment>;
+    def comments_of(id: long) : list<comment>;
 
     @POST("/following/{id}")
-    def follow(id: _int64, @header("Authorization") token: string) : account;
+    def follow(id: long, @header("Authorization") token: string) : account;
 
     @DELETE("/following/{id}")
-    def unfollow(id: _int64, @header("Authorization") token: string) : account;
+    def unfollow(id: long, @header("Authorization") token: string) : account;
 
     @GET("/health")
     def health() : string;

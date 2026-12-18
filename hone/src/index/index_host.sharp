@@ -17,7 +17,7 @@ interface index_host {
     def manifest() : string;
 
     /** the bytes of a shard, by the file the manifest names (`shards/a.json`) */
-    def shard(file: string) : _int8[];
+    def shard(file: string) : char[];
 
     /** where the index is, for the words hone says */
     def where() : string;
@@ -39,12 +39,12 @@ class index_folder_host : index_host {
         return listing.read_text();
     }
 
-    override def shard(file: string) : _int8[] {
+    override def shard(file: string) : char[] {
         if(file.contains("..") || file.contains(":")) { throw new hone_error("the index names a shard outside its folder: " + file); }
         source := new file(root + "/" + file);
         if(!source.is_file()) { throw new hone_error("the index names a shard that is not there: " + file); }
         asked_for.add(file);
-        return source.read_bytes() ?: new _int8[0];
+        return source.read_bytes() ?: new char[0];
     }
 
     override def where() : string { return root; }
@@ -71,7 +71,7 @@ class index_web_host : index_host {
         return answer.text();
     }
 
-    override def shard(file: string) : _int8[] {
+    override def shard(file: string) : char[] {
         if(file.contains("..") || file.contains("://")) { throw new hone_error("the index names a shard outside its site: " + file); }
         answer := ask(base_address + "/" + file);
         if(!answer.ok()) { throw new hone_error("the shard " + file + " answered " + answer.status); }

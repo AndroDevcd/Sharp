@@ -27,9 +27,9 @@ import (
  * a horizontal LinearLayout.)
  */
 stable class row base widget : behavior {
-    private space : decimal = 0;
-    private across : _int64 = ALIGN_CENTER;
-    private along : _int64 = JUSTIFY_START;
+    private space : double = 0;
+    private across : long = ALIGN_CENTER;
+    private along : long = JUSTIFY_START;
 
     row() {
         attach(self);
@@ -71,19 +71,19 @@ stable class row base widget : behavior {
         return self;
     }
 
-    def gap(pixels: decimal) : row {
+    def gap(pixels: double) : row {
         space = pixels;
         return self;
     }
 
     /** how children sit across the row: ALIGN_START, ALIGN_CENTER, ALIGN_END, ALIGN_STRETCH */
-    def align(how: _int64) : row {
+    def align(how: long) : row {
         across = how;
         return self;
     }
 
     /** where children go when there is width to spare: JUSTIFY_START, _CENTER, _END, _BETWEEN */
-    def justify(how: _int64) : row {
+    def justify(how: long) : row {
         along = how;
         return self;
     }
@@ -97,7 +97,7 @@ stable class row base widget : behavior {
 
     override def kind() : string { return "row"; }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
         flex.measure(me, 1, space, across, min_w, max_w, min_h, max_h);
     }
 

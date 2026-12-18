@@ -1,7 +1,7 @@
 mod std;
 
 /**
- * The questions of `character` asked of a `char` object itself:
+ * The questions of `character` asked of a `char_ref` object itself:
  *
  *     c : char = 'G';
  *     c.is_upper()                    // true
@@ -15,7 +15,7 @@ mod std;
  * code of a character (a plain number) and says what is covered: the ASCII
  * range, codes 0 .. 127.
  */
-mutate char {
+mutate char_ref {
     /** true for the capital letters A .. Z */
     def is_upper(): bool {
         return character.is_upper(value);
@@ -52,13 +52,13 @@ mutate char {
     }
 
     /** the capital form of a small letter; every other character is returned as it is */
-    def to_upper(): char {
-        return new char(character.to_upper(value));
+    def to_upper(): char_ref {
+        return new char_ref(character.to_upper(value));
     }
 
     /** the small form of a capital letter; every other character is returned as it is */
-    def to_lower(): char {
-        return new char(character.to_lower(value));
+    def to_lower(): char_ref {
+        return new char_ref(character.to_lower(value));
     }
 
     /**
@@ -66,7 +66,7 @@ mutate char {
      * the letters a .. z / A .. Z give 10 .. 35 (so the result is usable for
      * any base up to 36). -1 for every other character.
      */
-    def digit_value(): _int64 {
+    def digit_value(): long {
         return character.digit_value(value, 36);
     }
 
@@ -75,9 +75,9 @@ mutate char {
      * give 'a' .. 'z' (the opposite of digit_value()).
      * Throws illegal_argument_exception when digit is outside 0 .. 35.
      */
-    static def from_digit(digit: _int64): char {
+    static def from_digit(digit: long): char_ref {
         if(digit < 0 || digit > 35)
             throw new illegal_argument_exception("char.from_digit: the digit must be a whole number in 0 .. 35");
-        return new char(character.for_digit(digit, 36));
+        return new char_ref(character.for_digit(digit, 36));
     }
 }

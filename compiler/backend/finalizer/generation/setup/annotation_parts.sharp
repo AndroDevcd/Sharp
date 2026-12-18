@@ -50,7 +50,7 @@ def generate_platform_annotation_init(g: generator) {
     put := prog.annotation_put;
     if(put != null && put!!.address >= 0 && prog.annotation_uses_made.size() > 0) {
         classes := g.layout.classes;
-        for(i : _int64 = 0; i < classes.size(); i++) {
+        for(i : long = 0; i < classes.size(); i++) {
             made := classes.at(i);
             if(made.is_module_globals == 1 || made.is_closure_record == 1) { continue; }
             // (a class, an interface and an enum are each a place of their own; the VM's list is one, kind 1)
@@ -59,12 +59,12 @@ def generate_platform_annotation_init(g: generator) {
             if(info != null) { put_annotations(g, put!!, (info as annotation_declaration).carried, USE_ON_CLASS, made.address, 0); }
 
             // its own fields: the instance fields after those of the classes above, then the static ones
-            inherited : _int64 = 0;
+            inherited : long = 0;
             if(made.base_layout != null) { inherited = made.base_layout!!.instance_fields.size(); }
-            for(j : _int64 = inherited; j < made.instance_fields.size(); j++) {
+            for(j : long = inherited; j < made.instance_fields.size(); j++) {
                 put_annotations(g, put!!, annotations_of(prog, made.instance_fields.at(j), USE_ON_FIELD), USE_ON_FIELD, made.address, j);
             }
-            for(j : _int64 = 0; j < made.static_fields.size(); j++) {
+            for(j : long = 0; j < made.static_fields.size(); j++) {
                 field := made.static_fields.at(j);
                 if(field.kind != D_FIELD) { continue; }
                 put_annotations(g, put!!, annotations_of(prog, field, USE_ON_FIELD), USE_ON_FIELD, made.address,
@@ -73,7 +73,7 @@ def generate_platform_annotation_init(g: generator) {
         }
 
         functions := g.layout.functions;
-        for(i : _int64 = 0; i < functions.size(); i++) {
+        for(i : long = 0; i < functions.size(); i++) {
             made := functions.at(i);
             if(made.made_from != MADE_FROM_BODY && made.made_from != MADE_NOTHING) { continue; }
             function := made.of;
@@ -82,7 +82,7 @@ def generate_platform_annotation_init(g: generator) {
             if(function.kind == D_FUNCTION) {
                 put_annotations(g, put!!, annotations_of(prog, function, USE_ON_FUNCTION), USE_ON_FUNCTION, made.address, 0);
             }
-            for(j : _int64 = 0; j < function.parameters.size(); j++) {
+            for(j : long = 0; j < function.parameters.size(); j++) {
                 put_annotations(g, put!!, annotations_of_parameter(prog, function, j), USE_ON_PARAM, made.address, j);
             }
         }
@@ -91,18 +91,18 @@ def generate_platform_annotation_init(g: generator) {
 }
 
 /** one call of annotation_lists.put for each annotation of the list (null: there are none) */
-def put_annotations(g: generator, put: sharp_function, uses: list<annotation_use>?, kind: _int64, a: _int64, b: _int64) {
+def put_annotations(g: generator, put: sharp_function, uses: list<annotation_use>?, kind: long, a: long, b: long) {
     if(uses == null) { return; }
-    for(i : _int64 = 0; i < uses!!.size(); i++) {
+    for(i : long = 0; i < uses!!.size(); i++) {
         use := uses!!.at(i);
         if(use.made == null) { continue; }
         g.line_of_node(use.unit, use.node);
-        note : _int64 = value_of(g, use.made!!);
-        kind_slot : _int64 = g.b.temp(SLOT_INT);
+        note : long = value_of(g, use.made!!);
+        kind_slot : long = g.b.temp(SLOT_INT);
         g.b.int_constant(kind_slot, kind);
-        a_slot : _int64 = g.b.temp(SLOT_INT);
+        a_slot : long = g.b.temp(SLOT_INT);
         g.b.int_constant(a_slot, a);
-        b_slot : _int64 = g.b.temp(SLOT_INT);
+        b_slot : long = g.b.temp(SLOT_INT);
         g.b.int_constant(b_slot, b);
 
         arguments := new number_list();

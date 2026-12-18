@@ -17,48 +17,48 @@ import (
  */
 stable class chart_series {
     name : string = "";                 // what the legend and the marker call it ("": not named)
-    values : decimal[] = new decimal[0];        // the numbers the program gave (none until `take`)
-    start : decimal[] = new decimal[0];         // where each one stood when the last change began
-    count : _int64 = 0;                 // how many numbers
+    values : double[] = new double[0];        // the numbers the program gave (none until `take`)
+    start : double[] = new double[0];         // where each one stood when the last change began
+    count : long = 0;                 // how many numbers
     tint : color?;                      // null: the chart picks one (palette.sharp ... chart.tint_of)
     entering : motion?;                 // null: the chart's
-    born : decimal = 0 - 1;             // the host time it first appeared; -1: at the next paint
+    born : double = 0 - 1;             // the host time it first appeared; -1: at the next paint
     viewer : (mark)()?;                 // builds widgets for each mark (the block given to bars / line); null: none
     views : list<view> = new list<view>();      // those widgets, one for each number (the chart makes and places them)
 
     /** take the numbers: a copy, so the program's own list can go on changing */
-    def take(numbers: decimal[]) {
+    def take(numbers: double[]) {
         count = sizeof(numbers);
-        values = new decimal[count];
-        start = new decimal[count];
-        for(i : _int64 = 0; i < count; i++) {
+        values = new double[count];
+        start = new double[count];
+        for(i : long = 0; i < count; i++) {
             values[i] = numbers[i];
             start[i] = numbers[i];
         }
     }
 
-    def take(numbers: list<double>) {
+    def take(numbers: list<double_ref>) {
         count = numbers.size();
-        values = new decimal[count];
-        start = new decimal[count];
-        for(i : _int64 = 0; i < count; i++) {
+        values = new double[count];
+        start = new double[count];
+        for(i : long = 0; i < count; i++) {
             values[i] = numbers.at(i).value;
             start[i] = values[i];
         }
     }
 
     /** 1: drawn as bars; 0: as a line */
-    def is_bars() : _int64;
+    def is_bars() : long;
 
     /** number i when `part` of the way from where it stood to where it is going (1: arrived) */
-    def value_at(i: _int64, part: decimal) : decimal {
+    def value_at(i: long, part: double) : double {
         return start[i] + (values[i] - start[i]) * part;
     }
 
     /** the very same numbers as another series? */
-    def same_numbers(other: chart_series) : _int64 {
+    def same_numbers(other: chart_series) : long {
         if(count != other.count) { return 0; }
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             if(values[i] != other.values[i]) { return 0; }
         }
         return 1;
@@ -71,7 +71,7 @@ stable class chart_series {
  *
  *      bars("Sales", sales).color(blue).corner(6)
  *      bars(sales).gradient(light_blue, dark_blue).value_labels()
- *      bars(profit).color_each { i: _int64, v: decimal -> if(v < 0) { return red; } return green; }
+ *      bars(profit).color_each { i: long, v: decimal -> if(v < 0) { return red; } return green; }
  *
  *   .color(c)                 one colour for every bar
  *   .gradient(far, near)      a colour at the far end of the bar running into another at the baseline
@@ -96,26 +96,26 @@ stable class chart_series {
 stable class bar_series base chart_series {
     far_tint : color?;                  // a gradient: the colour at the far end ...
     near_tint : color?;                 // ... and at the baseline
-    each_tint : (_int64, decimal)(color)?;
-    round : decimal = 4;
-    wide : decimal = 0;                 // 0: as wide as there is room
-    empty : decimal = 0.28;
-    edge : decimal = 0;                 // the outline's thickness; 0: none
+    each_tint : (long, double)(color)?;
+    round : double = 4;
+    wide : double = 0;                 // 0: as wide as there is room
+    empty : double = 0.28;
+    edge : double = 0;                 // the outline's thickness; 0: none
     edge_tint : color?;
-    labelled : _int64 = 0;
+    labelled : long = 0;
     painter_of : (painter, mark)()?;
 
-    bar_series(title: string, numbers: decimal[]) {
+    bar_series(title: string, numbers: double[]) {
         name = title;
         take(numbers);
     }
 
-    bar_series(title: string, numbers: list<double>) {
+    bar_series(title: string, numbers: list<double_ref>) {
         name = title;
         take(numbers);
     }
 
-    override def is_bars() : _int64 {
+    override def is_bars() : long {
         return 1;
     }
 
@@ -131,27 +131,27 @@ stable class bar_series base chart_series {
         return self;
     }
 
-    def color_each(pick: (_int64, decimal)(color)) : bar_series {
+    def color_each(pick: (long, double)(color)) : bar_series {
         each_tint = pick;
         return self;
     }
 
-    def corner(pixels: decimal) : bar_series {
+    def corner(pixels: double) : bar_series {
         round = pixels;
         return self;
     }
 
-    def width(pixels: decimal) : bar_series {
+    def width(pixels: double) : bar_series {
         wide = pixels;
         return self;
     }
 
-    def gap(part: decimal) : bar_series {
+    def gap(part: double) : bar_series {
         empty = num.between(part, 0, 0.9);
         return self;
     }
 
-    def outline(pixels: decimal, c: color) : bar_series {
+    def outline(pixels: double, c: color) : bar_series {
         edge = pixels;
         edge_tint = c;
         return self;
@@ -174,9 +174,9 @@ stable class bar_series base chart_series {
 }
 
 /** how a line gets from one point to the next */
-const LINE_STRAIGHT : _int64 = 0;
-const LINE_CURVED   : _int64 = 1;
-const LINE_STEPPED  : _int64 = 2;
+const LINE_STRAIGHT : long = 0;
+const LINE_CURVED   : long = 1;
+const LINE_STEPPED  : long = 2;
 
 /**
  * line_series - a row of numbers drawn as a line through its points. Made
@@ -202,24 +202,24 @@ const LINE_STEPPED  : _int64 = 2;
  *      line(prices) { if(it.index == peak) { text("peak").size(12); } }
  */
 stable class line_series base chart_series {
-    route : _int64 = LINE_STRAIGHT;
-    thick : decimal = 2.5;
-    broken : _int64 = 0;
-    dot : decimal = 0;                  // the radius of the dots; 0: none
-    filled : _int64 = 0;
+    route : long = LINE_STRAIGHT;
+    thick : double = 2.5;
+    broken : long = 0;
+    dot : double = 0;                  // the radius of the dots; 0: none
+    filled : long = 0;
     painter_of : (painter, mark)()?;
 
-    line_series(title: string, numbers: decimal[]) {
+    line_series(title: string, numbers: double[]) {
         name = title;
         take(numbers);
     }
 
-    line_series(title: string, numbers: list<double>) {
+    line_series(title: string, numbers: list<double_ref>) {
         name = title;
         take(numbers);
     }
 
-    override def is_bars() : _int64 {
+    override def is_bars() : long {
         return 0;
     }
 
@@ -238,7 +238,7 @@ stable class line_series base chart_series {
         return self;
     }
 
-    def thickness(pixels: decimal) : line_series {
+    def thickness(pixels: double) : line_series {
         thick = pixels;
         return self;
     }
@@ -248,7 +248,7 @@ stable class line_series base chart_series {
         return self;
     }
 
-    def dots(radius: decimal) : line_series {
+    def dots(radius: double) : line_series {
         dot = radius;
         return self;
     }

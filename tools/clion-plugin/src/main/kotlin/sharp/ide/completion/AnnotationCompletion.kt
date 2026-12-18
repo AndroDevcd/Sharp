@@ -76,7 +76,7 @@ object AnnotationCompletion {
         var pathStart = nameStart
         while (pathStart > 0 && (isNameChar(text[pathStart - 1]) || text[pathStart - 1] == '.' || text[pathStart - 1] == '#')) pathStart--
         if (nameStart == nameEnd || pathStart == 0 || text[pathStart - 1] != '@' || !standsInFrontOfADeclaration(text, pathStart - 1)) return null
-        val annotation = find(index, text.substring(pathStart, nameEnd)) ?: return null
+        val annotation = find(index, text.substring(pathStart, nameEnd), text) ?: return null
 
         // only where a value starts: right after the `(` or a `,`
         var before = start - 1
@@ -122,9 +122,23 @@ object AnnotationCompletion {
     private fun tailOf(c: ClassInfo): String = c.annotationText().removePrefix("annotation " + c.name)
 
     /** The annotation written as `name` or `module.path#name`; null when the program has none, or several of that short name. */
-    private fun find(index: RunIndex, written: String): ClassInfo? {
+    private fun find(index: RunIndex, written: String, text: String): ClassInfo? {
         if (written.contains('#')) return index.classesById[written]?.takeIf { it.isAnnotation }
-        return index.classesByName[written]?.filter { it.isAnnotation }?.singleOrNull()
+        val found = index.classesByName[written]?.filter { it.isAnnotation } ?: return null
+        if (found.size <= 1) return found.singleOrNull()
+        // several of that name (the library has one too): the file's own module's, else the one of a module it imports
+        val own = Regex("""(?m)^\s*mod\s+([\w.]+)\s*;""").find(text)?.groupValues?.get(1)
+        found.singleOrNull { it.module == own }?.let { return it }
+        val imported = importedModules(text)
+        return found.filter { it.module in imported }.singleOrNull()
+    }
+
+    /** The modules a file imports: `import ( a, b.c )` and `import a;` */
+    private fun importedModules(text: String): Set<String> {
+        val names = HashSet<String>()
+        Regex("""import\s*\(([^)]*)\)""").findAll(text).forEach { m -> m.groupValues[1].split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { names.add(it) } }
+        Regex("""import\s+([\w.]+)\s*;""").findAll(text).forEach { names.add(it.groupValues[1]) }
+        return names
     }
 
     /** Is the `@` at `at` the start of an annotation: nothing in front of it on its line but white space or other annotations? */

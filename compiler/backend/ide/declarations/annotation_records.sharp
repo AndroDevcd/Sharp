@@ -42,7 +42,7 @@ import (
  */
 
 /** is this class the class of an `annotation` declaration (whose record write_annotation writes)? */
-def is_annotation_record(declared: sharp_class) : _int64 {
+def is_annotation_record(declared: sharp_class) : long {
     return declared.annotation_info != null;
 }
 
@@ -66,15 +66,15 @@ def write_annotation(w: json_writer, job: declaration_job, declared: sharp_class
 
     w.key(KEY_PARAMS);
     w.begin_array();
-    for(i : _int64 = 0; i < declaration.values.size(); i++) {
+    for(i : long = 0; i < declaration.values.size(); i++) {
         value := declaration.values.at(i);
         at : place = file.place_of_node(value.node);
         w.line();
         w.begin_object();
         w.key(KEY_NAME);  w.text(value.name);
         // the type as the class has it for the field of the same name: the same text, already looked up
-        id : _int64 = 0 - 1;
-        for(j : _int64 = 0; j < declared.fields.size(); j++) {
+        id : long = 0 - 1;
+        for(j : long = 0; j < declared.fields.size(); j++) {
             if(declared.fields.at(j).name == value.name) { id = written_type_id(job.types, declared.fields.at(j).type); }
         }
         if(id >= 0) { w.key(KEY_TYPE);  w.number(id); }

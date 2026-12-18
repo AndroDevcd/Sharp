@@ -28,11 +28,11 @@ mod std.time;
 class zone_text {
 
     private static def gmt_text(offset: zone_offset, long_form: bool) : string {
-        total : _int64 = offset.total_seconds() as _int64;
+        total : long = offset.total_seconds() as long;
         if(total == 0) { return "GMT"; }
         w := new time_text_writer();
         w.put_text("GMT");
-        size : _int64 = total;
+        size : long = total;
         if(total < 0) {
             w.put('-');
             size = 0 - total;
@@ -61,19 +61,19 @@ class zone_text {
 
     /** the text of `value` in `pattern` */
     static def format(value: zoned_date_time, pattern: string) : string {
-        size : _int64 = sizeof(pattern.data);
+        size : long = sizeof(pattern.data);
         done := new time_text_writer();
         part := new time_text_writer();
         in_quote : bool = false;
-        i : _int64 = 0;
+        i : long = 0;
         while(i < size) {
-            c : _int8 = pattern.data!![i];
+            c : char = pattern.data!![i];
             if(c == '\'') {
                 in_quote = !in_quote;
                 part.put(c);
                 i++;
             } else if(!in_quote && (c == 'V' || c == 'z' || c == 'O')) {
-                run : _int64 = 0;
+                run : long = 0;
                 while(i + run < size && pattern.data!![i + run] == c) { run++; }
                 flush(done, part, value);
                 part = new time_text_writer();
@@ -98,26 +98,26 @@ class zone_text {
     }
 
     /** true when `c` is an identifier character of a zone id */
-    private static def is_id_char(c: _int64) : bool {
+    private static def is_id_char(c: long) : bool {
         return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '/' || c == '_' || c == '+' || c == '-' || c == ':';
     }
 
     /** the zoned_date_time that `text` says in `pattern` (see the class comment) */
     static def parse(text: string, pattern: string) : zoned_date_time {
-        size : _int64 = sizeof(pattern.data);
+        size : long = sizeof(pattern.data);
         reduced := new time_text_writer();
         in_quote : bool = false;
         has_zone : bool = false;
         has_offset : bool = false;
-        i : _int64 = 0;
+        i : long = 0;
         while(i < size) {
-            c : _int8 = pattern.data!![i];
+            c : char = pattern.data!![i];
             if(c == '\'') {
                 in_quote = !in_quote;
                 reduced.put(c);
                 i++;
             } else if(!in_quote && (c == 'V' || c == 'z' || c == 'O')) {
-                run : _int64 = 0;
+                run : long = 0;
                 while(i + run < size && pattern.data!![i + run] == c) { run++; }
                 if(c != 'V') {
                     throw new date_time_exception("pattern \"" + pattern + "\": a zone name or O cannot be parsed (not unique): use VV or an offset letter");
@@ -139,13 +139,13 @@ class zone_text {
             value : offset_date_time = formatter.parse_offset_date_time(text);
             return zoned_date_time.of_instant(value.to_instant(), zone_id.of_offset(value.offset()));
         }
-        n : _int64 = sizeof(text.data);
-        for(start : _int64 = 0; start < n; start++) {
-            first : _int64 = text.data!![start];
+        n : long = sizeof(text.data);
+        for(start : long = 0; start < n; start++) {
+            first : long = text.data!![start];
             if(!is_id_char(first) || first == '+' || first == '-' || (first >= '0' && first <= '9')) { continue; }
-            end : _int64 = start;
+            end : long = start;
             while(end < n && is_id_char(text.data!![end])) { end++; }
-            for(stop : _int64 = end; stop > start + 1; stop--) {
+            for(stop : long = end; stop > start + 1; stop--) {
                 id : string = text.substring(start, stop);
                 if(!zone_id.is_valid(id)) { continue; }
                 rest : string = text.substring(0, start) + text.substring(stop, n);

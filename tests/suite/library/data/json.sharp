@@ -18,7 +18,7 @@ base_dir : string = "/tmp/sharp_suite_io_json";
 q : string = "\"";
 
 /** (called inside a test) the text must be rejected, with the error at the given line and column; `what` names the case in a failure */
-def rejected_at(text: string, line: decimal, column: decimal, what: string) {
+def rejected_at(text: string, line: double, column: double, what: string) {
     try {
         json_parser.parse(text);
         fail_test(what + ": no exception");
@@ -68,7 +68,7 @@ def ada(): json_value {
 /** an object large enough to use its hash index: key0 = 0 ... key499 = 499 */
 def large_object(): json_value {
     large := json_value.new_object();
-    for(i : decimal = 0; i < 500; i++) {
+    for(i : double = 0; i < 500; i++) {
         large.put_number("key" + io_strings.int_to_string(i), i);
     }
     return large;
@@ -83,11 +83,11 @@ def server_doc(): json_value {
 /** 900 arrays, one inside the other, around a 1 */
 def deep_text(): string {
     deep := new char_buffer();
-    for(i : decimal = 0; i < 900; i++) {
+    for(i : double = 0; i < 900; i++) {
         deep.append_char('[');
     }
     deep.append("1");
-    for(i : decimal = 0; i < 900; i++) {
+    for(i : double = 0; i < 900; i++) {
         deep.append_char(']');
     }
     return deep.build();
@@ -244,7 +244,7 @@ tests "suite.library.data.json" {
 
             test "large object size" { expect(large.size()).should_be(500); }
             test "all 500 members found" {
-                for(i : decimal = 0; i < 500; i++) {
+                for(i : double = 0; i < 500; i++) {
                     expect(large.number_or("key" + io_strings.int_to_string(i), 0 - 1)).named("key" + i).should_be(i);
                 }
             }
@@ -342,7 +342,7 @@ tests "suite.library.data.json" {
             texts.add("123456789.123456789"); texts.add("0.8545932140076324"); texts.add("0.24073952877406524");
             texts.add("-8.722880357844552e-30"); texts.add("9.345700658094924e+30"); texts.add("5e-324");
             texts.add("1.7976931348623157e308"); texts.add("4.35"); texts.add("-1234.5678e10"); texts.add("100000000000000000000");
-            for(i : decimal = 0; i < texts.size(); i++) {
+            for(i : double = 0; i < texts.size(); i++) {
                 text : string = texts.at(i);
                 expect(json_parser.parse(text).as_number()).named("number as strtod reads it: " + text).should_be(strtod(text).value);
             }
@@ -367,12 +367,12 @@ tests "suite.library.data.json" {
         // more names than the parser keeps, a name longer than it keeps, a name with an escape - each twice
         test "300 names, a long name and a name with an escape, each twice" {
             record_text : string = "{" + q + "a_name_that_is_longer_than_the_parser_keeps_for_sharing" + q + ":-1," + q + "tab\\there" + q + ":-2";
-            for(i : _int64 = 0; i < 300; i++) {
+            for(i : long = 0; i < 300; i++) {
                 record_text = record_text + "," + q + "member_" + io_strings.int_to_string(i) + q + ":" + io_strings.int_to_string(i);
             }
             record_text = record_text + "}";
             twice := json_parser.parse("[" + record_text + "," + record_text + "]");
-            for(i : _int64 = 0; i < 300; i++) {
+            for(i : long = 0; i < 300; i++) {
                 expect(twice.at(0).member("member_" + io_strings.int_to_string(i)).as_number()).named("first, member_" + i).should_be(i);
                 expect(twice.at(1).member("member_" + io_strings.int_to_string(i)).as_number()).named("second, member_" + i).should_be(i);
             }
@@ -458,7 +458,7 @@ tests "suite.library.data.json" {
         // deep nesting: no recursion in parser, writer, equals or copy
         test "900 levels parsed" {
             walk := json_parser.parse(deep_text());
-            depth : decimal = 0;
+            depth : double = 0;
             while(walk.is_array()) {
                 walk = walk.at(0);
                 depth++;
@@ -501,7 +501,7 @@ tests "suite.library.data.json" {
         test "a larger document: 2000 objects, read and written back the same" {
             big := new char_buffer();
             big.append_char('[');
-            for(i : decimal = 0; i < 2000; i++) {
+            for(i : double = 0; i < 2000; i++) {
                 if(i > 0) {
                     big.append_char(',');
                 }
@@ -624,7 +624,7 @@ tests "suite.library.data.json" {
     test "back slash" { expect(json_writer.quote("a\\b")).should_be(q + "a\\\\b" + q); }
     test "newline tab return" { expect(json_writer.quote("a\nb\tc\rd")).should_be(q + "a\\nb\\tc\\rd" + q); }
     test "control characters" {
-        ctl := new _int8[4];
+        ctl := new char[4];
         ctl[0] = 1; ctl[1] = 8; ctl[2] = 12; ctl[3] = 31;
         expect(json_writer.quote(new string(ctl))).should_be(q + "\\u0001\\b\\f\\u001f" + q);
     }
@@ -643,8 +643,8 @@ tests "suite.library.data.json" {
         }
     }
     test "invalid UTF-8 escaped byte by byte" {
-        broken := new _int8[2];
-        broken[0] = (0xC3) as _int8; broken[1] = 'x';
+        broken := new char[2];
+        broken[0] = (0xC3) as char; broken[1] = 'x';
         expect(new json_writer().set_ascii_only(true).write(json_value.of_string(new string(broken)))).should_be(q + "\\u00c3x" + q);
     }
     test "negative indent" { expect_throws<illegal_argument_exception>() { new json_writer().set_indent(0 - 1); }; }

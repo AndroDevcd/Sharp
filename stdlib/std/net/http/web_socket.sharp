@@ -43,17 +43,17 @@ class web_socket_exception base socket_exception {
 
 /** one message: text or bytes */
 class web_message {
-    private data : _int8[];
+    private data : char[];
     private textual : bool;
 
-    web_message(data: _int8[], textual: bool) {
+    web_message(data: char[], textual: bool) {
         self->data = data;
         self->textual = textual;
     }
 
     def is_text() : bool { return textual; }
-    def bytes() : _int8[] { return data; }
-    def size() : _int64 { return sizeof(data); }
+    def bytes() : char[] { return data; }
+    def size() : long { return sizeof(data); }
 
     def text() : string {
         if(sizeof(data) == 0) { return ""; }
@@ -63,7 +63,7 @@ class web_message {
 
 class web_socket {
     private static const MAGIC : string = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
-    private static const MOST : _int64 = 64 * 1024 * 1024;      // a message larger than this is refused
+    private static const MOST : long = 64 * 1024 * 1024;      // a message larger than this is refused
 
     private line : http_line;
     private masks : bool;                   // a client hides ("masks") what it sends; a server does not
@@ -71,7 +71,7 @@ class web_socket {
     private said_goodbye : bool = false;
     private writing : web_socket_turn = new web_socket_turn();
     /** why the other side closed (1000: done, 1001: going away ...); 0 while open or when it said nothing */
-    close_code : _int64 = 0;
+    close_code : long = 0;
     close_reason : string = "";
 
     private web_socket(line: http_line, masks: bool) {
@@ -118,11 +118,11 @@ class web_socket {
             head := new char_buffer();
             head.append("GET ").append(where.target()).append(" HTTP/1.1\r\nHost: ").append(where.host_and_port());
             head.append("\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ").append(key).append("\r\n");
-            for(i : _int64 = 0; i < asked.headers.size(); i++) {
+            for(i : long = 0; i < asked.headers.size(); i++) {
                 head.append(asked.headers.name_at(i)).append(": ").append(asked.headers.value_at(i)).append("\r\n");
             }
             head.append("\r\n");
-            bytes : _int8[] = head.to_array()!!;
+            bytes : char[] = head.to_array()!!;
             line.set_timeout(30000);
             line.wire.write(bytes, sizeof(bytes));
 
@@ -132,7 +132,7 @@ class web_socket {
             while(true) {
                 one : string? = line.read_line();
                 if(one == null || sizeof(one!!.data) == 0) { break; }
-                colon : _int64 = io_strings.index_of(one!!, ':') as _int64;
+                colon : long = io_strings.index_of(one!!, ':') as long;
                 if(colon > 0 && io_strings.equals_ignore_case(io_strings.slice(one!!, 0, colon), "Sec-WebSocket-Accept")) {
                     agreed = io_strings.trim(io_strings.slice_from(one!!, colon + 1));
                 }
@@ -165,7 +165,7 @@ class web_socket {
 
     def is_open() : bool { return open; }
 
-    def set_timeout(milliseconds: _int64) : web_socket {
+    def set_timeout(milliseconds: long) : web_socket {
         line.set_timeout(milliseconds);
         return self;
     }
@@ -176,7 +176,7 @@ class web_socket {
     }
 
     /** send one message of bytes */
-    def send_bytes(data: _int8[]?) {
+    def send_bytes(data: char[]?) {
         frame(2, data);
     }
 
@@ -192,29 +192,29 @@ class web_socket {
      */
     def receive() : web_message? {
         whole : byte_buffer? = null;
-        first_kind : _int64 = 0;
+        first_kind : long = 0;
         while(open) {
-            head : _int8[]? = read_or_closed(2);
+            head : char[]? = read_or_closed(2);
             if(head == null) { open = false; return null; }
             last : bool = (head!![0] & 0x80) != 0;
-            kind : _int64 = head!![0] & 0x0F;
+            kind : long = head!![0] & 0x0F;
             masked : bool = (head!![1] & 0x80) != 0;
-            size : _int64 = head!![1] & 0x7F;
+            size : long = head!![1] & 0x7F;
             if(size == 126) {
-                more : _int8[] = line.read_exactly(2);
+                more : char[] = line.read_exactly(2);
                 size = ((more[0] & 0xFF) << 8) | (more[1] & 0xFF);
             } else if(size == 127) {
-                more : _int8[] = line.read_exactly(8);
+                more : char[] = line.read_exactly(8);
                 size = 0;
-                for(i : _int64 = 0; i < 8; i++) { size = (size << 8) | (more[i] & 0xFF); }
+                for(i : long = 0; i < 8; i++) { size = (size << 8) | (more[i] & 0xFF); }
             }
             if(size < 0 || size > MOST) { fail(1009, "a message of " + size + " bytes is larger than this side takes"); }
-            key : _int8[]? = null;
+            key : char[]? = null;
             if(masked) { key = line.read_exactly(4); }
-            data : _int8[] = new _int8[0];
+            data : char[] = new char[0];
             if(size > 0) { data = line.read_exactly(size); }
             if(masked) {
-                for(i : _int64 = 0; i < size; i++) { data[i] = data[i] ^ key!![i % 4]; }
+                for(i : long = 0; i < size; i++) { data[i] = data[i] ^ key!![i % 4]; }
             }
 
             if(kind == 8) {                             // goodbye
@@ -242,7 +242,7 @@ class web_socket {
                 if(whole == null) { fail(1002, "a piece of a message without its start"); }
                 whole!!.put_bytes(data);
                 if(whole!!.size() > MOST) { fail(1009, "a message larger than this side takes"); }
-                if(last) { return new web_message(whole!!.to_array() ?: new _int8[0], first_kind == 1); }
+                if(last) { return new web_message(whole!!.to_array() ?: new char[0], first_kind == 1); }
             } else {
                 fail(1002, "an unknown kind of frame (" + kind + ")");
             }
@@ -258,7 +258,7 @@ class web_socket {
     }
 
     /** `count` bytes, or null when the connection ended exactly here (between two frames) */
-    private def read_or_closed(count: _int64) : _int8[]? {
+    private def read_or_closed(count: long) : char[]? {
         try {
             return line.read_exactly(count);
         } catch(ended: http_exception) {
@@ -267,37 +267,37 @@ class web_socket {
     }
 
     /** the other side broke the rules: tell it, close, and throw */
-    private def fail(code: _int64, why: string) {
+    private def fail(code: long, why: string) {
         try { close(code, why); } catch(gone: socket_exception) { }
         throw new web_socket_exception("the other side sent " + why);
     }
 
     /** one frame: the kind (1 text, 2 bytes, 8 close, 9 ping, 10 pong), the length, the mask, the data */
-    private def frame(kind: _int64, data: _int8[]?) {
+    private def frame(kind: long, data: char[]?) {
         if(!open) { throw new web_socket_exception("the websocket is closed"); }
-        size : _int64 = sizeof(data);
+        size : long = sizeof(data);
         out := new byte_buffer();
         out.put_int8(0x80 | kind);
-        hidden : _int64 = 0;
+        hidden : long = 0;
         if(masks) { hidden = 0x80; }
         if(size < 126) { out.put_int8(hidden | size); }
         else if(size < 65536) { out.put_int8(hidden | 126); out.put_int8((size >> 8) & 0xFF); out.put_int8(size & 0xFF); }
         else {
             out.put_int8(hidden | 127);
-            for(i : _int64 = 7; i >= 0; i--) { out.put_int8((size >> (8 * i)) & 0xFF); }
+            for(i : long = 7; i >= 0; i--) { out.put_int8((size >> (8 * i)) & 0xFF); }
         }
         if(masks) {
-            key : _int8[] = secure_random.bytes(4);
+            key : char[] = secure_random.bytes(4);
             out.put_bytes(key);
             if(size > 0) {
-                covered := new _int8[size];
-                for(i : _int64 = 0; i < size; i++) { covered[i] = data!![i] ^ key[i % 4]; }
+                covered := new char[size];
+                for(i : long = 0; i < size; i++) { covered[i] = data!![i] ^ key[i % 4]; }
                 out.put_bytes(covered);
             }
         } else if(size > 0) {
             out.put_bytes(data);
         }
-        bytes : _int8[] = out.to_array()!!;
+        bytes : char[] = out.to_array()!!;
         lock(writing) {
             line.wire.write(bytes, sizeof(bytes));
         }
@@ -308,7 +308,7 @@ class web_socket {
         close(1000, "");
     }
 
-    def close(code: _int64, reason: string) {
+    def close(code: long, reason: string) {
         if(!open) { return; }
         if(!said_goodbye) {
             said_goodbye = true;

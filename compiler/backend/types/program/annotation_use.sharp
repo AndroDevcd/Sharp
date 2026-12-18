@@ -33,14 +33,14 @@ import (
  */
 
 /** where a use stands, the way std.reflect#annotation counts them */
-const USE_ON_CLASS    : _int64 = 1;
-const USE_ON_FIELD    : _int64 = 2;
-const USE_ON_FUNCTION : _int64 = 4;
-const USE_ON_TEST     : _int64 = 8;     // a `test "..." { }` (std.testing reads it: the running test's own annotations)
-const USE_ON_PARAM    : _int64 = 16;    // a parameter of a function or a constructor
-const USE_CARRIED     : _int64 = 32;    // in front of an `annotation` declaration: what that annotation carries (no place of `on`)
-const USE_ON_INTERFACE : _int64 = 64;
-const USE_ON_ENUM     : _int64 = 128;
+const USE_ON_CLASS    : long = 1;
+const USE_ON_FIELD    : long = 2;
+const USE_ON_FUNCTION : long = 4;
+const USE_ON_TEST     : long = 8;     // a `test "..." { }` (std.testing reads it: the running test's own annotations)
+const USE_ON_PARAM    : long = 16;    // a parameter of a function or a constructor
+const USE_CARRIED     : long = 32;    // in front of an `annotation` declaration: what that annotation carries (no place of `on`)
+const USE_ON_INTERFACE : long = 64;
+const USE_ON_ENUM     : long = 128;
 
 /**
  * The place a class, an interface or an enum is for an annotation's `on`
@@ -48,7 +48,7 @@ const USE_ON_ENUM     : _int64 = 128;
  * of all three in one list, its "kind 1": the place is the compiler's and
  * std.reflect's word, the kind the list's.
  */
-def place_of_class_kind(kind: _int64) : _int64 {
+def place_of_class_kind(kind: long) : long {
     if(kind == D_INTERFACE) { return USE_ON_INTERFACE; }
     if(kind == D_ENUM) { return USE_ON_ENUM; }
     return USE_ON_CLASS;
@@ -57,12 +57,12 @@ def place_of_class_kind(kind: _int64) : _int64 {
 /** one value of an annotation declaration */
 class annotation_value {
     name : string;
-    node : _int64;                      // its N_PARAMETER in the declaration
-    default_node : _int64 = 0 - 1;      // the expression after `=`; -1: the value must be written
+    node : long;                      // its N_PARAMETER in the declaration
+    default_node : long = 0 - 1;      // the expression after `=`; -1: the value must be written
     type : resolved_type?;              // null: the type could not be read (reported)
     default_value : bound_expression?;  // the default, converted to `type`; null without one or when it is wrong (reported)
 
-    annotation_value(name: string, node: _int64) {
+    annotation_value(name: string, node: long) {
         self->name = name;
         self->node = node;
     }
@@ -71,15 +71,15 @@ class annotation_value {
 class annotation_declaration {
     name : string;
     unit : source_unit;                 // the file that declares it
-    node : _int64;                      // its N_ANNOTATION_DECL there
+    node : long;                      // its N_ANNOTATION_DECL there
     class_of : sharp_class;             // the class written for it
-    places : _int64 = 0;                // USE_ON_... added up; 0: everywhere
+    places : long = 0;                // USE_ON_... added up; 0: everywhere
     values : list<annotation_value>;
-    is_broken : _int64 = 0;             // 1: something in the declaration was reported; its uses stay quiet about values
+    is_broken : long = 0;             // 1: something in the declaration was reported; its uses stay quiet about values
     carried : list<annotation_use>;     // `@slow @flaky(2) annotation slow_network`: the ones written in front of it
-    in_a_circle : _int64 = 0;           // 1: it carries itself, through others or directly (E0990, reported)
+    in_a_circle : long = 0;           // 1: it carries itself, through others or directly (E0990, reported)
 
-    annotation_declaration(name: string, unit: source_unit, node: _int64, class_of: sharp_class) {
+    annotation_declaration(name: string, unit: source_unit, node: long, class_of: sharp_class) {
         self->name = name;
         self->unit = unit;
         self->node = node;
@@ -91,14 +91,14 @@ class annotation_declaration {
 
 class annotation_use {
     unit : source_unit;
-    node : _int64;                      // the N_ANNOTATION
-    target_node : _int64;               // the declaration it stands in front of
-    target_kind : _int64;               // USE_ON_...
+    node : long;                      // the N_ANNOTATION
+    target_node : long;               // the declaration it stands in front of
+    target_kind : long;               // USE_ON_...
     target_name : string;
     declaration : annotation_declaration;
     made : bound_expression?;           // new json("user_name", false); null when a value was wrong (reported)
 
-    annotation_use(unit: source_unit, node: _int64, target_node: _int64, target_kind: _int64, target_name: string,
+    annotation_use(unit: source_unit, node: long, target_node: long, target_kind: long, target_name: string,
                    declaration: annotation_declaration) {
         self->unit = unit;
         self->node = node;
@@ -120,11 +120,11 @@ class annotation_uses {
 
 /** `@suppress("W1036")` in front of a class or a function: the text it covers and the codes it names */
 class suppressed_span {
-    from : _int64;
-    to : _int64;
+    from : long;
+    to : long;
     codes : string;
 
-    suppressed_span(from: _int64, to: _int64, codes: string) {
+    suppressed_span(from: long, to: long, codes: string) {
         self->from = from;
         self->to = to;
         self->codes = codes;
@@ -138,7 +138,7 @@ class suppressed_span {
  */
 def as_written(declared: sharp_declaration) : sharp_declaration {
     current : sharp_declaration = declared;
-    for(depth : _int64 = 0; depth < 64; depth++) {
+    for(depth : long = 0; depth < 64; depth++) {
         next : sharp_declaration? = null;
         if(current.kind == D_CLASS || current.kind == D_INTERFACE || current.kind == D_ENUM) {
             made := current as sharp_class;
@@ -164,7 +164,7 @@ def as_written(declared: sharp_declaration) : sharp_declaration {
  * the tree node of something written) the answer is null too: the kind and
  * the name must be the written ones.
  */
-def annotations_of(prog: sharp_program, declared: sharp_declaration, kind: _int64) : list<annotation_use>? {
+def annotations_of(prog: sharp_program, declared: sharp_declaration, kind: long) : list<annotation_use>? {
     written : sharp_declaration = as_written(declared);
     file := prog.file_of(written.unit);
     if(file == null || file!!.annotations == null) { return null; }
@@ -180,11 +180,11 @@ def annotations_of(prog: sharp_program, declared: sharp_declaration, kind: _int6
 
 /**
  * The annotations written in front of the parameter at `index` of a function
- * or a constructor (`def user(@path("id") id: _int64)`); null when it has none.
+ * or a constructor (`def user(@path("id") id: long)`); null when it has none.
  * A function of a generic class, and an instance of a generic function, have
  * the ones written in the blueprint.
  */
-def annotations_of_parameter(prog: sharp_program, function: sharp_function, index: _int64) : list<annotation_use>? {
+def annotations_of_parameter(prog: sharp_program, function: sharp_function, index: long) : list<annotation_use>? {
     declared : sharp_declaration = function;
     written := as_written(declared) as sharp_function;
     if(index < 0 || index >= written.parameters.size()) { return null; }

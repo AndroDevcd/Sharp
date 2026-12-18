@@ -37,18 +37,21 @@ import ( std.io, std.data )
  *      part(name, file, type)      a file, sent with its name and what it is ("image/jpeg")
  *
  * OTHER
- *      timeout(milliseconds)   give up when the server is silent for this long
+ *      silence_timeout(ms)     give up when the server is silent for this long (a server that keeps
+ *                              sending a little never runs out of it: `time_limit` is for the whole)
  *      follow_redirects(false) hand back a "go there instead" answer as it is
  */
 class http_request {
     method : string = "GET";
     address : string = "";
     headers : http_headers = new http_headers();
-    /** milliseconds; below 0: what the client has set */
-    wait : _int64 = 0 - 1;
+    /** milliseconds the server may be silent; below 0: what the client has set */
+    wait : long = 0 - 1;
+    /** milliseconds the whole exchange may take, every byte of the answer included; 0: no limit (retry(...).per_try sets it) */
+    time_limit : long = 0;
     redirects : bool = true;
     /** how many "go there instead" answers are followed; below 0: what the client has set */
-    most_redirects : _int64 = 0 - 1;
+    most_redirects : long = 0 - 1;
 
     private path_names : list<string>?;
     private path_values : list<string>?;
@@ -58,7 +61,7 @@ class http_request {
     private form_values : list<string>?;
     private members : json_value?;
     private parts : list<http_part>?;
-    private bytes : _int8[]?;
+    private bytes : char[]?;
     private bytes_type : string = "";
 
     http_request(method: string, address: string) {
@@ -75,7 +78,7 @@ class http_request {
         return self;
     }
 
-    def path(name: string, value: decimal) : http_request {
+    def path(name: string, value: double) : http_request {
         return path(name, http_text.of_number(value));
     }
 
@@ -87,7 +90,7 @@ class http_request {
         return self;
     }
 
-    def query(name: string, value: decimal) : http_request {
+    def query(name: string, value: double) : http_request {
         return query(name, http_text.of_number(value));
     }
 
@@ -103,7 +106,7 @@ class http_request {
     def resolved_address() : string {
         text : string = address;
         if(path_names != null) {
-            for(i : _int64 = 0; i < path_names!!.size(); i++) {
+            for(i : long = 0; i < path_names!!.size(); i++) {
                 slot : string = "{" + path_names!!.at(i) + "}";
                 if(!io_strings.contains(text, slot)) {
                     throw new illegal_argument_exception("path(\"" + path_names!!.at(i) + "\", ...): the address `" + address + "` has no " + slot);
@@ -111,10 +114,10 @@ class http_request {
                 text = io_strings.replace_text(text, slot, url_codec.encode(path_values!!.at(i)));
             }
         }
-        open : _int64 = io_strings.index_of(text, '{') as _int64;
+        open : long = io_strings.index_of(text, '{') as long;
         if(open >= 0) {
-            close : _int64 = io_strings.index_of(text, '}', open) as _int64;
-            mark : _int64 = io_strings.index_of(text, '?') as _int64;
+            close : long = io_strings.index_of(text, '}', open) as long;
+            mark : long = io_strings.index_of(text, '?') as long;
             if(close > open && (mark < 0 || open < mark)) {
                 throw new illegal_argument_exception("the address `" + address + "` has " + io_strings.slice(text, open, close + 1)
                     + " and nothing was given for it: path(\"" + io_strings.slice(text, open + 1, close) + "\", value)");
@@ -124,7 +127,7 @@ class http_request {
             asked := new char_buffer();
             asked.append(text);
             if(io_strings.index_of(text, '?') >= 0) { asked.append("&"); } else { asked.append("?"); }
-            for(i : _int64 = 0; i < query_names!!.size(); i++) {
+            for(i : long = 0; i < query_names!!.size(); i++) {
                 if(i > 0) { asked.append("&"); }
                 asked.append(url_codec.encode(query_names!!.at(i))).append("=").append(url_codec.encode(query_values!!.at(i)));
             }
@@ -159,13 +162,13 @@ class http_request {
     }
 
     def body(text: string, type: string) : http_request {
-        if(sizeof(text.data) == 0) { bytes = new _int8[0]; }
+        if(sizeof(text.data) == 0) { bytes = new char[0]; }
         else { bytes = text.data!!; }
         bytes_type = type;
         return self;
     }
 
-    def body(data: _int8[], type: string) : http_request {
+    def body(data: char[], type: string) : http_request {
         bytes = data;
         bytes_type = type;
         return self;
@@ -182,7 +185,7 @@ class http_request {
     }
 
     def json(name: string, value: string) : http_request { member_list().put_string(name, value); return self; }
-    def json(name: string, value: decimal) : http_request { member_list().put_number(name, value); return self; }
+    def json(name: string, value: double) : http_request { member_list().put_number(name, value); return self; }
     def json(name: string, value: bool) : http_request { member_list().put_bool(name, value); return self; }
     def json(name: string, value: json_value) : http_request { member_list().put(name, value); return self; }
 
@@ -193,7 +196,7 @@ class http_request {
         return self;
     }
 
-    def form(name: string, value: decimal) : http_request {
+    def form(name: string, value: double) : http_request {
         return form(name, http_text.of_number(value));
     }
 
@@ -229,20 +232,20 @@ class http_request {
      * what they are, in `headers` as Content-Type - unless the request set
      * a Content-Type of its own.
      */
-    def resolved_body() : _int8[]? {
+    def resolved_body() : char[]? {
         type : string = "";
-        made : _int8[]? = null;
+        made : char[]? = null;
         if(parts != null) {
             edge : string = "sharp-" + http_text.boundary();
             made = http_part.join(parts!!, edge);
             type = "multipart/form-data; boundary=" + edge;
         } else if(form_names != null) {
             text := new char_buffer();
-            for(i : _int64 = 0; i < form_names!!.size(); i++) {
+            for(i : long = 0; i < form_names!!.size(); i++) {
                 if(i > 0) { text.append("&"); }
                 text.append(url_codec.encode_form(form_names!!.at(i))).append("=").append(url_codec.encode_form(form_values!!.at(i)));
             }
-            made = text.to_array() ?: new _int8[0];
+            made = text.to_array() ?: new char[0];
             type = "application/x-www-form-urlencoded";
         } else if(members != null) {
             made = members!!.to_string()!!.data;
@@ -257,7 +260,7 @@ class http_request {
 
     // ================================================================ other
 
-    def timeout(milliseconds: _int64) : http_request {
+    def silence_timeout(milliseconds: long) : http_request {
         wait = milliseconds;
         return self;
     }
@@ -277,9 +280,9 @@ class http_part {
     name : string;
     file_name : string;
     type : string;
-    data : _int8[]?;
+    data : char[]?;
 
-    http_part(name: string, file_name: string, type: string, data: _int8[]?) {
+    http_part(name: string, file_name: string, type: string, data: char[]?) {
         self->name = name;
         self->file_name = file_name;
         self->type = type;
@@ -287,9 +290,9 @@ class http_part {
     }
 
     /** the parts as one body, each between lines of `--edge` */
-    static def join(parts: list<http_part>, edge: string) : _int8[] {
+    static def join(parts: list<http_part>, edge: string) : char[] {
         whole := new byte_buffer();
-        for(i : _int64 = 0; i < parts.size(); i++) {
+        for(i : long = 0; i < parts.size(); i++) {
             one := parts.at(i);
             head : string = "--" + edge + "\r\nContent-Disposition: form-data; name=\"" + one.name + "\"";
             if(sizeof(one.file_name.data) > 0) { head = head + "; filename=\"" + one.file_name + "\""; }
@@ -301,17 +304,17 @@ class http_part {
             whole.put_bytes("\r\n".data);
         }
         whole.put_bytes(("--" + edge + "--\r\n").data);
-        return whole.to_array() ?: new _int8[0];
+        return whole.to_array() ?: new char[0];
     }
 }
 
 /** small conversions the http classes share */
 class http_text {
-    private static made : _int64 = 0;
+    private static made : long = 0;
 
     /** 7 for 7.0, 7.5 for 7.5: a number as it is written in an address or a form */
-    static def of_number(value: decimal) : string {
-        whole : _int64 = value as _int64;
+    static def of_number(value: double) : string {
+        whole : long = value as long;
         if(whole == value) { return "" + whole; }
         return io_strings.number_to_string(value);
     }
@@ -324,7 +327,7 @@ class http_text {
     /** a text that will not turn up inside what a form in parts carries */
     static def boundary() : string {
         made++;
-        return io_strings.int_to_hex(utc_mills().value & 0xFFFFFFFF, 8) + "-" + io_strings.int_to_hex((made * 40503) & 0xFFFFFF, 6)
+        return io_strings.int_to_hex(utc_mills() & 0xFFFFFFFF, 8) + "-" + io_strings.int_to_hex((made * 40503) & 0xFFFFFF, 6)
              + "-" + io_strings.int_to_hex(rand_index(2147483647), 8);
     }
 }

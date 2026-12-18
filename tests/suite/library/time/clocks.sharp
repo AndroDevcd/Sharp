@@ -13,7 +13,7 @@ import ( std.testing, std.time )
  */
 
 /** a function that takes any clock: the point of the interface */
-def seconds_on(c: clock): decimal {
+def seconds_on(c: clock): double {
     return c.now().epoch_second();
 }
 
@@ -48,16 +48,16 @@ def take_three_laps(c: manual_clock, watch: stopwatch) {
 def take_24_laps(c: manual_clock, watch: stopwatch) {
     take_three_laps(c, watch);
     watch.lap();
-    for(i : decimal = 0; i < 20; i++) {
+    for(i : double = 0; i < 20; i++) {
         c.advance_millis(1);
         watch.lap();
     }
 }
 
 /** asks `asked` times for one permit; how many were granted */
-def burst(limiter: rate_limiter, asked: decimal): decimal {
-    granted : decimal = 0;
-    for(i : decimal = 0; i < asked; i++) {
+def burst(limiter: rate_limiter, asked: double): double {
+    granted : double = 0;
+    for(i : double = 0; i < asked; i++) {
         if(limiter.try_acquire()) {
             granted++;
         }
@@ -69,11 +69,11 @@ tests "suite.library.time.clocks" {
     // ================= the time itself =================
 
     test "the time is the date's time and never goes backward" {
-        before : _int64 = nano_time().value;
+        before : long = nano_time();
         expect(before > 1700000000000000000);          // nanoseconds since 1970: a moment after 2023
-        steps_back : decimal = 0;
-        for(i : decimal = 0; i < 200000; i++) {
-            now : _int64 = nano_time().value;
+        steps_back : double = 0;
+        for(i : double = 0; i < 200000; i++) {
+            now : long = nano_time();
             if(now < before) { steps_back++; }
             before = now;
         }
@@ -216,7 +216,7 @@ tests "suite.library.time.clocks" {
     test "date_time.now() is 2020 or later" { expect_true(date_time.now().year() >= 2020); }
     test "offset_date_time.now() is at UTC" { expect_true(offset_date_time.now().offset().is_utc()); }
     test "time_of_day.now() is a valid time" {
-        hour_now : decimal = time_of_day.now().hour();
+        hour_now : double = time_of_day.now().hour();
         expect_true(hour_now >= 0 && hour_now <= 23);
     }
 
@@ -546,8 +546,8 @@ tests "suite.library.time.clocks" {
     test "5 per second over 10 seconds" {
         steady_clock := new manual_clock(start_time());
         steady := new rate_limiter(5, duration.of_seconds(1), steady_clock);
-        passed_through : decimal = 0;
-        for(i : decimal = 0; i < 1000; i++) {
+        passed_through : double = 0;
+        for(i : double = 0; i < 1000; i++) {
             if(steady.try_acquire()) {
                 passed_through++;
             }
@@ -666,8 +666,8 @@ tests "suite.library.time.clocks" {
     test "every 30 ms over one second, polled every 10 ms" {
         fast_clock := new manual_clock(start_time());
         fast := new interval_timer(duration.of_millis(30), fast_clock);
-        fired : decimal = 0;
-        for(i : decimal = 0; i < 100; i++) {
+        fired : double = 0;
+        for(i : double = 0; i < 100; i++) {
             fast_clock.advance_millis(10);
             fired += fast.poll();
         }

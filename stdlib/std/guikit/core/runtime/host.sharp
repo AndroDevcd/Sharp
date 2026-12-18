@@ -75,10 +75,10 @@ stable class ui_host {
      * measured in, so asking it the same question twice in one pass is free
      * (view.measure); a new pass makes every view measure afresh.
      */
-    static pass : _int64 = 0;
+    static pass : long = 0;
 
     /** the most frames painted in a second (gui.frame_rate); 0: no limit */
-    static frame_limit : _int64 = 60;
+    static frame_limit : long = 60;
 
     /** is the frames-per-second box painted in the top right corner? (gui.show_fps) */
     static fps_shown : bool = false;
@@ -126,41 +126,41 @@ stable class ui_host {
     private back_stack : navigator?;
 
     // ---- gestures (see "gestures" below)
-    private press_at : decimal = 0;         // the time the button went down
-    private press_x : decimal = 0;          // ... and where
-    private press_y : decimal = 0;
-    private last_x : decimal = 0;           // where the mouse was at the last move while held
-    private last_y : decimal = 0;
-    private held_fired : _int64 = 0;        // 1: this press already counted as a long press - no click when it ends
-    private dragging : _int64 = 0;          // 0: not a drag. 1: a view's own drag handler. 2: a scroller is being dragged.
+    private press_at : double = 0;         // the time the button went down
+    private press_x : double = 0;          // ... and where
+    private press_y : double = 0;
+    private last_x : double = 0;           // where the mouse was at the last move while held
+    private last_y : double = 0;
+    private held_fired : long = 0;        // 1: this press already counted as a long press - no click when it ends
+    private dragging : long = 0;          // 0: not a drag. 1: a view's own drag handler. 2: a scroller is being dragged.
     private drag_owner : view?;             // the view whose handler, or which scroller
     private clicked_last : view?;           // the view clicked last, and when: a second click soon after is a double click
-    private clicked_at : decimal = 0 - 10;
+    private clicked_at : double = 0 - 10;
 
     // ---- the tooltip
     private tip_owner : view?;              // the view under the mouse that has words to show
-    private tip_since : decimal = 0;        // since when the mouse has rested on it
-    private tip_on : _int64 = 0;            // 1: the words are showing
+    private tip_since : double = 0;        // since when the mouse has rested on it
+    private tip_on : long = 0;            // 1: the words are showing
 
     // ---- toasts: short messages at the bottom of the window
     private toasts : list<toast_note> = new list<toast_note>();
 
-    private layout_due : _int64 = 1;
-    private paint_due : _int64 = 1;
-    private frame_wanted : _int64 = 0;  // a widget is animating: paint again right away
-    private wake_at : decimal = 0;      // the time (win.time()) a repaint is needed anyway (0: none)
-    private ring_shown : _int64 = 0;    // 1 once the keyboard moved the focus: show where it is
+    private layout_due : long = 1;
+    private paint_due : long = 1;
+    private frame_wanted : long = 0;  // a widget is animating: paint again right away
+    private wake_at : double = 0;      // the time (win.time()) a repaint is needed anyway (0: none)
+    private ring_shown : long = 0;    // 1 once the keyboard moved the focus: show where it is
 
     // ---- the frame rate (see THE FRAME RATE above)
-    private limit_in_force : _int64 = 0 - 1;    // the frame_limit the two numbers below were worked out for (-1: none yet)
-    private frame_gap : decimal = 0;            // seconds between two frames the loop itself keeps (0: it keeps none)
-    private next_frame_at : decimal = 0;        // the time (win.time()) the next frame may be painted
+    private limit_in_force : long = 0 - 1;    // the frame_limit the two numbers below were worked out for (-1: none yet)
+    private frame_gap : double = 0;            // seconds between two frames the loop itself keeps (0: it keeps none)
+    private next_frame_at : double = 0;        // the time (win.time()) the next frame may be painted
 
     // ---- the frames-per-second box
-    private fps_frames : _int64 = 0;            // frames painted since fps_since
-    private fps_since : decimal = 0;
-    private fps_value : _int64 = 0 - 1;         // what the box says (-1: nothing measured yet)
-    private fps_ms : decimal = 0;               // how long the last frame took to paint, in milliseconds
+    private fps_frames : long = 0;            // frames painted since fps_since
+    private fps_since : double = 0;
+    private fps_value : long = 0 - 1;         // what the box says (-1: nothing measured yet)
+    private fps_ms : double = 0;               // how long the last frame took to paint, in milliseconds
     private fps_own_frame : bool = false;       // the next frame is only painted to update the box: it is not counted
 
     // fonts by size, so widgets do not make a font object per frame
@@ -168,20 +168,20 @@ stable class ui_host {
     private bold_sizes : list<font> = new list<font>();
 
     // what the canvas and games ask about
-    mouse_x : decimal = 0;
-    mouse_y : decimal = 0;
-    mouse_held : _int64 = 0;
-    moved_x : decimal = 0;              // how far the mouse moved since the previous frame was painted (frame.moved_x)
-    moved_y : decimal = 0;
-    now : decimal = 0;                  // seconds since the window opened, at the start of this turn
-    step : decimal = 0;                 // seconds since the previous FRAME was painted (frame.step; never over 0.1)
-    private keys_held : list<int> = new list<int>();
+    mouse_x : double = 0;
+    mouse_y : double = 0;
+    mouse_held : long = 0;
+    moved_x : double = 0;              // how far the mouse moved since the previous frame was painted (frame.moved_x)
+    moved_y : double = 0;
+    now : double = 0;                  // seconds since the window opened, at the start of this turn
+    step : double = 0;                 // seconds since the previous FRAME was painted (frame.step; never over 0.1)
+    private keys_held : list<int_ref> = new list<int_ref>();
 
     /**
      * A host on a window that is not there (window.sharp): for UI tests. Nothing
      * opens; begin(...), turn() and end() run the screen (see THE LOOP IN THREE PARTS).
      */
-    ui_host(width: _int32, height: _int32) {
+    ui_host(width: int, height: int) {
         if(chosen_theme == null) {
             chosen_theme = theme.dark();
         }
@@ -190,7 +190,7 @@ stable class ui_host {
         title_given = "";
     }
 
-    ui_host(title: string, width: _int32, height: _int32) {
+    ui_host(title: string, width: int, height: int) {
         if(chosen_theme == null) {
             chosen_theme = theme.dark();
         }
@@ -200,7 +200,7 @@ stable class ui_host {
     }
 
     /** the same, with the window opened maximized or fullscreen (window_mode in window.sharp) */
-    ui_host(title: string, width: _int32, height: _int32, opened_as: window_mode) {
+    ui_host(title: string, width: int, height: int, opened_as: window_mode) {
         if(chosen_theme == null) {
             chosen_theme = theme.dark();
         }
@@ -218,7 +218,7 @@ stable class ui_host {
     static main_thread : thread?;
 
     /** is the calling thread NOT the one that runs the window? (always 0 while no window is open) */
-    static def off_main_thread() : _int64 {
+    static def off_main_thread() : long {
         if(current == null || main_thread == null) {
             return 0;
         }
@@ -236,7 +236,7 @@ stable class ui_host {
         end();
     }
 
-    private painted_at : decimal = 0;       // when the last frame was painted (win.time())
+    private painted_at : double = 0;       // when the last frame was painted (win.time())
 
     /**
      * THE LOOP IN THREE PARTS: begin(root), turn() again and again, end().
@@ -286,8 +286,8 @@ stable class ui_host {
 
         rebuild_stale();
 
-        width : decimal = win.width();
-        height : decimal = win.height();
+        width : double = win.width();
+        height : double = win.height();
 
         if(layout_due == 1) {
             layout_due = 0;
@@ -326,7 +326,7 @@ stable class ui_host {
         p := win.painter();
         if(paint_due == 1 || frame_wanted == 1) {
             follow_frame_limit();             // gui.frame_rate(...) may have changed since the last frame
-            started : decimal = win.time();
+            started : double = win.time();
 
             if(frame_gap > 0 && started < next_frame_at) {
                 // There is something to paint, but the frame rate says not
@@ -416,16 +416,16 @@ stable class ui_host {
     }
 
     private pixel_wanted : bool = false;
-    private pixel_x : decimal = 0;
-    private pixel_y : decimal = 0;
-    private pixel_got : _int64 = 0 - 1;
+    private pixel_x : double = 0;
+    private pixel_y : double = 0;
+    private pixel_got : long = 0 - 1;
 
     /**
      * The colour that is painted at a point of the window, as 0xRRGGBBAA (-1:
      * it could not be read). A frame is painted to find out. Only a real
      * window paints: on one that is not there this answers -1.
      */
-    def color_painted_at(px: decimal, py: decimal) : _int64 {
+    def color_painted_at(px: double, py: double) : long {
         if(win.is_pretend()) {
             return 0 - 1;
         }
@@ -433,7 +433,7 @@ stable class ui_host {
         pixel_x = px;
         pixel_y = py;
         pixel_got = 0 - 1;
-        for(i : _int64 = 0; i < 400 && pixel_wanted && win.is_open(); i++) {
+        for(i : long = 0; i < 400 && pixel_wanted && win.is_open(); i++) {
             paint_due = 1;
             turn();
         }
@@ -442,12 +442,12 @@ stable class ui_host {
     }
 
     // where a UI test that is being watched pressed last, and when (mark_touch)
-    private touch_x : decimal = 0;
-    private touch_y : decimal = 0;
-    private touch_at : decimal = 0 - 10;
+    private touch_x : double = 0;
+    private touch_y : double = 0;
+    private touch_at : double = 0 - 10;
 
     /** a UI test that is being watched presses here: a ring shows where, for a moment */
-    def mark_touch(px: decimal, py: decimal) {
+    def mark_touch(px: double, py: double) {
         touch_x = px;
         touch_y = py;
         touch_at = win.time();
@@ -455,12 +455,12 @@ stable class ui_host {
     }
 
     private def paint_touch(p: painter) {
-        age : decimal = win.time() - touch_at;
+        age : double = win.time() - touch_at;
         if(age < 0 || age > 0.45) {
             return;
         }
-        gone : decimal = age / 0.45;
-        solid : _int64 = 230 * (1 - gone);
+        gone : double = age / 0.45;
+        solid : long = 230 * (1 - gone);
         p.circle(touch_x, touch_y, 7, look.primary.with_alpha(solid));
         p.ring(touch_x, touch_y, 10 + gone * 18, 3, look.primary.with_alpha(solid));
         frame_wanted = 1;
@@ -473,8 +473,8 @@ stable class ui_host {
      */
     def toast_words() : list<string> {
         said := new list<string>();
-        count : _int64 = toasts.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = toasts.size();
+        for(i : long = 0; i < count; i++) {
             said.add(toasts.at(i).words);
         }
         return said;
@@ -494,7 +494,7 @@ stable class ui_host {
     }
 
     /** the view a press at this point of the window would land on: in the topmost open popup, else on the page */
-    def at_point(px: decimal, py: decimal) : view? {
+    def at_point(px: double, py: double) : view? {
         if(top == null) { return null; }
         return view_under(px, py);
     }
@@ -503,8 +503,8 @@ stable class ui_host {
 
     /** a popup is open: remember it for placing, painting and input (called while the page is arranged) */
     def add_overlay(floating: view) {
-        count : _int64 = overlays.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = overlays.size();
+        for(i : long = 0; i < count; i++) {
             if(overlays.at(i) == floating) {
                 return;                           // already listed (a scroller arranged its part of the page again)
             }
@@ -517,16 +517,16 @@ stable class ui_host {
      * itself hold an open popup (a menu in a dialog): that one announces itself
      * while its parent's content is arranged here, so the list can grow as we go.
      */
-    private def place_overlays(width: decimal, height: decimal) {
-        for(i : _int64 = 0; i < overlays.size(); i++) {
+    private def place_overlays(width: double, height: double) {
+        for(i : long = 0; i < overlays.size(); i++) {
             floating := overlays.at(i).how as popup;
             floating.place_content(width, height);
         }
     }
 
-    private def paint_overlays(p: painter, width: decimal, height: decimal) {
-        count : _int64 = overlays.size();
-        for(i : _int64 = 0; i < count; i++) {
+    private def paint_overlays(p: painter, width: double, height: double) {
+        count : long = overlays.size();
+        for(i : long = 0; i < count; i++) {
             floating := overlays.at(i).how as popup;
             floating.paint_floating(p, width, height);
         }
@@ -534,7 +534,7 @@ stable class ui_host {
 
     /** the topmost open popup, or null when none is open */
     private def top_overlay() : popup? {
-        count : _int64 = overlays.size();
+        count : long = overlays.size();
         if(count == 0) {
             return null;
         }
@@ -546,7 +546,7 @@ stable class ui_host {
      * and ONLY there (null when the point is outside it: an open popup shields
      * the page) - otherwise in the page.
      */
-    private def view_under(px: decimal, py: decimal) : view? {
+    private def view_under(px: double, py: double) : view? {
         floating : popup? = top_overlay();
         if(floating != null) {
             return floating!!.content_at(px, py);
@@ -575,9 +575,9 @@ stable class ui_host {
         if(win.is_pretend()) { return; }
         // Sleep in short naps (at most a tenth of a second), so the loop stays
         // responsive to the window being closed from the program's side.
-        nap_ms : _int64 = 100;
+        nap_ms : long = 100;
         if(wake_at > 0) {
-            left : decimal = wake_at - win.time();
+            left : double = wake_at - win.time();
             if(left <= 0) {
                 wake_at = 0;
                 paint_due = 1;                     // the time is up: repaint
@@ -590,7 +590,7 @@ stable class ui_host {
         }
 
         // a timer that is due sooner than the nap: sleep only until then
-        timer_in : decimal = timer.next_due_in(win.time());
+        timer_in : double = timer.next_due_in(win.time());
         if(timer_in >= 0 && timer_in * 1000 < nap_ms) {
             nap_ms = timer_in * 1000;
             if(nap_ms < 1) { nap_ms = 1; }
@@ -622,11 +622,11 @@ stable class ui_host {
     }
 
     /** a frame is due in `seconds`: sleep until then, or until an event or a timer needs the loop */
-    private def wait_for_frame(seconds: decimal) {
-        nap_ms : _int64 = seconds * 1000;
+    private def wait_for_frame(seconds: double) {
+        nap_ms : long = seconds * 1000;
         if(nap_ms < 1) { nap_ms = 1; }
 
-        timer_in : decimal = timer.next_due_in(win.time());
+        timer_in : double = timer.next_due_in(win.time());
         if(timer_in >= 0 && timer_in * 1000 < nap_ms) {
             nap_ms = timer_in * 1000;
             if(nap_ms < 1) { nap_ms = 1; }
@@ -644,11 +644,11 @@ stable class ui_host {
      * keeps the screen busy to measure it.
      */
     private def count_frames() {
-        passed : decimal = now - fps_since;
+        passed : double = now - fps_since;
         if(passed < 1) {
             return;
         }
-        painted : _int64 = fps_frames / passed + 0.5;
+        painted : long = fps_frames / passed + 0.5;
         fps_frames = 0;
         fps_since = now;
 
@@ -662,17 +662,17 @@ stable class ui_host {
     }
 
     /** the box itself: "60 fps  3.2 ms", in the top right corner, over everything */
-    private def paint_frames_box(p: painter, width: decimal) {
-        shown : _int64 = fps_value;
+    private def paint_frames_box(p: painter, width: double) {
+        shown : long = fps_value;
         if(shown < 0) { shown = 0; }
-        whole : _int64 = fps_ms;
-        tenth : _int64 = (fps_ms - whole) * 10;
+        whole : long = fps_ms;
+        tenth : long = (fps_ms - whole) * 10;
         words : string = "" + shown + " fps  " + whole + "." + tenth + " ms";
 
         f : font = font_of(look.text_size);
-        box_w : decimal = f.width_of(words) + 16;
-        box_h : decimal = f.line_height + 8;
-        left : decimal = width - box_w - 8;
+        box_w : double = f.width_of(words) + 16;
+        box_h : double = f.line_height + 8;
+        left : double = width - box_w - 8;
 
         p.rect(left, 8, box_w, box_h, 6, look.text);
         p.text(words, left + 8, 12, f, look.background);
@@ -686,8 +686,8 @@ stable class ui_host {
     }
 
     /** repaint in about this many seconds even if nothing happens (a blinking cursor) */
-    def wake_in(seconds: decimal) {
-        at : decimal = win.time() + seconds;
+    def wake_in(seconds: double) {
+        at : double = win.time() + seconds;
         if(wake_at <= 0 || at < wake_at) {
             wake_at = at;
         }
@@ -704,17 +704,17 @@ stable class ui_host {
     }
 
     /** the standard font at a size - made once per size and kept */
-    def font_of(size: decimal) : font {
+    def font_of(size: double) : font {
         return font_of(size, 0);
     }
 
     /** the standard font at a size, regular (bold 0) or bold (1) - made once per size and weight and kept */
-    def font_of(size: decimal, bold: _int64) : font {
+    def font_of(size: double, bold: long) : font {
         kept : list<font> = font_sizes;
         if(bold == 1) { kept = bold_sizes; }
 
-        count : _int64 = kept.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = kept.size();
+        for(i : long = 0; i < count; i++) {
             if(kept.at(i).size == size) {
                 return kept.at(i);
             }
@@ -728,16 +728,16 @@ stable class ui_host {
     }
 
     /** is this key held down right now? (games: host.key_held(KEY_LEFT)) */
-    def key_held(key: _int64) : _int64 {
-        count : _int64 = keys_held.size();
-        for(i : _int64 = 0; i < count; i++) {
+    def key_held(key: long) : long {
+        count : long = keys_held.size();
+        for(i : long = 0; i < count; i++) {
             if(keys_held.at(i).value == key) { return 1; }
         }
         return 0;
     }
 
     /** does this view have the keyboard focus? */
-    def has_focus(v: view) : _int64 {
+    def has_focus(v: view) : long {
         if(focus != null && focus!! == v) { return 1; }
         return 0;
     }
@@ -759,13 +759,13 @@ stable class ui_host {
     }
 
     private def rebuild_stale() {
-        count : _int64 = stale.size();
+        count : long = stale.size();
         if(count == 0) {
             return;
         }
         // A rebuild may replace composables further down that are on the list
         // too; those were rebuilt as part of their parent and are skipped.
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             part : composable = stale.at(i);
             if(part.waiting == 1) {
                 part.waiting = 0;
@@ -779,7 +779,7 @@ stable class ui_host {
     }
 
     /** is this view still part of the live tree (reachable from the root through parents)? */
-    private def is_in_tree(v: view) : _int64 {
+    private def is_in_tree(v: view) : long {
         at : view? = v;
         while(at != null) {
             if(at!! == top!!) { return 1; }
@@ -879,7 +879,7 @@ stable class ui_host {
         if(hover != null) { hover!!.hovered = 1; }
     }
 
-    private def mouse_moved(px: decimal, py: decimal) {
+    private def mouse_moved(px: double, py: double) {
         mouse_x = px;
         mouse_y = py;
 
@@ -898,7 +898,7 @@ stable class ui_host {
         rest_tip_on(view_under(px, py));
     }
 
-    private def mouse_pressed(px: decimal, py: decimal) {
+    private def mouse_pressed(px: double, py: double) {
         mouse_x = px;
         mouse_y = py;
         mouse_held = 1;
@@ -950,7 +950,7 @@ stable class ui_host {
         }
     }
 
-    private def mouse_released(px: decimal, py: decimal) {
+    private def mouse_released(px: double, py: double) {
         mouse_x = px;
         mouse_y = py;
         mouse_held = 0;
@@ -1009,10 +1009,10 @@ stable class ui_host {
     // makes the same decisions in View.onTouchEvent with getTapTimeout,
     // getLongPressTimeout and getScaledTouchSlop.
 
-    private static const LONG_PRESS_TIME : decimal = 0.5;      // seconds held before it is a long press
-    private static const DOUBLE_CLICK_TIME : decimal = 0.4;    // the most seconds between the clicks of a double click
-    private static const DRAG_SLOP : decimal = 6;              // pixels the mouse may wander and still be "in place"
-    private static const TIP_DELAY : decimal = 0.6;            // seconds the mouse rests before a tooltip shows
+    private static const LONG_PRESS_TIME : double = 0.5;      // seconds held before it is a long press
+    private static const DOUBLE_CLICK_TIME : double = 0.4;    // the most seconds between the clicks of a double click
+    private static const DRAG_SLOP : double = 6;              // pixels the mouse may wander and still be "in place"
+    private static const TIP_DELAY : double = 0.6;            // seconds the mouse rests before a tooltip shows
 
     private def owner_of_long_press(from: view?) : view? {
         at : view? = from;
@@ -1055,7 +1055,7 @@ stable class ui_host {
      * content had been dragged this far. For a widget that owns a drag (a row
      * that can be swiped sideways) and finds the drag is not for it.
      */
-    def scroll_by_hand(from: view, dx: decimal, dy: decimal) {
+    def scroll_by_hand(from: view, dx: double, dy: double) {
         around : view? = scroller_around(from);
         if(around != null) {
             scrolled := around!!.how as drag_scroller;
@@ -1080,10 +1080,10 @@ stable class ui_host {
      * it. A widget that follows the mouse itself (a slider, a text field) keeps
      * the gesture and is left alone.
      */
-    private def follow_drag(held: view, px: decimal, py: decimal) {
+    private def follow_drag(held: view, px: double, py: double) {
         if(dragging == 0) {
-            far_x : decimal = px - press_x;
-            far_y : decimal = py - press_y;
+            far_x : double = px - press_x;
+            far_y : double = py - press_y;
             if(far_x < 0) { far_x = 0 - far_x; }
             if(far_y < 0) { far_y = 0 - far_y; }
 
@@ -1119,8 +1119,8 @@ stable class ui_host {
     }
 
     /** a press ended where it began: a click - or, soon after another click on the same view, a double click */
-    private def finish_click(held: view, px: decimal, py: decimal) {
-        again : _int64 = 0;
+    private def finish_click(held: view, px: double, py: double) {
+        again : long = 0;
         if(clicked_last != null && clicked_last!! == held && win.time() - clicked_at <= DOUBLE_CLICK_TIME) {
             again = 1;
         }
@@ -1144,7 +1144,7 @@ stable class ui_host {
     }
 
     /** the right button went down: the nearest view at or above the mouse that listens for it */
-    private def right_pressed(px: decimal, py: decimal) {
+    private def right_pressed(px: double, py: double) {
         mouse_x = px;
         mouse_y = py;
         tip_owner = null;                           // pressing dismisses a tooltip
@@ -1187,8 +1187,8 @@ stable class ui_host {
         }
 
         // toasts whose time is up
-        count : _int64 = toasts.size();
-        for(i : _int64 = count - 1; i >= 0; i--) {
+        count : long = toasts.size();
+        for(i : long = count - 1; i >= 0; i--) {
             if(win.time() >= toasts.at(i).until) {
                 toasts.remove_at(i);
                 paint_due = 1;
@@ -1207,7 +1207,7 @@ stable class ui_host {
             at = at!!.parent;
         }
 
-        same : _int64 = 0;
+        same : long = 0;
         if(owner == null && tip_owner == null) { same = 1; }
         if(owner != null && tip_owner != null && owner!! == tip_owner!!) { same = 1; }
         if(same == 1) {
@@ -1224,17 +1224,17 @@ stable class ui_host {
     }
 
     /** the tooltip: a small box with the view's words, just below the mouse, kept inside the window */
-    private def paint_tip(p: painter, width: decimal, height: decimal) {
+    private def paint_tip(p: painter, width: double, height: double) {
         if(tip_on == 0 || tip_owner == null) {
             return;
         }
         f : font = font_of(look.small_size);
         words : string = tip_owner!!.tip;
-        box_w : decimal = f.width_of(words) + 16;
-        box_h : decimal = f.line_height + 10;
+        box_w : double = f.width_of(words) + 16;
+        box_h : double = f.line_height + 10;
 
-        left : decimal = num.between(mouse_x + 12, 4, num.larger(4, width - box_w - 4));
-        top : decimal = mouse_y + 20;
+        left : double = num.between(mouse_x + 12, 4, num.larger(4, width - box_w - 4));
+        top : double = mouse_y + 20;
         if(top + box_h > height - 4) { top = mouse_y - box_h - 8; }
 
         p.rect(left, top, box_w, box_h, 6, look.text);
@@ -1244,34 +1244,34 @@ stable class ui_host {
     // ------------------------------------------------------------ toasts
 
     /** show a short message at the bottom of the window for a few seconds (gui.toast) */
-    def show_toast(words: string, seconds: decimal) {
+    def show_toast(words: string, seconds: double) {
         toasts.add(new toast_note(words, win.time() + seconds));
         wake_in(seconds - TOAST_FADE);
         paint_due = 1;
     }
 
-    private static const TOAST_FADE : decimal = 0.35;          // seconds a toast takes to fade away at the end
+    private static const TOAST_FADE : double = 0.35;          // seconds a toast takes to fade away at the end
 
     /** the toasts, newest lowest, each fading out over the last moment of its time */
-    private def paint_toasts(p: painter, width: decimal, height: decimal) {
-        count : _int64 = toasts.size();
+    private def paint_toasts(p: painter, width: double, height: double) {
+        count : long = toasts.size();
         if(count == 0) {
             return;
         }
         f : font = font_of(look.text_size);
-        bottom : decimal = height - 24;
+        bottom : double = height - 24;
 
-        for(i : _int64 = count - 1; i >= 0; i--) {
+        for(i : long = count - 1; i >= 0; i--) {
             note : toast_note = toasts.at(i);
-            box_w : decimal = f.width_of(note.words) + 32;
-            box_h : decimal = f.line_height + 18;
-            left : decimal = (width - box_w) / 2;
-            top : decimal = bottom - box_h;
+            box_w : double = f.width_of(note.words) + 32;
+            box_h : double = f.line_height + 18;
+            left : double = (width - box_w) / 2;
+            top : double = bottom - box_h;
 
             // fading out: the last TOAST_FADE seconds
-            remaining : decimal = note.until - win.time();
-            before : decimal = 1;
-            fading : _int64 = 0;
+            remaining : double = note.until - win.time();
+            before : double = 1;
+            fading : long = 0;
             if(remaining < TOAST_FADE) {
                 fading = 1;
                 before = p.fade(num.between(remaining / TOAST_FADE, 0, 1));
@@ -1288,7 +1288,7 @@ stable class ui_host {
         }
     }
 
-    private def wheel_turned(px: decimal, py: decimal, dx: decimal, dy: decimal) {
+    private def wheel_turned(px: double, py: double, dx: double, dy: double) {
         at : view? = view_under(px, py);
         while(at != null) {
             if(at!!.how is wheel_target) {
@@ -1303,7 +1303,7 @@ stable class ui_host {
 
     private def key_pressed(e: event) {
         if(key_held(e.key) == 0) {
-            keys_held.add(new int(e.key));
+            keys_held.add(new int_ref(e.key));
         }
 
         // The focused view first, then the views around it, innermost to
@@ -1345,9 +1345,9 @@ stable class ui_host {
         }
     }
 
-    private def key_released(key: _int64) {
-        count : _int64 = keys_held.size();
-        for(i : _int64 = 0; i < count; i++) {
+    private def key_released(key: long) {
+        count : long = keys_held.size();
+        for(i : long = 0; i < count; i++) {
             if(keys_held.at(i).value == key) {
                 keys_held.remove_at(i);
                 return;
@@ -1358,23 +1358,23 @@ stable class ui_host {
     // ------------------------------------------------------------ the focus
 
     /** move the focus to the next (direction 1) or previous (-1) focusable view, in tree order, wrapping around */
-    private def move_focus(direction: _int64) {
+    private def move_focus(direction: long) {
         stops := new list<view>();
         collect_focusable(top!!, stops);
-        count : _int64 = stops.size();
+        count : long = stops.size();
         if(count == 0) {
             focus = null;
             return;
         }
 
-        at : _int64 = 0 - 1;
+        at : long = 0 - 1;
         if(focus != null) {
-            for(i : _int64 = 0; i < count; i++) {
+            for(i : long = 0; i < count; i++) {
                 if(stops.at(i) == focus!!) { at = i; }
             }
         }
 
-        next : _int64 = at + direction;
+        next : long = at + direction;
         if(at < 0 && direction < 0) { next = count - 1; }
         if(next >= count) { next = 0; }
         if(next < 0) { next = count - 1; }
@@ -1388,8 +1388,8 @@ stable class ui_host {
         if(from.is_focusable() == 1) {
             into.add(from);
         }
-        count : _int64 = from.kid_count();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = from.kid_count();
+        for(i : long = 0; i < count; i++) {
             collect_focusable(from.kids.at(i), into);
         }
     }
@@ -1414,9 +1414,9 @@ stable class ui_host {
 /** one toast that is showing: its words, and the time it goes away */
 local stable class toast_note {
     words : string;
-    until : decimal;
+    until : double;
 
-    toast_note(message: string, gone_at: decimal) {
+    toast_note(message: string, gone_at: double) {
         words = message;
         until = gone_at;
     }

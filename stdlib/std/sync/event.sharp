@@ -41,7 +41,7 @@ import (
 class event {
 
     private lk : object = lock_stripes.next();
-    private fired : _int64 = 0;
+    private fired : long = 0;
     private waiters : wait_queue = new wait_queue();
     private watchers : node_queue;
 
@@ -85,7 +85,7 @@ class event {
 
     /** true once fire() was called */
     def is_set() : bool {
-        seen : _int64 = 0;
+        seen : long = 0;
         lock(lk) {
             seen = fired;
         }
@@ -106,7 +106,7 @@ class event {
      * @return true when the event is set, false when the time ran out
      * SUSPENDS. A cancellation point.
      */
-    def wait_for(ms: decimal) : bool {
+    def wait_for(ms: double) : bool {
         ensure_active();
 
         w : waiter? = null;
@@ -120,7 +120,7 @@ class event {
             return true;
         }
 
-        outcome : _int64 = sync_support.wait_on(w!!, waiters, lk, ms);
+        outcome : long = sync_support.wait_on(w!!, waiters, lk, ms);
         if(outcome == 1) {
             return true;
         }
@@ -135,8 +135,8 @@ class event {
      * `n`. Returns 1 completed, 0 queued, 2 the select was won elsewhere,
      * 3 not set (and `queue` was false).
      */
-    def enter(n: chan_node, queue: bool) : _int64 {
-        status : _int64 = 3;
+    def enter(n: chan_node, queue: bool) : long {
+        status : long = 3;
         lock(lk) {
             if(n.ticket!!.is_claimed()) {
                 status = 2;

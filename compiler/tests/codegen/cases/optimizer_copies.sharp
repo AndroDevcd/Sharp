@@ -53,79 +53,79 @@ mod main;
  */
 
 class plain {
-    a : _int64;
-    b : decimal;
+    a : long;
+    b : double;
     c : plain?;
-    s : _int8;
+    s : char;
 }
 
 class counter {
-    static made : _int64 = 100;
-    static names : _int64[] = new _int64[3];
-    count : _int64 = 5;
+    static made : long = 100;
+    static names : long[] = new long[3];
+    count : long = 5;
 
-    static def next() : _int64 { made = made + 1; return made; }
-    static def peek() : _int64 { return made; }
+    static def next() : long { made = made + 1; return made; }
+    static def peek() : long { return made; }
     def step() : counter { count++; return self; }
-    def value_now() : _int64 { return count; }
+    def value_now() : long { return count; }
 }
 
 class pair {
-    left : _int64;
-    right : _int64;
-    pair(l: _int64, r: _int64) { left = l; right = r; }
+    left : long;
+    right : long;
+    pair(l: long, r: long) { left = l; right = r; }
     def swapped() : pair { return new pair(right, left); }
-    def total() : _int64 { return left + right; }
+    def total() : long { return left + right; }
 }
 
-def raise_if(a: _int64) : _int64 {
+def raise_if(a: long) : long {
     if(a > 2) { throw new exception("too big"); }
     return a;
 }
 
-def id(a: _int64) : _int64 { return a; }
+def id(a: long) : long { return a; }
 
 /** the classic traps of copy propagation */
-def swaps(a: _int64, b: _int64) {
-    t : _int64 = a;
+def swaps(a: long, b: long) {
+    t : long = a;
     a = b;
     b = t;
     show(a * 100 + b);
     // a rotation of three
-    c : _int64 = 7;
+    c : long = 7;
     t = a; a = b; b = c; c = t;
     show(a * 10000 + b * 100 + c);
     // fibonacci with a held-over value
-    x : _int64 = 0;
-    y : _int64 = 1;
-    for(i : _int64 = 0; i < 20; i++) {
-        z : _int64 = x + y;
+    x : long = 0;
+    y : long = 1;
+    for(i : long = 0; i < 20; i++) {
+        z : long = x + y;
         x = y;
         y = z;
     }
     show(x);
     // the old value used after the variable changed
-    old : _int64 = x;
+    old : long = x;
     x = x + 1;
     show(old + x);
     show(x++ + x++ * 2 + x);
     show(x-- - x--);
-    k : _int64 = 3;
+    k : long = 3;
     k = k + (k = 10) + k;
     show(k);
-    m : _int64 = 4;
-    n : _int64 = m;
+    m : long = 4;
+    n : long = m;
     m = n + m++;
     show(m * 10 + n);
 }
 
-def copies_in_loops(n: _int64) : _int64 {
-    previous : _int64 = 0;
-    current : _int64 = 1;
-    result : _int64 = 0;
-    i : _int64 = 0;
+def copies_in_loops(n: long) : long {
+    previous : long = 0;
+    current : long = 1;
+    result : long = 0;
+    i : long = 0;
     while(i < n) {
-        saved : _int64 = current;
+        saved : long = current;
         if(i % 3 == 0) { current = previous + i; } else { current = current + previous; }
         previous = saved;
         result = result ^ (current << (i % 5));
@@ -134,7 +134,7 @@ def copies_in_loops(n: _int64) : _int64 {
     return result + previous;
 }
 
-def box_in_try(limit: _int64) : _int64 {
+def box_in_try(limit: long) : long {
     b := new plain();
     try {
         b.a = 1;
@@ -148,11 +148,11 @@ def box_in_try(limit: _int64) : _int64 {
     return b.a;
 }
 
-def box_in_loop(n: _int64) : _int64 {
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < n; i++) {
+def box_in_loop(n: long) : long {
+    total : long = 0;
+    for(i : long = 0; i < n; i++) {
         b := new plain();
-        if(i % 2 == 0) { b.a = i; b.s = (i * 100) as _int8; }
+        if(i % 2 == 0) { b.a = i; b.s = (i * 100) as char; }
         total = total + b.a + b.s;
         b.b = b.b + 0.5;
         if(b.b != 0.5) { total = total + 100000; }
@@ -160,7 +160,7 @@ def box_in_loop(n: _int64) : _int64 {
     return total;
 }
 
-def box_made_on_one_path(c: _int64) : _int64 {
+def box_made_on_one_path(c: long) : long {
     p : plain? = null;
     if(c > 0) { p = new plain(); p!!.a = c; }
     try {
@@ -170,9 +170,9 @@ def box_made_on_one_path(c: _int64) : _int64 {
     }
 }
 
-def pairs(n: _int64) : _int64 {
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < n; i++) {
+def pairs(n: long) : long {
+    total : long = 0;
+    for(i : long = 0; i < n; i++) {
         p := new pair(i, i * 2);
         q := p.swapped();
         total = total + q.left * 10 + q.right + p.total();
@@ -180,73 +180,73 @@ def pairs(n: _int64) : _int64 {
     return total;
 }
 
-def lambdas(n: _int64) : _int64 {
-    total : _int64 = 0;
-    held : int = n;
-    add : (_int64)(_int64) = { x: _int64 -> (_int64) held += 1; return x + held.value; };
-    for(i : _int64 = 0; i < 3; i++) {
+def lambdas(n: long) : long {
+    total : long = 0;
+    held : int_ref = n;
+    add : (long)(long) = { x: long -> (long) held += 1; return x + held.value; };
+    for(i : long = 0; i < 3; i++) {
         total = total + add(i);
     }
     return total;
 }
 
-def chain() : _int64 {
+def chain() : long {
     c := new counter();
     return c.step().step().step().value_now() + c.value_now();
 }
 
-def string_work(n: _int64) : _int64 {
+def string_work(n: long) : long {
     text : string = "";
-    for(i : _int64 = 0; i < n; i++) { text = text + "ab"; }
+    for(i : long = 0; i < n; i++) { text = text + "ab"; }
     builder := new string_builder();
-    for(i : _int64 = 0; i < n; i++) { builder.append("xyz"); }
+    for(i : long = 0; i < n; i++) { builder.append("xyz"); }
     made := builder.build();
-    items := new list<int>();
-    for(i : _int64 = 0; i < n; i++) { items.add(i * 3); }
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < items.size(); i++) { total = total + (items.at(i).value as _int64); }
+    items := new list<int_ref>();
+    for(i : long = 0; i < n; i++) { items.add(i * 3); }
+    total : long = 0;
+    for(i : long = 0; i < items.size(); i++) { total = total + (items.at(i).value as long); }
     return sizeof(text.data) * 1000000 + sizeof(made.data) * 1000 + total;
 }
 
-def when_and_ifs(v: _int64) : _int64 {
-    r : _int64 = 0;
+def when_and_ifs(v: long) : long {
+    r : long = 0;
     if(v == 1) { r = 10; }
     else if(v == 2) { r = 20; }
     else if(v == 3 || v == 4) { r = 34; }
     else { r = 0 - 1; }
-    known : _int64 = 3;
+    known : long = 3;
     if(known == 3) { r = r + 1; } else { r = r + 1000; }
     if(known != 3) { r = r + 5000; }
     while(known < 3) { r = r + 9000; }
-    dead : _int64 = 0;
-    for(i : _int64 = 0; i < v; i++) { dead = dead + i; }
+    dead : long = 0;
+    for(i : long = 0; i < v; i++) { dead = dead + i; }
     return r;
 }
 
-def arrays(n: _int64) : _int64 {
-    a := new _int64[n];
-    for(i : _int64 = 0; i < n; i++) { a[i] = i * i; }
-    b := new _int8[n];
-    for(i : _int64 = 0; i < n; i++) { b[i] = (a[i] * 7) as _int8; }
-    d := new decimal[n];
-    for(i : _int64 = 0; i < n; i++) { d[i] = a[i] / 2.0; }
-    total : _int64 = 0;
-    i : _int64 = 0;
+def arrays(n: long) : long {
+    a := new long[n];
+    for(i : long = 0; i < n; i++) { a[i] = i * i; }
+    b := new char[n];
+    for(i : long = 0; i < n; i++) { b[i] = (a[i] * 7) as char; }
+    d := new double[n];
+    for(i : long = 0; i < n; i++) { d[i] = a[i] / 2.0; }
+    total : long = 0;
+    i : long = 0;
     while(i < sizeof(a)) {
-        total = total + a[i] + b[i] + (d[i] as _int64);
+        total = total + a[i] + b[i] + (d[i] as long);
         a[i] = a[i] + 1;
         a[i]++;
         a[n - 1 - i] = a[n - 1 - i] + a[i];
         i++;
     }
-    for(j : _int64 = 0; j < n; j++) { total = total * 3 + a[j]; }
+    for(j : long = 0; j < n; j++) { total = total * 3 + a[j]; }
     return total;
 }
 
 def main() {
     swaps(3, 4);
     show(copies_in_loops(25));
-    for(i : _int64 = 0; i < 5; i++) { show(box_in_try(i)); }
+    for(i : long = 0; i < 5; i++) { show(box_in_try(i)); }
     show(box_in_loop(7));
     show(box_made_on_one_path(4));
     show(box_made_on_one_path(0));
@@ -257,7 +257,7 @@ def main() {
     show(counter.peek());
     show(sizeof(counter.names));
     show(string_work(11));
-    for(i : _int64 = 0; i < 6; i++) { show(when_and_ifs(i)); }
+    for(i : long = 0; i < 6; i++) { show(when_and_ifs(i)); }
     show(arrays(9));
     show(id(1) + id(2) * id(3) - id(id(id(4))));
 }

@@ -44,7 +44,7 @@ import (
  * run and then its body, as the `else`.
  *
  *      when {
- *          t is _int64 -> return item;         // when<_int64> keeps only this, as its `else`
+ *          t is long -> return item;         // when<long> keeps only this, as its `else`
  *          t is string -> return item.size();
  *          else -> return item.hash_code();
  *      }
@@ -73,12 +73,12 @@ import (
  *      C++ comparison: compiler/functions/statements/when_statement.cpp
  *      (`cond_var`, `compile_binary_expression` with `==`).
  */
-def analyse_when(context: analysis_context, node: _int64) : bound_statement {
+def analyse_when(context: analysis_context, node: long) : bound_statement {
     tree : syntax_tree = context.tree;
     statement := new bound_when(context.unit, node);
     seen := new list<bound_expression>();
 
-    subject_node : _int64 = tree.child_of_kind(node, N_WHEN_SUBJECT);
+    subject_node : long = tree.child_of_kind(node, N_WHEN_SUBJECT);
     if(subject_node >= 0 && tree.first_child!![subject_node] >= 0) {
         subject := subject_of(context, tree.first_child!![subject_node]);
         statement.subject = subject;
@@ -90,14 +90,14 @@ def analyse_when(context: analysis_context, node: _int64) : bound_statement {
         }
     }
 
-    else_node : _int64 = 0 - 1;         // the `else` clause, once it has been met
-    misplaced : _int64 = 0;             // E0619 is reported once per `when`
+    else_node : long = 0 - 1;         // the `else` clause, once it has been met
+    misplaced : long = 0;             // E0619 is reported once per `when`
     excuse last_outcome : condition_outcome;    // of the last clause kept as a test (without a subject)
-    last_condition : _int64 = 0 - 1;
+    last_condition : long = 0 - 1;
     target := statement;                // the `when` the next clause goes into (see below)
-    child : _int64 = tree.first_child!![node];
+    child : long = tree.first_child!![node];
     while(child >= 0) {
-        kind : _int64 = tree.kinds!![child];
+        kind : long = tree.kinds!![child];
         if((kind == N_WHEN_CLAUSE || kind == N_WHEN_ELSE) && else_node >= 0 && misplaced == 0) {
             report_after_else(context, else_node, child);
             misplaced = 1;
@@ -105,7 +105,7 @@ def analyse_when(context: analysis_context, node: _int64) : bound_statement {
         if(kind == N_WHEN_CLAUSE && statement.subject_variable == null && else_node < 0) {
             // conditions: one that tests a type parameter may be decided (decided_conditions.sharp)
             outcome := clause_outcome(context, child);
-            body_node : _int64 = tree.last_child!![child];
+            body_node : long = tree.last_child!![child];
             if(outcome.always_true() == 1) {
                 // every value reaching this clause takes it: it is the `else`, and nothing after it is kept
                 target.else_part = analyse_part(context, body_node);
@@ -152,7 +152,7 @@ def analyse_when(context: analysis_context, node: _int64) : bound_statement {
 }
 
 /** the fewest text values for which a `when` over a `string` is looked up by the hash of the text */
-const TEXTS_LOOKED_UP_AT_LEAST : _int64 = 5;
+const TEXTS_LOOKED_UP_AT_LEAST : long = 5;
 
 /**
  * A `when` over a `string` (one that is not null) whose values are all text
@@ -161,15 +161,15 @@ const TEXTS_LOOKED_UP_AT_LEAST : _int64 = 5;
  * function is in the program), for code generation to use
  * (generation/statements/number_when.sharp).
  */
-def note_text_hash(context: analysis_context, statement: bound_when, node: _int64) {
+def note_text_hash(context: analysis_context, statement: bound_when, node: long) {
     if(statement.subject_variable == null) { return; }
     type : resolved_type = statement.subject_variable!!.type;
     if(type != context.session.string_type()) { return; }
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < statement.clauses.size(); i++) {
+    total : long = 0;
+    for(i : long = 0; i < statement.clauses.size(); i++) {
         values := statement.clauses.at(i).values;
         if(values.size() != statement.clauses.at(i).tests.size()) { return; }
-        for(j : _int64 = 0; j < values.size(); j++) {
+        for(j : long = 0; j < values.size(); j++) {
             constant := values.at(j).constant;
             if(constant == null || constant!!.kind != CONST_TEXT || constant!!.text == null) { return; }
         }
@@ -186,11 +186,11 @@ def note_text_hash(context: analysis_context, statement: bound_when, node: _int6
  * The values of the clause at `clause`, each carried out as a statement for its code, in order -
  * up to the first that cannot be false when `stop_at_true` is 1 (the values after it never run).
  */
-def tests_as_statements(context: analysis_context, clause: _int64, stop_at_true: _int64) : bound_block {
+def tests_as_statements(context: analysis_context, clause: long, stop_at_true: long) : bound_block {
     tree : syntax_tree = context.tree;
-    body_node : _int64 = tree.last_child!![clause];
+    body_node : long = tree.last_child!![clause];
     code := new bound_block(context.unit, clause);
-    value_node : _int64 = tree.first_child!![clause];
+    value_node : long = tree.first_child!![clause];
     while(value_node >= 0 && value_node != body_node) {
         code.statements.add(new bound_expression_statement(context.unit, value_node, analyse_condition(context, value_node, 1)));
         if(stop_at_true == 1 && outcome_of(context, value_node).may_be_false == 0) { return code; }
@@ -203,11 +203,11 @@ def tests_as_statements(context: analysis_context, clause: _int64, stop_at_true:
  * What the values of a clause of a `when` without a subject can give together: the clause is
  * taken when one of them is true, tried in the order written (as `a || b || ...`).
  */
-def clause_outcome(context: analysis_context, clause: _int64) : condition_outcome {
+def clause_outcome(context: analysis_context, clause: long) : condition_outcome {
     tree : syntax_tree = context.tree;
-    body_node : _int64 = tree.last_child!![clause];
+    body_node : long = tree.last_child!![clause];
     together := new condition_outcome(0, 1, 0);         // no value yet: not taken
-    value_node : _int64 = tree.first_child!![clause];
+    value_node : long = tree.first_child!![clause];
     while(value_node >= 0 && value_node != body_node && together.may_be_false == 1) {
         value := outcome_of(context, value_node);
         together.may_be_true = either(together.may_be_true, value.may_be_true);
@@ -223,7 +223,7 @@ def clause_outcome(context: analysis_context, clause: _int64) : condition_outcom
  * E0619: something follows the `else` clause - another clause, which could
  * never run, or a second `else`.
  */
-def report_after_else(context: analysis_context, else_node: _int64, after: _int64) {
+def report_after_else(context: analysis_context, else_node: long, after: long) {
     if(context.tree.kinds!![after] == N_WHEN_ELSE) {
         d := problem_at(context, "E0619", "this `when` has two `else` clauses", after);
         d.with_label("a second `else`");
@@ -242,14 +242,14 @@ def report_after_else(context: analysis_context, else_node: _int64, after: _int6
 }
 
 /** the node to mark for a clause `a, b -> body`: its first value (the clause node itself when it has none) */
-def first_token_node(context: analysis_context, clause: _int64) : _int64 {
-    first : _int64 = context.tree.first_child!![clause];
+def first_token_node(context: analysis_context, clause: long) : long {
+    first : long = context.tree.first_child!![clause];
     if(first >= 0 && first != context.tree.last_child!![clause]) { return first; }
     return clause;
 }
 
-/** the subject of `when(subject)`: a value; a `boolean` object gives its value, a text literal becomes a `string` */
-def subject_of(context: analysis_context, node: _int64) : bound_expression {
+/** the subject of `when(subject)`: a value; a `bool_ref` object gives its value, a text literal becomes a `string` */
+def subject_of(context: analysis_context, node: long) : bound_expression {
     subject := analyse_value(context, node, null);
     if(subject.literal == LIT_TEXT) { return convert(context, subject, context.session.string_type(), "the subject of `when`"); }
     if(subject.type.kind == RT_CLASS && subject.type.class_of == context.session.known.bool_class) {
@@ -263,14 +263,14 @@ def subject_of(context: analysis_context, node: _int64) : bound_expression {
  * `a, b -> body`: the values before the arrow (every child but the last), then the body - left
  * out when `outcome` says the clause can never be taken
  */
-def analyse_when_clause(context: analysis_context, statement: bound_when, node: _int64, seen: list<bound_expression>,
+def analyse_when_clause(context: analysis_context, statement: bound_when, node: long, seen: list<bound_expression>,
                         outcome: condition_outcome) : bound_when_clause {
     tree : syntax_tree = context.tree;
-    body_node : _int64 = tree.last_child!![node];
+    body_node : long = tree.last_child!![node];
     tests := new list<bound_expression>();
     values := new list<bound_expression>();
 
-    value_node : _int64 = tree.first_child!![node];
+    value_node : long = tree.first_child!![node];
     while(value_node >= 0 && value_node != body_node) {
         if(statement.subject_variable != null) {
             value := analyse_value(context, value_node, statement.subject_variable!!.type);
@@ -287,7 +287,7 @@ def analyse_when_clause(context: analysis_context, statement: bound_when, node: 
     if(outcome.may_be_true == 1) { body = analyse_kept_part(context, body_node, tree.first_child!![node], outcome); }
     else { body = new bound_empty(context.unit, body_node); }
     clause := new bound_when_clause(context.unit, node, body);
-    for(i : _int64 = 0; i < tests.size(); i++) { clause.tests.add(tests.at(i)); }
-    for(i : _int64 = 0; i < values.size(); i++) { clause.values.add(values.at(i)); }
+    for(i : long = 0; i < tests.size(); i++) { clause.tests.add(tests.at(i)); }
+    for(i : long = 0; i < values.size(); i++) { clause.values.add(values.at(i)); }
     return clause;
 }

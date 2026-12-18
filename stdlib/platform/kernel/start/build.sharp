@@ -2,7 +2,7 @@ mod platform;
 
 mutate build {
     private static def os_name() : string {
-        name : _int8[];
+        name : char[];
 
         asm {
             int 0x54
@@ -17,7 +17,7 @@ mutate build {
      * "linux-arm64", "linux-arm32", "linux-x86", or "unknown-<os>-<cpu>".
      */
     static def platform_id() : string {
-        name : _int8[];
+        name : char[];
 
         asm {
             int 0x7f
@@ -29,7 +29,7 @@ mutate build {
 
     /** what the MACHINE is, whatever this VM is: "x86-64", "x86-32", "arm64", "arm32" or "unknown" (runtime/interrupts/process.cpp) */
     static def machine_id() : string {
-        name : _int8[];
+        name : char[];
 
         asm {
             int 0x80
@@ -40,9 +40,9 @@ mutate build {
     }
 
     /** the bits of a pointer of the running VM: 32 or 64 */
-    static def platform_bits() : _int64 {
-        bits : _int64 = 0;
-        name : _int8[];
+    static def platform_bits() : long {
+        bits : long = 0;
+        name : char[];
 
         asm {
             int 0x7f
@@ -54,9 +54,9 @@ mutate build {
     }
 
     /** the processor family of the running VM: 1 x86, 2 arm, 0 any other */
-    static def platform_family() : _int64 {
-        family : _int64 = 0;
-        name : _int8[];
+    static def platform_family() : long {
+        family : long = 0;
+        name : char[];
 
         asm {
             int 0x7f

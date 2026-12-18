@@ -20,18 +20,18 @@ import (
  *      finalizer/generation/file_generator.cpp.
  */
 class byte_buffer {
-    bytes : _int8[];
-    count : _int64 = 0;
+    bytes : char[];
+    count : long = 0;
 
     byte_buffer() {
-        bytes = new _int8[65536];
+        bytes = new char[65536];
     }
 
     /** one byte (only the low 8 bits of `value` are kept) */
-    def byte(value: _int64) {
+    def int8(value: long) {
         if(count >= sizeof(bytes)) {
-            grown := new _int8[sizeof(bytes) * 2];
-            for(i : _int64 = 0; i < count; i++) { grown[i] = bytes[i]; }
+            grown := new char[sizeof(bytes) * 2];
+            for(i : long = 0; i < count; i++) { grown[i] = bytes[i]; }
             bytes = grown;
         }
         bytes[count] = value & 0xff;
@@ -39,46 +39,46 @@ class byte_buffer {
     }
 
     /** a 32-bit number, high byte first */
-    def int32(value: _int64) {
-        word : _int64 = value & 0xffffffff;
-        byte((word >> 24) & 0xff);
-        byte((word >> 16) & 0xff);
-        byte((word >> 8) & 0xff);
-        byte(word & 0xff);
+    def int32(value: long) {
+        word : long = value & 0xffffffff;
+        int8((word >> 24) & 0xff);
+        int8((word >> 16) & 0xff);
+        int8((word >> 8) & 0xff);
+        int8(word & 0xff);
     }
 
     /** the bytes of a text, then 00 */
     def text(value: string) {
-        raw : _int8[]? = value.data;
+        raw : char[]? = value.data;
         if(raw != null) {
-            characters : _int8[] = raw!!;
-            for(i : _int64 = 0; i < sizeof(characters); i++) { byte(characters[i]); }
+            characters : char[] = raw!!;
+            for(i : long = 0; i < sizeof(characters); i++) { int8(characters[i]); }
         }
-        byte(0);
+        int8(0);
     }
 
     /** the bytes of a text, without an end */
     def raw_text(value: string) {
-        raw : _int8[]? = value.data;
+        raw : char[]? = value.data;
         if(raw == null) { return; }
-        characters : _int8[] = raw!!;
-        for(i : _int64 = 0; i < sizeof(characters); i++) { byte(characters[i]); }
+        characters : char[] = raw!!;
+        for(i : long = 0; i < sizeof(characters); i++) { int8(characters[i]); }
     }
 
     /** '1' or '0' */
-    def flag_char(value: _int64) {
-        if(value != 0) { byte(0x31); } else { byte(0x30); }
+    def flag_char(value: long) {
+        if(value != 0) { int8(0x31); } else { int8(0x30); }
     }
 
     /** a number as decimal digits, then 00 (the file version and the target in the manifest) */
-    def number_text(value: _int64) {
+    def number_text(value: long) {
         text("" + value);
     }
 
     /** exactly the bytes written so far */
-    def to_array() : _int8[] {
-        exact := new _int8[count];
-        for(i : _int64 = 0; i < count; i++) { exact[i] = bytes[i]; }
+    def to_array() : char[] {
+        exact := new char[count];
+        for(i : long = 0; i < count; i++) { exact[i] = bytes[i]; }
         return exact;
     }
 }

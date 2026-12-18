@@ -37,7 +37,7 @@ import ( std.io )
  */
 class xml_document {
     /** how deep elements may be nested */
-    static const max_depth : _int64 = 1000;
+    static const max_depth : long = 1000;
 
     private top : xml_element;
     private declared_version : string = "1.0";
@@ -91,7 +91,7 @@ class xml_document {
     }
 
     /** the document as XML text with a declaration, `spaces` spaces of indentation to a level (0: all on one line) */
-    def to_xml(spaces: _int64) : string {
+    def to_xml(spaces: long) : string {
         writer := new xml_writer();
         writer.set_indent(spaces);
         writer.declaration();
@@ -107,22 +107,22 @@ class xml_document {
 
 /** the reader of one XML text: where it is, the open elements, what it has found so far */
 class xml_reader {
-    private data : _int8[];
-    private size : _int64 = 0;
-    private at : _int64 = 0;
+    private data : char[];
+    private size : long = 0;
+    private at : long = 0;
     private keep_white : bool;
 
     xml_reader(text: string, keep_white_space: bool) {
         size = sizeof(text.data);
-        data = size == 0 ? new _int8[0] : text.data!!;
+        data = size == 0 ? new char[0] : text.data!!;
         keep_white = keep_white_space;
     }
 
-    private def fail(what: string, place: _int64) {
-        line : _int64 = 1;
-        column : _int64 = 1;
-        limit : _int64 = place < size ? place : size;
-        for(i : _int64 = 0; i < limit; i++) {
+    private def fail(what: string, place: long) {
+        line : long = 1;
+        column : long = 1;
+        limit : long = place < size ? place : size;
+        for(i : long = 0; i < limit; i++) {
             if(data[i] == '\n') {
                 line++;
                 column = 1;
@@ -133,16 +133,16 @@ class xml_reader {
         throw new parse_exception("xml: line " + io_strings.int_to_string(line) + ", column " + io_strings.int_to_string(column) + ": " + what);
     }
 
-    private static def is_space(ch: _int64) : bool {
+    private static def is_space(ch: long) : bool {
         return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r';
     }
 
     /** a character a name can start with: a letter, '_', ':' or any byte of a multi-byte character */
-    private static def starts_name(ch: _int64) : bool {
+    private static def starts_name(ch: long) : bool {
         return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_' || ch == ':' || ch < 0;
     }
 
-    private static def in_name(ch: _int64) : bool {
+    private static def in_name(ch: long) : bool {
         return starts_name(ch) || (ch >= '0' && ch <= '9') || ch == '-' || ch == '.';
     }
 
@@ -153,12 +153,12 @@ class xml_reader {
     }
 
     /** does the text have `word` at `place`? */
-    private def has_at(place: _int64, word: string) : bool {
-        n : _int64 = sizeof(word.data);
+    private def has_at(place: long, word: string) : bool {
+        n : long = sizeof(word.data);
         if(place + n > size) {
             return false;
         }
-        for(i : _int64 = 0; i < n; i++) {
+        for(i : long = 0; i < n; i++) {
             if(data[place + i] != word.data[i]) {
                 return false;
             }
@@ -167,10 +167,10 @@ class xml_reader {
     }
 
     /** the place where `word` is, from `from` on; -1 when it is not there */
-    private def find_word(word: string, from: _int64) : _int64 {
-        first : _int64 = word.data[0];
-        last : _int64 = size - sizeof(word.data);
-        for(i : _int64 = from; i <= last; i++) {
+    private def find_word(word: string, from: long) : long {
+        first : long = word.data[0];
+        last : long = size - sizeof(word.data);
+        for(i : long = from; i <= last; i++) {
             if(data[i] == first && has_at(i, word)) {
                 return i;
             }
@@ -179,7 +179,7 @@ class xml_reader {
     }
 
     private def read_name() : string {
-        begin : _int64 = at;
+        begin : long = at;
         if(at >= size || !starts_name(data[at])) {
             fail("a name is expected here", at);
         }
@@ -191,7 +191,7 @@ class xml_reader {
     }
 
     /** one code point as UTF-8 */
-    private def append_code_point(buf: char_buffer, code: _int64) {
+    private def append_code_point(buf: char_buffer, code: long) {
         if(code < 128) {
             buf.append_char(code);
         } else if(code < 2048) {
@@ -210,8 +210,8 @@ class xml_reader {
     }
 
     /** the reference that starts at `place` (the '&'): written into `buf`; returns the place behind its ';' */
-    private def reference(buf: char_buffer, place: _int64) : _int64 {
-        stop : _int64 = place + 1;
+    private def reference(buf: char_buffer, place: long) : long {
+        stop : long = place + 1;
         while(stop < size && stop - place < 12 && data[stop] != ';' && data[stop] != '<' && data[stop] != '&') {
             stop++;
         }
@@ -225,12 +225,12 @@ class xml_reader {
         else if(body == "quot") { buf.append_char('"'); }
         else if(body == "apos") { buf.append_char(39); }
         else if(sizeof(body.data) > 1 && body.data[0] == '#') {
-            code : _int64 = 0;
-            digits : _int64 = 0;
+            code : long = 0;
+            digits : long = 0;
             hex : bool = body.data[1] == 'x';
-            for(i : _int64 = hex ? 2 : 1; i < sizeof(body.data); i++) {
-                ch : _int64 = body.data[i];
-                value : _int64 = 0 - 1;
+            for(i : long = hex ? 2 : 1; i < sizeof(body.data); i++) {
+                ch : long = body.data[i];
+                value : long = 0 - 1;
                 if(ch >= '0' && ch <= '9') { value = ch - '0'; }
                 else if(hex && ch >= 'a' && ch <= 'f') { value = ch - 'a' + 10; }
                 else if(hex && ch >= 'A' && ch <= 'F') { value = ch - 'A' + 10; }
@@ -257,10 +257,10 @@ class xml_reader {
      * The text of data[from, to) as it means: references resolved, line ends made LF; with `in_attribute` a tab or a
      * line end written in it becomes a space. Plain text (no '&', no CR) is cut out as it is.
      */
-    private def decoded(from: _int64, to: _int64, in_attribute: bool) : string {
+    private def decoded(from: long, to: long, in_attribute: bool) : string {
         plain : bool = true;
-        for(i : _int64 = from; i < to; i++) {
-            ch : _int64 = data[i];
+        for(i : long = from; i < to; i++) {
+            ch : long = data[i];
             if(ch == '&' || ch == '\r' || (in_attribute && (ch == '\n' || ch == '\t'))) {
                 plain = false;
                 break;
@@ -270,9 +270,9 @@ class xml_reader {
             return new string(data, from, to);
         }
         buf := new char_buffer(to - from + 8);
-        i : _int64 = from;
+        i : long = from;
         while(i < to) {
-            ch : _int64 = data[i];
+            ch : long = data[i];
             if(ch == '&') {
                 i = reference(buf, i);
             } else if(ch == '\r') {
@@ -292,8 +292,8 @@ class xml_reader {
 
     /** the declaration "<?xml ... ?>" that starts at `at`: its pseudo attributes; `at` goes behind it */
     private def declaration() : string[] {
-        begin : _int64 = at;
-        stop : _int64 = find_word("?>", at);
+        begin : long = at;
+        stop : long = find_word("?>", at);
         if(stop < 0) {
             fail("the declaration is never closed with ?>", begin);
         }
@@ -313,9 +313,9 @@ class xml_reader {
             if(at >= stop || (data[at] != '"' && data[at] != 39)) {
                 fail("the value of \"" + key + "\" in the declaration is not in quotes", at);
             }
-            quote : _int64 = data[at];
+            quote : long = data[at];
             at++;
-            value_start : _int64 = at;
+            value_start : long = at;
             while(at < stop && data[at] != quote) { at++; }
             if(at >= stop) {
                 fail("the value of \"" + key + "\" in the declaration is never closed", value_start);
@@ -331,20 +331,20 @@ class xml_reader {
 
     /** "<!DOCTYPE ...>" read past (an inner part in [ ] with it); nothing in it is kept or fetched */
     private def skip_doctype() {
-        begin : _int64 = at;
+        begin : long = at;
         at += 9;
-        depth : _int64 = 0;
+        depth : long = 0;
         while(at < size) {
-            ch : _int64 = data[at];
+            ch : long = data[at];
             if(ch == '[') { depth++; }
             else if(ch == ']') { depth--; }
             else if(ch == '"' || ch == 39) {
-                close : _int64 = ch;
+                close : long = ch;
                 at++;
                 while(at < size && data[at] != close) { at++; }
             }
             else if(ch == '<' && has_at(at, "<!--")) {
-                stop : _int64 = find_word("-->", at + 4);
+                stop : long = find_word("-->", at + 4);
                 if(stop < 0) { fail("a comment is never closed with -->", at); }
                 at = stop + 2;
             }
@@ -374,14 +374,14 @@ class xml_reader {
         finished : bool = false;
 
         while(at < size) {
-            ch : _int64 = data[at];
+            ch : long = data[at];
             if(ch != '<') {
                 // ---- text
-                begin : _int64 = at;
+                begin : long = at;
                 while(at < size && data[at] != '<') { at++; }
                 if(stack.size() == 0) {
                     // before and after the root only white space may be
-                    for(i : _int64 = begin; i < at; i++) {
+                    for(i : long = begin; i < at; i++) {
                         if(!is_space(data[i])) {
                             fail("text outside the root element", i);
                         }
@@ -394,19 +394,19 @@ class xml_reader {
             if(at + 1 >= size) {
                 fail("a '<' at the very end of the text", at);
             }
-            following : _int64 = data[at + 1];
+            following : long = data[at + 1];
             if(following == '?') {
-                stop : _int64 = find_word("?>", at + 2);
+                stop : long = find_word("?>", at + 2);
                 if(stop < 0) { fail("a processing instruction is never closed with ?>", at); }
                 at = stop + 2;
             } else if(following == '!') {
                 if(has_at(at, "<!--")) {
-                    stop : _int64 = find_word("-->", at + 4);
+                    stop : long = find_word("-->", at + 4);
                     if(stop < 0) { fail("a comment is never closed with -->", at); }
                     at = stop + 3;
                 } else if(has_at(at, "<![CDATA[")) {
                     if(stack.size() == 0) { fail("a CDATA section outside the root element", at); }
-                    stop : _int64 = find_word("]]>", at + 9);
+                    stop : long = find_word("]]>", at + 9);
                     if(stop < 0) { fail("a CDATA section is never closed with ]]>", at); }
                     stack.at(stack.size() - 1).add_text(new string(data, at + 9, stop));
                     at = stop + 3;
@@ -418,7 +418,7 @@ class xml_reader {
                 }
             } else if(following == '/') {
                 // ---- an end tag
-                begin : _int64 = at;
+                begin : long = at;
                 if(stack.size() == 0) { fail("an end tag with no element open", at); }
                 at += 2;
                 closing := read_name();
@@ -436,7 +436,7 @@ class xml_reader {
                 if(stack.size() == 0) { finished = true; }
             } else {
                 // ---- a start tag
-                begin : _int64 = at;
+                begin : long = at;
                 if(finished) { fail("a second root element (a document has one)", at); }
                 if(stack.size() >= xml_document.max_depth) {
                     fail("elements nested deeper than " + io_strings.int_to_string(xml_document.max_depth) + " levels", at);
@@ -468,7 +468,7 @@ class xml_reader {
                     if(!had_space) {
                         fail("white space is expected between the attributes of <" + tag, at);
                     }
-                    key_at : _int64 = at;
+                    key_at : long = at;
                     key := read_name();
                     skip_spaces();
                     if(at >= size || data[at] != '=') {
@@ -479,9 +479,9 @@ class xml_reader {
                     if(at >= size || (data[at] != '"' && data[at] != 39)) {
                         fail("the value of the attribute \"" + key + "\" is not in quotes", at);
                     }
-                    quote : _int64 = data[at];
+                    quote : long = data[at];
                     at++;
-                    value_start : _int64 = at;
+                    value_start : long = at;
                     while(at < size && data[at] != quote) {
                         if(data[at] == '<') { fail("a '<' in the value of the attribute \"" + key + "\" (write &lt;)", at); }
                         at++;

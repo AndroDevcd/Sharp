@@ -69,10 +69,10 @@ stable class composable : element, behavior, stateful {
     private replaced_by : composable?;
 
     // 1 while waiting on the host's list to be rebuilt (so it is listed once)
-    waiting : _int64 = 0;
+    waiting : long = 0;
 
     // ---- its life on the screen (see "a life with a beginning and an end", below)
-    private alive : _int64 = 0;                     // 1 from when it appeared until it is gone
+    private alive : long = 0;                     // 1 from when it appeared until it is gone
     private on_shown : list<life_hook>?;            // what to run when it appears
     private on_gone : list<life_hook>?;             // what to run when it is gone
     private beats : list<heartbeat>?;               // what to run again and again while it is there
@@ -100,15 +100,15 @@ stable class composable : element, behavior, stateful {
      * the old values (adopt, below). Make them in the same order every time -
      * as field start values, not inside an `if`.
      */
-    def state(first: _int64) : state<_int64> {
-        cell := new state<_int64>(first);
+    def state(first: long) : state<long> {
+        cell := new state<long>(first);
         keep(cell);
         return cell;
     }
 
     /** a decimal state: `volume := state(0.5);` */
-    def state(first: decimal) : state<decimal> {
-        cell := new state<decimal>(first);
+    def state(first: double) : state<double> {
+        cell := new state<double>(first);
         keep(cell);
         return cell;
     }
@@ -136,7 +136,7 @@ stable class composable : element, behavior, stateful {
      * `width := animated(0);` then width.go(240, 0.25) and read width.value.
      * Remembered with the composable like a state.
      */
-    def animated(first: decimal) : animated {
+    def animated(first: double) : animated {
         cell := new animated(first);
         keep(cell);
         return cell;
@@ -197,7 +197,7 @@ stable class composable : element, behavior, stateful {
     }
 
     /** run this every `seconds`, for as long as the composable is on the screen */
-    def every(seconds: decimal, action: ()()) {
+    def every(seconds: double, action: ()()) {
         if(beats == null) { beats = new list<heartbeat>(); }
         beats!!.add(new heartbeat(seconds, action));
         if(alive == 1) {
@@ -213,8 +213,8 @@ stable class composable : element, behavior, stateful {
         alive = 1;
         start_beats();
         if(on_shown != null) {
-            count : _int64 = on_shown!!.size();
-            for(i : _int64 = 0; i < count; i++) {
+            count : long = on_shown!!.size();
+            for(i : long = 0; i < count; i++) {
                 on_shown!!.at(i).run();
             }
         }
@@ -228,23 +228,23 @@ stable class composable : element, behavior, stateful {
         alive = 0;
         stop_beats();
         if(on_gone != null) {
-            count : _int64 = on_gone!!.size();
-            for(i : _int64 = 0; i < count; i++) {
+            count : long = on_gone!!.size();
+            for(i : long = 0; i < count; i++) {
                 on_gone!!.at(i).run();
             }
         }
     }
 
     /** has a newer object taken this one's place (after a parent rebuilt)? */
-    def is_replaced() : _int64 {
+    def is_replaced() : long {
         if(replaced_by != null) { return 1; }
         return 0;
     }
 
     private def start_beats() {
         if(beats != null) {
-            count : _int64 = beats!!.size();
-            for(i : _int64 = 0; i < count; i++) {
+            count : long = beats!!.size();
+            for(i : long = 0; i < count; i++) {
                 beats!!.at(i).start();
             }
         }
@@ -252,8 +252,8 @@ stable class composable : element, behavior, stateful {
 
     private def stop_beats() {
         if(beats != null) {
-            count : _int64 = beats!!.size();
-            for(i : _int64 = 0; i < count; i++) {
+            count : long = beats!!.size();
+            for(i : long = 0; i < count; i++) {
                 beats!!.at(i).stop();
             }
         }
@@ -328,12 +328,12 @@ stable class composable : element, behavior, stateful {
     // ------------------------------------------------------------ as a behavior: invisible, it is its child
 
     override def kind() : string {
-        count : _int64 = 0;
+        count : long = 0;
         if(cells != null) { count = cells!!.size(); }
         return "composable/" + count;
     }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
         child : view? = built();
         if(child == null) {
             me.content_w = 0;
@@ -368,10 +368,10 @@ stable class composable : element, behavior, stateful {
         }
         before := old as composable;
         if(cells != null && before.cells != null) {
-            mine : _int64 = cells!!.size();
-            theirs : _int64 = before.cells!!.size();
+            mine : long = cells!!.size();
+            theirs : long = before.cells!!.size();
             if(mine == theirs) {
-                for(i : _int64 = 0; i < mine; i++) {
+                for(i : long = 0; i < mine; i++) {
                     cells!!.at(i).take_from(before.cells!!.at(i));
                 }
             }
@@ -404,11 +404,11 @@ local stable class life_hook {
 
 /** something a composable runs again and again while it is on the screen: a timer it starts and stops */
 local stable class heartbeat {
-    private seconds : decimal;
+    private seconds : double;
     private action : ()();
     private ticking : timer?;
 
-    heartbeat(every: decimal, what: ()()) {
+    heartbeat(every: double, what: ()()) {
         seconds = every;
         action = what;
     }

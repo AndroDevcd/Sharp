@@ -9,8 +9,8 @@ import ( std.testing, std.io )
  */
 
 /** the characters w x y z */
-def wxyz(): _int8[] {
-    chars := new _int8[4];
+def wxyz(): char[] {
+    chars := new char[4];
     chars[0] = 'w'; chars[1] = 'x'; chars[2] = 'y'; chars[3] = 'z';
     return chars;
 }
@@ -64,7 +64,7 @@ tests "suite.library.io.strings" {
             // growth far beyond the first capacity
             test "a cleared buffer grows far beyond the first capacity" {
                 buf.clear();
-                for(i : decimal = 0; i < 1000; i++) {
+                for(i : double = 0; i < 1000; i++) {
                     buf.append_char('a' + (i % 26));
                 }
                 expect(buf.length()).named("1000 appended").should_be(1000);
@@ -241,11 +241,11 @@ tests "suite.library.io.strings" {
         }
         test "200 strings sorted" {
             many := new list<string>();
-            for(i : decimal = 0; i < 200; i++) {
+            for(i : double = 0; i < 200; i++) {
                 many.add(io_strings.pad_left(io_strings.int_to_string((i * 37) % 200), 3, '0'));
             }
             io_strings.sort(many);
-            for(i : decimal = 1; i < 200; i++) {
+            for(i : double = 1; i < 200; i++) {
                 expect(io_strings.compare(many.at(i - 1), many.at(i))).named("strings " + (i - 1) + " and " + i).should_be_at_most(0);
             }
             expect(many.at(0)).named("first of 200").should_be("000");
@@ -320,9 +320,9 @@ tests "suite.library.io.strings" {
 
         // number -> text -> number gives the same number
         test "numbers survive text round trip" {
-            values := new decimal[6];
+            values := new double[6];
             values[0] = 0.3; values[1] = 123456.789; values[2] = 1.0 / 3.0; values[3] = 6.02214076e23; values[4] = 1e-7; values[5] = 0 - 987654321.125;
-            for(i : decimal = 0; i < 6; i++) {
+            for(i : double = 0; i < 6; i++) {
                 expect(io_strings.parse_number(io_strings.number_to_string(values[i])))
                     .named("round trip of " + io_strings.number_to_string(values[i])).should_be(values[i]);
             }

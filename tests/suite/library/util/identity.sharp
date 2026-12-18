@@ -11,13 +11,13 @@ import ( std.testing, std.util, std.time, std.text )
  * an independent implementation.
  */
 
-/* four bytes, including bytes above 127 (stored as negative _int8 values) */
-def some_bytes() : _int8[] {
-    data := new _int8[4];
-    data[0] = (200) as _int8;
-    data[1] = (255) as _int8;
+/* four bytes, including bytes above 127 (stored as negative char values) */
+def some_bytes() : char[] {
+    data := new char[4];
+    data[0] = (200) as char;
+    data[1] = (255) as char;
     data[2] = 0;
-    data[3] = (128) as _int8;
+    data[3] = (128) as char;
     return data;
 }
 
@@ -26,27 +26,27 @@ def v(text: string): version {
 }
 
 /* ten bytes of ulid randomness, all the same value */
-def randomness_of(value: decimal): _int64[] {
-    data := new _int64[10];
-    for(i : _int64 = 0; i < 10; i++) { data[i] = value; }
+def randomness_of(value: double): long[] {
+    data := new long[10];
+    for(i : long = 0; i < 10; i++) { data[i] = value; }
     return data;
 }
 
 /* the randomness of the specification's example 01ARZ3NDEKTSV4RRFFQ69G5FAV: d6764c61efb99302bd5b */
-def example_randomness(): _int64[] {
-    data := new _int64[10];
+def example_randomness(): long[] {
+    data := new long[10];
     data[0] = 214; data[1] = 118; data[2] = 76; data[3] = 97; data[4] = 239;
     data[5] = 185; data[6] = 147; data[7] = 2; data[8] = 189; data[9] = 91;
     return data;
 }
 
 /* the ulid for `millis` after 1970 with every byte of randomness `fill` */
-def ulid_at(millis: decimal, fill: decimal): ulid {
+def ulid_at(millis: double, fill: double): ulid {
     return ulid.from_time(instant.of_epoch_milli(millis), randomness_of(fill));
 }
 
 /* -1, 0 or 1 for a pair of version texts */
-def order(a: string, b: string): decimal {
+def order(a: string, b: string): double {
     return v(a).compare_to(v(b));
 }
 
@@ -56,7 +56,7 @@ def order(a: string, b: string): decimal {
  */
 def range_failures(rows: string[]): string {
     failures : string = "";
-    for(i : _int64 = 0; i + 2 < sizeof(rows); i = i + 3) {
+    for(i : long = 0; i + 2 < sizeof(rows); i = i + 3) {
         wanted : bool = rows[i + 2] == "yes";
         got : bool = version_range.parse(rows[i]).matches(v(rows[i + 1]));
         if(got != wanted) {
@@ -108,16 +108,16 @@ tests "suite.library.util.identity" {
             expect(hashing.adler32("The quick brown fox jumps over the lazy dog")).named("adler32(pangram)").should_be(1541148634);
         }
 
-        // byte arrays, including bytes above 127 (stored as negative _int8 values)
+        // byte arrays, including bytes above 127 (stored as negative char values)
         test "hashes of bytes" {
             expect(hashing.fnv1a(some_bytes())).named("fnv1a of bytes").should_be(1494859608);
             expect(hashing.djb2(some_bytes())).named("djb2 of bytes").should_be(2093938828);
             expect(hashing.crc32(some_bytes())).named("crc32 of bytes").should_be(3248336440);
             expect(hashing.adler32(some_bytes())).named("adler32 of bytes").should_be(111215176);
-            expect(hashing.fnv1a(new _int8[0])).named("fnv1a of no bytes").should_be(2166136261);
-            expect(hashing.crc32(new _int8[0])).named("crc32 of no bytes").should_be(0);
-            expect(hashing.adler32(new _int8[0])).named("adler32 of no bytes").should_be(1);
-            expect(hashing.djb2(new _int8[0])).named("djb2 of no bytes").should_be(5381);
+            expect(hashing.fnv1a(new char[0])).named("fnv1a of no bytes").should_be(2166136261);
+            expect(hashing.crc32(new char[0])).named("crc32 of no bytes").should_be(0);
+            expect(hashing.adler32(new char[0])).named("adler32 of no bytes").should_be(1);
+            expect(hashing.djb2(new char[0])).named("djb2 of no bytes").should_be(5381);
         }
         test "a text and its bytes hash the same" {
             text : string = "hello";
@@ -141,8 +141,8 @@ tests "suite.library.util.identity" {
             expect(hashing.combine(4294967295, 4294967295)).named("combine wraps").should_be(4294967264);
             expect(hashing.combine(17, 0 - 5)).named("combine ignores the sign of the value").should_be(532);
             expect(hashing.combine(hashing.combine(17, 1), 2) != hashing.combine(hashing.combine(17, 2), 1), "combine depends on the order");
-            expect(hashing.combine_all(new decimal[] { 1, 2, 3 })).named("combine_all").should_be(507473);
-            expect(hashing.combine_all(new decimal[0])).named("combine_all of nothing").should_be(17);
+            expect(hashing.combine_all(new double[] { 1, 2, 3 })).named("combine_all").should_be(507473);
+            expect(hashing.combine_all(new double[0])).named("combine_all of nothing").should_be(17);
         }
 
         test "to_hex" {
@@ -205,8 +205,8 @@ tests "suite.library.util.identity" {
             expect_true((rebuilt == id));
         }
         test "from_bytes text" {
-            counting := new _int64[16];
-            for(i : _int64 = 0; i < 16; i++) { counting[i] = i * 17; }
+            counting := new long[16];
+            for(i : long = 0; i < 16; i++) { counting[i] = i * 17; }
             expect(uuid.from_bytes(counting).to_string()!!).should_be("00112233-4455-6677-8899-aabbccddeeff");
         }
 
@@ -239,8 +239,8 @@ tests "suite.library.util.identity" {
             expect_throws<parse_exception>() { uuid.parse("z23e4567-e89b-42d3-a456-426614174000"); };
         }
         test "bad bytes throw" {
-            expect_throws<illegal_argument_exception>() { uuid.from_bytes(new _int64[15]); };
-            wrong := new _int64[16];
+            expect_throws<illegal_argument_exception>() { uuid.from_bytes(new long[15]); };
+            wrong := new long[16];
             wrong[5] = 256;
             expect_throws<illegal_argument_exception>() { uuid.from_bytes(wrong); };
         }
@@ -262,12 +262,12 @@ tests "suite.library.util.identity" {
 
         // random uuids from the runtime's generator: only what always holds
         test "50 random uuids are well formed version 4 ids" {
-            well_formed : decimal = 1;
-            for(i : decimal = 0; i < 50; i++) {
+            well_formed : double = 1;
+            for(i : double = 0; i < 50; i++) {
                 made := uuid.random();
                 text := made.to_string()!!;
                 if(made.version_number() != 4 || made.variant() != 2) well_formed = 0;
-                if(text.size() != 36 || text.at(14).value != '4') well_formed = 0;
+                if(text.size() != 36 || text.at(14) != '4') well_formed = 0;
                 if(!uuid.is_valid(text)) well_formed = 0;
                 if((uuid.parse(text) != made)) well_formed = 0;
             }
@@ -360,11 +360,11 @@ tests "suite.library.util.identity" {
             expect_throws<parse_exception>() { ulid.parse("01ARZ3NDEKTSV4RRFFQ69G5FAU"); };
         }
         test "bad bytes and times throw" {
-            expect_throws<illegal_argument_exception>() { ulid.from_bytes(new _int64[15]); };
-            wrong := new _int64[16];
+            expect_throws<illegal_argument_exception>() { ulid.from_bytes(new long[15]); };
+            wrong := new long[16];
             wrong[5] = 256;
             expect_throws<illegal_argument_exception>() { ulid.from_bytes(wrong); };
-            expect_throws<illegal_argument_exception>() { ulid.from_time(instant.epoch, new _int64[9]); };
+            expect_throws<illegal_argument_exception>() { ulid.from_time(instant.epoch, new long[9]); };
             expect_throws<illegal_argument_exception>() { ulid.from_time(instant.epoch, randomness_of(256)); };
             expect_throws<illegal_argument_exception>() { ulid_at(0 - 1, 0); };
             expect_throws<illegal_argument_exception>() { ulid_at(281474976710656, 0); };
@@ -375,10 +375,10 @@ tests "suite.library.util.identity" {
         test "200 random ulids are well formed, increasing and monotonic within a millisecond" {
             started := instant.now().truncated_to_millis();
             previous := ulid.random();
-            well_formed : decimal = 1;
-            increasing : decimal = 1;
-            monotonic : decimal = 1;
-            for(i : decimal = 0; i < 200; i++) {
+            well_formed : double = 1;
+            increasing : double = 1;
+            monotonic : double = 1;
+            for(i : double = 0; i < 200; i++) {
                 made := ulid.random();
                 text := made.to_string()!!;
                 if(text.size() != 26 || !ulid.is_valid(text)) well_formed = 0;
@@ -395,8 +395,8 @@ tests "suite.library.util.identity" {
         }
         test "seeded ulids are well formed" {
             rng := new seeded_random(1);
-            well_formed : decimal = 1;
-            for(i : decimal = 0; i < 50; i++) {
+            well_formed : double = 1;
+            for(i : double = 0; i < 50; i++) {
                 made := ulid.random(rng);
                 if(!ulid.is_valid(made.to_string()!!)) well_formed = 0;
                 if((ulid.parse(made.to_string()!!) != made)) well_formed = 0;
@@ -532,8 +532,8 @@ tests "suite.library.util.identity" {
             bad[11] = new string("1.2.3-beta!");
             bad[12] = new string("1.2.3 ");
             bad[13] = new string("-1.2.3");
-            rejected : decimal = 0;
-            for(i : decimal = 0; i < 14; i++) {
+            rejected : double = 0;
+            for(i : double = 0; i < 14; i++) {
                 if(!version.is_valid(bad[i])) {
                     rejected++;
                 } else {
@@ -711,7 +711,7 @@ tests "suite.library.util.identity" {
                 "1.2.", "a dot is the last character"
             };
             failures : string = "";
-            for(i : _int64 = 0; i + 1 < sizeof(rows); i = i + 2) {
+            for(i : long = 0; i + 1 < sizeof(rows); i = i + 2) {
                 message : string = "";
                 try {
                     version_range.parse(rows[i]);

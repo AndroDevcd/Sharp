@@ -27,16 +27,16 @@ import ( std.io )
  */
 class csv_writer {
     private buf : char_buffer;
-    private separator : _int64 = ',';
-    private quote : _int64 = '"';
+    private separator : long = ',';
+    private quote : long = '"';
     private line_end : string = "\n";
     private always_quote : bool = false;
 
     /** fields written in the row that is being written */
-    private fields_in_row : _int64 = 0;
+    private fields_in_row : long = 0;
     /** the length of the text when the current row began */
-    private row_start : _int64 = 0;
-    private rows_written : _int64 = 0;
+    private row_start : long = 0;
+    private rows_written : long = 0;
 
     /** a writer with the default settings: comma, double quote, "\n" */
     csv_writer() {
@@ -51,7 +51,7 @@ class csv_writer {
     }
 
     /** the CSV text for `rows` with the fields separated by `separator`. Throws csv_exception for an impossible separator. */
-    static def format(rows: list<csv_row>, separator: _int64) : string {
+    static def format(rows: list<csv_row>, separator: long) : string {
         out := new csv_writer();
         out.set_separator(separator);
         out.write_rows(rows);
@@ -63,7 +63,7 @@ class csv_writer {
      * this writer.
      * Throws csv_exception when `ch` is the quote character or a line end.
      */
-    def set_separator(ch: _int64) : csv_writer {
+    def set_separator(ch: long) : csv_writer {
         if(ch == quote || ch == '\n' || ch == '\r') {
             throw new csv_exception("the separator cannot be the quote character or a line end");
         }
@@ -76,7 +76,7 @@ class csv_writer {
      * Returns this writer.
      * Throws csv_exception when `ch` is the separator or a line end.
      */
-    def set_quote(ch: _int64) : csv_writer {
+    def set_quote(ch: long) : csv_writer {
         if(ch == separator || ch == '\n' || ch == '\r') {
             throw new csv_exception("the quote character cannot be the separator or a line end");
         }
@@ -98,17 +98,17 @@ class csv_writer {
 
     /** true when the field has to be quoted to be read back unchanged */
     private def needs_quote(field: string) : bool {
-        n : _int64 = sizeof(field.data);
+        n : long = sizeof(field.data);
         if(n == 0) {
             return false;
         }
-        first : _int64 = field.data[0];
-        last : _int64 = field.data[n - 1];
+        first : long = field.data[0];
+        last : long = field.data[n - 1];
         if(first == ' ' || first == '\t' || last == ' ' || last == '\t') {
             return true;
         }
-        for(i : _int64 = 0; i < n; i++) {
-            ch : _int64 = field.data[i];
+        for(i : long = 0; i < n; i++) {
+            ch : long = field.data[i];
             if(ch == separator || ch == quote || ch == '\n' || ch == '\r') {
                 return true;
             }
@@ -129,9 +129,9 @@ class csv_writer {
 
         if(always_quote || needs_quote(field)) {
             buf.append_char(quote);
-            n : _int64 = sizeof(field.data);
-            for(i : _int64 = 0; i < n; i++) {
-                ch : _int64 = field.data[i];
+            n : long = sizeof(field.data);
+            for(i : long = 0; i < n; i++) {
+                ch : long = field.data[i];
                 if(ch == quote) {
                     buf.append_char(quote);
                 }
@@ -145,7 +145,7 @@ class csv_writer {
     }
 
     /** add a number as a field, written the short way ("3", "0.5"). Returns this writer. */
-    def write_number(value: decimal) : csv_writer {
+    def write_number(value: double) : csv_writer {
         return write_field(io_strings.number_to_string(value));
     }
 
@@ -176,8 +176,8 @@ class csv_writer {
         if(fields_in_row > 0) {
             end_row();
         }
-        total : _int64 = fields.size();
-        for(i : _int64 = 0; i < total; i++) {
+        total : long = fields.size();
+        for(i : long = 0; i < total; i++) {
             write_field(fields.at(i));
         }
         return end_row();
@@ -190,15 +190,15 @@ class csv_writer {
 
     /** write every row of `rows` with write_row(). Returns this writer. */
     def write_rows(rows: list<csv_row>) : csv_writer {
-        total : _int64 = rows.size();
-        for(i : _int64 = 0; i < total; i++) {
+        total : long = rows.size();
+        for(i : long = 0; i < total; i++) {
             write_row(rows.at(i));
         }
         return self;
     }
 
     /** how many rows have been finished so far */
-    def get_rows_written() : _int64 {
+    def get_rows_written() : long {
         return rows_written;
     }
 

@@ -21,10 +21,10 @@ import (
  *      class router { ... }                under that name
  *
  *      @profile                            its getter and its setter (a field without
- *      size : _int64 get { ... }           either has nothing to time: W1051)
+ *      size : long get { ... }           either has nothing to time: W1051)
  *
  *      @profile(skip: true)                taken OUT of the table, whatever the build
- *      def tiny() : _int64                 says; on a class: every function of it
+ *      def tiny() : long                 says; on a class: every function of it
  *
  * SKIP ISOLATES. The time spent in what is skipped is in no row - not its
  * own, and not its caller's - so every share in the table is a share of what
@@ -44,7 +44,7 @@ import (
  * field's (a getter, a setter), before its class's, before the class around
  * that one. With none of them, `-profile` times it and `-profile marked` does not.
  *
- * A timed function begins with `int timed_enter` and has `int timed_leave`
+ * A timed function begins with `int_ref timed_enter` and has `int_ref timed_leave`
  * before every `ret` (bytecode/bytecode.sharp, selection.sharp) - put in
  * AFTER the optimizer, so a function that was inlined is still inlined and
  * the program is the one that is otherwise run. The VM keeps the times
@@ -54,37 +54,37 @@ import (
  * (std.time: `timed("...") { }`, `timings`) is left out
  * (generation/statements/assembly.sharp).
  */
-const PROFILE_OFF    : _int64 = 0;
-const PROFILE_MARKED : _int64 = 1;
-const PROFILE_ALL    : _int64 = 2;
+const PROFILE_OFF    : long = 0;
+const PROFILE_MARKED : long = 1;
+const PROFILE_ALL    : long = 2;
 
 /** what this build was asked for (the finalizer sets it before anything is generated) */
-profile_mode : _int64 = PROFILE_OFF;
+profile_mode : long = PROFILE_OFF;
 
 /** the interrupts of the timings (runtime/interrupts/vm_interrupt_flag.h) */
-const INT_TIMED_ENTER : _int64 = 0x7b;
-const INT_TIMED_LEAVE : _int64 = 0x7c;
-const INT_TIMINGS     : _int64 = 0x7d;
+const INT_TIMED_ENTER : long = 0x7b;
+const INT_TIMED_LEAVE : long = 0x7c;
+const INT_TIMINGS     : long = 0x7d;
 /** the VM's `identity`: pops an object, ebx = where it is in memory (IR_IDENTITY) */
-const INT_IDENTITY    : _int64 = 0x7e;
+const INT_IDENTITY    : long = 0x7e;
 
 /** decide for every function of the executable whether it is timed, and under which name */
-def decide_profiled(layout: program_layout, mode: _int64) {
+def decide_profiled(layout: program_layout, mode: long) {
     profile_mode = mode;
     if(mode == PROFILE_OFF) { return; }
     prog : sharp_program = layout.analysed.prog;
-    for(i : _int64 = 0; i < layout.functions.size(); i++) {
+    for(i : long = 0; i < layout.functions.size(); i++) {
         made := layout.functions.at(i);
         // a native function and a function of an `extern` block have no code to put it in: the VM
         // times their calls, told by a flag of the function
-        is_native : _int64 = made.kind == FUNCTION_NATIVE;
+        is_native : long = made.kind == FUNCTION_NATIVE;
         if(made.made_from != MADE_FROM_BODY && is_native == 0) { continue; }
         function : sharp_function = made.of;
         said : sharp_declaration? = null;
         if(has_library_mark(prog, function, MARK_PROFILE) == 1) { said = function; }
         if(said == null && function.field != null && has_library_mark(prog, function.field!!, MARK_PROFILE) == 1) { said = function.field; }
         around : sharp_class? = function.owner;
-        for(depth : _int64 = 0; depth < 64 && said == null && around != null; depth++) {
+        for(depth : long = 0; depth < 64 && said == null && around != null; depth++) {
             if(has_library_mark(prog, around!!, MARK_PROFILE) == 1) { said = around; }
             around = around!!.owner;
         }
@@ -109,10 +109,10 @@ def decide_profiled(layout: program_layout, mode: _int64) {
 def warn_profiled_plain_fields(analysed: analysed_program, warnings: list<diagnostic>) {
     prog : sharp_program = analysed.prog;
     if(prog.annotation_uses_made.size() == 0) { return; }
-    for(i : _int64 = 0; i < analysed.classes.size(); i++) {
+    for(i : long = 0; i < analysed.classes.size(); i++) {
         made := analysed.classes.at(i);
         if(made.is_open() || made.unit.written_by_compiler == 1) { continue; }
-        for(j : _int64 = 0; j < made.fields.size(); j++) {
+        for(j : long = 0; j < made.fields.size(); j++) {
             field := made.fields.at(j);
             if(field.getter != null || field.setter != null || field.origin != null) { continue; }
             if(has_library_mark(prog, field, MARK_PROFILE) == 0) { continue; }

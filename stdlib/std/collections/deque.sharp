@@ -21,17 +21,17 @@ mod std.collections;
  * Unlike a linked_list, reading by index (at) is O(1) as well.
  *
  * Limitation: the element type has to be an object type; native types such
- * as `decimal` cannot be used as T.
+ * as `double` cannot be used as T.
  */
 class deque<T> : loopable<T>, iterable<T> {
     /** the ring buffer */
     private items : T[]?;
     /** array index of the first element */
-    private head : _int64;
+    private head : long;
     /** number of elements */
-    private count : _int64;
+    private count : long;
 
-    private static const default_capacity : _int64 = 16;
+    private static const default_capacity : long = 16;
 
     /** Create an empty deque with room for 16 elements. */
     deque() {
@@ -41,7 +41,7 @@ class deque<T> : loopable<T>, iterable<T> {
     }
 
     /** Number of elements. O(1). */
-    def size() : _int64 {
+    def size() : long {
         return count;
     }
 
@@ -51,7 +51,7 @@ class deque<T> : loopable<T>, iterable<T> {
     }
 
     /** Number of elements that fit before the buffer has to grow. O(1). */
-    def capacity() : _int64 {
+    def capacity() : long {
         return sizeof(items);
     }
 
@@ -61,8 +61,8 @@ class deque<T> : loopable<T>, iterable<T> {
      * has to grow, otherwise O(1).
      */
     def ensure_capacity(wanted: int) {
-        if(wanted.value > sizeof(items))
-            resize(wanted.value);
+        if(wanted > sizeof(items))
+            resize(wanted);
     }
 
     /** Add an element at the front. O(1) on average. */
@@ -108,7 +108,7 @@ class deque<T> : loopable<T>, iterable<T> {
      */
     def remove_last() : T {
         if(count == 0) throw empty_error("remove_last");
-        index : _int64 = slot(count - 1);
+        index : long = slot(count - 1);
         element := items[index];
         release(index);
         count--;
@@ -153,8 +153,8 @@ class deque<T> : loopable<T>, iterable<T> {
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
     def at(index: int) : T {
-        if(index.value < 0 || index.value >= count) throw bounds_error(index.value);
-        return items[slot(index.value)];
+        if(index < 0 || index >= count) throw bounds_error(index);
+        return items[slot(index)];
     }
 
     /**
@@ -164,8 +164,8 @@ class deque<T> : loopable<T>, iterable<T> {
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
     def put(index: int, element: T) : T {
-        if(index.value < 0 || index.value >= count) throw bounds_error(index.value);
-        position : _int64 = slot(index.value);
+        if(index < 0 || index >= count) throw bounds_error(index);
+        position : long = slot(index);
         old := items[position];
         items[position] = element;
         return old;
@@ -175,8 +175,8 @@ class deque<T> : loopable<T>, iterable<T> {
      * Position (0 = front) of the first element that equals `element`, or -1
      * when there is none. Elements are compared with `==`. O(n).
      */
-    def index_of(element: T) : _int64 {
-        for(i : _int64 = 0; i < count; i++) {
+    def index_of(element: T) : long {
+        for(i : long = 0; i < count; i++) {
             if(items[slot(i)] == element) return i;
         }
         return -1;
@@ -197,7 +197,7 @@ class deque<T> : loopable<T>, iterable<T> {
     /** A new array with the elements from front to back (length 0 when empty). O(n). */
     def to_array() : T[] {
         result := new T[count];
-        for(i : _int64 = 0; i < count; i++)
+        for(i : long = 0; i < count; i++)
             result[i] = items[slot(i)];
         return result;
     }
@@ -205,7 +205,7 @@ class deque<T> : loopable<T>, iterable<T> {
     /** A new `list` with the elements from front to back. O(n). */
     def to_list() : list<T> {
         result := new list<T>();
-        for(i : _int64 = 0; i < count; i++)
+        for(i : long = 0; i < count; i++)
             result.add(items[slot(i)]);
         return result;
     }
@@ -233,31 +233,31 @@ class deque<T> : loopable<T>, iterable<T> {
     }
 
     /** Array index of the element at logical position `index` (0 = front). */
-    private def slot(index: _int64) : _int64 {
-        position : _int64 = head + index;
+    private def slot(index: long) : long {
+        position : long = head + index;
         if(position >= sizeof(items)) position = position - sizeof(items);
         return position;
     }
 
     /** Drop the reference in an array slot so the garbage collector can free the element. */
-    private def release(index: _int64) {
+    private def release(index: long) {
         excuse nothing : T;
         items[index] = nothing;
     }
 
     /** Move the elements into a new buffer of the given capacity, front at index 0. */
-    private def resize(new_capacity: _int64) {
+    private def resize(new_capacity: long) {
         if(new_capacity < default_capacity) new_capacity = default_capacity;
         bigger := new T[new_capacity];
-        for(i : _int64 = 0; i < count; i++)
+        for(i : long = 0; i < count; i++)
             bigger[i] = items[slot(i)];
         items = bigger;
         head = 0;
     }
 
-    private def bounds_error(index: _int64) : out_of_bounds_exception {
-        i : int = index;
-        n : int = count;
+    private def bounds_error(index: long) : out_of_bounds_exception {
+        i : int_ref = index;
+        n : int_ref = count;
         return new out_of_bounds_exception("deque: index $i is out of bounds (size $n)");
     }
 

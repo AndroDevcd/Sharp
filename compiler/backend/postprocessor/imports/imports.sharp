@@ -33,7 +33,7 @@ import (
  *      process_imports(prog, problems)     the way in
  */
 def process_imports(prog: sharp_program, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < prog.files.size(); i++) {
+    for(i : long = 0; i < prog.files.size(); i++) {
         resolve_imports(prog, prog.files.at(i), problems);
     }
 }
@@ -60,23 +60,23 @@ def resolve_imports(prog: sharp_program, file: sharp_file, problems: list<diagno
     file.imports.add(file.module);
 
     always := implicit_modules();
-    for(i : _int64 = 0; i < sizeof(always); i++) {
+    for(i : long = 0; i < sizeof(always); i++) {
         found := prog.find_module(always[i]);
         if(found != null && !file.imports_module(found!!)) {
             file.imports.add(found!!);
         }
     }
 
-    statement : _int64 = tree.first_child!![0];
+    statement : long = tree.first_child!![0];
     while(statement >= 0) {
         if(tree.kinds!![statement] == N_IMPORT) {
-            group_name : _int64 = tree.child_of_kind(statement, N_NAME);
+            group_name : long = tree.child_of_kind(statement, N_NAME);
             if(group_name >= 0) {
                 // import ( ... ) as name: a named list of modules, not visible by plain names (import_groups.sharp)
                 add_import_group(prog, file, statement, group_name, problems);
             } else {
                 named := new list<string>();
-                item : _int64 = tree.first_child!![statement];
+                item : long = tree.first_child!![statement];
                 while(item >= 0) {
                     if(tree.kinds!![item] == N_IMPORT_ITEM) {
                         import_item(prog, file, item, problems);
@@ -91,13 +91,13 @@ def resolve_imports(prog: sharp_program, file: sharp_file, problems: list<diagno
 }
 
 /** one entry of an import list: `std.io` or `std.io.*` */
-def import_item(prog: sharp_program, file: sharp_file, item: _int64, problems: list<diagnostic>) {
+def import_item(prog: sharp_program, file: sharp_file, item: long, problems: list<diagnostic>) {
     unit := file.unit;
     tree : syntax_tree = unit.parsed!!.tree;
     name := dotted_name(unit, item);
-    everything_under : _int64 = tree.child_of_kind(item, N_STAR) >= 0;
+    everything_under : long = tree.child_of_kind(item, N_STAR) >= 0;
 
-    found_any : _int64 = 0;
+    found_any : long = 0;
     exact := prog.find_module(name);
     if(exact != null) {
         found_any = 1;
@@ -106,7 +106,7 @@ def import_item(prog: sharp_program, file: sharp_file, item: _int64, problems: l
 
     if(everything_under == 1) {
         prefix := name + ".";
-        for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+        for(i : long = 0; i < prog.module_list.size(); i++) {
             candidate := prog.module_list.at(i);
             if(candidate.name.starts_with(prefix)) {
                 found_any = 1;
@@ -121,10 +121,10 @@ def import_item(prog: sharp_program, file: sharp_file, item: _int64, problems: l
     }
 }
 
-def report_unknown_module(prog: sharp_program, unit: source_unit, item: _int64, name: string,
-                          everything_under: _int64, problems: list<diagnostic>) {
+def report_unknown_module(prog: sharp_program, unit: source_unit, item: long, name: string,
+                          everything_under: long, problems: list<diagnostic>) {
     known := new list<string>();
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+    for(i : long = 0; i < prog.module_list.size(); i++) {
         known.add(prog.module_list.at(i).name);
     }
 
@@ -136,7 +136,7 @@ def report_unknown_module(prog: sharp_program, unit: source_unit, item: _int64, 
     // what the import most likely meant: the names those modules declare are not reported
     // as unknown in this file on top of this message (sharp_file.brought_by_a_misspelt_import)
     file := prog.file_of(unit);
-    for(i : _int64 = 0; file != null && i < close.size(); i++) {
+    for(i : long = 0; file != null && i < close.size(); i++) {
         meant := prog.find_module(close.at(i));
         if(meant != null) { file!!.meant_imports.add(meant!!); }
     }

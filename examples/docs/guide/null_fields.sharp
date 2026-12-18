@@ -2,16 +2,16 @@ mod app;
 
 class player {
     name : string;
-    const lives : _int64 = 3;
-    private points : _int64 = 0;
-    best : _int64? = null;                          // a number that may be null
+    const lives : long = 3;
+    private points : long = 0;
+    best : long? = null;                          // a number that may be null
     team : list<string> = new list<string>();       // cannot be null, so it is given a value
     friend : player? = null;                        // may be missing
     excuse coach : player;                          // set later
 
     player(name: string) { self->name = name; }
 
-    def score(more: _int64) : self { points += more; return self; }
+    def score(more: long) : self { points += more; return self; }
 
     def finish() : self {
         if(points > (best ?: 0)) { best = points; }

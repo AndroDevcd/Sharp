@@ -18,7 +18,7 @@ class dao_reader {
             return null;
         }
         made := new dao_model(subject);
-        problems : _int64 = 0;
+        problems : long = 0;
         foreach(result in subject.classes_of<dao>("results")) {
             row : entity_model? = entity_reader.read_result(result, code);
             if(row == null) { problems++; continue; }
@@ -36,8 +36,8 @@ class dao_reader {
     }
 
     /** the entities a relation names, and the columns it joins by, must be there */
-    private static def resolve_relations(subject: declared, row: entity_model, models: list<entity_model>, code: generated_code) : _int64 {
-        problems : _int64 = 0;
+    private static def resolve_relations(subject: declared, row: entity_model, models: list<entity_model>, code: generated_code) : long {
+        problems : long = 0;
         foreach(relation in row.relations) {
             relation.child_model = find_entity(relation.child.full_name, models);
             if(relation.child_model == null) {
@@ -179,24 +179,24 @@ class dao_reader {
         wanted_list : bool = result!!.class_name == "std#list";
         if(item.kind == "insert" || item.kind == "upsert") {
             if(item.many && !wanted_list) {
-                code.error(subject, "`" + function.name + "` (" + word + ") takes a list of entities, so its result is nothing or the list of ids (`list<_int64>`), not `" + entity_reader.shown_type(result!!) + "`");
+                code.error(subject, "`" + function.name + "` (" + word + ") takes a list of entities, so its result is nothing or the list of ids (`list<long>`), not `" + entity_reader.shown_type(result!!) + "`");
                 return null;
             }
             if(!item.many && wanted_list) {
-                code.error(subject, "`" + function.name + "` (" + word + ") takes one entity, so its result is nothing or its id (`_int64`), not a list");
+                code.error(subject, "`" + function.name + "` (" + word + ") takes one entity, so its result is nothing or its id (`long`), not a list");
                 return null;
             }
             inner : declared_type = result!!;
             if(wanted_list && result!!.arguments.size() == 1) { inner = result!!.arguments.at(0); }
-            if(column_kinds.without_mark(inner.source) != "_int64") {
-                code.error(subject, "`" + function.name + "` (" + word + "): its result is nothing, the row's id (`_int64`) or the ids (`list<_int64>`) - not `" + entity_reader.shown_type(result!!) + "`");
+            if(column_kinds.without_mark(inner.source) != "long") {
+                code.error(subject, "`" + function.name + "` (" + word + "): its result is nothing, the row's id (`long`) or the ids (`list<long>`) - not `" + entity_reader.shown_type(result!!) + "`");
                 return null;
             }
             item.result_kind = "count";
             return item;
         }
-        if(wanted_list || column_kinds.without_mark(result!!.source) != "_int64") {
-            code.error(subject, "`" + function.name + "` (" + word + "): its result is nothing, or how many rows changed (`_int64`) - not `" + entity_reader.shown_type(result!!) + "`");
+        if(wanted_list || column_kinds.without_mark(result!!.source) != "long") {
+            code.error(subject, "`" + function.name + "` (" + word + "): its result is nothing, or how many rows changed (`long`) - not `" + entity_reader.shown_type(result!!) + "`");
             return null;
         }
         item.result_kind = "count";
@@ -297,7 +297,7 @@ class dao_reader {
                 return false;
             }
             if(result!!.is_nullable || result!!.arguments.size() != 1) {
-                code.error(subject, "`" + function.name + "`: a flow is `flow<the answer>` - `flow<list<user>>`, `flow<user?>`, `flow<_int64>`");
+                code.error(subject, "`" + function.name + "`: a flow is `flow<the answer>` - `flow<list<user>>`, `flow<user?>`, `flow<long>`");
                 return false;
             }
             item.observable = true;
@@ -312,8 +312,8 @@ class dao_reader {
             return true;
         }
         if(write) {
-            if(column_kinds.without_mark(result!!.source) != "_int64" || result!!.is_nullable) {
-                code.error(subject, "`" + function.name + "`: " + item.query!!.kind + " query functions must either give nothing or `_int64` (" + count_words(item.query!!.kind) + ") - not `" + entity_reader.shown_type(result!!) + "`");
+            if(column_kinds.without_mark(result!!.source) != "long" || result!!.is_nullable) {
+                code.error(subject, "`" + function.name + "`: " + item.query!!.kind + " query functions must either give nothing or `long` (" + count_words(item.query!!.kind) + ") - not `" + entity_reader.shown_type(result!!) + "`");
                 return false;
             }
             item.result_kind = "count";

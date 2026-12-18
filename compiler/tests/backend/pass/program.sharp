@@ -4,15 +4,15 @@ mod app;
 // Whole-program checks (stage 10): every correct form. Compiled with -wextra,
 // so the warnings that are off by default must stay quiet here too.
 
-class node { n : int; }
+class node { n : int_ref; }
 
 class shape {
-    def area() : decimal;                           // a promise: every class below gives a body
+    def area() : double;                           // a promise: every class below gives a body
     def describe() : string { return "a shape"; }
 }
 class square base shape {
-    side : decimal = 2;
-    override def area() : decimal { return side * side; }
+    side : double = 2;
+    override def area() : double { return side * side; }
     def describe() : string { return "a square, " + base->describe(); }    // base-> to a function WITH a body
 }
 
@@ -22,19 +22,19 @@ class holder {
     third : node = new node();      // a value where it is declared
     maybe : node?;                  // nullable: starts as null
     excuse later : node;            // excuse: set some other way
-    count : int;                    // a number class starts as int()
+    count : int_ref;                    // a number class starts as int()
     label : string;                 // a string starts as ""
-    items : _int64[] = new _int64[4];
+    items : long[] = new long[4];
     static shared : node;           // assigned by the static init block
     static init { shared = new node(); }
     init { second = new node(); }
-    holder(x: _int64) { first = new node(); println(x); }
+    holder(x: long) { first = new node(); println(x); }
     holder() { first = new node(); }                // on every path to the end of every constructor
-    private def helper() : _int64 { return 1; }     // used by run
-    def run() : _int64 {
+    private def helper() : long { return 1; }     // used by run
+    def run() : long {
         _ignored := 3;
         foreach(i in items) { }
-        slot : _int64 = 4;
+        slot : long = 4;
         asm {
             loadl ebx, [slot]                       // used by an instruction: not an unused local
         }
@@ -53,11 +53,11 @@ class spare<t> {
 }
 
 // a local may have the name of a field it could not have meant
-class upper { private hidden_one : _int64 = 0; def touch() { hidden_one = 1; } }
+class upper { private hidden_one : long = 0; def touch() { hidden_one = 1; } }
 class lower base upper {
-    count : _int64 = 0;
-    static def make() : _int64 { count : _int64 = 3; return count; }           // static code cannot name the instance field
-    def low() : _int64 { hidden_one : _int64 = 2; return hidden_one + count; }  // private to the class above
+    count : long = 0;
+    static def make() : long { count : long = 3; return count; }           // static code cannot name the instance field
+    def low() : long { hidden_one : long = 2; return hidden_one + count; }  // private to the class above
 }
 
 def main(args: string[]) : int {

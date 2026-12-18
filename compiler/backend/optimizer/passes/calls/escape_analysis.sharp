@@ -56,15 +56,15 @@ import (
  */
 
 /** how many arguments have a bit (a function with more: the rest are said to escape) */
-const MAX_TRACKED_ARGUMENTS : _int64 = 60;
+const MAX_TRACKED_ARGUMENTS : long = 60;
 
 /** work out, for every function, which arguments do not escape; returns how many functions keep all of theirs in */
-def find_argument_escapes(layout: program_layout) : _int64 {
-    count : _int64 = layout.functions.size();
-    kept := new _int64[count + 1];              // per function: bit k set = argument k does not escape (so far)
-    arguments := new _int64[count + 1];         // per function: how many arguments (self and the parameters)
-    one : _int64 = 1;
-    for(f : _int64 = 0; f < count; f++) {
+def find_argument_escapes(layout: program_layout) : long {
+    count : long = layout.functions.size();
+    kept := new long[count + 1];              // per function: bit k set = argument k does not escape (so far)
+    arguments := new long[count + 1];         // per function: how many arguments (self and the parameters)
+    one : long = 1;
+    for(f : long = 0; f < count; f++) {
         made := layout.functions.at(f);
         made.of.optimizer_kept_in = 0;
         if(made.ir == null || !can_be_optimized(made.ir!!)) { continue; }
@@ -72,21 +72,21 @@ def find_argument_escapes(layout: program_layout) : _int64 {
         if(arguments[f] > MAX_TRACKED_ARGUMENTS) { arguments[f] = MAX_TRACKED_ARGUMENTS; }
         kept[f] = (one << arguments[f]) - 1;
     }
-    changed : _int64 = 1;
+    changed : long = 1;
     while(changed == 1) {
         changed = 0;
-        for(f : _int64 = 0; f < count; f++) {
+        for(f : long = 0; f < count; f++) {
             if(kept[f] == 0) { continue; }
             code : ir_function = layout.functions.at(f).ir!!;
-            now_kept : _int64 = kept[f] & arguments_kept_in(code, arguments[f], kept, count);
+            now_kept : long = kept[f] & arguments_kept_in(code, arguments[f], kept, count);
             if(now_kept != kept[f]) {
                 kept[f] = now_kept;
                 changed = 1;
             }
         }
     }
-    all_in : _int64 = 0;
-    for(f : _int64 = 0; f < count; f++) {
+    all_in : long = 0;
+    for(f : long = 0; f < count; f++) {
         layout.functions.at(f).of.optimizer_kept_in = kept[f];
         if(arguments[f] > 0 && kept[f] == (one << arguments[f]) - 1) { all_in++; }
     }
@@ -94,27 +94,27 @@ def find_argument_escapes(layout: program_layout) : _int64 {
 }
 
 /** the arguments (slots 0 .. arguments - 1) of this code that no instruction lets escape, as bits */
-def arguments_kept_in(code: ir_function, arguments: _int64, kept: _int64[], functions: _int64) : _int64 {
-    one : _int64 = 1;
-    result : _int64 = (one << arguments) - 1;
-    total : _int64 = code.instructions.size();
-    for(i : _int64 = 0; i < total && result != 0; i++) {
+def arguments_kept_in(code: ir_function, arguments: long, kept: long[], functions: long) : long {
+    one : long = 1;
+    result : long = (one << arguments) - 1;
+    total : long = code.instructions.size();
+    for(i : long = 0; i < total && result != 0; i++) {
         made := code.instructions.at(i);
-        kind : _int64 = made.kind;
+        kind : long = made.kind;
         if(kind == IR_CALL && made.number == CALL_HOW_DIRECT && made.declaration != null) {
             // passed on: it stays in when it stays in there
-            address : _int64 = made.declaration!!.address;
-            theirs : _int64 = 0;
+            address : long = made.declaration!!.address;
+            theirs : long = 0;
             if(address >= 0 && address < functions) { theirs = kept[address]; }
-            for(k : _int64 = 0; made.arguments != null && k < made.arguments!!.count; k++) {
-                slot : _int64 = made.arguments!!.at(k);
+            for(k : long = 0; made.arguments != null && k < made.arguments!!.count; k++) {
+                slot : long = made.arguments!!.at(k);
                 if(slot < 0 || slot >= arguments) { continue; }
                 if(k >= MAX_TRACKED_ARGUMENTS || (theirs & (one << k)) == 0) { result = without(result, one << slot); }
             }
             continue;
         }
-        k : _int64 = 0;
-        read : _int64 = slot_read(made, 0);
+        k : long = 0;
+        read : long = slot_read(made, 0);
         while(read >= 0) {
             if(read < arguments && !stays_in_as(made, k)) { result = without(result, one << read); }
             k++;
@@ -125,8 +125,8 @@ def arguments_kept_in(code: ir_function, arguments: _int64, kept: _int64[], func
 }
 
 /** does the k-th slot the instruction reads only USE the object there (the header says how), without keeping a reference? */
-def stays_in_as(made: ir_instruction, k: _int64) : _int64 {
-    kind : _int64 = made.kind;
+def stays_in_as(made: ir_instruction, k: long) : long {
+    kind : long = made.kind;
     if(kind == IR_GET_FIELD || kind == IR_GET_ELEMENT || kind == IR_LENGTH || kind == IR_IS_NULL || kind == IR_SAME_OBJECT
        || kind == IR_IS || kind == IR_CLASS_OF || kind == IR_CAST || kind == IR_LOCK || kind == IR_UNLOCK || kind == IR_NOT_NULL
        || kind == IR_IDENTITY) {

@@ -42,7 +42,7 @@ import (
  *      shows as wrong bytecode or a crash of the code generator.
  */
 class unknown_count {
-    silent : _int64 = 0;            // error-typed expressions in files without a reported error
+    silent : long = 0;            // error-typed expressions in files without a reported error
     first_silent : bound_expression?;   // the first one found, to show where to look
     first_in_file : list<bound_expression>; // the first one of each file (E0991 is reported once per file)
     files_seen : hash_map<string, string>;  // the files first_in_file has one for
@@ -66,7 +66,7 @@ def count_unknown_expressions(session: analysis_session) : unknown_count {
     prog : sharp_program = session.prog;
 
     functions : list<sharp_function> = session.analysed_functions;
-    for(i : _int64 = 0; i < functions.size(); i++) {
+    for(i : long = 0; i < functions.size(); i++) {
         function := functions.at(i);
         if(with_errors.has(function.unit.file)) { continue; }
         // The text the compiler wrote for `mock<t>()` / `subject<t>()`: what it could not work
@@ -77,15 +77,15 @@ def count_unknown_expressions(session: analysis_session) : unknown_count {
         if(function.bound_body != null) { count_in_statement(function.bound_body!!, counted); }
         if(function.bound_base_call != null) { count_in_expression(function.bound_base_call!!, counted); }
     }
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+    for(i : long = 0; i < prog.module_list.size(); i++) {
         module := prog.module_list.at(i);
-        for(j : _int64 = 0; j < module.fields.size(); j++) { count_in_field(module.fields.at(j), with_errors, counted); }
+        for(j : long = 0; j < module.fields.size(); j++) { count_in_field(module.fields.at(j), with_errors, counted); }
     }
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) { count_in_class(prog.all_classes.at(i), with_errors, counted); }
-    for(i : _int64 = 0; i < prog.generic_instances.size(); i++) { count_in_class(prog.generic_instances.at(i), with_errors, counted); }
-    for(i : _int64 = 0; i < prog.components.size(); i++) {
+    for(i : long = 0; i < prog.all_classes.size(); i++) { count_in_class(prog.all_classes.at(i), with_errors, counted); }
+    for(i : long = 0; i < prog.generic_instances.size(); i++) { count_in_class(prog.generic_instances.at(i), with_errors, counted); }
+    for(i : long = 0; i < prog.components.size(); i++) {
         definitions := prog.components.at(i).definitions;
-        for(j : _int64 = 0; j < definitions.size(); j++) {
+        for(j : long = 0; j < definitions.size(); j++) {
             definition := definitions.at(j);
             if(definition.value != null && !with_errors.has(definition.unit.file)) { count_in_expression(definition.value!!, counted); }
         }
@@ -96,9 +96,9 @@ def count_unknown_expressions(session: analysis_session) : unknown_count {
 /** the field values and enum values of one class (its function bodies are in the session's list) */
 def count_in_class(declared: sharp_class, with_errors: files_with_errors, counted: unknown_count) {
     if(declared.bodies_analysed == 0 || declared.is_open()) { return; }
-    for(i : _int64 = 0; i < declared.fields.size(); i++) { count_in_field(declared.fields.at(i), with_errors, counted); }
+    for(i : long = 0; i < declared.fields.size(); i++) { count_in_field(declared.fields.at(i), with_errors, counted); }
     if(with_errors.has(declared.unit.file)) { return; }
-    for(i : _int64 = 0; i < declared.enum_values.size(); i++) {
+    for(i : long = 0; i < declared.enum_values.size(); i++) {
         value := declared.enum_values.at(i);
         if(value.bound_value != null) { count_in_expression(value.bound_value!!, counted); }
     }
@@ -156,10 +156,10 @@ def drain_expressions(counted: unknown_count) {
  */
 class files_with_errors {
     files := new hash_map<string, string>();
-    count : _int64 = 0;
+    count : long = 0;
 
     /** was an error reported in this file? */
-    def has(file: string) : _int64 {
+    def has(file: string) : long {
         if(count == 0) { return 0; }
         return files.at(file) != null;
     }
@@ -168,7 +168,7 @@ class files_with_errors {
 /** the files in which the problems reported so far include an error */
 def files_with_errors_in(problems: list<diagnostic>) : files_with_errors {
     found := new files_with_errors();
-    for(i : _int64 = 0; i < problems.size(); i++) {
+    for(i : long = 0; i < problems.size(); i++) {
         d := problems.at(i);
         if(d.severity == SEVERITY_WARNING) { continue; }
         found.files.put(d.file, d.file);
@@ -183,14 +183,14 @@ def files_with_errors_in(problems: list<diagnostic>) : files_with_errors {
  */
 def check_completeness(session: analysis_session) : unknown_count {
     counted := count_unknown_expressions(session);
-    for(i : _int64 = 0; i < counted.first_in_file.size(); i++) {
+    for(i : long = 0; i < counted.first_in_file.size(); i++) {
         report_silent_unknown(session, counted.first_in_file.at(i), counted.silent);
     }
     return counted;
 }
 
 /** E0991 at one expression the analysis left without a type */
-def report_silent_unknown(session: analysis_session, expression: bound_expression, total: _int64) {
+def report_silent_unknown(session: analysis_session, expression: bound_expression, total: long) {
     file := session.prog.file_of(expression.unit);
     if(file == null) { return; }
     context := new analysis_context(session, file!!);
@@ -208,7 +208,7 @@ def unknown_line(counted: unknown_count) : string {
     if(counted.first_silent != null) {
         first : bound_expression = counted.first_silent!!;
         p : parse_state = first.unit.parsed!!;
-        offset : _int64 = p.start_of(p.tree.tokens!![first.node]);
+        offset : long = p.start_of(p.tree.tokens!![first.node]);
         text = text + "; the first: " + first.unit.file + ":" + line_of(p.table, offset) + ":" + column_of(p.table, offset);
     }
     return text;

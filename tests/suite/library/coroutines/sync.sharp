@@ -23,9 +23,9 @@ import (
  */
 
 class plain {
-    value : decimal = 0;
-    peak : decimal = 0;
-    inside : decimal = 0;
+    value : double = 0;
+    peak : double = 0;
+    inside : double = 0;
     order : string = "";
 }
 
@@ -37,12 +37,12 @@ tracker := new plain();
 tracker_lock := new mutex();
 never_reached := new atomic_int();
 finished := new atomic_int();
-warmed_up : decimal = 0;          // warm_up() runs once in the program, before the first test of this file
+warmed_up : double = 0;          // warm_up() runs once in the program, before the first test of this file
 
 /** read, give others a turn, write back: loses updates unless the mutex really excludes */
 def slow_increment() {
     guard.acquire();
-    seen : decimal = shared.value;
+    seen : double = shared.value;
     yield();
     shared.value = seen + 1;
     guard.release();
@@ -56,7 +56,7 @@ def slow_increment() {
  */
 def sleepy_increment() {
     guard.acquire();
-    seen : decimal = shared.value;
+    seen : double = shared.value;
     delay(1);
     shared.value = seen + 1;
     guard.release();
@@ -100,7 +100,7 @@ def warm_up() {
     if(warmed_up == 1) { return; }
     warmed_up = 1;
     run_blocking({ ->
-        for(i : decimal = 0; i < 30; i++) {
+        for(i : double = 0; i < 30; i++) {
             w := deferred { delay(1); return 10; };
             w.await();
             k := launch({ -> yield(); delay(1); });
@@ -114,7 +114,7 @@ def warm_up() {
 
     m := new mutex();
     s := new semaphore(1);
-    for(i : decimal = 0; i < 30; i++) {
+    for(i : double = 0; i < 30; i++) {
         m.acquire();
         m.release();
         m.try_acquire();
@@ -185,7 +185,7 @@ tests "suite.library.coroutines.sync" {
 
         test "10,000 coroutines on the pool each incremented once" {
             coroutine_scope({ ->
-                for(i : decimal = 0; i < 10000; i++) {
+                for(i : double = 0; i < 10000; i++) {
                     launch_on(dispatchers.default_pool(), { -> never_reached.increment(); });
                 }
             });
@@ -268,7 +268,7 @@ tests "suite.library.coroutines.sync" {
         // held across a suspension point, on one thread
         test "500 read-yield-write increments under a mutex (one thread)" {
             run_blocking({ ->
-                for(i : decimal = 0; i < 500; i++) {
+                for(i : double = 0; i < 500; i++) {
                     launch({ -> slow_increment(); });
                 }
             });
@@ -277,7 +277,7 @@ tests "suite.library.coroutines.sync" {
 
         test "300 read-sleep-write increments under a mutex (pool)" {
             coroutine_scope({ ->
-                for(i : decimal = 0; i < 300; i++) {
+                for(i : double = 0; i < 300; i++) {
                     launch_on(dispatchers.default_pool(), { -> sleepy_increment(); });
                 }
             });
@@ -287,7 +287,7 @@ tests "suite.library.coroutines.sync" {
         // 10,000 coroutines, with_lock, an unsynchronised counter
         test "10,000 coroutines each added 1 under with_lock, and the mutex is free with nobody waiting at the end" {
             coroutine_scope({ ->
-                for(i : decimal = 0; i < 10000; i++) {
+                for(i : double = 0; i < 10000; i++) {
                     launch_on(dispatchers.default_pool(), { -> quick_increment(); });
                 }
             });
@@ -298,7 +298,7 @@ tests "suite.library.coroutines.sync" {
 
         // first come first served: on one thread the order of arrival is the order of launching
         test "waiters got the mutex in the order they arrived" {
-            waiting : decimal = 0;
+            waiting : double = 0;
             run_blocking({ ->
                 guard.acquire();
                 launch({ -> queue_up("a"); });
@@ -387,7 +387,7 @@ tests "suite.library.coroutines.sync" {
         // never more inside than permits
         test "600 coroutines went through a gate of 3, never more than 3 inside" {
             coroutine_scope({ ->
-                for(i : decimal = 0; i < 600; i++) {
+                for(i : double = 0; i < 600; i++) {
                     launch_on(dispatchers.default_pool(), { -> through_the_gate(); });
                 }
             });
@@ -400,8 +400,8 @@ tests "suite.library.coroutines.sync" {
 
         // zero permits: a signal
         test "zero permits: two coroutines wait for the signal and are woken by release, which adds no permit" {
-            waiting : decimal = 0;
-            finished_before : decimal = 0 - 1;
+            waiting : double = 0;
+            finished_before : double = 0 - 1;
             run_blocking({ ->
                 launch({ -> signal.acquire(); finished.increment(); });
                 launch({ -> signal.acquire(); finished.increment(); });

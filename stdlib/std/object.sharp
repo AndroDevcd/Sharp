@@ -32,7 +32,7 @@ stable class _object_ : printable, unique {
      * map or elements of a set writes its own, from what makes two of them
      * equal.
      */
-    override def hash_code() : _int64 {
+    override def hash_code() : long {
         /* must be implemented at a higher level */
         return 1;
     }
@@ -43,12 +43,12 @@ stable class _object_ : printable, unique {
      * is gone may get the old one's. Not a hash of what it holds: two equal objects have two
      * numbers. (Java: System.identityHashCode; what `point@1b6d3586` is made of.)
      */
-    def identity_hash() : _int64 {
+    def identity_hash() : long {
         return identity_hash_of(self);      // (the VM is asked in platform/kernel/memory/object.sharp)
     }
 
 
-    override def guid() : int {
+    override def guid() : int_ref {
         return global_guid.increment() - 1;
     }
 }

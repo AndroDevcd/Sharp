@@ -15,9 +15,9 @@ mod std;
  * is put in line by line - every line of it at the place the `${ }` stands -
  * and when it is empty its whole line is left out:
  *
- *      fields = "x : _int64;\ny : _int64;"         class point {
- *                                                      x : _int64;
- *                                                      y : _int64;
+ *      fields = "x : long;\ny : long;"         class point {
+ *                                                      x : long;
+ *                                                      y : long;
  *                                                  }
  *
  *      fields = ""                                 class point {
@@ -35,18 +35,18 @@ class text_block {
      *
      * A value that ends with a line's end keeps it, with no spaces after it.
      */
-    static def lines(value: string, spaces: _int64, ends_line: _int64) : string {
-        size : _int64 = value.size();
+    static def lines(value: string, spaces: long, ends_line: long) : string {
+        size : long = value.size();
         if(size == 0) { return ""; }
         if(spaces == 0 && ends_line == 0) { return value; }
 
         made := new string_builder();
-        for(k : _int64 = 0; k < spaces; k++) { made.append_char(' '); }
-        for(i : _int64 = 0; i < size; i++) {
-            c : _int64 = value.at(i).value;
+        for(k : long = 0; k < spaces; k++) { made.append_char(' '); }
+        for(i : long = 0; i < size; i++) {
+            c : long = value.at(i);
             made.append_char(c);
             if(c == '\n' && i + 1 < size) {
-                for(k : _int64 = 0; k < spaces; k++) { made.append_char(' '); }
+                for(k : long = 0; k < spaces; k++) { made.append_char(' '); }
             }
         }
         if(ends_line == 1) { made.append_char('\n'); }

@@ -24,28 +24,28 @@ import (
  */
 
 // ---- what an operand is
-const ASM_REGISTER : _int64 = 1;    // ebx, adx ...             register: its name
-const ASM_NUMBER   : _int64 = 2;    // 12, -1, 'c', true        number
-const ASM_TEXT     : _int64 = 3;    // "text"                   text
-const ASM_LABEL    : _int64 = 4;    // @again                   label: its position in bound_asm.labels
-const ASM_LOCAL    : _int64 = 5;    // [count]                  variable
-const ASM_FIELD    : _int64 = 6;    // [total], $c[total]       field
-const ASM_FUNCTION : _int64 = 7;    // [run], $c[run]           function (its address)
-const ASM_CLASS    : _int64 = 8;    // $thread                  class_of
+const ASM_REGISTER : long = 1;    // ebx, adx ...             register: its name
+const ASM_NUMBER   : long = 2;    // 12, -1, 'c', true        number
+const ASM_TEXT     : long = 3;    // "text"                   text
+const ASM_LABEL    : long = 4;    // @again                   label: its position in bound_asm.labels
+const ASM_LOCAL    : long = 5;    // [count]                  variable
+const ASM_FIELD    : long = 6;    // [total], $c[total]       field
+const ASM_FUNCTION : long = 7;    // [run], $c[run]           function (its address)
+const ASM_CLASS    : long = 8;    // $thread                  class_of
 
 /** one operand of an instruction; which fields mean something depends on `kind` */
 class bound_asm_operand {
-    kind : _int64;
+    kind : long;
     register : string = "";
-    number : _int64 = 0;
+    number : long = 0;
     text : string = "";
-    label : _int64 = 0;
+    label : long = 0;
     variable : local_variable?;
     field : sharp_field?;
     function : sharp_function?;
     class_of : sharp_class?;
 
-    bound_asm_operand(kind: _int64) {
+    bound_asm_operand(kind: long) {
         self->kind = kind;
     }
 }
@@ -53,10 +53,10 @@ class bound_asm_operand {
 /** one line of the block: an instruction with its operands, or a label (`.again:`) */
 class bound_asm_instruction base bound_node {
     mnemonic : string;                          // "movi"; for a label its name
-    is_label : _int64 = 0;
+    is_label : long = 0;
     operands : list<bound_asm_operand>;
 
-    bound_asm_instruction(unit: source_unit, node: _int64, mnemonic: string) -> base(BS_ASM, unit, node) {
+    bound_asm_instruction(unit: source_unit, node: long, mnemonic: string) -> base(BS_ASM, unit, node) {
         self->mnemonic = mnemonic;
         operands = new list<bound_asm_operand>();
     }
@@ -67,7 +67,7 @@ class bound_asm base bound_statement {
     instructions : list<bound_asm_instruction>;
     labels : list<string>;
 
-    bound_asm(unit: source_unit, node: _int64) -> base(BS_ASM, unit, node) {
+    bound_asm(unit: source_unit, node: long) -> base(BS_ASM, unit, node) {
         instructions = new list<bound_asm_instruction>();
         labels = new list<string>();
     }

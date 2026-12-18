@@ -109,9 +109,9 @@ class generator_target {
     of_class : sharp_class?;
     of_module : sharp_module?;
     unit : source_unit;             // where it is said about: the class's file, or the file of the module's annotated function
-    node : _int64;                  // ... and the name there: the class's, or that function's
+    node : long;                  // ... and the name there: the class's, or that function's
 
-    generator_target(of_class: sharp_class?, of_module: sharp_module?, unit: source_unit, node: _int64) {
+    generator_target(of_class: sharp_class?, of_module: sharp_module?, unit: source_unit, node: long) {
         self->of_class = of_class;
         self->of_module = of_module;
         self->unit = unit;
@@ -141,8 +141,8 @@ class class_book {
     classes := new list<sharp_class>();
 
     /** the number of `found` in the book (its place), adding it when it is new */
-    def number_of(found: sharp_class) : _int64 {
-        for(i : _int64 = 0; i < classes.size(); i++) {
+    def number_of(found: sharp_class) : long {
+        for(i : long = 0; i < classes.size(); i++) {
             if(classes.at(i) == found) { return i; }
         }
         classes.add(found);
@@ -159,16 +159,16 @@ class found_generator {
     annotation : sharp_declaration;
     targets := new list<generator_target>();
     all_targets := new list<generator_target>();
-    first_target : _int64 = 0;          // the number its first class has among all that are described
+    first_target : long = 0;          // the number its first class has among all that are described
 
     // THE ORDER (std.generate: ordering.sharp, repeat.sharp): it runs in a round after `after`, each edge
     // read from an `@after` of its own or an `@before` of the other (the N_ANNOTATION and its unit, for
     // the message of a circle); `repeats`: `@repeat`. `level` is its round by the edges, from 0.
     after := new list<found_generator>();
-    after_nodes := new list<_int64>();
+    after_nodes := new list<long>();
     after_units := new list<source_unit>();
-    repeats : _int64 = 0;
-    level : _int64 = 0 - 1;
+    repeats : long = 0;
+    level : long = 0 - 1;
 
     found_generator(made_by: sharp_class, annotation: sharp_declaration) {
         self->made_by = made_by;
@@ -191,7 +191,7 @@ class library_generators : code_generator {
     override def name() : string { return "the code written by the program's generators (std.generate)"; }
 
     /** which classes have the annotation, and what each declares, is what a generator is handed */
-    override def needs_declarations() : _int64 { return 1; }
+    override def needs_declarations() : long { return 1; }
 
     /**
      * Is there a generator, AND is its annotation written somewhere? Asked in
@@ -200,19 +200,19 @@ class library_generators : code_generator {
      * text of the files is looked at, and only a file whose text has the
      * annotation's name gets its syntax tree walked for an `@name`.
      */
-    override def has_work(build: code_generation) : _int64 {
+    override def has_work(build: code_generation) : long {
         names := new list<string>();
-        for(i : _int64 = 0; i < build.units.size(); i++) {
+        for(i : long = 0; i < build.units.size(); i++) {
             unit := build.units.at(i);
             if(unit.parsed == null || unit.written_by_compiler == 1 || !unit.text.find("generator<")) { continue; }
             if(unit.file.ends_with("generate/generate.sharp") || unit.file.ends_with("generate\\generate.sharp")) { continue; }
             annotations_of_generators(unit.text, names);
         }
         if(names.size() == 0) { return 0; }
-        for(i : _int64 = 0; i < build.units.size(); i++) {
+        for(i : long = 0; i < build.units.size(); i++) {
             unit := build.units.at(i);
             if(unit.parsed == null || unit.written_by_compiler == 1) { continue; }
-            for(k : _int64 = 0; k < names.size(); k++) {
+            for(k : long = 0; k < names.size(); k++) {
                 if(unit.text.find(names.at(k)) && names_annotation(unit, names.at(k)) == 1) { return 1; }
             }
         }
@@ -223,8 +223,8 @@ class library_generators : code_generator {
     //      takes what a round wrote into the program, declares it again and asks again while `another_round` says so.
     private done_pairs := new list<string>();       // "<generator>|<class>": written for in an earlier round
     private ran := new list<string>();              // the generators that ran at least once
-    private level_now : _int64 = 0;                 // the level whose round comes next (beyond the top: a repeat round)
-    private repeat_rounds : _int64 = 0;             // rounds past the last level, asked for by `@repeat` (ten at most)
+    private level_now : long = 0;                 // the level whose round comes next (beyond the top: a repeat round)
+    private repeat_rounds : long = 0;             // rounds past the last level, asked for by `@repeat` (ten at most)
     private last_written : string = "";             // the class the last round wrote for last ("apple_generator for fuji"), for the runaway message
     private annotation_names := new list<string>(); // the names of every generator's annotation, to see whether a round wrote any
     private unit_names := new list<string>();       // the names of every unit written so far, over all rounds: a unit is found again by its name, so no two may share one
@@ -235,12 +235,12 @@ class library_generators : code_generator {
         all := generators_of(prog);
         if(all.size() == 0) { return; }
         annotation_names.clear();
-        for(i : _int64 = 0; i < all.size(); i++) { annotation_names.add(all.at(i).annotation.name); }
+        for(i : long = 0; i < all.size(); i++) { annotation_names.add(all.at(i).annotation.name); }
 
         // the order: the edges, their levels - and a circle stops everything before any generator runs
         ordering_problems := new list<diagnostic>();
         read_ordering(prog, all, ordering_problems);
-        top : _int64 = assign_levels(all, ordering_problems);
+        top : long = assign_levels(all, ordering_problems);
         if(ordering_problems.size() > 0) {
             build.problems.add_all(ordering_problems);
             return;
@@ -249,16 +249,16 @@ class library_generators : code_generator {
         // what each is handed this round: the classes it has not written for yet - its own level's round, or a
         // repeat; a generator that already ran and does not repeat may not get new classes (repeat.sharp)
         generators := new list<found_generator>();
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             found := all.at(i);
             found.targets.clear();
-            for(k : _int64 = 0; k < found.all_targets.size(); k++) {
+            for(k : long = 0; k < found.all_targets.size(); k++) {
                 target := found.all_targets.at(k);
                 if(!done_pairs.contains(found.full_name() + "|" + target_key(target))) { found.targets.add(target); }
             }
             // (a class written in some generator's `on_finish` is after the rounds: no generator runs over it)
             kept := new list<generator_target>();
-            for(k : _int64 = 0; k < found.targets.size(); k++) {
+            for(k : long = 0; k < found.targets.size(); k++) {
                 target := found.targets.at(k);
                 if(target.unit.written_in_finish == 1) { left_out(build, found, target); } else { kept.add(target); }
             }
@@ -268,11 +268,11 @@ class library_generators : code_generator {
                 generators.add(found);
                 continue;
             }
-            for(k : _int64 = 0; k < found.targets.size(); k++) { left_out(build, found, found.targets.at(k)); }
+            for(k : long = 0; k < found.targets.size(); k++) { left_out(build, found, found.targets.at(k)); }
         }
         if(build.stopped() == 1) { return; }
 
-        is_repeat_round : _int64 = 0;
+        is_repeat_round : long = 0;
         if(level_now > top) { is_repeat_round = 1; }
         if(is_repeat_round == 1 && generators.size() > 0) {
             repeat_rounds++;
@@ -285,7 +285,7 @@ class library_generators : code_generator {
                 return;
             }
         }
-        wrote_annotated : _int64 = 0;
+        wrote_annotated : long = 0;
         if(generators.size() > 0) {
             tag : string = "";                           // (the first round keeps the names of old: generators_main.sharp)
             if(ran_rounds > 0) { tag = "" + (ran_rounds + 1); }
@@ -298,11 +298,11 @@ class library_generators : code_generator {
         if(level_now <= top || wrote_annotated == 1) { build.another_round = 1; }
     }
 
-    private ran_rounds : _int64 = 0;
-    private ran_repeats : _int64 = 0;               // 1: a @repeat generator ran - its `on_finish` comes in a program of its own, after the last round
+    private ran_rounds : long = 0;
+    private ran_repeats : long = 0;               // 1: a @repeat generator ran - its `on_finish` comes in a program of its own, after the last round
 
     /** 1 when the rounds end with a program that calls `on_finish`: a @repeat generator ran (any other's `on_finish` came right after its `on_written`) */
-    def needs_done() : _int64 { return ran_repeats; }
+    def needs_done() : long { return ran_repeats; }
 
     /** "<module>#<class>" or "<module>" of a module's own functions: what a pair done is remembered by */
     private def target_key(target: generator_target) : string {
@@ -316,7 +316,7 @@ class library_generators : code_generator {
      */
     private def left_out(build: code_generation, found: found_generator, target: generator_target) {
         writer : string = target.unit.written_by_generator_name;
-        for(i : _int64 = 0; i < writer.size(); i++) {
+        for(i : long = 0; i < writer.size(); i++) {
             if(writer.substring(i, writer.size()).starts_with(" for ")) { writer = writer.substring(0, i); break; }
         }
         if(writer == "") { writer = "a generator"; }
@@ -341,25 +341,25 @@ class library_generators : code_generator {
      * handed back taken into the build. 1 when what it wrote has some generator's annotation in front of a
      * class (the next round has to look), else 0.
      */
-    private def run_round(build: code_generation, prog: sharp_program, generators: list<found_generator>, tag: string) : _int64 {
+    private def run_round(build: code_generation, prog: sharp_program, generators: list<found_generator>, tag: string) : long {
         described := new list<generator_target>();
-        for(i : _int64 = 0; i < generators.size(); i++) {
+        for(i : long = 0; i < generators.size(); i++) {
             found := generators.at(i);
             found.first_target = described.size();
-            for(k : _int64 = 0; k < found.targets.size(); k++) { described.add(found.targets.at(k)); }
+            for(k : long = 0; k < found.targets.size(); k++) { described.add(found.targets.at(k)); }
         }
 
         // the modules the generators are built from, and the program's files of them
         modules := new list<sharp_module>();
         files := new list<string>();
-        for(i : _int64 = 0; i < generators.size(); i++) {
+        for(i : long = 0; i < generators.size(); i++) {
             if(generators.at(i).targets.size() > 0) { add_module_and_imports(prog, generators.at(i).made_by.module, modules, files); }
         }
         // The standard library reaches a build as a library folder (-L, the installed one) - then it
         // reaches the generators' program the same way - or as plain files on the command line, the
         // way the compiler's own tests hand it over: then every file of it goes along as a file. (All
         // of it, not what is imported: a program needs parts of it that no import names.)
-        for(i : _int64 = 0; i < prog.files.size(); i++) {
+        for(i : long = 0; i < prog.files.size(); i++) {
             file := prog.files.at(i);
             if(file.unit.written_by_compiler == 1 || prog.side_of(file.unit.file) == SIDE_LIBRARY) { continue; }
             module : string = file.module.name;
@@ -370,8 +370,8 @@ class library_generators : code_generator {
         // what the result also depends on, besides the generators' own files: the library's half
         // (std.generate), and this compiler itself. A newer one of either runs them again.
         depends := new list<string>();
-        for(i : _int64 = 0; i < files.size(); i++) { depends.add(files.at(i)); }
-        for(i : _int64 = 0; i < prog.files.size(); i++) {
+        for(i : long = 0; i < files.size(); i++) { depends.add(files.at(i)); }
+        for(i : long = 0; i < prog.files.size(); i++) {
             if(prog.files.at(i).module.name == "std.generate" && prog.files.at(i).unit.written_by_compiler == 0) { depends.add(prog.files.at(i).unit.file); }
         }
         if(runner.compiler_path != "") { depends.add(runner.compiler_path); }
@@ -379,7 +379,7 @@ class library_generators : code_generator {
         book := new class_book();
         main_text : string = program_around(prog, generators, modules, runner.work_folder + "/generators_out" + tag + ".txt", book, 0);
         // the classes that annotations name were described too: what a generator says about one of them is said at that class
-        for(k : _int64 = 0; k < book.classes.size(); k++) {
+        for(k : long = 0; k < book.classes.size(); k++) {
             named := book.classes.at(k);
             described.add(new generator_target(named, null, named.unit, named.node));
         }
@@ -388,21 +388,21 @@ class library_generators : code_generator {
             report_failure(build, generators);
             return 0;
         }
-        written_before : _int64 = build.written.size();
+        written_before : long = build.written.size();
         take_records(build, saved!!, generators, described, unit_names);
-        for(i : _int64 = 0; i < generators.size(); i++) {
+        for(i : long = 0; i < generators.size(); i++) {
             found := generators.at(i);
             if(!ran.contains(found.full_name())) { ran.add(found.full_name()); }
             if(found.repeats == 1) { ran_repeats = 1; }
-            for(k : _int64 = 0; k < found.targets.size(); k++) { done_pairs.add(found.full_name() + "|" + target_key(found.targets.at(k))); }
+            for(k : long = 0; k < found.targets.size(); k++) { done_pairs.add(found.full_name() + "|" + target_key(found.targets.at(k))); }
         }
         // did the round write a class with some generator's annotation in front? (the text alone says it: the next round looks properly)
-        wrote_annotated : _int64 = 0;
-        for(i : _int64 = written_before; i < build.written.size(); i++) {
+        wrote_annotated : long = 0;
+        for(i : long = written_before; i < build.written.size(); i++) {
             unit := build.written.at(i);
             last_written = "`" + unit.written_by_generator_name + "`";
             if(unit.parsed == null) { continue; }
-            for(k : _int64 = 0; k < annotation_names.size(); k++) {
+            for(k : long = 0; k < annotation_names.size(); k++) {
                 if(unit.text.find(annotation_names.at(k)) && names_annotation(unit, annotation_names.at(k)) == 1) { wrote_annotated = 1; }
             }
         }
@@ -423,24 +423,24 @@ class library_generators : code_generator {
         all := generators_of(prog);
         read_ordering(prog, all, new list<diagnostic>());      // (which of them repeat; the edges were checked in the rounds)
         generators := new list<found_generator>();
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             found := all.at(i);
             if(found.repeats == 0 || !ran.contains(found.full_name())) { continue; }
             found.targets.clear();
-            for(k : _int64 = 0; k < found.all_targets.size(); k++) { found.targets.add(found.all_targets.at(k)); }
+            for(k : long = 0; k < found.all_targets.size(); k++) { found.targets.add(found.all_targets.at(k)); }
             if(found.targets.size() > 0) { generators.add(found); }
         }
         if(generators.size() == 0) { return; }
         described := new list<generator_target>();
-        for(i : _int64 = 0; i < generators.size(); i++) {
+        for(i : long = 0; i < generators.size(); i++) {
             found := generators.at(i);
             found.first_target = described.size();
-            for(k : _int64 = 0; k < found.targets.size(); k++) { described.add(found.targets.at(k)); }
+            for(k : long = 0; k < found.targets.size(); k++) { described.add(found.targets.at(k)); }
         }
         modules := new list<sharp_module>();
         files := new list<string>();
-        for(i : _int64 = 0; i < generators.size(); i++) { add_module_and_imports(prog, generators.at(i).made_by.module, modules, files); }
-        for(i : _int64 = 0; i < prog.files.size(); i++) {
+        for(i : long = 0; i < generators.size(); i++) { add_module_and_imports(prog, generators.at(i).made_by.module, modules, files); }
+        for(i : long = 0; i < prog.files.size(); i++) {
             file := prog.files.at(i);
             if(file.unit.written_by_compiler == 1 || prog.side_of(file.unit.file) == SIDE_LIBRARY) { continue; }
             module : string = file.module.name;
@@ -448,14 +448,14 @@ class library_generators : code_generator {
             if(!files.contains(file.unit.file)) { files.add(file.unit.file); }
         }
         depends := new list<string>();
-        for(i : _int64 = 0; i < files.size(); i++) { depends.add(files.at(i)); }
-        for(i : _int64 = 0; i < prog.files.size(); i++) {
+        for(i : long = 0; i < files.size(); i++) { depends.add(files.at(i)); }
+        for(i : long = 0; i < prog.files.size(); i++) {
             if(prog.files.at(i).module.name == "std.generate" && prog.files.at(i).unit.written_by_compiler == 0) { depends.add(prog.files.at(i).unit.file); }
         }
         if(runner.compiler_path != "") { depends.add(runner.compiler_path); }
         book := new class_book();
         main_text : string = program_around(prog, generators, modules, runner.work_folder + "/generators_out_done.txt", book, 1);
-        for(k : _int64 = 0; k < book.classes.size(); k++) {
+        for(k : long = 0; k < book.classes.size(); k++) {
             named := book.classes.at(k);
             described.add(new generator_target(named, null, named.unit, named.node));
         }
@@ -464,7 +464,7 @@ class library_generators : code_generator {
             report_failure(build, generators);
             return;
         }
-        written_before : _int64 = build.written.size();
+        written_before : long = build.written.size();
         take_records(build, saved!!, generators, described, unit_names);
         if(build.written.size() > written_before) { build.another_round = 2; }
     }
@@ -474,9 +474,9 @@ class library_generators : code_generator {
         build.another_round = 0;
         if(build.declared == null) { return; }
         all := generators_of(build.declared!!);
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             found := all.at(i);
-            for(k : _int64 = 0; k < found.all_targets.size(); k++) {
+            for(k : long = 0; k < found.all_targets.size(); k++) {
                 target := found.all_targets.at(k);
                 if(done_pairs.contains(found.full_name() + "|" + target_key(target))) { continue; }
                 left_out(build, found, target);
@@ -485,7 +485,7 @@ class library_generators : code_generator {
     }
 
     private last_failure : string = "";
-    private failed_running : _int64 = 0;        // 1: they were built, and it was RUNNING them that failed
+    private failed_running : long = 0;        // 1: they were built, and it was RUNNING them that failed
 
     /**
      * The generators could not be built, or failed while they ran: say WHAT
@@ -498,7 +498,7 @@ class library_generators : code_generator {
      */
     private def report_failure(build: code_generation, generators: list<found_generator>) {
         first : found_generator = generators.at(0);
-        for(i : _int64 = 0; i < generators.size(); i++) {
+        for(i : long = 0; i < generators.size(); i++) {
             if(generators.at(i).targets.size() > 0) { first = generators.at(i); break; }
         }
         printed : string = without_carriage_returns(last_failure);
@@ -511,19 +511,19 @@ class library_generators : code_generator {
             return;
         }
 
-        said : _int64 = 0;
+        said : long = 0;
         lines : list<string> = lines_of(printed);
-        for(i : _int64 = 0; i < lines.size(); i++) {
+        for(i : long = 0; i < lines.size(); i++) {
             line : string = lines.at(i);
             if(!line.starts_with("error[")) { continue; }
-            close : _int64 = index_of(line, "]: ");
+            close : long = index_of(line, "]: ");
             if(close < 0) { continue; }
             code : string = line.substring(6, close);
             message : string = line.substring(close + 3, line.size());
             // the place: the next line that has `-->`, as `path:line:column`
             place : string = "";
-            for(k : _int64 = i + 1; k < lines.size() && k < i + 4; k++) {
-                arrow : _int64 = index_of(lines.at(k), "--> ");
+            for(k : long = i + 1; k < lines.size() && k < i + 4; k++) {
+                arrow : long = index_of(lines.at(k), "--> ");
                 if(arrow >= 0) { place = lines.at(k).substring(arrow + 4, lines.at(k).size()); break; }
             }
             there := error_at_place(build, place, "while the program's generators were built: " + message + "   [" + code + "]");
@@ -546,27 +546,27 @@ class library_generators : code_generator {
     /** an E0718 at `path:line:column` of one of the build's own files; null when the place is in no file of it */
     private def error_at_place(build: code_generation, place: string, message: string) : diagnostic? {
         // the last two `:` cut off the line and the column (a Windows path has one of its own)
-        second : _int64 = 0 - 1;
-        first : _int64 = 0 - 1;
-        for(i : _int64 = place.size() - 1; i >= 0; i--) {
-            if(place.at(i).value != ':') { continue; }
+        second : long = 0 - 1;
+        first : long = 0 - 1;
+        for(i : long = place.size() - 1; i >= 0; i--) {
+            if(place.at(i) != ':') { continue; }
             if(second < 0) { second = i; }
             else { first = i; break; }
         }
         if(first < 0) { return null; }
         path : string = place.substring(0, first);
-        line : _int64 = number_in(place.substring(first + 1, second));
-        column : _int64 = number_in(place.substring(second + 1, place.size()));
+        line : long = number_in(place.substring(first + 1, second));
+        column : long = number_in(place.substring(second + 1, place.size()));
 
-        for(i : _int64 = 0; i < build.units.size(); i++) {
+        for(i : long = 0; i < build.units.size(); i++) {
             unit := build.units.at(i);
             if(unit.parsed == null || unit.written_by_compiler == 1 || !same_path(unit.file, path)) { continue; }
             p : parse_state = unit.parsed!!;
             if(line < 1 || line > p.table.line_count) { return null; }
-            from : _int64 = p.table.line_starts!![line - 1] + column - 1;
-            to : _int64 = from + 1;
+            from : long = p.table.line_starts!![line - 1] + column - 1;
+            to : long = from + 1;
             // (the whole token that starts there, for the mark under it)
-            for(t : _int64 = 0; t < p.count; t++) {
+            for(t : long = 0; t < p.count; t++) {
                 if(p.start_of(t) == from) { to = p.end_of(t); break; }
                 if(p.start_of(t) > from) { break; }
             }
@@ -597,9 +597,9 @@ class library_generators : code_generator {
             // generators read (code.depends_on) as they were: what it saved still holds
             reads_path : string = saved_path + ".reads";
             if(main_file.exists() && saved_file.exists() && main_file.read_text() == main_text) {
-                since : _int64 = saved_file.last_modified();
-                fresh : _int64 = 1;
-                for(i : _int64 = 0; i < depends.size(); i++) {
+                since : long = saved_file.last_modified();
+                fresh : long = 1;
+                for(i : long = 0; i < depends.size(); i++) {
                     if(new file(depends.at(i)).last_modified() > since) { fresh = 0; }
                 }
                 if(fresh == 1 && !files_read_unchanged(reads_path)) { fresh = 0; }
@@ -614,7 +614,7 @@ class library_generators : code_generator {
             // standard library over as plain files, and a few hundred paths pass the length a command
             // line may have on Windows (the build then cannot even be started).
             listed := new string_builder("");
-            for(i : _int64 = 0; i < files.size(); i++) { listed.append(files.at(i) + "\n"); }
+            for(i : long = 0; i < files.size(); i++) { listed.append(files.at(i) + "\n"); }
             list_path : string = runner.work_folder + "/generators_files" + tag + ".txt";
             new file(list_path).write_text(listed.build());
             command := new string_builder(runner.compiler_command + " " + process.quote(main_path) + " -files " + process.quote(list_path));
@@ -668,10 +668,10 @@ def files_read_unchanged(reads_path: string) : bool {
     reads := new file(reads_path);
     if(!reads.exists()) { return true; }         // (a library from before depends_on: nothing known)
     lines : list<string> = lines_of(reads.read_text());
-    for(i : _int64 = 0; i < lines.size(); i++) {
+    for(i : long = 0; i < lines.size(); i++) {
         line : string = lines.at(i);
         if(line == "") { continue; }
-        tab : _int64 = index_of(line, "\t");
+        tab : long = index_of(line, "\t");
         if(tab < 0) { return false; }           // (a path the compiler never looked at: the run before was cut short)
         look : string = line.substring(0, tab);
         if(look == "changing") { return false; }
@@ -681,13 +681,13 @@ def files_read_unchanged(reads_path: string) : bool {
 }
 
 /** after a run: the paths the generators named, written again with their looks (`saved_time`: when they saved) */
-def note_files_read(reads_path: string, saved_time: _int64) {
+def note_files_read(reads_path: string, saved_time: long) {
     reads := new file(reads_path);
     if(!reads.exists()) { return; }
     lines : list<string> = lines_of(reads.read_text());
     noted := new string_builder("");
     seen := new list<string>();
-    for(i : _int64 = 0; i < lines.size(); i++) {
+    for(i : long = 0; i < lines.size(); i++) {
         path : string = lines.at(i);
         if(path == "" || index_of(path, "\t") >= 0 || seen.contains(path)) { continue; }
         seen.add(path);
@@ -700,16 +700,16 @@ def note_files_read(reads_path: string, saved_time: _int64) {
  * What a path looks like: `none` (not there), `file <size> <time>`, `folder <count> <number>` - or
  * `changing` when something of it was changed at `saved_time` or later (0: not asked).
  */
-def look_of(path: string, saved_time: _int64) : string {
+def look_of(path: string, saved_time: long) : string {
     try {
         place := new file(path);
         if(!place.exists()) { return "none"; }
         if(!place.is_directory()) {
-            time : _int64 = place.last_modified();
+            time : long = place.last_modified();
             if(saved_time > 0 && time >= saved_time) { return "changing"; }
             return "file " + place.size() + " " + time;
         }
-        sum : _int64[] = new _int64[] { 17, 0, 0 };     // the number, how many, 1 when something is changing
+        sum : long[] = new long[] { 17, 0, 0 };     // the number, how many, 1 when something is changing
         add_folder_look(new dir_fs(path), "", saved_time, sum);
         if(sum[2] == 1) { return "changing"; }
         return "folder " + sum[1] + " " + sum[0];
@@ -720,15 +720,15 @@ def look_of(path: string, saved_time: _int64) : string {
 }
 
 /** the look of everything below `dir` of `folder`, added into `sum` (see look_of) */
-def add_folder_look(folder: dir_fs, dir: string, saved_time: _int64, sum: _int64[]) {
+def add_folder_look(folder: dir_fs, dir: string, saved_time: long, sum: long[]) {
     entries : list<fs_entry> = folder.list(dir);
-    for(i : _int64 = 0; i < entries.size(); i++) {
+    for(i : long = 0; i < entries.size(); i++) {
         entry : fs_entry = entries.at(i);
         if(saved_time > 0 && entry.modified >= saved_time) { sum[2] = 1; }
         kind : string = "f";
         if(entry.is_directory) { kind = "d"; }
         said : string = entry.path + "|" + kind + "|" + entry.size + "|" + entry.modified + "\n";
-        for(k : _int64 = 0; k < said.size(); k++) { sum[0] = sum[0] * 31 + said.at(k).value; }
+        for(k : long = 0; k < said.size(); k++) { sum[0] = sum[0] * 31 + said.at(k); }
         sum[1] = sum[1] + 1;
         if(entry.is_directory) { add_folder_look(folder, entry.path, saved_time, sum); }
     }
@@ -737,8 +737,8 @@ def add_folder_look(folder: dir_fs, dir: string, saved_time: _int64, sum: _int64
 /** a text without its carriage returns (what a program printed on Windows ends its lines with two characters) */
 def without_carriage_returns(text: string) : string {
     made := new string_builder("");
-    for(i : _int64 = 0; i < text.size(); i++) {
-        c : _int64 = text.at(i).value;
+    for(i : long = 0; i < text.size(); i++) {
+        c : long = text.at(i);
         if(c != '\r') { made.append_char(c); }
     }
     return made.build();
@@ -747,9 +747,9 @@ def without_carriage_returns(text: string) : string {
 /** the lines of a text */
 def lines_of(text: string) : list<string> {
     lines := new list<string>();
-    from : _int64 = 0;
-    for(i : _int64 = 0; i <= text.size(); i++) {
-        if(i < text.size() && text.at(i).value != '\n') { continue; }
+    from : long = 0;
+    for(i : long = 0; i <= text.size(); i++) {
+        if(i < text.size() && text.at(i) != '\n') { continue; }
         lines.add(text.substring(from, i));
         from = i + 1;
     }
@@ -759,18 +759,18 @@ def lines_of(text: string) : list<string> {
 /** the last line of a text that says something */
 def last_line_of(text: string) : string {
     lines : list<string> = lines_of(text);
-    for(i : _int64 = lines.size() - 1; i >= 0; i--) {
+    for(i : long = lines.size() - 1; i >= 0; i--) {
         if(lines.at(i).trim().size() > 0) { return lines.at(i).trim(); }
     }
     return "(it printed nothing)";
 }
 
 /** where `part` begins in `text`; -1 when it is not in it */
-def index_of(text: string, part: string) : _int64 {
-    for(i : _int64 = 0; i + part.size() <= text.size(); i++) {
-        same : _int64 = 1;
-        for(k : _int64 = 0; k < part.size() && same == 1; k++) {
-            if(text.at(i + k).value != part.at(k).value) { same = 0; }
+def index_of(text: string, part: string) : long {
+    for(i : long = 0; i + part.size() <= text.size(); i++) {
+        same : long = 1;
+        for(k : long = 0; k < part.size() && same == 1; k++) {
+            if(text.at(i + k) != part.at(k)) { same = 0; }
         }
         if(same == 1) { return i; }
     }
@@ -780,9 +780,9 @@ def index_of(text: string, part: string) : _int64 {
 /** the same file, whichever way its path's slashes lean */
 def same_path(a: string, b: string) : bool {
     if(a.size() != b.size()) { return false; }
-    for(i : _int64 = 0; i < a.size(); i++) {
-        x : _int64 = a.at(i).value;
-        y : _int64 = b.at(i).value;
+    for(i : long = 0; i < a.size(); i++) {
+        x : long = a.at(i);
+        y : long = b.at(i);
         if(x == '\\') { x = '/'; }
         if(y == '\\') { y = '/'; }
         if(x != y) { return false; }
@@ -796,15 +796,15 @@ def same_path(a: string, b: string) : bool {
  */
 def annotations_of_generators(text: string, names: list<string>) {
     marker : string = "generator<";
-    for(i : _int64 = 0; i + marker.size() < text.size(); i++) {
-        same : _int64 = 1;
-        for(k : _int64 = 0; k < marker.size() && same == 1; k++) {
-            if(text.at(i + k).value != marker.at(k).value) { same = 0; }
+    for(i : long = 0; i + marker.size() < text.size(); i++) {
+        same : long = 1;
+        for(k : long = 0; k < marker.size() && same == 1; k++) {
+            if(text.at(i + k) != marker.at(k)) { same = 0; }
         }
         if(same == 0) { continue; }
         name := new string_builder("");
-        for(k : _int64 = i + marker.size(); k < text.size(); k++) {
-            c : _int64 = text.at(k).value;
+        for(k : long = i + marker.size(); k < text.size(); k++) {
+            c : long = text.at(k);
             if(c == '>' || c == '\n') { break; }
             if(c == '#' || c == '.') { name = new string_builder(""); }
             else if(c != ' ') { name.append_char(c); }
@@ -815,14 +815,14 @@ def annotations_of_generators(text: string, names: list<string>) {
 }
 
 /** is `@name` written in this file - or an `alias`, which may give the annotation another name? (its syntax tree is walked) */
-def names_annotation(unit: source_unit, name: string) : _int64 {
+def names_annotation(unit: source_unit, name: string) : long {
     p : parse_state = unit.parsed!!;
     tree : syntax_tree = p.tree;
-    for(node : _int64 = 0; node < tree.count; node++) {
-        kind : _int64 = tree.kinds!![node];
+    for(node : long = 0; node < tree.count; node++) {
+        kind : long = tree.kinds!![node];
         if(kind == N_ALIAS) { return 1; }
         if(kind != N_ANNOTATION) { continue; }
-        name_node : _int64 = tree.child_of_kind(node, N_TYPE_NAME);
+        name_node : long = tree.child_of_kind(node, N_TYPE_NAME);
         if(name_node < 0 || tree.last_child!![name_node] < 0) { continue; }
         if(token_text(p.source, p.table, tree.tokens!![tree.last_child!![name_node]]) == name) { return 1; }
     }
@@ -830,12 +830,12 @@ def names_annotation(unit: source_unit, name: string) : _int64 {
 }
 
 /** the last `most` lines of a text */
-def last_lines(text: string, most: _int64) : string {
-    from : _int64 = text.size();
-    lines : _int64 = 0;
+def last_lines(text: string, most: long) : string {
+    from : long = text.size();
+    lines : long = 0;
     while(from > 0 && lines <= most) {
         from--;
-        if(text.at(from).value == '\n' && from < text.size() - 1) { lines++; }
+        if(text.at(from) == '\n' && from < text.size() - 1) { lines++; }
     }
     if(from > 0) { from++; }
     return text.substring(from, text.size());
@@ -850,7 +850,7 @@ def last_lines(text: string, most: _int64) : string {
 def generators_of(prog: sharp_program) : list<found_generator> {
     found := new list<found_generator>();
     classes : list<sharp_class> = prog.all_classes;
-    for(i : _int64 = 0; i < classes.size(); i++) {
+    for(i : long = 0; i < classes.size(); i++) {
         declared := classes.at(i);
         if(declared.kind != D_CLASS || declared.written != declared || declared.is_open() || declared.base_type == null) { continue; }
         if(declared.unit.written_by_compiler == 1) { continue; }
@@ -862,11 +862,11 @@ def generators_of(prog: sharp_program) : list<found_generator> {
 
         generator := new found_generator(declared, annotation!!);
         places := places_annotated_with(prog, annotation!!.full_name());
-        for(k : _int64 = 0; k < places.size(); k++) {
+        for(k : long = 0; k < places.size(); k++) {
             target := target_of(prog, places.at(k));
             if(target == null) { continue; }
-            known : _int64 = 0;
-            for(t : _int64 = 0; t < generator.all_targets.size(); t++) {
+            known : long = 0;
+            for(t : long = 0; t < generator.all_targets.size(); t++) {
                 other := generator.all_targets.at(t);
                 if(other.of_class == target!!.of_class && other.of_module == target!!.of_module) { known = 1; }
             }
@@ -875,7 +875,7 @@ def generators_of(prog: sharp_program) : list<found_generator> {
             generator.all_targets.add(target!!);
         }
         // in the order of the full names: a build is the same every time, whatever order the files came in
-        at : _int64 = found.size();
+        at : long = found.size();
         while(at > 0 && name_before(generator.full_name(), found.at(at - 1).full_name()) == 1) { at--; }
         found.insert(at, generator);
     }
@@ -883,10 +883,10 @@ def generators_of(prog: sharp_program) : list<found_generator> {
 }
 
 /** 1 when `a` comes before `b`, character by character (a shorter text that is the start of the other comes first) */
-def name_before(a: string, b: string) : _int64 {
-    for(i : _int64 = 0; i < a.size() && i < b.size(); i++) {
-        x : _int64 = a.at(i).value;
-        y : _int64 = b.at(i).value;
+def name_before(a: string, b: string) : long {
+    for(i : long = 0; i < a.size() && i < b.size(); i++) {
+        x : long = a.at(i);
+        y : long = b.at(i);
         if(x != y) { return x < y ? 1 : 0; }
     }
     return a.size() < b.size() ? 1 : 0;
@@ -900,37 +900,37 @@ def name_before(a: string, b: string) : _int64 {
  * that is no generator of the program is an error at the name; a generator named that nothing uses is fine.
  */
 def read_ordering(prog: sharp_program, all: list<found_generator>, problems: list<diagnostic>) {
-    for(g : _int64 = 0; g < all.size(); g++) {
+    for(g : long = 0; g < all.size(); g++) {
         found := all.at(g);
         declared : sharp_declaration = found.made_by;
-        list : _int64 = annotations_node_of(declared);
+        list : long = annotations_node_of(declared);
         file := prog.file_of(found.made_by.unit);
         if(list < 0 || file == null) { continue; }
         p : parse_state = found.made_by.unit.parsed!!;
         tree : syntax_tree = p.tree;
-        for(use : _int64 = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
+        for(use : long = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
             if(tree.kinds!![use] != N_ANNOTATION) { continue; }
             named := annotation_at(prog, file!!, use);
             if(named == null) { continue; }
             full : string = named!!.full_name();
             if(full == "std.generate#repeat") { found.repeats = 1; continue; }
             if(full != "std.generate#after" && full != "std.generate#before") { continue; }
-            arguments : _int64 = tree.child_of_kind(use, N_ARGUMENTS);
+            arguments : long = tree.child_of_kind(use, N_ARGUMENTS);
             if(arguments < 0) { continue; }
-            value : _int64 = tree.first_child!![arguments];
+            value : long = tree.first_child!![arguments];
             if(value >= 0 && tree.kinds!![value] == N_ANNOTATION_VALUE) { value = tree.first_child!![value]; }
             if(value < 0) { continue; }
-            items := new list<_int64>();
+            items := new list<long>();
             if(tree.kinds!![value] == N_ARRAY_LITERAL) {
-                for(item : _int64 = tree.first_child!![value]; item >= 0; item = tree.next_sibling!![item]) { items.add(item); }
+                for(item : long = tree.first_child!![value]; item >= 0; item = tree.next_sibling!![item]) { items.add(item); }
             } else {
                 items.add(value);
             }
-            for(i : _int64 = 0; i < items.size(); i++) {
+            for(i : long = 0; i < items.size(); i++) {
                 written : string = value_as_written(p, items.at(i));
                 other : found_generator? = null;
                 named_class := class_named_by(prog, file!!, written);
-                for(k : _int64 = 0; k < all.size() && named_class != null; k++) {
+                for(k : long = 0; k < all.size() && named_class != null; k++) {
                     if(all.at(k).made_by == named_class!!) { other = all.at(k); }
                 }
                 if(other == null) {
@@ -964,18 +964,18 @@ def read_ordering(prog: sharp_program, all: list<found_generator>, problems: lis
  * after. The whole graph is followed, so a circle of any length is found and reported at the edge that
  * closes it, with the chain; then -1. Else the highest level.
  */
-def assign_levels(all: list<found_generator>, problems: list<diagnostic>) : _int64 {
-    for(i : _int64 = 0; i < all.size(); i++) { all.at(i).level = 0 - 1; }
-    top : _int64 = 0;
-    settled : _int64 = 0;
+def assign_levels(all: list<found_generator>, problems: list<diagnostic>) : long {
+    for(i : long = 0; i < all.size(); i++) { all.at(i).level = 0 - 1; }
+    top : long = 0;
+    settled : long = 0;
     while(settled < all.size()) {
-        progressed : _int64 = 0;
-        for(i : _int64 = 0; i < all.size(); i++) {
+        progressed : long = 0;
+        for(i : long = 0; i < all.size(); i++) {
             found := all.at(i);
             if(found.level >= 0) { continue; }
-            highest : _int64 = 0 - 1;
-            ready : _int64 = 1;
-            for(k : _int64 = 0; k < found.after.size(); k++) {
+            highest : long = 0 - 1;
+            ready : long = 1;
+            for(k : long = 0; k < found.after.size(); k++) {
                 before := found.after.at(k);
                 if(before.level < 0) { ready = 0; break; }
                 if(before.level > highest) { highest = before.level; }
@@ -989,7 +989,7 @@ def assign_levels(all: list<found_generator>, problems: list<diagnostic>) : _int
         if(progressed == 1) { continue; }
         // what is left runs in a circle: follow one from any unsettled generator until a generator comes again
         start : found_generator? = null;
-        for(i : _int64 = 0; i < all.size() && start == null; i++) {
+        for(i : long = 0; i < all.size() && start == null; i++) {
             if(all.at(i).level < 0) { start = all.at(i); }
         }
         report_circle(start!!, problems);
@@ -1001,20 +1001,20 @@ def assign_levels(all: list<found_generator>, problems: list<diagnostic>) : _int
 /** the circle `start` is in (or leads into): "`z` runs after `y`, which runs after ... `a`, which runs after `z`", at the edge that closes it */
 def report_circle(start: found_generator, problems: list<diagnostic>) {
     path := new list<found_generator>();
-    edges := new list<_int64>();                // the edge taken out of each generator of the path (its place in `after`)
+    edges := new list<long>();                // the edge taken out of each generator of the path (its place in `after`)
     current : found_generator = start;
-    for(steps : _int64 = 0; steps < 1000; steps++) {
-        at : _int64 = 0 - 1;
-        for(i : _int64 = 0; i < path.size(); i++) {
+    for(steps : long = 0; steps < 1000; steps++) {
+        at : long = 0 - 1;
+        for(i : long = 0; i < path.size(); i++) {
             if(path.at(i) == current) { at = i; }
         }
         if(at >= 0) {
             // the circle is path[at..]: the edge out of the last one leads back to path[at]
             last := path.at(path.size() - 1);
-            edge : _int64 = edges.at(edges.size() - 1);
+            edge : long = edges.at(edges.size() - 1);
             // last runs after path[at], which runs after path[at + 1], ... which runs after last
             text := new string_builder("the generators run in a circle: `" + last.made_by.name + "` runs after `" + path.at(at).made_by.name + "`");
-            for(i : _int64 = at + 1; i < path.size() - 1; i++) {
+            for(i : long = at + 1; i < path.size() - 1; i++) {
                 text.append(", which runs after `" + path.at(i).made_by.name + "`");
             }
             text.append(", which runs after `" + last.made_by.name + "`");
@@ -1025,8 +1025,8 @@ def report_circle(start: found_generator, problems: list<diagnostic>) {
         }
         path.add(current);
         // the next: an edge to a generator without a level (one of the circle, or on the way to it)
-        next : _int64 = 0 - 1;
-        for(k : _int64 = 0; k < current.after.size(); k++) {
+        next : long = 0 - 1;
+        for(k : long = 0; k < current.after.size(); k++) {
             if(current.after.at(k).level < 0) { next = k; break; }
         }
         if(next < 0) { return; }
@@ -1045,13 +1045,13 @@ def target_of(prog: sharp_program, place: annotated_place) : generator_target? {
     if(itself != null) { return new generator_target(itself, null, itself!!.unit, itself!!.node); }
 
     tree : syntax_tree = place.unit.parsed!!.tree;
-    member : _int64 = place.node;
+    member : long = place.node;
     // a parameter: the function or constructor it belongs to (N_PARAMETER under N_PARAMETERS under it)
     if(tree.kinds!![member] == N_PARAMETER && tree.parents!![member] >= 0) { member = tree.parents!![tree.parents!![member]]; }
     if(member < 0) { return null; }
 
     classes : list<sharp_class> = prog.all_classes;
-    for(i : _int64 = 0; i < classes.size(); i++) {
+    for(i : long = 0; i < classes.size(); i++) {
         declared := classes.at(i);
         if(declared.written != declared || (declared.unit.written_by_compiler == 1 && declared.unit.written_by_generator == 0)) { continue; }
         if(has_member_at(declared, place.unit, member) == 1) { return new generator_target(declared, null, declared.unit, declared.node); }
@@ -1064,14 +1064,14 @@ def target_of(prog: sharp_program, place: annotated_place) : generator_target? {
 }
 
 /** is the declaration at `node` of `unit` a field, a function or a constructor of this class? */
-def has_member_at(declared: sharp_class, unit: source_unit, node: _int64) : _int64 {
-    for(i : _int64 = 0; i < declared.fields.size(); i++) {
+def has_member_at(declared: sharp_class, unit: source_unit, node: long) : long {
+    for(i : long = 0; i < declared.fields.size(); i++) {
         if(declared.fields.at(i).node == node && declared.fields.at(i).unit == unit) { return 1; }
     }
-    for(i : _int64 = 0; i < declared.functions.size(); i++) {
+    for(i : long = 0; i < declared.functions.size(); i++) {
         if(declared.functions.at(i).node == node && declared.functions.at(i).unit == unit) { return 1; }
     }
-    for(i : _int64 = 0; i < declared.constructors.size(); i++) {
+    for(i : long = 0; i < declared.constructors.size(); i++) {
         if(declared.constructors.at(i).node == node && declared.constructors.at(i).unit == unit) { return 1; }
     }
     return 0;
@@ -1079,15 +1079,15 @@ def has_member_at(declared: sharp_class, unit: source_unit, node: _int64) : _int
 
 /** `module` and what its files import, and theirs: each once; and the program's own files of them (a library's come with -L) */
 def add_module_and_imports(prog: sharp_program, module: sharp_module, modules: list<sharp_module>, files: list<string>) {
-    for(i : _int64 = 0; i < modules.size(); i++) {
+    for(i : long = 0; i < modules.size(); i++) {
         if(modules.at(i) == module) { return; }
     }
     modules.add(module);
-    for(i : _int64 = 0; i < prog.files.size(); i++) {
+    for(i : long = 0; i < prog.files.size(); i++) {
         file := prog.files.at(i);
         if(file.module != module || file.unit.written_by_compiler == 1) { continue; }
         if(prog.side_of(file.unit.file) != SIDE_LIBRARY) { files.add(file.unit.file); }
-        for(k : _int64 = 0; k < file.imports.size(); k++) { add_module_and_imports(prog, file.imports.at(k), modules, files); }
+        for(k : long = 0; k < file.imports.size(); k++) { add_module_and_imports(prog, file.imports.at(k), modules, files); }
     }
 }
 
@@ -1096,8 +1096,8 @@ def add_module_and_imports(prog: sharp_program, module: sharp_module, modules: l
 /** text as a Sharp text in quotes */
 def quoted(text: string) : string {
     made := new string_builder("\"");
-    for(i : _int64 = 0; i < text.size(); i++) {
-        c : _int64 = text.at(i).value;
+    for(i : long = 0; i < text.size(); i++) {
+        c : long = text.at(i);
         if(c == '\\') { made.append("\\\\"); }
         else if(c == '"') { made.append("\\\""); }
         else if(c == '$') { made.append("$$"); }
@@ -1113,7 +1113,7 @@ def quoted(text: string) : string {
 /** `new std.generate#declared_type("std#string", 33, "std#string")` for a type as declared (neither given: not written) */
 def type_made(prog: sharp_program, resolved: resolved_type?, written: sharp_type?) : string {
     source : string = "";
-    marks : _int64 = 0;
+    marks : long = 0;
     class_name : string = "";
     more : string = "";         // `.with_annotations(...)`, `.with_argument(...)`: what is known of a class
     if(resolved != null || written != null) {
@@ -1136,7 +1136,7 @@ def type_made(prog: sharp_program, resolved: resolved_type?, written: sharp_type
             if(notes != "") { more = more + `.with_annotations(${quoted(notes)})`; }
             // `list<order>`: order, described the same way
             if(named!!.is_instance() == 1 && named!!.type_arguments != null) {
-                for(i : _int64 = 0; i < named!!.type_arguments!!.size(); i++) {
+                for(i : long = 0; i < named!!.type_arguments!!.size(); i++) {
                     more = more + ".with_argument(" + type_made(prog, named!!.type_arguments!!.at(i), null) + ")";
                 }
             }
@@ -1144,7 +1144,7 @@ def type_made(prog: sharp_program, resolved: resolved_type?, written: sharp_type
                 // an enum: its values by name, in the order they are declared
                 marks += 64;
                 values := new string_builder("");
-                for(i : _int64 = 0; i < named!!.written.enum_values.size(); i++) {
+                for(i : long = 0; i < named!!.written.enum_values.size(); i++) {
                     if(i > 0) { values.append(","); }
                     values.append(named!!.written.enum_values.at(i).name);
                 }
@@ -1161,12 +1161,12 @@ def type_made(prog: sharp_program, resolved: resolved_type?, written: sharp_type
 /** "std.json#json,shop#stored": the annotations in front of a class, each with its module ("" for none) */
 def annotation_names_of(prog: sharp_program, declared: sharp_class) : string {
     of_class : sharp_declaration = declared;
-    list : _int64 = annotations_node_of(of_class);
+    list : long = annotations_node_of(of_class);
     file := prog.file_of(declared.unit);
     if(list < 0 || file == null) { return ""; }
     tree : syntax_tree = declared.unit.parsed!!.tree;
     names := new string_builder("");
-    for(use : _int64 = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
+    for(use : long = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
         if(tree.kinds!![use] != N_ANNOTATION) { continue; }
         named := annotation_at(prog, file!!, use);
         if(named == null) { continue; }
@@ -1180,33 +1180,33 @@ def annotation_names_of(prog: sharp_program, declared: sharp_class) : string {
  * `@shop#json("label") @shop#ignore ` - the annotations in front of a declaration that the generators' program knows, each with its module.
  * `wrote` gets `.wrote("shop#guard", "check", "signed_in")` for every function written as a value (the top of this file).
  */
-def mirrored_annotations(prog: sharp_program, unit: source_unit, list: _int64, modules: list<sharp_module>, wrote: string_builder,
+def mirrored_annotations(prog: sharp_program, unit: source_unit, list: long, modules: list<sharp_module>, wrote: string_builder,
                          around: sharp_class?, book: class_book) : string {
     file := prog.file_of(unit);
     if(list < 0 || file == null) { return ""; }
     p : parse_state = unit.parsed!!;
     tree : syntax_tree = p.tree;
     text := new string_builder("");
-    for(use : _int64 = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
+    for(use : long = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
         if(tree.kinds!![use] != N_ANNOTATION) { continue; }
         named := annotation_at(prog, file!!, use);
         if(named == null) { continue; }
-        known : _int64 = 0;
-        for(i : _int64 = 0; i < modules.size(); i++) {
+        known : long = 0;
+        for(i : long = 0; i < modules.size(); i++) {
             if(modules.at(i) == named!!.module) { known = 1; }
         }
         if(known == 0) { continue; }
 
         text.append("@" + named!!.full_name());
-        arguments : _int64 = tree.child_of_kind(use, N_ARGUMENTS);
+        arguments : long = tree.child_of_kind(use, N_ARGUMENTS);
         if(arguments >= 0 && holds_functions(named!!) == 1) {
             text.append(values_without_functions(prog, file!!, around, p, arguments, named!!, wrote, book));
         } else if(arguments >= 0) {
             // the values as they are written, from the `(` to its `)`
-            open : _int64 = tree.tokens!![arguments];
-            close : _int64 = open;
-            depth : _int64 = 0;
-            for(at : _int64 = open; at < p.count; at++) {
+            open : long = tree.tokens!![arguments];
+            close : long = open;
+            depth : long = 0;
+            for(at : long = open; at < p.count; at++) {
                 if(p.kinds[at] == P_LPAREN) { depth++; }
                 if(p.kinds[at] == P_RPAREN) { depth--; }
                 if(depth == 0) { close = at; break; }
@@ -1223,12 +1223,12 @@ def mirrored_annotations(prog: sharp_program, unit: source_unit, list: _int64, m
  * written, whole: from its first token to the `,` behind it or the bracket that closes the
  * list (a lambda `{ r -> ... }` ends at its own `}`: what it opens it closes).
  */
-def value_as_written(p: parse_state, node: _int64) : string {
-    first : _int64 = first_token_of(p.tree, node);
-    last : _int64 = first;
-    depth : _int64 = 0;
-    for(at : _int64 = first; at < p.count; at++) {
-        kind : _int64 = p.kinds[at];
+def value_as_written(p: parse_state, node: long) : string {
+    first : long = first_token_of(p.tree, node);
+    last : long = first;
+    depth : long = 0;
+    for(at : long = first; at < p.count; at++) {
+        kind : long = p.kinds[at];
         if(depth == 0 && (kind == P_COMMA || kind == P_RPAREN || kind == P_RBRACE || kind == P_RBRACKET)) { break; }
         if(kind == P_LPAREN || kind == P_LBRACE || kind == P_LBRACKET) { depth++; }
         if(kind == P_RPAREN || kind == P_RBRACE || kind == P_RBRACKET) { depth--; }
@@ -1251,14 +1251,14 @@ def enum_class_of(type: resolved_type) : sharp_class? {
  * imports the enum's module becomes `std.keystone#foreign_action.cascade` - the mirror is a program of its
  * own, which does not import what the file imports. An array of them is each item the same way.
  */
-def enum_value_as_written(p: parse_state, node: _int64, type: resolved_type) : string {
+def enum_value_as_written(p: parse_state, node: long, type: resolved_type) : string {
     prefix : string = enum_class_of(type)!!.full_name() + ".";
     if(type.is_array == 0) { return enum_member_as_written(p, node, prefix); }
     tree : syntax_tree = p.tree;
     if(tree.kinds!![node] != N_ARRAY_LITERAL) { return value_as_written(p, node); }
     text := new string_builder("{ ");
-    at : _int64 = 0;
-    for(item : _int64 = tree.first_child!![node]; item >= 0; item = tree.next_sibling!![item]) {
+    at : long = 0;
+    for(item : long = tree.first_child!![node]; item >= 0; item = tree.next_sibling!![item]) {
         if(at > 0) { text.append(", "); }
         text.append(enum_member_as_written(p, item, prefix));
         at++;
@@ -1268,11 +1268,11 @@ def enum_value_as_written(p: parse_state, node: _int64, type: resolved_type) : s
 }
 
 /** `x.y` or `y` written for a value of the enum `prefix` names: the enum's full name, then the value's name */
-def enum_member_as_written(p: parse_state, node: _int64, prefix: string) : string {
+def enum_member_as_written(p: parse_state, node: long, prefix: string) : string {
     written : string = value_as_written(p, node);
-    dot : _int64 = 0 - 1;
-    for(i : _int64 = 0; i < written.size(); i++) {
-        if(written.at(i).value == '.') { dot = i; }
+    dot : long = 0 - 1;
+    for(i : long = 0; i < written.size(); i++) {
+        if(written.at(i) == '.') { dot = i; }
     }
     if(dot < 0) { return written; }
     return prefix + written.substring(dot + 1, written.size());
@@ -1287,22 +1287,22 @@ def enum_member_as_written(p: parse_state, node: _int64, prefix: string) : strin
  * `.` a static function of that class. A name that is found nowhere is described with an empty
  * full name: the compile proper reports it.
  */
-def function_described(prog: sharp_program, file: sharp_file, around: sharp_class?, p: parse_state, node: _int64, type: resolved_type) : string {
+def function_described(prog: sharp_program, file: sharp_file, around: sharp_class?, p: parse_state, node: long, type: resolved_type) : string {
     tree : syntax_tree = p.tree;
     text : string = value_as_written(p, node);
     is_lambda : bool = tree.kinds!![node] == N_LAMBDA;
     full_name : string = "";
     where : string = file.unit.file;
-    line : _int64 = line_of(p.table, p.start_of(first_token_of(tree, node)));
+    line : long = line_of(p.table, p.start_of(first_token_of(tree, node)));
     parameters := new string_builder("");
     signature : list<resolved_type>? = type.parameters;
 
     if(is_lambda) {
         // its parameters as written - their types are the ones the annotation declares (the compiler checks that they are)
-        list : _int64 = tree.child_of_kind(node, N_PARAMETERS);
-        at : _int64 = 0;
+        list : long = tree.child_of_kind(node, N_PARAMETERS);
+        at : long = 0;
         if(list >= 0) {
-            for(parameter : _int64 = tree.first_child!![list]; parameter >= 0; parameter = tree.next_sibling!![parameter]) {
+            for(parameter : long = tree.first_child!![list]; parameter >= 0; parameter = tree.next_sibling!![parameter]) {
                 taken : resolved_type? = null;
                 if(signature != null && at < signature!!.size()) { taken = signature!!.at(at); }
                 parameters.append(`.with_parameter(${quoted(token_text(p.source, p.table, tree.tokens!![parameter]))}, ${type_made(prog, taken, null)})`);
@@ -1318,12 +1318,12 @@ def function_described(prog: sharp_program, file: sharp_file, around: sharp_clas
                 own : parse_state = function!!.unit.parsed!!;
                 line = line_of(own.table, own.start_of(own.tree.tokens!![function!!.node]));
             }
-            for(k : _int64 = 0; k < function!!.parameters.size(); k++) {
+            for(k : long = 0; k < function!!.parameters.size(); k++) {
                 parameter := function!!.parameters.at(k);
                 parameters.append(`.with_parameter(${quoted(parameter.name)}, ${type_made(prog, parameter.value_type, parameter.type)})`);
             }
         } else if(signature != null) {
-            for(k : _int64 = 0; k < signature!!.size(); k++) {
+            for(k : long = 0; k < signature!!.size(); k++) {
                 parameters.append(`.with_parameter(${quoted("p" + k)}, ${type_made(prog, signature!!.at(k), null)})`);
             }
         }
@@ -1341,15 +1341,15 @@ def function_described(prog: sharp_program, file: sharp_file, around: sharp_clas
 def function_named_by(prog: sharp_program, file: sharp_file, around: sharp_class?, text: string, signature: list<resolved_type>?) : sharp_function? {
     name : string = text;
     module : sharp_module? = null;
-    hash : _int64 = 0 - 1;
-    for(i : _int64 = 0; i < name.size(); i++) { if(name.at(i).value == '#') { hash = i; } }
+    hash : long = 0 - 1;
+    for(i : long = 0; i < name.size(); i++) { if(name.at(i) == '#') { hash = i; } }
     if(hash >= 0) {
         module = prog.find_module(name.substring(0, hash));
         if(module == null) { return null; }
         name = name.substring(hash + 1, name.size());
     }
-    dot : _int64 = 0 - 1;
-    for(i : _int64 = 0; i < name.size(); i++) { if(name.at(i).value == '.') { dot = i; } }
+    dot : long = 0 - 1;
+    for(i : long = 0; i < name.size(); i++) { if(name.at(i) == '.') { dot = i; } }
 
     found := new lookup_result();
     if(dot >= 0) {
@@ -1372,7 +1372,7 @@ def function_named_by(prog: sharp_program, file: sharp_file, around: sharp_class
     if(found.kind != FOUND_FUNCTIONS || found.functions == null || found.functions!!.size() == 0) { return null; }
     candidates : list<sharp_function> = found.functions!!;
     if(signature != null) {
-        for(i : _int64 = 0; i < candidates.size(); i++) {
+        for(i : long = 0; i < candidates.size(); i++) {
             if(candidates.at(i).parameters.size() == signature!!.size()) { return candidates.at(i); }
         }
     }
@@ -1380,7 +1380,7 @@ def function_named_by(prog: sharp_program, file: sharp_file, around: sharp_class
 }
 
 /** the place in the book of the class a value names (`user`, `shop#user`, `outer.inner`); -1 when it names none (the compile proper reports that) */
-def class_number(prog: sharp_program, file: sharp_file, around: sharp_class?, p: parse_state, node: _int64, book: class_book) : _int64 {
+def class_number(prog: sharp_program, file: sharp_file, around: sharp_class?, p: parse_state, node: long, book: class_book) : long {
     found := class_named_by(prog, file, value_as_written(p, node));
     if(found == null) { return 0 - 1; }
     return book.number_of(found!!);
@@ -1390,8 +1390,8 @@ def class_number(prog: sharp_program, file: sharp_file, around: sharp_class?, p:
 def class_named_by(prog: sharp_program, file: sharp_file, text: string) : sharp_class? {
     name : string = text;
     module : sharp_module? = null;
-    hash : _int64 = 0 - 1;
-    for(i : _int64 = 0; i < name.size(); i++) { if(name.at(i).value == '#') { hash = i; } }
+    hash : long = 0 - 1;
+    for(i : long = 0; i < name.size(); i++) { if(name.at(i) == '#') { hash = i; } }
     if(hash >= 0) {
         module = prog.find_module(name.substring(0, hash));
         if(module == null) { return null; }
@@ -1399,9 +1399,9 @@ def class_named_by(prog: sharp_program, file: sharp_file, text: string) : sharp_
     }
     // `outer.inner`: the first part by name, the others inside it
     parts := new list<string>();
-    from : _int64 = 0;
-    for(i : _int64 = 0; i <= name.size(); i++) {
-        if(i < name.size() && name.at(i).value != '.') { continue; }
+    from : long = 0;
+    for(i : long = 0; i <= name.size(); i++) {
+        if(i < name.size() && name.at(i) != '.') { continue; }
         if(i > from) { parts.add(name.substring(from, i)); }
         from = i + 1;
     }
@@ -1411,7 +1411,7 @@ def class_named_by(prog: sharp_program, file: sharp_file, text: string) : sharp_
     else { find_in_visible_modules(file, parts.at(0), first); }
     if(first.kind != FOUND_TYPE || first.declaration == null) { return null; }
     current : sharp_declaration = first.declaration!!;
-    for(i : _int64 = 1; i < parts.size(); i++) {
+    for(i : long = 1; i < parts.size(); i++) {
         if(current.members == null) { return null; }
         inside := current.members!!.find_type(parts.at(i));
         if(inside == null) { return null; }
@@ -1425,21 +1425,21 @@ def class_named_by(prog: sharp_program, file: sharp_file, text: string) : sharp_
 def constructor_of_annotation(named: sharp_declaration) : sharp_function? {
     if(named.kind != D_CLASS) { return null; }
     made := named as sharp_class;
-    for(i : _int64 = 0; i < made.constructors.size(); i++) {
+    for(i : long = 0; i < made.constructors.size(); i++) {
         if(made.constructors.at(i).is_synthesized == 0) { return made.constructors.at(i); }
     }
     return null;
 }
 
 /** 1: a function - or an array of functions */
-def is_function_value(type: resolved_type?) : _int64 {
+def is_function_value(type: resolved_type?) : long {
     if(type == null) { return 0; }
     if(type!!.is_array == 1) { return type!!.element_type().kind == RT_FUNCTION; }
     return type!!.kind == RT_FUNCTION;
 }
 
 /** 1: a class (`std.reflect#class_info`) - or an array of them: a value written as the NAME of a class */
-def is_class_value_type(type: resolved_type?) : _int64 {
+def is_class_value_type(type: resolved_type?) : long {
     if(type == null) { return 0; }
     one : resolved_type = type!!;
     if(one.is_array == 1) { one = one.element_type(); }
@@ -1450,10 +1450,10 @@ def is_class_value_type(type: resolved_type?) : _int64 {
 }
 
 /** does the annotation have a value that needs writing for the mirror - a function, a class, or an enum value (its module is not the mirror's), or an array of them? */
-def holds_functions(named: sharp_declaration) : _int64 {
+def holds_functions(named: sharp_declaration) : long {
     constructor := constructor_of_annotation(named);
     if(constructor == null) { return 0; }
-    for(i : _int64 = 0; i < constructor!!.parameters.size(); i++) {
+    for(i : long = 0; i < constructor!!.parameters.size(); i++) {
         type := constructor!!.parameters.at(i).value_type;
         if(is_function_value(type) == 1 || is_class_value_type(type) == 1 || (type != null && enum_class_of(type!!) != null)) { return 1; }
     }
@@ -1465,21 +1465,21 @@ def holds_functions(named: sharp_declaration) : _int64 {
  * replaced by a stand-in the generators' program can compile, and what was written noted in
  * `wrote` (mirrored_annotations).
  */
-def values_without_functions(prog: sharp_program, file: sharp_file, around: sharp_class?, p: parse_state, arguments: _int64,
+def values_without_functions(prog: sharp_program, file: sharp_file, around: sharp_class?, p: parse_state, arguments: long,
                              named: sharp_declaration, wrote: string_builder, book: class_book) : string {
     tree : syntax_tree = p.tree;
     constructor : sharp_function = constructor_of_annotation(named)!!;
     text := new string_builder("(");
-    at : _int64 = 0;
-    for(value : _int64 = tree.first_child!![arguments]; value >= 0; value = tree.next_sibling!![value]) {
+    at : long = 0;
+    for(value : long = tree.first_child!![arguments]; value >= 0; value = tree.next_sibling!![value]) {
         if(at > 0) { text.append(", "); }
         // which value it is: by its name, or by its place
-        index : _int64 = at;
-        written : _int64 = value;
+        index : long = at;
+        written : long = value;
         if(tree.kinds!![value] == N_ANNOTATION_VALUE) {
             name : string = token_text(p.source, p.table, tree.tokens!![value]);
             index = 0 - 1;
-            for(i : _int64 = 0; i < constructor.parameters.size(); i++) {
+            for(i : long = 0; i < constructor.parameters.size(); i++) {
                 if(constructor.parameters.at(i).name == name) { index = i; }
             }
             written = tree.first_child!![value];
@@ -1502,15 +1502,15 @@ def values_without_functions(prog: sharp_program, file: sharp_file, around: shar
             // a class (or classes): the mirror gets a stand-in, the generator the class described (class_book)
             if(type!!.is_array == 1) {
                 if(tree.kinds!![written] == N_ARRAY_LITERAL) {
-                    for(item : _int64 = tree.first_child!![written]; item >= 0; item = tree.next_sibling!![item]) {
-                        number : _int64 = class_number(prog, file, around, p, item, book);
+                    for(item : long = tree.first_child!![written]; item >= 0; item = tree.next_sibling!![item]) {
+                        number : long = class_number(prog, file, around, p, item, book);
                         if(number >= 0) { wrote.append(`.wrote_class(${quoted(named.full_name())}, ${quoted(value_name)}, $number)`); }
                     }
                 }
                 text.append("{ }");
                 continue;
             }
-            number : _int64 = class_number(prog, file, around, p, written, book);
+            number : long = class_number(prog, file, around, p, written, book);
             if(number >= 0) { wrote.append(`.wrote_class(${quoted(named.full_name())}, ${quoted(value_name)}, $number)`); }
             text.append("std#string");           // (a class that is always there: the mirror holds a class, the generator is told which)
             continue;
@@ -1518,7 +1518,7 @@ def values_without_functions(prog: sharp_program, file: sharp_file, around: shar
         if(type!!.is_array == 1) {
             // every function of the array, in its order; the mirror's array is empty
             if(tree.kinds!![written] == N_ARRAY_LITERAL) {
-                for(item : _int64 = tree.first_child!![written]; item >= 0; item = tree.next_sibling!![item]) {
+                for(item : long = tree.first_child!![written]; item >= 0; item = tree.next_sibling!![item]) {
                     wrote.append(`.wrote(${quoted(named.full_name())}, ${quoted(value_name)}, ${function_described(prog, file, around, p, item, type!!.element_type())})`);
                 }
             }
@@ -1528,9 +1528,9 @@ def values_without_functions(prog: sharp_program, file: sharp_file, around: shar
         wrote.append(`.wrote(${quoted(named.full_name())}, ${quoted(value_name)}, ${function_described(prog, file, around, p, written, type!!)})`);
         // a lambda of as many parameters, that says why it cannot be called
         takes := new string_builder("");
-        count : _int64 = 0;
+        count : long = 0;
         if(type!!.parameters != null) { count = type!!.parameters!!.size(); }
-        for(k : _int64 = 0; k < count; k++) {
+        for(k : long = 0; k < count; k++) {
             if(k > 0) { takes.append(", "); }
             takes.append("a" + k);
         }
@@ -1541,7 +1541,7 @@ def values_without_functions(prog: sharp_program, file: sharp_file, around: shar
 }
 
 /** the class written to carry the annotations of one described class (or module), and the function that makes its description */
-def described_class(prog: sharp_program, about: generator_target, index: _int64, modules: list<sharp_module>, book: class_book) : string {
+def described_class(prog: sharp_program, about: generator_target, index: long, modules: list<sharp_module>, book: class_book) : string {
     p : parse_state = about.unit.parsed!!;
     members := new list<string>();          // the mirror's members
     made := new list<string>();             // the statements that describe the real ones
@@ -1567,24 +1567,24 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
         own_constructors = about.of_class!!.constructors;
     } else {
         globals : sharp_module = about.of_module!!;
-        for(i : _int64 = 0; i < globals.fields.size(); i++) {
+        for(i : long = 0; i < globals.fields.size(); i++) {
             if(globals.fields.at(i).unit.written_by_compiler == 0) { own_fields.add(globals.fields.at(i)); }
         }
-        for(i : _int64 = 0; i < globals.functions.size(); i++) {
+        for(i : long = 0; i < globals.functions.size(); i++) {
             function := globals.functions.at(i);
             if(function.owner == null && function.extends == null && function.unit.written_by_compiler == 0) { own_functions.add(function); }
         }
     }
 
-    marks : _int64 = 0;
-    fields : _int64 = 0;
-    for(i : _int64 = 0; i < own_fields.size(); i++) {
+    marks : long = 0;
+    fields : long = 0;
+    for(i : long = 0; i < own_fields.size(); i++) {
         field := own_fields.at(i);
         if(field.kind != D_FIELD) { continue; }
         of_field : sharp_declaration = field;
         wrote := new string_builder("");
         notes : string = mirrored_annotations(prog, field.unit, annotations_node_of(of_field), modules, wrote, about.of_class, book);
-        members.add(`${notes}v$fields : _int64 = 0;`);
+        members.add(`${notes}v$fields : long = 0;`);
         marks = 0;
         if(field.has(FLAG_STATIC)) { marks += 1; }
         if(field.has(FLAG_PRIVATE)) { marks += 2; }
@@ -1594,12 +1594,12 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
         fields++;
     }
 
-    functions : _int64 = 0;
-    for(pass : _int64 = 0; pass < 2 && kind != "enum"; pass++) {
+    functions : long = 0;
+    for(pass : long = 0; pass < 2 && kind != "enum"; pass++) {
         // (the functions, then the constructors: both are functions of the mirror; an enum has none of its own)
         all : list<sharp_function> = own_functions;
         if(pass == 1) { all = own_constructors; }
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             function := all.at(i);
             if(pass == 0 && (function.kind != D_FUNCTION || function.is_operator == 1)) { continue; }
             if(pass == 1 && (function.kind != D_CONSTRUCTOR || function.is_synthesized == 1)) { continue; }
@@ -1610,13 +1610,13 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
 
             parameters := new string_builder("");
             takes := new list<string>();
-            for(k : _int64 = 0; k < function.parameters.size(); k++) {
+            for(k : long = 0; k < function.parameters.size(); k++) {
                 parameter := function.parameters.at(k);
-                list : _int64 = 0 - 1;
+                list : long = 0 - 1;
                 if(parameter.node >= 0 && function.unit.parsed != null) { list = function.unit.parsed!!.tree.child_of_kind(parameter.node, N_ANNOTATIONS); }
                 if(k > 0) { parameters.append(", "); }
                 wrote_of_parameter := new string_builder("");
-                parameters.append(`${mirrored_annotations(prog, function.unit, list, modules, wrote_of_parameter, about.of_class, book)}p$k: _int64`);
+                parameters.append(`${mirrored_annotations(prog, function.unit, list, modules, wrote_of_parameter, about.of_class, book)}p$k: long`);
                 takes.add(`f$functions.parameters.add(new ${GENERATE}declared_parameter(${quoted(parameter.name)}, ${type_made(prog, parameter.value_type, parameter.type)}, f$functions.mirror!!.parameter($k))${wrote_of_parameter.build()});`);
             }
             members.add(`${notes}def f$functions(${parameters.build()}) { }`);
@@ -1634,7 +1634,7 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
                 result = type_made(prog, function.result_type, function.return_type);
             }
             made.add(`f$functions := new ${GENERATE}declared_function(${quoted(function.name)}, $result, $marks, made.mirror!!.function("f$functions"))${wrote.build()};`);
-            for(k : _int64 = 0; k < takes.size(); k++) { made.add(takes.at(k)); }
+            for(k : long = 0; k < takes.size(); k++) { made.add(takes.at(k)); }
             made.add(`made.$into.add(f$functions);`);
             functions++;
         }
@@ -1645,7 +1645,7 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
     if(kind == "enum") { members.add("mirror_value"); }      // (an enum has a value at least)
     full_name : string = about.name();
     on_itself : string = "";            // the annotations in front of the class itself (a module has none)
-    line : _int64 = line_of(p.table, p.start_of(p.tree.tokens!![about.node]));
+    line : long = line_of(p.table, p.start_of(p.tree.tokens!![about.node]));
     if(about.of_class != null) {
         target : sharp_class = about.of_class!!;
         declared : sharp_declaration = target;
@@ -1656,10 +1656,10 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
         if(kind == "interface") { made.add(`made.own_mirror = std.reflect#reflect.of<mirror_own_$index>();`); }
         if(target.has(FLAG_STABLE)) { made.add("made.is_stable = true;"); }
         if(target.base_type != null) { made.add(`made.base_class = ${quoted(written_source(target.base_type!!))};`); }
-        for(i : _int64 = 0; i < target.interface_types.size(); i++) {
+        for(i : long = 0; i < target.interface_types.size(); i++) {
             made.add(`made.interfaces.add(${quoted(written_source(target.interface_types.at(i)))});`);
         }
-        for(i : _int64 = 0; i < target.type_parameters.size(); i++) {
+        for(i : long = 0; i < target.type_parameters.size(); i++) {
             made.add(`made.type_parameters.add(${quoted(target.type_parameters.at(i).name)});`);
         }
     }
@@ -1694,20 +1694,20 @@ def described_class(prog: sharp_program, about: generator_target, index: _int64,
  * what they hand back. `calling_done` 1: the program after the last round, which calls `on_finish` once per
  * generator with every class it wrote for (and no `write`).
  */
-def program_around(prog: sharp_program, generators: list<found_generator>, modules: list<sharp_module>, save_to: string, book: class_book, calling_done: _int64) : string {
+def program_around(prog: sharp_program, generators: list<found_generator>, modules: list<sharp_module>, save_to: string, book: class_book, calling_done: long) : string {
     classes := new list<string>();
     runs := new list<string>();
     prepare := new list<string>();
     // the classes named in annotations are described after the classes the generators are written for
-    targets : _int64 = 0;
-    for(g : _int64 = 0; g < generators.size(); g++) { targets = targets + generators.at(g).targets.size(); }
-    for(g : _int64 = 0; g < generators.size(); g++) {
+    targets : long = 0;
+    for(g : long = 0; g < generators.size(); g++) { targets = targets + generators.at(g).targets.size(); }
+    for(g : long = 0; g < generators.size(); g++) {
         found := generators.at(g);
         if(found.targets.size() == 0) { continue; }
         runs.add(`maker_$g := new ${found.made_by.full_name()}();`);
         runs.add(`all_$g := new std#list<${GENERATE}declared>();`);
-        for(k : _int64 = 0; k < found.targets.size(); k++) {
-            index : _int64 = found.first_target + k;
+        for(k : long = 0; k < found.targets.size(); k++) {
+            index : long = found.first_target + k;
             classes.add(described_class(prog, found.targets.at(k), index, modules, book));
             if(calling_done == 1) { runs.add(`all_$g.add(describe_$index());`); }
             else { runs.add(`code.writing_for($g, $index); all_$g.add(describe_$index()); maker_$g.write(all_$g.at($k), code);`); }
@@ -1722,14 +1722,14 @@ def program_around(prog: sharp_program, generators: list<found_generator>, modul
         }
     }
     // ... each once, and the ones they name in turn (the book grows while it is gone through)
-    for(at : _int64 = 0; at < book.classes.size(); at++) {
+    for(at : long = 0; at < book.classes.size(); at++) {
         named := book.classes.at(at);
         ensure_members(prog, named);
         classes.add(described_class(prog, new generator_target(named, null, named.unit, named.node), targets + at, modules, book));
     }
     if(book.classes.size() > 0) {
         prepare.add(`referenced := new std#list<${GENERATE}declared>();`);
-        for(at : _int64 = 0; at < book.classes.size(); at++) { prepare.add(`referenced.add(describe_${targets + at}());`); }
+        for(at : long = 0; at < book.classes.size(); at++) { prepare.add(`referenced.add(describe_${targets + at}());`); }
         prepare.add(`${GENERATE}declared.set_known(referenced);`);
     }
     return `
@@ -1759,16 +1759,16 @@ def program_around(prog: sharp_program, generators: list<found_generator>, modul
  * Code becomes a unit of the build; an error or a warning is said at the class.
  */
 def take_records(build: code_generation, saved: string, generators: list<found_generator>, described: list<generator_target>, names: list<string>) {
-    at : _int64 = 0;
-    size : _int64 = saved.size();
+    at : long = 0;
+    size : long = saved.size();
     // (a unit is found again by its name: each one gets a name no other has - over every round, `names` is the caller's)
-    while(at < size && saved.at(at).value == '#') {
+    while(at < size && saved.at(at) == '#') {
         // the header line: four words
         words := new list<string>();
         word := new string_builder("");
         at++;
-        while(at < size && saved.at(at).value != '\n') {
-            c : _int64 = saved.at(at).value;
+        while(at < size && saved.at(at) != '\n') {
+            c : long = saved.at(at);
             if(c == ' ') {
                 words.add(word.build());
                 word = new string_builder("");
@@ -1781,9 +1781,9 @@ def take_records(build: code_generation, saved: string, generators: list<found_g
         at++;
         if(words.size() != 4) { return; }
         kind : string = words.at(0);
-        generator : _int64 = number_in(words.at(1));
-        target : _int64 = number_in(words.at(2));
-        length : _int64 = number_in(words.at(3));
+        generator : long = number_in(words.at(1));
+        target : long = number_in(words.at(2));
+        length : long = number_in(words.at(3));
         if(at + length > size || generator < 0 || generator >= generators.size()) { return; }
         text : string = saved.substring(at, at + length);
         at = at + length + 1;
@@ -1798,7 +1798,7 @@ def take_records(build: code_generation, saved: string, generators: list<found_g
             what : string = found.made_by.name + " for " + about.name();
             if(target < 0) { what = found.made_by.name + " for all of them"; }
             wanted : string = what;
-            for(again : _int64 = 2; names.contains(what); again++) { what = wanted + " (" + again + ")"; }
+            for(again : long = 2; names.contains(what); again++) { what = wanted + " (" + again + ")"; }
             names.add(what);
             unit := written_unit(what, about.unit.file, text + "\n");
             unit.written_by_generator = 1;              // (a place for the generators of a later round: annotated_places.sharp)
@@ -1809,12 +1809,12 @@ def take_records(build: code_generation, saved: string, generators: list<found_g
             // the first line may say where the generator is that said it: `@<file>|<line>`
             // (std.generate#generated_code.said_at)
             said_file : string = "";
-            said_line : _int64 = 0;
+            said_line : long = 0;
             if(text.starts_with("@")) {
-                end : _int64 = index_of(text, "\n");
-                bar : _int64 = 0 - 1;
-                for(i : _int64 = 1; i < end; i++) {
-                    if(text.at(i).value == '|') { bar = i; }
+                end : long = index_of(text, "\n");
+                bar : long = 0 - 1;
+                for(i : long = 1; i < end; i++) {
+                    if(text.at(i) == '|') { bar = i; }
                 }
                 if(end > 0 && bar > 0) {
                     said_file = text.substring(1, bar);
@@ -1837,14 +1837,14 @@ def take_records(build: code_generation, saved: string, generators: list<found_g
 }
 
 /** a whole line of one of the build's files as a second place of an error; null when the file is not one of them */
-def line_as_place(build: code_generation, path: string, line: _int64, label: string) : related_place? {
-    for(i : _int64 = 0; i < build.units.size(); i++) {
+def line_as_place(build: code_generation, path: string, line: long, label: string) : related_place? {
+    for(i : long = 0; i < build.units.size(); i++) {
         unit := build.units.at(i);
         if(unit.parsed == null || !same_path(unit.file, path)) { continue; }
         p : parse_state = unit.parsed!!;
         if(line < 1 || line > p.table.line_count) { return null; }
-        from : _int64 = p.table.line_starts!![line - 1];
-        to : _int64 = sizeof(p.source);
+        from : long = p.table.line_starts!![line - 1];
+        to : long = sizeof(p.source);
         if(line < p.table.line_count) { to = p.table.line_starts!![line] - 1; }
         while(from < to && (p.source[from] == ' ' || p.source[from] == '\t')) { from++; }
         while(to > from && (p.source[to - 1] == ' ' || p.source[to - 1] == '\r' || p.source[to - 1] == '\n')) { to--; }
@@ -1855,11 +1855,11 @@ def line_as_place(build: code_generation, path: string, line: _int64, label: str
 }
 
 /** a whole number written in digits (-1 as `-1`) */
-def number_in(text: string) : _int64 {
-    value : _int64 = 0;
-    negative : _int64 = 0;
-    for(i : _int64 = 0; i < text.size(); i++) {
-        c : _int64 = text.at(i).value;
+def number_in(text: string) : long {
+    value : long = 0;
+    negative : long = 0;
+    for(i : long = 0; i < text.size(); i++) {
+        c : long = text.at(i);
         if(c == '-') { negative = 1; }
         else if(c >= '0' && c <= '9') { value = value * 10 + (c - '0'); }
     }

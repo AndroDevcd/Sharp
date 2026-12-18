@@ -589,7 +589,7 @@ class BuildAndRunTest {
         assertEquals(0 to "Compiling app ...\ntwo\n", runPlan(third))
         assertTrue(plan().upToDate)
 
-        touch(base, "app/more.sharp", "mod main;\n\ndef extra() : _int64 { return 1; }\n")
+        touch(base, "app/more.sharp", "mod main;\n\ndef extra() : long { return 1; }\n")
         assertTrue("a file was added", !plan().upToDate)
         runPlan(plan())
         assertTrue(plan().upToDate)
@@ -611,7 +611,7 @@ class BuildAndRunTest {
         val base = temp.newFolder("real project")
         touch(base, "demo/settings.json", "{ \"name\": \"demo\", \"output\": \"demo_app\", \"ignore_folders\": [ \"build\", \"old\" ] }")
         touch(base, "demo/src/main.sharp", "mod main;\n\ndef main(args: string[]) {\n    println(\"project \" + answer());\n}\n")
-        touch(base, "demo/src/answer.sharp", "mod main;\n\ndef answer() : _int64 { return 42; }\n")
+        touch(base, "demo/src/answer.sharp", "mod main;\n\ndef answer() : long { return 42; }\n")
         touch(base, "demo/old/broken.sharp", "this is not Sharp")           // ignored by settings.json
         File(base, "demo/build").mkdirs()
         File(base, "demo/old").mkdirs()

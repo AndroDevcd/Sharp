@@ -16,25 +16,25 @@ import ( std.io, std.time, std.json, std.net.api )
 @json
 class user_info {
     login : string = "";
-    id : _int64 = 0;
+    id : long = 0;
     name : string = "";
     company : string? = null;
     location : string? = null;
     bio : string? = null;
-    public_repos : _int64 = 0;
-    followers : _int64 = 0;
+    public_repos : long = 0;
+    followers : long = 0;
     site_admin : bool = false;
 }
 
 @json
 class repo {
-    id : _int64 = 0;
+    id : long = 0;
     name : string = "";
     full_name : string = "";
     description : string? = null;
     fork : bool = false;
-    stargazers_count : _int64 = 0;
-    forks_count : _int64 = 0;
+    stargazers_count : long = 0;
+    forks_count : long = 0;
     language : string? = null;
 }
 
@@ -47,10 +47,10 @@ class new_issue {
 
 @json
 class issue {
-    number : _int64 = 0;
+    number : long = 0;
     title : string = "";
     state : string = "";
-    comments : _int64 = 0;
+    comments : long = 0;
 }
 
 @api
@@ -60,7 +60,7 @@ interface github {
     def user(name: string) : user_info;
 
     @GET("/users/{name}/repos")
-    def repos(name: string, per_page: _int64) : list<repo>;
+    def repos(name: string, per_page: long) : list<repo>;
 
     @POST("/repos/{owner}/{repo}/issues")
     def open_issue(owner: string, repo: string, issue: new_issue) : issue;
@@ -71,32 +71,32 @@ interface github {
  * MIDDLE part (microseconds) and the sum of what the calls gave. The middle one, not the mean:
  * one part that a pause of the machine - or a step of its clock - fell into does not count.
  */
-def timed(name: string, rounds: _int64, work: ()(_int64)) {
-    parts : _int64 = 10;
+def timed(name: string, rounds: long, work: ()(long)) {
+    parts : long = 10;
     if(rounds < parts) { parts = rounds; }
-    each : _int64 = rounds / parts;
-    times := new decimal[parts];
-    check : _int64 = 0;
-    for(part : _int64 = 0; part < parts; part++) {
-        started : decimal = system_clock.instance.nanos();
-        for(i : _int64 = 0; i < each; i++) { check += work(); }
+    each : long = rounds / parts;
+    times := new double[parts];
+    check : long = 0;
+    for(part : long = 0; part < parts; part++) {
+        started : double = system_clock.instance.nanos();
+        for(i : long = 0; i < each; i++) { check += work(); }
         times[part] = (system_clock.instance.nanos() - started) / each;
     }
     // (in order, the simple way: there are ten)
-    for(i : _int64 = 1; i < parts; i++) {
-        for(k : _int64 = i; k > 0 && times[k - 1] > times[k]; k--) {
-            held : decimal = times[k];
+    for(i : long = 1; i < parts; i++) {
+        for(k : long = i; k > 0 && times[k - 1] > times[k]; k--) {
+            held : double = times[k];
             times[k] = times[k - 1];
             times[k - 1] = held;
         }
     }
-    middle : _int64 = times[parts / 2] / 1000;
+    middle : long = times[parts / 2] / 1000;
     println(name + " " + middle + " " + check);
 }
 
 def main(args: string[]) {
-    rounds : _int64 = io_strings.parse_int(args[1]);
-    warm : _int64 = io_strings.parse_int(args[2]);
+    rounds : long = io_strings.parse_int(args[1]);
+    warm : long = io_strings.parse_int(args[2]);
     client := new github_api();
     client.base_url(args[0]);
 
@@ -106,7 +106,7 @@ def main(args: string[]) {
     asked.labels.add("bug");
     asked.labels.add("list");
 
-    for(i : _int64 = 0; i < warm; i++) {
+    for(i : long = 0; i < warm; i++) {
         client.user("octocat");
         client.repos("octocat", 30);
         client.open_issue("octocat", "hello", asked);

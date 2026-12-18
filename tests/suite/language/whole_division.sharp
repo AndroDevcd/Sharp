@@ -9,13 +9,13 @@ import ( std.testing )
  * ending the VM; a decimal divided by zero is infinity, as before.
  */
 
-def div(a: _int64, b: _int64) : _int64 { return a / b; }
-def div32(a: _int32, b: _int32) : _int32 { return a / b; }
-def half(a: decimal) : decimal { return a / 2; }
+def div(a: long, b: long) : long { return a / b; }
+def div32(a: int, b: int) : int { return a / b; }
+def half(a: double) : double { return a / 2; }
 
 class counter {
-    total : _int64 = 100;
-    def split(parts: _int64) : _int64 { return total / parts; }
+    total : long = 100;
+    def split(parts: long) : long { return total / parts; }
 }
 
 tests "suite.language.whole_division" {
@@ -32,8 +32,8 @@ tests "suite.language.whole_division" {
 
     // ---- in variables: worked out by the VM
     tests "in_variables" {
-        a : _int64;
-        b : _int64;
+        a : long;
+        b : long;
         before_each {
             a = 7;
             b = 2;
@@ -49,54 +49,54 @@ tests "suite.language.whole_division" {
 
         // ---- a decimal on either side keeps the fraction
         test "decimal / whole" {
-            d : decimal = 7;
+            d : double = 7;
             expect(d / b).should_be(3.5);
         }
         test "whole / decimal" { expect(a / 2.0).should_be(3.5); }
-        test "whole as decimal / whole" { expect(a as decimal / b).should_be(3.5); }
+        test "whole as decimal / whole" { expect(a as double / b).should_be(3.5); }
         test "half(7)" { expect(half(7)).should_be(3.5); }
     }
 
     // ---- /=
     test "n /= 5" {
-        n : _int64 = 17;
+        n : long = 17;
         n /= 5;
         expect(n).should_be(3);
     }
     test "a decimal /= 5" {
-        f : decimal = 17;
+        f : double = 17;
         f /= 5;
         expect(f).should_be(3.4);
     }
 
     // ---- numbers past what a decimal holds exactly stay exact
     test "2^53 + 1 divided by 1 is itself" {
-        big : _int64 = 9007199254740993;
+        big : long = 9007199254740993;
         expect_true(big / 1 == big);
     }
     test "2^53 + 1 divided by itself is 1" {
-        big : _int64 = 9007199254740993;
+        big : long = 9007199254740993;
         expect_true(big / big == 1);
     }
 
     // ---- the smallest number divided by -1 does not fit: it wraps round to itself, as in Java
     test "the smallest number / -1" {
-        lowest : _int64 = -9223372036854775807 - 1;
-        minus_one : _int64 = -1;
+        lowest : long = -9223372036854775807 - 1;
+        minus_one : long = -1;
         expect_true(lowest / minus_one == lowest);
     }
 
     // ---- by zero: an exception, not the end of the VM
     test "a whole number divided by zero raises" {
-        zero : _int64 = 0;
+        zero : long = 0;
         expect_throws<invalid_operation_exception>() { div(5, zero); };
     }
 
     // (n and zero are locals of the block: /= on a plain local, as in a function)
     test "/= zero raises" {
         expect_throws<invalid_operation_exception>() {
-            n : _int64 = 3;
-            zero : _int64 = 0;
+            n : long = 3;
+            zero : long = 0;
             n /= zero;
         };
     }
@@ -104,9 +104,9 @@ tests "suite.language.whole_division" {
     // (a loop that runs long enough to be turned into machine code; the
     //  catching is part of what is checked: every division by zero is caught)
     test "a hot loop: the divisions, and the divisions by zero" {
-        total : _int64 = 0;
-        caught : _int64 = 0;
-        for(i : _int64 = 0; i < 20000; i++) {
+        total : long = 0;
+        caught : long = 0;
+        for(i : long = 0; i < 20000; i++) {
             try { total += 1000 / (i % 7); } catch(e: invalid_operation_exception) { caught++; }
         }
         expect(total).named("the divisions").should_be(2857 * (1000 + 500 + 333 + 250 + 200 + 166));
@@ -115,7 +115,7 @@ tests "suite.language.whole_division" {
 
     // ---- a decimal divided by zero is still infinity
     test "1.0 / 0 is infinity" {
-        nothing : decimal = 0;
+        nothing : double = 0;
         expect_true(1.0 / nothing > 1000000);
     }
 }

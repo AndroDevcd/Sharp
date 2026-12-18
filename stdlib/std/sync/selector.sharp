@@ -74,7 +74,7 @@ class selector {
     selector() {}
 
     /** number of cases added so far */
-    def size() : _int64 {
+    def size() : long {
         return cases.size();
     }
 
@@ -103,7 +103,7 @@ class selector {
     }
 
     /** nothing else happened within `ms` milliseconds */
-    def after(ms: decimal, handler: ()()) : self {
+    def after(ms: double, handler: ()()) : self {
         add(new timer_case(ms, handler));
         return self;
     }
@@ -117,7 +117,7 @@ class selector {
     private def add(c: select_case) {
         s := c.source();
         if(s != null) {
-            for(i : _int64 = 0; i < cases.size(); i++) {
+            for(i : long = 0; i < cases.size(); i++) {
                 other := cases.at(i).source();
                 if(other != null) {
                     if((other!! as object) == (s!! as object)) {
@@ -127,7 +127,7 @@ class selector {
             }
         }
         if(c.kind() == 2) {
-            for(i : _int64 = 0; i < cases.size(); i++) {
+            for(i : long = 0; i < cases.size(); i++) {
                 if(cases.at(i).kind() == 2) {
                     throw new illegal_argument_exception("a selector can have only one otherwise");
                 }
@@ -141,7 +141,7 @@ class selector {
      * SUSPENDS (not with `otherwise`). A cancellation point.
      * @throws illegal_state_exception for a selector without cases
      */
-    def run() : _int64 {
+    def run() : long {
         return run_for(0 - 1);
     }
 
@@ -149,50 +149,50 @@ class selector {
      * run() that gives up after `ms` milliseconds (a negative number: never).
      * @return the number of the case that ran, or -1 when the time ran out first
      */
-    def run_for(limit: decimal) : _int64 {
+    def run_for(limit: double) : long {
         check_scope_nesting(sync_support.SELECT_RUN, "selector.run");
         ensure_active();
 
-        count : _int64 = cases.size();
+        count : long = cases.size();
         if(count == 0 && limit < 0) {
             throw new illegal_state_exception("a selector without cases would wait for ever");
         }
 
         // the sources in a random order (every ready one has the same chance); timers and otherwise stay out
-        order := new _int64[count];
-        sources : _int64 = 0;
-        default_case_at : _int64 = 0 - 1;
-        timer_at : _int64 = 0 - 1;
-        timer_ms : decimal = 0 - 1;
-        for(i : _int64 = 0; i < count; i++) {
-            kind : _int64 = cases.at(i).kind();
+        order := new long[count];
+        sources : long = 0;
+        default_case_at : long = 0 - 1;
+        timer_at : long = 0 - 1;
+        timer_ms : double = 0 - 1;
+        for(i : long = 0; i < count; i++) {
+            kind : long = cases.at(i).kind();
             if(kind == 0) {
                 order[sources] = i;
                 sources++;
             } else if(kind == 2) {
                 default_case_at = i;
             } else {
-                d : decimal = cases.at(i).delay_ms();
+                d : double = cases.at(i).delay_ms();
                 if(timer_at < 0 || d < timer_ms) {
                     timer_at = i;
                     timer_ms = d;
                 }
             }
         }
-        for(i : _int64 = sources - 1; i > 0; i--) {
-            j : _int64 = sync_support.random_below(i + 1);
-            swap : _int64 = order[i];
+        for(i : long = sources - 1; i > 0; i--) {
+            j : long = sync_support.random_below(i + 1);
+            swap : long = order[i];
             order[i] = order[j];
             order[j] = swap;
         }
 
         state := new select_run(count);
         ticket := state.ticket;
-        winner : _int64 = 0 - 1;
+        winner : long = 0 - 1;
 
         // pass 1: is something ready right now? (nothing is queued)
-        for(k : _int64 = 0; k < sources && winner < 0; k++) {
-            at : _int64 = order[k];
+        for(k : long = 0; k < sources && winner < 0; k++) {
+            at : long = order[k];
             if(cases.at(at).enter(state, at, false) == 1) {
                 winner = at;
             }
@@ -213,14 +213,14 @@ class selector {
             ticket.sleeper = sleeper;
 
             // pass 2: queue in every source (a source that is ready by now completes instead)
-            for(k : _int64 = 0; k < sources && ticket.verdict() == 0; k++) {
-                at : _int64 = order[k];
+            for(k : long = 0; k < sources && ticket.verdict() == 0; k++) {
+                at : long = order[k];
                 cases.at(at).enter(state, at, true);
             }
 
-            outcome : _int64 = 1;
+            outcome : long = 1;
             if(ticket.verdict() == 0) {
-                wait_ms : decimal = limit;
+                wait_ms : double = limit;
                 if(timer_at >= 0 && (wait_ms < 0 || timer_ms < wait_ms)) {
                     wait_ms = timer_ms;
                 }
@@ -228,7 +228,7 @@ class selector {
                 ticket.give_up();       // no effect when a case won meanwhile
             }
 
-            verdict : _int64 = ticket.verdict();
+            verdict : long = ticket.verdict();
             leave_all(state);
             if(verdict > 0) {
                 winner = verdict - 1;
@@ -246,7 +246,7 @@ class selector {
     }
 
     /** the wait ended by time: the timer case, or -1 when the overall limit was the shorter one */
-    private def time_out(state: select_run, timer_at: _int64, timer_ms: decimal, limit: decimal) : _int64 {
+    private def time_out(state: select_run, timer_at: long, timer_ms: double, limit: double) : long {
         if(timer_at >= 0 && (limit < 0 || timer_ms <= limit)) {
             fire_case(timer_at, state);
             return timer_at;
@@ -255,7 +255,7 @@ class selector {
     }
 
     private def leave_all(state: select_run) {
-        for(k : _int64 = 0; k < cases.size(); k++) {
+        for(k : long = 0; k < cases.size(); k++) {
             n := state.nodes[k];
             if(n != null) {
                 (n as chan_node).leave();
@@ -264,7 +264,7 @@ class selector {
     }
 
     /** run the block of case `at`, in-line (and refused inside itself, see the class comment) */
-    private def fire_case(at: _int64, state: select_run) {
+    private def fire_case(at: long, state: select_run) {
         mark_scope(sync_support.SELECT_RUN);
         error : throwable? = null;
         try {
@@ -284,7 +284,7 @@ class select_run {
     ticket : select_ticket = new select_ticket();
     nodes : object[];
 
-    select_run(count: _int64) {
+    select_run(count: long) {
         nodes = new object[count];
     }
 }
@@ -295,15 +295,15 @@ class select_run {
  */
 interface select_case {
     /** a poll (queue false) or the real thing: complete now (1), queued (0), lost (2), not ready (3) */
-    def enter(state: select_run, index: _int64, queue: bool) : _int64;
+    def enter(state: select_run, index: long, queue: bool) : long;
     /** run the block after this case won */
-    def fire(state: select_run, index: _int64);
+    def fire(state: select_run, index: long);
     /** 0 a source (channel, event), 1 a timer, 2 otherwise */
-    def kind() : _int64;
+    def kind() : long;
     /** the channel or event, to refuse naming it twice */
     def source() : object?;
     /** for a timer: its milliseconds */
-    def delay_ms() : decimal;
+    def delay_ms() : double;
 }
 
 class receive_case<t> : select_case {
@@ -315,13 +315,13 @@ class receive_case<t> : select_case {
         self->handler = handler;
     }
 
-    override def enter(state: select_run, index: _int64, queue: bool) : _int64 {
+    override def enter(state: select_run, index: long, queue: bool) : long {
         n := new chan_node(state.ticket, index);
         state.nodes[index] = n;
         return channel.enter_receive(n, queue);
     }
 
-    override def fire(state: select_run, index: _int64) {
+    override def fire(state: select_run, index: long) {
         n := state.nodes[index] as chan_node;
         if(n.result == 1) {
             handler(n.item as t);
@@ -330,9 +330,9 @@ class receive_case<t> : select_case {
         }
     }
 
-    override def kind() : _int64 { return 0; }
+    override def kind() : long { return 0; }
     override def source() : object? { return channel as object; }
-    override def delay_ms() : decimal { return 0; }
+    override def delay_ms() : double { return 0; }
 }
 
 class send_case<t> : select_case {
@@ -346,14 +346,14 @@ class send_case<t> : select_case {
         self->handler = handler;
     }
 
-    override def enter(state: select_run, index: _int64, queue: bool) : _int64 {
+    override def enter(state: select_run, index: long, queue: bool) : long {
         n := new chan_node(state.ticket, index);
         n.item = value as object?;
         state.nodes[index] = n;
         return channel.enter_send(n, queue);
     }
 
-    override def fire(state: select_run, index: _int64) {
+    override def fire(state: select_run, index: long) {
         n := state.nodes[index] as chan_node;
         if(n.result == 4) {
             throw new closed_channel_exception("send on a closed channel");
@@ -361,9 +361,9 @@ class send_case<t> : select_case {
         handler();
     }
 
-    override def kind() : _int64 { return 0; }
+    override def kind() : long { return 0; }
     override def source() : object? { return channel as object; }
-    override def delay_ms() : decimal { return 0; }
+    override def delay_ms() : double { return 0; }
 }
 
 class event_case : select_case {
@@ -375,35 +375,35 @@ class event_case : select_case {
         self->handler = handler;
     }
 
-    override def enter(state: select_run, index: _int64, queue: bool) : _int64 {
+    override def enter(state: select_run, index: long, queue: bool) : long {
         n := new chan_node(state.ticket, index);
         state.nodes[index] = n;
         return source_event.enter(n, queue);
     }
 
-    override def fire(state: select_run, index: _int64) {
+    override def fire(state: select_run, index: long) {
         handler();
     }
 
-    override def kind() : _int64 { return 0; }
+    override def kind() : long { return 0; }
     override def source() : object? { return source_event as object; }
-    override def delay_ms() : decimal { return 0; }
+    override def delay_ms() : double { return 0; }
 }
 
 class timer_case : select_case {
-    private ms : decimal = 0;
+    private ms : double = 0;
     private handler : ()();
 
-    timer_case(ms: decimal, handler: ()()) {
+    timer_case(ms: double, handler: ()()) {
         self->ms = ms;
         self->handler = handler;
     }
 
-    override def enter(state: select_run, index: _int64, queue: bool) : _int64 { return 3; }
-    override def fire(state: select_run, index: _int64) { handler(); }
-    override def kind() : _int64 { return 1; }
+    override def enter(state: select_run, index: long, queue: bool) : long { return 3; }
+    override def fire(state: select_run, index: long) { handler(); }
+    override def kind() : long { return 1; }
     override def source() : object? { return null; }
-    override def delay_ms() : decimal { return ms; }
+    override def delay_ms() : double { return ms; }
 }
 
 class default_case : select_case {
@@ -413,9 +413,9 @@ class default_case : select_case {
         self->handler = handler;
     }
 
-    override def enter(state: select_run, index: _int64, queue: bool) : _int64 { return 3; }
-    override def fire(state: select_run, index: _int64) { handler(); }
-    override def kind() : _int64 { return 2; }
+    override def enter(state: select_run, index: long, queue: bool) : long { return 3; }
+    override def fire(state: select_run, index: long) { handler(); }
+    override def kind() : long { return 2; }
     override def source() : object? { return null; }
-    override def delay_ms() : decimal { return 0; }
+    override def delay_ms() : double { return 0; }
 }

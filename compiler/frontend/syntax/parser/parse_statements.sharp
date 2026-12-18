@@ -35,7 +35,7 @@ import (
  */
 
 /** statement: one statement, whatever it is */
-def parse_statement(p: parse_state, parent: _int64) {
+def parse_statement(p: parse_state, parent: long) {
     // one level deeper (parse_state.sharp, PARSER_NESTING_LIMIT). The exception is the one the
     // VM raises when the stack runs out: parse_source catches both and reports E0103.
     p.depth++;
@@ -44,7 +44,7 @@ def parse_statement(p: parse_state, parent: _int64) {
     // `@note x := 1;`, `annotation note` in a function: reported, read, and left out of the tree (parse_annotations.sharp)
     // (`@flaky test "..." { }` and `@flaky tests "..." { }` in a group are the statements that take one)
     if(p.at(P_AT) && p.peek(1) == T_IDENTIFIER) {
-        annotations : _int64 = parse_annotations(p);
+        annotations : long = parse_annotations(p);
         if(test_declaration_follows(p)) {
             parse_test_declaration(p, parent);
             p.tree.append(p.tree.last_child!![parent], annotations);
@@ -59,7 +59,7 @@ def parse_statement(p: parse_state, parent: _int64) {
         p.depth--;
         return;
     }
-    kind : _int64 = p.kind();
+    kind : long = p.kind();
     // tests "g" { }, test "t" { } and, inside test code, before_each { } and the other set-up words
     // (parse_tests.sharp). Only where they may stand is decided later, for the whole file at once.
     if(kind == T_IDENTIFIER || is_modifier(kind)) {
@@ -113,7 +113,7 @@ def parse_statement(p: parse_state, parent: _int64) {
          .with_label("this word is reserved by the language")
          .with_help("pick another name, for example `" + word + "_`");
     }
-    else if(kind == T_IDENTIFIER && p.peek(1) == T_IDENTIFIER) {
+    else if((kind == T_IDENTIFIER || is_native_type(kind)) && p.peek(1) == T_IDENTIFIER) {
         // `int count = 0;`: the type first, as in C or Java (habits/declaration_habits.sharp has the Sharp text)
         corrected := sharp_variable_text(p);
         d := p.error("a declaration is written name first, then the type")
@@ -128,15 +128,15 @@ def parse_statement(p: parse_state, parent: _int64) {
     else if(kind == T_IDENTIFIER && scope_block_follows(p) == 1) {
         // `with(...) as x { }` as a statement: it ends with its last block, and what comes after is the
         // next statement (a `;` after it is allowed)
-        statement : _int64 = p.child(parent, N_EXPRESSION_STATEMENT);
+        statement : long = p.child(parent, N_EXPRESSION_STATEMENT);
         p.tree.append(statement, parse_scope_block(p));
         p.accept(P_SEMICOLON);
     }
     else if((kind == K_GET || kind == K_SET) && parse_local_accessor(p, parent) == 1) {
-        // `x : int = 0; get { ... }` in a function: reported, the accessor read and dropped (habits/declaration_habits.sharp)
+        // `x : int_ref = 0; get { ... }` in a function: reported, the accessor read and dropped (habits/declaration_habits.sharp)
     }
     else if(is_modifier(kind) || variable_declaration_follows(p)) {
-        modifiers : _int64 = parse_modifiers(p);
+        modifiers : long = parse_modifiers(p);
         parse_variable(p, parent, modifiers, 0);
     }
     else { parse_expression_statement(p, parent); }
@@ -148,16 +148,16 @@ def parse_statement(p: parse_state, parent: _int64) {
  *
  *      name : type ...     name := value       localized name ...      inject name ...
  */
-def variable_declaration_follows(p: parse_state) : _int64 {
-    kind : _int64 = p.kind();
+def variable_declaration_follows(p: parse_state) : long {
+    kind : long = p.kind();
     if(kind == K_LOCALIZED || kind == K_INJECT) { return 1; }
     return kind == T_IDENTIFIER && (p.peek(1) == P_COLON || p.peek(1) == P_INFER);
 }
 
 /** block: { statements }   (the current token is the `{`) */
-def parse_block(p: parse_state, parent: _int64) : _int64 {
-    block : _int64 = p.child(parent, N_BLOCK);
-    opener : _int64 = p.position;
+def parse_block(p: parse_state, parent: long) : long {
+    block : long = p.child(parent, N_BLOCK);
+    opener : long = p.position;
     p.advance();
     parse_statements_until_brace(p, block);
     p.expect_closing(P_RBRACE, "`}` at the end of the block", opener);
@@ -171,9 +171,9 @@ def parse_block(p: parse_state, parent: _int64) : _int64 {
  * statement reported an error, everything up to the end of that statement is
  * skipped and parsing goes on with the next one. One mistake, one message.
  */
-def parse_statements_until_brace(p: parse_state, block: _int64) {
+def parse_statements_until_brace(p: parse_state, block: long) {
     while(!p.at(P_RBRACE) && !p.at_end()) {
-        before : _int64 = p.position;
+        before : long = p.position;
 
         parse_statement(p, block);
 
@@ -198,9 +198,9 @@ def parse_statements_until_brace(p: parse_state, block: _int64) {
  *      p := new point(;        the value is missing, but the `;` was found:
  *      if(p.x > 3) { ... }     this statement is checked like any other
  */
-def ended_cleanly(p: parse_state, before: _int64) : _int64 {
+def ended_cleanly(p: parse_state, before: long) : long {
     if(p.position <= before) { return 0; }
-    last : _int64 = p.kinds[p.position - 1];
+    last : long = p.kinds[p.position - 1];
     return last == P_SEMICOLON || last == P_RBRACE;
 }
 
@@ -211,9 +211,9 @@ def ended_cleanly(p: parse_state, before: _int64) : _int64 {
  * the outer one early.
  */
 def skip_to_statement_end(p: parse_state) {
-    depth : _int64 = 0;
+    depth : long = 0;
     while(!p.at_end()) {
-        kind : _int64 = p.kind();
+        kind : long = p.kind();
         if(kind == P_LBRACE) {
             depth++;
         } else if(kind == P_RBRACE) {
@@ -232,7 +232,7 @@ def skip_to_statement_end(p: parse_state) {
  * The body of an `if`, a loop, a catch ...: a block, or ONE statement
  * without braces:   if(done) return;
  */
-def parse_body(p: parse_state, parent: _int64) {
+def parse_body(p: parse_state, parent: long) {
     if(p.at(P_LBRACE)) {
         parse_block(p, parent);
     } else {
@@ -247,8 +247,8 @@ def parse_body(p: parse_state, parent: _int64) {
  * next - that is how a short lambda reads:  items.map { it * 2 }
  * - and after a call that ends in a lambda block:  launch { work(); }
  */
-def parse_expression_statement(p: parse_state, parent: _int64) {
-    statement : _int64 = p.child(parent, N_EXPRESSION_STATEMENT);
+def parse_expression_statement(p: parse_state, parent: long) {
+    statement : long = p.child(parent, N_EXPRESSION_STATEMENT);
     parse_expression_into(p, statement);
 
     if(p.accept(P_SEMICOLON) == 1) { return; }
@@ -258,8 +258,8 @@ def parse_expression_statement(p: parse_state, parent: _int64) {
 }
 
 /** return_statement:  return;   return value; */
-def parse_return(p: parse_state, parent: _int64) {
-    statement : _int64 = p.child(parent, N_RETURN);
+def parse_return(p: parse_state, parent: long) {
+    statement : long = p.child(parent, N_RETURN);
     p.advance();
     if(!p.at(P_SEMICOLON)) {
         parse_expression_into(p, statement);
@@ -268,23 +268,23 @@ def parse_return(p: parse_state, parent: _int64) {
 }
 
 /** throw_statement:  throw value; */
-def parse_throw(p: parse_state, parent: _int64) {
-    statement : _int64 = p.child(parent, N_THROW);
+def parse_throw(p: parse_state, parent: long) {
+    statement : long = p.child(parent, N_THROW);
     p.advance();
     parse_expression_into(p, statement);
     p.expect(P_SEMICOLON, "`;` after throw");
 }
 
 /** break;   continue; */
-def parse_word_statement(p: parse_state, parent: _int64, node_kind: _int64) {
+def parse_word_statement(p: parse_state, parent: long, node_kind: long) {
     p.child(parent, node_kind);
     p.advance();
     p.expect(P_SEMICOLON, "`;`");
 }
 
 /** "(" expression ")": the condition of an if, a while, a lock ... */
-def parse_condition(p: parse_state, parent: _int64) {
-    opener : _int64 = p.position;
+def parse_condition(p: parse_state, parent: long) {
+    opener : long = p.position;
     if(!p.at(P_LPAREN)) {
         p.error("the condition is written in parentheses")
          .with_label("expected `(` here")
@@ -306,8 +306,8 @@ def parse_condition(p: parse_state, parent: _int64) {
  * An `else if` is simply an if statement that is the else part of the one
  * before it, so the tree nests: if(a) [then] [else: if(b) [then] [else]].
  */
-def parse_if(p: parse_state, parent: _int64) {
-    statement : _int64 = p.child(parent, N_IF);
+def parse_if(p: parse_state, parent: long) {
+    statement : long = p.child(parent, N_IF);
     p.advance();
     parse_condition(p, statement);
     parse_body(p, statement);
@@ -322,16 +322,16 @@ def parse_if(p: parse_state, parent: _int64) {
 }
 
 /** while_statement:  while(condition) body */
-def parse_while(p: parse_state, parent: _int64) {
-    statement : _int64 = p.child(parent, N_WHILE);
+def parse_while(p: parse_state, parent: long) {
+    statement : long = p.child(parent, N_WHILE);
     p.advance();
     parse_condition(p, statement);
     parse_body(p, statement);
 }
 
 /** do_while_statement:  do body while(condition); */
-def parse_do_while(p: parse_state, parent: _int64) {
-    statement : _int64 = p.child(parent, N_DO_WHILE);
+def parse_do_while(p: parse_state, parent: long) {
+    statement : long = p.child(parent, N_DO_WHILE);
     p.advance();
     parse_body(p, statement);
     p.expect(K_WHILE, "`while` after the body of `do`");
@@ -340,8 +340,8 @@ def parse_do_while(p: parse_state, parent: _int64) {
 }
 
 /** lock_statement:  lock(value) body */
-def parse_lock(p: parse_state, parent: _int64) {
-    statement : _int64 = p.child(parent, N_LOCK);
+def parse_lock(p: parse_state, parent: long) {
+    statement : long = p.child(parent, N_LOCK);
     p.advance();
     parse_condition(p, statement);
     parse_body(p, statement);
@@ -358,13 +358,13 @@ def parse_lock(p: parse_state, parent: _int64) {
  * N_FOR_STEP), empty when nothing was written, so whoever reads it never has
  * to guess which part a child is.
  */
-def parse_for(p: parse_state, parent: _int64) {
-    statement : _int64 = p.child(parent, N_FOR);
+def parse_for(p: parse_state, parent: long) {
+    statement : long = p.child(parent, N_FOR);
     p.advance();
 
-    first : _int64 = p.child(statement, N_FOR_INIT);
-    condition : _int64 = p.child(statement, N_FOR_CONDITION);
-    step : _int64 = p.child(statement, N_FOR_STEP);
+    first : long = p.child(statement, N_FOR_INIT);
+    condition : long = p.child(statement, N_FOR_CONDITION);
+    step : long = p.child(statement, N_FOR_STEP);
 
     if(p.accept(P_LPAREN) == 1 && p.accept(P_RPAREN) == 0) {
         if(!p.at(P_SEMICOLON)) {
@@ -391,12 +391,12 @@ def parse_for(p: parse_state, parent: _int64) {
 }
 
 /** foreach_statement:  foreach(item in items) body     foreach(item: type in items) body */
-def parse_foreach(p: parse_state, parent: _int64) {
-    statement : _int64 = p.child(parent, N_FOREACH);
+def parse_foreach(p: parse_state, parent: long) {
+    statement : long = p.child(parent, N_FOREACH);
     p.advance();
     p.expect(P_LPAREN, "`(`");
 
-    item : _int64 = p.child(statement, N_PARAMETER);
+    item : long = p.child(statement, N_PARAMETER);
     name := p.current_text();
     p.expect(T_IDENTIFIER, "the name for each item");
     if(p.accept(P_COLON) == 1) {
@@ -417,8 +417,8 @@ def parse_foreach(p: parse_state, parent: _int64) {
  *
  * At least one catch or a finally.
  */
-def parse_try(p: parse_state, parent: _int64) {
-    statement : _int64 = p.child(parent, N_TRY);
+def parse_try(p: parse_state, parent: long) {
+    statement : long = p.child(parent, N_TRY);
     p.advance();
     parse_body(p, statement);
 
@@ -428,7 +428,7 @@ def parse_try(p: parse_state, parent: _int64) {
     }
 
     while(p.at(K_CATCH)) {
-        clause : _int64 = p.child(statement, N_CATCH);
+        clause : long = p.child(statement, N_CATCH);
         p.advance();
         p.expect(P_LPAREN, "`(`");
         parse_optionally_named_parameter(p, clause);    // catch(e: type)  or  catch(type)
@@ -437,7 +437,7 @@ def parse_try(p: parse_state, parent: _int64) {
     }
 
     if(p.at(K_FINALLY)) {
-        clause : _int64 = p.child(statement, N_FINALLY);
+        clause : long = p.child(statement, N_FINALLY);
         p.advance();
         parse_body(p, clause);
     }
@@ -457,8 +457,8 @@ def parse_try(p: parse_state, parent: _int64) {
  *
  * @param else_token  the token of the `else`, when there is one; -1: the `when` is empty
  */
-def report_when_without_clauses(p: parse_state, statement: _int64, else_token: _int64) {
-    with_subject : _int64 = p.tree.child_of_kind(statement, N_WHEN_SUBJECT) >= 0;
+def report_when_without_clauses(p: parse_state, statement: long, else_token: long) {
+    with_subject : long = p.tree.child_of_kind(statement, N_WHEN_SUBJECT) >= 0;
     example : string = "value -> { ... }";
     if(!with_subject) { example = "condition -> { ... }"; }
 
@@ -476,7 +476,7 @@ def report_when_without_clauses(p: parse_state, statement: _int64, else_token: _
 }
 
 /** what a clause lists before its `->`: values to compare the subject with, or a condition */
-def clause_contents(with_subject: _int64) : string {
+def clause_contents(with_subject: long) : string {
     if(with_subject) { return "values to compare the subject with"; }
     return "a condition";
 }
@@ -498,12 +498,12 @@ def clause_contents(with_subject: _int64) : string {
  * In an N_WHEN_CLAUSE the LAST child is the body; the ones before it are the
  * values or conditions.
  */
-def parse_when(p: parse_state, parent: _int64) {
-    statement : _int64 = p.child(parent, N_WHEN);
+def parse_when(p: parse_state, parent: long) {
+    statement : long = p.child(parent, N_WHEN);
     p.advance();
 
     if(p.accept(P_LPAREN) == 1) {
-        subject : _int64 = p.child(statement, N_WHEN_SUBJECT);
+        subject : long = p.child(statement, N_WHEN_SUBJECT);
         parse_expression_into(p, subject);
         p.expect(P_RPAREN, "`)`");
     }
@@ -511,21 +511,21 @@ def parse_when(p: parse_state, parent: _int64) {
     if(p.expect(P_LBRACE, "`{`") == 1 && p.at(P_RBRACE)) {
         report_when_without_clauses(p, statement, 0 - 1);
     }
-    clauses : _int64 = 0;           // clauses with values or a condition
-    first_else : _int64 = 0 - 1;    // the token of the first `else`
+    clauses : long = 0;           // clauses with values or a condition
+    first_else : long = 0 - 1;    // the token of the first `else`
     while(!p.at(P_RBRACE) && !p.at_end()) {
-        before : _int64 = p.position;
+        before : long = p.position;
 
         if(p.at(K_ELSE) && first_else < 0) { first_else = p.position; }
         if(!p.at(K_ELSE)) { clauses++; }
 
         if(p.at(K_ELSE)) {
-            clause : _int64 = p.child(statement, N_WHEN_ELSE);
+            clause : long = p.child(statement, N_WHEN_ELSE);
             p.advance();
             p.expect(P_ARROW, "`->` after `else`");
             parse_body(p, clause);
         } else {
-            clause : _int64 = p.child(statement, N_WHEN_CLAUSE);
+            clause : long = p.child(statement, N_WHEN_CLAUSE);
             parse_expression_into(p, clause);
             while(p.accept(P_COMMA) == 1) {
                 parse_expression_into(p, clause);

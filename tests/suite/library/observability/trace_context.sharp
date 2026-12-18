@@ -20,8 +20,8 @@ def valid(header: string) {
 }
 
 def hex_of(text: string) : bool {
-    for(i : _int64 = 0; i < text.size(); i++) {
-        c : _int64 = text.data!![i];
+    for(i : long = 0; i < text.size(); i++) {
+        c : long = text.data!![i];
         if(!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) { return false; }
     }
     return true;
@@ -234,7 +234,7 @@ tests "suite.library.observability.trace_context" {
         test "a control character or a character above ASCII in a value" {
             expect_false(trace_state.is_valid_value("a" + io_strings.from_char(1) + "b"));
             expect_false(trace_state.is_valid_value("a" + io_strings.from_char(127) + "b"));
-            expect_false(trace_state.is_valid_value(new string(new _int8[] { 0 - 61, 0 - 87 })));
+            expect_false(trace_state.is_valid_value(new string(new char[] { 0 - 61, 0 - 87 })));
         }
         test "keys: lower case letters, digits and _ - * /, beginning with a letter" {
             expect_true(trace_state.is_valid_key("abc"));
@@ -274,7 +274,7 @@ tests "suite.library.observability.trace_context" {
         }
         test "32 members are fine and 33 are not" {
             made := new char_buffer();
-            for(i : _int64 = 0; i < 32; i++) {
+            for(i : long = 0; i < 32; i++) {
                 if(i > 0) { made.append(","); }
                 made.append("k" + i + "=v");
             }
@@ -290,7 +290,7 @@ tests "suite.library.observability.trace_context" {
         }
         test "with at 32 members drops the oldest" {
             made := new trace_state();
-            for(i : _int64 = 0; i < 32; i++) { made = made.with("k" + i, "v"); }
+            for(i : long = 0; i < 32; i++) { made = made.with("k" + i, "v"); }
             expect(made.size()).should_be(32);
             more := made.with("fresh", "v");
             expect(more.size()).should_be(32);
@@ -312,7 +312,7 @@ tests "suite.library.observability.trace_context" {
 
     tests "ids" {
         test "a trace id is 32 lower case hex digits and a span id 16" {
-            for(i : _int64 = 0; i < 100; i++) {
+            for(i : long = 0; i < 100; i++) {
                 expect(trace_ids.trace_id().size()).should_be(32);
                 expect(trace_ids.span_id().size()).should_be(16);
                 expect_true(hex_of(trace_ids.trace_id()));
@@ -321,10 +321,10 @@ tests "suite.library.observability.trace_context" {
         }
         test "ids do not repeat" {
             seen := new hash_map<string, bool>();
-            for(i : _int64 = 0; i < 2000; i++) { seen.put(trace_ids.trace_id(), true); }
+            for(i : long = 0; i < 2000; i++) { seen.put(trace_ids.trace_id(), true); }
             expect(seen.size()).should_be(2000);
             ones := new hash_map<string, bool>();
-            for(i : _int64 = 0; i < 2000; i++) { ones.put(trace_ids.span_id(), true); }
+            for(i : long = 0; i < 2000; i++) { ones.put(trace_ids.span_id(), true); }
             expect(ones.size()).should_be(2000);
         }
         test "ids are never all zeros, even from a generator that gives zeros" {

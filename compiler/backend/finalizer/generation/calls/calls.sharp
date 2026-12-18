@@ -58,7 +58,7 @@ import (
  * call of this function per link would run the compiler out of stack on a
  * text put together from some hundred pieces (backend.md D103).
  */
-def call_value(g: generator, e: bound_call, used: _int64) : _int64 {
+def call_value(g: generator, e: bound_call, used: long) : long {
     if(!object_is_a_call(e)) { return one_call(g, e, used, 0 - 1); }
 
     chain := new list<bound_call>();            // the calls around the innermost one, the outermost first
@@ -67,9 +67,9 @@ def call_value(g: generator, e: bound_call, used: _int64) : _int64 {
         chain.add(link);
         link = link.on as bound_call;
     }
-    value : _int64 = one_call(g, link, 1, 0 - 1);
-    for(i : _int64 = chain.size() - 1; i >= 0; i--) {
-        wanted : _int64 = 1;
+    value : long = one_call(g, link, 1, 0 - 1);
+    for(i : long = chain.size() - 1; i >= 0; i--) {
+        wanted : long = 1;
         if(i == 0) { wanted = used; }
         value = one_call(g, chain.at(i), wanted, value);
     }
@@ -77,7 +77,7 @@ def call_value(g: generator, e: bound_call, used: _int64) : _int64 {
 }
 
 /** is the object this call is made on itself the result of a call (the next link of a chain)? */
-def object_is_a_call(e: bound_call) : _int64 {
+def object_is_a_call(e: bound_call) : long {
     if(e.dispatch == CALL_STATIC || e.dispatch == CALL_CONSTRUCTOR || e.on == null) { return 0; }
     return e.on!!.kind == BX_CALL && e.on!!.constant == null;
 }
@@ -87,12 +87,12 @@ def object_is_a_call(e: bound_call) : _int64 {
  * `object_value` is the slot that already holds the object the call is made
  * on (the link before it in a chain), or -1: then the object is evaluated here.
  */
-def one_call(g: generator, e: bound_call, used: _int64, object_value: _int64) : _int64 {
+def one_call(g: generator, e: bound_call, used: long, object_value: long) : long {
     function := e.function;
     if(e.written_as == AS_TEXT_APPEND && e.on == null) { g.stop("a piece of a string template outside its template", e.unit, e.node); }
 
     arguments := new number_list();
-    dispatch : _int64 = e.dispatch;
+    dispatch : long = e.dispatch;
     if(dispatch == CALL_STATIC) {
         // `object.static_f()`: the object is evaluated for what it does, then not needed
         if(e.on != null && e.on!!.kind != BX_TYPE_NAME) { g.b.release(value_of(g, e.on!!)); }
@@ -104,7 +104,7 @@ def one_call(g: generator, e: bound_call, used: _int64, object_value: _int64) : 
         // `dispatch` (CALL_BASE) already names the base's own body
         arguments.add(value_of(g, e.on!!));
     } else {
-        receiver : _int64 = object_value;
+        receiver : long = object_value;
         if(receiver < 0) { receiver = value_of(g, e.on!!); }
         arguments.add(held_over_all(g, receiver, e.arguments, 0));
     }
@@ -113,7 +113,7 @@ def one_call(g: generator, e: bound_call, used: _int64, object_value: _int64) : 
     // the arguments' slots are given back before the result's is taken: every argument is on the
     // operand stack before the call runs, so the result may use the slot of one (frames stay small)
     release_all(g, arguments);
-    target : _int64 = 0 - 1;
+    target : long = 0 - 1;
     if(used == 1 && !e.type.is_nil()) { target = g.temp_for(e.type); }
     g.line_of_node(e.unit, e.node);
     // `x.identity_hash()` of every object is the VM's answer itself, not a call: one instruction
@@ -126,7 +126,7 @@ def one_call(g: generator, e: bound_call, used: _int64, object_value: _int64) : 
 }
 
 /** is this `identity_hash()` of std#_object_ - what every object has, and no class can replace? */
-def is_identity_hash(function: sharp_function) : _int64 {
+def is_identity_hash(function: sharp_function) : long {
     if(function.name != "identity_hash" || function.owner == null || function.parameters.size() != 0) { return 0; }
     return function.owner!!.full_name() == "std#_object_";
 }
@@ -138,12 +138,12 @@ def is_identity_hash(function: sharp_function) : _int64 {
  * (`dispatch` CALL_VIRTUAL and not `called_directly`), `invoke_delegate ..., 1`
  * for a native function. `at` is the node a "not generated yet" names.
  */
-def emit_call(g: generator, target: _int64, function: sharp_function, arguments: number_list, dispatch: _int64,
+def emit_call(g: generator, target: long, function: sharp_function, arguments: number_list, dispatch: long,
               at: bound_expression) : ir_instruction {
     // (a native function of a class is called with its object as the first argument, like any function of
     //  the class: the VM hands that object to the C++ function first - runtime/sni)
-    how : _int64 = CALL_HOW_DIRECT;
-    root_address : _int64 = 0 - 1;
+    how : long = CALL_HOW_DIRECT;
+    root_address : long = 0 - 1;
     if(function.has(FLAG_NATIVE)) {
         how = CALL_HOW_NATIVE;
     } else if(dispatch == CALL_VIRTUAL && !called_directly(g, function)) {
@@ -168,7 +168,7 @@ def emit_call(g: generator, target: _int64, function: sharp_function, arguments:
  * it is dispatched as a virtual call (which `emit_call` narrows to a direct
  * call when nothing can replace it).
  */
-def dispatch_of(function: sharp_function) : _int64 {
+def dispatch_of(function: sharp_function) : long {
     if(function.has(FLAG_STATIC) || function.owner == null) { return CALL_STATIC; }
     return CALL_VIRTUAL;
 }
@@ -181,12 +181,12 @@ def dispatch_of(function: sharp_function) : _int64 {
  */
 def add_arguments(g: generator, arguments: number_list, given: list<bound_expression>?) {
     if(given == null) { return; }
-    for(i : _int64 = 0; i < given!!.size(); i++) {
+    for(i : long = 0; i < given!!.size(); i++) {
         arguments.add(held_over_all(g, value_of(g, given!!.at(i)), given, i + 1));
     }
 }
 
 /** give back every slot of a list (the slots of locals are never given back: ir_builder.release) */
 def release_all(g: generator, slots: number_list) {
-    for(i : _int64 = 0; i < slots.count; i++) { g.b.release(slots.at(i)); }
+    for(i : long = 0; i < slots.count; i++) { g.b.release(slots.at(i)); }
 }

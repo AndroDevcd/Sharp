@@ -22,11 +22,11 @@ extern "c_test" {
     def add3(a: c_int, b: c_int, c: c_int) : c_int;
     def this_function_is_not_there(a: c_int) : c_int;
     def read_null(p: pointer) : c_int;
-    def sum_array(values: _int32[], count: c_int) : _int64;
+    def sum_array(values: int[], count: c_int) : long;
 }
 
-checks : _int64 = 0;
-failures : _int64 = 0;
+checks : long = 0;
+failures : long = 0;
 
 def expect_text(name: string, text: string, part: string) {
     checks++;
@@ -48,7 +48,7 @@ def main(args: string[]) {
         return;
     }
     if(which == "crash_array") {
-        empty := new _int32[0];
+        empty := new int[0];
         sum_array(empty, 5);
         return;
     }

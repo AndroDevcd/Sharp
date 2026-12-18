@@ -78,7 +78,7 @@ def sharp_files_below(folder: string) : list<string> {
             found.add(path);
     }
 
-    found.sort({ a: string, b: string -> (decimal) return path_order(a, b); });
+    found.sort({ a: string, b: string -> (double) return path_order(a, b); });
     return found;
 }
 
@@ -87,11 +87,11 @@ def sharp_files_below(folder: string) : list<string> {
  * same text, positive when `b` comes first. By character code, character by
  * character; a path that is the beginning of another comes before it.
  */
-def path_order(a: string, b: string) : decimal {
-    a_size : _int64 = sizeof(a.data);
-    b_size : _int64 = sizeof(b.data);
+def path_order(a: string, b: string) : double {
+    a_size : long = sizeof(a.data);
+    b_size : long = sizeof(b.data);
 
-    for(i : _int64 = 0; i < a_size && i < b_size; i++) {
+    for(i : long = 0; i < a_size && i < b_size; i++) {
         if(a.data[i] != b.data[i])
             return a.data[i] - b.data[i];
     }
@@ -129,7 +129,7 @@ def add_project_files(files: list<string>) {
  * started - and a file that was named twice is compiled once.
  */
 def check_source_files(files: list<string>) {
-    for(i := 0; i < files.size(); i++) {
+    for(i : int = 0; i < files.size(); i++) {
         fp := new file(files[i]);
 
         if(!(fp.exists()))
@@ -146,7 +146,7 @@ def check_source_files(files: list<string>) {
     }
 
     // remove duplicate files
-    for(i := 0; i < files.size(); i++) {
+    for(i : int = 0; i < files.size(); i++) {
 
         if(count(files, files[i]) > 1) {
            files.remove_at(i); i--;
@@ -213,8 +213,8 @@ def check_output_is_not_a_source(files: list<string>, output: string) {
 def name_without_sharp(path: string) : string {
     if(!path.ends_with(".sharp")) { return path + ".out"; }
     kept := new string_builder("");
-    characters : _int8[] = path.data!!;
-    for(i : _int64 = 0; i < sizeof(characters) - 6; i++) { kept.append(characters[i]); }
+    characters : char[] = path.data!!;
+    for(i : long = 0; i < sizeof(characters) - 6; i++) { kept.append(characters[i]); }
     return kept.build();
 }
 
@@ -269,7 +269,7 @@ def add_library_files(version_num: string) {
     // the files come in the same order on every compile (source_folders.sharp says how they
     // are found, and why not with file.walk()).
     settle_standard_library();          // (the one standard library first; a second one is refused: settings.sharp)
-    for(i := 0; i < options.libraries.size(); i++) {
+    for(i : int = 0; i < options.libraries.size(); i++) {
         library_folder := options.libraries.at(i);
 
         try {
@@ -284,17 +284,17 @@ def add_library_files(version_num: string) {
     }
 }
 
-def count(files: list<string>, file: string) : decimal {
-    amount := 0;
+def count(files: list<string>, file: string) : double {
+    amount : int = 0;
     foreach(f in files) {
         if(f == file)
             amount++;
     }
 
-    return amount.value;
+    return amount;
 }
 
-def in_ignored_folder(fullpath: string) : decimal {
+def in_ignored_folder(fullpath: string) : double {
    foreach(path in options.ignored_directories) {
       if(fullpath.starts_with(path))
         return true;
@@ -303,7 +303,7 @@ def in_ignored_folder(fullpath: string) : decimal {
    return false;
 }
 
-def is_ignored_file(fullpath: string) : decimal {
+def is_ignored_file(fullpath: string) : double {
    foreach(path in options.ignored_files) {
       if(fullpath == path)
         return true;
@@ -318,7 +318,7 @@ def is_ignored_file(fullpath: string) : decimal {
  * program then imports a module only they declare, the message can say so.
  */
 def remove_ignored_files(files: list<string>) {
-    for(i := 0; i < files.size(); i++) {
+    for(i : int = 0; i < files.size(); i++) {
       if(in_ignored_folder(files[i]) || is_ignored_file(files[i])) {
          note_file_left_out(files[i]);
          files.remove_at(i); i--;

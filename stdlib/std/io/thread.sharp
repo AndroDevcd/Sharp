@@ -22,7 +22,7 @@ public class thread {
 		parent_group.add(self);
     }
 
-	public thread(name : string, daemon: _int64, main: (object[])(int)) {
+	public thread(name : string, daemon: long, main: (object[])(int)) {
         self->main = main;
         self->name = name;
         self->daemon = daemon;
@@ -34,7 +34,7 @@ public class thread {
 		parent_group.add(self);
     }
 
-    public thread(name : string, main: (object[])(int), stack_size : _int64) {
+    public thread(name : string, main: (object[])(int), stack_size : long) {
         self->main = main;
         self->name = name;
         self->stack_size = stack_size;
@@ -46,7 +46,7 @@ public class thread {
 		parent_group.add(self);
     }
 
-    public thread(name : string, daemon: _int64, main: (object[])(int), stack_size : _int64) {
+    public thread(name : string, daemon: long, main: (object[])(int), stack_size : long) {
         self->main = main;
         self->name = name;
         self->stack_size = stack_size;
@@ -59,7 +59,7 @@ public class thread {
 		parent_group.add(self);
     }
 
-    public thread(name : string, main: (object[])(int), stack_size : _int64, group : thread_group) {
+    public thread(name : string, main: (object[])(int), stack_size : long, group : thread_group) {
         self->main = main;
         self->name = name;
         self->stack_size = stack_size;
@@ -82,7 +82,7 @@ public class thread {
 		parent_group.add(self);
     }
 
-    public thread(name : string, daemon: _int64, main: (object[])(int), stack_size : _int64, group : thread_group) {
+    public thread(name : string, daemon: long, main: (object[])(int), stack_size : long, group : thread_group) {
         self->main = main;
         self->name = name;
         self->daemon = daemon;
@@ -155,7 +155,7 @@ public class thread {
      * (test_time(), std.testing) the sleep moves that time by its length and is over at once -
      * nobody waits for it, and it is written down (sleeps()).
      */
-    public static def sleep(mills_time : decimal) {
+    public static def sleep(mills_time : double) {
         if(mills_time < 0)
             throw new error("cannot sleep for negative time: $mills_time");
         test_time := replacements.find<time_source>();
@@ -171,24 +171,24 @@ public class thread {
      * of its own: for a loop that looks again and again (a poll, a worker of the library), not for
      * a wait the program means - that is sleep().
      */
-    public static def sleep_real(mills_time : decimal) {
+    public static def sleep_real(mills_time : double) {
         sleep_micros(mills_time * 1000);
     }
 
     /** the thread does nothing for this many microseconds of real time (a thousand of them are a millisecond) */
-    public static def sleep_micros(micros : _int64) {
+    public static def sleep_micros(micros : long) {
         if(micros < 0)
             throw new error("cannot sleep for negative time: $micros");
 
         sleep_for(micros);
     }
 
-    public static def exit(code : _int64) {
+    public static def exit(code : long) {
         current().set_finished(code);
         halt();
     }
 
-    override def hash_code() : _int64 {
+    override def hash_code() : long {
         return id;
     }
 
@@ -232,18 +232,18 @@ public class thread {
     public def operator==(t : thread) : bool = id==t.id;
 
     private exit_code : int;
-    private native_handle : _int64;
-    private id : _int64;
+    private native_handle : long;
+    private id : long;
     private excuse priority : thread_priority;
-    private daemon : _int64; // not supported as of now
-    private exited : _int64;
+    private daemon : long; // not supported as of now
+    private exited : long;
     private name : string = "";
 	private excuse parent_group : thread_group;
-    private started : _int64;
-	private suspended : _int64;
-    private stack_size : _int64;
+    private started : long;
+	private suspended : long;
+    private stack_size : long;
     private excuse main: (object[])(int);
 	private error_handler: uncaught_exception_handler?;
-	private static id_generator : _int64;
+	private static id_generator : long;
 	private fib: fiber?;
 }

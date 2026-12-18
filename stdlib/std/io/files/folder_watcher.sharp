@@ -6,7 +6,7 @@ mod std.io;
  *      watch := new folder_watcher("src");             // remembers what is there now
  *      while(true) {
  *          changes := watch.wait(60000);               // up to a minute: returns as soon as something changes
- *          for(i : _int64 = 0; i < changes.size(); i++) {
+ *          for(i : long = 0; i < changes.size(); i++) {
  *              change := changes.at(i);
  *              print(change.kind + " " + change.path + "\n");      // "added src/new.sharp", "changed src/main.sharp" ...
  *          }
@@ -54,7 +54,7 @@ class folder_watch_filter {
 
 class folder_watcher {
     private root : string;
-    private pause : _int64 = 250;
+    private pause : long = 250;
     private filter : folder_watch_filter?;
     /** what was there at the last look: each path, and its size and time as one text */
     private seen : hash_map<string, string> = new hash_map<string, string>();
@@ -73,7 +73,7 @@ class folder_watcher {
         return self;
     }
 
-    def every(milliseconds: _int64) : folder_watcher {
+    def every(milliseconds: long) : folder_watcher {
         if(milliseconds < 1) { milliseconds = 1; }
         pause = milliseconds;
         return self;
@@ -85,14 +85,14 @@ class folder_watcher {
         return found;
     }
 
-    def wait(milliseconds: _int64) : list<file_change> {
+    def wait(milliseconds: long) : list<file_change> {
         // (by the clock: a pause can end before its time)
-        started : _int64 = utc_mills().value;
+        started : long = utc_mills();
         while(true) {
             found : list<file_change> = changes();
-            waited : _int64 = utc_mills().value - started;
+            waited : long = utc_mills() - started;
             if(found.size() > 0 || waited >= milliseconds) { return found; }
-            step : _int64 = pause;
+            step : long = pause;
             if(step > milliseconds - waited) { step = milliseconds - waited; }
             thread.sleep_real(step);
         }
@@ -105,7 +105,7 @@ class folder_watcher {
         now_paths := new list<string>();
         if(new file(root).is_directory()) {
             below : list<file> = new file(root).walk();
-            for(i : _int64 = 0; i < below.size(); i++) {
+            for(i : long = 0; i < below.size(); i++) {
                 one : file = below.at(i);
                 if(one.is_directory()) { continue; }
                 if(filter != null) {
@@ -124,7 +124,7 @@ class folder_watcher {
             }
         }
         if(found != null) {
-            for(i : _int64 = 0; i < seen_paths.size(); i++) {
+            for(i : long = 0; i < seen_paths.size(); i++) {
                 if(now.at(seen_paths.at(i)) == null) { found!!.add(new file_change(seen_paths.at(i), "removed")); }
             }
         }

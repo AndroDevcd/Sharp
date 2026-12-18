@@ -12,11 +12,11 @@ class name_attribute {
     /** the value as text; null when it is not a character string type */
     text : string?;
     /** the value's DER element (tag, length, content) */
-    raw : _int8[];
+    raw : char[];
     /** the tag byte of the value */
-    tag : _int64;
+    tag : long;
 
-    name_attribute(oid: string, text: string?, tag: _int64, raw: _int8[]) {
+    name_attribute(oid: string, text: string?, tag: long, raw: char[]) {
         self->oid = oid;
         self->text = text;
         self->tag = tag;
@@ -61,19 +61,19 @@ class x509_name {
     static const EMAIL_ADDRESS : string = "1.2.840.113549.1.9.1";
 
     /** the most relative names and attributes one name may have (a name of a certificate has 3 to 8) */
-    static const most_parts : _int64 = 64;
+    static const most_parts : long = 64;
 
-    private encoded : _int8[];
+    private encoded : char[];
     /** the attributes, relative name by relative name (in the order of the DER) */
     private groups : list<list<name_attribute>>;
 
-    private x509_name(encoded: _int8[], groups: list<list<name_attribute>>) {
+    private x509_name(encoded: char[], groups: list<list<name_attribute>>) {
         self->encoded = encoded;
         self->groups = groups;
     }
 
     /** a name from its DER (a SEQUENCE of SETs of SEQUENCE { type, value }); crypto_exception when it is not one */
-    static def from_der(bytes: _int8[]?) : x509_name {
+    static def from_der(bytes: char[]?) : x509_name {
         try {
             reader := new der_reader(bytes);
             made : x509_name = read(reader);
@@ -90,10 +90,10 @@ class x509_name {
     static def read(reader: der_reader) : x509_name {
         item : der_item = reader.read_any();
         if(item.tag != der.SEQUENCE) { throw new certificate_exception("malformed", "a name that is not a SEQUENCE"); }
-        encoded : _int8[] = der.element(der.SEQUENCE, item.content);
+        encoded : char[] = der.element(der.SEQUENCE, item.content);
         groups := new list<list<name_attribute>>();
         inner := new der_reader(item.content);
-        parts : _int64 = 0;
+        parts : long = 0;
         while(inner.has_more()) {
             relative : der_reader = inner.read_inside(der.SET);
             members := new list<name_attribute>();
@@ -120,11 +120,11 @@ class x509_name {
 
     /** the empty name (a SEQUENCE of nothing) */
     static def empty() : x509_name {
-        return new x509_name(new _int8[] { 0x30, 0 }, new list<list<name_attribute>>());
+        return new x509_name(new char[] { 0x30, 0 }, new list<list<name_attribute>>());
     }
 
     /** the DER of this name */
-    def to_der() : _int8[] { return native_crypto.copy_of(encoded); }
+    def to_der() : char[] { return native_crypto.copy_of(encoded); }
 
     /** do the two names have exactly the same bytes? */
     def same_bytes(other: x509_name) : bool {
@@ -135,13 +135,13 @@ class x509_name {
     def is_empty() : bool { return groups.size() == 0; }
 
     /** how many relative names */
-    def size() : _int64 { return groups.size(); }
+    def size() : long { return groups.size(); }
 
     /** every attribute in DER order (the relative names flattened) */
     def attributes() : list<name_attribute> {
         made := new list<name_attribute>();
-        for(i : _int64 = 0; i < groups.size(); i++) {
-            for(k : _int64 = 0; k < groups.at(i).size(); k++) { made.add(groups.at(i).at(k)); }
+        for(i : long = 0; i < groups.size(); i++) {
+            for(k : long = 0; k < groups.at(i).size(); k++) { made.add(groups.at(i).at(k)); }
         }
         return made;
     }
@@ -150,7 +150,7 @@ class x509_name {
     def values(oid: string) : list<string> {
         made := new list<string>();
         all : list<name_attribute> = attributes();
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             if(all.at(i).oid == oid && all.at(i).text != null) { made.add(all.at(i).text!!); }
         }
         return made;
@@ -175,10 +175,10 @@ class x509_name {
      */
     override def to_string() : string? {
         out := new string_builder("");
-        for(i : _int64 = groups.size() - 1; i >= 0; i--) {
+        for(i : long = groups.size() - 1; i >= 0; i--) {
             if(out.size() > 0) { out.append(","); }
             members : list<name_attribute> = groups.at(i);
-            for(k : _int64 = 0; k < members.size(); k++) {
+            for(k : long = 0; k < members.size(); k++) {
                 if(k > 0) { out.append("+"); }
                 a : name_attribute = members.at(k);
                 out.append(descriptor_of(a.oid));
@@ -193,13 +193,13 @@ class x509_name {
     def matches(other: x509_name) : bool {
         if(same_bytes(other)) { return true; }
         if(groups.size() != other.groups.size()) { return false; }
-        for(i : _int64 = 0; i < groups.size(); i++) {
+        for(i : long = 0; i < groups.size(); i++) {
             mine : list<name_attribute> = groups.at(i);
             theirs : list<name_attribute> = other.groups.at(i);
             if(mine.size() != theirs.size()) { return false; }
-            for(k : _int64 = 0; k < mine.size(); k++) {
+            for(k : long = 0; k < mine.size(); k++) {
                 found : bool = false;
-                for(j : _int64 = 0; j < theirs.size() && !found; j++) {
+                for(j : long = 0; j < theirs.size() && !found; j++) {
                     if(same_attribute(mine.at(k), theirs.at(j))) { found = true; }
                 }
                 if(!found) { return false; }
@@ -214,13 +214,13 @@ class x509_name {
      */
     def is_prefix_of(other: x509_name) : bool {
         if(groups.size() > other.groups.size()) { return false; }
-        for(i : _int64 = 0; i < groups.size(); i++) {
+        for(i : long = 0; i < groups.size(); i++) {
             mine : list<name_attribute> = groups.at(i);
             theirs : list<name_attribute> = other.groups.at(i);
             if(mine.size() != theirs.size()) { return false; }
-            for(k : _int64 = 0; k < mine.size(); k++) {
+            for(k : long = 0; k < mine.size(); k++) {
                 found : bool = false;
-                for(j : _int64 = 0; j < theirs.size() && !found; j++) {
+                for(j : long = 0; j < theirs.size() && !found; j++) {
                     if(same_attribute(mine.at(k), theirs.at(j))) { found = true; }
                 }
                 if(!found) { return false; }
@@ -239,8 +239,8 @@ class x509_name {
     static def fold(text: string) : string {
         out := new string_builder("");
         space : bool = false;
-        for(i : _int64 = 0; i < sizeof(text.data); i++) {
-            c : _int64 = text.data[i] & 0xFF;
+        for(i : long = 0; i < sizeof(text.data); i++) {
+            c : long = text.data[i] & 0xFF;
             if(c == 32 || c == 9) { space = true; continue; }
             if(space && out.size() > 0) { out.append(" "); }
             space = false;
@@ -289,9 +289,9 @@ class x509_name {
 
     private static def escape(text: string) : string {
         out := new string_builder("");
-        n : _int64 = sizeof(text.data);
-        for(i : _int64 = 0; i < n; i++) {
-            c : _int64 = text.data[i] & 0xFF;
+        n : long = sizeof(text.data);
+        for(i : long = 0; i < n; i++) {
+            c : long = text.data[i] & 0xFF;
             if(c == 34 || c == 43 || c == 44 || c == 59 || c == 60 || c == 62 || c == 92) { out.append("\\"); out.append(io_strings.from_char(c)); }
             else if(i == 0 && (c == 35 || c == 32)) { out.append("\\"); out.append(io_strings.from_char(c)); }
             else if(i == n - 1 && c == 32) { out.append("\\ "); }
@@ -312,29 +312,29 @@ class x509_name {
         if(text.size() == 0) { return empty(); }
         relative_texts : list<string> = split_unescaped(text, 44);
         relatives := new list<string>();
-        for(i : _int64 = relative_texts.size() - 1; i >= 0; i--) { relatives.add(relative_texts.at(i)); }
+        for(i : long = relative_texts.size() - 1; i >= 0; i--) { relatives.add(relative_texts.at(i)); }
         return build_from(relatives);
     }
 
     private static def build_from(relatives: list<string>) : x509_name {
-        encoded := new list<_int64>();
+        encoded := new list<long>();
         groups := new list<list<name_attribute>>();
-        parts : _int64 = 0;
-        for(r : _int64 = 0; r < relatives.size(); r++) {
+        parts : long = 0;
+        for(r : long = 0; r < relatives.size(); r++) {
             pieces : list<string> = split_unescaped(relatives.at(r), 43);
-            set_bytes := new list<_int64>();
+            set_bytes := new list<long>();
             members := new list<name_attribute>();
-            for(p : _int64 = 0; p < pieces.size(); p++) {
+            for(p : long = 0; p < pieces.size(); p++) {
                 parts++;
                 if(parts > most_parts) { throw new certificate_exception("malformed", "a name with more than " + most_parts + " attributes"); }
                 piece : string = pieces.at(p);
-                eq : _int64 = io_strings.index_of(piece, 61);
+                eq : long = io_strings.index_of(piece, 61);
                 if(eq < 0) { throw new certificate_exception("malformed", "name part without '=': " + piece); }
                 label : string = io_strings.trim(piece.substring(0, eq));
                 oid : string? = oid_of(label);
                 if(oid == null) { throw new certificate_exception("malformed", "unknown name attribute: " + label); }
                 value_text : string = piece.substring(eq + 1, piece.size());
-                value_der : _int8[] = null_der();
+                value_der : char[] = null_der();
                 shown : string? = null;
                 if(value_text.starts_with("#")) {
                     digits : string = value_text.substring(1, value_text.size());
@@ -347,19 +347,19 @@ class x509_name {
                     value_der = encode_value(oid!!, shown!!);
                 }
                 members.add(new name_attribute(oid!!, shown, value_der[0] & 0xFF, value_der));
-                one : _int8[] = der.sequence(native_crypto.join(der.oid(oid!!), value_der));
-                for(k : _int64 = 0; k < sizeof(one); k++) { set_bytes.add(one[k] & 0xFF); }
+                one : char[] = der.sequence(native_crypto.join(der.oid(oid!!), value_der));
+                for(k : long = 0; k < sizeof(one); k++) { set_bytes.add(one[k] & 0xFF); }
             }
             groups.add(members);
-            set_der : _int8[] = der.set_of(pki_util.array_of(set_bytes));
-            for(k : _int64 = 0; k < sizeof(set_der); k++) { encoded.add(set_der[k] & 0xFF); }
+            set_der : char[] = der.set_of(pki_util.array_of(set_bytes));
+            for(k : long = 0; k < sizeof(set_der); k++) { encoded.add(set_der[k] & 0xFF); }
         }
         return new x509_name(der.sequence(pki_util.array_of(encoded)), groups);
     }
 
-    private static def null_der() : _int8[] { return der.null_value(); }
+    private static def null_der() : char[] { return der.null_value(); }
 
-    private static def encode_value(oid: string, value: string) : _int8[] {
+    private static def encode_value(oid: string, value: string) : char[] {
         if(oid == COUNTRY) {
             if(sizeof(value.data) != 2) { throw new certificate_exception("malformed", "a country is two letters: " + value); }
             return asn1.printable_string(value);
@@ -370,13 +370,13 @@ class x509_name {
     }
 
     /** the pieces of a text split at a separator character that is not escaped with a backslash (the backslashes stay in the pieces) */
-    private static def split_unescaped(text: string, separator: _int64) : list<string> {
+    private static def split_unescaped(text: string, separator: long) : list<string> {
         made := new list<string>();
-        start : _int64 = 0;
-        n : _int64 = sizeof(text.data);
-        i : _int64 = 0;
+        start : long = 0;
+        n : long = sizeof(text.data);
+        i : long = 0;
         while(i < n) {
-            c : _int64 = text.data[i] & 0xFF;
+            c : long = text.data[i] & 0xFF;
             if(c == 92) { i = i + 2; continue; }
             if(c == separator) { made.add(text.substring(start, i)); start = i + 1; }
             i++;
@@ -386,17 +386,17 @@ class x509_name {
     }
 
     private static def unescape(text: string) : string {
-        raw := new list<_int64>();
-        n : _int64 = sizeof(text.data);
-        i : _int64 = 0;
+        raw := new list<long>();
+        n : long = sizeof(text.data);
+        i : long = 0;
         // leading and trailing unescaped spaces are not part of the value
         while(i < n && (text.data[i] & 0xFF) == 32) { i++; }
         while(n > i && (text.data[n - 1] & 0xFF) == 32 && !(n - 2 >= 0 && (text.data[n - 2] & 0xFF) == 92)) { n--; }
         while(i < n) {
-            c : _int64 = text.data[i] & 0xFF;
+            c : long = text.data[i] & 0xFF;
             if(c == 92) {
                 if(i + 1 >= n) { throw new certificate_exception("malformed", "a name text that ends in a backslash"); }
-                d : _int64 = text.data[i + 1] & 0xFF;
+                d : long = text.data[i + 1] & 0xFF;
                 if(is_hex_digit(d) && i + 2 < n && is_hex_digit(text.data[i + 2] & 0xFF)) {
                     raw.add(hex_value(d) * 16 + hex_value(text.data[i + 2] & 0xFF));
                     i = i + 3;
@@ -409,15 +409,15 @@ class x509_name {
                 i++;
             }
         }
-        bytes : _int8[] = pki_util.array_of(raw);
+        bytes : char[] = pki_util.array_of(raw);
         shown : string? = pki_util.text_of(bytes);
         if(shown == null) { throw new certificate_exception("malformed", "a name value that is not UTF-8"); }
         return shown!!;
     }
 
-    private static def is_hex_digit(c: _int64) : bool { return (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102); }
+    private static def is_hex_digit(c: long) : bool { return (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102); }
 
-    private static def hex_value(c: _int64) : _int64 {
+    private static def hex_value(c: long) : long {
         if(c <= 57) { return c - 48; }
         if(c <= 70) { return c - 55; }
         return c - 87;

@@ -104,8 +104,8 @@ import (
 def written_unit(what: string, for_file: string, text: string) : source_unit {
     unit := new source_unit(what + " written for " + for_file);
     unit.text = text;
-    characters : _int8[]? = text.data;
-    if(characters == null) { characters = new _int8[0]; }
+    characters : char[]? = text.data;
+    if(characters == null) { characters = new char[0]; }
     unit.parsed = parse_source(unit.file, characters!!);
     unit.written_by_compiler = 1;
     unit.written_name = name_for_reading(what, for_file);
@@ -121,12 +121,12 @@ def name_for_reading(what: string, for_file: string) : string {
     name := new string_builder("");
     append_plain(name, what, 0, what.size());
     // the file's own name: after the last / or \, without `.sharp`
-    from : _int64 = 0;
-    for(i : _int64 = 0; i < for_file.size(); i++) {
-        c : _int64 = for_file.at(i).value;
+    from : long = 0;
+    for(i : long = 0; i < for_file.size(); i++) {
+        c : long = for_file.at(i);
         if(c == '/' || c == '\\') { from = i + 1; }
     }
-    to : _int64 = for_file.size();
+    to : long = for_file.size();
     if(for_file.ends_with(".sharp")) { to = to - 6; }
     name.append("__");
     append_plain(name, for_file, from, to);
@@ -135,12 +135,12 @@ def name_for_reading(what: string, for_file: string) : string {
 }
 
 /** text[from..to) with every run of characters that are no letter or digit as one underscore (none at the end) */
-def append_plain(name: string_builder, text: string, from: _int64, to: _int64) {
-    waiting : _int64 = 0;           // 1: an underscore is owed before the next letter
-    wrote : _int64 = 0;
-    for(i : _int64 = from; i < to; i++) {
-        c : _int64 = text.at(i).value;
-        plain : _int64 = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+def append_plain(name: string_builder, text: string, from: long, to: long) {
+    waiting : long = 0;           // 1: an underscore is owed before the next letter
+    wrote : long = 0;
+    for(i : long = from; i < to; i++) {
+        c : long = text.at(i);
+        plain : long = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
         if(plain == 0) {
             waiting = wrote;
             continue;
@@ -158,10 +158,10 @@ interface code_generator {
     def name() : string;
 
     /** 0: it writes from the syntax trees alone. 1: it needs what the program declares (the top of this file) */
-    def needs_declarations() : _int64;
+    def needs_declarations() : long;
 
     /** is there anything in this build for it to write? Read from the syntax trees (`build.units`) */
-    def has_work(build: code_generation) : _int64;
+    def has_work(build: code_generation) : long;
 
     /**
      * Write: `build.add` for every unit, `build.problems` for what cannot be
@@ -174,22 +174,22 @@ interface code_generator {
 /** one build's written code: what every generator is handed, and what they hand back */
 class code_generation {
     units : list<source_unit>;              // the program's files, with what was written before this generator
-    collects_tests : _int64;                // 1: the build collects the tests written as declarations
+    collects_tests : long;                // 1: the build collects the tests written as declarations
     library_folders : list<string>;         // the folders whose files are a library's
     declared : sharp_program?;              // the program declared a first time: set while the generators that need it write
 
     written := new list<source_unit>();     // what the generator at work has added (taken into `units` after it)
     problems := new list<diagnostic>();     // what could not be written, for a reason in the program
     syntax_errors := new list<diagnostic>();    // a written unit that does not parse: a generator's own mistake
-    declarations_failed : _int64 = 0;       // 1: the first declaration found mistakes; nothing that needs it was written
+    declarations_failed : long = 0;       // 1: the first declaration found mistakes; nothing that needs it was written
 
     read_in : string = "";                  // the folder every written unit is also put in, to be read ("": nowhere)
     // 1: the program's generators want another round (backend/written/generators): what this round wrote joins the
     // program, the program is declared again, and they are asked again (driver/written_code_driver.sharp)
-    another_round : _int64 = 0;
+    another_round : long = 0;
     private names_used := new list<string>();
 
-    code_generation(units: list<source_unit>, collects_tests: _int64, library_folders: list<string>) {
+    code_generation(units: list<source_unit>, collects_tests: long, library_folders: list<string>) {
         self->units = units;
         self->collects_tests = collects_tests;
         self->library_folders = library_folders;
@@ -207,7 +207,7 @@ class code_generation {
             target := new file(folder);
             if(target.exists()) {
                 old : list<file> = target.list_files();
-                for(i : _int64 = 0; i < old.size(); i++) {
+                for(i : long = 0; i < old.size(); i++) {
                     if(old.at(i).path.ends_with(".sharp")) { old.at(i).remove(); }
                 }
             } else if(!target.mkdirs()) {
@@ -221,7 +221,7 @@ class code_generation {
     private def put_for_reading(unit: source_unit) {
         if(read_in == "" || unit.written_name == "") { return; }
         name : string = unit.written_name;
-        for(again : _int64 = 2; names_used.contains(name); again++) {
+        for(again : long = 2; names_used.contains(name); again++) {
             name = unit.written_name.substring(0, unit.written_name.size() - 6) + "_" + again + ".sharp";
         }
         names_used.add(name);
@@ -242,9 +242,9 @@ class code_generation {
      * What was added joins the program's files. 0 when one of them does not
      * parse (its errors are kept in `syntax_errors`): the build stops.
      */
-    def take_written() : _int64 {
-        good : _int64 = 1;
-        for(i : _int64 = 0; i < written.size(); i++) {
+    def take_written() : long {
+        good : long = 1;
+        for(i : long = 0; i < written.size(); i++) {
             unit := written.at(i);
             if(!unit.is_good()) {
                 good = 0;
@@ -258,7 +258,7 @@ class code_generation {
     }
 
     /** 1: the build cannot go on - something could not be written, or what was written does not parse */
-    def stopped() : _int64 {
+    def stopped() : long {
         if(count_errors(problems) > 0 || syntax_errors.size() > 0) { return 1; }
         return 0;
     }

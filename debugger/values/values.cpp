@@ -111,12 +111,23 @@ static held_value value_of_kind(int kind, vm_cell *cell, object *slot) {
 // fiber has its own). Set by whatever starts from a frame: value_of_path(), value_of_local().
 static fiber *viewed_fiber = nullptr;
 
+/** a number field of `owner` (its bytes widened into `read`) said to live in the object, for a later `set` */
+static void number_field_place(held_value &value, sharp_object *owner, Int offset, int kind) {
+    value.cell = nullptr;
+    value.fieldOwner = owner;
+    value.fieldOffset = offset;
+    value.fieldKind = kind;
+}
+
 static held_value field_value(sharp_object *owner, sharp_field &field) {
-    // where the field is: in the object - or, for a `localized` one, at the bottom of the fiber's stack.
-    // A number field's slot is a number cell, any other field's a reference (sharp_object.h).
+    // where the field is: in the object, at its byte offset and of its size - or, for a `localized` one,
+    // at the bottom of the fiber's stack (sharp_object.h, THE FIELDS OF A CLASS INSTANCE)
     bool numberSlot = is_number_field(field);
-    vm_cell *cell = numberSlot ? &owner->number_field(field.address) : nullptr;
-    object *slot = numberSlot ? nullptr : owner->field_slot(field.address);
+    vm_cell read;
+    read.i = 0;
+    if(numberSlot) read = owner->get_field(field.address, field.kind);
+    vm_cell *cell = numberSlot ? &read : nullptr;
+    object *slot = numberSlot ? nullptr : owner->field_ref(field.address);
     sharp_object *holder = owner;
     if(field.threadLocal && viewed_fiber != nullptr) {
         cell = &viewed_fiber->stack[field.address].var;
@@ -134,6 +145,7 @@ static held_value field_value(sharp_object *owner, sharp_field &field) {
         value = reference_at(slot);
         value.holdsText = !field.isArray && field.type->type == type_class && field.type->sc == vm.string_class;
     }
+    if(cell == &read) number_field_place(value, owner, field.address, field.kind);
     value.owner = holder;
     value.carried = field.name;
     return value;
@@ -213,18 +225,28 @@ bool value_of_local(const frame_view &frame, const local_data &local, held_value
     } else {
         // in a closure record: the frame's slot holds the record, or the record to start from
         sharp_object *record = item.obj.o;
+        // (the steps and the field are byte offsets in the records: a step is always a reference)
         for(int32_t step = 0; step < local.stepCount && record != nullptr; step++) {
-            record = local.steps[step] < (Int)record->length() ? record->object_field(local.steps[step]) : nullptr;
+            record = local.steps[step] + 8 <= (Int)record->length() * 8 ? record->ref_field(local.steps[step]) : nullptr;
         }
-        if(record == nullptr || local.field >= (Int)record->length()) {
+        sharp_field *held = nullptr;
+        if(record != nullptr && record->is_instance()) {
+            sharp_class *of = vm.classes + record->class_id();
+            for(Int n = 0; n < of->instanceFields; n++) {
+                if(of->fields[n].address == local.field) { held = &of->fields[n]; break; }
+            }
+        }
+        if(record == nullptr || held == nullptr) {
             problem = "`" + written_name(local) + "` is kept for a lambda, in a record this call has not made yet";
             return false;
         }
-        // (the slot is a number cell or a reference, as the record's class says: sharp_object.h)
-        const bool *numbers = number_slots_of(record);
-        bool numberSlot = numbers != nullptr && numbers[local.field];
-        value = value_of_kind(local.kind & LOCAL_KIND_MASK, numberSlot ? &record->number_field(local.field) : nullptr,
-                              numberSlot ? nullptr : record->field_slot(local.field));
+        bool numberSlot = is_number_field(*held);
+        vm_cell read;
+        read.i = 0;
+        if(numberSlot) read = record->get_field(held->address, held->kind);
+        value = value_of_kind(local.kind & LOCAL_KIND_MASK, numberSlot ? &read : nullptr,
+                              numberSlot ? nullptr : record->field_ref(held->address));
+        if(numberSlot) number_field_place(value, record, held->address, held->kind);
         value.owner = record;
     }
     value.carried = local.name;
@@ -259,8 +281,8 @@ static sharp_object* array_of_list(sharp_object *o, Int &count) {
     sharp_field *kept = find_field(o, "data");
     if(counted == nullptr || kept == nullptr) return nullptr;
 
-    sharp_object *data = o->object_field(kept->address);
-    count = o->whole_field(counted->address);
+    sharp_object *data = o->ref_field(kept->address);
+    count = o->whole_field_at(counted->address, counted->kind);
     if(data == nullptr || count < 0) count = 0;
     else if(count > (Int)data->length()) count = data->length();
     return data;
@@ -645,11 +667,13 @@ bool set_value(held_value &value, const string &text, string &problem) {
     // ... written where the value lives
     if(value.kind == VALUE_DECIMAL) {
         if(value.cell != nullptr) value.cell->d = decimal;
+        else if(value.fieldOwner != nullptr) value.fieldOwner->set_decimal_field_at(value.fieldOffset, decimal);
         else if(value.array != nullptr) value.array->set_decimal_at(value.element, decimal);
         value.decimal = decimal;
     } else {
         whole = narrowed(whole, value.type);
         if(value.cell != nullptr) value.cell->i = whole;
+        else if(value.fieldOwner != nullptr) value.fieldOwner->set_whole_field_at(value.fieldOffset, value.fieldKind, whole);
         else if(value.array != nullptr) value.array->set_whole_at(value.element, whole);
         value.integer = whole;
     }
@@ -706,15 +730,15 @@ static string quoted_text(sharp_object *characters) {
 /** the name of a number array's element type */
 static const char* number_type_name(int type) {
     switch(type) {
-        case type_int8: return "_int8";
-        case type_int16: return "_int16";
-        case type_int32: return "_int32";
-        case type_int64: return "_int64";
-        case type_uint8: return "_uint8";
-        case type_uint16: return "_uint16";
-        case type_uint32: return "_uint32";
-        case type_uint64: return "_uint64";
-        default: return "decimal";
+        case type_int8: return "char";
+        case type_int16: return "short";
+        case type_int32: return "int";
+        case type_int64: return "long";
+        case type_uint8: return "uchar";
+        case type_uint16: return "ushort";
+        case type_uint32: return "uint";
+        case type_uint64: return "ulong";
+        default: return "double";
     }
 }
 
@@ -844,7 +868,7 @@ bool has_parts(const held_value &value) {
 
 string kind_of(const held_value &value) {
     switch(value.kind) {
-        case VALUE_DECIMAL:  return "decimal";
+        case VALUE_DECIMAL:  return "double";
         case VALUE_BOOL:     return "bool";
         case VALUE_INTEGER:
         case VALUE_UNSIGNED: return number_type_name(value.type);

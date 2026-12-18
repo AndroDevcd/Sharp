@@ -27,7 +27,7 @@ tests "suite.library.time.measure" {
         test "in other units" { expect_true(took.to_micros() == 1250000 && took.to_nanos() == 1250000000 && took.to_seconds() == 1); }
         test "a block that takes no time" { expect_true(measure_time(hand, { -> nothing(); }).is_zero()); }
         test "the block runs once" {
-            ran : decimal = 0;
+            ran : double = 0;
             measure_time(hand, { -> ran = ran + 1; });
             expect(ran).should_be(1);
         }
@@ -48,18 +48,18 @@ tests "suite.library.time.measure" {
         expect_true(slept.to_millis() >= 25 && slept.to_seconds() < 60);
     }
     test "measure_millis" {
-        millis : decimal = measure_millis { thread.sleep(30); };
+        millis : double = measure_millis { thread.sleep(30); };
         expect_true(millis >= 25 && millis < 60000);
     }
 
     // the readings of the system clock agree with each other
     test "system_clock: millis, micros and nanos are one clock" {
-        clock_ms : decimal = system_clock.instance.millis();
+        clock_ms : double = system_clock.instance.millis();
         expect_true(clock_ms > 1577836800000 && system_clock.instance.micros() >= clock_ms * 1000 && system_clock.instance.nanos() >= clock_ms * 1000000);
     }
     test "system_clock.local_field" {
-        hour : decimal = system_clock.local_field(system_clock.local_hour);
-        month : decimal = system_clock.local_field(system_clock.local_month);
+        hour : double = system_clock.local_field(system_clock.local_hour);
+        month : double = system_clock.local_field(system_clock.local_month);
         expect_true(hour >= 0 && hour < 24 && month >= 0 && month < 12 && system_clock.local_field(system_clock.local_year) >= 120);
     }
 }

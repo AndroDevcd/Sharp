@@ -20,13 +20,13 @@ import (
  */
 
 /** `-a`, `!a` on a number (6.4); `!` always gives an integer 0 or 1 */
-def unary_value(g: generator, e: bound_unary) : _int64 {
-    value : _int64 = value_of(g, e.operand);
-    decimal_operand : _int64 = e.operands == OPERANDS_DECIMAL;
+def unary_value(g: generator, e: bound_unary) : long {
+    value : long = value_of(g, e.operand);
+    decimal_operand : long = e.operands == OPERANDS_DECIMAL;
     if(e.operation == P_MINUS) {
         value = as_operand(g, value, e.operands);
         g.b.release(value);
-        target : _int64 = g.b.temp(g.b.kind_of(value));
+        target : long = g.b.temp(g.b.kind_of(value));
         made := g.b.emit(IR_NEGATE);
         made.target = target;
         made.first = value;
@@ -34,7 +34,7 @@ def unary_value(g: generator, e: bound_unary) : _int64 {
         return target;
     }
     if(e.operation == P_NOT) {
-        target : _int64 = g.b.temp(SLOT_INT);
+        target : long = g.b.temp(SLOT_INT);
         made := g.b.emit(IR_NOT);
         made.target = target;
         made.first = value;

@@ -88,36 +88,36 @@ def lazy_row(where: scroll_state, look: modifier, block: ()()) : lazy_list { ret
 def item(block: ()()) { gui.item(block); }
 
 /** inside lazy_column { }: `count` rows; the block builds row i (from 0) when it scrolls into view */
-def items(count: _int64, each: (_int64)()) { gui.items(count, each); }
+def items(count: long, each: (long)()) { gui.items(count, each); }
 
 /** children in `columns` equal columns, row after row (layout/grids/grid.sharp) */
-def grid(columns: _int64, block: ()()) : grid { return gui.grid(columns, block); }
-def grid(columns: _int64, look: modifier, block: ()()) : grid { return gui.grid(columns, look, block); }
+def grid(columns: long, block: ()()) : grid { return gui.grid(columns, block); }
+def grid(columns: long, look: modifier, block: ()()) : grid { return gui.grid(columns, look, block); }
 
 /** a grid with as many equal columns as fit, each at least `least` pixels wide */
-def grid_fit(least: decimal, block: ()()) : grid { return gui.grid_fit(least, block); }
-def grid_fit(least: decimal, look: modifier, block: ()()) : grid { return gui.grid_fit(least, look, block); }
+def grid_fit(least: double, block: ()()) : grid { return gui.grid_fit(least, block); }
+def grid_fit(least: double, look: modifier, block: ()()) : grid { return gui.grid_fit(least, look, block); }
 
 /** children side by side, folding onto the next line when the line is full (layout/flow/wrap.sharp) */
 def wrap(block: ()()) : wrap { return gui.wrap(block); }
 def wrap(look: modifier, block: ()()) : wrap { return gui.wrap(look, block); }
 
 /** content that fades in while `visible` is not 0 and fades out when it turns 0 (animation/fader.sharp) */
-def fade(visible: _int64, block: ()()) : fader { return gui.fade(visible, block); }
-def fade(visible: _int64, look: modifier, block: ()()) : fader { return gui.fade(visible, look, block); }
+def fade(visible: long, block: ()()) : fader { return gui.fade(visible, block); }
+def fade(visible: long, look: modifier, block: ()()) : fader { return gui.fade(visible, look, block); }
 
 /** a context menu at the mouse, there while `open` is not 0 (overlay/menu.sharp) */
-def menu(open: state<_int64>, block: ()()) : popup { return gui.menu(open, block); }
+def menu(open: state<long>, block: ()()) : popup { return gui.menu(open, block); }
 
 /** inside menu { }: one choice; choosing it runs `action` and closes the menu */
 def menu_item(title: string, action: ()()) : row { return gui.menu_item(title, action); }
 def menu_item(title: string, look: modifier, action: ()()) : row { return gui.menu_item(title, look, action); }
 
 /** a card in the middle of the window, there while `open` is not 0 (overlay/popup.sharp) */
-def dialog(open: state<_int64>, block: ()()) : popup { return gui.dialog(open, block); }
+def dialog(open: state<long>, block: ()()) : popup { return gui.dialog(open, block); }
 
 /** a panel that rises from the bottom of the window while `open` is not 0 (overlay/popup.sharp) */
-def sheet(open: state<_int64>, block: ()()) : popup { return gui.sheet(open, block); }
+def sheet(open: state<long>, block: ()()) : popup { return gui.sheet(open, block); }
 
 /** a raised panel that groups what belongs together; children stacked like a column's */
 def card(block: ()()) : column { return gui.card(block); }
@@ -134,8 +134,8 @@ def chip(words: string, look: modifier) : chip { return gui.chip(words, look); }
 def chip(words: string, look: modifier, action: ()()) : chip { return gui.chip(words, look, action); }
 
 /** a small filled dot with a count; nothing when the count is 0 */
-def badge(count: _int64) : badge { return gui.badge(count); }
-def badge(count: _int64, look: modifier) : badge { return gui.badge(count, look); }
+def badge(count: long) : badge { return gui.badge(count); }
+def badge(count: long, look: modifier) : badge { return gui.badge(count, look); }
 
 /**
  * the app's screens in one list, and the place they are shown; `start` is the route the app opens with
@@ -171,7 +171,7 @@ def top_bar(title: string, nav: navigator, look: modifier, actions: ()()) : row 
 def spacer() : spacer { return gui.spacer(); }
 
 /** exactly this many pixels of empty room */
-def gap(pixels: decimal) : spacer { return gui.gap(pixels); }
+def gap(pixels: double) : spacer { return gui.gap(pixels); }
 
 /** a thin line between things (widgets/display/divider.sharp) */
 def divider() : divider { return gui.divider(); }
@@ -188,8 +188,8 @@ def image(path: string) : picture { return gui.image(path); }
 def image(path: string, look: modifier) : picture { return gui.image(path, look); }
 
 /** a bar that shows how far along something is: 0 = nothing, 1 = done (widgets/display/progress_bar.sharp) */
-def progress(fraction: decimal) : progress_bar { return gui.progress(fraction); }
-def progress(fraction: decimal, look: modifier) : progress_bar { return gui.progress(fraction, look); }
+def progress(fraction: double) : progress_bar { return gui.progress(fraction); }
+def progress(fraction: double, look: modifier) : progress_bar { return gui.progress(fraction, look); }
 
 // ==================================================================== taking input
 
@@ -198,20 +198,20 @@ def button(words: string, action: ()()) : button { return gui.button(words, acti
 def button(words: string, look: modifier, action: ()()) : button { return gui.button(words, look, action); }
 
 /** a box you tick, bound to a 0/1 state (widgets/input/checkbox.sharp) */
-def checkbox(words: string, value: state<_int64>) : checkbox { return gui.checkbox(words, value); }
-def checkbox(words: string, value: state<_int64>, look: modifier) : checkbox { return gui.checkbox(words, value, look); }
+def checkbox(words: string, value: state<long>) : checkbox { return gui.checkbox(words, value); }
+def checkbox(words: string, value: state<long>, look: modifier) : checkbox { return gui.checkbox(words, value, look); }
 
 /** ... its caption built from widgets: checkbox(agreed) { text("I agree to the"); text("terms").color(blue); } */
-def checkbox(value: state<_int64>, caption: ()()) : checkbox { return gui.checkbox(value, caption); }
-def checkbox(value: state<_int64>, look: modifier, caption: ()()) : checkbox { return gui.checkbox(value, look, caption); }
+def checkbox(value: state<long>, caption: ()()) : checkbox { return gui.checkbox(value, caption); }
+def checkbox(value: state<long>, look: modifier, caption: ()()) : checkbox { return gui.checkbox(value, look, caption); }
 
 /** an on/off switch, bound to a 0/1 state (widgets/input/toggle.sharp) */
-def toggle(value: state<_int64>) : toggle { return gui.toggle(value); }
-def toggle(value: state<_int64>, look: modifier) : toggle { return gui.toggle(value, look); }
+def toggle(value: state<long>) : toggle { return gui.toggle(value); }
+def toggle(value: state<long>, look: modifier) : toggle { return gui.toggle(value, look); }
 
 /** a knob on a track that picks a number between `from` and `to`, bound to a decimal state (widgets/input/slider.sharp) */
-def slider(value: state<decimal>, from: decimal, to: decimal) : slider { return gui.slider(value, from, to); }
-def slider(value: state<decimal>, from: decimal, to: decimal, look: modifier) : slider { return gui.slider(value, from, to, look); }
+def slider(value: state<double>, from: double, to: double) : slider { return gui.slider(value, from, to); }
+def slider(value: state<double>, from: double, to: double, look: modifier) : slider { return gui.slider(value, from, to, look); }
 
 /** a box to type one line of text into, bound to a text state (widgets/input/text_field.sharp) */
 /** one text with parts that look different: rich { plain("Due "); bold("tomorrow"); } (widgets/display/rich_label.sharp) */
@@ -224,10 +224,10 @@ def text(words: rich_text) : rich_label { return gui.text(words); }
 def text(words: rich_text, look: modifier) : rich_label { return gui.text(words, look); }
 
 /** content that grows open while `visible` is not 0 and shrinks away when it is 0 (animation/revealer.sharp) */
-def animated_show(visible: _int64, block: ()()) : revealer { return gui.animated_show(visible, block); }
-def animated_show(visible: _int64, how: _int64, block: ()()) : revealer { return gui.animated_show(visible, how, block); }
-def animated_show(visible: _int64, look: modifier, block: ()()) : revealer { return gui.animated_show(visible, look, block); }
-def animated_show(visible: _int64, how: _int64, look: modifier, block: ()()) : revealer { return gui.animated_show(visible, how, look, block); }
+def animated_show(visible: long, block: ()()) : revealer { return gui.animated_show(visible, block); }
+def animated_show(visible: long, how: long, block: ()()) : revealer { return gui.animated_show(visible, how, block); }
+def animated_show(visible: long, look: modifier, block: ()()) : revealer { return gui.animated_show(visible, look, block); }
+def animated_show(visible: long, how: long, look: modifier, block: ()()) : revealer { return gui.animated_show(visible, how, look, block); }
 
 /** a row that can be pushed off the screen sideways; `action` must take the item out of the list (gestures/swipe_row.sharp) */
 def swipe_to_dismiss(action: ()(), block: ()()) : swipe_row { return gui.swipe_to_dismiss(action, block); }
@@ -242,8 +242,8 @@ def time_view(value: state<time_of_day>) : time_spinner { return gui.time_view(v
 def time_view(value: state<time_of_day>, look: modifier) : time_spinner { return gui.time_view(value, look); }
 
 /** dialogs to pick a date / a time of day, there while `open` is not 0 */
-def date_picker(open: state<_int64>, value: state<date>) : popup { return gui.date_picker(open, value); }
-def time_picker(open: state<_int64>, value: state<time_of_day>) : popup { return gui.time_picker(open, value); }
+def date_picker(open: state<long>, value: state<date>) : popup { return gui.date_picker(open, value); }
+def time_picker(open: state<long>, value: state<time_of_day>) : popup { return gui.time_picker(open, value); }
 
 /** "Tue 17 Nov 2026" and "09:30" */
 def date_words(day: date) : string { return gui.date_words(day); }
@@ -262,8 +262,8 @@ def shared_model_of<t base view_model>() : t { return gui.shared_model_of<t>(); 
 def state_list<t>() : state_list<t> { return gui.state_list<t>(); }
 
 /** a state that is kept between runs of the program (core/model/saved.sharp) */
-def saved(key: string, first: _int64) : state<_int64> { return gui.saved(key, first); }
-def saved(key: string, first: decimal) : state<decimal> { return gui.saved(key, first); }
+def saved(key: string, first: long) : state<long> { return gui.saved(key, first); }
+def saved(key: string, first: double) : state<double> { return gui.saved(key, first); }
 def saved(key: string, first: string) : state<string> { return gui.saved(key, first); }
 
 /** a watched list that is kept between runs: one item per line, with functions to turn an item into text and back */
@@ -280,16 +280,16 @@ def text_field(value: state<string>) : text_field { return gui.text_field(value)
 def text_field(value: state<string>, look: modifier) : text_field { return gui.text_field(value, look); }
 
 /** one choice out of several: radios sharing a state form a group (widgets/input/radio.sharp) */
-def radio(words: string, choice: state<_int64>, stands_for: _int64) : radio { return gui.radio(words, choice, stands_for); }
-def radio(words: string, choice: state<_int64>, stands_for: _int64, look: modifier) : radio { return gui.radio(words, choice, stands_for, look); }
+def radio(words: string, choice: state<long>, stands_for: long) : radio { return gui.radio(words, choice, stands_for); }
+def radio(words: string, choice: state<long>, stands_for: long, look: modifier) : radio { return gui.radio(words, choice, stands_for, look); }
 
 /** ... its caption built from widgets: radio(size, 2) { text("Large"); chip("popular"); } */
-def radio(choice: state<_int64>, stands_for: _int64, caption: ()()) : radio { return gui.radio(choice, stands_for, caption); }
-def radio(choice: state<_int64>, stands_for: _int64, look: modifier, caption: ()()) : radio { return gui.radio(choice, stands_for, look, caption); }
+def radio(choice: state<long>, stands_for: long, caption: ()()) : radio { return gui.radio(choice, stands_for, caption); }
+def radio(choice: state<long>, stands_for: long, look: modifier, caption: ()()) : radio { return gui.radio(choice, stands_for, look, caption); }
 
 /** a strip of titles that chooses a page: tabs(page) { tab("One"); tab("Two"); } (widgets/input/tabs.sharp) */
-def tabs(choice: state<_int64>, block: ()()) : tab_strip { return gui.tabs(choice, block); }
-def tabs(choice: state<_int64>, look: modifier, block: ()()) : tab_strip { return gui.tabs(choice, look, block); }
+def tabs(choice: state<long>, block: ()()) : tab_strip { return gui.tabs(choice, block); }
+def tabs(choice: state<long>, look: modifier, block: ()()) : tab_strip { return gui.tabs(choice, look, block); }
 
 /** inside tabs { }: one title - words, or with a block the widgets it makes: tab { text("Inbox"); badge(3); } */
 def tab(title: string) : tab_item { return gui.tab(title); }
@@ -298,8 +298,8 @@ def tab(title: ()()) : tab_item { return gui.tab(title); }
 def tab(look: modifier, title: ()()) : tab_item { return gui.tab(look, title); }
 
 /** pick one named choice from a drop-down menu: dropdown(choice) { option("A"); option("B"); } (widgets/input/dropdown.sharp) */
-def dropdown(choice: state<_int64>, block: ()()) : dropdown { return gui.dropdown(choice, block); }
-def dropdown(choice: state<_int64>, look: modifier, block: ()()) : dropdown { return gui.dropdown(choice, look, block); }
+def dropdown(choice: state<long>, block: ()()) : dropdown { return gui.dropdown(choice, block); }
+def dropdown(choice: state<long>, look: modifier, block: ()()) : dropdown { return gui.dropdown(choice, look, block); }
 
 /** inside dropdown { }: one choice - words, or with a block the widgets it makes: option { text("Sweden"); } */
 def option(title: string) : menu_option { return gui.option(title); }
@@ -315,24 +315,24 @@ def chart(look: modifier, block: ()()) : chart { return gui.chart(look, block); 
  * inside chart { }: a row of numbers as bars; with a name, the legend and the marker can say whose they are.
  * With a block, the widgets it makes stand on every bar: bars(sales) { if(it.value > 90) { chip("top"); } }
  */
-def bars(values: decimal[]) : bar_series { return gui.bars(values); }
-def bars(name: string, values: decimal[]) : bar_series { return gui.bars(name, values); }
-def bars(values: list<double>) : bar_series { return gui.bars(values); }
-def bars(name: string, values: list<double>) : bar_series { return gui.bars(name, values); }
-def bars(values: decimal[], on_each: (mark)()) : bar_series { return gui.bars(values, on_each); }
-def bars(name: string, values: decimal[], on_each: (mark)()) : bar_series { return gui.bars(name, values, on_each); }
-def bars(values: list<double>, on_each: (mark)()) : bar_series { return gui.bars(values, on_each); }
-def bars(name: string, values: list<double>, on_each: (mark)()) : bar_series { return gui.bars(name, values, on_each); }
+def bars(values: double[]) : bar_series { return gui.bars(values); }
+def bars(name: string, values: double[]) : bar_series { return gui.bars(name, values); }
+def bars(values: list<double_ref>) : bar_series { return gui.bars(values); }
+def bars(name: string, values: list<double_ref>) : bar_series { return gui.bars(name, values); }
+def bars(values: double[], on_each: (mark)()) : bar_series { return gui.bars(values, on_each); }
+def bars(name: string, values: double[], on_each: (mark)()) : bar_series { return gui.bars(name, values, on_each); }
+def bars(values: list<double_ref>, on_each: (mark)()) : bar_series { return gui.bars(values, on_each); }
+def bars(name: string, values: list<double_ref>, on_each: (mark)()) : bar_series { return gui.bars(name, values, on_each); }
 
 /** inside chart { }: a row of numbers as a line through its points. With a block, widgets stand above every point */
-def line(values: decimal[]) : line_series { return gui.line(values); }
-def line(name: string, values: decimal[]) : line_series { return gui.line(name, values); }
-def line(values: list<double>) : line_series { return gui.line(values); }
-def line(name: string, values: list<double>) : line_series { return gui.line(name, values); }
-def line(values: decimal[], on_each: (mark)()) : line_series { return gui.line(values, on_each); }
-def line(name: string, values: decimal[], on_each: (mark)()) : line_series { return gui.line(name, values, on_each); }
-def line(values: list<double>, on_each: (mark)()) : line_series { return gui.line(values, on_each); }
-def line(name: string, values: list<double>, on_each: (mark)()) : line_series { return gui.line(name, values, on_each); }
+def line(values: double[]) : line_series { return gui.line(values); }
+def line(name: string, values: double[]) : line_series { return gui.line(name, values); }
+def line(values: list<double_ref>) : line_series { return gui.line(values); }
+def line(name: string, values: list<double_ref>) : line_series { return gui.line(name, values); }
+def line(values: double[], on_each: (mark)()) : line_series { return gui.line(values, on_each); }
+def line(name: string, values: double[], on_each: (mark)()) : line_series { return gui.line(name, values, on_each); }
+def line(values: list<double_ref>, on_each: (mark)()) : line_series { return gui.line(values, on_each); }
+def line(name: string, values: list<double_ref>, on_each: (mark)()) : line_series { return gui.line(name, values, on_each); }
 
 /**
  * inside chart { }: the words along the bottom and the numbers up the side (charts/parts.sharp).
@@ -360,10 +360,10 @@ def marker() : chart_marker { return gui.marker(); }
 def marker(box: (chart_hover)()) : chart_marker { return gui.marker(box); }
 
 /** one row of numbers as bars / as a line, with both axes and level lines: the whole chart in one word */
-def bar_chart(values: decimal[]) : chart { return gui.bar_chart(values); }
-def bar_chart(values: decimal[], look: modifier) : chart { return gui.bar_chart(values, look); }
-def line_chart(values: decimal[]) : chart { return gui.line_chart(values); }
-def line_chart(values: decimal[], look: modifier) : chart { return gui.line_chart(values, look); }
+def bar_chart(values: double[]) : chart { return gui.bar_chart(values); }
+def bar_chart(values: double[], look: modifier) : chart { return gui.bar_chart(values, look); }
+def line_chart(values: double[]) : chart { return gui.line_chart(values); }
+def line_chart(values: double[], look: modifier) : chart { return gui.line_chart(values, look); }
 
 // ==================================================================== drawing it yourself
 
@@ -374,7 +374,7 @@ def canvas(look: modifier, drawing: (painter, frame)()) : canvas { return gui.ca
 // ==================================================================== colours
 
 /** a solid colour, each channel 0..255 */
-def rgb(r: _int32, g: _int32, b: _int32) : color { return gui.rgb(r, g, b); }
+def rgb(r: int, g: int, b: int) : color { return gui.rgb(r, g, b); }
 
 /** a colour that can be see-through: alpha 0 (invisible) .. 255 (solid) */
-def rgba(r: _int32, g: _int32, b: _int32, a: _int32) : color { return gui.rgba(r, g, b, a); }
+def rgba(r: int, g: int, b: int, a: int) : color { return gui.rgba(r, g, b, a); }

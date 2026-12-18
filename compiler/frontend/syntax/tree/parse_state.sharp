@@ -67,56 +67,56 @@ import (
  *      C++ comparison: the C++ compiler has no limit of its own; its stack
  *      holds about 300 levels. Clang's -fbracket-depth (256) is this idea.
  */
-const PARSER_NESTING_LIMIT : _int64 = 256;
+const PARSER_NESTING_LIMIT : long = 256;
 
 class parse_state {
     file : string;                  // its name, for the messages
-    source : _int8[];               // the characters of the file
+    source : char[];               // the characters of the file
     table : token_table;            // its tokens
-    kinds : _uint8[];               // table.kinds, kept here because it is read constantly
-    count : _int64;                 // how many tokens
-    position : _int64 = 0;          // the current token
-    depth : _int64 = 0;             // how many statements and expressions the parser is inside of right now
+    kinds : uchar[];               // table.kinds, kept here because it is read constantly
+    count : long;                 // how many tokens
+    position : long = 0;          // the current token
+    depth : long = 0;             // how many statements and expressions the parser is inside of right now
                                     // (parse_statement, parse_expression; PARSER_NESTING_LIMIT)
 
     tree : syntax_tree;
     errors : list<diagnostic>;
-    error_count : _int64 = 0;       // errors.size() as a plain number
-    last_error_token : _int64 = 0 - 1;
-    last_function : _int64 = 0 - 1;     // the N_FUNCTION node parse_function made last (a native block adds its library to it)
+    error_count : long = 0;       // errors.size() as a plain number
+    last_error_token : long = 0 - 1;
+    last_function : long = 0 - 1;     // the N_FUNCTION node parse_function made last (a native block adds its library to it)
 
     // 1 from the moment a mistake is found until the statement or declaration
     // it is in has been skipped. The INNERMOST list that sees it does the
     // skipping and clears it; the lists around that one then see 0 and carry
     // on normally. (Without it every level skipped once more, and one mistake
     // inside a function swallowed the function after it.)
-    recovering : _int64 = 0;
+    recovering : long = 0;
 
     // 1 after a string that was never closed. Such a string runs to the end of
     // its line and takes the `;` (and everything else) with it, so the
     // statement it is in ENDS with that line: nothing more is expected of it,
     // and the next line is a new statement. Without this, one missing quote
     // also produced "expected `;`" and hid the mistakes of the next line.
-    line_lost : _int64 = 0;
+    line_lost : long = 0;
 
     // `>>` closes two generic lists at once: list<list<int>>. When the first
     // `>` of such a token has been used and the second is still to come, this
     // is 1 (see close_generic in parse_types.sharp).
-    half_shift : _int64 = 0;
+    half_shift : long = 0;
 
     // How many `tests` / `test` bodies (and set-up blocks) the parser is inside of right now.
     // `before_each { }` is a declaration only in there; everywhere else it stays an ordinary
     // call with a block, so a function of one's own with that name keeps working.
-    test_depth : _int64 = 0;
+    test_depth : long = 0;
 
     // The N_TESTS, N_TEST and N_TEST_HOOK nodes of the file, in the order their bodies ended.
     // Where they stand and how they are named is checked once the whole file is read
     // (check_test_declarations, parse_tests.sharp); a file without tests keeps this null and
     // pays nothing for the check.
-    test_declarations : _int32[]? = null;
-    test_declaration_count : _int64 = 0;
+    test_declarations : int[]? = null;
+    test_declaration_count : long = 0;
 
-    parse_state(file: string, source: _int8[], table: token_table) {
+    parse_state(file: string, source: char[], table: token_table) {
         self->file = file;
         self->source = source;
         self->table = table;
@@ -127,23 +127,23 @@ class parse_state {
     }
 
     /** the kind of the current token; T_EOF past the last one */
-    def kind() : _int64 {
+    def kind() : long {
         if(position >= count) { return T_EOF; }
         return kinds[position];
     }
 
     /** the kind of the token `ahead` tokens after the current one */
-    def peek(ahead: _int64) : _int64 {
+    def peek(ahead: long) : long {
         if(position + ahead >= count) { return T_EOF; }
         return kinds[position + ahead];
     }
 
-    def at(wanted: _int64) : _int64 {
+    def at(wanted: long) : long {
         if(position >= count) { return wanted == T_EOF; }
         return kinds[position] == wanted;
     }
 
-    def at_end() : _int64 {
+    def at_end() : long {
         return position >= count;
     }
 
@@ -152,7 +152,7 @@ class parse_state {
     }
 
     /** step over the current token if it is `wanted` */
-    def accept(wanted: _int64) : _int64 {
+    def accept(wanted: long) : long {
         if(position < count && kinds[position] == wanted) {
             position++;
             return 1;
@@ -165,7 +165,7 @@ class parse_state {
      * "expected <what>" and stay where we are.
      * @return 1 when it was there
      */
-    def expect(wanted: _int64, what: string) : _int64 {
+    def expect(wanted: long, what: string) : long {
         if(position < count && kinds[position] == wanted) {
             position++;
             return 1;
@@ -181,7 +181,7 @@ class parse_state {
      *
      * @param opener  the token of the opening bracket
      */
-    def expect_closing(wanted: _int64, what: string, opener: _int64) : _int64 {
+    def expect_closing(wanted: long, what: string, opener: long) : long {
         if(position < count && kinds[position] == wanted) {
             position++;
             return 1;
@@ -195,7 +195,7 @@ class parse_state {
     }
 
     /** the diagnostic for "`what` should be here and is not" */
-    def missing(wanted: _int64, what: string) : diagnostic {
+    def missing(wanted: long, what: string) : diagnostic {
         if(line_lost == 1 || recovering == 1) {
             // This statement already has an error. What is "missing" now is
             // almost always a consequence of it - the `)` after a value that
@@ -208,14 +208,14 @@ class parse_state {
 
         // punctuation that ENDS something belongs right after what came
         // before it; anything else is reported at the token that is there instead
-        ends_something : _int64 = wanted == P_SEMICOLON || wanted == P_RPAREN || wanted == P_RBRACKET
+        ends_something : long = wanted == P_SEMICOLON || wanted == P_RPAREN || wanted == P_RBRACKET
                 || wanted == P_RBRACE || wanted == P_COMMA;
 
         d : diagnostic? = null;
         if(ends_something == 1 && position > 0) {
             // (it is about the token it comes AFTER: a different mistake at the
             //  token that follows must still be reported)
-            after : _int64 = end_of(position - 1);
+            after : long = end_of(position - 1);
             d = report_at(position - 1, "E0101", "expected " + what, after, after + 1);
             d!!.with_label("it belongs here");
             // (for an editor: a `;` that is missing is put in where it belongs; the other closers are less certain)
@@ -249,7 +249,7 @@ class parse_state {
      * for a given token is kept; a later one is still returned, so the caller
      * can go on adding notes to it, but it is not shown.
      */
-    def report_at(token: _int64, code: string, message: string, from: _int64, to: _int64) : diagnostic {
+    def report_at(token: long, code: string, message: string, from: long, to: long) : diagnostic {
         d := new_error(code, message, file, source, table, from, to);
         recovering = 1;
 
@@ -262,13 +262,13 @@ class parse_state {
     }
 
     /** where token `index` starts in the source (the end of the file for a token past the last) */
-    def start_of(index: _int64) : _int64 {
+    def start_of(index: long) : long {
         if(index >= count) { return sizeof(source); }
         return table.starts!![index];
     }
 
     /** one past the last character of token `index` */
-    def end_of(index: _int64) : _int64 {
+    def end_of(index: long) : long {
         if(index >= count) { return sizeof(source) + 1; }
         return table.ends!![index];
     }
@@ -286,29 +286,29 @@ class parse_state {
     }
 
     /** are tokens `first` and `second` on the same source line? */
-    def same_line(first: _int64, second: _int64) : _int64 {
+    def same_line(first: long, second: long) : long {
         if(first < 0 || second >= count) { return 0; }
-        starts : _int32[] = table.starts!!;
+        starts : int[] = table.starts!!;
         return line_of(table, starts[first]) == line_of(table, starts[second]);
     }
 
     /** a new node at the current token */
-    def node(kind: _int64) : _int64 {
+    def node(kind: long) : long {
         return tree.add(kind, position);
     }
 
     /** a new node at the current token, already the last child of `parent` */
-    def child(parent: _int64, kind: _int64) : _int64 {
+    def child(parent: long, kind: long) : long {
         return tree.add_child(parent, kind, position);
     }
 
     /** note a `tests` / `test` / set-up node for the check at the end of the file */
-    def remember_test_declaration(node: _int64) {
+    def remember_test_declaration(node: long) {
         if(test_declarations == null) {
-            test_declarations = new _int32[8];
+            test_declarations = new int[8];
         } else if(test_declaration_count == sizeof(test_declarations!!)) {
-            bigger := new _int32[test_declaration_count * 2];
-            for(i : _int64 = 0; i < test_declaration_count; i++) { bigger[i] = test_declarations!![i]; }
+            bigger := new int[test_declaration_count * 2];
+            for(i : long = 0; i < test_declaration_count; i++) { bigger[i] = test_declarations!![i]; }
             test_declarations = bigger;
         }
         test_declarations!![test_declaration_count] = node;
@@ -316,13 +316,13 @@ class parse_state {
     }
 }
 
-/** is this the kind of a keyword that names a built-in type? (decimal, object, bool, _int8 ...) */
-def is_native_type(kind: _int64) : _int64 {
+/** is this the kind of a keyword that names a built-in type? (decimal, object, bool, char ...) */
+def is_native_type(kind: long) : long {
     return kind == K_DECIMAL || kind == K_OBJECT || kind == K_BOOL || (kind >= K_INT8 && kind <= K_UINT64);
 }
 
 /** public, private, static, ... : the words that may stand in front of a declaration */
-def is_modifier(kind: _int64) : _int64 {
+def is_modifier(kind: long) : long {
     return kind == K_PUBLIC || kind == K_PRIVATE || kind == K_PROTECTED || kind == K_STATIC
         || kind == K_LOCAL || kind == K_CONST || kind == K_EXT || kind == K_STABLE
         || kind == K_NATIVE || kind == K_EXCUSE || kind == K_OVERRIDE || kind == K_INLINE;

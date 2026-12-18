@@ -11,13 +11,13 @@ import (
 /**
  * BOX ELIMINATION: an object that never leaves the function becomes plain slots
  *
- * Sharp's number objects (`int`, `long`, `bool` ...: "boxes") are made all the
- * time - `list.size()` gives one, `x := 0` makes one, an operator of `int`
+ * Sharp's number objects (`int_ref`, `long_ref`, `bool` ...: "boxes") are made all the
+ * time - `list.size()` gives one, `x := 0` makes one, an operator of `int_ref`
  * takes and gives them. Once inlining has brought the making of a box and
  * the reading of its number into one function, what is left looks like
  *
- *      new_object    %4, std#int                   int_constant  %9, 0         (the field's start value)
- *      set_field     %4.value, %3 (as _int32)  ->  copy          %9, %3 (as _int32)
+ *      new_object    %4, std#int_ref                   int_constant  %9, 0         (the field's start value)
+ *      set_field     %4.value, %3 (as int)  ->  copy          %9, %3 (as int)
  *      get_field     %5, %4.value                  copy          %5, %9
  *
  * an object made, filled and read, and nothing else ever sees it. Then it
@@ -55,16 +55,16 @@ import (
  *      for the boxes of numbers only, matching the constructor's code; here
  *      any object qualifies, since the rule is about where the reference goes.
  */
-def eliminate_boxes(analyses: function_analyses, parameters: _int64) : _int64 {
+def eliminate_boxes(analyses: function_analyses, parameters: long) : long {
     code := analyses.code;
     if(code.tries.size() == 0) { give_boxes_their_own_slots(analyses); }
-    count : _int64 = code.instructions.size();
-    made_at := new _int64[code.slot_count() + 1];      // per slot: the index of its one new_object, -1 none, -2 not a box
-    for(s : _int64 = 0; s < sizeof(made_at); s++) { made_at[s] = 0 - 1; }
-    candidates : _int64 = 0;
-    for(i : _int64 = 0; i < count; i++) {
+    count : long = code.instructions.size();
+    made_at := new long[code.slot_count() + 1];      // per slot: the index of its one new_object, -1 none, -2 not a box
+    for(s : long = 0; s < sizeof(made_at); s++) { made_at[s] = 0 - 1; }
+    candidates : long = 0;
+    for(i : long = 0; i < count; i++) {
         made := code.instructions.at(i);
-        written : _int64 = slot_written(made);
+        written : long = slot_written(made);
         if(written < 0) { continue; }
         if(made.kind == IR_NEW_OBJECT && made_at[written] == 0 - 1) {
             made_at[written] = i;
@@ -75,18 +75,18 @@ def eliminate_boxes(analyses: function_analyses, parameters: _int64) : _int64 {
         }
     }
     if(candidates <= 0) { return 0; }
-    for(s : _int64 = 0; s < parameters && s < sizeof(made_at); s++) { made_at[s] = 0 - 2; }
-    tries_count : _int64 = code.tries.size();
-    for(t : _int64 = 0; t < tries_count; t++) {
+    for(s : long = 0; s < parameters && s < sizeof(made_at); s++) { made_at[s] = 0 - 2; }
+    tries_count : long = code.tries.size();
+    for(t : long = 0; t < tries_count; t++) {
         region := code.tries.at(t);
-        for(h : _int64 = 0; h < region.catch_slots.count; h++) { if(region.catch_slots.at(h) >= 0) { made_at[region.catch_slots.at(h)] = 0 - 2; } }
+        for(h : long = 0; h < region.catch_slots.count; h++) { if(region.catch_slots.at(h) >= 0) { made_at[region.catch_slots.at(h)] = 0 - 2; } }
         if(region.has_finally == 1 && region.finally_slot >= 0) { made_at[region.finally_slot] = 0 - 2; }
     }
     // ---- a box escapes when any instruction reads it other than as the object of its own field
-    for(i : _int64 = 0; i < count; i++) {
+    for(i : long = 0; i < count; i++) {
         made := code.instructions.at(i);
-        k : _int64 = 0;
-        read : _int64 = slot_read(made, 0);
+        k : long = 0;
+        read : long = slot_read(made, 0);
         while(read >= 0) {
             if(made_at[read] >= 0 && !(k == 0 && (made.kind == IR_GET_FIELD || made.kind == IR_SET_FIELD))) {
                 made_at[read] = 0 - 2;
@@ -98,8 +98,8 @@ def eliminate_boxes(analyses: function_analyses, parameters: _int64) : _int64 {
     // ---- the boxes left: each field used gets a slot, and the instructions are rewritten
     // From the last box made to the first: replacing a box puts its start values where it was made,
     // which moves every instruction after that place - a box made earlier keeps its index.
-    replaced : _int64 = 0;
-    for(i : _int64 = count - 1; i >= 0; i--) {
+    replaced : long = 0;
+    for(i : long = count - 1; i >= 0; i--) {
         made := code.instructions.at(i);
         if(made.kind != IR_NEW_OBJECT || made.target < 0 || made_at[made.target] != i) { continue; }
         replace_box(code, made.target, i);
@@ -126,14 +126,14 @@ def eliminate_boxes(analyses: function_analyses, parameters: _int64) : _int64 {
  * that never meet becomes two slots.) Not for functions with a `try`: the
  * walks do not follow the edges into handlers.
  */
-def give_boxes_their_own_slots(analyses: function_analyses) : _int64 {
+def give_boxes_their_own_slots(analyses: function_analyses) : long {
     code := analyses.code;
-    count : _int64 = code.instructions.size();
-    writes := new _int64[code.slot_count() + 1];
-    news : _int64 = 0;
-    for(i : _int64 = 0; i < count; i++) {
+    count : long = code.instructions.size();
+    writes := new long[code.slot_count() + 1];
+    news : long = 0;
+    for(i : long = 0; i < count; i++) {
         made := code.instructions.at(i);
-        written : _int64 = slot_written(made);
+        written : long = slot_written(made);
         if(written < 0) { continue; }
         writes[written]++;
         if(made.kind == IR_NEW_OBJECT) { news++; }
@@ -141,26 +141,26 @@ def give_boxes_their_own_slots(analyses: function_analyses) : _int64 {
     if(news == 0) { return 0; }
     uses := new number_list();
     found := new number_list();
-    moved : _int64 = 0;
-    for(i : _int64 = 0; i < count; i++) {
+    moved : long = 0;
+    for(i : long = 0; i < count; i++) {
         made := code.instructions.at(i);
         if(made.kind != IR_NEW_OBJECT || made.target < 0) { continue; }
-        slot : _int64 = made.target;
+        slot : long = made.target;
         // (a slot written once is looked at by the rules as it is - unless the caller writes it too)
         if(slot >= sizeof(writes) || (writes[slot] < 2 && slot >= analyses.parameters)) { continue; }
         graph := analyses.graph();          // (only slots change below: the blocks stand)
         uses.count = 0;
         if(!object_stays_here(code, graph, i, slot, 0, uses)) { continue; }
-        alone : _int64 = 1;
-        for(u : _int64 = 0; u < uses.count && alone == 1; u++) {
+        alone : long = 1;
+        for(u : long = 0; u < uses.count && alone == 1; u++) {
             found.count = 0;
             if(!reaching_definitions(code, graph, uses.at(u), slot, found) || found.count != 1 || found.at(0) != i) { alone = 0; }
         }
         if(alone == 0) { continue; }
-        own : _int64 = code.slot_kinds.count;
+        own : long = code.slot_kinds.count;
         code.slot_kinds.add(SLOT_REF);
         made.target = own;
-        for(u : _int64 = 0; u < uses.count; u++) { code.instructions.at(uses.at(u)).first = own; }
+        for(u : long = 0; u < uses.count; u++) { code.instructions.at(uses.at(u)).first = own; }
         moved++;
     }
     if(moved > 0) { analyses.changed_reads(); }
@@ -172,11 +172,11 @@ def give_boxes_their_own_slots(analyses: function_analyses) : _int64 {
  * per field: its start value where the object was made, copies where the
  * fields were written and read.
  */
-def replace_box(code: ir_function, box: _int64, made_at: _int64) {
+def replace_box(code: ir_function, box: long, made_at: long) {
     fields := new list<sharp_declaration>();
     slots := new number_list();
-    total : _int64 = code.instructions.size();
-    for(i : _int64 = 0; i < total; i++) {
+    total : long = code.instructions.size();
+    for(i : long = 0; i < total; i++) {
         made := code.instructions.at(i);
         if((made.kind == IR_GET_FIELD || made.kind == IR_SET_FIELD) && made.first == box) {
             slot_of_field(code, fields, slots, made.declaration!!);
@@ -184,18 +184,18 @@ def replace_box(code: ir_function, box: _int64, made_at: _int64) {
     }
     // the start values, in the place of the new_object (the first one takes its instruction over)
     starts := new list<ir_instruction>();
-    for(f : _int64 = 0; f < fields.size(); f++) { starts.add(start_value(code, slots.at(f))); }
+    for(f : long = 0; f < fields.size(); f++) { starts.add(start_value(code, slots.at(f))); }
     made_list := new list<ir_instruction>();
-    for(i : _int64 = 0; i < total; i++) {
+    for(i : long = 0; i < total; i++) {
         made := code.instructions.at(i);
         if(i == made_at) {
-            for(f : _int64 = 0; f < starts.size(); f++) { made_list.add(starts.at(f)); }
+            for(f : long = 0; f < starts.size(); f++) { made_list.add(starts.at(f)); }
             continue;
         }
         if((made.kind == IR_GET_FIELD || made.kind == IR_SET_FIELD) && made.first == box) {
-            field_slot : _int64 = slot_of_field(code, fields, slots, made.declaration!!);
+            field_slot : long = slot_of_field(code, fields, slots, made.declaration!!);
             if(made.kind == IR_SET_FIELD) {
-                narrowing : _int64 = made.number;
+                narrowing : long = made.number;
                 made.kind = IR_COPY;
                 made.target = field_slot;
                 made.first = made.second;
@@ -214,19 +214,19 @@ def replace_box(code: ir_function, box: _int64, made_at: _int64) {
 }
 
 /** the slot that stands for `field` of the box: found, or made (of the kind the field holds) */
-def slot_of_field(code: ir_function, fields: list<sharp_declaration>, slots: number_list, field: sharp_declaration) : _int64 {
+def slot_of_field(code: ir_function, fields: list<sharp_declaration>, slots: number_list, field: sharp_declaration) : long {
     // The same field can be named by two declaration objects (a field of a generic base class,
     // reached once through the class and once through one of its uses). What decides is where it
     // lives in the object: the same place (`address`, given by layout) holding the same kind of
     // value is the same field - two slots for it would be two values where the object has one.
-    for(i : _int64 = 0; i < fields.size(); i++) {
+    for(i : long = 0; i < fields.size(); i++) {
         known := fields.at(i);
         if(known == field) { return slots.at(i); }
         if(known.address >= 0 && known.address == field.address && kind_of_field(known) == kind_of_field(field)) {
             return slots.at(i);
         }
     }
-    slot : _int64 = code.slot_kinds.count;
+    slot : long = code.slot_kinds.count;
     code.slot_kinds.add(kind_of_field(field));
     fields.add(field);
     slots.add(slot);
@@ -234,7 +234,7 @@ def slot_of_field(code: ir_function, fields: list<sharp_declaration>, slots: num
 }
 
 /** the kind of slot a field's value lives in: a whole number, a decimal or a reference (the verifier's rule) */
-def kind_of_field(field: sharp_declaration) : _int64 {
+def kind_of_field(field: sharp_declaration) : long {
     if(field.kind != D_FIELD) { return SLOT_REF; }
     type := (field as sharp_field).value_type;
     if(type == null || type!!.is_array == 1 || type!!.is_nullable == 1) { return SLOT_REF; }
@@ -244,8 +244,8 @@ def kind_of_field(field: sharp_declaration) : _int64 {
 }
 
 /** `slot = ` what a field of a new object holds: 0, 0.0 or null (codegen.md 4.5) */
-def start_value(code: ir_function, slot: _int64) : ir_instruction {
-    kind : _int64 = code.slot_kinds.at(slot);
+def start_value(code: ir_function, slot: long) : ir_instruction {
+    kind : long = code.slot_kinds.at(slot);
     made : ir_instruction? = null;
     if(kind == SLOT_INT) { made = new ir_instruction(IR_INT_CONSTANT); }
     else if(kind == SLOT_DEC) { made = new ir_instruction(IR_DECIMAL_CONSTANT); }

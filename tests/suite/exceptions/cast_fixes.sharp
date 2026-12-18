@@ -10,14 +10,14 @@ import ( std.testing )
  * with and without the JIT.
  */
 
-class shape { sides : decimal = 0; }
+class shape { sides : double = 0; }
 
 tests "suite.exceptions.cast_fixes" {
     // ---- the bug: see the comment at the top of the file
     test "a failing cast throws class_cast_exception" {
-        where : decimal = 0;
+        where : double = 0;
         try {
-            anything : object = new decimal[2];         // an array of numbers is not a shape
+            anything : object = new double[2];         // an array of numbers is not a shape
             s := anything as shape;
         } catch(e: class_cast_exception) {
             where = 1;                              // now

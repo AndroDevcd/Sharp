@@ -22,11 +22,11 @@ class period {
     /** a period of nothing */
     static const zero : period = new period(0, 0, 0);
 
-    private year_count : decimal = 0;
-    private month_count : decimal = 0;
-    private day_count : decimal = 0;
+    private year_count : double = 0;
+    private month_count : double = 0;
+    private day_count : double = 0;
 
-    private period(years: decimal, months: decimal, days: decimal) {
+    private period(years: double, months: double, days: double) {
         year_count = years;
         month_count = months;
         day_count = days;
@@ -41,19 +41,19 @@ class period {
      * negative; nothing is normalised (of(0, 14, 0) stays 14 months).
      * @throws date_time_exception when an argument is not a whole number
      */
-    static def of(years: decimal, months: decimal, days: decimal): period {
+    static def of(years: double, months: double, days: double): period {
         time_math.check_whole("years", years);
         time_math.check_whole("months", months);
         time_math.check_whole("days", days);
         return new period(years, months, days);
     }
 
-    static def of_years(years: decimal): period { return of(years, 0, 0); }
-    static def of_months(months: decimal): period { return of(0, months, 0); }
-    static def of_days(days: decimal): period { return of(0, 0, days); }
+    static def of_years(years: double): period { return of(years, 0, 0); }
+    static def of_months(months: double): period { return of(0, months, 0); }
+    static def of_days(days: double): period { return of(0, 0, days); }
 
     /** a period of `weeks` weeks, stored as weeks * 7 days */
-    static def of_weeks(weeks: decimal): period { return of(0, 0, weeks * 7); }
+    static def of_weeks(weeks: double): period { return of(0, 0, weeks * 7); }
 
     /**
      * The years, months and days from `start` to `end`, such that
@@ -72,8 +72,8 @@ class period {
      */
     static def between(start: date, end: date): period {
         // whole numbers well inside the range (years are at most 999,999)
-        total_months : _int64 = (end.year() * 12 + end.month_value()) - (start.year() * 12 + start.month_value());
-        days : _int64 = end.day() - start.day();
+        total_months : long = (end.year() * 12 + end.month_value()) - (start.year() * 12 + start.month_value());
+        days : long = end.day() - start.day();
         if(total_months > 0 && days < 0) {
             total_months--;
             days = start.plus_months(total_months).days_until(end);
@@ -81,8 +81,8 @@ class period {
             total_months++;
             days -= end.length_of_month();
         }
-        years : _int64 = total_months / 12;          // whole division: towards zero, as trunc_div
-        months : _int64 = total_months % 12;
+        years : long = total_months / 12;          // whole division: towards zero, as trunc_div
+        months : long = total_months % 12;
         return new period(years, months, days);
     }
 
@@ -90,12 +90,12 @@ class period {
     //  reading
     // ------------------------------------------------------------------
 
-    def years(): decimal { return year_count; }
-    def months(): decimal { return month_count; }
-    def days(): decimal { return day_count; }
+    def years(): double { return year_count; }
+    def months(): double { return month_count; }
+    def days(): double { return day_count; }
 
     /** years * 12 + months: the period's years and months as one number of months */
-    def to_total_months(): decimal {
+    def to_total_months(): double {
         return year_count * 12 + month_count;
     }
 
@@ -123,22 +123,22 @@ class period {
         return new period(year_count - other.year_count, month_count - other.month_count, day_count - other.day_count);
     }
 
-    def plus_years(years: decimal): period { return of(year_count + years, month_count, day_count); }
-    def plus_months(months: decimal): period { return of(year_count, month_count + months, day_count); }
-    def plus_days(days: decimal): period { return of(year_count, month_count, day_count + days); }
+    def plus_years(years: double): period { return of(year_count + years, month_count, day_count); }
+    def plus_months(months: double): period { return of(year_count, month_count + months, day_count); }
+    def plus_days(days: double): period { return of(year_count, month_count, day_count + days); }
 
     /** a copy with the years replaced */
-    def with_years(years: decimal): period { return of(years, month_count, day_count); }
+    def with_years(years: double): period { return of(years, month_count, day_count); }
     /** a copy with the months replaced */
-    def with_months(months: decimal): period { return of(year_count, months, day_count); }
+    def with_months(months: double): period { return of(year_count, months, day_count); }
     /** a copy with the days replaced */
-    def with_days(days: decimal): period { return of(year_count, month_count, days); }
+    def with_days(days: double): period { return of(year_count, month_count, days); }
 
     /**
      * Every field multiplied by `factor` (a whole number, may be negative).
      * @throws date_time_exception when `factor` is not a whole number
      */
-    def multiplied_by(factor: decimal): period {
+    def multiplied_by(factor: double): period {
         time_math.check_whole("factor", factor);
         return new period(year_count * factor, month_count * factor, day_count * factor);
     }
@@ -155,13 +155,13 @@ class period {
      * -1 year 3 months -> -9 months. The days are left alone.
      */
     def normalized(): period {
-        total : decimal = to_total_months();
+        total : double = to_total_months();
         return new period(time_math.trunc_div(total, 12), total % 12, day_count);
     }
 
     def operator+(other: period): period { return plus(other); }
     def operator-(other: period): period { return minus(other); }
-    def operator*(factor: decimal): period { return multiplied_by(factor); }
+    def operator*(factor: double): period { return multiplied_by(factor); }
 
     /**
      * 1 when all three fields are the same. Periods are compared field by
@@ -176,7 +176,7 @@ class period {
     }
 
     /** a hash that is the same for equal periods */
-    override def hash_code() : _int64 {
+    override def hash_code() : long {
         return (year_count * 961 + month_count * 31 + day_count) % 2147483647;
     }
 
@@ -228,22 +228,22 @@ class period {
             throw r.failure("expected 'P'");
         }
 
-        years : _int64 = 0;
-        months : _int64 = 0;
-        days : _int64 = 0;
-        parts : _int64 = 0;
+        years : long = 0;
+        months : long = 0;
+        days : long = 0;
+        parts : long = 0;
         // 1 = years, 2 = months, 3 = weeks, 4 = days: each at most once, in this order
-        last_unit : _int64 = 0;
+        last_unit : long = 0;
         while(!r.at_end()) {
-            sign : _int64 = 1;
+            sign : long = 1;
             if(r.accept('-')) {
                 sign = 0 - 1;
             } else {
                 r.accept('+');
             }
-            amount : _int64 = sign * r.read_digits(1, 15);
-            unit : _int64 = time_text_reader.lower(r.next());
-            order : _int64 = 0;
+            amount : long = sign * r.read_digits(1, 15);
+            unit : long = time_text_reader.lower(r.next());
+            order : long = 0;
             if(unit == 'y') {
                 years = amount;
                 order = 1;

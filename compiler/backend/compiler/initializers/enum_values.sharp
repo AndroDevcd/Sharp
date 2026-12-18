@@ -13,7 +13,7 @@ import (
 /**
  * THE NUMBERS OF AN ENUM'S VALUES
  *
- *      const top : _int64 = 10;
+ *      const top : long = 10;
  *      enum level { low = top + 1, high }      low is 11, high 12: known while compiling
  *      enum size { small = limit * 2, big }    small is worked out when the program starts;
  *                                              big has no number a program may rely on
@@ -55,7 +55,7 @@ def analyse_enum_values(session: analysis_session, declared: sharp_class) {
     context.is_static = 1;
 
     next : constant_value? = null;          // the number the next value without `=` gets, when known
-    for(i : _int64 = 0; i < declared.enum_values.size(); i++) {
+    for(i : long = 0; i < declared.enum_values.size(); i++) {
         value := declared.enum_values.at(i);
         if(value.value_node >= 0) {
             value.bound_value = analyse_enum_number(context, value);
@@ -94,7 +94,7 @@ def analyse_enum_number(context: analysis_context, value: sharp_enum_value) : bo
 /** the constant as a whole number (a decimal is cut down, as the VM cuts it) */
 def whole_number_of(constant: constant_value) : constant_value {
     if(constant.kind == CONST_INTEGER) { return constant; }
-    if(constant.kind == CONST_DECIMAL) { return integer_constant(constant.number as _int64); }
+    if(constant.kind == CONST_DECIMAL) { return integer_constant(constant.number as long); }
     return constant;
 }
 
@@ -118,10 +118,10 @@ def report_not_a_number(context: analysis_context, value: sharp_enum_value, foun
 /** W1030: two values with one known number */
 def warn_numbers_twice(context: analysis_context, declared: sharp_class) {
     values := declared.enum_values;
-    for(i : _int64 = 1; i < values.size(); i++) {
+    for(i : long = 1; i < values.size(); i++) {
         later := values.at(i);
         if(later.has_number == 0 || later.constant == null) { continue; }
-        for(j : _int64 = 0; j < i; j++) {
+        for(j : long = 0; j < i; j++) {
             earlier := values.at(j);
             if(earlier.has_number == 1 && earlier.number == later.number) {
                 d := problem_at(context, "W1030", "`" + later.name + "` and `" + earlier.name + "` of `" + declared.name

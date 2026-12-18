@@ -21,11 +21,11 @@ import (
  *      lib/grammar/settings/settings.cpp.
  */
 
-def enable_compile_only(enable: decimal) {
+def enable_compile_only(enable: double) {
    options.compile = enable;
 }
 
-def enable_show_all_errors(enable: decimal) {
+def enable_show_all_errors(enable: double) {
    options.aggressive_errors = enable;
 }
 
@@ -48,18 +48,18 @@ def enable_release_mode() {
    options.debug_file = false;
 }
 
-def enable_magic_mode(enable : decimal) {
+def enable_magic_mode(enable : double) {
    options.magic = enable;
 }
 
-def enable_debug_mode(enable : decimal) {
+def enable_debug_mode(enable : double) {
    options.debug_mode = enable;
 }
 
 def set_target_platform(target : string) {
    // ("alpha-cr4" is the name the C++ compiler knows the platform by; a number cannot be
    //  stored in an enum field, so a number picks the platform that has it)
-   number : _int64 = whole_number(target);
+   number : long = whole_number(target);
    if(number == configuration#platform.alpha_cr4.ordinal
       || target.to_lower() == "alpha" || target.to_lower() == "alpha-cr4") {
        options.target = configuration#platform.alpha_cr4;
@@ -68,7 +68,7 @@ def set_target_platform(target : string) {
    }
    error_with_help("unknown platform target `$target`",
                    "the platforms are `alpha` (also written `alpha-cr4`, or its number "
-                   + (configuration#platform.alpha_cr4.ordinal as _int64) + ")");
+                   + (configuration#platform.alpha_cr4.ordinal as long) + ")");
 }
 
 /** the platform asked for must be one this compiler can write a file for */
@@ -83,11 +83,11 @@ def check_target() {
     }
 }
 
-def enable_warnings(enable : decimal) {
+def enable_warnings(enable : double) {
    options.warnings = enable;
 }
 
-def enable_warning_type(wtype : string, enable: decimal) {
+def enable_warning_type(wtype : string, enable: double) {
    when(wtype) {
       "-waccess" -> warning_options[__w_access] = enable;
       "-wambig" -> warning_options[__w_ambig] = enable;
@@ -101,7 +101,7 @@ def enable_warning_type(wtype : string, enable: decimal) {
    }
 }
 
-def enable_green_mode(enable : decimal) {
+def enable_green_mode(enable : double) {
    options.green_mode = enable;
 }
 
@@ -223,7 +223,7 @@ def is_standard_library(path: string) : bool {
 def settle_standard_library() {
    chosen : string = options.standard_library;
    others := new list<string>();
-   for(i := 0; i < options.libraries.size(); i++) {
+   for(i : int = 0; i < options.libraries.size(); i++) {
       folder : string = options.libraries.at(i);
       if(folder == chosen) { continue; }
       if(is_standard_library(folder)) {
@@ -240,7 +240,7 @@ def settle_standard_library() {
 
    settled := new list<string>();
    if(chosen.size() > 0) { settled.add(chosen); }
-   for(i := 0; i < others.size(); i++) { settled.add(others.at(i)); }
+   for(i : int = 0; i < others.size(); i++) { settled.add(others.at(i)); }
    options.libraries = settled;
    options.standard_library = chosen;
 }
@@ -283,7 +283,7 @@ def enable_warnings_as_errors() {
  * least 10; doc/codegen.md 8.2).
  */
 def set_error_limit(lmt: string) {
-   limit : _int64 = whole_number(lmt);
+   limit : long = whole_number(lmt);
    if(limit < 0 && sizeof(lmt.data) > 0 && is_number(lmt))
        error_with_help("the error limit $lmt is above 100000, the largest this compiler takes", "write a number from 1 to 100000");
    if(limit < 0)

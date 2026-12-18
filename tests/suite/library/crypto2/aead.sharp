@@ -4,34 +4,34 @@ import ( std.testing, std.io, std.data, std.crypto )
 
 /** std.crypto: aead (AES-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305), aes_ctr, aes_cbc: published vectors and Python's cryptography package, then attacks on the sealed data. */
 
-def from_hex(text: string) : _int8[] {
-    if(text.size() == 0) { return new _int8[0]; }
+def from_hex(text: string) : char[] {
+    if(text.size() == 0) { return new char[0]; }
     return hex.decode_bytes(text)!!;
 }
 
-def to_hex(data: _int8[]?) : string { return hex.encode_bytes(data); }
+def to_hex(data: char[]?) : string { return hex.encode_bytes(data); }
 
 /** the bytes (i * 7 + 3) & 255 for i below `count` */
-def pattern(count: _int64) : _int8[] {
-    made := new _int8[count];
-    for(i : _int64 = 0; i < count; i++) { made[i] = (i * 7 + 3) & 0xFF; }
+def pattern(count: long) : char[] {
+    made := new char[count];
+    for(i : long = 0; i < count; i++) { made[i] = (i * 7 + 3) & 0xFF; }
     return made;
 }
 
 /** (called inside a test) sealing must give `expected`, opening it must give `plain` again; `what` names the case in a failure */
 def check(box: aead, nonce: string, associated: string, plain: string, expected: string, what: string) {
-    sealed : _int8[] = box.seal_with(from_hex(nonce), from_hex(plain), from_hex(associated));
+    sealed : char[] = box.seal_with(from_hex(nonce), from_hex(plain), from_hex(associated));
     expect(to_hex(sealed)).named(what).should_be(expected);
-    opened : _int8[] = box.open_with(from_hex(nonce), sealed, from_hex(associated));
+    opened : char[] = box.open_with(from_hex(nonce), sealed, from_hex(associated));
     expect(to_hex(opened)).named(what + " (opened again)").should_be(plain);
 }
 
 /** every single byte of `sealed` changed in turn: none may open */
-def every_change_is_refused(box: aead, sealed: _int8[], associated: _int8[]?) : _int64 {
-    refused : _int64 = 0;
-    for(i : _int64 = 0; i < sizeof(sealed); i++) {
-        copy := new _int8[sizeof(sealed)];
-        for(j : _int64 = 0; j < sizeof(sealed); j++) { copy[j] = sealed[j]; }
+def every_change_is_refused(box: aead, sealed: char[], associated: char[]?) : long {
+    refused : long = 0;
+    for(i : long = 0; i < sizeof(sealed); i++) {
+        copy := new char[sizeof(sealed)];
+        for(j : long = 0; j < sizeof(sealed); j++) { copy[j] = sealed[j]; }
         copy[i] = copy[i] ^ 0x01;
         if(!box.is_authentic(copy, associated)) { refused++; }
     }
@@ -136,14 +136,14 @@ tests "suite.library.crypto2.aead" {
         check(aead.xchacha20_poly1305(from_hex("7de9a7a9826376f73ebda85ee4dd706542cd934813e34b564fd923c8f2141b37")), "5cd426be1403102052ebd80ee5c7405b61a7f2b80a21c0d5", "dfc689ce9b07cf034a", "558cc0b7f2f300926a57e8fc30592094220915398b1654aeca4752e3646a4204d9ce08d5aa25a3aed5e50093e86d8b1305898edb6dd64469a4cdafdd614c57fb5ea376ae362e36b9b5e10f94b2c39594d970b84075bb161dbd7650724bb6bfc912bbce04ba962de5332aacf36f5fbc00169bb1707f41778bc51b518207c932478852a98f8e5908e185156b1d84dc45a7018e2148bae0304d3e687fc18a67a38cfccaa2573212c98cce23bf482876df7d5a792e01c73224cd50caef4d900a4d1465d321c8770a7731", "920b217ce8b16a4afb7c2b8e58a4362789a67a0b8f38c5e9d0bb1c48048baeeec5cfa544e58b043ade0e4600bd359c6d3996fe3ccca6d31661397b815cef8557079fb97e192d5578cecb65f5cb9ef3436e69ede0ab0e71d0e27633bd81f0353af1eaa4e9980cec353bb70fd6c31917ab51703001d94a432bae7129fbce34a13b542c9f6810804350270a7a3bf59042e15f79233ed6141e4fa60623586c6ebfaeac308b4e390de12e61bb47681f061dee7434013793d142e01d0d8a732571dd44bd1e97ded0ffdae0fab54f158c1965ac1e076ee5a8a9fb58", "xchacha20-poly1305: 200 bytes with 9 bytes of associated data");
     }
     test "seal and open: every algorithm, with and without associated data, many lengths" {
-        for(which : _int64 = 1; which <= 3; which++) {
-            key : _int8[] = aead.generate_key(which);
+        for(which : long = 1; which <= 3; which++) {
+            key : char[] = aead.generate_key(which);
             box : aead = which == 1 ? aead.aes_gcm(key) : (which == 2 ? aead.chacha20_poly1305(key) : aead.xchacha20_poly1305(key));
-            for(n : _int64 = 0; n < 70; n++) {
-                sealed : _int8[] = box.seal(pattern(n));
+            for(n : long = 0; n < 70; n++) {
+                sealed : char[] = box.seal(pattern(n));
                 expect(sizeof(sealed)).should_be(box.nonce_size() + n + 16);
                 expect(to_hex(box.open(sealed))).should_be(to_hex(pattern(n)));
-                bound : _int8[] = box.seal(pattern(n), "context".data);
+                bound : char[] = box.seal(pattern(n), "context".data);
                 expect(to_hex(box.open(bound, "context".data))).should_be(to_hex(pattern(n)));
             }
         }
@@ -160,25 +160,25 @@ tests "suite.library.crypto2.aead" {
     }
     test "open: every change of any byte of the sealed data is refused (aes-gcm)" {
         box : aead = aead.aes_gcm(aead.aes_gcm_key(128));
-        sealed : _int8[] = box.seal(pattern(40), "ad".data);
+        sealed : char[] = box.seal(pattern(40), "ad".data);
         expect(every_change_is_refused(box, sealed, "ad".data)).should_be(sizeof(sealed));
     }
     test "open: every change of any byte of the sealed data is refused (chacha20-poly1305)" {
         box : aead = aead.chacha20_poly1305(aead.generate_key(aead.CHACHA20_POLY1305));
-        sealed : _int8[] = box.seal(pattern(40), "ad".data);
+        sealed : char[] = box.seal(pattern(40), "ad".data);
         expect(every_change_is_refused(box, sealed, "ad".data)).should_be(sizeof(sealed));
     }
     test "open: every change of any byte of the sealed data is refused (xchacha20-poly1305)" {
         box : aead = aead.xchacha20_poly1305(aead.generate_key(aead.XCHACHA20_POLY1305));
-        sealed : _int8[] = box.seal(pattern(40), "ad".data);
+        sealed : char[] = box.seal(pattern(40), "ad".data);
         expect(every_change_is_refused(box, sealed, "ad".data)).should_be(sizeof(sealed));
     }
     test "open: other associated data, none instead of some, and some instead of none are refused" {
         box : aead = aead.xchacha20_poly1305(aead.generate_key(aead.XCHACHA20_POLY1305));
-        sealed : _int8[] = box.seal(pattern(10), "one".data);
+        sealed : char[] = box.seal(pattern(10), "one".data);
         expect_throws<authentication_exception>() { box.open(sealed, "two".data); };
         expect_throws<authentication_exception>() { box.open(sealed); };
-        plain : _int8[] = box.seal(pattern(10));
+        plain : char[] = box.seal(pattern(10));
         expect_throws<authentication_exception>() { box.open(plain, "one".data); };
     }
     test "open: another key is refused" {
@@ -188,47 +188,47 @@ tests "suite.library.crypto2.aead" {
     }
     test "open: truncated, empty and null data are refused, not crashes" {
         box : aead = aead.aes_gcm(aead.aes_gcm_key(256));
-        sealed : _int8[] = box.seal(pattern(20));
-        for(n : _int64 = 0; n < sizeof(sealed); n++) {
-            cut := new _int8[n];
-            for(i : _int64 = 0; i < n; i++) { cut[i] = sealed[i]; }
+        sealed : char[] = box.seal(pattern(20));
+        for(n : long = 0; n < sizeof(sealed); n++) {
+            cut := new char[n];
+            for(i : long = 0; i < n; i++) { cut[i] = sealed[i]; }
             expect(box.try_open(cut)).should_be(null);
         }
         expect(box.try_open(null)).should_be(null);
-        expect_throws<authentication_exception>() { box.open(new _int8[0]); };
+        expect_throws<authentication_exception>() { box.open(new char[0]); };
     }
     test "open: longer data (an added byte) is refused" {
         box : aead = aead.aes_gcm(aead.aes_gcm_key(128));
-        sealed : _int8[] = box.seal(pattern(20));
-        longer := new _int8[sizeof(sealed) + 1];
-        for(i : _int64 = 0; i < sizeof(sealed); i++) { longer[i] = sealed[i]; }
+        sealed : char[] = box.seal(pattern(20));
+        longer := new char[sizeof(sealed) + 1];
+        for(i : long = 0; i < sizeof(sealed); i++) { longer[i] = sealed[i]; }
         expect(box.try_open(longer)).should_be(null);
     }
     test "open: a message of an empty plaintext still has a tag that is checked" {
         box : aead = aead.xchacha20_poly1305(aead.generate_key(aead.XCHACHA20_POLY1305));
-        sealed : _int8[] = box.seal(new _int8[0]);
+        sealed : char[] = box.seal(new char[0]);
         expect(sizeof(sealed)).should_be(24 + 16);
         expect(sizeof(box.open(sealed))).should_be(0);
         expect(every_change_is_refused(box, sealed, null)).should_be(sizeof(sealed));
         expect_true(box.is_authentic(sealed, null));
     }
     test "keys: wrong sizes are refused" {
-        expect_throws<crypto_exception>() { aead.aes_gcm(new _int8[15]); };
-        expect_throws<crypto_exception>() { aead.aes_gcm(new _int8[33]); };
-        expect_throws<crypto_exception>() { aead.chacha20_poly1305(new _int8[16]); };
-        expect_throws<crypto_exception>() { aead.xchacha20_poly1305(new _int8[31]); };
+        expect_throws<crypto_exception>() { aead.aes_gcm(new char[15]); };
+        expect_throws<crypto_exception>() { aead.aes_gcm(new char[33]); };
+        expect_throws<crypto_exception>() { aead.chacha20_poly1305(new char[16]); };
+        expect_throws<crypto_exception>() { aead.xchacha20_poly1305(new char[31]); };
         expect_throws<crypto_exception>() { aead.aes_gcm_key(100); };
         expect_throws<crypto_exception>() { aead.generate_key(9); };
     }
     test "nonces: wrong sizes are refused" {
         gcm : aead = aead.aes_gcm(aead.aes_gcm_key(128));
-        expect_throws<crypto_exception>() { gcm.seal_with(new _int8[11], "x".data, null); };
-        expect_throws<crypto_exception>() { gcm.seal_with(new _int8[24], "x".data, null); };
-        expect_throws<crypto_exception>() { gcm.open_with(new _int8[16], new _int8[40], null); };
+        expect_throws<crypto_exception>() { gcm.seal_with(new char[11], "x".data, null); };
+        expect_throws<crypto_exception>() { gcm.seal_with(new char[24], "x".data, null); };
+        expect_throws<crypto_exception>() { gcm.open_with(new char[16], new char[40], null); };
         xc : aead = aead.xchacha20_poly1305(aead.generate_key(aead.XCHACHA20_POLY1305));
-        expect_throws<crypto_exception>() { xc.seal_with(new _int8[12], "x".data, null); };
+        expect_throws<crypto_exception>() { xc.seal_with(new char[12], "x".data, null); };
         cc : aead = aead.chacha20_poly1305(aead.generate_key(aead.CHACHA20_POLY1305));
-        expect_throws<crypto_exception>() { cc.seal_with(new _int8[24], "x".data, null); };
+        expect_throws<crypto_exception>() { cc.seal_with(new char[24], "x".data, null); };
         expect_throws<crypto_exception>() { cc.seal_with(null, "x".data, null); };
     }
     test "the sizes the boxes tell" {
@@ -240,17 +240,17 @@ tests "suite.library.crypto2.aead" {
         expect(aead.xchacha20_poly1305(aead.generate_key(3)).name()).should_be("XChaCha20-Poly1305");
     }
     test "the key given to a box is copied: changing the array afterwards changes nothing" {
-        key : _int8[] = aead.generate_key(aead.XCHACHA20_POLY1305);
+        key : char[] = aead.generate_key(aead.XCHACHA20_POLY1305);
         box : aead = aead.xchacha20_poly1305(key);
-        sealed : _int8[] = box.seal("x".data);
-        for(i : _int64 = 0; i < 32; i++) { key[i] = 0; }
+        sealed : char[] = box.seal("x".data);
+        for(i : long = 0; i < 32; i++) { key[i] = 0; }
         expect(to_hex(box.open(sealed))).should_be(to_hex("x".data));
     }
     test "a message of a megabyte" {
         box : aead = aead.chacha20_poly1305(aead.generate_key(aead.CHACHA20_POLY1305));
-        big := new _int8[1048576];
-        for(i : _int64 = 0; i < 1048576; i++) { big[i] = (i * 31) & 0xFF; }
-        back : _int8[] = box.open(box.seal(big));
+        big := new char[1048576];
+        for(i : long = 0; i < 1048576; i++) { big[i] = (i * 31) & 0xFF; }
+        back : char[] = box.open(box.seal(big));
         expect(sizeof(back)).should_be(1048576);
         expect(sha256.hex_of(back)).should_be(sha256.hex_of(big));
     }
@@ -258,16 +258,16 @@ tests "suite.library.crypto2.aead" {
         box : aead = aead.aes_gcm(aead.aes_gcm_key(256));
         failures := new atomic_int();
         workers := new thread[4];
-        for(t : _int64 = 0; t < 4; t++) {
+        for(t : long = 0; t < 4; t++) {
             workers[t] = new thread("w" + t, { args: object[] -> (int)
-                for(i : _int64 = 0; i < 200; i++) {
+                for(i : long = 0; i < 200; i++) {
                     if(to_hex(box.open(box.seal(pattern(i % 50)))) != to_hex(pattern(i % 50))) { failures.increment(); }
                 }
                 return 0;
             });
             workers[t].start();
         }
-        for(t : _int64 = 0; t < 4; t++) { workers[t].join(); }
+        for(t : long = 0; t < 4; t++) { workers[t].join(); }
         expect(failures.read()).should_be(0);
     }
     test "AES-CTR test vectors" {
@@ -333,166 +333,166 @@ tests "suite.library.crypto2.aead" {
         aes_gcm_ctr_check("abe9473384560ad9608b11ee355687c4096c1ca402390fb872094c2866d3ddd2", "01ffffffffffffffffffffffffffffff", "847130faa4452f3f568bd427e64e25da3c3afa9deb3df5468d4b1b8b034c34a237", "2c3024f6b953c5c5d91692f9bd96e332f72ab5034ca914136c05b0e6ec28694c8d", "aes-256-ctr: a counter with every byte carrying, 33 bytes");
         aes_gcm_ctr_check("abe9473384560ad9608b11ee355687c4096c1ca402390fb872094c2866d3ddd2", "01ffffffffffffffffffffffffffffff", "f1b7f973e4748fd60a487d7b27b24afd064488ecf81745b208580aa8444177b1ee56a335bbbdb63f058949395d610fd7b0edcd66c336d320ea6f9d55be34306e56e3dfaf9936cdf7c9d5eaabbefe0b29c5e552c2fa63ddda46d6bf9a57d166271bf693f9", "59f6ed7ff962652c85d53ba57c6a8c15cd54c7725f83a4e7e916a1c5ab252a5f54bb8cfab1362c56d15951edb5118e96cd6e70e9f1bd72a3b5519e793b6db2eb6287db4c0366807c8807a4d06d0147e8ef8d6bfc92f8424df3e0f2b2e929dd9a31787c06", "aes-256-ctr: a counter with every byte carrying, 100 bytes");
     }
-    test "aes-ctr: nothing to encrypt" { expect(sizeof(aes_ctr.crypt(new _int8[16], new _int8[16], new _int8[0]))).should_be(0); }
+    test "aes-ctr: nothing to encrypt" { expect(sizeof(aes_ctr.crypt(new char[16], new char[16], new char[0]))).should_be(0); }
     test "aes-ctr: the same call decrypts" {
-        key : _int8[] = secure_random.bytes(32);
-        block : _int8[] = aes_ctr.random_block();
+        key : char[] = secure_random.bytes(32);
+        block : char[] = aes_ctr.random_block();
         expect(to_hex(aes_ctr.crypt(key, block, aes_ctr.crypt(key, block, pattern(1000))))).should_be(to_hex(pattern(1000)));
     }
     test "aes-ctr: a long message over the 32 bit counter boundary" {
-        key : _int8[] = from_hex("84f6948333db787b69918856bd7f28d2");
-        block : _int8[] = from_hex("000000000000000000000000fffffff0");
+        key : char[] = from_hex("84f6948333db787b69918856bd7f28d2");
+        block : char[] = from_hex("000000000000000000000000fffffff0");
         expect(to_hex(aes_ctr.crypt(key, block, pattern(3000)))).should_be("9d0cb19389c1e3b169e6c1ff78949de0643a31cc9d8379d2a53d01c5cc44ab7edd53f6c11ca7b95533e22500baba18a588d1717005c0ed20aa959ad482ad6e247abe0a71952f1526e14ccda829c535598fc9e1877e7352c0c0e14f84a40a7dffbd491f1ea684e49ff896a2bdc8e750d5dddcf5b56e885ce53b33127b4fb644310f1bd4ed86714e70c76cddca2ba3567cab1dce3099460f7c830912015f222a341549671d13ed0e9ae89f75cbb7f59402f46b0026c12541a08139627bc426cea97c2a93c5272473db85a61c51359dadaa19a5893dae45fc0cfd26e46b5051138ab39970d6e54f2bb7c29a9adb85ca3f8cb575db179e3e2e0248926b109ec1ef6ebad3361e71b46645bf0cbaee4bff994f7544a37ee53aa4979b5f3570ffc9a4dce1b4b0f6cb34f41cd4f3c430d85ca9acedb418774821a7a8d251958ff4ea44cd5713f995fef5f9edc21db119c14ee2279c2697d2eaa4d57a2f1b6d2f5b87bbad18cc487789bf3aba61ddfdad91cb1d4755877ca6eff4b08378c8facf09bae3b90357c4387759d6569461069399cf0f8df9961e99777fa6f11af2c39960d1c4f69293f5067fea314e51b7ce63be3bec6b59a447edd2647c420db0f0c1f697034ade7bb7fb9e596b761e5fbc3ae37c017df83e4db21adc4664bec3f78eb3fdd98bac9be753aaa24537241ed4cfc74ce0e5c128a5e28d06edcd435e732f90ba753a3add6a216f40dd895c553ffdfab21898586cb823638c567d5b6b318cb9b5b25ebfd7f126b4b515a5ae6fd033bf8161ce4022a5b3b39a60455b9cbfe73843615ddefe83cfc35eae0eb91b19567419d4162dbaa64b05dca1f8a0dc9d930a97796f05701e4804d7bdd670aa9b80154e66cc7ad61a04e882580324817b1a96a7b4dbc04e6e51539bbf04afad2b483459c9f53c44dca992474b21f4cdf45fb9bce72ca4a3a313d1b07ab62b587d23d6b9d6b96e78664d6b0661b86eba5733a427a2d4e6fbe12bc1150ba7a44d9c175fb550af3be358fb9aba1a6c96eeb23336575d24b51ed1db54beca26e5976d121f1a4c39203711cca059ac797005eb5c56addf1c5e642b9d1ebc3b150582a767645c0373c522df83b9025385bf5f1baca109be1f30057c9f5b87f8035f842a51f4d3163232a9eacd8f3ae7f4b9ea6dfa875ba44ded140618745852cdb604474b2e5c43692364a5e329fe91e0185f5db2aa9933c147b85025d213dbdcc8aa2361e23f24f33dc251482f04c4f808ab0d12a18cf90afddae4f3d2736ff58b1163e94b62eda4ae643e9b4ba2c74abce52a0c24eddc6ce35d8678f9742ee80e02652f6c564f1f1fe036b6643700d5007d54ab9b80a6b1fcdb8421cdfac595304825795eec039b71107eb8f62b8fbf1985900c0d988b971c8a806c95d674326ac97d9d5df739a317331ec218d576eb2c8b462ed0770cf53ef2923d8561f2c43125f3f8f108ba414c53314e7e4458e48891e0f6f8aa17911eca534a73426abc6046a061fd703d9e9ac94a1712b018a5a84acfd22c4154f29ac7bd02aab2225505d919b731a14bdb6faf2f402eea90c0a272387f77fa2cd45a5e393b92bf894ed6f76882059d01fdbdd540546c17513df15f1822791ac0138ab37d87743989947030de5fabea511ca7338672347d9db5c4386734b8f39ef3553eae81568004edf10848e69997ce7584ebad793cfe395ef8e40cd94d566bc37e852db41ea4bcf1c22a5d4354dd1d143f086576538adbf3b0b301175c77d6a039635ddaad83af979739290d9bb3af14d3085cdf44ec25f5592ad80841332429dd4ee1e3ec6088556f119e11e90307c4859dadc99d674036a211e96a0acb2f36914a9a3358fa23f1c837a5d64fb098b5478302a8ca7a34805ade3b803b85f9d82979ae202683ef69851a49d05399e9dd43b866a3fac322ec756cc140710aed3dcc56c2361a4f10abed6bae6230d4718673f584c9420f75058f8e30fc26a6b3e02552a642b091ce1fdf2cdb4a734e2c1f75b13583eb695fd4138ed06d7bea9d547e9c377f47987e679615d0dbb287f4132702207d1b3936957afdd273fee490b2c397a595750dea9fea2da0df0367a92890f776b8d35d2704ae7dd624924cdeac6c4083499dc9d11bf917681375f3ca45ff4af204f73af88a789f46662ba16e55750489eff2b05bf696b513b4b4a06895ead611b15d4854ecfcb707883e61238a210717089f196df03facaa1c2883d36f2e07973d9b401f870cfd9a53588bfec4f5795afb66907139c3191cb9246594d46f745d2ceeb8b1cb82470f645af9622d9de19958d85529db4e291d86ba5808c16b5f52e66043c8e69e2b4a258df5d98605c45c1c9bea3fcd07b82c11be11bfa9f2ed40f44d4ef170fc492042f14d15899fe3f355e739136adca6e65274ee069959a440fa48be6cbc238714087fafee1e35e737ea20b5d0c089ba0311b6ac456758162ede33f6c84697ddff95bc81a7b66e64d5dee5e12acaf6f7d5a1ce360611f9b8509a3baa737a9911f23bcea2a2e9db42bc482d6e1ec606c3ff9661fa351fd2cb05ff516ed12a1d37ca061d437016b614b9709c96750bf8ade8281493c8dd00dd3f6ad0f3ee4c1218fe98eee60feb8749ee66b63a99db21f4dccb2e41460808bd8f3056cd669b6fee0ac81f786dcc77f404cb159a369cbe13671b9bc1a31141b96039d27d8046c5292d1eebe54f7a89dfce5ca1f82f54a3ffbe17b2fb2fcce088026f2e018af98a35f1bf3e87cd9ee0ef45424e2c577eb15a31bccd8f4cc37d8d96d858a543cdd3135fe905a01fd5d6c679f6fc61b998c48c7ab9900c2fa15ebd33f7a2ab0437956eabe2e3a090a80213b149acede56af9ff6d23e2b903ca8c71ee2ec97fc6b21370d8ef0085bf1f43e33ea4eeb98c0ea44b3bf93bae7e2846bf0d1a32aca5aba28221a12ea5e4ec09e6ae0582de2fab2fc6204658168af710e48ca1147499fd4d3ff104ad897f28d6fd8d9f0977b0cad67648cb1ba9a718dc83c0ca62af5d12d51c76532af6cb0490172387186ca74f85e40a5fb6d0cf9fd3405637da840b31901bcbd21607c12f66a42ed2ca5b8226537f6bf48368c9a9dfd23fe7f644e7de0f546e4bca98b2eec3dd98a32ed746ba6ce61a5c373ec490ca75149f9963e5d84c3e613ab13242e03771c0d227b5911bb362faacbd0991216d29adb2327894a3bcb32345352a8a17f34f087ec1178a8865e5e56b71c35b095b91c84f098ec4b525555011128d0b93831f3355ea7db0a8b689c90b6a7cd9d56cb0ff3f25b150e6cf1e852940835192f99635b3242e919f4797356cbfba8e9eaa2422d0f7b169440d06be9730f4125e12050675e3b2b94ebb02c7215c1ed5049b88fccde3408301dfc105602f9024647a9bc812c6a89e8fced21b66f81ac534177e320e4bc820c6db0436ab35c142cdfc39e1a8ac476f495175581ed005fc7f9dbebd6c2ab6788c9cb0313fe597930a30cd55ec0d1d707e7df182460807746f8e0266c614fbe6c726b68274d285e30d6e5560a6d7c674ea3510384f469425ce5b655e0c11eaf708acde37f6c707c7b26cf5d2815330861b3d60652013600a475b59b4b9f5c8d2570e7b45f831922fc3903786bec217d4739c891aaa97ad2cbbd446d88e57ff78028eb21195cd45c576e9cace5c40addc42d6ea8bab7e2d7695f4dadce53f137604f62b17bcff9677e68687434d21a4142946e1dd72998ae596a58d0c3fbe1f0f609f24ba49e0f410583e8dbd5f0cb0e1c81d59f64d7cd6415f918a834a27dc2525886cee5f6a3f0a8f3727578a83bdca6d8fd64d97ebe3a4e311ac2537051f068ff9e529681ae7354858d38c1f7bf5c3bbcbada779933b5bc5e8eee0b37a2707954a785a74b4ce426deafbe871f3ec4d85b0a7ac0cd75fa34ec92e215ffd12ba8bb7da67c7e423df97b0f3150084e17fb7e104d527b3095ef4fa41a71fefc2c657ebb733eb07b63e79e662ce1d4013bf55d480d4582d0e8c3b58061065df4e622031436cf58fc2c65988b95a7c5901dd7880f394f6b8752058331b34dc8143ad8ea55dbbf619d59737247fa58495b86a4139434fb1c7e31ae21f9503784cb3c84975ac0986f6bedd56134691b758a2dcab068ca276bb8dd4dde30a79e040ab1258f6dcd8ca5dc18e63dbc4effc0ebfe6e16d5123907a59e39d40b7a2bf1170b297ec47610f570e4ea5cd2756faea0a2e255f1b0fac22faa4c23d7fce20cb28ae09");
     }
     test "aes-ctr: bad key and counter sizes are refused" {
-        expect_throws<crypto_exception>() { aes_ctr.crypt(new _int8[17], new _int8[16], "x".data); };
-        expect_throws<crypto_exception>() { aes_ctr.crypt(new _int8[16], new _int8[12], "x".data); };
+        expect_throws<crypto_exception>() { aes_ctr.crypt(new char[17], new char[16], "x".data); };
+        expect_throws<crypto_exception>() { aes_ctr.crypt(new char[16], new char[12], "x".data); };
     }
     test "aes-128-cbc: NIST SP 800-38A F.2.1 (the first two blocks)" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("2b7e151628aed2a6abf7158809cf4f3c"), from_hex("000102030405060708090a0b0c0d0e0f"), from_hex("6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51"));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("2b7e151628aed2a6abf7158809cf4f3c"), from_hex("000102030405060708090a0b0c0d0e0f"), from_hex("6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51"));
         expect(to_hex(encrypted).substring(0, 64)).should_be("7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2");
     }
     test "aes-128-cbc: 0 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex(""));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex(""));
         expect(to_hex(encrypted)).should_be("81dac1b584cdc2293eacd73141cfaba0");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("");
     }
     test "aes-128-cbc: 1 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("f8"));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("f8"));
         expect(to_hex(encrypted)).should_be("76f482160df90931286b2c267725d6f2");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("f8");
     }
     test "aes-128-cbc: 15 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("d4a505852efc32fd3bf7cd8582fb4b"));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("d4a505852efc32fd3bf7cd8582fb4b"));
         expect(to_hex(encrypted)).should_be("81a566f9a9ddd62ad64cf46db34d78ec");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("d4a505852efc32fd3bf7cd8582fb4b");
     }
     test "aes-128-cbc: 16 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("429210df9832a231d98118ac7f319843"));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("429210df9832a231d98118ac7f319843"));
         expect(to_hex(encrypted)).should_be("e51d7fd518abd92c2dff5583dc26faada8ce5b5077a1e46a5c02c09b1088a1f4");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("429210df9832a231d98118ac7f319843");
     }
     test "aes-128-cbc: 17 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("e22efb6aeb83c6ce0fc08e76776f4c5751"));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("e22efb6aeb83c6ce0fc08e76776f4c5751"));
         expect(to_hex(encrypted)).should_be("8eff1e2f06aa7881633c6732876b5d959da3adc81b1e34f92c55b090cf26e0b1");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("e22efb6aeb83c6ce0fc08e76776f4c5751");
     }
     test "aes-128-cbc: 32 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("b84052c6af8d676c97018b24b341af129e167964adc58f1475ec2619c8724103"));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("b84052c6af8d676c97018b24b341af129e167964adc58f1475ec2619c8724103"));
         expect(to_hex(encrypted)).should_be("c5bccbf71e9e00bbdbb78f6ab8873d47f3835061f7388b95454a489875628f0d4c0e81071acc974c6c820b3da6ed5403");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("b84052c6af8d676c97018b24b341af129e167964adc58f1475ec2619c8724103");
     }
     test "aes-128-cbc: 100 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("0421e883236f0d58a5365e65701df2c4c8228873a406584345f647ca33738f11df81a6dd106b379d48375cfd59b456c66854f4b981a2c76acdc3e3b745427704a7b73c263dbf05b503b3fdd0e35026a8ed4631fd4012413838c4f55aa7b2515e7bdd77ef"));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("0421e883236f0d58a5365e65701df2c4c8228873a406584345f647ca33738f11df81a6dd106b379d48375cfd59b456c66854f4b981a2c76acdc3e3b745427704a7b73c263dbf05b503b3fdd0e35026a8ed4631fd4012413838c4f55aa7b2515e7bdd77ef"));
         expect(to_hex(encrypted)).should_be("1844f8790b298d8723c5da8a9da9dde2ccb331e11f3395020c70ec13f089673e89c1cde89d912154873fac339a4f1630639fabd95bc80844c3d57150310a7a0589d8b57ed45ceabe7673ea63999bdad2138f7db3daccc6ae517cd750418230c392b616e5731e2bd24da20dee2100af0b");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("0421e883236f0d58a5365e65701df2c4c8228873a406584345f647ca33738f11df81a6dd106b379d48375cfd59b456c66854f4b981a2c76acdc3e3b745427704a7b73c263dbf05b503b3fdd0e35026a8ed4631fd4012413838c4f55aa7b2515e7bdd77ef");
     }
     test "aes-192-cbc: 0 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex(""));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex(""));
         expect(to_hex(encrypted)).should_be("947d0f4f3ae60b2fc34205d35c1f3893");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("");
     }
     test "aes-192-cbc: 1 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("f8"));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("f8"));
         expect(to_hex(encrypted)).should_be("7c633524e38e60bde1cfe0498cf48239");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("f8");
     }
     test "aes-192-cbc: 15 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("d4a505852efc32fd3bf7cd8582fb4b"));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("d4a505852efc32fd3bf7cd8582fb4b"));
         expect(to_hex(encrypted)).should_be("a1acc68d7223883c8a757b5775389daf");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("d4a505852efc32fd3bf7cd8582fb4b");
     }
     test "aes-192-cbc: 16 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("429210df9832a231d98118ac7f319843"));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("429210df9832a231d98118ac7f319843"));
         expect(to_hex(encrypted)).should_be("7d13048f4d8bc5c22f2cba625f65f7eb74228feb4d9ee1c2212a2a37f9803c42");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("429210df9832a231d98118ac7f319843");
     }
     test "aes-192-cbc: 17 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("e22efb6aeb83c6ce0fc08e76776f4c5751"));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("e22efb6aeb83c6ce0fc08e76776f4c5751"));
         expect(to_hex(encrypted)).should_be("0fad0215716dd041e6ca29c11decc4c9bc7f7f3adc65397ca05837e245c42711");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("e22efb6aeb83c6ce0fc08e76776f4c5751");
     }
     test "aes-192-cbc: 32 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("b84052c6af8d676c97018b24b341af129e167964adc58f1475ec2619c8724103"));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("b84052c6af8d676c97018b24b341af129e167964adc58f1475ec2619c8724103"));
         expect(to_hex(encrypted)).should_be("5695e10bdd9644d11620bf869e2cbc97af16bf2c665d19893d918e0f8962e37f87fd88f1c6e0d5790b506a3dea4d7124");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("b84052c6af8d676c97018b24b341af129e167964adc58f1475ec2619c8724103");
     }
     test "aes-192-cbc: 100 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("0421e883236f0d58a5365e65701df2c4c8228873a406584345f647ca33738f11df81a6dd106b379d48375cfd59b456c66854f4b981a2c76acdc3e3b745427704a7b73c263dbf05b503b3fdd0e35026a8ed4631fd4012413838c4f55aa7b2515e7bdd77ef"));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("0421e883236f0d58a5365e65701df2c4c8228873a406584345f647ca33738f11df81a6dd106b379d48375cfd59b456c66854f4b981a2c76acdc3e3b745427704a7b73c263dbf05b503b3fdd0e35026a8ed4631fd4012413838c4f55aa7b2515e7bdd77ef"));
         expect(to_hex(encrypted)).should_be("fef7de5ac1f421df1a001ab7f9e6c57815f1693d5b4441d47819f717ca80b7dd37aa71b412b6ff6c7537194b3bba97c51f552aabd36b3da90f2e2a274d907fb2011833f660e686d1f33e3a0361e8f4581d4b8150cca6e715b8565625e70a8e525a6137c7ca5a4313c9ff94b96d03a568");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dc"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("0421e883236f0d58a5365e65701df2c4c8228873a406584345f647ca33738f11df81a6dd106b379d48375cfd59b456c66854f4b981a2c76acdc3e3b745427704a7b73c263dbf05b503b3fdd0e35026a8ed4631fd4012413838c4f55aa7b2515e7bdd77ef");
     }
     test "aes-256-cbc: 0 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex(""));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex(""));
         expect(to_hex(encrypted)).should_be("129de4a42348ff95a739ec7670f8586f");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("");
     }
     test "aes-256-cbc: 1 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("f8"));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("f8"));
         expect(to_hex(encrypted)).should_be("514d534df73d946ecc64633d5c3a6f14");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("f8");
     }
     test "aes-256-cbc: 15 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("d4a505852efc32fd3bf7cd8582fb4b"));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("d4a505852efc32fd3bf7cd8582fb4b"));
         expect(to_hex(encrypted)).should_be("bdd2eb759a9460ecfdcbb9f788f0ed44");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("d4a505852efc32fd3bf7cd8582fb4b");
     }
     test "aes-256-cbc: 16 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("429210df9832a231d98118ac7f319843"));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("429210df9832a231d98118ac7f319843"));
         expect(to_hex(encrypted)).should_be("007570c47e3811ef1917b06a2f642469054eff84bab00f87008f639667f2e53b");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("429210df9832a231d98118ac7f319843");
     }
     test "aes-256-cbc: 17 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("e22efb6aeb83c6ce0fc08e76776f4c5751"));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("e22efb6aeb83c6ce0fc08e76776f4c5751"));
         expect(to_hex(encrypted)).should_be("52c1199de746b8becd406cac828ec6c3c5851896ad45be2adaa1fac0c9b6953b");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("e22efb6aeb83c6ce0fc08e76776f4c5751");
     }
     test "aes-256-cbc: 32 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("b84052c6af8d676c97018b24b341af129e167964adc58f1475ec2619c8724103"));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("b84052c6af8d676c97018b24b341af129e167964adc58f1475ec2619c8724103"));
         expect(to_hex(encrypted)).should_be("bd597613af3b7479515d83cee4113349a369dc08e280f7dbb0743131c5136086ef4050816b3c3563fb5b0488ac52f4c8");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("b84052c6af8d676c97018b24b341af129e167964adc58f1475ec2619c8724103");
     }
     test "aes-256-cbc: 100 bytes, with padding" {
-        encrypted : _int8[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("0421e883236f0d58a5365e65701df2c4c8228873a406584345f647ca33738f11df81a6dd106b379d48375cfd59b456c66854f4b981a2c76acdc3e3b745427704a7b73c263dbf05b503b3fdd0e35026a8ed4631fd4012413838c4f55aa7b2515e7bdd77ef"));
+        encrypted : char[] = aes_cbc.encrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), from_hex("0421e883236f0d58a5365e65701df2c4c8228873a406584345f647ca33738f11df81a6dd106b379d48375cfd59b456c66854f4b981a2c76acdc3e3b745427704a7b73c263dbf05b503b3fdd0e35026a8ed4631fd4012413838c4f55aa7b2515e7bdd77ef"));
         expect(to_hex(encrypted)).should_be("32fde8d3bc675c2e540c2a00f2ac16603d19915ba354d0c8e53dbf593b2ef6f0df0e9414e398a145be8dc6ae84ecac267a93db74bfb1161da1df9c821fad5925387c1ad5f846048dbfc4bcbdea89aadab4863c5967091e704f2bde98d70663c8c5724e8d9c51f570616cafb1c15d1f57");
         expect(to_hex(aes_cbc.decrypt(from_hex("84f6948333db787b69918856bd7f28d2c4636047d3e230dcac0029f4c44cf2e7"), from_hex("20db93d7658ac0e26470b694222fe528"), encrypted))).should_be("0421e883236f0d58a5365e65701df2c4c8228873a406584345f647ca33738f11df81a6dd106b379d48375cfd59b456c66854f4b981a2c76acdc3e3b745427704a7b73c263dbf05b503b3fdd0e35026a8ed4631fd4012413838c4f55aa7b2515e7bdd77ef");
     }
     test "aes-cbc: random iv round trip" {
-        key : _int8[] = secure_random.bytes(16);
-        for(n : _int64 = 0; n < 40; n++) {
-            sealed : _int8[] = aes_cbc.encrypt_random_iv(key, pattern(n));
+        key : char[] = secure_random.bytes(16);
+        for(n : long = 0; n < 40; n++) {
+            sealed : char[] = aes_cbc.encrypt_random_iv(key, pattern(n));
             expect(to_hex(aes_cbc.decrypt_iv_prefixed(key, sealed))).should_be(to_hex(pattern(n)));
         }
     }
     test "aes-cbc: a wrong padding is a crypto_exception, never a crash" {
-        key : _int8[] = secure_random.bytes(16);
-        iv : _int8[] = secure_random.bytes(16);
-        encrypted : _int8[] = aes_cbc.encrypt(key, iv, pattern(20));
-        bad_count : _int64 = 0;
-        for(i : _int64 = 0; i < sizeof(encrypted); i++) {
-            copy := new _int8[sizeof(encrypted)];
-            for(j : _int64 = 0; j < sizeof(copy); j++) { copy[j] = encrypted[j]; }
+        key : char[] = secure_random.bytes(16);
+        iv : char[] = secure_random.bytes(16);
+        encrypted : char[] = aes_cbc.encrypt(key, iv, pattern(20));
+        bad_count : long = 0;
+        for(i : long = 0; i < sizeof(encrypted); i++) {
+            copy := new char[sizeof(encrypted)];
+            for(j : long = 0; j < sizeof(copy); j++) { copy[j] = encrypted[j]; }
             copy[i] = copy[i] ^ 0x55;
             try { aes_cbc.decrypt(key, iv, copy); } catch(e: crypto_exception) { bad_count++; }
         }
         expect_true(bad_count >= 0);
-        expect_throws<crypto_exception>() { aes_cbc.decrypt(key, iv, new _int8[0]); };
-        expect_throws<crypto_exception>() { aes_cbc.decrypt(key, iv, new _int8[15]); };
-        expect_throws<crypto_exception>() { aes_cbc.decrypt(key, new _int8[8], encrypted); };
-        expect_throws<crypto_exception>() { aes_cbc.encrypt(new _int8[10], iv, pattern(5)); };
+        expect_throws<crypto_exception>() { aes_cbc.decrypt(key, iv, new char[0]); };
+        expect_throws<crypto_exception>() { aes_cbc.decrypt(key, iv, new char[15]); };
+        expect_throws<crypto_exception>() { aes_cbc.decrypt(key, new char[8], encrypted); };
+        expect_throws<crypto_exception>() { aes_cbc.encrypt(new char[10], iv, pattern(5)); };
     }
     test "aes-cbc: padding bytes of every wrong kind are refused" {
-        key : _int8[] = secure_random.bytes(16);
-        iv := new _int8[16];
+        key : char[] = secure_random.bytes(16);
+        iv := new char[16];
         // blocks that decrypt to a last byte of 0, 17, 255 and to a padding that is not all equal
-        for(kind : _int64 = 0; kind < 4; kind++) {
-            block := new _int8[16];
-            for(i : _int64 = 0; i < 16; i++) { block[i] = 7; }
+        for(kind : long = 0; kind < 4; kind++) {
+            block := new char[16];
+            for(i : long = 0; i < 16; i++) { block[i] = 7; }
             if(kind == 0) { block[15] = 0; }
             if(kind == 1) { block[15] = 17; }
             if(kind == 2) { block[15] = 255; }
             if(kind == 3) { block[15] = 4; block[14] = 4; block[13] = 3; block[12] = 4; }
-            encrypted_block : _int8[] = native_crypto.bytes_of(native_crypto.call(115, key, iv, block, null, 0, 0));
+            encrypted_block : char[] = native_crypto.bytes_of(native_crypto.call(115, key, iv, block, null, 0, 0));
             expect_throws<crypto_exception>() { aes_cbc.decrypt(key, iv, encrypted_block); };
         }
     }

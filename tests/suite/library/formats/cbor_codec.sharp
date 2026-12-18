@@ -8,11 +8,11 @@ import ( std.testing, std.io, std.data, std.json, std.math, std.time )
  * (truncated, huge lengths, deep nesting, bad UTF-8, bytes that are not well-formed), and round trips.
  */
 
-def hx(bytes: _int8[]) : string {
+def hx(bytes: char[]) : string {
     return hex.encode_bytes(bytes);
 }
 
-def bx(text: string) : _int8[] {
+def bx(text: string) : char[] {
     return hex.decode_bytes(text)!!;
 }
 
@@ -90,7 +90,7 @@ tests "suite.library.formats.cbor_codec" {
             w := new cbor_writer();
             expect(hx(w.write_float(0).to_bytes())).should_be("f90000");
             w.reset();
-            negative_zero : decimal = 1 / NEGATIVE_INFINITY;
+            negative_zero : double = 1 / NEGATIVE_INFINITY;
             expect(hx(w.write_float(negative_zero).to_bytes())).should_be("f98000");
             expect_true(1 / new cbor_reader(bx("f98000")).read_number() < 0);
             w.reset();
@@ -151,8 +151,8 @@ tests "suite.library.formats.cbor_codec" {
             expect_true(is_nan(new cbor_reader(bx("fb7ff8000000000000")).read_number()));
         }
         test "every half precision number reads back as itself" {
-            checked : _int64 = 0;
-            for(bits : _int64 = 0; bits < 65536; bits += 7) {
+            checked : long = 0;
+            for(bits : long = 0; bits < 65536; bits += 7) {
                 x := msgpack_floats.float16_of_bits(bits);
                 if(x == x && x - x == 0) {
                     if(msgpack_floats.bits_of_float16(x) != bits) {
@@ -230,7 +230,7 @@ tests "suite.library.formats.cbor_codec" {
     tests "appendix_a_strings" {
         test "byte strings" {
             w := new cbor_writer();
-            expect(hx(w.write_bytes(new _int8[0]).to_bytes())).should_be("40");
+            expect(hx(w.write_bytes(new char[0]).to_bytes())).should_be("40");
             w.reset();
             expect(hx(w.write_bytes(bx("01020304")).to_bytes())).should_be("4401020304");
             expect(dec("40")).should_be(`""`);
@@ -262,9 +262,9 @@ tests "suite.library.formats.cbor_codec" {
         }
         test "a text that is not UTF-8 is refused" {
             w := new cbor_writer();
-            expect_throws<cbor_exception>() { w.write_text(new string(new _int8[] { 0 - 1 }, 0, 1)); };
+            expect_throws<cbor_exception>() { w.write_text(new string(new char[] { 0 - 1 }, 0, 1)); };
             w.set_validate_utf8(false);
-            expect(hx(w.write_text(new string(new _int8[] { 0 - 1 }, 0, 1)).to_bytes())).should_be("61ff");
+            expect(hx(w.write_text(new string(new char[] { 0 - 1 }, 0, 1)).to_bytes())).should_be("61ff");
         }
         test "texts that are not UTF-8 are refused when read" {
             must_fail("61ff");
@@ -337,7 +337,7 @@ tests "suite.library.formats.cbor_codec" {
         test "an indefinite array read piece by piece" {
             r := new cbor_reader(bx("9f010203ff"));
             expect(r.read_array_header()).should_be(0 - 1);
-            sum : _int64 = 0;
+            sum : long = 0;
             while(!r.at_break()) {
                 sum += r.read_int();
             }
@@ -407,9 +407,9 @@ tests "suite.library.formats.cbor_codec" {
     tests "typed_reading" {
         test "peek_type" {
             r := new cbor_reader(bx("00" + "20" + "40" + "60" + "80" + "a0" + "c000" + "f5" + "f6" + "f7" + "f90000" + "f0" + "9f"));
-            expected : _int64[] = new _int64[] { cbor_reader.type_int, cbor_reader.type_int, cbor_reader.type_bytes, cbor_reader.type_text, cbor_reader.type_array, cbor_reader.type_map,
+            expected : long[] = new long[] { cbor_reader.type_int, cbor_reader.type_int, cbor_reader.type_bytes, cbor_reader.type_text, cbor_reader.type_array, cbor_reader.type_map,
                 cbor_reader.type_tag, cbor_reader.type_bool, cbor_reader.type_null, cbor_reader.type_undefined, cbor_reader.type_float, cbor_reader.type_simple, cbor_reader.type_array };
-            for(i : _int64 = 0; i < sizeof(expected); i++) {
+            for(i : long = 0; i < sizeof(expected); i++) {
                 expect(r.peek_type()).should_be(expected[i]);
                 if(i == 6) { r.read_tag(); r.skip(); }
                 else if(i == 12) { }
@@ -450,12 +450,12 @@ tests "suite.library.formats.cbor_codec" {
             expect(r.read_text()).should_be("a");
             expect(r.read_int()).should_be(2);
             expect_false(r.has_remaining());
-            expect_throws<illegal_argument_exception>() { new cbor_reader(new _int8[4], 3, 9); };
+            expect_throws<illegal_argument_exception>() { new cbor_reader(new char[4], 3, 9); };
         }
         test "a sequence of items" {
             values := cbor.decode_all(bx("01616102f6"));
             expect(values.size()).should_be(4);
-            expect(cbor.decode_all(new _int8[0]).size()).should_be(0);
+            expect(cbor.decode_all(new char[0]).size()).should_be(0);
         }
     }
 
@@ -473,13 +473,13 @@ tests "suite.library.formats.cbor_codec" {
             expect(new cbor_reader(bx("0102")).value_length()).should_be(1);
         }
         test "no item in no bytes" {
-            expect(new cbor_reader(new _int8[0]).value_length()).should_be(0 - 1);
-            expect_false(new cbor_reader(new _int8[0]).has_value());
+            expect(new cbor_reader(new char[0]).value_length()).should_be(0 - 1);
+            expect_false(new cbor_reader(new char[0]).has_value());
         }
         test "bytes that stop inside an item" {
             bytes := cbor.encode(json_parser.parse(`{"a":[1,2.5,"three",[null,true,{"k":"v"}]],"bb":300,"ccc":-70000,"d":"` + io_strings.repeat("x", 300) + `"}`));
             total := sizeof(bytes);
-            for(cut : _int64 = 0; cut < total; cut++) {
+            for(cut : long = 0; cut < total; cut++) {
                 expect_false(new cbor_reader(bytes, 0, cut).has_value());
             }
             expect_true(new cbor_reader(bytes, 0, total).has_value());
@@ -493,7 +493,7 @@ tests "suite.library.formats.cbor_codec" {
         }
         test "cutting a stream into items" {
             bytes := bx("01" + "6161" + "82f6f5" + "a1616102" + "fa3fc00000");
-            sizes := new list<_int64>();
+            sizes := new list<long>();
             r := new cbor_reader(bytes);
             while(r.has_value()) {
                 sizes.add(r.value_length());
@@ -510,7 +510,7 @@ tests "suite.library.formats.cbor_codec" {
         test "skip a big item" {
             w := new cbor_writer();
             w.write_array_header(100000);
-            for(i : _int64 = 0; i < 100000; i++) {
+            for(i : long = 0; i < 100000; i++) {
                 w.write_int(i);
             }
             r := new cbor_reader(w.to_bytes());
@@ -519,13 +519,13 @@ tests "suite.library.formats.cbor_codec" {
         }
         test "a stream that arrives in pieces" {
             w := new cbor_writer();
-            for(i : _int64 = 0; i < 50; i++) {
+            for(i : long = 0; i < 50; i++) {
                 w.write_map_header(1).write_text("n").write_int(i * 1000);
             }
             bytes := w.to_bytes();
-            seen : _int64 = 0;
-            start : _int64 = 0;
-            have : _int64 = 0;
+            seen : long = 0;
+            start : long = 0;
+            have : long = 0;
             while(have < sizeof(bytes)) {
                 have = have + 7;
                 if(have > sizeof(bytes)) {
@@ -620,13 +620,13 @@ tests "suite.library.formats.cbor_codec" {
             must_fail("9b7fffffffffffffff");
         }
         test "huge lengths do not allocate" {
-            started : _int64 = utc_mills().value;
+            started : long = utc_mills();
             must_fail("9afffffffe");
             must_fail("bafffffffe");
             must_fail("7afffffffe");
             must_fail("5afffffffe");
             must_fail("9b0000000100000000");
-            expect_true(utc_mills().value - started < 1000);
+            expect_true(utc_mills() - started < 1000);
         }
         test "a typed reader checks a header against the bytes too" {
             expect_throws<cbor_exception>() { new cbor_reader(bx("9affffffff")).read_array_header(); };
@@ -689,10 +689,10 @@ tests "suite.library.formats.cbor_codec" {
             expect(json_writer.to_compact(ok.read_value())).should_be(`[[[null]]]`);
         }
         test "bytes that are noise do not crash" {
-            seed : _int64 = 4711;
-            for(round : _int64 = 0; round < 300; round++) {
-                bytes := new _int8[40];
-                for(i : _int64 = 0; i < 40; i++) {
+            seed : long = 4711;
+            for(round : long = 0; round < 300; round++) {
+                bytes := new char[40];
+                for(i : long = 0; i < 40; i++) {
                     seed = (seed * 1103515245 + 12345) % 2147483648;
                     bytes[i] = (seed / 65536) % 256 - 128;
                 }
@@ -703,8 +703,8 @@ tests "suite.library.formats.cbor_codec" {
         }
         test "every cut of a good item is refused" {
             bytes := cbor.encode(json_parser.parse(`{"a":[1,2.5,"three",[null,true,{"k":"v"}]],"bb":300,"ccc":-70000}`));
-            for(cut : _int64 = 0; cut < sizeof(bytes); cut++) {
-                piece := new _int8[cut];
+            for(cut : long = 0; cut < sizeof(bytes); cut++) {
+                piece := new char[cut];
                 if(cut > 0) {
                     memcopy(bytes, piece, 0, 0, cut);
                 }
@@ -716,11 +716,11 @@ tests "suite.library.formats.cbor_codec" {
         }
         test "invalid settings are refused" {
             expect_throws<illegal_argument_exception>() { new cbor_writer().set_max_depth(0); };
-            expect_throws<illegal_argument_exception>() { new cbor_reader(new _int8[0]).set_max_depth(0); };
+            expect_throws<illegal_argument_exception>() { new cbor_reader(new char[0]).set_max_depth(0); };
         }
         test "a value nested too deep is refused when written" {
             value := json_value.of_number(1);
-            for(i : _int64 = 0; i < 600; i++) {
+            for(i : long = 0; i < 600; i++) {
                 value = json_value.new_array().add(value);
             }
             expect_throws<cbor_exception>() { cbor.encode(value); };
@@ -742,7 +742,7 @@ tests "suite.library.formats.cbor_codec" {
             texts.add(`{"a":{"b":{"c":{"d":[[[[1]]]]}}}}`);
             texts.add(`{"name":"Ada","tags":["a","b","c"],"age":36,"admin":true,"boss":null,"ratio":0.75}`);
             texts.add(`["","a","é","☺","😀"]`);
-            for(i : _int64 = 0; i < texts.size(); i++) {
+            for(i : long = 0; i < texts.size(); i++) {
                 value := json_parser.parse(texts.at(i));
                 if(!cbor.decode(cbor.encode(value)).equals_value(value)) {
                     expect(texts.at(i)).should_be("(a document that reads back as the same)");
@@ -753,7 +753,7 @@ tests "suite.library.formats.cbor_codec" {
             doc := json_value.new_object();
             doc.put_string("s", io_strings.repeat("abcdefghij", 10000));
             arr := json_value.new_array();
-            for(i : _int64 = 0; i < 70000; i++) {
+            for(i : long = 0; i < 70000; i++) {
                 arr.add_number(i);
             }
             doc.put("a", arr);
@@ -782,9 +782,9 @@ tests "suite.library.formats.cbor_codec" {
             expect_true(enc(`[2.5e-8]`).size() > 6);
         }
         test "random documents" {
-            seed : _int64 = 24680;
-            for(round : _int64 = 0; round < 50; round++) {
-                state : _int64[] = new _int64[1];
+            seed : long = 24680;
+            for(round : long = 0; round < 50; round++) {
+                state : long[] = new long[1];
                 state[0] = seed + round * 7919;
                 value := cbor_random_value(state, 0);
                 if(!cbor.decode(cbor.encode(value)).equals_value(value)) {
@@ -809,42 +809,42 @@ tests "suite.library.formats.cbor_codec" {
     }
 }
 
-def cbor_random_value(state: _int64[], level: _int64) : json_value {
-    pick : _int64 = cbor_next(state, level < 4 ? 9 : 6);
+def cbor_random_value(state: long[], level: long) : json_value {
+    pick : long = cbor_next(state, level < 4 ? 9 : 6);
     if(pick == 0) { return json_value.of_null(); }
     if(pick == 1) { return json_value.of_bool(cbor_next(state, 2) == 1); }
     if(pick == 2) { return json_value.of_number(cbor_next(state, 300) - 150); }
     if(pick == 3) { return json_value.of_number(cbor_next(state, 2000000000) * (cbor_next(state, 2) == 1 ? 1 : 0 - 1)); }
     if(pick == 4) { return json_value.of_number(cbor_next(state, 1000000) / 64.0); }
     if(pick == 5) {
-        lengths : _int64[] = new _int64[] { 0, 1, 5, 23, 24, 25, 200, 255, 256, 300, 70000 };
-        length : _int64 = lengths[cbor_next(state, 11)];
+        lengths : long[] = new long[] { 0, 1, 5, 23, 24, 25, 200, 255, 256, 300, 70000 };
+        length : long = lengths[cbor_next(state, 11)];
         letters := new char_buffer(length + 4);
-        for(i : _int64 = 0; i < length; i++) {
+        for(i : long = 0; i < length; i++) {
             letters.append_char('a' + cbor_next(state, 26));
         }
         return json_value.of_string(letters.build());
     }
     if(pick == 6 || pick == 7) {
         arr := json_value.new_array();
-        count : _int64 = cbor_next(state, 20);
+        count : long = cbor_next(state, 20);
         if(cbor_next(state, 8) == 0) {
             count = 24 + cbor_next(state, 40);
         }
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             arr.add(cbor_random_value(state, level + 1));
         }
         return arr;
     }
     obj := json_value.new_object();
-    count : _int64 = cbor_next(state, 20);
-    for(i : _int64 = 0; i < count; i++) {
+    count : long = cbor_next(state, 20);
+    for(i : long = 0; i < count; i++) {
         obj.put("k" + io_strings.int_to_string(i) + "_" + io_strings.int_to_string(cbor_next(state, 100)), cbor_random_value(state, level + 1));
     }
     return obj;
 }
 
-def cbor_next(state: _int64[], bound: _int64) : _int64 {
+def cbor_next(state: long[], bound: long) : long {
     state[0] = (state[0] * 1103515245 + 12345) % 2147483648;
     return (state[0] / 16) % bound;
 }
@@ -852,6 +852,6 @@ def cbor_next(state: _int64[], bound: _int64) : _int64 {
 @json
 class cbor_server {
     @key("server_name") host : string = "";
-    port : _int64 = 0;
+    port : long = 0;
     tags : list<string> = new list<string>();
 }

@@ -25,14 +25,14 @@ import (
  * would snap the knob to the end. (Compose: Switch. Android: SwitchCompat.)
  */
 stable class toggle base widget : behavior, stateful, on_or_off {
-    private bound : state<_int64>;
-    private slid : decimal = 0 - 1;         // 0 .. 1; -1: not placed yet (the first paint puts it at its side, no slide)
+    private bound : state<long>;
+    private slid : double = 0 - 1;         // 0 .. 1; -1: not placed yet (the first paint puts it at its side, no slide)
 
-    private static const WIDE : decimal = 44;
-    private static const TALL : decimal = 24;
-    private static const SLIDE_TIME : decimal = 0.12;       // seconds from one side to the other
+    private static const WIDE : double = 44;
+    private static const TALL : double = 24;
+    private static const SLIDE_TIME : double = 0.12;       // seconds from one side to the other
 
-    toggle(value: state<_int64>) {
+    toggle(value: state<long>) {
         attach(self);
         bound = value;
         me.on_click = { -> flip(); };
@@ -48,7 +48,7 @@ stable class toggle base widget : behavior, stateful, on_or_off {
     /** is it switched on? (asked by UI tests: behavior.sharp, WHAT A WIDGET TELLS ABOUT ITSELF) */
     override def is_on() : bool { return bound.value != 0; }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
         me.content_w = WIDE;
         me.content_h = TALL;
     }
@@ -60,20 +60,20 @@ stable class toggle base widget : behavior, stateful, on_or_off {
         host := ui_host.current!!;
         t : theme = host.look;
 
-        goal : decimal = 0;
+        goal : double = 0;
         if(bound.value != 0) { goal = 1; }
         if(slid < 0) {
             slid = goal;
         } else if(slid != goal) {
             // move toward the goal by the time that passed; never past it
-            move : decimal = host.step / SLIDE_TIME;
+            move : double = host.step / SLIDE_TIME;
             if(slid < goal) { slid = num.smaller(goal, slid + move); }
             else { slid = num.larger(goal, slid - move); }
             if(slid != goal) { host.request_frame(); }
         }
 
-        left : decimal = me.inner_x();
-        top : decimal = me.inner_y() + (me.inner_h() - TALL) / 2;
+        left : double = me.inner_x();
+        top : double = me.inner_y() + (me.inner_h() - TALL) / 2;
 
         track : color = t.surface_high;
         if(goal == 1) {
@@ -86,8 +86,8 @@ stable class toggle base widget : behavior, stateful, on_or_off {
             p.outline(left, top, WIDE, TALL, TALL / 2, 1.5, t.border);
         }
 
-        knob : decimal = TALL / 2 - 3;
-        travel : decimal = WIDE - TALL;
+        knob : double = TALL / 2 - 3;
+        travel : double = WIDE - TALL;
         ink : color = t.on_primary;
         if(goal == 0) { ink = t.text_dim; }
         p.circle(left + TALL / 2 + travel * slid, top + TALL / 2, knob, ink);

@@ -35,9 +35,9 @@ def program_arguments() : string[] {
 /** the folder the running program's file is in (no `/` at the end) */
 def program_folder() : string {
     path := vm.program_path();
-    size : _int64 = sizeof(path.data);
-    for(i : _int64 = size - 1; i >= 0; i--) {
-        ch : _int64 = path.data!![i];
+    size : long = sizeof(path.data);
+    for(i : long = size - 1; i >= 0; i--) {
+        ch : long = path.data!![i];
         if(ch == '/' || ch == '\\') {
             return new string(path.data!!, 0, i);
         }
@@ -57,9 +57,9 @@ def runtime_path() : string {
  */
 def runtime_folder() : string {
     path := vm.runtime_path();
-    size : _int64 = sizeof(path.data);
-    for(i : _int64 = size - 1; i >= 0; i--) {
-        ch : _int64 = path.data!![i];
+    size : long = sizeof(path.data);
+    for(i : long = size - 1; i >= 0; i--) {
+        ch : long = path.data!![i];
         if(ch == '/' || ch == '\\') {
             return new string(path.data!!, 0, i);
         }
@@ -71,10 +71,10 @@ def load_library(name: string) {
     vm.load_library(name);
 }
 
-def free_library(name: string): int {
+def free_library(name: string): int_ref {
     return vm.free_library(name);
 }
 
-def link(name: string, library: string): int {
+def link(name: string, library: string): int_ref {
     return vm.link_func(name, library);
 }

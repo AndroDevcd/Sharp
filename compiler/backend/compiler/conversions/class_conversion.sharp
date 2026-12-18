@@ -31,7 +31,7 @@ import (
  *
  * And one more way, through the target class itself:
  *
- *      name : string = "text";     string has a constructor that takes an _int8[]
+ *      name : string = "text";     string has a constructor that takes an char[]
  *      n : int = 5;                int has a constructor that takes a number
  *      p : point = 3;              ... and so does any class with a one-parameter constructor
  *                                  or an `init(x: t)` conversion block that takes the value
@@ -108,8 +108,8 @@ def best_construction(session: analysis_session, from: resolved_type, to: resolv
                       candidates: list<sharp_function>) : conversion? {
     best : conversion? = null;
     best_function : sharp_function? = null;
-    is_tie : _int64 = 0;
-    for(i : _int64 = 0; i < candidates.size(); i++) {
+    is_tie : long = 0;
+    for(i : long = 0; i < candidates.size(); i++) {
         candidate := candidates.at(i);
         if(candidate.parameters.size() != 1 || candidate.declared_twice == 1) { continue; }
         wanted := candidate.parameters.at(0).value_type;
@@ -123,7 +123,7 @@ def best_construction(session: analysis_session, from: resolved_type, to: resolv
             break;
         }
 
-        comparison : _int64 = 0 - 1;        // -1: better than the best so far, 0: as good, 1: worse
+        comparison : long = 0 - 1;        // -1: better than the best so far, 0: as good, 1: worse
         if(best != null) { comparison = compare_constructions(inner, best!!); }
         if(comparison < 0) {
             best = inner;
@@ -148,17 +148,17 @@ def best_construction(session: analysis_session, from: resolved_type, to: resolv
  * Which of two ways to hand the value to a constructor is better: -1 when
  * `a` is, 1 when `b` is, 0 when they are equally good. The rank first
  * (identity before a number conversion before an upcast ...), then for two
- * number conversions their grade (`new int(n)` with n an _int8 takes
- * int(_int32) rather than int(decimal)) - the same order as overload
- * resolution, so `x : int = small;` builds the object the call `int(small)`
+ * number conversions their grade (`new int_ref(n)` with n an char takes
+ * int(int) rather than int(decimal)) - the same order as overload
+ * resolution, so `x : int_ref = small;` builds the object the call `int_ref(small)`
  * would.
  */
-def compare_constructions(a: conversion, b: conversion) : _int64 {
+def compare_constructions(a: conversion, b: conversion) : long {
     if(a.rank < b.rank) { return 0 - 1; }
     if(a.rank > b.rank) { return 1; }
     if(a.kind == CONV_NUMERIC && b.kind == CONV_NUMERIC) {
-        grade_a : _int64 = number_grade(a.from, a.to);
-        grade_b : _int64 = number_grade(b.from, b.to);
+        grade_a : long = number_grade(a.from, a.to);
+        grade_b : long = number_grade(b.from, b.to);
         if(grade_a < grade_b) { return 0 - 1; }
         if(grade_a > grade_b) { return 1; }
     }
@@ -168,7 +168,7 @@ def compare_constructions(a: conversion, b: conversion) : _int64 {
 /**
  * A DECLARED VARIABLE TAKES ITS VALUE THROUGH `init(x)` FIRST
  *
- *      class c { init(x: _int64) { ... }   c(x: _int64) { ... } }
+ *      class c { init(x: long) { ... }   c(x: long) { ... } }
  *      v : c = 5;              runs init(x)        (a local, a global or a field with a value)
  *      take(5);  return 5;     run the constructor
  *

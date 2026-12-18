@@ -34,7 +34,7 @@ import (
  * and the second check failed.
  */
 
-class box { value : decimal = 0; }
+class box { value : double = 0; }
 
 seen_on_other_fiber := new box();      // a global: every fiber can see it
 finished := new box();
@@ -65,7 +65,7 @@ tests "suite.library.coroutines.closure_across_fibers" {
             return 0;
         });
 
-        for(i : decimal = 0; i < 200 && finished.value == 0; i++) {
+        for(i : double = 0; i < 200 && finished.value == 0; i++) {
             delay(5);
         }
         expect(seen_on_other_fiber.value).should_be(7);

@@ -17,11 +17,11 @@ def text(d: date): string {
     return d.to_string()!!;
 }
 
-def epoch_day_of(y: decimal, m: decimal, d: decimal): decimal {
+def epoch_day_of(y: double, m: double, d: double): double {
     return date.of(y, m, d).to_epoch_day();
 }
 
-def weekday_of(y: decimal, m: decimal, d: decimal): decimal {
+def weekday_of(y: double, m: double, d: double): double {
     return date.of(y, m, d).day_of_week().value();
 }
 
@@ -126,8 +126,8 @@ tests "suite.library.time.date" {
     // round trip over every day of four centuries around the epoch would be slow in the
     // interpreter; every 97th day from 1583 to 2400 covers all months and weekdays
     test "epoch day round trip 1583-2400" {
-        mismatches : decimal = 0;
-        for(day : decimal = 0 - 141700; day < 157200; day += 97) {
+        mismatches : double = 0;
+        for(day : double = 0 - 141700; day < 157200; day += 97) {
             back : date = date.of_epoch_day(day);
             if(back.to_epoch_day() != day) {
                 mismatches++;

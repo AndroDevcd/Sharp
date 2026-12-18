@@ -8,9 +8,9 @@ import (
  * @class char_array
  *
  * Description:
- * A thin wrapper around a raw array of characters (`_int8[]`). The compiler
+ * A thin wrapper around a raw array of characters (`char[]`). The compiler
  * and the console functions use it to accept "anything that is a row of
- * characters" - a string literal, a number array, a `char[]`, a `string` -
+ * characters" - a string literal, a number array, a `char_ref[]`, a `string` -
  * through its constructors, so those must stay as they are.
  *
  * On top of that it is a small MUTABLE character buffer of fixed length:
@@ -23,7 +23,7 @@ import (
  *     chars.reverse();
  *     chars.to_string()        "ollej"
  *
- * Sharing: char_array(_int8[]), char_array(char_array) and
+ * Sharing: char_array(char[]), char_array(char_array) and
  * char_array(string) do NOT copy - the new object works on the same
  * characters as its source, so changing one changes the other. Call
  * duplicate() for an independent copy. The other constructors convert and
@@ -32,45 +32,45 @@ import (
  * `data` is null for an empty array; every method accepts that.
  * Positions and yes/no answers are native numbers; -1 means "not found".
  */
-class char_array : loopable<_int8> {
-    data: _int8[]? = null;
+class char_array : loopable<char> {
+    data: char[]? = null;
         private set value -> {
             data = value;
         }
 
     /** Wraps `data` without copying it (null gives an empty array). */
-    char_array(data: _int8[]?) {
+    char_array(data: char[]?) {
         self->data = data;
     }
 
     /** A char_array holding the numbers of `data` as characters (copied). */
-    char_array(data: decimal[]?) {
-        self->data = new _int8[sizeof(data)];
-        for(i := 0; i < sizeof(data); i++) {
+    char_array(data: double[]?) {
+        self->data = new char[sizeof(data)];
+        for(i : int = 0; i < sizeof(data); i++) {
             self->data[i] = data[i];
         }
     }
 
     /** A char_array holding the numbers of `data` as characters (copied). */
-    char_array(data: _int16[]?) {
-        self->data = new _int8[sizeof(data)];
-        for(i := 0; i < sizeof(data); i++) {
+    char_array(data: short[]?) {
+        self->data = new char[sizeof(data)];
+        for(i : int = 0; i < sizeof(data); i++) {
             self->data[i] = data[i];
         }
     }
 
-    /** A char_array holding the characters of the `char` objects in `data` (copied). */
-    char_array(data: char[]?) {
-        self->data = new _int8[sizeof(data)];
-        for(i := 0; i < sizeof(data); i++) {
+    /** A char_array holding the characters of the `char_ref` objects in `data` (copied). */
+    char_array(data: char_ref[]?) {
+        self->data = new char[sizeof(data)];
+        for(i : int = 0; i < sizeof(data); i++) {
             self->data[i] = data[i].value;
         }
     }
 
-    /** A char_array holding the characters of the `uchar` objects in `data` (copied). */
-    char_array(data: uchar[]?) {
-        self->data = new _int8[sizeof(data)];
-        for(i := 0; i < sizeof(data); i++) {
+    /** A char_array holding the characters of the `uchar_ref` objects in `data` (copied). */
+    char_array(data: uchar_ref[]?) {
+        self->data = new char[sizeof(data)];
+        for(i : int = 0; i < sizeof(data); i++) {
             self->data[i] = data[i].value;
         }
     }
@@ -91,12 +91,12 @@ class char_array : loopable<_int8> {
     override def to_string() := new string(data);
 
     /** The exception for a position outside of the array. */
-    private def bounds_error(what: string, index: _int64): out_of_bounds_exception {
-        return new out_of_bounds_exception("$what: index ${new int(index)} is outside of a char_array of ${new int(sizeof(data))} characters");
+    private def bounds_error(what: string, index: long): out_of_bounds_exception {
+        return new out_of_bounds_exception("$what: index ${new int_ref(index)} is outside of a char_array of ${new int_ref(sizeof(data))} characters");
     }
 
     /** The number of characters. */
-    def length(): _int64 {
+    def length(): long {
         return sizeof(data);
     }
 
@@ -109,8 +109,8 @@ class char_array : loopable<_int8> {
      * The character at `index` (0 = first) as a native number.
      * Throws out_of_bounds_exception if index is negative or >= length().
      */
-    def at(index: int): _int64 {
-        i : _int64 = index.value;
+    def at(index: int): long {
+        i : long = index;
         if(i < 0 || i >= sizeof(data)) throw bounds_error("at", i);
         return data[i];
     }
@@ -120,17 +120,17 @@ class char_array : loopable<_int8> {
      * Throws out_of_bounds_exception if index is negative or >= length().
      */
     def put(index: int, c: char): char_array {
-        i : _int64 = index.value;
+        i : long = index;
         if(i < 0 || i >= sizeof(data)) throw bounds_error("put", i);
-        data[i] = c.value;
+        data[i] = c;
         return self;
     }
 
     /** Sets every character to `c`. Returns this array. */
     def fill(c: char): char_array {
-        n : _int64 = sizeof(data);
-        v : _int64 = c.value;
-        for(i : _int64 = 0; i < n; i++) {
+        n : long = sizeof(data);
+        v : long = c;
+        for(i : long = 0; i < n; i++) {
             data[i] = v;
         }
         return self;
@@ -141,29 +141,29 @@ class char_array : loopable<_int8> {
      * Throws out_of_bounds_exception if either position is outside of the array.
      */
     def swap(a: int, b: int): char_array {
-        n : _int64 = sizeof(data);
-        if(a.value < 0 || a.value >= n) throw bounds_error("swap", a.value);
-        if(b.value < 0 || b.value >= n) throw bounds_error("swap", b.value);
-        tmp : _int64 = data[a.value];
-        data[a.value] = data[b.value];
-        data[b.value] = tmp;
+        n : long = sizeof(data);
+        if(a < 0 || a >= n) throw bounds_error("swap", a);
+        if(b < 0 || b >= n) throw bounds_error("swap", b);
+        tmp : long = data[a];
+        data[a] = data[b];
+        data[b] = tmp;
         return self;
     }
 
     /** Position of the first character equal to `c`, or -1. */
-    def index_of(c: char): _int64 {
-        n : _int64 = sizeof(data);
-        v : _int64 = c.value;
-        for(i : _int64 = 0; i < n; i++) {
+    def index_of(c: char): long {
+        n : long = sizeof(data);
+        v : long = c;
+        for(i : long = 0; i < n; i++) {
             if(data[i] == v) return i;
         }
         return -1;
     }
 
     /** Position of the last character equal to `c`, or -1. */
-    def last_index_of(c: char): _int64 {
-        v : _int64 = c.value;
-        for(i : _int64 = sizeof(data) - 1; i >= 0; i--) {
+    def last_index_of(c: char): long {
+        v : long = c;
+        for(i : long = sizeof(data) - 1; i >= 0; i--) {
             if(data[i] == v) return i;
         }
         return -1;
@@ -175,11 +175,11 @@ class char_array : loopable<_int8> {
     }
 
     /** How many characters equal `c`. */
-    def count(c: char): _int64 {
-        n : _int64 = sizeof(data);
-        v : _int64 = c.value;
-        total : _int64 = 0;
-        for(i : _int64 = 0; i < n; i++) {
+    def count(c: char): long {
+        n : long = sizeof(data);
+        v : long = c;
+        total : long = 0;
+        for(i : long = 0; i < n; i++) {
             if(data[i] == v) total++;
         }
         return total;
@@ -187,10 +187,10 @@ class char_array : loopable<_int8> {
 
     /** Puts the characters in opposite order, in place. Returns this array. */
     def reverse(): char_array {
-        i : _int64 = 0;
-        j : _int64 = sizeof(data) - 1;
+        i : long = 0;
+        j : long = sizeof(data) - 1;
         while(i < j) {
-            tmp : _int64 = data[i];
+            tmp : long = data[i];
             data[i] = data[j];
             data[j] = tmp;
             i++;
@@ -205,15 +205,15 @@ class char_array : loopable<_int8> {
      * (Shell sort: no recursion and no extra memory.)
      */
     def sort(): char_array {
-        n : _int64 = sizeof(data);
-        gap : _int64 = 1;
+        n : long = sizeof(data);
+        gap : long = 1;
         while(gap < n / 3) {
             gap = gap * 3 + 1;                  // 1, 4, 13, 40, ...
         }
         while(gap >= 1) {
-            for(i : _int64 = gap; i < n; i++) {
-                moving : _int64 = data[i];
-                j : _int64 = i;
+            for(i : long = gap; i < n; i++) {
+                moving : long = data[i];
+                j : long = i;
                 while(j >= gap && data[j - gap] > moving) {
                     data[j] = data[j - gap];
                     j -= gap;
@@ -227,9 +227,9 @@ class char_array : loopable<_int8> {
 
     /** Makes every small ASCII letter a capital, in place. Returns this array. */
     def to_upper(): char_array {
-        n : _int64 = sizeof(data);
-        for(i : _int64 = 0; i < n; i++) {
-            c : _int64 = data[i];
+        n : long = sizeof(data);
+        for(i : long = 0; i < n; i++) {
+            c : long = data[i];
             if(c >= 'a' && c <= 'z') data[i] = c - 32;
         }
         return self;
@@ -237,9 +237,9 @@ class char_array : loopable<_int8> {
 
     /** Makes every capital ASCII letter small, in place. Returns this array. */
     def to_lower(): char_array {
-        n : _int64 = sizeof(data);
-        for(i : _int64 = 0; i < n; i++) {
-            c : _int64 = data[i];
+        n : long = sizeof(data);
+        for(i : long = 0; i < n; i++) {
+            c : long = data[i];
             if(c >= 'A' && c <= 'Z') data[i] = c + 32;
         }
         return self;
@@ -257,15 +257,15 @@ class char_array : loopable<_int8> {
      * (start < 0, end > length() or end < start).
      */
     def slice(start: int, end: int): char_array {
-        n : _int64 = sizeof(data);
-        from : _int64 = start.value;
-        to : _int64 = end.value;
+        n : long = sizeof(data);
+        from : long = start;
+        to : long = end;
         if(from < 0 || to > n || to < from)
-            throw new out_of_bounds_exception("slice: range $start..$end is not inside a char_array of ${new int(n)} characters");
+            throw new out_of_bounds_exception("slice: range $start..$end is not inside a char_array of ${new int_ref(n)} characters");
 
-        part : _int8[]? = null;
+        part : char[]? = null;
         if(to > from) {
-            part = new _int8[to - from];
+            part = new char[to - from];
             memcopy(data!!, part!!, 0, from, to);
         }
         return new char_array(part);
@@ -273,20 +273,20 @@ class char_array : loopable<_int8> {
 
     /** true if `other` has the same characters in the same order (two empty arrays are equal). */
     def content_equals(other: char_array): bool {
-        n : _int64 = sizeof(data);
+        n : long = sizeof(data);
         if(n != sizeof(other.data)) return false;
-        for(i : _int64 = 0; i < n; i++) {
+        for(i : long = 0; i < n; i++) {
             if(data[i] != other.data[i]) return false;
         }
         return true;
     }
 
-    /** The characters as an array of `char` objects (length 0 for an empty array). */
-    def to_chars(): char[] {
-        n : _int64 = sizeof(data);
-        result := new char[n];
-        for(i : _int64 = 0; i < n; i++) {
-            result[i] = new char(data[i]);
+    /** The characters as an array of `char_ref` objects (length 0 for an empty array). */
+    def to_chars(): char_ref[] {
+        n : long = sizeof(data);
+        result := new char_ref[n];
+        for(i : long = 0; i < n; i++) {
+            result[i] = new char_ref(data[i]);
         }
         return result;
     }

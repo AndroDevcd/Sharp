@@ -45,22 +45,22 @@ import (
  *
  *      C++ comparison: compiler/expressions/inline_if_expression.cpp.
  */
-def analyse_ternary(context: analysis_context, node: _int64, wanted: resolved_type?) : bound_expression {
+def analyse_ternary(context: analysis_context, node: long, wanted: resolved_type?) : bound_expression {
     tree : syntax_tree = context.tree;
     error_type : resolved_type = context.session.types.error_type;
 
     // down the chain: the condition and the first branch of each `? :`
     starts := new list<ternary_start>();
     last_branch : bound_expression? = null;
-    current : _int64 = node;
+    current : long = node;
     while(last_branch == null) {
-        condition_node : _int64 = tree.first_child!![current];
-        true_node : _int64 = second_child_of(context, current);
+        condition_node : long = tree.first_child!![current];
+        true_node : long = second_child_of(context, current);
         if(condition_node < 0 || true_node < 0 || tree.next_sibling!![true_node] < 0) {
             last_branch = new bound_error(context.unit, current, error_type);      // (cut short: the parser has said so)
             break;
         }
-        false_node : _int64 = tree.next_sibling!![true_node];
+        false_node : long = tree.next_sibling!![true_node];
 
         condition := analyse_condition(context, condition_node, 0);
         first_found := analyse_expression(context, true_node, wanted);
@@ -77,7 +77,7 @@ def analyse_ternary(context: analysis_context, node: _int64, wanted: resolved_ty
 
     // and back up: each `? :` with the one below it as its second branch
     result : bound_expression = last_branch!!;
-    for(i : _int64 = starts.size() - 1; i >= 0; i--) {
+    for(i : long = starts.size() - 1; i >= 0; i--) {
         start := starts.at(i);
         result = ternary_of(context, start.node, start.condition, start.when_true, result);
     }
@@ -86,11 +86,11 @@ def analyse_ternary(context: analysis_context, node: _int64, wanted: resolved_ty
 
 /** the `? :` at `node` so far: its condition and its first branch, analysed (see analyse_ternary) */
 class ternary_start {
-    node : _int64;
+    node : long;
     condition : bound_expression;
     when_true : bound_expression;
 
-    ternary_start(node: _int64, condition: bound_expression, when_true: bound_expression) {
+    ternary_start(node: long, condition: bound_expression, when_true: bound_expression) {
         self->node = node;
         self->condition = condition;
         self->when_true = when_true;
@@ -98,7 +98,7 @@ class ternary_start {
 }
 
 /** the `? :` at `node` from its three analysed parts: the one type both branches agree on, or E0420 */
-def ternary_of(context: analysis_context, node: _int64, condition: bound_expression, first: bound_expression,
+def ternary_of(context: analysis_context, node: long, condition: bound_expression, first: bound_expression,
                second: bound_expression) : bound_expression {
     error_type : resolved_type = context.session.types.error_type;
     when_true := first;
@@ -125,16 +125,16 @@ def ternary_of(context: analysis_context, node: _int64, condition: bound_express
 def how_to_make_branches_agree(context: analysis_context, first: bound_expression, second: bound_expression) : string {
     a : resolved_type = first.type;
     b : resolved_type = second.type;
-    one_is_null : _int64 = a.kind == RT_NULL || b.kind == RT_NULL;
-    one_is_number : _int64 = a.is_number() || b.is_number();
-    one_is_box : _int64 = is_box_value(context.session, a.as_non_null()) || is_box_value(context.session, b.as_non_null());
+    one_is_null : long = a.kind == RT_NULL || b.kind == RT_NULL;
+    one_is_number : long = a.is_number() || b.is_number();
+    one_is_box : long = is_box_value(context.session, a.as_non_null()) || is_box_value(context.session, b.as_non_null());
     string_type := context.session.string_type();
 
     if(one_is_null == 1 && one_is_number == 1) {
-        return "a plain number is never null: use a number for \"nothing\" (0, -1), or a number OBJECT that may be null (`int?`)";
+        return "a plain number is never null: use a number for \"nothing\" (0, -1), or a number OBJECT that may be null (`int_ref?`)";
     }
     if(one_is_number == 1 && one_is_box == 1) {
-        return "one branch is a plain number and the other a number object: read the object's number with `.value`, or wrap the number (`new int(...)`)";
+        return "one branch is a plain number and the other a number object: read the object's number with `.value`, or wrap the number (`new int_ref(...)`)";
     }
     if(one_is_number == 1 && (a.as_non_null() == string_type || b.as_non_null() == string_type)) {
         return "to have text in both branches, write the number as text: `\"\" + <number>`";
@@ -172,7 +172,7 @@ def common_type_of(context: analysis_context, first: bound_expression, second: b
     if(second.literal == LIT_TEXT && a.as_non_null() == string_type) { return a; }
 
     // may the result be null? when either branch may be
-    either_may_be_null : _int64 = a.is_nullable == 1 || b.is_nullable == 1;
+    either_may_be_null : long = a.is_nullable == 1 || b.is_nullable == 1;
     plain_a : resolved_type = a.as_non_null();
     plain_b : resolved_type = b.as_non_null();
 

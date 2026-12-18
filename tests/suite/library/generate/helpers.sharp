@@ -9,17 +9,17 @@ import ( std.testing, std.io, std.generate )
  */
 
 /** marks of a declared_type: 1 known, 2 nullable, 4 array, 8 number, 16 bool, 32 text, 64 enum */
-def type_of(source: string, marks: _int64, class_name: string) : declared_type { return new declared_type(source, marks, class_name); }
+def type_of(source: string, marks: long, class_name: string) : declared_type { return new declared_type(source, marks, class_name); }
 
 def point() : declared {
     made := new declared("point", "shop#point", "shop", "shop/point.sharp", 3, "class", 0);
-    made.fields.add(new declared_field("x", type_of("_int64", 1 | 8, ""), 0, null));
+    made.fields.add(new declared_field("x", type_of("long", 1 | 8, ""), 0, null));
     made.fields.add(new declared_field("label", type_of("std#string", 1 | 32, "std#string"), 2, null));          // private
-    made.fields.add(new declared_field("count", type_of("_int64", 1 | 8, ""), 1, null));                         // static
-    made.functions.add(new declared_function("area", type_of("decimal", 1 | 8, ""), 0, null));
+    made.fields.add(new declared_field("count", type_of("long", 1 | 8, ""), 1, null));                         // static
+    made.functions.add(new declared_function("area", type_of("double", 1 | 8, ""), 0, null));
     made.functions.add(new declared_function("origin", type_of("shop#point", 1, "shop#point"), 1, null));       // static
     move := new declared_function("move", null, 0, null);
-    move.parameters.add(new declared_parameter("by", type_of("_int64", 1 | 8, ""), null));
+    move.parameters.add(new declared_parameter("by", type_of("long", 1 | 8, ""), null));
     move.parameters.add(new declared_parameter("name", type_of("std#string", 1 | 32, "std#string"), null));
     made.functions.add(move);
     return made;
@@ -64,7 +64,7 @@ tests "suite.library.generate.helpers" {
             expect_true(with_private.has_plain_constructor() && !with_private.has_public_plain_constructor());
             with_parameters := point();
             taking := new declared_function("point", null, 8, null);
-            taking.parameters.add(new declared_parameter("x", type_of("_int64", 1 | 8, ""), null));
+            taking.parameters.add(new declared_parameter("x", type_of("long", 1 | 8, ""), null));
             with_parameters.constructors.add(taking);
             expect_true(!with_parameters.has_plain_constructor());
         }
@@ -82,20 +82,20 @@ tests "suite.library.generate.helpers" {
     tests "types" {
         test "plain_source takes the question mark off" {
             expect(type_of("std#list<shop#order>?", 1 | 2, "std#list").plain_source()).should_be("std#list<shop#order>");
-            expect(type_of("_int64", 1 | 8, "").plain_source()).should_be("_int64");
+            expect(type_of("long", 1 | 8, "").plain_source()).should_be("long");
         }
         test "is_any_number: a plain number, one that may be null, a number class - and not bool, not text" {
-            expect_true(type_of("_int64", 1 | 8, "").is_any_number());
-            expect_true(type_of("_int64?", 1 | 2, "").is_any_number());                     // (the compiler does not mark it a number)
-            expect_true(type_of("decimal?", 1 | 2, "").is_any_number());
-            expect_true(type_of("std#int", 1, "std#int").is_any_number() && type_of("std#char", 1, "std#char").is_number_class());
+            expect_true(type_of("long", 1 | 8, "").is_any_number());
+            expect_true(type_of("long?", 1 | 2, "").is_any_number());                     // (the compiler does not mark it a number)
+            expect_true(type_of("double?", 1 | 2, "").is_any_number());
+            expect_true(type_of("std#int_ref", 1, "std#int_ref").is_any_number() && type_of("std#char_ref", 1, "std#char_ref").is_number_class());
             expect_true(!type_of("bool", 1 | 16, "").is_any_number() && !type_of("std#string", 1 | 32, "std#string").is_any_number());
         }
         test "a list and its item, a map and its key and value" {
             orders := type_of("std#list<shop#order>", 1, "std#list").with_argument(type_of("shop#order", 1, "shop#order"));
             expect_true(orders.is_list() && !orders.is_map() && orders.item()!!.source == "shop#order" && orders.key() == null);
-            by_name := type_of("std#dictionary<std#string, _int64>", 1, "std#dictionary")
-                .with_argument(type_of("std#string", 1 | 32, "std#string")).with_argument(type_of("_int64", 1 | 8, ""));
+            by_name := type_of("std#dictionary<std#string, long>", 1, "std#dictionary")
+                .with_argument(type_of("std#string", 1 | 32, "std#string")).with_argument(type_of("long", 1 | 8, ""));
             expect_true(by_name.is_map() && !by_name.is_list() && by_name.key()!!.is_text && by_name.value()!!.is_number && by_name.item() == null);
             expect_true(!type_of("shop#order", 1, "shop#order").is_list());
         }
@@ -104,7 +104,7 @@ tests "suite.library.generate.helpers" {
             expect(orders.short_name()).should_be("list");
             expect(orders.shown()).should_be("list<order>?");
             expect(type_of("std#hash_map<std#string, std#list<shop#order> >", 1, "std#hash_map").shown()).should_be("hash_map<string, list<order> >");
-            expect(type_of("_int64", 1 | 8, "").short_name()).should_be("");
+            expect(type_of("long", 1 | 8, "").short_name()).should_be("");
         }
     }
 
@@ -114,10 +114,10 @@ tests "suite.library.generate.helpers" {
             area := made.functions.at(0);
             move := made.functions.at(2);
             expect_true(!area.gives_nothing() && move.gives_nothing());
-            expect(move.parameter_list()).should_be("by: _int64, name: std#string");
+            expect(move.parameter_list()).should_be("by: long, name: std#string");
             expect(move.argument_list()).should_be("by, name");
-            expect(move.signature()).should_be("move(by: _int64, name: std#string)");
-            expect(area.signature()).should_be("area() : decimal");
+            expect(move.signature()).should_be("move(by: long, name: std#string)");
+            expect(area.signature()).should_be("area() : double");
         }
     }
 

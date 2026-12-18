@@ -42,7 +42,7 @@ import (
  * Where a lambda may stand: as an argument, the value of a variable, field
  * or `return`, the right side of `=`, an item of an array, either side of
  * `==` / `!=`, the value of a component definition, and in front of `( )` to
- * be called at once (`{ -> (int) return 7; }()`). Anywhere else - the operand
+ * be called at once (`{ -> (int_ref) return 7; }()`). Anywhere else - the operand
  * of `+`, a condition, the object of a `.` - it is E0808.
  *
  * The files of this package (module `backend.compiler.lambdas`):
@@ -64,7 +64,7 @@ import (
  *      dependency/closure_capture.cpp, and the function-address code of
  *      dependency/dependency.cpp.
  */
-def analyse_lambda(context: analysis_context, node: _int64, wanted: resolved_type?) : bound_expression {
+def analyse_lambda(context: analysis_context, node: long, wanted: resolved_type?) : bound_expression {
     return analyse_lambda_as(context, node, wanted, 0);
 }
 
@@ -74,8 +74,8 @@ def analyse_lambda(context: analysis_context, node: _int64, wanted: resolved_typ
  * the C++ compiler compares only the parameters of a function passed as an
  * argument (conversions/conversion_messages.sharp, `warn_result_ignored`).
  */
-def analyse_lambda_as(context: analysis_context, node: _int64, wanted: resolved_type?, as_argument: _int64) : bound_expression {
-    misplaced : _int64 = report_if_misplaced(context, node);
+def analyse_lambda_as(context: analysis_context, node: long, wanted: resolved_type?, as_argument: long) : bound_expression {
+    misplaced : long = report_if_misplaced(context, node);
     form := read_lambda_form(context, node);
     signature := lambda_signature_of(context, form, function_type_expected(wanted), as_argument);
     made := build_lambda(context, form, signature);
@@ -97,8 +97,8 @@ def analyse_lambda_as(context: analysis_context, node: _int64, wanted: resolved_
  * @param node        the argument (the lambda, perhaps in parentheses)
  * @param parameters  the types the function passes to the lambda
  */
-def analyse_lambda_for_result(context: analysis_context, node: _int64, parameters: list<resolved_type>) : bound_expression {
-    lambda : _int64 = lambda_node_of(context, node);
+def analyse_lambda_for_result(context: analysis_context, node: long, parameters: list<resolved_type>) : bound_expression {
+    lambda : long = lambda_node_of(context, node);
     form := read_lambda_form(context, lambda);
     signature := lambda_signature_of(context, form, function_type_of(parameters, context.session.types.nil_type), 1);
     if(form.has_result == 0) { signature.result = null; }
@@ -116,16 +116,16 @@ def analyse_lambda_for_result(context: analysis_context, node: _int64, parameter
  * reported. The place is read off the syntax tree: what the lambda is a part
  * of (parentheses looked through).
  */
-def report_if_misplaced(context: analysis_context, node: _int64) : _int64 {
+def report_if_misplaced(context: analysis_context, node: long) : long {
     tree : syntax_tree = context.tree;
-    child : _int64 = node;
-    parent : _int64 = tree.parents!![node];
+    child : long = node;
+    parent : long = tree.parents!![node];
     while(parent >= 0 && tree.kinds!![parent] == N_PAREN) {
         child = parent;
         parent = tree.parents!![parent];
     }
     if(parent < 0) { return 0; }
-    kind : _int64 = tree.kinds!![parent];
+    kind : long = tree.kinds!![parent];
     if(kind == N_INITIALIZER || kind == N_ARGUMENTS || kind == N_CALL || kind == N_RETURN || kind == N_ARRAY_LITERAL
        || kind == N_NEW_ARRAY || kind == N_DICTIONARY_PAIR || kind == N_COMPONENT_TYPE || kind == N_ELVIS
        || kind == N_EXPRESSION_STATEMENT || kind == N_EXPRESSION_BODY || kind == N_CAST || kind == N_VARIABLE) {
@@ -138,7 +138,7 @@ def report_if_misplaced(context: analysis_context, node: _int64) : _int64 {
     if(kind == N_ASSIGN && tree.first_child!![parent] != child) { return 0; }
     if(kind == N_TERNARY && tree.first_child!![parent] != child) { return 0; }
     if(kind == N_BINARY) {
-        operation : _int64 = token_kind_at(context, parent);
+        operation : long = token_kind_at(context, parent);
         if(operation == P_EQEQ || operation == P_NOTEQ) { return 0; }
     }
 
@@ -151,8 +151,8 @@ def report_if_misplaced(context: analysis_context, node: _int64) : _int64 {
 }
 
 /** "cannot be added", "cannot be a condition" ...: what the lambda was asked to be */
-def misplaced_role(context: analysis_context, parent: _int64, child: _int64) : string {
-    kind : _int64 = context.tree.kinds!![parent];
+def misplaced_role(context: analysis_context, parent: long, child: long) : string {
+    kind : long = context.tree.kinds!![parent];
     if(kind == N_BINARY || kind == N_UNARY || kind == N_POSTFIX) { return "has no `" + name_at(context, parent) + "`"; }
     if(kind == N_MEMBER || kind == N_INDEX) { return "has no members and no items"; }
     if(kind == N_IF || kind == N_WHILE || kind == N_DO_WHILE || kind == N_FOR_CONDITION || kind == N_TERNARY) { return "is not a condition"; }
@@ -165,13 +165,13 @@ def misplaced_role(context: analysis_context, parent: _int64, child: _int64) : s
  * many parameters it is written with, the types written for them, the
  * result written. Function names: the functions the name has.
  */
-def describe_waiting_lambda(context: analysis_context, node: _int64, argument: call_argument) {
+def describe_waiting_lambda(context: analysis_context, node: long, argument: call_argument) {
     form := read_lambda_form(context, node);
     argument.is_lambda = 1;
     argument.lambda_parameters = form.parameter_count();
     if(form.has_arrow == 1) {
         types := new list<resolved_type>();
-        for(i : _int64 = 0; i < form.written_types.size(); i++) { types.add(form.written_types.at(i)); }
+        for(i : long = 0; i < form.written_types.size(); i++) { types.add(form.written_types.at(i)); }
         argument.lambda_parameter_types = types;    // the error type where none is written: it fits anything
     }
     if(form.has_result == 1) { argument.lambda_result = form.result; }
@@ -205,14 +205,14 @@ def loosely_converted(context: analysis_context, value: bound_expression, wanted
 }
 
 /** the N_LAMBDA at `node`, looking through parentheses */
-def lambda_node_of(context: analysis_context, node: _int64) : _int64 {
-    current : _int64 = node;
+def lambda_node_of(context: analysis_context, node: long) : long {
+    current : long = node;
     while(current >= 0 && context.tree.kinds!![current] == N_PAREN) { current = context.tree.first_child!![current]; }
     return current;
 }
 
 /** is the expression at `node` a lambda (perhaps in parentheses)? */
-def is_lambda_at(context: analysis_context, node: _int64) : _int64 {
+def is_lambda_at(context: analysis_context, node: long) : long {
     current := lambda_node_of(context, node);
     return current >= 0 && context.tree.kinds!![current] == N_LAMBDA;
 }

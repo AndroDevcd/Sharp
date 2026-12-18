@@ -60,32 +60,32 @@ import (
  *      Scala's compilers do this for lambdas passed to `inline` functions;
  *      HotSpot gets there through inlining plus escape analysis.
  */
-def eliminate_closure_calls(analyses: function_analyses, layout: program_layout) : _int64 {
+def eliminate_closure_calls(analyses: function_analyses, layout: program_layout) : long {
     code := analyses.code;
     if(code.tries.size() > 0) { return 0; }
-    total : _int64 = code.instructions.size();
-    any : _int64 = 0;
-    for(i : _int64 = 0; i < total && any == 0; i++) {
+    total : long = code.instructions.size();
+    any : long = 0;
+    for(i : long = 0; i < total && any == 0; i++) {
         if(code.instructions.at(i).kind == IR_CALL_VALUE) { any = 1; }
     }
     if(any == 0) { return 0; }
     graph := analyses.graph();
     found := new number_list();
-    done : _int64 = 0;
-    for(i : _int64 = 0; i < total; i++) {
+    done : long = 0;
+    for(i : long = 0; i < total; i++) {
         call := code.instructions.at(i);
         if(call.kind != IR_CALL_VALUE || call.first < 0) { continue; }
-        value : _int64 = call.first;
+        value : long = call.first;
         found.count = 0;
         if(!reaching_definitions(code, graph, i, value, found) || found.count != 1) { continue; }
-        made_at : _int64 = found.at(0);
+        made_at : long = found.at(0);
         made := code.instructions.at(made_at);
         if(made.kind != IR_NEW_OBJECT || made.declaration == null || made.declaration!!.name != "function_value") { continue; }
 
         // ---- the stores right behind the `new_object`: the address, and the record
-        address : _int64 = 0 - 1;
-        record : _int64 = 0 - 1;
-        for(j : _int64 = made_at + 1; j < graph.ends[graph.block_of[made_at]]; j++) {
+        address : long = 0 - 1;
+        record : long = 0 - 1;
+        for(j : long = made_at + 1; j < graph.ends[graph.block_of[made_at]]; j++) {
             at := code.instructions.at(j);
             if(at.kind == IR_SET_FIELD && at.first == value && at.declaration != null) {
                 if(at.declaration!!.name == "address") { address = constant_stored(code, graph, j, at.second); }
@@ -97,7 +97,7 @@ def eliminate_closure_calls(analyses: function_analyses, layout: program_layout)
         if(address < 0 || address >= layout.functions.size()) { continue; }
         callee := layout.functions.at(address);
         if(callee.is_static == 0 || callee.kind == FUNCTION_NATIVE || callee.kind == FUNCTION_DELEGATE) { continue; }
-        passed : _int64 = 0;
+        passed : long = 0;
         if(call.arguments != null) { passed = call.arguments!!.count; }
         if(passed + callee.of.takes_record != callee.parameter_count()) { continue; }
         if(callee.of.takes_record == 1) {
@@ -123,8 +123,8 @@ def eliminate_closure_calls(analyses: function_analyses, layout: program_layout)
 }
 
 /** the constant in `slot` as instruction `at` reads it, when the last write of it in the block is a constant; else -1 */
-def constant_stored(code: ir_function, graph: flow_graph, at: _int64, slot: _int64) : _int64 {
-    for(i : _int64 = at - 1; i >= graph.starts[graph.block_of[at]]; i--) {
+def constant_stored(code: ir_function, graph: flow_graph, at: long, slot: long) : long {
+    for(i : long = at - 1; i >= graph.starts[graph.block_of[at]]; i--) {
         made := code.instructions.at(i);
         if(slot_written(made) != slot) { continue; }
         if(made.kind == IR_INT_CONSTANT) { return made.number; }

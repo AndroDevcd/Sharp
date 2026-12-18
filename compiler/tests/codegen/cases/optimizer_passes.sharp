@@ -52,35 +52,35 @@ mod main;
  *                      still raise where they did
  */
 
-interface shape { def area() : _int64; def name() : _int64; }
+interface shape { def area() : long; def name() : long; }
 class square : shape {
-    side : _int64 = 0;
-    square(s: _int64) { side = s; }
-    override def area() : _int64 { return side * side; }
-    override def name() : _int64 { return 4; }                // never touches `self`
+    side : long = 0;
+    square(s: long) { side = s; }
+    override def area() : long { return side * side; }
+    override def name() : long { return 4; }                // never touches `self`
 }
 
-interface sound { def loud() : _int64; }
-class bell : sound { override def loud() : _int64 { return 9; } }
-class whisper : sound { override def loud() : _int64 { return 1; } }
+interface sound { def loud() : long; }
+class bell : sound { override def loud() : long { return 9; } }
+class whisper : sound { override def loud() : long { return 1; } }
 
-interface animal { def noise() : _int64; def legs() : _int64; }
+interface animal { def noise() : long; def legs() : long; }
 class dog : animal {
-    override def noise() : _int64 { return 7; }
-    override def legs() : _int64 { return 4; }
+    override def noise() : long { return 7; }
+    override def legs() : long { return 4; }
 }
 class bird : animal {
-    override def noise() : _int64 { return 3; }
-    override def legs() : _int64 { return 2; }
+    override def noise() : long { return 3; }
+    override def legs() : long { return 2; }
 }
 
-def total_area(s: shape, rounds: _int64) : _int64 {
-    sum : _int64 = 0;
-    for(i : _int64 = 0; i < rounds; i++) { sum += s.area(); }
+def total_area(s: shape, rounds: long) : long {
+    sum : long = 0;
+    for(i : long = 0; i < rounds; i++) { sum += s.area(); }
     return sum + s.name();
 }
 
-def name_of(s: shape?) : _int64 {
+def name_of(s: shape?) : long {
     try {
         return s!!.name();
     } catch(e: exception) {
@@ -88,35 +88,35 @@ def name_of(s: shape?) : _int64 {
     }
 }
 
-def loudness(s: sound) : _int64 { return s.loud() * 10 + s.loud(); }
+def loudness(s: sound) : long { return s.loud() * 10 + s.loud(); }
 
-def pick(flag: _int64) : _int64 {
+def pick(flag: long) : long {
     a : animal = new dog();
-    first : _int64 = a.noise();                 // the object was made here: dog.noise
+    first : long = a.noise();                 // the object was made here: dog.noise
     if(flag == 1) { a = new bird(); }
     return first * 100 + a.noise() * 10 + a.legs();      // dog or bird: looked up
 }
 
 // ---- pure functions
-class tally { count : _int64 = 0; }
+class tally { count : long = 0; }
 counter := new tally();
 
-def twice(n: _int64) : _int64 { return n + n; }
-def noisy(n: _int64) : _int64 { println("noisy " + n); return n; }
-def counting(n: _int64) : _int64 { counter.count = counter.count + 1; return n; }
-def dividing(n: _int64, by: _int64) : _int64 { return n % by; }
-def looping(n: _int64) : _int64 {
-    sum : _int64 = 0;
-    for(i : _int64 = 0; i < n; i++) { sum += i; }
+def twice(n: long) : long { return n + n; }
+def noisy(n: long) : long { println("noisy " + n); return n; }
+def counting(n: long) : long { counter.count = counter.count + 1; return n; }
+def dividing(n: long, by: long) : long { return n % by; }
+def looping(n: long) : long {
+    sum : long = 0;
+    for(i : long = 0; i < n; i++) { sum += i; }
     return sum;
 }
 
-def unused_calls(zero: _int64) : _int64 {
+def unused_calls(zero: long) : long {
     twice(21);
     noisy(1);
     counting(2);
     looping(5);
-    reached : _int64 = 1;
+    reached : long = 1;
     try {
         dividing(10, zero);
         reached = 2;
@@ -128,57 +128,57 @@ def unused_calls(zero: _int64) : _int64 {
 
 // ---- common subexpressions
 class pair {
-    x : _int64 = 0;
-    y : _int64 = 0;
-    static shared : _int64 = 5;
+    x : long = 0;
+    y : long = 0;
+    static shared : long = 5;
     def bump() { x = x + 100; }
-    def sum() : _int64 { return x + y; }
+    def sum() : long { return x + y; }
 }
 
 def raise_shared() { pair.shared = pair.shared + 1; }
 
-def fields(a: pair, b: pair) : _int64 {
-    first : _int64 = a.x + a.y;
-    second : _int64 = a.x + a.y;                // the same again: nothing between
+def fields(a: pair, b: pair) : long {
+    first : long = a.x + a.y;
+    second : long = a.x + a.y;                // the same again: nothing between
     b.x = 50;                                   // a and b may be one object
-    third : _int64 = a.x + a.y;
+    third : long = a.x + a.y;
     a.bump();
-    fourth : _int64 = a.x + a.y;
+    fourth : long = a.x + a.y;
     return first + second * 10 + third * 1000 + fourth * 100000;
 }
 
-def statics() : _int64 {
-    first : _int64 = pair.shared * 2;
-    second : _int64 = pair.shared * 2;
+def statics() : long {
+    first : long = pair.shared * 2;
+    second : long = pair.shared * 2;
     raise_shared();
-    third : _int64 = pair.shared * 2;
+    third : long = pair.shared * 2;
     return first + second * 100 + third * 10000;
 }
 
-def elements(a: _int64[], b: _int64[], at: _int64) : _int64 {
-    first : _int64 = a[at] + a[at];
+def elements(a: long[], b: long[], at: long) : long {
+    first : long = a[at] + a[at];
     b[at] = 9;                                  // a and b may be one array
-    second : _int64 = a[at] + a[at];
+    second : long = a[at] + a[at];
     return first * 100 + second;
 }
 
-def through_if(p: pair, flag: _int64) : _int64 {
-    before : _int64 = p.sum() + p.x * p.y;
+def through_if(p: pair, flag: long) : long {
+    before : long = p.sum() + p.x * p.y;
     if(flag == 1) { p.y = p.y + 1; }
-    after : _int64 = p.sum() + p.x * p.y;       // changed on one way in: computed again
-    plain : _int64 = (flag + 3) * (flag + 3) + (3 + flag);
+    after : long = p.sum() + p.x * p.y;       // changed on one way in: computed again
+    plain : long = (flag + 3) * (flag + 3) + (3 + flag);
     return before * 10000 + after * 10 + plain;
 }
 
 // ---- null tests
 class node {
     next : node?;
-    value : _int64 = 0;
-    node(v: _int64) { value = v; }
+    value : long = 0;
+    node(v: long) { value = v; }
 }
 
-def tests(n: node?, other: node?) : _int64 {
-    sum : _int64 = 0;
+def tests(n: node?, other: node?) : long {
+    sum : long = 0;
     if(n != null) {
         sum += n!!.value;
         if(n == null) { sum += 100000; }        // known: never
@@ -189,7 +189,7 @@ def tests(n: node?, other: node?) : _int64 {
     if(made == null) { sum += 100000; }
     current : node? = made;
     made.next = new node(6);
-    steps : _int64 = 0;
+    steps : long = 0;
     while(current != null) {                    // null on the third round
         sum += current!!.value;
         current = current!!.next;
@@ -199,9 +199,9 @@ def tests(n: node?, other: node?) : _int64 {
 }
 
 /** an array without elements IS null on this VM: `new T[0]` must not be taken for "never null" (a string is always an object: `"".data` is not null) */
-def nothing_there(n: _int64) : _int64 {
-    seen : _int64 = 0;
-    made := new _int64[n];
+def nothing_there(n: long) : long {
+    seen : long = 0;
+    made := new long[n];
     if(made == null) { seen += 1; }
     empty := new string("");
     if(empty.data == null) { seen += 10; }
@@ -212,49 +212,49 @@ def nothing_there(n: _int64) : _int64 {
 
 // ---- loop invariants
 class limit {
-    top : _int64 = 0;
-    step : _int64 = 1;
-    limit(t: _int64) { top = t; }
+    top : long = 0;
+    step : long = 1;
+    limit(t: long) { top = t; }
 }
 
-def count_to(l: limit) : _int64 {
-    rounds : _int64 = 0;
-    for(i : _int64 = 0; i < l.top; i++) { rounds += l.step; }
+def count_to(l: limit) : long {
+    rounds : long = 0;
+    for(i : long = 0; i < l.top; i++) { rounds += l.step; }
     return rounds;
 }
 
-def shrinking(l: limit, same: limit) : _int64 {
-    rounds : _int64 = 0;
-    for(i : _int64 = 0; i < l.top; i++) {
+def shrinking(l: limit, same: limit) : long {
+    rounds : long = 0;
+    for(i : long = 0; i < l.top; i++) {
         rounds++;
         if(i == 2) { same.top = 4; }            // the loop's own limit, under another name
     }
     return rounds;
 }
 
-def never_runs(l: limit?, by: _int64) : _int64 {
-    seen : _int64 = 0;
-    for(i : _int64 = 0; i < 0; i++) {
+def never_runs(l: limit?, by: long) : long {
+    seen : long = 0;
+    for(i : long = 0; i < 0; i++) {
         seen += l!!.top;                        // a null object, a division by zero: never reached
         seen += 100 % by;
     }
     return seen + 1;
 }
 
-def begins_with_null(l: limit?) : _int64 {
-    rounds : _int64 = 0;
+def begins_with_null(l: limit?) : long {
+    rounds : long = 0;
     try {
-        for(i : _int64 = 0; i < l!!.top; i++) { rounds++; }
+        for(i : long = 0; i < l!!.top; i++) { rounds++; }
     } catch(e: exception) {
         return 0 - 5;
     }
     return rounds;
 }
 
-def nested(grid: _int64[], width: _int64, l: limit) : _int64 {
-    sum : _int64 = 0;
-    for(row : _int64 = 0; row < l.top; row++) {
-        for(column : _int64 = 0; column < width; column++) {
+def nested(grid: long[], width: long, l: limit) : long {
+    sum : long = 0;
+    for(row : long = 0; row < l.top; row++) {
+        for(column : long = 0; column < width; column++) {
             sum += grid[row * width + column] * l.step + row * width;
         }
     }
@@ -262,20 +262,20 @@ def nested(grid: _int64[], width: _int64, l: limit) : _int64 {
 }
 
 // ---- bounds checks
-def sum_of(a: _int64[]) : _int64 {
-    sum : _int64 = 0;
-    for(i : _int64 = 0; i < sizeof(a); i++) { sum += a[i]; }
+def sum_of(a: long[]) : long {
+    sum : long = 0;
+    for(i : long = 0; i < sizeof(a); i++) { sum += a[i]; }
     return sum;
 }
 
-def fill(a: _int64[]) {
-    for(i : _int64 = 0; i < sizeof(a); i++) { a[i] = i * 3; }
+def fill(a: long[]) {
+    for(i : long = 0; i < sizeof(a); i++) { a[i] = i * 3; }
 }
 
-def skipping(a: _int64[]) : _int64 {
-    sum : _int64 = 0;
+def skipping(a: long[]) : long {
+    sum : long = 0;
     try {
-        for(i : _int64 = 0; i < sizeof(a); i++) {
+        for(i : long = 0; i < sizeof(a); i++) {
             sum += a[i];
             i += 2;
             sum += a[i];                        // i has moved: may be past the end
@@ -286,21 +286,21 @@ def skipping(a: _int64[]) : _int64 {
     return sum;
 }
 
-def other_array(a: _int64[], b: _int64[]) : _int64 {
-    sum : _int64 = 0;
+def other_array(a: long[], b: long[]) : long {
+    sum : long = 0;
     try {
-        for(i : _int64 = 0; i < sizeof(a); i++) { sum += b[i]; }
+        for(i : long = 0; i < sizeof(a); i++) { sum += b[i]; }
     } catch(e: exception) {
         return 0 - sum - 1;
     }
     return sum;
 }
 
-def replaced(a: _int64[], shorter: _int64[]) : _int64 {
-    sum : _int64 = 0;
-    n : _int64 = sizeof(a);
+def replaced(a: long[], shorter: long[]) : long {
+    sum : long = 0;
+    n : long = sizeof(a);
     try {
-        for(i : _int64 = 0; i < n; i++) {
+        for(i : long = 0; i < n; i++) {
             sum += a[i];
             if(i == 1) { a = shorter; }         // n is no longer the length of a
         }
@@ -310,19 +310,19 @@ def replaced(a: _int64[], shorter: _int64[]) : _int64 {
     return sum;
 }
 
-def from_below(a: _int64[], start: _int64) : _int64 {
-    sum : _int64 = 0;
+def from_below(a: long[], start: long) : long {
+    sum : long = 0;
     try {
-        for(i : _int64 = start; i < sizeof(a); i++) { sum += a[i]; }
+        for(i : long = start; i < sizeof(a); i++) { sum += a[i]; }
     } catch(e: exception) {
         return 0 - 77;
     }
     return sum;
 }
 
-def no_array(a: _int64[]?) : _int64 {
-    sum : _int64 = 0;
-    for(i : _int64 = 0; i < sizeof(a); i++) { sum += a!![i]; }      // a null array has length 0
+def no_array(a: long[]?) : long {
+    sum : long = 0;
+    for(i : long = 0; i < sizeof(a); i++) { sum += a!![i]; }      // a null array has length 0
     return sum + 1;
 }
 
@@ -340,8 +340,8 @@ def main(args: string[]) {
     q.x = 3; q.y = 4;
     println("fields: " + fields(p, q) + " " + fields(p, p));
     println("statics: " + statics());
-    numbers := new _int64[4];
-    more := new _int64[4];
+    numbers := new long[4];
+    more := new long[4];
     numbers[1] = 5;
     println("elements: " + elements(numbers, more, 1) + " " + elements(numbers, numbers, 1));
     println("through if: " + through_if(q, 0) + " " + through_if(q, 1));
@@ -355,14 +355,14 @@ def main(args: string[]) {
     println("shrinking: " + shrinking(l, l) + " " + shrinking(new limit(10), new limit(1)));
     println("never runs: " + never_runs(null, 0));
     println("begins with null: " + begins_with_null(null) + " " + begins_with_null(new limit(3)));
-    grid := new _int64[12];
+    grid := new long[12];
     fill(grid);
     println("nested: " + nested(grid, 4, new limit(3)));
 
-    println("sum: " + sum_of(grid) + " " + sum_of(new _int64[0]));
-    println("skipping: " + skipping(grid) + " " + skipping(new _int64[4]));
-    println("other array: " + other_array(grid, new _int64[5]) + " " + other_array(new _int64[2], grid));
-    println("replaced: " + replaced(grid, new _int64[1]));
+    println("sum: " + sum_of(grid) + " " + sum_of(new long[0]));
+    println("skipping: " + skipping(grid) + " " + skipping(new long[4]));
+    println("other array: " + other_array(grid, new long[5]) + " " + other_array(new long[2], grid));
+    println("replaced: " + replaced(grid, new long[1]));
     println("from below: " + from_below(grid, 0 - 1) + " " + from_below(grid, 10));
     println("no array: " + no_array(null));
 }

@@ -35,24 +35,24 @@ mod main;
  * by name).
  */
 interface shape {
-    def area() : _int64;
+    def area() : long;
 }
 
 class point : shape {
-    x : _int64;
-    y : _int64;
-    point(x: _int64, y: _int64) { self->x = x; self->y = y; }
-    def sum() : _int64 { return x + y; }
-    override def area() : _int64 { return x * y; }
+    x : long;
+    y : long;
+    point(x: long, y: long) { self->x = x; self->y = y; }
+    def sum() : long { return x + y; }
+    override def area() : long { return x * y; }
     def fail() { throw new illegal_state_exception("from point"); }
 }
 
-total : _int64 = 3;
+total : long = 3;
 
 obfuscate -keep { point.y }
 
-def adder(n: _int64) : (_int64)(_int64) {
-    return { k: _int64 -> (_int64) return k + n; };
+def adder(n: long) : (long)(long) {
+    return { k: long -> (long) return k + n; };
 }
 
 def main() {

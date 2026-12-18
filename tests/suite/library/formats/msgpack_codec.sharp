@@ -10,12 +10,12 @@ import ( std.testing, std.io, std.data, std.json, std.math, std.time )
  */
 
 /** the bytes written as lower case hexadecimal */
-def hx(bytes: _int8[]) : string {
+def hx(bytes: char[]) : string {
     return hex.encode_bytes(bytes);
 }
 
 /** bytes from hexadecimal text */
-def bx(text: string) : _int8[] {
+def bx(text: string) : char[] {
     return hex.decode_bytes(text)!!;
 }
 
@@ -47,7 +47,7 @@ def must_fail(text: string) {
 }
 
 /** `count` times the text `piece` */
-def times(piece: string, count: _int64) : string {
+def times(piece: string, count: long) : string {
     return io_strings.repeat(piece, count);
 }
 
@@ -152,8 +152,8 @@ tests "suite.library.formats.msgpack_codec" {
             expect(hx(w.write_float32(16777219).to_bytes())).should_be("ca4b800002");
         }
         test "float32 reads back as what it holds" {
-            values : decimal[] = new decimal[] { 1.5, 0.5, 0 - 2, 0.1, 3.14, 1e10, 1e-10, 16777216, 3.4028234663852886e38, 1.401298464324817e-45 };
-            for(i : _int64 = 0; i < sizeof(values); i++) {
+            values : double[] = new double[] { 1.5, 0.5, 0 - 2, 0.1, 3.14, 1e10, 1e-10, 16777216, 3.4028234663852886e38, 1.401298464324817e-45 };
+            for(i : long = 0; i < sizeof(values); i++) {
                 w := new msgpack_writer();
                 w.write_float32(values[i]);
                 r := new msgpack_reader(w.to_bytes());
@@ -213,13 +213,13 @@ tests "suite.library.formats.msgpack_codec" {
         }
         test "binary" {
             w := new msgpack_writer();
-            expect(hx(w.write_binary(new _int8[0]).to_bytes())).should_be("c400");
+            expect(hx(w.write_binary(new char[0]).to_bytes())).should_be("c400");
             w.reset();
             expect(hx(w.write_binary(bx("010203")).to_bytes())).should_be("c403010203");
             w.reset();
-            expect(hx(w.write_binary(new _int8[256]).to_bytes()).substring(0, 6)).should_be("c50100");
+            expect(hx(w.write_binary(new char[256]).to_bytes()).substring(0, 6)).should_be("c50100");
             w.reset();
-            expect(hx(w.write_binary(new _int8[65536]).to_bytes()).substring(0, 10)).should_be("c600010000");
+            expect(hx(w.write_binary(new char[65536]).to_bytes()).substring(0, 10)).should_be("c600010000");
             w.reset();
             expect(hx(w.write_binary_range(bx("0102030405"), 1, 3).to_bytes())).should_be("c4020203");
         }
@@ -265,17 +265,17 @@ tests "suite.library.formats.msgpack_codec" {
             w.reset();
             expect(hx(w.write_ext(new msgpack_ext(5, bx("0102030405060708"))).to_bytes())).should_be("d7050102030405060708");
             w.reset();
-            expect(hx(w.write_ext(new msgpack_ext(5, new _int8[16])).to_bytes())).should_be("d805" + times("00", 16));
+            expect(hx(w.write_ext(new msgpack_ext(5, new char[16])).to_bytes())).should_be("d805" + times("00", 16));
             w.reset();
             expect(hx(w.write_ext(new msgpack_ext(5, bx("010203"))).to_bytes())).should_be("c70305010203");
             w.reset();
-            expect(hx(w.write_ext(new msgpack_ext(5, new _int8[0])).to_bytes())).should_be("c70005");
+            expect(hx(w.write_ext(new msgpack_ext(5, new char[0])).to_bytes())).should_be("c70005");
             w.reset();
-            expect(hx(w.write_ext(new msgpack_ext(127, new _int8[256])).to_bytes()).substring(0, 8)).should_be("c801007f");
+            expect(hx(w.write_ext(new msgpack_ext(127, new char[256])).to_bytes()).substring(0, 8)).should_be("c801007f");
             w.reset();
-            expect(hx(w.write_ext(new msgpack_ext(0 - 128, new _int8[65536])).to_bytes()).substring(0, 12)).should_be("c90001000080");
-            expect_throws<illegal_argument_exception>() { new msgpack_ext(128, new _int8[0]); };
-            expect_throws<illegal_argument_exception>() { new msgpack_ext(0 - 129, new _int8[0]); };
+            expect(hx(w.write_ext(new msgpack_ext(0 - 128, new char[65536])).to_bytes()).substring(0, 12)).should_be("c90001000080");
+            expect_throws<illegal_argument_exception>() { new msgpack_ext(128, new char[0]); };
+            expect_throws<illegal_argument_exception>() { new msgpack_ext(0 - 129, new char[0]); };
         }
         test "timestamps" {
             w := new msgpack_writer();
@@ -301,18 +301,18 @@ tests "suite.library.formats.msgpack_codec" {
         }
         test "a text that is not UTF-8 is refused" {
             w := new msgpack_writer();
-            expect_throws<msgpack_exception>() { w.write_string(new string(new _int8[] { 0 - 1 }, 0, 1)); };
-            expect_throws<msgpack_exception>() { w.write_string(new string(new _int8[] { 0 - 64, 0 - 128 }, 0, 2)); };
-            expect_throws<msgpack_exception>() { w.write_string(new string(new _int8[] { 0 - 19, 0 - 96, 0 - 128 }, 0, 3)); };
-            expect_throws<msgpack_exception>() { w.write_string(new string(new _int8[] { 0 - 61 }, 0, 1)); };
+            expect_throws<msgpack_exception>() { w.write_string(new string(new char[] { 0 - 1 }, 0, 1)); };
+            expect_throws<msgpack_exception>() { w.write_string(new string(new char[] { 0 - 64, 0 - 128 }, 0, 2)); };
+            expect_throws<msgpack_exception>() { w.write_string(new string(new char[] { 0 - 19, 0 - 96, 0 - 128 }, 0, 3)); };
+            expect_throws<msgpack_exception>() { w.write_string(new string(new char[] { 0 - 61 }, 0, 1)); };
         }
         test "set_validate_utf8 takes any bytes" {
             w := new msgpack_writer().set_validate_utf8(false);
-            expect(hx(w.write_string(new string(new _int8[] { 0 - 1 }, 0, 1)).to_bytes())).should_be("a1ff");
+            expect(hx(w.write_string(new string(new char[] { 0 - 1 }, 0, 1)).to_bytes())).should_be("a1ff");
         }
         test "nesting that is too deep is refused" {
             value := json_value.of_number(1);
-            for(i : _int64 = 0; i < 600; i++) {
+            for(i : long = 0; i < 600; i++) {
                 value = json_value.new_array().add(value);
             }
             expect_throws<msgpack_exception>() { msgpack.encode(value); };
@@ -332,8 +332,8 @@ tests "suite.library.formats.msgpack_codec" {
         }
         test "invalid settings are refused" {
             expect_throws<illegal_argument_exception>() { new msgpack_writer().set_max_depth(0); };
-            expect_throws<illegal_argument_exception>() { new msgpack_reader(new _int8[0]).set_max_depth(0); };
-            expect_throws<illegal_argument_exception>() { new msgpack_reader(new _int8[4], 3, 9); };
+            expect_throws<illegal_argument_exception>() { new msgpack_reader(new char[0]).set_max_depth(0); };
+            expect_throws<illegal_argument_exception>() { new msgpack_reader(new char[4], 3, 9); };
         }
     }
 
@@ -417,7 +417,7 @@ tests "suite.library.formats.msgpack_codec" {
             values := msgpack.decode_all(bx("01a16102c0"));
             expect(values.size()).should_be(4);
             expect(json_writer.to_compact(values.at(1))).should_be(`"a"`);
-            expect(msgpack.decode_all(new _int8[0]).size()).should_be(0);
+            expect(msgpack.decode_all(new char[0]).size()).should_be(0);
         }
         test "nested documents" {
             expect(dec("82a161" + "93010203" + "a162" + "81a163" + "92c0c3")).should_be(`{"a":[1,2,3],"b":{"c":[null,true]}}`);
@@ -429,9 +429,9 @@ tests "suite.library.formats.msgpack_codec" {
             r := new msgpack_reader(bx("83a26964" + "07" + "a46e616d65" + "a3416461" + "a3626967" + "91" + "82a16101a16281c0c3"));
             n := r.read_map_header();
             expect(n).should_be(3);
-            id : _int64 = 0;
+            id : long = 0;
             name : string = "";
-            for(i : _int64 = 0; i < n; i++) {
+            for(i : long = 0; i < n; i++) {
                 key := r.read_string();
                 if(key == "id") {
                     id = r.read_int();
@@ -550,13 +550,13 @@ tests "suite.library.formats.msgpack_codec" {
             expect(new msgpack_reader(bx("d6ff00000001")).value_length()).should_be(6);
         }
         test "no value in no bytes" {
-            expect(new msgpack_reader(new _int8[0]).value_length()).should_be(0 - 1);
-            expect_false(new msgpack_reader(new _int8[0]).has_value());
+            expect(new msgpack_reader(new char[0]).value_length()).should_be(0 - 1);
+            expect_false(new msgpack_reader(new char[0]).has_value());
         }
         test "bytes that stop inside a value" {
             bytes := msgpack.encode(json_parser.parse(`{"a":[1,2.5,"three",[null,true,{"k":"v"}]],"bb":300,"ccc":-70000,"d":"` + times("x", 300) + `"}`));
             total := sizeof(bytes);
-            for(cut : _int64 = 0; cut < total; cut++) {
+            for(cut : long = 0; cut < total; cut++) {
                 r := new msgpack_reader(bytes, 0, cut);
                 expect_false(r.has_value());
             }
@@ -565,7 +565,7 @@ tests "suite.library.formats.msgpack_codec" {
         }
         test "cutting a stream into values" {
             bytes := bx("01" + "a161" + "92c0c3" + "81a16102" + "ca3fc00000");
-            sizes := new list<_int64>();
+            sizes := new list<long>();
             r := new msgpack_reader(bytes);
             while(r.has_value()) {
                 sizes.add(r.value_length());
@@ -589,7 +589,7 @@ tests "suite.library.formats.msgpack_codec" {
         test "skip a big value" {
             w := new msgpack_writer();
             w.write_array_header(100000);
-            for(i : _int64 = 0; i < 100000; i++) {
+            for(i : long = 0; i < 100000; i++) {
                 w.write_int(i);
             }
             r := new msgpack_reader(w.to_bytes());
@@ -598,13 +598,13 @@ tests "suite.library.formats.msgpack_codec" {
         }
         test "a stream that arrives in pieces" {
             w := new msgpack_writer();
-            for(i : _int64 = 0; i < 50; i++) {
+            for(i : long = 0; i < 50; i++) {
                 w.write_map_header(1).write_string("n").write_int(i * 1000);
             }
             bytes := w.to_bytes();
-            seen : _int64 = 0;
-            start : _int64 = 0;
-            have : _int64 = 0;
+            seen : long = 0;
+            start : long = 0;
+            have : long = 0;
             while(have < sizeof(bytes)) {
                 have = have + 7;
                 if(have > sizeof(bytes)) {
@@ -674,13 +674,13 @@ tests "suite.library.formats.msgpack_codec" {
             must_fail("99010203");
         }
         test "huge lengths do not allocate" {
-            started : _int64 = utc_mills().value;
+            started : long = utc_mills();
             must_fail("ddfffffffe");
             must_fail("dffffffffe");
             must_fail("dbfffffffe");
             must_fail("c6fffffffe");
             must_fail("c9fffffffe05");
-            expect_true(utc_mills().value - started < 1000);
+            expect_true(utc_mills() - started < 1000);
         }
         test "a typed reader checks a header against the bytes too" {
             expect_throws<msgpack_exception>() { new msgpack_reader(bx("ddffffffff")).read_array_header(); };
@@ -739,10 +739,10 @@ tests "suite.library.formats.msgpack_codec" {
             expect(json_writer.to_compact(ok.read_value())).should_be(`[[[null]]]`);
         }
         test "bytes that are noise do not crash" {
-            seed : _int64 = 12345;
-            for(round : _int64 = 0; round < 300; round++) {
-                bytes := new _int8[40];
-                for(i : _int64 = 0; i < 40; i++) {
+            seed : long = 12345;
+            for(round : long = 0; round < 300; round++) {
+                bytes := new char[40];
+                for(i : long = 0; i < 40; i++) {
                     seed = (seed * 1103515245 + 12345) % 2147483648;
                     bytes[i] = (seed / 65536) % 256 - 128;
                 }
@@ -758,8 +758,8 @@ tests "suite.library.formats.msgpack_codec" {
         }
         test "every cut of a good message is refused" {
             bytes := msgpack.encode(json_parser.parse(`{"a":[1,2.5,"three",[null,true,{"k":"v"}]],"bb":300,"ccc":-70000}`));
-            for(cut : _int64 = 0; cut < sizeof(bytes); cut++) {
-                piece := new _int8[cut];
+            for(cut : long = 0; cut < sizeof(bytes); cut++) {
+                piece := new char[cut];
                 if(cut > 0) {
                     memcopy(bytes, piece, 0, 0, cut);
                 }
@@ -783,7 +783,7 @@ tests "suite.library.formats.msgpack_codec" {
             texts.add(`{"a":{"b":{"c":{"d":[[[[1]]]]}}}}`);
             texts.add(`{"name":"Ada","tags":["a","b","c"],"age":36,"admin":true,"boss":null,"ratio":0.75}`);
             texts.add(`["","a","é","☺","😀"]`);
-            for(i : _int64 = 0; i < texts.size(); i++) {
+            for(i : long = 0; i < texts.size(); i++) {
                 value := json_parser.parse(texts.at(i));
                 if(!msgpack.decode(msgpack.encode(value)).equals_value(value)) {
                     expect(texts.at(i)).should_be("(a document that reads back as the same)");
@@ -791,9 +791,9 @@ tests "suite.library.formats.msgpack_codec" {
             }
         }
         test "random documents" {
-            seed : _int64 = 987654321;
-            for(round : _int64 = 0; round < 60; round++) {
-                state : _int64[] = new _int64[1];
+            seed : long = 987654321;
+            for(round : long = 0; round < 60; round++) {
+                state : long[] = new long[1];
                 state[0] = seed + round * 7919;
                 value := random_value(state, 0);
                 if(!msgpack.decode(msgpack.encode(value)).equals_value(value)) {
@@ -805,7 +805,7 @@ tests "suite.library.formats.msgpack_codec" {
             doc := json_value.new_object();
             doc.put_string("s", times("abcdefghij", 10000));
             arr := json_value.new_array();
-            for(i : _int64 = 0; i < 70000; i++) {
+            for(i : long = 0; i < 70000; i++) {
                 arr.add_number(i);
             }
             doc.put("a", arr);
@@ -862,18 +862,18 @@ tests "suite.library.formats.msgpack_codec" {
 }
 
 /** a pseudo random value: scalars of every size, text of every length, and collections of them, `level` deep */
-def random_value(state: _int64[], level: _int64) : json_value {
-    pick : _int64 = next_random(state, level < 4 ? 9 : 6);
+def random_value(state: long[], level: long) : json_value {
+    pick : long = next_random(state, level < 4 ? 9 : 6);
     if(pick == 0) { return json_value.of_null(); }
     if(pick == 1) { return json_value.of_bool(next_random(state, 2) == 1); }
     if(pick == 2) { return json_value.of_number(next_random(state, 300) - 150); }
     if(pick == 3) { return json_value.of_number(next_random(state, 2000000000) * (next_random(state, 2) == 1 ? 1 : 0 - 1)); }
     if(pick == 4) { return json_value.of_number(next_random(state, 1000000) / 64.0); }
     if(pick == 5) {
-        lengths : _int64[] = new _int64[] { 0, 1, 5, 31, 32, 33, 200, 255, 256, 300, 70000 };
-        length : _int64 = lengths[next_random(state, 11)];
+        lengths : long[] = new long[] { 0, 1, 5, 31, 32, 33, 200, 255, 256, 300, 70000 };
+        length : long = lengths[next_random(state, 11)];
         letters := new char_buffer(length + 4);
-        for(i : _int64 = 0; i < length; i++) {
+        for(i : long = 0; i < length; i++) {
             letters.append_char('a' + next_random(state, 26));
         }
         if(next_random(state, 4) == 0) {
@@ -885,37 +885,37 @@ def random_value(state: _int64[], level: _int64) : json_value {
     }
     if(pick == 6 || pick == 7) {
         arr := json_value.new_array();
-        count : _int64 = next_random(state, 20);
+        count : long = next_random(state, 20);
         if(next_random(state, 8) == 0) {
             count = 16 + next_random(state, 40);
         }
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             arr.add(random_value(state, level + 1));
         }
         return arr;
     }
     obj := json_value.new_object();
-    count : _int64 = next_random(state, 20);
-    for(i : _int64 = 0; i < count; i++) {
+    count : long = next_random(state, 20);
+    for(i : long = 0; i < count; i++) {
         obj.put("k" + io_strings.int_to_string(i) + "_" + io_strings.int_to_string(next_random(state, 100)), random_value(state, level + 1));
     }
     return obj;
 }
 
-def next_random(state: _int64[], bound: _int64) : _int64 {
+def next_random(state: long[], bound: long) : long {
     state[0] = (state[0] * 1103515245 + 12345) % 2147483648;
     return (state[0] / 16) % bound;
 }
 
 @json
 class pack_limits {
-    max : _int64 = 0;
+    max : long = 0;
 }
 
 @json
 class pack_server {
     @key("server_name") host : string = "";
-    port : _int64 = 0;
+    port : long = 0;
     tags : list<string> = new list<string>();
     limits : pack_limits? = null;
 }

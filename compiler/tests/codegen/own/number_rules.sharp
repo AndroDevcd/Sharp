@@ -29,7 +29,7 @@ mod main;
  *
  * G42 - a constant decimal out of the 64-bit range is folded as `d2i`
  * converts it while the program runs: the nearest end. So the constant
- * `1e30`, the folded `(1.0e30 as _int64)` and the run-time `pw(2, 63)` agree.
+ * `1e30`, the folded `(1.0e30 as long)` and the run-time `pw(2, 63)` agree.
  * (C++: -9223372036854775808 for the two constants, 9223372036854775807 for pw.)
  *
  * G43 - a hexadecimal literal is the 64 bits it writes, two's complement.
@@ -42,33 +42,33 @@ mod main;
  * `dmovi` is one instruction. (C++: 17, then the `dput` line is lost, 77.)
  */
 // (`show` and `show_decimal` print exactly, with asm: tests/codegen/print.sharp)
-def pw(a: _int64, b: _int64) : _int64 { return a ** b; }
+def pw(a: long, b: long) : long { return a ** b; }
 
 def main() {
     // G42
-    n : _int64 = 1e30;
+    n : long = 1e30;
     show(n);
-    j : _int64 = (1.0e30 as _int64);
+    j : long = (1.0e30 as long);
     show(j);
     show(pw(2, 63));
-    big : decimal = 1e30;
-    show(big as _int64);
-    m : _int64 = -1e30;
+    big : double = 1e30;
+    show(big as long);
+    m : long = -1e30;
     show(m);
 
     // G43
     show(0x8000000000000000);
-    a : _int64 = 0xFFFFFFFFFFFFFFFF;
+    a : long = 0xFFFFFFFFFFFFFFFF;
     show(a);
     show(a >> 60);
     show(0x8000000000000000 >> 63);
-    d : decimal = 0xFFFFFFFFFFFFFFFF;
+    d : double = 0xFFFFFFFFFFFFFFFF;
     show_decimal(d);
 
     // G44
-    nums := new _int64[] { 1, 300, -2 };
-    foreach(x : decimal in nums) { show_decimal(x / 2); }
-    foreach(b : _int8 in nums) { show(b); }
+    nums := new long[] { 1, 300, -2 };
+    foreach(x : double in nums) { show_decimal(x / 2); }
+    foreach(b : char in nums) { show(b); }
 
     // G45
     asm {

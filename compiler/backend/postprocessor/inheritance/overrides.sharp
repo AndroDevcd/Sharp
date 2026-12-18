@@ -42,14 +42,14 @@ import (
  *      E0346   a function of an interface the class lists, declared again without a body
  */
 def link_overrides(prog: sharp_program, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+    for(i : long = 0; i < prog.module_list.size(); i++) {
         module := prog.module_list.at(i);
-        for(j : _int64 = 0; j < module.functions.size(); j++) {
+        for(j : long = 0; j < module.functions.size(); j++) {
             report_if_bodiless_global(module.functions.at(j), problems);
         }
     }
 
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) {
+    for(i : long = 0; i < prog.all_classes.size(); i++) {
         declared := prog.all_classes.at(i);
         if(declared.kind == D_CLASS) {
             link_overrides_of(declared, problems);
@@ -74,11 +74,11 @@ def report_if_bodiless_global(declared: sharp_function, problems: list<diagnosti
  * Is this a function that classes below must define?
  *
  * (Not a generic function: `def f<T>(x: T);` cannot be defined below - each
- * call `f<int>(...)` makes its own copy of the function, and "the function
+ * call `f<int_ref>(...)` makes its own copy of the function, and "the function
  * the object's class has" is one entry per function, not one per T. It is
  * refused where it is declared, E0345 in generic_functions.sharp.)
  */
-def must_be_defined(declared: sharp_function) : _int64 {
+def must_be_defined(declared: sharp_function) : long {
     return !declared.has_body() && !declared.has(FLAG_NATIVE) && !declared.is_generic();
 }
 
@@ -89,9 +89,9 @@ class inherited_function {
     function : sharp_function;
     from : sharp_class;             // the class or interface that declares it
     bindings : type_bindings?;      // what the type parameters of `from` stand for; null: not known
-    required : _int64;              // 1: the class must define it (rule 1)
+    required : long;              // 1: the class must define it (rule 1)
 
-    inherited_function(function: sharp_function, from: sharp_class, bindings: type_bindings?, required: _int64) {
+    inherited_function(function: sharp_function, from: sharp_class, bindings: type_bindings?, required: long) {
         self->function = function;
         self->from = from;
         self->bindings = bindings;
@@ -115,10 +115,10 @@ def functions_to_override(declared: sharp_class) : list<inherited_function> {
     if(declared.base_class != null) {
         gather(declared.base_class!!, declared.base_bindings, 1, 0, found, visited);
     }
-    for(i : _int64 = 0; i < declared.interfaces.size(); i++) {
+    for(i : long = 0; i < declared.interfaces.size(); i++) {
         listed := declared.interfaces.at(i);
         if(is_visited(visited, listed) && is_listed_before(declared, i)) {
-            // `: comparable<int>, comparable<string>` - the same generic interface a second
+            // `: comparable<int_ref>, comparable<string>` - the same generic interface a second
             // time, with other type arguments: its functions are asked for again, with those
             add_body_less_functions(listed, declared.interface_bindings.at(i), 1, found);
         } else {
@@ -129,24 +129,24 @@ def functions_to_override(declared: sharp_class) : list<inherited_function> {
 }
 
 /** is `wanted` among the classes already gone through? */
-def is_visited(visited: list<sharp_class>, wanted: sharp_class) : _int64 {
-    for(i : _int64 = 0; i < visited.size(); i++) {
+def is_visited(visited: list<sharp_class>, wanted: sharp_class) : long {
+    for(i : long = 0; i < visited.size(); i++) {
         if(visited.at(i) == wanted) { return 1; }
     }
     return 0;
 }
 
 /** does `declared` list the interface at `index` already earlier in its own list? */
-def is_listed_before(declared: sharp_class, index: _int64) : _int64 {
-    for(i : _int64 = 0; i < index; i++) {
+def is_listed_before(declared: sharp_class, index: long) : long {
+    for(i : long = 0; i < index; i++) {
         if(declared.interfaces.at(i) == declared.interfaces.at(index)) { return 1; }
     }
     return 0;
 }
 
 /** the body-less functions `from` declares itself, added to `found` */
-def add_body_less_functions(from: sharp_class, bindings: type_bindings?, required: _int64, found: list<inherited_function>) {
-    for(i : _int64 = 0; i < from.functions.size(); i++) {
+def add_body_less_functions(from: sharp_class, bindings: type_bindings?, required: long, found: list<inherited_function>) {
+    for(i : long = 0; i < from.functions.size(); i++) {
         function := from.functions.at(i);
         if(must_be_defined(function)) {
             found.add(new inherited_function(function, from, bindings, required));
@@ -159,7 +159,7 @@ def add_body_less_functions(from: sharp_class, bindings: type_bindings?, require
  * @param through_interface 1: `from` was reached through an interface of the
  *                          class, so what is above it is required as well
  */
-def gather(from: sharp_class, bindings: type_bindings?, required: _int64, through_interface: _int64,
+def gather(from: sharp_class, bindings: type_bindings?, required: long, through_interface: long,
            found: list<inherited_function>, visited: list<sharp_class>) {
     if(is_visited(visited, from)) { return; }       // reached twice (two interfaces with one base): once is enough
     visited.add(from);
@@ -172,7 +172,7 @@ def gather(from: sharp_class, bindings: type_bindings?, required: _int64, throug
     if(from.base_class != null) {
         gather(from.base_class!!, null, through_interface, through_interface, found, visited);
     }
-    for(i : _int64 = 0; i < from.interfaces.size(); i++) {
+    for(i : long = 0; i < from.interfaces.size(); i++) {
         gather(from.interfaces.at(i), null, through_interface, through_interface, found, visited);
     }
 }
@@ -187,7 +187,7 @@ def link_overrides_of(declared: sharp_class, problems: list<diagnostic>) {
     missing := new list<inherited_function>();
 
     // ---- rule 1, and the links
-    for(i : _int64 = 0; i < inherited.size(); i++) {
+    for(i : long = 0; i < inherited.size(); i++) {
         wanted := inherited.at(i);
         own := function_matching(declared, wanted);
 
@@ -249,7 +249,7 @@ def link_overrides_of(declared: sharp_class, problems: list<diagnostic>) {
     if(declared.inherits_from_parameter == 1) { return; }
     // (the class written for `mock<t>()` of a class overrides functions WITH a body: class_stand_ins.sharp)
     if(is_class_stand_in(declared)) { return; }
-    for(i : _int64 = 0; i < declared.functions.size(); i++) {
+    for(i : long = 0; i < declared.functions.size(); i++) {
         function := declared.functions.at(i);
         if(function.is_generic()) { continue; }     // `override def f<T>`: E0345 (generic_functions.sharp)
         if(function.has(FLAG_OVERRIDE) && function.overrides == null && !has_other_result(function, inherited)) {
@@ -277,8 +277,8 @@ def function_matching(declared: sharp_class, wanted: inherited_function) : sharp
     same_name := declared.members!!.find(wanted.function.name);
     if(same_name == null) { return null; }
 
-    for(lenient : _int64 = 0; lenient <= 1; lenient++) {
-        for(i : _int64 = 0; i < same_name!!.size(); i++) {
+    for(lenient : long = 0; lenient <= 1; lenient++) {
+        for(i : long = 0; i < same_name!!.size(); i++) {
             candidate := same_name!!.at(i);
             if(candidate.kind != D_FUNCTION || candidate.owner != declared) { continue; }
 
@@ -292,8 +292,8 @@ def function_matching(declared: sharp_class, wanted: inherited_function) : sharp
 }
 
 /** was `function` matched by name and parameters, and turned down for its result (E0343, reported already)? */
-def has_other_result(function: sharp_function, inherited: list<inherited_function>) : _int64 {
-    for(i : _int64 = 0; i < inherited.size(); i++) {
+def has_other_result(function: sharp_function, inherited: list<inherited_function>) : long {
+    for(i : long = 0; i < inherited.size(); i++) {
         wanted := inherited.at(i);
         if(wanted.function.name == function.name && same_parameters(wanted.function, function, wanted.bindings, 1)
            && !same_result(wanted.function, function, wanted.bindings)) {
@@ -307,18 +307,18 @@ def has_other_result(function: sharp_function, inherited: list<inherited_functio
 
 /**
  * The required functions the class did not even attempt: those it has no
- * `override` function of the same name for. (`override def size_of(item: _int64)`
+ * `override` function of the same name for. (`override def size_of(item: long)`
  * where `size_of(item: string)` is required is an attempt, reported as E0342.)
  * A class that attempts every one is marked as reported, so the exact check of
  * stage 5 does not list them either.
  */
 def not_attempted(declared: sharp_class, missing: list<inherited_function>) : list<inherited_function> {
     kept := new list<inherited_function>();
-    attempted : _int64 = 0;
-    for(i : _int64 = 0; i < missing.size(); i++) {
+    attempted : long = 0;
+    for(i : long = 0; i < missing.size(); i++) {
         wanted := missing.at(i);
-        tried : _int64 = 0;
-        for(j : _int64 = 0; j < declared.functions.size(); j++) {
+        tried : long = 0;
+        for(j : long = 0; j < declared.functions.size(); j++) {
             own := declared.functions.at(j);
             if(own.name == wanted.function.name && own.has(FLAG_OVERRIDE) && own.has_body()) { tried = 1; }
         }

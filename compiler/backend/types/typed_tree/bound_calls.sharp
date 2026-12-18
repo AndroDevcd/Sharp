@@ -44,22 +44,22 @@ import (
  *      compiler/expressions/expression.cpp emits the call at once and decides
  *      direct or through-the-interface there (`dispatch_target`).
  */
-const AS_CALL            : _int64 = 0;  // f(x)
-const AS_OPERATOR        : _int64 = 1;  // a + b, -a, a++ on an object
-const AS_INDEX           : _int64 = 2;  // o[i]
-const AS_INDEX_STORE     : _int64 = 3;  // o[i] = v      (a call of put)
-const AS_GETTER          : _int64 = 4;  // o.size
-const AS_SETTER          : _int64 = 5;  // o.size = 3
-const AS_ASSIGN_OPERATOR : _int64 = 6;  // o = v through operator=, o += v through operator+=
-const AS_ITERATE         : _int64 = 7;  // the get_elements() of a foreach
-const AS_TEXT_APPEND     : _int64 = 8;  // one piece of a string template: string.operator+
+const AS_CALL            : long = 0;  // f(x)
+const AS_OPERATOR        : long = 1;  // a + b, -a, a++ on an object
+const AS_INDEX           : long = 2;  // o[i]
+const AS_INDEX_STORE     : long = 3;  // o[i] = v      (a call of put)
+const AS_GETTER          : long = 4;  // o.size
+const AS_SETTER          : long = 5;  // o.size = 3
+const AS_ASSIGN_OPERATOR : long = 6;  // o = v through operator=, o += v through operator+=
+const AS_ITERATE         : long = 7;  // the get_elements() of a foreach
+const AS_TEXT_APPEND     : long = 8;  // one piece of a string template: string.operator+
 
 // ---- which function body runs
-const CALL_STATIC      : _int64 = 0;    // no object
-const CALL_DIRECT      : _int64 = 1;    // this very function
-const CALL_VIRTUAL     : _int64 = 2;    // the object's class decides at run time
-const CALL_BASE        : _int64 = 3;    // base->f()
-const CALL_CONSTRUCTOR : _int64 = 4;    // -> base(...)
+const CALL_STATIC      : long = 0;    // no object
+const CALL_DIRECT      : long = 1;    // this very function
+const CALL_VIRTUAL     : long = 2;    // the object's class decides at run time
+const CALL_BASE        : long = 3;    // base->f()
+const CALL_CONSTRUCTOR : long = 4;    // -> base(...)
 
 /**
  * A call of a declared function.
@@ -74,10 +74,10 @@ class bound_call base bound_expression {
     function : sharp_function;
     on : bound_expression?;                         // the object; null for a static or global function
     arguments : list<bound_expression>?;            // each already converted to its parameter; null: none
-    dispatch : _int64 = 0;                          // CALL_...
-    written_as : _int64 = 0;                        // AS_...
+    dispatch : long = 0;                          // CALL_...
+    written_as : long = 0;                        // AS_...
 
-    bound_call(unit: source_unit, node: _int64, function: sharp_function, on: bound_expression?, type: resolved_type)
+    bound_call(unit: source_unit, node: long, function: sharp_function, on: bound_expression?, type: resolved_type)
             -> base(BX_CALL, unit, node, type) {
         self->function = function;
         self->on = on;
@@ -100,7 +100,7 @@ class bound_value_call base bound_expression {
     callee : bound_expression;
     arguments : list<bound_expression>;             // each already converted to its parameter
 
-    bound_value_call(unit: source_unit, node: _int64, callee: bound_expression, arguments: list<bound_expression>,
+    bound_value_call(unit: source_unit, node: long, callee: bound_expression, arguments: list<bound_expression>,
                      type: resolved_type) -> base(BX_VALUE_CALL, unit, node, type) {
         self->callee = callee;
         self->arguments = arguments;
@@ -116,9 +116,9 @@ class bound_new base bound_expression {
     class_of : sharp_class;
     constructor : sharp_function;
     arguments : list<bound_expression>;             // each already converted to its parameter
-    without_new : _int64 = 0;
+    without_new : long = 0;
 
-    bound_new(unit: source_unit, node: _int64, class_of: sharp_class, constructor: sharp_function,
+    bound_new(unit: source_unit, node: long, class_of: sharp_class, constructor: sharp_function,
               arguments: list<bound_expression>, type: resolved_type) -> base(BX_NEW, unit, node, type) {
         self->class_of = class_of;
         self->constructor = constructor;
@@ -137,7 +137,7 @@ class bound_new base bound_expression {
 class bound_get_component base bound_expression {
     definition : type_definition;
 
-    bound_get_component(unit: source_unit, node: _int64, definition: type_definition, type: resolved_type)
+    bound_get_component(unit: source_unit, node: long, definition: type_definition, type: resolved_type)
             -> base(BX_GET_COMPONENT, unit, node, type) {
         self->definition = definition;
     }

@@ -25,7 +25,7 @@ def pg_server() : fake_pg {
     return server;
 }
 
-def hex_bytes(text: string) : _int8[] {
+def hex_bytes(text: string) : char[] {
     return hex.decode_bytes(text)!!;
 }
 
@@ -34,7 +34,7 @@ def rows_text(rows: db_rows) : string {
     while(rows.next()) {
         row := rows.row();
         cells := new list<string>();
-        for(i : _int64 = 0; i < row.size(); i++) { cells.add(row.is_null_at(i) ? "NULL" : row.text_at(i)); }
+        for(i : long = 0; i < row.size(); i++) { cells.add(row.is_null_at(i) ? "NULL" : row.text_at(i)); }
         parts.add(io_strings.join(cells, ","));
     }
     return io_strings.join(parts, ";");
@@ -95,10 +95,10 @@ tests "suite.library.sql.postgres" {
         }
 
         test "the md5 password is md5 of the hex of md5 of password and user, then the salt" {
-            salt := new _int8[4];
+            salt := new char[4];
             salt[0] = 'a'; salt[1] = 'b'; salt[2] = 'c'; salt[3] = 'd';
             expect(pg_protocol.md5_password("app", "secret", salt)).should_be("md5883f61cc18cc4ae54ca301892bb10c29");
-            salt2 := new _int8[4];
+            salt2 := new char[4];
             salt2[0] = 1; salt2[1] = 2; salt2[2] = 3; salt2[3] = 4;
             expect(pg_protocol.md5_password("postgres", "postgres", salt2)).should_be("md568be9ed08db75f318087ab337aaea044");
         }
@@ -116,7 +116,7 @@ tests "suite.library.sql.postgres" {
 
         test "a startup parameter with a zero byte is refused" {
             settings := new db_settings().for_driver("postgres").as_user("ap", "x");
-            settings.user = "a" + new string(new _int8[] { 0, 'b' }, 0, 2);
+            settings.user = "a" + new string(new char[] { 0, 'b' }, 0, 2);
             expect_throws<db_error>() { pg_protocol.startup_message(settings); };
         }
     }
@@ -351,8 +351,8 @@ tests "suite.library.sql.postgres" {
             expect_throws<db_protocol_error>() { pg_types.decode_binary(1007, cut, 0, sizeof(cut)); };
             wrong := hex_bytes("00000001" + "00000000" + "00000019" + "00000000" + "00000001");
             expect_throws<db_protocol_error>() { pg_types.decode_binary(1007, wrong, 0, sizeof(wrong)); };
-            long := hex_bytes("00000001" + "00000000" + "00000017" + "00000001" + "00000001" + "7fffffff" + "00");
-            expect_throws<db_protocol_error>() { pg_types.decode_binary(1007, long, 0, sizeof(long)); };
+            longer := hex_bytes("00000001" + "00000000" + "00000017" + "00000001" + "00000001" + "7fffffff" + "00");
+            expect_throws<db_protocol_error>() { pg_types.decode_binary(1007, longer, 0, sizeof(longer)); };
             expect_throws<db_protocol_error>() { pg_types.decode_binary(1007, hex_bytes("0000"), 0, 2); };
         }
 

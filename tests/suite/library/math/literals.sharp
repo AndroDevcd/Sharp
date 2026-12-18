@@ -18,11 +18,11 @@ tests "suite.library.math.literals" {
     // NEGATIVE_INFINITY in std/math/math.sharp was written that way and so
     // was -2147483648. Workaround: divide two VARIABLES at run time.
     test "-1.0 / 0.0 is below every finite number" {
-        folded : decimal = -1.0 / 0.0;
+        folded : double = -1.0 / 0.0;
         expect_true(folded < 0 - 1000000000000);        // before the fix: false
     }
     test "0 - (1.0 / 0.0) is below every finite number" {
-        folded : decimal = 0 - (1.0 / 0.0);
+        folded : double = 0 - (1.0 / 0.0);
         expect_true(folded < 0 - 1000000000000);        // before the fix: false
     }
 
@@ -30,8 +30,8 @@ tests "suite.library.math.literals" {
     // was folded to -2147483648. Workaround: put the literal in a variable
     // first, or negate at run time (see negated() in std/math/constants.sharp).
     test "0 - 9007199254740991" {
-        limit : decimal = 9007199254740991;
-        wrong : decimal = 0 - 9007199254740991;
+        limit : double = 9007199254740991;
+        wrong : double = 0 - 9007199254740991;
         expect(wrong + limit).should_be(0);             // before the fix: 9007197107257343
     }
 
@@ -40,15 +40,15 @@ tests "suite.library.math.literals" {
     // is_nan(v: double), written as `return (v != v);`, returned false for NaN.
     // (math.sharp now compares v.value.)
     test "NaN != NaN on double objects" {
-        zero : decimal = 0;
-        nan : double = zero / zero;
+        zero : double = 0;
+        nan : double_ref = zero / zero;
         different : bool = nan != nan;
         expect_true(different);                         // before the fix: false
     }
 
     // ---- BUG 4 (fixed): string_builder kept a stray trailing character: "ab" then 'c'
     // gave "abc" plus one more character. (The library built text with
-    // string + string or an _int8[] instead.)
+    // string + string or an char[] instead.)
     test "string_builder size after ab + c" {
         sb := new string_builder();
         sb += "ab";

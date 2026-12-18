@@ -39,8 +39,8 @@ class json_reader base json_parser {
     /* true right after begin_object / begin_array: what comes next is the first member or item (no comma in front) */
     private fresh : bool = false;
     /* the member name next_member read: chars[name_first .. name_last - 1], or name_text when it has an escape */
-    private name_first : _int64 = 0;
-    private name_last : _int64 = 0;
+    private name_first : long = 0;
+    private name_last : long = 0;
     private name_text : string? = null;
 
     json_reader(text: string) {
@@ -50,7 +50,7 @@ class json_reader base json_parser {
     }
 
     /** the character a value starts with; the text may not end here */
-    private def value_start(wanted: string) : _int64 {
+    private def value_start(wanted: string) : long {
         if(pos < count && chars[pos] <= 32) { skip_space(); }
         if(pos >= count) { fail("expected " + wanted + " but the text ends"); }
         return chars[pos];
@@ -58,7 +58,7 @@ class json_reader base json_parser {
 
     /** `{` */
     def begin_object() {
-        ch : _int64 = value_start("an object");
+        ch : long = value_start("an object");
         if(ch != '{') { fail("expected an object but found " + describe(ch)); }
         pos++;
         fresh = true;
@@ -72,7 +72,7 @@ class json_reader base json_parser {
     def next_member() : bool {
         if(pos < count && chars[pos] <= 32) { skip_space(); }
         if(pos >= count) { fail("expected a member or '}' but the text ends"); }
-        ch : _int64 = chars[pos];
+        ch : long = chars[pos];
         if(ch == '}') {
             pos++;
             fresh = false;
@@ -90,7 +90,7 @@ class json_reader base json_parser {
         if(ch != '"') { fail("expected a member name in double quotes but found " + describe(ch)); }
 
         // the name: where it is in the text when it has no escape (nearly every name), else made
-        scan : _int64 = pos + 1;
+        scan : long = pos + 1;
         while(scan < count && chars[scan] != '"' && chars[scan] != 92) { scan++; }
         if(scan < count && chars[scan] == '"') {
             name_first = pos + 1;
@@ -117,11 +117,11 @@ class json_reader base json_parser {
      * since text mostly has its members in the order they were written; then
      * finding the name is one comparison.
      */
-    def next_member_among(names: string[], guess: _int64) : _int64 {
+    def next_member_among(names: string[], guess: long) : long {
         if(!next_member()) { return -2; }
-        n : _int64 = sizeof(names);
+        n : long = sizeof(names);
         if(guess >= 0 && guess < n && name_is(names[guess])) { return guess; }
-        for(i : _int64 = 0; i < n; i++) {
+        for(i : long = 0; i < n; i++) {
             if(i != guess && name_is(names[i])) { return i; }
         }
         return -1;
@@ -130,10 +130,10 @@ class json_reader base json_parser {
     /** is this the name of the member next_member() found? */
     def name_is(name: string) : bool {
         if(name_text != null) { return name_text!! == name; }
-        data : _int8[]? = name.data;
-        n : _int64 = sizeof(data);
+        data : char[]? = name.data;
+        n : long = sizeof(data);
         if(n != name_last - name_first) { return false; }
-        for(i : _int64 = 0; i < n; i++) {
+        for(i : long = 0; i < n; i++) {
             if(data!![i] != chars[name_first + i]) { return false; }
         }
         return true;
@@ -147,7 +147,7 @@ class json_reader base json_parser {
 
     /** `[` */
     def begin_array() {
-        ch : _int64 = value_start("an array");
+        ch : long = value_start("an array");
         if(ch != '[') { fail("expected an array but found " + describe(ch)); }
         pos++;
         fresh = true;
@@ -157,7 +157,7 @@ class json_reader base json_parser {
     def next_item() : bool {
         if(pos < count && chars[pos] <= 32) { skip_space(); }
         if(pos >= count) { fail("expected a value or ']' but the text ends"); }
-        ch : _int64 = chars[pos];
+        ch : long = chars[pos];
         if(ch == ']') {
             pos++;
             fresh = false;
@@ -181,21 +181,21 @@ class json_reader base json_parser {
 
     /** a text value */
     def text() : string {
-        ch : _int64 = value_start("a text");
+        ch : long = value_start("a text");
         if(ch != '"') { fail("expected a text in double quotes but found " + describe(ch)); }
         return read_string();
     }
 
     /** a number */
-    def number() : decimal {
-        ch : _int64 = value_start("a number");
+    def number() : double {
+        ch : long = value_start("a number");
         if(ch != '-' && (ch < '0' || ch > '9')) { fail("expected a number but found " + describe(ch)); }
         return read_number();
     }
 
     /** `true` or `false` */
     def flag() : bool {
-        ch : _int64 = value_start("true or false");
+        ch : long = value_start("true or false");
         if(ch == 't') {
             read_word(word_true);
             return true;
@@ -207,7 +207,7 @@ class json_reader base json_parser {
 
     /** step over the value here, whatever it is - an object or array with everything in it */
     def skip() {
-        ch : _int64 = value_start("a value");
+        ch : long = value_start("a value");
         if(ch == '"') { skip_string(); return; }
         if(ch == 't') { read_word(word_true); return; }
         if(ch == 'f') { read_word(word_false); return; }
@@ -219,8 +219,8 @@ class json_reader base json_parser {
         }
 
         // an object or an array: to the bracket that closes it, texts stepped over as texts
-        opening : _int64 = pos;
-        depth : _int64 = 0;
+        opening : long = pos;
+        depth : long = 0;
         while(pos < count) {
             ch = chars[pos];
             if(ch == '"') { skip_string(); continue; }
@@ -237,10 +237,10 @@ class json_reader base json_parser {
 
     /** step over the text in double quotes here */
     private def skip_string() {
-        opening : _int64 = pos;
+        opening : long = pos;
         pos++;
         while(pos < count) {
-            ch : _int64 = chars[pos];
+            ch : long = chars[pos];
             if(ch == '"') { pos++; return; }
             if(ch == 92) { pos++; }
             pos++;

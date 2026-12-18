@@ -10,12 +10,12 @@ import ( std.testing, std.io )
  */
 
 /** string.hash_code() as the library worked it out itself, a character at a time */
-def hash_by_hand(text: string) : _int64 {
-    characters : _int8[]? = text.data;
-    hash_value : _int64 = 0;
-    power : _int64 = 1;
-    for(i : _int64 = 0; i < sizeof(characters); i++) {
-        sum : _int32 = hash_value + (characters[i] - 'a' + 1) * power;
+def hash_by_hand(text: string) : long {
+    characters : char[]? = text.data;
+    hash_value : long = 0;
+    power : long = 1;
+    for(i : long = 0; i < sizeof(characters); i++) {
+        sum : int = hash_value + (characters[i] - 'a' + 1) * power;
         hash_value = sum % 1000000009;
         power = (power * 31) % 1000000009;
     }
@@ -23,10 +23,10 @@ def hash_by_hand(text: string) : _int64 {
 }
 
 /** a text of `count` characters that repeats nothing soon, with bytes of every value */
-def mixed_text(count: _int64, seed: _int64) : string {
-    characters := new _int8[count];
-    state : _int64 = seed;
-    for(i : _int64 = 0; i < count; i++) {
+def mixed_text(count: long, seed: long) : string {
+    characters := new char[count];
+    state : long = seed;
+    for(i : long = 0; i < count; i++) {
         state = (state * 1103515245 + 12345) & 0x7FFFFFFF;
         characters[i] = ((state >> 8) & 0xff) - 128;
     }
@@ -43,7 +43,7 @@ tests "suite.library.text.text_bytes" {
         expect("a".hash_code()).should_be(hash_by_hand("a"));
         expect("hello world".hash_code()).should_be(hash_by_hand("hello world"));
         expect("The Quick Brown Fox 0123456789 !@#".hash_code()).should_be(hash_by_hand("The Quick Brown Fox 0123456789 !@#"));
-        for(length : _int64 = 1; length < 400; length = length + 7) {
+        for(length : long = 1; length < 400; length = length + 7) {
             text := mixed_text(length, length * 31 + 7);
             expect(text.hash_code()).named("" + length + " mixed bytes").should_be(hash_by_hand(text));
         }
@@ -87,7 +87,7 @@ tests "suite.library.text.text_bytes" {
         expect(io_strings.last_index_of(text, ',')).should_be(10);
         expect(io_strings.last_index_of(text, 'z')).should_be(0 - 1);
 
-        high := new _int8[3];
+        high := new char[3];
         high[0] = 'a'; high[1] = 0 - 61; high[2] = 'b';
         expect(io_strings.index_of(new string(high, 0, 3), 0 - 61)).named("a byte above 127").should_be(1);
     }
@@ -168,7 +168,7 @@ tests "suite.library.text.text_bytes" {
 
     test "many lines: every one comes back" {
         text := new string_builder();
-        for(i : _int64 = 0; i < 20000; i++) { text.append("line ").append("" + i).append("\n"); }
+        for(i : long = 0; i < 20000; i++) { text.append("line ").append("" + i).append("\n"); }
         lines := io_strings.split_lines(text.build());
         expect(lines.size()).should_be(20000);
         expect(lines.at(0)).should_be("line 0");
@@ -197,10 +197,10 @@ tests "suite.library.text.text_bytes" {
         // (every growth of an array of objects was counted wrong: a few hundred lists of this
         //  size ended in out_of_memory_exception with next to nothing alive)
         word : string = "word";
-        total : _int64 = 0;
-        for(round : _int64 = 0; round < 200; round++) {
+        total : long = 0;
+        for(round : long = 0; round < 200; round++) {
             made := new list<string>();
-            for(i : _int64 = 0; i < 60000; i++) { made.add(word); }
+            for(i : long = 0; i < 60000; i++) { made.add(word); }
             total = total + made.size();
         }
         expect(total).should_be(12000000);
@@ -208,7 +208,7 @@ tests "suite.library.text.text_bytes" {
         // one large array made longer again and again (each time a new one, the old one garbage):
         // 7 GB went missing in the count when this grew the array in place
         large := new string[1000000];
-        for(round : _int64 = 1; round <= 200; round++) { large = resized(large, 1000000 + round) as string[]; }
+        for(round : long = 1; round <= 200; round++) { large = resized(large, 1000000 + round) as string[]; }
         expect(sizeof(large)).should_be(1000200);
     }
 }

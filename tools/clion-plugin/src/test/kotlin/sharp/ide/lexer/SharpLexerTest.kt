@@ -174,7 +174,7 @@ class SharpLexerTest {
     @Test
     fun genericsCloseWithTwoGreaterThanSigns() {
         assertEquals(
-            listOf("IDENTIFIER[list]", "OPERATOR[<]", "IDENTIFIER[list]", "OPERATOR[<]", "IDENTIFIER[int]", "OPERATOR[>>]"),
+            listOf("IDENTIFIER[list]", "OPERATOR[<]", "IDENTIFIER[list]", "OPERATOR[<]", "KEYWORD_TYPE[int]", "OPERATOR[>>]"),
             kinds("list<list<int>>"),
         )
     }

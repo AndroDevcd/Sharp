@@ -31,19 +31,19 @@ import (
  * real time.
  */
 interface time_source {
-    /** nanoseconds since 1970-01-01T00:00:00Z, as a whole number (a `decimal` is good to 256 of them only) */
-    def nanos() : _int64;
+    /** nanoseconds since 1970-01-01T00:00:00Z, as a whole number (a `double` is good to 256 of them only) */
+    def nanos() : long;
 }
 
 /** who is told when a test moves its time (std.io.coroutines: the delays that wait on that time) */
 interface time_watcher {
-    def time_moved(now_nanos: _int64);
+    def time_moved(now_nanos: long);
 }
 
 /** the real time: the runtime's nanosecond clock */
 class time_hal : time_source {
-    override def nanos() : _int64 {
-        return vm.time_in_nanoseconds().value;
+    override def nanos() : long {
+        return vm.time_in_nanoseconds();
     }
 }
 
@@ -64,11 +64,11 @@ class time_hal : time_source {
  */
 class mock_time_hal : time_source {
     /** 2000-01-01T00:00:00Z, in milliseconds since 1970 */
-    static const start_millis : decimal = 946684800000;
+    static const start_millis : double = 946684800000;
 
-    // counted in whole nanoseconds: a `decimal` holds whole numbers exactly up to 2^53 only,
+    // counted in whole nanoseconds: a `double` holds whole numbers exactly up to 2^53 only,
     // and the nanoseconds of any present-day date are far beyond that
-    private now_nanos : _int64 = 946684800000 * 1000000;
+    private now_nanos : long = 946684800000 * 1000000;
 
     /** the last time for tests that was made: null until a test makes one (a quick "is any test time about?") */
     static latest : mock_time_hal?;
@@ -79,7 +79,7 @@ class mock_time_hal : time_source {
     mock_time_hal() { latest = self; }
 
     /** it is `millis` milliseconds after 1970-01-01T00:00:00Z */
-    mock_time_hal(millis: decimal) {
+    mock_time_hal(millis: double) {
         now_nanos = nanos_of(millis);
         latest = self;
     }
@@ -90,27 +90,27 @@ class mock_time_hal : time_source {
         return self;
     }
 
-    override def nanos() : _int64 {
+    override def nanos() : long {
         if(apart == 0) { return now_nanos; }
         return now_nanos + ahead_of(vm.current_thread() as object);
     }
 
     /** what time it is, in milliseconds since 1970 */
-    def millis() : decimal {
-        whole : _int64 = now_nanos / 1000000;
-        part : decimal = now_nanos - whole * 1000000;
+    def millis() : double {
+        whole : long = now_nanos / 1000000;
+        part : double = now_nanos - whole * 1000000;
         return whole + part / 1000000;
     }
 
     /** from now on it is `millis` milliseconds after 1970-01-01T00:00:00Z */
-    def set_millis(millis: decimal) : self { now_nanos = nanos_of(millis); return moved(); }
+    def set_millis(millis: double) : self { now_nanos = nanos_of(millis); return moved(); }
 
     /** it is that much later (a negative amount: earlier) */
-    def advance_millis(amount: decimal) : self { now_nanos = now_nanos + nanos_of(amount); return moved(); }
-    def advance_seconds(amount: decimal) : self { return advance_millis(amount * 1000); }
-    def advance_minutes(amount: decimal) : self { return advance_millis(amount * 60000); }
-    def advance_hours(amount: decimal) : self { return advance_millis(amount * 3600000); }
-    def advance_days(amount: decimal) : self { return advance_millis(amount * 86400000); }
+    def advance_millis(amount: double) : self { now_nanos = now_nanos + nanos_of(amount); return moved(); }
+    def advance_seconds(amount: double) : self { return advance_millis(amount * 1000); }
+    def advance_minutes(amount: double) : self { return advance_millis(amount * 60000); }
+    def advance_hours(amount: double) : self { return advance_millis(amount * 3600000); }
+    def advance_days(amount: double) : self { return advance_millis(amount * 86400000); }
 
     /**
      * The waits the program asked for while this time was in place, in milliseconds and in order:
@@ -120,16 +120,16 @@ class mock_time_hal : time_source {
      *      fetcher.fetch(url);                     // retries three times
      *      expect(t.sleeps()).should_be({ 200, 400, 800 });
      */
-    def sleeps() : list<decimal> {
-        copy := new list<decimal>();
+    def sleeps() : list<double> {
+        copy := new list<double>();
         lock(waits_guard) {
-            for(i : _int64 = 0; i < waits.size(); i++) { copy.add(waits.at(i)); }
+            for(i : long = 0; i < waits.size(); i++) { copy.add(waits.at(i)); }
         }
         return copy;
     }
 
     /** a wait the program asked for, written down (delay(): std.io.coroutines) */
-    def note_wait(millis: decimal) {
+    def note_wait(millis: double) {
         lock(waits_guard) { waits.add(millis); }
     }
 
@@ -137,13 +137,13 @@ class mock_time_hal : time_source {
      * A thread's sleep under this time (thread.sleep): written down, and the time moved by it at
      * once - nobody waits for it in real time. It ends when it was asked to, on the test's clock.
      */
-    def slept(millis: decimal) {
+    def slept(millis: double) {
         note_wait(millis);
         if(apart == 1) {
             // each thread on its own: only this thread's time moves
             me : object = vm.current_thread() as object;
             lock(waits_guard) {
-                at : _int64 = threads.index_of(me);
+                at : long = threads.index_of(me);
                 if(at < 0) { threads.add(me); ahead.add(nanos_of(millis)); }
                 else { ahead.put(at, ahead.at(at) + nanos_of(millis)); }
             }
@@ -170,38 +170,38 @@ class mock_time_hal : time_source {
     }
 
     /** the latest time a thread has reached (per_thread()), in milliseconds since 1970; without per_thread() simply millis() */
-    def latest_millis() : decimal {
-        most : _int64 = 0;
+    def latest_millis() : double {
+        most : long = 0;
         lock(waits_guard) {
-            for(i : _int64 = 0; i < ahead.size(); i++) {
+            for(i : long = 0; i < ahead.size(); i++) {
                 if(ahead.at(i) > most) { most = ahead.at(i); }
             }
         }
-        whole : _int64 = (now_nanos + most) / 1000000;
-        part : decimal = (now_nanos + most) - whole * 1000000;
+        whole : long = (now_nanos + most) / 1000000;
+        part : double = (now_nanos + most) - whole * 1000000;
         return whole + part / 1000000;
     }
 
     /** how far a thread's own time is ahead of the shared one (per_thread()) */
-    private def ahead_of(me: object) : _int64 {
+    private def ahead_of(me: object) : long {
         lock(waits_guard) {
-            at : _int64 = threads.index_of(me);
+            at : long = threads.index_of(me);
             if(at >= 0) { return ahead.at(at); }
         }
         return 0;
     }
 
-    private apart : _int64 = 0;
+    private apart : long = 0;
     private threads : list<object> = new list<object>();
-    private ahead : list<_int64> = new list<_int64>();
+    private ahead : list<long> = new list<long>();
 
-    private waits : list<decimal> = new list<decimal>();
+    private waits : list<double> = new list<double>();
     private waits_guard : object = new _object_();
 
     /** milliseconds as nanoseconds: the whole milliseconds multiplied as a whole number, the part of one beside them */
-    private def nanos_of(millis: decimal) : _int64 {
-        whole : _int64 = millis;
-        part : _int64 = (millis - whole) * 1000000;
+    private def nanos_of(millis: double) : long {
+        whole : long = millis;
+        part : long = (millis - whole) * 1000000;
         return whole * 1000000 + part;
     }
 }

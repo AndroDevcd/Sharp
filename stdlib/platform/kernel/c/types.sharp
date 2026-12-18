@@ -12,8 +12,8 @@ mod std.c;
  * before the first call of one of its functions.
  */
 def c_library(name: string, place: string) {
-    library_name : _int8[] = name.data!!;
-    library_place : _int8[] = place.data!!;
+    library_name : char[] = name.data!!;
+    library_place : char[] = place.data!!;
     asm {
         pushl [library_name]
         pushl [library_place]
@@ -62,7 +62,7 @@ def c_drop(callback: object) {
  * Throws unsatisfied_link_error with everything that is missing.
  */
 def c_check_libraries() {
-    missing : _int8[];
+    missing : char[];
     asm {
         int 0x57
         popl [missing]

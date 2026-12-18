@@ -10,24 +10,24 @@ mod main;
  */
 
 def main(args: string[]) {
-    n : _int64 = 200;
+    n : long = 200;
     if(sizeof(args) > 0) { n = args[0].to_int(); }
 
-    row_bytes : _int64 = (n + 7) / 8;
-    row := new _int8[row_bytes];
+    row_bytes : long = (n + 7) / 8;
+    row := new char[row_bytes];
 
     print("P4\n" + n + " " + n + "\n");
-    for(y : _int64 = 0; y < n; y++) {
-        ci : decimal = 2.0 * y / n - 1.0;
-        bits : _int64 = 0;
-        at : _int64 = 0;
-        for(x : _int64 = 0; x < n; x++) {
-            cr : decimal = 2.0 * x / n - 1.5;
-            zr : decimal = 0;
-            zi : decimal = 0;
-            tr : decimal = 0;
-            ti : decimal = 0;
-            for(i : _int64 = 0; i < 50 && tr + ti <= 4.0; i++) {
+    for(y : long = 0; y < n; y++) {
+        ci : double = 2.0 * y / n - 1.0;
+        bits : long = 0;
+        at : long = 0;
+        for(x : long = 0; x < n; x++) {
+            cr : double = 2.0 * x / n - 1.5;
+            zr : double = 0;
+            zi : double = 0;
+            tr : double = 0;
+            ti : double = 0;
+            for(i : long = 0; i < 50 && tr + ti <= 4.0; i++) {
                 zi = 2.0 * zr * zi + ci;
                 zr = tr - ti + cr;
                 tr = zr * zr;
@@ -43,7 +43,7 @@ def main(args: string[]) {
         }
         if(n % 8 != 0) {
             // the last byte of the row: the bits that are there, moved to its top
-            for(k : _int64 = n % 8; k < 8; k++) { bits = bits * 2; }
+            for(k : long = n % 8; k < 8; k++) { bits = bits * 2; }
             row[at] = bits;
         }
         print(row);

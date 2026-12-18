@@ -7,13 +7,13 @@ import ( std.testing, std.collections )
  * objects and var_arrays for arrays of native numbers.
  */
 
-def ascending(a: int, b: int) : decimal { return a.value - b.value; }
-def descending(a: int, b: int) : decimal { return b.value - a.value; }
+def ascending(a: int_ref, b: int_ref) : double { return a.value - b.value; }
+def descending(a: int_ref, b: int_ref) : double { return b.value - a.value; }
 
 /** "1,2,3" for an array of ints */
-def join(items: int[]) : string {
+def join(items: int_ref[]) : string {
     text := "";
-    for(i : decimal = 0; i < sizeof(items); i++) {
+    for(i : double = 0; i < sizeof(items); i++) {
         if(i > 0) text = text + ",";
         text = text + items[i];
     }
@@ -21,46 +21,46 @@ def join(items: int[]) : string {
 }
 
 /** "1,2,3" for an array of whole native numbers */
-def join_vars(items: decimal[]) : string {
+def join_vars(items: double[]) : string {
     text := "";
-    for(i : decimal = 0; i < sizeof(items); i++) {
+    for(i : double = 0; i < sizeof(items); i++) {
         if(i > 0) text = text + ",";
-        text = text + new int(items[i]);
+        text = text + new int_ref(items[i]);
     }
     return text;
 }
 
 /** an int[] from native numbers */
-def ints(a: decimal, b: decimal, c: decimal, d: decimal, e: decimal) : int[] {
-    return new int[] { new int(a), new int(b), new int(c), new int(d), new int(e) };
+def ints(a: double, b: double, c: double, d: double, e: double) : int_ref[] {
+    return new int_ref[] { new int_ref(a), new int_ref(b), new int_ref(c), new int_ref(d), new int_ref(e) };
 }
 
-/** a decimal[] from native numbers */
-def vars(a: decimal, b: decimal, c: decimal, d: decimal, e: decimal) : decimal[] {
-    result := new decimal[5];
+/** a double[] from native numbers */
+def vars(a: double, b: double, c: double, d: double, e: double) : double[] {
+    result := new double[5];
     result[0] = a; result[1] = b; result[2] = c; result[3] = d; result[4] = e;
     return result;
 }
 
 /** 2,1 and 3,1,2: arrays of two and of three */
-def two_ints() : int[] { return new int[] { new int(2), new int(1) }; }
-def three_ints() : int[] { return new int[] { new int(3), new int(1), new int(2) }; }
+def two_ints() : int_ref[] { return new int_ref[] { new int_ref(2), new int_ref(1) }; }
+def three_ints() : int_ref[] { return new int_ref[] { new int_ref(3), new int_ref(1), new int_ref(2) }; }
 
 /** `n` pseudo random numbers, the same every time for the same seed */
-def random_ints(n: decimal, start: decimal) : int[] {
-    big := new int[n];
-    seed : decimal = start;
-    for(i : decimal = 0; i < n; i++) {
+def random_ints(n: double, start: double) : int_ref[] {
+    big := new int_ref[n];
+    seed : double = start;
+    for(i : double = 0; i < n; i++) {
         seed = (seed * 7919 + 104729) % 1000003;
-        big[i] = new int(seed);
+        big[i] = new int_ref(seed);
     }
     return big;
 }
 
-def random_vars(n: decimal, start: decimal) : decimal[] {
-    big := new decimal[n];
-    seed : decimal = start;
-    for(i : decimal = 0; i < n; i++) {
+def random_vars(n: double, start: double) : double[] {
+    big := new double[n];
+    seed : double = start;
+    for(i : double = 0; i < n; i++) {
         seed = (seed * 7919 + 104729) % 1000003;
         big[i] = seed;
     }
@@ -69,60 +69,60 @@ def random_vars(n: decimal, start: decimal) : decimal[] {
 
 /** something to sort by one field while watching the order of the other */
 class card {
-    rank : decimal;
+    rank : double;
     label : string;
-    card(rank: decimal, label: string) { self->rank = rank; self->label = label; }
+    card(rank: double, label: string) { self->rank = rank; self->label = label; }
 }
 
-def by_rank(a: card, b: card) : decimal { return a.rank - b.rank; }
+def by_rank(a: card, b: card) : double { return a.rank - b.rank; }
 
 tests "suite.library.collections.arrays" {
     tests "object_arrays" {
         test "sort ascending, then descending" {
             a := ints(5, 3, 9, 1, 4);
-            arrays<int>.sort(a, ascending);
+            arrays<int_ref>.sort(a, ascending);
             expect(join(a)).named("ascending").should_be("1,3,4,5,9");
-            arrays<int>.sort(a, descending);
+            arrays<int_ref>.sort(a, descending);
             expect(join(a)).named("descending").should_be("9,5,4,3,1");
         }
         test "is_sorted" {
             a := ints(9, 5, 4, 3, 1);
-            expect(arrays<int>.is_sorted(a, descending), "descending");
-            expect_false(arrays<int>.is_sorted(a, ascending), "ascending");
+            expect(arrays<int_ref>.is_sorted(a, descending), "descending");
+            expect_false(arrays<int_ref>.is_sorted(a, ascending), "ascending");
         }
 
         // edge sizes
         test "sort of an empty array" {
-            none := new int[0];
-            arrays<int>.sort(none, ascending);
+            none := new int_ref[0];
+            arrays<int_ref>.sort(none, ascending);
             expect(sizeof(none)).should_be(0);
         }
-        test "is_sorted empty" { expect(arrays<int>.is_sorted(new int[0], ascending)); }
+        test "is_sorted empty" { expect(arrays<int_ref>.is_sorted(new int_ref[0], ascending)); }
         test "sort of one element" {
-            one := new int[] { new int(7) };
-            arrays<int>.sort(one, ascending);
+            one := new int_ref[] { new int_ref(7) };
+            arrays<int_ref>.sort(one, ascending);
             expect(one[0].value).should_be(7);
         }
         test "sort of two elements" {
             two := two_ints();
-            arrays<int>.sort(two, ascending);
+            arrays<int_ref>.sort(two, ascending);
             expect(join(two)).should_be("1,2");
         }
         test "sort of three elements (odd number of merge passes)" {
             three := three_ints();
-            arrays<int>.sort(three, ascending);
+            arrays<int_ref>.sort(three, ascending);
             expect(join(three)).should_be("1,2,3");
         }
         test "sort with duplicates" {
             dup := ints(2, 1, 2, 1, 2);
-            arrays<int>.sort(dup, ascending);
+            arrays<int_ref>.sort(dup, ascending);
             expect(join(dup)).should_be("1,1,2,2,2");
         }
 
         // sorted() leaves the original alone
         test "sorted gives a sorted copy and leaves the original" {
             b := ints(4, 2, 5, 1, 3);
-            c := arrays<int>.sorted(b, ascending);
+            c := arrays<int_ref>.sorted(b, ascending);
             expect(join(c)).named("the copy").should_be("1,2,3,4,5");
             expect(join(b)).named("the original").should_be("4,2,5,1,3");
         }
@@ -134,173 +134,173 @@ tests "suite.library.collections.arrays" {
             };
             arrays<card>.sort(cards, by_rank);
             order := "";
-            for(i : decimal = 0; i < sizeof(cards); i++) order = order + cards[i].label;
+            for(i : double = 0; i < sizeof(cards); i++) order = order + cards[i].label;
             expect(order).should_be("fbdace");
         }
 
         // binary_search on 1,2,3,4,5
         tests "binary_search" {
-            c : int[];
+            c : int_ref[];
             before_each { c = ints(1, 2, 3, 4, 5); }
 
-            test "binary_search first" { expect(arrays<int>.binary_search(c, 1, ascending)).should_be(0); }
-            test "binary_search middle" { expect(arrays<int>.binary_search(c, 3, ascending)).should_be(2); }
-            test "binary_search last" { expect(arrays<int>.binary_search(c, 5, ascending)).should_be(4); }
-            test "binary_search below all: -(0) - 1" { expect(arrays<int>.binary_search(c, 0, ascending)).should_be(0 - 1); }
-            test "binary_search above all: -(5) - 1" { expect(arrays<int>.binary_search(c, 9, ascending)).should_be(0 - 6); }
+            test "binary_search first" { expect(arrays<int_ref>.binary_search(c, 1, ascending)).should_be(0); }
+            test "binary_search middle" { expect(arrays<int_ref>.binary_search(c, 3, ascending)).should_be(2); }
+            test "binary_search last" { expect(arrays<int_ref>.binary_search(c, 5, ascending)).should_be(4); }
+            test "binary_search below all: -(0) - 1" { expect(arrays<int_ref>.binary_search(c, 0, ascending)).should_be(0 - 1); }
+            test "binary_search above all: -(5) - 1" { expect(arrays<int_ref>.binary_search(c, 9, ascending)).should_be(0 - 6); }
         }
         test "binary_search between: -(2) - 1" {
             gaps := ints(10, 20, 30, 40, 50);
-            expect(arrays<int>.binary_search(gaps, 25, ascending)).should_be(0 - 3);
+            expect(arrays<int_ref>.binary_search(gaps, 25, ascending)).should_be(0 - 3);
         }
-        test "binary_search in an empty array" { expect(arrays<int>.binary_search(new int[0], 1, ascending)).should_be(0 - 1); }
+        test "binary_search in an empty array" { expect(arrays<int_ref>.binary_search(new int_ref[0], 1, ascending)).should_be(0 - 1); }
 
         // reverse / reversed / swap / fill
         test "reverse" {
             c := ints(1, 2, 3, 4, 5);
-            arrays<int>.reverse(c);
+            arrays<int_ref>.reverse(c);
             expect(join(c)).should_be("5,4,3,2,1");
         }
         test "reverse with an even length" {
-            even := new int[] { new int(1), new int(2), new int(3), new int(4) };
-            arrays<int>.reverse(even);
+            even := new int_ref[] { new int_ref(1), new int_ref(2), new int_ref(3), new int_ref(4) };
+            arrays<int_ref>.reverse(even);
             expect(join(even)).should_be("4,3,2,1");
         }
         test "reversed gives a copy and leaves the original" {
             c := ints(5, 4, 3, 2, 1);
-            expect(join(arrays<int>.reversed(c))).named("the copy").should_be("1,2,3,4,5");
+            expect(join(arrays<int_ref>.reversed(c))).named("the copy").should_be("1,2,3,4,5");
             expect(join(c)).named("the original").should_be("5,4,3,2,1");
         }
         test "swap" {
             c := ints(5, 4, 3, 2, 1);
-            arrays<int>.swap(c, 0, 4);
+            arrays<int_ref>.swap(c, 0, 4);
             expect(join(c)).should_be("1,4,3,2,5");
         }
         test "swap out of range" {
             c := ints(1, 4, 3, 2, 5);
-            expect_throws<out_of_bounds_exception>() { arrays<int>.swap(c, 0, 5); };
+            expect_throws<out_of_bounds_exception>() { arrays<int_ref>.swap(c, 0, 5); };
         }
         test "fill" {
-            filled := new int[3];
-            arrays<int>.fill(filled, 8);
+            filled := new int_ref[3];
+            arrays<int_ref>.fill(filled, 8);
             expect(join(filled)).should_be("8,8,8");
         }
 
         // copies, from 4,2,5,1,3
         tests "copies" {
-            b : int[];
+            b : int_ref[];
             before_each { b = ints(4, 2, 5, 1, 3); }
 
-            test "copy_of same length" { expect(join(arrays<int>.copy_of(b, 5))).should_be("4,2,5,1,3"); }
-            test "copy_of shorter" { expect(join(arrays<int>.copy_of(b, 2))).should_be("4,2"); }
+            test "copy_of same length" { expect(join(arrays<int_ref>.copy_of(b, 5))).should_be("4,2,5,1,3"); }
+            test "copy_of shorter" { expect(join(arrays<int_ref>.copy_of(b, 2))).should_be("4,2"); }
             test "copy_of longer: length, kept elements, empty extra slots" {
-                longer := arrays<int>.copy_of(b, 7);
+                longer := arrays<int_ref>.copy_of(b, 7);
                 expect(sizeof(longer)).named("length").should_be(7);
                 expect(longer[4].value).named("kept elements").should_be(3);
                 expect_null(longer[6]);
             }
-            test "copy_of zero" { expect(sizeof(arrays<int>.copy_of(b, 0))).should_be(0); }
-            test "copy_of negative" { expect_throws<illegal_argument_exception>() { arrays<int>.copy_of(b, 0 - 1); }; }
-            test "copy_of_range" { expect(join(arrays<int>.copy_of_range(b, 1, 4))).should_be("2,5,1"); }
-            test "copy_of_range empty" { expect(sizeof(arrays<int>.copy_of_range(b, 2, 2))).should_be(0); }
-            test "copy_of_range past the end" { expect_throws<out_of_bounds_exception>() { arrays<int>.copy_of_range(b, 3, 6); }; }
-            test "copy_of_range from > to" { expect_throws<out_of_bounds_exception>() { arrays<int>.copy_of_range(b, 3, 2); }; }
+            test "copy_of zero" { expect(sizeof(arrays<int_ref>.copy_of(b, 0))).should_be(0); }
+            test "copy_of negative" { expect_throws<illegal_argument_exception>() { arrays<int_ref>.copy_of(b, 0 - 1); }; }
+            test "copy_of_range" { expect(join(arrays<int_ref>.copy_of_range(b, 1, 4))).should_be("2,5,1"); }
+            test "copy_of_range empty" { expect(sizeof(arrays<int_ref>.copy_of_range(b, 2, 2))).should_be(0); }
+            test "copy_of_range past the end" { expect_throws<out_of_bounds_exception>() { arrays<int_ref>.copy_of_range(b, 3, 6); }; }
+            test "copy_of_range from > to" { expect_throws<out_of_bounds_exception>() { arrays<int_ref>.copy_of_range(b, 3, 2); }; }
         }
         test "concat" {
             two := two_ints();
             three := three_ints();
-            arrays<int>.sort(two, ascending);
-            arrays<int>.sort(three, ascending);
-            expect(join(arrays<int>.concat(two, three))).should_be("1,2,1,2,3");
+            arrays<int_ref>.sort(two, ascending);
+            arrays<int_ref>.sort(three, ascending);
+            expect(join(arrays<int_ref>.concat(two, three))).should_be("1,2,1,2,3");
         }
         test "concat with empty" {
             two := two_ints();
-            arrays<int>.sort(two, ascending);
-            expect(join(arrays<int>.concat(new int[0], two))).should_be("1,2");
+            arrays<int_ref>.sort(two, ascending);
+            expect(join(arrays<int_ref>.concat(new int_ref[0], two))).should_be("1,2");
         }
 
         // searching and aggregates, in 7,3,7,5,3
         tests "searching" {
-            d : int[];
+            d : int_ref[];
             words : string[];
             before_each {
                 d = ints(7, 3, 7, 5, 3);
                 words = new string[] { "pear", "fig", "apple" };
             }
 
-            test "index_of" { expect(arrays<int>.index_of(d, 3)).should_be(1); }
-            test "index_of first element" { expect(arrays<int>.index_of(d, 7)).should_be(0); }
-            test "index_of missing" { expect(arrays<int>.index_of(d, 9)).should_be(0 - 1); }
-            test "last_index_of" { expect(arrays<int>.last_index_of(d, 7)).should_be(2); }
-            test "last_index_of missing" { expect(arrays<int>.last_index_of(d, 9)).should_be(0 - 1); }
-            test "contains" { expect(arrays<int>.contains(d, 5)); }
-            test "contains missing" { expect_false(arrays<int>.contains(d, 6)); }
-            test "count" { expect(arrays<int>.count(d, 7)).should_be(2); }
-            test "count missing" { expect(arrays<int>.count(d, 8)).should_be(0); }
+            test "index_of" { expect(arrays<int_ref>.index_of(d, 3)).should_be(1); }
+            test "index_of first element" { expect(arrays<int_ref>.index_of(d, 7)).should_be(0); }
+            test "index_of missing" { expect(arrays<int_ref>.index_of(d, 9)).should_be(0 - 1); }
+            test "last_index_of" { expect(arrays<int_ref>.last_index_of(d, 7)).should_be(2); }
+            test "last_index_of missing" { expect(arrays<int_ref>.last_index_of(d, 9)).should_be(0 - 1); }
+            test "contains" { expect(arrays<int_ref>.contains(d, 5)); }
+            test "contains missing" { expect_false(arrays<int_ref>.contains(d, 6)); }
+            test "count" { expect(arrays<int_ref>.count(d, 7)).should_be(2); }
+            test "count missing" { expect(arrays<int_ref>.count(d, 8)).should_be(0); }
             test "index_of compares strings by value" { expect(arrays<string>.index_of(words, "f" + "ig")).should_be(1); }
 
             // aggregates
-            test "min" { expect(arrays<int>.min(d, ascending).value).should_be(3); }
-            test "max" { expect(arrays<int>.max(d, ascending).value).should_be(7); }
-            test "min with the comparison turned around" { expect(arrays<int>.min(d, descending).value).should_be(7); }
-            test "max by length" { expect(arrays<string>.max(words, { x: string, y: string -> (decimal) return x.size() - y.size(); })).should_be("apple"); }
-            test "sum_of" { expect(arrays<int>.sum_of(d, { n: int -> (decimal) return n.value; })).should_be(25); }
+            test "min" { expect(arrays<int_ref>.min(d, ascending).value).should_be(3); }
+            test "max" { expect(arrays<int_ref>.max(d, ascending).value).should_be(7); }
+            test "min with the comparison turned around" { expect(arrays<int_ref>.min(d, descending).value).should_be(7); }
+            test "max by length" { expect(arrays<string>.max(words, { x: string, y: string -> (double) return x.size() - y.size(); })).should_be("apple"); }
+            test "sum_of" { expect(arrays<int_ref>.sum_of(d, { n: int_ref -> (double) return n.value; })).should_be(25); }
 
             // to and from list
             test "to_list" {
-                as_list := arrays<int>.to_list(d);
+                as_list := arrays<int_ref>.to_list(d);
                 expect(as_list.size()).named("size").should_be(5);
                 expect(as_list.at(3).value).named("[3]").should_be(5);
             }
-            test "from_list" { expect(join(arrays<int>.from_list(arrays<int>.to_list(d)))).should_be("7,3,7,5,3"); }
+            test "from_list" { expect(join(arrays<int_ref>.from_list(arrays<int_ref>.to_list(d)))).should_be("7,3,7,5,3"); }
         }
-        test "sum_of empty" { expect(arrays<int>.sum_of(new int[0], { n: int -> (decimal) return n.value; })).should_be(0); }
-        test "min of empty" { expect_throws<illegal_argument_exception>() { arrays<int>.min(new int[0], ascending); }; }
-        test "max of empty" { expect_throws<illegal_argument_exception>() { arrays<int>.max(new int[0], ascending); }; }
+        test "sum_of empty" { expect(arrays<int_ref>.sum_of(new int_ref[0], { n: int_ref -> (double) return n.value; })).should_be(0); }
+        test "min of empty" { expect_throws<illegal_argument_exception>() { arrays<int_ref>.min(new int_ref[0], ascending); }; }
+        test "max of empty" { expect_throws<illegal_argument_exception>() { arrays<int_ref>.max(new int_ref[0], ascending); }; }
 
         // equals
-        test "equals same contents" { expect(arrays<int>.equals(ints(1, 2, 3, 4, 5), ints(1, 2, 3, 4, 5))); }
-        test "equals one difference" { expect_false(arrays<int>.equals(ints(1, 2, 3, 4, 5), ints(1, 2, 3, 4, 6))); }
-        test "equals different length" { expect_false(arrays<int>.equals(two_ints(), three_ints())); }
-        test "equals both empty" { expect(arrays<int>.equals(new int[0], new int[0])); }
+        test "equals same contents" { expect(arrays<int_ref>.equals(ints(1, 2, 3, 4, 5), ints(1, 2, 3, 4, 5))); }
+        test "equals one difference" { expect_false(arrays<int_ref>.equals(ints(1, 2, 3, 4, 5), ints(1, 2, 3, 4, 6))); }
+        test "equals different length" { expect_false(arrays<int_ref>.equals(two_ints(), three_ints())); }
+        test "equals both empty" { expect(arrays<int_ref>.equals(new int_ref[0], new int_ref[0])); }
 
-        test "from_list of an empty list" { expect(sizeof(arrays<int>.from_list(new list<int>()))).should_be(0); }
+        test "from_list of an empty list" { expect(sizeof(arrays<int_ref>.from_list(new list<int_ref>()))).should_be(0); }
 
         // scale: 5000 pseudo random numbers
         tests "sort_5000" {
-            big : int[];
+            big : int_ref[];
             before_each {
                 big = random_ints(5000, 31337);
-                arrays<int>.sort(big, ascending);
+                arrays<int_ref>.sort(big, ascending);
             }
 
             test "sort 5000: ascending, nothing lost or invented" {
-                sum_before : decimal = 0;
+                sum_before : double = 0;
                 unsorted := random_ints(5000, 31337);
-                for(i : decimal = 0; i < 5000; i++) sum_before += unsorted[i].value;
-                sum_after : decimal = big[0].value;
-                for(i : decimal = 1; i < 5000; i++) {
+                for(i : double = 0; i < 5000; i++) sum_before += unsorted[i].value;
+                sum_after : double = big[0].value;
+                for(i : double = 1; i < 5000; i++) {
                     expect(big[i].value).named("element " + i).should_be_at_least(big[i - 1].value);
                     sum_after += big[i].value;
                 }
                 expect(sum_after).named("sum").should_be(sum_before);
             }
-            test "sort 5000: is_sorted" { expect(arrays<int>.is_sorted(big, ascending)); }
+            test "sort 5000: is_sorted" { expect(arrays<int_ref>.is_sorted(big, ascending)); }
             test "sort 5000: binary_search finds elements" {
-                for(i : decimal = 0; i < 5000; i += 97) {
-                    at : decimal = arrays<int>.binary_search(big, big[i], ascending);
+                for(i : double = 0; i < 5000; i += 97) {
+                    at : double = arrays<int_ref>.binary_search(big, big[i], ascending);
                     expect(at).named("search for element " + i).should_be_at_least(0);
                     expect(big[at].value).named("what the search for element " + i + " found").should_be(big[i].value);
                 }
             }
             // already sorted and reversed input
             test "sort 5000: sorted input stays sorted" {
-                arrays<int>.sort(big, ascending);
-                expect(arrays<int>.is_sorted(big, ascending));
+                arrays<int_ref>.sort(big, ascending);
+                expect(arrays<int_ref>.is_sorted(big, ascending));
             }
             test "sort 5000: reversed, largest first" {
-                arrays<int>.sort(big, descending);
-                expect(arrays<int>.is_sorted(big, descending));
+                arrays<int_ref>.sort(big, descending);
+                expect(arrays<int_ref>.is_sorted(big, descending));
                 expect_true(big[0].value >= big[4999].value);
             }
         }
@@ -322,13 +322,13 @@ tests "suite.library.collections.arrays" {
         }
 
         test "var sort empty" {
-            none := new decimal[0];
+            none := new double[0];
             var_arrays.sort(none);
             expect(sizeof(none)).should_be(0);
         }
-        test "var is_sorted empty" { expect(var_arrays.is_sorted(new decimal[0])); }
+        test "var is_sorted empty" { expect(var_arrays.is_sorted(new double[0])); }
         test "var sort of three (odd number of merge passes)" {
-            three := new decimal[3];
+            three := new double[3];
             three[0] = 3; three[1] = 1; three[2] = 2;
             var_arrays.sort(three);
             expect(join_vars(three)).should_be("1,2,3");
@@ -354,7 +354,7 @@ tests "suite.library.collections.arrays" {
         }
 
         tests "binary_search" {
-            c : decimal[];
+            c : double[];
             before_each { c = vars(1, 2, 3, 4, 5); }
 
             test "var binary_search first" { expect(var_arrays.binary_search(c, 1)).should_be(0); }
@@ -368,17 +368,17 @@ tests "suite.library.collections.arrays" {
                 expect(join_vars(c)).should_be("5,4,3,2,1");
             }
         }
-        test "var binary_search empty" { expect(var_arrays.binary_search(new decimal[0], 6)).should_be(0 - 1); }
+        test "var binary_search empty" { expect(var_arrays.binary_search(new double[0], 6)).should_be(0 - 1); }
 
         test "var fill" {
-            filled := new decimal[3];
+            filled := new double[3];
             var_arrays.fill(filled, 7);
             expect(join_vars(filled)).should_be("7,7,7");
         }
 
         // copies, searching and aggregates, in 4,2,5,1,3
         tests "unsorted" {
-            b : decimal[];
+            b : double[];
             before_each { b = vars(4, 2, 5, 1, 3); }
 
             test "var copy_of shorter" { expect(join_vars(var_arrays.copy_of(b, 2))).should_be("4,2"); }
@@ -398,38 +398,38 @@ tests "suite.library.collections.arrays" {
             test "var sum" { expect(var_arrays.sum(b)).should_be(15); }
             test "var average" { expect(var_arrays.average(b)).should_be(3); }
             test "var average with a fraction" { expect(var_arrays.average(var_arrays.copy_of(b, 2))).should_be(3); }
-            test "var equals different length" { expect_false(var_arrays.equals(b, new decimal[0])); }
+            test "var equals different length" { expect_false(var_arrays.equals(b, new double[0])); }
             test "var to_list" {
                 boxed := var_arrays.to_list(b);
                 expect(boxed.size()).named("size").should_be(5);
                 expect(boxed.at(2).value).named("[2]").should_be(5);
             }
         }
-        test "var sum empty" { expect(var_arrays.sum(new decimal[0])).should_be(0); }
-        test "var min of empty" { expect_throws<illegal_argument_exception>() { var_arrays.min(new decimal[0]); }; }
-        test "var max of empty" { expect_throws<illegal_argument_exception>() { var_arrays.max(new decimal[0]); }; }
-        test "var average of empty" { expect_throws<illegal_argument_exception>() { var_arrays.average(new decimal[0]); }; }
+        test "var sum empty" { expect(var_arrays.sum(new double[0])).should_be(0); }
+        test "var min of empty" { expect_throws<illegal_argument_exception>() { var_arrays.min(new double[0]); }; }
+        test "var max of empty" { expect_throws<illegal_argument_exception>() { var_arrays.max(new double[0]); }; }
+        test "var average of empty" { expect_throws<illegal_argument_exception>() { var_arrays.average(new double[0]); }; }
 
         test "var equals" { expect(var_arrays.equals(vars(1, 2, 3, 4, 5), vars(1, 2, 3, 4, 5))); }
         test "var equals one difference" { expect_false(var_arrays.equals(vars(1, 2, 3, 4, 5), vars(1, 2, 0, 4, 5))); }
 
         // scale: 5000 pseudo random numbers, checked for order and for the same sum
         tests "sort_5000" {
-            big : decimal[];
+            big : double[];
             before_each {
                 big = random_vars(5000, 777);
                 var_arrays.sort(big);
             }
 
             test "var sort 5000: ascending" {
-                for(i : decimal = 1; i < 5000; i++) {
+                for(i : double = 1; i < 5000; i++) {
                     expect(big[i]).named("element " + i).should_be_at_least(big[i - 1]);
                 }
             }
             test "var sort 5000: same sum" {
-                sum_before : decimal = 0;
+                sum_before : double = 0;
                 unsorted := random_vars(5000, 777);
-                for(i : decimal = 0; i < 5000; i++) sum_before += unsorted[i];
+                for(i : double = 0; i < 5000; i++) sum_before += unsorted[i];
                 expect(var_arrays.sum(big)).should_be(sum_before);
             }
             test "var sort 5000: min is first" { expect(var_arrays.min(big)).should_be(big[0]); }

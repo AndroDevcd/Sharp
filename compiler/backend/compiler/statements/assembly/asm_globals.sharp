@@ -40,7 +40,7 @@ import (
  * rule as for a generic function used as a value. (The C++ compiler: "attempt
  * to get address of a member `first` when none were found".)
  *
- * W1042: an operand that names an OVERLOADED function (`[h]` with `h(_int64)`
+ * W1042: an operand that names an OVERLOADED function (`[h]` with `h(long)`
  * and `h(string)`) is the address of ONE function, and nothing in the operand
  * says which. The first declared is taken, as in the C++ compiler, and the
  * warning says which one that is. (The C++ compiler also reads `[h + 1]` as
@@ -56,14 +56,14 @@ import (
  * The module whose globals `$m#__srt_global` names, or null when the type
  * written in the operand is anything else (a real class, a misspelling).
  */
-def module_of_globals(context: analysis_context, type_node: _int64) : sharp_module? {
+def module_of_globals(context: analysis_context, type_node: long) : sharp_module? {
     tree : syntax_tree = context.tree;
     if(tree.child_of_kind(type_node, N_ARRAY_SUFFIX) >= 0 || tree.child_of_kind(type_node, N_NULLABLE) >= 0) { return null; }
-    name_node : _int64 = tree.child_of_kind(type_node, N_TYPE_NAME);
+    name_node : long = tree.child_of_kind(type_node, N_TYPE_NAME);
     if(name_node < 0) { return null; }
     // `$m#__srt_global`: a module path, then the one word. `$__srt_global`: the word alone.
-    path : _int64 = 0 - 1;
-    part : _int64 = tree.first_child!![name_node];
+    path : long = 0 - 1;
+    part : long = tree.first_child!![name_node];
     if(part >= 0 && tree.kinds!![part] == N_MODULE_PATH) {
         path = part;
         part = tree.next_sibling!![path];
@@ -76,7 +76,7 @@ def module_of_globals(context: analysis_context, type_node: _int64) : sharp_modu
 }
 
 /** `$m#__srt_global[name]`: a global variable or global function of module `m`, or E0923 */
-def global_operand(context: analysis_context, module: sharp_module, type_node: _int64, member_node: _int64) : bound_asm_operand {
+def global_operand(context: analysis_context, module: sharp_module, type_node: long, member_node: long) : bound_asm_operand {
     failed := new bound_asm_operand(ASM_NUMBER);
     if(member_node < 0) {
         d := problem_over(context, "E0923", "`$$" + module.name + "#__srt_global` is not a class", type_node);
@@ -91,7 +91,7 @@ def global_operand(context: analysis_context, module: sharp_module, type_node: _
     found := module.declared.find(name);
     functions := new list<sharp_function>();
     if(found != null) {
-        for(i : _int64 = 0; i < found!!.size(); i++) {
+        for(i : long = 0; i < found!!.size(); i++) {
             declared := found!!.at(i);
             if(declared.kind == D_FIELD) {
                 made := new bound_asm_operand(ASM_FIELD);
@@ -107,10 +107,10 @@ def global_operand(context: analysis_context, module: sharp_module, type_node: _
     d.with_label("not declared outside a class in `" + module.name + "`");
     d.with_note("`$$module#__srt_global[name]` names a function or a variable declared at the top level of that module (not in a class)");
     known := new list<string>();
-    for(i : _int64 = 0; i < module.functions.size(); i++) {
+    for(i : long = 0; i < module.functions.size(); i++) {
         if(module.functions.at(i).extension_of == null) { known.add(module.functions.at(i).name); }
     }
-    for(i : _int64 = 0; i < module.fields.size(); i++) { known.add(module.fields.at(i).name); }
+    for(i : long = 0; i < module.fields.size(); i++) { known.add(module.fields.at(i).name); }
     suggestion := did_you_mean(closest_names(name, known, 3));
     if(sizeof(suggestion.data) > 0) { d.with_help(suggestion); }
     else { d.with_help("for a member of a class write `$$" + module.name + "#<class>[" + name + "]`; for a local variable `[" + name + "]`"); }
@@ -122,10 +122,10 @@ def global_operand(context: analysis_context, module: sharp_module, type_node: _
  * The address of a function an operand names: the first one declared, with
  * W1042 when there are several and the operand cannot say which.
  */
-def function_address(context: analysis_context, name: string, named: list<sharp_function>, node: _int64) : bound_asm_operand {
+def function_address(context: analysis_context, name: string, named: list<sharp_function>, node: long) : bound_asm_operand {
     // a generic function has no address: only the others can be meant
     functions := new list<sharp_function>();
-    for(i : _int64 = 0; i < named.size(); i++) {
+    for(i : long = 0; i < named.size(); i++) {
         if(!named.at(i).is_generic()) { functions.add(named.at(i)); }
     }
     if(functions.size() == 0) {
@@ -148,7 +148,7 @@ def function_address(context: analysis_context, name: string, named: list<sharp_
 }
 
 /** E0805: the operand names a generic function, which is no one function */
-def report_address_of_generic(context: analysis_context, function: sharp_function, node: _int64) {
+def report_address_of_generic(context: analysis_context, function: sharp_function, node: long) {
     d := problem_at(context, "E0805", "`" + function.name + "` is a generic function: it has no address", node);
     d.with_label("which `" + function.name + "<...>` is meant?");
     d.with_related_place(place_of_declaration(function, "declared here with type parameters"));

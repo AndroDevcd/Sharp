@@ -12,7 +12,7 @@ import (
  * DEAD FIELD STORES: a field of a new object that is stored twice before anyone can read it is stored once
  *
  *      new_object  %4, main#point
- *      set_field   %4.x, %7        x : _int64 = 0;         the field's start value, written by the class
+ *      set_field   %4.x, %7        x : long = 0;         the field's start value, written by the class
  *      set_field   %4.y, %7
  *      set_field   %4.x, %1        self->x = x;            the constructor, a moment later
  *      set_field   %4.y, %2
@@ -35,32 +35,32 @@ import (
  * needs none of this: its stores become copies, which dead-store removal takes.
  * This is for the objects that stay.)
  */
-def remove_dead_field_stores(analyses: function_analyses) : _int64 {
+def remove_dead_field_stores(analyses: function_analyses) : long {
     code := analyses.code;
     if(code.tries.size() > 0) { return 0; }
-    count : _int64 = code.instructions.size();
-    any : _int64 = 0;
-    for(i : _int64 = 0; i < count && any == 0; i++) {
+    count : long = code.instructions.size();
+    any : long = 0;
+    for(i : long = 0; i < count && any == 0; i++) {
         if(code.instructions.at(i).kind == IR_NEW_OBJECT) { any = 1; }
     }
     if(any == 0) { return 0; }
     graph := analyses.graph();
-    dead := new _int8[count + 1];
-    found : _int64 = 0;
+    dead := new char[count + 1];
+    found : long = 0;
     fields := new list<sharp_declaration>();
     stored_at := new number_list();
-    for(i : _int64 = 0; i < count; i++) {
+    for(i : long = 0; i < count; i++) {
         made := code.instructions.at(i);
         if(made.kind != IR_NEW_OBJECT || made.target < 0) { continue; }
-        fresh : _int64 = made.target;
+        fresh : long = made.target;
         fields.clear();
         stored_at.count = 0;
-        last : _int64 = graph.ends[graph.block_of[i]];
-        for(j : _int64 = i + 1; j < last; j++) {
+        last : long = graph.ends[graph.block_of[i]];
+        for(j : long = i + 1; j < last; j++) {
             next := code.instructions.at(j);
             if(slot_written(next) == fresh) { break; }
             if(next.kind == IR_SET_FIELD && next.first == fresh && next.second != fresh && next.declaration != null) {
-                place : _int64 = place_of_field(fields, next.declaration!!);
+                place : long = place_of_field(fields, next.declaration!!);
                 if(place < 0) {
                     fields.add(next.declaration!!);
                     stored_at.add(j);
@@ -76,7 +76,7 @@ def remove_dead_field_stores(analyses: function_analyses) : _int64 {
     }
     if(found == 0) { return 0; }
     removed := new number_list();
-    for(i : _int64 = 0; i < count; i++) { if(dead[i] == 1) { removed.add(i); } }
+    for(i : long = 0; i < count; i++) { if(dead[i] == 1) { removed.add(i); } }
     remove_instructions(code, removed);
     analyses.changed();
     return found;

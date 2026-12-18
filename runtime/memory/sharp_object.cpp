@@ -144,22 +144,22 @@ static sharp_object* new_object_of(size_t dataBytes, bool unsafe) {
 
 sharp_object* create_static_object(sharp_class* sc) {
     TELEMETRY_COUNT(tm_objects_created)
-    // every slot starts as zero bits: 0 for an integer field, 0.0 for a decimal field, null for a
-    // reference (see "THE SLOTS OF A CLASS INSTANCE" in sharp_object.h)
-    auto o = new_object_of(sizeof(object) * (size_t) sc->staticFields, false);
-    object_heap::describe(o, sc->staticFields, object_kind::statics, type_class, sc->address);
+    // every field starts as zero bits: 0 for an integer field, 0.0 for a decimal field, null for a
+    // reference (see "THE FIELDS OF A CLASS INSTANCE" in sharp_object.h)
+    auto o = new_object_of(sizeof(object) * (size_t) sc->staticWords, false);
+    object_heap::describe(o, sc->staticWords, object_kind::statics, type_class, sc->address);
     return o;
 }
 
 sharp_object* create_object(sharp_class* sc, bool unsafe) {
     TELEMETRY_COUNT(tm_objects_created)
     // (its block's size class was worked out when the program was loaded: memory/heap.h)
-    size_t dataBytes = sizeof(object) * (size_t) sc->instanceFields;
+    size_t dataBytes = sizeof(object) * (size_t) sc->instanceWords;
     sharp_object *o;
     if(sc->size_class != NOT_A_SIZE_CLASS) o = new_object(block_in_class(sc->size_class, unsafe), dataBytes, false);
     else o = new_object_of(dataBytes, unsafe);
 
-    object_heap::describe(o, sc->instanceFields, object_kind::instance, type_class, sc->address);
+    object_heap::describe(o, sc->instanceWords, object_kind::instance, type_class, sc->address);
     return o;
 }
 

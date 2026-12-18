@@ -66,6 +66,7 @@ def check_program(session: analysis_session) : analysed_program {
     record_usage(session, analysed);
     check_required_values(session, analysed);
     report_unused(session, analysed);
+    report_unshared_boxes(session, analysed);
     count_problems(analysed, session.problems);
     // what the driver left for later is made ready when code generation keeps it (library_on_demand.sharp)
     if(session.prog.library_on_demand == 1) { analysed.late = new library_on_demand(session, analysed); }
@@ -76,14 +77,14 @@ def check_program(session: analysis_session) : analysed_program {
 def collect_what_was_analysed(session: analysis_session, analysed: analysed_program) {
     prog : sharp_program = session.prog;
     functions : list<sharp_function> = session.analysed_functions;
-    for(i : _int64 = 0; i < functions.size(); i++) {
+    for(i : long = 0; i < functions.size(); i++) {
         function := functions.at(i);
         analysed.functions.add(function);
         if(function.is_lambda == 1) { analysed.lambdas.add(function); }
     }
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) { analysed.modules.add(prog.module_list.at(i)); }
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) { add_if_analysed(analysed, prog.all_classes.at(i)); }
-    for(i : _int64 = 0; i < prog.generic_instances.size(); i++) { add_if_analysed(analysed, prog.generic_instances.at(i)); }
+    for(i : long = 0; i < prog.module_list.size(); i++) { analysed.modules.add(prog.module_list.at(i)); }
+    for(i : long = 0; i < prog.all_classes.size(); i++) { add_if_analysed(analysed, prog.all_classes.at(i)); }
+    for(i : long = 0; i < prog.generic_instances.size(); i++) { add_if_analysed(analysed, prog.generic_instances.at(i)); }
 }
 
 /** a class goes to the code generator when its members were analysed: a real class, not a blueprint */
@@ -101,7 +102,7 @@ def add_if_analysed(analysed: analysed_program, declared: sharp_class) {
 def count_problems(analysed: analysed_program, found: list<diagnostic>) {
     analysed.errors = 0;
     analysed.warnings = 0;
-    for(i : _int64 = 0; i < found.size(); i++) {
+    for(i : long = 0; i < found.size(); i++) {
         if(found.at(i).severity == SEVERITY_WARNING) { analysed.warnings++; }
         else { analysed.errors++; }
     }

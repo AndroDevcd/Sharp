@@ -64,9 +64,9 @@ class Candidate(
     val hasParameters: Boolean = false,
     /** The module to add to the file's imports when this item is chosen. */
     val importModule: String? = null,
-    /** For OVERRIDE: the signature the member is written with (`now_ms() : _int64`, type arguments put in). */
+    /** For OVERRIDE: the signature the member is written with (`now_ms() : long`, type arguments put in). */
     val writes: String? = null,
-    /** The item's text in the list when it is not just the name (`override def now_ms() : _int64 {...}`). */
+    /** The item's text in the list when it is not just the name (`override def now_ms() : long {...}`). */
     val shownAs: String? = null,
 )
 

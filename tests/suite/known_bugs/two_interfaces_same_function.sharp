@@ -12,13 +12,13 @@ import ( std.io )
  * The second interface's own functions (`only_second`) work. Run by hand:  sharp two_interfaces_same_function  (after sharpc).
  * std.net.api works around it: memory_backend and redis_backend give `cas()` / `counters()` views, one class for each interface.
  */
-interface first { def same() : _int64; def only_first() : _int64; }
-interface second { def same() : _int64; def only_second() : _int64; }
+interface first { def same() : long; def only_first() : long; }
+interface second { def same() : long; def only_second() : long; }
 
 class both : first, second {
-    override def same() : _int64 { return 7; }
-    override def only_first() : _int64 { return 1; }
-    override def only_second() : _int64 { return 2; }
+    override def same() : long { return 7; }
+    override def only_first() : long { return 1; }
+    override def only_second() : long { return 2; }
 }
 
 def main(args: string[]) {

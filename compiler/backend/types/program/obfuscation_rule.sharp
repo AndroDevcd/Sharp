@@ -26,19 +26,19 @@ import (
  * `sharp_program.obfuscation_rules`, in the order written; they matter to
  * code generation alone.
  */
-const OBFUSCATE_PLAIN          : _int64 = 0;    // obfuscate { }
-const OBFUSCATE_KEEP           : _int64 = 1;    // obfuscate -keep { }
-const OBFUSCATE_KEEP_INCLUSIVE : _int64 = 2;    // obfuscate -keep_inclusive { }
-const OBFUSCATE_INCLUSIVE      : _int64 = 3;    // obfuscate -inclusive { }
+const OBFUSCATE_PLAIN          : long = 0;    // obfuscate { }
+const OBFUSCATE_KEEP           : long = 1;    // obfuscate -keep { }
+const OBFUSCATE_KEEP_INCLUSIVE : long = 2;    // obfuscate -keep_inclusive { }
+const OBFUSCATE_INCLUSIVE      : long = 3;    // obfuscate -inclusive { }
 
 class obfuscation_rule {
-    mode : _int64;                      // OBFUSCATE_...
+    mode : long;                      // OBFUSCATE_...
     module : sharp_module?;             // "std.io": a whole module; null when a declaration is named
     declaration : sharp_declaration?;   // the class, field or function named; null when a module is
     unit : source_unit;
-    node : _int64;                      // the N_OBFUSCATE_ELEMENT
+    node : long;                      // the N_OBFUSCATE_ELEMENT
 
-    obfuscation_rule(mode: _int64, unit: source_unit, node: _int64) {
+    obfuscation_rule(mode: long, unit: source_unit, node: long) {
         self->mode = mode;
         self->unit = unit;
         self->node = node;

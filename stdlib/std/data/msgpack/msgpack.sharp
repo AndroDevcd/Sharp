@@ -5,7 +5,7 @@ import ( std.io )
 /**
  * MessagePack in one place: a json_value to bytes and back.
  *
- *     bytes := msgpack.encode(doc);                    // _int8[]
+ *     bytes := msgpack.encode(doc);                    // char[]
  *     doc := msgpack.decode(bytes);
  *     msgpack.save(doc, new file("data.msgpack"));
  *     doc := msgpack.load(new file("data.msgpack"));
@@ -23,17 +23,17 @@ import ( std.io )
  */
 class msgpack {
     /** the MessagePack bytes of `value` */
-    static def encode(value: json_value) : _int8[] {
+    static def encode(value: json_value) : char[] {
         return msgpack_writer.encode(value);
     }
 
     /** the one value in `bytes`. Throws msgpack_exception for bytes that are not MessagePack, or when more than one value is there. */
-    static def decode(bytes: _int8[]) : json_value {
+    static def decode(bytes: char[]) : json_value {
         return msgpack_reader.decode(bytes);
     }
 
     /** all the values in `bytes`, in order */
-    static def decode_all(bytes: _int8[]) : list<json_value> {
+    static def decode_all(bytes: char[]) : list<json_value> {
         return msgpack_reader.decode_all(bytes);
     }
 

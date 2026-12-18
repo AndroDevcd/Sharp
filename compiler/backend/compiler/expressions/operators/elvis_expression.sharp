@@ -29,10 +29,10 @@ import (
  *
  *      C++ comparison: compiler/expressions/elvis_expression.cpp.
  */
-def analyse_elvis(context: analysis_context, node: _int64) : bound_expression {
+def analyse_elvis(context: analysis_context, node: long) : bound_expression {
     tree : syntax_tree = context.tree;
-    value_node : _int64 = tree.first_child!![node];
-    fallback_node : _int64 = second_child_of(context, node);
+    value_node : long = tree.first_child!![node];
+    fallback_node : long = second_child_of(context, node);
     error_type : resolved_type = context.session.types.error_type;
     if(value_node < 0 || fallback_node < 0) { return new bound_error(context.unit, node, error_type); }
 
@@ -68,7 +68,7 @@ def analyse_elvis(context: analysis_context, node: _int64) : bound_expression {
     }
 
     result_type : resolved_type = type;
-    certain : _int64 = !fallback.type.can_be_null();
+    certain : long = !fallback.type.can_be_null();
     if(certain == 1) { result_type = type.as_non_null(); }
     if(how.kind != CONV_IDENTITY && how.kind != CONV_ERROR) { fallback = new bound_conversion(fallback, how); }
     if(type.is_nullable_number()) {
@@ -82,6 +82,6 @@ def analyse_elvis(context: analysis_context, node: _int64) : bound_expression {
 }
 
 /** is `value` a `?.` chain that ends in a plain number (the case W1027 warns about)? */
-def is_number_through_safe_navigation(value: bound_expression) : _int64 {
+def is_number_through_safe_navigation(value: bound_expression) : long {
     return value.kind == BX_SAFE_NAVIGATION && value.type.is_number();
 }

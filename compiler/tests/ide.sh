@@ -104,13 +104,13 @@ def write(name, data):
     with open(os.path.join(work, name), "wb") as handle:
         handle.write(data)
 # a lone carriage return (the old Mac line end) between the first lines, then ordinary line ends
-write("lone_cr.sharp", b"mod lone_cr;\r\rdef f() : _int64 {\r    return missing_cr;\n}\n")
+write("lone_cr.sharp", b"mod lone_cr;\r\rdef f() : long {\r    return missing_cr;\n}\n")
 # bytes that are not UTF-8: two stray bytes, a two-byte character cut short, a four-byte character cut short
-write("bad_bytes.sharp", b"mod bad_bytes;\n\n// bad bytes: \xff\xfe \xc3( \xf0\x9f end\ndef f() : _int64 {\n"
+write("bad_bytes.sharp", b"mod bad_bytes;\n\n// bad bytes: \xff\xfe \xc3( \xf0\x9f end\ndef f() : long {\n"
                          b"    text := \"caf\xc3\xa9 \xff\";\n    return missing_bad;\n}\n")
 # one class declared in two files of a module
-write("twin_a.sharp", b"mod twins;\n\nclass twin {\n    size : _int64 = 1;\n}\n")
-write("twin_b.sharp", b"mod twins;\n\nclass twin {\n    size : _int64 = 2;\n}\n")
+write("twin_a.sharp", b"mod twins;\n\nclass twin {\n    size : long = 1;\n}\n")
+write("twin_b.sharp", b"mod twins;\n\nclass twin {\n    size : long = 2;\n}\n")
 ODD
 
 echo "ide tests: compiling the samples with the standard library (about 5 seconds each)"
@@ -284,7 +284,7 @@ EOF
 else
     failed=$((failed+1)); echo "FAIL decl_ide_tests: the groups and tests in declarations.json: $out"
 fi
-printf 'mod ui_tests;\nimport ( std.testing )\ntests "ui" { test "opens" { count : _int64 = "many"; } }\n' > "$DECL/tests/ui.sharp"
+printf 'mod ui_tests;\nimport ( std.testing )\ntests "ui" { test "opens" { count : long = "many"; } }\n' > "$DECL/tests/ui.sharp"
 timeout -s KILL 300 "$SHARP" "$COMPILER" -P "$DECL" -ide "$WORK/decl_ide" 2>&1 | grep -v "^Executed in\|^vm exiting\|^$" > "$WORK/decl_ide_mistake.txt"
 if grep -q "^error\[E" "$WORK/decl_ide_mistake.txt" && grep -A1 "^error\[E" "$WORK/decl_ide_mistake.txt" | grep -q "tests/ui.sharp:3"; then
     passed=$((passed+1))

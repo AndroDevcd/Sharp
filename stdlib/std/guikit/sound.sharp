@@ -34,24 +34,24 @@ import (
  * (Web Audio: OscillatorNode, BiquadFilterNode and GainNode wired by hand.)
  */
 stable class sound {
-    static def hum(pitch: decimal) : voice {
+    static def hum(pitch: double) : voice {
         return new voice(sound_voice(0, pitch, pitch, 1));
     }
 
-    static def rumble(depth: decimal) : voice {
+    static def rumble(depth: double) : voice {
         return new voice(sound_voice(1, depth, depth, 1));
     }
 
     /** rings for about three seconds; ring(seconds) on the voice changes that */
-    static def chime(pitch: decimal) : voice {
+    static def chime(pitch: double) : voice {
         return new voice(sound_voice(2, pitch, pitch, 3));
     }
 
-    static def call(from: decimal, to: decimal, seconds: decimal) : voice {
+    static def call(from: double, to: double, seconds: double) : voice {
         return new voice(sound_voice(3, from, to, seconds));
     }
 
-    static def pops(pitch: decimal) : voice {
+    static def pops(pitch: double) : voice {
         made := new voice(sound_voice(4, pitch, pitch, 1));
         return made.every(0.5, 3);
     }
@@ -69,25 +69,25 @@ stable class sound {
 
 /** one voice of the program's sound (sound.hum(...), sound.chime(...) ...) */
 stable class voice {
-    private id : _int64 = 0;
-    private loud : decimal = 0.2;
-    private rest_least : decimal = 0;
-    private rest_most : decimal = 0;
+    private id : long = 0;
+    private loud : double = 0.2;
+    private rest_least : double = 0;
+    private rest_most : double = 0;
 
-    voice(made: _int64) {
+    voice(made: long) {
         id = made;
         sound_set(id, loud, rest_least, rest_most);
     }
 
     /** how loud: 0 silent, 1 as loud as it goes (a few voices together want 0.1 .. 0.4 each) */
-    def volume(level: decimal) : voice {
+    def volume(level: double) : voice {
         loud = level;
         sound_set(id, loud, rest_least, rest_most);
         return self;
     }
 
     /** it rests between soundings: at least `least` seconds, at most `most`, a different time every time */
-    def every(least: decimal, most: decimal) : voice {
+    def every(least: double, most: double) : voice {
         rest_least = least;
         rest_most = most;
         sound_set(id, loud, rest_least, rest_most);

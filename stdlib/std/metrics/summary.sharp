@@ -25,28 +25,28 @@ import ( std.io, std.math )
 class summary : metric_family {
     private metric_name : string = "";
     private metric_help : string = "";
-    private wanted : decimal[];
+    private wanted : double[];
     private parts : list<quantile_digest> = new list<quantile_digest>();
-    private head : _int64 = 0;                          // the part that takes observations
-    private head_since : _int64 = 0;                    // when it began (ms)
-    private part_ms : _int64 = 120000;
-    private compression : decimal = 100;
+    private head : long = 0;                          // the part that takes observations
+    private head_since : long = 0;                    // when it began (ms)
+    private part_ms : long = 120000;
+    private compression : double = 100;
     private began : bool = false;
     private guard : object = new _object_();
     private events : atomic_int = new atomic_int(0);
     private total : atomic_decimal = new atomic_decimal(0);
-    private time_source : ()(_int64)? = null;
+    private time_source : ()(long)? = null;
 
     /** a summary of the usual quantiles 0.5 0.9 0.99, in no registry */
     summary() {
-        setup(new decimal[] { 0.5, 0.9, 0.99 }, 600000, 5, 100);
+        setup(new double[] { 0.5, 0.9, 0.99 }, 600000, 5, 100);
     }
 
-    summary(quantiles: decimal[]) {
+    summary(quantiles: double[]) {
         setup(quantiles, 600000, 5, 100);
     }
 
-    summary(name: string, help: string, quantiles: decimal[]) {
+    summary(name: string, help: string, quantiles: double[]) {
         metric_rules.check_metric_name(name);
         metric_name = name;
         metric_help = help;
@@ -54,44 +54,44 @@ class summary : metric_family {
     }
 
     /** a summary with the whole window (`window_ms`, in `age_buckets` parts) and the digest's `compression` said */
-    summary(name: string, help: string, quantiles: decimal[], window_ms: _int64, age_buckets: _int64, compression: decimal) {
+    summary(name: string, help: string, quantiles: double[], window_ms: long, age_buckets: long, compression: double) {
         if(sizeof(name.data) > 0) { metric_rules.check_metric_name(name); }
         metric_name = name;
         metric_help = help;
         setup(quantiles, window_ms, age_buckets, compression);
     }
 
-    private def setup(quantiles: decimal[], window_ms: _int64, age_buckets: _int64, compression: decimal) {
+    private def setup(quantiles: double[], window_ms: long, age_buckets: long, compression: double) {
         if(age_buckets < 1 || age_buckets > 100) { throw new metrics_exception("age_buckets is 1 to 100, not " + age_buckets); }
         if(window_ms < age_buckets) { throw new metrics_exception("window_ms is too short for " + age_buckets + " parts: " + window_ms); }
-        for(i : _int64 = 0; i < sizeof(quantiles); i++) {
-            q : decimal = quantiles[i];
+        for(i : long = 0; i < sizeof(quantiles); i++) {
+            q : double = quantiles[i];
             if(q != q || q < 0 || q > 1) { throw new metrics_exception("a quantile is 0 to 1, not " + q); }
             if(i > 0 && q <= quantiles[i - 1]) { throw new metrics_exception("the quantiles must rise: " + q + " follows " + quantiles[i - 1]); }
         }
         wanted = quantiles;
         self->compression = compression;
         part_ms = window_ms / age_buckets;
-        for(i : _int64 = 0; i < age_buckets; i++) { parts.add(new quantile_digest(self->compression)); }
+        for(i : long = 0; i < age_buckets; i++) { parts.add(new quantile_digest(self->compression)); }
     }
 
     /** the time in milliseconds (the system clock without saying): for tests */
-    def set_clock(milliseconds: ()(_int64)) {
+    def set_clock(milliseconds: ()(long)) {
         time_source = milliseconds;
     }
 
-    private def now_ms() : _int64 {
+    private def now_ms() : long {
         if(time_source != null) { return time_source!!(); }
-        return nano_time().value / 1000000;
+        return nano_time() / 1000000;
     }
 
     /** (under guard) the head part is the one `now` lies in: parts that ended are emptied and passed */
-    private def advance(now: _int64) {
+    private def advance(now: long) {
         if(!began) { began = true; head_since = now; return; }
-        steps : _int64 = (now - head_since) / part_ms;
+        steps : long = (now - head_since) / part_ms;
         if(steps <= 0) { return; }
         if(steps > parts.size()) { steps = parts.size(); }
-        for(i : _int64 = 0; i < steps; i++) {
+        for(i : long = 0; i < steps; i++) {
             head = (head + 1) % parts.size();
             parts.at(head).clear();
         }
@@ -99,9 +99,9 @@ class summary : metric_family {
     }
 
     /** one observation (NaN is left out) */
-    def observe(value: decimal) {
+    def observe(value: double) {
         if(value != value) { return; }
-        now : _int64 = now_ms();
+        now : long = now_ms();
         lock(guard) {
             advance(now);
             parts.at(head).add(value);
@@ -112,29 +112,29 @@ class summary : metric_family {
 
     /** run `work` and observe how many seconds it took (also when it throws) */
     def time(work: ()()) {
-        began_at : _int64 = nano_time().value;
+        began_at : long = nano_time();
         try {
             work();
         } catch(problem: throwable) {
-            observe((nano_time().value - began_at) / 1000000000.0);
+            observe((nano_time() - began_at) / 1000000000.0);
             throw problem;
         }
-        observe((nano_time().value - began_at) / 1000000000.0);
+        observe((nano_time() - began_at) / 1000000000.0);
     }
 
-    def count() : _int64 { return events.read(); }
-    def sum() : decimal { return total.read(); }
+    def count() : long { return events.read(); }
+    def sum() : double { return total.read(); }
 
     /** the quantiles the exposition shows */
-    def quantiles() : decimal[] { return wanted; }
+    def quantiles() : double[] { return wanted; }
 
     /** the estimate of quantile `q` (0 to 1) over the window; NaN when the window holds nothing */
-    def quantile(q: decimal) : decimal {
+    def quantile(q: double) : double {
         merged := new quantile_digest(compression);
-        now : _int64 = now_ms();
+        now : long = now_ms();
         lock(guard) {
             advance(now);
-            for(i : _int64 = 0; i < parts.size(); i++) { merged.merge(parts.at(i)); }
+            for(i : long = 0; i < parts.size(); i++) { merged.merge(parts.at(i)); }
         }
         return merged.quantile(q);
     }
@@ -151,20 +151,20 @@ class summary : metric_family {
     /** (for summary_vec) the readings, each carrying the labels given */
     def collect_labelled(into: list<metric_sample>, names: list<string>, values: list<string>) {
         merged := new quantile_digest(compression);
-        now : _int64 = now_ms();
+        now : long = now_ms();
         lock(guard) {
             advance(now);
-            for(i : _int64 = 0; i < parts.size(); i++) { merged.merge(parts.at(i)); }
+            for(i : long = 0; i < parts.size(); i++) { merged.merge(parts.at(i)); }
         }
-        for(i : _int64 = 0; i < sizeof(wanted); i++) {
+        for(i : long = 0; i < sizeof(wanted); i++) {
             one := new metric_sample("", merged.quantile(wanted[i]));
-            for(k : _int64 = 0; k < names.size(); k++) { one.label(names.at(k), values.at(k)); }
+            for(k : long = 0; k < names.size(); k++) { one.label(names.at(k), values.at(k)); }
             one.label("quantile", metric_rules.number(wanted[i]));
             into.add(one);
         }
         sum_sample := new metric_sample("_sum", total.read());
         count_sample := new metric_sample("_count", events.read());
-        for(k : _int64 = 0; k < names.size(); k++) {
+        for(k : long = 0; k < names.size(); k++) {
             sum_sample.label(names.at(k), values.at(k));
             count_sample.label(names.at(k), values.at(k));
         }

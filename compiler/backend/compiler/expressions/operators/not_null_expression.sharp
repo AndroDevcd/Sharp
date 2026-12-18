@@ -29,8 +29,8 @@ import (
  *      C++ comparison: `compile_force_non_null_expression` in
  *      primary/primary_expression.cpp.
  */
-def analyse_not_null(context: analysis_context, node: _int64) : bound_expression {
-    value_node : _int64 = context.tree.first_child!![node];
+def analyse_not_null(context: analysis_context, node: long) : bound_expression {
+    value_node : long = context.tree.first_child!![node];
     if(value_node < 0) { return new bound_error(context.unit, node, context.session.types.error_type); }
     value := analyse_value(context, value_node, null);
     type : resolved_type = value.type;

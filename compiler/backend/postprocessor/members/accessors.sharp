@@ -39,17 +39,17 @@ import (
  *              (the C++ parser: "unexpected get declaration")
  */
 def check_accessors(prog: sharp_program, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+    for(i : long = 0; i < prog.module_list.size(); i++) {
         check_accessors_of(prog.module_list.at(i).fields, problems);
     }
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) {
+    for(i : long = 0; i < prog.all_classes.size(); i++) {
         check_accessors_of(prog.all_classes.at(i).fields, problems);
     }
 }
 
 /** the checks of this file for the fields of one module or one class */
 def check_accessors_of(fields: list<sharp_field>, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < fields.size(); i++) {
+    for(i : long = 0; i < fields.size(); i++) {
         field := fields.at(i);
         report_second_accessor(field, N_GETTER, "getter", "get", problems);
         report_second_accessor(field, N_SETTER, "setter", "set", problems);
@@ -76,7 +76,7 @@ def check_accessors_of(fields: list<sharp_field>, problems: list<diagnostic>) {
 
         if(field.getter != null) {
             getter : sharp_function = field.getter!!;
-            mine : _int64 = field.flags - (field.flags & FLAG_MUTATED);
+            mine : long = field.flags - (field.flags & FLAG_MUTATED);
             if(field.has(FLAG_LOCALIZED)) {
                 report_accessor_on_localized(field, getter, "getter", problems);
             } else if(getter.flags != mine) {
@@ -105,11 +105,11 @@ def report_accessor_on_localized(field: sharp_field, accessor: sharp_function, w
  * and one setter, so a second one is found in the tree: the field's node has
  * two children of that kind.
  */
-def report_second_accessor(field: sharp_field, node_kind: _int64, what: string, keyword: string, problems: list<diagnostic>) {
+def report_second_accessor(field: sharp_field, node_kind: long, what: string, keyword: string, problems: list<diagnostic>) {
     tree : syntax_tree = field.unit.parsed!!.tree;
-    first : _int64 = 0 - 1;
+    first : long = 0 - 1;
 
-    child : _int64 = tree.first_child!![field.node];
+    child : long = tree.first_child!![field.node];
     while(child >= 0) {
         if(tree.kinds!![child] == node_kind) {
             if(first < 0) {

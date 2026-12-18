@@ -32,17 +32,17 @@ class redis_slot {
 class redis_backend {
     private connector : ()(redis_client);
     private slots := new list<redis_slot>();
-    private turn : _int64 = 0;
+    private turn : long = 0;
 
     /** a backend that opens its connections with `connector` (it is called again for a connection that broke): `pool` of them */
-    redis_backend(connector: ()(redis_client), pool: _int64) {
+    redis_backend(connector: ()(redis_client), pool: long) {
         self->connector = connector;
-        size : _int64 = pool < 1 ? 1 : pool;
-        for(i : _int64 = 0; i < size; i++) { slots.add(new redis_slot()); }
+        size : long = pool < 1 ? 1 : pool;
+        for(i : long = 0; i < size; i++) { slots.add(new redis_slot()); }
     }
 
     /** the Redis at `address` (`redis://[user:password@]host[:port][/database]`, `rediss://` for TLS), `pool` connections */
-    static def at(address: string, pool: _int64) : redis_backend {
+    static def at(address: string, pool: long) : redis_backend {
         return new redis_backend({ -> (redis_client) return redis_client.open(address); }, pool);
     }
 
@@ -68,13 +68,13 @@ class redis_backend {
         slot.client = null;
     }
 
-    def update(key: string, ttl_ms: _int64, change: (string?)(string)) : string {
+    def update(key: string, ttl_ms: long, change: (string?)(string)) : string {
         slot := take_turn();
         kept : string? = null;
         lock(slot) {
             try {
                 client := connected(slot);
-                for(attempt : _int64 = 0; attempt < 64 && kept == null; attempt++) {
+                for(attempt : long = 0; attempt < 64 && kept == null; attempt++) {
                     watched := new list<list<string>>();
                     watched.add(redis_client.words2("WATCH", key));
                     watched.add(redis_client.words2("GET", key));
@@ -108,9 +108,9 @@ class redis_backend {
         return kept!!;
     }
 
-    def add(key: string, delta: _int64, ttl_ms: _int64) : _int64 {
+    def add(key: string, delta: long, ttl_ms: long) : long {
         slot := take_turn();
-        total : _int64 = 0;
+        total : long = 0;
         lock(slot) {
             try {
                 client := connected(slot);
@@ -128,9 +128,9 @@ class redis_backend {
         return total;
     }
 
-    def read(key: string) : _int64 {
+    def read(key: string) : long {
         slot := take_turn();
-        total : _int64 = 0;
+        total : long = 0;
         lock(slot) {
             try {
                 client := connected(slot);
@@ -144,9 +144,9 @@ class redis_backend {
         return total;
     }
 
-    def clock_ms() : _int64 {
+    def clock_ms() : long {
         slot := take_turn();
-        found : _int64 = 0;
+        found : long = 0;
         lock(slot) {
             try {
                 found = connected(slot).time_ms();
@@ -169,7 +169,7 @@ class redis_backend {
     }
 
     def close() {
-        for(i : _int64 = 0; i < slots.size(); i++) {
+        for(i : long = 0; i < slots.size(); i++) {
             slot := slots.at(i);
             lock(slot) { dropped(slot); }
         }
@@ -179,16 +179,16 @@ class redis_backend {
 class redis_cas_view : rate_cas_backend {
     private core : redis_backend;
     redis_cas_view(core: redis_backend) { self->core = core; }
-    override def update(key: string, ttl_ms: _int64, change: (string?)(string)) : string { return core.update(key, ttl_ms, change); }
-    override def clock_ms() : _int64 { return core.clock_ms(); }
+    override def update(key: string, ttl_ms: long, change: (string?)(string)) : string { return core.update(key, ttl_ms, change); }
+    override def clock_ms() : long { return core.clock_ms(); }
     override def close() { core.close(); }
 }
 
 class redis_counter_view : rate_counter_backend {
     private core : redis_backend;
     redis_counter_view(core: redis_backend) { self->core = core; }
-    override def add(key: string, delta: _int64, ttl_ms: _int64) : _int64 { return core.add(key, delta, ttl_ms); }
-    override def read(key: string) : _int64 { return core.read(key); }
-    override def clock_ms() : _int64 { return core.clock_ms(); }
+    override def add(key: string, delta: long, ttl_ms: long) : long { return core.add(key, delta, ttl_ms); }
+    override def read(key: string) : long { return core.read(key); }
+    override def clock_ms() : long { return core.clock_ms(); }
     override def close() { core.close(); }
 }

@@ -5,19 +5,19 @@ import ( std, std.io )
 
 /**
  * WHAT A PROGRAM MUST NOT BE ABLE TO DO with a number that may be null
- * (`_int64?`). Under it is an object of the library that carries the number;
+ * (`long?`). Under it is an object of the library that carries the number;
  * none of these lines may get at that object, or use the value as a plain
  * number without taking it out first.
  */
 
 class bound_to_objects<T base object> { held : T?; }
 
-def maybe() : _int64? { return 5; }
+def maybe() : long? { return 5; }
 def takes_objects(items: object[]) { }
-def takes_numbers(items: _int64[]) { }
+def takes_numbers(items: long[]) { }
 
 def leaks() {
-    found : _int64? = maybe();
+    found : long? = maybe();
 
     // the class that carries it cannot be named
     a : nullable_whole? = null;                 // E0702
@@ -37,20 +37,20 @@ def leaks() {
     g : object = found;                         // E0410
     h : object? = found;                        // E0410
     i := found as object;                       // E0412
-    j : long? = found;                          // E0410
-    l := found as long;                         // E0412
-    m := found is long;                         // E0726
+    j : long_ref? = found;                          // E0410
+    l := found as long_ref;                         // E0412
+    m := found is long_ref;                         // E0726
     n := found is object;                       // E0726
     things := new list<object>();
     things.add(found);                          // E0501
     o : object[] = { found };                   // E0410 E0721
 
     // it is not a plain number without `!!` or `?:`
-    p : _int64 = found;                         // E0721
+    p : long = found;                         // E0721
     q := found + 1;                             // E0511
     r := found < 3;                             // E0511
-    s : decimal? = found;                       // E0410  another kind of number
-    t := new _int64[found];                     // E0415
+    s : double? = found;                       // E0410  another kind of number
+    t := new long[found];                     // E0415
     if(found) { }                               // E0411
 
     // it is not locked, and is not a text
@@ -61,14 +61,14 @@ def leaks() {
     slots := new object[3];
     slots[0] = found;                           // E0410
     takes_objects(new object[] { found });      // E0410
-    plain := new _int64[3];
+    plain := new long[3];
     plain[0] = found;                           // E0721
-    takes_numbers(new _int64[] { found });      // E0721
-    wrapped := new long[2];
+    takes_numbers(new long[] { found });      // E0721
+    wrapped := new long_ref[2];
     wrapped[0] = found;                         // E0410
-    numbers := new list<_int64>();
+    numbers := new list<long>();
     numbers.add(found);                         // E0501
 
     // generic code that asks for objects does not take it
-    x := new bound_to_objects<_int64?>();       // E0351
+    x := new bound_to_objects<long?>();       // E0351
 }

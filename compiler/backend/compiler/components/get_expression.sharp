@@ -53,12 +53,12 @@ import (
  *      waiting `get()` is its `type_get_component_request`, matched against a
  *      parameter in `is_implicit_type_match`.
  */
-def analyse_get(context: analysis_context, node: _int64, wanted: resolved_type?) : bound_expression {
+def analyse_get(context: analysis_context, node: long, wanted: resolved_type?) : bound_expression {
     tree : syntax_tree = context.tree;
     failed := new bound_error(context.unit, node, context.session.types.error_type);
-    type_node : _int64 = tree.child_of_kind(node, N_TYPE);
-    name_node : _int64 = tree.child_of_kind(node, N_LITERAL);
-    component_node : _int64 = tree.child_of_kind(node, N_NAME);
+    type_node : long = tree.child_of_kind(node, N_TYPE);
+    name_node : long = tree.child_of_kind(node, N_LITERAL);
+    component_node : long = tree.child_of_kind(node, N_NAME);
 
     request := new component_request(context.unit, node);
     if(name_node >= 0) { request.name = text_inside_quotes(node_text(context.unit, name_node)); }
@@ -103,10 +103,10 @@ def analyse_get(context: analysis_context, node: _int64, wanted: resolved_type?)
  * it is given to: written in a definition, with neither a type nor a name?
  * Returns its N_GET_COMPONENT node (parentheses looked through), or -1.
  */
-def open_request_at(context: analysis_context, node: _int64) : _int64 {
+def open_request_at(context: analysis_context, node: long) : long {
     if(context.definition == null) { return 0 - 1; }
     tree : syntax_tree = context.tree;
-    current : _int64 = node;
+    current : long = node;
     while(current >= 0 && tree.kinds!![current] == N_PAREN) { current = tree.first_child!![current]; }
     if(current < 0 || tree.kinds!![current] != N_GET_COMPONENT) { return 0 - 1; }
     if(tree.child_of_kind(current, N_TYPE) >= 0 || tree.child_of_kind(current, N_LITERAL) >= 0) { return 0 - 1; }
@@ -120,10 +120,10 @@ def open_request_at(context: analysis_context, node: _int64) : _int64 {
  * the argument fit any parameter; the real search, with its messages, is
  * done when the call is bound.
  */
-def describe_waiting_request(context: analysis_context, node: _int64, argument: call_argument) {
+def describe_waiting_request(context: analysis_context, node: long, argument: call_argument) {
     session : analysis_session = context.session;
     request := new component_request(context.unit, node);
-    component_node : _int64 = context.tree.child_of_kind(node, N_NAME);
+    component_node : long = context.tree.child_of_kind(node, N_NAME);
     if(component_node >= 0) { request.component_name = name_at(context, component_node); }
     request.inside = context.definition!!.owner;
 
@@ -132,9 +132,9 @@ def describe_waiting_request(context: analysis_context, node: _int64, argument: 
     types := new list<resolved_type>();
     reach := components_in_reach(session.prog, request);
     if(reach.size() == 0) { argument.request_fits_any = 1; }
-    for(c : _int64 = 0; c < reach.size(); c++) {
+    for(c : long = 0; c < reach.size(); c++) {
         definitions := reach.at(c).definitions;
-        for(i : _int64 = 0; i < definitions.size(); i++) {
+        for(i : long = 0; i < definitions.size(); i++) {
             definition := definitions.at(i);
             if(definition.name != null) { continue; }
             provided : resolved_type? = provides_of(session, definition);
@@ -149,7 +149,7 @@ def describe_waiting_request(context: analysis_context, node: _int64, argument: 
 def report_get_says_nothing(context: analysis_context, request: component_request, wanted: resolved_type?) {
     d := problem_over(context, "E0902", "this `get` does not say what it asks for", request.node);
     type_text := "T";                   // nothing says the type: the help writes `get<T>()`
-    type_known : _int64 = 0;
+    type_known : long = 0;
     if(wanted != null && wanted!!.kind != RT_ERROR) {
         type_text = wanted!!.as_non_null().to_text();
         type_known = 1;
@@ -175,12 +175,12 @@ def report_get_says_nothing(context: analysis_context, request: component_reques
 }
 
 /** W1014: `get<worker>("fast", app)` */
-def warn_type_not_needed(context: analysis_context, request: component_request, type_node: _int64) {
+def warn_type_not_needed(context: analysis_context, request: component_request, type_node: long) {
     d := problem_over(context, "W1014", "the type is not needed here: the name \"" + request.name!! + "\" and the component `"
                       + request.component_name!! + "` already decide", type_node);
     d.with_label("only checked against what \"" + request.name!! + "\" provides");
     untyped := get_without_type(request);
-    declared : _int64 = declaration_inferring(context, request.node);
+    declared : long = declaration_inferring(context, request.node);
     if(declared >= 0) {
         // `a := get<settings>("main", runtime);`: without `<settings>` the C++
         // compiler cannot type `a` (D101), so the type moves to the variable
@@ -203,11 +203,11 @@ def get_without_type(request: component_request) : string {
  * its N_VARIABLE when the get is the whole value of a declaration without a
  * written type; -1 otherwise.
  */
-def declaration_inferring(context: analysis_context, node: _int64) : _int64 {
+def declaration_inferring(context: analysis_context, node: long) : long {
     tree : syntax_tree = context.tree;
-    value_of : _int64 = tree.parents!![node];
+    value_of : long = tree.parents!![node];
     if(value_of < 0 || tree.kinds!![value_of] != N_INITIALIZER) { return 0 - 1; }
-    variable : _int64 = tree.parents!![value_of];
+    variable : long = tree.parents!![value_of];
     if(variable < 0 || tree.kinds!![variable] != N_VARIABLE) { return 0 - 1; }
     if(tree.child_of_kind(variable, N_TYPE) >= 0 || tree.child_of_kind(variable, N_NATIVE_TYPE) >= 0
        || tree.child_of_kind(variable, N_FUNCTION_TYPE) >= 0) { return 0 - 1; }

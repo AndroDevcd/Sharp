@@ -8,7 +8,7 @@ class live_column {
     sql_type : string = "";
     not_null : bool = false;
     default_value : string? = null;
-    key_place : _int64 = 0;
+    key_place : long = 0;
 }
 
 /** an index as the file has it (`pragma index_list` and `index_info`) */
@@ -36,7 +36,7 @@ class live_schema {
     static def columns_of(db: sqlite, table: string) : list<live_column> {
         found := new list<live_column>();
         rows := db.sql("pragma table_info(" + quoted_name(table) + ")").rows();
-        for(i : _int64 = 0; i < rows.size(); i++) {
+        for(i : long = 0; i < rows.size(); i++) {
             row := rows.at(i);
             made := new live_column();
             made.name = row.text("name");
@@ -50,7 +50,7 @@ class live_schema {
     }
 
     static def column_named(columns: list<live_column>, name: string) : live_column? {
-        for(i : _int64 = 0; i < columns.size(); i++) {
+        for(i : long = 0; i < columns.size(); i++) {
             if(columns.at(i).name == name) { return columns.at(i); }
         }
         return null;
@@ -60,14 +60,14 @@ class live_schema {
     static def indices_of(db: sqlite, table: string) : list<live_index> {
         found := new list<live_index>();
         rows := db.sql("pragma index_list(" + quoted_name(table) + ")").rows();
-        for(i : _int64 = 0; i < rows.size(); i++) {
+        for(i : long = 0; i < rows.size(); i++) {
             row := rows.at(i);
             if(row.text("origin") != "c") { continue; }
             made := new live_index();
             made.name = row.text("name");
             made.unique = row.whole("unique") != 0;
             parts := db.sql("pragma index_info(" + quoted_name(made.name) + ")").rows();
-            for(k : _int64 = 0; k < parts.size(); k++) { made.columns.add(parts.at(k).text("name")); }
+            for(k : long = 0; k < parts.size(); k++) { made.columns.add(parts.at(k).text("name")); }
             found.add(made);
         }
         return found;
@@ -77,10 +77,10 @@ class live_schema {
         found := new list<live_foreign_key>();
         rows := db.sql("pragma foreign_key_list(" + quoted_name(table) + ")").rows();
         current : live_foreign_key? = null;
-        last : _int64 = 0 - 1;
-        for(i : _int64 = 0; i < rows.size(); i++) {
+        last : long = 0 - 1;
+        for(i : long = 0; i < rows.size(); i++) {
             row := rows.at(i);
-            id : _int64 = row.whole("id");
+            id : long = row.whole("id");
             if(current == null || id != last) {
                 current = new live_foreign_key();
                 current!!.parent = row.text("table");
@@ -107,7 +107,7 @@ class keystone_checks {
     /** what is not as the shapes say (empty: it is) */
     static def differences(db: sqlite, shape: schema_shape) : list<string> {
         found := new list<string>();
-        for(i : _int64 = 0; i < shape.tables.size(); i++) {
+        for(i : long = 0; i < shape.tables.size(); i++) {
             table := shape.tables.at(i);
             if(!live_schema.has_table(db, table.name)) {
                 found.add("table `" + table.name + "` is missing");
@@ -122,7 +122,7 @@ class keystone_checks {
 
     private static def check_columns(db: sqlite, table: table_shape, found: list<string>) {
         live := live_schema.columns_of(db, table.name);
-        for(i : _int64 = 0; i < table.columns.size(); i++) {
+        for(i : long = 0; i < table.columns.size(); i++) {
             want := table.columns.at(i);
             have : live_column? = live_schema.column_named(live, want.name);
             if(have == null) {
@@ -144,7 +144,7 @@ class keystone_checks {
                 }
             }
         }
-        for(i : _int64 = 0; i < live.size(); i++) {
+        for(i : long = 0; i < live.size(); i++) {
             extra := live.at(i);
             if(table.column_named(extra.name) != null) { continue; }
             if(extra.not_null && extra.default_value == null && extra.key_place == 0) {
@@ -156,10 +156,10 @@ class keystone_checks {
 
     private static def check_indices(db: sqlite, table: table_shape, found: list<string>) {
         live := live_schema.indices_of(db, table.name);
-        for(i : _int64 = 0; i < table.indices.size(); i++) {
+        for(i : long = 0; i < table.indices.size(); i++) {
             want := table.indices.at(i);
             have : live_index? = null;
-            for(k : _int64 = 0; k < live.size(); k++) { if(live.at(k).name == want.name) { have = live.at(k); } }
+            for(k : long = 0; k < live.size(); k++) { if(live.at(k).name == want.name) { have = live.at(k); } }
             if(have == null) { found.add("table `" + table.name + "` has no index `" + want.name + "`"); continue; }
             if(have!!.unique != want.unique || io_strings.join(have!!.columns, ",") != io_strings.join(want.columns, ",")) {
                 found.add("index `" + want.name + "` of `" + table.name + "` is not what the entity says");
@@ -169,10 +169,10 @@ class keystone_checks {
 
     private static def check_foreign_keys(db: sqlite, table: table_shape, found: list<string>) {
         live := live_schema.foreign_keys_of(db, table.name);
-        for(i : _int64 = 0; i < table.foreign_keys.size(); i++) {
+        for(i : long = 0; i < table.foreign_keys.size(); i++) {
             want := table.foreign_keys.at(i);
             matched : bool = false;
-            for(k : _int64 = 0; k < live.size(); k++) {
+            for(k : long = 0; k < live.size(); k++) {
                 have := live.at(k);
                 if(have.parent == want.parent && io_strings.join(have.columns, ",") == io_strings.join(want.columns, ",")
                    && io_strings.join(have.parent_columns, ",") == io_strings.join(want.parent_columns, ",")
@@ -180,10 +180,10 @@ class keystone_checks {
             }
             if(!matched) { found.add("table `" + table.name + "` has no foreign key to `" + want.parent + "` as the entity says"); }
         }
-        for(k : _int64 = 0; k < live.size(); k++) {
+        for(k : long = 0; k < live.size(); k++) {
             have := live.at(k);
             wanted : bool = false;
-            for(i : _int64 = 0; i < table.foreign_keys.size(); i++) {
+            for(i : long = 0; i < table.foreign_keys.size(); i++) {
                 if(table.foreign_keys.at(i).parent == have.parent && io_strings.join(table.foreign_keys.at(i).columns, ",") == io_strings.join(have.columns, ",")) { wanted = true; }
             }
             if(!wanted) { found.add("table `" + table.name + "` has a foreign key to `" + have.parent + "` that the entity does not say"); }
@@ -223,14 +223,14 @@ class keystone_checks {
 class keystone_diff {
     static def apply(db: sqlite, shape: schema_shape, drop_removed: bool) {
         // 1. names that changed, so that what follows finds the table and the columns
-        for(i : _int64 = 0; i < shape.tables.size(); i++) {
+        for(i : long = 0; i < shape.tables.size(); i++) {
             table := shape.tables.at(i);
             if(table.renamed_from != null && !live_schema.has_table(db, table.name) && live_schema.has_table(db, table.renamed_from!!)) {
                 db.run("alter table " + quoted_name(table.renamed_from!!) + " rename to " + quoted_name(table.name));
             }
         }
         // 2. each table
-        for(i : _int64 = 0; i < shape.tables.size(); i++) {
+        for(i : long = 0; i < shape.tables.size(); i++) {
             table := shape.tables.at(i);
             if(!live_schema.has_table(db, table.name)) {
                 db.run(table.create_sql());
@@ -239,11 +239,11 @@ class keystone_diff {
             change_table(db, table, drop_removed);
         }
         // 3. indices, now that the columns are there
-        for(i : _int64 = 0; i < shape.tables.size(); i++) { change_indices(db, shape.tables.at(i)); }
+        for(i : long = 0; i < shape.tables.size(); i++) { change_indices(db, shape.tables.at(i)); }
         // 4. tables that are not described any more
         if(drop_removed) {
             names := db.sql("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name != '" + keystone_opening.MASTER + "'").rows();
-            for(i : _int64 = 0; i < names.size(); i++) {
+            for(i : long = 0; i < names.size(); i++) {
                 name : string = names.at(i).text_at(0);
                 if(shape.table_named(name) == null) { db.run("drop table " + quoted_name(name)); }
             }
@@ -253,7 +253,7 @@ class keystone_diff {
     private static def change_table(db: sqlite, table: table_shape, drop_removed: bool) {
         live := live_schema.columns_of(db, table.name);
         // renamed columns first
-        for(i : _int64 = 0; i < table.columns.size(); i++) {
+        for(i : long = 0; i < table.columns.size(); i++) {
             want := table.columns.at(i);
             if(want.renamed_from != null && live_schema.column_named(live, want.name) == null && live_schema.column_named(live, want.renamed_from!!) != null) {
                 db.run("alter table " + quoted_name(table.name) + " rename column " + quoted_name(want.renamed_from!!) + " to " + quoted_name(want.name));
@@ -261,7 +261,7 @@ class keystone_diff {
             }
         }
         rebuild : bool = false;
-        for(i : _int64 = 0; i < table.columns.size(); i++) {
+        for(i : long = 0; i < table.columns.size(); i++) {
             want := table.columns.at(i);
             have : live_column? = live_schema.column_named(live, want.name);
             if(have == null) {
@@ -287,7 +287,7 @@ class keystone_diff {
             if(want.default_value != null && (have!!.default_value == null || keystone_checks.plain_default(have!!.default_value!!) != keystone_checks.plain_default(want.default_value!!))) { rebuild = true; }
         }
         // removed columns: kept when they cannot hurt, else the entities and the file cannot live together
-        for(i : _int64 = 0; i < live.size(); i++) {
+        for(i : long = 0; i < live.size(); i++) {
             extra := live.at(i);
             if(table.column_named(extra.name) != null) { continue; }
             if(drop_removed) { rebuild = true; }
@@ -300,7 +300,7 @@ class keystone_diff {
         if(rebuild) {
             rebuild_table(db, table, live);
         } else {
-            for(i : _int64 = 0; i < table.columns.size(); i++) {
+            for(i : long = 0; i < table.columns.size(); i++) {
                 want := table.columns.at(i);
                 if(live_schema.column_named(live, want.name) == null) {
                     db.run("alter table " + quoted_name(table.name) + " add column " + want.definition(false));
@@ -312,10 +312,10 @@ class keystone_diff {
     private static def same_foreign_keys(db: sqlite, table: table_shape) : bool {
         live := live_schema.foreign_keys_of(db, table.name);
         if(live.size() != table.foreign_keys.size()) { return false; }
-        for(i : _int64 = 0; i < table.foreign_keys.size(); i++) {
+        for(i : long = 0; i < table.foreign_keys.size(); i++) {
             want := table.foreign_keys.at(i);
             found : bool = false;
-            for(k : _int64 = 0; k < live.size(); k++) {
+            for(k : long = 0; k < live.size(); k++) {
                 have := live.at(k);
                 if(have.parent == want.parent && io_strings.join(have.columns, ",") == io_strings.join(want.columns, ",")
                    && io_strings.join(have.parent_columns, ",") == io_strings.join(want.parent_columns, ",")
@@ -335,7 +335,7 @@ class keystone_diff {
         made.foreign_keys = table.foreign_keys;
         db.run(made.create_sql());
         names := new list<string>();
-        for(i : _int64 = 0; i < table.columns.size(); i++) {
+        for(i : long = 0; i < table.columns.size(); i++) {
             if(live_schema.column_named(live, table.columns.at(i).name) != null) { names.add(quoted_name(table.columns.at(i).name)); }
         }
         if(names.size() > 0) {
@@ -348,13 +348,13 @@ class keystone_diff {
 
     private static def change_indices(db: sqlite, table: table_shape) {
         live := live_schema.indices_of(db, table.name);
-        for(k : _int64 = 0; k < live.size(); k++) {
+        for(k : long = 0; k < live.size(); k++) {
             have := live.at(k);
             want : index_shape? = table.index_named(have.name);
             if(want == null || want!!.unique != have.unique || io_strings.join(want!!.columns, ",") != io_strings.join(have.columns, ",")) {
                 db.run("drop index if exists " + quoted_name(have.name));
             }
         }
-        for(i : _int64 = 0; i < table.indices.size(); i++) { db.run(table.indices.at(i).create_sql(table.name)); }
+        for(i : long = 0; i < table.indices.size(); i++) { db.run(table.indices.at(i).create_sql(table.name)); }
     }
 }

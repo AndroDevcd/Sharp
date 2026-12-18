@@ -36,10 +36,10 @@ def load_unsaved_texts(folder: string) {
         if(!listing.exists()) { return; }
         text : string? = file_natives.read(listing.path);
         if(text == null) { return; }
-        data : _int8[] = text!!.data!!;
-        size : _int64 = sizeof(data);
-        start : _int64 = 0;
-        for(i : _int64 = 0; i <= size; i++) {
+        data : char[] = text!!.data!!;
+        size : long = sizeof(data);
+        start : long = 0;
+        for(i : long = 0; i <= size; i++) {
             if(i == size || data[i] == 10) {
                 add_unsaved_line(data, start, i);
                 start = i + 1;
@@ -51,11 +51,11 @@ def load_unsaved_texts(folder: string) {
 }
 
 /** one line: the two paths on either side of the tab (a `\r` at the end is not part of the second) */
-private def add_unsaved_line(data: _int8[], from: _int64, to: _int64) {
-    last : _int64 = to;
+private def add_unsaved_line(data: char[], from: long, to: long) {
+    last : long = to;
     if(last > from && data[last - 1] == 13) { last--; }
-    tab : _int64 = 0 - 1;
-    for(i : _int64 = from; i < last && tab < 0; i++) {
+    tab : long = 0 - 1;
+    for(i : long = from; i < last && tab < 0; i++) {
         if(data[i] == 9) { tab = i; }
     }
     if(tab <= from || tab + 1 >= last) { return; }
@@ -68,7 +68,7 @@ private def add_unsaved_line(data: _int8[], from: _int64, to: _int64) {
  * is there, else `path` itself.
  */
 def file_to_read(path: string) : string {
-    for(i : _int64 = 0; i < unsaved_files.size(); i++) {
+    for(i : long = 0; i < unsaved_files.size(); i++) {
         if(unsaved_files.at(i) != path) { continue; }
         try {
             if(new file(unsaved_texts.at(i)).exists()) { return unsaved_texts.at(i); }
@@ -80,6 +80,6 @@ def file_to_read(path: string) : string {
 }
 
 /** 1 when the bytes of `path` come from somewhere else: what is known about the file on the disk says nothing about them */
-def has_unsaved_text(path: string) : _int64 {
+def has_unsaved_text(path: string) : long {
     return file_to_read(path) != path;
 }

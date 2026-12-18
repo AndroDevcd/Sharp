@@ -54,17 +54,17 @@ import (
  * W1050 when the type `found`, named at `part`, is marked `@deprecated` - unless the name stands in
  * code that is deprecated too, or in the class itself (backend/annotations/deprecation.sharp).
  */
-def warn_deprecated_type(prog: sharp_program, file: sharp_file, part: _int64, found: sharp_declaration, problems: list<diagnostic>) {
+def warn_deprecated_type(prog: sharp_program, file: sharp_file, part: long, found: sharp_declaration, problems: list<diagnostic>) {
     text := deprecation_text(prog, found);
     if(text == null) { return; }
     if(deprecation_is_quiet_in(prog, found, class_written_around(prog, file, part)) == 1) { return; }
     // ... or in a function that is deprecated itself
     tree : syntax_tree = file.unit.parsed!!.tree;
-    for(up : _int64 = tree.parents!![part]; up >= 0; up = tree.parents!![up]) {
+    for(up : long = tree.parents!![part]; up >= 0; up = tree.parents!![up]) {
         if(tree.kinds!![up] != N_FUNCTION) { continue; }
-        list : _int64 = tree.child_of_kind(up, N_ANNOTATIONS);
+        list : long = tree.child_of_kind(up, N_ANNOTATIONS);
         if(list < 0) { continue; }
-        for(use : _int64 = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
+        for(use : long = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
             if(library_mark_at(prog, file, use) == MARK_DEPRECATED) { return; }
         }
     }
@@ -72,9 +72,9 @@ def warn_deprecated_type(prog: sharp_program, file: sharp_file, part: _int64, fo
 }
 
 /** report E0700 / E0701 / E0702 when the type `found`, named at `part`, may not be named there */
-def check_type_access(prog: sharp_program, file: sharp_file, part: _int64, found: sharp_declaration, problems: list<diagnostic>) {
+def check_type_access(prog: sharp_program, file: sharp_file, part: long, found: sharp_declaration, problems: list<diagnostic>) {
     warn_deprecated_type(prog, file, part, found, problems);
-    flags : _int64 = found.flags;
+    flags : long = found.flags;
     if((flags & (FLAG_PRIVATE | FLAG_PROTECTED | FLAG_LOCAL)) == 0) { return; }       // nearly every type: public
     if(file.unit.names_anything == 1) { return; }           // (the language's own unit: source_unit.sharp)
     what := declaration_kind_name(found.kind);
@@ -90,7 +90,7 @@ def check_type_access(prog: sharp_program, file: sharp_file, part: _int64, found
     }
 
     user := class_written_around(prog, file, part);
-    same_module : _int64 = file.module == found.module;
+    same_module : long = file.module == found.module;
 
     // a class may always name ITSELF: `private class plate { next : plate?; }`
     if(user != null && is_class_kind(found.kind) && user!!.written == (found as sharp_class).written) { return; }
@@ -162,12 +162,12 @@ def check_type_access(prog: sharp_program, file: sharp_file, part: _int64, found
  * the tree; for an extension function (`def string.shout()`) or a `mutate`
  * block, the class it adds to. Null for code outside any class.
  */
-def class_written_around(prog: sharp_program, file: sharp_file, node: _int64) : sharp_class? {
+def class_written_around(prog: sharp_program, file: sharp_file, node: long) : sharp_class? {
     tree : syntax_tree = file.unit.parsed!!.tree;
-    name_node : _int64 = tree.parents!![node];      // the whole type name the part belongs to
-    up : _int64 = name_node;
+    name_node : long = tree.parents!![node];      // the whole type name the part belongs to
+    up : long = name_node;
     while(up >= 0) {
-        kind : _int64 = tree.kinds!![up];
+        kind : long = tree.kinds!![up];
         around : sharp_declaration? = null;
 
         if(kind == N_CLASS || kind == N_INTERFACE || kind == N_ENUM) {
@@ -175,7 +175,7 @@ def class_written_around(prog: sharp_program, file: sharp_file, node: _int64) : 
         } else if(kind == N_MUTATE) {
             around = mutate_target(prog, file, up);
         } else if(kind == N_FUNCTION && tree.parents!![up] >= 0 && tree.kinds!![tree.parents!![up]] == N_FILE) {
-            extended : _int64 = tree.child_of_kind(up, N_TYPE_NAME);
+            extended : long = tree.child_of_kind(up, N_TYPE_NAME);
             // (the name of the extended class itself is not "inside" the class)
             if(extended >= 0 && extended != name_node) { around = resolve_type_name(prog, file, extended, null, 0, null); }
         }
@@ -186,9 +186,9 @@ def class_written_around(prog: sharp_program, file: sharp_file, node: _int64) : 
 }
 
 /** is `lower` the class `upper` (as written), or a class below it? (the base chain only) */
-def is_same_or_below(prog: sharp_program, lower: sharp_class, upper: sharp_class) : _int64 {
+def is_same_or_below(prog: sharp_program, lower: sharp_class, upper: sharp_class) : long {
     current : sharp_class? = lower;
-    for(depth : _int64 = 0; current != null && depth < 64; depth++) {
+    for(depth : long = 0; current != null && depth < 64; depth++) {
         if(current!!.written == upper.written) { return 1; }
         current = base_class_of(prog, current!!);
     }

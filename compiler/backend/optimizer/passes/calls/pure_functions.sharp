@@ -79,22 +79,22 @@ import (
 
 /** what was found, for -Oreport */
 class function_facts_result {
-    functions : _int64 = 0;         // functions looked at
-    write_nothing : _int64 = 0;     // ... that change nothing
-    read_nothing : _int64 = 0;      // ... and also read nothing (the result depends on the arguments alone)
-    removable : _int64 = 0;         // ... whose unused call can be removed (writes nothing, never raises, always ends)
+    functions : long = 0;         // functions looked at
+    write_nothing : long = 0;     // ... that change nothing
+    read_nothing : long = 0;      // ... and also read nothing (the result depends on the arguments alone)
+    removable : long = 0;         // ... whose unused call can be removed (writes nothing, never raises, always ends)
 }
 
 // what a call passes as the callee's `self` (step 1 notes it, step 2 uses it)
-const SELF_IS_OTHER : _int64 = 0;      // anything else, or the callee is static
-const SELF_IS_FRESH : _int64 = 1;      // an object this function made
-const SELF_IS_OURS  : _int64 = 2;      // this function's own `self`
+const SELF_IS_OTHER : long = 0;      // anything else, or the callee is static
+const SELF_IS_FRESH : long = 1;      // an object this function made
+const SELF_IS_OURS  : long = 2;      // this function's own `self`
 
 /** every fact a function can start out with (ALWAYS_ENDS is earned instead) */
-const FACTS_ASSUMED : _int64 = 223;    // all but FACT_ALWAYS_ENDS: the three of writing, READS_NOTHING, NEVER_RAISES,
+const FACTS_ASSUMED : long = 223;    // all but FACT_ALWAYS_ENDS: the three of writing, READS_NOTHING, NEVER_RAISES,
                                        // SAFE_WITH_SELF, NO_STATIC_PART
 /** the three facts about what it changes */
-const FACTS_OF_WRITING : _int64 = 7;
+const FACTS_OF_WRITING : long = 7;
 
 /**
  * Work the facts of every function out and write them on the functions.
@@ -102,15 +102,15 @@ const FACTS_OF_WRITING : _int64 = 7;
  */
 def find_function_facts(layout: program_layout) : function_facts_result {
     result := new function_facts_result();
-    count : _int64 = layout.functions.size();
+    count : long = layout.functions.size();
 
     // ---- 1. each function alone
-    own := new _int64[count + 1];               // the facts its own instructions allow (with FACT_ALWAYS_ENDS: no loop)
-    known := new _int64[count + 1];             // 1: it has code that was looked at
-    first_site := new _int64[count + 2];        // its direct calls are sites first_site[f] .. first_site[f + 1] - 1
+    own := new long[count + 1];               // the facts its own instructions allow (with FACT_ALWAYS_ENDS: no loop)
+    known := new long[count + 1];             // 1: it has code that was looked at
+    first_site := new long[count + 2];        // its direct calls are sites first_site[f] .. first_site[f + 1] - 1
     site_callee := new number_list();
     site_self := new number_list();
-    for(f : _int64 = 0; f < count; f++) {
+    for(f : long = 0; f < count; f++) {
         first_site[f] = site_callee.count;
         made := layout.functions.at(f);
         made.of.optimizer_facts = 0;
@@ -124,19 +124,19 @@ def find_function_facts(layout: program_layout) : function_facts_result {
     first_site[count] = site_callee.count;
 
     // ---- 2. all together, until nothing changes
-    facts := new _int64[count + 1];
-    for(f : _int64 = 0; f < count; f++) {
+    facts := new long[count + 1];
+    for(f : long = 0; f < count; f++) {
         if(known[f] == 1) { facts[f] = own[f] & FACTS_ASSUMED; }
     }
-    changed : _int64 = 1;
+    changed : long = 1;
     while(changed == 1) {
         changed = 0;
-        for(f : _int64 = 0; f < count; f++) {
+        for(f : long = 0; f < count; f++) {
             if(known[f] == 0) { continue; }
-            now_has : _int64 = own[f];
-            for(s : _int64 = first_site[f]; s < first_site[f + 1] && now_has != 0; s++) {
-                callee : _int64 = site_callee.at(s);
-                theirs : _int64 = 0;
+            now_has : long = own[f];
+            for(s : long = first_site[f]; s < first_site[f + 1] && now_has != 0; s++) {
+                callee : long = site_callee.at(s);
+                theirs : long = 0;
                 if(callee >= 0 && callee < count) { theirs = facts[callee]; }
                 now_has = now_has & after_call(theirs, site_self.at(s));
             }
@@ -149,7 +149,7 @@ def find_function_facts(layout: program_layout) : function_facts_result {
         }
     }
 
-    for(f : _int64 = 0; f < count; f++) {
+    for(f : long = 0; f < count; f++) {
         if(known[f] == 0) { continue; }
         layout.functions.at(f).of.optimizer_facts = facts[f];
         if((facts[f] & FACT_WRITES_NOTHING) != 0) {
@@ -172,8 +172,8 @@ def find_function_facts(layout: program_layout) : function_facts_result {
  *      writes only self           the caller's `self`   writes only self too
  *      writes only self           anything else         may have changed anything
  */
-def after_call(theirs: _int64, self_is: _int64) : _int64 {
-    kept : _int64 = theirs & (FACT_READS_NOTHING | FACT_ALWAYS_ENDS | FACT_NO_STATIC_PART);
+def after_call(theirs: long, self_is: long) : long {
+    kept : long = theirs & (FACT_READS_NOTHING | FACT_ALWAYS_ENDS | FACT_NO_STATIC_PART);
     // a callee that raises only for a null `self`: handed a new object it cannot raise, handed our own
     // `self` it raises only when we were called on null ourselves
     if((theirs & FACT_NEVER_RAISES) != 0) { kept = kept | FACT_NEVER_RAISES | FACT_SAFE_WITH_SELF; }
@@ -195,13 +195,13 @@ def after_call(theirs: _int64, self_is: _int64) : _int64 {
  * minus what its own instructions rule out. Its direct calls are added to
  * the two lists; any other kind of call rules everything out.
  */
-def facts_of_own_code(made: function_layout, code: ir_function, site_callee: number_list, site_self: number_list) : _int64 {
-    facts : _int64 = FACTS_ASSUMED | FACT_ALWAYS_ENDS;
-    total : _int64 = code.instructions.size();
+def facts_of_own_code(made: function_layout, code: ir_function, site_callee: number_list, site_self: number_list) : long {
+    facts : long = FACTS_ASSUMED | FACT_ALWAYS_ENDS;
+    total : long = code.instructions.size();
     // the static part of a class writes that class's static fields: that is what "initializes" means
-    is_static_part : _int64 = made.kind == FUNCTION_INITIALIZER && made.is_static == 1;
+    is_static_part : long = made.kind == FUNCTION_INITIALIZER && made.is_static == 1;
     if(is_static_part) { facts = without(facts, FACT_NO_STATIC_PART); }
-    has_self : _int64 = made.is_static == 0;
+    has_self : long = made.is_static == 0;
     if(code.tries.size() > 0) {
         // (the walks behind `holds` do not follow the edges into handlers: nothing is "fresh" here)
         has_self = 0;
@@ -209,10 +209,10 @@ def facts_of_own_code(made: function_layout, code: ir_function, site_callee: num
 
     // where each label is, to tell a jump backwards (a loop); which slots `new_object` ever writes;
     // is slot 0 ever written (then it is not always `self`)
-    label_at := new _int64[code.label_count + 1];
-    news := new _int64[code.slot_count() + 1];
-    self_written : _int64 = 0;
-    for(i : _int64 = 0; i < total; i++) {
+    label_at := new long[code.label_count + 1];
+    news := new long[code.slot_count() + 1];
+    self_written : long = 0;
+    for(i : long = 0; i < total; i++) {
         at := code.instructions.at(i);
         if(at.kind == IR_LABEL && at.number >= 0 && at.number < sizeof(label_at)) { label_at[at.number] = i; }
         if(at.kind == IR_NEW_OBJECT && at.target >= 0) { news[at.target] = 1; }
@@ -222,11 +222,11 @@ def facts_of_own_code(made: function_layout, code: ir_function, site_callee: num
 
     graph : flow_graph? = null;         // made when the first "is this object fresh?" is asked
     found := new number_list();
-    for(i : _int64 = 0; i < total; i++) {
+    for(i : long = 0; i < total; i++) {
         at := code.instructions.at(i);
-        kind : _int64 = at.kind;
+        kind : long = at.kind;
         if(kind == IR_GET_FIELD || kind == IR_SET_FIELD) {
-            holds : _int64 = SELF_IS_OTHER;
+            holds : long = SELF_IS_OTHER;
             if(at.first >= 0) {
                 if(at.first == 0 && has_self == 1) { holds = SELF_IS_OURS; }
                 else if(news[at.first] == 1 && code.tries.size() == 0) {
@@ -266,9 +266,9 @@ def facts_of_own_code(made: function_layout, code: ir_function, site_callee: num
             return 0;
         } else if(kind == IR_CALL) {
             if(at.number != CALL_HOW_DIRECT || at.declaration == null || at.declaration!!.address < 0) { return 0; }
-            passes : _int64 = SELF_IS_OTHER;
+            passes : long = SELF_IS_OTHER;
             if((at.declaration!!.flags & FLAG_STATIC) == 0 && at.arguments != null && at.arguments!!.count > 0) {
-                receiver : _int64 = at.arguments!!.at(0);
+                receiver : long = at.arguments!!.at(0);
                 if(receiver == 0 && has_self == 1) { passes = SELF_IS_OURS; }
                 else if(receiver >= 0 && news[receiver] == 1 && code.tries.size() == 0) {
                     if(graph == null) { graph = build_flow_graph(code); }
@@ -278,8 +278,8 @@ def facts_of_own_code(made: function_layout, code: ir_function, site_callee: num
             site_callee.add(at.declaration!!.address);
             site_self.add(passes);
         } else if(jumps_somewhere(at)) {
-            for(k : _int64 = 0; k < targets_of(at); k++) {
-                to : _int64 = target_of(at, k);
+            for(k : long = 0; k < targets_of(at); k++) {
+                to : long = target_of(at, k);
                 if(to >= 0 && to < sizeof(label_at) && label_at[to] <= i) { facts = without(facts, FACT_ALWAYS_ENDS); }
             }
         } else if(may_raise(at) && kind != IR_NEW_OBJECT && kind != IR_TEXT) {
@@ -292,24 +292,24 @@ def facts_of_own_code(made: function_layout, code: ir_function, site_callee: num
 }
 
 /** `facts` without the facts in `lost` */
-def without(facts: _int64, lost: _int64) : _int64 {
+def without(facts: long, lost: long) : long {
     return facts - (facts & lost);
 }
 
 /** can `slot`, as instruction `at` reads it, only hold an object made by `new_object` in this function? */
-def only_fresh_objects(code: ir_function, graph: flow_graph, at: _int64, slot: _int64, found: number_list) : _int64 {
+def only_fresh_objects(code: ir_function, graph: flow_graph, at: long, slot: long, found: number_list) : long {
     found.count = 0;
     if(!reaching_definitions(code, graph, at, slot, found)) { return 0; }
-    for(d : _int64 = 0; d < found.count; d++) {
+    for(d : long = 0; d < found.count; d++) {
         if(code.instructions.at(found.at(d)).kind != IR_NEW_OBJECT) { return 0; }
     }
     return found.count > 0;
 }
 
 /** does the function call anything whose call could be removed (so the removal passes are worth running again)? */
-def calls_something_removable(code: ir_function) : _int64 {
-    total : _int64 = code.instructions.size();
-    for(i : _int64 = 0; i < total; i++) {
+def calls_something_removable(code: ir_function) : long {
+    total : long = code.instructions.size();
+    for(i : long = 0; i < total; i++) {
         at := code.instructions.at(i);
         if(at.kind == IR_CALL && has_effect(at) == 0) { return 1; }
     }

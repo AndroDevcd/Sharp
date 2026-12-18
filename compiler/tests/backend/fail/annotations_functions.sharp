@@ -8,22 +8,22 @@ mod app;
  */
 import ( std.io )
 
-annotation check_with(check: (_int64)(bool)) on function
-annotation checks_with(checks: (_int64)(bool)[]) on function
+annotation check_with(check: (long)(bool)) on function
+annotation checks_with(checks: (long)(bool)[]) on function
 
-def positive(n: _int64) : bool { return n > 0; }
-def small(n: _int64) : bool { return n < 10; }
+def positive(n: long) : bool { return n > 0; }
+def small(n: long) : bool { return n < 10; }
 def takes_text(text: string) : bool { return true; }
-def gives_text(n: _int64) : string { return ""; }
+def gives_text(n: long) : string { return ""; }
 
 class rules {
-    limit : _int64 = 3;
-    def of_an_object(n: _int64) : bool { return n < limit; }
+    limit : long = 3;
+    def of_an_object(n: long) : bool { return n < limit; }
 
     @check_with(of_an_object)                           // E0804: an instance function carries no object
     def one() { }
 
-    @check_with(takes_text)                             // E0410: it takes a string where an _int64 is passed
+    @check_with(takes_text)                             // E0410: it takes a string where an long is passed
     def two() { }
 
     @check_with(gives_text)                             // E0410: it gives a string where a bool is wanted

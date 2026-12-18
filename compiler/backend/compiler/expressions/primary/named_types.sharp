@@ -31,10 +31,10 @@ import (
  * arguments, or without any, gets the same messages (E0350, E0354) wherever
  * it is written.
  */
-def type_named_by(context: analysis_context, declared: sharp_declaration, node: _int64) : resolved_type {
-    kind : _int64 = declared.kind;
-    is_class : _int64 = kind == D_CLASS || kind == D_INTERFACE || kind == D_ENUM;
-    first_argument : _int64 = context.tree.child_of_kind(node, N_TYPE);
+def type_named_by(context: analysis_context, declared: sharp_declaration, node: long) : resolved_type {
+    kind : long = declared.kind;
+    is_class : long = kind == D_CLASS || kind == D_INTERFACE || kind == D_ENUM;
+    first_argument : long = context.tree.child_of_kind(node, N_TYPE);
 
     // an ordinary class with nothing after its name: the common case, and no lookup is needed
     if(is_class == 1 && first_argument < 0) {
@@ -44,7 +44,7 @@ def type_named_by(context: analysis_context, declared: sharp_declaration, node: 
 
     written := new sharp_type(TYPE_NAMED, context.unit, node);
     written.declaration = declared;
-    argument : _int64 = first_argument;
+    argument : long = first_argument;
     while(argument >= 0) {
         if(context.tree.kinds!![argument] == N_TYPE) { written.arguments.add(written_type_at(context, argument)); }
         argument = context.tree.next_sibling!![argument];

@@ -7,12 +7,12 @@ import ( std.testing, std.io, std.data, std.crypto )
  * on a VM without the crypto area.
  */
 
-def from_hex(text: string) : _int8[] {
-    if(text.size() == 0) { return new _int8[0]; }
+def from_hex(text: string) : char[] {
+    if(text.size() == 0) { return new char[0]; }
     return hex.decode_bytes(text)!!;
 }
 
-def to_hex(data: _int8[]?) : string { return hex.encode_bytes(data); }
+def to_hex(data: char[]?) : string { return hex.encode_bytes(data); }
 
 def reads_der(text: string) : bool {
     try {
@@ -28,13 +28,13 @@ def reads_der(text: string) : bool {
 tests "suite.library.crypto2.formats" {
     // ---------------------------------------------------------------- der: writing
     test "der: lengths below 128, at 128, 255, 256 and 65536" {
-        expect(to_hex(der.octet_string(new _int8[0]))).should_be("0400");
-        expect(to_hex(der.octet_string(new _int8[] { 1, 2, 3 }))).should_be("0403010203");
-        expect(to_hex(der.octet_string(new _int8[127])).substring(0, 4)).should_be("047f");
-        expect(to_hex(der.octet_string(new _int8[128])).substring(0, 6)).should_be("048180");
-        expect(to_hex(der.octet_string(new _int8[255])).substring(0, 6)).should_be("0481ff");
-        expect(to_hex(der.octet_string(new _int8[256])).substring(0, 8)).should_be("04820100");
-        expect(to_hex(der.octet_string(new _int8[65536])).substring(0, 10)).should_be("0483010000");
+        expect(to_hex(der.octet_string(new char[0]))).should_be("0400");
+        expect(to_hex(der.octet_string(new char[] { 1, 2, 3 }))).should_be("0403010203");
+        expect(to_hex(der.octet_string(new char[127])).substring(0, 4)).should_be("047f");
+        expect(to_hex(der.octet_string(new char[128])).substring(0, 6)).should_be("048180");
+        expect(to_hex(der.octet_string(new char[255])).substring(0, 6)).should_be("0481ff");
+        expect(to_hex(der.octet_string(new char[256])).substring(0, 8)).should_be("04820100");
+        expect(to_hex(der.octet_string(new char[65536])).substring(0, 10)).should_be("0483010000");
     }
     test "der: integers (a zero byte in front when the top bit is set, none that is not needed)" {
         expect(to_hex(der.integer(0))).should_be("020100");
@@ -72,7 +72,7 @@ tests "suite.library.crypto2.formats" {
     }
     // ---------------------------------------------------------------- der: reading
     test "der: what was written reads back" {
-        written : _int8[] = der.sequence(from_hex(to_hex(der.integer(300)) + to_hex(der.oid("1.2.840.113549.1.1.1")) + to_hex(der.octet_string(from_hex("0102"))) + to_hex(der.bit_string(from_hex("ff"))) + to_hex(der.null_value())));
+        written : char[] = der.sequence(from_hex(to_hex(der.integer(300)) + to_hex(der.oid("1.2.840.113549.1.1.1")) + to_hex(der.octet_string(from_hex("0102"))) + to_hex(der.bit_string(from_hex("ff"))) + to_hex(der.null_value())));
         top : der_reader = der_reader.top(written);
         expect(top.read_small_integer()).should_be(300);
         expect(top.read_oid()).should_be("1.2.840.113549.1.1.1");
@@ -147,10 +147,10 @@ tests "suite.library.crypto2.formats" {
         expect_throws<crypto_exception>() { reader.finish(); };
     }
     test "der: deep nesting reads one level at a time and never crashes" {
-        inner : _int8[] = der.null_value();
-        for(i : _int64 = 0; i < 200; i++) { inner = der.sequence(inner); }
+        inner : char[] = der.null_value();
+        for(i : long = 0; i < 200; i++) { inner = der.sequence(inner); }
         reader : der_reader = new der_reader(inner);
-        depth : _int64 = 0;
+        depth : long = 0;
         while(reader.peek_tag() == der.SEQUENCE) { reader = reader.read_sequence(); depth++; }
         expect(depth).should_be(200);
     }
@@ -159,11 +159,11 @@ tests "suite.library.crypto2.formats" {
     }
     test "der: every prefix of a real key file is refused or read, never a crash" {
         key : ed25519_private_key = ed25519_private_key.generate();
-        whole : _int8[] = key.to_der();
-        refused : _int64 = 0;
-        for(n : _int64 = 0; n < sizeof(whole); n++) {
-            cut := new _int8[n];
-            for(i : _int64 = 0; i < n; i++) { cut[i] = whole[i]; }
+        whole : char[] = key.to_der();
+        refused : long = 0;
+        for(n : long = 0; n < sizeof(whole); n++) {
+            cut := new char[n];
+            for(i : long = 0; i < n; i++) { cut[i] = whole[i]; }
             try { keys.private_key_from_der(cut); } catch(e: crypto_exception) { refused++; }
         }
         expect(refused).should_be(sizeof(whole));
@@ -181,7 +181,7 @@ tests "suite.library.crypto2.formats" {
         expect(lines.size()).should_be(6);
     }
     test "pem: decode reads it back, with other line ends, spaces and text around" {
-        data : _int8[] = pattern_bytes(100);
+        data : char[] = pattern_bytes(100);
         text : string = pem.encode("TEST", data);
         block : pem_block = pem.decode(text)!!;
         expect(block.label).should_be("TEST");
@@ -226,7 +226,7 @@ tests "suite.library.crypto2.formats" {
         names.add("EC P-521");
         names.add("Ed25519");
         names.add("X25519");
-        for(i : _int64 = 0; i < pairs.size(); i++) {
+        for(i : long = 0; i < pairs.size(); i++) {
             priv : private_key = pairs.at(i);
             expect(priv.algorithm()).should_be(names.at(i));
             again : private_key = keys.private_key_from_pem(priv.to_pem());
@@ -253,45 +253,45 @@ tests "suite.library.crypto2.formats" {
         expect_throws<crypto_exception>() { keys.private_key_from_pem(pem.encode("PRIVATE KEY", pattern_bytes(10))); };
         expect_throws<crypto_exception>() { keys.public_key_from_pem(pem.encode("PUBLIC KEY", pattern_bytes(10))); };
         expect_throws<crypto_exception>() { keys.public_key_from_der(null); };
-        expect_throws<crypto_exception>() { keys.private_key_from_der(new _int8[0]); };
+        expect_throws<crypto_exception>() { keys.private_key_from_der(new char[0]); };
         expect_throws<crypto_exception>() { rsa_private_key.from_pem(ed25519_private_key.generate().to_pem()); };
         expect_throws<crypto_exception>() { ed25519_public_key.from_pem(ec_private_key.generate(ec_curve.P256).ec_public().to_pem()); };
         expect_throws<crypto_exception>() { ec_public_key.from_pem(rsa_private_key.generate(1024).rsa_public().to_pem()); };
     }
     test "keys: a key of an unsupported kind is named in the message" {
         // a DSA key: SPKI with OID 1.2.840.10040.4.1
-        spki : _int8[] = keys.spki("1.2.840.10040.4.1", null, new _int8[] { 1, 2, 3 });
+        spki : char[] = keys.spki("1.2.840.10040.4.1", null, new char[] { 1, 2, 3 });
         expect_throws<crypto_exception>() { keys.public_key_from_der(spki); };
         // an EC key on secp256k1 (1.3.132.0.10)
-        k1 : _int8[] = keys.spki(keys.OID_EC_PUBLIC_KEY, der.oid("1.3.132.0.10"), new _int8[65]);
+        k1 : char[] = keys.spki(keys.OID_EC_PUBLIC_KEY, der.oid("1.3.132.0.10"), new char[65]);
         expect_throws<crypto_exception>() { keys.public_key_from_der(k1); };
     }
     test "keys: trailing bytes after a key are refused" {
         pem_key : ed25519_private_key = ed25519_private_key.generate();
-        whole : _int8[] = pem_key.public_part().to_der();
-        longer := new _int8[sizeof(whole) + 1];
-        for(i : _int64 = 0; i < sizeof(whole); i++) { longer[i] = whole[i]; }
+        whole : char[] = pem_key.public_part().to_der();
+        longer := new char[sizeof(whole) + 1];
+        for(i : long = 0; i < sizeof(whole); i++) { longer[i] = whole[i]; }
         expect_throws<crypto_exception>() { keys.public_key_from_der(longer); };
     }
     test "keys: a public point that is not on the curve in a key file is refused" {
         key : ec_private_key = ec_private_key.generate(ec_curve.P256);
-        point : _int8[] = key.ec_public().point();
+        point : char[] = key.ec_public().point();
         point[64] = point[64] ^ 0x01;
-        file : _int8[] = keys.spki(keys.OID_EC_PUBLIC_KEY, der.oid(keys.OID_P256), point);
+        file : char[] = keys.spki(keys.OID_EC_PUBLIC_KEY, der.oid(keys.OID_P256), point);
         expect_throws<crypto_exception>() { keys.public_key_from_der(file); };
     }
     test "keys: an EC private key file whose public point does not belong to it is refused" {
         a : ec_private_key = ec_private_key.generate(ec_curve.P256);
         b : ec_private_key = ec_private_key.generate(ec_curve.P256);
-        body : _int8[] = from_hex(to_hex(der.integer(1)) + to_hex(der.octet_string(a.d())) + to_hex(der.context(1, true, der.bit_string(b.ec_public().point()))));
+        body : char[] = from_hex(to_hex(der.integer(1)) + to_hex(der.octet_string(a.d())) + to_hex(der.context(1, true, der.bit_string(b.ec_public().point()))));
         expect_throws<crypto_exception>() { ec_private_key.from_sec1_der(der.sequence(body), ec_curve.P256); };
     }
     test "keys: public keys take no part in ordering but are not changed by their users" {
         key : ec_private_key = ec_private_key.generate(ec_curve.P256);
-        point : _int8[] = key.ec_public().point();
+        point : char[] = key.ec_public().point();
         point[5] = point[5] ^ 0x7f;
         expect_true(to_hex(point) != to_hex(key.ec_public().point()));
-        raw : _int8[] = ed25519_private_key.generate().ed25519_public().bytes();
+        raw : char[] = ed25519_private_key.generate().ed25519_public().bytes();
         raw[0] = raw[0] ^ 0x01;
         expect_true(ed25519_public_key.from_bytes(raw).bytes()[0] == raw[0]);
     }
@@ -301,7 +301,7 @@ tests "suite.library.crypto2.formats" {
         try {
             expect_false(native_crypto.is_there());
             expect_throws<crypto_exception>() { sha512.hex("abc"); };
-            expect_throws<crypto_exception>() { aead.aes_gcm(new _int8[16]).seal("x".data); };
+            expect_throws<crypto_exception>() { aead.aes_gcm(new char[16]).seal("x".data); };
             expect_throws<crypto_exception>() { ed25519_private_key.generate(); };
             expect_throws<crypto_exception>() { password.hash("x"); };
             // the older hashes keep their Sharp code
@@ -314,8 +314,8 @@ tests "suite.library.crypto2.formats" {
     }
 }
 
-def pattern_bytes(count: _int64) : _int8[] {
-    made := new _int8[count];
-    for(i : _int64 = 0; i < count; i++) { made[i] = (i * 13 + 1) & 0xFF; }
+def pattern_bytes(count: long) : char[] {
+    made := new char[count];
+    for(i : long = 0; i < count; i++) { made[i] = (i * 13 + 1) & 0xFF; }
     return made;
 }

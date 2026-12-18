@@ -39,22 +39,22 @@ class html {
     private static const hex_digits : string = "0123456789ABCDEF";
 
     /** "&#x" + the hex of a byte + ";" */
-    private static def numeric_reference(value: _int64) : string {
+    private static def numeric_reference(value: long) : string {
         out := "&#x";
         if(value >= 16) { out = out + hex_digits.substring(value / 16, value / 16 + 1); }
         return out + hex_digits.substring(value % 16, value % 16 + 1) + ";";
     }
 
     /** `text` with each byte in `special` replaced by the entry of `replacements` at the same place; text without such bytes comes back as it is */
-    private static def replace_bytes(text: string, special: _int8[], replacements: string[]) : string {
+    private static def replace_bytes(text: string, special: char[], replacements: string[]) : string {
         data := utf8.bytes_of(utf8.scrub(text));
         clean := utf8.scrub(text);
-        n : _int64 = sizeof(data);
+        n : long = sizeof(data);
         out : string_builder? = null;
-        start : _int64 = 0;
-        for(i : _int64 = 0; i < n; i++) {
-            at : _int64 = 0 - 1;
-            for(k : _int64 = 0; k < sizeof(special); k++) {
+        start : long = 0;
+        for(i : long = 0; i < n; i++) {
+            at : long = 0 - 1;
+            for(k : long = 0; k < sizeof(special); k++) {
                 if(data[i] == special[k]) { at = k; }
             }
             if(at >= 0) {
@@ -71,7 +71,7 @@ class html {
 
     /** `text` ready to stand between tags: & < > become references (quotes stay: they mean nothing there) */
     static def escape_text(text: string) : string {
-        return replace_bytes(text, new _int8[] { 38, 60, 62 }, new string[] { "&amp;", "&lt;", "&gt;" });
+        return replace_bytes(text, new char[] { 38, 60, 62 }, new string[] { "&amp;", "&lt;", "&gt;" });
     }
 
     /**
@@ -79,7 +79,7 @@ class html {
      * backtick become references, and a NUL character becomes U+FFFD. For a value without quotes use escape_attribute_unquoted.
      */
     static def escape_attribute(text: string) : string {
-        return replace_bytes(text, new _int8[] { 38, 60, 62, 34, 39, 96, 0 },
+        return replace_bytes(text, new char[] { 38, 60, 62, 34, 39, 96, 0 },
             new string[] { "&amp;", "&lt;", "&gt;", "&quot;", "&#39;", "&#96;", utf8.from_code_point(65533) });
     }
 
@@ -88,9 +88,9 @@ class html {
         clean := utf8.scrub(text);
         data := utf8.bytes_of(clean);
         out := new string_builder("");
-        start : _int64 = 0;
-        for(i : _int64 = 0; i < sizeof(data); i++) {
-            c : _int64 = data[i];
+        start : long = 0;
+        for(i : long = 0; i < sizeof(data); i++) {
+            c : long = data[i];
             keep : bool = c < 0 || (c >= 48 && c <= 58) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 || c == 46 || c == 45;
             if(!keep) {
                 out.append(clean.substring(start, i));
@@ -118,9 +118,9 @@ class html {
     private static def percent_encode(text: string, keep_structure: bool) : string {
         data := utf8.bytes_of(utf8.scrub(text));
         out := new string_builder("");
-        n : _int64 = sizeof(data);
-        for(i : _int64 = 0; i < n; i++) {
-            c : _int64 = data[i] & 255;
+        n : long = sizeof(data);
+        for(i : long = 0; i < n; i++) {
+            c : long = data[i] & 255;
             keep : bool = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 45 || c == 46 || c == 95 || c == 126;
             if(!keep && keep_structure) {
                 keep = c == 58 || c == 47 || c == 63 || c == 35 || c == 91 || c == 93 || c == 64 || c == 33 || c == 36 || c == 38
@@ -136,7 +136,7 @@ class html {
         return out.build();
     }
 
-    private static def is_hex(c: _int64) : bool {
+    private static def is_hex(c: long) : bool {
         return (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102);
     }
 
@@ -147,12 +147,12 @@ class html {
      */
     static def unescape_url_component(text: string, plus_is_space: bool) : string {
         data := utf8.bytes_of(text);
-        n : _int64 = sizeof(data);
-        out := new _int8[n];
-        at : _int64 = 0;
-        i : _int64 = 0;
+        n : long = sizeof(data);
+        out := new char[n];
+        at : long = 0;
+        i : long = 0;
         while(i < n) {
-            c : _int64 = data[i] & 255;
+            c : long = data[i] & 255;
             if(c == 37 && i + 2 < n + 0 && is_hex(data[i + 1] & 255) && is_hex(data[i + 2] & 255)) {
                 out[at] = signed_byte(hex_value(data[i + 1] & 255) * 16 + hex_value(data[i + 2] & 255));
                 i += 3;
@@ -168,12 +168,12 @@ class html {
         return utf8.scrub(new string(out, 0, at));
     }
 
-    private static def signed_byte(value: _int64) : _int64 {
+    private static def signed_byte(value: long) : long {
         if(value > 127) { return value - 256; }
         return value;
     }
 
-    private static def hex_value(c: _int64) : _int64 {
+    private static def hex_value(c: long) : long {
         if(c <= 57) { return c - 48; }
         if(c <= 70) { return c - 55; }
         return c - 87;
@@ -187,12 +187,12 @@ class html {
     static def safe_url(text: string, allowed: string[]) : string {
         data := utf8.bytes_of(utf8.scrub(text));
         scheme := new string_builder("");
-        i : _int64 = 0;
-        n : _int64 = sizeof(data);
+        i : long = 0;
+        n : long = sizeof(data);
         while(i < n && (data[i] & 255) <= 32) { i++; }
         found : bool = false;
         while(i < n) {
-            c : _int64 = data[i] & 255;
+            c : long = data[i] & 255;
             if(c == 58) { found = true; i = n; }
             else if(c == 47 || c == 63 || c == 35) { i = n; }
             else if(c > 32) { scheme.append(utf8.from_code_point(c)); i++; }
@@ -200,7 +200,7 @@ class html {
         }
         if(!found) { return text; }
         name := io_strings.to_lower(scheme.build());
-        for(k : _int64 = 0; k < sizeof(allowed); k++) {
+        for(k : long = 0; k < sizeof(allowed); k++) {
             if(name == io_strings.to_lower(allowed[k])) { return text; }
         }
         return "#";
@@ -220,8 +220,8 @@ class html {
         clean := utf8.scrub(text);
         points := utf8.code_points(clean);
         out := new string_builder("");
-        for(i : _int64 = 0; i < sizeof(points); i++) {
-            p : _int64 = points[i];
+        for(i : long = 0; i < sizeof(points); i++) {
+            p : long = points[i];
             if(p == 92) { out.append("\\\\"); }
             else if(p == 10) { out.append("\\n"); }
             else if(p == 13) { out.append("\\r"); }
@@ -235,7 +235,7 @@ class html {
         return out.build();
     }
 
-    private static def four_hex(value: _int64) : string {
+    private static def four_hex(value: long) : string {
         return hex_digits.substring((value >> 12) & 15, ((value >> 12) & 15) + 1) + hex_digits.substring((value >> 8) & 15, ((value >> 8) & 15) + 1)
             + hex_digits.substring((value >> 4) & 15, ((value >> 4) & 15) + 1) + hex_digits.substring(value & 15, (value & 15) + 1);
     }
@@ -258,8 +258,8 @@ class html {
     private static def css_escape(text: string, identifier: bool) : string {
         points := utf8.code_points(utf8.scrub(text));
         out := new string_builder("");
-        for(i : _int64 = 0; i < sizeof(points); i++) {
-            p : _int64 = points[i];
+        for(i : long = 0; i < sizeof(points); i++) {
+            p : long = points[i];
             keep : bool = p >= 128 || (p >= 48 && p <= 57) || (p >= 65 && p <= 90) || (p >= 97 && p <= 122) || p == 95 || p == 45 || (p == 32 && !identifier);
             if(identifier && ((i == 0 && p >= 48 && p <= 57) || (i == 1 && p >= 48 && p <= 57 && points[0] == 45))) { keep = false; }
             if(p == 0) {
@@ -273,20 +273,20 @@ class html {
         return out.build();
     }
 
-    private static def lower_hex(value: _int64) : string {
+    private static def lower_hex(value: long) : string {
         if(value < 16) { return io_strings.to_lower(hex_digits.substring(value, value + 1)); }
         return lower_hex(value / 16) + io_strings.to_lower(hex_digits.substring(value % 16, value % 16 + 1));
     }
 
     // ---------------------------------------------------------------------------------------- reading references
 
-    private static windows_1252 : _int64[] = new _int64[] {
+    private static windows_1252 : long[] = new long[] {
         8364, 129, 8218, 402, 8222, 8230, 8224, 8225, 710, 8240, 352, 8249, 338, 141, 381, 143,
         144, 8216, 8217, 8220, 8221, 8226, 8211, 8212, 732, 8482, 353, 8250, 339, 157, 382, 376
     };
 
     /** the code point a numeric reference stands for, after the Standard's replacements */
-    private static def reference_point(value: _int64) : _int64 {
+    private static def reference_point(value: long) : long {
         if(value == 0 || value > 1114111 || (value >= 55296 && value <= 57343)) { return 65533; }
         if(value >= 128 && value <= 159) { return windows_1252[value - 128]; }
         return value;
@@ -308,29 +308,29 @@ class html {
         return read_references(text, true);
     }
 
-    private static def is_name_byte(c: _int64) : bool {
+    private static def is_name_byte(c: long) : bool {
         return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
     }
 
     private static def read_references(text: string, in_attribute: bool) : string {
         clean := utf8.scrub(text);
         data := utf8.bytes_of(clean);
-        n : _int64 = sizeof(data);
+        n : long = sizeof(data);
         out : string_builder? = null;
-        start : _int64 = 0;
-        i : _int64 = 0;
+        start : long = 0;
+        i : long = 0;
         while(i < n) {
             if(data[i] != 38) {
                 i++;
             } else {
                 replacement : string? = null;
-                next : _int64 = i + 1;
+                next : long = i + 1;
                 if(i + 1 < n && data[i + 1] == 35) {
-                    j : _int64 = i + 2;
-                    radix : _int64 = 10;
+                    j : long = i + 2;
+                    radix : long = 10;
                     if(j < n && (data[j] == 120 || data[j] == 88)) { radix = 16; j++; }
-                    digits_from : _int64 = j;
-                    value : _int64 = 0;
+                    digits_from : long = j;
+                    value : long = 0;
                     while(j < n && ((radix == 10 && data[j] >= 48 && data[j] <= 57) || (radix == 16 && is_hex(data[j] & 255)))) {
                         if(value < 100000000) {
                             if(radix == 10) { value = value * 10 + (data[j] - 48); } else { value = value * 16 + hex_value(data[j] & 255); }
@@ -343,7 +343,7 @@ class html {
                         next = j;
                     }
                 } else {
-                    j : _int64 = i + 1;
+                    j : long = i + 1;
                     while(j < n && j - i <= 33 && is_name_byte(data[j] & 255)) { j++; }
                     run := clean.substring(i + 1, j);
                     if(j < n && data[j] == 59 && j > i + 1) {
@@ -354,12 +354,12 @@ class html {
                         }
                     }
                     if(replacement == null) {
-                        len : _int64 = j - i - 1;
+                        len : long = j - i - 1;
                         while(len >= 2 && replacement == null) {
                             candidate := run.substring(0, len);
                             old := html_entities.lookup_legacy(candidate);
                             if(old != null) {
-                                after : _int64 = i + 1 + len;
+                                after : long = i + 1 + len;
                                 blocked : bool = in_attribute && after < n && (is_name_byte(data[after] & 255) || data[after] == 61);
                                 if(!blocked) {
                                     replacement = old;
@@ -389,30 +389,30 @@ class html {
 
     // ---------------------------------------------------------------------------------------- tags
 
-    private static def lower_at(data: _int8[], at: _int64) : _int64 {
+    private static def lower_at(data: char[], at: long) : long {
         if(at >= sizeof(data)) { return 0; }
-        c : _int64 = data[at] & 255;
+        c : long = data[at] & 255;
         if(c >= 65 && c <= 90) { return c + 32; }
         return c;
     }
 
     /** true when the bytes at `at` begin with the ASCII word `word` (compared in lower case), and no name character follows it */
-    private static def word_at(data: _int8[], at: _int64, word: string) : bool {
+    private static def word_at(data: char[], at: long, word: string) : bool {
         w := utf8.bytes_of(word);
-        for(k : _int64 = 0; k < sizeof(w); k++) {
+        for(k : long = 0; k < sizeof(w); k++) {
             if(lower_at(data, at + k) != (w[k] & 255)) { return false; }
         }
-        next : _int64 = lower_at(data, at + sizeof(w));
+        next : long = lower_at(data, at + sizeof(w));
         return !(is_name_byte(next) || next == 45);
     }
 
     /** the index just after "</name" and its ">" - or the end of the data - for the first closing tag of `name` from `from` on */
-    private static def after_closing(data: _int8[], from: _int64, name: string) : _int64 {
-        n : _int64 = sizeof(data);
-        i : _int64 = from;
+    private static def after_closing(data: char[], from: long, name: string) : long {
+        n : long = sizeof(data);
+        i : long = from;
         while(i + 1 < n) {
             if(data[i] == 60 && data[i + 1] == 47 && word_at(data, i + 2, name)) {
-                j : _int64 = i + 2;
+                j : long = i + 2;
                 while(j < n && data[j] != 62) { j++; }
                 return j + 1;
             }
@@ -422,12 +422,12 @@ class html {
     }
 
     /** the index after the ">" that ends the tag that begins at `at` (quotes in attribute values are honoured), or the end of the data */
-    private static def after_tag(data: _int8[], at: _int64) : _int64 {
-        n : _int64 = sizeof(data);
-        quote : _int64 = 0;
-        j : _int64 = at + 1;
+    private static def after_tag(data: char[], at: long) : long {
+        n : long = sizeof(data);
+        quote : long = 0;
+        j : long = at + 1;
         while(j < n) {
-            c : _int64 = data[j];
+            c : long = data[j];
             if(quote != 0) {
                 if(c == quote) { quote = 0; }
             } else if(c == 34 || c == 39) {
@@ -448,7 +448,7 @@ class html {
     static def strip_tags(text: string) : string {
         current := utf8.scrub(text);
         // removing a tag can join the pieces around it into a new one ("<<b>b>"): go on until nothing changes; after 50 rounds the "<" that are left are dropped
-        for(round : _int64 = 0; round < 50; round++) {
+        for(round : long = 0; round < 50; round++) {
             next := strip_once(current);
             if(next == current) { return current; }
             current = next;
@@ -458,18 +458,18 @@ class html {
 
     private static def strip_once(clean: string) : string {
         data := utf8.bytes_of(clean);
-        n : _int64 = sizeof(data);
+        n : long = sizeof(data);
         out := new string_builder("");
-        start : _int64 = 0;
-        i : _int64 = 0;
+        start : long = 0;
+        i : long = 0;
         while(i < n) {
             if(data[i] == 60 && i + 1 < n) {
-                c : _int64 = lower_at(data, i + 1);
+                c : long = lower_at(data, i + 1);
                 is_letter : bool = c >= 97 && c <= 122;
-                end : _int64 = 0 - 1;
+                end : long = 0 - 1;
                 if(c == 33 && i + 3 < n && data[i + 2] == 45 && data[i + 3] == 45) {
                     // a comment runs to "-->"
-                    j : _int64 = i + 4;
+                    j : long = i + 4;
                     end = n;
                     while(j + 2 < n) {
                         if(data[j] == 45 && data[j + 1] == 45 && data[j + 2] == 62) {

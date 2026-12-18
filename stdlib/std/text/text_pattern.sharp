@@ -35,29 +35,29 @@ import ( std.io )
  */
 class text_pattern {
     // what one element of the translated pattern is
-    private static const kind_char : decimal = 0;       // one given character      (value = the character)
-    private static const kind_any : decimal = 1;        // ?                        (value unused)
-    private static const kind_star : decimal = 2;       // *                        (value unused)
-    private static const kind_set : decimal = 3;        // [...]                    (value = first range, see below)
+    private static const kind_char : double = 0;       // one given character      (value = the character)
+    private static const kind_any : double = 1;        // ?                        (value unused)
+    private static const kind_star : double = 2;       // *                        (value unused)
+    private static const kind_set : double = 3;        // [...]                    (value = first range, see below)
 
     private source : string = "";
-    private ignore_case : decimal = 0;
+    private ignore_case : double = 0;
 
     /* the translated pattern: kinds[i] / values[i] describe element i; `elements` of them are in use */
-    private kinds : decimal[]? = null;
-    private values : decimal[]? = null;
-    private elements : decimal = 0;
+    private kinds : double[]? = null;
+    private values : double[]? = null;
+    private elements : double = 0;
 
     /*
      * Sets are stored as ranges from..to (a single member is a range of one).
      * An element of kind_set owns the ranges values[i] .. values[i] + set_sizes[i] - 1;
      * set_negated[i] is 1 for [!...].
      */
-    private set_sizes : decimal[]? = null;
-    private set_negated : decimal[]? = null;
-    private range_from : decimal[]? = null;
-    private range_to : decimal[]? = null;
-    private ranges : decimal = 0;
+    private set_sizes : double[]? = null;
+    private set_negated : double[]? = null;
+    private range_from : double[]? = null;
+    private range_to : double[]? = null;
+    private ranges : double = 0;
 
     /**
      * Translates `pattern`. Capital and small letters are different.
@@ -81,7 +81,7 @@ class text_pattern {
     }
 
     /** `c` in lower case if case is ignored and it is a capital letter, otherwise `c`. */
-    private def fold(c: decimal): decimal {
+    private def fold(c: double): double {
         if(ignore_case && c >= 'A' && c <= 'Z') return c + 32;
         return c;
     }
@@ -89,19 +89,19 @@ class text_pattern {
     /** Translates `source` into the element arrays. */
     private def compile() {
         p := source.data;
-        n : decimal = sizeof(p);
+        n : double = sizeof(p);
         // no element or range can need more than one pattern character, so n is always enough room
-        room : decimal = n > 0 ? n : 1;
-        kinds = new decimal[room];
-        values = new decimal[room];
-        set_sizes = new decimal[room];
-        set_negated = new decimal[room];
-        range_from = new decimal[room];
-        range_to = new decimal[room];
+        room : double = n > 0 ? n : 1;
+        kinds = new double[room];
+        values = new double[room];
+        set_sizes = new double[room];
+        set_negated = new double[room];
+        range_from = new double[room];
+        range_to = new double[room];
 
-        i : decimal = 0;
+        i : double = 0;
         while(i < n) {
-            c : decimal = p[i];
+            c : double = p[i];
             if(c == '*') {
                 // several stars in a row mean the same as one
                 if(elements == 0 || kinds[elements - 1] != kind_star) {
@@ -135,19 +135,19 @@ class text_pattern {
      * Translates the set that starts with the '[' at position `open`.
      * Returns the position just after its ']'.
      */
-    private def compile_set(p: _int8[]?, n: decimal, open: decimal): decimal {
-        i : decimal = open + 1;
-        negated : decimal = 0;
+    private def compile_set(p: char[]?, n: double, open: double): double {
+        i : double = open + 1;
+        negated : double = 0;
         if(i < n && (p[i] == '!' || p[i] == '^')) {
             negated = 1;
             i++;
         }
 
-        first_range : decimal = ranges;
-        first_member : decimal = i;             // a ']' here is a member, not the end
-        closed : decimal = 0;
+        first_range : double = ranges;
+        first_member : double = i;             // a ']' here is a member, not the end
+        closed : double = 0;
         while(i < n) {
-            c : decimal = p[i];
+            c : double = p[i];
             if(c == ']' && i > first_member) {
                 closed = 1;
                 i++;
@@ -157,15 +157,15 @@ class text_pattern {
                 i++;
                 c = p[i];
             }
-            low : decimal = fold(c);
-            high : decimal = low;
+            low : double = fold(c);
+            high : double = low;
             // "a-z": a range, unless the '-' is the last member ("[a-]")
             if(i + 2 < n && p[i + 1] == '-' && p[i + 2] != ']') {
                 high = fold(p[i + 2]);
                 i += 2;
             }
             if(high < low) {                // "[z-a]" is read as "[a-z]"
-                swap : decimal = low;
+                swap : double = low;
                 low = high;
                 high = swap;
             }
@@ -188,17 +188,17 @@ class text_pattern {
     }
 
     /** true if element `e` (not a star) accepts the character `c`. */
-    private def accepts(e: decimal, c: decimal): bool {
-        kind : decimal = kinds[e];
+    private def accepts(e: double, c: double): bool {
+        kind : double = kinds[e];
         if(kind == kind_any) return true;
         c = fold(c);
         if(kind == kind_char) return values[e] == c;
 
         // a set: is c inside one of its ranges?
-        first : decimal = values[e];
-        last : decimal = first + set_sizes[e];
-        inside : decimal = 0;
-        for(r : decimal = first; r < last; r++) {
+        first : double = values[e];
+        last : double = first + set_sizes[e];
+        inside : double = 0;
+        for(r : double = first; r < last; r++) {
             if(c >= range_from[r] && c <= range_to[r]) {
                 inside = 1;
                 break;
@@ -214,12 +214,12 @@ class text_pattern {
      */
     def matches(text: string): bool {
         t := text.data;
-        n : decimal = sizeof(t);
-        ti : decimal = 0;               // next character of the text
-        pi : decimal = 0;               // next element of the pattern
+        n : double = sizeof(t);
+        ti : double = 0;               // next character of the text
+        pi : double = 0;               // next element of the pattern
         // where to come back to when the match fails after a star:
-        star_pi : decimal = -1;         // the element after the last star seen
-        star_ti : decimal = 0;          // the text position that star currently reaches to
+        star_pi : double = -1;         // the element after the last star seen
+        star_ti : double = 0;          // the text position that star currently reaches to
 
         while(ti < n) {
             if(pi < elements && kinds[pi] == kind_star) {
@@ -249,16 +249,16 @@ class text_pattern {
 
     /** The strings of `items` that match, in their original order (an array of length 0 if none do). Null elements are skipped. */
     def filter(items: string[]): string[] {
-        count : decimal = sizeof(items);
-        hits : decimal = 0;
-        for(i : decimal = 0; i < count; i++) {
+        count : double = sizeof(items);
+        hits : double = 0;
+        for(i : double = 0; i < count; i++) {
             item := items[i];
             if((item as object) != null && matches(item)) hits++;
         }
 
         result := new string[hits];
-        used : decimal = 0;
-        for(i : decimal = 0; i < count; i++) {
+        used : double = 0;
+        for(i : double = 0; i < count; i++) {
             item := items[i];
             if((item as object) != null && matches(item)) result[used++] = item;
         }
@@ -266,10 +266,10 @@ class text_pattern {
     }
 
     /** How many strings of `items` match. */
-    def count_matches(items: string[]): decimal {
-        count : decimal = sizeof(items);
-        hits : decimal = 0;
-        for(i : decimal = 0; i < count; i++) {
+    def count_matches(items: string[]): double {
+        count : double = sizeof(items);
+        hits : double = 0;
+        for(i : double = 0; i < count; i++) {
             item := items[i];
             if((item as object) != null && matches(item)) hits++;
         }
@@ -283,7 +283,7 @@ class text_pattern {
 
     /** true if the pattern has no wildcards at all, so that it matches exactly one text (apart from letter case). */
     def is_literal(): bool {
-        for(e : decimal = 0; e < elements; e++) {
+        for(e : double = 0; e < elements; e++) {
             if(kinds[e] != kind_char) return false;
         }
         return true;
@@ -304,9 +304,9 @@ class text_pattern {
 
     /** true if `text` contains a character that is special in a pattern: * ? [ or \ */
     static def has_wildcards(text: string): bool {
-        n : decimal = sizeof(text.data);
-        for(i : decimal = 0; i < n; i++) {
-            c : decimal = text.data[i];
+        n : double = sizeof(text.data);
+        for(i : double = 0; i < n; i++) {
+            c : double = text.data[i];
             if(c == '*' || c == '?' || c == '[' || c == '\\') return true;
         }
         return false;
@@ -318,10 +318,10 @@ class text_pattern {
      * escape("what?") is "what\?".
      */
     static def escape(text: string): string {
-        n : decimal = sizeof(text.data);
+        n : double = sizeof(text.data);
         out := new char_buffer();
-        for(i : decimal = 0; i < n; i++) {
-            c : decimal = text.data[i];
+        for(i : double = 0; i < n; i++) {
+            c : double = text.data[i];
             if(c == '*' || c == '?' || c == '[' || c == ']' || c == '\\') out.append_char('\\');
             out.append_char(c);
         }

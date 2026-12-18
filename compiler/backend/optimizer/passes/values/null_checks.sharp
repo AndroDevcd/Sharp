@@ -42,12 +42,12 @@ import (
  *      fold null tests from the same facts; HotSpot goes further and drops
  *      the machine's check too, catching the processor's fault instead.
  */
-def eliminate_null_checks(analyses: function_analyses) : _int64 {
+def eliminate_null_checks(analyses: function_analyses) : long {
     code := analyses.code;
     if(code.tries.size() > 0) { return 0; }
-    total : _int64 = code.instructions.size();
-    any : _int64 = 0;
-    for(i : _int64 = 0; i < total && any == 0; i++) {
+    total : long = code.instructions.size();
+    any : long = 0;
+    for(i : long = 0; i < total && any == 0; i++) {
         if(code.instructions.at(i).kind == IR_IS_NULL || code.instructions.at(i).kind == IR_NOT_NULL) { any = 1; }
     }
     if(any == 0) { return 0; }
@@ -56,10 +56,10 @@ def eliminate_null_checks(analyses: function_analyses) : _int64 {
     if(facts.valid == 0) { return 0; }
     known := new slot_set(facts.slots);
     removed := new number_list();           // the `not_null` instructions that are not needed
-    found : _int64 = 0;
-    for(b : _int64 = 0; b < graph.blocks; b++) {
+    found : long = 0;
+    for(b : long = 0; b < graph.blocks; b++) {
         facts.load_before_block(b, known);
-        for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
+        for(i : long = graph.starts[b]; i < graph.ends[b]; i++) {
             made := code.instructions.at(i);
             if(made.kind == IR_IS_NULL && made.first >= 0 && made.first < facts.slots && known.has(made.first)) {
                 // (after `step`: it reads what the instruction was, and the slot written is the same)

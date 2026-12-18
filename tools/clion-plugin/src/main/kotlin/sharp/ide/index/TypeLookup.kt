@@ -224,10 +224,10 @@ class TypeLookup(val index: RunIndex) {
     }
 
     /** The type words that are not classes. */
-    val builtInTypeWords = listOf("decimal", "object", "bool", "_int8", "_int16", "_int32", "_int64", "_uint8", "_uint16", "_uint32", "_uint64")
+    val builtInTypeWords = listOf("long", "int", "double", "bool", "char", "short", "ulong", "uint", "ushort", "uchar", "byte", "object")
 
     /**
-     * A written type as a SharpType: `list<string>?`, `std.io#file`, `int[]`, `T`, `_int64`. Null when
+     * A written type as a SharpType: `list<string>?`, `std.io#file`, `int[]`, `T`, `long`. Null when
      * a class name in it is not found (a misspelt or not imported type).
      */
     fun resolveTypeName(text: String, scope: Scope, typeParameters: Set<String> = emptySet()): SharpType? {

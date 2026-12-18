@@ -23,7 +23,7 @@ import (
  *      -inclusive { c }        c and every field and function of c: inclusive
  *
  * A rule naming a generic class as written (`list`) with an inclusive form
- * applies to every instance of it (`list<int>`, `list<string>` ...); a
+ * applies to every instance of it (`list<int_ref>`, `list<string>` ...); a
  * plain rule on one is W1016 in analysis and does nothing, as in the C++
  * compiler.
  *
@@ -32,14 +32,14 @@ import (
  * told to keep its name, and either the member is told to be renamed or the
  * class is `inclusive`.
  */
-const MODIFIER_NONE           : _int64 = 0 - 1;
-const MODIFIER_OBFUSCATE      : _int64 = OBFUSCATE_PLAIN;
-const MODIFIER_KEEP           : _int64 = OBFUSCATE_KEEP;
-const MODIFIER_KEEP_INCLUSIVE : _int64 = OBFUSCATE_KEEP_INCLUSIVE;
-const MODIFIER_INCLUSIVE      : _int64 = OBFUSCATE_INCLUSIVE;
+const MODIFIER_NONE           : long = 0 - 1;
+const MODIFIER_OBFUSCATE      : long = OBFUSCATE_PLAIN;
+const MODIFIER_KEEP           : long = OBFUSCATE_KEEP;
+const MODIFIER_KEEP_INCLUSIVE : long = OBFUSCATE_KEEP_INCLUSIVE;
+const MODIFIER_INCLUSIVE      : long = OBFUSCATE_INCLUSIVE;
 
 /** is this a modifier that renames? */
-def renames(modifier: _int64) : _int64 {
+def renames(modifier: long) : long {
     return modifier == MODIFIER_OBFUSCATE || modifier == MODIFIER_INCLUSIVE;
 }
 
@@ -48,10 +48,10 @@ def renames(modifier: _int64) : _int64 {
  * it - or, for an inclusive rule, naming the generic class it is an
  * instance of.
  */
-def class_modifier(declared: sharp_class, rules: list<obfuscation_rule>, everything: _int64) : _int64 {
-    modifier : _int64 = MODIFIER_NONE;
+def class_modifier(declared: sharp_class, rules: list<obfuscation_rule>, everything: long) : long {
+    modifier : long = MODIFIER_NONE;
     if(everything == 1) { modifier = MODIFIER_INCLUSIVE; }
-    for(i : _int64 = 0; i < rules.size(); i++) {
+    for(i : long = 0; i < rules.size(); i++) {
         rule := rules.at(i);
         if(rule.declaration == null) { continue; }
         named : sharp_declaration = rule.declaration!!;
@@ -66,11 +66,11 @@ def class_modifier(declared: sharp_class, rules: list<obfuscation_rule>, everyth
  * names it, or names its class (or the generic class of its class) with an
  * inclusive form.
  */
-def member_modifier(member: sharp_declaration, rules: list<obfuscation_rule>, everything: _int64) : _int64 {
-    modifier : _int64 = MODIFIER_NONE;
+def member_modifier(member: sharp_declaration, rules: list<obfuscation_rule>, everything: long) : long {
+    modifier : long = MODIFIER_NONE;
     if(everything == 1) { modifier = MODIFIER_OBFUSCATE; }
     owner : sharp_class? = member.owner;
-    for(i : _int64 = 0; i < rules.size(); i++) {
+    for(i : long = 0; i < rules.size(); i++) {
         rule := rules.at(i);
         if(rule.declaration == null) { continue; }
         named : sharp_declaration = rule.declaration!!;
@@ -82,10 +82,10 @@ def member_modifier(member: sharp_declaration, rules: list<obfuscation_rule>, ev
 }
 
 /** the modifier of a module: the default, then each rule that names it ("std.io") */
-def module_modifier(module: sharp_module, rules: list<obfuscation_rule>, everything: _int64) : _int64 {
-    modifier : _int64 = MODIFIER_NONE;
+def module_modifier(module: sharp_module, rules: list<obfuscation_rule>, everything: long) : long {
+    modifier : long = MODIFIER_NONE;
     if(everything == 1) { modifier = MODIFIER_OBFUSCATE; }
-    for(i : _int64 = 0; i < rules.size(); i++) {
+    for(i : long = 0; i < rules.size(); i++) {
         rule := rules.at(i);
         if(rule.module != null && rule.module!! == module) { modifier = rule.mode; }
     }
@@ -99,19 +99,19 @@ def module_modifier(module: sharp_module, rules: list<obfuscation_rule>, everyth
  * (the C++ compiler renames it anyway, so under -obf `obfuscate -keep {
  * point.y }` does nothing there: codegen.md 10, G35).
  */
-def should_rename_member(member: _int64, holder: _int64) : _int64 {
+def should_rename_member(member: long, holder: long) : long {
     if(holder == MODIFIER_KEEP_INCLUSIVE) { return 0; }
     if(member == MODIFIER_KEEP || member == MODIFIER_KEEP_INCLUSIVE) { return 0; }
     return renames(member) == 1 || holder == MODIFIER_INCLUSIVE;
 }
 
 /** the two forms of a rule that reach inside a class */
-def is_inclusive(mode: _int64) : _int64 {
+def is_inclusive(mode: long) : long {
     return mode == MODIFIER_INCLUSIVE || mode == MODIFIER_KEEP_INCLUSIVE;
 }
 
 /**
- * A field or function of a generic instance (`list<int>.add`) stands for the
+ * A field or function of a generic instance (`list<int_ref>.add`) stands for the
  * one written in its blueprint (`list.add(T)`), which is what a rule names.
  */
 def written_member(member: sharp_declaration) : sharp_declaration {

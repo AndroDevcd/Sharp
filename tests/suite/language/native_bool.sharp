@@ -4,7 +4,7 @@ import ( std.testing )
 
 /**
  * `bool`: the built-in type of true and false, stored in one byte, and
- * `boolean`, the same value as an object (for list<boolean>, `boolean?` and
+ * `bool_ref`, the same value as an object (for list<boolean>, `bool_ref?` and
  * `object`).
  *
  *     ready : bool = true;
@@ -30,24 +30,24 @@ class switchboard {
 }
 
 def negate(value: bool) : bool { return !value; }
-def is_even(n: decimal) : bool { return n % 2 == 0; }
-def kind_of(value: bool) : decimal { return 1; }
-def kind_of(value: _int64) : decimal { return 2; }
-def kind_of(value: decimal) : decimal { return 3; }
-def inferred(a: decimal) := a > 1;
-def count_true(items: bool[]) : decimal {
-    total : decimal = 0;
+def is_even(n: double) : bool { return n % 2 == 0; }
+def kind_of(value: bool) : double { return 1; }
+def kind_of(value: long) : double { return 2; }
+def kind_of(value: double) : double { return 3; }
+def inferred(a: double) := a > 1;
+def count_true(items: bool[]) : double {
+    total : double = 0;
     foreach(item in items) {
         if(item) { total++; }
     }
     return total;
 }
-def apply(value: decimal, test: (decimal)(bool)) : bool { return test(value); }
+def apply(value: double, test: (double)(bool)) : bool { return test(value); }
 
 tests "suite.language.native_bool" {
     yes : bool;
     no : bool;
-    five : decimal;
+    five : double;
     before_each {
         yes = true;
         no = false;
@@ -106,12 +106,12 @@ tests "suite.language.native_bool" {
 
     // ---- conditions
     test "if" {
-        taken : decimal = 0;
+        taken : double = 0;
         if(yes) { taken = 1; }
         expect(taken).should_be(1);
     }
     test "while" {
-        runs : decimal = 0;
+        runs : double = 0;
         running : bool = true;
         while(running) {
             runs++;
@@ -121,7 +121,7 @@ tests "suite.language.native_bool" {
     }
     test "? :" { expect(yes ? 10 : 20).should_be(10); }
     test "when" {
-        taken : decimal = 0;
+        taken : double = 0;
         when(yes) {
             true -> { taken = 2; }
             false -> { taken = 3; }
@@ -161,21 +161,21 @@ tests "suite.language.native_bool" {
 
     // ---- as a number: 1 or 0
     test "true as a number" {
-        number : _int64 = yes;
+        number : long = yes;
         expect(number).should_be(1);
     }
     test "false as a number" {
-        number : _int64 = yes;
+        number : long = yes;
         number = no;
         expect(number).should_be(0);
     }
-    test "a cast to a number" { expect((yes as _int32)).should_be(1); }
+    test "a cast to a number" { expect((yes as int)).should_be(1); }
 
     // ---- overloads: a bool chooses the bool function
     test "overload: bool" { expect(kind_of(yes)).should_be(1); }
     test "overload: a comparison" { expect(kind_of(five == 5)).should_be(1); }
     test "overload: a number" {
-        number : _int64 = no;
+        number : long = no;
         expect(kind_of(number)).should_be(2);
     }
     test "overload: a decimal" { expect(kind_of(five)).should_be(3); }
@@ -190,47 +190,47 @@ tests "suite.language.native_bool" {
 
     // ---- the object form
     test "boolean in a condition" {
-        wrapped : boolean = true;
-        taken : decimal = 0;
+        wrapped : bool_ref = true;
+        taken : double = 0;
         if(wrapped) { taken = 1; }
         expect(taken).should_be(1);
     }
     test "boolean.value" {
-        wrapped : boolean = true;
+        wrapped : bool_ref = true;
         expect_true(wrapped.value);
     }
     test "boolean as text" {
-        wrapped : boolean = true;
+        wrapped : bool_ref = true;
         expect(wrapped.to_string()).should_be("true");
     }
     test "boolean == bool" {
-        wrapped : boolean = true;
+        wrapped : bool_ref = true;
         expect_true(wrapped == true);
     }
     test "!boolean" {
-        wrapped : boolean = true;
+        wrapped : bool_ref = true;
         expect_false(!wrapped);
     }
     test "boolean? may be null" {
-        maybe : boolean? = null;
+        maybe : bool_ref? = null;
         expect_null(maybe);
     }
     test "boolean? with a value" {
-        maybe : boolean? = null;
-        maybe = new boolean(false);
+        maybe : bool_ref? = null;
+        maybe = new bool_ref(false);
         expect_false(maybe!!.value);
     }
     test "list<boolean>: the first true, the second false" {
-        kept := new list<boolean>();
-        kept.add(new boolean(true));
-        kept.add(new boolean(false));
+        kept := new list<bool_ref>();
+        kept.add(new bool_ref(true));
+        kept.add(new bool_ref(false));
         expect_true(kept.at(0).value);
         expect_false(kept.at(1).value);
     }
-    test "boolean.from_string" { expect_true(boolean.from_string("TRUE")); }
-    test "boolean.from_string_or_null" { expect_null(boolean.from_string_or_null("maybe")); }
+    test "boolean.from_string" { expect_true(bool_ref.from_string("TRUE")); }
+    test "boolean.from_string_or_null" { expect_null(bool_ref.from_string_or_null("maybe")); }
 
     // ---- the library answers with bools
     test "string ==" { expect_true(new string("a") == "a"); }
-    test "number objects compare to a bool" { expect_true(new int(3) > 2); }
+    test "number objects compare to a bool" { expect_true(new int_ref(3) > 2); }
 }

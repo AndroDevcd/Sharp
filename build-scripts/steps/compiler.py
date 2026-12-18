@@ -142,7 +142,7 @@ def copy_as_standard_compiler(target, version_said=None):
     target.mkdir(parents=True, exist_ok=True)
     run(["rsync", "-a", "--delete", "--exclude", "tests", "%s/" % (places.WORK / "src" / "compiler"), "%s/" % target])
     _change_line(target / "configuration" / "build_kind.sharp",
-                 r"(?m)^debug_compiler : decimal = true;", "debug_compiler : decimal = false;")
+                 r"(?m)^debug_compiler : double = true;", "debug_compiler : double = false;")
     if version_said:
         _change_line(target / "configuration" / "configuration.sharp",
                      r'(?m)^program_vers : string = "[^"]*";', 'program_vers : string = "%s";' % version_said)

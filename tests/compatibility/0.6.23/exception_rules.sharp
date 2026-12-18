@@ -57,7 +57,7 @@ def throws_null() {
 
 class holder { excuse kept : oops; }
 
-def throws_hidden_null(which: _int64) {
+def throws_hidden_null(which: long) {
     try {
         maybe : oops? = null;
         never_set : oops;
@@ -69,7 +69,7 @@ def throws_hidden_null(which: _int64) {
     }
 }
 
-def five(a: _int64, b: _int64, c: _int64, d: _int64, e: _int64) {
+def five(a: long, b: long, c: long, d: long, e: long) {
     try {
         show(a);
     } finally {
@@ -80,7 +80,7 @@ def five(a: _int64, b: _int64, c: _int64, d: _int64, e: _int64) {
 def main() {
     try { before_try(); } catch(e: oops) { show(5); }
     throws_null();
-    for(which : _int64 = 1; which <= 3; which++) { throws_hidden_null(which); }
+    for(which : long = 1; which <= 3; which++) { throws_hidden_null(which); }
     five(15, 2, 3, 4, 5);
 }
 
@@ -99,7 +99,7 @@ def main() {
  */
 
 /** a whole number, then a line end */
-def show(n: _int64) {
+def show(n: long) {
     asm {
         loadl ebx, [n]
         put ebx
@@ -109,7 +109,7 @@ def show(n: _int64) {
 }
 
 /** a decimal, then a line end */
-def show_decimal(d: decimal) {
+def show_decimal(d: double) {
     asm {
         loadl ebx, [d]
         dput ebx

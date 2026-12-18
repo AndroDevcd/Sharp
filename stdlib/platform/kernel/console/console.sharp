@@ -6,9 +6,9 @@ import (
     std.di
 )
 
-def strtod(str: string) : double {
+def strtod(str: string) : double_ref {
     data := str.data;
-    result : decimal;
+    result : double;
 
     asm {
         pushl [data]
@@ -22,10 +22,10 @@ def strtod(str: string) : double {
 /**
  * The number written in `digits`, read the way strtod() reads it, for a
  * caller that has the characters and wants the plain number: no string and
- * no `double` object is made.
+ * no `double_ref` object is made.
  */
-def chars_to_decimal(digits: _int8[]) : decimal {
-    result : decimal;
+def chars_to_decimal(digits: char[]) : double {
+    result : double;
 
     asm {
         pushl [digits]
@@ -37,10 +37,10 @@ def chars_to_decimal(digits: _int8[]) : decimal {
 }
 
 def snprintf(fmt: int, num: double, precision: int) : string {
-    result : _int8[]? = null;
-    _fmt : _int64 = fmt.value;
-    _num : decimal = num.value;
-    _precision : _int64 = precision.value;
+    result : char[]? = null;
+    _fmt : long = fmt;
+    _num : double = num;
+    _precision : long = precision;
     asm {
         loadl egx, [_fmt]
         loadl ebx, [_num]
@@ -52,9 +52,9 @@ def snprintf(fmt: int, num: double, precision: int) : string {
     return new string(result);
 }
 
-def sys(str: string) : int {
+def sys(str: string) : int_ref {
     cmd := str.data;
-    result : _int64;
+    result : long;
     asm {
         pushl [cmd]
         int 0x1a
@@ -65,8 +65,8 @@ def sys(str: string) : int {
 }
 
 /** how many bytes an object takes in memory (the object itself: not what its fields refer to) */
-def memory_size(data: object) : _int64 {
-    result : _int64;
+def memory_size(data: object) : long {
+    result : long;
 
     asm {
         pushl [data]
@@ -77,8 +77,8 @@ def memory_size(data: object) : _int64 {
 }
 
 /** how many bytes an array of objects takes in memory (the array itself: not its elements) */
-def memory_size(data: object[]) : _int64 {
-    result : _int64;
+def memory_size(data: object[]) : long {
+    result : long;
 
     asm {
         pushl [data]
@@ -95,7 +95,7 @@ def memory_size(data: object[]) : _int64 {
  */
 
 /** hand a text to the runtime, which prints it whole; `how`: +1 a line end after it, +2 to the error output */
-protected def vm_write(text: _int8[]?, how: _int64) {
+protected def vm_write(text: char[]?, how: long) {
     asm {
         pushl [text]
         loadl ebx, [how]
@@ -108,7 +108,7 @@ protected def vm_write(text: _int8[]?, how: _int64) {
  * with no text made for it; `line_end` 1: a line end after it. `dput` is the instruction that
  * prints a register AS A DECIMAL (the plain `put` would show the decimal's raw bits).
  */
-protected def vm_write_number(value: decimal) {
+protected def vm_write_number(value: double) {
     asm {
         loadl ebx, [value]
         dput ebx
@@ -126,13 +126,13 @@ protected def vm_write_line_end() {
 /**
  * One key from the console; `echo` 1: the console shows it. -1 when the input has ended.
  *
- * Both numbers are WHOLE numbers (`_int64`), because the VM's `get` instruction reads a whole
- * number from `cmt` and puts a whole number into the register. They used to be `decimal`: the
+ * Both numbers are WHOLE numbers (`long`), because the VM's `get` instruction reads a whole
+ * number from `cmt` and puts a whole number into the register. They used to be `double`: the
  * key's number, stored into a decimal as it was, read back as 0 - every key was the key 0, and
  * read_line() never saw an Enter.
  */
-protected def vm_read_char(echo: _int64) : _int64 {
-    result  : _int64 = 0;
+protected def vm_read_char(echo: long) : long {
+    result  : long = 0;
 
     asm {
         loadl cmt, [echo]
@@ -145,7 +145,7 @@ protected def vm_read_char(echo: _int64) : _int64 {
 
 /** is a key waiting to be read? (false when the input is not a console: a file, a pipe that has ended) */
 protected def vm_key_waiting() : bool {
-    result : _int64 = 0;
+    result : long = 0;
     asm {
         int 0x1b
         smovr2 [result], cmt

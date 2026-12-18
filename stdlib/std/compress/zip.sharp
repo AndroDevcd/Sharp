@@ -37,14 +37,14 @@ import ( std.io, std.util )
 class zip_entry {
     name : string;
     /** the file's size, unpacked */
-    size : _int64 = 0;
-    packed_size : _int64 = 0;
+    size : long = 0;
+    packed_size : long = 0;
     is_folder : bool = false;
     // where it is in the archive, and how it was packed
-    method : _int64 = 0;
-    checksum : _int64 = 0;
-    header_at : _int64 = 0;
-    data : _int8[]?;                        // (zip_builder: the packed bytes)
+    method : long = 0;
+    checksum : long = 0;
+    header_at : long = 0;
+    data : char[]?;                        // (zip_builder: the packed bytes)
 
     zip_entry(name: string) {
         self->name = name;
@@ -52,10 +52,10 @@ class zip_entry {
 }
 
 class zip_archive {
-    private bytes : _int8[];
+    private bytes : char[];
     private entries : list<zip_entry> = new list<zip_entry>();
 
-    private zip_archive(bytes: _int8[]) {
+    private zip_archive(bytes: char[]) {
         self->bytes = bytes;
     }
 
@@ -65,7 +65,7 @@ class zip_archive {
     }
 
     /** an archive that is in memory already (a download) */
-    static def of_bytes(data: _int8[]?) : zip_archive {
+    static def of_bytes(data: char[]?) : zip_archive {
         if(sizeof(data) < 22) { throw new compress_exception("this is not a zip archive"); }
         made := new zip_archive(data!!);
         made.read_list();
@@ -78,23 +78,23 @@ class zip_archive {
      * where the list is and how many entries it has.
      */
     private def read_list() {
-        size : _int64 = sizeof(bytes);
-        at : _int64 = size - 22;
-        lowest : _int64 = size - 22 - 65535;            // a comment of up to 65535 bytes may follow the record
+        size : long = sizeof(bytes);
+        at : long = size - 22;
+        lowest : long = size - 22 - 65535;            // a comment of up to 65535 bytes may follow the record
         if(lowest < 0) { lowest = 0; }
         while(at >= lowest && checksums.get32(bytes, at) != 0x06054b50) { at--; }
         if(at < lowest) { throw new compress_exception("this is not a zip archive (it has no list of files at its end)"); }
-        count : _int64 = checksums.get16(bytes, at + 10);
-        list_at : _int64 = checksums.get32(bytes, at + 16);
+        count : long = checksums.get16(bytes, at + 10);
+        list_at : long = checksums.get32(bytes, at + 16);
         if(count == 0xFFFF || list_at == 0xFFFFFFFF) { throw new compress_exception("a zip64 archive (for files over 4 GB): not read"); }
 
         at = list_at;
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             if(at + 46 > size || checksums.get32(bytes, at) != 0x02014b50) { throw new compress_exception("the zip archive is damaged (its list of files)"); }
-            flags : _int64 = checksums.get16(bytes, at + 8);
-            name_size : _int64 = checksums.get16(bytes, at + 28);
-            extra_size : _int64 = checksums.get16(bytes, at + 30);
-            comment_size : _int64 = checksums.get16(bytes, at + 32);
+            flags : long = checksums.get16(bytes, at + 8);
+            name_size : long = checksums.get16(bytes, at + 28);
+            extra_size : long = checksums.get16(bytes, at + 30);
+            comment_size : long = checksums.get16(bytes, at + 32);
             if(at + 46 + name_size > size) { throw new compress_exception("the zip archive is damaged (its list of files)"); }
             entry := new zip_entry(new string(bytes, at + 46, at + 46 + name_size));
             entry.method = checksums.get16(bytes, at + 10);
@@ -110,19 +110,19 @@ class zip_archive {
     }
 
     /** how many entries the archive has (folders count) */
-    def size() : _int64 { return entries.size(); }
+    def size() : long { return entries.size(); }
 
-    def entry_at(index: _int64) : zip_entry { return entries.at(index); }
+    def entry_at(index: long) : zip_entry { return entries.at(index); }
 
     /** the names of the files and folders, in the archive's order */
     def names() : list<string> {
         found := new list<string>();
-        for(i : _int64 = 0; i < entries.size(); i++) { found.add(entries.at(i).name); }
+        for(i : long = 0; i < entries.size(); i++) { found.add(entries.at(i).name); }
         return found;
     }
 
     def find(name: string) : zip_entry? {
-        for(i : _int64 = 0; i < entries.size(); i++) {
+        for(i : long = 0; i < entries.size(); i++) {
             if(entries.at(i).name == name) { return entries.at(i); }
         }
         return null;
@@ -131,27 +131,27 @@ class zip_archive {
     def has(name: string) : bool { return find(name) != null; }
 
     /** the content of a file of the archive. Throws io_exception when it has no such file. */
-    def read(name: string) : _int8[] {
+    def read(name: string) : char[] {
         entry : zip_entry? = find(name);
         if(entry == null) { throw new io_exception("the archive has no file `" + name + "`"); }
         return read_entry(entry!!);
     }
 
     def read_text(name: string) : string {
-        data : _int8[] = read(name);
+        data : char[] = read(name);
         if(sizeof(data) == 0) { return ""; }
         return new string(data, 0, sizeof(data));
     }
 
-    def read_entry(entry: zip_entry) : _int8[] {
-        if(entry.is_folder) { return new _int8[0]; }
+    def read_entry(entry: zip_entry) : char[] {
+        if(entry.is_folder) { return new char[0]; }
         if(entry.method == 0 - 1) { throw new compress_exception("`" + entry.name + "` is protected by a password: not read"); }
-        at : _int64 = entry.header_at;
+        at : long = entry.header_at;
         if(at + 30 > sizeof(bytes) || checksums.get32(bytes, at) != 0x04034b50) { throw new compress_exception("the zip archive is damaged (`" + entry.name + "`)"); }
         // the file's own header repeats its name (and may carry other extras than the list did)
-        start : _int64 = at + 30 + checksums.get16(bytes, at + 26) + checksums.get16(bytes, at + 28);
+        start : long = at + 30 + checksums.get16(bytes, at + 26) + checksums.get16(bytes, at + 28);
         if(start + entry.packed_size > sizeof(bytes)) { throw new compress_exception("the zip archive is cut off (`" + entry.name + "`)"); }
-        content : _int8[] = new _int8[0];
+        content : char[] = new char[0];
         if(entry.method == 0) {
             if(entry.packed_size > 0) { content = copy(bytes, start, start + entry.packed_size)!!; }
         } else if(entry.method == 8) {
@@ -167,14 +167,14 @@ class zip_archive {
     }
 
     /** unpack every file into `folder` (made when it is not there). Returns how many files were written. */
-    def extract_all(folder: string) : _int64 {
-        written : _int64 = 0;
+    def extract_all(folder: string) : long {
+        written : long = 0;
         make_folders(folder);
-        for(i : _int64 = 0; i < entries.size(); i++) {
+        for(i : long = 0; i < entries.size(); i++) {
             entry := entries.at(i);
             place : string = safe_place(entry.name);
             if(entry.is_folder) { make_folders(folder + "/" + place); continue; }
-            slash : _int64 = io_strings.last_index_of(place, '/') as _int64;
+            slash : long = io_strings.last_index_of(place, '/') as long;
             if(slash > 0) { make_folders(folder + "/" + io_strings.slice(place, 0, slash)); }
             new file(folder + "/" + place).write_bytes(read_entry(entry));
             written++;
@@ -187,7 +187,7 @@ class zip_archive {
         place : string = io_strings.replace_char(name, '\\', '/');
         parts := io_strings.split(place, '/');
         made := new char_buffer();
-        for(i : _int64 = 0; i < parts.size(); i++) {
+        for(i : long = 0; i < parts.size(); i++) {
             part : string = parts.at(i);
             if(sizeof(part.data) == 0 || part == ".") { continue; }
             if(part == ".." || io_strings.contains(part, ":")) {
@@ -204,7 +204,7 @@ class zip_archive {
     private static def make_folders(path: string) {
         parts := io_strings.split(io_strings.replace_char(path, '\\', '/'), '/');
         so_far := new char_buffer();
-        for(i : _int64 = 0; i < parts.size(); i++) {
+        for(i : long = 0; i < parts.size(); i++) {
             if(i > 0) { so_far.append("/"); }
             so_far.append(parts.at(i));
             if(sizeof(parts.at(i).data) == 0 || io_strings.ends_with(parts.at(i), ":")) { continue; }
@@ -223,11 +223,11 @@ class zip_builder {
     }
 
     /** a file with these bytes as its content. A name that is in the archive already is replaced. */
-    def add_bytes(name: string, content: _int8[]?) : zip_builder {
+    def add_bytes(name: string, content: char[]?) : zip_builder {
         place : string = io_strings.replace_char(name, '\\', '/');
         while(io_strings.starts_with(place, "/")) { place = io_strings.slice_from(place, 1); }
         if(sizeof(place.data) == 0) { throw new illegal_argument_exception("a file in an archive needs a name"); }
-        for(i : _int64 = 0; i < entries.size(); i++) {
+        for(i : long = 0; i < entries.size(); i++) {
             if(entries.at(i).name == place) { entries.remove_at(i); break; }
         }
         entry := new zip_entry(place);
@@ -235,7 +235,7 @@ class zip_builder {
         entry.checksum = hashing.crc32(content);
         entry.is_folder = io_strings.ends_with(place, "/");
         // packed, unless that makes it no smaller (what is compressed already: images, other archives)
-        packed : _int8[]? = null;
+        packed : char[]? = null;
         if(sizeof(content) > 0) { packed = deflate.compress(content); }
         if(packed != null && sizeof(packed) < sizeof(content)) {
             entry.method = 8;
@@ -261,14 +261,14 @@ class zip_builder {
         return add_bytes(name + "/", null);
     }
 
-    def size() : _int64 { return entries.size(); }
+    def size() : long { return entries.size(); }
 
     /** the archive, as the bytes of a .zip file */
-    def bytes() : _int8[] {
+    def bytes() : char[] {
         out := new byte_buffer();
         out.little_endian();
         // each file: its header, its name, its packed bytes
-        for(i : _int64 = 0; i < entries.size(); i++) {
+        for(i : long = 0; i < entries.size(); i++) {
             entry := entries.at(i);
             entry.header_at = out.size();
             out.put_int32(0x04034b50);
@@ -279,8 +279,8 @@ class zip_builder {
             if(sizeof(entry.data) > 0) { out.put_bytes(entry.data); }
         }
         // the list of files, and the record that says where the list is
-        list_at : _int64 = out.size();
-        for(i : _int64 = 0; i < entries.size(); i++) {
+        list_at : long = out.size();
+        for(i : long = 0; i < entries.size(); i++) {
             entry := entries.at(i);
             out.put_int32(0x02014b50);
             out.put_int16(20);                              // made by: the plain zip format, version 2.0
@@ -294,7 +294,7 @@ class zip_builder {
             out.put_int32(entry.header_at);
             out.put_bytes(entry.name.data);
         }
-        list_size : _int64 = out.size() - list_at;
+        list_size : long = out.size() - list_at;
         out.put_int32(0x06054b50);
         out.put_int16(0);
         out.put_int16(0);
@@ -303,7 +303,7 @@ class zip_builder {
         out.put_int32(list_size);
         out.put_int32(list_at);
         out.put_int16(0);
-        return out.to_array() ?: new _int8[0];
+        return out.to_array() ?: new char[0];
     }
 
     /** what a file's header and its line in the list share */

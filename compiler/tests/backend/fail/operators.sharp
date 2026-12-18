@@ -9,15 +9,15 @@ import ( std.io )
  */
 
 class money {
-    cents : _int64;
+    cents : long;
     def operator+(other: money) : money { return self; }
-    def operator[](i: _int64) : _int64 { return cents; }
+    def operator[](i: long) : long { return cents; }
 }
 class plain { }
 
 /** a class that takes a number only through operator= - no constructor from one */
 class meter {
-    def operator=(n: _int64) : meter { return self; }
+    def operator=(n: long) : meter { return self; }
 }
 class device {
     level : meter = new meter();
@@ -25,30 +25,30 @@ class device {
         set value -> { level = value; }
 }
 
-def operators(a: _int64, cash: money, any: object, items: _int64[], f: (_int64)(nil)) {
+def operators(a: long, cash: money, any: object, items: long[], f: (long)(nil)) {
     b := a + "abc";                             // E0511: put the text first
     c := cash - cash;                           // E0511: money has no operator-
     d := any + 1;                               // E0512: object must be cast first
     e := items + items;                         // E0513: arrays only compare
     g := -"text";                               // E0514
-    h : _int64 = a % 0;                         // E0427
-    i : _int8 = !0;                             // W1010: always true
-    j : _int64 = null == cash;                  // E0511: write `cash == null`
-    k : _int64 = a && "yes";                    // E0511: "yes" is not a truth value
+    h : long = a % 0;                         // E0427
+    i : char = !0;                             // W1010: always true
+    j : long = null == cash;                  // E0511: write `cash == null`
+    k : long = a && "yes";                    // E0511: "yes" is not a truth value
     thing := new plain();
-    m : _int64 = thing[0];                      // E0414: plain has no operator[]
-    n : _int64 = cash["x"];                     // E0501: operator[] takes an _int64
+    m : long = thing[0];                      // E0414: plain has no operator[]
+    n : long = cash["x"];                     // E0501: operator[] takes an long
     o := "value: ${f}";                         // E0423: a function value is no text
-    p := { "a" : 1, "b" : "two" };              // E0419: the values are _int32
+    p := { "a" : 1, "b" : "two" };              // E0419: the values are int
 }
 
-def assignments(a: _int64, cash: money, any: object, gadget: device) {
+def assignments(a: long, cash: money, any: object, gadget: device) {
     add(1, 2) = 3;                              // E0711: a call is no place
     5++;                                        // E0711
     any += 1;                                   // E0712: no += on object
     gadget.level = 5;                           // E0713: only meter.operator= takes 5, and level has a setter
-    limit : _int64 = 1;
-    const fixed : _int64 = 2;
+    limit : long = 1;
+    const fixed : long = 2;
     fixed = 3;                                  // E0714: fixed is const
     add = null;                                 // E0711: the name of a function is not a variable
     (a + limit) = 2;                            // E0711: a sum is a value
@@ -62,4 +62,4 @@ def through_null(maybe: money?) {
     (maybe ?: new money()).cents = 4;           // fine: the field of whichever object it is
 }
 
-def add(a: _int64, b: _int64) : _int64 { return a + b; }
+def add(a: long, b: long) : long { return a + b; }

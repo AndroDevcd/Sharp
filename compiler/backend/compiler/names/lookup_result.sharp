@@ -35,17 +35,17 @@ import (
  *      filling a sharp_type whose `type` field says what was found and
  *      generates the access code in the same step.
  */
-const FOUND_NOTHING    : _int64 = 0;
-const FOUND_LOCAL      : _int64 = 1;
-const FOUND_FIELD      : _int64 = 2;
-const FOUND_ENUM_VALUE : _int64 = 3;
-const FOUND_FUNCTIONS  : _int64 = 4;
-const FOUND_TYPE       : _int64 = 5;
+const FOUND_NOTHING    : long = 0;
+const FOUND_LOCAL      : long = 1;
+const FOUND_FIELD      : long = 2;
+const FOUND_ENUM_VALUE : long = 3;
+const FOUND_FUNCTIONS  : long = 4;
+const FOUND_TYPE       : long = 5;
 
 class lookup_result {
-    kind : _int64 = 0;                      // FOUND_...
+    kind : long = 0;                      // FOUND_...
     variable : local_variable?;
-    depth : _int64 = 0;                     // for a local: function boundaries crossed to reach it (a capture when > 0)
+    depth : long = 0;                     // for a local: function boundaries crossed to reach it (a capture when > 0)
     field : sharp_field?;
     value : sharp_enum_value?;
     functions : list<sharp_function>?;
@@ -53,7 +53,7 @@ class lookup_result {
     type : resolved_type?;                  // FOUND_TYPE through a local alias: the type itself
     owner : sharp_class?;                   // the class the member was found in (the context's class or one above it)
     in_module : sharp_module?;              // the module a global was found in
-    through_class : _int64 = 0;             // 1: found as a member of the class the code is in
+    through_class : long = 0;             // 1: found as a member of the class the code is in
     applied : local_variable?;              // found as a member of the object of an `apply(...) { }`: the variable that
                                             // holds the object (`depth` says how many functions out it is)
 }

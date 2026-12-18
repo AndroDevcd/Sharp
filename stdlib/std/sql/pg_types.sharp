@@ -23,36 +23,36 @@ import ( std.io, std.data, std.time )
  * (the std.time date does not have them): use text for such columns.
  */
 class pg_types {
-    static const BOOL : _int64 = 16;
-    static const BYTEA : _int64 = 17;
-    static const CHAR : _int64 = 18;
-    static const NAME : _int64 = 19;
-    static const INT8 : _int64 = 20;
-    static const INT2 : _int64 = 21;
-    static const INT4 : _int64 = 23;
-    static const TEXT : _int64 = 25;
-    static const OID : _int64 = 26;
-    static const JSON : _int64 = 114;
-    static const FLOAT4 : _int64 = 700;
-    static const FLOAT8 : _int64 = 701;
-    static const BPCHAR : _int64 = 1042;
-    static const VARCHAR : _int64 = 1043;
-    static const DATE : _int64 = 1082;
-    static const TIME : _int64 = 1083;
-    static const TIMESTAMP : _int64 = 1114;
-    static const TIMESTAMPTZ : _int64 = 1184;
-    static const INTERVAL : _int64 = 1186;
-    static const TIMETZ : _int64 = 1266;
-    static const NUMERIC : _int64 = 1700;
-    static const UUID : _int64 = 2950;
-    static const JSONB : _int64 = 3802;
+    static const BOOL : long = 16;
+    static const BYTEA : long = 17;
+    static const CHAR : long = 18;
+    static const NAME : long = 19;
+    static const INT8 : long = 20;
+    static const INT2 : long = 21;
+    static const INT4 : long = 23;
+    static const TEXT : long = 25;
+    static const OID : long = 26;
+    static const JSON : long = 114;
+    static const FLOAT4 : long = 700;
+    static const FLOAT8 : long = 701;
+    static const BPCHAR : long = 1042;
+    static const VARCHAR : long = 1043;
+    static const DATE : long = 1082;
+    static const TIME : long = 1083;
+    static const TIMESTAMP : long = 1114;
+    static const TIMESTAMPTZ : long = 1184;
+    static const INTERVAL : long = 1186;
+    static const TIMETZ : long = 1266;
+    static const NUMERIC : long = 1700;
+    static const UUID : long = 2950;
+    static const JSONB : long = 3802;
 
     /** days from 1970-01-01 to 2000-01-01, the zero of PostgreSQL's dates */
-    private static const POSTGRES_EPOCH_DAYS : _int64 = 10957;
-    private static const MICROS_PER_DAY : _int64 = 86400000000;
+    private static const POSTGRES_EPOCH_DAYS : long = 10957;
+    private static const MICROS_PER_DAY : long = 86400000000;
 
     /** the element type of an array type, or 0 when the OID is not an array we know */
-    static def element_of(oid: _int64) : _int64 {
+    static def element_of(oid: long) : long {
         if(oid == 1000) { return 16; }
         if(oid == 1001) { return 17; }
         if(oid == 1002) { return 18; }
@@ -80,7 +80,7 @@ class pg_types {
     }
 
     /** the kind of db_value a column of this type comes out as */
-    static def kind_of(oid: _int64) : _int64 {
+    static def kind_of(oid: long) : long {
         if(oid == BOOL) { return db_value.BOOL; }
         if(oid == INT2 || oid == INT4 || oid == INT8 || oid == OID) { return db_value.WHOLE; }
         if(oid == FLOAT4 || oid == FLOAT8) { return db_value.REAL; }
@@ -98,7 +98,7 @@ class pg_types {
     }
 
     /** the type's name for db_column.type_name */
-    static def name_of(oid: _int64) : string {
+    static def name_of(oid: long) : string {
         if(oid == BOOL) { return "bool"; }
         if(oid == BYTEA) { return "bytea"; }
         if(oid == CHAR) { return "char"; }
@@ -122,17 +122,17 @@ class pg_types {
         if(oid == NUMERIC) { return "numeric"; }
         if(oid == UUID) { return "uuid"; }
         if(oid == JSONB) { return "jsonb"; }
-        element : _int64 = element_of(oid);
+        element : long = element_of(oid);
         if(element != 0) { return name_of(element) + "[]"; }
         return "oid " + oid;
     }
 
     /** can the binary format be asked for (and read) for columns of this type? */
-    static def binary_ok(oid: _int64) : bool {
+    static def binary_ok(oid: long) : bool {
         if(oid == BOOL || oid == BYTEA || oid == CHAR || oid == NAME || oid == INT8 || oid == INT2 || oid == INT4 || oid == TEXT || oid == OID) { return true; }
         if(oid == JSON || oid == FLOAT4 || oid == FLOAT8 || oid == BPCHAR || oid == VARCHAR || oid == DATE || oid == TIME || oid == TIMESTAMP) { return true; }
         if(oid == TIMESTAMPTZ || oid == TIMETZ || oid == NUMERIC || oid == UUID || oid == JSONB) { return true; }
-        element : _int64 = element_of(oid);
+        element : long = element_of(oid);
         if(element != 0) { return element != INTERVAL && binary_ok(element); }
         return false;
     }
@@ -140,7 +140,7 @@ class pg_types {
     // ================================================================ text format
 
     /** a value from the text format; `length` bytes of `data` from `at` */
-    static def decode_text(oid: _int64, data: _int8[], at: _int64, length: _int64) : db_value {
+    static def decode_text(oid: long, data: char[], at: long, length: long) : db_value {
         text : string = db_bytes.text_of(data, at, at + length);
         if(oid == BOOL) {
             if(text == "t" || text == "true") { return db_value.of_bool(true); }
@@ -148,7 +148,7 @@ class pg_types {
             throw new db_protocol_error("`" + text + "` is not a PostgreSQL bool");
         }
         if(oid == INT2 || oid == INT4 || oid == INT8 || oid == OID) {
-            found : _int64? = db_value.parse_whole(text);
+            found : long? = db_value.parse_whole(text);
             if(found == null) { throw new db_protocol_error("`" + text + "` is not a whole number"); }
             return db_value.of_whole(found!!);
         }
@@ -163,7 +163,7 @@ class pg_types {
         if(oid == UUID) { return db_value.of_kind(db_value.UUID, text); }
         if(oid == JSON || oid == JSONB) { return db_value.of_kind(db_value.JSON, text); }
         if(oid == INTERVAL) { return db_value.of_kind(db_value.INTERVAL, text); }
-        element : _int64 = element_of(oid);
+        element : long = element_of(oid);
         if(element != 0) { return array_of_text(element, text); }
         return db_value.of_text(text);
     }
@@ -178,11 +178,11 @@ class pg_types {
         made : string = io_strings.replace_char(text, ' ', 'T');
         if(!with_zone || made.size() < 4) { return made; }
         // the offset: +hh, +hh:mm, +hh:mm:ss after the time
-        t : _int64 = io_strings.index_of(made, 'T');
+        t : long = io_strings.index_of(made, 'T');
         if(t < 0) { return made; }
-        sign_at : _int64 = 0 - 1;
-        for(i : _int64 = made.size() - 1; i > t; i--) {
-            ch : _int64 = made.data!![i];
+        sign_at : long = 0 - 1;
+        for(i : long = made.size() - 1; i > t; i--) {
+            ch : long = made.data!![i];
             if(ch == '+' || ch == '-') { sign_at = i; break; }
         }
         if(sign_at < 0) { return made; }
@@ -191,17 +191,17 @@ class pg_types {
         return made;
     }
 
-    static def bytea_of_text(text: string) : _int8[] {
+    static def bytea_of_text(text: string) : char[] {
         if(io_strings.starts_with(text, "\\x")) {
-            decoded : _int8[]? = hex.decode_bytes(text.substring(2, text.size()));
-            return decoded ?: new _int8[0];
+            decoded : char[]? = hex.decode_bytes(text.substring(2, text.size()));
+            return decoded ?: new char[0];
         }
         // the old "escape" format: \\ is a backslash, \nnn an octal byte, the rest as it is
         out := new byte_buffer();
-        raw : _int8[] = text.data ?: new _int8[0];
-        i : _int64 = 0;
+        raw : char[] = text.data ?: new char[0];
+        i : long = 0;
         while(i < sizeof(raw)) {
-            ch : _int64 = raw[i] & 0xFF;
+            ch : long = raw[i] & 0xFF;
             if(ch == '\\') {
                 if(i + 1 < sizeof(raw) && raw[i + 1] == '\\') { out.put_int8('\\'); i = i + 2; continue; }
                 if(i + 3 < sizeof(raw) + 0 && is_octal(raw[i + 1]) && is_octal(raw[i + 2]) && is_octal(raw[i + 3])) {
@@ -214,31 +214,31 @@ class pg_types {
             out.put_int8(ch);
             i++;
         }
-        return out.to_array() ?: new _int8[0];
+        return out.to_array() ?: new char[0];
     }
 
-    private static def is_octal(ch: _int64) : bool { return ch >= '0' && ch <= '7'; }
+    private static def is_octal(ch: long) : bool { return ch >= '0' && ch <= '7'; }
 
     // ---- arrays in text: {1,2,"a b",NULL,{3}}
 
-    private static def array_of_text(element: _int64, text: string) : db_value {
-        raw : _int8[] = text.data ?: new _int8[0];
-        at : _int64 = 0;
+    private static def array_of_text(element: long, text: string) : db_value {
+        raw : char[] = text.data ?: new char[0];
+        at : long = 0;
         if(sizeof(raw) > 0 && raw[0] == '[') {                  // `[1:3]={...}`: the bounds are not kept
-            eq : _int64 = io_strings.index_of(text, '=');
+            eq : long = io_strings.index_of(text, '=');
             if(eq < 0) { throw new db_protocol_error("an array with bounds and no `=`: " + text); }
             at = eq + 1;
         }
-        position := new _int64[1];
+        position := new long[1];
         position[0] = at;
         made : db_value = array_group(element, raw, position, 0);
         if(position[0] != sizeof(raw)) { throw new db_protocol_error("text after the end of an array: " + text); }
         return made;
     }
 
-    private static def array_group(element: _int64, raw: _int8[], position: _int64[], depth: _int64) : db_value {
+    private static def array_group(element: long, raw: char[], position: long[], depth: long) : db_value {
         if(depth > 6) { throw new db_protocol_error("an array nested deeper than 6 levels"); }
-        at : _int64 = position[0];
+        at : long = position[0];
         if(at >= sizeof(raw) || raw[at] != '{') { throw new db_protocol_error("an array does not start with `{`"); }
         at++;
         items := new list<db_value>();
@@ -248,7 +248,7 @@ class pg_types {
         }
         while(true) {
             if(at >= sizeof(raw)) { throw new db_protocol_error("an array that never ends"); }
-            ch : _int64 = raw[at];
+            ch : long = raw[at];
             if(ch == '{') {
                 position[0] = at;
                 items.add(array_group(element, raw, position, depth + 1));
@@ -258,7 +258,7 @@ class pg_types {
                 piece := new byte_buffer();
                 closed : bool = false;
                 while(at < sizeof(raw)) {
-                    c : _int64 = raw[at] & 0xFF;
+                    c : long = raw[at] & 0xFF;
                     if(c == '\\') {
                         if(at + 1 >= sizeof(raw)) { throw new db_protocol_error("an array ends inside an escape"); }
                         piece.put_int8(raw[at + 1]);
@@ -273,14 +273,14 @@ class pg_types {
                     }
                 }
                 if(!closed) { throw new db_protocol_error("an array has a quote that is never closed"); }
-                bytes : _int8[]? = piece.to_array();
-                items.add(decode_text(element, bytes ?: new _int8[0], 0, sizeof(bytes)));
+                bytes : char[]? = piece.to_array();
+                items.add(decode_text(element, bytes ?: new char[0], 0, sizeof(bytes)));
             } else {
-                start : _int64 = at;
+                start : long = at;
                 while(at < sizeof(raw) && raw[at] != ',' && raw[at] != '}') { at++; }
                 word : string = db_bytes.text_of(raw, start, at);
                 if(io_strings.to_lower(word) == "null") { items.add(db_value.nothing()); }
-                else { items.add(decode_text(element, word.data ?: new _int8[0], 0, word.size())); }
+                else { items.add(decode_text(element, word.data ?: new char[0], 0, word.size())); }
             }
             if(at >= sizeof(raw)) { throw new db_protocol_error("an array that never ends"); }
             if(raw[at] == ',') { at++; continue; }
@@ -294,14 +294,14 @@ class pg_types {
     // ================================================================ binary format
 
     /** a value from the binary format; `length` bytes of `data` from `at` */
-    static def decode_binary(oid: _int64, data: _int8[], at: _int64, length: _int64) : db_value {
+    static def decode_binary(oid: long, data: char[], at: long, length: long) : db_value {
         if(oid == BOOL) {
             need(length, 1, "bool");
             return db_value.of_bool(data[at] != 0);
         }
         if(oid == INT2) {
             need(length, 2, "int2");
-            value : _int64 = db_bytes.be16(data, at);
+            value : long = db_bytes.be16(data, at);
             return db_value.of_whole(sign16(value));
         }
         if(oid == INT4) {
@@ -325,7 +325,7 @@ class pg_types {
             return real_of_bits32(db_bytes.be32(data, at));
         }
         if(oid == BYTEA) {
-            made := new _int8[length];
+            made := new char[length];
             if(length > 0) { memcopy(data, made, 0, at, at + length); }
             return db_value.of_bytes(made);
         }
@@ -352,7 +352,7 @@ class pg_types {
         }
         if(oid == TIMETZ) {
             need(length, 12, "timetz");
-            west : _int64 = db_bytes.be32_signed(data, at + 8);     // seconds WEST of Greenwich
+            west : long = db_bytes.be32_signed(data, at + 8);     // seconds WEST of Greenwich
             return db_value.of_kind(db_value.TIME, time_text(be64(data, at)) + offset_text(0 - west));
         }
         if(oid == TIMESTAMP) {
@@ -364,31 +364,31 @@ class pg_types {
             return db_value.of_kind(db_value.TIMESTAMP_ZONE, timestamp_text(be64(data, at), "+00:00"));
         }
         if(oid == NUMERIC) { return db_value.of_kind(db_value.EXACT, numeric_text(data, at, length)); }
-        element : _int64 = element_of(oid);
+        element : long = element_of(oid);
         if(element != 0) { return array_of_binary(element, data, at, length); }
         throw new db_protocol_error("the binary format of " + name_of(oid) + " is not read");
     }
 
-    private static def need(length: _int64, wanted: _int64, what: string) {
+    private static def need(length: long, wanted: long, what: string) {
         if(length != wanted) { throw new db_protocol_error("a " + what + " of " + length + " bytes (" + wanted + " expected)"); }
     }
 
-    private static def sign16(value: _int64) : _int64 {
+    private static def sign16(value: long) : long {
         if(value >= 32768) { return value - 65536; }
         return value;
     }
 
-    static def be64(data: _int8[], at: _int64) : _int64 {
-        high : _int64 = db_bytes.be32(data, at);
-        low : _int64 = db_bytes.be32(data, at + 4);
+    static def be64(data: char[], at: long) : long {
+        high : long = db_bytes.be32(data, at);
+        low : long = db_bytes.be32(data, at + 4);
         // (high << 32) wraps like two's complement in a 64 bit number
         return (high << 32) | low;
     }
 
-    private static def real_of_bits64(bits: _int64) : db_value {
-        exponent : _int64 = (bits >> 52) & 0x7FF;
+    private static def real_of_bits64(bits: long) : db_value {
+        exponent : long = (bits >> 52) & 0x7FF;
         if(exponent == 0x7FF) {
-            mantissa : _int64 = bits & 0xFFFFFFFFFFFFF;
+            mantissa : long = bits & 0xFFFFFFFFFFFFF;
             if(mantissa != 0) { return db_value.of_text("NaN"); }
             if(bits < 0) { return db_value.of_text("-Infinity"); }
             return db_value.of_text("Infinity");
@@ -398,19 +398,19 @@ class pg_types {
         return db_value.of_real(buffer.get_float64());
     }
 
-    private static def real_of_bits32(bits: _int64) : db_value {
-        exponent : _int64 = (bits >> 23) & 0xFF;
-        mantissa : _int64 = bits & 0x7FFFFF;
+    private static def real_of_bits32(bits: long) : db_value {
+        exponent : long = (bits >> 23) & 0xFF;
+        mantissa : long = bits & 0x7FFFFF;
         negative : bool = ((bits >> 31) & 1) == 1;
         if(exponent == 0xFF) {
             if(mantissa != 0) { return db_value.of_text("NaN"); }
             if(negative) { return db_value.of_text("-Infinity"); }
             return db_value.of_text("Infinity");
         }
-        significand : decimal = mantissa;
-        power : _int64 = exponent - 150;
+        significand : double = mantissa;
+        power : long = exponent - 150;
         if(exponent == 0) { power = 0 - 149; } else { significand = significand + 8388608; }
-        value : decimal = significand;
+        value : double = significand;
         while(power > 0) { value = value * 2; power--; }
         while(power < 0) { value = value / 2; power++; }
         value = seven_digits(value);
@@ -419,58 +419,58 @@ class pg_types {
     }
 
     /** a float4's value with its seven significant digits (a double that came from a float would show nine or more) */
-    static def seven_digits(value: decimal) : decimal {
+    static def seven_digits(value: double) : double {
         if(value == 0) { return 0; }
-        magnitude : decimal = value;
-        shift : _int64 = 0;
+        magnitude : double = value;
+        shift : long = 0;
         while(magnitude >= 10) { magnitude = magnitude / 10; shift++; }
         while(magnitude < 1) { magnitude = magnitude * 10; shift--; }
         // magnitude * 10^6 to a whole number, then back (dividing by a power of ten is exact for the powers up to 22)
-        scaled : decimal = magnitude * 1000000;
-        rounded : decimal = (scaled + 0.5) as _int64;
+        scaled : double = magnitude * 1000000;
+        rounded : double = (scaled + 0.5) as long;
         // 10^(shift - 6)
-        exponent : _int64 = shift - 6;
+        exponent : long = shift - 6;
         if(exponent >= 0) {
-            factor : decimal = 1;
-            for(i : _int64 = 0; i < exponent; i++) { factor = factor * 10; }
+            factor : double = 1;
+            for(i : long = 0; i < exponent; i++) { factor = factor * 10; }
             return rounded * factor;
         }
-        divisor : decimal = 1;
-        for(i : _int64 = 0; i < 0 - exponent; i++) { divisor = divisor * 10; }
+        divisor : double = 1;
+        for(i : long = 0; i < 0 - exponent; i++) { divisor = divisor * 10; }
         return rounded / divisor;
     }
 
-    static def uuid_text(data: _int8[], at: _int64) : string {
-        raw := new _int8[16];
+    static def uuid_text(data: char[], at: long) : string {
+        raw := new char[16];
         memcopy(data, raw, 0, at, at + 16);
         shown : string = hex.encode_bytes(raw);
         return shown.substring(0, 8) + "-" + shown.substring(8, 12) + "-" + shown.substring(12, 16) + "-" + shown.substring(16, 20) + "-" + shown.substring(20, 32);
     }
 
     /** a date as the days since 2000-01-01 */
-    static def date_text(days: _int64) : string {
+    static def date_text(days: long) : string {
         if(days == 2147483647) { return "infinity"; }
         if(days == 0 - 2147483648) { return "-infinity"; }
-        epoch : _int64 = days + POSTGRES_EPOCH_DAYS;
+        epoch : long = days + POSTGRES_EPOCH_DAYS;
         if(epoch < 0 - 719162 || epoch > 2932896) { throw new db_protocol_error("a date outside the years 1 to 9999 is read as text, not binary"); }
         return "" + date.of_epoch_day(epoch);
     }
 
-    private static def two(number: _int64) : string {
+    private static def two(number: long) : string {
         if(number < 10) { return "0" + number; }
         return "" + number;
     }
 
     /** a time of day from microseconds after midnight */
-    static def time_text(micros: _int64) : string {
+    static def time_text(micros: long) : string {
         if(micros < 0 || micros > MICROS_PER_DAY) { throw new db_protocol_error("a time of day of " + micros + " microseconds"); }
-        seconds : _int64 = micros / 1000000;
-        fraction : _int64 = micros - seconds * 1000000;
+        seconds : long = micros / 1000000;
+        fraction : long = micros - seconds * 1000000;
         text : string = two(seconds / 3600) + ":" + two((seconds / 60) % 60) + ":" + two(seconds % 60);
         if(fraction != 0) {
             digits : string = "" + fraction;
             while(digits.size() < 6) { digits = "0" + digits; }
-            end : _int64 = digits.size();
+            end : long = digits.size();
             while(end > 1 && digits.data!![end - 1] == '0') { end--; }
             text = text + "." + digits.substring(0, end);
         }
@@ -478,19 +478,19 @@ class pg_types {
     }
 
     /** a timestamp from microseconds since 2000-01-01 00:00:00, followed by `zone` */
-    static def timestamp_text(micros: _int64, zone: string) : string {
+    static def timestamp_text(micros: long, zone: string) : string {
         if(micros == 9223372036854775807) { return "infinity"; }
         if(micros == 0 - 9223372036854775807 - 1) { return "-infinity"; }
-        days : _int64 = micros / MICROS_PER_DAY;
-        rest : _int64 = micros - days * MICROS_PER_DAY;
+        days : long = micros / MICROS_PER_DAY;
+        rest : long = micros - days * MICROS_PER_DAY;
         if(rest < 0) { rest = rest + MICROS_PER_DAY; days--; }
         return date_text(days) + "T" + time_text(rest) + zone;
     }
 
     /** "+02:00" from seconds east of Greenwich */
-    static def offset_text(seconds_east: _int64) : string {
+    static def offset_text(seconds_east: long) : string {
         sign : string = "+";
-        value : _int64 = seconds_east;
+        value : long = seconds_east;
         if(value < 0) { sign = "-"; value = 0 - value; }
         text : string = sign + two(value / 3600) + ":" + two((value / 60) % 60);
         if(value % 60 != 0) { text = text + ":" + two(value % 60); }
@@ -501,21 +501,21 @@ class pg_types {
      * a numeric from the binary format as the digits it is: ndigits, weight, sign, dscale (16 bits each), then ndigits
      * base 10000 digits. 12345.678 is [1, 2345, 6780] with weight 1 and scale 3.
      */
-    static def numeric_text(data: _int8[], at: _int64, length: _int64) : string {
+    static def numeric_text(data: char[], at: long, length: long) : string {
         if(length < 8) { throw new db_protocol_error("a numeric of " + length + " bytes"); }
-        count : _int64 = db_bytes.be16(data, at);
-        weight : _int64 = sign16(db_bytes.be16(data, at + 2));
-        sign : _int64 = db_bytes.be16(data, at + 4);
-        scale : _int64 = db_bytes.be16(data, at + 6);
+        count : long = db_bytes.be16(data, at);
+        weight : long = sign16(db_bytes.be16(data, at + 2));
+        sign : long = db_bytes.be16(data, at + 4);
+        scale : long = db_bytes.be16(data, at + 6);
         if(length != 8 + count * 2) { throw new db_protocol_error("a numeric with " + count + " digits is " + length + " bytes, not " + (8 + count * 2)); }
         if(sign == 0xC000) { return "NaN"; }
         if(sign == 0xD000) { return "Infinity"; }
         if(sign == 0xF000) { return "-Infinity"; }
         if(sign != 0 && sign != 0x4000) { throw new db_protocol_error("a numeric with the sign " + sign); }
         if(scale > 16383) { throw new db_protocol_error("a numeric with the scale " + scale); }
-        digits := new list<_int64>();
-        for(i : _int64 = 0; i < count; i++) {
-            group : _int64 = db_bytes.be16(data, at + 8 + i * 2);
+        digits := new list<long>();
+        for(i : long = 0; i < count; i++) {
+            group : long = db_bytes.be16(data, at + 8 + i * 2);
             if(group > 9999) { throw new db_protocol_error("a numeric digit of " + group); }
             digits.add(group);
         }
@@ -523,8 +523,8 @@ class pg_types {
         // whole part: the groups 0 .. weight
         if(weight < 0 || digits.size() == 0) { text = "0"; }
         else {
-            for(i : _int64 = 0; i <= weight; i++) {
-                group : _int64 = 0;
+            for(i : long = 0; i <= weight; i++) {
+                group : long = 0;
                 if(i < digits.size()) { group = digits.at(i); }
                 piece : string = "" + group;
                 if(i > 0) { while(piece.size() < 4) { piece = "0" + piece; } }
@@ -534,9 +534,9 @@ class pg_types {
         if(scale > 0) {
             fraction : string = "";
             // the fraction starts at group weight + 1; groups before the first stored one are zeros
-            start : _int64 = weight + 1;
+            start : long = weight + 1;
             while(fraction.size() < scale) {
-                group : _int64 = 0;
+                group : long = 0;
                 if(start >= 0 && start < digits.size()) { group = digits.at(start); }
                 piece : string = "" + group;
                 while(piece.size() < 4) { piece = "0" + piece; }
@@ -553,47 +553,47 @@ class pg_types {
     }
 
     private static def is_all_zero(text: string) : bool {
-        for(i : _int64 = 0; i < text.size(); i++) {
-            ch : _int64 = text.data!![i];
+        for(i : long = 0; i < text.size(); i++) {
+            ch : long = text.data!![i];
             if(ch != '0' && ch != '.') { return false; }
         }
         return true;
     }
 
-    private static def array_of_binary(element: _int64, data: _int8[], at: _int64, length: _int64) : db_value {
+    private static def array_of_binary(element: long, data: char[], at: long, length: long) : db_value {
         if(length < 12) { throw new db_protocol_error("an array of " + length + " bytes"); }
-        dimensions : _int64 = db_bytes.be32_signed(data, at);
-        wire_element : _int64 = db_bytes.be32(data, at + 8);
+        dimensions : long = db_bytes.be32_signed(data, at);
+        wire_element : long = db_bytes.be32(data, at + 8);
         if(dimensions < 0 || dimensions > 6) { throw new db_protocol_error("an array with " + dimensions + " dimensions"); }
         if(wire_element != element) { throw new db_protocol_error("an array of the type " + wire_element + " where " + element + " was expected"); }
-        at_end : _int64 = at + length;
-        position : _int64 = at + 12;
+        at_end : long = at + length;
+        position : long = at + 12;
         if(dimensions == 0) { return db_value.of_array(new list<db_value>()); }
         if(position + dimensions * 8 > at_end) { throw new db_protocol_error("an array cut off in its header"); }
-        sizes := new list<_int64>();
-        total : _int64 = 1;
-        for(d : _int64 = 0; d < dimensions; d++) {
-            size : _int64 = db_bytes.be32_signed(data, position);
+        sizes := new list<long>();
+        total : long = 1;
+        for(d : long = 0; d < dimensions; d++) {
+            size : long = db_bytes.be32_signed(data, position);
             if(size < 0) { throw new db_protocol_error("an array dimension of " + size + " items"); }
             sizes.add(size);
             total = total * size;
             if(total > length) { throw new db_protocol_error("an array with more items than bytes"); }
             position = position + 8;
         }
-        cursor := new _int64[1];
+        cursor := new long[1];
         cursor[0] = position;
         return array_level(element, data, cursor, at_end, sizes, 0);
     }
 
-    private static def array_level(element: _int64, data: _int8[], cursor: _int64[], at_end: _int64, sizes: list<_int64>, level: _int64) : db_value {
+    private static def array_level(element: long, data: char[], cursor: long[], at_end: long, sizes: list<long>, level: long) : db_value {
         items := new list<db_value>();
-        for(i : _int64 = 0; i < sizes.at(level); i++) {
+        for(i : long = 0; i < sizes.at(level); i++) {
             if(level + 1 < sizes.size()) {
                 items.add(array_level(element, data, cursor, at_end, sizes, level + 1));
                 continue;
             }
             if(cursor[0] + 4 > at_end) { throw new db_protocol_error("an array cut off in its items"); }
-            size : _int64 = db_bytes.be32_signed(data, cursor[0]);
+            size : long = db_bytes.be32_signed(data, cursor[0]);
             cursor[0] = cursor[0] + 4;
             if(size == 0 - 1) { items.add(db_value.nothing()); continue; }
             if(size < 0 || cursor[0] + size > at_end) { throw new db_protocol_error("an array item of " + size + " bytes past the end"); }

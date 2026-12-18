@@ -24,8 +24,8 @@ import (
  * (Compose: Box. Android: FrameLayout. CSS: position: absolute children.)
  */
 stable class stack base widget : behavior {
-    private across : _int64 = ALIGN_START;      // left / center / right
-    private down : _int64 = ALIGN_START;        // top / center / bottom
+    private across : long = ALIGN_START;      // left / center / right
+    private down : long = ALIGN_START;        // top / center / bottom
 
     stack() {
         attach(self);
@@ -48,7 +48,7 @@ stable class stack base widget : behavior {
     }
 
     /** where children that do not fill sit: across (ALIGN_START left, _CENTER, _END right) and down (top, center, bottom) */
-    def place(sideways: _int64, vertical: _int64) : stack {
+    def place(sideways: long, vertical: long) : stack {
         across = sideways;
         down = vertical;
         return self;
@@ -63,11 +63,11 @@ stable class stack base widget : behavior {
 
     override def kind() : string { return "stack"; }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
-        widest : decimal = 0;
-        tallest : decimal = 0;
-        count : _int64 = me.kid_count();
-        for(i : _int64 = 0; i < count; i++) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
+        widest : double = 0;
+        tallest : double = 0;
+        count : long = me.kid_count();
+        for(i : long = 0; i < count; i++) {
             kid : view = me.kids.at(i);
             if(kid.shown == 0) { continue; }
             // any size up to the room there is; a child that fills makes
@@ -81,22 +81,22 @@ stable class stack base widget : behavior {
     }
 
     override def arrange() {
-        box_x : decimal = me.inner_x();
-        box_y : decimal = me.inner_y();
-        box_w : decimal = me.inner_w();
-        box_h : decimal = me.inner_h();
+        box_x : double = me.inner_x();
+        box_y : double = me.inner_y();
+        box_w : double = me.inner_w();
+        box_h : double = me.inner_h();
 
-        count : _int64 = me.kid_count();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = me.kid_count();
+        for(i : long = 0; i < count; i++) {
             kid : view = me.kids.at(i);
             if(kid.shown == 0) { continue; }
 
-            kid_w : decimal = num.smaller(kid.want_w, box_w);
-            kid_h : decimal = num.smaller(kid.want_h, box_h);
+            kid_w : double = num.smaller(kid.want_w, box_w);
+            kid_h : double = num.smaller(kid.want_h, box_h);
 
             // the child's own modifier().place(...) wins over where the stack puts its children
-            sideways : _int64 = across;
-            vertical : _int64 = down;
+            sideways : long = across;
+            vertical : long = down;
             if(kid.self_across >= 0) {
                 sideways = kid.self_across;
                 vertical = kid.self_down;
@@ -106,7 +106,7 @@ stable class stack base widget : behavior {
     }
 
     /** how far in a child starts, given the room it leaves free */
-    private static def offset_for(how: _int64, free: decimal) : decimal {
+    private static def offset_for(how: long, free: double) : double {
         if(how == ALIGN_CENTER) { return free / 2; }
         if(how == ALIGN_END) { return free; }
         return 0;

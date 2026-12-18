@@ -11,7 +11,7 @@ import ( std.io )
  *      log_level.warn     4       something is odd but the program goes on
  *      log_level.error    8       something failed
  *
- *      audit : _int64 = log_level.info + 2;            // "INFO+2": a level between info and warn
+ *      audit : long = log_level.info + 2;            // "INFO+2": a level between info and warn
  *      l.log(audit, "user deleted", new attr[] { attr.text("user", "ann") });
  *
  * A handler writes the records at its level and above (info by default). The name of a level is the name of the
@@ -21,24 +21,24 @@ import ( std.io )
  * This is not std.system's `logger` (levels 0 .. 5, a pattern for the line): the two can live side by side.
  */
 class log_level {
-    static const trace : _int64 = -8;
-    static const debug : _int64 = -4;
-    static const info : _int64 = 0;
-    static const warn : _int64 = 4;
-    static const error : _int64 = 8;
+    static const trace : long = -8;
+    static const debug : long = -4;
+    static const info : long = 0;
+    static const warn : long = 4;
+    static const error : long = 8;
     /** a level for a handler that lets nothing through */
-    static const off : _int64 = 1000000;
+    static const off : long = 1000000;
 
     /** the name of a level: "INFO", "WARN", "ERROR", "INFO+2", "TRACE+1" ... */
-    static def name(level: _int64) : string {
+    static def name(level: long) : string {
         if(level >= off) { return "OFF"; }
         stem : string = "TRACE";
-        start : _int64 = trace;
+        start : long = trace;
         if(level >= error) { stem = "ERROR"; start = error; }
         else if(level >= warn) { stem = "WARN"; start = warn; }
         else if(level >= info) { stem = "INFO"; start = info; }
         else if(level >= debug) { stem = "DEBUG"; start = debug; }
-        distance : _int64 = level - start;
+        distance : long = level - start;
         if(distance == 0) { return stem; }
         if(distance > 0) { return stem + "+" + distance; }
         return stem + distance;
@@ -49,24 +49,24 @@ class log_level {
      * distance ("info+2", "warn-1"), or a plain whole number ("12").
      * Throws illegal_argument_exception for anything else - for reading a level from a configuration file.
      */
-    static def of(word: string) : _int64 {
+    static def of(word: string) : long {
         text : string = io_strings.to_lower(io_strings.trim(word));
         if(sizeof(text.data) == 0) { throw new illegal_argument_exception("log: not a level: \"" + word + "\""); }
-        if(io_strings.is_int(text)) { return io_strings.parse_int(text) as _int64; }
-        cut : _int64 = -1;
-        for(i : _int64 = 1; i < sizeof(text.data); i++) {
+        if(io_strings.is_int(text)) { return io_strings.parse_int(text) as long; }
+        cut : long = -1;
+        for(i : long = 1; i < sizeof(text.data); i++) {
             if(text.data[i] == '+' || text.data[i] == '-') { cut = i; break; }
         }
         head : string = text;
-        distance : _int64 = 0;
+        distance : long = 0;
         if(cut > 0) {
             head = text.substring(0, cut);
             rest : string = text.substring(cut + 1, sizeof(text.data));
             if(!io_strings.is_int(rest)) { throw new illegal_argument_exception("log: not a level: \"" + word + "\""); }
-            distance = io_strings.parse_int(rest) as _int64;
+            distance = io_strings.parse_int(rest) as long;
             if(text.data[cut] == '-') { distance = 0 - distance; }
         }
-        found : _int64 = 0;
+        found : long = 0;
         if(head == "trace") { found = trace; }
         else if(head == "debug") { found = debug; }
         else if(head == "info") { found = info; }

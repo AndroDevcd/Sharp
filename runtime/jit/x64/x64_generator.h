@@ -199,6 +199,8 @@ private:
     Int single = 0;                             // single_arg
     Int dual1 = 0, dual2 = 0;                   // dual_arg1, dual_arg2
     Int triple1 = 0, triple2 = 0, triple3 = 0;  // triple_arg1..3
+    Int fieldOffset = 0;                        // GETF / PUTF / GETF_S / PUTF_S: the field's byte offset
+    int fieldKind = 7;                          // ... and its kind (field_kind, memory/sharp_object.h)
     int32_t raw = 0;                            // raw_arg2 (the second word)
     Int next = 0;                               // pc of the instruction after it
 
@@ -310,6 +312,9 @@ private:
     asmjit::x86::Mem vm_register_in_memory(Int vmRegister);                       // its place in the register array
     asmjit::Operand vm_register(Int vmRegister);                                // home or memory, for a.emit()
     asmjit::x86::Gp vm_register_value(Int vmRegister, const asmjit::x86::Gp &scratch);     // the value in A register: its home, or loaded into scratch
+    void load_field(const asmjit::x86::Gp &to, const asmjit::x86::Gp &base, int32_t at, int kind);   // to = the field at base + at, widened
+    void sizeof_into_eax(const asmjit::x86::Gp &o);     // rax = sizeof the object in o (not null); uses rdx
+    void store_field(const asmjit::x86::Gp &base, int32_t at, const asmjit::x86::Gp &from, int kind); // the field at base + at = from, cut to its size
     void load_vm_register(const asmjit::x86::Gp &to, Int vmRegister);               // to = regs[n]
     void store_vm_register(Int vmRegister, const asmjit::x86::Gp &from);            // regs[n] = from
     void store_vm_register_constant(Int vmRegister, uint64_t bits);                 // regs[n] = bits

@@ -8,11 +8,11 @@ import ( std.io, std.generate )
  * the annotations say, calls the function, and writes what it gives back.
  *
  *      @GET("/users/{name}/repos")
- *      def repos(name: string, @query("per_page") count: _int64) : list<repo> { ... }
+ *      def repos(name: string, @query("per_page") count: long) : list<repo> { ... }
  *
  *      into.GET("/users/{name}/repos") {
  *          __arg_0 : std#string = it.path("name");
- *          __arg_1 : _int64 = std.net.api#api_server.number(std.net.api#api_server.query(it, "per_page"), "per_page");
+ *          __arg_1 : long = std.net.api#api_server.number(std.net.api#api_server.query(it, "per_page"), "per_page");
  *          __answer := repos(__arg_0, __arg_1);
  *          __out := new std.data#json_output();
  *          ...
@@ -35,7 +35,7 @@ class server_generator base generator<server> {
     private static const HOST : string = "std.net.api#api_server";
 
     /** the rate limits written for the routes so far (their names are in the code, so each is its own) */
-    private rate_places : _int64 = 0;
+    private rate_places : long = 0;
     /** the buckets of the routes so far and the limit each was given, as "limit|per_ms" - a bucket two routes share must say the same */
     private rate_buckets := new list<string>();
     private rate_rules := new list<string>();
@@ -75,8 +75,8 @@ class server_generator base generator<server> {
         every_config : written_function? = target.function_of<rate_limit>("config");
 
         // ---- processes and threads (said only when the annotation does: 1 process, threads as the server picks)
-        processes : _int64 = settings!!.processes;
-        threads : _int64 = settings!!.threads;
+        processes : long = settings!!.processes;
+        threads : long = settings!!.threads;
         if(processes < 0 || threads < 0) {
             code.error(target, "@server(processes: " + processes + ", threads: " + threads + ") of `" + target.name + "`: neither can be below 0");
             return;
@@ -146,9 +146,9 @@ class server_generator base generator<server> {
             }
 
             /** serve and wait: returns when stop() is called */
-            def serve(port: _int64) { host().serve(port); }
+            def serve(port: long) { host().serve(port); }
             /** serve in the background and return the port (0: any free port) */
-            def start(port: _int64) : _int64 { return host().start(port); }
+            def start(port: long) : long { return host().start(port); }
             def stop() { host().stop(); }
             /** runs before every route; when it answers, the function is not called */
             def before(hook: (std.net#http_exchange)()) { host().before(hook); }
@@ -200,7 +200,7 @@ class server_generator base generator<server> {
             if(bucket == "") { bucket = target.name + "." + function.name; }
             rule_text : string = "" + in_use!!.limit + "|" + in_use!!.per_ms;
             if(said == "") {
-                at_bucket : _int64 = rate_buckets.index_of(bucket);
+                at_bucket : long = rate_buckets.index_of(bucket);
                 if(at_bucket >= 0 && rate_rules.at(at_bucket) != rule_text) {
                     said = "the bucket `" + bucket + "` is given another limit by an earlier route: routes of one bucket share their counts, so they say the same `limit` and `per_ms`";
                 }
@@ -230,7 +230,7 @@ class server_generator base generator<server> {
         foreach(one in guards_written(function.function_of<guard>("check"), function.functions_of<guards>("checks"))) {
             if(!is_among(one, asked)) { asked.add(one); }
         }
-        place_of_guard : _int64 = 0;
+        place_of_guard : long = 0;
         foreach(one in asked) {
             held_guard : string = "__guard_" + place_of_guard;
             place_of_guard++;
@@ -245,7 +245,7 @@ class server_generator base generator<server> {
         handed := new string_builder("");
         has_body : bool = false;
         has_form : bool = false;
-        place : _int64 = 0;
+        place : long = 0;
         foreach(parameter in function.parameters) {
             what : string = target.describe(parameter, function);
             if(!parameter.type.is_known) {
@@ -262,7 +262,7 @@ class server_generator base generator<server> {
             as_header := parameter.find<header>();
             as_body : bool = parameter.has<body>();
             as_form := parameter.find<form>();
-            said : _int64 = 0;
+            said : long = 0;
             if(as_path != null) { said++; }
             if(as_query != null) { said++; }
             if(as_header != null) { said++; }
@@ -336,8 +336,8 @@ class server_generator base generator<server> {
             name_text : string = generated_code.literal(named);
             plain : bool = !type.is_array && (type.is_text || is_number(type) || type.is_bool || type.is_enum);
             if(!plain || (role == "path" && type.is_bool) || (role == "header" && !type.is_text) || (type.is_bool && type.is_nullable)) {
-                wanted : string = "text, a number (`_int64`, `decimal` ...), bool or an enum";
-                if(role == "path") { wanted = "text, a number (`_int64`, `decimal` ...) or an enum"; }
+                wanted : string = "text, a number (`long`, `double` ...), bool or an enum";
+                if(role == "path") { wanted = "text, a number (`long`, `double` ...) or an enum"; }
                 if(role == "header") { wanted = "text"; }
                 hint : string = "";
                 if(said == 0 && role == "query") { hint = " (to read it from the body, put @body in front of it)"; }
@@ -422,8 +422,8 @@ class server_generator base generator<server> {
         if(given.limit < 1) { return "the limit is at least 1 call, not " + given.limit; }
         if(given.per_ms < 1) { return "`per_ms` is the time in milliseconds, at least 1, not " + given.per_ms; }
         name : string = given.bucket;
-        for(i : _int64 = 0; i < name.size(); i++) {
-            c : _int64 = name.at(i).value;
+        for(i : long = 0; i < name.size(); i++) {
+            c : long = name.at(i);
             ok : bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-' || c == ':';
             if(!ok) { return "the bucket `" + name + "` has a character outside letters, digits and `_ . - :`"; }
         }
@@ -446,11 +446,11 @@ class server_generator base generator<server> {
 
     // ------------------------------------------------------------------ the pieces
 
-    /** a plain number, or one that may be null (`_int64?`, which the compiler does not mark as a number) */
+    /** a plain number, or one that may be null (`long?`, which the compiler does not mark as a number) */
     private def is_number(type: declared_type) : bool {
         if(type.is_number) { return true; }
         if(!type.is_nullable || type.is_array) { return false; }
-        foreach(name in new string[] { "_int8?", "_int16?", "_int32?", "_int64?", "_uint8?", "_uint16?", "_uint32?", "_uint64?", "decimal?", "var?" }) {
+        foreach(name in new string[] { "char?", "short?", "int?", "long?", "uchar?", "ushort?", "uint?", "ulong?", "double?", "var?" }) {
             if(type.source == name) { return true; }
         }
         return false;

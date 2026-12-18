@@ -28,7 +28,7 @@ import (
  *
  * At the entry of the function and of every handler nothing is available (a
  * handler is entered from the middle of blocks). A copy that narrows a
- * number (`copy %a, %b as _int8`) does not make %a equal to %b: it is not
+ * number (`copy %a, %b as char`) does not make %a equal to %b: it is not
  * followed.
  *
  * The C++ optimizer has two passes for this, "copy propagation" (numbers in
@@ -40,70 +40,70 @@ import (
  */
 
 /** a copy that is no longer (or not yet) followed on any path: the table's "nothing seen yet" */
-const COPY_NOT_SEEN : _int64 = 0 - 2;
+const COPY_NOT_SEEN : long = 0 - 2;
 /** no copy is available for the slot */
-const COPY_NONE : _int64 = 0 - 1;
+const COPY_NONE : long = 0 - 1;
 
 /** run the pass; the number of slot reads it changed */
-def propagate_copies(analyses: function_analyses, numbers: _int64, references: _int64) : _int64 {
+def propagate_copies(analyses: function_analyses, numbers: long, references: long) : long {
     code := analyses.code;
-    slots : _int64 = code.slot_count();
-    index := new _int64[slots + 1];
+    slots : long = code.slot_count();
+    index := new long[slots + 1];
     followed_slots := new number_list();
-    for(s : _int64 = 0; s <= slots; s++) { index[s] = 0 - 1; }
-    total : _int64 = code.instructions.size();
-    for(i : _int64 = 0; i < total; i++) {
+    for(s : long = 0; s <= slots; s++) { index[s] = 0 - 1; }
+    total : long = code.instructions.size();
+    for(i : long = 0; i < total; i++) {
         made := code.instructions.at(i);
         if(is_plain_copy(made) && index[made.target] < 0) {
-            is_reference : _int64 = code.slot_kinds.at(made.target) == SLOT_REF;
+            is_reference : long = code.slot_kinds.at(made.target) == SLOT_REF;
             if((is_reference && references == 1) || (!is_reference && numbers == 1)) {
                 index[made.target] = followed_slots.count;
                 followed_slots.add(made.target);
             }
         }
     }
-    followed : _int64 = followed_slots.count;
+    followed : long = followed_slots.count;
     if(followed == 0) { return 0; }
     graph := analyses.graph();
-    blocks : _int64 = graph.block_count();
+    blocks : long = graph.block_count();
     if(blocks * followed > CONSTANT_TABLE_LIMIT) { return 0; }
     reached := reachable_blocks(graph);
 
-    copy_out := new _int64[blocks * followed + 1];
-    for(i : _int64 = 0; i < blocks * followed; i++) { copy_out[i] = COPY_NOT_SEEN; }
-    state := new _int64[followed + 1];
-    based_on := new _int64[slots + 1];      // per slot: how many followed copies have it as their original now
+    copy_out := new long[blocks * followed + 1];
+    for(i : long = 0; i < blocks * followed; i++) { copy_out[i] = COPY_NOT_SEEN; }
+    state := new long[followed + 1];
+    based_on := new long[slots + 1];      // per slot: how many followed copies have it as their original now
 
     // ---- the available copies at the start and the end of every block, until nothing changes
-    changed : _int64 = 1;
+    changed : long = 1;
     while(changed == 1) {
         changed = 0;
-        for(b : _int64 = 0; b < blocks; b++) {
+        for(b : long = 0; b < blocks; b++) {
             if(reached[b] == 0) { continue; }
             forget_originals(state, followed, based_on);
             copies_at_block_start(graph, reached, copy_out, b, followed, state);
             count_originals(state, followed, based_on);
-            for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
+            for(i : long = graph.starts[b]; i < graph.ends[b]; i++) {
                 after_instruction(code.instructions.at(i), index, followed_slots, state, based_on);
             }
-            offset : _int64 = b * followed;
-            for(p : _int64 = 0; p < followed; p++) {
+            offset : long = b * followed;
+            for(p : long = 0; p < followed; p++) {
                 if(copy_out[offset + p] != state[p]) { copy_out[offset + p] = state[p]; changed = 1; }
             }
         }
     }
 
     // ---- the rewrite: each read of a followed slot with a copy available reads the original
-    changes : _int64 = 0;
-    for(b : _int64 = 0; b < blocks; b++) {
+    changes : long = 0;
+    for(b : long = 0; b < blocks; b++) {
         if(reached[b] == 0) { continue; }
         forget_originals(state, followed, based_on);
         copies_at_block_start(graph, reached, copy_out, b, followed, state);
         count_originals(state, followed, based_on);
-        for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
+        for(i : long = graph.starts[b]; i < graph.ends[b]; i++) {
             made := code.instructions.at(i);
-            k : _int64 = 0;
-            read : _int64 = slot_read(made, 0);
+            k : long = 0;
+            read : long = slot_read(made, 0);
             while(read >= 0) {
                 if(index[read] >= 0 && state[index[read]] >= 0) {
                     replace_slot_read(made, k, state[index[read]]);
@@ -120,24 +120,24 @@ def propagate_copies(analyses: function_analyses, numbers: _int64, references: _
 }
 
 /** `copy %a, %b` that does not narrow, between two different slots */
-def is_plain_copy(made: ir_instruction) : _int64 {
+def is_plain_copy(made: ir_instruction) : long {
     return made.kind == IR_COPY && made.number == NARROW_NONE && made.target >= 0 && made.first >= 0
            && made.target != made.first;
 }
 
 /** the copies available entering block `b`: none at the entry and at a handler, else the meet of the predecessors */
-def copies_at_block_start(graph: flow_graph, reached: _int64[], copy_out: _int64[], b: _int64, followed: _int64, state: _int64[]) {
+def copies_at_block_start(graph: flow_graph, reached: long[], copy_out: long[], b: long, followed: long, state: long[]) {
     if(b == 0 || graph.is_handler[b] == 1) {
-        for(p : _int64 = 0; p < followed; p++) { state[p] = COPY_NONE; }
+        for(p : long = 0; p < followed; p++) { state[p] = COPY_NONE; }
         return;
     }
-    for(p : _int64 = 0; p < followed; p++) { state[p] = COPY_NOT_SEEN; }
-    for(i : _int64 = graph.first_predecessor[b]; i < graph.first_predecessor[b + 1]; i++) {
-        from : _int64 = graph.predecessors[i];
+    for(p : long = 0; p < followed; p++) { state[p] = COPY_NOT_SEEN; }
+    for(i : long = graph.first_predecessor[b]; i < graph.first_predecessor[b + 1]; i++) {
+        from : long = graph.predecessors[i];
         if(reached[from] == 0) { continue; }
-        offset : _int64 = from * followed;
-        for(p : _int64 = 0; p < followed; p++) {
-            theirs : _int64 = copy_out[offset + p];
+        offset : long = from * followed;
+        for(p : long = 0; p < followed; p++) {
+            theirs : long = copy_out[offset + p];
             if(theirs == COPY_NOT_SEEN) { continue; }
             if(state[p] == COPY_NOT_SEEN) { state[p] = theirs; }
             else if(state[p] != theirs) { state[p] = COPY_NONE; }
@@ -147,21 +147,21 @@ def copies_at_block_start(graph: flow_graph, reached: _int64[], copy_out: _int64
 }
 
 /** `based_on` counted for a state: per slot, how many copies have it as their original */
-def count_originals(state: _int64[], followed: _int64, based_on: _int64[]) {
-    for(p : _int64 = 0; p < followed; p++) {
+def count_originals(state: long[], followed: long, based_on: long[]) {
+    for(p : long = 0; p < followed; p++) {
         if(state[p] >= 0) { based_on[state[p]] = based_on[state[p]] + 1; }
     }
 }
 
 /** `based_on` back to all 0, before another state is taken: only the slots the state counted are touched */
-def forget_originals(state: _int64[], followed: _int64, based_on: _int64[]) {
-    for(p : _int64 = 0; p < followed; p++) {
+def forget_originals(state: long[], followed: long, based_on: long[]) {
+    for(p : long = 0; p < followed; p++) {
         if(state[p] >= 0) { based_on[state[p]] = 0; }
     }
 }
 
 /** followed copy `place` becomes `value` (an original, or COPY_NONE), and `based_on` follows */
-def set_copy(state: _int64[], based_on: _int64[], place: _int64, value: _int64) {
+def set_copy(state: long[], based_on: long[], place: long, value: long) {
     if(state[place] >= 0) { based_on[state[place]] = based_on[state[place]] - 1; }
     state[place] = value;
     if(value >= 0) { based_on[value] = based_on[value] + 1; }
@@ -172,19 +172,19 @@ def set_copy(state: _int64[], based_on: _int64[], place: _int64, value: _int64) 
  * `based_on` says how many copies have a slot as their original, so the
  * search for the copies a write ends is made only when there are some.
  */
-def after_instruction(made: ir_instruction, index: _int64[], followed_slots: number_list, state: _int64[], based_on: _int64[]) {
-    written : _int64 = slot_written(made);
+def after_instruction(made: ir_instruction, index: long[], followed_slots: number_list, state: long[], based_on: long[]) {
+    written : long = slot_written(made);
     if(written < 0) { return; }
     // the copies whose original is overwritten are no longer equal to it
     if(based_on[written] > 0) {
-        for(p : _int64 = 0; p < followed_slots.count; p++) {
+        for(p : long = 0; p < followed_slots.count; p++) {
             if(state[p] == written) { set_copy(state, based_on, p, COPY_NONE); }
         }
     }
-    place : _int64 = index[written];
+    place : long = index[written];
     if(place < 0) { return; }
     if(is_plain_copy(made)) {
-        original : _int64 = made.first;
+        original : long = made.first;
         if(index[original] >= 0 && state[index[original]] >= 0) { original = state[index[original]]; }
         if(original == written) { set_copy(state, based_on, place, COPY_NONE); } else { set_copy(state, based_on, place, original); }
         return;

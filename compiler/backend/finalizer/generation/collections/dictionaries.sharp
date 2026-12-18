@@ -25,13 +25,13 @@ import (
  * The pairs are made in the order they are written, each key before its
  * value (6.0, measured: the pieces of a dictionary run left to right).
  */
-def dictionary_value(g: generator, e: bound_dictionary) : _int64 {
+def dictionary_value(g: generator, e: bound_dictionary) : long {
     if(e.pair_class.address < 0 || e.dictionary_class.address < 0 || e.dictionary_constructor.address < 0) {
         g.stop("a dictionary of a class that is not in the executable", e.unit, e.node);
     }
-    count : _int64 = g.b.temp(SLOT_INT);
+    count : long = g.b.temp(SLOT_INT);
     g.b.int_constant(count, e.keys.size());
-    array : _int64 = g.b.temp(SLOT_REF);
+    array : long = g.b.temp(SLOT_REF);
     made := g.b.emit(IR_NEW_ARRAY);
     made.target = array;
     made.first = count;
@@ -39,9 +39,9 @@ def dictionary_value(g: generator, e: bound_dictionary) : _int64 {
     made.detail = e.pair_class.address;
     g.b.release(count);
 
-    for(i : _int64 = 0; i < e.keys.size(); i++) {
+    for(i : long = 0; i < e.keys.size(); i++) {
         if(e.pair_constructor == null || e.pair_constructor!!.address < 0) { g.stop("a dictionary's pair", e.unit, e.node); }
-        pair : _int64 = g.b.temp(SLOT_REF);
+        pair : long = g.b.temp(SLOT_REF);
         g.b.new_object(pair, e.pair_class);
         given := new list<bound_expression>();
         given.add(e.keys.at(i));
@@ -50,8 +50,8 @@ def dictionary_value(g: generator, e: bound_dictionary) : _int64 {
         arguments.add(pair);
         add_arguments(g, arguments, given);
         g.b.call(0 - 1, e.pair_constructor!!, arguments, CALL_HOW_DIRECT);
-        for(j : _int64 = 1; j < arguments.count; j++) { g.b.release(arguments.at(j)); }
-        index : _int64 = g.b.temp(SLOT_INT);
+        for(j : long = 1; j < arguments.count; j++) { g.b.release(arguments.at(j)); }
+        index : long = g.b.temp(SLOT_INT);
         g.b.int_constant(index, i);
         stored := g.b.emit(IR_SET_ELEMENT);            // %array[i] = %p: an element that is a reference
         stored.first = array;
@@ -62,7 +62,7 @@ def dictionary_value(g: generator, e: bound_dictionary) : _int64 {
         g.b.release(pair);
     }
 
-    dictionary : _int64 = g.b.temp(SLOT_REF);
+    dictionary : long = g.b.temp(SLOT_REF);
     g.b.new_object(dictionary, e.dictionary_class);
     arguments := new number_list();
     arguments.add(dictionary);

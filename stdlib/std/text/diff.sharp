@@ -32,7 +32,7 @@ import ( std.io )
  */
 class text_diff {
     /** how many changed lines the minimal search follows before it gives up and treats the middle as one replaced block */
-    static max_cost : _int64 = 2000;
+    static max_cost : long = 2000;
 
     // ---------------------------------------------------------------------------------------- cutting into lines
 
@@ -40,8 +40,8 @@ class text_diff {
     static def split_lines(text: string) : list<string> {
         out := new list<string>();
         data := utf8.bytes_of(text);
-        start : _int64 = 0;
-        for(i : _int64 = 0; i < sizeof(data); i++) {
+        start : long = 0;
+        for(i : long = 0; i < sizeof(data); i++) {
             if(data[i] == 10) {
                 out.add(text.substring(start, i + 1));
                 start = i + 1;
@@ -59,37 +59,37 @@ class text_diff {
      */
     static def compare(old_items: list<string>, new_items: list<string>) : list<diff_edit> {
         // pieces become numbers, so that comparing is a number comparison
-        ids := new hash_map<string, _int64>();
-        n : _int64 = old_items.size();
-        m : _int64 = new_items.size();
-        a := new _int64[n];
-        b := new _int64[m];
-        for(i : _int64 = 0; i < n; i++) { a[i] = id_of(ids, old_items.at(i)); }
-        for(i : _int64 = 0; i < m; i++) { b[i] = id_of(ids, new_items.at(i)); }
+        ids := new hash_map<string, long>();
+        n : long = old_items.size();
+        m : long = new_items.size();
+        a := new long[n];
+        b := new long[m];
+        for(i : long = 0; i < n; i++) { a[i] = id_of(ids, old_items.at(i)); }
+        for(i : long = 0; i < m; i++) { b[i] = id_of(ids, new_items.at(i)); }
         // the common start and end are not searched
-        prefix : _int64 = 0;
+        prefix : long = 0;
         while(prefix < n && prefix < m && a[prefix] == b[prefix]) { prefix++; }
-        suffix : _int64 = 0;
+        suffix : long = 0;
         while(suffix < n - prefix && suffix < m - prefix && a[n - 1 - suffix] == b[m - 1 - suffix]) { suffix++; }
         out := new list<diff_edit>();
-        for(i : _int64 = 0; i < prefix; i++) { out.add(new diff_edit(0, old_items.at(i), i, i)); }
-        middle_old : _int64 = n - prefix - suffix;
-        middle_new : _int64 = m - prefix - suffix;
+        for(i : long = 0; i < prefix; i++) { out.add(new diff_edit(0, old_items.at(i), i, i)); }
+        middle_old : long = n - prefix - suffix;
+        middle_new : long = m - prefix - suffix;
         if(middle_old == 0) {
-            for(i : _int64 = 0; i < middle_new; i++) { out.add(new diff_edit(2, new_items.at(prefix + i), prefix, prefix + i)); }
+            for(i : long = 0; i < middle_new; i++) { out.add(new diff_edit(2, new_items.at(prefix + i), prefix, prefix + i)); }
         } else if(middle_new == 0) {
-            for(i : _int64 = 0; i < middle_old; i++) { out.add(new diff_edit(1, old_items.at(prefix + i), prefix + i, prefix)); }
+            for(i : long = 0; i < middle_old; i++) { out.add(new diff_edit(1, old_items.at(prefix + i), prefix + i, prefix)); }
         } else {
             script := search(a, b, prefix, middle_old, middle_new);
             if(script == null) {
                 // too different to search: one block out, one block in
-                for(i : _int64 = 0; i < middle_old; i++) { out.add(new diff_edit(1, old_items.at(prefix + i), prefix + i, prefix)); }
-                for(i : _int64 = 0; i < middle_new; i++) { out.add(new diff_edit(2, new_items.at(prefix + i), prefix + middle_old, prefix + i)); }
+                for(i : long = 0; i < middle_old; i++) { out.add(new diff_edit(1, old_items.at(prefix + i), prefix + i, prefix)); }
+                for(i : long = 0; i < middle_new; i++) { out.add(new diff_edit(2, new_items.at(prefix + i), prefix + middle_old, prefix + i)); }
             } else {
                 s := script!!;
-                x : _int64 = prefix;
-                y : _int64 = prefix;
-                for(i : _int64 = 0; i < sizeof(s); i++) {
+                x : long = prefix;
+                y : long = prefix;
+                for(i : long = 0; i < sizeof(s); i++) {
                     if(s[i] == 0) {
                         out.add(new diff_edit(0, old_items.at(x), x, y));
                         x++;
@@ -104,16 +104,16 @@ class text_diff {
                 }
             }
         }
-        for(i : _int64 = 0; i < suffix; i++) {
+        for(i : long = 0; i < suffix; i++) {
             out.add(new diff_edit(0, old_items.at(n - suffix + i), n - suffix + i, m - suffix + i));
         }
         return out;
     }
 
-    private static def id_of(ids: hash_map<string, _int64>, piece: string) : _int64 {
+    private static def id_of(ids: hash_map<string, long>, piece: string) : long {
         known := ids.at(piece);
         if(known != null) { return known!!; }
-        next : _int64 = ids.size();
+        next : long = ids.size();
         ids.put(piece, next);
         return next;
     }
@@ -121,24 +121,24 @@ class text_diff {
     /**
      * Myers' search on a[from, from + n) and b[from, from + m): the script as a byte array (0 equal, 1 delete, 2 insert), or null when more than max_cost edits would be needed.
      */
-    private static def search(a: _int64[], b: _int64[], from: _int64, n: _int64, m: _int64) : _int8[]? {
-        limit : _int64 = n + m;
+    private static def search(a: long[], b: long[], from: long, n: long, m: long) : char[]? {
+        limit : long = n + m;
         if(limit > max_cost) { limit = max_cost; }
-        offset : _int64 = limit + 1;
-        v := new _int64[2 * limit + 3];
+        offset : long = limit + 1;
+        v := new long[2 * limit + 3];
         trace := new list<diff_row>();
-        found : _int64 = 0 - 1;
-        d : _int64 = 0;
+        found : long = 0 - 1;
+        d : long = 0;
         while(d <= limit && found < 0) {
-            k : _int64 = 0 - d;
+            k : long = 0 - d;
             while(k <= d && found < 0) {
-                x : _int64 = 0;
+                x : long = 0;
                 if(k == 0 - d || (k != d && v[offset + k - 1] < v[offset + k + 1])) {
                     x = v[offset + k + 1];
                 } else {
                     x = v[offset + k - 1] + 1;
                 }
-                y : _int64 = x - k;
+                y : long = x - k;
                 while(x < n && y < m && a[from + x] == b[from + y]) {
                     x++;
                     y++;
@@ -148,30 +148,30 @@ class text_diff {
                 k += 2;
             }
             // keep the diagonals -d .. d of this round
-            row := new _int64[2 * d + 1];
-            for(i : _int64 = 0; i <= 2 * d; i++) { row[i] = v[offset - d + i]; }
+            row := new long[2 * d + 1];
+            for(i : long = 0; i <= 2 * d; i++) { row[i] = v[offset - d + i]; }
             trace.add(new diff_row(row));
             if(found < 0) { d++; }
         }
         if(found < 0) { return null; }
         // walk back from the end, collecting the edits in reverse
-        reversed := new _int8[n + m];
-        count : _int64 = 0;
-        x : _int64 = n;
-        y : _int64 = m;
-        round : _int64 = found;
+        reversed := new char[n + m];
+        count : long = 0;
+        x : long = n;
+        y : long = m;
+        round : long = found;
         while(round > 0) {
             // the state before this round is the one the round before it left: its diagonal j is at index j + (round - 1)
             before := trace.at(round - 1).items;
-            k : _int64 = x - y;
-            previous_k : _int64 = 0;
+            k : long = x - y;
+            previous_k : long = 0;
             if(k == 0 - round || (k != round && before[k - 1 + round - 1] < before[k + 1 + round - 1])) {
                 previous_k = k + 1;
             } else {
                 previous_k = k - 1;
             }
-            previous_x : _int64 = before[previous_k + round - 1];
-            previous_y : _int64 = previous_x - previous_k;
+            previous_x : long = before[previous_k + round - 1];
+            previous_y : long = previous_x - previous_k;
             while(x > previous_x && y > previous_y) {
                 reversed[count] = 0;
                 count++;
@@ -196,8 +196,8 @@ class text_diff {
             x--;
             y--;
         }
-        script := new _int8[count];
-        for(i : _int64 = 0; i < count; i++) { script[i] = reversed[count - 1 - i]; }
+        script := new char[count];
+        for(i : long = 0; i < count; i++) { script[i] = reversed[count - 1 - i]; }
         return script;
     }
 
@@ -215,16 +215,16 @@ class text_diff {
 
     /** true when the edits hold no insert and no delete */
     static def is_same(edits: list<diff_edit>) : bool {
-        for(i : _int64 = 0; i < edits.size(); i++) {
+        for(i : long = 0; i < edits.size(); i++) {
             if(edits.at(i).kind != 0) { return false; }
         }
         return true;
     }
 
     /** how many pieces were inserted (counts[0]) and deleted (counts[1]) by the edits: a two number array */
-    static def counts(edits: list<diff_edit>) : _int64[] {
-        out := new _int64[2];
-        for(i : _int64 = 0; i < edits.size(); i++) {
+    static def counts(edits: list<diff_edit>) : long[] {
+        out := new long[2];
+        for(i : long = 0; i < edits.size(); i++) {
             if(edits.at(i).kind == 2) { out[0] = out[0] + 1; }
             if(edits.at(i).kind == 1) { out[1] = out[1] + 1; }
         }
@@ -234,7 +234,7 @@ class text_diff {
     /** word edits written as text, the way git diff --word-diff=plain does: [-deleted-]{+inserted+} between the pieces that stayed */
     static def format_words(edits: list<diff_edit>) : string {
         out := new string_builder("");
-        for(i : _int64 = 0; i < edits.size(); i++) {
+        for(i : long = 0; i < edits.size(); i++) {
             e := edits.at(i);
             if(e.kind == 0) { out.append(e.text); }
             else if(e.kind == 1) { out.append("[-").append(e.text).append("-]"); }
@@ -260,16 +260,16 @@ class text_diff {
      * The unified diff of two texts, with `context` unchanged lines around every change (3 is usual), headed by "--- old_name" and "+++ new_name"; an empty text
      * when they are the same. Names are written as given (a tab and a time stamp may follow in other tools: not here).
      */
-    static def unified(old_text: string, new_text: string, old_name: string, new_name: string, context: _int64) : string {
+    static def unified(old_text: string, new_text: string, old_name: string, new_name: string, context: long) : string {
         if(context < 0) { throw new illegal_argument_exception("the context of a diff is 0 or more lines, not " + context); }
         edits := lines(old_text, new_text);
         if(is_same(edits)) { return ""; }
-        n : _int64 = edits.size();
+        n : long = edits.size();
         // how many old and new lines come before each edit
-        old_before := new _int64[n + 1];
-        new_before := new _int64[n + 1];
-        for(i : _int64 = 0; i < n; i++) {
-            kind : _int64 = edits.at(i).kind;
+        old_before := new long[n + 1];
+        new_before := new long[n + 1];
+        for(i : long = 0; i < n; i++) {
+            kind : long = edits.at(i).kind;
             old_before[i + 1] = old_before[i];
             new_before[i + 1] = new_before[i];
             if(kind != 2) { old_before[i + 1] = old_before[i] + 1; }
@@ -277,25 +277,25 @@ class text_diff {
         }
         out := new string_builder("");
         out.append("--- ").append(old_name).append("\n+++ ").append(new_name).append("\n");
-        i : _int64 = 0;
+        i : long = 0;
         while(i < n) {
             while(i < n && edits.at(i).kind == 0) { i++; }
             if(i >= n) { break; }
-            start : _int64 = i - context;
+            start : long = i - context;
             if(start < 0) { start = 0; }
             // the hunk goes on while the next change is within two contexts
-            last : _int64 = i;
-            j : _int64 = i;
+            last : long = i;
+            j : long = i;
             while(j < n && j - last <= 2 * context + 1) {
                 if(edits.at(j).kind != 0) { last = j; }
                 j++;
             }
-            end : _int64 = last + context + 1;
+            end : long = last + context + 1;
             if(end > n) { end = n; }
-            old_length : _int64 = old_before[end] - old_before[start];
-            new_length : _int64 = new_before[end] - new_before[start];
-            old_start : _int64 = old_before[start] + 1;
-            new_start : _int64 = new_before[start] + 1;
+            old_length : long = old_before[end] - old_before[start];
+            new_length : long = new_before[end] - new_before[start];
+            old_start : long = old_before[start] + 1;
+            new_start : long = new_before[start] + 1;
             if(old_length == 0) { old_start = old_before[start]; }
             if(new_length == 0) { new_start = new_before[start]; }
             out.append("@@ -").append("" + old_start);
@@ -303,7 +303,7 @@ class text_diff {
             out.append(" +").append("" + new_start);
             if(new_length != 1) { out.append(",").append("" + new_length); }
             out.append(" @@\n");
-            for(k : _int64 = start; k < end; k++) {
+            for(k : long = start; k < end; k++) {
                 e := edits.at(k);
                 if(e.kind == 0) { patch_line(" ", e.text, out); }
                 else if(e.kind == 1) { patch_line("-", e.text, out); }
@@ -322,10 +322,10 @@ class text_diff {
     // ---------------------------------------------------------------------------------------- applying a patch
 
     /** the number at `at` in `text` (stops at the first non-digit; the index after it goes to next[0]); -1 when there is no digit */
-    private static def number_at(text: string, at: _int64, next: _int64[]) : _int64 {
+    private static def number_at(text: string, at: long, next: long[]) : long {
         data := utf8.bytes_of(text);
-        i : _int64 = at;
-        value : _int64 = 0;
+        i : long = at;
+        value : long = 0;
         any : bool = false;
         while(i < sizeof(data) && data[i] >= 48 && data[i] <= 57 && value < 1000000000) {
             value = value * 10 + (data[i] - 48);
@@ -354,12 +354,12 @@ class text_diff {
         source := split_lines(original);
         patch_lines := io_strings.split(patch, 10);
         out := new list<string>();
-        at : _int64 = 0;        // the next line of the source not yet copied
-        delta : _int64 = 0;     // how far hunks so far moved from where they said
-        headers : _int64 = 0;
-        hunk_number : _int64 = 0;
-        next := new _int64[1];
-        p : _int64 = 0;
+        at : long = 0;        // the next line of the source not yet copied
+        delta : long = 0;     // how far hunks so far moved from where they said
+        headers : long = 0;
+        hunk_number : long = 0;
+        next := new long[1];
+        p : long = 0;
         while(p < patch_lines.size()) {
             line := patch_lines.at(p);
             if(io_strings.starts_with(line, "--- ") && p + 1 < patch_lines.size() && io_strings.starts_with(patch_lines.at(p + 1), "+++ ")) {
@@ -371,15 +371,15 @@ class text_diff {
                 // @@ -a,b +c,d @@
                 old_start := number_at(line, 4, next);
                 if(old_start < 0) { throw new illegal_argument_exception("the patch is not in the unified format: " + line); }
-                old_length : _int64 = 1;
-                pos : _int64 = next[0];
+                old_length : long = 1;
+                pos : long = next[0];
                 if(pos < sizeof(line.data) && line.data!![pos] == 44) {
                     old_length = number_at(line, pos + 1, next);
                     pos = next[0];
                 }
                 if(pos + 1 >= sizeof(line.data) || line.data!![pos] != 32 || line.data!![pos + 1] != 43) { throw new illegal_argument_exception("the patch is not in the unified format: " + line); }
                 new_start := number_at(line, pos + 2, next);
-                new_length : _int64 = 1;
+                new_length : long = 1;
                 pos = next[0];
                 if(pos < sizeof(line.data) && line.data!![pos] == 44) {
                     new_length = number_at(line, pos + 1, next);
@@ -388,13 +388,13 @@ class text_diff {
                 // the body: old_length lines of " " and "-", new_length of " " and "+"
                 wanted := new list<string>();      // what the text must hold
                 replacement := new list<string>(); // what takes its place
-                seen_old : _int64 = 0;
-                seen_new : _int64 = 0;
+                seen_old : long = 0;
+                seen_new : long = 0;
                 p++;
-                last_kind : _int64 = 0;
+                last_kind : long = 0;
                 while(p < patch_lines.size() && (seen_old < old_length || seen_new < new_length || (p < patch_lines.size() && io_strings.starts_with(patch_lines.at(p), "\\")))) {
                     body := patch_lines.at(p);
-                    sign : _int64 = 32;
+                    sign : long = 32;
                     if(sizeof(body.data) > 0) { sign = body.data!![0]; }
                     if(sign == 92) {
                         // "\ No newline at end of file": the line before has no line end
@@ -428,7 +428,7 @@ class text_diff {
                     p++;
                 }
                 // where the hunk goes: where it says, moved by the earlier ones, then nearer and nearer
-                said : _int64 = old_start - 1;
+                said : long = old_start - 1;
                 if(reverse) { said = new_start - 1; }
                 if((reverse && new_length == 0) || (!reverse && old_length == 0)) { said = said + 1; }
                 place := find_block(source, wanted, said + delta, at);
@@ -436,15 +436,15 @@ class text_diff {
                     throw new illegal_argument_exception("hunk " + hunk_number + " of the patch does not match the text (near line " + (said + 1) + ")");
                 }
                 delta = place - said;
-                for(k : _int64 = at; k < place; k++) { out.add(source.at(k)); }
-                for(k : _int64 = 0; k < replacement.size(); k++) { out.add(replacement.at(k)); }
+                for(k : long = at; k < place; k++) { out.add(source.at(k)); }
+                for(k : long = 0; k < replacement.size(); k++) { out.add(replacement.at(k)); }
                 at = place + wanted.size();
             } else {
                 p++;
             }
         }
         if(hunk_number == 0 && headers == 0 && io_strings.trim(patch) != "") { throw new illegal_argument_exception("the patch is not in the unified format: no hunk found"); }
-        for(k : _int64 = at; k < source.size(); k++) { out.add(source.at(k)); }
+        for(k : long = at; k < source.size(); k++) { out.add(source.at(k)); }
         return io_strings.join(out, "");
     }
 
@@ -456,21 +456,21 @@ class text_diff {
     }
 
     /** the first line from `from` where the lines of `wanted` are in `source`, looking at `near` first and then at both sides of it; -1 when there is no such place */
-    private static def find_block(source: list<string>, wanted: list<string>, near: _int64, from: _int64) : _int64 {
-        total : _int64 = source.size();
-        span : _int64 = total + 1;
-        for(distance : _int64 = 0; distance <= span; distance++) {
-            first : _int64 = near - distance;
+    private static def find_block(source: list<string>, wanted: list<string>, near: long, from: long) : long {
+        total : long = source.size();
+        span : long = total + 1;
+        for(distance : long = 0; distance <= span; distance++) {
+            first : long = near - distance;
             if(first >= from && first >= 0 && block_at(source, wanted, first)) { return first; }
-            second : _int64 = near + distance;
+            second : long = near + distance;
             if(distance > 0 && second >= from && second >= 0 && second + wanted.size() <= total && block_at(source, wanted, second)) { return second; }
         }
         return 0 - 1;
     }
 
-    private static def block_at(source: list<string>, wanted: list<string>, at: _int64) : bool {
+    private static def block_at(source: list<string>, wanted: list<string>, at: long) : bool {
         if(at < 0 || at + wanted.size() > source.size()) { return false; }
-        for(i : _int64 = 0; i < wanted.size(); i++) {
+        for(i : long = 0; i < wanted.size(); i++) {
             if(source.at(at + i) != wanted.at(i)) { return false; }
         }
         return true;
@@ -480,15 +480,15 @@ class text_diff {
 /** one step of a diff: what happens to one piece (a line or a word) */
 class diff_edit {
     /** 0 the piece is in both texts, 1 it is only in the old text (deleted), 2 only in the new text (inserted) */
-    kind : _int64;
+    kind : long;
     /** the piece: a line with its line end, or a word */
     text : string;
     /** where it is in the old text (the index of the piece; for an insert the place where it goes) */
-    old_index : _int64;
+    old_index : long;
     /** where it is in the new text (for a delete: where it would have been) */
-    new_index : _int64;
+    new_index : long;
 
-    diff_edit(kind: _int64, text: string, old_index: _int64, new_index: _int64) {
+    diff_edit(kind: long, text: string, old_index: long, new_index: long) {
         self->kind = kind;
         self->text = text;
         self->old_index = old_index;
@@ -509,9 +509,9 @@ class diff_edit {
 
 /** a row of numbers: lists of arrays are not possible in Sharp */
 class diff_row {
-    items : _int64[];
+    items : long[];
 
-    diff_row(numbers: _int64[]) {
+    diff_row(numbers: long[]) {
         items = numbers;
     }
 }

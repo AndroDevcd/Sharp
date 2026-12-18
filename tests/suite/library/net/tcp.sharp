@@ -13,7 +13,7 @@ import ( std.testing, std.io, std.net )
 
 class shared {
     static server : tcp_server?;
-    static served : decimal = 0;
+    static served : double = 0;
     static problem : string = "";
 }
 
@@ -33,9 +33,9 @@ def serve(args: object[]) : int {
                 said : string = line!!;
                 if(said == "close") { stop = true; break; }
                 if(said.starts_with("big ")) {
-                    count : _int64 = io_strings.parse_int(io_strings.slice_from(said, 4));
-                    block := new _int8[count];
-                    for(i : _int64 = 0; i < count; i++) { block[i] = 'a' + (i % 26); }
+                    count : long = io_strings.parse_int(io_strings.slice_from(said, 4));
+                    block := new char[count];
+                    for(i : long = 0; i < count; i++) { block[i] = 'a' + (i % 26); }
                     guest.write(block);
                 } else if(said == "silent") {
                     // (answers nothing: the guest's read has to time out)
@@ -54,7 +54,7 @@ def serve(args: object[]) : int {
 }
 
 /** the server is told to end (by a guest of its own), and its thread is waited for */
-def stop_server(port: _int64, worker: thread) {
+def stop_server(port: long, worker: thread) {
     last := tcp_socket.connect("127.0.0.1", port);
     last.write_text("close\n");
     last.read_all();
@@ -66,7 +66,7 @@ tests "suite.library.net.tcp" {
     tests "conversation" {
         // each test: a server on a free port, its thread, and a guest connected to it
         server : tcp_server?;
-        port : _int64 = 0;
+        port : long = 0;
         worker : thread?;
         guest : tcp_socket?;
         before_each {
@@ -112,7 +112,7 @@ tests "suite.library.net.tcp" {
             expect(sizeof(block)).should_be(100000);
             expect(block[0]).should_be('a');
             expect(block[99999]).should_be('a' + (99999 % 26));
-            for(i : _int64 = 0; i < 100000; i = i + 997) { expect(block[i]).named("byte " + i).should_be('a' + (i % 26)); }
+            for(i : long = 0; i < 100000; i = i + 997) { expect(block[i]).named("byte " + i).should_be('a' + (i % 26)); }
         }
 
         // ---- a read that takes too long
@@ -166,7 +166,7 @@ tests "suite.library.net.tcp" {
     // ---- what cannot be connected to
     test "nobody listens there" {
         spare := new tcp_server(0, true);
-        free_port : _int64 = spare.port();
+        free_port : long = spare.port();
         spare.close();
         expect_throws<socket_exception>() { tcp_socket.connect("127.0.0.1", free_port); };
     }

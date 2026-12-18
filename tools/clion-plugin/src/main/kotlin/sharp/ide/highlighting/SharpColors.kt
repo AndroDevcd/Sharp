@@ -22,7 +22,7 @@ object SharpColors {
     @JvmField val KEYWORD_MODIFIER = createTextAttributesKey("SHARP_KEYWORD_MODIFIER", DefaultLanguageHighlighterColors.KEYWORD)
     @JvmField val KEYWORD_OPERATOR = createTextAttributesKey("SHARP_KEYWORD_OPERATOR", DefaultLanguageHighlighterColors.KEYWORD)
     // (the keyword colour, not the class-name one: most colour schemes leave class names the colour of plain
-    //  text, and `decimal` and `_int64` then looked like any other name)
+    //  text, and `decimal` and `long` then looked like any other name)
     @JvmField val BUILT_IN_TYPE = createTextAttributesKey("SHARP_BUILT_IN_TYPE", DefaultLanguageHighlighterColors.KEYWORD)
     @JvmField val BUILT_IN_VALUE = createTextAttributesKey("SHARP_BUILT_IN_VALUE", DefaultLanguageHighlighterColors.CONSTANT)
 

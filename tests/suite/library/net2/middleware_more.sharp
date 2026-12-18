@@ -3,13 +3,13 @@ mod suite.library.net2.middleware_more;
 import ( std.testing, std.io, std.net, std.data )
 
 class session_clock {
-    static now : _int64 = 1000000;
+    static now : long = 1000000;
 }
 
 secret : string = "0123456789abcdef0123456789abcdef-secret";
 
 def ask(method: string, where: string) : http_exchange {
-    return new http_exchange(method, where, "", new http_headers(), new _int8[0], "127.0.0.1");
+    return new http_exchange(method, where, "", new http_headers(), new char[0], "127.0.0.1");
 }
 
 def ask_with(method: string, where: string, name: string, value: string) : http_exchange {
@@ -41,7 +41,7 @@ def begin_request(login: sessions, cookie: string) : http_exchange {
 /** "sid=...": the cookie of the first Set-Cookie of the answer, as a browser would send it back */
 def cookie_sent(call: http_exchange) : string {
     text : string = answer_header(call, "Set-Cookie");
-    semicolon : _int64 = io_strings.index_of(text, ';') as _int64;
+    semicolon : long = io_strings.index_of(text, ';') as long;
     return semicolon < 0 ? text : io_strings.slice(text, 0, semicolon);
 }
 
@@ -84,7 +84,7 @@ def example_cors() : cors {
     return new cors().allow_origin("https://app.example.com").allow_methods("GET, POST, PUT, DELETE").allow_headers("Content-Type, Authorization");
 }
 
-def record_of(id: string, seen: _int64) : session_record {
+def record_of(id: string, seen: long) : session_record {
     values := new hash_map<string, string>();
     values.put("k", "v");
     return new session_record(id, values, seen, seen);
@@ -104,7 +104,7 @@ def visit(login: sessions, protect: csrf_protection) : list<string> {
 def post_with(login: sessions, cookie: string, headers: list<string>) : http_exchange {
     call : http_exchange = ask("POST", "/save");
     call.headers().put("Cookie", cookie);
-    for(i : _int64 = 0; i + 1 < headers.size(); i = i + 2) { call.headers().put(headers.at(i), headers.at(i + 1)); }
+    for(i : long = 0; i + 1 < headers.size(); i = i + 2) { call.headers().put(headers.at(i), headers.at(i + 1)); }
     login.begin(call);
     return call;
 }
@@ -183,7 +183,7 @@ tests "suite.library.net2.middleware_more" {
         }
         test "at most 100 pairs are read" {
             text := new char_buffer();
-            for(i : _int64 = 0; i < 300; i++) { text.append("c" + i + "=v; "); }
+            for(i : long = 0; i < 300; i++) { text.append("c" + i + "=v; "); }
             expect(http_cookie.parse_cookie_header(text.build()).size()).should_be(100);
         }
         test "reading a Set-Cookie header" {
@@ -278,12 +278,12 @@ tests "suite.library.net2.middleware_more" {
             cookie : string = sign_in(login, "ann");
             value : string = io_strings.slice_from(cookie, 4);
             // flip a character of the signature, of the id, drop the signature, add to it
-            last : _int64 = value.data!![sizeof(value.data) - 1];
+            last : long = value.data!![sizeof(value.data) - 1];
             other_last : string = "A";
             if(last == 'A') { other_last = "B"; }
             flipped : string = io_strings.slice(value, 0, sizeof(value.data) - 1) + other_last;
             expect(user_of(login, "sid=" + flipped)).should_be("nobody");
-            first : _int64 = value.data!![0];
+            first : long = value.data!![0];
             other_first : string = "a";
             if(first == 'a') { other_first = "b"; }
             changed : string = other_first + io_strings.slice_from(value, 1);
@@ -363,7 +363,7 @@ tests "suite.library.net2.middleware_more" {
         test "the absolute timeout is not extended by use" {
             login : sessions = make_login(new_store()).idle_timeout(600).absolute_timeout(1500);
             cookie : string = sign_in(login, "ann");
-            for(i : _int64 = 0; i < 2; i++) {
+            for(i : long = 0; i < 2; i++) {
                 session_clock.now = session_clock.now + 500;
                 expect(user_of(login, cookie)).should_be("ann");
             }
@@ -422,7 +422,7 @@ tests "suite.library.net2.middleware_more" {
         test "ids are random and long" {
             login : sessions = make_login(new_store());
             seen := new hash_map<string, bool>();
-            for(i : _int64 = 0; i < 50; i++) {
+            for(i : long = 0; i < 50; i++) {
                 call : http_exchange = begin_request(login, "");
                 id : string = login.of(call).id();
                 expect(sizeof(id.data)).should_be(32);
@@ -509,14 +509,14 @@ tests "suite.library.net2.middleware_more" {
         test "safe methods are not checked" {
             login : sessions = make_login(new_store());
             protect := new csrf_protection(login);
-            for(i : _int64 = 0; i < 4; i++) {
+            for(i : long = 0; i < 4; i++) {
                 methods := new list<string>();
                 methods.add("GET"); methods.add("HEAD"); methods.add("OPTIONS"); methods.add("TRACE");
                 call : http_exchange = ask(methods.at(i), "/x");
                 login.begin(call);
                 expect_true(protect.check(call));
             }
-            for(i : _int64 = 0; i < 4; i++) {
+            for(i : long = 0; i < 4; i++) {
                 methods := new list<string>();
                 methods.add("POST"); methods.add("PUT"); methods.add("PATCH"); methods.add("DELETE");
                 call : http_exchange = ask(methods.at(i), "/x");
@@ -546,7 +546,7 @@ tests "suite.library.net2.middleware_more" {
             protect := new csrf_protection(login);
             seen : list<string> = visit(login, protect);
             token : string = seen.at(1);
-            last : _int64 = token.data!![sizeof(token.data) - 1];
+            last : long = token.data!![sizeof(token.data) - 1];
             other_last : string = "A";
             if(last == 'A') { other_last = "B"; }
             tampered : string = io_strings.slice(token, 0, sizeof(token.data) - 1) + other_last;
@@ -890,7 +890,7 @@ tests "suite.library.net2.middleware_more" {
         }
         test "too many headers or one too long" {
             many : http_exchange = ask("GET", "/");
-            for(i : _int64 = 0; i < 20; i++) { many.headers().add("X-H" + i, "v"); }
+            for(i : long = 0; i < 20; i++) { many.headers().add("X-H" + i, "v"); }
             new request_limits().most_headers(10).apply(many);
             expect(many.answered_status()).should_be(431);
             big : http_exchange = ask_with("GET", "/", "X-Big", io_strings.repeat("v", 500));
@@ -928,7 +928,7 @@ tests "suite.library.net2.middleware_more" {
             expect_false(ok.is_answered());
         }
         test "no limits set means nothing is refused" {
-            call : http_exchange = new http_exchange("POST", "/x", "", new http_headers(), new _int8[100000], "1.1.1.1");
+            call : http_exchange = new http_exchange("POST", "/x", "", new http_headers(), new char[100000], "1.1.1.1");
             new request_limits().apply(call);
             expect_false(call.is_answered());
         }

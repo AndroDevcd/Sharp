@@ -26,35 +26,35 @@ def verify() {
 }
 
 def main(args: string[]) {
-    str_size : _int64 = 131072;
-    tries : _int64 = 8192;
+    str_size : long = 131072;
+    tries : long = 8192;
     if(sizeof(args) > 0) { str_size = args[0].to_int(); }
     if(sizeof(args) > 1) { tries = args[1].to_int(); }
 
     verify();
 
-    str1 := new _int8[str_size];
-    for(i : _int64 = 0; i < str_size; i++) {
+    str1 := new char[str_size];
+    for(i : long = 0; i < str_size; i++) {
         str1[i] = 'a';
     }
     str2 := base64.encode_bytes(str1);
     str3 := base64.decode_bytes(str2)!!;
 
-    start : decimal = nano_time().value;
+    start : double = nano_time();
 
-    s_encoded : _int64 = 0;
-    for(i : _int64 = 0; i < tries; i++) {
+    s_encoded : long = 0;
+    for(i : long = 0; i < tries; i++) {
         s_encoded += base64.encode_bytes(str1).size();
     }
-    encode_seconds : decimal = (nano_time().value - start) / 1000000000;
+    encode_seconds : double = (nano_time() - start) / 1000000000;
 
-    middle : decimal = nano_time().value;
-    s_decoded : _int64 = 0;
-    for(i : _int64 = 0; i < tries; i++) {
+    middle : double = nano_time();
+    s_decoded : long = 0;
+    for(i : long = 0; i < tries; i++) {
         s_decoded += sizeof(base64.decode_bytes(str2)!!);
     }
-    decode_seconds : decimal = (nano_time().value - middle) / 1000000000;
-    seconds : decimal = (nano_time().value - start) / 1000000000;
+    decode_seconds : double = (nano_time() - middle) / 1000000000;
+    seconds : double = (nano_time() - start) / 1000000000;
 
     println("encode aaaa... to " + str2.substring(0, 3) + "...: " + number_to_fixed(s_encoded, 0)
             + ", " + number_to_fixed(encode_seconds, 3));

@@ -28,16 +28,16 @@ import (
  *
  *      C++ comparison: compiler/functions/statements/try_catch_statement.cpp.
  */
-def analyse_try(context: analysis_context, node: _int64) : bound_statement {
+def analyse_try(context: analysis_context, node: long) : bound_statement {
     tree : syntax_tree = context.tree;
     statement := new bound_try(context.unit, node);
-    finally_node : _int64 = tree.child_of_kind(node, N_FINALLY);
-    guarded : _int64 = finally_node >= 0;
+    finally_node : long = tree.child_of_kind(node, N_FINALLY);
+    guarded : long = finally_node >= 0;
 
     if(guarded == 1) { context.enter_frame(FRAME_GUARDED, statement); }
     statement.body = analyse_part(context, tree.first_child!![node]);
 
-    child : _int64 = tree.first_child!![node];
+    child : long = tree.first_child!![node];
     while(child >= 0) {
         if(tree.kinds!![child] == N_CATCH) { statement.catches.add(analyse_catch(context, child, statement)); }
         child = tree.next_sibling!![child];

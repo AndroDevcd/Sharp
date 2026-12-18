@@ -47,26 +47,26 @@ mod main;
  * bug of the C++ compiler; this compiler gives null. codegen.md 13.2.)
  */
 class node {
-    value : _int64;
+    value : long;
     next : node?;
 
-    node(value: _int64) { self->value = value; }
+    node(value: long) { self->value = value; }
 
     def follow() : node? { return next; }
     def poke() { show(value * 100); }
 }
 
-def maybe(n: _int64) : node? {
+def maybe(n: long) : node? {
     if(n > 0) { return new node(n); }
     return null;
 }
 
-def tick(n: _int64) : _int64 {
+def tick(n: long) : long {
     show(n);
     return n;
 }
 
-def fallback(n: _int64) : node {
+def fallback(n: long) : node {
     show(n);
     return new node(n);
 }
@@ -97,7 +97,7 @@ def main() {
     y := a!!;
     show(y.value);
 
-    t : _int64 = 5;
+    t : long = 5;
     show(a != null ? 1 : 2);
     show(z != null ? 1 : 2);
     show(t > 3 ? t * 2 : t - 1);
@@ -129,7 +129,7 @@ def main() {
  */
 
 /** a whole number, then a line end */
-def show(n: _int64) {
+def show(n: long) {
     asm {
         loadl ebx, [n]
         put ebx
@@ -139,7 +139,7 @@ def show(n: _int64) {
 }
 
 /** a decimal, then a line end */
-def show_decimal(d: decimal) {
+def show_decimal(d: double) {
     asm {
         loadl ebx, [d]
         dput ebx

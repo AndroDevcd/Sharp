@@ -30,10 +30,10 @@ class scanner {
     private text : string = "";
 
     /* number of characters in text */
-    private size : decimal = 0;
+    private size : double = 0;
 
     /* index of the next character that has not been read */
-    private cursor : decimal = 0;
+    private cursor : double = 0;
 
     /* the separator characters; empty = whitespace */
     private separators : string = "";
@@ -56,19 +56,19 @@ class scanner {
     }
 
     /** true if the character `c` separates tokens. */
-    private def is_separator(c: decimal): bool {
-        m : decimal = sizeof(separators.data);
+    private def is_separator(c: double): bool {
+        m : double = sizeof(separators.data);
         if(m == 0) return c == ' ' || (c >= 9 && c <= 13);
 
-        for(j : decimal = 0; j < m; j++) {
+        for(j : double = 0; j < m; j++) {
             if(separators.data[j] == c) return true;
         }
         return false;
     }
 
     /** Position of the first character of the next token (size if there is none). Reads nothing. */
-    private def token_start(): decimal {
-        at : decimal = cursor;
+    private def token_start(): double {
+        at : double = cursor;
         while(at < size && is_separator(text.data[at])) {
             at++;
         }
@@ -76,8 +76,8 @@ class scanner {
     }
 
     /** Position just after the token that starts at `start`. */
-    private def token_end(start: decimal): decimal {
-        at : decimal = start;
+    private def token_end(start: double): double {
+        at : double = start;
         while(at < size && !is_separator(text.data[at])) {
             at++;
         }
@@ -86,7 +86,7 @@ class scanner {
 
     /** The next token without reading it, or null if there is none. */
     private def peek_token(): string? {
-        start : decimal = token_start();
+        start : double = token_start();
         if(start >= size) return null;
         return new string(text.data!!, start, token_end(start));
     }
@@ -149,9 +149,9 @@ class scanner {
      * Throws number_format_exception if the token is not a whole number (it is
      * then not read), no_such_element_exception if there is no token.
      */
-    def next_int(): decimal {
+    def next_int(): double {
         token := required_token("next_int");
-        value : decimal = number_parser.parse_long(token);     // throws before anything is consumed
+        value : double = number_parser.parse_long(token);     // throws before anything is consumed
         consume_token();
         return value;
     }
@@ -160,8 +160,8 @@ class scanner {
      * Reads the next token as a whole number; if there is no token or it is
      * not a whole number, returns `fallback` and reads nothing.
      */
-    def next_int_or(fallback: long): decimal {
-        if(!has_next_int()) return fallback.value;
+    def next_int_or(fallback: long): double {
+        if(!has_next_int()) return fallback;
         return next_int();
     }
 
@@ -177,9 +177,9 @@ class scanner {
      * Throws number_format_exception if the token is not a number (it is then
      * not read), no_such_element_exception if there is no token.
      */
-    def next_double(): decimal {
+    def next_double(): double {
         token := required_token("next_double");
-        value : decimal = number_parser.parse_double(token);
+        value : double = number_parser.parse_double(token);
         consume_token();
         return value;
     }
@@ -188,8 +188,8 @@ class scanner {
      * Reads the next token as a decimal number; if there is no token or it is
      * not a number, returns `fallback` and reads nothing.
      */
-    def next_double_or(fallback: double): decimal {
-        if(!has_next_double()) return fallback.value;
+    def next_double_or(fallback: double): double {
+        if(!has_next_double()) return fallback;
         return next_double();
     }
 
@@ -205,9 +205,9 @@ class scanner {
      * Throws number_format_exception if the token is something else (it is
      * then not read), no_such_element_exception if there is no token.
      */
-    def next_bool(): decimal {
+    def next_bool(): double {
         token := required_token("next_bool");
-        value : decimal = number_parser.parse_bool(token);
+        value : double = number_parser.parse_bool(token);
         consume_token();
         return value;
     }
@@ -230,7 +230,7 @@ class scanner {
         if(cursor >= size)
             throw new no_such_element_exception("next_line: there is no more input");
 
-        start : decimal = cursor;
+        start : double = cursor;
         while(cursor < size && text.data[cursor] != '\n' && text.data[cursor] != '\r') {
             cursor++;
         }
@@ -263,15 +263,15 @@ class scanner {
     }
 
     /** Index of the next unread character: 0 at the start, the length of the text at the end. */
-    def position(): decimal {
+    def position(): double {
         return cursor;
     }
 
     /** All remaining tokens as an array; the scanner is at the end afterwards. No tokens gives an array of length 0. */
     def to_array(): string[] {
         // count first, so the array can be made at its final size
-        saved : decimal = cursor;
-        total : decimal = 0;
+        saved : double = cursor;
+        total : double = 0;
         while(has_next()) {
             consume_token();
             total++;
@@ -279,7 +279,7 @@ class scanner {
         cursor = saved;
 
         result := new string[total];
-        for(i : decimal = 0; i < total; i++) {
+        for(i : double = 0; i < total; i++) {
             result[i] = next();
         }
         return result;

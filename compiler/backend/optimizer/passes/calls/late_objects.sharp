@@ -56,29 +56,29 @@ import (
  *
  * Not for a function with a `try`. One object a call: the instructions move.
  */
-def make_objects_late(analyses: function_analyses, parameters: _int64) : _int64 {
+def make_objects_late(analyses: function_analyses, parameters: long) : long {
     code := analyses.code;
     if(code.tries.size() > 0) { return 0; }
-    done : _int64 = 0;
-    again : _int64 = 1;
+    done : long = 0;
+    again : long = 1;
     while(again == 1 && done < 64) {
         again = 0;
         graph := analyses.graph();
-        count : _int64 = code.instructions.size();
+        count : long = code.instructions.size();
         uses := new number_list();
         found := new number_list();
-        for(i : _int64 = 0; i < count && again == 0; i++) {
+        for(i : long = 0; i < count && again == 0; i++) {
             made := code.instructions.at(i);
             if(made.kind != IR_NEW_OBJECT || made.target < parameters || made.declaration == null) { continue; }
-            slot : _int64 = made.target;
+            slot : long = made.target;
             uses.count = 0;
             if(!uses_of_object(code, graph, i, slot, uses)) { continue; }
             // ---- every use: through it, or a way out it is never looked at after
-            ways_out : _int64 = 0;
-            elsewhere : _int64 = 0;
-            fits : _int64 = 1;
-            for(u : _int64 = 0; u < uses.count && fits == 1; u++) {
-                at : _int64 = uses.at(u);
+            ways_out : long = 0;
+            elsewhere : long = 0;
+            fits : long = 1;
+            for(u : long = 0; u < uses.count && fits == 1; u++) {
+                at : long = uses.at(u);
                 user := code.instructions.at(at);
                 found.count = 0;
                 if(!reaching_definitions(code, graph, at, slot, found) || found.count != 1 || found.at(0) != i) { fits = 0; continue; }
@@ -98,22 +98,22 @@ def make_objects_late(analyses: function_analyses, parameters: _int64) : _int64 
 }
 
 /** is the instruction a field read or write THROUGH the object in `slot` (and nothing else of it)? */
-def is_through_object(made: ir_instruction, slot: _int64) : _int64 {
+def is_through_object(made: ir_instruction, slot: long) : long {
     if(made.kind == IR_GET_FIELD) { return made.first == slot; }
     if(made.kind == IR_SET_FIELD) { return made.first == slot && made.second != slot; }
     return 0;
 }
 
 /** does the instruction let the object in `slot` leave - in one place, by a way this file knows? */
-def is_way_out(made: ir_instruction, slot: _int64) : _int64 {
-    kind : _int64 = made.kind;
+def is_way_out(made: ir_instruction, slot: long) : long {
+    kind : long = made.kind;
     if(kind == IR_SET_FIELD) { return made.second == slot && made.first != slot; }
     if(kind == IR_SET_STATIC || kind == IR_RETURN_VALUE || kind == IR_THROW) { return 1; }
     if(kind == IR_COPY) { return made.first == slot && made.target != slot; }
     if(kind == IR_SET_ELEMENT) { return made.detail == slot && made.first != slot && made.second != slot; }
     if(kind == IR_CALL && made.arguments != null && made.target != slot) {
-        times : _int64 = 0;
-        for(a : _int64 = 0; a < made.arguments!!.count; a++) { if(made.arguments!!.at(a) == slot) { times++; } }
+        times : long = 0;
+        for(a : long = 0; a < made.arguments!!.count; a++) { if(made.arguments!!.at(a) == slot) { times++; } }
         return times == 1;
     }
     return 0;
@@ -124,26 +124,26 @@ def is_way_out(made: ir_instruction, slot: _int64) : _int64 {
  * there - from there on every way, until the slot is written again - added to `uses` (each
  * once). 0 when the walk met something it cannot follow.
  */
-def uses_of_object(code: ir_function, graph: flow_graph, made_at: _int64, slot: _int64, uses: number_list) : _int64 {
-    seen := new _int64[graph.blocks + 1];
+def uses_of_object(code: ir_function, graph: flow_graph, made_at: long, slot: long, uses: number_list) : long {
+    seen := new long[graph.blocks + 1];
     waiting := new number_list();
-    block : _int64 = graph.block_of[made_at];
-    start : _int64 = made_at + 1;
-    more : _int64 = 1;
+    block : long = graph.block_of[made_at];
+    start : long = made_at + 1;
+    more : long = 1;
     while(more == 1) {
-        overwritten : _int64 = 0;
-        for(i : _int64 = start; i < graph.ends[block] && overwritten == 0; i++) {
+        overwritten : long = 0;
+        for(i : long = start; i < graph.ends[block] && overwritten == 0; i++) {
             made := code.instructions.at(i);
             if(reads_slot(made, slot)) {
-                known : _int64 = 0;
-                for(k : _int64 = 0; k < uses.count; k++) { if(uses.at(k) == i) { known = 1; } }
+                known : long = 0;
+                for(k : long = 0; k < uses.count; k++) { if(uses.at(k) == i) { known = 1; } }
                 if(known == 0) { uses.add(i); }
             }
             if(slot_written(made) == slot) { overwritten = 1; }
         }
         if(overwritten == 0) {
-            for(k : _int64 = 0; k < graph.successor_count(block); k++) {
-                next : _int64 = graph.successor(block, k);
+            for(k : long = 0; k < graph.successor_count(block); k++) {
+                next : long = graph.successor(block, k);
                 if(next >= 0 && seen[next] == 0) { seen[next] = 1; waiting.add(next); }
             }
         }
@@ -158,24 +158,24 @@ def uses_of_object(code: ir_function, graph: flow_graph, made_at: _int64, slot: 
 }
 
 /** after instruction `from`: can `slot` be read before it is written again, on any way? */
-def read_again(code: ir_function, graph: flow_graph, from: _int64, slot: _int64) : _int64 {
-    seen := new _int64[graph.blocks + 1];
+def read_again(code: ir_function, graph: flow_graph, from: long, slot: long) : long {
+    seen := new long[graph.blocks + 1];
     waiting := new number_list();
-    block : _int64 = graph.block_of[from];
-    start : _int64 = from + 1;
+    block : long = graph.block_of[from];
+    start : long = from + 1;
     // (the instruction itself may write the slot - `p = keep(p)` - : then nothing after it reads the object)
     if(slot_written(code.instructions.at(from)) == slot) { return 0; }
-    more : _int64 = 1;
+    more : long = 1;
     while(more == 1) {
-        overwritten : _int64 = 0;
-        for(i : _int64 = start; i < graph.ends[block] && overwritten == 0; i++) {
+        overwritten : long = 0;
+        for(i : long = start; i < graph.ends[block] && overwritten == 0; i++) {
             made := code.instructions.at(i);
             if(reads_slot(made, slot)) { return 1; }
             if(slot_written(made) == slot) { overwritten = 1; }
         }
         if(overwritten == 0) {
-            for(k : _int64 = 0; k < graph.successor_count(block); k++) {
-                next : _int64 = graph.successor(block, k);
+            for(k : long = 0; k < graph.successor_count(block); k++) {
+                next : long = graph.successor(block, k);
                 if(next >= 0 && seen[next] == 0) { seen[next] = 1; waiting.add(next); }
             }
         }
@@ -193,15 +193,15 @@ def read_again(code: ir_function, graph: flow_graph, from: _int64, slot: _int64)
  * The object made at `made_at` in `slot` becomes a slot for each field; where it leaves
  * (the uses that are no field read or write) it is made, from those slots.
  */
-def make_late(code: ir_function, made_at: _int64, slot: _int64, uses: number_list) {
+def make_late(code: ir_function, made_at: long, slot: long, uses: number_list) {
     of_class : sharp_declaration = code.instructions.at(made_at).declaration!!;
-    is_use := new _int8[code.instructions.size() + 1];
-    for(u : _int64 = 0; u < uses.count; u++) { is_use[uses.at(u)] = 1; }
+    is_use := new char[code.instructions.size() + 1];
+    for(u : long = 0; u < uses.count; u++) { is_use[uses.at(u)] = 1; }
     // ---- the fields the function stores or reads through it
     fields := new list<sharp_declaration>();
     slots := new number_list();
-    total : _int64 = code.instructions.size();
-    for(i : _int64 = 0; i < total; i++) {
+    total : long = code.instructions.size();
+    for(i : long = 0; i < total; i++) {
         made := code.instructions.at(i);
         if(is_use[i] == 0 || !is_through_object(made, slot) || made.declaration == null) { continue; }
         if(place_of_field(fields, made.declaration!!) < 0) {
@@ -211,10 +211,10 @@ def make_late(code: ir_function, made_at: _int64, slot: _int64, uses: number_lis
         }
     }
     after := new list<ir_instruction>();
-    for(i : _int64 = 0; i < total; i++) {
+    for(i : long = 0; i < total; i++) {
         made := code.instructions.at(i);
         if(i == made_at) {
-            for(f : _int64 = 0; f < slots.count; f++) { after.add(start_value(code, slots.at(f))); }
+            for(f : long = 0; f < slots.count; f++) { after.add(start_value(code, slots.at(f))); }
             continue;
         }
         if(is_use[i] == 0) {
@@ -222,9 +222,9 @@ def make_late(code: ir_function, made_at: _int64, slot: _int64, uses: number_lis
             continue;
         }
         if(is_through_object(made, slot)) {
-            field_slot : _int64 = slots.at(place_of_field(fields, made.declaration!!));
+            field_slot : long = slots.at(place_of_field(fields, made.declaration!!));
             if(made.kind == IR_SET_FIELD) {
-                narrowing : _int64 = made.number;
+                narrowing : long = made.number;
                 made.kind = IR_COPY;
                 made.target = field_slot;
                 made.first = made.second;
@@ -240,13 +240,13 @@ def make_late(code: ir_function, made_at: _int64, slot: _int64, uses: number_lis
             continue;
         }
         // ---- a way out: the object, made now from its slots
-        late : _int64 = code.slot_kinds.count;
+        late : long = code.slot_kinds.count;
         code.slot_kinds.add(SLOT_REF);
         new_one := new ir_instruction(IR_NEW_OBJECT);
         new_one.target = late;
         new_one.declaration = of_class;
         after.add(new_one);
-        for(f : _int64 = 0; f < slots.count; f++) {
+        for(f : long = 0; f < slots.count; f++) {
             store := new ir_instruction(IR_SET_FIELD);
             store.first = late;
             store.second = slots.at(f);
@@ -258,7 +258,7 @@ def make_late(code: ir_function, made_at: _int64, slot: _int64, uses: number_lis
         else if(made.kind == IR_RETURN_VALUE || made.kind == IR_THROW || made.kind == IR_COPY) { made.first = late; }
         else if(made.kind == IR_SET_ELEMENT) { made.detail = late; }
         else if(made.kind == IR_CALL) {
-            for(a : _int64 = 0; a < made.arguments!!.count; a++) {
+            for(a : long = 0; a < made.arguments!!.count; a++) {
                 if(made.arguments!!.at(a) == slot) { made.arguments!!.replace(a, late); }
             }
         }

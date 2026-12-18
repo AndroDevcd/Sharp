@@ -16,14 +16,14 @@ base_dir : string = "/tmp/sharp_suite_io_binary";
 /** the bytes of a buffer as lower case hex, e.g. "00ff10" */
 def hex_of(buf: byte_buffer): string {
     out := new char_buffer();
-    for(i : decimal = 0; i < buf.size(); i++) {
+    for(i : double = 0; i < buf.size(); i++) {
         out.append(io_strings.int_to_hex(buf.byte_at(i), 2));
     }
     return out.build();
 }
 
 /** put a double and read it back */
-def through_buffer(value: decimal, little: decimal): decimal {
+def through_buffer(value: double, little: double): double {
     buf := new byte_buffer();
     if(little) {
         buf.little_endian();
@@ -42,7 +42,7 @@ def five_bytes(): byte_buffer {
 /** five_bytes, read to its end */
 def five_bytes_read(): byte_buffer {
     buf := five_bytes();
-    for(i : decimal = 0; i < 5; i++) { buf.get_int8(); }
+    for(i : double = 0; i < 5; i++) { buf.get_int8(); }
     return buf;
 }
 
@@ -54,7 +54,7 @@ def written(): binary_writer {
     names := new list<string>();
     names.add("a"); names.add(""); names.add("ccc");
     out.write_string_list(names).write_string_list(new list<string>());
-    raw := new _int8[2];
+    raw := new char[2];
     raw[0] = 7; raw[1] = 8;
     out.write_bytes(raw).write_bytes(null);
     return out;
@@ -81,7 +81,7 @@ def strings_read(): byte_buffer {
 /** every byte value, then 2.5 and "tail" with its length: 272 bytes */
 def all_kinds(): byte_buffer {
     all := new byte_buffer();
-    for(i : decimal = 0; i < 256; i++) {
+    for(i : double = 0; i < 256; i++) {
         all.put_int8(i);
     }
     all.put_float64(2.5).put_string_prefixed("tail");
@@ -177,7 +177,7 @@ tests "suite.library.io.binary" {
         test "a cleared buffer grows to 5000 bytes" {
             buf := five_bytes();
             buf.clear();
-            for(i : decimal = 0; i < 5000; i++) {
+            for(i : double = 0; i < 5000; i++) {
                 buf.put_int8(i);
             }
             expect(buf.size()).named("5000 bytes").should_be(5000);
@@ -282,7 +282,7 @@ tests "suite.library.io.binary" {
             expect(io_strings.slice(hex_of(special), 32, 48)).named("NaN").should_be("7ff8000000000000");
             expect_true(special.get_float64() > 1e308);         // read infinity
             expect_true(special.get_float64() < 0 - 1e308);     // read -infinity
-            nan : decimal = special.get_float64();
+            nan : double = special.get_float64();
             expect_true(nan != nan);                            // read NaN
         }
 
@@ -304,8 +304,8 @@ tests "suite.library.io.binary" {
         test "2^53 + 2" { expect(through_buffer(9007199254740994, 0)).should_be(9007199254740994); }
         test "just below one" { expect(through_buffer(0.9999999999999999, 0)).should_be(0.9999999999999999); }
         test "60 doubles of growing size round trip" {
-            value : decimal = 0.000123;
-            for(i : decimal = 0; i < 60; i++) {
+            value : double = 0.000123;
+            for(i : double = 0; i < 60; i++) {
                 expect(through_buffer(value, i % 2)).named("round " + i).should_be(value);
                 value = value * 7.31;
             }
@@ -348,8 +348,8 @@ tests "suite.library.io.binary" {
         }
 
         test "wrap copies the bytes" {
-            raw := new _int8[3];
-            raw[0] = 9; raw[1] = 0; raw[2] = (200) as _int8;
+            raw := new char[3];
+            raw[0] = 9; raw[1] = 0; raw[2] = (200) as char;
             wrapped := byte_buffer.wrap(raw);
             expect(wrapped.size()).named("wrap size").should_be(3);
             expect(wrapped.position()).named("wrap position").should_be(0);
@@ -468,7 +468,7 @@ tests "suite.library.io.binary" {
         }
         test "endless varint" {
             endless := new byte_buffer();
-            for(i : decimal = 0; i < 12; i++) {
+            for(i : double = 0; i < 12; i++) {
                 endless.put_int8(255);
             }
             expect_throws<io_exception>() { new binary_reader(endless).read_varint(); };

@@ -38,9 +38,9 @@ import (
  *      C++ comparison: `compile_dot_notation_call_expression` and the
  *      class branch of `resolve_function_reference_item` in dependency.cpp.
  */
-def call_member(context: analysis_context, node: _int64, callee_node: _int64, arguments_node_owner: _int64) : bound_expression {
+def call_member(context: analysis_context, node: long, callee_node: long, arguments_node_owner: long) : bound_expression {
     tree : syntax_tree = context.tree;
-    name_node : _int64 = second_child_of(context, callee_node);
+    name_node : long = second_child_of(context, callee_node);
     type_arguments := type_arguments_at(context, name_node);
     target := analyse_member(context, callee_node, 1);
     arguments := arguments_of(context, arguments_node_owner);
@@ -70,7 +70,7 @@ def call_member(context: analysis_context, node: _int64, callee_node: _int64, ar
  * them; through the class (`named.on` null) only a static one.
  */
 def call_named_functions(context: analysis_context, named: bound_functions, arguments: list<call_argument>,
-                         type_arguments: list<resolved_type>?, node: _int64, name_node: _int64) : bound_expression {
+                         type_arguments: list<resolved_type>?, node: long, name_node: long) : bound_expression {
     on : bound_expression? = named.on;
     receiver_class : sharp_class? = null;
     if(on != null && on!!.type.kind == RT_CLASS) { receiver_class = on!!.type.class_of; }
@@ -99,10 +99,10 @@ def call_named_functions(context: analysis_context, named: bound_functions, argu
 }
 
 /** `module#name(args)`: a function, a function value or a class of that one module (or import group) */
-def call_in_module(context: analysis_context, node: _int64, callee_node: _int64, arguments: list<call_argument>) : bound_expression {
+def call_in_module(context: analysis_context, node: long, callee_node: long, arguments: list<call_argument>) : bound_expression {
     tree : syntax_tree = context.tree;
-    path : _int64 = tree.child_of_kind(callee_node, N_MODULE_PATH);
-    name_node : _int64 = tree.child_of_kind(callee_node, N_IDENTIFIER);
+    path : long = tree.child_of_kind(callee_node, N_MODULE_PATH);
+    name_node : long = tree.child_of_kind(callee_node, N_IDENTIFIER);
     if(path < 0 || name_node < 0) { return failed_call(context, node, null, arguments); }
     type_arguments := type_arguments_at(context, name_node);
     if(has_error_type(type_arguments) == 1) { return failed_call(context, node, null, arguments); }
@@ -112,7 +112,7 @@ def call_in_module(context: analysis_context, node: _int64, callee_node: _int64,
     modules := new list<sharp_module>();
     group := context.file.import_group_named(module_name);
     if(group != null) {
-        for(i : _int64 = 0; i < group!!.modules.size(); i++) { modules.add(group!!.modules.at(i)); }
+        for(i : long = 0; i < group!!.modules.size(); i++) { modules.add(group!!.modules.at(i)); }
     } else {
         module := context.prog.find_module(module_name);
         if(module != null) { modules.add(module!!); }

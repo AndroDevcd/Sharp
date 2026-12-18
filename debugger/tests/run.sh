@@ -180,7 +180,7 @@ has "$OUT/prof/stacks.folded" "bakery#main;bakery#count_down "
 lacks "$OUT/prof/stacks.folded" "bakery#count_down;bakery#count_down"
 has "$OUT/prof/index.html" "Profile of"
 has "$OUT/prof/index.html" '"n":"bakery#knead"'
-has "$OUT/prof/index.html" "def knead(turns: _int64)"
+has "$OUT/prof/index.html" "def knead(turns: long)"
 # an ordinary profile run (not checked) ends with the program's exit code
 (cd "$B" && "$SDB" -profile -profile-out "$OUT/prof2" "$OUT/bakery") > "$OUT/profile2.txt" 2>&1 || wrong "the plain run failed"
 lacks "$OUT/profile2.txt" "profile check"

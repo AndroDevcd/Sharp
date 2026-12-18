@@ -14,7 +14,7 @@ import ( std.io, std.data, std.crypto )
  */
 class jws_json {
     /** the most levels of nesting a token's JSON may have */
-    static const most_depth : _int64 = 32;
+    static const most_depth : long = 32;
 
     /** `text` as a JSON object; token_exception("malformed") when it is not JSON, not an object, nested too deep or repeats a name */
     static def parse_object(text: string, what: string) : json_value {
@@ -31,29 +31,29 @@ class jws_json {
 
     /** does valid JSON text have an object with a repeated member name anywhere in it? */
     static def has_duplicate_names(text: string) : bool {
-        chars : _int8[] = text.data ?: new _int8[0];
-        n : _int64 = sizeof(chars);
-        kinds := new list<_int64>();            // 1 object, 2 array
+        chars : char[] = text.data ?: new char[0];
+        n : long = sizeof(chars);
+        kinds := new list<long>();            // 1 object, 2 array
         names := new list<list<string>>();      // for each object on the stack (arrays get an empty list)
-        previous : _int64 = 0;
-        i : _int64 = 0;
+        previous : long = 0;
+        i : long = 0;
         while(i < n) {
-            c : _int64 = chars[i] & 0xFF;
+            c : long = chars[i] & 0xFF;
             if(c == 32 || c == 9 || c == 10 || c == 13) { i++; continue; }
             if(c == 34) {
-                start : _int64 = i + 1;
+                start : long = i + 1;
                 i++;
-                raw := new list<_int64>();
+                raw := new list<long>();
                 while(i < n && (chars[i] & 0xFF) != 34) {
-                    d : _int64 = chars[i] & 0xFF;
+                    d : long = chars[i] & 0xFF;
                     if(d == 92 && i + 1 < n) {
-                        e : _int64 = chars[i + 1] & 0xFF;
+                        e : long = chars[i + 1] & 0xFF;
                         i = i + 2;
                         if(e == 117 && i + 3 < n) {
-                            code : _int64 = hex4(chars, i);
+                            code : long = hex4(chars, i);
                             i = i + 4;
                             if(code >= 0xD800 && code <= 0xDBFF && i + 5 < n && (chars[i] & 0xFF) == 92 && (chars[i + 1] & 0xFF) == 117) {
-                                low : _int64 = hex4(chars, i + 2);
+                                low : long = hex4(chars, i + 2);
                                 if(low >= 0xDC00 && low <= 0xDFFF) { code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00); i = i + 6; }
                             }
                             pki_util.append_utf8(raw, code);
@@ -85,7 +85,7 @@ class jws_json {
             if(c == 44 || c == 58) { previous = c; i++; continue; }
             // a number or true / false / null
             while(i < n) {
-                d : _int64 = chars[i] & 0xFF;
+                d : long = chars[i] & 0xFF;
                 if(d == 44 || d == 125 || d == 93 || d == 32 || d == 9 || d == 10 || d == 13) { break; }
                 i++;
             }
@@ -94,11 +94,11 @@ class jws_json {
         return false;
     }
 
-    private static def hex4(chars: _int8[], at: _int64) : _int64 {
-        value : _int64 = 0;
-        for(k : _int64 = 0; k < 4; k++) {
-            c : _int64 = chars[at + k] & 0xFF;
-            d : _int64 = 0;
+    private static def hex4(chars: char[], at: long) : long {
+        value : long = 0;
+        for(k : long = 0; k < 4; k++) {
+            c : long = chars[at + k] & 0xFF;
+            d : long = 0;
             if(c >= 48 && c <= 57) { d = c - 48; } else if(c >= 97 && c <= 102) { d = c - 87; } else if(c >= 65 && c <= 70) { d = c - 55; }
             value = value * 16 + d;
         }
@@ -143,9 +143,9 @@ class jwk {
 
     private public_part : public_key?;
     private private_part : private_key?;
-    private secret_bytes : _int8[]?;
+    private secret_bytes : char[]?;
 
-    private jwk(kty: string, public_part: public_key?, private_part: private_key?, secret_bytes: _int8[]?) {
+    private jwk(kty: string, public_part: public_key?, private_part: private_key?, secret_bytes: char[]?) {
         self->kty = kty;
         self->public_part = public_part;
         self->private_part = private_part;
@@ -166,7 +166,7 @@ class jwk {
     }
 
     /** a symmetric key (for HS256 / HS384 / HS512): at least one byte */
-    static def of_secret(bytes: _int8[]) : jwk {
+    static def of_secret(bytes: char[]) : jwk {
         if(sizeof(bytes) < 1) { throw new token_exception("key", "a secret needs at least one byte"); }
         return new jwk(OCT, null, null, native_crypto.copy_of(bytes));
     }
@@ -195,7 +195,7 @@ class jwk {
         made.kid = id;
         made.usage = use_value;
         made.alg = alg_value;
-        for(i : _int64 = 0; i < ops.size(); i++) { made.key_ops.add(ops.at(i)); }
+        for(i : long = 0; i < ops.size(); i++) { made.key_ops.add(ops.at(i)); }
         return made;
     }
 
@@ -208,7 +208,7 @@ class jwk {
     def private_key() : private_key? { return private_part; }
 
     /** the secret of a symmetric key (a copy); null for the other kinds */
-    def secret() : _int8[]? {
+    def secret() : char[]? {
         if(secret_bytes == null) { return null; }
         return native_crypto.copy_of(secret_bytes);
     }
@@ -225,7 +225,7 @@ class jwk {
     }
 
     /** the size of the key in bits (RSA modulus, 8 * secret length, field size of a curve) */
-    def bits() : _int64 {
+    def bits() : long {
         if(public_part is rsa_public_key) { return (public_part as rsa_public_key).bits(); }
         if(secret_bytes != null) { return sizeof(secret_bytes) * 8; }
         if(public_part is ec_public_key) { return ec_curve.field_size((public_part as ec_public_key).curve()) * 8; }
@@ -249,7 +249,7 @@ class jwk {
     def thumbprint() : string { return pki_util.base64url_encode(hash_kind.digest(hash_kind.SHA256, thumbprint_input().data)); }
 
     /** the thumbprint with another hash (hash_kind.SHA384 ...) */
-    def thumbprint(kind: _int64) : string { return pki_util.base64url_encode(hash_kind.digest(kind, thumbprint_input().data)); }
+    def thumbprint(kind: long) : string { return pki_util.base64url_encode(hash_kind.digest(kind, thumbprint_input().data)); }
 
     /** the JSON text the thumbprint is the hash of: members in alphabetical order, no spaces */
     def thumbprint_input() : string {
@@ -267,15 +267,15 @@ class jwk {
         return "{\"k\":\"" + b64(secret_bytes) + "\",\"kty\":\"oct\"}";
     }
 
-    private def okp_public_bytes() : _int8[] {
+    private def okp_public_bytes() : char[] {
         if(public_part is ed25519_public_key) { return (public_part as ed25519_public_key).bytes(); }
         return (public_part as x25519_public_key).bytes();
     }
 
-    private static def b64(bytes: _int8[]?) : string { return pki_util.base64url_encode(bytes); }
+    private static def b64(bytes: char[]?) : string { return pki_util.base64url_encode(bytes); }
 
-    private static def trim_zeros(bytes: _int8[]) : _int8[] {
-        first : _int64 = 0;
+    private static def trim_zeros(bytes: char[]) : char[] {
+        first : long = 0;
         while(first < sizeof(bytes) - 1 && bytes[first] == 0) { first++; }
         return native_crypto.slice(bytes, first, sizeof(bytes) - first);
     }
@@ -315,7 +315,7 @@ class jwk {
         if(alg != null) { out.put_string("alg", alg!!); }
         if(key_ops.size() > 0) {
             ops := json_value.new_array();
-            for(i : _int64 = 0; i < key_ops.size(); i++) { ops.add_string(key_ops.at(i)); }
+            for(i : long = 0; i < key_ops.size(); i++) { ops.add_string(key_ops.at(i)); }
             out.put("key_ops", ops);
         }
         return out;
@@ -338,7 +338,7 @@ class jwk {
         else if(kty == EC) { made = read_ec(source); }
         else if(kty == OKP) { made = read_okp(source); }
         else if(kty == OCT) {
-            k : _int8[] = bytes_member(source, "k", true)!!;
+            k : char[] = bytes_member(source, "k", true)!!;
             if(sizeof(k) < 1) { throw new token_exception("key", "an empty symmetric key"); }
             made = new jwk(OCT, null, null, k);
         }
@@ -350,7 +350,7 @@ class jwk {
         ops : json_value? = source.find("key_ops");
         if(ops != null) {
             if(!ops!!.is_array()) { throw new token_exception("key", "key_ops must be an array"); }
-            for(i : _int64 = 0; i < ops!!.size(); i++) {
+            for(i : long = 0; i < ops!!.size(); i++) {
                 if(!ops!!.at(i).is_string()) { throw new token_exception("key", "key_ops must hold texts"); }
                 made.key_ops.add(ops!!.at(i).as_string());
             }
@@ -368,7 +368,7 @@ class jwk {
         return v!!.as_string();
     }
 
-    private static def bytes_member(source: json_value, name: string, required: bool) : _int8[]? {
+    private static def bytes_member(source: json_value, name: string, required: bool) : char[]? {
         text : string? = text_member(source, name, required);
         if(text == null) { return null; }
         try {
@@ -379,17 +379,17 @@ class jwk {
     }
 
     private static def read_rsa(source: json_value) : jwk {
-        n : _int8[] = bytes_member(source, "n", true)!!;
-        e : _int8[] = bytes_member(source, "e", true)!!;
+        n : char[] = bytes_member(source, "n", true)!!;
+        e : char[] = bytes_member(source, "e", true)!!;
         try {
             pub : rsa_public_key = rsa_public_key.from_components(n, e);
             if(source.find("d") == null) { return new jwk(RSA, pub, null, null); }
-            d : _int8[] = bytes_member(source, "d", true)!!;
-            p : _int8[]? = bytes_member(source, "p", false);
-            q : _int8[]? = bytes_member(source, "q", false);
-            dp : _int8[]? = bytes_member(source, "dp", false);
-            dq : _int8[]? = bytes_member(source, "dq", false);
-            qi : _int8[]? = bytes_member(source, "qi", false);
+            d : char[] = bytes_member(source, "d", true)!!;
+            p : char[]? = bytes_member(source, "p", false);
+            q : char[]? = bytes_member(source, "q", false);
+            dp : char[]? = bytes_member(source, "dp", false);
+            dq : char[]? = bytes_member(source, "dq", false);
+            qi : char[]? = bytes_member(source, "qi", false);
             if(p == null || q == null || dp == null || dq == null || qi == null) { throw new token_exception("key", "a private RSA key needs p, q, dp, dq and qi"); }
             priv : rsa_private_key = rsa_private_key.from_components(n, e, d, p!!, q!!, dp!!, dq!!, qi!!);
             return new jwk(RSA, priv.public_part(), priv, null);
@@ -402,18 +402,18 @@ class jwk {
 
     private static def read_ec(source: json_value) : jwk {
         crv : string = text_member(source, "crv", true)!!;
-        curve : _int64 = 0;
+        curve : long = 0;
         if(crv == "P-256") { curve = ec_curve.P256; } else if(crv == "P-384") { curve = ec_curve.P384; } else if(crv == "P-521") { curve = ec_curve.P521; }
         else { throw new token_exception("key", "the curve " + crv + " is not supported"); }
-        x : _int8[] = bytes_member(source, "x", true)!!;
-        y : _int8[] = bytes_member(source, "y", true)!!;
-        size : _int64 = ec_curve.field_size(curve);
+        x : char[] = bytes_member(source, "x", true)!!;
+        y : char[] = bytes_member(source, "y", true)!!;
+        size : long = ec_curve.field_size(curve);
         if(sizeof(x) > size || sizeof(y) > size || sizeof(x) == 0 || sizeof(y) == 0) { throw new token_exception("key", "the coordinates of " + crv + " are " + size + " bytes"); }
         x = pad_to(x, size);
         y = pad_to(y, size);
         try {
             pub : ec_public_key = ec_public_key.from_coordinates(curve, x, y);
-            d : _int8[]? = bytes_member(source, "d", false);
+            d : char[]? = bytes_member(source, "d", false);
             if(d == null) { return new jwk(EC, pub, null, null); }
             if(sizeof(d!!) > size || sizeof(d!!) == 0) { throw new token_exception("key", "the private number of " + crv + " is " + size + " bytes"); }
             priv : ec_private_key = ec_private_key.from_scalar(curve, pad_to(d!!, size));
@@ -427,17 +427,17 @@ class jwk {
     }
 
     /** a number's bytes with zeros in front up to `size` (some producers drop the leading zeros of coordinates; RFC 7518 says not to) */
-    private static def pad_to(bytes: _int8[], size: _int64) : _int8[] {
+    private static def pad_to(bytes: char[], size: long) : char[] {
         if(sizeof(bytes) == size) { return bytes; }
-        made := new _int8[size];
-        for(i : _int64 = 0; i < sizeof(bytes); i++) { made[size - sizeof(bytes) + i] = bytes[i]; }
+        made := new char[size];
+        for(i : long = 0; i < sizeof(bytes); i++) { made[size - sizeof(bytes) + i] = bytes[i]; }
         return made;
     }
 
     private static def read_okp(source: json_value) : jwk {
         crv : string = text_member(source, "crv", true)!!;
-        x : _int8[] = bytes_member(source, "x", true)!!;
-        d : _int8[]? = bytes_member(source, "d", false);
+        x : char[] = bytes_member(source, "x", true)!!;
+        d : char[]? = bytes_member(source, "d", false);
         try {
             if(crv == "Ed25519") {
                 pub : ed25519_public_key = ed25519_public_key.from_bytes(x);
@@ -463,14 +463,14 @@ class jwk {
 
 /** The six private numbers of an RSA key, read out of its PKCS#1 file form. */
 class rsa_crt_numbers {
-    d : _int8[];
-    p : _int8[];
-    q : _int8[];
-    dp : _int8[];
-    dq : _int8[];
-    qi : _int8[];
+    d : char[];
+    p : char[];
+    q : char[];
+    dp : char[];
+    dq : char[];
+    qi : char[];
 
-    private rsa_crt_numbers(d: _int8[], p: _int8[], q: _int8[], dp: _int8[], dq: _int8[], qi: _int8[]) {
+    private rsa_crt_numbers(d: char[], p: char[], q: char[], dp: char[], dq: char[], qi: char[]) {
         self->d = d;
         self->p = p;
         self->q = q;
@@ -502,17 +502,17 @@ class rsa_crt_numbers {
  */
 class jwk_set {
     /** the most keys a set may hold when read from text */
-    static const most_keys : _int64 = 1000;
+    static const most_keys : long = 1000;
 
     private all : list<jwk> = new list<jwk>();
-    private skipped_count : _int64 = 0;
+    private skipped_count : long = 0;
 
     jwk_set() {}
 
     /** a set of these keys */
     static def of(items: list<jwk>) : jwk_set {
         made := new jwk_set();
-        for(i : _int64 = 0; i < items.size(); i++) { made.add(items.at(i)); }
+        for(i : long = 0; i < items.size(); i++) { made.add(items.at(i)); }
         return made;
     }
 
@@ -524,7 +524,7 @@ class jwk_set {
         if(list_value == null || !list_value!!.is_array()) { throw new token_exception("key", "a key set has an array named keys"); }
         if(list_value!!.size() > most_keys) { throw new token_exception("key", "a key set of more than " + most_keys + " keys"); }
         made := new jwk_set();
-        for(i : _int64 = 0; i < list_value!!.size(); i++) {
+        for(i : long = 0; i < list_value!!.size(); i++) {
             try {
                 made.add(jwk.from_json(list_value!!.at(i)));
             } catch(e: token_exception) {
@@ -540,33 +540,33 @@ class jwk_set {
         return self;
     }
 
-    def size() : _int64 { return all.size(); }
+    def size() : long { return all.size(); }
 
     /** how many keys of the text were not readable (lenient parse) */
-    def skipped() : _int64 { return skipped_count; }
+    def skipped() : long { return skipped_count; }
 
     def keys() : list<jwk> {
         made := new list<jwk>();
-        for(i : _int64 = 0; i < all.size(); i++) { made.add(all.at(i)); }
+        for(i : long = 0; i < all.size(); i++) { made.add(all.at(i)); }
         return made;
     }
 
     /** the first key with this key id; null when there is none */
     def find(kid: string) : jwk? {
-        for(i : _int64 = 0; i < all.size(); i++) { if(all.at(i).kid != null && all.at(i).kid!! == kid) { return all.at(i); } }
+        for(i : long = 0; i < all.size(); i++) { if(all.at(i).kid != null && all.at(i).kid!! == kid) { return all.at(i); } }
         return null;
     }
 
     /** every key with this key id */
     def find_all(kid: string) : list<jwk> {
         made := new list<jwk>();
-        for(i : _int64 = 0; i < all.size(); i++) { if(all.at(i).kid != null && all.at(i).kid!! == kid) { made.add(all.at(i)); } }
+        for(i : long = 0; i < all.size(); i++) { if(all.at(i).kid != null && all.at(i).kid!! == kid) { made.add(all.at(i)); } }
         return made;
     }
 
     /** the key with this thumbprint (RFC 7638, SHA-256); null when there is none */
     def find_by_thumbprint(value: string) : jwk? {
-        for(i : _int64 = 0; i < all.size(); i++) { if(all.at(i).thumbprint() == value) { return all.at(i); } }
+        for(i : long = 0; i < all.size(); i++) { if(all.at(i).thumbprint() == value) { return all.at(i); } }
         return null;
     }
 
@@ -574,7 +574,7 @@ class jwk_set {
     def to_json() : json_value {
         out := json_value.new_object();
         arr := json_value.new_array();
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             if(all.at(i).kty != jwk.OCT) { arr.add(all.at(i).to_json(false)); }
         }
         out.put("keys", arr);

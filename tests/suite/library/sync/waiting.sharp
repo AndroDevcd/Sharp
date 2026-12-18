@@ -26,13 +26,13 @@ class counters {
     wrong : atomic_int = new atomic_int();
 }
 
-warmed_up : decimal = 0;
+warmed_up : double = 0;
 
 def warm_up() {
     if(warmed_up == 1) { return; }
     warmed_up = 1;
     run_blocking({ ->
-        for(i : decimal = 0; i < 20; i++) {
+        for(i : double = 0; i < 20; i++) {
             w := deferred { delay(1); return 10; };
             w.await();
             k := launch({ -> yield(); delay(1); });
@@ -81,7 +81,7 @@ tests "suite.library.sync.waiting" {
             c := new counters();
             e := new event();
             run_blocking({ ->
-                for(i : decimal = 0; i < 20; i++) {
+                for(i : double = 0; i < 20; i++) {
                     launch({ ->
                         e.wait();
                         if(!e.is_set()) { c.early.increment(); }
@@ -128,7 +128,7 @@ tests "suite.library.sync.waiting" {
 
         test "no lost wake-up: 300 rounds, the fire races with the start of the waiter" {
             c := new counters();
-            for(round : decimal = 0; round < 300; round++) {
+            for(round : double = 0; round < 300; round++) {
                 e := new event();
                 run_blocking({ ->
                     launch({ ->
@@ -148,7 +148,7 @@ tests "suite.library.sync.waiting" {
             c := new counters();
             e := new event();
             run_blocking({ ->
-                for(i : decimal = 0; i < 10; i++) {
+                for(i : double = 0; i < 10; i++) {
                     launch({ -> e.wait(); c.woke.increment(); });
                 }
                 t := new thread("firer", { args: object[] -> (int) e.fire(); return 0; });
@@ -172,7 +172,7 @@ tests "suite.library.sync.waiting" {
             c := new counters();
             g := new wait_group();
             run_blocking({ ->
-                for(i : decimal = 0; i < 100; i++) {
+                for(i : double = 0; i < 100; i++) {
                     g.go({ -> delay(1); c.ran.increment(); });
                 }
                 g.wait();
@@ -217,7 +217,7 @@ tests "suite.library.sync.waiting" {
             g := new wait_group();
             g.add(1);
             run_blocking({ ->
-                for(i : decimal = 0; i < 10; i++) {
+                for(i : double = 0; i < 10; i++) {
                     launch({ -> g.wait(); c.woke.increment(); });
                 }
                 delay(20);
@@ -230,9 +230,9 @@ tests "suite.library.sync.waiting" {
         test "a group can be reused after it reached zero" {
             c := new counters();
             g := new wait_group();
-            for(round : decimal = 0; round < 5; round++) {
+            for(round : double = 0; round < 5; round++) {
                 run_blocking({ ->
-                    for(i : decimal = 0; i < 10; i++) {
+                    for(i : double = 0; i < 10; i++) {
                         g.go({ -> c.ran.increment(); });
                     }
                     g.wait();
@@ -246,9 +246,9 @@ tests "suite.library.sync.waiting" {
             g := new wait_group();
             g.add(8);
             workers := new thread[8];
-            for(i : decimal = 0; i < 8; i++) {
+            for(i : double = 0; i < 8; i++) {
                 workers[i] = new thread("worker", { args: object[] -> (int)
-                    for(k : decimal = 0; k < 1000; k++) { c.ran.increment(); }
+                    for(k : double = 0; k < 1000; k++) { c.ran.increment(); }
                     g.done();
                     return 0;
                 });
@@ -256,7 +256,7 @@ tests "suite.library.sync.waiting" {
             }
             expect_true(g.wait_for(20000));
             expect(c.ran.read()).should_be(8000);
-            for(i : decimal = 0; i < 8; i++) { workers[i].join(); }
+            for(i : double = 0; i < 8; i++) { workers[i].join(); }
         }
 
         test "a cancelled waiter leaves; the group still completes" {
@@ -276,11 +276,11 @@ tests "suite.library.sync.waiting" {
 
         test "no lost wake-up: 300 rounds of add, race, wait" {
             c := new counters();
-            for(round : decimal = 0; round < 300; round++) {
+            for(round : double = 0; round < 300; round++) {
                 g := new wait_group();
                 g.add(3);
                 run_blocking({ ->
-                    for(i : decimal = 0; i < 3; i++) {
+                    for(i : double = 0; i < 3; i++) {
                         launch({ -> if(round % 2 == 0) { yield(); } g.done(); });
                     }
                     if(!g.wait_for(5000)) { c.timed_out.increment(); }
@@ -315,7 +315,7 @@ tests "suite.library.sync.waiting" {
             c := new counters();
             l := new count_down_latch(25);
             run_blocking({ ->
-                for(i : decimal = 0; i < 25; i++) {
+                for(i : double = 0; i < 25; i++) {
                     launch({ -> delay(1); c.ran.increment(); l.count_down(); });
                 }
                 l.wait();
@@ -339,9 +339,9 @@ tests "suite.library.sync.waiting" {
             c := new counters();
             b := new cyclic_barrier(4, { -> c.ran.increment(); });
             run_blocking({ ->
-                for(p : decimal = 0; p < 4; p++) {
+                for(p : double = 0; p < 4; p++) {
                     launch({ ->
-                        for(round : decimal = 0; round < 20; round++) {
+                        for(round : double = 0; round < 20; round++) {
                             c.arrived.increment();
                             b.arrive_and_wait();
                             // everybody of this round has arrived: at least (round + 1) * 4 arrivals
@@ -360,7 +360,7 @@ tests "suite.library.sync.waiting" {
             seen := new hash_set_of_numbers();
             b := new cyclic_barrier(4);
             run_blocking({ ->
-                for(p : decimal = 0; p < 4; p++) {
+                for(p : double = 0; p < 4; p++) {
                     launch({ ->
                         n := b.arrive_and_wait();
                         seen.add(n);
@@ -425,9 +425,9 @@ tests "suite.library.sync.waiting" {
             c := new counters();
             b := new cyclic_barrier(4);
             threads := new thread[4];
-            for(p : decimal = 0; p < 4; p++) {
+            for(p : double = 0; p < 4; p++) {
                 threads[p] = new thread("party", { args: object[] -> (int)
-                    for(round : decimal = 0; round < 30; round++) {
+                    for(round : double = 0; round < 30; round++) {
                         c.arrived.increment();
                         b.arrive_and_wait();
                         if(c.arrived.read() < (round + 1) * 4) { c.wrong.increment(); }
@@ -437,7 +437,7 @@ tests "suite.library.sync.waiting" {
                 });
                 threads[p].start();
             }
-            for(p : decimal = 0; p < 4; p++) { threads[p].join(); }
+            for(p : double = 0; p < 4; p++) { threads[p].join(); }
             expect(c.wrong.read()).should_be(0);
             expect(c.arrived.read()).should_be(120);
         }
@@ -464,10 +464,10 @@ class hash_set_of_numbers {
 
     private static def make_slots() : atomic_int[] {
         made := new atomic_int[8];
-        for(i : decimal = 0; i < 8; i++) { made[i] = new atomic_int(); }
+        for(i : double = 0; i < 8; i++) { made[i] = new atomic_int(); }
         return made;
     }
 
-    def add(n: _int64) { slots[n].increment(); }
-    def count_of(n: _int64) : _int64 { return slots[n].read(); }
+    def add(n: long) { slots[n].increment(); }
+    def count_of(n: long) : long { return slots[n].read(); }
 }

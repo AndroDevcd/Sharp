@@ -8,13 +8,13 @@ mod app;
  */
 
 class animal {
-    legs : _int64 = 0;
-    animal(n: _int64) { legs = n; }
+    legs : long = 0;
+    animal(n: long) { legs = n; }
 }
 
 class dog base animal {
-    extra : _int64 = 4;
-    dog(n: _int64) -> base(n + extra) { }                       // W1024 `extra` is still 0 here
+    extra : long = 4;
+    dog(n: long) -> base(n + extra) { }                       // W1024 `extra` is still 0 here
     dog() { }                                                   // fine: runs animal() first
 }
 
@@ -23,10 +23,10 @@ enum shade { light = 1, dark = 1 }                              // W1030
 enum other { b = shade.light }                                  // E0940 (help: `.ordinal`)
 
 class tangle {
-    x : _int64 = y + 1;                                         // W1031 x and y read each other
-    y : _int64 = x + 1;
+    x : long = y + 1;                                         // W1031 x and y read each other
+    y : long = x + 1;
 }
 
 class selfish {
-    z : _int64 = z + 1;                                         // W1031 reads itself: the start value
+    z : long = z + 1;                                         // W1031 reads itself: the start value
 }

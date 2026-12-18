@@ -38,14 +38,14 @@ import (
  * programmer meant to declare it. The help is the declaration to write at
  * that very place, with the value already written.
  */
-def add_declare_by_assignment(context: analysis_context, d: diagnostic, name: string, node: _int64) : _int64 {
+def add_declare_by_assignment(context: analysis_context, d: diagnostic, name: string, node: long) : long {
     tree : syntax_tree = context.tree;
-    assign : _int64 = tree.parents!![node];
+    assign : long = tree.parents!![node];
     if(assign < 0 || tree.kinds!![assign] != N_ASSIGN || tree.first_child!![assign] != node) { return 0; }
     if(token_kind_at(context, assign) != P_ASSIGN) { return 0; }
-    holder : _int64 = tree.parents!![assign];
+    holder : long = tree.parents!![assign];
     if(holder < 0 || (tree.kinds!![holder] != N_EXPRESSION_STATEMENT && tree.kinds!![holder] != N_FOR_INIT)) { return 0; }
-    value : _int64 = tree.next_sibling!![node];
+    value : long = tree.next_sibling!![node];
     if(value < 0) { return 0; }
     end := ";";
     if(tree.kinds!![holder] == N_FOR_INIT) { end = ""; }
@@ -59,14 +59,14 @@ def add_declare_by_assignment(context: analysis_context, d: diagnostic, name: st
  * argument of a call - another language's named argument. The N_CALL node,
  * or -1.
  */
-def call_of_named_argument(context: analysis_context, node: _int64) : _int64 {
+def call_of_named_argument(context: analysis_context, node: long) : long {
     tree : syntax_tree = context.tree;
-    assign : _int64 = tree.parents!![node];
+    assign : long = tree.parents!![node];
     if(assign < 0 || tree.kinds!![assign] != N_ASSIGN || tree.first_child!![assign] != node) { return 0 - 1; }
     if(token_kind_at(context, assign) != P_ASSIGN) { return 0 - 1; }
-    arguments : _int64 = tree.parents!![assign];
+    arguments : long = tree.parents!![assign];
     if(arguments < 0 || tree.kinds!![arguments] != N_ARGUMENTS) { return 0 - 1; }
-    call : _int64 = tree.parents!![arguments];
+    call : long = tree.parents!![arguments];
     if(call < 0 || tree.kinds!![call] != N_CALL) { return 0 - 1; }
     return call;
 }
@@ -78,7 +78,7 @@ def call_of_named_argument(context: analysis_context, node: _int64) : _int64 {
  * parameter names of the function called (did-you-mean), so a misspelt
  * "named argument" is still caught.
  */
-def report_named_argument(context: analysis_context, name: string, node: _int64, call: _int64, key: string) {
+def report_named_argument(context: analysis_context, name: string, node: long, call: long, key: string) {
     tree : syntax_tree = context.tree;
     // `area(widht = 2, height = 3)`: one call written with named arguments is ONE
     // mistake - the second name is a place of the first message, not a message
@@ -86,7 +86,7 @@ def report_named_argument(context: analysis_context, name: string, node: _int64,
     first : diagnostic? = context.session.unknown_names.at(call_key);
     if(first != null) {
         p : parse_state = context.state;
-        token : _int64 = tree.tokens!![node];
+        token : long = tree.tokens!![node];
         first!!.with_related(p.start_of(token), p.end_of(token), "`" + name + " = ...` is another one");
         context.session.unknown_names.put(key, first!!);
         return;
@@ -97,14 +97,14 @@ def report_named_argument(context: analysis_context, name: string, node: _int64,
     d.with_note("arguments are matched to parameters by their ORDER; `name = value` inside the parentheses is an assignment");
 
     // the call written with the values only
-    callee : _int64 = tree.first_child!![call];
-    arguments : _int64 = tree.child_of_kind(call, N_ARGUMENTS);
+    callee : long = tree.first_child!![call];
+    arguments : long = tree.child_of_kind(call, N_ARGUMENTS);
     values := new string_builder("");
-    argument : _int64 = tree.first_child!![arguments];
-    count : _int64 = 0;
+    argument : long = tree.first_child!![arguments];
+    count : long = 0;
     while(argument >= 0) {
         if(count > 0) { values.append(", "); }
-        value : _int64 = argument;
+        value : long = argument;
         if(tree.kinds!![argument] == N_ASSIGN && token_kind_at(context, argument) == P_ASSIGN && tree.next_sibling!![tree.first_child!![argument]] >= 0) {
             value = tree.next_sibling!![tree.first_child!![argument]];
         }
@@ -119,12 +119,12 @@ def report_named_argument(context: analysis_context, name: string, node: _int64,
         found := look_up_name(context, name_at(context, callee), callee);
         if(found.functions != null) {
             parameters := new list<string>();
-            for(i : _int64 = 0; i < found.functions!!.size(); i++) {
+            for(i : long = 0; i < found.functions!!.size(); i++) {
                 function := found.functions!!.at(i);
-                for(j : _int64 = 0; j < function.parameters.size(); j++) { parameters.add(function.parameters.at(j).name); }
+                for(j : long = 0; j < function.parameters.size(); j++) { parameters.add(function.parameters.at(j).name); }
             }
-            exact : _int64 = 0;
-            for(i : _int64 = 0; i < parameters.size(); i++) {
+            exact : long = 0;
+            for(i : long = 0; i < parameters.size(); i++) {
                 if(parameters.at(i) == name) { exact = 1; }
             }
             if(exact == 1) {
@@ -140,18 +140,18 @@ def report_named_argument(context: analysis_context, name: string, node: _int64,
 }
 
 /** is the name at `node` the whole start part of a `for`: `for(count; ...)`? */
-def is_named_by_for_start(context: analysis_context, node: _int64) : _int64 {
+def is_named_by_for_start(context: analysis_context, node: long) : long {
     tree : syntax_tree = context.tree;
-    parent : _int64 = tree.parents!![node];
+    parent : long = tree.parents!![node];
     return parent >= 0 && tree.kinds!![parent] == N_FOR_INIT && tree.kinds!![node] == N_IDENTIFIER;
 }
 
 /** E0400 at `for(count; count < 3; count++)`: the start part names a variable and declares nothing */
-def report_for_start_declares_nothing(context: analysis_context, name: string, node: _int64, key: string) {
+def report_for_start_declares_nothing(context: analysis_context, name: string, node: long, key: string) {
     d := problem_at(context, "E0400", "there is no variable named `" + name + "`: the start part of this `for` declares nothing", node);
     d.with_label("only names `" + name + "`");
     d.with_note("the start part of a `for` runs once before the loop; to have a loop variable, declare it there");
-    d.with_help("write `for(" + name + " := 0; ...)` - or `" + name + " : _int64 = 0` for a plain number");
+    d.with_help("write `for(" + name + " := 0; ...)` - or `" + name + " : long = 0` for a plain number");
     context.session.unknown_names.put(key, d);
     report(context, d);
 }
@@ -160,9 +160,9 @@ def report_for_start_declares_nothing(context: analysis_context, name: string, n
  * `brake;` / `contine;` - a name standing alone as a statement that is one
  * slip away from a statement keyword: the keyword was meant.
  */
-def add_statement_keyword(context: analysis_context, d: diagnostic, name: string, node: _int64) {
+def add_statement_keyword(context: analysis_context, d: diagnostic, name: string, node: long) {
     tree : syntax_tree = context.tree;
-    parent : _int64 = tree.parents!![node];
+    parent : long = tree.parents!![node];
     if(parent < 0 || tree.kinds!![parent] != N_EXPRESSION_STATEMENT) { return; }
     keywords := new list<string>();
     keywords.add("break");
@@ -171,7 +171,7 @@ def add_statement_keyword(context: analysis_context, d: diagnostic, name: string
     meant := "";
     close := closest_names(name, keywords, 1);
     if(close.size() > 0) { meant = close.at(0); }
-    for(i : _int64 = 0; i < keywords.size() && sizeof(meant.data) == 0; i++) {
+    for(i : long = 0; i < keywords.size() && sizeof(meant.data) == 0; i++) {
         if(same_letters(name, keywords.at(i))) { meant = keywords.at(i); }      // `brake`: two letters swapped
     }
     if(sizeof(meant.data) == 0) { return; }
@@ -199,11 +199,11 @@ def word_in_sharp(name: string) : string {
  *
  * @return 1 when a help was added
  */
-def add_call_form_keyword(context: analysis_context, d: diagnostic, name: string, node: _int64) : _int64 {
+def add_call_form_keyword(context: analysis_context, d: diagnostic, name: string, node: long) : long {
     tree : syntax_tree = context.tree;
-    call : _int64 = tree.parents!![node];
+    call : long = tree.parents!![node];
     if(call < 0 || tree.kinds!![call] != N_CALL || tree.first_child!![call] != node) { return 0; }
-    arguments_node : _int64 = tree.child_of_kind(call, N_ARGUMENTS);
+    arguments_node : long = tree.child_of_kind(call, N_ARGUMENTS);
     arguments := "(...)";
     if(arguments_node >= 0) {
         if(tree.first_child!![arguments_node] < 0) { arguments = "()"; }
@@ -235,7 +235,7 @@ def add_call_form_keyword(context: analysis_context, d: diagnostic, name: string
 
     // `retrun(x);` - a slip in `return`, which takes its value without parentheses
     // (only as a statement of its own: a `return` cannot stand inside an expression)
-    statement : _int64 = tree.parents!![call];
+    statement : long = tree.parents!![call];
     if(statement >= 0 && tree.kinds!![statement] == N_EXPRESSION_STATEMENT
        && (same_letters(name, "return") || closest_names(name, single_word("return"), 1).size() > 0)) {
         value := inside_of(arguments);
@@ -256,7 +256,7 @@ def add_call_form_keyword(context: analysis_context, d: diagnostic, name: string
     meant := "";
     close := closest_names(name, keywords, 1);
     if(close.size() > 0) { meant = close.at(0); }
-    for(i : _int64 = 0; i < keywords.size() && sizeof(meant.data) == 0; i++) {
+    for(i : long = 0; i < keywords.size() && sizeof(meant.data) == 0; i++) {
         if(same_letters(name, keywords.at(i))) { meant = keywords.at(i); }      // `whlie`: two letters swapped
     }
     if(sizeof(meant.data) == 0) { return 0; }
@@ -274,7 +274,7 @@ def single_word(word: string) : list<string> {
 
 /** "(items)" -> "items": what stands between the parentheses of an argument list as written */
 def inside_of(arguments: string) : string {
-    length : _int64 = sizeof(arguments.data);
+    length : long = sizeof(arguments.data);
     if(length < 2) { return arguments; }
     return new string(arguments.data!!, 1, length - 1);
 }
@@ -290,17 +290,17 @@ def inside_of(arguments: string) : string {
  *
  * @return 1 when such a module was found and the help added
  */
-def add_module_named_by_last_part(context: analysis_context, d: diagnostic, name: string, node: _int64) : _int64 {
+def add_module_named_by_last_part(context: analysis_context, d: diagnostic, name: string, node: long) : long {
     tree : syntax_tree = context.tree;
-    member_node : _int64 = tree.parents!![node];
+    member_node : long = tree.parents!![node];
     if(member_node < 0 || tree.kinds!![member_node] != N_MEMBER || tree.first_child!![member_node] != node) { return 0; }
-    member_name_node : _int64 = tree.last_child!![member_node];
+    member_name_node : long = tree.last_child!![member_node];
     if(member_name_node == node) { return 0; }
     member := name_at(context, member_name_node);
     // `Math.sqrt(x)`, Java's spelling: module names are lower case, so `Math` means `math`
     part := name.to_lower();
 
-    for(i : _int64 = 0; i < context.prog.module_list.size(); i++) {
+    for(i : long = 0; i < context.prog.module_list.size(); i++) {
         module := context.prog.module_list.at(i);
         if(!(module.name == part) && !module.name.ends_with("." + part)) { continue; }
         found := module.declared.find(member);
@@ -308,10 +308,10 @@ def add_module_named_by_last_part(context: analysis_context, d: diagnostic, name
 
         // the call as written, without `math.` in front: `sqrt(re * re)`
         written := member;
-        whole : _int64 = member_node;
+        whole : long = member_node;
         if(tree.parents!![member_node] >= 0 && tree.kinds!![tree.parents!![member_node]] == N_CALL) { whole = tree.parents!![member_node]; }
         text := source_text_of(context, whole);
-        prefix : _int64 = sizeof(name.data) + 1;
+        prefix : long = sizeof(name.data) + 1;
         if(!(text == "<value>") && sizeof(text.data) > prefix) { written = new string(text.data!!, prefix, sizeof(text.data)); }
 
         if(part == name) {

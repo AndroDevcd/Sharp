@@ -18,34 +18,34 @@ import ( std.math, std.text )
  * The last line is `time: <seconds>`.
  */
 
-def build_matrix(n: _int64, seed: decimal) : decimal[] {
-    t : decimal = seed / n / n;
-    m := new decimal[n * n];
+def build_matrix(n: long, seed: double) : double[] {
+    t : double = seed / n / n;
+    m := new double[n * n];
 
-    for(i : _int64 = 0; i < n; i++) {
-        for(j : _int64 = 0; j < n; j++) {
+    for(i : long = 0; i < n; i++) {
+        for(j : long = 0; j < n; j++) {
             m[i * n + j] = t * (i - j) * (i + j);
         }
     }
     return m;
 }
 
-def matmul(a: decimal[], b: decimal[], n: _int64) : decimal[] {
+def matmul(a: double[], b: double[], n: long) : double[] {
     // c = b transposed
-    c := new decimal[n * n];
-    for(i : _int64 = 0; i < n; i++) {
-        for(j : _int64 = 0; j < n; j++) {
+    c := new double[n * n];
+    for(i : long = 0; i < n; i++) {
+        for(j : long = 0; j < n; j++) {
             c[i * n + j] = b[j * n + i];
         }
     }
 
-    d := new decimal[n * n];
-    for(i : _int64 = 0; i < n; i++) {
-        row : _int64 = i * n;
-        for(j : _int64 = 0; j < n; j++) {
-            col : _int64 = j * n;
-            s : decimal = 0;
-            for(k : _int64 = 0; k < n; k++) {
+    d := new double[n * n];
+    for(i : long = 0; i < n; i++) {
+        row : long = i * n;
+        for(j : long = 0; j < n; j++) {
+            col : long = j * n;
+            s : double = 0;
+            for(k : long = 0; k < n; k++) {
                 s += a[row + k] * c[col + k];
             }
             d[row + j] = s;
@@ -54,30 +54,30 @@ def matmul(a: decimal[], b: decimal[], n: _int64) : decimal[] {
     return d;
 }
 
-def calc(size: _int64) : decimal {
-    n : _int64 = size / 2 * 2;
+def calc(size: long) : double {
+    n : long = size / 2 * 2;
     a := build_matrix(n, 1);
     b := build_matrix(n, 2);
 
     d := matmul(a, b, n);
-    half : _int64 = n / 2;
+    half : long = n / 2;
     return d[half * n + half];
 }
 
 def main(args: string[]) {
-    n : _int64 = 100;
+    n : long = 100;
     if(sizeof(args) > 0) { n = args[0].to_int(); }
 
-    left : decimal = calc(101);
-    right : decimal = 0 - 18.67;
+    left : double = calc(101);
+    right : double = 0 - 18.67;
     if(abs(left - right) > 0.1) {
         println("self test failed: " + left + " != " + right);
         exit(1);
     }
 
-    start : decimal = nano_time().value;
-    result : decimal = calc(n);
-    seconds : decimal = (nano_time().value - start) / 1000000000;
+    start : double = nano_time();
+    result : double = calc(n);
+    seconds : double = (nano_time() - start) / 1000000000;
 
     println(number_to_fixed(result, 6));
     println("time: " + number_to_fixed(seconds, 3));

@@ -4,17 +4,17 @@ import ( std.testing, std.io, std.data, std.crypto )
 
 /** std.crypto: X25519 (RFC 7748) and Ed25519 (RFC 8032): the RFC vectors, vectors of Python's cryptography package, forged and damaged signatures, small-order points. */
 
-def from_hex(text: string) : _int8[] {
-    if(text.size() == 0) { return new _int8[0]; }
+def from_hex(text: string) : char[] {
+    if(text.size() == 0) { return new char[0]; }
     return hex.decode_bytes(text)!!;
 }
 
-def to_hex(data: _int8[]?) : string { return hex.encode_bytes(data); }
+def to_hex(data: char[]?) : string { return hex.encode_bytes(data); }
 
 /** the bytes (i * 7 + 3) & 255 for i below `count` */
-def pattern(count: _int64) : _int8[] {
-    made := new _int8[count];
-    for(i : _int64 = 0; i < count; i++) { made[i] = (i * 7 + 3) & 0xFF; }
+def pattern(count: long) : char[] {
+    made := new char[count];
+    for(i : long = 0; i < count; i++) { made[i] = (i * 7 + 3) & 0xFF; }
     return made;
 }
 
@@ -23,9 +23,9 @@ def x25519_of(k: string, u: string) : string {
     return to_hex(x25519_private_key.from_bytes(from_hex(k)).agree(x25519_public_key.from_bytes(from_hex(u))));
 }
 
-def flipped(data: _int8[], at: _int64) : _int8[] {
-    copy := new _int8[sizeof(data)];
-    for(i : _int64 = 0; i < sizeof(data); i++) { copy[i] = data[i]; }
+def flipped(data: char[], at: long) : char[] {
+    copy := new char[sizeof(data)];
+    for(i : long = 0; i < sizeof(data); i++) { copy[i] = data[i]; }
     copy[at] = copy[at] ^ 0x01;
     return copy;
 }
@@ -36,7 +36,7 @@ tests "suite.library.crypto2.curve25519" {
     test "x25519: RFC 7748 iterated once and a thousand times" {
         k : string = "0900000000000000000000000000000000000000000000000000000000000000";
         u : string = k;
-        for(i : _int64 = 0; i < 1000; i++) {
+        for(i : long = 0; i < 1000; i++) {
             next : string = x25519_of(k, u);
             u = k;
             k = next;
@@ -111,15 +111,15 @@ tests "suite.library.crypto2.curve25519" {
         expect_throws<crypto_exception>() { a.agree(x25519_public_key.from_bytes(from_hex("eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f"))); };
     }
     test "x25519: generated pairs agree" {
-        for(i : _int64 = 0; i < 20; i++) {
+        for(i : long = 0; i < 20; i++) {
             a : x25519_private_key = x25519_private_key.generate();
             b : x25519_private_key = x25519_private_key.generate();
             expect(to_hex(a.agree(b.x25519_public()))).should_be(to_hex(b.agree(a.x25519_public())));
         }
     }
     test "x25519: keys of the wrong size are refused" {
-        expect_throws<crypto_exception>() { x25519_private_key.from_bytes(new _int8[31]); };
-        expect_throws<crypto_exception>() { x25519_public_key.from_bytes(new _int8[33]); };
+        expect_throws<crypto_exception>() { x25519_private_key.from_bytes(new char[31]); };
+        expect_throws<crypto_exception>() { x25519_public_key.from_bytes(new char[33]); };
         expect_throws<crypto_exception>() { x25519_public_key.from_bytes(null); };
     }
     test "ed25519: RFC 8032 test 1" {
@@ -208,9 +208,9 @@ tests "suite.library.crypto2.curve25519" {
     }
     test "ed25519: every changed byte of the signature is refused" {
         pub : ed25519_public_key = ed25519_public_key.from_bytes(from_hex("135dac3e0cc7e36a8bc106671ccdf72d8989658e38786fa956e62ade91524ae0"));
-        sig : _int8[] = from_hex("5b0f28616f7c95b1b7c5d1c0991fdcf2dd4e6ea38623ea93f354b1f1371709a67d2d5053f6d1c8459ccd08281f9e76e498f08dbdf1f931bd5925e2526a341e0d");
-        accepted : _int64 = 0;
-        for(i : _int64 = 0; i < 64; i++) {
+        sig : char[] = from_hex("5b0f28616f7c95b1b7c5d1c0991fdcf2dd4e6ea38623ea93f354b1f1371709a67d2d5053f6d1c8459ccd08281f9e76e498f08dbdf1f931bd5925e2526a341e0d");
+        accepted : long = 0;
+        for(i : long = 0; i < 64; i++) {
             if(pub.verify("message to sign".data, flipped(sig, i))) { accepted++; }
         }
         expect(accepted).should_be(0);
@@ -218,30 +218,30 @@ tests "suite.library.crypto2.curve25519" {
     }
     test "ed25519: a changed message, another key, other lengths are refused" {
         pub : ed25519_public_key = ed25519_public_key.from_bytes(from_hex("135dac3e0cc7e36a8bc106671ccdf72d8989658e38786fa956e62ade91524ae0"));
-        sig : _int8[] = from_hex("5b0f28616f7c95b1b7c5d1c0991fdcf2dd4e6ea38623ea93f354b1f1371709a67d2d5053f6d1c8459ccd08281f9e76e498f08dbdf1f931bd5925e2526a341e0d");
+        sig : char[] = from_hex("5b0f28616f7c95b1b7c5d1c0991fdcf2dd4e6ea38623ea93f354b1f1371709a67d2d5053f6d1c8459ccd08281f9e76e498f08dbdf1f931bd5925e2526a341e0d");
         expect_false(pub.verify("message to sigm".data, sig));
         expect_false(pub.verify("message to sign ".data, sig));
         expect_false(pub.verify(null, sig));
         expect_false(ed25519_private_key.generate().ed25519_public().verify("message to sign".data, sig));
-        expect_false(pub.verify("message to sign".data, new _int8[0]));
+        expect_false(pub.verify("message to sign".data, new char[0]));
         expect_false(pub.verify("message to sign".data, null));
-        expect_false(pub.verify("message to sign".data, new _int8[63]));
-        expect_false(pub.verify("message to sign".data, new _int8[65]));
-        expect_false(pub.verify("message to sign".data, new _int8[64]));
+        expect_false(pub.verify("message to sign".data, new char[63]));
+        expect_false(pub.verify("message to sign".data, new char[65]));
+        expect_false(pub.verify("message to sign".data, new char[64]));
     }
     test "ed25519: the malleable signature (S + L) is refused" {
         pub : ed25519_public_key = ed25519_public_key.from_bytes(from_hex("135dac3e0cc7e36a8bc106671ccdf72d8989658e38786fa956e62ade91524ae0"));
         expect_false(pub.verify("message to sign".data, from_hex("5b0f28616f7c95b1b7c5d1c0991fdcf2dd4e6ea38623ea93f354b1f1371709a66a0146b01035db9d726a00cbfd9755f998f08dbdf1f931bd5925e2526a341e1d")));
     }
     test "ed25519: keys of the wrong size are refused" {
-        expect_throws<crypto_exception>() { ed25519_private_key.from_seed(new _int8[31]); };
+        expect_throws<crypto_exception>() { ed25519_private_key.from_seed(new char[31]); };
         expect_throws<crypto_exception>() { ed25519_private_key.from_seed(null); };
-        expect_throws<crypto_exception>() { ed25519_public_key.from_bytes(new _int8[31]); };
+        expect_throws<crypto_exception>() { ed25519_public_key.from_bytes(new char[31]); };
     }
     test "ed25519: signatures are deterministic, and of messages of every length" {
         key : ed25519_private_key = ed25519_private_key.generate();
-        for(n : _int64 = 0; n < 150; n++) {
-            sig : _int8[] = key.sign(pattern(n));
+        for(n : long = 0; n < 150; n++) {
+            sig : char[] = key.sign(pattern(n));
             expect(to_hex(key.sign(pattern(n)))).should_be(to_hex(sig));
             expect_true(key.ed25519_public().verify(pattern(n), sig));
         }

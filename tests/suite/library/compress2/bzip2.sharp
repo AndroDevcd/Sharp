@@ -6,9 +6,9 @@ import ( std.testing, std.io, std.data, std.compress, std.util )
 tests "suite.library.compress2.bzip2" {
     tests "round_trips" {
         test "sizes around the block size at block size 1 come back" {
-            sizes := new _int64[] { 0, 1, 2, 3, 100, 1000, 99999, 100000, 100001, 200000, 250001 };
-            for(s : _int64 = 0; s < sizeof(sizes); s++) {
-                for(kind : _int64 = 0; kind < 3; kind++) {
+            sizes := new long[] { 0, 1, 2, 3, 100, 1000, 99999, 100000, 100001, 200000, 250001 };
+            for(s : long = 0; s < sizeof(sizes); s++) {
+                for(kind : long = 0; kind < 3; kind++) {
                     data := hp_data(kind, sizes[s]);
                     back := bzip2.decompress(bzip2.compress(data, 1));
                     expect(hp_same(back, data), "kind " + kind + " size " + sizes[s]);
@@ -18,7 +18,7 @@ tests "suite.library.compress2.bzip2" {
 
         test "every block size 1 to 9 works" {
             data := hp_words(300000);
-            for(level : _int64 = 1; level <= 9; level++) {
+            for(level : long = 1; level <= 9; level++) {
                 back := bzip2.decompress(bzip2.compress(data, level));
                 expect(hp_same(back, data), "block size " + level);
             }
@@ -68,8 +68,8 @@ tests "suite.library.compress2.bzip2" {
     tests "streams" {
         test "pieces of any size come back and the small decoder agrees" {
             data := hp_words(400000);
-            pieces := new _int64[] { 1000, 65536, 400000 };
-            for(i : _int64 = 0; i < sizeof(pieces); i++) {
+            pieces := new long[] { 1000, 65536, 400000 };
+            for(i : long = 0; i < sizeof(pieces); i++) {
                 packed := hp_pack_all(new bzip2_compressor(2), data, pieces[i]);
                 expect(hp_same(bzip2.decompress(packed), data), "one-shot reads pieces of " + pieces[i]);
                 expect(hp_same(hp_feed_all(new bzip2_decompressor(), packed, 5003), data), "stream reads pieces of " + pieces[i]);
@@ -85,7 +85,7 @@ tests "suite.library.compress2.bzip2" {
         }
 
         test "an empty stream is a stream" {
-            packed := hp_pack_all(new bzip2_compressor(9), new _int8[0], 1);
+            packed := hp_pack_all(new bzip2_compressor(9), new char[0], 1);
             expect(sizeof(packed)).should_be(14);
             expect(sizeof(bzip2.decompress(packed))).should_be(0);
         }
@@ -96,15 +96,15 @@ tests "suite.library.compress2.bzip2" {
             data := hp_words(20000);
             got := new byte_buffer();
             got.put_bytes(unpacker.feed(packer.write(data)));
-            expect(sizeof(got.to_array() ?: new _int8[0])).should_be(0);       // (nothing yet: the block is not ended)
+            expect(sizeof(got.to_array() ?: new char[0])).should_be(0);       // (nothing yet: the block is not ended)
             got.put_bytes(unpacker.feed(packer.flush()));
             got.put_bytes(unpacker.feed(packer.write(data)));
             got.put_bytes(unpacker.feed(packer.flush()));
-            expect(sizeof(got.to_array() ?: new _int8[0]) >= 20000, "after the second flush: " + sizeof(got.to_array() ?: new _int8[0]));
+            expect(sizeof(got.to_array() ?: new char[0]) >= 20000, "after the second flush: " + sizeof(got.to_array() ?: new char[0]));
             expect_false(unpacker.is_done());
             got.put_bytes(unpacker.feed(packer.finish()));
             got.put_bytes(unpacker.finish());
-            expect(sizeof(got.to_array() ?: new _int8[0])).should_be(40000);
+            expect(sizeof(got.to_array() ?: new char[0])).should_be(40000);
             expect_true(unpacker.is_done());
         }
 
@@ -119,14 +119,14 @@ tests "suite.library.compress2.bzip2" {
         }
 
         test "streams run on several threads" {
-            results := new _int64[4];
+            results := new long[4];
             workers := new thread[4];
-            for(t : _int64 = 0; t < 4; t++) {
+            for(t : long = 0; t < 4; t++) {
                 workers[t] = new thread("bz" + t, 1, bzip2_worker);
-                workers[t].start(new object[] { results, new long(t) });
+                workers[t].start(new object[] { results, new long_ref(t) });
             }
-            for(t : _int64 = 0; t < 4; t++) { workers[t].join(); }
-            for(t : _int64 = 0; t < 4; t++) { expect(results[t]).should_be(1); }
+            for(t : long = 0; t < 4; t++) { workers[t].join(); }
+            for(t : long = 0; t < 4; t++) { expect(results[t]).should_be(1); }
         }
 
         test "adapters carry a stream through byte streams" {
@@ -137,13 +137,13 @@ tests "suite.library.compress2.bzip2" {
             writer.close();
             reader := new decompressing_reader(new bytes_reader(sink.to_bytes()), new bzip2_decompressor());
             back := new byte_buffer();
-            piece := new _int8[20000];
+            piece := new char[20000];
             while(true) {
                 got := reader.read(piece, 0, sizeof(piece));
                 if(got < 0) { break; }
                 back.put_bytes(compress_bytes.slice(piece, 0, got));
             }
-            expect(hp_same(back.to_array() ?: new _int8[0], data));
+            expect(hp_same(back.to_array() ?: new char[0], data));
         }
     }
 
@@ -159,8 +159,8 @@ tests "suite.library.compress2.bzip2" {
 
         test "a stream of more than one block" {
             big := new byte_buffer();
-            for(i : _int64 = 0; i < 200; i++) { big.put_bytes(fx_text()); }
-            expect(hp_same(bzip2.decompress(fx_bzip2_big()), big.to_array() ?: new _int8[0]));
+            for(i : long = 0; i < 200; i++) { big.put_bytes(fx_text()); }
+            expect(hp_same(bzip2.decompress(fx_bzip2_big()), big.to_array() ?: new char[0]));
         }
 
         test "two streams one after the other join" {
@@ -187,8 +187,8 @@ tests "suite.library.compress2.bzip2" {
     tests "damaged_and_cut" {
         test "a stream cut anywhere is an exception" {
             full := bzip2.compress(hp_words(4000), 1);
-            step : _int64 = 1;
-            for(cut : _int64 = 0; cut < sizeof(full); cut = cut + step) {
+            step : long = 1;
+            for(cut : long = 0; cut < sizeof(full); cut = cut + step) {
                 if(cut > 30) { step = 11; }
                 prefix := compress_bytes.slice(full, 0, cut);
                 one := hp_problem({ -> bzip2.decompress(prefix); });
@@ -201,7 +201,7 @@ tests "suite.library.compress2.bzip2" {
         test "a bit turned anywhere is noticed or harmless" {
             data := hp_words(3000);
             full := bzip2.compress(data, 1);
-            for(at : _int64 = 0; at < sizeof(full); at = at + 3) {
+            for(at : long = 0; at < sizeof(full); at = at + 3) {
                 bad := hp_flip(full, at, at % 8);
                 outcome : string = "";
                 try {
@@ -217,7 +217,7 @@ tests "suite.library.compress2.bzip2" {
         test "wrong headers are named" {
             expect(hp_problem({ -> bzip2.decompress("this is not bzip2 data".data!!); })).should_be("this is not bzip2 data");
             expect(hp_problem({ -> bzip2.decompress("BZh0 level zero".data!!); })).should_be("this is not bzip2 data");
-            expect(hp_problem({ -> bzip2.decompress(new _int8[0]); })).should_be("the bzip2 data ends in the middle (cut off)");
+            expect(hp_problem({ -> bzip2.decompress(new char[0]); })).should_be("the bzip2 data ends in the middle (cut off)");
         }
 
         test "bytes after the last stream that are no stream are unused" {
@@ -231,9 +231,9 @@ tests "suite.library.compress2.bzip2" {
         test "a damaged block is a damaged block, and the checksum is checked" {
             full := bzip2.compress(hp_words(3000), 1);
             // the last 4 bytes are the combined CRC of the stream (bit-shifted into place): turn a bit in the last 6 bytes
-            n : _int64 = sizeof(full);
+            n : long = sizeof(full);
             damaged := 0;
-            for(at : _int64 = n - 6; at < n; at++) {
+            for(at : long = n - 6; at < n; at++) {
                 bad := hp_flip(full, at, 3);
                 if(hp_problem({ -> bzip2.decompress(bad); }) != "") { damaged++; }
             }
@@ -260,11 +260,11 @@ tests "suite.library.compress2.bzip2" {
 }
 
 def bzip2_worker(args: object[]) : int {
-    results := args[0] as _int64[];
-    t : _int64 = (args[1] as long).value;
+    results := args[0] as long[];
+    t : long = (args[1] as long_ref).value;
     data := hp_words(120000 + t);
-    ok : _int64 = 1;
-    for(round : _int64 = 0; round < 3; round++) {
+    ok : long = 1;
+    for(round : long = 0; round < 3; round++) {
         packed := hp_pack_all(new bzip2_compressor(1), data, 7000);
         back := hp_feed_all(new bzip2_decompressor(), packed, 9000);
         if(!hp_same(back, data)) { ok = 0; }

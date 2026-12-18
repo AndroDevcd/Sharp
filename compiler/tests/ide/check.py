@@ -472,7 +472,7 @@ def case_shapes(run, output_text, sources):
     check(case, local_types["b"].get("class") == "shapes#box" and
           [type_entry(run, a).get("class") for a in local_types["b"]["args"]] == ["std#string"],
           "local b is not a box<string>: %s" % local_types["b"])
-    check(case, type_entry(run, [v for v in body["locals"] if v["name"] == "t"][0]["type"])["text"] == "box<_int64>", "local t is not a box<_int64>")
+    check(case, type_entry(run, [v for v in body["locals"] if v["name"] == "t"][0]["type"])["text"] == "box<long>", "local t is not a box<long>")
     kinds_of_locals = {v["name"]: v["kind"] for v in body["locals"]}
     check(case, kinds_of_locals.get("scale") == "parameter" and kinds_of_locals.get("n") == "foreach" and
           kinds_of_locals.get("x") == "lambda_parameter", "kinds of locals: %s" % kinds_of_locals)
@@ -616,10 +616,10 @@ def case_corners(run, output_text, sources):
 
     # a generic function: one entry, saying which instance its types are of; a call of it points at the declaration
     first_of = functions["first_of"]
-    check(case, first_of.get("instance") == "first_of<_int64>", "first_of's instance is %r" % first_of.get("instance"))
+    check(case, first_of.get("instance") == "first_of<long>", "first_of's instance is %r" % first_of.get("instance"))
     names = [f["name"] for f in body["functions"]]
     items = [v for v in body["locals"] if v["name"] == "items"]
-    check(case, len(items) == 1 and items[0]["function"] == names.index("first_of") and type_entry(run, items[0]["type"])["text"] == "_int64[]",
+    check(case, len(items) == 1 and items[0]["function"] == names.index("first_of") and type_entry(run, items[0]["type"])["text"] == "long[]",
           "the parameter of the generic function is %s" % items)
     uses_of = lambda name, kind: [u for u in body["uses"] if table.get((u[3], u[4]), ("",))[0] == name and u[2] == kind]
     check(case, len(uses_of("first_of", 3)) == 1, "the call of the generic function does not point at its declaration")
@@ -651,17 +651,17 @@ def case_corners(run, output_text, sources):
                           "item": "foreach", "after": "local"}, "kinds of the locals of `scopes`: %s" % kinds)
     whole = cut(units, *functions["scopes"]["body"])
     check(case, seen["limit"] == whole, "a parameter is visible in %r" % seen["limit"][:30])
-    check(case, seen["outer"].startswith("outer : _int64") and whole.endswith(seen["outer"]), "`outer` is visible in %r" % seen["outer"][:30])
-    check(case, seen["index"] == "index : _int64 = 0; index < limit; index++) outer += index;", "the `for` variable is visible in %r" % seen["index"])
+    check(case, seen["outer"].startswith("outer : long") and whole.endswith(seen["outer"]), "`outer` is visible in %r" % seen["outer"][:30])
+    check(case, seen["index"] == "index : long = 0; index < limit; index++) outer += index;", "the `for` variable is visible in %r" % seen["index"])
     # `inner` stops at the `}` of the `if`: neither the `{ }` inside the string's `${ }` nor the `{` in its text ends it early
     check(case, seen["inner"].startswith("inner := \"a ${") and seen["inner"].endswith("outer += 1;\n    }") and "try" not in seen["inner"],
           "`inner` is visible in %r" % seen["inner"])
     check(case, seen["problem"].startswith("problem: exception) {") and seen["problem"].endswith("outer = 0;\n    }") and "foreach" not in seen["problem"],
           "the `catch` variable is visible in %r" % seen["problem"])
     check(case, seen["item"] == "item in { 1, 2 }) outer += item;", "the `foreach` variable is visible in %r" % seen["item"])
-    check(case, seen["after"].startswith("after : _int64") and whole.endswith(seen["after"]), "`after` is visible in %r" % seen["after"])
+    check(case, seen["after"].startswith("after : long") and whole.endswith(seen["after"]), "`after` is visible in %r" % seen["after"])
     delta = [v for v in body["locals"] if v["name"] == "delta"][0]
-    check(case, delta["kind"] == "lambda_parameter" and cut(units, *delta["visible"]) == "{ delta: _int64 -> (_int64) return delta * 2; }",
+    check(case, delta["kind"] == "lambda_parameter" and cut(units, *delta["visible"]) == "{ delta: long -> (long) return delta * 2; }",
           "the lambda's parameter is visible in %r" % cut(units, *delta["visible"]))
     pace = [v for v in body["locals"] if v["name"] == "pace"][0]
     check(case, type_entry(run, pace["type"]).get("class") == "corners#counter.step", "`pace` is not a counter.step")
@@ -756,7 +756,7 @@ def case_repairs(run, output_text, sources):
         if d.get("fixes"):
             mended = apply_fix(mended, d["fixes"][0]).encode("utf-16-le")
     text = mended.decode("utf-16-le")
-    for line in ["    std.collections", "    override def area() : decimal {", "values.first + values.second;", "name : string = \"x\";", "println(\"\" + totl + name);"]:
+    for line in ["    std.collections", "    override def area() : double {", "values.first + values.second;", "name : string = \"x\";", "println(\"\" + totl + name);"]:
         check(case, line in text, "after the repairs the file has no %r" % line)
     # a function declared without a body says so: what "implement members" in the editor starts from
     modules = {m["name"]: m for m in run.declarations["modules"]}

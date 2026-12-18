@@ -14,7 +14,7 @@ import (
  * are part of what the LANGUAGE means:
  *
  *      "text"              becomes an object of std#string
- *      x := 5;             x is a std#int       (the "boxes": classes that hold one number)
+ *      x := 5;             x is a std#int_ref       (the "boxes": classes that hold one number)
  *      enum color { }      inherits from std#_enum_; every class from std#_object_
  *      throw e;            e must be a std#throwable
  *      foreach(x in xs)    xs may be anything that is a std#loopable
@@ -48,18 +48,18 @@ class well_known_classes {
 
     // the boxes: the class that holds one number of each kind
     bool_class : sharp_class?;
-    char_class : sharp_class?;          // _int8
-    uchar_class : sharp_class?;         // _uint8
+    char_class : sharp_class?;          // char
+    uchar_class : sharp_class?;         // uchar
     byte_class : sharp_class?;
-    short_class : sharp_class?;         // _int16
-    ushort_class : sharp_class?;        // _uint16
-    int_class : sharp_class?;           // _int32
-    uint_class : sharp_class?;          // _uint32
-    long_class : sharp_class?;          // _int64
-    ulong_class : sharp_class?;         // _uint64
+    short_class : sharp_class?;         // short
+    ushort_class : sharp_class?;        // ushort
+    int_class : sharp_class?;           // int
+    uint_class : sharp_class?;          // uint
+    long_class : sharp_class?;          // long
+    ulong_class : sharp_class?;         // ulong
     double_class : sharp_class?;        // decimal
 
-    /** the box class for a number type (`int` for `_int32`); null for anything that is not a plain number */
+    /** the box class for a number type (`int_ref` for `int`); null for anything that is not a plain number */
     def box_of(type: resolved_type) : sharp_class? {
         if(type.is_array == 1) { return null; }
         if(type.kind == RT_DECIMAL) { return double_class; }
@@ -77,12 +77,12 @@ class well_known_classes {
         return ulong_class;
     }
 
-    // what a number that may be null (`_int64?`) is carried in: std#nullable_whole, std#nullable_decimal.
+    // what a number that may be null (`long?`) is carried in: std#nullable_whole, std#nullable_decimal.
     // A program cannot name them (they are `local` to their file); only conversions made here do.
     nullable_whole_class : sharp_class?;
     nullable_decimal_class : sharp_class?;
 
-    /** the class a `_int64?` / `bool?` (nullable_whole) or a `decimal?` (nullable_decimal) is carried in; null when the library has none */
+    /** the class a `long?` / `bool?` (nullable_whole) or a `double?` (nullable_decimal) is carried in; null when the library has none */
     def nullable_box_of(type: resolved_type) : sharp_class? {
         if(type.kind == RT_DECIMAL) { return nullable_decimal_class; }
         if(type.kind == RT_INTEGER) { return nullable_whole_class; }
@@ -90,7 +90,7 @@ class well_known_classes {
     }
 
     /** is this one of the classes that hold a single number (int, boolean, double ...)? */
-    def is_box(declared: sharp_class) : _int64 {
+    def is_box(declared: sharp_class) : long {
         return declared == int_class || declared == long_class || declared == double_class || declared == bool_class
             || declared == char_class || declared == byte_class || declared == short_class || declared == uchar_class
             || declared == ushort_class || declared == uint_class || declared == ulong_class;
@@ -112,17 +112,17 @@ def find_well_known_classes(prog: sharp_program, problems: list<diagnostic>) : w
     known.pair_class = library_class(prog, library, "pair", problems);
     known.dictionary_class = library_class(prog, library, "dictionary", problems);
 
-    known.bool_class = library_class(prog, library, "boolean", problems);
-    known.char_class = library_class(prog, library, "char", problems);
-    known.uchar_class = library_class(prog, library, "uchar", problems);
-    known.byte_class = library_class(prog, library, "byte", problems);
-    known.short_class = library_class(prog, library, "short", problems);
-    known.ushort_class = library_class(prog, library, "ushort", problems);
-    known.int_class = library_class(prog, library, "int", problems);
-    known.uint_class = library_class(prog, library, "uint", problems);
-    known.long_class = library_class(prog, library, "long", problems);
-    known.ulong_class = library_class(prog, library, "ulong", problems);
-    known.double_class = library_class(prog, library, "double", problems);
+    known.bool_class = library_class(prog, library, "bool_ref", problems);
+    known.char_class = library_class(prog, library, "char_ref", problems);
+    known.uchar_class = library_class(prog, library, "uchar_ref", problems);
+    known.byte_class = library_class(prog, library, "byte_ref", problems);
+    known.short_class = library_class(prog, library, "short_ref", problems);
+    known.ushort_class = library_class(prog, library, "ushort_ref", problems);
+    known.int_class = library_class(prog, library, "int_ref", problems);
+    known.uint_class = library_class(prog, library, "uint_ref", problems);
+    known.long_class = library_class(prog, library, "long_ref", problems);
+    known.ulong_class = library_class(prog, library, "ulong_ref", problems);
+    known.double_class = library_class(prog, library, "double_ref", problems);
     known.nullable_whole_class = library_class(prog, library, "nullable_whole", problems);
     known.nullable_decimal_class = library_class(prog, library, "nullable_decimal", problems);
 
@@ -146,7 +146,7 @@ def library_class(prog: sharp_program, library: sharp_module, name: string, prob
         problems.add(error_at_node("E0395", "the standard library has no class `" + library.name + "#" + name
                                    + "`, which the compiler itself needs", unit, 0)
             .with_label("module `" + library.name + "` is part of this build, but `" + name + "` is not declared in it")
-            .with_note("the language is built on a handful of library classes (text is a `string`, `x := 5` is an `int`, every class inherits from `_object_` ...)")
+            .with_note("the language is built on a handful of library classes (text is a `string`, `x := 5` is an `int_ref`, every class inherits from `_object_` ...)")
             .with_help("check that the whole standard library is given to the compiler, and that it is the version this compiler belongs to"));
     }
     return null;

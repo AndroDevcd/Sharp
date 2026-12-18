@@ -13,29 +13,29 @@ import ( std.testing )
  */
 
 /** how many times touch() has been called (set back to 0 before every test) */
-calls : decimal = 0;
+calls : double = 0;
 
 /** gives back `result`, and counts the call so a test can see that it happened */
-def touch(result: decimal): decimal {
+def touch(result: double): double {
     calls++;
     return result;
 }
 
-def both(a: decimal, b: decimal): decimal { return a && b; }
-def either(a: decimal, b: decimal): decimal { return a || b; }
-def not(a: decimal): decimal { return !a; }
+def both(a: double, b: double): double { return a && b; }
+def either(a: double, b: double): double { return a || b; }
+def not(a: double): double { return !a; }
 
 /** true when n is from low to high */
-def between(n: decimal, low: decimal, high: decimal): decimal {
+def between(n: double, low: double, high: double): double {
     return n >= low && n <= high;
 }
 
 tests "suite.language.logic" {
-    t : decimal;
-    f : decimal;
-    five : decimal;
-    zero : decimal;
-    x : decimal;
+    t : double;
+    f : double;
+    five : double;
+    zero : double;
+    x : double;
     before_each {
         t = true;
         f = false;
@@ -201,8 +201,8 @@ tests "suite.language.logic" {
 
     // ---- short circuit protects the right side (5 / 0 is never reached for)
     test "guarded division: the right side is not evaluated" {
-        divisor : decimal = 0;
-        safe : decimal = divisor != 0 && touch(10 / divisor) > 1;
+        divisor : double = 0;
+        safe : double = divisor != 0 && touch(10 / divisor) > 1;
         expect(safe).should_be(0);
         expect(calls).named("calls of touch").should_be(0);
     }
@@ -223,17 +223,17 @@ tests "suite.language.logic" {
 
     // ---- stored in variables
     test "in_range" {
-        in_range : decimal = x >= 0 && x <= 100;
+        in_range : double = x >= 0 && x <= 100;
         expect(in_range).should_be(1);
     }
     test "out_of_range" {
-        in_range : decimal = x >= 0 && x <= 100;
-        out_of_range : decimal = !in_range;
+        in_range : double = x >= 0 && x <= 100;
+        out_of_range : double = !in_range;
         expect(out_of_range).should_be(0);
     }
     test "in_range && !out_of_range" {
-        in_range : decimal = x >= 0 && x <= 100;
-        out_of_range : decimal = !in_range;
+        in_range : double = x >= 0 && x <= 100;
+        out_of_range : double = !in_range;
         expect(in_range && !out_of_range);
     }
     test "in a bool object" {

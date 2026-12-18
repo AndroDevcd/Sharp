@@ -14,7 +14,7 @@ import (
  *      tasks.remove(done_one);
  *      tasks.move(0, 3);
  *
- *      for(i : _int64 = 0; i < tasks.size(); i++) { task_row(tasks.at(i)); }
+ *      for(i : long = 0; i < tasks.size(); i++) { task_row(tasks.at(i)); }
  *
  * WHY NOT state<list<t>>: a state only notices that it was given a NEW value.
  * Adding to the list it already holds changes nothing it can see, so the
@@ -32,33 +32,33 @@ import (
  */
 stable class state_list<t> {
     private held : list<t> = new list<t>();
-    private version : state<_int64> = new state<_int64>(0);     // bumped by every change: what screens really watch
+    private version : state<long> = new state<long>(0);     // bumped by every change: what screens really watch
 
     // ------------------------------------------------------------ reading (signs the building screen up)
 
     /** how many items */
-    def size() : _int64 {
-        seen : _int64 = version.value;
+    def size() : long {
+        seen : long = version.value;
         return held.size();
     }
 
     /** the item at `index` (0 is the first) */
-    def at(index: _int64) : t {
-        seen : _int64 = version.value;
+    def at(index: long) : t {
+        seen : long = version.value;
         return held.at(index);
     }
 
     /** 1 when the list has no items */
-    def is_empty() : _int64 {
+    def is_empty() : long {
         if(size() == 0) { return 1; }
         return 0;
     }
 
     /** where `item` is in the list, or -1 when it is not in it */
-    def index_of(item: t) : _int64 {
-        seen : _int64 = version.value;
-        count : _int64 = held.size();
-        for(i : _int64 = 0; i < count; i++) {
+    def index_of(item: t) : long {
+        seen : long = version.value;
+        count : long = held.size();
+        for(i : long = 0; i < count; i++) {
             if(held.at(i) == item) { return i; }
         }
         return 0 - 1;
@@ -72,14 +72,14 @@ stable class state_list<t> {
     }
 
     /** put `item` in at `index`, moving the ones from there on down by one */
-    def insert(index: _int64, item: t) {
+    def insert(index: long, item: t) {
         held.insert(index, item);
         changed();
     }
 
     /** take `item` out. Gives 1 when it was in the list. */
-    def remove(item: t) : _int64 {
-        index : _int64 = index_of(item);
+    def remove(item: t) : long {
+        index : long = index_of(item);
         if(index < 0) {
             return 0;
         }
@@ -88,13 +88,13 @@ stable class state_list<t> {
         return 1;
     }
 
-    def remove_at(index: _int64) {
+    def remove_at(index: long) {
         held.remove_at(index);
         changed();
     }
 
     /** take the item at `from` out and put it back in at `to`: what dragging a row to a new place does */
-    def move(from: _int64, to: _int64) {
+    def move(from: long, to: long) {
         if(from == to) {
             return;
         }
@@ -112,8 +112,8 @@ stable class state_list<t> {
     /** replace everything with the items of `items` (what loading from a file or a server ends with) */
     def replace_all(items: list<t>) {
         held.clear();
-        count : _int64 = items.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = items.size();
+        for(i : long = 0; i < count; i++) {
             held.add(items.at(i));
         }
         changed();
@@ -132,8 +132,8 @@ stable class state_list<t> {
     /** the items, put in without telling anybody: for what a saved list had in its file (saved.sharp) */
     def restore(items: list<t>) {
         held.clear();
-        count : _int64 = items.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = items.size();
+        for(i : long = 0; i < count; i++) {
             held.add(items.at(i));
         }
     }

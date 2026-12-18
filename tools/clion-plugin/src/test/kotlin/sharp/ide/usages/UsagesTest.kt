@@ -81,7 +81,7 @@ class UsagesTest {
 
     @Test
     fun aFunctionOfAnInterfaceTakesTheOnesThatOverrideIt() {
-        val fromInterface = targetAt("def price() : decimal;", 5)!!
+        val fromInterface = targetAt("def price() : double;", 5)!!
         assertEquals(2, fromInterface.declarations.size)
         assertEquals(wordStarts("price"), starts(fromInterface))
         assertEquals("from the override the family is the same", starts(fromInterface), starts(targetAt("override def price()", 14)!!))

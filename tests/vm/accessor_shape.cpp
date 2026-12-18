@@ -14,11 +14,12 @@ uint32_t shape_class_id(const sharp_object *o) { return o->class_id(); }
 object_kind shape_kind(const sharp_object *o) { return o->kind(); }
 bool shape_is_old(const sharp_object *o) { return o->is_old(); }
 
-sharp_object* shape_object_field(const sharp_object *o, Int i) { return o->object_field(i); }
-int64_t shape_whole_field(const sharp_object *o, Int i) { return o->whole_field(i); }
-void shape_set_whole_field(sharp_object *o, Int i, int64_t value) { o->set_whole_field(i, value); }
-double shape_decimal_field(const sharp_object *o, Int i) { return o->decimal_field(i); }
-void shape_set_decimal_field(sharp_object *o, Int i, double value) { o->set_decimal_field(i, value); }
+// (a field by its byte offset; the kind is a constant where the runtime knows it, as here)
+sharp_object* shape_object_field(const sharp_object *o, Int at) { return o->ref_field(at); }
+int64_t shape_whole_field(const sharp_object *o, Int at) { return o->whole_field_at(at, FK_INT32); }
+void shape_set_whole_field(sharp_object *o, Int at, int64_t value) { o->set_whole_field_at(at, FK_INT32, value); }
+double shape_decimal_field(const sharp_object *o, Int at) { return o->decimal_field_at(at); }
+void shape_set_decimal_field(sharp_object *o, Int at, double value) { o->set_decimal_field_at(at, value); }
 
 sharp_object* shape_object_at(const sharp_object *o, Int i) { return o->object_at(i); }
 int64_t shape_int64_element(const sharp_object *o, Int i) { return o->element<int64_t>(i); }
@@ -26,6 +27,6 @@ void shape_set_int8_element(sharp_object *o, Int i, int8_t value) { o->element<i
 
 // the store, and the write barrier's tests: its one call is gc_remember_store, taken only when an
 // old object gets a young one
-void shape_set_object_field(sharp_object *o, Int i, sharp_object *value) { o->set_object_field(i, value); }
+void shape_set_object_field(sharp_object *o, Int at, sharp_object *value) { o->set_ref_field(at, value); }
 
 }

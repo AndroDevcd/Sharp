@@ -12,9 +12,9 @@ enum level { low, high }
 annotation ignore on field
 annotation json(name: string = "", optional: bool = false)
 annotation table(name: string) on class
-annotation route(path: string, method: string = "GET", weight: _int64 = 0 - 1) on function
-annotation graded(at: level = level.low, ratio: decimal = 1.5)
-annotation sized(small: _int8 = 7, wide: _int64 = 5000000000, flag: bool = true)
+annotation route(path: string, method: string = "GET", weight: long = 0 - 1) on function
+annotation graded(at: level = level.low, ratio: double = 1.5)
+annotation sized(small: char = 7, wide: long = 5000000000, flag: bool = true)
 annotation plain
 annotation unused_anywhere(text: string = "never read")
 annotation shape on interface
@@ -30,21 +30,21 @@ class user {
     nickname : string = "";
 
     @graded(level.high, 2.5)
-    private secret : _int64 = 7;
+    private secret : long = 7;
 
     @json(name: "n")
-    static count : _int64 = 0;
+    static count : long = 0;
 
     @plain
-    first : _int64 = 0, second = 1;
+    first : long = 0, second = 1;
 
     @sized
-    sizes : _int64 = 0;
+    sizes : long = 0;
 
     @sized(wide: 0 - 3, small: 0 - 2, flag: false)
-    other_sizes : _int64 = 0;
+    other_sizes : long = 0;
 
-    untouched : _int64 = 0;
+    untouched : long = 0;
 
     @route("/users", "POST")
     static def create(body: string) : user { return new user(); }
@@ -75,14 +75,14 @@ class box<t> {
     @ignore
     held : t?;
     @json("amount")
-    static amount : _int64 = 0;
+    static amount : long = 0;
 
     @route("/take")
     def take() : t? { return held; }
 }
 
 @route("/global")
-def global_function() : _int64 { return 1; }
+def global_function() : long { return 1; }
 
 @plain
 def generic_function<t>(value: t) : t { return value; }
@@ -90,32 +90,32 @@ def generic_function<t>(value: t) : t { return value; }
 /** carries annotations and is used by nothing: it is not in the program, and nothing goes wrong */
 class never_used {
     @unused_anywhere
-    field : _int64 = 0;
+    field : long = 0;
     @route("/nowhere")
     def nowhere() { }
 }
 
 class playground {
-    a : _int64 = 0;
-    private hidden : _int64 = 0;
-    static shared : _int64 = 0;
+    a : long = 0;
+    private hidden : long = 0;
+    static shared : long = 0;
     def work() { }
 }
 
 annotation path(name: string) on param
 annotation body on param
-annotation tags(names: string[], weights: _int64[] = { 1, 2 }, levels: level[] = { }, flags: bool[] = { true })
+annotation tags(names: string[], weights: long[] = { 1, 2 }, levels: level[] = { }, flags: bool[] = { true })
 alias path as part;
 alias plain as bare_mark;
 
 class api {
     made_with : string = "";
 
-    api(@path("made") with: string, plain_one: _int64) { made_with = with; }
+    api(@path("made") with: string, plain_one: long) { made_with = with; }
 
-    def user(@path("id") id: _int64, quick: bool, @body @plain text: string) : string { return text; }
+    def user(@path("id") id: long, quick: bool, @body @plain text: string) : string { return text; }
 
-    static def all(@part("page") page: _int64) : _int64 { return page; }
+    static def all(@part("page") page: long) : long { return page; }
 
     @tags({ "slow", "net" })
     def tagged() { }
@@ -134,7 +134,7 @@ class crate<t> {
 def function_of(name: string) : function_info { return reflect.of<api>().function(name)!!; }
 
 // what an annotation carries: a and b both carry `stamp`, b carries `deep_carrier`, which carries `bottom`
-annotation stamp(n: _int64 = 1)
+annotation stamp(n: long = 1)
 annotation dot
 annotation words(names: string[] = { "x" })
 annotation cross
@@ -155,7 +155,7 @@ class carrying {
     @hidden_field three : string = "";
     @stamp @stamp(1) four : string = "";
     free : string = "";
-    def work(@carrier_a first: _int64) { }
+    def work(@carrier_a first: long) { }
 }
 
 def carrying_field(name: string) : field_info { return reflect.of<carrying>().field(name)!!; }
@@ -385,14 +385,14 @@ tests "suite.library.annotations" {
         }
         test "it knows its type, its place and its function" {
             first := function_of("user").parameter(0)!!;
-            expect_true(first.place == 0 && first.type.name == "_int64" && first.owner.name == "user");
-            expect_true(first.to_string()!! == "parameter 0 of suite.library.annotations#api.user : _int64");
+            expect_true(first.place == 0 && first.type.name == "long" && first.owner.name == "user");
+            expect_true(first.to_string()!! == "parameter 0 of suite.library.annotations#api.user : long");
         }
         test "of a static function, of a constructor, of a function of a generic class" {
             expect_true(function_of("all").parameter(0)!!.find<path>()!!.name == "page");
             found := "";
             constructors := reflect.of<api>().constructors();
-            for(i : _int64 = 0; i < constructors.size(); i++) {
+            for(i : long = 0; i < constructors.size(); i++) {
                 if(constructors.at(i).parameters.size() == 2) { found = constructors.at(i).parameter(0)!!.find<path>()!!.name; }
             }
             expect_true(found == "made");
@@ -441,7 +441,7 @@ tests "suite.library.annotations" {
         test "made by hand" {
             names := new string[1];
             names[0] = "one";
-            made := new tags(names, new _int64[0], new level[0], new bool[0]);
+            made := new tags(names, new long[0], new level[0], new bool[0]);
             expect_true(sizeof(made.names) == 1 && made.names[0] == "one");
         }
     }
@@ -541,6 +541,6 @@ tests "suite.library.annotations" {
 
     tests "functions_of_no_class" {
         test "one of a module is in the program with its annotation" { expect_true(global_function() == 1); }
-        test "a generic function compiles with one" { expect_true(generic_function<_int64>(4) == 4); }
+        test "a generic function compiles with one" { expect_true(generic_function<long>(4) == 4); }
     }
 }

@@ -47,7 +47,7 @@ import (
  */
 
 /** is this the class the compiler wrote for `mock<t>()` of a class? */
-def is_class_stand_in(declared: sharp_class) : _int64 {
+def is_class_stand_in(declared: sharp_class) : long {
     return declared.unit.stands_in_for_class == 1 && declared.kind == D_CLASS && declared.owner == null;
 }
 
@@ -60,10 +60,10 @@ def is_class_stand_in(declared: sharp_class) : _int64 {
  */
 def add_bodies_to_stand_in_for(prog: sharp_program, declared: sharp_class, above: list<sharp_function>) {
     from : sharp_class? = declared.base_class;
-    for(depth : _int64 = 0; from != null && depth < 64; depth++) {
+    for(depth : long = 0; from != null && depth < 64; depth++) {
         ensure_members(prog, from!!);
         resolve_bases(prog, from!!);
-        for(i : _int64 = 0; i < from!!.functions.size(); i++) {
+        for(i : long = 0; i < from!!.functions.size(); i++) {
             function := from!!.functions.at(i);
             if(function.kind != D_FUNCTION || !function.has_body()) { continue; }
             if(function.has(FLAG_STATIC) || function.has(FLAG_NATIVE) || function.has(FLAG_PRIVATE) || function.is_generic()) { continue; }
@@ -81,7 +81,7 @@ def open_for_stand_in(target: sharp_function) {
 /**
  * A CLASS WITH TYPE PARAMETERS THAT A STAND-IN IS WRITTEN FOR
  *
- *      class store<t> { def count() : _int64 { ... } }
+ *      class store<t> { def count() : long { ... } }
  *      orders := mock<store<order>>();         writes  mock_of_store<t> base store<t>
  *
  * The stand-in's own instance - `mock_of_store<order>` - is made when the
@@ -101,14 +101,14 @@ def open_instance_for_stand_in(declared: sharp_class) {
     if(declared.type_arguments == null || declared.kind != D_CLASS) { return; }
     wanted : string = "mock_of_" + declared.written.name;
     classes := declared.written.module.classes;
-    for(i : _int64 = 0; i < classes.size(); i++) {
+    for(i : long = 0; i < classes.size(); i++) {
         holder := classes.at(i);
         if(holder.name != wanted || !is_class_stand_in(holder)) { continue; }
-        for(j : _int64 = 0; j < declared.functions.size(); j++) {
+        for(j : long = 0; j < declared.functions.size(); j++) {
             function := declared.functions.at(j);
             if(function.kind != D_FUNCTION || !function.has_body()) { continue; }
             if(function.has(FLAG_STATIC) || function.has(FLAG_NATIVE) || function.has(FLAG_PRIVATE) || function.is_generic()) { continue; }
-            for(k : _int64 = 0; k < holder.functions.size(); k++) {
+            for(k : long = 0; k < holder.functions.size(); k++) {
                 written := holder.functions.at(k);
                 if(written.kind == D_FUNCTION && written.has(FLAG_OVERRIDE) && written.name == function.name
                    && written.parameters.size() == function.parameters.size()) {

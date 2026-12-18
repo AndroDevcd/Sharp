@@ -9,7 +9,7 @@ import (
 /**
  * DEAD LOOPS: a counting loop that does nothing is not run
  *
- *      for(i : _int64 = 0; i < 1000000; i++) { a += i + 3; }      `a` read by nothing after it
+ *      for(i : long = 0; i < 1000000; i++) { a += i + 3; }      `a` read by nothing after it
  *
  * Dead code (passes/removal/dead_code.sharp) takes the sum out - nothing reads `a` - but never a
  * loop: a loop's jumps are effects there, because a loop in general may not END, and removing one
@@ -45,11 +45,11 @@ import (
  *      C++ comparison: the C++ pass_dead_code removes whole loops whose results are unused,
  *      assuming every loop ends; this pass removes only the ones that are shown to.
  */
-def remove_dead_loops(analyses: function_analyses) : _int64 {
+def remove_dead_loops(analyses: function_analyses) : long {
     code := analyses.code;
     if(code.tries.size() > 0) { return 0; }
-    done : _int64 = 0;
-    for(round : _int64 = 0; round < 16; round++) {
+    done : long = 0;
+    for(round : long = 0; round < 16; round++) {
         if(!remove_one_dead_loop(analyses)) { return done; }
         done++;
     }
@@ -62,8 +62,8 @@ def remove_one_dead_loop(analyses: function_analyses) : bool {
     graph := analyses.graph();
     forest := find_loops(graph);
     if(forest.valid == 0) { return false; }
-    for(l : _int64 = 0; l < forest.count; l++) {
-        leave_at : _int64 = dead_loop_exit(analyses, code, graph, forest, l);
+    for(l : long = 0; l < forest.count; l++) {
+        leave_at : long = dead_loop_exit(analyses, code, graph, forest, l);
         if(leave_at < 0) { continue; }
         leave := code.instructions.at(leave_at);
         leave.kind = IR_JUMP;
@@ -75,25 +75,25 @@ def remove_one_dead_loop(analyses: function_analyses) : bool {
 }
 
 /** the index of the `jump_unless` that leaves loop `l` when the loop is dead (the header says when), else -1 */
-def dead_loop_exit(analyses: function_analyses, code: ir_function, graph: flow_graph, forest: loop_forest, l: _int64) : _int64 {
-    header : _int64 = forest.headers.at(l);
+def dead_loop_exit(analyses: function_analyses, code: ir_function, graph: flow_graph, forest: loop_forest, l: long) : long {
+    header : long = forest.headers.at(l);
     // ---- the shape (as passes/control/loop_closed_form.sharp asks for it)
     if(forest.first_block(l) != header || forest.size(l) < 2) { return 0 - 1; }
-    last_block : _int64 = forest.last_block(l);
+    last_block : long = forest.last_block(l);
     if(forest.size(l) != last_block - header + 1) { return 0 - 1; }
     if(graph.ends[header] - graph.starts[header] < 2) { return 0 - 1; }
-    leave_at : _int64 = graph.ends[header] - 1;
+    leave_at : long = graph.ends[header] - 1;
     leave := code.instructions.at(leave_at);
     if(leave.kind != IR_JUMP_UNLESS || graph.jumps_to[header] < 0 || forest.has(l, graph.jumps_to[header])) { return 0 - 1; }
     if(graph.falls_to[header] != header + 1) { return 0 - 1; }
     test := code.instructions.at(leave_at - 1);
     if(test.kind != IR_INT_COMPARE || test.number != CMP_LT || test.target != leave.first) { return 0 - 1; }
-    counter : _int64 = test.first;
-    bound : _int64 = test.second;
+    counter : long = test.first;
+    bound : long = test.second;
     if(counter < 0 || bound < 0 || counter == bound || counter == test.target) { return 0 - 1; }
     if(code.slot_kinds.at(counter) != SLOT_INT || code.slot_kinds.at(bound) != SLOT_INT) { return 0 - 1; }
     bound_from_header : bool = false;
-    for(i : _int64 = graph.starts[header]; i < leave_at - 1; i++) {
+    for(i : long = graph.starts[header]; i < leave_at - 1; i++) {
         at := code.instructions.at(i);
         if(at.kind == IR_LABEL || at.kind == IR_LINE || at.kind == IR_NOP) { continue; }
         if(at.kind != IR_INT_CONSTANT || at.target == counter || at.target < 0) { return 0 - 1; }
@@ -102,21 +102,21 @@ def dead_loop_exit(analyses: function_analyses, code: ir_function, graph: flow_g
     // (`int_compare lt %2, %1, %2`: the test's answer goes into the bound's own slot - fine when the
     //  header puts the constant back there every round, which is what is compared then)
     if(bound == test.target && !bound_from_header) { return 0 - 1; }
-    body_from : _int64 = graph.starts[header + 1];
-    body_to : _int64 = graph.ends[last_block];
-    for(b : _int64 = header + 1; b <= last_block; b++) {
+    body_from : long = graph.starts[header + 1];
+    body_to : long = graph.ends[last_block];
+    for(b : long = header + 1; b <= last_block; b++) {
         if(graph.first_predecessor[b + 1] - graph.first_predecessor[b] != 1) { return 0 - 1; }
     }
     back := code.instructions.at(body_to - 1);
     if(back.kind != IR_JUMP || graph.jumps_to[last_block] != header) { return 0 - 1; }
 
     // ---- the body: no effect, the counter +1 exactly once, the bound untouched
-    steps : _int64 = 0;
-    for(i : _int64 = body_from; i < body_to - 1; i++) {
+    steps : long = 0;
+    for(i : long = body_from; i < body_to - 1; i++) {
         made := code.instructions.at(i);
         if(made.kind == IR_LABEL || made.kind == IR_LINE || made.kind == IR_NOP) { continue; }
         if(has_effect(made)) { return 0 - 1; }
-        written : _int64 = slot_written(made);
+        written : long = slot_written(made);
         if(written == bound) { return 0 - 1; }
         if(written == counter) {
             if(made.kind != IR_INT_IMMEDIATE || made.number != ARITH_ADD || made.first != counter || made.detail != 1) { return 0 - 1; }
@@ -130,8 +130,8 @@ def dead_loop_exit(analyses: function_analyses, code: ir_function, graph: flow_g
     after := new slot_set(live.slots);
     live.load_out(graph.jumps_to[header], after);
     step_back_over_block(live, graph.jumps_to[header], after);
-    for(i : _int64 = graph.starts[header]; i < body_to; i++) {
-        written : _int64 = slot_written(code.instructions.at(i));
+    for(i : long = graph.starts[header]; i < body_to; i++) {
+        written : long = slot_written(code.instructions.at(i));
         if(written >= 0 && (written >= live.slots || after.has(written))) { return 0 - 1; }
     }
     return leave_at;

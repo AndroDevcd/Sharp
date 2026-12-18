@@ -21,7 +21,7 @@ class counter_screen base composable {
 }
 
 /** one row of a list: its words and a Delete button that says which row it was */
-def item_row(n: _int64, removed: state<_int64>) {
+def item_row(n: long, removed: state<long>) {
     row(modifier().tag("row_" + n)) {
         text("item " + n);
         button("Delete") { removed.value = n + 1; };
@@ -32,8 +32,8 @@ def item_row(n: _int64, removed: state<_int64>) {
 class to_list base route { }
 
 class to_item base route {
-    number : _int64;
-    to_item(n: _int64) { number = n; }
+    number : long;
+    to_item(n: long) { number = n; }
 }
 
 class two_screens base composable {
@@ -241,7 +241,7 @@ tests "suite.library.guikit.testing" {
             lazy_column(modifier().fill()) {
                 item {
                     column {
-                        for(i : _int64 = 0; i < 60; i++) {
+                        for(i : long = 0; i < 60; i++) {
                             text("row " + i, modifier().height(40));
                         }
                         button("At the bottom", modifier().tag("bottom")) { picked.value = 1; };
@@ -301,7 +301,7 @@ tests "suite.library.guikit.testing" {
         removed := gui.state(0);
         set_content {
             column(modifier().tag("list")) {
-                for(i : _int64 = 0; i < 3; i++) {
+                for(i : long = 0; i < 3; i++) {
                     item_row(i, removed);
                 }
                 button("Save", modifier().tag("save")) { };
@@ -330,7 +330,7 @@ tests "suite.library.guikit.testing" {
         picked := gui.state(0 - 1);
         set_content {
             lazy_column(modifier().fill().tag("inbox")) {
-                items(500) { i: _int64 ->
+                items(500) { i: long ->
                     text("mail " + i, modifier().tag("mail_" + i).height(40).click { picked.value = i; });
                 };
             };
@@ -686,11 +686,11 @@ tests "suite.library.guikit.testing" {
 }
 
 refused_outside : string = "";      // what set_content said among a group's lines
-left_fired : _int64 = 0;            // 1: the timer of "a screen, and a timer it started" rang
+left_fired : long = 0;            // 1: the timer of "a screen, and a timer it started" rang
 screen_up_at_end : bool = false;    // was the screen up when the step given between two set_content ran?
 
 held_model : ticking_model? = null;  // the model of "a view model's timer ...", for the test after it
-ticks_left : _int64 = 0;
+ticks_left : long = 0;
 
 /** a view model with a clock of its own: it counts the seconds once started */
 class ticking_model {

@@ -10,76 +10,76 @@ import ( std.testing )
  */
 
 class pair_of_numbers {
-    first : decimal = 0;
-    second : decimal = 0;
+    first : double = 0;
+    second : double = 0;
 
-    pair_of_numbers(a: decimal, b: decimal) {
+    pair_of_numbers(a: double, b: double) {
         first = a;
         second = b;
     }
 }
 
 // ---- parameters
-def no_parameters(): decimal { return 42; }
-def one_parameter(a: decimal): decimal { return a + 1; }
-def two_parameters(a: decimal, b: decimal): decimal { return a * 10 + b; }
-def six_parameters(a: decimal, b: decimal, c: decimal, d: decimal, e: decimal, f: decimal): decimal {
+def no_parameters(): double { return 42; }
+def one_parameter(a: double): double { return a + 1; }
+def two_parameters(a: double, b: double): double { return a * 10 + b; }
+def six_parameters(a: double, b: double, c: double, d: double, e: double, f: double): double {
     return a * 100000 + b * 10000 + c * 1000 + d * 100 + e * 10 + f;
 }
-def string_parameter(s: string): decimal { return s.size(); }
-def boxed_parameter(n: int): decimal { return n.value * 2; }
-def object_parameter(p: pair_of_numbers): decimal { return p.first + p.second; }
-def array_parameter(numbers: decimal[]): decimal {
-    total : decimal = 0;
-    for(i : decimal = 0; i < sizeof(numbers); i++) {
+def string_parameter(s: string): double { return s.size(); }
+def boxed_parameter(n: int_ref): double { return n.value * 2; }
+def object_parameter(p: pair_of_numbers): double { return p.first + p.second; }
+def array_parameter(numbers: double[]): double {
+    total : double = 0;
+    for(i : double = 0; i < sizeof(numbers); i++) {
         total += numbers[i];
     }
     return total;
 }
-def mixed_parameters(scale: decimal, label: string, p: pair_of_numbers, numbers: decimal[]): decimal {
+def mixed_parameters(scale: double, label: string, p: pair_of_numbers, numbers: double[]): double {
     return scale * (label.size() + p.first + numbers[0]);
 }
 
 // ---- a parameter is a copy of a number, but the same object
-def change_number(a: decimal): decimal {
+def change_number(a: double): double {
     a = a + 100;
     return a;
 }
 def change_object(p: pair_of_numbers) {
     p.first = 99;
 }
-def change_array(numbers: decimal[]) {
+def change_array(numbers: double[]) {
     numbers[0] = 77;
 }
 
 // ---- return values
-def returns_var(): decimal { return 2.5; }
-def returns_int8(a: decimal): _int8 { return a; }
-def returns_uint8(a: decimal): _uint8 { return a; }
-def returns_int16(a: decimal): _int16 { return a; }
-def returns_int32(a: decimal): _int32 { return a; }
-def returns_boxed_int(a: decimal): int { return new int(a); }
-def returns_boxed_double(a: decimal): double { return new double(a); }
-def returns_string(times: decimal): string {
+def returns_var(): double { return 2.5; }
+def returns_int8(a: double): char { return a; }
+def returns_uint8(a: double): uchar { return a; }
+def returns_int16(a: double): short { return a; }
+def returns_int32(a: double): int { return a; }
+def returns_boxed_int(a: double): int_ref { return new int_ref(a); }
+def returns_boxed_double(a: double): double_ref { return new double_ref(a); }
+def returns_string(times: double): string {
     s : string = "";
-    for(i : decimal = 0; i < times; i++) {
+    for(i : double = 0; i < times; i++) {
         s = s + "ab";
     }
     return s;
 }
-def returns_object(a: decimal, b: decimal): pair_of_numbers { return new pair_of_numbers(a, b); }
-def returns_array(length: decimal): decimal[] {
-    numbers : decimal[] = new decimal[length];
-    for(i : decimal = 0; i < length; i++) {
+def returns_object(a: double, b: double): pair_of_numbers { return new pair_of_numbers(a, b); }
+def returns_array(length: double): double[] {
+    numbers : double[] = new double[length];
+    for(i : double = 0; i < length; i++) {
         numbers[i] = i * i;
     }
     return numbers;
 }
 def returns_null(): pair_of_numbers? { return null; }
 
-calls_made : decimal = 0;
+calls_made : double = 0;
 def returns_nothing() { calls_made++; }
-def returns_nothing_early(stop: decimal) {
+def returns_nothing_early(stop: double) {
     if(stop) {
         return;
     }
@@ -87,24 +87,24 @@ def returns_nothing_early(stop: decimal) {
 }
 
 // ---- overloads chosen by the number of parameters
-def count_of(): decimal { return 0; }
-def count_of(a: decimal): decimal { return 1; }
-def count_of(a: decimal, b: decimal): decimal { return 2; }
-def count_of(a: decimal, b: decimal, c: decimal): decimal { return 3; }
+def count_of(): double { return 0; }
+def count_of(a: double): double { return 1; }
+def count_of(a: double, b: double): double { return 2; }
+def count_of(a: double, b: double, c: double): double { return 3; }
 
 // ---- overloads chosen by the types of the parameters
-def kind_of(a: decimal): decimal { return 1; }
-def kind_of(s: string): decimal { return 10; }
-def kind_of(p: pair_of_numbers): decimal { return 20; }
-def kind_of(s: string, a: decimal): decimal { return 30; }
-def kind_of(a: decimal, s: string): decimal { return 40; }
-def kind_of(numbers: decimal[]): decimal { return 50; }
-def kind_of(p: pair_of_numbers, q: pair_of_numbers): decimal { return 60; }
+def kind_of(a: double): double { return 1; }
+def kind_of(s: string): double { return 10; }
+def kind_of(p: pair_of_numbers): double { return 20; }
+def kind_of(s: string, a: double): double { return 30; }
+def kind_of(a: double, s: string): double { return 40; }
+def kind_of(numbers: double[]): double { return 50; }
+def kind_of(p: pair_of_numbers, q: pair_of_numbers): double { return 60; }
 
 // ---- a text literal beside a class built from text: the string is the exact match, the class a conversion
 class path_like {
     text : string;
-    path_like(text: _int8[]) { self->text = new string(text); }
+    path_like(text: char[]) { self->text = new string(text); }
     path_like(text: string) { self->text = text; }
 }
 /** the rows of one test: every row that called the wrong function, by name */
@@ -120,13 +120,13 @@ class saver {
     def keep(path: string) : string { return "string"; }
     def keep(anything: object) : string { return "object"; }
     def raw(path: string) : string { return "string"; }
-    def raw(characters: _int8[]) : string { return "_int8[]"; }
-    def two(path: string, times: _int64) : string { return "string"; }
-    def two(target: path_like, times: _int64) : string { return "path_like"; }
+    def raw(characters: char[]) : string { return "char[]"; }
+    def two(path: string, times: long) : string { return "string"; }
+    def two(target: path_like, times: long) : string { return "path_like"; }
 }
 
 // ---- early return
-def sign(a: decimal): decimal {
+def sign(a: double): double {
     if(a < 0) {
         return 0 - 1;
     }
@@ -135,15 +135,15 @@ def sign(a: decimal): decimal {
     }
     return 1;
 }
-def first_index_of(numbers: decimal[], wanted: decimal): decimal {
-    for(i : decimal = 0; i < sizeof(numbers); i++) {
+def first_index_of(numbers: double[], wanted: double): double {
+    for(i : double = 0; i < sizeof(numbers); i++) {
         if(numbers[i] == wanted) {
             return i;
         }
     }
     return 0 - 1;
 }
-def grade(score: decimal): string {
+def grade(score: double): string {
     if(score >= 90) { return "A"; }
     else if(score >= 80) { return "B"; }
     else if(score >= 70) { return "C"; }
@@ -151,25 +151,25 @@ def grade(score: decimal): string {
 }
 
 // ---- functions calling functions
-def square(a: decimal): decimal { return a * a; }
-def sum_of_squares(a: decimal, b: decimal): decimal { return square(a) + square(b); }
-def hypotenuse_squared(a: decimal, b: decimal): decimal { return sum_of_squares(a, b); }
-def largest(a: decimal, b: decimal): decimal {
+def square(a: double): double { return a * a; }
+def sum_of_squares(a: double, b: double): double { return square(a) + square(b); }
+def hypotenuse_squared(a: double, b: double): double { return sum_of_squares(a, b); }
+def largest(a: double, b: double): double {
     if(a > b) { return a; }
     return b;
 }
-def largest_of_three(a: decimal, b: decimal, c: decimal): decimal { return largest(largest(a, b), c); }
-def used_before_declared(a: decimal): decimal { return declared_later(a) + 1; }
-def declared_later(a: decimal): decimal { return a * 3; }
+def largest_of_three(a: double, b: double, c: double): double { return largest(largest(a, b), c); }
+def used_before_declared(a: double): double { return declared_later(a) + 1; }
+def declared_later(a: double): double { return a * 3; }
 
 // ---- expression-bodied functions
 //      `:=` works the result type out from the expression, and a number worked
 //      out that way is an int OBJECT (the same as `z := 1;`), read with .value
-def twice(x: decimal) := x * 2;
-def thrice(x: decimal): decimal = x * 3;
-def twice_plus_thrice(x: decimal): decimal = twice(x).value + thrice(x);
+def twice(x: double) := x * 2;
+def thrice(x: double): double = x * 3;
+def twice_plus_thrice(x: double): double = twice(x).value + thrice(x);
 def greeting(name: string): string = "hello " + name;
-def make_pair(a: decimal): pair_of_numbers = new pair_of_numbers(a, a + 1);
+def make_pair(a: double): pair_of_numbers = new pair_of_numbers(a, a + 1);
 
 tests "suite.functions.basics" {
     // ---- parameters
@@ -179,14 +179,14 @@ tests "suite.functions.basics" {
     test "six parameters keep their order" { expect(six_parameters(1, 2, 3, 4, 5, 6)).should_be(123456); }
     test "a string parameter" { expect(string_parameter("hello")).should_be(5); }
     test "an empty string parameter" { expect(string_parameter("")).should_be(0); }
-    test "a boxed int parameter" { expect(boxed_parameter(new int(21))).should_be(42); }
+    test "a boxed int parameter" { expect(boxed_parameter(new int_ref(21))).should_be(42); }
     test "an object parameter" { expect(object_parameter(new pair_of_numbers(30, 12))).should_be(42); }
-    test "an array parameter" { expect(array_parameter(new decimal[] { 1, 2, 3, 4 })).should_be(10); }
-    test "parameters of four different types" { expect(mixed_parameters(2, "abc", new pair_of_numbers(10, 0), new decimal[] { 7 })).should_be(40); }
+    test "an array parameter" { expect(array_parameter(new double[] { 1, 2, 3, 4 })).should_be(10); }
+    test "parameters of four different types" { expect(mixed_parameters(2, "abc", new pair_of_numbers(10, 0), new double[] { 7 })).should_be(40); }
 
     // ---- an expression as an argument is evaluated before the call
     test "an expression as an argument" {
-        x : decimal = 5;
+        x : double = 5;
         expect(one_parameter(x * 2 + 1)).should_be(12);
     }
     test "a call as an argument" { expect(one_parameter(one_parameter(one_parameter(0)))).should_be(3); }
@@ -195,7 +195,7 @@ tests "suite.functions.basics" {
 
     // ---- numbers are copied into a parameter, objects and arrays are shared
     test "the function sees its own copy, and the caller's variable is unchanged" {
-        n : decimal = 1;
+        n : double = 1;
         expect(change_number(n)).named("in the function").should_be(101);
         expect(n).named("the caller's variable").should_be(1);
     }
@@ -206,7 +206,7 @@ tests "suite.functions.basics" {
         expect(shared.second).named("the other field").should_be(2);
     }
     test "a function can change the caller's array, only the element it assigned" {
-        numbers : decimal[] = new decimal[] { 1, 2, 3 };
+        numbers : double[] = new double[] { 1, 2, 3 };
         change_array(numbers);
         expect(numbers[0]).named("the element assigned").should_be(77);
         expect(numbers[1]).named("the next element").should_be(2);
@@ -217,29 +217,29 @@ tests "suite.functions.basics" {
     test "return a var, used in an expression" { expect(returns_var() * 4 + 1).should_be(11); }
 
     // ---- sized return values wrap around
-    test "_int8 holds 100" { expect(returns_int8(100)).should_be(100); }
-    test "_int8 holds 127" { expect(returns_int8(127)).should_be(127); }
-    test "_int8: 128 wraps to -128" { expect(returns_int8(128)).should_be(0 - 128); }
-    test "_int8: 200 wraps to -56" { expect(returns_int8(200)).should_be(0 - 56); }
-    test "_int8: 256 wraps to 0" { expect(returns_int8(256)).should_be(0); }
-    test "_int8 drops the fraction" { expect(returns_int8(3.75)).should_be(3); }
-    test "_uint8 holds 255" { expect(returns_uint8(255)).should_be(255); }
-    test "_uint8: 256 wraps to 0" { expect(returns_uint8(256)).should_be(0); }
-    test "_uint8: 300 wraps to 44" { expect(returns_uint8(300)).should_be(44); }
-    test "_int16 holds 32767" { expect(returns_int16(32767)).should_be(32767); }
-    test "_int16: 32768 wraps to -32768" { expect(returns_int16(32768)).should_be(0 - 32768); }
-    test "_int16: 70000 wraps to 4464" { expect(returns_int16(70000)).should_be(4464); }
-    test "_int32 holds 2147483647" { expect(returns_int32(2147483647)).should_be(2147483647); }
-    test "_int32: 2147483648 wraps to -2147483648" { expect(returns_int32(2147483648)).should_be(0 - 2147483648); }
-    test "_int32: 4294967296 wraps to 0" { expect(returns_int32(4294967296)).should_be(0); }
-    test "_int32 drops the fraction" { expect(returns_int32(9.99)).should_be(9); }
+    test "char holds 100" { expect(returns_int8(100)).should_be(100); }
+    test "char holds 127" { expect(returns_int8(127)).should_be(127); }
+    test "char: 128 wraps to -128" { expect(returns_int8(128)).should_be(0 - 128); }
+    test "char: 200 wraps to -56" { expect(returns_int8(200)).should_be(0 - 56); }
+    test "char: 256 wraps to 0" { expect(returns_int8(256)).should_be(0); }
+    test "char drops the fraction" { expect(returns_int8(3.75)).should_be(3); }
+    test "uchar holds 255" { expect(returns_uint8(255)).should_be(255); }
+    test "uchar: 256 wraps to 0" { expect(returns_uint8(256)).should_be(0); }
+    test "uchar: 300 wraps to 44" { expect(returns_uint8(300)).should_be(44); }
+    test "short holds 32767" { expect(returns_int16(32767)).should_be(32767); }
+    test "short: 32768 wraps to -32768" { expect(returns_int16(32768)).should_be(0 - 32768); }
+    test "short: 70000 wraps to 4464" { expect(returns_int16(70000)).should_be(4464); }
+    test "int holds 2147483647" { expect(returns_int32(2147483647)).should_be(2147483647); }
+    test "int: 2147483648 wraps to -2147483648" { expect(returns_int32(2147483648)).should_be(0 - 2147483648); }
+    test "int: 4294967296 wraps to 0" { expect(returns_int32(4294967296)).should_be(0); }
+    test "int drops the fraction" { expect(returns_int32(9.99)).should_be(9); }
 
     // ---- boxed return values are objects; .value is the number
     test "return an int object" { expect(returns_boxed_int(7).value).should_be(7); }
     test "an int object holds a whole number" { expect(returns_boxed_int(7.9).value).should_be(7); }
     test "return a double object" { expect(returns_boxed_double(1.25).value).should_be(1.25); }
     test "keep the int object in a variable" {
-        boxed : int = returns_boxed_int(40);
+        boxed : int_ref = returns_boxed_int(40);
         expect(boxed.value + 2).should_be(42);
     }
     test "a boxed result is an object" { expect_not_null(returns_boxed_int(1)); }
@@ -254,7 +254,7 @@ tests "suite.functions.basics" {
     }
     test "use a returned object without a variable" { expect(returns_object(8, 9).second).should_be(9); }
     test "return an array" {
-        squares : decimal[] = returns_array(5);
+        squares : double[] = returns_array(5);
         expect(sizeof(squares)).named("its length").should_be(5);
         expect(squares[0]).named("first element").should_be(0);
         expect(squares[4]).named("last element").should_be(16);
@@ -290,7 +290,7 @@ tests "suite.functions.basics" {
 
     // ---- overloads: chosen by the types of the arguments
     tests "overloads_by_type" {
-        y : decimal;
+        y : double;
         word : string;
         before_each {
             y = 3;
@@ -303,7 +303,7 @@ tests "suite.functions.basics" {
         test "overload with an object" { expect(kind_of(new pair_of_numbers(1, 2))).should_be(20); }
         test "overload with (string, number)" { expect(kind_of(word, y)).should_be(30); }
         test "overload with (number, string)" { expect(kind_of(y, word)).should_be(40); }
-        test "overload with an array" { expect(kind_of(new decimal[] { 1, 2 })).should_be(50); }
+        test "overload with an array" { expect(kind_of(new double[] { 1, 2 })).should_be(50); }
         test "overload with two objects" {
             first := new pair_of_numbers(1, 2);
             second := new pair_of_numbers(3, 4);
@@ -320,7 +320,7 @@ tests "suite.functions.basics" {
         rows.check("a value of the class: the class", one.save(new path_like("out.txt")), "path_like");
         rows.check("a string variable: string", one.save(word), "string");
         rows.check("a literal: string over object", one.keep("out.txt"), "string");
-        rows.check("a literal: _int8[] as it is, over string", one.raw("out.txt"), "_int8[]");
+        rows.check("a literal: char[] as it is, over string", one.raw("out.txt"), "char[]");
         rows.check("a literal and a number: string", one.two("out.txt", 2), "string");
         expect(rows.wrong).should_be("");
     }
@@ -330,8 +330,8 @@ tests "suite.functions.basics" {
     test "sign of zero" { expect(sign(0)).should_be(0); }
     test "sign of a positive number" { expect(sign(12)).should_be(1); }
     tests "return_from_a_loop" {
-        haystack : decimal[];
-        before_each { haystack = new decimal[] { 4, 8, 15, 16, 23, 42 }; }
+        haystack : double[];
+        before_each { haystack = new double[] { 4, 8, 15, 16, 23, 42 }; }
 
         test "return from inside a loop: first element" { expect(first_index_of(haystack, 4)).should_be(0); }
         test "return from inside a loop: in the middle" { expect(first_index_of(haystack, 16)).should_be(3); }
@@ -364,8 +364,8 @@ tests "suite.functions.basics" {
 
     // ---- the same function called many times
     test "100 calls in a loop" {
-        total : decimal = 0;
-        for(i : decimal = 1; i <= 100; i++) {
+        total : double = 0;
+        for(i : double = 1; i <= 100; i++) {
             total += twice(i).value;
         }
         expect(total).should_be(10100);

@@ -21,15 +21,15 @@ class names {
     };
 
     /** the name of user `id`: a first name and the number */
-    static def user_name(id: _int64) : string {
+    static def user_name(id: long) : string {
         return FIRST[id % sizeof(FIRST)] + id;
     }
 
     /** a text of `count` words, picked by `seed` (the same seed gives the same text) */
-    static def text_of(seed: _int64, count: _int64) : string {
+    static def text_of(seed: long, count: long) : string {
         text : string = "";
-        step : _int64 = seed;
-        for(i : _int64 = 0; i < count; i++) {
+        step : long = seed;
+        for(i : long = 0; i < count; i++) {
             step = (step * 1103515245 + 12345) & 0x7fffffff;
             if(i > 0) { text = text + " "; }
             text = text + WORDS[(step >> 8) % sizeof(WORDS)];

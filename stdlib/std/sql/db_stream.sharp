@@ -19,12 +19,12 @@ import ( std.io, std.net )
  */
 class db_stream {
     private wire : connection;
-    private buffer : _int8[] = new _int8[16384];
-    private first : _int64 = 0;                 // the next unread byte
-    private last : _int64 = 0;                  // after the last byte held
+    private buffer : char[] = new char[16384];
+    private first : long = 0;                 // the next unread byte
+    private last : long = 0;                  // after the last byte held
     private broken : bool = false;
-    private total_in : _int64 = 0;
-    private total_out : _int64 = 0;
+    private total_in : long = 0;
+    private total_out : long = 0;
 
     db_stream(wire: connection) {
         self->wire = wire;
@@ -37,14 +37,14 @@ class db_stream {
     def use_wire(other: connection) { wire = other; }
 
     def is_broken() : bool { return broken; }
-    def bytes_read() : _int64 { return total_in; }
-    def bytes_written() : _int64 { return total_out; }
+    def bytes_read() : long { return total_in; }
+    def bytes_written() : long { return total_out; }
 
     /** how many bytes are held that were read but not taken */
-    def held() : _int64 { return last - first; }
+    def held() : long { return last - first; }
 
     /** give up a read or write after this long (0: never); no effect on a wire that is not a tcp_socket or tls_socket */
-    def set_timeout(milliseconds: _int64) {
+    def set_timeout(milliseconds: long) {
         if(wire is tcp_socket) { (wire as tcp_socket).set_timeout(milliseconds); }
         else if(wire is tls_socket) { (wire as tls_socket).set_timeout(milliseconds); }
     }
@@ -55,23 +55,23 @@ class db_stream {
     }
 
     /** read from the wire until `count` bytes are held; false (soft) when the time ran out first */
-    private def fill(count: _int64, soft: bool) : bool {
+    private def fill(count: long, soft: bool) : bool {
         if(broken) { throw new db_connection_lost("the connection is closed"); }
         if(count < 0) { throw new db_protocol_error("a negative length was asked for"); }
         if(last - first >= count) { return true; }
         if(first == last) { first = 0; last = 0; }
         if(first + count > sizeof(buffer)) {
             // not enough room behind what is held: move it to a buffer of its own (bigger when the message is)
-            size : _int64 = sizeof(buffer);
+            size : long = sizeof(buffer);
             if(count + 4096 > size) { size = count + 4096; }
-            fresh := new _int8[size];
+            fresh := new char[size];
             if(last > first) { memcopy(buffer, fresh, 0, first, last); }
             last = last - first;
             first = 0;
             buffer = fresh;
         }
         while(last - first < count) {
-            part : _int8[] = new _int8[0];
+            part : char[] = new char[0];
             try {
                 part = wire.read(sizeof(buffer) - last);
             } catch(problem: socket_timeout) {
@@ -93,38 +93,38 @@ class db_stream {
     }
 
     /** wait until `count` bytes are held, for as long as the timeout allows: false when it ran out (nothing is lost) */
-    def wait_for(count: _int64) : bool {
+    def wait_for(count: long) : bool {
         return fill(count, true);
     }
 
     /** take exactly `count` bytes (an empty array for 0) */
-    def take(count: _int64) : _int8[] {
+    def take(count: long) : char[] {
         fill(count, false);
-        made := new _int8[count];
+        made := new char[count];
         if(count > 0) { memcopy(buffer, made, 0, first, first + count); }
         first = first + count;
         return made;
     }
 
     /** one byte, 0 to 255 */
-    def take_byte() : _int64 {
+    def take_byte() : long {
         fill(1, false);
-        value : _int64 = buffer[first] & 0xFF;
+        value : long = buffer[first] & 0xFF;
         first++;
         return value;
     }
 
     /** the next byte without taking it (waits for it) */
-    def peek_byte() : _int64 {
+    def peek_byte() : long {
         fill(1, false);
         return buffer[first] & 0xFF;
     }
 
     /** throw away `count` bytes */
-    def skip(count: _int64) {
-        remaining : _int64 = count;
+    def skip(count: long) {
+        remaining : long = count;
         while(remaining > 0) {
-            step : _int64 = remaining;
+            step : long = remaining;
             if(step > 65536) { step = 65536; }
             take(step);
             remaining = remaining - step;
@@ -132,7 +132,7 @@ class db_stream {
     }
 
     /** send the first `count` bytes of `data` */
-    def write(data: _int8[], count: _int64) {
+    def write(data: char[], count: long) {
         if(broken) { throw new db_connection_lost("the connection is closed"); }
         try {
             wire.write(data, count);
@@ -147,7 +147,7 @@ class db_stream {
     }
 
     def write_all(data: byte_buffer) {
-        bytes : _int8[]? = data.to_array();
+        bytes : char[]? = data.to_array();
         if(bytes == null) { return; }
         write(bytes!!, sizeof(bytes));
     }
@@ -161,36 +161,36 @@ class db_stream {
 /** the numbers of a protocol, read from an array of bytes */
 class db_bytes {
     /** the 32 bit number at `at`, most significant byte first, as an unsigned number */
-    static def be32(data: _int8[], at: _int64) : _int64 {
+    static def be32(data: char[], at: long) : long {
         return ((data[at] & 0xFF) << 24) | ((data[at + 1] & 0xFF) << 16) | ((data[at + 2] & 0xFF) << 8) | (data[at + 3] & 0xFF);
     }
 
     /** the 32 bit number at `at` (most significant first) as a signed number */
-    static def be32_signed(data: _int8[], at: _int64) : _int64 {
-        value : _int64 = be32(data, at);
+    static def be32_signed(data: char[], at: long) : long {
+        value : long = be32(data, at);
         if(value >= 2147483648) { return value - 4294967296; }
         return value;
     }
 
     /** the 16 bit number at `at`, most significant byte first, as an unsigned number */
-    static def be16(data: _int8[], at: _int64) : _int64 {
+    static def be16(data: char[], at: long) : long {
         return ((data[at] & 0xFF) << 8) | (data[at + 1] & 0xFF);
     }
 
-    static def le16(data: _int8[], at: _int64) : _int64 {
+    static def le16(data: char[], at: long) : long {
         return (data[at] & 0xFF) | ((data[at + 1] & 0xFF) << 8);
     }
 
-    static def le24(data: _int8[], at: _int64) : _int64 {
+    static def le24(data: char[], at: long) : long {
         return (data[at] & 0xFF) | ((data[at + 1] & 0xFF) << 8) | ((data[at + 2] & 0xFF) << 16);
     }
 
-    static def le32(data: _int8[], at: _int64) : _int64 {
+    static def le32(data: char[], at: long) : long {
         return (data[at] & 0xFF) | ((data[at + 1] & 0xFF) << 8) | ((data[at + 2] & 0xFF) << 16) | ((data[at + 3] & 0xFF) << 24);
     }
 
     /** a text from `from` up to (not including) `to` */
-    static def text_of(data: _int8[], from: _int64, to: _int64) : string {
+    static def text_of(data: char[], from: long, to: long) : string {
         if(to <= from) { return ""; }
         return new string(data, from, to);
     }

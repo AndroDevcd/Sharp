@@ -37,9 +37,9 @@ import (
  *
  * Two numbers are handed over as the plain comparison takes them, so that
  * the library's verdict is the plain comparison's: two whole numbers as
- * `_int64` (two `_uint64` as they are), and as `decimal` only when the
+ * `long` (two `ulong` as they are), and as `double` only when the
  * comparison itself is one of decimals (either side is one). A whole number
- * never goes through a decimal: two different `_int64` past 2^53 would be
+ * never goes through a decimal: two different `long` past 2^53 would be
  * the same decimal.
  *
  * Every other condition - a call, `a && b`, a comparison of objects, of a
@@ -48,15 +48,15 @@ import (
  */
 
 /** the numbers `expect_compared` knows the comparisons by (std.testing, expect.sharp) */
-const COMPARED_EQUAL     : _int64 = 1;
-const COMPARED_NOT_EQUAL : _int64 = 2;
-const COMPARED_LESS      : _int64 = 3;
-const COMPARED_AT_MOST   : _int64 = 4;
-const COMPARED_GREATER   : _int64 = 5;
-const COMPARED_AT_LEAST  : _int64 = 6;
+const COMPARED_EQUAL     : long = 1;
+const COMPARED_NOT_EQUAL : long = 2;
+const COMPARED_LESS      : long = 3;
+const COMPARED_AT_MOST   : long = 4;
+const COMPARED_GREATER   : long = 5;
+const COMPARED_AT_LEAST  : long = 6;
 
 /** the number of a comparison written with that token; 0 for anything else */
-def comparison_number(operation: _int64) : _int64 {
+def comparison_number(operation: long) : long {
     if(operation == P_EQEQ) { return COMPARED_EQUAL; }
     if(operation == P_NOTEQ) { return COMPARED_NOT_EQUAL; }
     if(operation == P_LESS) { return COMPARED_LESS; }
@@ -72,7 +72,7 @@ def comparison_number(operation: _int64) : _int64 {
  *
  * @param made  what the call at `node` was bound as
  */
-def expect_with_both_sides(context: analysis_context, node: _int64, callee_node: _int64, made: bound_expression) : bound_expression {
+def expect_with_both_sides(context: analysis_context, node: long, callee_node: long, made: bound_expression) : bound_expression {
     if(made.kind != BX_CALL) { return made; }
     call := made as bound_call;
     function : sharp_function = call.function;
@@ -82,7 +82,7 @@ def expect_with_both_sides(context: analysis_context, node: _int64, callee_node:
     condition : bound_expression = call.arguments!!.at(0);
     left : bound_expression? = null;
     right : bound_expression? = null;
-    number : _int64 = 0;
+    number : long = 0;
     if(condition.kind == BX_BINARY) {
         // two numbers (or bools); not two objects, not a test for null
         compared := condition as bound_binary;

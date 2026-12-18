@@ -33,74 +33,74 @@ import (
  */
 
 // ---- the kinds of function as the VM numbers them (the record's "function kind")
-const FUNCTION_NORMAL      : _int64 = 1;
-const FUNCTION_CONSTRUCTOR : _int64 = 2;
-const FUNCTION_INITIALIZER : _int64 = 3;   // init<C>, static_init<C>, init(x)
-const FUNCTION_OPERATOR    : _int64 = 4;
-const FUNCTION_DELEGATE    : _int64 = 5;   // no body: a function of an interface, or one only promised
-const FUNCTION_NATIVE      : _int64 = 7;
+const FUNCTION_NORMAL      : long = 1;
+const FUNCTION_CONSTRUCTOR : long = 2;
+const FUNCTION_INITIALIZER : long = 3;   // init<C>, static_init<C>, init(x)
+const FUNCTION_OPERATOR    : long = 4;
+const FUNCTION_DELEGATE    : long = 5;   // no body: a function of an interface, or one only promised
+const FUNCTION_NATIVE      : long = 7;
 
 // ---- what the code of a function is made from
-const MADE_FROM_BODY            : _int64 = 0;   // its typed body (sharp_function.bound_body)
-const MADE_OBJECT_INIT          : _int64 = 1;   // init<C>: the field values and init { } blocks of one object
-const MADE_STATIC_INIT          : _int64 = 2;   // static_init<C>: the static part of a class, once
-const MADE_PLATFORM_STATIC_INIT : _int64 = 3;   // platform.static_init: every static part, and the `main` value
-const MADE_PLATFORM_TLS_INIT    : _int64 = 4;   // platform.tls_init: the localized values of a new fiber
-const MADE_NOTHING              : _int64 = 5;   // no code: a delegate or a native function
-const MADE_COMPONENT            : _int64 = 6;   // @sub_component_init_<n>: the object a component definition gives
-const MADE_PLATFORM_ANNOTATION_INIT : _int64 = 8;   // platform.annotation_init: every annotation of the source put on its declaration
-const MADE_RESULT_DROPPER       : _int64 = 7;   // @drop_result_<shape>: calls the function value it is handed, drops its result
+const MADE_FROM_BODY            : long = 0;   // its typed body (sharp_function.bound_body)
+const MADE_OBJECT_INIT          : long = 1;   // init<C>: the field values and init { } blocks of one object
+const MADE_STATIC_INIT          : long = 2;   // static_init<C>: the static part of a class, once
+const MADE_PLATFORM_STATIC_INIT : long = 3;   // platform.static_init: every static part, and the `main` value
+const MADE_PLATFORM_TLS_INIT    : long = 4;   // platform.tls_init: the localized values of a new fiber
+const MADE_NOTHING              : long = 5;   // no code: a delegate or a native function
+const MADE_COMPONENT            : long = 6;   // @sub_component_init_<n>: the object a component definition gives
+const MADE_PLATFORM_ANNOTATION_INIT : long = 8;   // platform.annotation_init: every annotation of the source put on its declaration
+const MADE_RESULT_DROPPER       : long = 7;   // @drop_result_<shape>: calls the function value it is handed, drops its result
 
 // ---- the modifiers as the VM numbers them (runtime/types/access_flag.h; codegen.md 3.5.1)
-const VM_PUBLIC    : _int64 = 1;
-const VM_PRIVATE   : _int64 = 2;
-const VM_PROTECTED : _int64 = 4;
-const VM_OVERRIDE  : _int64 = 8;
-const VM_EXCUSE    : _int64 = 16;
-const VM_LOCAL     : _int64 = 32;
-const VM_CONST     : _int64 = 64;
-const VM_STATIC    : _int64 = 128;
-const VM_STABLE    : _int64 = 256;
-const VM_EXTENSION : _int64 = 1024;
-const VM_NATIVE    : _int64 = 2048;
-const VM_PROFILED  : _int64 = 8192;         // -profile: a native or extern function the VM times (profiled.sharp)
-const VM_PROFILE_SKIPPED : _int64 = 16384;  // ... and one whose time it takes out of the table
-const VM_WATCHES_LOCKS : _int64 = 32768;    // -profile (all, locks): on the entry function - the VM watches the program's locks (runtime/memory/lock_watch.h)
+const VM_PUBLIC    : long = 1;
+const VM_PRIVATE   : long = 2;
+const VM_PROTECTED : long = 4;
+const VM_OVERRIDE  : long = 8;
+const VM_EXCUSE    : long = 16;
+const VM_LOCAL     : long = 32;
+const VM_CONST     : long = 64;
+const VM_STATIC    : long = 128;
+const VM_STABLE    : long = 256;
+const VM_EXTENSION : long = 1024;
+const VM_NATIVE    : long = 2048;
+const VM_PROFILED  : long = 8192;         // -profile: a native or extern function the VM times (profiled.sharp)
+const VM_PROFILE_SKIPPED : long = 16384;  // ... and one whose time it takes out of the table
+const VM_WATCHES_LOCKS : long = 32768;    // -profile (all, locks): on the entry function - the VM watches the program's locks (runtime/memory/lock_watch.h)
 
 // ---- the flags of a class record (codegen.md 3.5; runtime/types/sharp_class.h): what the declaration was
-const VM_CLASS_INTERFACE : _int64 = 1;
-const VM_CLASS_ENUM      : _int64 = 2;
+const VM_CLASS_INTERFACE : long = 1;
+const VM_CLASS_ENUM      : long = 2;
 
 /** one function of the executable (the fields are described at the top of this file) */
 class function_layout {
     of : sharp_function;
     owner : class_layout;
-    address : _int64 = 0 - 1;
+    address : long = 0 - 1;
     name : string;
     full_name : string;
-    kind : _int64 = FUNCTION_NORMAL;
-    made_from : _int64 = MADE_FROM_BODY;
-    is_static : _int64 = 0;
-    vm_flags : _int64 = 0;
-    delegate_address : _int64 = 0 - 1;
-    file_index : _int64 = 0;            // its source file in the meta section (3.9)
-    position : _int64 = 0;              // where it is written (for the order of the method table)
+    kind : long = FUNCTION_NORMAL;
+    made_from : long = MADE_FROM_BODY;
+    is_static : long = 0;
+    vm_flags : long = 0;
+    delegate_address : long = 0 - 1;
+    file_index : long = 0;            // its source file in the meta section (3.9)
+    position : long = 0;              // where it is written (for the order of the method table)
     definition : type_definition?;      // MADE_COMPONENT: the `single { }` / `factory { }` it gives the object of
 
     // what the later steps make
     // (the two slots: set when the frame is laid out, read by output/debug_locals.sharp to say
     //  where a variable a lambda uses lives)
-    record_parameter_slot : _int64 = 0 - 1;     // a lambda's hidden parameter: the closure record it was handed; -1: none
-    own_record_slot : _int64 = 0 - 1;           // the slot of the closure record this function makes for itself; -1: none
+    record_parameter_slot : long = 0 - 1;     // a lambda's hidden parameter: the closure record it was handed; -1: none
+    own_record_slot : long = 0 - 1;           // the slot of the closure record this function makes for itself; -1: none
     loop_records := new list<closure_record>(); // the records of its loops that hold something (a new one each pass) ...
     loop_record_slots := new number_list();     // ... and the slot of each
     ir : ir_function?;
     hot_part : ir_function?;            // -O: what the inliner copies in instead of `ir` - the function with its rare way
                                         //     a call (optimizer/passes/calls/split_functions.sharp); null when it has none
     code : function_code?;
-    unoptimized : _int64 = 0;           // 1: `@unoptimized`, on it or around it: -O leaves it as written (unoptimized.sharp)
-    profiled : _int64 = 0;              // -profile: 1 when it is timed, 2 when its time is taken out of the table (profiled.sharp)
-    profile_name : _int64 = 0 - 1;      // ... the string of the name it is counted under; -1: under its own
+    unoptimized : long = 0;           // 1: `@unoptimized`, on it or around it: -O leaves it as written (unoptimized.sharp)
+    profiled : long = 0;              // -profile: 1 when it is timed, 2 when its time is taken out of the table (profiled.sharp)
+    profile_name : long = 0 - 1;      // ... the string of the name it is counted under; -1: under its own
     encoding_problem : string?;         // an operand too large for its field (E0972); null when none
     selection_problem : string?;        // an IR instruction selection has no VM sequence for (E0970); null when none
 
@@ -116,7 +116,7 @@ class function_layout {
      * lambda that is handed a closure record has one more, the record, after
      * the written ones (`calld` pushes it there: 4.6, 6.12).
      */
-    def parameter_count() : _int64 {
+    def parameter_count() : long {
         return of.parameters.size() + of.takes_record;
     }
 
@@ -129,7 +129,7 @@ class function_layout {
     }
 
     /** does it give back a value? */
-    def returns_value() : _int64 {
+    def returns_value() : long {
         result := of.result_type;
         return result != null && !result!!.is_nil();
     }
@@ -141,8 +141,8 @@ class function_layout {
  * class `__srt_global` and is written `public static` when nothing else is
  * said, as the C++ compiler writes it (decoded: 0x81, codegen.md 3.5.1).
  */
-def vm_flags_of(flags: _int64, is_global: _int64) : _int64 {
-    made : _int64 = 0;
+def vm_flags_of(flags: long, is_global: long) : long {
+    made : long = 0;
     if((flags & FLAG_PUBLIC) != 0) { made = made | VM_PUBLIC; }
     if((flags & FLAG_PRIVATE) != 0) { made = made | VM_PRIVATE; }
     if((flags & FLAG_PROTECTED) != 0) { made = made | VM_PROTECTED; }
@@ -166,7 +166,7 @@ def vm_flags_of(flags: _int64, is_global: _int64) : _int64 {
  * an `init(x)` conversion `init<class>`, a lambda `@anonymous_fun_<k>` (k
  * counts the lambdas, `lambda_number`); everything else is named as written.
  */
-def name_in_executable(function: sharp_function, lambda_number: _int64) : string {
+def name_in_executable(function: sharp_function, lambda_number: long) : string {
     if(function.kind == D_GETTER && function.field != null) { return "get_" + function.field!!.name; }
     if(function.kind == D_SETTER && function.field != null) { return "set_" + function.field!!.name; }
     if(function.kind == D_INIT && function.owner != null) { return "init<" + function.owner!!.name + ">"; }
@@ -185,7 +185,7 @@ def handed_record(function: sharp_function) : closure_record? {
 }
 
 /** FUNCTION_...: the kind the record says (codegen.md 3.7) */
-def function_kind_of(function: sharp_function) : _int64 {
+def function_kind_of(function: sharp_function) : long {
     if(function.has(FLAG_NATIVE)) { return FUNCTION_NATIVE; }
     if(function.bound_body == null && !function.has_body()) { return FUNCTION_DELEGATE; }
     if(function.kind == D_CONSTRUCTOR && function.makes_a_string() == 0) { return FUNCTION_CONSTRUCTOR; }

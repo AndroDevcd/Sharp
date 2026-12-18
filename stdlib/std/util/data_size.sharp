@@ -39,7 +39,7 @@ import (
  *
  * How the amount is stored
  * ------------------------
- * In bytes, as a `decimal`. A decimal holds every whole number exactly up to
+ * In bytes, as a `double`. A decimal holds every whole number exactly up to
  * 2^53 - that is 8 petabytes - so up to there a size is exact to the byte.
  * Above it the round sizes are still exact (1 ZB, 3 YB: powers of 1024 are),
  * but not every single byte in between. A whole-number type would stop at
@@ -47,25 +47,25 @@ import (
  */
 class data_size {
     /** how many of a unit make the next one */
-    static const step : decimal = 1024;
+    static const step : double = 1024;
 
-    private static const kilobyte : decimal = 1024;
-    private static const megabyte : decimal = 1024 * 1024;
-    private static const gigabyte : decimal = 1024 * 1024 * 1024;
-    private static const terabyte : decimal = 1024 * 1024 * 1024 * 1024;
-    private static const petabyte : decimal = 1024 * 1024 * 1024 * 1024 * 1024;
-    private static const exabyte : decimal = 1024 * 1024 * 1024 * 1024 * 1024 * 1024;
-    private static const zettabyte : decimal = 1152921504606846976.0 * 1024;
-    private static const yottabyte : decimal = 1152921504606846976.0 * 1024 * 1024;
+    private static const kilobyte : double = 1024;
+    private static const megabyte : double = 1024 * 1024;
+    private static const gigabyte : double = 1024 * 1024 * 1024;
+    private static const terabyte : double = 1024 * 1024 * 1024 * 1024;
+    private static const petabyte : double = 1024 * 1024 * 1024 * 1024 * 1024;
+    private static const exabyte : double = 1024 * 1024 * 1024 * 1024 * 1024 * 1024;
+    private static const zettabyte : double = 1152921504606846976.0 * 1024;
+    private static const yottabyte : double = 1152921504606846976.0 * 1024 * 1024;
 
     /** the amount, in bytes */
-    private amount : decimal = 0;
+    private amount : double = 0;
 
     /** no data at all */
     data_size() { }
 
     /** this many bytes */
-    data_size(bytes: decimal) {
+    data_size(bytes: double) {
         amount = bytes;
     }
 
@@ -73,15 +73,15 @@ class data_size {
     //  making one
     // ------------------------------------------------------------------
 
-    static def of_bytes(count: decimal) : data_size { return new data_size(count); }
-    static def of_kilobytes(count: decimal) : data_size { return new data_size(count * kilobyte); }
-    static def of_megabytes(count: decimal) : data_size { return new data_size(count * megabyte); }
-    static def of_gigabytes(count: decimal) : data_size { return new data_size(count * gigabyte); }
-    static def of_terabytes(count: decimal) : data_size { return new data_size(count * terabyte); }
-    static def of_petabytes(count: decimal) : data_size { return new data_size(count * petabyte); }
-    static def of_exabytes(count: decimal) : data_size { return new data_size(count * exabyte); }
-    static def of_zettabytes(count: decimal) : data_size { return new data_size(count * zettabyte); }
-    static def of_yottabytes(count: decimal) : data_size { return new data_size(count * yottabyte); }
+    static def of_bytes(count: double) : data_size { return new data_size(count); }
+    static def of_kilobytes(count: double) : data_size { return new data_size(count * kilobyte); }
+    static def of_megabytes(count: double) : data_size { return new data_size(count * megabyte); }
+    static def of_gigabytes(count: double) : data_size { return new data_size(count * gigabyte); }
+    static def of_terabytes(count: double) : data_size { return new data_size(count * terabyte); }
+    static def of_petabytes(count: double) : data_size { return new data_size(count * petabyte); }
+    static def of_exabytes(count: double) : data_size { return new data_size(count * exabyte); }
+    static def of_zettabytes(count: double) : data_size { return new data_size(count * zettabyte); }
+    static def of_yottabytes(count: double) : data_size { return new data_size(count * yottabyte); }
 
     /** another object that holds the same amount */
     def copy() : data_size { return new data_size(amount); }
@@ -90,29 +90,29 @@ class data_size {
     //  reading: the WHOLE amount in one unit (2 GB is 2048 megabytes)
     // ------------------------------------------------------------------
 
-    def bytes() : decimal { return amount; }
-    def kilobytes() : decimal { return amount / kilobyte; }
-    def megabytes() : decimal { return amount / megabyte; }
-    def gigabytes() : decimal { return amount / gigabyte; }
-    def terabytes() : decimal { return amount / terabyte; }
-    def petabytes() : decimal { return amount / petabyte; }
-    def exabytes() : decimal { return amount / exabyte; }
-    def zettabytes() : decimal { return amount / zettabyte; }
-    def yottabytes() : decimal { return amount / yottabyte; }
+    def bytes() : double { return amount; }
+    def kilobytes() : double { return amount / kilobyte; }
+    def megabytes() : double { return amount / megabyte; }
+    def gigabytes() : double { return amount / gigabyte; }
+    def terabytes() : double { return amount / terabyte; }
+    def petabytes() : double { return amount / petabyte; }
+    def exabytes() : double { return amount / exabyte; }
+    def zettabytes() : double { return amount / zettabyte; }
+    def yottabytes() : double { return amount / yottabyte; }
 
     // ------------------------------------------------------------------
     //  changing: this object, which is handed back
     // ------------------------------------------------------------------
 
-    def set_bytes(count: decimal) : self { amount = count; return self; }
-    def set_kilobytes(count: decimal) : self { amount = count * kilobyte; return self; }
-    def set_megabytes(count: decimal) : self { amount = count * megabyte; return self; }
-    def set_gigabytes(count: decimal) : self { amount = count * gigabyte; return self; }
-    def set_terabytes(count: decimal) : self { amount = count * terabyte; return self; }
-    def set_petabytes(count: decimal) : self { amount = count * petabyte; return self; }
-    def set_exabytes(count: decimal) : self { amount = count * exabyte; return self; }
-    def set_zettabytes(count: decimal) : self { amount = count * zettabyte; return self; }
-    def set_yottabytes(count: decimal) : self { amount = count * yottabyte; return self; }
+    def set_bytes(count: double) : self { amount = count; return self; }
+    def set_kilobytes(count: double) : self { amount = count * kilobyte; return self; }
+    def set_megabytes(count: double) : self { amount = count * megabyte; return self; }
+    def set_gigabytes(count: double) : self { amount = count * gigabyte; return self; }
+    def set_terabytes(count: double) : self { amount = count * terabyte; return self; }
+    def set_petabytes(count: double) : self { amount = count * petabyte; return self; }
+    def set_exabytes(count: double) : self { amount = count * exabyte; return self; }
+    def set_zettabytes(count: double) : self { amount = count * zettabyte; return self; }
+    def set_yottabytes(count: double) : self { amount = count * yottabyte; return self; }
 
     /** the amount of `other`, put in place of this one's */
     def set_to(other: data_size) : self { amount = other.amount; return self; }
@@ -124,7 +124,7 @@ class data_size {
     def subtract(other: data_size) : self { amount = amount - other.amount; return self; }
 
     /** `factor` times as much: size.multiply(2) doubles it, size.multiply(0.5) halves it */
-    def multiply(factor: decimal) : self { amount = amount * factor; return self; }
+    def multiply(factor: double) : self { amount = amount * factor; return self; }
 
     // ------------------------------------------------------------------
     //  asking
@@ -140,7 +140,7 @@ class data_size {
     def holds(other: data_size) : bool { return other.amount <= amount; }
 
     /** -1 when this is less than `other`, 0 when they are the same amount, 1 when it is more */
-    def compare_to(other: data_size) : decimal {
+    def compare_to(other: data_size) : double {
         if(amount < other.amount) { return 0 - 1; }
         if(amount > other.amount) { return 1; }
         return 0;
@@ -152,8 +152,8 @@ class data_size {
 
     def operator+(other: data_size) : data_size { return new data_size(amount + other.amount); }
     def operator-(other: data_size) : data_size { return new data_size(amount - other.amount); }
-    def operator*(factor: decimal) : data_size { return new data_size(amount * factor); }
-    def operator/(divisor: decimal) : data_size { return new data_size(amount / divisor); }
+    def operator*(factor: double) : data_size { return new data_size(amount * factor); }
+    def operator/(divisor: double) : data_size { return new data_size(amount / divisor); }
 
     def operator==(other: data_size) : bool { return amount == other.amount; }
     def operator!=(other: data_size) : bool { return amount != other.amount; }
@@ -163,7 +163,7 @@ class data_size {
     def operator>=(other: data_size) : bool { return amount >= other.amount; }
 
     /** a hash that is the same for equal amounts */
-    override def hash_code() : _int64 {
+    override def hash_code() : long {
         return amount % 2147483647;
     }
 
@@ -181,10 +181,10 @@ class data_size {
 
     /** like to_string(), with at most `places` digits after the point (0 .. 15) */
     def text(places: int) : string {
-        size : decimal = amount;
+        size : double = amount;
         if(size < 0) { size = 0 - size; }
         unit : string = "B";
-        shown : decimal = amount;
+        shown : double = amount;
         if(size >= yottabyte) { unit = "YB"; shown = amount / yottabyte; }
         else if(size >= zettabyte) { unit = "ZB"; shown = amount / zettabyte; }
         else if(size >= exabyte) { unit = "EB"; shown = amount / exabyte; }
@@ -203,9 +203,9 @@ class data_size {
      */
     def compact_text() : string {
         names : string[] = new string[] { "yb", "zb", "eb", "pb", "tb", "gb", "mb", "kb" };
-        sizes : decimal[] = new decimal[] { yottabyte, zettabyte, exabyte, petabyte, terabyte, gigabyte, megabyte, kilobyte };
-        for(i : _int64 = 0; i < sizeof(names); i++) {
-            shown : decimal = amount / sizes[i];
+        sizes : double[] = new double[] { yottabyte, zettabyte, exabyte, petabyte, terabyte, gigabyte, megabyte, kilobyte };
+        for(i : long = 0; i < sizeof(names); i++) {
+            shown : double = amount / sizes[i];
             if(shown != 0 && shown == floor_to(shown, 0)) { return number_format.trimmed(shown, 0) + names[i]; }
         }
         return number_format.trimmed(amount, 0) + "b";
@@ -228,33 +228,33 @@ class data_size {
 
     /** like parse(), but null instead of throwing when the text is not a data size */
     static def parse_or_null(text: string) : data_size? {
-        letters : _int8[]? = text.data;
-        size : _int64 = sizeof(letters);
-        first : _int64 = 0;
-        last : _int64 = size;
+        letters : char[]? = text.data;
+        size : long = sizeof(letters);
+        first : long = 0;
+        last : long = size;
         while(first < last && letters!![first] == ' ') { first++; }
         while(last > first && letters!![last - 1] == ' ') { last--; }
 
         // the number: everything up to the first letter of the unit
-        number_end : _int64 = first;
+        number_end : long = first;
         while(number_end < last && is_part_of_number(letters!![number_end])) { number_end++; }
         if(number_end == first) { return null; }
         count : double? = number_parser.parse_double_or_null(new string(letters!!, first, number_end));
         if(count == null) { return null; }
 
-        unit_start : _int64 = number_end;
+        unit_start : long = number_end;
         while(unit_start < last && letters!![unit_start] == ' ') { unit_start++; }
-        factor : decimal = unit_factor(new string(letters!!, unit_start, last).to_lower());
+        factor : double = unit_factor(new string(letters!!, unit_start, last).to_lower());
         if(factor == 0) { return null; }
-        return new data_size(count!!.value * factor);
+        return new data_size(count!! * factor);
     }
 
-    private static def is_part_of_number(c: _int64) : bool {
+    private static def is_part_of_number(c: long) : bool {
         return (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '+';
     }
 
     /** how many bytes the unit written as `word` (small letters) is; 0 when it is no unit */
-    private static def unit_factor(word: string) : decimal {
+    private static def unit_factor(word: string) : double {
         if(word == "" || word == "b") { return 1; }
         if(word == "kb" || word == "kib") { return kilobyte; }
         if(word == "mb" || word == "mib") { return megabyte; }

@@ -40,10 +40,10 @@ def idle() {
 }
 
 /** this many seconds pass on the test's clock, a sixtieth of a second at a time */
-def advance(seconds: decimal) {
-    left : decimal = seconds;
+def advance(seconds: double) {
+    left : double = seconds;
     while(left > 0) {
-        step : decimal = 1.0 / 60;
+        step : double = 1.0 / 60;
         if(left < step) { step = left; }
         test_screen.pass(step);
         left = left - step;
@@ -57,9 +57,9 @@ def wait_until(condition: ()(bool)) {
 }
 
 /** the same, giving up after `most` seconds of the test's clock */
-def wait_until(most: decimal, condition: ()(bool)) {
+def wait_until(most: double, condition: ()(bool)) {
     test_screen.settle();
-    passed : decimal = 0;
+    passed : double = 0;
     while(!condition()) {
         if(passed >= most) {
             test_screen.fail("wait_until", "after " + most + " seconds of the test's clock the block still does not answer true");

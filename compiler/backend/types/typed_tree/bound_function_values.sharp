@@ -16,7 +16,7 @@ import (
  * A function value is an OBJECT of `platform.kernel#function_value` with two
  * slots: WHICH function (its address) and what it CAPTURED (a closure record,
  * or null). Calling it passes the captured record as a hidden last argument
- * (doc/backend.md 4.3). Both nodes have a function TYPE, `(decimal)(decimal)`,
+ * (doc/backend.md 4.3). Both nodes have a function TYPE, `(double)(double)`,
  * in which the hidden argument does not appear.
  *
  * A function named as a value never captures anything: only global and
@@ -38,7 +38,7 @@ import (
 class bound_function_reference base bound_expression {
     function : sharp_function;
 
-    bound_function_reference(unit: source_unit, node: _int64, function: sharp_function, type: resolved_type)
+    bound_function_reference(unit: source_unit, node: long, function: sharp_function, type: resolved_type)
             -> base(BX_FUNCTION_REFERENCE, unit, node, type) {
         self->function = function;
     }
@@ -55,7 +55,7 @@ class bound_lambda base bound_expression {
     function : sharp_function;
     record : closure_record?;
 
-    bound_lambda(unit: source_unit, node: _int64, function: sharp_function, type: resolved_type)
+    bound_lambda(unit: source_unit, node: long, function: sharp_function, type: resolved_type)
             -> base(BX_LAMBDA, unit, node, type) {
         self->function = function;
     }

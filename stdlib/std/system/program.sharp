@@ -21,11 +21,11 @@ class program_exit {
     /** why it ends */
     const reason : exit_reason;
     /** the code the process ends with */
-    const code : _int64;
+    const code : long;
     /** the exception nobody caught, when that is why; null otherwise */
     const problem : throwable?;
 
-    program_exit(reason: exit_reason, code: _int64, problem: throwable?) {
+    program_exit(reason: exit_reason, code: long, problem: throwable?) {
         self->reason = reason;
         self->code = code;
         self->problem = problem;
@@ -69,12 +69,12 @@ class program_exit {
  */
 class program {
     /** the longest a hook may take, and what it gets when nothing is said: 20 seconds */
-    static const longest_exit_millis : _int64 = 20000;
+    static const longest_exit_millis : long = 20000;
     /** the shortest a hook can be given: a tenth of a second */
-    static const shortest_exit_millis : _int64 = 100;
+    static const shortest_exit_millis : long = 100;
 
     private static hook : (program_exit)()?;
-    private static allowed_millis : _int64 = 20000;
+    private static allowed_millis : long = 20000;
     private static listening : bool = false;
     private static told : program_exit?;        // what the hook's thread hands the hook
 
@@ -84,7 +84,7 @@ class program {
     }
 
     /** run `hook` when the program ends; it has `millis` milliseconds (100 at least, 20 seconds at most: less or more is taken as that) */
-    static def on_exit(millis: _int64, hook: (program_exit)()) {
+    static def on_exit(millis: long, hook: (program_exit)()) {
         allowed_millis = millis < shortest_exit_millis ? shortest_exit_millis : (millis > longest_exit_millis ? longest_exit_millis : millis);
         program.hook = hook;
         vm.ending_hook = program_ending.run;
@@ -101,7 +101,7 @@ class program {
     }
 
     /** (the signals) the program ends for this reason, with this code */
-    static def end_by(reason: exit_reason, code: _int64) {
+    static def end_by(reason: exit_reason, code: long) {
         vm.ending(reason.ordinal, code, null);
         vm.exit(code);
     }
@@ -118,7 +118,7 @@ class program {
     }
 
     /** (vm.ending) the program is ending: the hook, on its own thread, for as long as it is allowed */
-    static def ending(reason: _int64, code: _int64, problem: object?) {
+    static def ending(reason: long, code: long, problem: object?) {
         run := hook;
         if(run == null) { return; }
         why : exit_reason = exit_reason.main_returned;
@@ -132,7 +132,7 @@ class program {
 
         work := new thread("exit hook", 1, program.run_hook);
         work.start();
-        waited : _int64 = 0;
+        waited : long = 0;
         while(!work.is_exited() && waited < allowed_millis) {
             thread.sleep_real(waited < 20 ? 1 : 5);
             waited = waited + (waited < 20 ? 1 : 5);
@@ -145,7 +145,7 @@ class program {
 
 /** what the VM's side of the library calls when the program ends (platform.kernel#vm.ending) */
 class program_ending {
-    static def run(reason: _int64, code: _int64, problem: object?) {
+    static def run(reason: long, code: long, problem: object?) {
         program.ending(reason, code, problem);
     }
 }

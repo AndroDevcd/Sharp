@@ -39,18 +39,18 @@ import (
  * evaluating `x` twice.
  */
 class storage_place {
-    kind : _int64;                      // STORE_LOCAL, STORE_FIELD, STORE_ELEMENT
+    kind : long;                      // STORE_LOCAL, STORE_FIELD, STORE_ELEMENT
     type : resolved_type;               // what the place holds
-    slot : _int64 = 0 - 1;              // STORE_LOCAL: the variable's slot
-    holder : _int64 = 0 - 1;            // STORE_FIELD of an object: the slot of the object
-    static_class : _int64 = 0 - 1;      // STORE_FIELD that is static / global: the address of the class holding it
+    slot : long = 0 - 1;              // STORE_LOCAL: the variable's slot
+    holder : long = 0 - 1;            // STORE_FIELD of an object: the slot of the object
+    static_class : long = 0 - 1;      // STORE_FIELD that is static / global: the address of the class holding it
     field : sharp_field?;
-    array : _int64 = 0 - 1;             // STORE_ELEMENT
-    index : _int64 = 0 - 1;
+    array : long = 0 - 1;             // STORE_ELEMENT
+    index : long = 0 - 1;
     getter : sharp_function?;           // a property: read through this function (null: the stored field is read)
     setter : sharp_function?;           // ... and written through this one (null: the stored field is written)
 
-    storage_place(kind: _int64, type: resolved_type) {
+    storage_place(kind: long, type: resolved_type) {
         self->kind = kind;
         self->type = type;
     }
@@ -116,8 +116,8 @@ def plain_place_of(g: generator, target: bound_expression, at: bound_expression)
 }
 
 /** the value a place holds now, into a new slot */
-def read_place(g: generator, place: storage_place, at: bound_expression) : _int64 {
-    target : _int64 = g.temp_for(place.type);
+def read_place(g: generator, place: storage_place, at: bound_expression) : long {
+    target : long = g.temp_for(place.type);
     if(place.getter != null) {
         // `box.width` through its getter: get_width(box), or get_width() for a static property
         getter : sharp_function = place.getter!!;
@@ -142,13 +142,13 @@ def read_place(g: generator, place: storage_place, at: bound_expression) : _int6
 }
 
 /** store a value into a place, cut to its type when that is a narrower integer */
-def write_place(g: generator, place: storage_place, value: _int64, at: bound_expression) {
-    narrowing : _int64 = narrowing_of(place.type);
+def write_place(g: generator, place: storage_place, value: long, at: bound_expression) {
+    narrowing : long = narrowing_of(place.type);
     if(place.setter != null) {
         // `box.width = v` through its setter: set_width(box, v) - the value cut to the parameter's type in the
         // caller first, as for every argument (4.3)
         setter : sharp_function = place.setter!!;
-        given : _int64 = value;
+        given : long = value;
         if(narrowing != NARROW_NONE) {
             given = g.b.temp(SLOT_INT);
             g.b.convert(given, value, CONVERT_NARROW, narrowing);

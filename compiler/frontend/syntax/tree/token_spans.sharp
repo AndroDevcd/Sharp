@@ -22,20 +22,20 @@ import (
  */
 
 /** the source text from the start of token `first` to the end of token `last`, as written */
-def tokens_text(p: parse_state, first: _int64, last: _int64) : string {
+def tokens_text(p: parse_state, first: long, last: long) : string {
     if(first < 0 || last < first || last >= p.count) { return ""; }
     return new string(p.source, p.start_of(first), p.end_of(last));
 }
 
 /** the first token of a subtree: the smallest token any node in it is at */
-def first_token_in(tree: syntax_tree, node: _int64) : _int64 {
-    least : _int64 = tree.tokens!![node];
-    work := new list<int>();
+def first_token_in(tree: syntax_tree, node: long) : long {
+    least : long = tree.tokens!![node];
+    work := new list<int_ref>();
     work.add(node);
     while(work.size() > 0) {
-        current : _int64 = work.pop_last().value;
+        current : long = work.pop_last().value;
         if(tree.tokens!![current] < least) { least = tree.tokens!![current]; }
-        child : _int64 = tree.first_child!![current];
+        child : long = tree.first_child!![current];
         while(child >= 0) {
             work.add(child);
             child = tree.next_sibling!![child];
@@ -45,14 +45,14 @@ def first_token_in(tree: syntax_tree, node: _int64) : _int64 {
 }
 
 /** the last token of a subtree: the largest token any node in it is at */
-def last_token_in(tree: syntax_tree, node: _int64) : _int64 {
-    most : _int64 = tree.tokens!![node];
-    work := new list<int>();
+def last_token_in(tree: syntax_tree, node: long) : long {
+    most : long = tree.tokens!![node];
+    work := new list<int_ref>();
     work.add(node);
     while(work.size() > 0) {
-        current : _int64 = work.pop_last().value;
+        current : long = work.pop_last().value;
         if(tree.tokens!![current] > most) { most = tree.tokens!![current]; }
-        child : _int64 = tree.first_child!![current];
+        child : long = tree.first_child!![current];
         while(child >= 0) {
             work.add(child);
             child = tree.next_sibling!![child];

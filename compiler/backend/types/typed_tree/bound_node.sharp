@@ -19,7 +19,7 @@ import (
  *      type        what its value is (a resolved_type). Never null.
  *      constant    its value, when the compiler knows it (5, 'a', "text")
  *      literal     what it was written as, when it is a literal (LIT_...).
- *                  `x := 5` makes x an `int` object because of this mark.
+ *                  `x := 5` makes x an `int_ref` object because of this mark.
  *      storage     can it stand on the left of `=`, and as what
  *
  * Two special expressions:
@@ -38,65 +38,65 @@ import (
  */
 
 // ---- kinds of expression
-const BX_ERROR           : _int64 = 1;
-const BX_PENDING         : _int64 = 2;
-const BX_LITERAL         : _int64 = 3;
-const BX_NULL            : _int64 = 4;
-const BX_LOCAL           : _int64 = 5;
-const BX_FIELD           : _int64 = 6;
-const BX_ENUM_VALUE      : _int64 = 7;
-const BX_SELF            : _int64 = 8;
-const BX_BASE            : _int64 = 9;
-const BX_TYPE_NAME       : _int64 = 10;
-const BX_CALL            : _int64 = 11;
-const BX_CONVERSION      : _int64 = 12;
-const BX_CAST            : _int64 = 13;
-const BX_IS              : _int64 = 14;
-const BX_NOT_NULL        : _int64 = 15;
-const BX_SAFE_NAVIGATION : _int64 = 16;
-const BX_RECEIVER        : _int64 = 17;
-const BX_ELVIS           : _int64 = 18;
-const BX_TERNARY         : _int64 = 19;
-const BX_SIZEOF          : _int64 = 20;
-const BX_INDEX           : _int64 = 21;
-const BX_NEW_ARRAY       : _int64 = 22;
-const BX_ARRAY_LITERAL   : _int64 = 23;
-const BX_STRING_TEMPLATE : _int64 = 24;
-const BX_FUNCTIONS       : _int64 = 25;
-const BX_VALUE_CALL      : _int64 = 26;     // a call of a function VALUE: f(x) with f : (int)(int)
-const BX_NEW             : _int64 = 27;     // new point(1, 2), point(1, 2)
-const BX_BINARY          : _int64 = 28;     // a + b on numbers; a == b on references
-const BX_LOGICAL         : _int64 = 29;     // a && b, a || b
-const BX_UNARY           : _int64 = 30;     // -a, !a on a number
-const BX_INCREMENT       : _int64 = 31;     // a++, --a on a number
-const BX_ASSIGN          : _int64 = 32;     // a = b, a += b into storage
-const BX_DICTIONARY      : _int64 = 33;     // { "a" : 1 }
-const BX_FUNCTION_REFERENCE : _int64 = 34;  // `twice` used as a value: a function value without captures
-const BX_LAMBDA          : _int64 = 35;     // { x -> ... }: a function written in place, and what it captures
-const BX_WITH            : _int64 = 37;     // with(value) as name { } else { }, apply(value) { } else { }: an expression that holds statements
-const BX_GET_COMPONENT   : _int64 = 36;     // get<database>(): the value a component definition makes
+const BX_ERROR           : long = 1;
+const BX_PENDING         : long = 2;
+const BX_LITERAL         : long = 3;
+const BX_NULL            : long = 4;
+const BX_LOCAL           : long = 5;
+const BX_FIELD           : long = 6;
+const BX_ENUM_VALUE      : long = 7;
+const BX_SELF            : long = 8;
+const BX_BASE            : long = 9;
+const BX_TYPE_NAME       : long = 10;
+const BX_CALL            : long = 11;
+const BX_CONVERSION      : long = 12;
+const BX_CAST            : long = 13;
+const BX_IS              : long = 14;
+const BX_NOT_NULL        : long = 15;
+const BX_SAFE_NAVIGATION : long = 16;
+const BX_RECEIVER        : long = 17;
+const BX_ELVIS           : long = 18;
+const BX_TERNARY         : long = 19;
+const BX_SIZEOF          : long = 20;
+const BX_INDEX           : long = 21;
+const BX_NEW_ARRAY       : long = 22;
+const BX_ARRAY_LITERAL   : long = 23;
+const BX_STRING_TEMPLATE : long = 24;
+const BX_FUNCTIONS       : long = 25;
+const BX_VALUE_CALL      : long = 26;     // a call of a function VALUE: f(x) with f : (int)(int)
+const BX_NEW             : long = 27;     // new point(1, 2), point(1, 2)
+const BX_BINARY          : long = 28;     // a + b on numbers; a == b on references
+const BX_LOGICAL         : long = 29;     // a && b, a || b
+const BX_UNARY           : long = 30;     // -a, !a on a number
+const BX_INCREMENT       : long = 31;     // a++, --a on a number
+const BX_ASSIGN          : long = 32;     // a = b, a += b into storage
+const BX_DICTIONARY      : long = 33;     // { "a" : 1 }
+const BX_FUNCTION_REFERENCE : long = 34;  // `twice` used as a value: a function value without captures
+const BX_LAMBDA          : long = 35;     // { x -> ... }: a function written in place, and what it captures
+const BX_WITH            : long = 37;     // with(value) as name { } else { }, apply(value) { } else { }: an expression that holds statements
+const BX_GET_COMPONENT   : long = 36;     // get<database>(): the value a component definition makes
 
 // ---- what a literal was written as
-const LIT_NONE    : _int64 = 0;
-const LIT_INTEGER : _int64 = 1;     // 12, 0xff
-const LIT_DECIMAL : _int64 = 2;     // 1.5
-const LIT_CHAR    : _int64 = 3;     // 'a'
-const LIT_BOOL    : _int64 = 4;     // true, false
-const LIT_TEXT    : _int64 = 5;     // "text"
+const LIT_NONE    : long = 0;
+const LIT_INTEGER : long = 1;     // 12, 0xff
+const LIT_DECIMAL : long = 2;     // 1.5
+const LIT_CHAR    : long = 3;     // 'a'
+const LIT_BOOL    : long = 4;     // true, false
+const LIT_TEXT    : long = 5;     // "text"
 
 // ---- what kind of place an expression is (can it be assigned to?)
-const STORE_NONE    : _int64 = 0;   // a value only
-const STORE_LOCAL   : _int64 = 1;   // a local variable or parameter
-const STORE_FIELD   : _int64 = 2;   // a field of an object, a static field, a global
-const STORE_ELEMENT : _int64 = 3;   // an item of an array
+const STORE_NONE    : long = 0;   // a value only
+const STORE_LOCAL   : long = 1;   // a local variable or parameter
+const STORE_FIELD   : long = 2;   // a field of an object, a static field, a global
+const STORE_ELEMENT : long = 3;   // an item of an array
 
 /** what expressions and statements share */
 class bound_node {
-    kind : _int64;              // BX_... (expressions) or BS_... (statements: typed_tree/statements)
+    kind : long;              // BX_... (expressions) or BS_... (statements: typed_tree/statements)
     unit : source_unit;
-    node : _int64;              // the syntax node it was built from
+    node : long;              // the syntax node it was built from
 
-    bound_node(kind: _int64, unit: source_unit, node: _int64) {
+    bound_node(kind: long, unit: source_unit, node: long) {
         self->kind = kind;
         self->unit = unit;
         self->node = node;
@@ -107,10 +107,10 @@ class bound_node {
 class bound_expression base bound_node {
     type : resolved_type;
     constant : constant_value?;
-    literal : _int64 = 0;       // LIT_...
-    storage : _int64 = 0;       // STORE_...
+    literal : long = 0;       // LIT_...
+    storage : long = 0;       // STORE_...
 
-    bound_expression(kind: _int64, unit: source_unit, node: _int64, type: resolved_type) -> base(kind, unit, node) {
+    bound_expression(kind: long, unit: source_unit, node: long, type: resolved_type) -> base(kind, unit, node) {
         self->type = type;
     }
 }
@@ -121,11 +121,11 @@ class bound_expression base bound_node {
  * as a bound_statement (sharp_function.bound_body).
  */
 class bound_statement base bound_node {
-    completes : _int64 = 1;     // can execution continue after it (worked out by the flow analysis, backend/compiler/flow)
-    holds_blocks : _int64 = 0;  // 1: a `with` / `apply` was analysed while this statement was (in one of its own
+    completes : long = 1;     // can execution continue after it (worked out by the flow analysis, backend/compiler/flow)
+    holds_blocks : long = 0;  // 1: a `with` / `apply` was analysed while this statement was (in one of its own
                                 // expressions, or deeper): the flow analysis looks for its blocks there
 
-    bound_statement(kind: _int64, unit: source_unit, node: _int64) -> base(kind, unit, node) {
+    bound_statement(kind: long, unit: source_unit, node: long) -> base(kind, unit, node) {
     }
 }
 
@@ -137,7 +137,7 @@ class bound_statement base bound_node {
 class bound_error base bound_expression {
     inner : bound_expression?;
 
-    bound_error(unit: source_unit, node: _int64, error_type: resolved_type) -> base(BX_ERROR, unit, node, error_type) {
+    bound_error(unit: source_unit, node: long, error_type: resolved_type) -> base(BX_ERROR, unit, node, error_type) {
     }
 }
 
@@ -147,10 +147,10 @@ class bound_error base bound_expression {
  * syntax node it stands for; `parts` are pieces that are analysed already.
  */
 class bound_pending base bound_expression {
-    what : _int64;
+    what : long;
     parts : list<bound_expression>?;
 
-    bound_pending(unit: source_unit, node: _int64, what: _int64, error_type: resolved_type)
+    bound_pending(unit: source_unit, node: long, what: long, error_type: resolved_type)
             -> base(BX_PENDING, unit, node, error_type) {
         self->what = what;
     }

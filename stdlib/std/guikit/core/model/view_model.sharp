@@ -22,7 +22,7 @@ import (
  *
  *          override def build() : element {
  *              return column {
- *                  for(i : _int64 = 0; i < model.tasks.size(); i++) { task_row(model.tasks.at(i)); }
+ *                  for(i : long = 0; i < model.tasks.size(); i++) { task_row(model.tasks.at(i)); }
  *                  button("Add") { model.add("New task"); };
  *              };
  *          }
@@ -89,7 +89,7 @@ import (
  */
 stable class view_model {
     /** 1 from when the model was made until it is dropped: work that comes back late checks it */
-    alive : _int64 = 1;
+    alive : long = 1;
 
     // the work this model started and has not been told is finished: cancelled when the model is dropped
     private work : list<job>?;
@@ -136,8 +136,8 @@ stable class view_model {
         }
         alive = 0;
         if(work != null) {
-            count : _int64 = work!!.size();
-            for(i : _int64 = 0; i < count; i++) {
+            count : long = work!!.size();
+            for(i : long = 0; i < count; i++) {
                 work!!.at(i).cancel();
             }
             work!!.clear();
@@ -170,8 +170,8 @@ stable class view_model {
 
     private def cleared() {
         if(endings != null) {
-            count : _int64 = endings!!.size();
-            for(i : _int64 = 0; i < count; i++) {
+            count : long = endings!!.size();
+            for(i : long = 0; i < count; i++) {
                 endings!!.at(i).run();
             }
         }
@@ -207,8 +207,8 @@ stable class model_store {
 
     /** the model of class t in this store: made the first time, the same one after that */
     def of<t base view_model>() : t {
-        count : _int64 = held.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = held.size();
+        for(i : long = 0; i < count; i++) {
             if(held.at(i) is t) {
                 return held.at(i) as t;
             }
@@ -220,8 +220,8 @@ stable class model_store {
 
     /** drop every model: each one's work is cancelled and its when_cleared blocks run */
     def drop_all() {
-        count : _int64 = held.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = held.size();
+        for(i : long = 0; i < count; i++) {
             held.at(i).drop();                  // its work is cancelled, its when_cleared blocks run
         }
         held.clear();

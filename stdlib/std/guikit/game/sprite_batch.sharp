@@ -21,17 +21,17 @@ import (
  */
 stable class sprite_batch {
     sheet : sprite_sheet;
-    sources : decimal[];            // for sprite i, at [i * 4 ...]: its box in the picture (a width below 0: mirrored)
-    places : decimal[];             // ... and where it goes: x y w h
-    count : _int64 = 0;
+    sources : double[];            // for sprite i, at [i * 4 ...]: its box in the picture (a width below 0: mirrored)
+    places : double[];             // ... and where it goes: x y w h
+    count : long = 0;
 
-    private room : _int64 = 0;
+    private room : long = 0;
 
     sprite_batch(from: sprite_sheet) {
         sheet = from;
         room = 64;
-        sources = new decimal[room * 4];
-        places = new decimal[room * 4];
+        sources = new double[room * 4];
+        places = new double[room * 4];
     }
 
     /** forget every sprite (the lists are kept) */
@@ -40,27 +40,27 @@ stable class sprite_batch {
     }
 
     /** a frame at its own size */
-    def add(frame: _int64, x: decimal, y: decimal) {
+    def add(frame: long, x: double, y: double) {
         put(frame, x, y, sheet.frame_width, sheet.frame_height, false);
     }
 
     /** a frame stretched to w x h */
-    def add(frame: _int64, x: decimal, y: decimal, w: decimal, h: decimal) {
+    def add(frame: long, x: double, y: double, w: double, h: double) {
         put(frame, x, y, w, h, false);
     }
 
     /** a frame stretched to w x h, mirrored left to right when `flipped` */
-    def add(frame: _int64, x: decimal, y: decimal, w: decimal, h: decimal, flipped: bool) {
+    def add(frame: long, x: double, y: double, w: double, h: double, flipped: bool) {
         put(frame, x, y, w, h, flipped);
     }
 
-    private def put(frame: _int64, x: decimal, y: decimal, w: decimal, h: decimal, flipped: bool) {
+    private def put(frame: long, x: double, y: double, w: double, h: double, flipped: bool) {
         if(count == room) {
             room = room * 2;
             sources = resized(sources, room * 4);
             places = resized(places, room * 4);
         }
-        at : _int64 = count * 4;
+        at : long = count * 4;
         sources[at] = sheet.frame_x(frame);
         sources[at + 1] = sheet.frame_y(frame);
         sources[at + 2] = sheet.frame_width;

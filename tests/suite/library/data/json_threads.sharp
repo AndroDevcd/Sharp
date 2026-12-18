@@ -8,8 +8,8 @@ import ( std.testing, std.io, std.json, std.data )
  * so that each test is the first use of its own.
  */
 
-@json class read_street { name : string = "x"; number : _int64 = 1; }
-@json class read_home { street : read_street = new read_street(); city : string = "c"; lat : decimal = 1.5; }
+@json class read_street { name : string = "x"; number : long = 1; }
+@json class read_home { street : read_street = new read_street(); city : string = "c"; lat : double = 1.5; }
 @json class read_person {
     name : string = "p";
     home : read_home = new read_home();
@@ -18,8 +18,8 @@ import ( std.testing, std.io, std.json, std.data )
     homes : list<read_home> = new list<read_home>();
 }
 
-@json class write_street { name : string = "x"; number : _int64 = 1; }
-@json class write_home { street : write_street = new write_street(); city : string = "c"; lat : decimal = 1.5; }
+@json class write_street { name : string = "x"; number : long = 1; }
+@json class write_home { street : write_street = new write_street(); city : string = "c"; lat : double = 1.5; }
 @json class write_person {
     name : string = "p";
     home : write_home = new write_home();
@@ -56,18 +56,18 @@ class together {
     }
 
     /** `count` threads that begin at the same moment; how many of them did their work */
-    static def run(work: (object[])(int), count: _int64) : _int64 {
+    static def run(work: (object[])(int), count: long) : long {
         good.write(0);
         go.write(0);
         threads := new list<thread>();
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             one := new thread("together " + i, 1, work);
             threads.add(one);
             one.start(new object[0]);
         }
         thread.sleep(100);
         go.write(1);
-        for(i : _int64 = 0; i < count; i++) { threads.at(i).join(); }
+        for(i : long = 0; i < count; i++) { threads.at(i).join(); }
         return good.read();
     }
 }

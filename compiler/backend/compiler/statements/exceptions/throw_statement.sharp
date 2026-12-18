@@ -23,8 +23,8 @@ import (
  *
  *      C++ comparison: compiler/functions/statements/throw_statement.cpp.
  */
-def analyse_throw(context: analysis_context, node: _int64) : bound_statement {
-    value_node : _int64 = context.tree.first_child!![node];
+def analyse_throw(context: analysis_context, node: long) : bound_statement {
+    value_node : long = context.tree.first_child!![node];
     if(value_node < 0) { return new bound_empty(context.unit, node); }
     value := analyse_value(context, value_node, null);
     type : resolved_type = value.type;
@@ -37,7 +37,7 @@ def analyse_throw(context: analysis_context, node: _int64) : bound_statement {
 }
 
 /** E0612, with what to throw instead */
-def report_not_throwable(context: analysis_context, value: bound_expression, node: _int64, is_class: _int64) {
+def report_not_throwable(context: analysis_context, value: bound_expression, node: long, is_class: long) {
     type : resolved_type = value.type;
     if(is_class == 1) {
         d := problem_over(context, "E0612", "`" + type.as_non_null().to_text() + "` cannot be thrown: it is not a `throwable`", node);

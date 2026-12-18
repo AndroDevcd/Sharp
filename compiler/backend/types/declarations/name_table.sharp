@@ -15,7 +15,7 @@ import (
  * (`scope`), the remembered answers of name lookup (`remembered_name`) - are
  * asked hundreds of thousands of times while bodies are analysed. The
  * library's `hash_map<string, ...>` worked out a text's hash (`string.hash()` then) with decimal
- * arithmetic and an `int` object per character and compares keys with
+ * arithmetic and an `int_ref` object per character and compares keys with
  * `string.operator==`: about 6 microseconds per question on the VM, measured
  * (doc/backend.md 10.6, "Speed"). This table does the same job with a
  * plain-number hash of the name (`name_hash`, the textbook djb2), keeps that
@@ -31,11 +31,11 @@ import (
  */
 class name_entry<v base _object_> {
     key : string;
-    hash : _int64;
+    hash : long;
     value : v;
     next : name_entry<v>?;
 
-    name_entry(key: string, hash: _int64, value: v, next: name_entry<v>?) {
+    name_entry(key: string, hash: long, value: v, next: name_entry<v>?) {
         self->key = key;
         self->hash = hash;
         self->value = value;
@@ -45,7 +45,7 @@ class name_entry<v base _object_> {
 
 class name_table<v base _object_> {
     buckets : name_entry<v>[]?;
-    count : _int64 = 0;
+    count : long = 0;
 
     name_table() {
         buckets = new name_entry<v>[16];
@@ -53,7 +53,7 @@ class name_table<v base _object_> {
 
     /** what is kept under `name`; null when nothing is */
     def at(name: string) : v? {
-        hash : _int64 = name_hash(name);
+        hash : long = name_hash(name);
         table : name_entry<v>[] = buckets!!;
         entry : name_entry<v>? = table[hash % sizeof(table)];
         while(entry != null) {
@@ -65,9 +65,9 @@ class name_table<v base _object_> {
 
     /** keep `value` under `name`, in place of what was there */
     def put(name: string, value: v) {
-        hash : _int64 = name_hash(name);
+        hash : long = name_hash(name);
         table : name_entry<v>[] = buckets!!;
-        index : _int64 = hash % sizeof(table);
+        index : long = hash % sizeof(table);
         entry : name_entry<v>? = table[index];
         while(entry != null) {
             if(entry!!.hash == hash && entry!!.key == name) {
@@ -85,11 +85,11 @@ class name_table<v base _object_> {
     def grow() {
         old : name_entry<v>[] = buckets!!;
         table := new name_entry<v>[sizeof(old) * 2];
-        for(i : _int64 = 0; i < sizeof(old); i++) {
+        for(i : long = 0; i < sizeof(old); i++) {
             entry : name_entry<v>? = old[i];
             while(entry != null) {
                 following : name_entry<v>? = entry!!.next;
-                index : _int64 = entry!!.hash % sizeof(table);
+                index : long = entry!!.hash % sizeof(table);
                 entry!!.next = table[index];
                 table[index] = entry!!;
                 entry = following;
@@ -102,14 +102,14 @@ class name_table<v base _object_> {
 /**
  * A number worked out from the characters of a name (the textbook "djb2"
  * string hash, kept within 30 bits so it stays positive). Equal names give
- * equal numbers. Plain `_int64` arithmetic: no object is made.
+ * equal numbers. Plain `long` arithmetic: no object is made.
  */
-def name_hash(text: string) : _int64 {
-    data : _int8[]? = text.data;
+def name_hash(text: string) : long {
+    data : char[]? = text.data;
     if(data == null) { return 0; }
-    characters : _int8[] = data!!;
-    hash : _int64 = 5381;
-    length : _int64 = sizeof(characters);
-    for(i : _int64 = 0; i < length; i++) { hash = ((hash * 33) + characters[i]) & 1073741823; }
+    characters : char[] = data!!;
+    hash : long = 5381;
+    length : long = sizeof(characters);
+    for(i : long = 0; i < length; i++) { hash = ((hash * 33) + characters[i]) & 1073741823; }
     return hash;
 }

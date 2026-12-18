@@ -4,17 +4,17 @@ import ( std.testing, std.io, std.data, std.crypto )
 
 /** std.crypto: HMAC with SHA-2, HKDF (RFC 5869), PBKDF2 with any hash: RFC test vectors and Python's hmac / hashlib / cryptography. */
 
-def from_hex(text: string) : _int8[] {
-    if(text.size() == 0) { return new _int8[0]; }
+def from_hex(text: string) : char[] {
+    if(text.size() == 0) { return new char[0]; }
     return hex.decode_bytes(text)!!;
 }
 
-def to_hex(data: _int8[]?) : string { return hex.encode_bytes(data); }
+def to_hex(data: char[]?) : string { return hex.encode_bytes(data); }
 
 /** the bytes (i * 7 + 3) & 255 for i below `count` */
-def pattern(count: _int64) : _int8[] {
-    made := new _int8[count];
-    for(i : _int64 = 0; i < count; i++) { made[i] = (i * 7 + 3) & 0xFF; }
+def pattern(count: long) : char[] {
+    made := new char[count];
+    for(i : long = 0; i < count; i++) { made[i] = (i * 7 + 3) & 0xFF; }
     return made;
 }
 
@@ -54,12 +54,12 @@ tests "suite.library.crypto2.mac_kdf" {
         expect(to_hex(mac.hmac(hash_kind.SHA1, "key".data, "message".data))).should_be(to_hex(hmac.sha1("key".data, "message".data)));
     }
     test "hmac verify: right, wrong tag, short tag, empty tag" {
-        tag : _int8[] = mac.hmac_sha512("k".data, "m".data);
+        tag : char[] = mac.hmac_sha512("k".data, "m".data);
         expect_true(mac.verify(hash_kind.SHA512, "k".data, "m".data, tag));
         expect_false(mac.verify(hash_kind.SHA512, "k".data, "n".data, tag));
         expect_false(mac.verify(hash_kind.SHA512, "j".data, "m".data, tag));
         expect_false(mac.verify(hash_kind.SHA512, "k".data, "m".data, from_hex("00")));
-        expect_false(mac.verify(hash_kind.SHA512, "k".data, "m".data, new _int8[0]));
+        expect_false(mac.verify(hash_kind.SHA512, "k".data, "m".data, new char[0]));
     }
     test "hmac: a kind that is not a hash kind is refused" { expect_throws<crypto_exception>() { mac.hmac(42, "k".data, "m".data); }; }
     test "HKDF test vectors" {
@@ -84,7 +84,7 @@ tests "suite.library.crypto2.mac_kdf" {
     }
     test "hkdf: zero bytes is an empty array" { expect(sizeof(hkdf.derive(hash_kind.SHA256, "k".data, null, null, 0))).should_be(0); }
     test "hkdf: extract then expand is derive" {
-        prk : _int8[] = hkdf.extract(hash_kind.SHA256, "salt".data, "secret".data);
+        prk : char[] = hkdf.extract(hash_kind.SHA256, "salt".data, "secret".data);
         expect(sizeof(prk)).should_be(32);
         expect(to_hex(hkdf.expand(hash_kind.SHA256, prk, "info".data, 20))).should_be(to_hex(hkdf.derive(hash_kind.SHA256, "secret".data, "salt".data, "info".data, 20)));
     }

@@ -15,7 +15,7 @@ import (
  *     group := error_group.with_context(request);      // `request` is a context (or context.background())
  *     group.set_limit(4);                              // at most 4 tasks run at the same time (optional)
  *
- *     for(i : _int64 = 0; i < urls.size(); i++) {
+ *     for(i : long = 0; i < urls.size(); i++) {
  *         fetch_in(group, urls.at(i));                 // a helper function: see "ONE THING ABOUT LAMBDAS" below
  *     }
  *     // def fetch_in(group: error_group, url: string) { group.go({ -> fetch(url); }); }   // starts a coroutine;
@@ -79,8 +79,8 @@ class error_group {
     private tasks : wait_group = new wait_group();
     private first_error : throwable?;
     private ctx : context;
-    private limit : _int64 = 0;
-    private active : _int64 = 0;
+    private limit : long = 0;
+    private active : long = 0;
     private slot_waiters : wait_queue = new wait_queue();
     private running : list<job> = new list<job>();
     private owns_context : bool = false;
@@ -115,7 +115,7 @@ class error_group {
      * Set it before the first go().
      * @throws illegal_argument_exception for a negative number
      */
-    def set_limit(n: _int64) : self {
+    def set_limit(n: long) : self {
         if(n < 0) {
             throw new illegal_argument_exception("the limit of an error_group cannot be negative");
         }
@@ -142,7 +142,7 @@ class error_group {
      * in use or the group has failed.
      */
     def try_go(task: ()()) : bool {
-        taken : _int64 = 0;
+        taken : long = 0;
         lock(lk) {
             if(first_error == null && (limit == 0 || active < limit)) {
                 active++;
@@ -160,7 +160,7 @@ class error_group {
         ensure_active();
 
         w : waiter? = null;
-        refused : _int64 = 0;
+        refused : long = 0;
         lock(lk) {
             if(first_error != null) {
                 refused = 1;
@@ -176,7 +176,7 @@ class error_group {
         }
 
         if(w != null) {
-            outcome : _int64 = sync_support.wait_on(w!!, slot_waiters, lk, 0 - 1);
+            outcome : long = sync_support.wait_on(w!!, slot_waiters, lk, 0 - 1);
             if(outcome == 2) {
                 throw_cancellation();
             }
@@ -196,7 +196,7 @@ class error_group {
 
     /** called on the task's own fiber before it runs: false when the group has failed meanwhile (the task must not run) */
     def begin(own: job) : bool {
-        ok : _int64 = 0;
+        ok : long = 0;
         lock(lk) {
             if(first_error == null) {
                 running.add(own);
@@ -208,7 +208,7 @@ class error_group {
 
     /** called on the task's own fiber when it is over; `error` is what it threw, or null */
     def finish(error: throwable?, own: job?) {
-        first : _int64 = 0;
+        first : long = 0;
         next : waiter? = null;
         chain : waiter? = null;
 
@@ -220,7 +220,7 @@ class error_group {
                 chain = sync_support.drain(slot_waiters, 4);
             }
             if(own != null) {
-                for(i : _int64 = 0; i < running.size(); i++) {
+                for(i : long = 0; i < running.size(); i++) {
                     if((running.at(i) as object) == (own as object)) {
                         running.remove_at(i);
                         break;
@@ -254,7 +254,7 @@ class error_group {
             snapshot!!.add_all(running);
         }
         me := current_job();
-        for(i : _int64 = 0; i < snapshot!!.size(); i++) {
+        for(i : long = 0; i < snapshot!!.size(); i++) {
             j := snapshot!!.at(i);
             skip : bool = false;
             if(me != null) {
@@ -293,7 +293,7 @@ class error_group {
      * wait() with a time limit; false when some tasks are still running
      * (nothing is thrown then). When it returns true, the first error is thrown as wait() does.
      */
-    def wait_for(ms: decimal) : bool {
+    def wait_for(ms: double) : bool {
         if(!tasks.wait_for(ms)) {
             return false;
         }
@@ -321,7 +321,7 @@ class error_group {
     }
 
     /** number of tasks running or waiting for a slot right now */
-    def active_count() : _int64 {
+    def active_count() : long {
         return tasks.get_count();
     }
 }

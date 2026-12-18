@@ -49,7 +49,7 @@ enum lonely {
 /* an enum as a field, a parameter and a return value */
 class traffic_light {
     showing : color = color.red;
-    changes : decimal = 0;
+    changes : double = 0;
 
     def next() {
         if(showing == color.red) {
@@ -62,7 +62,7 @@ class traffic_light {
         changes++;
     }
 
-    def is_showing(wanted: color): decimal {
+    def is_showing(wanted: color): double {
         if(showing == wanted) {
             return 1;
         }
@@ -75,14 +75,14 @@ class traffic_light {
 }
 
 /* 1 when both are the same member */
-def same(a: color, b: color): decimal {
+def same(a: color, b: color): double {
     if(a == b) {
         return 1;
     }
     return 0;
 }
 
-def different(a: color, b: color): decimal {
+def different(a: color, b: color): double {
     if(a != b) {
         return 1;
     }
@@ -100,7 +100,7 @@ def letter_of(c: color): string {
 }
 
 /* when: several members on one branch, and an else branch */
-def is_vertical(d: direction): decimal {
+def is_vertical(d: direction): double {
     when(d) {
         north, south -> { return 1; }
         else -> { return 0; }
@@ -108,7 +108,7 @@ def is_vertical(d: direction): decimal {
 }
 
 /* when: members written with the enum's name */
-def percent_of(l: level): decimal {
+def percent_of(l: level): double {
     when(l) {
         level.low -> { return 25; }
         level.medium -> { return 50; }
@@ -143,7 +143,7 @@ def turn_right(d: direction): direction {
     }
 }
 
-def level_for(score: decimal): level {
+def level_for(score: double): level {
     if(score >= 90) {
         return level.high;
     }
@@ -303,7 +303,7 @@ tests "suite.classes.enums" {
     test "return from a when's else" { expect(turn_right(direction.west).to_string()).should_be("north"); }
     test "six right turns from north" {
         facing := direction.north;
-        for(i : decimal = 0; i < 6; i++) {
+        for(i : double = 0; i < 6; i++) {
             facing = turn_right(facing);
         }
         expect(facing.to_string()).should_be("south");
@@ -346,16 +346,16 @@ tests "suite.classes.enums" {
     }
     test "a loop over an array of members" {
         route := a_route();
-        vertical_steps : decimal = 0;
-        for(i : decimal = 0; i < sizeof(route); i++) {
+        vertical_steps : double = 0;
+        for(i : double = 0; i < sizeof(route); i++) {
             vertical_steps += is_vertical(route[i]);
         }
         expect(vertical_steps).should_be(3);
     }
     test "comparing array elements" {
         route := a_route();
-        north_steps : decimal = 0;
-        for(i : decimal = 0; i < sizeof(route); i++) {
+        north_steps : double = 0;
+        for(i : double = 0; i < sizeof(route); i++) {
             if(route[i] == direction.north) {
                 north_steps++;
             }

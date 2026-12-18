@@ -37,13 +37,13 @@ import (
 stable class timer {
     private static all : list<timer> = new list<timer>();
 
-    private delay : decimal;            // seconds from "now" to the first run
-    private period : decimal;           // seconds between runs; 0: runs once
-    private due : decimal = 0 - 1;      // the host time of the next run; -1: not worked out yet
+    private delay : double;            // seconds from "now" to the first run
+    private period : double;           // seconds between runs; 0: runs once
+    private due : double = 0 - 1;      // the host time of the next run; -1: not worked out yet
     private action : ()();
-    private live : _int64 = 1;
+    private live : long = 1;
 
-    timer(wait: decimal, again_every: decimal, what: ()()) {
+    timer(wait: double, again_every: double, what: ()()) {
         delay = wait;
         period = again_every;
         action = what;
@@ -57,15 +57,15 @@ stable class timer {
 
     /** stop every timer there is. (A test that set up a screen ends with this: std.guikit.testing.) */
     static def cancel_all() {
-        count : _int64 = all.size();
-        for(i : _int64 = 0; i < count; i++) { all.at(i).live = 0; }
+        count : long = all.size();
+        for(i : long = 0; i < count; i++) { all.at(i).live = 0; }
         all.clear();
     }
 
     /** run every timer whose time has come (`now`: the host's clock, in seconds). Called once per turn of the loop. */
-    static def run_due(now: decimal) {
+    static def run_due(now: double) {
         // by index, and re-reading the size: a timer's function may start new timers
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             t : timer = all.at(i);
             if(t.live == 0) { continue; }
             if(t.due < 0) { t.due = now + t.delay; }
@@ -77,19 +77,19 @@ stable class timer {
         }
 
         // drop the finished and cancelled ones, last to first so the positions stay right
-        for(i : _int64 = all.size() - 1; i >= 0; i--) {
+        for(i : long = all.size() - 1; i >= 0; i--) {
             if(all.at(i).live == 0) { all.remove_at(i); }
         }
     }
 
     /** seconds until the soonest timer is due (0 when one is due already); -1 when there is none */
-    static def next_due_in(now: decimal) : decimal {
-        soonest : decimal = 0 - 1;
-        count : _int64 = all.size();
-        for(i : _int64 = 0; i < count; i++) {
+    static def next_due_in(now: double) : double {
+        soonest : double = 0 - 1;
+        count : long = all.size();
+        for(i : long = 0; i < count; i++) {
             t : timer = all.at(i);
             if(t.live == 0) { continue; }
-            wait : decimal = t.delay;
+            wait : double = t.delay;
             if(t.due >= 0) { wait = num.larger(0, t.due - now); }
             if(soonest < 0 || wait < soonest) { soonest = wait; }
         }

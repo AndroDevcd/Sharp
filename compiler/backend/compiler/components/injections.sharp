@@ -42,18 +42,18 @@ import (
 /** every injected field and global of the program (the pass after the bodies: every definition is known) */
 def resolve_injected_fields(session: analysis_session) {
     prog : sharp_program = session.prog;
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+    for(i : long = 0; i < prog.module_list.size(); i++) {
         fields := prog.module_list.at(i).fields;
-        for(j : _int64 = 0; j < fields.size(); j++) { resolve_injected_field(session, fields.at(j)); }
+        for(j : long = 0; j < fields.size(); j++) { resolve_injected_field(session, fields.at(j)); }
     }
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) { resolve_injected_fields_of(session, prog.all_classes.at(i)); }
-    for(i : _int64 = 0; i < prog.generic_instances.size(); i++) { resolve_injected_fields_of(session, prog.generic_instances.at(i)); }
+    for(i : long = 0; i < prog.all_classes.size(); i++) { resolve_injected_fields_of(session, prog.all_classes.at(i)); }
+    for(i : long = 0; i < prog.generic_instances.size(); i++) { resolve_injected_fields_of(session, prog.generic_instances.at(i)); }
 }
 
 /** the injected fields of one class whose bodies were analysed (a generic class as written has none that mean anything yet) */
 def resolve_injected_fields_of(session: analysis_session, declared: sharp_class) {
     if(declared.bodies_analysed == 0 || declared.is_open() || declared.failed_constraint >= 0 || declared.inside_refused_instance == 1) { return; }
-    for(i : _int64 = 0; i < declared.fields.size(); i++) { resolve_injected_field(session, declared.fields.at(i)); }
+    for(i : long = 0; i < declared.fields.size(); i++) { resolve_injected_field(session, declared.fields.at(i)); }
 }
 
 /** one field: when it is injected, the definition that fills it */
@@ -74,11 +74,11 @@ def resolve_injected_field(session: analysis_session, field: sharp_field) {
  * (reported). `inject_node` is the N_INJECT: its N_NAME child, when there is
  * one, is the component to look in.
  */
-def definition_to_inject(context: analysis_context, type: resolved_type, inject_node: _int64) : type_definition? {
+def definition_to_inject(context: analysis_context, type: resolved_type, inject_node: long) : type_definition? {
     if(type.kind == RT_ERROR) { return null; }
     request := new component_request(context.unit, inject_node);
     request.type = type;
-    component_node : _int64 = context.tree.child_of_kind(inject_node, N_NAME);
+    component_node : long = context.tree.child_of_kind(inject_node, N_NAME);
     if(component_node >= 0) { request.component_name = name_at(context, component_node); }
     if(context.definition != null) { request.inside = context.definition!!.owner; }
     return settle_request(context, request, "E0906");

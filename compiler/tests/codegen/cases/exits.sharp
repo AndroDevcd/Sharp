@@ -78,14 +78,14 @@ mod main;
  */
 
 class oops base exception {
-    code : _int64;
-    oops(code: _int64) -> base("oops") { self->code = code; }
+    code : long;
+    oops(code: long) -> base("oops") { self->code = code; }
 }
 
-def boom(n: _int64) { throw new oops(n); }
-def value_of(n: _int64) : _int64 { show(n); return n; }
+def boom(n: long) { throw new oops(n); }
+def value_of(n: long) : long { show(n); return n; }
 
-def two_finallies_and_a_lock() : _int64 {
+def two_finallies_and_a_lock() : long {
     o := new oops(0);
     lock(o) {
         try {
@@ -103,7 +103,7 @@ def two_finallies_and_a_lock() : _int64 {
 
 def loops_with_finally() {
     o := new oops(0);
-    for(i : _int64 = 0; i < 6; i++) {
+    for(i : long = 0; i < 6; i++) {
         lock(o) {
             try {
                 try {
@@ -119,7 +119,7 @@ def loops_with_finally() {
         }
     }
     lock(o) { show(35); }
-    j : _int64 = 0;
+    j : long = 0;
     while(true) {
         j++;
         try {
@@ -140,8 +140,8 @@ def loops_with_finally() {
 }
 
 def foreach_loops() {
-    numbers : _int64[] = new _int64[5];
-    for(i : _int64 = 0; i < 5; i++) { numbers[i] = i * 10; }
+    numbers : long[] = new long[5];
+    for(i : long = 0; i < 5; i++) { numbers[i] = i * 10; }
     foreach(n in numbers) {
         try {
             if(n == 10) { continue; }
@@ -153,9 +153,9 @@ def foreach_loops() {
     }
     items := new list<string>();
     items.add("1"); items.add("22"); items.add("333"); items.add("4444");
-    total : _int64 = 0;
+    total : long = 0;
     foreach(x in items) {
-        size : _int64 = sizeof(x.data);
+        size : long = sizeof(x.data);
         try {
             if(size == 3) { break; }
             total += size;
@@ -187,8 +187,8 @@ def finder(items: string[], wanted: string) : string? {
     return "none";
 }
 
-def endless() : _int64 {
-    k : _int64 = 0;
+def endless() : long {
+    k : long = 0;
     while(true) {
         try {
             k++;
@@ -202,7 +202,7 @@ def endless() : _int64 {
 
 def locks_again() {
     o := new oops(0);
-    for(i : _int64 = 0; i < 3; i++) {
+    for(i : long = 0; i < 3; i++) {
         lock(o) {
             lock(o) {
                 if(i == 1) { continue; }
@@ -221,10 +221,10 @@ def locks_again() {
 }
 
 class account {
-    balance : _int64 = 0;
+    balance : long = 0;
     static guard : oops = new oops(0);
 
-    def add(n: _int64) : _int64 {
+    def add(n: long) : long {
         lock(self) {
             balance += n;
             if(balance > 100) { return 0 - balance; }
@@ -232,7 +232,7 @@ class account {
         return balance;
     }
 
-    static def shared(n: _int64) : _int64 {
+    static def shared(n: long) : long {
         lock(guard) {
             return n * 2;
         }

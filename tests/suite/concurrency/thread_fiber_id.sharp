@@ -16,7 +16,7 @@ import (
  *   runtime/multitasking/thread/thread_controller.cpp, setup_thread():
  *       assign_numeric_class_field(resolve_field("id", fib->o)->o, thread->task->id);
  *   assign_numeric_class_field expects a number OBJECT (it looks for a field
- *   called "value"), but fiber.id is a native `decimal`, so nothing was written
+ *   called "value"), but fiber.id is a native `double`, so nothing was written
  *   and the field kept its zero. assign_numeric_field(..., 0, id) is the
  *   right call.
  *
@@ -30,7 +30,7 @@ import (
  * was 0.
  */
 
-class box { value : decimal = 0; }
+class box { value : double = 0; }
 
 id_on_thread := new box();
 finished := new box();
@@ -49,7 +49,7 @@ tests "suite.concurrency.thread_fiber_id" {
         finished.value = 0;
         t := new thread("second", thread_main);
         t.start();
-        for(i : decimal = 0; i < 400 && finished.value == 0; i++) {
+        for(i : double = 0; i < 400 && finished.value == 0; i++) {
             delay(5);
         }
 

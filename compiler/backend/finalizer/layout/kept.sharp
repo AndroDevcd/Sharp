@@ -85,7 +85,7 @@ import (
  *                          the fields of objects whose class is not known
  *                          until it runs - `json.of(thing)`, `reflect.of(thing)`.
  *                          A field no code names would be missing from what it
- *                          lists (`id : _int64 = 42;` and nothing else about
+ *                          lists (`id : long = 42;` and nothing else about
  *                          `id`: the json had no `id`). So from then on EVERY
  *                          kept class keeps every field an object of it has.
  *                          A program that never asks stays as small as it was.
@@ -107,7 +107,7 @@ class kept_walk {
     fields : list<sharp_field>;
     enum_values : list<sharp_enum_value>;
     reflected : list<sharp_class>;              // the classes kept whole for std.reflect (keep_reflected)
-    every_field : _int64 = 0;                   // 1: std.reflect's reflects_fields() is kept - every class keeps its fields
+    every_field : long = 0;                   // 1: std.reflect's reflects_fields() is kept - every class keeps its fields
 
     kept_walk() {
         reflected = new list<sharp_class>();
@@ -123,7 +123,7 @@ class kept_walk {
         if(declared == null) { return; }
         found : sharp_declaration = declared!!;
         if(found.kept == 1) { return; }
-        kind : _int64 = found.kind;
+        kind : long = found.kind;
         if(kind == D_FIELD) { fields.add(found as sharp_field); }
         else if(kind == D_CLASS || kind == D_INTERFACE || kind == D_ENUM) {
             made := found as sharp_class;
@@ -145,7 +145,7 @@ class kept_walk {
     /** keep every declaration of a list */
     def keep_all(declarations: list<sharp_declaration>?) {
         if(declarations == null) { return; }
-        for(i : _int64 = 0; i < declarations!!.size(); i++) { keep(declarations!!.at(i)); }
+        for(i : long = 0; i < declarations!!.size(); i++) { keep(declarations!!.at(i)); }
     }
 
     /** the class of a type, when it names one (`list<string>[]?` -> list<string>); a function type's parts too */
@@ -153,7 +153,7 @@ class kept_walk {
         if(type == null) { return; }
         if(type!!.kind == RT_CLASS && type!!.class_of != null) { keep(type!!.class_of); }
         if(type!!.kind == RT_FUNCTION) {
-            for(i : _int64 = 0; i < type!!.parameters!!.size(); i++) { keep_type(type!!.parameters!!.at(i)); }
+            for(i : long = 0; i < type!!.parameters!!.size(); i++) { keep_type(type!!.parameters!!.at(i)); }
             keep_type(type!!.result);
         }
     }
@@ -161,10 +161,10 @@ class kept_walk {
     /** a class the VM makes objects of itself: the class and every field of it and of the classes above it */
     def keep_whole_object(needed: sharp_class) {
         current : sharp_class? = needed;
-        for(depth : _int64 = 0; current != null && depth < 64; depth++) {
+        for(depth : long = 0; current != null && depth < 64; depth++) {
             keep(current);
             fields_of := current!!.fields;
-            for(i : _int64 = 0; i < fields_of.size(); i++) { keep(fields_of.at(i)); }
+            for(i : long = 0; i < fields_of.size(); i++) { keep(fields_of.at(i)); }
             current = current!!.base_class;
         }
     }
@@ -179,16 +179,16 @@ class kept_walk {
         needed : sharp_class = type!!.class_of!!;
         if(needed.is_open()) { return; }
         if(late != null) { late!!.settle(needed); }      // (the types of its fields are read below)
-        for(i : _int64 = 0; i < reflected.size(); i++) {
+        for(i : long = 0; i < reflected.size(); i++) {
             if(reflected.at(i) == needed) { return; }
         }
         reflected.add(needed);
         current : sharp_class? = needed;
-        for(depth : _int64 = 0; current != null && depth < 64; depth++) {
+        for(depth : long = 0; current != null && depth < 64; depth++) {
             keep(current);
             keep(current!!.default_constructor);
             fields_of := current!!.fields;
-            for(i : _int64 = 0; i < fields_of.size(); i++) {
+            for(i : long = 0; i < fields_of.size(); i++) {
                 field := fields_of.at(i);
                 if(field.has(FLAG_STATIC)) { continue; }
                 keep(field);
@@ -208,14 +208,14 @@ class kept_walk {
         if(type!!.class_of!!.is_open()) { return; }
         keep_reflected(type);
         current : sharp_class? = type!!.class_of;
-        for(depth : _int64 = 0; current != null && depth < 64; depth++) {
+        for(depth : long = 0; current != null && depth < 64; depth++) {
             keep(current);
             fields_of := current!!.fields;
-            for(i : _int64 = 0; i < fields_of.size(); i++) { keep(fields_of.at(i)); }
-            for(i : _int64 = 0; i < current!!.functions.size(); i++) {
+            for(i : long = 0; i < fields_of.size(); i++) { keep(fields_of.at(i)); }
+            for(i : long = 0; i < current!!.functions.size(); i++) {
                 if(current!!.functions.at(i).has_body()) { keep(current!!.functions.at(i)); }
             }
-            for(i : _int64 = 0; i < current!!.constructors.size(); i++) { keep(current!!.constructors.at(i)); }
+            for(i : long = 0; i < current!!.constructors.size(); i++) { keep(current!!.constructors.at(i)); }
             current = current!!.base_class;
         }
     }
@@ -223,7 +223,7 @@ class kept_walk {
     /** the fields an object of this class has (not the static ones): all kept (the rule "every field") */
     def keep_fields_of(made: sharp_class) {
         if(late != null) { late!!.settle(made); }
-        for(i : _int64 = 0; i < made.fields.size(); i++) {
+        for(i : long = 0; i < made.fields.size(); i++) {
             if(!made.fields.at(i).has(FLAG_STATIC)) { keep(made.fields.at(i)); }
         }
     }
@@ -245,33 +245,33 @@ class kept_walk {
         if(annotation_init != null && declared == annotation_init!!) { keep_all(annotation_needs); }
         keep(declared.owner);
 
-        kind : _int64 = declared.kind;
+        kind : long = declared.kind;
         if(kind == D_FUNCTION || kind == D_CONSTRUCTOR || kind == D_INIT || kind == D_GETTER || kind == D_SETTER) {
             function := declared as sharp_function;
             keep(function.field);
             keep(function.family_root);
             keep(function.extension_of);
             if(function.overridden_by != null) {
-                for(i : _int64 = 0; i < function.overridden_by!!.size(); i++) {
+                for(i : long = 0; i < function.overridden_by!!.size(); i++) {
                     implementation := function.overridden_by!!.at(i);
                     if(implementation.owner == null || implementation.owner!!.kept == 1) { keep(implementation); }
                 }
             }
-            for(i : _int64 = 0; i < function.parameters.size(); i++) { keep_type(function.parameters.at(i).value_type); }
+            for(i : long = 0; i < function.parameters.size(); i++) { keep_type(function.parameters.at(i).value_type); }
             keep_type(function.result_type);
             // reflects<T>(): T is made and filled by name at run time
             if(function.type_arguments != null && function.name == "reflects" && function.module.name == "std.reflect") {
-                for(i : _int64 = 0; i < function.type_arguments!!.size(); i++) { keep_reflected(function.type_arguments!!.at(i)); }
+                for(i : long = 0; i < function.type_arguments!!.size(); i++) { keep_reflected(function.type_arguments!!.at(i)); }
             }
             // reflects_fields(): the fields of objects of ANY class are listed at run time
             if(every_field == 0 && function.name == "reflects_fields" && function.module.name == "std.reflect") {
                 every_field = 1;
-                known : _int64 = classes.size();
-                for(i : _int64 = 0; i < known; i++) { keep_fields_of(classes.at(i)); }
+                known : long = classes.size();
+                for(i : long = 0; i < known; i++) { keep_fields_of(classes.at(i)); }
             }
             // reflects_whole<T>(): all of T is looked at by name at run time
             if(function.type_arguments != null && function.name == "reflects_whole" && function.module.name == "std.reflect") {
-                for(i : _int64 = 0; i < function.type_arguments!!.size(); i++) { keep_reflected_whole(function.type_arguments!!.at(i)); }
+                for(i : long = 0; i < function.type_arguments!!.size(); i++) { keep_reflected_whole(function.type_arguments!!.at(i)); }
             }
         } else if(kind == D_FIELD) {
             field := declared as sharp_field;
@@ -287,25 +287,25 @@ class kept_walk {
             made := declared as sharp_class;
             if(every_field == 1) { keep_fields_of(made); }
             keep(made.base_class);
-            for(i : _int64 = 0; i < made.interfaces.size(); i++) { keep(made.interfaces.at(i)); }
-            for(i : _int64 = 0; i < made.init_blocks.size(); i++) {
+            for(i : long = 0; i < made.interfaces.size(); i++) { keep(made.interfaces.at(i)); }
+            for(i : long = 0; i < made.init_blocks.size(); i++) {
                 block := made.init_blocks.at(i);
                 if(block.parameters.size() == 0) { keep(block); }      // init { } and static init { }; not init(x)
             }
-            for(i : _int64 = 0; i < made.enum_values.size(); i++) { keep(made.enum_values.at(i)); }
+            for(i : long = 0; i < made.enum_values.size(); i++) { keep(made.enum_values.at(i)); }
             // a C struct (a class based on std.c's c_struct): C reads and writes its members by name, so
             // every field of it is used whether or not Sharp code names it (runtime/cffi/c_bind.cpp)
             above : sharp_class? = made.base_class;
-            for(depth : _int64 = 0; above != null && depth < 64; depth++) {
+            for(depth : long = 0; above != null && depth < 64; depth++) {
                 if(above!!.name == "c_struct") {
-                    for(i : _int64 = 0; i < made.fields.size(); i++) {
+                    for(i : long = 0; i < made.fields.size(); i++) {
                         if(!made.fields.at(i).has(FLAG_STATIC)) { keep(made.fields.at(i)); }
                     }
                     break;
                 }
                 above = above!!.base_class;
             }
-            for(i : _int64 = 0; i < made.functions.size(); i++) {
+            for(i : long = 0; i < made.functions.size(); i++) {
                 function := made.functions.at(i);
                 root := function.family_root;
                 if(root != null && root!!.kept == 1 && function.has_body()) { keep(function); }
@@ -315,7 +315,7 @@ class kept_walk {
 }
 
 // `eager` of walk_kept: 0 only what is reached, 1 everything (-eager), and for a coverage build:
-const KEEP_THE_PROGRAMS_OWN : _int64 = 2;
+const KEEP_THE_PROGRAMS_OWN : long = 2;
 
 /**
  * A COVERAGE BUILD (-coverage) keeps every function, class and field of the
@@ -330,12 +330,12 @@ const KEEP_THE_PROGRAMS_OWN : _int64 = 2;
  * most of what the tests test (output/sections.sharp, whose_file, says the
  * same to the report).
  */
-def is_the_programs_own(analysed: analysed_program, declared: sharp_declaration) : _int64 {
+def is_the_programs_own(analysed: analysed_program, declared: sharp_declaration) : long {
     if(declared.unit.written_by_compiler == 1) { return 0; }
     // a constructor the compiler added is nobody's code: it is kept when something makes an object
     // with it, as ever. Kept by force, the line `class logger {` of a class that is only ever made
     // with its written constructor showed as "not run".
-    kind : _int64 = declared.kind;
+    kind : long = declared.kind;
     if((kind == D_FUNCTION || kind == D_CONSTRUCTOR) && (declared as sharp_function).is_synthesized == 1) { return 0; }
     // test code is never the program's own (the rule below): a test file's helpers are not forced in
     if(kind == D_FUNCTION || kind == D_CONSTRUCTOR || kind == D_INIT || kind == D_GETTER || kind == D_SETTER) {
@@ -359,9 +359,9 @@ def is_the_programs_own(analysed: analysed_program, declared: sharp_declaration)
  * and holds tests as well (a "really mixed" file) counts as the program's, and only its tests
  * are marked, function by function.
  */
-def is_test_code(analysed: analysed_program, function: sharp_function) : _int64 {
+def is_test_code(analysed: analysed_program, function: sharp_function) : long {
     current : sharp_function? = function;
-    for(depth : _int64 = 0; current != null && depth < 64; depth++) {
+    for(depth : long = 0; current != null && depth < 64; depth++) {
         if(current!!.is_test_declaration == 1 || current!!.is_tests_entry == 1) { return 1; }
         current = current!!.enclosing;
     }
@@ -375,7 +375,7 @@ def is_test_code(analysed: analysed_program, function: sharp_function) : _int64 
  * other files use, is the program's, whatever it imports. So fixtures and fake stores of a test
  * file stay test code in every build.
  */
-def is_test_file(analysed: analysed_program, unit: source_unit) : _int64 {
+def is_test_file(analysed: analysed_program, unit: source_unit) : long {
     if(analysed.test_files_settled == 0) { settle_test_files(analysed); }
     known := analysed.test_file_answers.at(unit.file);
     if(known != null) { return known!!.value; }
@@ -395,18 +395,18 @@ def settle_test_files(analysed: analysed_program) {
     analysed.test_files_settled = 1;
     prog : sharp_program = analysed.prog;
     answers := new list<numbered_answer>();
-    for(i : _int64 = 0; i < prog.files.size(); i++) {
+    for(i : long = 0; i < prog.files.size(); i++) {
         answer := new numbered_answer(first_test_file_answer(prog, prog.files.at(i)));
         answers.add(answer);
         analysed.test_file_answers.put(prog.files.at(i).unit.file, answer);
     }
-    changed : _int64 = 1;
+    changed : long = 1;
     while(changed == 1) {
         changed = 0;
-        for(i : _int64 = 0; i < prog.files.size(); i++) {
+        for(i : long = 0; i < prog.files.size(); i++) {
             file := prog.files.at(i);
             if(answers.at(i).value == 0 || prog.side_of(file.unit.file) == SIDE_TESTS) { continue; }
-            for(j : _int64 = 0; j < prog.files.size(); j++) {
+            for(j : long = 0; j < prog.files.size(); j++) {
                 other := prog.files.at(j);
                 if(other == file || answers.at(j).value == 1 || sees_module_as_program(prog, other, file) == 0) { continue; }
                 answers.at(i).value = 0;
@@ -422,7 +422,7 @@ def settle_test_files(analysed: analysed_program) {
  * (final), and for one of the program that imports the testing library and does not hold the
  * program's `main` (it may still turn out the program's); 0 otherwise.
  */
-private def first_test_file_answer(prog: sharp_program, file: sharp_file) : _int64 {
+private def first_test_file_answer(prog: sharp_program, file: sharp_file) : long {
     if(file.unit.written_by_compiler == 1) { return 0; }
     if(prog.side_of(file.unit.file) == SIDE_TESTS) { return 1; }
     if(file.module.is_library() == 1) { return 0; }
@@ -431,19 +431,19 @@ private def first_test_file_answer(prog: sharp_program, file: sharp_file) : _int
 }
 
 /** is `other` a file of the program (not the compiler's, a library's or the tests folder's) whose code sees `file`'s module? */
-def sees_module_as_program(prog: sharp_program, other: sharp_file, file: sharp_file) : _int64 {
+def sees_module_as_program(prog: sharp_program, other: sharp_file, file: sharp_file) : long {
     if(other.unit.written_by_compiler == 1 || other.module.is_library() == 1) { return 0; }
     if(prog.side_of(other.unit.file) != SIDE_PROGRAM) { return 0; }
     if(other.module == file.module) { return 1; }
-    for(j : _int64 = 0; j < other.imports.size(); j++) {
+    for(j : long = 0; j < other.imports.size(); j++) {
         if(other.imports.at(j) == file.module) { return 1; }
     }
     return 0;
 }
 
 /** does the file import std.testing or std.guikit.testing? */
-def imports_testing(file: sharp_file) : _int64 {
-    for(i : _int64 = 0; i < file.imports.size(); i++) {
+def imports_testing(file: sharp_file) : long {
+    for(i : long = 0; i < file.imports.size(); i++) {
         name : string = file.imports.at(i).name;
         if(name == "std.testing" || name == "std.guikit.testing") { return 1; }
     }
@@ -457,9 +457,9 @@ def imports_testing(file: sharp_file) : _int64 {
  * build starts at the entry the compiler writes), so a file with one is a program's, whatever else
  * it holds - test declarations, or none (a program that checks something with std.testing's words).
  */
-def holds_main(file: sharp_file) : _int64 {
+def holds_main(file: sharp_file) : long {
     functions := file.module.functions;
-    for(i : _int64 = 0; i < functions.size(); i++) {
+    for(i : long = 0; i < functions.size(); i++) {
         function := functions.at(i);
         if(function.name == "main" && function.owner == null && function.extends == null && function.unit == file.unit) { return 1; }
     }
@@ -473,33 +473,33 @@ def holds_main(file: sharp_file) : _int64 {
  */
 def keep_marked(walk: kept_walk, analysed: analysed_program) {
     prog : sharp_program = analysed.prog;
-    for(i : _int64 = 0; i < analysed.classes.size(); i++) {
+    for(i : long = 0; i < analysed.classes.size(); i++) {
         made := analysed.classes.at(i);
         if(made.is_open()) { continue; }
-        whole : _int64 = has_library_mark(prog, made, MARK_KEEP);
+        whole : long = has_library_mark(prog, made, MARK_KEEP);
         if(whole == 1) { walk.keep_whole_object(made); }
-        for(j : _int64 = 0; j < made.functions.size(); j++) {
+        for(j : long = 0; j < made.functions.size(); j++) {
             function := made.functions.at(j);
             if(function.is_synthesized == 1) { continue; }
             if(whole == 1 || has_library_mark(prog, function, MARK_KEEP) == 1) { walk.keep(made); walk.keep(function); }
         }
-        for(j : _int64 = 0; j < made.constructors.size(); j++) {
+        for(j : long = 0; j < made.constructors.size(); j++) {
             if(whole == 1 && made.constructors.at(j).is_synthesized == 0) { walk.keep(made.constructors.at(j)); }
         }
-        for(j : _int64 = 0; j < made.fields.size(); j++) {
+        for(j : long = 0; j < made.fields.size(); j++) {
             if(whole == 0 && has_library_mark(prog, made.fields.at(j), MARK_KEEP) == 1) { walk.keep(made); walk.keep(made.fields.at(j)); }
         }
     }
-    for(i : _int64 = 0; i < analysed.modules.size(); i++) {
+    for(i : long = 0; i < analysed.modules.size(); i++) {
         functions := analysed.modules.at(i).functions;
-        for(j : _int64 = 0; j < functions.size(); j++) {
+        for(j : long = 0; j < functions.size(); j++) {
             if(has_library_mark(prog, functions.at(j), MARK_KEEP) == 1) { walk.keep(functions.at(j)); }
         }
     }
 }
 
 /** Walk the program from its roots. `eager` keeps everything analysis has (1), or everything of the program's own files (2). */
-def walk_kept(analysed: analysed_program, eager: _int64) : kept_walk {
+def walk_kept(analysed: analysed_program, eager: long) : kept_walk {
     walk := new kept_walk();
     walk.late = analysed.late;
     walk.annotation_init = analysed.annotation_init;
@@ -514,55 +514,55 @@ def walk_kept(analysed: analysed_program, eager: _int64) : kept_walk {
     }
     keep_marked(walk, analysed);
     if(eager == KEEP_THE_PROGRAMS_OWN) {
-        for(i : _int64 = 0; i < analysed.functions.size(); i++) {
+        for(i : long = 0; i < analysed.functions.size(); i++) {
             if(is_the_programs_own(analysed, analysed.functions.at(i)) == 1) { walk.keep(analysed.functions.at(i)); }
         }
-        for(i : _int64 = 0; i < analysed.classes.size(); i++) {
+        for(i : long = 0; i < analysed.classes.size(); i++) {
             made := analysed.classes.at(i);
             if(is_the_programs_own(analysed, made) == 0) { continue; }
             walk.keep(made);
-            for(j : _int64 = 0; j < made.functions.size(); j++) {
+            for(j : long = 0; j < made.functions.size(); j++) {
                 if(made.functions.at(j).is_synthesized == 0) { walk.keep(made.functions.at(j)); }
             }
-            for(j : _int64 = 0; j < made.constructors.size(); j++) {
+            for(j : long = 0; j < made.constructors.size(); j++) {
                 if(made.constructors.at(j).is_synthesized == 0) { walk.keep(made.constructors.at(j)); }
             }
-            for(j : _int64 = 0; j < made.fields.size(); j++) { walk.keep(made.fields.at(j)); }
+            for(j : long = 0; j < made.fields.size(); j++) { walk.keep(made.fields.at(j)); }
         }
-        for(i : _int64 = 0; i < analysed.modules.size(); i++) {
+        for(i : long = 0; i < analysed.modules.size(); i++) {
             module := analysed.modules.at(i);
-            for(j : _int64 = 0; j < module.fields.size(); j++) {
+            for(j : long = 0; j < module.fields.size(); j++) {
                 if(is_the_programs_own(analysed, module.fields.at(j)) == 1) { walk.keep(module.fields.at(j)); }
             }
-            for(j : _int64 = 0; j < module.functions.size(); j++) {
+            for(j : long = 0; j < module.functions.size(); j++) {
                 if(is_the_programs_own(analysed, module.functions.at(j)) == 1) { walk.keep(module.functions.at(j)); }
             }
         }
     }
     if(eager == 1) {
-        for(i : _int64 = 0; i < analysed.functions.size(); i++) { walk.keep(analysed.functions.at(i)); }
-        for(i : _int64 = 0; i < analysed.classes.size(); i++) {
+        for(i : long = 0; i < analysed.functions.size(); i++) { walk.keep(analysed.functions.at(i)); }
+        for(i : long = 0; i < analysed.classes.size(); i++) {
             made := analysed.classes.at(i);
             walk.keep(made);
-            for(j : _int64 = 0; j < made.functions.size(); j++) { walk.keep(made.functions.at(j)); }
-            for(j : _int64 = 0; j < made.fields.size(); j++) { walk.keep(made.fields.at(j)); }
+            for(j : long = 0; j < made.functions.size(); j++) { walk.keep(made.functions.at(j)); }
+            for(j : long = 0; j < made.fields.size(); j++) { walk.keep(made.fields.at(j)); }
         }
-        for(i : _int64 = 0; i < analysed.modules.size(); i++) {
+        for(i : long = 0; i < analysed.modules.size(); i++) {
             module := analysed.modules.at(i);
-            for(j : _int64 = 0; j < module.fields.size(); j++) { walk.keep(module.fields.at(j)); }
-            for(j : _int64 = 0; j < module.functions.size(); j++) { walk.keep(module.functions.at(j)); }
+            for(j : long = 0; j < module.fields.size(); j++) { walk.keep(module.fields.at(j)); }
+            for(j : long = 0; j < module.functions.size(); j++) { walk.keep(module.functions.at(j)); }
         }
     }
     walk.follow_until_done();
 
-    for(i : _int64 = 0; i < analysed.required_classes.size(); i++) {
+    for(i : long = 0; i < analysed.required_classes.size(); i++) {
         walk.keep_whole_object(analysed.required_classes.at(i));
     }
     named := vm_named_classes();
     // (every written class, in the order analysis lists them: one whose bodies were left for
     //  later is not in `analysed.classes` yet, and the order must not depend on that)
     written : list<sharp_class> = analysed.prog.all_classes;
-    for(i : _int64 = 0; i < written.size(); i++) {
+    for(i : long = 0; i < written.size(); i++) {
         made := written.at(i);
         if(made.is_open() == 0 && named.at(class_key(made)) != null) { walk.keep_whole_object(made); }
     }
@@ -574,10 +574,10 @@ def walk_kept(analysed: analysed_program, eager: _int64) : kept_walk {
  * The classes the VM looks up by their full name when it starts
  * (runtime/vm_initializer.cpp, memory/function_value.cpp) and makes
  * objects of: the exceptions it throws, the number classes reflection boxes
- * numbers in (`std#bool`, `std#char` ... with their field `value`), the
+ * numbers in (`std#bool`, `std#char_ref` ... with their field `value`), the
  * thread and fiber classes, function values. The
  * analysis's `required_classes` is the C++ compiler's list, which leaves some
- * of them to the program (`std#bool`, `std#long` ...); an executable without
+ * of them to the program (`std#bool`, `std#long_ref` ...); an executable without
  * them makes the VM fail as soon as it reflects on a number.
  */
 def vm_named_classes() : name_table<numbered> {
@@ -585,10 +585,10 @@ def vm_named_classes() : name_table<numbered> {
     found := split_words("std#throwable std#runtime_exception std#stack_overflow_exception std#thread_stack_exception "
         + "std#out_of_bounds_exception std#nullptr_exception std#class_cast_exception std#out_of_memory_exception "
         + "std#invalid_operation_exception std#unsatisfied_link_error std#illegal_state_exception "
-        + "std#incompatible_class_exception std#object_import_error std#string std#int std#char std#boolean std#short "
-        + "std#byte std#uint std#uchar std#ushort std#long std#ulong std#double platform.kernel#stack_state std.io#thread "
+        + "std#incompatible_class_exception std#object_import_error std#string std#int_ref std#char_ref std#bool_ref std#short_ref "
+        + "std#byte_ref std#uint_ref std#uchar_ref std#ushort_ref std#long_ref std#ulong_ref std#double_ref platform.kernel#stack_state std.io#thread "
         + "std#exception std#error std#char_array std.io.fiber#fiber platform.kernel#function_value");
-    for(i : _int64 = 0; i < found.size(); i++) { names.put(found.at(i), new numbered(1)); }
+    for(i : long = 0; i < found.size(); i++) { names.put(found.at(i), new numbered(1)); }
     return names;
 }
 
@@ -596,8 +596,8 @@ def vm_named_classes() : name_table<numbered> {
 def split_words(text: string) : list<string> {
     words := new list<string>();
     current := new string_builder("");
-    characters : _int8[] = text.data!!;
-    for(i : _int64 = 0; i < sizeof(characters); i++) {
+    characters : char[] = text.data!!;
+    for(i : long = 0; i < sizeof(characters); i++) {
         if(characters[i] == ' ') {
             if(current.size() > 0) { words.add(current.build()); current = new string_builder(""); }
         } else {
@@ -609,16 +609,16 @@ def split_words(text: string) : list<string> {
 }
 
 /**
- * The constructor enum values are made with: `_enum_(n: _int8[], ord: _int64)`
+ * The constructor enum values are made with: `_enum_(n: char[], ord: long)`
  * of std#_enum_, the base of every enum (the C++ compiler makes each value an
  * object of std#_enum_ with it).
  */
 def enum_value_constructor(an_enum: sharp_class?) : sharp_function? {
     current : sharp_class? = an_enum;
-    for(depth : _int64 = 0; current != null && depth < 64; depth++) {
+    for(depth : long = 0; current != null && depth < 64; depth++) {
         if(current!!.name == "_enum_") {
             constructors := current!!.constructors;
-            for(i : _int64 = 0; i < constructors.size(); i++) {
+            for(i : long = 0; i < constructors.size(); i++) {
                 made := constructors.at(i);
                 if(made.parameters.size() == 2) {
                     first := made.parameters.at(0).value_type;
@@ -634,7 +634,7 @@ def enum_value_constructor(an_enum: sharp_class?) : sharp_function? {
 
 /** the function of the platform class called `name` (static_init, tls_init); null when there is none */
 def platform_function(platform: sharp_class, name: string) : sharp_function? {
-    for(i : _int64 = 0; i < platform.functions.size(); i++) {
+    for(i : long = 0; i < platform.functions.size(); i++) {
         if(platform.functions.at(i).name == name) { return platform.functions.at(i); }
     }
     return null;

@@ -32,32 +32,32 @@ import ( std.io, std.math )
 class histogram : metric_family {
     private metric_name : string = "";
     private metric_help : string = "";
-    private bounds : decimal[];
+    private bounds : double[];
     private cells : list<atomic_int> = new list<atomic_int>();      // one more than there are bounds: the last is +Inf
     private total : atomic_decimal = new atomic_decimal(0);
 
     /** the usual latency buckets, in seconds: 0.005 0.01 0.025 0.05 0.1 0.25 0.5 1 2.5 5 10 */
-    static def latency() : decimal[] {
-        return new decimal[] { 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10 };
+    static def latency() : double[] {
+        return new double[] { 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10 };
     }
 
     /** `count` buckets: start, start + width, start + 2 * width ... */
-    static def linear(start: decimal, width: decimal, count: _int64) : decimal[] {
+    static def linear(start: double, width: double, count: long) : double[] {
         if(count < 1) { throw new metrics_exception("histogram.linear: count must be at least 1"); }
         if(width <= 0) { throw new metrics_exception("histogram.linear: width must be above 0"); }
-        made := new decimal[count];
-        for(i : _int64 = 0; i < count; i++) { made[i] = start + width * i; }
+        made := new double[count];
+        for(i : long = 0; i < count; i++) { made[i] = start + width * i; }
         return made;
     }
 
     /** `count` buckets: start, start * factor, start * factor * factor ... */
-    static def exponential(start: decimal, factor: decimal, count: _int64) : decimal[] {
+    static def exponential(start: double, factor: double, count: long) : double[] {
         if(count < 1) { throw new metrics_exception("histogram.exponential: count must be at least 1"); }
         if(start <= 0) { throw new metrics_exception("histogram.exponential: start must be above 0"); }
         if(factor <= 1) { throw new metrics_exception("histogram.exponential: factor must be above 1"); }
-        made := new decimal[count];
-        at : decimal = start;
-        for(i : _int64 = 0; i < count; i++) { made[i] = at; at = at * factor; }
+        made := new double[count];
+        at : double = start;
+        for(i : long = 0; i < count; i++) { made[i] = at; at = at * factor; }
         return made;
     }
 
@@ -67,22 +67,22 @@ class histogram : metric_family {
     }
 
     /** a histogram with these buckets, in no registry (what a histogram_vec makes for each series) */
-    histogram(buckets: decimal[]) {
+    histogram(buckets: double[]) {
         setup(buckets);
     }
 
-    histogram(name: string, help: string, buckets: decimal[]) {
+    histogram(name: string, help: string, buckets: double[]) {
         metric_rules.check_metric_name(name);
         metric_name = name;
         metric_help = help;
         setup(buckets);
     }
 
-    private def setup(buckets: decimal[]) {
-        n : _int64 = sizeof(buckets);
-        bounds = new decimal[n];
-        for(i : _int64 = 0; i < n; i++) {
-            one : decimal = buckets[i];
+    private def setup(buckets: double[]) {
+        n : long = sizeof(buckets);
+        bounds = new double[n];
+        for(i : long = 0; i < n; i++) {
+            one : double = buckets[i];
             if(one != one || one > 1.7976931348623157e308 || one < 0 - 1.7976931348623157e308) {
                 throw new metrics_exception("a bucket bound must be a finite number (+Inf is always there): " + one);
             }
@@ -91,25 +91,25 @@ class histogram : metric_family {
             }
             bounds[i] = one;
         }
-        for(i : _int64 = 0; i <= n; i++) { cells.add(new atomic_int(0)); }
+        for(i : long = 0; i <= n; i++) { cells.add(new atomic_int(0)); }
     }
 
     /** the upper bounds of the buckets (without +Inf) */
-    def buckets() : decimal[] { return bounds; }
+    def buckets() : double[] { return bounds; }
 
     /** which cell takes `value`: the first bound that is >= value, else the last (+Inf) - a binary search */
-    private def cell_of(value: decimal) : _int64 {
-        low : _int64 = 0;
-        high : _int64 = sizeof(bounds);
+    private def cell_of(value: double) : long {
+        low : long = 0;
+        high : long = sizeof(bounds);
         while(low < high) {
-            middle : _int64 = (low + high) / 2;
+            middle : long = (low + high) / 2;
             if(bounds[middle] >= value) { high = middle; } else { low = middle + 1; }
         }
         return low;
     }
 
     /** one observation (NaN is left out) */
-    def observe(value: decimal) {
+    def observe(value: double) {
         if(value != value) { return; }
         cells.at(cell_of(value)).increment();
         total.add(value);
@@ -117,25 +117,25 @@ class histogram : metric_family {
 
     /** run `work` and observe how many seconds it took (also when it throws) */
     def time(work: ()()) {
-        began : _int64 = nano_time().value;
+        began : long = nano_time();
         try {
             work();
         } catch(problem: throwable) {
-            observe((nano_time().value - began) / 1000000000.0);
+            observe((nano_time() - began) / 1000000000.0);
             throw problem;
         }
-        observe((nano_time().value - began) / 1000000000.0);
+        observe((nano_time() - began) / 1000000000.0);
     }
 
     /** how many observations there have been */
-    def count() : _int64 {
-        sum : _int64 = 0;
-        for(i : _int64 = 0; i < cells.size(); i++) { sum = sum + cells.at(i).read(); }
+    def count() : long {
+        sum : long = 0;
+        for(i : long = 0; i < cells.size(); i++) { sum = sum + cells.at(i).read(); }
         return sum;
     }
 
     /** the sum of the observations */
-    def sum() : decimal { return total.read(); }
+    def sum() : double { return total.read(); }
 
     override def name() : string { return metric_name; }
     override def help() : string { return metric_help; }
@@ -148,20 +148,20 @@ class histogram : metric_family {
 
     /** (for histogram_vec) the readings of this histogram, each carrying the labels given */
     def collect_labelled(into: list<metric_sample>, names: list<string>, values: list<string>) {
-        n : _int64 = sizeof(bounds);
-        seen := new _int64[n + 1];
-        for(i : _int64 = 0; i <= n; i++) { seen[i] = cells.at(i).read(); }
-        running : _int64 = 0;
-        for(i : _int64 = 0; i <= n; i++) {
+        n : long = sizeof(bounds);
+        seen := new long[n + 1];
+        for(i : long = 0; i <= n; i++) { seen[i] = cells.at(i).read(); }
+        running : long = 0;
+        for(i : long = 0; i <= n; i++) {
             running = running + seen[i];
             one := new metric_sample("_bucket", running);
-            for(k : _int64 = 0; k < names.size(); k++) { one.label(names.at(k), values.at(k)); }
+            for(k : long = 0; k < names.size(); k++) { one.label(names.at(k), values.at(k)); }
             one.label("le", i < n ? metric_rules.number(bounds[i]) : "+Inf");
             into.add(one);
         }
         sum_sample := new metric_sample("_sum", total.read());
         count_sample := new metric_sample("_count", running);
-        for(k : _int64 = 0; k < names.size(); k++) {
+        for(k : long = 0; k < names.size(); k++) {
             sum_sample.label(names.at(k), values.at(k));
             count_sample.label(names.at(k), values.at(k));
         }

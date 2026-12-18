@@ -8,7 +8,7 @@ import ( std, std.io )
  *
  *  - `o[i] = v` where the class HAS a put(index, value) that refuses the
  *    value: the value's type is the mistake (E0410), not "cannot be assigned"
- *  - a text literal given where an `int` or an object is wanted: the help is
+ *  - a text literal given where an `int_ref` or an object is wanted: the help is
  *    about the quotes, not "use one of its items"
  *  - a class of the library is never suggested to be edited: foreach over a
  *    hash_map names its keys()/values(); m["a"] names at() and put()
@@ -20,31 +20,31 @@ import ( std, std.io )
  */
 
 class bag {
-    def operator[](i: _int64) : _int64 { return 0; }
-    def put(i: _int64, v: _int64) { }
+    def operator[](i: long) : long { return 0; }
+    def put(i: long, v: long) { }
 }
 class k { }
-class node { value : _int64 = 0; after : node?; }
-interface visitor<T> { def visit(n: _int64) : T; }
-class evaluator : visitor<decimal> { override def visit(n: _int64) : decimal { return 1.0; } }
+class node { value : long = 0; after : node?; }
+interface visitor<T> { def visit(n: long) : T; }
+class evaluator : visitor<double> { override def visit(n: long) : double { return 1.0; } }
 def show(v: visitor<string>) { }
 
-def take(n: int) { }
+def take(n: int_ref) { }
 def keep(item: k) { }
 
 def indexes() {
-    a := new list<int>();
+    a := new list<int_ref>();
     a.add(1);
     a[0] = "s";                                         // E0410: list<int>.put takes an int
     a[0] = new k();                                     // E0410
     b := new bag();
-    b[0] = "s";                                         // E0410: bag.put takes an _int64
+    b[0] = "s";                                         // E0410: bag.put takes an long
     a[0] = 5;                                           // fine
 }
 
 def literals() {
     take("5");                                          // E0501: write 5
-    a := new list<int>();
+    a := new list<int_ref>();
     x := a["k"];                                        // E0501: a number is wanted
     s := "x";
     if(s.equals("y")) { }                               // E0501: new string("y")
@@ -53,26 +53,26 @@ def literals() {
 }
 
 def library_classes() {
-    m := new hash_map<string, int>();
+    m := new hash_map<string, int_ref>();
     foreach(x in m) { }                                 // E0609: m.keys()
     m["a"] = "b";                                       // E0414: m.put("a", ...)
     y := m["a"];                                        // E0414: m.at("a")
 }
 
 def one_mistake() {
-    ages : _int64 = { "ann": 31, "bob": 42 };           // E0410
+    ages : long = { "ann": 31, "bob": 42 };           // E0410
     println(ages.map);                                  // quiet: the declaration was refused
     ages.put("cy", 3);                                  // quiet
     foreach(name in ages) { }                           // quiet: `ages` is read as the error type
     ages = "text";                                      // quiet
     first := ages[0];                                   // quiet
-    count : _int64 = nothing_here;                      // E0400: here the VALUE is broken; the type stands,
+    count : long = nothing_here;                      // E0400: here the VALUE is broken; the type stands,
     count.size();                                       // E0405: and a use against it is reported
 }
 
-def walk(first: node?) : _int64 {
+def walk(first: node?) : long {
     current := first;
-    total : _int64 = current.value;                     // E0722
+    total : long = current.value;                     // E0722
     after := current.after;                             // quiet: the same mistake
     return total;
 }

@@ -32,7 +32,7 @@ def thrown_by(body: ()()) : string {
 }
 
 class not_null_marks {
-    static reached : _int64 = 0;
+    static reached : long = 0;
 }
 
 tests "suite.language.not_null_throws" {
@@ -58,8 +58,8 @@ tests "suite.language.not_null_throws" {
         expect(not_null_marks.reached).should_be(0);
     }
     test "a number that may be null" {
-        count : _int64? = null;
-        ratio : decimal? = null;
+        count : long? = null;
+        ratio : double? = null;
         expect(thrown_by() { n := count!!; not_null_marks.reached = 1; }).should_be("nullptr");
         expect(thrown_by() { r := ratio!!; not_null_marks.reached = 1; }).should_be("nullptr");
         expect(not_null_marks.reached).should_be(0);
@@ -72,14 +72,14 @@ tests "suite.language.not_null_throws" {
         expect(thrown_by() { v := a_desk()!!; w := v.beside; }).should_be("nothing");
     }
     test "an empty array is not null to `!!`" {
-        empty : _int8[]? = new _int8[0];
+        empty : char[]? = new char[0];
         expect(thrown_by() { kept := empty!!; }).should_be("nothing");
     }
     test "a hot loop keeps the test: null after many rounds still throws, at that round" {
         t : desk? = a_desk();
-        rounds : _int64 = 0;
+        rounds : long = 0;
         said := thrown_by() {
-            for(i : _int64 = 0; i < 400000; i++) {
+            for(i : long = 0; i < 400000; i++) {
                 if(i == 300000) { t = null; }
                 u := t!!;
                 rounds++;
@@ -90,8 +90,8 @@ tests "suite.language.not_null_throws" {
     }
     test "a hot loop over a value that is tested first: nothing thrown, every round counted" {
         t : desk? = a_desk();
-        total : _int64 = 0;
-        for(i : _int64 = 0; i < 400000; i++) {
+        total : long = 0;
+        for(i : long = 0; i < 400000; i++) {
             if(t != null) {
                 if(!t!!.open) { total++; }
             }

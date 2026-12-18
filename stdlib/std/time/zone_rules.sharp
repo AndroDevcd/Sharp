@@ -30,28 +30,28 @@ mod std.time;
 class zone_rules {
     /** per type: offset as an object, in seconds, daylight saving flag (1/0), abbreviation */
     private type_offsets : zone_offset[] = new zone_offset[0];
-    private type_seconds : _int64[] = new _int64[0];
-    private type_dst : _int64[] = new _int64[0];
+    private type_seconds : long[] = new long[0];
+    private type_dst : long[] = new long[0];
     private type_names : string[] = new string[0];
     /** the type that applies before the first transition */
-    private initial_type : _int64 = 0;
+    private initial_type : long = 0;
     /** the transitions: the moment (epoch seconds) and the type that applies from it on */
-    private times : _int64[] = new _int64[0];
-    private after : _int64[] = new _int64[0];
-    private count : _int64 = 0;
+    private times : long[] = new long[0];
+    private after : long[] = new long[0];
+    private count : long = 0;
     /** the POSIX rule after the last transition: 0 none, 1 fixed, 2 daylight saving */
-    private footer : _int64 = 0;
-    private std_seconds : _int64 = 0;
-    private dst_seconds : _int64 = 0;
+    private footer : long = 0;
+    private std_seconds : long = 0;
+    private dst_seconds : long = 0;
     private std_offset : zone_offset = zone_offset.utc;
     private dst_offset : zone_offset = zone_offset.utc;
     private std_name : string = "";
     private dst_name : string = "";
     /** the start and the end of daylight saving: kind, a, b, c, time of day in seconds (see zone_database's data format) */
-    private start_rule : _int64[] = new _int64[5];
-    private end_rule : _int64[] = new _int64[5];
+    private start_rule : long[] = new long[5];
+    private end_rule : long[] = new long[5];
 
-    private static const never : _int64 = 1152921504606846976;
+    private static const never : long = 1152921504606846976;
 
     private zone_rules() {
     }
@@ -64,37 +64,37 @@ class zone_rules {
     static def of_fixed(offset: zone_offset) : zone_rules {
         r := new zone_rules();
         r.type_offsets = new zone_offset[] { offset };
-        r.type_seconds = new _int64[] { offset.total_seconds() as _int64 };
-        r.type_dst = new _int64[] { 0 };
+        r.type_seconds = new long[] { offset.total_seconds() as long };
+        r.type_dst = new long[] { 0 };
         r.type_names = new string[] { offset.to_string()!! };
-        r.times = new _int64[0];
-        r.after = new _int64[0];
+        r.times = new long[0];
+        r.after = new long[0];
         return r;
     }
 
     /** reads a zone body (internal: zone_database does this) */
     static def decode(d: zone_digits) : zone_rules {
         r := new zone_rules();
-        types : _int64 = d.unsigned();
+        types : long = d.unsigned();
         r.type_offsets = new zone_offset[types];
-        r.type_seconds = new _int64[types];
-        r.type_dst = new _int64[types];
+        r.type_seconds = new long[types];
+        r.type_dst = new long[types];
         r.type_names = new string[types];
-        for(i : _int64 = 0; i < types; i++) {
-            seconds : _int64 = d.signed();
-            packed : _int64 = d.unsigned();
+        for(i : long = 0; i < types; i++) {
+            seconds : long = d.signed();
+            packed : long = d.unsigned();
             r.type_seconds[i] = seconds;
             r.type_offsets[i] = zone_offset.of_total_seconds(seconds);
             r.type_dst[i] = packed % 2;
             r.type_names[i] = zone_database.abbreviation(packed / 2);
         }
         r.initial_type = d.unsigned();
-        n : _int64 = d.unsigned();
+        n : long = d.unsigned();
         r.count = n;
-        r.times = new _int64[n];
-        r.after = new _int64[n];
-        previous : _int64 = 0;
-        for(i : _int64 = 0; i < n; i++) {
+        r.times = new long[n];
+        r.after = new long[n];
+        previous : long = 0;
+        for(i : long = 0; i < n; i++) {
             previous += d.signed();
             r.times[i] = previous;
             r.after[i] = d.unsigned();
@@ -115,8 +115,8 @@ class zone_rules {
         return r;
     }
 
-    private static def read_rule(d: zone_digits, into: _int64[]) {
-        kind : _int64 = d.unsigned();
+    private static def read_rule(d: zone_digits, into: long[]) {
+        kind : long = d.unsigned();
         into[0] = kind;
         if(kind == 0) {
             into[1] = d.unsigned();
@@ -132,23 +132,23 @@ class zone_rules {
     //  calendar helpers (whole numbers; the days are counted from 1970-01-01)
     // ------------------------------------------------------------------
 
-    private static def floor_div(a: _int64, b: _int64) : _int64 {
-        q : _int64 = a / b;
+    private static def floor_div(a: long, b: long) : long {
+        q : long = a / b;
         if(a % b != 0 && ((a < 0) != (b < 0))) {
             q = q - 1;
         }
         return q;
     }
 
-    private static def floor_mod(a: _int64, b: _int64) : _int64 {
+    private static def floor_mod(a: long, b: long) : long {
         return a - floor_div(a, b) * b;
     }
 
-    private static def is_leap(year: _int64) : bool {
+    private static def is_leap(year: long) : bool {
         return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
     }
 
-    private static def days_in_month(year: _int64, month: _int64) : _int64 {
+    private static def days_in_month(year: long, month: long) : long {
         if(month == 2) {
             if(is_leap(year)) { return 29; }
             return 28;
@@ -158,39 +158,39 @@ class zone_rules {
     }
 
     /** the day number (days since 1970-01-01) of a calendar date; month 1-12 */
-    private static def days_from_civil(year: _int64, month: _int64, day: _int64) : _int64 {
-        y : _int64 = year;
+    private static def days_from_civil(year: long, month: long, day: long) : long {
+        y : long = year;
         if(month <= 2) { y = y - 1; }
-        era : _int64 = floor_div(y, 400);
-        yoe : _int64 = y - era * 400;
-        shifted : _int64 = month - 3;
+        era : long = floor_div(y, 400);
+        yoe : long = y - era * 400;
+        shifted : long = month - 3;
         if(month <= 2) { shifted = month + 9; }
-        doy : _int64 = (153 * shifted + 2) / 5 + day - 1;
-        doe : _int64 = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        doy : long = (153 * shifted + 2) / 5 + day - 1;
+        doe : long = yoe * 365 + yoe / 4 - yoe / 100 + doy;
         return era * 146097 + doe - 719468;
     }
 
     /** the calendar year of a day number */
-    private static def year_of_days(days: _int64) : _int64 {
-        z : _int64 = days + 719468;
-        era : _int64 = floor_div(z, 146097);
-        doe : _int64 = z - era * 146097;
-        yoe : _int64 = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-        y : _int64 = yoe + era * 400;
-        doy : _int64 = doe - (365 * yoe + yoe / 4 - yoe / 100);
-        mp : _int64 = (5 * doy + 2) / 153;
-        month : _int64 = mp + 3;
+    private static def year_of_days(days: long) : long {
+        z : long = days + 719468;
+        era : long = floor_div(z, 146097);
+        doe : long = z - era * 146097;
+        yoe : long = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        y : long = yoe + era * 400;
+        doy : long = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        mp : long = (5 * doy + 2) / 153;
+        month : long = mp + 3;
         if(mp >= 10) { month = mp - 9; }
         if(month <= 2) { y = y + 1; }
         return y;
     }
 
     /** the moment (epoch seconds) at which `rule` happens in `year`, when the wall clock then is `wall_offset` seconds ahead of UTC */
-    private static def rule_instant(rule: _int64[], year: _int64, wall_offset: _int64) : _int64 {
-        day : _int64 = 0;
+    private static def rule_instant(rule: long[], year: long, wall_offset: long) : long {
+        day : long = 0;
         if(rule[0] == 0) {
-            first : _int64 = days_from_civil(year, rule[1], 1);
-            first_weekday : _int64 = floor_mod(first + 4, 7);       // 0 = Sunday (1970-01-01 was a Thursday)
+            first : long = days_from_civil(year, rule[1], 1);
+            first_weekday : long = floor_mod(first + 4, 7);       // 0 = Sunday (1970-01-01 was a Thursday)
             day = first + floor_mod(rule[3] - first_weekday, 7) + (rule[2] - 1) * 7;
             if(day >= first + days_in_month(year, rule[1])) {
                 day -= 7;                                               // week 5 means "the last"
@@ -211,10 +211,10 @@ class zone_rules {
     // ------------------------------------------------------------------
 
     /** is moment `s` inside daylight saving according to the footer rule? (footer must be 2) */
-    private def footer_is_dst(s: _int64) : bool {
-        year : _int64 = year_of_days(floor_div(s + std_seconds, 86400));
-        start : _int64 = rule_instant(start_rule, year, std_seconds);
-        stop : _int64 = rule_instant(end_rule, year, dst_seconds);
+    private def footer_is_dst(s: long) : bool {
+        year : long = year_of_days(floor_div(s + std_seconds, 86400));
+        start : long = rule_instant(start_rule, year, std_seconds);
+        stop : long = rule_instant(end_rule, year, dst_seconds);
         if(start < stop) {
             return s >= start && s < stop;
         }
@@ -225,7 +225,7 @@ class zone_rules {
      * Which period applies at epoch second `s`: a number 0 or more is a type of the data; -1 is the standard time
      * of the footer rule, -2 its daylight saving.
      */
-    private def code_at(s: _int64) : _int64 {
+    private def code_at(s: long) : long {
         if(count == 0) {
             if(footer == 0) { return initial_type; }
             return footer_code(s);
@@ -237,10 +237,10 @@ class zone_rules {
             if(footer == 0) { return after[count - 1]; }
             return footer_code(s);
         }
-        lo : _int64 = 0;
-        hi : _int64 = count - 1;                       // times[lo] <= s < times[hi]
+        lo : long = 0;
+        hi : long = count - 1;                       // times[lo] <= s < times[hi]
         while(hi - lo > 1) {
-            mid : _int64 = (lo + hi) / 2;
+            mid : long = (lo + hi) / 2;
             if(times[mid] <= s) {
                 lo = mid;
             } else {
@@ -250,32 +250,32 @@ class zone_rules {
         return after[lo];
     }
 
-    private def footer_code(s: _int64) : _int64 {
+    private def footer_code(s: long) : long {
         if(footer == 2 && footer_is_dst(s)) {
             return 0 - 2;
         }
         return 0 - 1;
     }
 
-    private def seconds_of(code: _int64) : _int64 {
+    private def seconds_of(code: long) : long {
         if(code >= 0) { return type_seconds[code]; }
         if(code == 0 - 1) { return std_seconds; }
         return dst_seconds;
     }
 
-    private def offset_of(code: _int64) : zone_offset {
+    private def offset_of(code: long) : zone_offset {
         if(code >= 0) { return type_offsets[code]; }
         if(code == 0 - 1) { return std_offset; }
         return dst_offset;
     }
 
-    private def is_dst_code(code: _int64) : bool {
+    private def is_dst_code(code: long) : bool {
         if(code >= 0) { return type_dst[code] == 1; }
         return code == 0 - 2;
     }
 
     /** the offset in force at `s` seconds since 1970-01-01T00:00:00Z */
-    private def offset_seconds_at(s: _int64) : _int64 {
+    private def offset_seconds_at(s: long) : long {
         return seconds_of(code_at(s));
     }
 
@@ -285,17 +285,17 @@ class zone_rules {
 
     /** the offset from UTC at this moment */
     def offset_at(moment: instant) : zone_offset {
-        return offset_of(code_at(moment.epoch_second() as _int64));
+        return offset_of(code_at(moment.epoch_second() as long));
     }
 
     /** the offset at `epoch_second` seconds after 1970-01-01T00:00:00Z */
-    def offset_at_epoch_second(epoch_second: decimal) : zone_offset {
-        return offset_of(code_at(epoch_second as _int64));
+    def offset_at_epoch_second(epoch_second: double) : zone_offset {
+        return offset_of(code_at(epoch_second as long));
     }
 
     /** true when daylight saving (summer time) is in force at this moment */
     def is_daylight_saving(moment: instant) : bool {
-        return is_dst_code(code_at(moment.epoch_second() as _int64));
+        return is_dst_code(code_at(moment.epoch_second() as long));
     }
 
     /**
@@ -303,8 +303,8 @@ class zone_rules {
      * there is no saving). Estimated from the closest standard-time period when the moment is in daylight saving.
      */
     def standard_offset(moment: instant) : zone_offset {
-        s : _int64 = moment.epoch_second() as _int64;
-        code : _int64 = code_at(s);
+        s : long = moment.epoch_second() as long;
+        code : long = code_at(s);
         if(!is_dst_code(code)) {
             return offset_of(code);
         }
@@ -312,15 +312,15 @@ class zone_rules {
             return std_offset;                      // the footer says it
         }
         // the type before this one in time that is not daylight saving, else the one after
-        position : _int64 = 0 - 1;
-        for(i : _int64 = 0; i < count; i++) {
+        position : long = 0 - 1;
+        for(i : long = 0; i < count; i++) {
             if(times[i] <= s) { position = i; }
         }
-        for(i : _int64 = position; i >= 0; i--) {
+        for(i : long = position; i >= 0; i--) {
             if(type_dst[after[i]] == 0) { return type_offsets[after[i]]; }
         }
         if(type_dst[initial_type] == 0) { return type_offsets[initial_type]; }
-        for(i : _int64 = position + 1; i < count; i++) {
+        for(i : long = position + 1; i < count; i++) {
             if(type_dst[after[i]] == 0) { return type_offsets[after[i]]; }
         }
         if(footer != 0) { return std_offset; }
@@ -338,7 +338,7 @@ class zone_rules {
      * world ("IST" is India, Israel and Ireland): never parse them back, use the zone id.
      */
     def abbreviation_at(moment: instant) : string {
-        code : _int64 = code_at(moment.epoch_second() as _int64);
+        code : long = code_at(moment.epoch_second() as long);
         if(code >= 0) { return type_names[code]; }
         if(code == 0 - 1) { return std_name; }
         return dst_name;
@@ -351,7 +351,7 @@ class zone_rules {
     /** true when the zone has the same offset for all time */
     def is_fixed_offset() : bool {
         if(footer == 2) { return false; }
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             if(type_seconds[after[i]] != type_seconds[initial_type]) { return false; }
         }
         if(footer == 1 && std_seconds != type_seconds[initial_type]) { return false; }
@@ -365,23 +365,23 @@ class zone_rules {
     }
 
     /** the first moment after `s` at which the data changes (not always the offset: the abbreviation may), or `never` */
-    private def next_boundary(s: _int64) : _int64 {
+    private def next_boundary(s: long) : long {
         if(count > 0 && s < times[count - 1]) {
-            lo : _int64 = 0;
-            hi : _int64 = count - 1;                   // first index with times[index] > s lies in lo+1 .. hi, or at 0
+            lo : long = 0;
+            hi : long = count - 1;                   // first index with times[index] > s lies in lo+1 .. hi, or at 0
             if(times[0] > s) { return times[0]; }
             while(hi - lo > 1) {
-                mid : _int64 = (lo + hi) / 2;
+                mid : long = (lo + hi) / 2;
                 if(times[mid] <= s) { lo = mid; } else { hi = mid; }
             }
             return times[hi];
         }
         if(footer != 2) { return never; }
-        year : _int64 = year_of_days(floor_div(s + std_seconds, 86400));
-        best : _int64 = never;
-        for(y : _int64 = year - 1; y <= year + 1; y++) {
-            a : _int64 = rule_instant(start_rule, y, std_seconds);
-            b : _int64 = rule_instant(end_rule, y, dst_seconds);
+        year : long = year_of_days(floor_div(s + std_seconds, 86400));
+        best : long = never;
+        for(y : long = year - 1; y <= year + 1; y++) {
+            a : long = rule_instant(start_rule, y, std_seconds);
+            b : long = rule_instant(end_rule, y, dst_seconds);
             if(a > s && a < best) { best = a; }
             if(b > s && b < best) { best = b; }
         }
@@ -389,23 +389,23 @@ class zone_rules {
     }
 
     /** the last moment before `s` at which the data changes, or minus `never` */
-    private def previous_boundary(s: _int64) : _int64 {
+    private def previous_boundary(s: long) : long {
         if(count > 0 && s <= times[count - 1]) {
             if(times[0] >= s) { return 0 - never; }
-            lo : _int64 = 0;
-            hi : _int64 = count - 1;                   // times[lo] < s <= times[hi]
+            lo : long = 0;
+            hi : long = count - 1;                   // times[lo] < s <= times[hi]
             while(hi - lo > 1) {
-                mid : _int64 = (lo + hi) / 2;
+                mid : long = (lo + hi) / 2;
                 if(times[mid] < s) { lo = mid; } else { hi = mid; }
             }
             return times[lo];
         }
         if(footer == 2) {
-            year : _int64 = year_of_days(floor_div(s + std_seconds, 86400));
-            best : _int64 = 0 - never;
-            for(y : _int64 = year - 1; y <= year + 1; y++) {
-                a : _int64 = rule_instant(start_rule, y, std_seconds);
-                b : _int64 = rule_instant(end_rule, y, dst_seconds);
+            year : long = year_of_days(floor_div(s + std_seconds, 86400));
+            best : long = 0 - never;
+            for(y : long = year - 1; y <= year + 1; y++) {
+                a : long = rule_instant(start_rule, y, std_seconds);
+                b : long = rule_instant(end_rule, y, dst_seconds);
                 if(a < s && a > best && (count == 0 || a > times[count - 1])) { best = a; }
                 if(b < s && b > best && (count == 0 || b > times[count - 1])) { best = b; }
             }
@@ -415,7 +415,7 @@ class zone_rules {
         return 0 - never;
     }
 
-    private def make_transition(at: _int64) : zone_offset_transition {
+    private def make_transition(at: long) : zone_offset_transition {
         return new zone_offset_transition(at, offset_of(code_at(at - 1)), offset_of(code_at(at)));
     }
 
@@ -425,9 +425,9 @@ class zone_rules {
      * are skipped.
      */
     def next_transition(moment: instant) : zone_offset_transition? {
-        s : _int64 = moment.epoch_second() as _int64;
+        s : long = moment.epoch_second() as long;
         while(true) {
-            at : _int64 = next_boundary(s);
+            at : long = next_boundary(s);
             if(at == never) {
                 return null;
             }
@@ -441,12 +441,12 @@ class zone_rules {
 
     /** the last change of offset before `moment`, or null when there is none */
     def previous_transition(moment: instant) : zone_offset_transition? {
-        s : _int64 = moment.epoch_second() as _int64;
+        s : long = moment.epoch_second() as long;
         if(moment.nano() > 0) {
             s = s + 1;                         // a transition at exactly this second came before the nanoseconds
         }
         while(true) {
-            at : _int64 = previous_boundary(s);
+            at : long = previous_boundary(s);
             if(at == 0 - never) {
                 return null;
             }
@@ -461,7 +461,7 @@ class zone_rules {
     /** the changes of offset from `from` (included) up to `to` (excluded), in order; useful for a calendar of the year */
     def transitions_between(from: instant, to: instant) : list<zone_offset_transition> {
         found := new list<zone_offset_transition>();
-        stop : _int64 = to.epoch_second() as _int64;
+        stop : long = to.epoch_second() as long;
         t : zone_offset_transition? = next_transition(from.minus_seconds(1));
         while(t != null && t!!.epoch_second() < stop) {
             if(t!!.epoch_second() >= from.epoch_second()) {
@@ -478,7 +478,7 @@ class zone_rules {
      */
     def transitions() : list<zone_offset_transition> {
         found := new list<zone_offset_transition>();
-        for(i : _int64 = 0; i < count; i++) {
+        for(i : long = 0; i < count; i++) {
             if(offset_seconds_at(times[i] - 1) != offset_seconds_at(times[i])) {
                 found.add(make_transition(times[i]));
             }
@@ -491,14 +491,14 @@ class zone_rules {
     // ------------------------------------------------------------------
 
     /** the offsets at the moments around `local` (local seconds counted as if UTC), in the window where one could apply */
-    private def candidates(wall: _int64) : list<_int64> {
-        found := new list<_int64>();
-        low : _int64 = wall - 129600;
-        high : _int64 = wall + 129600;
+    private def candidates(wall: long) : list<long> {
+        found := new list<long>();
+        low : long = wall - 129600;
+        high : long = wall + 129600;
         found.add(offset_seconds_at(low));
-        s : _int64 = low;
+        s : long = low;
         while(true) {
-            at : _int64 = next_boundary(s);
+            at : long = next_boundary(s);
             if(at >= high) { break; }
             found.add(offset_seconds_at(at));
             s = at;
@@ -511,12 +511,12 @@ class zone_rules {
      * not exist (the clocks jumped over it), two when it happens twice (the clocks went back), else one.
      */
     def valid_offsets(wall: date_time) : list<zone_offset> {
-        local_seconds : _int64 = wall.to_epoch_second(zone_offset.utc) as _int64;
-        all : list<_int64> = candidates(local_seconds);
+        local_seconds : long = wall.to_epoch_second(zone_offset.utc) as long;
+        all : list<long> = candidates(local_seconds);
         result := new list<zone_offset>();
-        seen := new list<_int64>();
-        for(i : _int64 = 0; i < all.size(); i++) {
-            o : _int64 = all.at(i);
+        seen := new list<long>();
+        for(i : long = 0; i < all.size(); i++) {
+            o : long = all.at(i);
             if(seen.contains(o)) { continue; }
             seen.add(o);
             if(offset_seconds_at(local_seconds - o) == o) {
@@ -536,14 +536,14 @@ class zone_rules {
      * exists twice). Null for an ordinary local time.
      */
     def transition_at(wall: date_time) : zone_offset_transition? {
-        local_seconds : _int64 = wall.to_epoch_second(zone_offset.utc) as _int64;
-        s : _int64 = local_seconds - 129600;
-        high : _int64 = local_seconds + 129600;
+        local_seconds : long = wall.to_epoch_second(zone_offset.utc) as long;
+        s : long = local_seconds - 129600;
+        high : long = local_seconds + 129600;
         while(true) {
-            at : _int64 = next_boundary(s);
+            at : long = next_boundary(s);
             if(at >= high) { break; }
-            before : _int64 = offset_seconds_at(at - 1);
-            now : _int64 = offset_seconds_at(at);
+            before : long = offset_seconds_at(at - 1);
+            now : long = offset_seconds_at(at);
             if(now > before && local_seconds >= at + before && local_seconds < at + now) {
                 return make_transition(at);
             }

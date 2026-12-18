@@ -59,7 +59,7 @@ class playground base composable {
                 stack(modifier().fill_width().height(120).background(t.background).corner(8)) {
                     stack(modifier().size(64, 64).margin(box_x.value, box_y.value, 0, 0)
                                     .background(t.primary).corner(12).shadow(8)
-                                    .drag { dx: decimal, dy: decimal -> move_box(dx, dy); }
+                                    .drag { dx: double, dy: double -> move_box(dx, dy); }
                                     .drag_end { note.value = "dropped the box"; }) {
                         text("drag", modifier().place(ALIGN_CENTER, ALIGN_CENTER)).color(t.on_primary);
                     };
@@ -119,7 +119,7 @@ class playground base composable {
         };
     }
 
-    def move_box(dx: decimal, dy: decimal) {
+    def move_box(dx: double, dy: double) {
         box_x.value = box_x.value + dx;
         box_y.value = box_y.value + dy;
         if(box_x.value < 0) { box_x.value = 0; }

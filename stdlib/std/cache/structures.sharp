@@ -20,23 +20,23 @@ import ( std.time, std.util )
  */
 class ring_buffer<t> {
     private items : t[];
-    private first : _int64 = 0;
-    private count : _int64 = 0;
+    private first : long = 0;
+    private count : long = 0;
     private overwrite : bool;
-    private overwritten : _int64 = 0;
+    private overwritten : long = 0;
 
     /** a buffer for `capacity` elements (at least 1); `overwrite_oldest`: what push does when it is full */
-    ring_buffer(capacity: _int64, overwrite_oldest: bool) {
+    ring_buffer(capacity: long, overwrite_oldest: bool) {
         if(capacity < 1) { throw new illegal_argument_exception("ring_buffer: the capacity is at least 1"); }
         items = new t[capacity];
         overwrite = overwrite_oldest;
     }
 
-    def capacity() : _int64 { return sizeof(items); }
+    def capacity() : long { return sizeof(items); }
 
     /** how many elements are in it */
-    def size() : _int64 {
-        n : _int64 = 0;
+    def size() : long {
+        n : long = 0;
         lock(self) { n = count; }
         return n;
     }
@@ -45,8 +45,8 @@ class ring_buffer<t> {
     def is_full() : bool { return size() == sizeof(items); }
 
     /** how many elements were overwritten so far (0 for a buffer that refuses instead) */
-    def lost() : _int64 {
-        n : _int64 = 0;
+    def lost() : long {
+        n : long = 0;
         lock(self) { n = overwritten; }
         return n;
     }
@@ -94,7 +94,7 @@ class ring_buffer<t> {
     }
 
     /** the element `index` places from the oldest (0 = oldest); null when out of range */
-    def at(index: _int64) : t? {
+    def at(index: long) : t? {
         result : t? = null;
         lock(self) {
             if(index >= 0 && index < count) { result = items[(first + index) % sizeof(items)]; }
@@ -103,12 +103,12 @@ class ring_buffer<t> {
     }
 
     /** the last `most` pushed (fewer when it holds fewer), oldest first, as a list; the buffer is not changed */
-    def latest(most: _int64) : list<t?> {
+    def latest(most: long) : list<t?> {
         result := new list<t?>();
         lock(self) {
-            from : _int64 = count - most;
+            from : long = count - most;
             if(from < 0) { from = 0; }
-            for(i : _int64 = from; i < count; i++) { result.add(items[(first + i) % sizeof(items)]); }
+            for(i : long = from; i < count; i++) { result.add(items[(first + i) % sizeof(items)]); }
         }
         return result;
     }
@@ -117,8 +117,8 @@ class ring_buffer<t> {
     def drain() : list<t?> {
         result := new list<t?>();
         lock(self) {
-            for(i : _int64 = 0; i < count; i++) {
-                slot : _int64 = (first + i) % sizeof(items);
+            for(i : long = 0; i < count; i++) {
+                slot : long = (first + i) % sizeof(items);
                 result.add(items[slot]);
             }
             items = new t[sizeof(items)];
@@ -156,24 +156,24 @@ class ring_buffer<t> {
  * program.
  */
 class bloom_filter {
-    private bits : _int8[];
-    private bit_count : _int64;
-    private hash_count : _int64;
-    private added : _int64 = 0;
+    private bits : char[];
+    private bit_count : long;
+    private hash_count : long;
+    private added : long = 0;
 
     /** a filter for about `expected` texts with a wrong "probably" rate of `error_rate` (0 < rate < 1) */
-    bloom_filter(expected: _int64, error_rate: decimal) {
+    bloom_filter(expected: long, error_rate: double) {
         if(expected < 1) { throw new illegal_argument_exception("bloom_filter: expected is at least 1"); }
         if(error_rate <= 0 || error_rate >= 1) { throw new illegal_argument_exception("bloom_filter: the error rate is between 0 and 1"); }
-        bits_wanted : decimal = 0 - (expected * natural_log(error_rate)) / (0.6931471805599453 * 0.6931471805599453);
-        bit_count = (bits_wanted as _int64) + 1;
+        bits_wanted : double = 0 - (expected * natural_log(error_rate)) / (0.6931471805599453 * 0.6931471805599453);
+        bit_count = (bits_wanted as long) + 1;
         if(bit_count < 64) { bit_count = 64; }
-        hash_count = ((bit_count / (expected * 1.0)) * 0.6931471805599453 + 0.5) as _int64;
+        hash_count = ((bit_count / (expected * 1.0)) * 0.6931471805599453 + 0.5) as long;
         if(hash_count < 1) { hash_count = 1; }
-        bits = new _int8[(bit_count + 7) / 8];
+        bits = new char[(bit_count + 7) / 8];
     }
 
-    private bloom_filter(bit_count: _int64, hash_count: _int64, bits: _int8[], added: _int64) {
+    private bloom_filter(bit_count: long, hash_count: long, bits: char[], added: long) {
         self->bit_count = bit_count;
         self->hash_count = hash_count;
         self->bits = bits;
@@ -181,26 +181,26 @@ class bloom_filter {
     }
 
     /** ln(x) for 0 < x < 1, by the series of the inverse hyperbolic tangent (no library function needed) */
-    private static def natural_log(x: decimal) : decimal {
+    private static def natural_log(x: double) : double {
         // ln x = 2 * atanh((x - 1) / (x + 1)); the series converges for every positive x, slowly near 0 - reduce by halving first
-        scale : decimal = 0;
-        y : decimal = x;
+        scale : double = 0;
+        y : double = x;
         while(y < 0.5) { y = y * 2; scale = scale - 0.6931471805599453; }
-        z : decimal = (y - 1) / (y + 1);
-        sum : decimal = 0;
-        power : decimal = z;
-        for(n : _int64 = 1; n < 60; n = n + 2) {
+        z : double = (y - 1) / (y + 1);
+        sum : double = 0;
+        power : double = z;
+        for(n : long = 1; n < 60; n = n + 2) {
             sum = sum + power / n;
             power = power * z * z;
         }
         return scale + 2 * sum;
     }
 
-    private static const mask : _int64 = 4294967295;
+    private static const mask : long = 4294967295;
 
-    private static def hash_one(data: _int8[], basis: _int64) : _int64 {
-        h : _int64 = basis;
-        for(i : _int64 = 0; i < sizeof(data); i++) {
+    private static def hash_one(data: char[], basis: long) : long {
+        h : long = basis;
+        for(i : long = 0; i < sizeof(data); i++) {
             h = ((h ^ (data[i] & 255)) * 16777619) & mask;
         }
         // a final mix so that short texts spread over the high bits as well
@@ -210,9 +210,9 @@ class bloom_filter {
         return h;
     }
 
-    private def position(data: _int8[], i: _int64) : _int64 {
-        h1 : _int64 = hash_one(data, 2166136261);
-        h2 : _int64 = hash_one(data, 3266489917) | 1;
+    private def position(data: char[], i: long) : long {
+        h1 : long = hash_one(data, 2166136261);
+        h2 : long = hash_one(data, 3266489917) | 1;
         return (h1 + i * h2) % bit_count;
     }
 
@@ -221,13 +221,13 @@ class bloom_filter {
         return add_bytes(text.data!!);
     }
 
-    def add_bytes(data: _int8[]) : bool {
+    def add_bytes(data: char[]) : bool {
         fresh : bool = false;
         lock(self) {
-            for(i : _int64 = 0; i < hash_count; i++) {
-                p : _int64 = position(data, i);
-                byte_at : _int64 = p / 8;
-                bit : _int64 = 1 << (p % 8);
+            for(i : long = 0; i < hash_count; i++) {
+                p : long = position(data, i);
+                byte_at : long = p / 8;
+                bit : long = 1 << (p % 8);
                 if((bits[byte_at] & bit) == 0) {
                     fresh = true;
                     bits[byte_at] = bits[byte_at] | bit;
@@ -243,11 +243,11 @@ class bloom_filter {
         return might_contain_bytes(text.data!!);
     }
 
-    def might_contain_bytes(data: _int8[]) : bool {
+    def might_contain_bytes(data: char[]) : bool {
         present : bool = true;
         lock(self) {
-            for(i : _int64 = 0; i < hash_count && present; i++) {
-                p : _int64 = position(data, i);
+            for(i : long = 0; i < hash_count && present; i++) {
+                p : long = position(data, i);
                 if((bits[p / 8] & (1 << (p % 8))) == 0) { present = false; }
             }
         }
@@ -255,24 +255,24 @@ class bloom_filter {
     }
 
     /** how many adds changed the bits (texts that were new, up to the wrong "probably"s): a lower bound of the texts added */
-    def added_count() : _int64 {
-        n : _int64 = 0;
+    def added_count() : long {
+        n : long = 0;
         lock(self) { n = added; }
         return n;
     }
 
     /** the size of the bit array in bits */
-    def size_in_bits() : _int64 { return bit_count; }
+    def size_in_bits() : long { return bit_count; }
 
     /** how many hashes each text sets */
-    def hashes() : _int64 { return hash_count; }
+    def hashes() : long { return hash_count; }
 
     /** the share of bits that are set, 0..1 */
-    def fill() : decimal {
-        ones : _int64 = 0;
+    def fill() : double {
+        ones : long = 0;
         lock(self) {
-            for(i : _int64 = 0; i < sizeof(bits); i++) {
-                b : _int64 = bits[i] & 255;
+            for(i : long = 0; i < sizeof(bits); i++) {
+                b : long = bits[i] & 255;
                 while(b != 0) { ones = ones + (b & 1); b = b >> 1; }
             }
         }
@@ -280,10 +280,10 @@ class bloom_filter {
     }
 
     /** the chance now that a text that was never added is wrongly found: fill() to the power of the hashes */
-    def estimated_error() : decimal {
-        f : decimal = fill();
-        result : decimal = 1;
-        for(i : _int64 = 0; i < hash_count; i++) { result = result * f; }
+    def estimated_error() : double {
+        f : double = fill();
+        result : double = 1;
+        for(i : long = 0; i < hash_count; i++) { result = result * f; }
         return result;
     }
 
@@ -292,51 +292,51 @@ class bloom_filter {
         if(other.bit_count != bit_count || other.hash_count != hash_count) {
             throw new illegal_argument_exception("bloom_filter.merge: the filters have different sizes");
         }
-        theirs : _int8[] = other.bits_copy();
+        theirs : char[] = other.bits_copy();
         lock(self) {
-            for(i : _int64 = 0; i < sizeof(bits); i++) { bits[i] = bits[i] | theirs[i]; }
+            for(i : long = 0; i < sizeof(bits); i++) { bits[i] = bits[i] | theirs[i]; }
             added = added + other.added_count();
         }
     }
 
-    private def bits_copy() : _int8[] {
-        copy := new _int8[sizeof(bits)];
-        lock(self) { for(i : _int64 = 0; i < sizeof(bits); i++) { copy[i] = bits[i]; } }
+    private def bits_copy() : char[] {
+        copy := new char[sizeof(bits)];
+        lock(self) { for(i : long = 0; i < sizeof(bits); i++) { copy[i] = bits[i]; } }
         return copy;
     }
 
     /** the filter as bytes: 24 bytes of header (bits, hashes, added - 8 bytes each, big endian), then the bits */
-    def to_bytes() : _int8[] {
-        theirs : _int8[] = bits_copy();
-        result := new _int8[24 + sizeof(theirs)];
+    def to_bytes() : char[] {
+        theirs : char[] = bits_copy();
+        result := new char[24 + sizeof(theirs)];
         put_long(result, 0, bit_count);
         put_long(result, 8, hash_count);
         put_long(result, 16, added_count());
-        for(i : _int64 = 0; i < sizeof(theirs); i++) { result[24 + i] = theirs[i]; }
+        for(i : long = 0; i < sizeof(theirs); i++) { result[24 + i] = theirs[i]; }
         return result;
     }
 
-    private static def put_long(into: _int8[], at: _int64, value: _int64) {
-        for(i : _int64 = 0; i < 8; i++) { into[at + i] = (value >> (8 * (7 - i))) & 255; }
+    private static def put_long(into: char[], at: long, value: long) {
+        for(i : long = 0; i < 8; i++) { into[at + i] = (value >> (8 * (7 - i))) & 255; }
     }
 
     /** a filter from the bytes `to_bytes` made; illegal_argument_exception for anything else */
-    static def from_bytes(data: _int8[]) : bloom_filter {
+    static def from_bytes(data: char[]) : bloom_filter {
         if(sizeof(data) < 24) { throw new illegal_argument_exception("bloom_filter.from_bytes: too short"); }
-        bit_count : _int64 = read_long(data, 0);
-        hash_count : _int64 = read_long(data, 8);
-        added : _int64 = read_long(data, 16);
+        bit_count : long = read_long(data, 0);
+        hash_count : long = read_long(data, 8);
+        added : long = read_long(data, 16);
         if(bit_count < 1 || hash_count < 1 || hash_count > 1000 || sizeof(data) != 24 + (bit_count + 7) / 8) {
             throw new illegal_argument_exception("bloom_filter.from_bytes: not a bloom filter");
         }
-        bits := new _int8[(bit_count + 7) / 8];
-        for(i : _int64 = 0; i < sizeof(bits); i++) { bits[i] = data[24 + i]; }
+        bits := new char[(bit_count + 7) / 8];
+        for(i : long = 0; i < sizeof(bits); i++) { bits[i] = data[24 + i]; }
         return new bloom_filter(bit_count, hash_count, bits, added);
     }
 
-    static def read_long(data: _int8[], at: _int64) : _int64 {
-        value : _int64 = 0;
-        for(i : _int64 = 0; i < 8; i++) { value = (value << 8) | (data[at + i] & 255); }
+    static def read_long(data: char[], at: long) : long {
+        value : long = 0;
+        for(i : long = 0; i < 8; i++) { value = (value << 8) | (data[at + i] & 255); }
         return value;
     }
 }
@@ -353,16 +353,16 @@ class bloom_filter {
  */
 class expiring_set<t> {
     private members : cache<t, bool>;
-    private default_ttl : _int64;
+    private default_ttl : long;
 
     /** members live `ttl_ms` milliseconds unless `add` says otherwise */
-    expiring_set(ttl_ms: _int64) {
+    expiring_set(ttl_ms: long) {
         if(ttl_ms < 1) { throw new illegal_argument_exception("expiring_set: a member lives at least 1 ms"); }
         default_ttl = ttl_ms;
         members = new cache<t, bool>(0);
     }
 
-    expiring_set(ttl_ms: _int64, max_members: _int64) {
+    expiring_set(ttl_ms: long, max_members: long) {
         if(ttl_ms < 1) { throw new illegal_argument_exception("expiring_set: a member lives at least 1 ms"); }
         default_ttl = ttl_ms;
         members = new cache<t, bool>(max_members);
@@ -378,7 +378,7 @@ class expiring_set<t> {
     def add(item: t) : bool { return add(item, default_ttl); }
 
     /** add a member for `ttl_ms`; true when it was new. An existing member gets the new lifetime. */
-    def add(item: t, ttl_ms: _int64) : bool {
+    def add(item: t, ttl_ms: long) : bool {
         was_there : bool = members.contains_key(item);
         members.put(item, true, ttl_ms);
         return !was_there;
@@ -391,7 +391,7 @@ class expiring_set<t> {
     def remove(item: t) : bool { return members.remove(item); }
 
     /** how many members there are, the expired ones removed first */
-    def size() : _int64 {
+    def size() : long {
         members.purge_expired();
         return members.size();
     }

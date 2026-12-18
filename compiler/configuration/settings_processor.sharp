@@ -131,7 +131,7 @@ def read_settings(path: string) : json_value? {
 settings_text : string = "";
 
 /** 1 when the text holds nothing but spaces, tabs and line ends */
-def is_blank(text: string) : _int64 {
+def is_blank(text: string) : long {
    foreach(c in text) {
       if(c != ' ' && c != '\t' && c != '\n' && c != '\r') { return 0; }
    }
@@ -142,7 +142,7 @@ def is_blank(text: string) : _int64 {
 current_setting : string = "";
 
 /** a true / false setting as 1 / 0 */
-def setting_is_on(member: json_value) : _int64 {
+def setting_is_on(member: json_value) : long {
     if(member.as_bool()) { return 1; }
     return 0;
 }
@@ -202,7 +202,7 @@ def process_settings() {
                 0 -> { set_optimization_level(optimization_level.none); options.optimize = false; }
                 1 -> { set_optimization_level(optimization_level.basic); options.optimize = true; }
                 2 -> { set_optimization_level(optimization_level.high_performance); options.optimize = true; }
-                else -> settings_error("invalid optimize level " + (member!!.as_int() as _int64) + ", allowed values are [ 0, 1, 2 ]");
+                else -> settings_error("invalid optimize level " + (member!!.as_int() as long) + ", allowed values are [ 0, 1, 2 ]");
             }
          }
 
@@ -253,7 +253,7 @@ def process_settings() {
          if((member = setting(obj, "enable_warnings")) != null) {
             require_type(member!!, json_value.kind_array);
 
-            for(n : decimal = 0; n < member!!.size(); n++) {
+            for(n : double = 0; n < member!!.size(); n++) {
                val := member!!.at(n);
                if(!val.is_string()) {
                   settings_error("array values in warnings setting must be of type string");
@@ -266,7 +266,7 @@ def process_settings() {
          if((member = setting(obj, "disable_warnings")) != null) {
             require_type(member!!, json_value.kind_array);
 
-            for(n : decimal = 0; n < member!!.size(); n++) {
+            for(n : double = 0; n < member!!.size(); n++) {
                val := member!!.at(n);
                if(!val.is_string()) {
                   settings_error("array values in warnings setting must be of type string");
@@ -284,7 +284,7 @@ def process_settings() {
          if((member = setting(obj, "ignore_files")) != null) {
             require_type(member!!, json_value.kind_array);
 
-            for(n : decimal = 0; n < member!!.size(); n++) {
+            for(n : double = 0; n < member!!.size(); n++) {
                val := member!!.at(n);
                if(!val.is_string()) {
                   settings_error("array values in file ignore setting must be of type string");
@@ -297,7 +297,7 @@ def process_settings() {
          if((member = setting(obj, "ignore_folders")) != null) {
             require_type(member!!, json_value.kind_array);
 
-            for(n : decimal = 0; n < member!!.size(); n++) {
+            for(n : double = 0; n < member!!.size(); n++) {
                val := member!!.at(n);
                if(!val.is_string()) {
                   settings_error("array values in folder ignore setting must be of type string");
@@ -329,7 +329,7 @@ def process_settings() {
          if((member = setting(obj, "extern_lib")) != null || (member = setting(obj, "extern_libs")) != null) {
             require_type(member!!, json_value.kind_array);
 
-            for(n : decimal = 0; n < member!!.size(); n++) {
+            for(n : double = 0; n < member!!.size(); n++) {
                val := member!!.at(n);
                if(!val.is_string()) {
                   settings_error("array values in external libraries setting must be of type string");
@@ -347,7 +347,7 @@ def process_settings() {
          if((member = setting(obj, "ignore_extern_files")) != null) {
             require_type(member!!, json_value.kind_array);
 
-            for(n : decimal = 0; n < member!!.size(); n++) {
+            for(n : double = 0; n < member!!.size(); n++) {
                val := member!!.at(n);
                if(!val.is_string()) {
                   settings_error("array values in external file ignore setting must be of type string");
@@ -360,7 +360,7 @@ def process_settings() {
          if((member = setting(obj, "ignore_extern_folders")) != null) {
             require_type(member!!, json_value.kind_array);
 
-            for(n : decimal = 0; n < member!!.size(); n++) {
+            for(n : double = 0; n < member!!.size(); n++) {
                val := member!!.at(n);
                if(!val.is_string()) {
                   settings_error("array values in external folder ignore setting must be of type string");
@@ -379,7 +379,7 @@ def process_settings() {
 
          if((member = setting(obj, "error_limit")) != null) {
             if(member!!.is_number()) {
-               set_error_limit("" + (member!!.as_int() as _int64));    // "20", not "20.0000000000000000"
+               set_error_limit("" + (member!!.as_int() as long));    // "20", not "20.0000000000000000"
             } else if(member!!.is_string()) {
                set_error_limit(member!!.as_string());
             } else
@@ -436,7 +436,7 @@ def read_text_list(holder: json_value, name: string, where: string, into: list<s
    if(!member!!.is_array()) {
       settings_error("`$where`: `$name` takes a list of texts, for example \"$name\": [ \"...\" ]");
    }
-   for(n : decimal = 0; n < member!!.size(); n++) {
+   for(n : double = 0; n < member!!.size(); n++) {
       val := member!!.at(n);
       if(!val.is_string()) { settings_error("`$where`: every value of `$name` is a text"); }
       into.add(val.as_string());
@@ -612,18 +612,18 @@ def warn_about_settings_given_twice(settings: json_value) {
 }
 
 /** how often `"name"` stands in `text` with only spaces before a `:` after it */
-def times_written_as_member(text: string, name: string) : _int64 {
+def times_written_as_member(text: string, name: string) : long {
    quoted : string = "\"" + name + "\"";
-   characters : _int8[] = text.data!!;
-   wanted : _int8[] = quoted.data!!;
-   count : _int64 = 0;
-   for(i : _int64 = 0; i + sizeof(wanted) <= sizeof(characters); i++) {
-      same : _int64 = 1;
-      for(k : _int64 = 0; k < sizeof(wanted) && same == 1; k++) {
+   characters : char[] = text.data!!;
+   wanted : char[] = quoted.data!!;
+   count : long = 0;
+   for(i : long = 0; i + sizeof(wanted) <= sizeof(characters); i++) {
+      same : long = 1;
+      for(k : long = 0; k < sizeof(wanted) && same == 1; k++) {
          if(characters[i + k] != wanted[k]) { same = 0; }
       }
       if(same == 0) { continue; }
-      after : _int64 = i + sizeof(wanted);
+      after : long = i + sizeof(wanted);
       while(after < sizeof(characters) && (characters[after] == ' ' || characters[after] == '\t'
             || characters[after] == '\n' || characters[after] == '\r')) { after++; }
       if(after < sizeof(characters) && characters[after] == ':') { count++; }
@@ -631,7 +631,7 @@ def times_written_as_member(text: string, name: string) : _int64 {
    return count;
 }
 
-def require_type(member: json_value, kind: _int64) {
+def require_type(member: json_value, kind: long) {
    if(member.kind() != kind) {
       error_with_help("settings option: $current_setting has the wrong type of value (" + member.kind_name()
                       + "): it takes " + a_kind(kind),
@@ -640,7 +640,7 @@ def require_type(member: json_value, kind: _int64) {
 }
 
 /** "a string", "an array of strings", ...: the kind of value a setting takes, for the message */
-def a_kind(kind: _int64) : string {
+def a_kind(kind: long) : string {
    if(kind == json_value.kind_bool) { return "true or false"; }
    if(kind == json_value.kind_number) { return "a number"; }
    if(kind == json_value.kind_string) { return "a string"; }
@@ -649,7 +649,7 @@ def a_kind(kind: _int64) : string {
 }
 
 /** a value of that kind, for the help */
-def example_of_kind(kind: _int64) : string {
+def example_of_kind(kind: long) : string {
    if(kind == json_value.kind_bool) { return "true"; }
    if(kind == json_value.kind_number) { return "1"; }
    if(kind == json_value.kind_string) { return "\"text\""; }

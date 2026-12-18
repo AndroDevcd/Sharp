@@ -10,17 +10,17 @@ import ( std.testing )
  * shift, a multiplication or a comparison has to carry from one half to the other.)
  */
 
-big : _int64 = 4294967296;      // 2 to the 32nd: the first number past the low half
+big : long = 4294967296;      // 2 to the 32nd: the first number past the low half
 
-def shifts(rounds: _int64) : _int64 {
-    total : _int64 = 0;
-    for(round : _int64 = 0; round < rounds; round++) {
-        for(n : _int64 = 0; n < 64; n++) {
-            one : _int64 = 1;
-            up : _int64 = one << n;
+def shifts(rounds: long) : long {
+    total : long = 0;
+    for(round : long = 0; round < rounds; round++) {
+        for(n : long = 0; n < 64; n++) {
+            one : long = 1;
+            up : long = one << n;
             total = total ^ up;
             total += (up >> n);                     // 1 again, whatever n is
-            down : _int64 = (0 - big * 1000 - 12345) >> n;
+            down : long = (0 - big * 1000 - 12345) >> n;
             total += down;
             total += (round + 77) << (n % 40);
         }
@@ -28,11 +28,11 @@ def shifts(rounds: _int64) : _int64 {
     return total;
 }
 
-def products(rounds: _int64) : _int64 {
-    total : _int64 = 0;
-    for(i : _int64 = 1; i <= rounds; i++) {
-        a : _int64 = i * 1000003 + big * (i % 5);
-        b : _int64 = 0 - (i * 77 + big);
+def products(rounds: long) : long {
+    total : long = 0;
+    for(i : long = 1; i <= rounds; i++) {
+        a : long = i * 1000003 + big * (i % 5);
+        b : long = 0 - (i * 77 + big);
         total += a * b;
         total -= (a * 3) * (i - 500);
         total = total ^ (a + b);
@@ -41,13 +41,13 @@ def products(rounds: _int64) : _int64 {
     return total;
 }
 
-def comparisons(rounds: _int64) : _int64 {
-    hits : _int64 = 0;
-    for(i : _int64 = 0; i < rounds; i++) {
-        low : _int64 = i % 7;
-        high : _int64 = big * (i % 3);
-        a : _int64 = high + low;
-        b : _int64 = big + 3;
+def comparisons(rounds: long) : long {
+    hits : long = 0;
+    for(i : long = 0; i < rounds; i++) {
+        low : long = i % 7;
+        high : long = big * (i % 3);
+        a : long = high + low;
+        b : long = big + 3;
         if(a < b) { hits += 1; }
         if(a <= b) { hits += 10; }
         if(a > b) { hits += 100; }
@@ -62,54 +62,54 @@ def comparisons(rounds: _int64) : _int64 {
     return hits;
 }
 
-def narrow(rounds: _int64) : _int64 {
-    bytes := new _int8[16];
-    shorts := new _int16[16];
-    wide_shorts := new _uint16[16];
-    words := new _int32[16];
-    wide_words := new _uint32[16];
-    longs := new _int64[16];
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < rounds; i++) {
-        value : _int64 = i * 2654435761 - big * 3;
-        at : _int64 = i % 16;
-        bytes[at] = value as _int8;
-        shorts[at] = value as _int16;
-        wide_shorts[at] = value as _uint16;
-        words[at] = value as _int32;
-        wide_words[at] = value as _uint32;
+def narrow(rounds: long) : long {
+    bytes := new char[16];
+    shorts := new short[16];
+    wide_shorts := new ushort[16];
+    words := new int[16];
+    wide_words := new uint[16];
+    longs := new long[16];
+    total : long = 0;
+    for(i : long = 0; i < rounds; i++) {
+        value : long = i * 2654435761 - big * 3;
+        at : long = i % 16;
+        bytes[at] = value as char;
+        shorts[at] = value as short;
+        wide_shorts[at] = value as ushort;
+        words[at] = value as int;
+        wide_words[at] = value as uint;
         longs[at] = value;
         total += bytes[at] + shorts[at] + wide_shorts[at] + words[at] + wide_words[at] + longs[at];
-        total += (value as _uint8) + (value as _int32);
+        total += (value as uchar) + (value as int);
         longs[(at + 1) % 16] += total;
     }
     return total + longs[3];
 }
 
-def decimals(rounds: _int64) : decimal {
-    total : decimal = 0;
-    for(i : _int64 = 0; i < rounds; i++) {
-        whole : _int64 = i * big - 5;
-        d : decimal = whole;                        // a 64-bit whole number becomes a decimal
+def decimals(rounds: long) : double {
+    total : double = 0;
+    for(i : long = 0; i < rounds; i++) {
+        whole : long = i * big - 5;
+        d : double = whole;                        // a 64-bit whole number becomes a decimal
         total += d / 3.0 - i * 0.25;
         if(d > total) { total += 1; }
         if(d <= total) { total -= 2; }
-        back : _int64 = total / 1024.0;             // and back
+        back : long = total / 1024.0;             // and back
         total += back % 10;
     }
     return total;
 }
 
 class cell {
-    value : _int64;
+    value : long;
     excuse next : cell;
 }
 
-def objects(rounds: _int64) : _int64 {
+def objects(rounds: long) : long {
     first := new cell();
     last := first;
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < rounds; i++) {
+    total : long = 0;
+    for(i : long = 0; i < rounds; i++) {
         made := new cell();
         made.value = i * big + i;
         last.next = made;
@@ -120,16 +120,16 @@ def objects(rounds: _int64) : _int64 {
     return total;
 }
 
-def slow_shifts() : _int64 {
+def slow_shifts() : long {
     // the first round of shifts(), a statement at a time
-    total : _int64 = 0;
-    n : _int64 = 0;
+    total : long = 0;
+    n : long = 0;
     while(n < 64) {
-        one : _int64 = 1;
-        up : _int64 = one << n;
+        one : long = 1;
+        up : long = one << n;
         total = total ^ up;
         total += (up >> n);
-        down : _int64 = (0 - big * 1000 - 12345) >> n;
+        down : long = (0 - big * 1000 - 12345) >> n;
         total += down;
         total += 77 << (n % 40);
         n++;
@@ -138,7 +138,7 @@ def slow_shifts() : _int64 {
 }
 
 /** a result as a number small enough to compare exactly: both of its halves take part */
-def fold(v: _int64) : _int64 {
+def fold(v: long) : long {
     return v % 1000000007 + (v >> 32) % 998244353 + (v >> 13) % 1000003;
 }
 
@@ -154,7 +154,7 @@ tests "suite.jit.numbers" {
     test "comparisons of 21" { expect(comparisons(21)).should_be(12022209); }
     test "narrow kinds" { expect(fold(narrow(300000))).should_be(876047610); }
     test "decimals" {
-        whole : _int64 = decimals(200000) / 1000000000.0;
+        whole : long = decimals(200000) / 1000000000.0;
         expect(fold(whole)).should_be(633467172);
     }
     test "objects" { expect(fold(objects(300000))).should_be(727619129); }

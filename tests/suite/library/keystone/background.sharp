@@ -9,22 +9,22 @@ import ( std.testing, std.io, std.io.coroutines, std.data, std.keystone )
 
 @entity
 class note {
-    @primary_key(auto: true) id : _int64 = 0;
+    @primary_key(auto: true) id : long = 0;
     title : string = "";
     pinned : bool = false;
 }
 
 @entity
 class tag {
-    @primary_key(auto: true) id : _int64 = 0;
+    @primary_key(auto: true) id : long = 0;
     label : string = "";
 }
 
 @dao
 class note_dao {
-    @insert def add(entry: note) : _int64;
+    @insert def add(entry: note) : long;
     @query("select * from note order by id") def everyone() : list<note>;
-    @query("select count(*) from note") def how_many() : _int64;
+    @query("select count(*) from note") def how_many() : long;
     @query("select * from note order by id") def live() : flow<list<note>>;
     @raw_query def ask(asked: raw_sql) : list<note>;
     @raw_query def watch_ask(asked: raw_sql) : flow<list<note>>;
@@ -32,7 +32,7 @@ class note_dao {
 
 @dao
 class tag_dao {
-    @insert def add(entry: tag) : _int64;
+    @insert def add(entry: tag) : long;
 }
 
 @keystone(version: 1, entities: { note, tag }, daos: { note_dao, tag_dao }, schema_dir: "")
@@ -67,7 +67,7 @@ tests "suite.library.keystone.background" {
     }
 
     test "a raw query is watched: the tables come from SQLite's plan" {
-        seen := new list<_int64>();
+        seen := new list<long>();
         asked := new raw_sql("select * from note where title like ?").with("a%");
         flowing := data.notes().watch_ask(asked);
         expect(sizeof(flowing.tables())).should_be(1);
@@ -82,7 +82,7 @@ tests "suite.library.keystone.background" {
     }
 
     test "a raw flow is not woken by another table" {
-        count : _int64 = 0;
+        count : long = 0;
         data.notes().watch_ask(new raw_sql("select * from note")).watch { found -> count = count + 1; };
         data.tags().add(new tag());
         expect(count).should_be(1);
@@ -147,7 +147,7 @@ tests "suite.library.keystone.background" {
 
     test "many background writes all arrive" {
         jobs := new list<job>();
-        for(i : _int64 = 0; i < 20; i++) {
+        for(i : long = 0; i < 20; i++) {
             jobs.add(data.background_job({ -> data.notes().add(written("n")); }));
         }
         join_all(jobs);

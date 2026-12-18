@@ -30,10 +30,10 @@ import (
  * the output must be out before the very next instruction. The error output
  * is not held back: it is out at once, after everything printed before it.
  */
-def print(data: _int8[]) { write_out(data, false, false); }
-def println(data: _int8[]) { write_out(data, true, false); }
-def eprint(data: _int8[]) { write_out(data, false, true); }
-def eprintln(data: _int8[]) { write_out(data, true, true); }
+def print(data: char[]) { write_out(data, false, false); }
+def println(data: char[]) { write_out(data, true, false); }
+def eprint(data: char[]) { write_out(data, false, true); }
+def eprintln(data: char[]) { write_out(data, true, true); }
 
 def print(str: string) { write_out(str.data, false, false); }
 def println(str: string) { write_out(str.data, true, false); }
@@ -45,14 +45,12 @@ def println(flag: bool) { write_out(text_of(flag), true, false); }
 def eprint(flag: bool) { write_out(text_of(flag), false, true); }
 def eprintln(flag: bool) { write_out(text_of(flag), true, true); }
 
-def print(data: decimal) { write_number(data, false, false); }
-def println(data: decimal) { write_number(data, true, false); }
-def eprint(data: decimal) { write_out(text_of(data), false, true); }
-def eprintln(data: decimal) { write_out(text_of(data), true, true); }
+def println(data: double) { write_number(data, true, false); }
+def eprint(data: double) { write_out(text_of(data), false, true); }
+def eprintln(data: double) { write_out(text_of(data), true, true); }
 
-// (println of a `double` object is the printable one: its to_string)
-def print(data: double) { write_number(data.value, false, false); }
-def eprint(data: double) { write_out(text_of(data.value), false, true); }
+// (println of a `double_ref` object is the printable one: its to_string)
+def print(data: double) { write_number(data, false, false); }
 
 
 // (an enum is printable: its name)
@@ -66,42 +64,42 @@ def println() { write_out(null, true, false); }
 def eprintln() { write_out(null, true, true); }
 
 // arrays of numbers: "[1, 2, 3]" (the look of a list's to_string)
-def println(data: decimal[]) { write_out(numbers_text(data), true, false); }
-def println(data: _int16[]) { write_out(numbers_text(data), true, false); }
-def println(data: _int32[]) { write_out(numbers_text(data), true, false); }
-def println(data: _int64[]) { write_out(numbers_text(data), true, false); }
-def println(data: _uint8[]) { write_out(numbers_text(data), true, false); }
-def println(data: _uint16[]) { write_out(numbers_text(data), true, false); }
-def println(data: _uint32[]) { write_out(numbers_text(data), true, false); }
-def println(data: _uint64[]) { write_out(numbers_text(data), true, false); }
-def eprintln(data: decimal[]) { write_out(numbers_text(data), true, true); }
-def eprintln(data: _int16[]) { write_out(numbers_text(data), true, true); }
-def eprintln(data: _int32[]) { write_out(numbers_text(data), true, true); }
-def eprintln(data: _int64[]) { write_out(numbers_text(data), true, true); }
-def eprintln(data: _uint8[]) { write_out(numbers_text(data), true, true); }
-def eprintln(data: _uint16[]) { write_out(numbers_text(data), true, true); }
-def eprintln(data: _uint32[]) { write_out(numbers_text(data), true, true); }
-def eprintln(data: _uint64[]) { write_out(numbers_text(data), true, true); }
+def println(data: double[]) { write_out(numbers_text(data), true, false); }
+def println(data: short[]) { write_out(numbers_text(data), true, false); }
+def println(data: int[]) { write_out(numbers_text(data), true, false); }
+def println(data: long[]) { write_out(numbers_text(data), true, false); }
+def println(data: uchar[]) { write_out(numbers_text(data), true, false); }
+def println(data: ushort[]) { write_out(numbers_text(data), true, false); }
+def println(data: uint[]) { write_out(numbers_text(data), true, false); }
+def println(data: ulong[]) { write_out(numbers_text(data), true, false); }
+def eprintln(data: double[]) { write_out(numbers_text(data), true, true); }
+def eprintln(data: short[]) { write_out(numbers_text(data), true, true); }
+def eprintln(data: int[]) { write_out(numbers_text(data), true, true); }
+def eprintln(data: long[]) { write_out(numbers_text(data), true, true); }
+def eprintln(data: uchar[]) { write_out(numbers_text(data), true, true); }
+def eprintln(data: ushort[]) { write_out(numbers_text(data), true, true); }
+def eprintln(data: uint[]) { write_out(numbers_text(data), true, true); }
+def eprintln(data: ulong[]) { write_out(numbers_text(data), true, true); }
 
 /**
  * The one way out: the console. A test's console when a test put one in place (test_console()),
  * else straight to the runtime - the real console_hal does the same, without the two look-ups a
  * `get` of the definition makes on every line (a million printed numbers took half as long again).
  */
-local def write_out(text: _int8[]?, line_end: bool, to_error: bool) {
+local def write_out(text: char[]?, line_end: bool, to_error: bool) {
     stand_in := replacements.find<console_device>();
     if(stand_in != null) {
         stand_in!!.write(text, line_end, to_error);
         return;
     }
-    how : _int64 = 0;
+    how : long = 0;
     if(line_end) { how = 1; }
     if(to_error) { how = how + 2; }
     vm_write(text, how);
 }
 
 /** a number: to the output straight from the runtime, with no text made, unless a test's console is in place */
-local def write_number(data: decimal, line_end: bool, to_error: bool) {
+local def write_number(data: double, line_end: bool, to_error: bool) {
     if(!to_error && replacements.find<console_device>() == null) {
         vm_write_number(data);
         if(line_end) { vm_write_line_end(); }
@@ -110,31 +108,31 @@ local def write_number(data: decimal, line_end: bool, to_error: bool) {
     write_out(text_of(data), line_end, to_error);
 }
 
-local def text_of(flag: bool) : _int8[]? {
+local def text_of(flag: bool) : char[]? {
     if(flag) { return "true".data; }
     return "false".data;
 }
 
 /** a number as the runtime writes every number (5, 0.25, -3.5): the same text as `"" + data` */
-local def text_of(data: decimal) : _int8[]? {
+local def text_of(data: double) : char[]? {
     return ("" + data).data;
 }
 
-local def text_of(o: printable?) : _int8[]? {
+local def text_of(o: printable?) : char[]? {
     str := o?.to_string();
     if(str == null) { return "null".data; }
     return str!!.data;
 }
 
-local def numbers_text<t>(items: t[]) : _int8[]? {
+local def numbers_text<t>(items: t[]) : char[]? {
     text := new string_builder("[");
-    for(i : _int64 = 0; i < sizeof(items); i++) {
+    for(i : long = 0; i < sizeof(items); i++) {
         if(i > 0) { text.append(", "); }
-        // (as numbers: `"" + ` an 8-bit number would add it as a character; an _int64 keeps every whole number but
-        //  the _uint64 ones above 2^63, which go as they are)
-        if(t is decimal || t is _uint64) { text.append("" + items[i]); }
+        // (as numbers: `"" + ` an 8-bit number would add it as a character; an long keeps every whole number but
+        //  the ulong ones above 2^63, which go as they are)
+        if(t is double || t is ulong) { text.append("" + items[i]); }
         else {
-            whole : _int64 = items[i];
+            whole : long = items[i];
             text.append("" + whole);
         }
     }
@@ -145,11 +143,11 @@ local def numbers_text<t>(items: t[]) : _int8[]? {
 /** what read_line() remembers between two lines */
 class console_line_end {
     /** 1 when the last line read ended with `\r`: a `\n` right after it belongs to that line end */
-    static after_return : _int64 = 0;
+    static after_return : long = 0;
 }
 
 def read_line() : string {
-    ch : char;
+    ch : char = 0;
     message := new string_builder();
 
     // (the Enter key gives `\r` alone, so the line ends there; input that has "\r\n" line ends
@@ -172,7 +170,7 @@ def read_line() : string {
 }
 
 def read_passwd() : string {
-    ch : char;
+    ch : char = 0;
     message := new string_builder();
 
     ch = read_raw_char();
@@ -223,13 +221,13 @@ def flush() {
 
 /** milliseconds since 1970-01-01T00:00:00Z (dates, durations and clocks: std.time) */
 def utc_mills() : long {
-    now : _int64 = get<time_source>().nanos() / 1000000;       // (the real clock, or a test's: std, time_source)
+    now : long = get<time_source>().nanos() / 1000000;       // (the real clock, or a test's: std, time_source)
     return now;
 }
 
 /** nanoseconds since 1970-01-01T00:00:00Z */
 def nano_time() : long {
-    now : _int64 = get<time_source>().nanos();
+    now : long = get<time_source>().nanos();
     return now;
 }
 
@@ -238,8 +236,8 @@ def nano_time() : long {
  * instead - it throws a program_exit (std) the test can read with exit_code_of { } (std.testing).
  */
 def exit(val : int) {
-    if(program_exit.ends_the_test != 0) { throw new program_exit(val.value); }
-    vm.exit(val.value);
+    if(program_exit.ends_the_test != 0) { throw new program_exit(val); }
+    vm.exit(val);
 }
 
 /** end the program: exit(0) */

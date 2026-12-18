@@ -25,28 +25,28 @@ import (
  * (three.js: DirectionalLight. Godot: DirectionalLight3D.)
  */
 stable class sun {
-    x : decimal = 0 - 0.4;
-    y : decimal = 0.8;
-    z : decimal = 0.5;
-    tinted : _int64 = 0xFFF4E0FF;
-    bright : decimal = 1;
+    x : double = 0 - 0.4;
+    y : double = 0.8;
+    z : double = 0.5;
+    tinted : long = 0xFFF4E0FF;
+    bright : double = 1;
     shadowed : bool = false;
-    shadow_reach : decimal = 60;
+    shadow_reach : double = 60;
 
-    def from(px: decimal, py: decimal, pz: decimal) : self {
+    def from(px: double, py: double, pz: double) : self {
         x = px;
         y = py;
         z = pz;
         return self;
     }
 
-    def color(packed: _int64) : self {
+    def color(packed: long) : self {
         tinted = packed;
         return self;
     }
 
     /** 1 is daylight; 0 puts it out (a night scene lit by lamps) */
-    def strength(amount: decimal) : self {
+    def strength(amount: double) : self {
         bright = amount;
         return self;
     }
@@ -57,7 +57,7 @@ stable class sun {
     }
 
     /** shadows up to this many metres from the eye */
-    def shadows(reach: decimal) : self {
+    def shadows(reach: double) : self {
         shadowed = true;
         shadow_reach = reach;
         return self;
@@ -77,15 +77,15 @@ stable class sun {
  * (three.js: PointLight. Godot: OmniLight3D.)
  */
 stable class lamp {
-    x : decimal = 0;
-    y : decimal = 0;
-    z : decimal = 0;
-    tinted : _int64 = 0xFFE9B0FF;
-    far : decimal = 6;              // how many metres it reaches
-    bright : decimal = 1;
+    x : double = 0;
+    y : double = 0;
+    z : double = 0;
+    tinted : long = 0xFFE9B0FF;
+    far : double = 6;              // how many metres it reaches
+    bright : double = 1;
     on : thing? = null;             // the group it hangs in (null: the scene itself)
 
-    def at(px: decimal, py: decimal, pz: decimal) : self {
+    def at(px: double, py: double, pz: double) : self {
         x = px;
         y = py;
         z = pz;
@@ -93,19 +93,19 @@ stable class lamp {
         return self;
     }
 
-    def reach(metres: decimal) : self {
+    def reach(metres: double) : self {
         far = metres;
         thing.changes = thing.changes + 1;
         return self;
     }
 
-    def color(packed: _int64) : self {
+    def color(packed: long) : self {
         tinted = packed;
         thing.changes = thing.changes + 1;
         return self;
     }
 
-    def strength(amount: decimal) : self {
+    def strength(amount: double) : self {
         bright = amount;
         thing.changes = thing.changes + 1;
         return self;

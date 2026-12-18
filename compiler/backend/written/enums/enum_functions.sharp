@@ -57,13 +57,13 @@ class enum_functions_generator : code_generator {
     override def name() : string { return "values() and from_name(name) of every enum"; }
 
     /** an enum's values are in its syntax tree */
-    override def needs_declarations() : _int64 { return 0; }
+    override def needs_declarations() : long { return 0; }
 
     /** (a file without the word `enum` is not walked: write looks for it first) */
-    override def has_work(build: code_generation) : _int64 { return 1; }
+    override def has_work(build: code_generation) : long { return 1; }
 
     override def write(build: code_generation) {
-        for(i : _int64 = 0; i < build.units.size(); i++) {
+        for(i : long = 0; i < build.units.size(); i++) {
             unit := build.units.at(i);
             if(unit.parsed == null || !unit.is_good() || unit.written_by_compiler == 1 || !unit.text.find("enum")) { continue; }
             written := new list<string>();
@@ -78,14 +78,14 @@ class enum_functions_generator : code_generator {
 }
 
 /** the `mutate` block of every enum among the children of `parent` - and of the classes there, with `path` in front ("garage.") */
-def write_enums_under(p: parse_state, parent: _int64, path: string, in_generic: _int64, written: list<string>) {
+def write_enums_under(p: parse_state, parent: long, path: string, in_generic: long, written: list<string>) {
     tree : syntax_tree = p.tree;
-    for(node : _int64 = tree.first_child!![parent]; node >= 0; node = tree.next_sibling!![node]) {
-        kind : _int64 = tree.kinds!![node];
+    for(node : long = tree.first_child!![parent]; node >= 0; node = tree.next_sibling!![node]) {
+        kind : long = tree.kinds!![node];
         if(kind == N_MEMBERS) {
             write_enums_under(p, node, path, in_generic, written);
         } else if(kind == N_CLASS || kind == N_INTERFACE) {
-            generic : _int64 = in_generic;
+            generic : long = in_generic;
             if(tree.child_of_kind(node, N_GENERIC_PARAMETERS) >= 0) { generic = 1; }
             write_enums_under(p, node, path + token_text(p.source, p.table, tree.tokens!![node]) + ".", generic, written);
         } else if(kind == N_ENUM) {
@@ -98,24 +98,24 @@ def write_enums_under(p: parse_state, parent: _int64, path: string, in_generic: 
 }
 
 /** `mutate <target> { values, from_name }` for the enum at `node`; `name` is what the enum is called inside the block */
-def enum_functions_of(p: parse_state, node: _int64, target: string, name: string) : string {
+def enum_functions_of(p: parse_state, node: long, target: string, name: string) : string {
     tree : syntax_tree = p.tree;
     values := new list<string>();
-    for(child : _int64 = tree.first_child!![node]; child >= 0; child = tree.next_sibling!![child]) {
+    for(child : long = tree.first_child!![node]; child >= 0; child = tree.next_sibling!![child]) {
         if(tree.kinds!![child] == N_ENUM_VALUE) { values.add(token_text(p.source, p.table, tree.tokens!![child])); }
     }
 
     all : string = `new $name[0]`;
     if(values.size() > 0) {
         listed := new string_builder("");
-        for(i : _int64 = 0; i < values.size(); i++) {
+        for(i : long = 0; i < values.size(); i++) {
             if(i > 0) { listed.append(", "); }
             listed.append(name + "." + values.at(i));
         }
         all = "{ " + listed.build() + " }";
     }
     choices := new list<string>();
-    for(i : _int64 = 0; i < values.size(); i++) {
+    for(i : long = 0; i < values.size(); i++) {
         value : string = values.at(i);
         choices.add(`if(name == "$value") { return $name.$value; }`);
     }

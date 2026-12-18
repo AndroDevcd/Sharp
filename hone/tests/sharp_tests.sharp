@@ -39,7 +39,7 @@ class sharp_world {
      * the bytes of the release zip of one platform, laid out as the release's: sharp-<v>-<platform>/ with the one system's folder
      * (windows/ or linux/), shared/ and VERSION.txt with its `platform:` line. `said`: the platform the VERSION.txt says ("" : the real one).
      */
-    def release_zip(version: string, vm: string, platform: string, said: string) : _int8[] {
+    def release_zip(version: string, vm: string, platform: string, said: string) : char[] {
         top : string = "sharp-" + version + "-" + platform + "/";
         names := new list<string>();
         contents := new list<string>();
@@ -76,15 +76,15 @@ class sharp_world {
     }
 
     /** the archive of one platform made of these files: a zip for Windows, a .tar.gz for the others */
-    def pack(platform: string, names: list<string>, contents: list<string>) : _int8[] {
+    def pack(platform: string, names: list<string>, contents: list<string>) : char[] {
         if(platform.starts_with("windows-")) {
             made := new zip_builder();
-            for(i : _int64 = 0; i < names.size(); i++) { made.add(names.at(i), contents.at(i)); }
+            for(i : long = 0; i < names.size(); i++) { made.add(names.at(i), contents.at(i)); }
             return made.bytes();
         }
         writer := new tar_writer();
-        whole : _int8[] = new _int8[0];
-        for(i : _int64 = 0; i < names.size(); i++) { whole = compress_bytes.join(whole, writer.add_file(names.at(i), contents.at(i).data!!)); }
+        whole : char[] = new char[0];
+        for(i : long = 0; i < names.size(); i++) { whole = compress_bytes.join(whole, writer.add_file(names.at(i), contents.at(i).data!!)); }
         return gzip.compress(compress_bytes.join(whole, writer.finish()));
     }
 
@@ -110,18 +110,18 @@ class sharp_world {
     }
 
     /** one platform's zip made of bytes of your own, and the sha256 the manifest should say ("" : the real one of these bytes) */
-    def publish_bytes_for(version: string, platform: string, bytes: _int8[], sha: string) {
+    def publish_bytes_for(version: string, platform: string, bytes: char[], sha: string) {
         downloads := new list<string>();
         downloads.add(download_line(version, platform, bytes, sha));
         add_entry(version, downloads);
     }
 
     /** the same for the machine's own platform */
-    def publish_bytes(version: string, bytes: _int8[], sha: string) {
+    def publish_bytes(version: string, bytes: char[], sha: string) {
         publish_bytes_for(version, context.here.platform, bytes, sha);
     }
 
-    private def download_line(version: string, platform: string, bytes: _int8[], sha: string) : string {
+    private def download_line(version: string, platform: string, bytes: char[], sha: string) : string {
         file_utils.ensure_directory(site);
         new file(site + "/sharp-" + version + "-" + platform + extension_of(platform)).write_bytes(bytes);
         fingerprint : string = sha == "" ? sha256.hex_of(bytes) : sha;
@@ -138,7 +138,7 @@ class sharp_world {
     /** the zips the pretend site was asked for */
     def asked_for() : list<string> { return host.asked_for; }
 
-    def write_manifest(format: _int64) {
+    def write_manifest(format: long) {
         file_utils.write_text(site + "/versions.json", "{ \"format\": " + format + ", \"latest\": \"" + newest + "\", \"releases\": [ " + io_strings.join(entries, ", ") + " ] }");
     }
 
@@ -333,8 +333,8 @@ tests "hone.sharp" {
     test "a zip that is cut short installs nothing" {
         w := new sharp_world();
         whole := w.release_zip("0.7.0", "4.0.43r19", "linux-x64", "");
-        cut := new _int8[sizeof(whole) / 2];
-        for(i : _int64 = 0; i < sizeof(cut); i++) { cut[i] = whole[i]; }
+        cut := new char[sizeof(whole) / 2];
+        for(i : long = 0; i < sizeof(cut); i++) { cut[i] = whole[i]; }
         w.publish_bytes("0.7.0", cut, "");
         said := fixture.error_of() { w.manager().install(null, false); };
         expect(said).should_contain("nothing was installed");

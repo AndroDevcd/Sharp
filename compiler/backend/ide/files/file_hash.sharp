@@ -22,11 +22,11 @@ import (
  *      C++ comparison: the same ten lines in any hash-function collection;
  *      std::hash<std::string> is not specified, so it cannot be compared across programs.
  */
-def file_hash(source: _int8[]) : string {
-    h : _int64 = 2166136261;
-    size : _int64 = sizeof(source);
-    for(i : _int64 = 0; i < size; i++) {
-        b : _int64 = source[i];
+def file_hash(source: char[]) : string {
+    h : long = 2166136261;
+    size : long = sizeof(source);
+    for(i : long = 0; i < size; i++) {
+        b : long = source[i];
         if(b < 0) { b = b + 256; }
         h = ((h ^ b) * 16777619) & 4294967295;
     }

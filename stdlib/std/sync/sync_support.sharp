@@ -29,21 +29,21 @@ import (
 class sync_support {
 
     /** nesting bits (see above) */
-    static const WITH_READ : _int64 = 128;
-    static const WITH_WRITE : _int64 = 256;
-    static const ONCE_RUN : _int64 = 512;
-    static const WITH_KEY : _int64 = 1024;
-    static const SELECT_RUN : _int64 = 2048;
-    static const CONTEXT_RUN : _int64 = 4096;
-    static const POOL_USE : _int64 = 8192;
-    static const FLIGHT_DO : _int64 = 16384;
-    static const MAP_COMPUTE : _int64 = 32768;
+    static const WITH_READ : long = 128;
+    static const WITH_WRITE : long = 256;
+    static const ONCE_RUN : long = 512;
+    static const WITH_KEY : long = 1024;
+    static const SELECT_RUN : long = 2048;
+    static const CONTEXT_RUN : long = 4096;
+    static const POOL_USE : long = 8192;
+    static const FLIGHT_DO : long = 16384;
+    static const MAP_COMPUTE : long = 32768;
 
     /** the state of the shuffle generator (a 31 bit linear congruence, advanced without a lock) */
     private static seed : atomic_int = new atomic_int(12345);
 
     /** Claim every waiter of `q` with `state`; the chain of the claimed ones. Call under the lock of the queue. */
-    static def drain(q: wait_queue, state: _int64) : waiter? {
+    static def drain(q: wait_queue, state: long) : waiter? {
         chain : waiter? = null;
         for( ;; ) {
             w := q.pop_waiting(state);
@@ -68,22 +68,22 @@ class sync_support {
     }
 
     /** a number in 0 <= result < bound, for shuffling and for picking a shard; any thread */
-    static def random_below(bound: _int64) : _int64 {
+    static def random_below(bound: long) : long {
         if(bound <= 1) {
             return 0;
         }
-        made : _int64 = seed.update({ s: _int64 -> (s * 1103515245 + 12345) % 2147483648 });
+        made : long = seed.update({ s: long -> (s * 1103515245 + 12345) % 2147483648 });
         return (made / 65536) % bound;
     }
 
     /** the time in milliseconds, from the runtime's steady clock */
-    static def now() : decimal {
+    static def now() : double {
         return waiter.now_millis();
     }
 
     /** Wait on `w` (already queued, no lock held) and take it out of `q` when the wait did not end with a hand-over. Returns waiter.RESUMED / CANCELLED / TIMED_OUT / CLOSED. */
-    static def wait_on(w: waiter, q: wait_queue, guard: object, ms: decimal) : _int64 {
-        outcome : _int64 = await_waiter(w, ms);
+    static def wait_on(w: waiter, q: wait_queue, guard: object, ms: double) : long {
+        outcome : long = await_waiter(w, ms);
         if(outcome == 2 || outcome == 3) {
             lock(guard) {
                 q.remove(w);

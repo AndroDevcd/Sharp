@@ -35,7 +35,7 @@ import (
 interface note_store {
     def load() : list<string>;              // every note that was saved
     def save(note: string);                 // keep one more
-    def remove(note: string) : _int64;      // take one out; 1 when it was there
+    def remove(note: string) : long;      // take one out; 1 when it was there
 }
 
 // ============================================================================ 2. THE REAL CLASS - it operates normally
@@ -56,8 +56,8 @@ class memory_store : note_store {
         kept.add(note);
     }
 
-    override def remove(note: string) : _int64 {
-        for(i : _int64 = 0; i < kept.size(); i++) {
+    override def remove(note: string) : long {
+        for(i : long = 0; i < kept.size(); i++) {
             if(kept.at(i) == note) {
                 kept.remove_at(i);
                 return 1;
@@ -75,7 +75,7 @@ class memory_store : note_store {
  *          override def load() : list<string>          "load was called"; give back what a given { } said,
  *                                                      or an empty list when nothing was said
  *          override def save(note: string)             "save was called with <note>"
- *          override def remove(note: string) : _int64  "remove was called with <note>"; give back what a
+ *          override def remove(note: string) : long  "remove was called with <note>"; give back what a
  *                                                      given { } said, or 0
  *      }
  *
@@ -94,12 +94,12 @@ class notebook {
     }
 
     /** add a note - but never an empty one, and never the same note twice */
-    def add(note: string) : _int64 {
+    def add(note: string) : long {
         if(note.size() == 0) {
             return 0;
         }
         existing : list<string> = store.load();
-        for(i : _int64 = 0; i < existing.size(); i++) {
+        for(i : long = 0; i < existing.size(); i++) {
             if(existing.at(i) == note) {
                 return 0;                       // already there: nothing to save
             }
@@ -109,7 +109,7 @@ class notebook {
     }
 
     /** how many notes there are */
-    def count() : _int64 {
+    def count() : long {
         return store.load().size();
     }
 

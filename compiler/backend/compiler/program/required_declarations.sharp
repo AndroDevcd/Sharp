@@ -36,9 +36,9 @@ import (
  *
  *      E0962   the program has a `main`, and a module or class the runtime needs is missing
  *
- * The list is the C++ compiler's, name for name. `std#number<_int32, std#int>`
- * there is the instance `int` inherits from; here the generic class `number`
- * is asked for, and the instance is reached through `int`.
+ * The list is the C++ compiler's, name for name. `std#number<int, std#int_ref>`
+ * there is the instance `int_ref` inherits from; here the generic class `number`
+ * is asked for, and the instance is reached through `int_ref`.
  *
  * NOT DONE HERE: the C++ compiler also refuses a required module or class
  * that an `obfuscate` block renamed ("this class may be obfuscated"). What
@@ -79,7 +79,7 @@ def check_required_declarations(session: analysis_session, analysed: analysed_pr
     require_class(session, analysed, "std", "_enum_", missing);
     require_class(session, analysed, "std", "string", missing);
     require_class(session, analysed, "std", "char_array", missing);
-    require_class(session, analysed, "std", "int", missing);
+    require_class(session, analysed, "std", "int_ref", missing);
     require_class(session, analysed, "std", "number", missing);
     require_class(session, analysed, "platform.kernel", "stack_state", missing);
     require_class(session, analysed, "std.io", "thread", missing);
@@ -105,12 +105,12 @@ def check_required_declarations(session: analysis_session, analysed: analysed_pr
  * @param in_project    1 when the compile is a project's: the help names
  *                      settings.json's "extern_lib" first
  */
-def report_library_missing_first(prog: sharp_program, found: list<diagnostic>, in_project: _int64) : _int64 {
+def report_library_missing_first(prog: sharp_program, found: list<diagnostic>, in_project: long) : long {
     if(prog.find_module("std") != null) { return 0; }
     main_function : sharp_function? = null;
-    for(m : _int64 = 0; m < prog.module_list.size() && main_function == null; m++) {
+    for(m : long = 0; m < prog.module_list.size() && main_function == null; m++) {
         functions := prog.module_list.at(m).functions;
-        for(i : _int64 = 0; i < functions.size(); i++) {
+        for(i : long = 0; i < functions.size(); i++) {
             if(functions.at(i).owner == null && functions.at(i).name == "main") {
                 main_function = functions.at(i);
                 break;
@@ -136,7 +136,7 @@ def report_library_missing_first(prog: sharp_program, found: list<diagnostic>, i
 def require_module(session: analysis_session, name: string, missing: list<string>) {
     if(session.prog.find_module(name) != null) { return; }
     text := "the module `" + name + "`";
-    for(i : _int64 = 0; i < missing.size(); i++) {
+    for(i : long = 0; i < missing.size(); i++) {
         if(missing.at(i) == text) { return; }
     }
     missing.add(text);
@@ -179,7 +179,7 @@ def report_missing(session: analysis_session, main_function: sharp_function, mis
     d.with_label("a program that starts here needs them");
     if(missing.size() > 1) {
         listed := new string_builder("missing: ");
-        for(i : _int64 = 0; i < missing.size(); i++) {
+        for(i : long = 0; i < missing.size(); i++) {
             if(i > 0) { listed.append(", "); }
             listed.append(missing.at(i));
         }

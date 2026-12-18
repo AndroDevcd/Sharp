@@ -14,18 +14,18 @@ import ( std.testing, std.io, std.net, std.data, std.time )
 base_dir : string = "/tmp/sharp_suite_http_server";
 
 class user {
-    id : _int64 = 0;
+    id : long = 0;
     name : string = "";
 }
 
 class new_user {
     name : string = "";
-    age : _int64 = 0;
+    age : long = 0;
 }
 
 class store {
     static users : list<user> = new list<user>();
-    static before_seen : decimal = 0;
+    static before_seen : double = 0;
     static socket_said : string = "";
 }
 
@@ -37,8 +37,8 @@ def add_user(name: string) : user {
     return made;
 }
 
-def find_user(id: _int64) : user? {
-    for(i : _int64 = 0; i < store.users.size(); i++) {
+def find_user(id: long) : user? {
+    for(i : long = 0; i < store.users.size(); i++) {
         if(store.users.at(i).id == id) { return store.users.at(i); }
     }
     return null;
@@ -90,10 +90,10 @@ def suite_server() : http_server {
         it.text(it.method() + "|" + it.path("first") + "|" + it.path("second") + "|" + it.query_or("q", "-") + "|" + it.body_text() + "|" + it.header("X-Mine")!!);
     };
     server.GET("/secret") { it.text("the secret"); };
-    server.GET("/broken") { numbers := new _int64[1]; index : _int64 = 5; numbers[index] = 1; it.text("never"); };
+    server.GET("/broken") { numbers := new long[1]; index : long = 5; numbers[index] = 1; it.text("never"); };
     server.GET("/away") { it.redirect("/hello"); };
     server.GET("/nothing") { };
-    server.GET("/bytes") { raw := new _int8[3]; raw[0] = 1; raw[1] = 2; raw[2] = 3; it.bytes(raw, "application/octet-stream"); };
+    server.GET("/bytes") { raw := new char[3]; raw[0] = 1; raw[1] = 2; raw[2] = 3; it.bytes(raw, "application/octet-stream"); };
     server.files("/static", base_dir + "/files");
     server.socket("/echo-socket/{room}") {
         store.socket_said = "open";
@@ -109,21 +109,21 @@ def suite_server() : http_server {
 }
 
 /** a text of `count` characters: a, b, c ... z, a, b ... */
-def letters(count: _int64) : string {
+def letters(count: long) : string {
     made := new char_buffer();
-    for(i : _int64 = 0; i < count; i++) { made.append_char('a' + (i % 26)); }
+    for(i : long = 0; i < count; i++) { made.append_char('a' + (i % 26)); }
     return made.build();
 }
 
 /** one whole answer read from a connection: its lines up to the empty one, and the body its Content-Length says */
 def answer_of(from: tcp_socket) : string {
     whole := new string_builder("");
-    length : _int64 = 0;
+    length : long = 0;
     while(true) {
         line : string? = from.read_line();
         if(line == null) { return whole.build(); }
         whole.append(line!!).append("\n");
-        if(line!!.to_lower().starts_with("content-length:")) { length = io_strings.parse_int(io_strings.trim(line!!.substring(15, line!!.size()))) as _int64; }
+        if(line!!.to_lower().starts_with("content-length:")) { length = io_strings.parse_int(io_strings.trim(line!!.substring(15, line!!.size()))) as long; }
         if(line!!.size() == 0) { break; }
     }
     if(length > 0) { whole.append(new string(from.read_exactly(length))); }
@@ -131,9 +131,9 @@ def answer_of(from: tcp_socket) : string {
 }
 
 /** eight connections, each answered once, so each belongs to one of the server's workers */
-def owned_connections(at: _int64, hello: string) : list<tcp_socket> {
+def owned_connections(at: long, hello: string) : list<tcp_socket> {
     open := new list<tcp_socket>();
-    for(i : _int64 = 0; i < 8; i++) {
+    for(i : long = 0; i < 8; i++) {
         one := tcp_socket.connect("127.0.0.1", at).set_timeout(5000);
         one.write_text(hello);
         expect_true(answer_of(one).contains("hello"));
@@ -145,7 +145,7 @@ def owned_connections(at: _int64, hello: string) : list<tcp_socket> {
 tests "suite.library.net.http_server" {
     // each test: a fresh store, the files, and the server started on a free port; stopped after it
     server : http_server?;
-    port : _int64 = 0;
+    port : long = 0;
     root : string = "";
     before_each {
         fresh_store();
@@ -225,7 +225,7 @@ tests "suite.library.net.http_server" {
     test "before: answers in the handler's place" { expect(http.GET(root + "/secret").status).should_be(401); }
     test "before: lets the request through" { expect(http.GET(root + "/secret") { it.bearer("t"); }.text()).should_be("the secret"); }
     test "before: saw every request" {
-        for(i : _int64 = 0; i < 21; i++) { http.GET(root + "/hello"); }
+        for(i : long = 0; i < 21; i++) { http.GET(root + "/hello"); }
         http.GET(root + "/nowhere");
         http.POST(root + "/hello");
         expect_true(store.before_seen > 20);
@@ -245,7 +245,7 @@ tests "suite.library.net.http_server" {
 
     // ---------------------------------------------------------------- many at once, on one connection after another
     test "fifty requests" {
-        for(i : _int64 = 0; i < 50; i++) {
+        for(i : long = 0; i < 50; i++) {
             expect(http.GET(root + "/users/2").json().number_or("id", 0)).named("request " + i).should_be(2);
         }
     }
@@ -273,13 +273,13 @@ tests "suite.library.net.http_server" {
         }
         test "websocket: a message of 300" {
             middle := new char_buffer();
-            for(i : _int64 = 0; i < 300; i++) { middle.append_char('m'); }
+            for(i : long = 0; i < 300; i++) { middle.append_char('m'); }
             live!!.send(middle.build());
             expect(live!!.receive()!!.size()).should_be(310);
         }
         test "websocket: bytes are bytes, the same ones" {
-            raw := new _int8[4];
-            raw[0] = 0; raw[1] = (255) as _int8; raw[2] = 7; raw[3] = 0;
+            raw := new char[4];
+            raw[0] = 0; raw[1] = (255) as char; raw[2] = 7; raw[3] = 0;
             live!!.send_bytes(raw);
             bytes_back := live!!.receive()!!;
             expect_false(bytes_back.is_text());
@@ -295,7 +295,7 @@ tests "suite.library.net.http_server" {
             live!!.receive_text();                  // (the server's block is running)
             live!!.close();
             expect_false(live!!.is_open());
-            waited : _int64 = 0;
+            waited : long = 0;
             while(store.socket_said != "closed" && waited < 200) { thread.sleep(10); waited++; }
             expect(store.socket_said).should_be("closed");
         }
@@ -306,7 +306,7 @@ tests "suite.library.net.http_server" {
     // ---------------------------------------------------------------- more open connections than workers
     tests "open_connections" {
         few : http_server?;
-        at : _int64 = 0;
+        at : long = 0;
         before_each {
             few = new http_server();
             few!!.workers = 2;
@@ -317,25 +317,25 @@ tests "suite.library.net.http_server" {
 
         test "twelve connections that stay open, two workers: every one is answered, round after round" {
             open := new list<tcp_socket>();
-            for(i : _int64 = 0; i < 12; i++) { open.add(tcp_socket.connect("127.0.0.1", at).set_timeout(5000)); }
-            answered : _int64 = 0;
-            for(round : _int64 = 0; round < 3; round++) {
-                for(i : _int64 = 0; i < open.size(); i++) { open.at(i).write_text("GET /hello HTTP/1.1\r\nHost: x\r\n\r\n"); }
-                for(i : _int64 = 0; i < open.size(); i++) {
+            for(i : long = 0; i < 12; i++) { open.add(tcp_socket.connect("127.0.0.1", at).set_timeout(5000)); }
+            answered : long = 0;
+            for(round : long = 0; round < 3; round++) {
+                for(i : long = 0; i < open.size(); i++) { open.at(i).write_text("GET /hello HTTP/1.1\r\nHost: x\r\n\r\n"); }
+                for(i : long = 0; i < open.size(); i++) {
                     if(answer_of(open.at(i)).contains("hello")) { answered++; }
                 }
             }
-            for(i : _int64 = 0; i < open.size(); i++) { open.at(i).close(); }
+            for(i : long = 0; i < open.size(); i++) { open.at(i).close(); }
             expect(answered).should_be(36);
         }
         test "a connection that says nothing keeps no worker from the others" {
             silent := new list<tcp_socket>();
-            for(i : _int64 = 0; i < 6; i++) { silent.add(tcp_socket.connect("127.0.0.1", at)); }
+            for(i : long = 0; i < 6; i++) { silent.add(tcp_socket.connect("127.0.0.1", at)); }
             talker := tcp_socket.connect("127.0.0.1", at).set_timeout(5000);
             talker.write_text("GET /hello HTTP/1.1\r\nHost: x\r\n\r\n");
             expect_true(answer_of(talker).contains("hello"));
             talker.close();
-            for(i : _int64 = 0; i < silent.size(); i++) { silent.at(i).close(); }
+            for(i : long = 0; i < silent.size(); i++) { silent.at(i).close(); }
         }
         test "two requests sent in one go on one connection are both answered, in order" {
             talker := tcp_socket.connect("127.0.0.1", at).set_timeout(5000);
@@ -348,7 +348,7 @@ tests "suite.library.net.http_server" {
         test "more connections than most_connections: the one too many is told 503" {
             few!!.most_connections = 3;
             held := new list<tcp_socket>();
-            for(i : _int64 = 0; i < 3; i++) {
+            for(i : long = 0; i < 3; i++) {
                 held.add(tcp_socket.connect("127.0.0.1", at).set_timeout(5000));
                 held.at(i).write_text("GET /hello HTTP/1.1\r\nHost: x\r\n\r\n");
                 expect_true(answer_of(held.at(i)).contains("hello"));
@@ -356,14 +356,14 @@ tests "suite.library.net.http_server" {
             extra := tcp_socket.connect("127.0.0.1", at).set_timeout(5000);
             expect_true(extra.read_text(64).starts_with("HTTP/1.1 503"));
             extra.close();
-            for(i : _int64 = 0; i < held.size(); i++) { held.at(i).close(); }
+            for(i : long = 0; i < held.size(); i++) { held.at(i).close(); }
         }
     }
 
     // ---------------------------------------------------------------- handlers that wait or compute for long
     tests "slow_handlers" {
         slow : http_server?;
-        at : _int64 = 0;
+        at : long = 0;
         hello : string = "GET /hello HTTP/1.1\r\nHost: x\r\n\r\n";
         before_each {
             slow = new http_server();
@@ -373,11 +373,11 @@ tests "suite.library.net.http_server" {
             slow!!.GET("/spin") {
                 // (the clock is read every 262,144 turns, not every turn: each reading makes an object, and a collector that
                 //  is made to collect after every few objects would then stop the whole program all the time)
-                until : decimal = nano_time().value + 3000 * 1000000;
-                turns : _int64 = 0;
+                until : double = nano_time() + 3000 * 1000000;
+                turns : long = 0;
                 while(true) {
                     turns++;
-                    if((turns & 262143) == 0 && nano_time().value >= until) { break; }
+                    if((turns & 262143) == 0 && nano_time() >= until) { break; }
                 }
                 it.text("spun");
             };
@@ -388,52 +388,52 @@ tests "suite.library.net.http_server" {
         @slow("3 s: handlers that really wait")
         test "four handlers that wait, two workers: the other connections are answered meanwhile, not after" {
             open : list<tcp_socket> = owned_connections(at, hello);
-            for(i : _int64 = 0; i < 4; i++) { open.at(i).write_text("GET /wait HTTP/1.1\r\nHost: x\r\n\r\n"); }
+            for(i : long = 0; i < 4; i++) { open.at(i).write_text("GET /wait HTTP/1.1\r\nHost: x\r\n\r\n"); }
             thread.sleep(60);
-            began : decimal = nano_time().value;
-            for(i : _int64 = 4; i < 8; i++) {
+            began : double = nano_time();
+            for(i : long = 4; i < 8; i++) {
                 open.at(i).write_text(hello);
                 expect_true(answer_of(open.at(i)).contains("hello"));
             }
-            took : decimal = (nano_time().value - began) / 1000000;
+            took : double = (nano_time() - began) / 1000000;
             expect_true(took < 2000);                                       // (the waits last 3000)
-            for(i : _int64 = 0; i < 4; i++) { expect_true(answer_of(open.at(i)).contains("waited")); }
-            for(i : _int64 = 0; i < open.size(); i++) { open.at(i).close(); }
+            for(i : long = 0; i < 4; i++) { expect_true(answer_of(open.at(i)).contains("waited")); }
+            for(i : long = 0; i < open.size(); i++) { open.at(i).close(); }
         }
         @slow("3 s: handlers that really compute for seconds")
         test "handlers that compute for long, on both workers: the other connections are answered meanwhile" {
             open : list<tcp_socket> = owned_connections(at, hello);
-            for(i : _int64 = 0; i < 3; i++) { open.at(i).write_text("GET /spin HTTP/1.1\r\nHost: x\r\n\r\n"); }
+            for(i : long = 0; i < 3; i++) { open.at(i).write_text("GET /spin HTTP/1.1\r\nHost: x\r\n\r\n"); }
             thread.sleep(60);
-            began : decimal = nano_time().value;
-            for(i : _int64 = 3; i < 8; i++) {
+            began : double = nano_time();
+            for(i : long = 3; i < 8; i++) {
                 open.at(i).write_text(hello);
                 expect_true(answer_of(open.at(i)).contains("hello"));
             }
-            took : decimal = (nano_time().value - began) / 1000000;
+            took : double = (nano_time() - began) / 1000000;
             expect_true(took < 2000);
-            for(i : _int64 = 0; i < 3; i++) { expect_true(answer_of(open.at(i)).contains("spun")); }
-            for(i : _int64 = 0; i < open.size(); i++) { open.at(i).close(); }
+            for(i : long = 0; i < 3; i++) { expect_true(answer_of(open.at(i)).contains("spun")); }
+            for(i : long = 0; i < open.size(); i++) { open.at(i).close(); }
         }
         test "a new connection is answered while every worker waits" {
             open : list<tcp_socket> = owned_connections(at, hello);
-            for(i : _int64 = 0; i < 4; i++) { open.at(i).write_text("GET /wait HTTP/1.1\r\nHost: x\r\n\r\n"); }
+            for(i : long = 0; i < 4; i++) { open.at(i).write_text("GET /wait HTTP/1.1\r\nHost: x\r\n\r\n"); }
             thread.sleep(60);
-            began : decimal = nano_time().value;
+            began : double = nano_time();
             fresh := tcp_socket.connect("127.0.0.1", at).set_timeout(5000);
             fresh.write_text(hello);
             expect_true(answer_of(fresh).contains("hello"));
-            expect_true((nano_time().value - began) / 1000000 < 2000);
+            expect_true((nano_time() - began) / 1000000 < 2000);
             fresh.close();
-            for(i : _int64 = 0; i < open.size(); i++) { open.at(i).close(); }
+            for(i : long = 0; i < open.size(); i++) { open.at(i).close(); }
         }
         test "the server stops while handlers are waiting" {
             open : list<tcp_socket> = owned_connections(at, hello);
-            for(i : _int64 = 0; i < 4; i++) { open.at(i).write_text("GET /wait HTTP/1.1\r\nHost: x\r\n\r\n"); }
+            for(i : long = 0; i < 4; i++) { open.at(i).write_text("GET /wait HTTP/1.1\r\nHost: x\r\n\r\n"); }
             thread.sleep(60);
             slow!!.stop();
             expect_false(slow!!.is_running());
-            for(i : _int64 = 0; i < open.size(); i++) { open.at(i).close(); }
+            for(i : long = 0; i < open.size(); i++) { open.at(i).close(); }
         }
     }
 
@@ -442,6 +442,6 @@ tests "suite.library.net.http_server" {
         server!!.stop();
         expect_false(server!!.is_running());
         http.use(new http_client());                // (no kept connection to the server that stopped)
-        expect_throws<http_exception>() { http.GET(root + "/hello") { it.timeout(1000); }; };
+        expect_throws<http_exception>() { http.GET(root + "/hello") { it.silence_timeout(1000); }; };
     }
 }

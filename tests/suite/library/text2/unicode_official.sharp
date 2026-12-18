@@ -10,28 +10,28 @@ import ( std.testing, std.io, std.text, suite.library.text2.unicode_data )
  * is reported as the rows that failed (at most the first few) so that a wrong table can be found.
  */
 
-def hex_digit(c: _int64) : _int64 {
+def hex_digit(c: long) : long {
     if(c >= 48 && c <= 57) { return c - 48; }
     if(c >= 65 && c <= 70) { return c - 55; }
     if(c >= 97 && c <= 102) { return c - 87; }
     return 0 - 1;
 }
 
-def hex_value(field: string) : _int64 {
+def hex_value(field: string) : long {
     data := utf8.bytes_of(field);
-    value : _int64 = 0;
-    for(i : _int64 = 0; i < sizeof(data); i++) { value = value * 16 + hex_digit(data[i]); }
+    value : long = 0;
+    for(i : long = 0; i < sizeof(data); i++) { value = value * 16 + hex_digit(data[i]); }
     return value;
 }
 
 /** "0041 0308" as the code points */
-def points_of(field: string) : _int64[] {
+def points_of(field: string) : long[] {
     parts := io_strings.split(io_strings.trim(field), 32);
-    count : _int64 = 0;
-    for(i : _int64 = 0; i < parts.size(); i++) { if(parts.at(i) != "") { count++; } }
-    out := new _int64[count];
-    at : _int64 = 0;
-    for(i : _int64 = 0; i < parts.size(); i++) {
+    count : long = 0;
+    for(i : long = 0; i < parts.size(); i++) { if(parts.at(i) != "") { count++; } }
+    out := new long[count];
+    at : long = 0;
+    for(i : long = 0; i < parts.size(); i++) {
         if(parts.at(i) != "") { out[at] = hex_value(parts.at(i)); at++; }
     }
     return out;
@@ -45,7 +45,7 @@ def text_of(field: string) : string {
 def rows_of(data: string) : list<string> {
     out := new list<string>();
     all := io_strings.split(data, 10);
-    for(i : _int64 = 0; i < all.size(); i++) {
+    for(i : long = 0; i < all.size(); i++) {
         line := io_strings.trim(all.at(i));
         if(line != "") { out.add(line); }
     }
@@ -54,7 +54,7 @@ def rows_of(data: string) : list<string> {
 
 /** collects the rows that failed: at most the first six are kept, the number is complete */
 class failures {
-    count : _int64 = 0;
+    count : long = 0;
     first : string = "";
 
     def add(row: string, what: string) {
@@ -72,33 +72,33 @@ class failures {
 def hexed(text: string) : string {
     points := utf8.code_points(text);
     out := "";
-    for(i : _int64 = 0; i < sizeof(points); i++) { out = out + " " + hex_text(points[i]); }
+    for(i : long = 0; i < sizeof(points); i++) { out = out + " " + hex_text(points[i]); }
     return out;
 }
 
-def hex_text(value: _int64) : string {
+def hex_text(value: long) : string {
     if(value < 16) { return "" + hex_char(value); }
     return hex_text(value / 16) + hex_char(value % 16);
 }
 
-def hex_char(v: _int64) : string {
+def hex_char(v: long) : string {
     names := "0123456789ABCDEF";
     return names.substring(v, v + 1);
 }
 
 /** a break test row "/ 0041 x 0308 /" as its code points and the flags before each of them and at the end */
 class break_row {
-    points : _int64[];
-    flags : _int8[];
+    points : long[];
+    flags : char[];
 
     break_row(line: string) {
         parts := io_strings.split(line, 32);
-        n : _int64 = 0;
-        for(i : _int64 = 0; i < parts.size(); i++) { if(parts.at(i) != "/" && parts.at(i) != "x") { n++; } }
-        points = new _int64[n];
-        flags = new _int8[n + 1];
-        at : _int64 = 0;
-        for(i : _int64 = 0; i < parts.size(); i++) {
+        n : long = 0;
+        for(i : long = 0; i < parts.size(); i++) { if(parts.at(i) != "/" && parts.at(i) != "x") { n++; } }
+        points = new long[n];
+        flags = new char[n + 1];
+        at : long = 0;
+        for(i : long = 0; i < parts.size(); i++) {
             p := parts.at(i);
             if(p == "/") {
                 flags[at] = 1;
@@ -117,11 +117,11 @@ class break_row {
     /** the pieces the text is cut into, as the hex of each joined by "|" */
     def pieces() : string {
         out := "";
-        start : _int64 = 0;
-        for(i : _int64 = 1; i <= sizeof(points); i++) {
+        start : long = 0;
+        for(i : long = 1; i <= sizeof(points); i++) {
             if(flags[i] == 1) {
                 if(out != "") { out = out + "|"; }
-                for(k : _int64 = start; k < i; k++) { out = out + hex_text(points[k]) + " "; }
+                for(k : long = start; k < i; k++) { out = out + hex_text(points[k]) + " "; }
                 start = i;
             }
         }
@@ -131,10 +131,10 @@ class break_row {
 
 def pieces_of(parts: list<string>) : string {
     out := "";
-    for(i : _int64 = 0; i < parts.size(); i++) {
+    for(i : long = 0; i < parts.size(); i++) {
         if(out != "") { out = out + "|"; }
         points := utf8.code_points(parts.at(i));
-        for(k : _int64 = 0; k < sizeof(points); k++) { out = out + hex_text(points[k]) + " "; }
+        for(k : long = 0; k < sizeof(points); k++) { out = out + hex_text(points[k]) + " "; }
     }
     return out;
 }
@@ -145,7 +145,7 @@ tests "suite.library.text2.unicode_official" {
             bad := new failures();
             rows := rows_of(normalization_data());
             expect_true(rows.size() > 1000);
-            for(i : _int64 = 0; i < rows.size(); i++) {
+            for(i : long = 0; i < rows.size(); i++) {
                 f := io_strings.split(rows.at(i), 59);
                 c1 := text_of(f.at(0));
                 c2 := text_of(f.at(1));
@@ -164,7 +164,7 @@ tests "suite.library.text2.unicode_official" {
         test "canonical equivalence follows the data" {
             bad := new failures();
             rows := rows_of(normalization_data());
-            for(i : _int64 = 0; i < rows.size(); i += 3) {
+            for(i : long = 0; i < rows.size(); i += 3) {
                 f := io_strings.split(rows.at(i), 59);
                 if(!unicode_text.equivalent(text_of(f.at(0)), text_of(f.at(2)))) { bad.add(rows.at(i), "source and NFD should be equivalent"); }
                 if(!unicode_text.compatibly_equivalent(text_of(f.at(0)), text_of(f.at(4)))) { bad.add(rows.at(i), "source and NFKD should be compatibly equivalent"); }
@@ -178,19 +178,19 @@ tests "suite.library.text2.unicode_official" {
             bad := new failures();
             rows := rows_of(grapheme_data());
             expect_true(rows.size() > 500);
-            for(i : _int64 = 0; i < rows.size(); i++) {
+            for(i : long = 0; i < rows.size(); i++) {
                 row := new break_row(rows.at(i));
                 text := row.text();
                 offsets := unicode_text.grapheme_offsets(text);
                 // the expected byte offsets: before every code point with a flag, and the end
                 expected := "";
-                at : _int64 = 0;
-                for(k : _int64 = 0; k <= sizeof(row.points); k++) {
+                at : long = 0;
+                for(k : long = 0; k <= sizeof(row.points); k++) {
                     if(row.flags[k] == 1) { expected = expected + at + ","; }
                     if(k < sizeof(row.points)) { at += utf8.size_of_point(row.points[k]); }
                 }
                 got := "";
-                for(k : _int64 = 0; k < sizeof(offsets); k++) { got = got + offsets[k] + ","; }
+                for(k : long = 0; k < sizeof(offsets); k++) { got = got + offsets[k] + ","; }
                 if(got != expected) { bad.add(rows.at(i), "expected " + expected + " got " + got); }
             }
             expect(bad.report()).should_be("none");
@@ -199,7 +199,7 @@ tests "suite.library.text2.unicode_official" {
             bad := new failures();
             rows := rows_of(word_data());
             expect_true(rows.size() > 1000);
-            for(i : _int64 = 0; i < rows.size(); i++) {
+            for(i : long = 0; i < rows.size(); i++) {
                 row := new break_row(rows.at(i));
                 got := pieces_of(unicode_text.words(row.text()));
                 if(got != row.pieces()) { bad.add(rows.at(i), "expected " + row.pieces() + " got " + got); }
@@ -210,7 +210,7 @@ tests "suite.library.text2.unicode_official" {
             bad := new failures();
             rows := rows_of(sentence_data());
             expect_true(rows.size() > 300);
-            for(i : _int64 = 0; i < rows.size(); i++) {
+            for(i : long = 0; i < rows.size(); i++) {
                 row := new break_row(rows.at(i));
                 got := pieces_of(unicode_text.sentences(row.text()));
                 if(got != row.pieces()) { bad.add(rows.at(i), "expected " + row.pieces() + " got " + got); }
@@ -224,7 +224,7 @@ tests "suite.library.text2.unicode_official" {
             bad := new failures();
             rows := rows_of(folding_data());
             expect_true(rows.size() > 1000);
-            for(i : _int64 = 0; i < rows.size(); i++) {
+            for(i : long = 0; i < rows.size(); i++) {
                 f := io_strings.split(rows.at(i), 59);
                 got := unicode_text.case_fold(text_of(f.at(0)));
                 want := unicode_text.nfc(text_of(f.at(1)));
@@ -235,7 +235,7 @@ tests "suite.library.text2.unicode_official" {
         test "SpecialCasing.txt: full lower and upper case of the unconditional lines" {
             bad := new failures();
             rows := rows_of(special_casing_data());
-            for(i : _int64 = 0; i < rows.size(); i++) {
+            for(i : long = 0; i < rows.size(); i++) {
                 f := io_strings.split(rows.at(i), 59);
                 source := text_of(f.at(0));
                 if(unicode_text.to_lower(source) != text_of(f.at(1))) { bad.add(rows.at(i), "lower: got" + hexed(unicode_text.to_lower(source))); }
@@ -247,7 +247,7 @@ tests "suite.library.text2.unicode_official" {
             bad := new failures();
             rows := rows_of(simple_case_data());
             expect_true(rows.size() > 300);
-            for(i : _int64 = 0; i < rows.size(); i++) {
+            for(i : long = 0; i < rows.size(); i++) {
                 f := io_strings.split(rows.at(i), 59);
                 cp := hex_value(f.at(0));
                 up := cp;
@@ -269,7 +269,7 @@ tests "suite.library.text2.unicode_official" {
             bad := new failures();
             rows := rows_of(unmapped_data());
             expect_true(rows.size() > 200);
-            for(i : _int64 = 0; i < rows.size(); i++) {
+            for(i : long = 0; i < rows.size(); i++) {
                 cp := hex_value(rows.at(i));
                 if(unicode.to_upper(cp) != cp) { bad.add(rows.at(i), "upper " + hex_text(unicode.to_upper(cp))); }
                 if(unicode.to_lower(cp) != cp) { bad.add(rows.at(i), "lower " + hex_text(unicode.to_lower(cp))); }
@@ -284,7 +284,7 @@ tests "suite.library.text2.unicode_official" {
             bad := new failures();
             rows := rows_of(category_data());
             expect_true(rows.size() > 1000);
-            for(i : _int64 = 0; i < rows.size(); i++) {
+            for(i : long = 0; i < rows.size(); i++) {
                 f := io_strings.split(rows.at(i), 59);
                 cp := hex_value(f.at(0));
                 if(unicode.category_name(cp) != f.at(1)) { bad.add(rows.at(i), "got " + unicode.category_name(cp)); }
@@ -295,7 +295,7 @@ tests "suite.library.text2.unicode_official" {
             bad := new failures();
             rows := rows_of(script_data());
             expect_true(rows.size() > 300);
-            for(i : _int64 = 0; i < rows.size(); i++) {
+            for(i : long = 0; i < rows.size(); i++) {
                 f := io_strings.split(rows.at(i), 59);
                 cp := hex_value(f.at(0));
                 if(unicode.script(cp) != f.at(1)) { bad.add(rows.at(i), "got " + unicode.script(cp)); }
@@ -306,7 +306,7 @@ tests "suite.library.text2.unicode_official" {
             bad := new failures();
             rows := rows_of(numeric_data());
             expect_true(rows.size() > 100);
-            for(i : _int64 = 0; i < rows.size(); i++) {
+            for(i : long = 0; i < rows.size(); i++) {
                 f := io_strings.split(rows.at(i), 59);
                 cp := hex_value(f.at(0));
                 n := io_strings.parse_number(f.at(1));
@@ -321,7 +321,7 @@ tests "suite.library.text2.unicode_official" {
             bad := new failures();
             rows := rows_of(width_data());
             expect_true(rows.size() > 200);
-            for(i : _int64 = 0; i < rows.size(); i++) {
+            for(i : long = 0; i < rows.size(); i++) {
                 f := io_strings.split(rows.at(i), 59);
                 cp := hex_value(f.at(0));
                 if(unicode.width(cp) != io_strings.parse_number(f.at(1))) { bad.add(rows.at(i), "got " + unicode.width(cp)); }

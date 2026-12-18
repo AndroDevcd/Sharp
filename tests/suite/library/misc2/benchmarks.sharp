@@ -9,9 +9,9 @@ import ( std.testing )
 
 /** a clock that only moves when the work moves it */
 class hand_clock : bench_clock {
-    now : _int64 = 0;
-    override def nanos() : _int64 { return now; }
-    def advance(by: _int64) { now = now + by; }
+    now : long = 0;
+    override def nanos() : long { return now; }
+    def advance(by: long) { now = now + by; }
 }
 
 tests "suite.library.misc2.benchmarks" {
@@ -98,7 +98,7 @@ tests "suite.library.misc2.benchmarks" {
 
     tests "allocation" {
         test "bytes per run are counted when the VM can tell" {
-            result := new benchmark("allocate", { -> keep(new _int8[1000]); }).warmup(0).sample(5).max_samples(6).measure();
+            result := new benchmark("allocate", { -> keep(new char[1000]); }).warmup(0).sample(5).max_samples(6).measure();
             // (the heap counts in pieces of 4 KB, so the number is only near 1000 - with a collector made to run after every
             // 40 objects it was 945 and 1260: half of it is enough to tell it from "allocates nothing", which is under 100)
             expect_true(result.bytes_per_op == -1 || result.bytes_per_op >= 500 || result.runs_per_sample < 200);
@@ -192,24 +192,24 @@ tests "suite.library.misc2.benchmarks" {
 }
 
 class int_counter {
-    runs : _int64 = 0;
-    setups : _int64 = 0;
-    teardowns : _int64 = 0;
-    befores : _int64 = 0;
-    afters : _int64 = 0;
+    runs : long = 0;
+    setups : long = 0;
+    teardowns : long = 0;
+    befores : long = 0;
+    afters : long = 0;
 }
 
-sink_value : _int64 = 0;
+sink_value : long = 0;
 
 /** the last array handed to keep(): a reference that outlives the call, so that -O cannot take the allocation away */
-last_kept : _int8[]? = null;
+last_kept : char[]? = null;
 
-def keep(bytes: _int8[]) { sink_value = sink_value + sizeof(bytes); last_kept = bytes; }
+def keep(bytes: char[]) { sink_value = sink_value + sizeof(bytes); last_kept = bytes; }
 
-def spin(count: _int64) {
-    total : _int64 = 0;
+def spin(count: long) {
+    total : long = 0;
     // (every pass reads `sink_value`, which the program changes while it runs: with -O the compiler cannot work the loop out
     // while compiling and the two loops really differ in time)
-    for(i : _int64 = 0; i < count; i++) { total = total + (i ^ (sink_value & 1)); }
+    for(i : long = 0; i < count; i++) { total = total + (i ^ (sink_value & 1)); }
     sink_value = sink_value + total;
 }

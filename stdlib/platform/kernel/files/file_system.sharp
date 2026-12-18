@@ -17,10 +17,10 @@ import (
  * handles here: a file is read or written in one piece.
  */
 class disk_hal : file_system {
-    override def write(file_path: string, text: string) : _int64 {
+    override def write(file_path: string, text: string) : long {
         raw_path := file_path.data;
         raw_text := text.data;
-        result : _int64 = 0;
+        result : long = 0;
 
         if(raw_text == null || sizeof(raw_text) == 0) {
             /*
@@ -67,17 +67,17 @@ class disk_hal : file_system {
         return file_natives.join(current_directory(), file_path);
     }
 
-    override def attributes(file_path: string) : _int64 {
+    override def attributes(file_path: string) : long {
         raw := file_path.data;
-        attrs : _int64 = 0;
+        attrs : long = 0;
         asm {
             pushl [raw]
             int 0x25
             smovr2 [attrs], ebx
         };
         if(attrs != 0 && !build.is_windows()) {
-            name_start : _int64 = 0;
-            for(i : _int64 = sizeof(raw) - 1; i >= 0; i--) {
+            name_start : long = 0;
+            for(i : long = sizeof(raw) - 1; i >= 0; i--) {
                 if(raw[i] == '/') {
                     name_start = i + 1;
                     break;
@@ -90,13 +90,13 @@ class disk_hal : file_system {
         return attrs;
     }
 
-    override def can_access(file_path: string, access: _int64) : bool {
+    override def can_access(file_path: string, access: long) : bool {
         if(build.is_windows() && access == file_natives.access_execute) {
             return false;
         }
         raw := file_path.data;
-        kind : _int64 = access;
-        result : _int64 = 0;
+        kind : long = access;
+        result : long = 0;
         asm {
             pushl [raw]
             loadl ebx, [kind]
@@ -106,15 +106,15 @@ class disk_hal : file_system {
         return result == 0;
     }
 
-    override def set_permission(file_path: string, access: _int64, enable: bool, owner_only: bool) : _int64 {
+    override def set_permission(file_path: string, access: long, enable: bool, owner_only: bool) : long {
         if(build.is_windows() && access == file_natives.access_execute) {
             return 0 - 1;
         }
         raw := file_path.data;
-        kind : _int64 = access;
-        on : _int64 = enable;
-        owner : _int64 = owner_only;
-        result : _int64 = 0;
+        kind : long = access;
+        on : long = enable;
+        owner : long = owner_only;
+        result : long = 0;
         asm {
             pushl [raw]
             loadl ebx, [kind]
@@ -127,7 +127,7 @@ class disk_hal : file_system {
     }
 
     override def current_directory() : string {
-        raw : _int8[];
+        raw : char[];
         asm {
             int 0x4f
             popl [raw]
@@ -168,9 +168,9 @@ class disk_hal : file_system {
         };
     }
 
-    override def delete_file(file_path: string) : _int64 {
+    override def delete_file(file_path: string) : long {
         raw := file_path.data;
-        result : _int64 = 0;
+        result : long = 0;
 
         asm {
             pushl [raw]
@@ -181,9 +181,9 @@ class disk_hal : file_system {
         return result;
     }
 
-    override def delete_directory(file_path: string) : _int64 {
+    override def delete_directory(file_path: string) : long {
         raw := file_path.data;
-        result : _int64 = 0;
+        result : long = 0;
 
         asm {
             pushl [raw]
@@ -194,10 +194,10 @@ class disk_hal : file_system {
         return result;
     }
 
-    override def rename(from_path: string, to_path: string) : _int64 {
+    override def rename(from_path: string, to_path: string) : long {
         raw_from := from_path.data;
         raw_to := to_path.data;
-        result : _int64 = 0;
+        result : long = 0;
 
         asm {
             pushl [raw_to]
@@ -209,9 +209,9 @@ class disk_hal : file_system {
         return result;
     }
 
-    override def size(file_path: string) : _int64 {
+    override def size(file_path: string) : long {
         raw := file_path.data;
-        result : _int64 = 0;
+        result : long = 0;
 
         asm {
             pushl [raw]
@@ -235,9 +235,9 @@ class disk_hal : file_system {
         return files;
     }
 
-    override def disk_space(which: _int64) : _int64 {
-        request : _int64 = which;
-        result : _int64 = 0;
+    override def disk_space(which: long) : long {
+        request : long = which;
+        result : long = 0;
 
         asm {
             loadl ebx, [request]
@@ -248,10 +248,10 @@ class disk_hal : file_system {
         return result;
     }
 
-    override def time_of(file_path: string, which: _int64) : _int64 {
+    override def time_of(file_path: string, which: long) : long {
         raw := file_path.data;
-        kind : _int64 = which;
-        time : _int64 = 0;
+        kind : long = which;
+        time : long = 0;
         asm {
             pushl [raw]
             loadl ebx, [kind]
@@ -261,10 +261,10 @@ class disk_hal : file_system {
         return time;
     }
 
-    override def set_modified_time(file_path: string, time: _int64) : _int64 {
+    override def set_modified_time(file_path: string, time: long) : long {
         raw := file_path.data;
-        seconds : _int64 = time;
-        result : _int64 = 0;
+        seconds : long = time;
+        result : long = 0;
         asm {
             pushl [raw]
             loadl ebx, [seconds]
@@ -274,9 +274,9 @@ class disk_hal : file_system {
         return result;
     }
 
-    override def create_directory(file_path: string) : _int64 {
+    override def create_directory(file_path: string) : long {
         raw := file_path.data;
-        result : _int64 = 0;
+        result : long = 0;
         asm {
             pushl [raw]
             int 0x2b

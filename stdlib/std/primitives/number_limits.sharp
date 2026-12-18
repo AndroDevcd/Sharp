@@ -10,7 +10,7 @@ mod std;
  *     double.max_value        // 1.7976931348623157e308
  *
  * The constants are native numbers, added to the classes of
- * std/primitives/numbers.sharp with `mutate` declarations: _int64 for the
+ * std/primitives/numbers.sharp with `mutate` declarations: long for the
  * whole number classes, decimal for double and for the exact limits of
  * long and ulong.
  *
@@ -26,92 +26,92 @@ mod std;
  */
 
 /** 0 - v, computed at run time (see the note at the top of the file) */
-local def negate_limit(v: decimal): decimal {
+local def negate_limit(v: double): double {
     return 0 - v;
 }
 
 /** 0 - v for a whole number, computed at run time (see the note at the top of the file) */
-local def negate_whole_limit(v: _int64): _int64 {
+local def negate_whole_limit(v: long): long {
     return 0 - v;
 }
 
-mutate int {
+mutate int_ref {
     /** the smallest int: -(2^31) = -2147483648 */
-    static const min_value : _int64 = negate_whole_limit(2147483648);
+    static const min_value : long = negate_whole_limit(2147483648);
 
     /** the largest int: 2^31 - 1 = 2147483647 */
-    static const max_value : _int64 = 2147483647;
+    static const max_value : long = 2147483647;
 }
 
-mutate uint {
+mutate uint_ref {
     /** the smallest uint: 0 */
-    static const min_value : _int64 = 0;
+    static const min_value : long = 0;
 
     /** the largest uint: 2^32 - 1 = 4294967295 */
-    static const max_value : _int64 = 4294967295;
+    static const max_value : long = 4294967295;
 }
 
-mutate short {
+mutate short_ref {
     /** the smallest short: -(2^15) = -32768 */
-    static const min_value : _int64 = negate_whole_limit(32768);
+    static const min_value : long = negate_whole_limit(32768);
 
     /** the largest short: 2^15 - 1 = 32767 */
-    static const max_value : _int64 = 32767;
+    static const max_value : long = 32767;
 }
 
-mutate ushort {
+mutate ushort_ref {
     /** the smallest ushort: 0 */
-    static const min_value : _int64 = 0;
+    static const min_value : long = 0;
 
     /** the largest ushort: 2^16 - 1 = 65535 */
-    static const max_value : _int64 = 65535;
+    static const max_value : long = 65535;
 }
 
-mutate char {
+mutate char_ref {
     /** the smallest char code: -(2^7) = -128 (a char holds a signed 8-bit value) */
-    static const min_value : _int64 = negate_whole_limit(128);
+    static const min_value : long = negate_whole_limit(128);
 
     /** the largest char code: 2^7 - 1 = 127 */
-    static const max_value : _int64 = 127;
+    static const max_value : long = 127;
 }
 
-mutate uchar {
+mutate uchar_ref {
     /** the smallest uchar (and byte): 0 */
-    static const min_value : _int64 = 0;
+    static const min_value : long = 0;
 
     /** the largest uchar (and byte): 2^8 - 1 = 255 */
-    static const max_value : _int64 = 255;
+    static const max_value : long = 255;
 }
 
-mutate long {
+mutate long_ref {
     /** the most negative whole number a long can take part in exact arithmetic with: -(2^53 - 1) */
-    static const min_exact_value : decimal = negate_limit(9007199254740991);
+    static const min_exact_value : double = negate_limit(9007199254740991);
 
     /** the largest whole number a long can take part in exact arithmetic with: 2^53 - 1 = 9007199254740991 */
-    static const max_exact_value : decimal = 9007199254740991;
+    static const max_exact_value : double = 9007199254740991;
 }
 
-mutate ulong {
+mutate ulong_ref {
     /** the smallest ulong: 0 */
-    static const min_value : _int64 = 0;
+    static const min_value : long = 0;
 
     /** the largest whole number a ulong can take part in exact arithmetic with: 2^53 - 1 = 9007199254740991 */
-    static const max_exact_value : decimal = 9007199254740991;
+    static const max_exact_value : double = 9007199254740991;
 }
 
-mutate double {
+mutate double_ref {
     /** the largest finite double: about 1.7976931348623157 * 10^308 */
-    static const max_value : decimal = 1.7976931348623157e308;
+    static const max_value : double = 1.7976931348623157e308;
 
     /** the most negative finite double: -max_value */
-    static const min_value : decimal = negate_limit(1.7976931348623157e308);
+    static const min_value : double = negate_limit(1.7976931348623157e308);
 
     /** the smallest double above 0 (a subnormal number): about 4.9 * 10^-324 */
-    static const min_positive_value : decimal = 4.9e-324;
+    static const min_positive_value : double = 4.9e-324;
 
     /** the gap between 1 and the next larger double: 2^-52, about 2.22 * 10^-16 */
-    static const epsilon : decimal = 0.0000000000000002220446049250313;
+    static const epsilon : double = 0.0000000000000002220446049250313;
 
     /** the largest whole number n for which n and n + 1 are both exact: 2^53 - 1 = 9007199254740991 */
-    static const max_exact_value : decimal = 9007199254740991;
+    static const max_exact_value : double = 9007199254740991;
 }

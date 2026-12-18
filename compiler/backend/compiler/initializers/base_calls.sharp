@@ -38,7 +38,7 @@ import (
  * W1024. The arguments of a written `-> base(...)` are evaluated BEFORE the
  * fields get their values, so a field of the object read there still holds
  * its start value (0, null) - checked with the C++ compiler: with
- * `w : _int64 = 4;` and `-> base(n + w)`, the base constructor receives
+ * `w : long = 4;` and `-> base(n + w)`, the base constructor receives
  * `n + 0`. Accepted, as there; the warning says so.
  *
  *      C++ comparison: `compile_function` in compiler/functions/function_compiler.cpp
@@ -63,7 +63,7 @@ def implied_base_call(context: analysis_context, function: sharp_function) : bou
 }
 
 /** does this function make an object (so it calls a base constructor)? A constructor, or an `init(x)` */
-def makes_an_object(function: sharp_function) : _int64 {
+def makes_an_object(function: sharp_function) : long {
     // (a constructor of string makes no object of its own to fill in: it returns the string)
     if(function.kind == D_CONSTRUCTOR) { return 1 - function.makes_a_string(); }
     return function.kind == D_INIT && function.parameters.size() > 0;
@@ -82,7 +82,7 @@ def complete_added_constructor(context: analysis_context, function: sharp_functi
 def check_base_arguments(context: analysis_context, call: bound_expression) {
     reported := new list<sharp_field>();
     every := all_expressions_in(call);
-    for(i : _int64 = 0; i < every.size(); i++) {
+    for(i : long = 0; i < every.size(); i++) {
         expression := every.at(i);
         field : sharp_field? = field_of_self_read(expression);
         if(field == null || already_in(reported, field!!)) { continue; }
@@ -112,8 +112,8 @@ def field_of_self_read(expression: bound_expression) : sharp_field? {
 }
 
 /** is `field` in the list already? */
-def already_in(fields: list<sharp_field>, field: sharp_field) : _int64 {
-    for(i : _int64 = 0; i < fields.size(); i++) {
+def already_in(fields: list<sharp_field>, field: sharp_field) : long {
+    for(i : long = 0; i < fields.size(); i++) {
         if(fields.at(i) == field) { return 1; }
     }
     return 0;

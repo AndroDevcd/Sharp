@@ -10,7 +10,7 @@ import ( std.testing, std.io, std.data, std.keystone )
 
 @entity
 class account {
-    @primary_key(auto: true) id : _int64 = 0;
+    @primary_key(auto: true) id : long = 0;
     name : string = "";
     email : string? = null;
     @column(default_value: "'free'") plan : string = "free";
@@ -18,7 +18,7 @@ class account {
 
 @dao
 class account_dao {
-    @insert def add(entry: account) : _int64;
+    @insert def add(entry: account) : long;
     @query("select * from account order by id") def all() : list<account>;
 }
 

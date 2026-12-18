@@ -45,8 +45,8 @@ import (
 def write_bodies(folder: string, run: string, prog: sharp_program, files: ide_files, types: ide_types) {
     apply_wanted_files(folder, files, prog);
 
-    any_wanted : _int64 = 0;
-    for(i : _int64 = 0; i < files.count(); i++) {
+    any_wanted : long = 0;
+    for(i : long = 0; i < files.count(); i++) {
         if(files.at(i).wanted == 1) { any_wanted = 1; }
     }
     if(any_wanted == 0) { return; }
@@ -58,7 +58,7 @@ def write_bodies(folder: string, run: string, prog: sharp_program, files: ide_fi
 
     walker := new use_walker(job, types, definitions_in_order(prog.components));
     add_field_requests(prog, walker);
-    for(i : _int64 = 0; i < files.count(); i++) {
+    for(i : long = 0; i < files.count(); i++) {
         bodies := job.slots!![i];
         if(bodies == null) { continue; }
         walk_file(prog, walker, types, bodies!!);
@@ -71,9 +71,9 @@ def write_bodies(folder: string, run: string, prog: sharp_program, files: ide_fi
 private def walk_file(prog: sharp_program, walker: use_walker, types: ide_types, bodies: file_bodies) {
     walker.recent_function = null;          // what the walker remembers belongs to the file before
     walker.recent_entry = null;
-    for(i : _int64 = 0; i < bodies.functions.size(); i++) { walk_function(walker, bodies, bodies.functions.at(i)); }
-    for(i : _int64 = 0; i < bodies.initializers.size(); i++) { walk_field_value(walker, bodies, bodies.initializers.at(i)); }
-    for(i : _int64 = 0; i < walker.definitions.size(); i++) {
+    for(i : long = 0; i < bodies.functions.size(); i++) { walk_function(walker, bodies, bodies.functions.at(i)); }
+    for(i : long = 0; i < bodies.initializers.size(); i++) { walk_field_value(walker, bodies, bodies.initializers.at(i)); }
+    for(i : long = 0; i < walker.definitions.size(); i++) {
         definition := walker.definitions.at(i);
         if(definition.unit == bodies.file.unit) { walk_definition_value(walker, bodies, definition); }
     }
@@ -87,7 +87,7 @@ private def write_bodies_file(folder: string, run: string, types: ide_types, bod
     table := file.unit.parsed!!.table;
 
     entry_ranges := new list<text_range>();
-    for(i : _int64 = 0; i < bodies.functions.size(); i++) { entry_ranges.add(body_range_of(bodies.functions.at(i), file)); }
+    for(i : long = 0; i < bodies.functions.size(); i++) { entry_ranges.add(body_range_of(bodies.functions.at(i), file)); }
 
     w := new json_writer();
     w.begin_object();
@@ -97,7 +97,7 @@ private def write_bodies_file(folder: string, run: string, types: ide_types, bod
 
     w.key(KEY_LINES);
     w.begin_array();
-    for(i : _int64 = 0; i < table.line_count; i++) { w.number(file.offset_of(table.line_starts!![i])); }
+    for(i : long = 0; i < table.line_count; i++) { w.number(file.offset_of(table.line_starts!![i])); }
     w.end_array();
 
     w.key(KEY_FUNCTIONS);
@@ -107,8 +107,8 @@ private def write_bodies_file(folder: string, run: string, types: ide_types, bod
 
     w.key(KEY_USES);
     w.begin_array();
-    for(i : _int64 = 0; i < bodies.use_count; i++) {
-        at : _int64 = i * 6;
+    for(i : long = 0; i < bodies.use_count; i++) {
+        at : long = i * 6;
         w.line();
         w.sextet(file.offset_of(bodies.use_data[at]), file.offset_of(bodies.use_data[at + 1]), bodies.use_data[at + 2],
                  bodies.use_data[at + 3], bodies.use_data[at + 4], bodies.use_data[at + 5]);
@@ -120,8 +120,8 @@ private def write_bodies_file(folder: string, run: string, types: ide_types, bod
     if(bodies.request_count > 0) {
         w.key(KEY_REQUESTS);
         w.begin_array();
-        for(i : _int64 = 0; i < bodies.request_count; i++) {
-            at : _int64 = i * 4;
+        for(i : long = 0; i < bodies.request_count; i++) {
+            at : long = i * 4;
             w.quad(file.offset_of(bodies.request_data[at]), file.offset_of(bodies.request_data[at + 1]),
                    bodies.request_data[at + 2], bodies.request_data[at + 3]);
         }

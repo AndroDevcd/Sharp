@@ -33,22 +33,22 @@ class redis_exception base io_exception {
 
 /** what the server said to one command */
 class redis_reply {
-    static const SIMPLE : _int64 = 1;
-    static const FAILURE : _int64 = 2;
-    static const WHOLE : _int64 = 3;
-    static const BULK : _int64 = 4;
-    static const NOTHING : _int64 = 5;
-    static const MANY : _int64 = 6;
+    static const SIMPLE : long = 1;
+    static const FAILURE : long = 2;
+    static const WHOLE : long = 3;
+    static const BULK : long = 4;
+    static const NOTHING : long = 5;
+    static const MANY : long = 6;
 
     /** SIMPLE (+OK), FAILURE (-ERR ...), WHOLE (:5), BULK ($3 foo), NOTHING ($-1 or *-1), MANY (*2 ...) */
-    kind : _int64 = NOTHING;
+    kind : long = NOTHING;
     private words : string? = null;
-    private value : _int64 = 0;
+    private value : long = 0;
     private parts : list<redis_reply>? = null;
 
     static def simple(text: string) : redis_reply { r := new redis_reply(); r.kind = SIMPLE; r.words = text; return r; }
     static def failure(text: string) : redis_reply { r := new redis_reply(); r.kind = FAILURE; r.words = text; return r; }
-    static def whole(number: _int64) : redis_reply { r := new redis_reply(); r.kind = WHOLE; r.value = number; return r; }
+    static def whole(number: long) : redis_reply { r := new redis_reply(); r.kind = WHOLE; r.value = number; return r; }
     static def bulk(text: string) : redis_reply { r := new redis_reply(); r.kind = BULK; r.words = text; return r; }
     static def nothing() : redis_reply { return new redis_reply(); }
     static def many(items: list<redis_reply>) : redis_reply { r := new redis_reply(); r.kind = MANY; r.parts = items; return r; }
@@ -66,7 +66,7 @@ class redis_reply {
     }
 
     /** an integer reply as a number; a text that is a whole number (INCRBYFLOAT is not) is read as one */
-    def number() : _int64 {
+    def number() : long {
         if(kind == WHOLE) { return value; }
         if(words != null && io_strings.is_int(words!!)) { return io_strings.parse_int(words!!); }
         throw new redis_exception("the reply is not a number");
@@ -78,15 +78,15 @@ class redis_reply {
         return parts!!;
     }
 
-    def size() : _int64 { return items().size(); }
-    def at(index: _int64) : redis_reply { return items().at(index); }
+    def size() : long { return items().size(); }
+    def at(index: long) : redis_reply { return items().at(index); }
 }
 
 class redis_client {
     private line : connection;
-    private chunk : _int8[] = new _int8[16384];
-    private have : _int64 = 0;
-    private taken : _int64 = 0;
+    private chunk : char[] = new char[16384];
+    private have : long = 0;
+    private taken : long = 0;
     private is_closed : bool = false;
 
     private redis_client(line: connection) {
@@ -106,8 +106,8 @@ class redis_client {
         if(address.starts_with("rediss://")) { tls = true; rest = address.substring(9, address.size()); }
         else if(address.starts_with("redis://")) { rest = address.substring(8, address.size()); }
         else { throw new illegal_argument_exception("a Redis address begins with redis:// or rediss://, not `" + address + "`"); }
-        database : _int64 = 0;
-        slash : _int64 = io_strings.index_of(rest, '/') as _int64;
+        database : long = 0;
+        slash : long = io_strings.index_of(rest, '/') as long;
         if(slash >= 0) {
             tail : string = io_strings.slice_from(rest, slash + 1);
             if(sizeof(tail.data) > 0) { database = io_strings.parse_int(tail); }
@@ -115,23 +115,23 @@ class redis_client {
         }
         user : string = "";
         password : string = "";
-        at : _int64 = io_strings.last_index_of(rest, '@') as _int64;
+        at : long = io_strings.last_index_of(rest, '@') as long;
         if(at >= 0) {
             login : string = io_strings.slice(rest, 0, at);
             rest = io_strings.slice_from(rest, at + 1);
-            colon : _int64 = io_strings.index_of(login, ':') as _int64;
+            colon : long = io_strings.index_of(login, ':') as long;
             if(colon >= 0) { user = io_strings.slice(login, 0, colon); password = io_strings.slice_from(login, colon + 1); }
             else { user = login; }
         }
-        port : _int64 = 6379;
+        port : long = 6379;
         host : string = rest;
-        colon : _int64 = io_strings.last_index_of(rest, ':') as _int64;
+        colon : long = io_strings.last_index_of(rest, ':') as long;
         if(colon >= 0) { host = io_strings.slice(rest, 0, colon); port = io_strings.parse_int(io_strings.slice_from(rest, colon + 1)); }
         return open(host, port, user, password, database, tls);
     }
 
     /** connect to `host` and `port`; `password` (and `user`, "" for the default one) log in, `database` is chosen when it is not 0; `tls` encrypts */
-    static def open(host: string, port: _int64, user: string, password: string, database: _int64, tls: bool) : redis_client {
+    static def open(host: string, port: long, user: string, password: string, database: long, tls: bool) : redis_client {
         line : connection;
         if(tls) { line = tls_socket.connect(host, port).set_timeout(3000); }
         else { line = tcp_socket.connect(host, port).set_timeout(3000); }
@@ -155,7 +155,7 @@ class redis_client {
     }
 
     /** how long a read or write may take (milliseconds; 3000 without saying) - a tcp or tls connection only */
-    def set_timeout(milliseconds: _int64) : self {
+    def set_timeout(milliseconds: long) : self {
         if(line is tcp_socket) { (line as tcp_socket).set_timeout(milliseconds); }
         else if(line is tls_socket) { (line as tls_socket).set_timeout(milliseconds); }
         return self;
@@ -183,7 +183,7 @@ class redis_client {
     static def encode(words: list<string>) : string {
         out := new char_buffer(64);
         out.append("*" + words.size() + "\r\n");
-        for(i : _int64 = 0; i < words.size(); i++) {
+        for(i : long = 0; i < words.size(); i++) {
             word : string = words.at(i);
             out.append("$" + sizeof(word.data) + "\r\n");
             out.append(word);
@@ -200,12 +200,12 @@ class redis_client {
         if(sizeof(got) == 0) { throw new redis_exception("the server closed the connection"); }
         have = sizeof(got);
         taken = 0;
-        for(i : _int64 = 0; i < have; i++) { chunk[i] = got[i]; }
+        for(i : long = 0; i < have; i++) { chunk[i] = got[i]; }
     }
 
-    private def next_byte() : _int64 {
+    private def next_byte() : long {
         if(taken >= have) { fill(); }
-        b : _int64 = chunk[taken];
+        b : long = chunk[taken];
         taken++;
         return b & 255;
     }
@@ -214,7 +214,7 @@ class redis_client {
     private def read_line() : string {
         out := new char_buffer(32);
         while(true) {
-            b : _int64 = next_byte();
+            b : long = next_byte();
             if(b == '\r') {
                 if(next_byte() != '\n') { throw new redis_exception("the server's line does not end with CR LF"); }
                 return out.build();
@@ -225,17 +225,17 @@ class redis_client {
     }
 
     /** exactly `count` bytes and the CR LF behind them */
-    private def read_bulk(count: _int64) : string {
-        data := new _int8[count];
-        for(i : _int64 = 0; i < count; i++) { data[i] = next_byte() as _int8; }
+    private def read_bulk(count: long) : string {
+        data := new char[count];
+        for(i : long = 0; i < count; i++) { data[i] = next_byte() as char; }
         if(next_byte() != '\r' || next_byte() != '\n') { throw new redis_exception("a bulk string of the server does not end with CR LF"); }
         if(count == 0) { return ""; }
         return new string(data, 0, count);
     }
 
-    private def read_reply(depth: _int64) : redis_reply {
+    private def read_reply(depth: long) : redis_reply {
         if(depth > 32) { throw new redis_exception("the server's reply is nested too deep"); }
-        kind : _int64 = next_byte();
+        kind : long = next_byte();
         body : string = read_line();
         if(kind == '+') { return redis_reply.simple(body); }
         if(kind == '-') { return redis_reply.failure(body); }
@@ -245,21 +245,21 @@ class redis_client {
         }
         if(kind == '$') {
             if(!io_strings.is_int(body)) { throw new redis_exception("the server's bulk length is none: " + body); }
-            length : _int64 = io_strings.parse_int(body);
+            length : long = io_strings.parse_int(body);
             if(length < 0) { return redis_reply.nothing(); }
             if(length > 536870912) { throw new redis_exception("the server's bulk string is larger than 512 MB"); }
             return redis_reply.bulk(read_bulk(length));
         }
         if(kind == '*') {
             if(!io_strings.is_int(body)) { throw new redis_exception("the server's array length is none: " + body); }
-            count : _int64 = io_strings.parse_int(body);
+            count : long = io_strings.parse_int(body);
             if(count < 0) { return redis_reply.nothing(); }
             if(count > 10000000) { throw new redis_exception("the server's array is longer than 10,000,000"); }
             items := new list<redis_reply>();
-            for(i : _int64 = 0; i < count; i++) { items.add(read_reply(depth + 1)); }
+            for(i : long = 0; i < count; i++) { items.add(read_reply(depth + 1)); }
             return redis_reply.many(items);
         }
-        throw new redis_exception("the server's reply begins with `" + new string(new _int8[] { kind as _int8 }) + "`, which RESP2 has no reply for");
+        throw new redis_exception("the server's reply begins with `" + new string(new char[] { kind as char }) + "`, which RESP2 has no reply for");
     }
 
     // ================================================================ commands
@@ -295,10 +295,10 @@ class redis_client {
             if(is_closed) { throw new redis_exception("the connection is closed"); }
             try {
                 out := new char_buffer(128);
-                for(i : _int64 = 0; i < commands.size(); i++) { out.append(encode(commands.at(i))); }
+                for(i : long = 0; i < commands.size(); i++) { out.append(encode(commands.at(i))); }
                 sent : string = out.build();
                 line.write(sent.data!!, sizeof(sent.data));
-                for(i : _int64 = 0; i < commands.size(); i++) { replies.add(read_reply(0)); }
+                for(i : long = 0; i < commands.size(); i++) { replies.add(read_reply(0)); }
             } catch(problem: throwable) {
                 // what is left of the conversation cannot be told from the next one's: the connection is over
                 is_closed = true;
@@ -319,7 +319,7 @@ class redis_client {
     def store(key: string, value: string) { command(words3("SET", key, value)); }
 
     /** set `key`, forgotten by the server after `milliseconds` */
-    def store(key: string, value: string, milliseconds: _int64) {
+    def store(key: string, value: string, milliseconds: long) {
         l := words3("SET", key, value);
         l.add("PX");
         l.add("" + milliseconds);
@@ -327,13 +327,13 @@ class redis_client {
     }
 
     /** remove `key`; how many keys that took away (0 or 1) */
-    def delete(key: string) : _int64 { return command(words2("DEL", key)).number(); }
+    def delete(key: string) : long { return command(words2("DEL", key)).number(); }
 
     /** the server's clock in milliseconds since 1970 (TIME) */
-    def time_ms() : _int64 {
+    def time_ms() : long {
         reply := command(words1("TIME"));
-        seconds : _int64 = io_strings.parse_int(reply.at(0).text_or("0"));
-        micros : _int64 = io_strings.parse_int(reply.at(1).text_or("0"));
+        seconds : long = io_strings.parse_int(reply.at(0).text_or("0"));
+        micros : long = io_strings.parse_int(reply.at(1).text_or("0"));
         return seconds * 1000 + micros / 1000;
     }
 }

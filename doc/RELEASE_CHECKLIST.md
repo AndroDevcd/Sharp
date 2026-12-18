@@ -100,7 +100,7 @@ which still works and which the workflow follows.
 
 ## Parked on purpose
 
-- VS Code support. - `list<decimal>` (generics over plain numbers).
+- VS Code support. - `list<double>` (generics over plain numbers).
 - Ahead-of-time compiling: the JIT is fast enough.
 - The shorter `for`.
 

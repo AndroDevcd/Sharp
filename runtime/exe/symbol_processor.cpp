@@ -131,7 +131,8 @@ void process_symbols(KeyPair<int, string> &result) {
 
                         next_string(field->name);
                         next_string(field->fullName);
-                        field->address = next_int32();
+                        field->address = next_int32();          // its byte offset (a `localized` field: its fiber slot)
+                        field->kind = (uint8_t) next_char();    // field_kind (memory/sharp_object.h)
                         field->guid = next_int32();
                         field->flags = next_int32();
                         field->isArray = next_char() == '1';

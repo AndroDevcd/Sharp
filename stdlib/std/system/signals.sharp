@@ -57,9 +57,9 @@ import ( std.io, std.di )
  */
 class signals {
     /** which signal: Ctrl+C; being asked to end; the terminal was closed */
-    static const INTERRUPT : _int64 = 1;
-    static const TERMINATE : _int64 = 2;
-    static const HANGUP : _int64 = 3;
+    static const INTERRUPT : long = 1;
+    static const TERMINATE : long = 2;
+    static const HANGUP : long = 3;
 
     private static interrupt_hooks : list<signal_hook> = new list<signal_hook>();
     private static terminate_hooks : list<signal_hook> = new list<signal_hook>();
@@ -88,7 +88,7 @@ class signals {
     }
 
     /** (signal_hal) a hook for the REAL signal: the VM is told to hand it over, and the watcher thread runs the hook */
-    static def listen(which: _int64, hook: ()()) {
+    static def listen(which: long, hook: ()()) {
         if(which == INTERRUPT) { add(INTERRUPT, interrupt_hooks, hook); }
         else if(which == TERMINATE) { add(TERMINATE, terminate_hooks, hook); }
         else if(which == HANGUP) { add(HANGUP, hangup_hooks, hook); }
@@ -106,7 +106,7 @@ class signals {
         watch(HANGUP, false);
     }
 
-    private static def add(which: _int64, hooks: list<signal_hook>, hook: ()()) {
+    private static def add(which: long, hooks: list<signal_hook>, hook: ()()) {
         lock(guard) {
             hooks.add(new signal_hook(hook));
             if(watcher == null) {
@@ -120,7 +120,7 @@ class signals {
     /** the watcher thread: take each signal as it comes and run its hooks */
     private static def wait_for_signals(args: object[]) : int {
         while(true) {
-            which : _int64 = take(200);
+            which : long = take(200);
             if(which == INTERRUPT) { run_all(interrupt_hooks); }
             else if(which == TERMINATE) { run_all(terminate_hooks); }
             else if(which == HANGUP) { run_all(hangup_hooks); }
@@ -132,9 +132,9 @@ class signals {
         // (a copy: a hook may add or forget hooks)
         waiting := new list<signal_hook>();
         lock(guard) {
-            for(i : _int64 = 0; i < hooks.size(); i++) { waiting.add(hooks.at(i)); }
+            for(i : long = 0; i < hooks.size(); i++) { waiting.add(hooks.at(i)); }
         }
-        for(i : _int64 = 0; i < waiting.size(); i++) {
+        for(i : long = 0; i < waiting.size(); i++) {
             try {
                 waiting.at(i).run();
             } catch(problem: throwable) {
@@ -144,8 +144,8 @@ class signals {
     }
 
     /** tell the VM to hand a signal to this program (true), or to let it end the program again (false) */
-    private static def watch(which: _int64, hear: bool) {
-        on : _int64 = 0;
+    private static def watch(which: long, hear: bool) {
+        on : long = 0;
         if(hear) { on = 1; }
         watch_signal(which, on);
     }
@@ -175,7 +175,7 @@ class signal_hook {
  */
 interface signal_source {
     /** run `hook` when the signal `which` comes (signals.INTERRUPT, TERMINATE, HANGUP) */
-    def add(which: _int64, hook: ()());
+    def add(which: long, hook: ()());
 
     /** take every hook away */
     def forget();
@@ -183,7 +183,7 @@ interface signal_source {
 
 /** the real signals: the VM hands them over and a watcher thread runs the hooks (HAL: the layer over the system) */
 class signal_hal : signal_source {
-    override def add(which: _int64, hook: ()()) { signals.listen(which, hook); }
+    override def add(which: long, hook: ()()) { signals.listen(which, hook); }
     override def forget() { signals.stop_listening(); }
 }
 
@@ -213,7 +213,7 @@ class mock_signal_hal : signal_source {
     private on_terminate : list<signal_hook> = new list<signal_hook>();
     private on_hangup : list<signal_hook> = new list<signal_hook>();
 
-    override def add(which: _int64, hook: ()()) {
+    override def add(which: long, hook: ()()) {
         if(which == signals.INTERRUPT) { on_interrupt.add(new signal_hook(hook)); }
         else if(which == signals.TERMINATE) { on_terminate.add(new signal_hook(hook)); }
         else if(which == signals.HANGUP) { on_hangup.add(new signal_hook(hook)); }
@@ -235,15 +235,15 @@ class mock_signal_hal : signal_source {
     def hangup() : self { run(on_hangup); return self; }
 
     /** how many hooks the program put on each */
-    def interrupt_hooks() : _int64 { return on_interrupt.size(); }
-    def terminate_hooks() : _int64 { return on_terminate.size(); }
-    def hangup_hooks() : _int64 { return on_hangup.size(); }
+    def interrupt_hooks() : long { return on_interrupt.size(); }
+    def terminate_hooks() : long { return on_terminate.size(); }
+    def hangup_hooks() : long { return on_hangup.size(); }
 
     private def run(hooks: list<signal_hook>) {
         // (a copy: a hook may add or forget hooks)
         waiting := new list<signal_hook>();
         waiting.add_all(hooks);
-        for(i : _int64 = 0; i < waiting.size(); i++) { waiting.at(i).run(); }
+        for(i : long = 0; i < waiting.size(); i++) { waiting.at(i).run(); }
     }
 }
 

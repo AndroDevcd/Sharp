@@ -76,7 +76,7 @@ Each class has its rules and limits in the doc block at the top of its file; thi
   reads any DER into a tree, strictly (shortest lengths, no indefinite lengths, no trailing bytes, BOOLEAN 00 or FF, NULL empty), with limits
   on depth and size so hostile input cannot exhaust it.
 * Times are read in the one form DER allows (`...Z`, seconds, no fractions, a date that exists) and written as UTCTime for 1950 to 2049, else
-  GeneralizedTime. All the calendar arithmetic is in `pki_util` (proleptic Gregorian, seconds since 1970 as `_int64`).
+  GeneralizedTime. All the calendar arithmetic is in `pki_util` (proleptic Gregorian, seconds since 1970 as `long`).
 
 **Certificates**
 * Strict DER; the signature algorithm inside the certificate must equal the one outside; one extension of each type; no `false` written for a default

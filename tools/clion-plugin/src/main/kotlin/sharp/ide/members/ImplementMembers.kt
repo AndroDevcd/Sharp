@@ -8,7 +8,7 @@
  *
  *       class fixed_clock: clock {            class fixed_clock: clock {
  *       }                                 ->
- *                                                 override def now_ms() : _int64 {
+ *                                                 override def now_ms() : long {
  *                                                     throw new not_implemented_error("now_ms");
  *                                                 }
  *                                             }
@@ -38,7 +38,7 @@ import sharp.ide.index.MemberEntry
 import sharp.ide.index.MemberFilter
 
 /**
- * One function to write: its name, its signature as text (`now_ms() : _int64`), the class or interface that
+ * One function to write: its name, its signature as text (`now_ms() : long`), the class or interface that
  * asks for it, that one's id (`std#_object_` for `to_string`, `hash_code` ...), and whether it is OWED: declared
  * without a body there (an interface's function, or one of a class above that acts as an abstract class), so the
  * class has to write it - not merely may.

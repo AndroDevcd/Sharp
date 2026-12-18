@@ -16,11 +16,11 @@ import ( std.io, std.data, std.math )
  */
 
 class coordinate {
-    x : decimal;
-    y : decimal;
-    z : decimal;
+    x : double;
+    y : double;
+    z : double;
 
-    coordinate(a: decimal, b: decimal, c: decimal) {
+    coordinate(a: double, b: double, c: double) {
         x = a;
         y = b;
         z = c;
@@ -31,12 +31,12 @@ def calc(text: string) : coordinate {
     root := json_parser.parse(text);
     coordinates := root.member("coordinates");
 
-    count : _int64 = coordinates.size();
-    x : decimal = 0;
-    y : decimal = 0;
-    z : decimal = 0;
+    count : long = coordinates.size();
+    x : double = 0;
+    y : double = 0;
+    z : double = 0;
 
-    for(i : _int64 = 0; i < count; i++) {
+    for(i : long = 0; i < count; i++) {
         entry := coordinates.at(i);
         x += entry.member("x").as_number();
         y += entry.member("y").as_number();
@@ -66,9 +66,9 @@ def main(args: string[]) {
     verify();
     text := new file("test.json").read_text();
 
-    start : decimal = nano_time().value;
+    start : double = nano_time();
     result := calc(text);
-    seconds : decimal = (nano_time().value - start) / 1000000000;
+    seconds : double = (nano_time() - start) / 1000000000;
 
     println("Coordinate {x: " + number_to_string(result.x) + ", y: " + number_to_string(result.y)
             + ", z: " + number_to_string(result.z) + "}");

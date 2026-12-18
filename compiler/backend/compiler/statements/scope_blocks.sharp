@@ -54,13 +54,13 @@ import (
  *      E0622   an `else` after `apply(...) { }` where `apply` is a function of the program
  *              (calls/calls.sharp): only the built-in has one
  */
-def analyse_scope_block(context: analysis_context, node: _int64) : bound_expression {
+def analyse_scope_block(context: analysis_context, node: long) : bound_expression {
     tree : syntax_tree = context.tree;
-    subject_node : _int64 = tree.first_child!![node];
-    name_node : _int64 = 0 - 1;
-    then_node : _int64 = 0 - 1;
-    else_node : _int64 = 0 - 1;
-    next : _int64 = tree.next_sibling!![subject_node];
+    subject_node : long = tree.first_child!![node];
+    name_node : long = 0 - 1;
+    then_node : long = 0 - 1;
+    else_node : long = 0 - 1;
+    next : long = tree.next_sibling!![subject_node];
     if(next >= 0 && tree.kinds!![next] == N_PARAMETER) {
         name_node = next;
         next = tree.next_sibling!![next];
@@ -83,15 +83,15 @@ def analyse_scope_block(context: analysis_context, node: _int64) : bound_express
  * @param then_node     the block of the lambda written after the call
  * @param else_node     the block after `else`, or -1
  */
-def apply_block(context: analysis_context, node: _int64, subject: bound_expression, subject_node: _int64,
-                then_node: _int64, else_node: _int64) : bound_expression {
+def apply_block(context: analysis_context, node: long, subject: bound_expression, subject_node: long,
+                then_node: long, else_node: long) : bound_expression {
     context.scope_blocks++;
     return scope_block_from(context, node, subject, subject_node, 0 - 1, then_node, else_node, 1);
 }
 
 /** the rules both share, from the value on */
-def scope_block_from(context: analysis_context, node: _int64, value: bound_expression, subject_node: _int64, name_node: _int64,
-                     then_node: _int64, else_node: _int64, applies: _int64) : bound_expression {
+def scope_block_from(context: analysis_context, node: long, value: bound_expression, subject_node: long, name_node: long,
+                     then_node: long, else_node: long, applies: long) : bound_expression {
     error_type : resolved_type = context.session.types.error_type;
     word := "with";
     if(applies == 1) { word = "apply"; }
@@ -120,7 +120,7 @@ def scope_block_from(context: analysis_context, node: _int64, value: bound_expre
         return new bound_error(context.unit, node, error_type);
     }
 
-    may_be_null : _int64 = type.can_be_null();
+    may_be_null : long = type.can_be_null();
     inside_type : resolved_type = type.with_marks(type.is_array, 0, type.has_nullable_items);
     holder := context.hidden_local(word + " value", type, node);
 
@@ -133,7 +133,7 @@ def scope_block_from(context: analysis_context, node: _int64, value: bound_expre
         inside!!.is_applied = 1;
     } else {
         name := "it";
-        declared_at : _int64 = node;
+        declared_at : long = node;
         if(name_node >= 0) {
             name = name_at(context, name_node);
             declared_at = name_node;
@@ -149,7 +149,7 @@ def scope_block_from(context: analysis_context, node: _int64, value: bound_expre
     made := new bound_with(context.unit, node, subject, holder, inside!!, then_part, type);
     made.applies = applies;
     made.may_be_null = may_be_null;
-    // `with(count) as n` where count is an `_int64?`: `n` is the number itself, read out of what carries it
+    // `with(count) as n` where count is an `long?`: `n` is the number itself, read out of what carries it
     if(type.is_nullable_number()) { made.number_field = nullable_value_field(context.session, type); }
 
     if(else_node >= 0) {

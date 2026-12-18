@@ -9,10 +9,10 @@ import ( std.testing, std.io, std.data, std.compress, std.util )
 tests "suite.library.compress2.deflate_streams" {
     tests "round_trips" {
         test "every format, kind of data and size comes back as it was" {
-            for(format : _int64 = 0; format < 3; format++) {
+            for(format : long = 0; format < 3; format++) {
                 sizes := hp_sizes();
-                for(s : _int64 = 0; s < sizeof(sizes); s++) {
-                    for(kind : _int64 = 0; kind < 3; kind++) {
+                for(s : long = 0; s < sizeof(sizes); s++) {
+                    for(kind : long = 0; kind < 3; kind++) {
                         if(sizes[s] > 150000 && kind != 1) { continue; }
                         data := hp_data(kind, sizes[s]);
                         packed := hp_pack_all(new deflate_compressor(format, 6), data, 70000);
@@ -27,8 +27,8 @@ tests "suite.library.compress2.deflate_streams" {
         test "the output is the same whatever the pieces the input comes in" {
             data := hp_words(200000);
             whole := hp_pack_all(new deflate_compressor(deflate_format.GZIP, 6), data, 200000);
-            pieces := new _int64[] { 1, 7, 1000, 65535, 65536, 65537 };
-            for(i : _int64 = 0; i < sizeof(pieces); i++) {
+            pieces := new long[] { 1, 7, 1000, 65535, 65536, 65537 };
+            for(i : long = 0; i < sizeof(pieces); i++) {
                 packed := hp_pack_all(new deflate_compressor(deflate_format.GZIP, 6), data, pieces[i]);
                 back := hp_feed_all(new deflate_decompressor(deflate_format.GZIP), packed, 3000);
                 expect(hp_same(back, data), "pieces of " + pieces[i]);
@@ -39,10 +39,10 @@ tests "suite.library.compress2.deflate_streams" {
         @slow("1.9 s: 150 KB compressed and read back in every size of piece")
         test "the compressed data comes back in any size of pieces" {
             data := hp_words(150000);
-            for(format : _int64 = 0; format < 3; format++) {
+            for(format : long = 0; format < 3; format++) {
                 packed := hp_pack_all(new deflate_compressor(format, 6), data, 20000);
-                pieces := new _int64[] { 1, 3, 100, 4096, 70000, 1000000 };
-                for(i : _int64 = 0; i < sizeof(pieces); i++) {
+                pieces := new long[] { 1, 3, 100, 4096, 70000, 1000000 };
+                for(i : long = 0; i < sizeof(pieces); i++) {
                     back := hp_feed_all(new deflate_decompressor(format), packed, pieces[i]);
                     expect(hp_same(back, data), deflate_format.name_of(format) + " pieces of " + pieces[i]);
                 }
@@ -73,7 +73,7 @@ tests "suite.library.compress2.deflate_streams" {
 
         test "levels 0 to 9 all give data that comes back" {
             data := hp_words(70000);
-            for(level : _int64 = 0; level < 10; level++) {
+            for(level : long = 0; level < 10; level++) {
                 packed := hp_pack_all(new deflate_compressor(deflate_format.ZLIB, level), data, 30000);
                 back := hp_feed_all(new deflate_decompressor(deflate_format.ZLIB), packed, 30000);
                 expect(hp_same(back, data), "level " + level);
@@ -107,14 +107,14 @@ tests "suite.library.compress2.deflate_streams" {
             got := new byte_buffer();
             got.put_bytes(unpacker.feed(packer.write(first)));
             got.put_bytes(unpacker.feed(packer.flush()));
-            expect(hp_same(got.to_array() ?: new _int8[0], first), "after the flush");
+            expect(hp_same(got.to_array() ?: new char[0], first), "after the flush");
             expect_false(unpacker.is_done());
             second := hp_words(3000);
             got.put_bytes(unpacker.feed(packer.write(second)));
             got.put_bytes(unpacker.feed(packer.finish()));
             got.put_bytes(unpacker.finish());
             expect_true(unpacker.is_done());
-            expect(sizeof(got.to_array() ?: new _int8[0])).should_be(8000);
+            expect(sizeof(got.to_array() ?: new char[0])).should_be(8000);
         }
 
         test "flush with nothing new gives nothing and write gives output only at 64 KiB or a flush" {
@@ -147,8 +147,8 @@ tests "suite.library.compress2.deflate_streams" {
         }
 
         test "an empty stream is a stream" {
-            for(format : _int64 = 0; format < 3; format++) {
-                packed := hp_pack_all(new deflate_compressor(format, 6), new _int8[0], 10);
+            for(format : long = 0; format < 3; format++) {
+                packed := hp_pack_all(new deflate_compressor(format, 6), new char[0], 10);
                 back := hp_feed_all(new deflate_decompressor(format), packed, 10);
                 expect(sizeof(back)).should_be(0);
             }
@@ -174,7 +174,7 @@ tests "suite.library.compress2.deflate_streams" {
 
         test "the header is exactly what RFC 1952 says" {
             header := new gzip_header().named("a").changed_at(0x01020304);
-            packed := hp_pack_all(new deflate_compressor(deflate_format.GZIP, 6).with_header(header), new _int8[0], 1);
+            packed := hp_pack_all(new deflate_compressor(deflate_format.GZIP, 6).with_header(header), new char[0], 1);
             expect(packed[0] & 0xFF).should_be(0x1f);
             expect(packed[1] & 0xFF).should_be(0x8b);
             expect(packed[2]).should_be(8);
@@ -188,7 +188,7 @@ tests "suite.library.compress2.deflate_streams" {
 
         test "a name with a 0 byte is refused" {
             expect_throws<illegal_argument_exception>() {
-                new deflate_compressor(deflate_format.GZIP, 6).with_header(new gzip_header().named(new string(new _int8[] { 97, 0, 98 }, 0, 3))).write(new _int8[0]);
+                new deflate_compressor(deflate_format.GZIP, 6).with_header(new gzip_header().named(new string(new char[] { 97, 0, 98 }, 0, 3))).write(new char[0]);
             };
         }
     }
@@ -196,11 +196,11 @@ tests "suite.library.compress2.deflate_streams" {
     tests "checksums" {
         test "crc32 of 123456789 is cbf43926 in pieces of every size" {
             data := "123456789".data!!;
-            for(piece : _int64 = 1; piece <= 9; piece++) {
+            for(piece : long = 1; piece <= 9; piece++) {
                 running := new crc32_running();
-                at : _int64 = 0;
+                at : long = 0;
                 while(at < 9) {
-                    stop : _int64 = at + piece > 9 ? 9 : at + piece;
+                    stop : long = at + piece > 9 ? 9 : at + piece;
                     running.update(compress_bytes.slice(data, at, stop));
                     at = stop;
                 }
@@ -319,10 +319,10 @@ tests "suite.library.compress2.deflate_streams" {
 
     tests "cut_and_damaged" {
         test "a stream cut anywhere is a compress_exception, in every format" {
-            for(format : _int64 = 0; format < 3; format++) {
+            for(format : long = 0; format < 3; format++) {
                 full := hp_pack_all(new deflate_compressor(format, 6), hp_words(3000), 3000);
-                step : _int64 = 1;
-                for(cut : _int64 = 0; cut < sizeof(full); cut = cut + step) {
+                step : long = 1;
+                for(cut : long = 0; cut < sizeof(full); cut = cut + step) {
                     if(cut > 40) { step = 29; }
                     prefix := compress_bytes.slice(full, 0, cut);
                     problem := hp_problem({ -> hp_feed_all(new deflate_decompressor(format), prefix, 100000); });
@@ -339,7 +339,7 @@ tests "suite.library.compress2.deflate_streams" {
 
         test "a bit turned anywhere in a gzip stream is noticed" {
             full := hp_pack_all(new deflate_compressor(deflate_format.GZIP, 6), hp_words(2000), 2000);
-            for(at : _int64 = 0; at < sizeof(full); at = at + 7) {
+            for(at : long = 0; at < sizeof(full); at = at + 7) {
                 bad := hp_flip(full, at, (at / 7) % 8);
                 outcome : string = "";
                 try {
@@ -356,7 +356,7 @@ tests "suite.library.compress2.deflate_streams" {
 
         test "the trailer: a wrong checksum or a wrong length is named" {
             full := hp_pack_all(new deflate_compressor(deflate_format.GZIP, 6), hp_words(500), 500);
-            n : _int64 = sizeof(full);
+            n : long = sizeof(full);
             expect(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.GZIP), hp_flip(full, n - 8, 1), 100); })).should_be("the gzip data is damaged: its checksum does not fit");
             expect(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.GZIP), hp_flip(full, n - 4, 1), 100); })).should_be("the gzip data is damaged: its length does not fit");
             z := hp_pack_all(new deflate_compressor(deflate_format.ZLIB, 6), hp_words(500), 500);
@@ -366,19 +366,19 @@ tests "suite.library.compress2.deflate_streams" {
         test "headers that are wrong are named" {
             expect(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.GZIP), "not gzip at all".data!!, 100); })).should_be("this is not gzip data");
             expect(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.ZLIB), "not zlib at all".data!!, 100); })).should_be("this is not zlib data");
-            method := new _int8[] { 0x1f, 0x8b - 256, 7, 0, 0, 0, 0, 0, 0, 3, 0, 0 };
+            method := new char[] { 0x1f, 0x8b - 256, 7, 0, 0, 0, 0, 0, 0, 3, 0, 0 };
             expect(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.GZIP), method, 100); })).should_be("gzip data compressed in a way that is not deflate");
-            flags := new _int8[] { 0x1f, 0x8b - 256, 8, 0xE0 - 256, 0, 0, 0, 0, 0, 3, 0, 0 };
+            flags := new char[] { 0x1f, 0x8b - 256, 8, 0xE0 - 256, 0, 0, 0, 0, 0, 3, 0, 0 };
             expect(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.GZIP), flags, 100); })).should_be("the gzip header has flags that do not exist");
         }
 
         test "raw blocks that are wrong are named" {
             // a block of type 3 (does not exist)
-            expect_true(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.RAW), new _int8[] { 7, 0, 0, 0, 0, 0, 0, 0 }, 100); }) != "");
+            expect_true(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.RAW), new char[] { 7, 0, 0, 0, 0, 0, 0, 0 }, 100); }) != "");
             // a stored block whose length and its complement do not fit
-            expect_true(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.RAW), new _int8[] { 1, 0, 0, 0, 0 }, 100); }) != "");
+            expect_true(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.RAW), new char[] { 1, 0, 0, 0, 0 }, 100); }) != "");
             // a dynamic block that says 30 distance codes and 300 literal codes (header with literal_count 257 + 31 = 288 > 286)
-            expect_true(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.RAW), new _int8[] { 0xFD - 256, 0xFF - 256, 0xFF - 256, 0xFF - 256, 0xFF - 256, 0xFF - 256, 0xFF - 256, 0xFF - 256 }, 100); }) != "");
+            expect_true(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.RAW), new char[] { 0xFD - 256, 0xFF - 256, 0xFF - 256, 0xFF - 256, 0xFF - 256, 0xFF - 256, 0xFF - 256, 0xFF - 256 }, 100); }) != "");
         }
 
         test "a repeat from before the start is damage, one that is in range is not" {
@@ -391,7 +391,7 @@ tests "suite.library.compress2.deflate_streams" {
         }
 
         test "nothing at all is not a stream, and garbage after a stream is unused" {
-            expect_true(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.GZIP), new _int8[0], 100); }) != "");
+            expect_true(hp_problem({ -> hp_feed_all(new deflate_decompressor(deflate_format.GZIP), new char[0], 100); }) != "");
             full := hp_pack_all(new deflate_compressor(deflate_format.ZLIB, 6), hp_words(500), 500);
             tail := "trailing bytes".data!!;
             unpacker := new deflate_decompressor(deflate_format.ZLIB);
@@ -454,9 +454,9 @@ tests "suite.library.compress2.deflate_streams" {
             data := hp_words(250000);
             sink := new bytes_sink();
             writer := new compressing_writer(sink, new deflate_compressor(deflate_format.GZIP, 6));
-            at : _int64 = 0;
+            at : long = 0;
             while(at < sizeof(data)) {
-                n : _int64 = 33333;
+                n : long = 33333;
                 if(at + n > sizeof(data)) { n = sizeof(data) - at; }
                 writer.write(data, at, n);
                 at = at + n;
@@ -468,20 +468,20 @@ tests "suite.library.compress2.deflate_streams" {
             expect_true(sizeof(packed) < 100000);
             reader := new decompressing_reader(new bytes_reader(packed), new deflate_decompressor(deflate_format.GZIP));
             back := new byte_buffer();
-            piece := new _int8[10007];
+            piece := new char[10007];
             while(true) {
                 got := reader.read(piece, 0, sizeof(piece));
                 if(got < 0) { break; }
                 back.put_bytes(compress_bytes.slice(piece, 0, got));
             }
-            expect_true(hp_same(back.to_array() ?: new _int8[0], data));
+            expect_true(hp_same(back.to_array() ?: new char[0], data));
             expect(reader.read(piece, 0, 10)).should_be(0 - 1);
         }
 
         test "a reader over cut data throws at the end" {
             full := hp_pack_all(new deflate_compressor(deflate_format.GZIP, 6), hp_words(5000), 5000);
             reader := new decompressing_reader(new bytes_reader(compress_bytes.slice(full, 0, sizeof(full) - 5)), new deflate_decompressor(deflate_format.GZIP));
-            piece := new _int8[100000];
+            piece := new char[100000];
             expect_true(hp_problem({ -> reader.read(piece, 0, 100000); reader.read(piece, 0, 100000); }) != "");
         }
     }

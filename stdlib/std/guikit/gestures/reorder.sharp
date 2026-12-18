@@ -10,7 +10,7 @@ import (
  *
  *      column {
  *          for(...) { task_card(t); }
- *      }.animate_items().reorderable { from: _int64, to: _int64 -> model.move(from, to); };
+ *      }.animate_items().reorderable { from: long, to: long -> model.move(from, to); };
  *
  * Press a row and HOLD (a long press) to pick it up: it lifts above the
  * others. Drag it up or down and the rows it passes move aside to show where
@@ -35,25 +35,25 @@ import (
  */
 stable class reorder {
     private rows : view;                        // the container whose children are reordered
-    private moved : (_int64, _int64)();
-    private space : decimal = 0;                // the gap between rows (the container tells us)
+    private moved : (long, long)();
+    private space : double = 0;                // the gap between rows (the container tells us)
 
     private carried : view?;                    // the row in the hand (null: none)
-    private lift : decimal = 0;                 // how far it has been carried from its slot
-    private from : _int64 = 0;                  // its place when it was picked up
-    private target : _int64 = 0;                // the place it would land on now
-    private shadow_before : decimal = 0;
+    private lift : double = 0;                 // how far it has been carried from its slot
+    private from : long = 0;                  // its place when it was picked up
+    private target : long = 0;                // the place it would land on now
+    private shadow_before : double = 0;
 
-    reorder(container: view, on_move: (_int64, _int64)()) {
+    reorder(container: view, on_move: (long, long)()) {
         rows = container;
         moved = on_move;
     }
 
     /** every child that has not got them yet is given the handlers that make it reorderable */
-    def wire_all(gap: decimal) {
+    def wire_all(gap: double) {
         space = gap;
-        count : _int64 = rows.kid_count();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = rows.kid_count();
+        for(i : long = 0; i < count; i++) {
             if(rows.kids.at(i).wired == 0) {
                 wire(rows.kids.at(i));
             }
@@ -68,14 +68,14 @@ stable class reorder {
     private def wire(row_view: view) {
         row_view.wired = 1;
         held_before : ()()? = row_view.on_long_press;
-        drag_before : (decimal, decimal)()? = row_view.on_drag;
+        drag_before : (double, double)()? = row_view.on_drag;
         ended_before : ()()? = row_view.on_press_end;
 
         row_view.on_long_press = { ->
             if(held_before != null) { held_before(); }
             pick_up(row_view);
         };
-        row_view.on_drag = { dx: decimal, dy: decimal ->
+        row_view.on_drag = { dx: double, dy: double ->
             if(carried != null && carried!! == row_view) {
                 carry(dy);
             } else if(drag_before != null) {
@@ -93,10 +93,10 @@ stable class reorder {
     }
 
     /** the place of a child among the SHOWN children (what the app counts in) */
-    private def place_of(wanted: view) : _int64 {
-        place : _int64 = 0;
-        count : _int64 = rows.kid_count();
-        for(i : _int64 = 0; i < count; i++) {
+    private def place_of(wanted: view) : long {
+        place : long = 0;
+        count : long = rows.kid_count();
+        for(i : long = 0; i < count; i++) {
             kid : view = rows.kids.at(i);
             if(kid == wanted) { return place; }
             if(kid.shown == 1) { place = place + 1; }
@@ -116,35 +116,35 @@ stable class reorder {
     }
 
     /** the row in the hand moved `dy` further: it follows, and the rows it passes step aside */
-    private def carry(dy: decimal) {
+    private def carry(dy: double) {
         held : view = carried!!;
         lift = lift + dy;
         held.shift_y = lift;
         held.glide_on = 0;                      // it follows the hand, not an animation
 
         // where it would land: as many rows are above its middle as have their own middle above it
-        middle : decimal = held.y + held.h / 2 + lift;
-        above : _int64 = 0;
-        count : _int64 = rows.kid_count();
-        for(i : _int64 = 0; i < count; i++) {
+        middle : double = held.y + held.h / 2 + lift;
+        above : long = 0;
+        count : long = rows.kid_count();
+        for(i : long = 0; i < count; i++) {
             kid : view = rows.kids.at(i);
             if(kid != held && kid.shown == 1 && kid.y + kid.h / 2 < middle) { above = above + 1; }
         }
         target = above;
 
         // the rows between its old place and its landing place step aside by its height
-        step : decimal = held.h + space;
-        place : _int64 = 0;
-        for(i : _int64 = 0; i < count; i++) {
+        step : double = held.h + space;
+        place : long = 0;
+        for(i : long = 0; i < count; i++) {
             kid : view = rows.kids.at(i);
             if(kid.shown == 0) {
                 continue;
             }
             if(kid != held) {
-                aim : decimal = 0;
+                aim : double = 0;
                 if(place > from && place <= target) { aim = 0 - step; }     // it passed this row going down: the row moves up
                 if(place < from && place >= target) { aim = step; }         // ... going up: the row moves down
-                on_its_way : _int64 = 0;
+                on_its_way : long = 0;
                 if(kid.glide_on == 1 && kid.glide_aim_y == aim) { on_its_way = 1; }
                 if(kid.glide_on == 0 && kid.shift_y == aim) { on_its_way = 1; }
                 if(on_its_way == 0) {
@@ -169,8 +169,8 @@ stable class reorder {
         // change, the next layout finds each row already painted in its new
         // slot and stops this at once (glide.settle); when it did not, the
         // rows simply glide home.
-        count : _int64 = rows.kid_count();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = rows.kid_count();
+        for(i : long = 0; i < count; i++) {
             glide.to(rows.kids.at(i), 0, 0);
         }
     }

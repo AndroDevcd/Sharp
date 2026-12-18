@@ -91,7 +91,7 @@ tests "suite.library.observability.metrics_http" {
             shop.GET("/users/{id}") { it.text("user " + it.path("id")); };
             metrics_http.mount(server!!, "/metrics", reg!!);
             root = "http://127.0.0.1:" + server!!.start(0, true);
-            for(i : _int64 = 1; i <= 25; i++) { http.GET(root + "/users/" + i); }
+            for(i : long = 1; i <= 25; i++) { http.GET(root + "/users/" + i); }
             text := scrape(root);
             expect(text).should_contain("http_requests_total{method=\"GET\",route=\"/users/{id}\",status=\"200\"} 25");
             expect_false(text.contains("/users/7"));
@@ -173,7 +173,7 @@ tests "suite.library.observability.metrics_http" {
             shop := seen.instrument(server!!);
             shop.GET("/n") { it.text("n"); };
             root = "http://127.0.0.1:" + server!!.start(0, true);
-            for(i : _int64 = 0; i < 200; i++) { http.GET(root + "/n"); }
+            for(i : long = 0; i < 200; i++) { http.GET(root + "/n"); }
             expect(seen.request_counts().with("GET", "/n", "200").value()).should_be(200);
             expect(seen.in_flight().value()).should_be(0);
         }
@@ -204,7 +204,7 @@ tests "suite.library.observability.metrics_http" {
             expect(seen.route_of("/users")).should_be("unmatched");
             expect(seen.route_of("/users/1/extra")).should_be("unmatched");
             expect(seen.route_of("/users/1/")).should_be("/users/{id}");
-            for(i : _int64 = 0; i < 40; i++) { http.GET(root + "/random" + i); }
+            for(i : long = 0; i < 40; i++) { http.GET(root + "/random" + i); }
             http.GET(root + "/users/1");
             expect(seen.request_counts().series().size()).should_be(2);
             expect(seen.request_counts().with("GET", "unmatched", "404").value()).should_be(40);
@@ -288,13 +288,13 @@ tests "suite.library.observability.metrics_http" {
         }
         test "CPU time of the process grows when it computes" {
             if(environment.has("SHARP_UNDER_EMULATION")) { skip_test("under qemu-user the CPU time of the process is not the program's own"); }
-            first : decimal = process_metrics.cpu_seconds();
+            first : double = process_metrics.cpu_seconds();
             if(first >= 0) {
                 // (the system counts CPU time in steps of about 16 milliseconds: compute until it notices)
-                total : decimal = 0;
+                total : double = 0;
                 grew : bool = false;
-                for(round : _int64 = 0; round < 100 && !grew; round++) {
-                    for(i : _int64 = 0; i < 2000000; i++) { total = total + i * 0.5; }
+                for(round : long = 0; round < 100 && !grew; round++) {
+                    for(i : long = 0; i < 2000000; i++) { total = total + i * 0.5; }
                     grew = process_metrics.cpu_seconds() > first;
                 }
                 expect_true(total > 0);

@@ -21,28 +21,28 @@ import ( std.io )
 class load_config {
     folder : string = "";
     url : string = "http://127.0.0.1:8080";
-    rate : _int64 = 10000;
-    users : _int64 = 1000;
-    accounts : _int64 = 5000;
-    workers : _int64 = 16;
-    seconds : _int64 = 86400;
-    seed : _int64 = 1;
-    burst_every : _int64 = 3600;
-    burst_for : _int64 = 120;
-    burst_x : _int64 = 3;
-    quiet_every : _int64 = 21600;
-    quiet_for : _int64 = 120;
-    chaos : _int64 = 7;
-    report : _int64 = 10;
-    relogin : _int64 = 400;
+    rate : long = 10000;
+    users : long = 1000;
+    accounts : long = 5000;
+    workers : long = 16;
+    seconds : long = 86400;
+    seed : long = 1;
+    burst_every : long = 3600;
+    burst_for : long = 120;
+    burst_x : long = 3;
+    quiet_every : long = 21600;
+    quiet_for : long = 120;
+    chaos : long = 7;
+    report : long = 10;
+    relogin : long = 400;
 
     /** the words after `soak load`; a word that is not understood ends the program with a message */
     static def parse(args: string[]) : load_config {
         config := new load_config();
         config.folder = args[1];
-        for(i : _int64 = 2; i < sizeof(args); i++) {
+        for(i : long = 2; i < sizeof(args); i++) {
             word : string = args[i];
-            cut : _int64 = io_strings.index_of(word, '=');
+            cut : long = io_strings.index_of(word, '=');
             if(cut <= 0) { throw new illegal_argument_exception("expected name=value, got `" + word + "`"); }
             name : string = word.substring(0, cut);
             value : string = word.substring(cut + 1, word.size());
@@ -69,20 +69,20 @@ class load_config {
         return config;
     }
 
-    private static def number(name: string, value: string) : _int64 {
+    private static def number(name: string, value: string) : long {
         if(!io_strings.is_int(value)) { throw new illegal_argument_exception(name + " must be a whole number, got `" + value + "`"); }
         return io_strings.parse_int(value);
     }
 
     /** the phase `seconds` into the run: "quiet", "burst" or "steady" */
-    def phase_at(elapsed: _int64) : string {
+    def phase_at(elapsed: long) : string {
         if(quiet_every > 0 && elapsed >= quiet_every && elapsed % quiet_every < quiet_for) { return "quiet"; }
         if(burst_every > 0 && elapsed >= burst_every && elapsed % burst_every < burst_for) { return "burst"; }
         return "steady";
     }
 
     /** the rate at that moment of the run */
-    def rate_at(elapsed: _int64) : _int64 {
+    def rate_at(elapsed: long) : long {
         phase : string = phase_at(elapsed);
         if(phase == "quiet") { return 0; }
         if(phase == "burst") { return rate * burst_x; }

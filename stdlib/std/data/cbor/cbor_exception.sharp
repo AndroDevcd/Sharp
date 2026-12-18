@@ -9,14 +9,14 @@ mod std.data;
  */
 class cbor_exception base parse_exception {
     /** the index in the bytes of the value that is wrong (from 0), or -1 */
-    position : _int64 = 0 - 1;
+    position : long = 0 - 1;
 
     /** an error that is not about a place in some bytes */
     public cbor_exception(message: string) -> base(message) {
     }
 
     /** an error at a known place; the message already mentions it */
-    public cbor_exception(message: string, position: _int64) -> base(message) {
+    public cbor_exception(message: string, position: long) -> base(message) {
         self->position = position;
     }
 }

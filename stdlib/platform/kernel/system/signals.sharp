@@ -4,8 +4,8 @@ import ( std.io, std.di )
 
 mutate signals {
     /** wait up to `millis` for a watched signal: which one came, or 0 */
-    private static def take(millis: _int64) : _int64 {
-        came : _int64 = 0;
+    private static def take(millis: long) : long {
+        came : long = 0;
 
         asm {
             loadl ebx, [millis]
@@ -19,7 +19,7 @@ mutate signals {
 
 mutate signals {
     /** the VM hands signal `which` to the program (`on` 1) or lets it end the program (0): interrupt 0x63 */
-    private static def watch_signal(which: _int64, on: _int64) {
+    private static def watch_signal(which: long, on: long) {
         asm {
             loadl ebx, [which]
             loadl ecx, [on]

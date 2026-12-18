@@ -22,12 +22,12 @@ import ( std.io, std.math, std.time, std.data, std.text, std.crypto, std.compres
 // ---------------------------------------------------------------- what the pieces work on, made once
 big_document : string = "";         // a JSON array of 10,000 objects (about a million characters)
 log_text : string = "";             // 20,000 lines of a log
-blob : _int8[] = new _int8[0];      // 16 million bytes
+blob : char[] = new char[0];      // 16 million bytes
 
 def prepare() {
     made := new string_builder();
     made.append("[");
-    for(i : _int64 = 0; i < 10000; i++) {
+    for(i : long = 0; i < 10000; i++) {
         if(i > 0) { made.append(","); }
         made.append("{\"id\":").append("" + i).append(",\"name\":\"item ").append("" + i)
             .append("\",\"tags\":[\"red\",\"green\",\"blue\"],\"price\":").append("" + (i * 3))
@@ -37,21 +37,21 @@ def prepare() {
     big_document = made.build();
 
     lines := new string_builder();
-    for(i : _int64 = 0; i < 20000; i++) {
+    for(i : long = 0; i < 20000; i++) {
         lines.append("user").append("" + i).append("@mail").append("" + (i % 7)).append(".example.com wrote 12").append("" + i)
             .append(" words on 2026-12-0").append("" + (i % 9 + 1)).append("\n");
     }
     log_text = lines.build();
 
-    blob = new _int8[16000000];
-    for(i : _int64 = 0; i < sizeof(blob); i++) { blob[i] = ((i * 31 + (i >> 8)) % 251) as _int8; }
+    blob = new char[16000000];
+    for(i : long = 0; i < sizeof(blob); i++) { blob[i] = ((i * 31 + (i >> 8)) % 251) as char; }
 }
 
 // ---------------------------------------------------------------- 1. one large JSON document read, gone through, written
-def bench_json_large() : decimal {
+def bench_json_large() : double {
     document := json.parse(big_document);
-    total : decimal = 0;
-    for(i : _int64 = 0; i < document.size(); i++) {
+    total : double = 0;
+    for(i : long = 0; i < document.size(); i++) {
         one := document.at(i);
         total = total + one.number_or("id", 0) + one.number_or("price", 0);
     }
@@ -60,9 +60,9 @@ def bench_json_large() : decimal {
 }
 
 // ---------------------------------------------------------------- 2. many small JSON documents read and written
-def bench_json_small() : decimal {
-    total : decimal = 0;
-    for(i : _int64 = 0; i < 200000; i++) {
+def bench_json_small() : double {
+    total : double = 0;
+    for(i : long = 0; i < 200000; i++) {
         one := json.parse("{\"id\":" + i + ",\"name\":\"user\",\"score\":" + (i * 2) + "}");
         total = total + one.number_or("id", 0) + one.number_or("score", 0) + one.to_string()!!.size();
     }
@@ -74,16 +74,16 @@ address : regex = new regex("[a-z]+[0-9]+@[a-z0-9]+\\.example\\.com");
 day : regex = new regex("[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]");
 digits : regex = new regex("[0-9]+");
 
-def bench_regex() : decimal {
+def bench_regex() : double {
     return address.count(log_text) + day.count(log_text) + digits.replace_all(log_text, "#").size();
 }
 
 // ---------------------------------------------------------------- 4. text: cut apart, changed, put together
-def bench_text() : decimal {
+def bench_text() : double {
     lines := io_strings.split_lines(log_text);
     changed := new list<string>();
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < lines.size(); i++) {
+    total : long = 0;
+    for(i : long = 0; i < lines.size(); i++) {
         line : string = lines.at(i);
         if(line.size() == 0) { continue; }
         loud : string = io_strings.to_upper(line);
@@ -95,35 +95,35 @@ def bench_text() : decimal {
 }
 
 // ---------------------------------------------------------------- 5. 50,000 tasks that each wait a thousandth of a second
-def waits_briefly(number: _int64) : deferred<int> {
-    return deferred<int>() { delay(1); return number % 7; };
+def waits_briefly(number: long) : deferred<int_ref> {
+    return deferred<int_ref>() { delay(1); return number % 7; };
 }
 
-def bench_timers() : decimal {
+def bench_timers() : double {
     total := new atomic_int();
     run_blocking {
-        waiting := new list<deferred<int> >();
-        for(i : _int64 = 0; i < 50000; i++) {
+        waiting := new list<deferred<int_ref> >();
+        for(i : long = 0; i < 50000; i++) {
             waiting.add(waits_briefly(i));
         }
-        for(i : _int64 = 0; i < waiting.size(); i++) { total.add(waiting.at(i).await().value); }
+        for(i : long = 0; i < waiting.size(); i++) { total.add(waiting.at(i).await().value); }
     };
     return total.read();
 }
 
 // ---------------------------------------------------------------- 6. a map of 300,000 names, and a million small objects
 class point {
-    x : _int64 = 0;
-    y : _int64 = 0;
-    point(x: _int64, y: _int64) { self->x = x; self->y = y; }
+    x : long = 0;
+    y : long = 0;
+    point(x: long, y: long) { self->x = x; self->y = y; }
 }
 
-def bench_maps() : decimal {
-    counts := new hash_map<string, long>();
-    for(i : _int64 = 0; i < 300000; i++) { counts.put("key" + i, new long(i)); }
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < 300000; i++) { total = total + counts.at("key" + i)!!.value; }
-    for(i : _int64 = 0; i < 1000000; i++) {
+def bench_maps() : double {
+    counts := new hash_map<string, long_ref>();
+    for(i : long = 0; i < 300000; i++) { counts.put("key" + i, new long_ref(i)); }
+    total : long = 0;
+    for(i : long = 0; i < 300000; i++) { total = total + counts.at("key" + i)!!.value; }
+    for(i : long = 0; i < 1000000; i++) {
         made := new point(i, i + 1);
         total = total + made.y - made.x;
     }
@@ -131,28 +131,28 @@ def bench_maps() : decimal {
 }
 
 // ---------------------------------------------------------------- 7. the SHA-256 of 16 million bytes
-def bench_sha256() : decimal {
+def bench_sha256() : double {
     hex : string = sha256.hex_of(blob);
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < hex.size(); i++) { total = total + hex.data!![i]; }
+    total : long = 0;
+    for(i : long = 0; i < hex.size(); i++) { total = total + hex.data!![i]; }
     return total;
 }
 
 // ---------------------------------------------------------------- 8. gzip: a million characters packed and unpacked
-def bench_gzip() : decimal {
-    packed : _int8[] = gzip.compress(log_text.data);
-    back : _int8[] = gzip.decompress(packed);
+def bench_gzip() : double {
+    packed : char[] = gzip.compress(log_text.data);
+    back : char[] = gzip.decompress(packed);
     return sizeof(back) + (sizeof(packed) < sizeof(back) / 2 ? 1 : 0);
 }
 
-least_time : decimal = 2000;
+least_time : double = 2000;
 
 /** do `work` again and again until `least_time` has passed; print the time of one round */
-def timed(name: string, work: ()(decimal)) {
-    started : decimal = system_clock.instance.nanos();
-    rounds : _int64 = 0;
-    result : decimal = 0;
-    took : decimal = 0;
+def timed(name: string, work: ()(double)) {
+    started : double = system_clock.instance.nanos();
+    rounds : long = 0;
+    result : double = 0;
+    took : double = 0;
     while(took < least_time) {
         result = work();
         rounds++;
@@ -165,7 +165,7 @@ def timed(name: string, work: ()(decimal)) {
 def main(args: string[]) {
     prepare();
     wanted := new list<string>();
-    for(i : _int64 = 0; i < sizeof(args); i++) { wanted.add(args[i]); }
+    for(i : long = 0; i < sizeof(args); i++) { wanted.add(args[i]); }
     if(wanted.size() == 0 || wanted.contains("json_large")) { timed("json_large", bench_json_large); }
     if(wanted.size() == 0 || wanted.contains("json_small")) { timed("json_small", bench_json_small); }
     if(wanted.size() == 0 || wanted.contains("regex")) { timed("regex", bench_regex); }

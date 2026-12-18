@@ -47,12 +47,12 @@ import (
 
 /** one task */
 class task {
-    id : _int64 = 0;                    // its own number: what tells one task from another when the list changes
+    id : long = 0;                    // its own number: what tells one task from another when the list changes
     title : string = "";
     notes : string = "";
     due : string = "";                  // when it is due, already as words
-    done : _int64 = 0;
-    starred : _int64 = 0;
+    done : long = 0;
+    starred : long = 0;
 
     task(words: string, due_words: string) {
         title = words;
@@ -67,9 +67,9 @@ class task {
     /** the other way round: a task from the text to_text() made */
     static def from_text(line: string) : task {
         parts : list<string> = new list<string>();
-        start : _int64 = 0;
-        for(i : _int64 = 0; i < line.size(); i++) {
-            if(line.at(i).value == 9 && parts.size() < 5) {       // a tab; the notes (the last part) may hold more
+        start : long = 0;
+        for(i : long = 0; i < line.size(); i++) {
+            if(line.at(i) == 9 && parts.size() < 5) {       // a tab; the notes (the last part) may hold more
                 parts.add(txt.slice(line, start, i));
                 start = i + 1;
             }
@@ -89,11 +89,11 @@ class task {
     }
 
     /** a whole number from its digits ("42" -> 42) */
-    static def number_of(digits: string) : _int64 {
-        total : _int64 = 0;
-        for(i : _int64 = 0; i < digits.size(); i++) {
-            byte : _int64 = digits.at(i).value;
-            if(byte >= 48 && byte <= 57) { total = total * 10 + (byte - 48); }
+    static def number_of(digits: string) : long {
+        total : long = 0;
+        for(i : long = 0; i < digits.size(); i++) {
+            octet : long = digits.at(i);
+            if(octet >= 48 && octet <= 57) { total = total * 10 + (octet - 48); }
         }
         return total;
     }
@@ -133,23 +133,23 @@ class tasks_model base view_model {
     // ------------------------------------------------------------ reading
 
     /** how many tasks are not done yet */
-    def open_count() : _int64 {
-        count : _int64 = 0;
-        for(i : _int64 = 0; i < tasks.size(); i++) {
+    def open_count() : long {
+        count : long = 0;
+        for(i : long = 0; i < tasks.size(); i++) {
             if(tasks.at(i).done == 0) { count = count + 1; }
         }
         return count;
     }
 
     /** should this task be on the screen, with the filter as it is? */
-    def shows(t: task) : _int64 {
+    def shows(t: task) : long {
         if(only_open.value == 1 && t.done == 1) { return 0; }
         return 1;
     }
 
     /** the task with this number, or null when it has been deleted */
-    def find(id: _int64) : task? {
-        for(i : _int64 = 0; i < tasks.size(); i++) {
+    def find(id: long) : task? {
+        for(i : long = 0; i < tasks.size(); i++) {
             if(tasks.at(i).id == id) { return tasks.at(i); }
         }
         return null;
@@ -191,13 +191,13 @@ class tasks_model base view_model {
      * the filter on, the screen shows fewer tasks than the list holds, so the
      * places are first turned into places in the list.
      */
-    def move_shown(from: _int64, to: _int64) {
+    def move_shown(from: long, to: long) {
         tasks.move(list_place(from), list_place(to));
     }
 
-    private def list_place(shown_place: _int64) : _int64 {
-        seen : _int64 = 0;
-        for(i : _int64 = 0; i < tasks.size(); i++) {
+    private def list_place(shown_place: long) : long {
+        seen : long = 0;
+        for(i : long = 0; i < tasks.size(); i++) {
             if(shows(tasks.at(i)) == 1) {
                 if(seen == shown_place) { return i; }
                 seen = seen + 1;
@@ -262,7 +262,7 @@ class tasks_model base view_model {
  */
 class edit_model base view_model {
     notes := gui.state("");
-    loaded : _int64 = 0;
+    loaded : long = 0;
 
     /** start from the task's own notes - once: after that the text is the user's */
     def open(t: task) {
@@ -280,8 +280,8 @@ class to_settings base route { }
 
 /** one task's own screen */
 class to_task base route {
-    id : _int64;
-    to_task(which: _int64) { id = which; }
+    id : long;
+    to_task(which: long) { id = which; }
 }
 
 // ============================================================================ the app: its screens, in one list
@@ -352,13 +352,13 @@ class tasks_screen base composable {
                 lazy_column(list_look) {
                     item {
                         column(modifier().fill_width().padding(0, 6)) {
-                            for(i : _int64 = 0; i < model.tasks.size(); i++) {
+                            for(i : long = 0; i < model.tasks.size(); i++) {
                                 one : task = model.tasks.at(i);
                                 if(model.shows(one) == 1) {
                                     task_card(one);
                                 }
                             }
-                        }.gap(10).reorderable { from: _int64, to: _int64 -> model.move_shown(from, to); };
+                        }.gap(10).reorderable { from: long, to: long -> model.move_shown(from, to); };
                         // reorderable: hold a card to pick it up, drag it, let go. Cards glide to
                         // their new places whenever the list changes, and a new one fades in.
                     };
@@ -411,7 +411,7 @@ class tasks_screen base composable {
         return "mark done";
     }
 
-    def open_now(one: task) : _int64 {
+    def open_now(one: task) : long {
         if(model.opened.value == one.id) { return 1; }
         return 0;
     }
@@ -452,12 +452,12 @@ class tasks_screen base composable {
 
 class task_screen base composable {
     nav : navigator;
-    id : _int64;
+    id : long;
     model := shared_model_of<tasks_model>();    // the app's logic
     edit := model_of<edit_model>();             // this screen's own: gone when the screen is closed
     spin := animated(0);                        // degrees the star is turned: set a target and it glides there
 
-    task_screen(n: navigator, which: _int64) {
+    task_screen(n: navigator, which: long) {
         nav = n;
         id = which;
     }
@@ -572,7 +572,7 @@ class settings_screen base composable {
         };
     }
 
-    def set_dark(on: _int64) {
+    def set_dark(on: long) {
         model.dark.value = on;
         if(on == 1) { gui.use_theme(theme.dark()); }
         else { gui.use_theme(theme.light()); }

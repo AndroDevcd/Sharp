@@ -3,7 +3,7 @@ mod std.log;
 import ( std.io, std.net )
 
 /** when the request being served by this thread began (nanoseconds, the clock of nano_time) */
-localized access_started : _int64;
+localized access_started : long;
 
 /**
  * ONE LOG LINE FOR EVERY REQUEST OF AN http_server, and a request id on every line the handler logs meanwhile.
@@ -84,10 +84,10 @@ class access_log {
 
     /** true when `id` is an id that may be believed and written to a log: 1 to 128 of letters, digits and - _ . : + / = */
     static def is_safe_id(id: string) : bool {
-        n : _int64 = sizeof(id.data);
+        n : long = sizeof(id.data);
         if(n < 1 || n > 128) { return false; }
-        for(i : _int64 = 0; i < n; i++) {
-            c : _int64 = id.data[i];
+        for(i : long = 0; i < n; i++) {
+            c : long = id.data[i];
             letter : bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
             if(!letter && c != '-' && c != '_' && c != '.' && c != ':' && c != '+' && c != '/' && c != '=') { return false; }
         }
@@ -101,23 +101,23 @@ class access_log {
         if(believe) { given = exchange.header(header_name); }
         if(given != null && is_safe_id(given!!)) { id = given!!; } else { id = log_context.new_request_id(); }
         log_context.set_request_id(id);
-        access_started = nano_time().value;
+        access_started = nano_time();
         exchange.header(header_name, id);
     }
 
     /** (the after hook) */
     def end(exchange: http_exchange) {
         path : string = exchange.path();
-        for(i : _int64 = 0; i < skipped.size(); i++) {
+        for(i : long = 0; i < skipped.size(); i++) {
             if(io_strings.starts_with(path, skipped.at(i))) { return; }
         }
-        status : _int64 = exchange.answered_status();
+        status : long = exchange.answered_status();
         if(status == 0) { status = 204; }
-        level : _int64 = log_level.info;
+        level : long = log_level.info;
         if(by_status && status >= 500) { level = log_level.error; }
         else if(by_status && status >= 400) { level = log_level.warn; }
         if(!target.enabled(level)) { return; }
-        took : _int64 = nano_time().value - access_started;
+        took : long = nano_time() - access_started;
         target.log(level, "request", new attr[] {
             attr.text("method", exchange.method()),
             attr.text("path", path),

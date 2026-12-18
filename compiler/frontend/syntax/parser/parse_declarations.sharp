@@ -34,12 +34,12 @@ import (
  *
  * @return an N_MODIFIERS node that has no parent yet, or -1 when there are none
  */
-def parse_modifiers(p: parse_state) : _int64 {
+def parse_modifiers(p: parse_state) : long {
     if(!is_modifier(p.kind())) {
         return 0 - 1;
     }
 
-    modifiers : _int64 = p.node(N_MODIFIERS);
+    modifiers : long = p.node(N_MODIFIERS);
     while(is_modifier(p.kind())) {
         p.child(modifiers, N_MODIFIER);
         p.advance();
@@ -48,7 +48,7 @@ def parse_modifiers(p: parse_state) : _int64 {
 }
 
 /** hang the modifiers (when there are any) on the declaration they belong to */
-def attach_modifiers(p: parse_state, declaration: _int64, modifiers: _int64) {
+def attach_modifiers(p: parse_state, declaration: long, modifiers: long) {
     if(modifiers >= 0) {
         p.tree.append(declaration, modifiers);
     }
@@ -60,14 +60,14 @@ def attach_modifiers(p: parse_state, declaration: _int64, modifiers: _int64) {
  * @param in_class  1 between the braces of a class: constructors and `init`
  *                  exist only there, `mod` and `import` only outside
  */
-def parse_declaration(p: parse_state, parent: _int64, in_class: _int64) {
+def parse_declaration(p: parse_state, parent: long, in_class: long) {
     // @json("name") @ignore   in front of a class, a field or a function (parse_annotations.sharp):
     // read first, then hung on the declaration that follows
     if(p.at(P_AT)) {
-        annotations : _int64 = parse_annotations(p);
-        before : _int64 = p.tree.last_child!![parent];
+        annotations : long = parse_annotations(p);
+        before : long = p.tree.last_child!![parent];
         parse_plain_declaration(p, parent, in_class);
-        made : _int64 = p.tree.last_child!![parent];
+        made : long = p.tree.last_child!![parent];
         if(made != before && made >= 0 && (p.tree.kinds!![made] == N_TEST || p.tree.kinds!![made] == N_TESTS
                                            || p.tree.kinds!![made] == N_ANNOTATION_DECL)) {
             // @flaky test "..." { }: after the name and the body.  @slow @flaky(2) annotation slow_network:
@@ -84,7 +84,7 @@ def parse_declaration(p: parse_state, parent: _int64, in_class: _int64) {
 }
 
 /** a declaration, after the annotations in front of it (when it has any) */
-def parse_plain_declaration(p: parse_state, parent: _int64, in_class: _int64) {
+def parse_plain_declaration(p: parse_state, parent: long, in_class: long) {
     // annotation json(name: string = "") on field   (`annotation` is a word only in front of a name
     // where a declaration starts). In a class it is read too, and reported.
     if(annotation_declaration_follows(p) == 1) {
@@ -104,13 +104,13 @@ def parse_plain_declaration(p: parse_state, parent: _int64, in_class: _int64) {
     if(p.at(P_SEMICOLON) && in_class == 1) { report_semicolon_in_class(p, parent); return; }
     if(p.at(P_SEMICOLON)) { p.advance(); return; }          // a stray `;` at the top of a file is harmless
 
-    // native "sensors" { def read(port: _int32) : decimal; }
+    // native "sensors" { def read(port: int) : decimal; }
     if(p.at(K_NATIVE) && p.peek(1) == T_STRING) { parse_native_block(p, parent); return; }
     // extern "sdl" { def SDL_GetTicks() : c_uint; }
     // (`extern` is a word only here, in front of a library's name: it stays free as a name everywhere else)
     if(p.at(T_IDENTIFIER) && p.peek(1) == T_STRING && p.current_text() == "extern") { parse_extern_block(p, parent); return; }
 
-    modifiers : _int64 = parse_modifiers(p);
+    modifiers : long = parse_modifiers(p);
     if(modifiers >= 0 && test_declaration_follows(p)) {
         // `public test "x" { }`: reported, then read as the declaration it is
         report_modifiers_on_test(p, modifiers);
@@ -129,7 +129,7 @@ def parse_plain_declaration(p: parse_state, parent: _int64, in_class: _int64) {
         parse_annotation_declaration(p, parent);
         return;
     }
-    kind : _int64 = p.kind();
+    kind : long = p.kind();
     // `calss point { }`, `dfe f() { }`, `improt (std);`: a keyword with a slip is reported and then read as the keyword
     // (habits/misspelt_keywords.sharp)
     if(kind == T_IDENTIFIER && read_misspelt_declaration_keyword(p, in_class) == 1) {
@@ -150,7 +150,7 @@ def parse_plain_declaration(p: parse_state, parent: _int64, in_class: _int64) {
     else if(kind == T_IDENTIFIER && p.peek(1) == P_LPAREN && in_class == 1) { parse_constructor(p, parent, modifiers); }
     else if(variable_declaration_follows(p)) { parse_variable(p, parent, modifiers, 1); }
     else if((kind == T_IDENTIFIER || is_native_type(kind)) && p.peek(1) == T_IDENTIFIER && p.peek(2) == P_LPAREN && parse_c_function(p, parent) == 1) {
-        // `function f() { }`, `int f() { }`: reported and read as a function (habits/declaration_habits.sharp)
+        // `function f() { }`, `int_ref f() { }`: reported and read as a function (habits/declaration_habits.sharp)
     }
     else {
         report_unexpected_declaration(p, in_class);
@@ -161,8 +161,8 @@ def parse_plain_declaration(p: parse_state, parent: _int64, in_class: _int64) {
  * A NATIVE BLOCK: functions written in C++, grouped under a name
  *
  *      native "sensors" {
- *          def read(port: _int32) : decimal;
- *          def label(port: _int32) : string;
+ *          def read(port: int) : decimal;
+ *          def label(port: int) : string;
  *      }
  *
  * Each `def` inside is an ordinary function declaration without a body, and
@@ -177,28 +177,28 @@ def parse_plain_declaration(p: parse_state, parent: _int64, in_class: _int64) {
  * (sensors_read). It loads nothing: the program loads the library that has
  * the functions itself, with load_library("path"), before the first call.
  *
- * The same function can be written alone, `native def read(...) : decimal;`;
+ * The same function can be written alone, `native def read(...) : double;`;
  * then it is in the group named after its module.
  *
  *      Java comparison: `native` methods; System.loadLibrary stays a call
  *      the program makes.
  */
-def parse_native_block(p: parse_state, parent: _int64) {
-    native_at : _int64 = p.position;
+def parse_native_block(p: parse_state, parent: long) {
+    native_at : long = p.position;
     p.advance();                                    // native
-    library_at : _int64 = p.position;
+    library_at : long = p.position;
     p.advance();                                    // "sensors"
-    opener : _int64 = p.position;
+    opener : long = p.position;
     if(p.expect(P_LBRACE, "`{` to begin the functions of the native group") == 0) { return; }
 
     while(!p.at(P_RBRACE) && !p.at(T_EOF)) {
         if(p.at(P_SEMICOLON)) { p.advance(); continue; }
-        before : _int64 = p.position;
-        modifiers : _int64 = parse_modifiers(p);
+        before : long = p.position;
+        modifiers : long = parse_modifiers(p);
         if(!p.at(K_DEF)) {
             p.error("only function declarations go in a `native` block")
                 .with_label("expected `def name(parameters) : type;`")
-                .with_help("a native block lists the functions a C++ library provides, each without a body: `def read(port: _int32) : decimal;`");
+                .with_help("a native block lists the functions a C++ library provides, each without a body: `def read(port: int) : double;`");
             // on to the next `;` or the end of the block, so one slip is one message
             while(!p.at(P_SEMICOLON) && !p.at(P_RBRACE) && !p.at(T_EOF)) { p.advance(); }
             if(p.position == before) { p.advance(); }
@@ -206,20 +206,20 @@ def parse_native_block(p: parse_state, parent: _int64) {
         }
         // the function is `native` whether or not the word is written again in front of it
         if(modifiers < 0) { modifiers = p.node(N_MODIFIERS); }
-        marked : _int64 = 0;
-        modifier : _int64 = p.tree.first_child!![modifiers];
+        marked : long = 0;
+        modifier : long = p.tree.first_child!![modifiers];
         while(modifier >= 0) {
             if(p.kinds[p.tree.tokens!![modifier]] == K_NATIVE) { marked = 1; }
             modifier = p.tree.next_sibling!![modifier];
         }
         if(marked == 0) {
-            word : _int64 = p.child(modifiers, N_MODIFIER);
+            word : long = p.child(modifiers, N_MODIFIER);
             p.tree.tokens!![word] = native_at;
         }
         p.last_function = 0 - 1;
         parse_function(p, parent, modifiers);
         if(p.last_function >= 0) {
-            library : _int64 = p.child(p.last_function, N_NATIVE_LIBRARY);
+            library : long = p.child(p.last_function, N_NATIVE_LIBRARY);
             p.tree.tokens!![library] = library_at;
         }
     }
@@ -247,17 +247,17 @@ def parse_native_block(p: parse_state, parent: _int64) {
  *      Java comparison: a `Linker.nativeLinker().downcallHandle(...)` per
  *      function; C#'s [DllImport("sdl")] on a block of declarations.
  */
-def parse_extern_block(p: parse_state, parent: _int64) {
+def parse_extern_block(p: parse_state, parent: long) {
     p.advance();                                    // extern
-    library_at : _int64 = p.position;
+    library_at : long = p.position;
     p.advance();                                    // "sdl"
-    opener : _int64 = p.position;
+    opener : long = p.position;
     if(p.expect(P_LBRACE, "`{` to begin the functions of the C library") == 0) { return; }
 
     while(!p.at(P_RBRACE) && !p.at(T_EOF)) {
         if(p.at(P_SEMICOLON)) { p.advance(); continue; }
-        before : _int64 = p.position;
-        modifiers : _int64 = parse_modifiers(p);
+        before : long = p.position;
+        modifiers : long = parse_modifiers(p);
         if(!p.at(K_DEF)) {
             p.error("only function declarations go in an `extern` block")
                 .with_label("expected `def name(parameters) : type;`")
@@ -269,7 +269,7 @@ def parse_extern_block(p: parse_state, parent: _int64) {
         p.last_function = 0 - 1;
         parse_function(p, parent, modifiers);
         if(p.last_function >= 0) {
-            library : _int64 = p.child(p.last_function, N_EXTERN_LIBRARY);
+            library : long = p.child(p.last_function, N_EXTERN_LIBRARY);
             p.tree.tokens!![library] = library_at;
         }
     }
@@ -280,19 +280,19 @@ def parse_extern_block(p: parse_state, parent: _int64) {
  * A `;` standing alone between the members of a class:
  *
  *      class c { def f() { }; }        the `;` after the `}`
- *      class c { n : _int64 = 0;; }    a second `;`
+ *      class c { n : long = 0;; }    a second `;`
  *
  * At the top of a file and inside a function body a lone `;` is allowed (an
  * empty declaration or statement), but not in a class: the C++ parser says
  * "expected method, class, or variable declaration" (grammar.md 2.5). The
  * habit comes from C++ and Java, where `};` ends a class or a struct.
  */
-def report_semicolon_in_class(p: parse_state, members: _int64) {
+def report_semicolon_in_class(p: parse_state, members: long) {
     // the N_MEMBERS node belongs to a class, an interface, an enum or a mutate block
     what : string = "class";
-    owner : _int64 = p.tree.parents!![members];
+    owner : long = p.tree.parents!![members];
     if(owner >= 0 && p.tree.kinds!![owner] == N_INTERFACE) { what = "interface"; }
-    after_block : _int64 = p.position > 0 && p.kinds[p.position - 1] == P_RBRACE;
+    after_block : long = p.position > 0 && p.kinds[p.position - 1] == P_RBRACE;
     note : string = "between the members of " + a_or_an_word(what) + " only declarations can stand: an empty one is not allowed there, unlike at the top of a file or in a function";
     if(after_block) { note = "a member that ends with `}` (a function, a class, an `init` block) needs no `;` after it"; }
     p.error("a `;` cannot stand alone in " + a_or_an_word(what))
@@ -314,12 +314,12 @@ def a_or_an_word(word: string) : string {
  * Nothing that can be declared starts with the current token. Say so, and for
  * the mistakes people actually make, say what to write instead.
  */
-def report_unexpected_declaration(p: parse_state, in_class: _int64) {
-    kind : _int64 = p.kind();
+def report_unexpected_declaration(p: parse_state, in_class: long) {
+    kind : long = p.kind();
     found := p.describe_current();
 
     if(kind >= T_KEYWORD && (p.peek(1) == P_COLON || p.peek(1) == P_INFER || p.peek(1) == P_LPAREN)) {
-        // `single : decimal;`  `get()`: a reserved word where a name was meant
+        // `single : double;`  `get()`: a reserved word where a name was meant
         word := p.current_text();
         p.error("`" + word + "` cannot be used as a name")
          .with_label("this word is reserved by the language")
@@ -350,7 +350,7 @@ def report_unexpected_declaration(p: parse_state, in_class: _int64) {
          .with_label("not inside a class")
          .with_help("put the block between the `{` and `}` of the class it initializes");
     } else if(kind == T_IDENTIFIER && p.peek(1) == T_IDENTIFIER) {
-        // `int count;`  `var total = 0;`: a type written first, as in C or Java
+        // `int_ref count;`  `var total = 0;`: a type written first, as in C or Java
         corrected := sharp_variable_text(p);
         d := p.error("a declaration is written name first, then the type")
          .with_label("this looks like a type in front of a name");
@@ -378,9 +378,9 @@ def report_unexpected_declaration(p: parse_state, in_class: _int64) {
  * After a mistake the rest of that declaration is skipped (to its `;` or past
  * its `{ ... }`) and parsing goes on with the next one.
  */
-def parse_declarations(p: parse_state, parent: _int64, in_class: _int64) {
+def parse_declarations(p: parse_state, parent: long, in_class: long) {
     while(!p.at_end() && !(in_class == 1 && p.at(P_RBRACE))) {
-        before : _int64 = p.position;
+        before : long = p.position;
 
         parse_declaration(p, parent, in_class);
 
@@ -398,15 +398,15 @@ def parse_declarations(p: parse_state, parent: _int64, in_class: _int64) {
 }
 
 /** module_decl:  mod std.io; */
-def parse_module(p: parse_state, parent: _int64) {
-    module : _int64 = p.child(parent, N_MODULE);
+def parse_module(p: parse_state, parent: long) {
+    module : long = p.child(parent, N_MODULE);
     p.advance();
     parse_dotted_names(p, module);
     p.expect(P_SEMICOLON, "`;` after the module name");
 }
 
 /** name { "." name }: each becomes an N_NAME child */
-def parse_dotted_names(p: parse_state, parent: _int64) {
+def parse_dotted_names(p: parse_state, parent: long) {
     p.child(parent, N_NAME);
     p.expect(T_IDENTIFIER, "a name");
     while(p.at(P_DOT) && p.peek(1) == T_IDENTIFIER) {
@@ -422,8 +422,8 @@ def parse_dotted_names(p: parse_state, parent: _int64) {
  *      import ( std.io, std.io.*, platform.kernel )
  *      import ( std.math ) as m
  */
-def parse_import(p: parse_state, parent: _int64) {
-    statement : _int64 = p.child(parent, N_IMPORT);
+def parse_import(p: parse_state, parent: long) {
+    statement : long = p.child(parent, N_IMPORT);
     p.advance();
     if(!p.at(P_LPAREN)) {
         // the one thing everybody writes first:  import std.io;
@@ -435,7 +435,7 @@ def parse_import(p: parse_state, parent: _int64) {
     p.advance();
 
     while(!p.at(P_RPAREN) && !p.at_end()) {
-        item : _int64 = p.child(statement, N_IMPORT_ITEM);
+        item : long = p.child(statement, N_IMPORT_ITEM);
         parse_dotted_names(p, item);
         if(p.at(P_DOT) && p.peek(1) == P_STAR) {
             p.advance();
@@ -461,9 +461,9 @@ def parse_import(p: parse_state, parent: _int64) {
  * The node's token is the NAME (not the word `class`): that is the place an
  * error about the class should point at.
  */
-def parse_class(p: parse_state, parent: _int64, modifiers: _int64, node_kind: _int64) {
+def parse_class(p: parse_state, parent: long, modifiers: long, node_kind: long) {
     p.advance();                                    // class / interface
-    declaration : _int64 = p.child(parent, node_kind);
+    declaration : long = p.child(parent, node_kind);
     attach_modifiers(p, declaration, modifiers);
     if(p.expect(T_IDENTIFIER, "the name of the class") == 0) { return; }
 
@@ -475,12 +475,12 @@ def parse_class(p: parse_state, parent: _int64, modifiers: _int64, node_kind: _i
 }
 
 /** [ "base" type ] [ ":" type { "," type } ] */
-def parse_base_and_interfaces(p: parse_state, declaration: _int64) {
+def parse_base_and_interfaces(p: parse_state, declaration: long) {
     // `extends a` / `implements i`: the Java words, reported and read as `base` / `:` (the habits package)
     while(p.at(T_IDENTIFIER) && parse_java_base_word(p, declaration) == 1) { }
 
     if(p.at(K_BASE)) {
-        base_class : _int64 = p.child(declaration, N_BASE);
+        base_class : long = p.child(declaration, N_BASE);
         p.advance();
         parse_type_name(p, base_class);
         // `base a base c`: one base class only (the habits package)
@@ -488,7 +488,7 @@ def parse_base_and_interfaces(p: parse_state, declaration: _int64) {
     }
 
     if(p.at(P_COLON)) {
-        interfaces : _int64 = p.child(declaration, N_INTERFACES);
+        interfaces : long = p.child(declaration, N_INTERFACES);
         p.advance();
         parse_type_name(p, interfaces);
         while(p.accept(P_COMMA) == 1) {
@@ -498,20 +498,20 @@ def parse_base_and_interfaces(p: parse_state, declaration: _int64) {
 }
 
 /** class_block: { members } */
-def parse_members(p: parse_state, declaration: _int64) {
-    members : _int64 = p.child(declaration, N_MEMBERS);
-    opener : _int64 = p.position;
+def parse_members(p: parse_state, declaration: long) {
+    members : long = p.child(declaration, N_MEMBERS);
+    opener : long = p.position;
     if(p.expect(P_LBRACE, "`{`") == 0) { return; }
     parse_declarations(p, members, 1);
     p.expect_closing(P_RBRACE, "`}` at the end of the class", opener);
 }
 
 /** generic_identifier_list:  <T, U base some_type>    (the current token is the `<`) */
-def parse_generic_parameters(p: parse_state, parent: _int64) {
-    list_node : _int64 = p.child(parent, N_GENERIC_PARAMETERS);
+def parse_generic_parameters(p: parse_state, parent: long) {
+    list_node : long = p.child(parent, N_GENERIC_PARAMETERS);
     p.advance();
     for( ;; ) {
-        parameter : _int64 = p.child(list_node, N_GENERIC_PARAMETER);
+        parameter : long = p.child(list_node, N_GENERIC_PARAMETER);
         p.expect(T_IDENTIFIER, "the name of a type parameter");
         if(p.accept(K_BASE) == 1) {
             parse_type(p, parameter);
@@ -522,8 +522,8 @@ def parse_generic_parameters(p: parse_state, parent: _int64) {
 }
 
 /** mutate_decl:  mutate list<T> base x : y { members }  - add members to an existing class */
-def parse_mutate(p: parse_state, parent: _int64) {
-    declaration : _int64 = p.child(parent, N_MUTATE);
+def parse_mutate(p: parse_state, parent: long) {
+    declaration : long = p.child(parent, N_MUTATE);
     p.advance();
     parse_type_name(p, declaration);
     parse_base_and_interfaces(p, declaration);
@@ -535,15 +535,15 @@ def parse_mutate(p: parse_state, parent: _int64) {
  *
  *      enum color { red, green = 5, blue }
  */
-def parse_enum(p: parse_state, parent: _int64, modifiers: _int64) {
+def parse_enum(p: parse_state, parent: long, modifiers: long) {
     p.advance();
-    declaration : _int64 = p.child(parent, N_ENUM);
+    declaration : long = p.child(parent, N_ENUM);
     attach_modifiers(p, declaration, modifiers);
     if(p.expect(T_IDENTIFIER, "the name of the enum") == 0) { return; }
     if(p.expect(P_LBRACE, "`{`") == 0) { return; }
 
     while(!p.at(P_RBRACE) && !p.at_end()) {
-        value : _int64 = p.child(declaration, N_ENUM_VALUE);
+        value : long = p.child(declaration, N_ENUM_VALUE);
         if(p.expect(T_IDENTIFIER, "the name of an enum value") == 0) { break; }
         if(p.accept(P_ASSIGN) == 1) {
             parse_expression_into(p, value);
@@ -565,9 +565,9 @@ def parse_enum(p: parse_state, parent: _int64, modifiers: _int64) {
  *
  * The node's token is the name (for an operator: the word `operator`).
  */
-def parse_function(p: parse_state, parent: _int64, modifiers: _int64) {
+def parse_function(p: parse_state, parent: long, modifiers: long) {
     p.advance();                                    // def
-    function : _int64 = p.child(parent, N_FUNCTION);
+    function : long = p.child(parent, N_FUNCTION);
     p.last_function = function;
     attach_modifiers(p, function, modifiers);
 
@@ -627,14 +627,14 @@ def parse_function(p: parse_state, parent: _int64, modifiers: _int64) {
  *      def shape.area(...)         an extension of shape
  *      def list<T>.second(...)     an extension of list<T>: `<T>` and then `.`
  */
-def extension_owner_follows(p: parse_state) : _int64 {
+def extension_owner_follows(p: parse_state) : long {
     if(!p.at(T_IDENTIFIER)) { return 0; }
 
-    ahead : _int64 = 1;
+    ahead : long = 1;
     if(p.peek(ahead) == P_LESS) {
-        depth : _int64 = 0;
+        depth : long = 0;
         for( ;; ) {
-            kind : _int64 = p.peek(ahead);
+            kind : long = p.peek(ahead);
             if(kind == P_LESS) { depth++; }
             else if(kind == P_GREATER) { depth--; }
             else if(kind == P_SHR) { depth -= 2; }
@@ -651,8 +651,8 @@ def extension_owner_follows(p: parse_state) : _int64 {
  * to, but not including, the last name before the `(` - that one is the
  * function. Becomes an N_TYPE_NAME child of the function.
  */
-def parse_extension_owner(p: parse_state, function: _int64) {
-    owner : _int64 = p.child(function, N_TYPE_NAME);
+def parse_extension_owner(p: parse_state, function: long) {
+    owner : long = p.child(function, N_TYPE_NAME);
     if(module_path_follows(p)) {
         parse_module_path(p, owner);
     }
@@ -675,12 +675,12 @@ def parse_extension_owner(p: parse_state, function: _int64) {
 }
 
 /** does `<...>` and then `(` start `ahead` tokens from here? (the type parameters of a generic function) */
-def function_generics_follow(p: parse_state, ahead: _int64) : _int64 {
+def function_generics_follow(p: parse_state, ahead: long) : long {
     if(p.peek(ahead) != P_LESS) { return 0; }
 
-    depth : _int64 = 0;
+    depth : long = 0;
     for( ;; ) {
-        kind : _int64 = p.peek(ahead);
+        kind : long = p.peek(ahead);
         if(kind == P_LESS) { depth++; }
         else if(kind == P_GREATER) { depth--; }
         else if(kind == P_SHR) { depth -= 2; }
@@ -692,9 +692,9 @@ def function_generics_follow(p: parse_state, ahead: _int64) : _int64 {
 }
 
 /** method_body: what follows the parameters of a `def` (see parse_function for the forms) */
-def parse_function_body(p: parse_state, function: _int64) {
+def parse_function_body(p: parse_state, function: long) {
     if(p.accept(P_COLON) == 1) {
-        result : _int64 = p.child(function, N_RETURN_TYPE);
+        result : long = p.child(function, N_RETURN_TYPE);
         if(p.at(K_SELF)) {
             p.child(result, N_SELF_RESULT);     // `: self` - it returns the object it was called on
             p.advance();
@@ -717,15 +717,15 @@ def parse_function_body(p: parse_state, function: _int64) {
 }
 
 /** = expression ;    := expression ;     (the current token is the `=` or `:=`) */
-def parse_expression_body(p: parse_state, function: _int64) {
-    body : _int64 = p.child(function, N_EXPRESSION_BODY);
+def parse_expression_body(p: parse_state, function: long) {
+    body : long = p.child(function, N_EXPRESSION_BODY);
     p.advance();
     parse_expression_into(p, body);
     p.expect(P_SEMICOLON, "`;` after the expression");
 }
 
 /** the body of a `def` is always in braces */
-def parse_required_block(p: parse_state, parent: _int64) {
+def parse_required_block(p: parse_state, parent: long) {
     if(p.at(P_LBRACE)) {
         parse_block(p, parent);
     } else {
@@ -739,8 +739,8 @@ def parse_required_block(p: parse_state, parent: _int64) {
  *      point(x: decimal, y: decimal) { ... }
  *      square(side: decimal) -> base(side, side) { ... }       calls the base class's constructor first
  */
-def parse_constructor(p: parse_state, parent: _int64, modifiers: _int64) {
-    constructor : _int64 = p.child(parent, N_CONSTRUCTOR);
+def parse_constructor(p: parse_state, parent: long, modifiers: long) {
+    constructor : long = p.child(parent, N_CONSTRUCTOR);
     attach_modifiers(p, constructor, modifiers);
     p.advance();                                    // the name
     parse_parameters(p, constructor);
@@ -749,8 +749,8 @@ def parse_constructor(p: parse_state, parent: _int64, modifiers: _int64) {
 }
 
 /** init_decl:  init { ... }    init(args) -> base(args) { ... } */
-def parse_init(p: parse_state, parent: _int64, modifiers: _int64) {
-    declaration : _int64 = p.child(parent, N_INIT);
+def parse_init(p: parse_state, parent: long, modifiers: long) {
+    declaration : long = p.child(parent, N_INIT);
     attach_modifiers(p, declaration, modifiers);
     p.advance();
     if(p.at(P_LPAREN)) {
@@ -761,9 +761,9 @@ def parse_init(p: parse_state, parent: _int64, modifiers: _int64) {
 }
 
 /** base_class_constructor:  -> base(args)   - only when it is there */
-def parse_base_call(p: parse_state, parent: _int64) {
+def parse_base_call(p: parse_state, parent: long) {
     if(p.at(P_ARROW) && p.peek(1) == K_BASE) {
-        call : _int64 = p.child(parent, N_BASE_CALL);
+        call : long = p.child(parent, N_BASE_CALL);
         p.advance();
         p.advance();
         parse_arguments(p, call);
@@ -791,24 +791,24 @@ def parse_base_call(p: parse_state, parent: _int64) {
  *                        and a call of a function named like them right after
  *                        a local declaration must not be mistaken for one.
  */
-def parse_variable(p: parse_state, parent: _int64, modifiers: _int64, with_accessors: _int64) {
-    variable : _int64 = parse_variable_names(p, parent, modifiers);
+def parse_variable(p: parse_state, parent: long, modifiers: long, with_accessors: long) {
+    variable : long = parse_variable_names(p, parent, modifiers);
     p.expect(P_SEMICOLON, "`;` at the end of the declaration");
 
     if(with_accessors == 1) {
-        for(i : _int64 = 0; i < 2; i++) {
-            ahead : _int64 = 0;
+        for(i : long = 0; i < 2; i++) {
+            ahead : long = 0;
             while(is_modifier(p.peek(ahead))) { ahead++; }
 
             if(p.peek(ahead) == K_GET) {
-                accessor_modifiers : _int64 = parse_modifiers(p);
-                getter : _int64 = p.child(variable, N_GETTER);
+                accessor_modifiers : long = parse_modifiers(p);
+                getter : long = p.child(variable, N_GETTER);
                 attach_modifiers(p, getter, accessor_modifiers);
                 p.advance();
                 parse_body(p, getter);
             } else if(p.peek(ahead) == K_SET) {
-                accessor_modifiers : _int64 = parse_modifiers(p);
-                setter : _int64 = p.child(variable, N_SETTER);
+                accessor_modifiers : long = parse_modifiers(p);
+                setter : long = p.child(variable, N_SETTER);
                 attach_modifiers(p, setter, accessor_modifiers);
                 p.advance();
                 p.child(setter, N_NAME);
@@ -828,15 +828,15 @@ def parse_variable(p: parse_state, parent: _int64, modifiers: _int64, with_acces
  *
  * @return the first variable
  */
-def parse_variable_names(p: parse_state, parent: _int64, modifiers: _int64) : _int64 {
-    localized_at : _int64 = 0 - 1;
+def parse_variable_names(p: parse_state, parent: long, modifiers: long) : long {
+    localized_at : long = 0 - 1;
     if(p.at(K_LOCALIZED)) {
         localized_at = p.position;
         p.advance();
     }
 
-    injection : _int64 = parse_inject(p);
-    variable : _int64 = p.child(parent, N_VARIABLE);
+    injection : long = parse_inject(p);
+    variable : long = p.child(parent, N_VARIABLE);
     attach_modifiers(p, variable, modifiers);
     if(localized_at >= 0) {
         p.tree.add_child(variable, N_MODIFIER, localized_at);
@@ -856,8 +856,8 @@ def parse_variable_names(p: parse_state, parent: _int64, modifiers: _int64) : _i
     }
 
     while(p.accept(P_COMMA) == 1) {
-        more_inject : _int64 = parse_inject(p);
-        more : _int64 = p.child(variable, N_VARIABLE);
+        more_inject : long = parse_inject(p);
+        more : long = p.child(variable, N_VARIABLE);
         if(more_inject >= 0) {
             p.tree.append(more, more_inject);
         }
@@ -870,8 +870,8 @@ def parse_variable_names(p: parse_state, parent: _int64, modifiers: _int64) : _i
 }
 
 /** = value    := value     (the current token is the `=` or `:=`) */
-def parse_initializer(p: parse_state, variable: _int64) {
-    initializer : _int64 = p.child(variable, N_INITIALIZER);
+def parse_initializer(p: parse_state, variable: long) {
+    initializer : long = p.child(variable, N_INITIALIZER);
     p.advance();
     parse_expression_into(p, initializer);
 }
@@ -880,12 +880,12 @@ def parse_initializer(p: parse_state, variable: _int64) {
  * inject_request:  inject   inject(component)   - "fill this in from the dependency injection system"
  * @return an N_INJECT node without a parent, or -1 when the word is not there
  */
-def parse_inject(p: parse_state) : _int64 {
+def parse_inject(p: parse_state) : long {
     if(!p.at(K_INJECT)) {
         return 0 - 1;
     }
 
-    injection : _int64 = p.node(N_INJECT);
+    injection : long = p.node(N_INJECT);
     p.advance();
     if(p.accept(P_LPAREN) == 1) {
         p.child(injection, N_NAME);
@@ -896,8 +896,8 @@ def parse_inject(p: parse_state) : _int64 {
 }
 
 /** alias_decl:  alias list<string> as names;    (also a statement) */
-def parse_alias(p: parse_state, parent: _int64, modifiers: _int64) {
-    alias_node : _int64 = p.child(parent, N_ALIAS);
+def parse_alias(p: parse_state, parent: long, modifiers: long) {
+    alias_node : long = p.child(parent, N_ALIAS);
     attach_modifiers(p, alias_node, modifiers);
     p.advance();
     parse_type(p, alias_node);
@@ -915,8 +915,8 @@ def parse_alias(p: parse_state, parent: _int64, modifiers: _int64) {
  *          factory("fresh") { new session() }      a new object every time
  *      }
  */
-def parse_component(p: parse_state, parent: _int64) {
-    declaration : _int64 = p.child(parent, N_COMPONENT);
+def parse_component(p: parse_state, parent: long) {
+    declaration : long = p.child(parent, N_COMPONENT);
     p.advance();
     if(p.at(T_IDENTIFIER)) {
         p.child(declaration, N_NAME);
@@ -925,7 +925,7 @@ def parse_component(p: parse_state, parent: _int64) {
 
     p.expect(P_LBRACE, "`{`");
     while(p.at(K_SINGLE) || p.at(K_FACTORY)) {
-        entry : _int64 = p.child(declaration, N_COMPONENT_TYPE);
+        entry : long = p.child(declaration, N_COMPONENT_TYPE);
         p.advance();
         if(p.accept(P_LPAREN) == 1) {
             p.child(entry, N_LITERAL);
@@ -944,8 +944,8 @@ def parse_component(p: parse_state, parent: _int64) {
  *
  *      obfuscate -keep { "std", main.start, point.move(decimal, decimal) }
  */
-def parse_obfuscate(p: parse_state, parent: _int64) {
-    declaration : _int64 = p.child(parent, N_OBFUSCATE);
+def parse_obfuscate(p: parse_state, parent: long) {
+    declaration : long = p.child(parent, N_OBFUSCATE);
     p.advance();
     if(p.accept(P_MINUS) == 1) {
         p.child(declaration, N_NAME);
@@ -954,14 +954,14 @@ def parse_obfuscate(p: parse_state, parent: _int64) {
 
     p.expect(P_LBRACE, "`{`");
     while(!p.at(P_RBRACE) && !p.at_end()) {
-        element : _int64 = p.child(declaration, N_OBFUSCATE_ELEMENT);
+        element : long = p.child(declaration, N_OBFUSCATE_ELEMENT);
         if(p.at(T_STRING)) {
             p.child(element, N_LITERAL);
             p.advance();
         } else {
             parse_type(p, element);
             if(p.at(P_LPAREN)) {
-                parameters : _int64 = p.child(element, N_PARAMETERS);
+                parameters : long = p.child(element, N_PARAMETERS);
                 p.advance();
                 while(!p.at(P_RPAREN) && !p.at_end()) {
                     parse_optionally_named_parameter(p, parameters);
@@ -982,9 +982,9 @@ def parse_obfuscate(p: parse_state, parent: _int64) {
  *      p.tree          the syntax tree; node 0 is the N_FILE
  *      p.errors        what was wrong (diagnostics), empty when nothing was
  */
-def parse_source(file: string, source: _int8[]) : parse_state {
+def parse_source(file: string, source: char[]) : parse_state {
     p := new parse_state(file, source, scan(source));
-    root : _int64 = p.node(N_FILE);
+    root : long = p.node(N_FILE);
     try {
         parse_declarations(p, root, 0);
     } catch(e: stack_overflow_exception) {

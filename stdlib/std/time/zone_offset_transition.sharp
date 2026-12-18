@@ -18,18 +18,18 @@ mod std.time;
  * A transition is immutable. It knows only the moment and the two offsets.
  */
 class zone_offset_transition {
-    private at : _int64;
+    private at : long;
     private before : zone_offset;
     private later : zone_offset;
 
-    zone_offset_transition(epoch_second: _int64, offset_before: zone_offset, offset_after: zone_offset) {
+    zone_offset_transition(epoch_second: long, offset_before: zone_offset, offset_after: zone_offset) {
         at = epoch_second;
         before = offset_before;
         later = offset_after;
     }
 
     /** the moment of the change, in seconds since 1970-01-01T00:00:00Z */
-    def epoch_second() : decimal { return at; }
+    def epoch_second() : double { return at; }
 
     /** the moment of the change */
     def instant() : instant { return instant.of_epoch_second(at); }
@@ -65,7 +65,7 @@ class zone_offset_transition {
         return !operator==(other);
     }
 
-    override def hash_code() : _int64 {
+    override def hash_code() : long {
         return at * 31 + before.hash_code() * 7 + later.hash_code();
     }
 

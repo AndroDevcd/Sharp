@@ -10,47 +10,47 @@ import ( std.testing )
  * std/hash_map.sharp, std/hash_table.sharp and std/dictionary.sharp.
  */
 
-def ascending(a: int, b: int) : decimal { return a.value - b.value; }
+def ascending(a: int_ref, b: int_ref) : double { return a.value - b.value; }
 
 /** "1,2,3" for a list of ints */
-def join(items: list<int>) : string {
+def join(items: list<int_ref>) : string {
     text := "";
-    for(i : decimal = 0; i < items.size(); i++) {
+    for(i : double = 0; i < items.size(); i++) {
         if(i > 0) text = text + ",";
         text = text + items.at(i);
     }
     return text;
 }
 
-def list_of(a: decimal, b: decimal, c: decimal, d: decimal) : list<int> {
-    result := new list<int>();
-    result.add(new int(a)); result.add(new int(b)); result.add(new int(c)); result.add(new int(d));
+def list_of(a: double, b: double, c: double, d: double) : list<int_ref> {
+    result := new list<int_ref>();
+    result.add(new int_ref(a)); result.add(new int_ref(b)); result.add(new int_ref(c)); result.add(new int_ref(d));
     return result;
 }
 
 class card {
-    rank : decimal;
+    rank : double;
     label : string;
-    card(rank: decimal, label: string) { self->rank = rank; self->label = label; }
+    card(rank: double, label: string) { self->rank = rank; self->label = label; }
 }
 
-def by_rank(a: card, b: card) : decimal { return a.rank - b.rank; }
+def by_rank(a: card, b: card) : double { return a.rank - b.rank; }
 
 /** 1,2,3,4 with 5,6,7,8 appended by add_all, then an empty list, then itself: 16 elements */
-def doubled_target() : list<int> {
+def doubled_target() : list<int_ref> {
     target := list_of(1, 2, 3, 4);
     target.add_all(list_of(5, 6, 7, 8));
-    target.add_all(new list<int>());
+    target.add_all(new list<int_ref>());
     target.add_all(target);
     return target;
 }
 
 tests "suite.library.collections.std_fixes" {
     tests "list" {
-        empty : list<int>;
-        l : list<int>;
+        empty : list<int_ref>;
+        l : list<int_ref>;
         before_each {
-            empty = new list<int>();
+            empty = new list<int_ref>();
             l = list_of(4, 7, 4, 9);
         }
 
@@ -107,7 +107,7 @@ tests "suite.library.collections.std_fixes" {
 
         test "list sort is stable" {
             order := "";
-            for(i : decimal = 0; i < 4; i++) order = order + cards.at(i).label;
+            for(i : double = 0; i < 4; i++) order = order + cards.at(i).label;
             expect(order).should_be("bdac");
         }
         test "list<card> contains is by identity" { expect_false(cards.contains(new card(1, "b"))); }
@@ -116,15 +116,15 @@ tests "suite.library.collections.std_fixes" {
 
     // 5000 pseudo random numbers
     tests "list_sort_5000" {
-        big : list<int>;
-        sum_before : decimal;
+        big : list<int_ref>;
+        sum_before : double;
         before_each {
-            big = new list<int>();
-            seed : decimal = 4242;
+            big = new list<int_ref>();
+            seed : double = 4242;
             sum_before = 0;
-            for(i : decimal = 0; i < 5000; i++) {
+            for(i : double = 0; i < 5000; i++) {
                 seed = (seed * 7919 + 104729) % 1000003;
-                big.add(new int(seed));
+                big.add(new int_ref(seed));
                 sum_before += seed;
             }
             big.sort(ascending);
@@ -132,13 +132,13 @@ tests "suite.library.collections.std_fixes" {
 
         test "list sort 5000: size" { expect(big.size()).should_be(5000); }
         test "list sort 5000: ascending" {
-            for(i : decimal = 1; i < 5000; i++) {
+            for(i : double = 1; i < 5000; i++) {
                 expect(big.at(i).value).named("element " + i).should_be_at_least(big.at(i - 1).value);
             }
         }
         test "list sort 5000: nothing lost" {
-            sum_after : decimal = 0;
-            for(i : decimal = 0; i < 5000; i++) sum_after += big.at(i).value;
+            sum_after : double = 0;
+            for(i : double = 0; i < 5000; i++) sum_after += big.at(i).value;
             expect(sum_after).should_be(sum_before);
         }
         test "list sort 5000: add still works" {
@@ -156,7 +156,7 @@ tests "suite.library.collections.std_fixes" {
     test "list add_all of an empty list" {
         target := list_of(1, 2, 3, 4);
         target.add_all(list_of(5, 6, 7, 8));
-        target.add_all(new list<int>());
+        target.add_all(new list<int_ref>());
         expect(target.size()).should_be(8);
     }
     test "list add_all of itself" { expect(doubled_target().size()).should_be(16); }
@@ -172,8 +172,8 @@ tests "suite.library.collections.std_fixes" {
     }
 
     tests "synced_list" {
-        s : synced_list<int>;
-        before_each { s = new synced_list<int>(); }
+        s : synced_list<int_ref>;
+        before_each { s = new synced_list<int_ref>(); }
 
         test "synced is_empty yes" { expect(s.is_empty()); }
 
@@ -196,7 +196,7 @@ tests "suite.library.collections.std_fixes" {
                     expect(s.last().value).named("last").should_be(10);
                 }
                 test "synced add_all of an empty list" {
-                    s.add_all(new list<int>());
+                    s.add_all(new list<int_ref>());
                     expect(s.size()).should_be(6);
                 }
                 test "synced to_list" { expect(join(s.to_list())).should_be("3,5,7,8,9,10"); }
@@ -207,7 +207,7 @@ tests "suite.library.collections.std_fixes" {
                 }
                 // past the first storage array (10 slots)
                 test "synced grown" {
-                    for(i : decimal = 0; i < 300; i++) s.add(i);
+                    for(i : double = 0; i < 300; i++) s.add(i);
                     expect(s.size()).named("size").should_be(306);
                     expect(s.last().value).named("last").should_be(299);
                 }
@@ -216,8 +216,8 @@ tests "suite.library.collections.std_fixes" {
     }
 
     tests "hash_map" {
-        m : hash_map<string, int>;
-        before_each { m = new hash_map<string, int>(); }
+        m : hash_map<string, int_ref>;
+        before_each { m = new hash_map<string, int_ref>(); }
 
         test "map is_empty yes" { expect_true(m.is_empty()); }
 
@@ -245,7 +245,7 @@ tests "suite.library.collections.std_fixes" {
                 test "map keys" { expect(m.keys().size()).should_be(2); }
                 test "map values, and their sum" {
                     expect(m.values().size()).should_be(2);
-                    sum : decimal = 0;
+                    sum : double = 0;
                     foreach(x in m.values()) { sum += x.value; }
                     expect(sum).named("sum").should_be(4);
                 }
@@ -253,7 +253,7 @@ tests "suite.library.collections.std_fixes" {
                     entries := m.entries();
                     expect(entries.size()).should_be(2);
                     seen := "";
-                    sum : decimal = 0;
+                    sum : double = 0;
                     foreach(e in entries) {
                         if(e.key == "a") seen = seen + "a";
                         if(e.key == "c") seen = seen + "c";
@@ -268,9 +268,9 @@ tests "suite.library.collections.std_fixes" {
 
     // keys in one bucket (1, 129, 257 with 128 buckets): remove from the middle, the end, the front
     tests "one_bucket" {
-        chain : hash_map<int, string>;
+        chain : hash_map<int_ref, string>;
         before_each {
-            chain = new hash_map<int, string>();
+            chain = new hash_map<int_ref, string>();
             chain.put(1, "one"); chain.put(129, "two"); chain.put(257, "three");
         }
 
@@ -296,16 +296,16 @@ tests "suite.library.collections.std_fixes" {
 
     // growth: 4 buckets, 2000 entries; every key must still be found
     tests "map_growth" {
-        big : hash_map<int, int>;
+        big : hash_map<int_ref, int_ref>;
         before_each {
-            capacity : int = 4;
-            big = new hash_map<int, int>(capacity);
-            for(i : decimal = 0; i < 2000; i++) big.put(i * 3, i);
+            capacity : int_ref = 4;
+            big = new hash_map<int_ref, int_ref>(capacity);
+            for(i : double = 0; i < 2000; i++) big.put(i * 3, i);
         }
 
         test "map growth: size" { expect(big.size()).should_be(2000); }
         test "map growth: every key found" {
-            for(i : decimal = 0; i < 2000; i++) {
+            for(i : double = 0; i < 2000; i++) {
                 found := big.at(i * 3);
                 expect_not_null(found);
                 expect(found!!.value).named("key " + (i * 3)).should_be(i);
@@ -313,7 +313,7 @@ tests "suite.library.collections.std_fixes" {
         }
         test "map growth: a key between" { expect_null(big.at(4)); }
         test "map growth: after 1000 removes" {
-            for(i : decimal = 0; i < 2000; i += 2) big.remove(i * 3);
+            for(i : double = 0; i < 2000; i += 2) big.remove(i * 3);
             expect(big.size()).named("size").should_be(1000);
             expect_null(big.at(6));                                  // a removed key
             expect(big.at(9)!!.value).named("a kept key").should_be(3);
@@ -327,8 +327,8 @@ tests "suite.library.collections.std_fixes" {
     }
 
     tests "hash_table" {
-        t : hash_table<string, int>;
-        before_each { t = new hash_table<string, int>(); }
+        t : hash_table<string, int_ref>;
+        before_each { t = new hash_table<string, int_ref>(); }
 
         test "table put new, then existing" {
             expect_true(t.put("ann", 31));
@@ -351,7 +351,7 @@ tests "suite.library.collections.std_fixes" {
 
                 test "table keys" { expect(t.keys().size()).should_be(2); }
                 test "table values" {
-                    sum : decimal = 0;
+                    sum : double = 0;
                     foreach(x in t.values()) { sum += x.value; }
                     expect(sum).should_be(77);
                 }
@@ -365,10 +365,10 @@ tests "suite.library.collections.std_fixes" {
         }
 
         test "table 1000: size, every key found, clear" {
-            numbers := new hash_table<int, int>();
-            for(i : decimal = 0; i < 1000; i++) numbers.put(i, i * 2);
+            numbers := new hash_table<int_ref, int_ref>();
+            for(i : double = 0; i < 1000; i++) numbers.put(i, i * 2);
             expect(numbers.size()).named("size").should_be(1000);
-            for(i : decimal = 0; i < 1000; i++) {
+            for(i : double = 0; i < 1000; i++) {
                 expect(numbers.at(i)!!.value).named("key " + i).should_be(i * 2);
             }
             numbers.clear();
@@ -377,14 +377,14 @@ tests "suite.library.collections.std_fixes" {
     }
 
     tests "dictionary" {
-        ages : dictionary<string, int>;
+        ages : dictionary<string, int_ref>;
         before_each { ages = { "ann" : 31, "bob" : 45, "cid" : 27 }; }
 
         test "dict size" { expect(ages.size()).should_be(3); }
         test "dict is_empty" { expect_false(ages.is_empty()); }
         test "dict foreach" {
             names := "";
-            total : decimal = 0;
+            total : double = 0;
             foreach(entry in ages) {
                 names = names + entry.first + " ";
                 total += entry.second;
@@ -399,10 +399,10 @@ tests "suite.library.collections.std_fixes" {
 
     // an empty literal can be built (it used to throw in the constructor)
     test "empty dict" {
-        none := { as <string, int> : };
+        none := { as <string, int_ref> : };
         expect(none.size()).named("size").should_be(0);
         expect(none.is_empty(), "is_empty");
-        visited : decimal = 0;
+        visited : double = 0;
         foreach(entry in none) { visited++; }
         expect(visited).named("foreach").should_be(0);
     }

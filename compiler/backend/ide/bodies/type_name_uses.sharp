@@ -43,15 +43,15 @@ def add_type_name_uses(job: bodies_job, types: ide_types, bodies: file_bodies, w
 
     if(t.form == TYPE_NAMED && t.node >= 0 && t.declaration != null && t.unit == bodies.file.unit) {
         tree := t.unit.parsed!!.tree;
-        token : _int64 = type_name_token(tree, t.node);
+        token : long = type_name_token(tree, t.node);
         if(token >= 0) {
             declared : sharp_declaration = t.declaration!!;
             add_use(bodies, token, 1, job.files.index_of(declared.unit), declared.node, written_type_id(types, t));
         }
     }
 
-    for(i : _int64 = 0; i < t.arguments.size(); i++) { add_type_name_uses(job, types, bodies, t.arguments.at(i)); }
-    for(i : _int64 = 0; i < t.parameters.size(); i++) { add_type_name_uses(job, types, bodies, t.parameters.at(i)); }
+    for(i : long = 0; i < t.arguments.size(); i++) { add_type_name_uses(job, types, bodies, t.arguments.at(i)); }
+    for(i : long = 0; i < t.parameters.size(); i++) { add_type_name_uses(job, types, bodies, t.parameters.at(i)); }
     add_type_name_uses(job, types, bodies, t.result);
 }
 
@@ -60,21 +60,21 @@ def add_body_type_uses(prog: sharp_program, job: bodies_job, types: ide_types, b
     declared := prog.file_of(bodies.file.unit);
     if(declared == null || declared!!.body_types == null) { return; }
     slots : sharp_type[]? = declared!!.body_types!!;
-    for(i : _int64 = 0; i < sizeof(slots); i++) {
+    for(i : long = 0; i < sizeof(slots); i++) {
         if(slots!![i] != null) { add_type_name_uses(job, types, bodies, slots!![i]); }
     }
 }
 
 /** every type written in the declarations of the program, for the files that were asked for */
 def add_declared_type_uses(prog: sharp_program, job: bodies_job, types: ide_types) {
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+    for(i : long = 0; i < prog.module_list.size(); i++) {
         module := prog.module_list.at(i);
-        for(j : _int64 = 0; j < module.fields.size(); j++) { add_field_type_uses(job, types, module.fields.at(j)); }
-        for(j : _int64 = 0; j < module.functions.size(); j++) {
+        for(j : long = 0; j < module.fields.size(); j++) { add_field_type_uses(job, types, module.fields.at(j)); }
+        for(j : long = 0; j < module.functions.size(); j++) {
             if(module.functions.at(j).owner == null) { add_function_type_uses(job, types, module.functions.at(j)); }
         }
-        for(j : _int64 = 0; j < module.aliases.size(); j++) { add_alias_type_uses(job, types, module.aliases.at(j)); }
-        for(j : _int64 = 0; j < module.classes.size(); j++) { add_class_type_uses(job, types, module.classes.at(j)); }
+        for(j : long = 0; j < module.aliases.size(); j++) { add_alias_type_uses(job, types, module.aliases.at(j)); }
+        for(j : long = 0; j < module.classes.size(); j++) { add_class_type_uses(job, types, module.classes.at(j)); }
     }
 }
 
@@ -82,18 +82,18 @@ private def add_class_type_uses(job: bodies_job, types: ide_types, declared: sha
     slot := job.slot_of(declared.unit);
     if(slot != null) {
         add_type_name_uses(job, types, slot!!, declared.base_type);
-        for(i : _int64 = 0; i < declared.interface_types.size(); i++) {
+        for(i : long = 0; i < declared.interface_types.size(); i++) {
             add_type_name_uses(job, types, slot!!, declared.interface_types.at(i));
         }
-        for(i : _int64 = 0; i < declared.type_parameters.size(); i++) {
+        for(i : long = 0; i < declared.type_parameters.size(); i++) {
             add_type_name_uses(job, types, slot!!, declared.type_parameters.at(i).constraint);
         }
     }
-    for(i : _int64 = 0; i < declared.fields.size(); i++) { add_field_type_uses(job, types, declared.fields.at(i)); }
-    for(i : _int64 = 0; i < declared.functions.size(); i++) { add_function_type_uses(job, types, declared.functions.at(i)); }
-    for(i : _int64 = 0; i < declared.constructors.size(); i++) { add_function_type_uses(job, types, declared.constructors.at(i)); }
-    for(i : _int64 = 0; i < declared.aliases.size(); i++) { add_alias_type_uses(job, types, declared.aliases.at(i)); }
-    for(i : _int64 = 0; i < declared.classes.size(); i++) { add_class_type_uses(job, types, declared.classes.at(i)); }
+    for(i : long = 0; i < declared.fields.size(); i++) { add_field_type_uses(job, types, declared.fields.at(i)); }
+    for(i : long = 0; i < declared.functions.size(); i++) { add_function_type_uses(job, types, declared.functions.at(i)); }
+    for(i : long = 0; i < declared.constructors.size(); i++) { add_function_type_uses(job, types, declared.constructors.at(i)); }
+    for(i : long = 0; i < declared.aliases.size(); i++) { add_alias_type_uses(job, types, declared.aliases.at(i)); }
+    for(i : long = 0; i < declared.classes.size(); i++) { add_class_type_uses(job, types, declared.classes.at(i)); }
 }
 
 private def add_field_type_uses(job: bodies_job, types: ide_types, field: sharp_field) {
@@ -109,7 +109,7 @@ private def add_alias_type_uses(job: bodies_job, types: ide_types, synonym: shar
 private def add_function_type_uses(job: bodies_job, types: ide_types, function: sharp_function) {
     slot := job.slot_of(function.unit);
     if(slot == null) { return; }
-    for(i : _int64 = 0; i < function.parameters.size(); i++) {
+    for(i : long = 0; i < function.parameters.size(); i++) {
         add_type_name_uses(job, types, slot!!, function.parameters.at(i).type);
     }
     add_type_name_uses(job, types, slot!!, function.return_type);

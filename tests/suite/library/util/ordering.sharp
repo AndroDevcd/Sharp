@@ -9,9 +9,9 @@ import ( std.testing, std.util )
 
 class person {
     name : string = "";
-    age : decimal = 0;
+    age : double = 0;
 
-    person(name: string, age: decimal) {
+    person(name: string, age: double) {
         self->name = name;
         self->age = age;
     }
@@ -20,7 +20,7 @@ class person {
 /* the names of the people in an array, joined with commas */
 def names_of(people: person[]): string {
     text : string = "";
-    for(i : decimal = 0; i < sizeof(people); i++) {
+    for(i : double = 0; i < sizeof(people); i++) {
         if(i > 0) text = text + ",";
         text = text + people[i].name;
     }
@@ -29,7 +29,7 @@ def names_of(people: person[]): string {
 
 def join(words: string[]): string {
     text : string = "";
-    for(i : decimal = 0; i < sizeof(words); i++) {
+    for(i : double = 0; i < sizeof(words); i++) {
         if(i > 0) text = text + ",";
         text = text + words[i];
     }
@@ -40,9 +40,9 @@ def join(words: string[]): string {
 def values_of(r: range): string {
     text : string = "";
     numbers := r.to_array();
-    for(i : decimal = 0; i < sizeof(numbers); i++) {
+    for(i : double = 0; i < sizeof(numbers); i++) {
         if(i > 0) text = text + " ";
-        shown : int = numbers[i];
+        shown : int_ref = numbers[i];
         text = text + shown;
     }
     return text;
@@ -69,14 +69,14 @@ def some_words() : string[] {
     return words;
 }
 
-def some_ints() : int[] {
-    numbers := new int[6];
-    numbers[0] = new int(5);
-    numbers[1] = new int(0 - 3);
-    numbers[2] = new int(12);
-    numbers[3] = new int(0);
-    numbers[4] = new int(5);
-    numbers[5] = new int(7);
+def some_ints() : int_ref[] {
+    numbers := new int_ref[6];
+    numbers[0] = new int_ref(5);
+    numbers[1] = new int_ref(0 - 3);
+    numbers[2] = new int_ref(12);
+    numbers[3] = new int_ref(0);
+    numbers[4] = new int_ref(5);
+    numbers[5] = new int_ref(7);
     return numbers;
 }
 
@@ -103,8 +103,8 @@ tests "suite.library.util.ordering" {
         test "to_string" { expect(r.to_string()!!).should_be("1..5"); }
 
         test "foreach visits every value, summing to 15" {
-            total : decimal = 0;
-            rounds : decimal = 0;
+            total : double = 0;
+            rounds : double = 0;
             foreach(i in r) {
                 total += i;
                 rounds++;
@@ -156,7 +156,7 @@ tests "suite.library.util.ordering" {
         test "until with equal bounds is empty" { expect(range.until(3, 3).size()).should_be(0); }
         test "indices(0) is empty" { expect(range.indices(0).size()).should_be(0); }
         test "foreach over an empty range does not run" {
-            rounds : decimal = 0;
+            rounds : double = 0;
             foreach(i in nothing) {
                 rounds++;
             }
@@ -179,7 +179,7 @@ tests "suite.library.util.ordering" {
 
         test "for_each" {
             collected := new counter();
-            r.for_each({ v: decimal -> collected.add(v * 10); });
+            r.for_each({ v: double -> collected.add(v * 10); });
             expect(collected.value).should_be(150);
         }
 
@@ -205,9 +205,9 @@ tests "suite.library.util.ordering" {
         twin : person;
         people : person[];
         before_each {
-            by_age = comparator<person>.by_key({ p: person -> (decimal) return p.age; });
+            by_age = comparator<person>.by_key({ p: person -> (double) return p.age; });
             by_name = comparator<person>.by_text({ p: person -> (string) return p.name; });
-            by_name_length = new comparator<person>({ a: person, b: person -> (decimal) return a.name.size() - b.name.size(); });
+            by_name_length = new comparator<person>({ a: person, b: person -> (double) return a.name.size() - b.name.size(); });
             young = new person("young", 10);
             old = new person("old", 90);
             twin = new person("twin", 10);
@@ -267,7 +267,7 @@ tests "suite.library.util.ordering" {
             expect(names_of(people)).should_be("dora,cleo,eve,adam,bert");
         }
         test "then_by_key" {
-            by_name_length.then_by_key({ p: person -> (decimal) return p.age; }).sort(people);
+            by_name_length.then_by_key({ p: person -> (double) return p.age; }).sort(people);
             expect(names_of(people)).should_be("eve,bert,adam,dora,cleo");
         }
         test "then_by_text" {
@@ -369,29 +369,29 @@ tests "suite.library.util.ordering" {
         }
         test "ints: binary_search" {
             numbers := some_ints();
-            seven : int = 7;
+            seven : int_ref = 7;
             comparators.ints().sort(numbers);
             expect(comparators.ints().binary_search(numbers, seven)).should_be(4);
         }
 
         test "doubles sorted" {
-            fractions := new double[3];
-            fractions[0] = new double(2.5);
-            fractions[1] = new double(0 - 0.5);
-            fractions[2] = new double(1.25);
+            fractions := new double_ref[3];
+            fractions[0] = new double_ref(2.5);
+            fractions[1] = new double_ref(0 - 0.5);
+            fractions[2] = new double_ref(1.25);
             comparators.doubles().sort(fractions);
             expect(fractions[0].value).named("doubles: smallest").should_be(0 - 0.5);
             expect(fractions[2].value).named("doubles: largest").should_be(2.5);
         }
 
         test "longs" {
-            big_one : long = 5000000000;
-            small_one : long = 7;
+            big_one : long_ref = 5000000000;
+            small_one : long_ref = 7;
             expect_true(comparators.longs().compare(small_one, big_one) < 0);
         }
         test "chars" {
-            letter_a : char = 'a';
-            letter_b : char = 'b';
+            letter_a : char_ref = 'a';
+            letter_b : char_ref = 'b';
             expect_true(comparators.chars().compare(letter_a, letter_b) < 0);
         }
         test "bools: false before true" {

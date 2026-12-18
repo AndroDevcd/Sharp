@@ -31,7 +31,7 @@ import (
  */
 
 /** the position helper for a file that a diagnostic names */
-def positions_for(files: ide_files, path: string, source: _int8[], table: token_table) : file_positions {
+def positions_for(files: ide_files, path: string, source: char[], table: token_table) : file_positions {
     known := files.of_path(path);
     if(known != null && known!!.is_readable()) { return known!!.positions(); }
     return new file_positions(source, table, needs_offset_map(source));
@@ -62,17 +62,17 @@ def write_diagnostic(w: json_writer, files: ide_files, d: diagnostic) {
 
     w.key(KEY_NOTES);
     w.begin_array();
-    for(i : _int64 = 0; i < d.notes.size(); i++) { w.text(d.notes.at(i)); }
+    for(i : long = 0; i < d.notes.size(); i++) { w.text(d.notes.at(i)); }
     w.end_array();
 
     w.key(KEY_HELPS);
     w.begin_array();
-    for(i : _int64 = 0; i < d.helps.size(); i++) { w.text(d.helps.at(i)); }
+    for(i : long = 0; i < d.helps.size(); i++) { w.text(d.helps.at(i)); }
     w.end_array();
 
     w.key(KEY_RELATED);
     w.begin_array();
-    for(i : _int64 = 0; i < d.related.size(); i++) {
+    for(i : long = 0; i < d.related.size(); i++) {
         r : related_place = d.related.at(i);
         spot : place = place_in(positions_for(files, r.file, r.source, r.table), r.from, r.to);
         w.begin_object();
@@ -88,7 +88,7 @@ def write_diagnostic(w: json_writer, files: ide_files, d: diagnostic) {
         positions := positions_for(files, d.file, d.source, d.table);
         w.key(KEY_FIXES);
         w.begin_array();
-        for(i : _int64 = 0; i < d.repairs!!.size(); i++) {
+        for(i : long = 0; i < d.repairs!!.size(); i++) {
             fix : repair = d.repairs!!.at(i);
             spot : place = place_in(positions, fix.from, fix.to);
             w.begin_object();

@@ -13,22 +13,22 @@ import ( std.testing, std.io, std.net, std.data, std.time, suite.library.net.htt
 class tls_rig {
     static last_host : string = "";
     static last_protocol : string = "";
-    static last_version : decimal = 0;
-    static failures : decimal = 0;
+    static last_version : double = 0;
+    static failures : double = 0;
     static problem : string = "";
-    static served : decimal = 0;
+    static served : double = 0;
 }
 
 class tls_count {
-    n : _int64;
-    tls_count(n: _int64) { self->n = n; }
+    n : long;
+    tls_count(n: long) { self->n = n; }
 }
 
 /** accepts `n` connections, one after another, and echoes everything each sends until it closes; a client that fails its handshake is counted and the next one served */
 def echo_worker(args: object[]) : int {
     server := args[0] as tls_server;
-    many : _int64 = (args[1] as tls_count).n;
-    for(i : _int64 = 0; i < many; i++) {
+    many : long = (args[1] as tls_count).n;
+    for(i : long = 0; i < many; i++) {
         line : tls_socket? = null;
         try {
             line = server.accept();
@@ -52,7 +52,7 @@ def echo_worker(args: object[]) : int {
     return 0;
 }
 
-def start_echo(server: tls_server, many: _int64) : thread {
+def start_echo(server: tls_server, many: long) : thread {
     worker := new thread("tls echo", 1, echo_worker);
     worker.start(new object[] { server, new tls_count(many) });
     return worker;
@@ -72,17 +72,17 @@ def client_of(server: tls_server, host: string) : tls_socket {
     return tls_socket.over(tcp_socket.connect("127.0.0.1", server.port()), host);
 }
 
-def bytes_of_size(n: _int64) : _int8[] {
-    made := new _int8[n];
-    for(i : _int64 = 0; i < n; i++) { made[i] = ((i * 31 + (i >> 8)) & 0xFF) as _int8; }
+def bytes_of_size(n: long) : char[] {
+    made := new char[n];
+    for(i : long = 0; i < n; i++) { made[i] = ((i * 31 + (i >> 8)) & 0xFF) as char; }
     return made;
 }
 
 /** a ClientHello with the given server name (null: no extension), built by hand */
-def hello_with(name: string?) : _int8[] {
+def hello_with(name: string?) : char[] {
     body := new byte_buffer();
     body.put_int8(3); body.put_int8(3);                     // version
-    for(i : _int64 = 0; i < 32; i++) { body.put_int8(i); }  // random
+    for(i : long = 0; i < 32; i++) { body.put_int8(i); }  // random
     body.put_int8(0);                                       // no session id
     body.put_int8(0); body.put_int8(4); body.put_int8(0xC0); body.put_int8(0x2F); body.put_int8(0xC0); body.put_int8(0x30);  // two suites
     body.put_int8(1); body.put_int8(0);                     // compression: none
@@ -90,7 +90,7 @@ def hello_with(name: string?) : _int8[] {
     // an extension that is not the name, first
     extras.put_int8(0); extras.put_int8(0x0B); extras.put_int8(0); extras.put_int8(2); extras.put_int8(1); extras.put_int8(0);
     if(name != null) {
-        n : _int64 = sizeof(name!!.data);
+        n : long = sizeof(name!!.data);
         extras.put_int8(0); extras.put_int8(0);
         extras.put_int8(((n + 5) >> 8) & 0xFF); extras.put_int8((n + 5) & 0xFF);
         extras.put_int8(((n + 3) >> 8) & 0xFF); extras.put_int8((n + 3) & 0xFF);
@@ -254,24 +254,24 @@ tests "suite.library.net.https_tls" {
         }
         test "cut at any length it never throws and never invents a name" {
             data := hello_with("a.example.com");
-            for(cut : _int64 = 0; cut < sizeof(data); cut++) {
+            for(cut : long = 0; cut < sizeof(data); cut++) {
                 found := tls_hello.server_name(data, cut);
                 if(found != null) { expect(found!!).should_be("a.example.com"); }
             }
         }
         test "bytes that are not a hello give null" {
-            junk := new _int8[200];
-            for(i : _int64 = 0; i < 200; i++) { junk[i] = (i * 7) as _int8; }
+            junk := new char[200];
+            for(i : long = 0; i < 200; i++) { junk[i] = (i * 7) as char; }
             expect(tls_hello.server_name(junk, 200) == null);
             junk[0] = 22;
             expect(tls_hello.server_name(junk, 200) == null);
-            expect(tls_hello.server_name(new _int8[0], 0) == null);
+            expect(tls_hello.server_name(new char[0], 0) == null);
         }
         test "lengths that lie are not believed" {
             data := hello_with("a.example.com");
             // the name's length says more than the extension holds
-            for(i : _int64 = 0; i < sizeof(data); i++) {
-                changed : _int8[] = copy(data, 0, sizeof(data))!!;
+            for(i : long = 0; i < sizeof(data); i++) {
+                changed : char[] = copy(data, 0, sizeof(data))!!;
                 changed[i] = 0xFF;
                 found := tls_hello.server_name(changed, sizeof(changed));
                 if(found != null) { expect_true(sizeof(found!!.data) <= sizeof(data)); }
@@ -359,7 +359,7 @@ tests "suite.library.net.https_tls" {
             server := new tls_server(0, rsa_context(), true);
             worker := start_echo(server, 1);
             junk := tcp_socket.connect("127.0.0.1", server.port());
-            made := new _int8[10];
+            made := new char[10];
             made[0] = 22; made[1] = 3; made[2] = 3; made[3] = 0x7F; made[4] = 0xFF;
             junk.write(made);
             junk.close();
@@ -373,7 +373,7 @@ tests "suite.library.net.https_tls" {
             server := new tls_server(0, context, true);
             worker := start_echo(server, 1);
             stalled := tcp_socket.connect("127.0.0.1", server.port());
-            made := new _int8[3];
+            made := new char[3];
             made[0] = 22; made[1] = 3; made[2] = 1;
             stalled.write(made);
             worker.join();                                          // (returns when the server gave up on it)
@@ -398,11 +398,11 @@ tests "suite.library.net.https_tls" {
             server := new tls_server(0, context, true);
             worker := start_echo(server, 1);
             dripper := tcp_socket.connect("127.0.0.1", server.port());
-            made := new _int8[1];
+            made := new char[1];
             made[0] = 22;
-            started : decimal = system_clock.instance.millis();
+            started : double = system_clock.instance.millis();
             try {
-                for(i : _int64 = 0; i < 40; i++) {
+                for(i : long = 0; i < 40; i++) {
                     dripper.write(made);
                     made[0] = 3;
                     thread.sleep(100);
@@ -424,7 +424,7 @@ tests "suite.library.net.https_tls" {
             sent := bytes_of_size(1024 * 1024);
             back := new byte_buffer();
             // (a tls_socket is read and written by one thread at a time: so in turns, 16 KB each)
-            for(at : _int64 = 0; at < sizeof(sent); at = at + 16384) {
+            for(at : long = 0; at < sizeof(sent); at = at + 16384) {
                 line.write(copy(sent, at, at + 16384)!!);
                 back.put_bytes(line.read_exactly(16384));
             }
@@ -433,8 +433,8 @@ tests "suite.library.net.https_tls" {
             server.close();
             expect(back.size()).should_be(sizeof(sent));
             same : bool = true;
-            got : _int8[] = back.to_array()!!;
-            for(i : _int64 = 0; i < sizeof(sent); i++) { if(got[i] != sent[i]) { same = false; break; } }
+            got : char[] = back.to_array()!!;
+            for(i : long = 0; i < sizeof(sent); i++) { if(got[i] != sent[i]) { same = false; break; } }
             expect_true(same);
             expect(tls_rig.failures).should_be(0);
         }
@@ -443,21 +443,21 @@ tests "suite.library.net.https_tls" {
             writer := new thread("tls big server", 1, big_server);
             writer.start(new object[] { server });
             line := client_of(server, "localhost");
-            total : _int64 = 0;
-            check : _int64 = 0;
+            total : long = 0;
+            check : long = 0;
             while(true) {
                 part := line.read(65536);
                 if(sizeof(part) == 0) { break; }
-                for(i : _int64 = 0; i < sizeof(part); i++) { check = (check + (part[i] & 0xFF)) & 0xFFFFFF; }
+                for(i : long = 0; i < sizeof(part); i++) { check = (check + (part[i] & 0xFF)) & 0xFFFFFF; }
                 total = total + sizeof(part);
             }
             line.close();
             writer.join();
             server.close();
             expect(total).should_be(3 * 1024 * 1024);
-            expected : _int64 = 0;
+            expected : long = 0;
             blob := bytes_of_size(3 * 1024 * 1024);
-            for(i : _int64 = 0; i < sizeof(blob); i++) { expected = (expected + (blob[i] & 0xFF)) & 0xFFFFFF; }
+            for(i : long = 0; i < sizeof(blob); i++) { expected = (expected + (blob[i] & 0xFF)) & 0xFFFFFF; }
             expect(check).should_be(expected);
         }
         test "one byte, then none, then a few" {
@@ -487,19 +487,19 @@ tests "suite.library.net.https_tls" {
         test "ten connections after one another and eight at once" {
             server := new tls_server(0, rsa_context(), true);
             worker := start_echo(server, 18);
-            for(i : _int64 = 0; i < 10; i++) {
+            for(i : long = 0; i < 10; i++) {
                 line := client_of(server, "localhost");
                 line.write_text("n" + i);
                 expect(line.read_text(10)).should_be("n" + i);
                 line.close();
             }
             clients := new list<thread>();
-            for(i : _int64 = 0; i < 8; i++) {
+            for(i : long = 0; i < 8; i++) {
                 t := new thread("tls client " + i, 1, one_client);
                 t.start(new object[] { server });
                 clients.add(t);
             }
-            for(i : _int64 = 0; i < clients.size(); i++) { clients.at(i).join(); }
+            for(i : long = 0; i < clients.size(); i++) { clients.at(i).join(); }
             worker.join();
             server.close();
             expect(tls_rig.failures).should_be(0);

@@ -37,34 +37,34 @@ import (
  * own/jump_rules.sharp: there the C++-built program differs.)
  */
 
-class box { value : _int64 = 0; }
+class box { value : long = 0; }
 
 class oops base exception {
     oops() -> base("oops") { }
 }
 
 /** 1 when another fiber can take `guard` within a quarter of a second */
-def is_free(guard: object) : _int64 {
+def is_free(guard: object) : long {
     answer := new box();
     slice({ a: object[] -> (int)
         lock(a[0]) { (a[1] as box).value = 1; }
         return 0;
     }, new object[] { guard, answer });
 
-    for(i : _int64 = 0; i < 50 && answer.value == 0; i++) {
+    for(i : long = 0; i < 50 && answer.value == 0; i++) {
         delay(5);
     }
     return answer.value;
 }
 
-def by_return(guard: object) : _int64 {
+def by_return(guard: object) : long {
     lock(guard) {
         return 1;
     }
     return 0;
 }
 
-def by_return_nested(guard: object, second: object) : _int64 {
+def by_return_nested(guard: object, second: object) : long {
     lock(guard) {
         lock(second) {
             lock(guard) {
@@ -75,7 +75,7 @@ def by_return_nested(guard: object, second: object) : _int64 {
     return 0;
 }
 
-def by_return_finally(guard: object, second: object) : _int64 {
+def by_return_finally(guard: object, second: object) : long {
     lock(guard) {
         try {
             lock(second) {
@@ -93,16 +93,16 @@ def by_return_finally(guard: object, second: object) : _int64 {
 }
 
 def by_break(guard: object) {
-    for(i : _int64 = 0; i < 3; i++) {
+    for(i : long = 0; i < 3; i++) {
         lock(guard) {
             if(i == 1) { break; }
         }
     }
 }
 
-def by_continue(guard: object) : _int64 {
-    seen : _int64 = 0;
-    for(i : _int64 = 0; i < 3; i++) {
+def by_continue(guard: object) : long {
+    seen : long = 0;
+    for(i : long = 0; i < 3; i++) {
         seen += is_free(guard);
         lock(guard) {
             if(i < 5) { continue; }
@@ -123,7 +123,7 @@ def by_break_finally(guard: object, second: object) {
     }
 }
 
-def by_catch_return(guard: object) : _int64 {
+def by_catch_return(guard: object) : long {
     lock(guard) {
         try {
             lock(guard) { throw new oops(); }
@@ -134,7 +134,7 @@ def by_catch_return(guard: object) : _int64 {
     return 0;
 }
 
-def foreach_return(guard: object, items: _int64[]) : _int64 {
+def foreach_return(guard: object, items: long[]) : long {
     foreach(n in items) {
         lock(guard) {
             if(n == 2) { return n; }
@@ -144,8 +144,8 @@ def foreach_return(guard: object, items: _int64[]) : _int64 {
 }
 
 class counter {
-    n : _int64 = 0;
-    def bump() : _int64 {
+    n : long = 0;
+    def bump() : long {
         lock(self) {
             n++;
             if(n > 0) { return n; }
@@ -166,7 +166,7 @@ def main() {
     by_break_finally(a, b);
     show(is_free(a) * 10 + is_free(b));
     show(by_catch_return(a) * 10 + is_free(a));
-    show(foreach_return(a, new _int64[] { 1, 2, 3 }) * 10 + is_free(a));
+    show(foreach_return(a, new long[] { 1, 2, 3 }) * 10 + is_free(a));
     c := new counter();
     show(c.bump() * 10 + is_free(c));
 }

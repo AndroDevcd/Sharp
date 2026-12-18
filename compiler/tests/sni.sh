@@ -59,13 +59,13 @@ W2="$OUT/mismatch"; mkdir -p "$W2/native"
 cat > "$W2/main.sharp" <<'EOF'
 mod app;
 import ( platform )
-native "demo" { def add(a: _int32, b: decimal) : _int32; }
+native "demo" { def add(a: int, b: double) : int; }
 def main(args: string[]) { load_library("demo"); println("add " + add(1, 2)); }
 EOF
 ( cd "$W2" && "$SHARP" "$COMPILER" main.sharp -j 1 -L "$LIBRARY" -o mismatch > compile.txt 2>&1 )
 cp "$W/$(lib_file demo)" "$W2/" 2>/dev/null
 ( cd "$W2" && "$SHARP" mismatch > run.txt 2>&1 )
-if grep -q "built for another version" "$W2/run.txt" && grep -q "(_int32,decimal)_int32" "$W2/run.txt" && grep -q "(_int32,_int32)_int32" "$W2/run.txt"; then pass
+if grep -q "built for another version" "$W2/run.txt" && grep -q "(int,double)int" "$W2/run.txt" && grep -q "(int,int)int" "$W2/run.txt"; then pass
 else fail "mismatch: no message with both signatures" "$(head -8 "$W2/run.txt")"; fi
 
 # ---- 3. a library that is not there: the message says where it was looked for
@@ -79,7 +79,7 @@ else fail "missing: no message that says where the library was looked for" "$(he
 W5="$OUT/unloaded"; mkdir -p "$W5"
 cat > "$W5/main.sharp" <<'EOF'
 mod app;
-native "demo" { def add(a: _int32, b: _int32) : _int32; }
+native "demo" { def add(a: int, b: int) : int; }
 def main(args: string[]) { println("add " + add(1, 2)); }
 EOF
 cp "$W/$(lib_file demo)" "$W5/" 2>/dev/null       # the file is right there, and still nothing loads it
@@ -92,7 +92,7 @@ W6="$OUT/paths"; mkdir -p "$W6/libs"
 cat > "$W6/main.sharp" <<'EOF'
 mod app;
 import ( platform )
-native "demo" { def add(a: _int32, b: _int32) : _int32; }
+native "demo" { def add(a: int, b: int) : int; }
 def main(args: string[]) { load_library(args[0]); println("add " + add(40, 2)); }
 EOF
 cp "$W/$(lib_file demo)" "$W6/libs/" 2>/dev/null
@@ -152,7 +152,7 @@ echo "#error the C++ of the OTHER processor was compiled" > "$W8/native/$other/b
 cat > "$W8/src/main.sharp" <<'EOF'
 mod app;
 import ( platform )
-native "demo" { def add(a: _int32, b: _int32) : _int32; }
+native "demo" { def add(a: int, b: int) : int; }
 def main(args: string[]) { load_library(program_folder() + "/demo"); println("add " + add(40, 2)); }
 EOF
 # (a header in the "sources" folder, used from a file in a folder BELOW it: found because every

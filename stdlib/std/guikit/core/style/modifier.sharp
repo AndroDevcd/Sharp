@@ -59,54 +59,54 @@ import (
  */
 stable class modifier {
     // room around the content (has_padding: was padding mentioned at all?)
-    private has_padding : _int64 = 0;
-    private pad_left : decimal = 0;
-    private pad_top : decimal = 0;
-    private pad_right : decimal = 0;
-    private pad_bottom : decimal = 0;
+    private has_padding : long = 0;
+    private pad_left : double = 0;
+    private pad_top : double = 0;
+    private pad_right : double = 0;
+    private pad_bottom : double = 0;
 
     // size: -1 means "not mentioned"
-    private fixed_w : decimal = 0 - 1;
-    private fixed_h : decimal = 0 - 1;
-    private min_w : decimal = 0 - 1;
-    private min_h : decimal = 0 - 1;
-    private max_w : decimal = 0 - 1;
-    private max_h : decimal = 0 - 1;
-    private fill_w : _int64 = 0;
-    private fill_h : _int64 = 0;
-    private grow_by : decimal = 0;
+    private fixed_w : double = 0 - 1;
+    private fixed_h : double = 0 - 1;
+    private min_w : double = 0 - 1;
+    private min_h : double = 0 - 1;
+    private max_w : double = 0 - 1;
+    private max_h : double = 0 - 1;
+    private fill_w : long = 0;
+    private fill_h : long = 0;
+    private grow_by : double = 0;
 
     // room outside the box
-    private has_margin : _int64 = 0;
-    private mar_left : decimal = 0;
-    private mar_top : decimal = 0;
-    private mar_right : decimal = 0;
-    private mar_bottom : decimal = 0;
+    private has_margin : long = 0;
+    private mar_left : double = 0;
+    private mar_top : double = 0;
+    private mar_right : double = 0;
+    private mar_bottom : double = 0;
 
     // shape and share of the parent: 0 means "not mentioned"
-    private part_w : decimal = 0;
-    private part_h : decimal = 0;
-    private shape : decimal = 0;
+    private part_w : double = 0;
+    private part_h : double = 0;
+    private shape : double = 0;
 
     // its own place in the container: -1 means "not mentioned"
-    private self_align : _int64 = 0 - 1;
-    private size_anim : _int64 = 0;         // 1: a change of height is glided through
-    private has_turn : _int64 = 0;
-    private turn_by : decimal = 0;
-    private zoom_by : decimal = 0 - 1;      // -1: not set
-    private blur_by : decimal = 0 - 1;
+    private self_align : long = 0 - 1;
+    private size_anim : long = 0;         // 1: a change of height is glided through
+    private has_turn : long = 0;
+    private turn_by : double = 0;
+    private zoom_by : double = 0 - 1;      // -1: not set
+    private blur_by : double = 0 - 1;
     private form : shape?;                  // the shape of the background and border
     private cut_to : shape?;                // the shape the content is cut to
-    private self_across : _int64 = 0 - 1;
-    private self_down : _int64 = 0 - 1;
+    private self_across : long = 0 - 1;
+    private self_down : long = 0 - 1;
 
     // looks
     private back : color?;
-    private radius : decimal = 0 - 1;
-    private border_w : decimal = 0 - 1;
+    private radius : double = 0 - 1;
+    private border_w : double = 0 - 1;
     private border_c : color?;
-    private depth : decimal = 0 - 1;
-    private solidity : decimal = 0 - 1;
+    private depth : double = 0 - 1;
+    private solidity : double = 0 - 1;
 
     // behaviour: -1 means "not mentioned"
     private action : ()()?;
@@ -114,32 +114,32 @@ stable class modifier {
     private twice_action : ()()?;
     private right_action : ()()?;
     private drag_begin : ()()?;
-    private drag_move : (decimal, decimal)()?;
+    private drag_move : (double, double)()?;
     private drag_finish : ()()?;
     private hint : string = "";
     private tagged : string = "";
-    private shown : _int64 = 0 - 1;
-    private unseen : _int64 = 0 - 1;
-    private enabled : _int64 = 0 - 1;
+    private shown : long = 0 - 1;
+    private unseen : long = 0 - 1;
+    private enabled : long = 0 - 1;
     private name : string = "";
-    private spot : _int64 = 0;              // a place in the parent's terms: 0 none, 1 across, 2 up, 3 both (at, below)
-    private spot_across : decimal = 0;
-    private spot_up : decimal = 0;
+    private spot : long = 0;              // a place in the parent's terms: 0 none, 1 across, 2 up, 3 both (at, below)
+    private spot_across : double = 0;
+    private spot_up : double = 0;
 
     // ------------------------------------------------------------ room around the content
 
     /** the same padding on all four sides */
-    def padding(all: decimal) : modifier {
+    def padding(all: double) : modifier {
         return padding(all, all, all, all);
     }
 
     /** padding left+right, and top+bottom */
-    def padding(sides: decimal, top_bottom: decimal) : modifier {
+    def padding(sides: double, top_bottom: double) : modifier {
         return padding(sides, top_bottom, sides, top_bottom);
     }
 
     /** padding per side, clockwise from the left: left, top, right, bottom */
-    def padding(left: decimal, top: decimal, right: decimal, bottom: decimal) : modifier {
+    def padding(left: double, top: double, right: double, bottom: double) : modifier {
         has_padding = 1;
         pad_left = left;
         pad_top = top;
@@ -154,17 +154,17 @@ stable class modifier {
      * padding but not the margin, and a click in the margin misses the box.)
      * (Android: layout_margin. CSS: margin.)
      */
-    def margin(all: decimal) : modifier {
+    def margin(all: double) : modifier {
         return margin(all, all, all, all);
     }
 
     /** margin left+right, and top+bottom */
-    def margin(sides: decimal, top_bottom: decimal) : modifier {
+    def margin(sides: double, top_bottom: double) : modifier {
         return margin(sides, top_bottom, sides, top_bottom);
     }
 
     /** margin per side, clockwise from the left: left, top, right, bottom */
-    def margin(left: decimal, top: decimal, right: decimal, bottom: decimal) : modifier {
+    def margin(left: double, top: double, right: double, bottom: double) : modifier {
         has_margin = 1;
         mar_left = left;
         mar_top = top;
@@ -176,44 +176,44 @@ stable class modifier {
     // ------------------------------------------------------------ size
 
     /** exactly this wide */
-    def width(pixels: decimal) : modifier {
+    def width(pixels: double) : modifier {
         fixed_w = pixels;
         return self;
     }
 
     /** exactly this tall */
-    def height(pixels: decimal) : modifier {
+    def height(pixels: double) : modifier {
         fixed_h = pixels;
         return self;
     }
 
     /** exactly this big */
-    def size(w: decimal, h: decimal) : modifier {
+    def size(w: double, h: double) : modifier {
         fixed_w = w;
         fixed_h = h;
         return self;
     }
 
     /** never narrower than this */
-    def min_width(pixels: decimal) : modifier {
+    def min_width(pixels: double) : modifier {
         min_w = pixels;
         return self;
     }
 
     /** never shorter than this */
-    def min_height(pixels: decimal) : modifier {
+    def min_height(pixels: double) : modifier {
         min_h = pixels;
         return self;
     }
 
     /** never wider than this (text wraps to it) */
-    def max_width(pixels: decimal) : modifier {
+    def max_width(pixels: double) : modifier {
         max_w = pixels;
         return self;
     }
 
     /** never taller than this */
-    def max_height(pixels: decimal) : modifier {
+    def max_height(pixels: double) : modifier {
         max_h = pixels;
         return self;
     }
@@ -243,13 +243,13 @@ stable class modifier {
      * it evenly; grow(2) next to grow(1) gets twice as much.
      * (CSS: flex-grow. Compose: Modifier.weight.)
      */
-    def grow(share: decimal) : modifier {
+    def grow(share: double) : modifier {
         grow_by = share;
         return self;
     }
 
     /** the same as grow(share), under the name Android and Compose use */
-    def weight(share: decimal) : modifier {
+    def weight(share: double) : modifier {
         grow_by = share;
         return self;
     }
@@ -260,13 +260,13 @@ stable class modifier {
      * so two children with 0.5 are the same width.
      * (Android: ConstraintLayout's layout_constraintWidth_percent.)
      */
-    def width_part(fraction: decimal) : modifier {
+    def width_part(fraction: double) : modifier {
         part_w = fraction;
         return self;
     }
 
     /** this fraction of the parent's height */
-    def height_part(fraction: decimal) : modifier {
+    def height_part(fraction: double) : modifier {
         part_h = fraction;
         return self;
     }
@@ -278,7 +278,7 @@ stable class modifier {
      * the other way round when that would be too tall).
      * (Compose: Modifier.aspectRatio.)
      */
-    def aspect(width_by_height: decimal) : modifier {
+    def aspect(width_by_height: double) : modifier {
         shape = width_by_height;
         return self;
     }
@@ -290,7 +290,7 @@ stable class modifier {
      * says for the others: ALIGN_START, ALIGN_CENTER, ALIGN_END, ALIGN_STRETCH.
      * (Android: layout_gravity. Compose: Modifier.align.)
      */
-    def align(how: _int64) : modifier {
+    def align(how: long) : modifier {
         self_align = how;
         return self;
     }
@@ -300,7 +300,7 @@ stable class modifier {
      * _END right) and down (top, center, bottom).
      * modifier().place(ALIGN_END, ALIGN_END) is the bottom-right corner.
      */
-    def place(across: _int64, down: _int64) : modifier {
+    def place(across: long, down: long) : modifier {
         self_across = across;
         self_down = down;
         return self;
@@ -343,33 +343,33 @@ stable class modifier {
      * layout gave it, and the mouse still finds it where it would be unturned.
      * (Compose: Modifier.rotate / graphicsLayer.)
      */
-    def rotate(degrees: decimal) : modifier {
+    def rotate(degrees: double) : modifier {
         has_turn = 1;
         turn_by = degrees;
         return self;
     }
 
     /** paint the widget this many times its size, around its middle: 1.2 a fifth bigger, 0.5 half (Compose: Modifier.scale) */
-    def scale(factor: decimal) : modifier {
+    def scale(factor: double) : modifier {
         zoom_by = factor;
         return self;
     }
 
     /** blur the widget and everything in it by about this many pixels; 0 is sharp (Compose: Modifier.blur) */
-    def blur(pixels: decimal) : modifier {
+    def blur(pixels: double) : modifier {
         blur_by = pixels;
         if(blur_by < 0) { blur_by = 0; }
         return self;
     }
 
     /** round the corners of the background and border */
-    def corner(pixels: decimal) : modifier {
+    def corner(pixels: double) : modifier {
         radius = pixels;
         return self;
     }
 
     /** a border line inside the widget's edge */
-    def border(thickness: decimal, c: color) : modifier {
+    def border(thickness: double, c: color) : modifier {
         border_w = thickness;
         border_c = c;
         return self;
@@ -381,7 +381,7 @@ stable class modifier {
      * background too - a shadow under nothing looks odd.
      * (Android: elevation. CSS: box-shadow.)
      */
-    def shadow(pixels: decimal) : modifier {
+    def shadow(pixels: double) : modifier {
         depth = pixels;
         return self;
     }
@@ -391,7 +391,7 @@ stable class modifier {
      * default), 0.5 half see-through, 0 not at all (it still takes its room).
      * (Compose: Modifier.alpha. CSS: opacity.)
      */
-    def opacity(amount: decimal) : modifier {
+    def opacity(amount: double) : modifier {
         solidity = amount;
         if(solidity < 0) { solidity = 0; }
         if(solidity > 1) { solidity = 1; }
@@ -448,7 +448,7 @@ stable class modifier {
      * tell you when one begins and ends. (Compose: Modifier.draggable /
      * detectDragGestures. Android: onTouchEvent with ACTION_MOVE.)
      */
-    def drag(what: (decimal, decimal)()) : modifier {
+    def drag(what: (double, double)()) : modifier {
         drag_move = what;
         return self;
     }
@@ -472,7 +472,7 @@ stable class modifier {
     }
 
     /** show it or not: show(0) takes NO ROOM and paints nothing. show(logged_in.value) (Android: GONE) */
-    def show(yes: _int64) : modifier {
+    def show(yes: long) : modifier {
         shown = 0;
         if(yes != 0) { shown = 1; }
         return self;
@@ -483,14 +483,14 @@ stable class modifier {
      * the things around it do not move. Use it when a part of the screen should
      * blink in and out without the layout jumping. (Android: INVISIBLE)
      */
-    def visible(yes: _int64) : modifier {
+    def visible(yes: long) : modifier {
         unseen = 1;
         if(yes != 0) { unseen = 0; }
         return self;
     }
 
     /** can it be clicked and focused? enable(0) greys it out. enable(agreed.value) */
-    def enable(yes: _int64) : modifier {
+    def enable(yes: long) : modifier {
         enabled = 0;
         if(yes != 0) { enabled = 1; }
         return self;
@@ -546,7 +546,7 @@ stable class modifier {
     // a Box, Modifier.weight in a Row.)
 
     /** over place `place` (0 is the first; 2.5 is between the third and the fourth), at the height of `value` */
-    def at(place: decimal, value: decimal) : modifier {
+    def at(place: double, value: double) : modifier {
         spot = 3;
         spot_across = place;
         spot_up = value;
@@ -554,14 +554,14 @@ stable class modifier {
     }
 
     /** over place `place`, at the top */
-    def at_place(place: decimal) : modifier {
+    def at_place(place: double) : modifier {
         spot = 1;
         spot_across = place;
         return self;
     }
 
     /** on the level of `value`, at the left */
-    def at_value(value: decimal) : modifier {
+    def at_value(value: double) : modifier {
         spot = 2;
         spot_up = value;
         return self;

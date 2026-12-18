@@ -35,24 +35,24 @@ class never_sampler : sampler {
  * answer in every service, so even samplers that do not read the parent's flag agree. `ratio` is 0 to 1 (0 never, 1 always).
  */
 class ratio_sampler : sampler {
-    private ratio : decimal;
-    private bound : decimal;
+    private ratio : double;
+    private bound : double;
 
-    ratio_sampler(ratio: decimal) {
+    ratio_sampler(ratio: double) {
         if(ratio != ratio || ratio < 0 || ratio > 1) { throw new illegal_argument_exception("a sampling ratio is 0 to 1, not " + ratio); }
         self->ratio = ratio;
         bound = ratio * 4503599627370496.0;                 // 2^52
     }
 
-    def fraction() : decimal { return ratio; }
+    def fraction() : double { return ratio; }
 
     override def should_sample(parent: trace_context?, trace_id: string, name: string) : bool {
         if(ratio >= 1) { return true; }
         if(ratio <= 0) { return false; }
-        n : _int64 = sizeof(trace_id.data);
-        value : decimal = 0;
-        for(i : _int64 = n - 13; i < n; i++) {
-            c : _int64 = trace_id.data!![i] & 0xff;
+        n : long = sizeof(trace_id.data);
+        value : double = 0;
+        for(i : long = n - 13; i < n; i++) {
+            c : long = trace_id.data!![i] & 0xff;
             value = value * 16 + (c <= '9' ? c - '0' : c - 'a' + 10);
         }
         return value < bound;

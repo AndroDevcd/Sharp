@@ -83,12 +83,12 @@ def warn_if_hides_defined(prog: sharp_program, declared: sharp_class, function: 
  */
 def defined_above_with_same_parameters(prog: sharp_program, declared: sharp_class, function: sharp_function) : sharp_function? {
     up : sharp_class? = declared.base_class;
-    for(depth : _int64 = 0; up != null && depth < 256; depth++) {
+    for(depth : long = 0; up != null && depth < 256; depth++) {
         ensure_members(prog, up!!);
         if(up!!.members != null) {
             same_name := up!!.members!!.find(function.name);
             if(same_name != null) {
-                for(i : _int64 = 0; i < same_name!!.size(); i++) {
+                for(i : long = 0; i < same_name!!.size(); i++) {
                     candidate := same_name!!.at(i);
                     if(candidate.kind != D_FUNCTION) { continue; }
                     other := candidate as sharp_function;

@@ -143,6 +143,8 @@ public:
     virtual void p_add_scaled(PReg to, PReg base, PReg index, int shift) = 0;   // base + (index << shift)
     virtual void p_subtract(PReg to, PReg left, PReg right) = 0;
     virtual void p_shift_right(PReg r, int bits) = 0;                   // arithmetic
+    virtual void p_low_bits(PReg r, int bits) = 0;                      // r = its lowest `bits` bits, the rest 0
+    virtual void p_multiply(PReg r, uint32_t by) = 0;                   // r = r * by
     virtual void p_jump_if_zero(PReg r, int label) = 0;
     virtual void p_jump_if_not_zero(PReg r, int label) = 0;
     virtual void p_jump_if(PReg left, PReg right, PCond how, int label) = 0;
@@ -153,6 +155,10 @@ public:
     // ---- the items of a number array: base + index * bytes
     virtual void item_load(VReg to, PReg base, PReg index, int bytes, bool is_signed) = 0;
     virtual void item_store(VReg from, PReg base, PReg index, int bytes) = 0;
+    // a field of an object of 1, 2 or 4 bytes at base+offset (8: v_load / v_store): widened with or
+    // without its sign coming in, its low bytes going out
+    virtual void narrow_load(VReg to, PReg base, int32_t offset, int bytes, bool is_signed) = 0;
+    virtual void narrow_store(VReg from, PReg base, int32_t offset, int bytes) = 0;
 
     // ---- C++
     // The arguments are put where the calling convention wants them, in order. A VALUE or CONSTANT

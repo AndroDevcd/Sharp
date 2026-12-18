@@ -54,7 +54,7 @@ import (
  *
  *      C++ comparison: passes/pass_dead_code.cpp.
  */
-def remove_dead_code(analyses: function_analyses) : _int64 {
+def remove_dead_code(analyses: function_analyses) : long {
     if(analyses.code.tries.size() > 0) { return remove_dead_code_by_slot(analyses); }
     return remove_dead_code_by_write(analyses);
 }
@@ -64,18 +64,18 @@ def remove_dead_code(analyses: function_analyses) : _int64 {
  * in the order of the instructions) that reach the block's start; a read with no write of its slot
  * before it in its block is reached by the writes of that slot in its block's set.
  */
-def remove_dead_code_by_write(analyses: function_analyses) : _int64 {
+def remove_dead_code_by_write(analyses: function_analyses) : long {
     code := analyses.code;
-    count : _int64 = code.instructions.size();
+    count : long = code.instructions.size();
     graph := analyses.graph();
-    blocks : _int64 = graph.blocks;
-    slots : _int64 = code.slot_count();
+    blocks : long = graph.blocks;
+    slots : long = code.slot_count();
     // ---- the writes, numbered; per slot, its writes (first_of[s] .. first_of[s + 1] in `of_slot`)
-    write_number := new _int64[count + 1];
+    write_number := new long[count + 1];
     write_at := new number_list();
-    first_of := new _int64[slots + 2];
-    for(i : _int64 = 0; i < count; i++) {
-        written : _int64 = slot_written(code.instructions.at(i));
+    first_of := new long[slots + 2];
+    for(i : long = 0; i < count; i++) {
+        written : long = slot_written(code.instructions.at(i));
         if(written >= 0 && written < slots) {
             write_number[i] = write_at.count;
             write_at.add(i);
@@ -84,50 +84,50 @@ def remove_dead_code_by_write(analyses: function_analyses) : _int64 {
             write_number[i] = 0 - 1;
         }
     }
-    total : _int64 = write_at.count;
-    for(s : _int64 = 0; s < slots; s++) { first_of[s + 1] = first_of[s + 1] + first_of[s]; }
-    of_slot := new _int64[total + 1];
-    filled := new _int64[slots + 1];
-    for(d : _int64 = 0; d < total; d++) {
-        written : _int64 = slot_written(code.instructions.at(write_at.at(d)));
+    total : long = write_at.count;
+    for(s : long = 0; s < slots; s++) { first_of[s + 1] = first_of[s + 1] + first_of[s]; }
+    of_slot := new long[total + 1];
+    filled := new long[slots + 1];
+    for(d : long = 0; d < total; d++) {
+        written : long = slot_written(code.instructions.at(write_at.at(d)));
         of_slot[first_of[written] + filled[written]] = d;
         filled[written] = filled[written] + 1;
     }
     // ---- per block: the writes it makes that leave it (gen), the writes it ends (kill)
-    words : _int64 = total / 64 + 1;
-    gen := new _int64[blocks * words + 1];
-    kill := new _int64[blocks * words + 1];
-    reach := new _int64[blocks * words + 1];       // in
-    leave := new _int64[blocks * words + 1];       // out
-    one : _int64 = 1;
-    all : _int64 = 0 - 1;               // (every bit: x ^ all is x with every bit turned over)
-    for(b : _int64 = 0; b < blocks; b++) {
-        row : _int64 = b * words;
-        for(i : _int64 = graph.starts[b]; i < graph.ends[b]; i++) {
-            d : _int64 = write_number[i];
+    words : long = total / 64 + 1;
+    gen := new long[blocks * words + 1];
+    kill := new long[blocks * words + 1];
+    reach := new long[blocks * words + 1];       // in
+    leave := new long[blocks * words + 1];       // out
+    one : long = 1;
+    all : long = 0 - 1;               // (every bit: x ^ all is x with every bit turned over)
+    for(b : long = 0; b < blocks; b++) {
+        row : long = b * words;
+        for(i : long = graph.starts[b]; i < graph.ends[b]; i++) {
+            d : long = write_number[i];
             if(d < 0) { continue; }
-            written : _int64 = slot_written(code.instructions.at(i));
-            for(k : _int64 = first_of[written]; k < first_of[written + 1]; k++) {
-                other : _int64 = of_slot[k];
+            written : long = slot_written(code.instructions.at(i));
+            for(k : long = first_of[written]; k < first_of[written + 1]; k++) {
+                other : long = of_slot[k];
                 kill[row + other / 64] = kill[row + other / 64] | (one << (other % 64));
                 gen[row + other / 64] = gen[row + other / 64] & ((one << (other % 64)) ^ all);
             }
             gen[row + d / 64] = gen[row + d / 64] | (one << (d % 64));
         }
-        for(w : _int64 = 0; w < words; w++) { leave[row + w] = gen[row + w]; }
+        for(w : long = 0; w < words; w++) { leave[row + w] = gen[row + w]; }
     }
     changed : bool = true;
     while(changed) {
         changed = false;
-        for(b : _int64 = 0; b < blocks; b++) {
-            row : _int64 = b * words;
-            for(w : _int64 = 0; w < words; w++) {
-                into : _int64 = 0;
-                for(p : _int64 = graph.first_predecessor[b]; p < graph.first_predecessor[b + 1]; p++) {
+        for(b : long = 0; b < blocks; b++) {
+            row : long = b * words;
+            for(w : long = 0; w < words; w++) {
+                into : long = 0;
+                for(p : long = graph.first_predecessor[b]; p < graph.first_predecessor[b + 1]; p++) {
                     into = into | leave[graph.predecessors[p] * words + w];
                 }
                 reach[row + w] = into;
-                out : _int64 = gen[row + w] | (into & (kill[row + w] ^ all));
+                out : long = gen[row + w] | (into & (kill[row + w] ^ all));
                 if(out != leave[row + w]) {
                     leave[row + w] = out;
                     changed = true;
@@ -136,34 +136,34 @@ def remove_dead_code_by_write(analyses: function_analyses) : _int64 {
         }
     }
     // ---- mark backwards from what the program does
-    needed := new _int64[count + 1];
-    result_used := new _int64[count + 1];
+    needed := new long[count + 1];
+    result_used := new long[count + 1];
     work := new number_list();
-    for(i : _int64 = 0; i < count; i++) {
+    for(i : long = 0; i < count; i++) {
         if(has_effect(code.instructions.at(i))) {
             needed[i] = 1;
             work.add(i);
         }
     }
     while(work.count > 0) {
-        i : _int64 = work.pop_last();
+        i : long = work.pop_last();
         made := code.instructions.at(i);
-        b : _int64 = graph.block_of[i];
-        k : _int64 = 0;
-        read : _int64 = slot_read(made, 0);
+        b : long = graph.block_of[i];
+        k : long = 0;
+        read : long = slot_read(made, 0);
         while(read >= 0) {
             if(read < slots) {
                 // the nearest write before it in its block, else every write of the slot reaching the block
-                found : _int64 = 0 - 1;
-                for(j : _int64 = i - 1; j >= graph.starts[b] && found < 0; j--) {
+                found : long = 0 - 1;
+                for(j : long = i - 1; j >= graph.starts[b] && found < 0; j--) {
                     if(slot_written(code.instructions.at(j)) == read) { found = j; }
                 }
                 if(found >= 0) {
                     mark_write(found, needed, result_used, work);
                 } else {
-                    row : _int64 = b * words;
-                    for(q : _int64 = first_of[read]; q < first_of[read + 1]; q++) {
-                        d : _int64 = of_slot[q];
+                    row : long = b * words;
+                    for(q : long = first_of[read]; q < first_of[read + 1]; q++) {
+                        d : long = of_slot[q];
                         if((reach[row + d / 64] & (one << (d % 64))) != 0) { mark_write(write_at.at(d), needed, result_used, work); }
                     }
                 }
@@ -173,10 +173,10 @@ def remove_dead_code_by_write(analyses: function_analyses) : _int64 {
         }
     }
     removed := new number_list();
-    changes : _int64 = 0;
-    for(i : _int64 = 0; i < count; i++) {
+    changes : long = 0;
+    for(i : long = 0; i < count; i++) {
         made := code.instructions.at(i);
-        written : _int64 = slot_written(made);
+        written : long = slot_written(made);
         if(needed[i] == 0) {
             removed.add(i);
             changes++;
@@ -191,7 +191,7 @@ def remove_dead_code_by_write(analyses: function_analyses) : _int64 {
 }
 
 /** the write at `i` reaches a needed read: it is needed, and what it reads is looked at next */
-def mark_write(i: _int64, needed: _int64[], result_used: _int64[], work: number_list) {
+def mark_write(i: long, needed: long[], result_used: long[], work: number_list) {
     result_used[i] = 1;
     if(needed[i] == 1) { return; }
     needed[i] = 1;
@@ -199,12 +199,12 @@ def mark_write(i: _int64, needed: _int64[], result_used: _int64[], work: number_
 }
 
 /** the marking per slot: for a function with a `try` (see above) */
-def remove_dead_code_by_slot(analyses: function_analyses) : _int64 {
+def remove_dead_code_by_slot(analyses: function_analyses) : long {
     code := analyses.code;
-    count : _int64 = code.instructions.size();
+    count : long = code.instructions.size();
     needed_slots := new slot_set(code.slot_count());
     needed := new number_list();
-    for(i : _int64 = 0; i < count; i++) {
+    for(i : long = 0; i < count; i++) {
         made := code.instructions.at(i);
         if(has_effect(made)) {
             needed.add(1);
@@ -215,33 +215,33 @@ def remove_dead_code_by_slot(analyses: function_analyses) : _int64 {
     }
     // step 3 with a worklist: the instructions that write each slot, and the slots newly needed
     // (a slot a `try` writes as it enters a handler is the VM's write, not an instruction's: nothing to mark)
-    slots : _int64 = code.slot_count();
-    first_write := new _int64[slots + 2];
-    for(i : _int64 = 0; i < count; i++) {
-        written : _int64 = slot_written(code.instructions.at(i));
+    slots : long = code.slot_count();
+    first_write := new long[slots + 2];
+    for(i : long = 0; i < count; i++) {
+        written : long = slot_written(code.instructions.at(i));
         if(written >= 0) { first_write[written + 1] = first_write[written + 1] + 1; }
     }
-    for(s : _int64 = 0; s < slots; s++) { first_write[s + 1] = first_write[s + 1] + first_write[s]; }
-    writes := new _int64[first_write[slots] + 1];
-    filled := new _int64[slots + 1];
-    for(i : _int64 = 0; i < count; i++) {
-        written : _int64 = slot_written(code.instructions.at(i));
+    for(s : long = 0; s < slots; s++) { first_write[s + 1] = first_write[s + 1] + first_write[s]; }
+    writes := new long[first_write[slots] + 1];
+    filled := new long[slots + 1];
+    for(i : long = 0; i < count; i++) {
+        written : long = slot_written(code.instructions.at(i));
         if(written >= 0) {
             writes[first_write[written] + filled[written]] = i;
             filled[written] = filled[written] + 1;
         }
     }
     work := new number_list();
-    for(s : _int64 = 0; s < slots; s++) { if(needed_slots.has(s)) { work.add(s); } }
+    for(s : long = 0; s < slots; s++) { if(needed_slots.has(s)) { work.add(s); } }
     while(work.count > 0) {
-        s : _int64 = work.pop_last();
-        for(w : _int64 = first_write[s]; w < first_write[s + 1]; w++) {
-            i : _int64 = writes[w];
+        s : long = work.pop_last();
+        for(w : long = first_write[s]; w < first_write[s + 1]; w++) {
+            i : long = writes[w];
             if(needed.at(i) == 1) { continue; }
             needed.replace(i, 1);
             made := code.instructions.at(i);
-            k : _int64 = 0;
-            read : _int64 = slot_read(made, 0);
+            k : long = 0;
+            read : long = slot_read(made, 0);
             while(read >= 0) {
                 if(!needed_slots.has(read)) {
                     needed_slots.add(read);
@@ -253,10 +253,10 @@ def remove_dead_code_by_slot(analyses: function_analyses) : _int64 {
         }
     }
     removed := new number_list();
-    changes : _int64 = 0;
-    for(i : _int64 = 0; i < count; i++) {
+    changes : long = 0;
+    for(i : long = 0; i < count; i++) {
         made := code.instructions.at(i);
-        written : _int64 = slot_written(made);
+        written : long = slot_written(made);
         if(needed.at(i) == 0) {
             removed.add(i);
             changes++;
@@ -272,8 +272,8 @@ def remove_dead_code_by_slot(analyses: function_analyses) : _int64 {
 
 /** every slot the instruction reads is needed */
 def mark_reads(made: ir_instruction, needed_slots: slot_set) {
-    k : _int64 = 0;
-    read : _int64 = slot_read(made, 0);
+    k : long = 0;
+    read : long = slot_read(made, 0);
     while(read >= 0) {
         needed_slots.add(read);
         k++;

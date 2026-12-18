@@ -31,6 +31,7 @@ import (
  *      con := test_console();              what is printed is kept, input is given mock_console_hal
  *      procs := test_processes();          @child_process classes run in the test  mock_processes
  *      ipc := test_ipc();                  other programs (@ipc) are the test's    mock_ipc
+ *      work := test_dispatchers();         io() and default_pool() hold their work test_dispatcher_set (dispatchers.sharp)
  *      store := test_keystone();           Keystone databases live in memory       mock_keystone_engine
  *
  * Each is a provide<...>() of the library's own stand-in (std.di): it ends
@@ -128,7 +129,7 @@ def test_time() : mock_time_hal {
 }
 
 /** ... starting at `millis` milliseconds after 1970-01-01T00:00:00Z */
-def test_time(millis: decimal) : mock_time_hal {
+def test_time(millis: double) : mock_time_hal {
     return test_time().set_millis(millis);
 }
 
@@ -138,9 +139,9 @@ def test_time(millis: decimal) : mock_time_hal {
  * the code got to its delay would leave that delay waiting for a later move.
  * The test fails when they have not got there within five seconds.
  */
-def wait_for_delays(count: _int64) {
+def wait_for_delays(count: long) {
     only_in_a_test("wait_for_delays(...)");
-    for(tries : _int64 = 0; tries < 5000; tries++) {
+    for(tries : long = 0; tries < 5000; tries++) {
         if(test_delays.count() >= count) { return; }
         waiter.sleep_raw(1);
     }
@@ -164,20 +165,20 @@ def test_random() : mock_random_hal {
 }
 
 /** ... where every number asked for is `value` */
-def test_random(value: decimal) : mock_random_hal {
+def test_random(value: double) : mock_random_hal {
     return test_random().always(value);
 }
 
 /** ... where the numbers asked for are these, in order, starting again at the first after the last */
-def test_random(values: decimal[]) : mock_random_hal {
+def test_random(values: double[]) : mock_random_hal {
     return test_random().sequence(values);
 }
 
-def test_random(values: _int32[]) : mock_random_hal {
+def test_random(values: int[]) : mock_random_hal {
     return test_random().sequence(values);
 }
 
-def test_random(values: _int64[]) : mock_random_hal {
+def test_random(values: long[]) : mock_random_hal {
     return test_random().sequence(values);
 }
 
@@ -341,6 +342,29 @@ def test_ipc() : mock_ipc {
     return ipc;
 }
 
+/** a dispatcher that holds the work it is given until run_work(); it is also what a test's provide<coroutine_dispatcher>() gives */
+def test_dispatcher() : held_dispatcher {
+    only_in_a_test("test_dispatcher()");
+    held := new held_dispatcher();
+    provide<coroutine_dispatcher>() { return held; };
+    return held;
+}
+
+/**
+ * The shared dispatchers, for this test: dispatchers.io() and default_pool()
+ * (and so a launch { } that names none) hold their work until run(), or are
+ * the dispatchers the test says. Called again in the same test, it gives the
+ * same one.
+ */
+def test_dispatchers() : test_dispatcher_set {
+    only_in_a_test("test_dispatchers()");
+    there := replacements.find<dispatcher_stand_ins>();
+    if(there != null && there!! is test_dispatcher_set) { return there!! as test_dispatcher_set; }
+    made := new test_dispatcher_set(new held_dispatcher());
+    provide<dispatcher_stand_ins>() { return made as dispatcher_stand_ins; };
+    return made;
+}
+
 /**
  * The code `block` exited with: run it - a call of the program's `main`, or
  * of anything that may call exit() - and give the code of its exit(code), or
@@ -353,7 +377,7 @@ def test_ipc() : mock_ipc {
  *
  * (A `main` that returns its code is simply called: expect(main({ "x" })).should_be(1).)
  */
-def exit_code_of(block: ()()) : _int64 {
+def exit_code_of(block: ()()) : long {
     only_in_a_test("exit_code_of { }");
     try {
         block();

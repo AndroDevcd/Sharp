@@ -17,7 +17,16 @@ interface hops {
     def fetch(@address link: string) : http_response;
 }
 
-tries : _int64 = 0;
+@api
+interface pages {
+    @GET("/home")
+    def home() : http_response;
+
+    @GET
+    def fetch(@address link: string) : http_response;
+}
+
+tries : long = 0;
 
 tests "suite.library.net.client_settings" {
     net : mock_network_hal;
@@ -44,18 +53,45 @@ tests "suite.library.net.client_settings" {
         hub := net.server("https://hops.example");
         hub.GET("/start") { it.respond.after(15000).text("late"); };
         time := test_time();
-        before : decimal = time.millis();
+        before : double = time.millis();
         expect(new hops_api().start().text()).named("waits 30 s: it comes").should_be("late");
         expect(time.millis() - before).named("15 s of the test's time went by").should_be(15000);
         hasty := new hops_api();
-        hasty.timeout(10000);
+        hasty.silence_timeout(10000);
         expect_throws<http_timeout>() { hasty.start(); };
     }
 
-    test "@address: the whole address, sent as it is" {
+    test "@address: the whole address, sent as it is, with or without a base_url" {
         hub := net.server("https://files.example");
         hub.GET("/help/x") { it.respond.text("found"); };
-        expect(new hops_api().fetch("https://files.example/help/x").text()).should_be("found");
+        expect(new hops_api().fetch("https://files.example/help/x").text()).named("a client with a base_url").should_be("found");
+        expect(new pages_api().fetch("https://files.example/help/x").text()).named("a client without one").should_be("found");
+    }
+
+    test "a route needs a base_url, and @address a whole address: the errors name the function" {
+        said : string = "";
+        try { new pages_api().home(); } catch(no_base: illegal_state_exception) { said = no_base.get_message()!!; }
+        expect(said).named("a route, no base_url").should_contain("home() has the route \"/home\" and this client has no base_url");
+        said = "";
+        try { new hops_api().fetch("/help/x"); } catch(relative: illegal_argument_exception) { said = relative.get_message()!!; }
+        expect(said).named("not a whole address").should_contain("fetch(): `/help/x` is not a whole address");
+    }
+
+    test "retry(policy).per_try: each try has a limit of its own, and the exception says how many tries were made" {
+        hub := net.server("https://hops.example");
+        hub.GET("/start") { it.respond.after(15000).text("late"); };
+        time := test_time();
+        client := new hops_api();
+        client.retry(retry.times(3).fixed(100).per_try(10000));
+        made : long = 0;
+        try { client.start(); } catch(late: http_timeout) { made = late.attempts; }
+        expect(made).named("timed-out tries").should_be(3);
+        expect(time.sleeps()).named("waits").should_be({ 100, 100 });
+
+        hub.GET("/start") { it.respond.drop(); };
+        made = 0;
+        try { client.start(); } catch(broken: http_exception) { made = broken.attempts; }
+        expect(made).named("broken connections").should_be(3);
     }
 
     test "retry(policy): busy answers are tried again with the policy's waits; attempts says how many" {

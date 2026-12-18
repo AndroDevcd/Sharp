@@ -34,6 +34,14 @@ bool is_static_class(object*);
 double number_field(sharp_object *instance, const string &name);
 void set_number_field(sharp_object *instance, const string &name, double value);
 
+/**
+ * The field `name` of a class - its byte offset (address) and kind - for runtime code that reads a
+ * field of a library class it knows (a list's array, a json_value's kind ...): looked up by NAME,
+ * because the compiler puts fields where they pack best (memory/sharp_object.h). Throws when the
+ * class has no such field. `isStatic`: one of the static fields, else an instance field.
+ */
+const sharp_field& field_of_class(sharp_class *sc, const char *name, bool isStatic = false);
+
 // Member reading
 double read_numeric_value(sharp_object *o, Int index);
 string read_string_value(sharp_object *o);

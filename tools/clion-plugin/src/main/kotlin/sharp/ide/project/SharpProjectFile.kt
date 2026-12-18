@@ -133,6 +133,7 @@ object SharpProjectFiles {
         "obfuscate", "optimize_level", "cache_files", "target", "target_api", "warnings", "enable_warnings", "disable_warnings",
         "warnings_as_errors", "error_limit", "green_mode", "magic_mode", "compiler_debug_mode", "ignore_files", "ignore_folders",
         "extern_lib", "extern_libs", "standard_library", "ignore_extern_files", "ignore_extern_folders", "native", "cxx", "kind", "package", "sharp", "packages", "tests_folder",
+        "description", "tags", "license",
         "profile",
     )
     /** `name` and `version` alone are in every package.json and the like: they do not decide. */

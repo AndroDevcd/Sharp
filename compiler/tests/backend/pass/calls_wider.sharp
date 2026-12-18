@@ -11,12 +11,12 @@ import ( std.io )
 class animal { }
 class dog base animal { }
 
-def dd(a: _int64) : _int64 { return 1; }
-def dd(a: decimal) : _int64 { return 2; }
-def obj(a: object) : _int64 { return 1; }
-def obj(a: animal) : _int64 { return 2; }
-def widen(a: _int32) : _int64 { return 1; }
-def widen(a: _int64) : _int64 { return 2; }
+def dd(a: long) : long { return 1; }
+def dd(a: double) : long { return 2; }
+def obj(a: object) : long { return 1; }
+def obj(a: animal) : long { return 2; }
+def widen(a: int) : long { return 1; }
+def widen(a: long) : long { return 2; }
 
 def identity<T>(x: T) : T { return x; }
 def first_or<T>(items: list<T>, fallback: T) : T {
@@ -29,16 +29,16 @@ def made_from<T>(state: object, make: (object)(T)) : T { return make(state); }
 def made_with<S, T>(state: S, make: (S)(T)) : T { return make(state); }
 
 def wider() {
-    a : _int64 = dd(2);                         // dd(_int64): the same kind of number, nothing lost (7.6 step 7a)
-    b : _int64 = obj(new dog());                // obj(animal): an upcast (rank 2) before `object` (rank 3)
-    small : _int8 = 3;
-    c : _int64 = widen(small);                  // widen(_int32): the narrower of two lossless widenings
-    d : _int64 = identity(5);                   // identity<_int32>, worked out from the argument
+    a : long = dd(2);                         // dd(long): the same kind of number, nothing lost (7.6 step 7a)
+    b : long = obj(new dog());                // obj(animal): an upcast (rank 2) before `object` (rank 3)
+    small : char = 3;
+    c : long = widen(small);                  // widen(int): the narrower of two lossless widenings
+    d : long = identity(5);                   // identity<int>, worked out from the argument
     names := new list<string>();
     e : string = first_or(names, "none");       // first_or<string>: list<T> against list<string>
     f : string = last_of({ "x", "y" });         // last_of<string>: T[] against string[]
     g : string = made_by { return "made"; };    // made_by<string>: what the lambda returns
-    h : decimal = made_by { 2.5 };              // made_by<decimal>: the value of a one-expression lambda
+    h : double = made_by { 2.5 };              // made_by<decimal>: the value of a one-expression lambda
     i : string = made_from("x") { s: object -> return s as string; };   // made_from<string>: the lambda's parameter from (object)(T)
     j : string = made_with(names) { n -> return n.at(0); };            // made_with<list<string>, string>: S from the state, T from the lambda
 }

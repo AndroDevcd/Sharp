@@ -40,7 +40,7 @@ class github_host : package_host {
             if(proxy_for(where) != null) { throw through_proxy(where, failed); }
             return tags_from_api(address, "could not reach github.com: " + failed.get_message());
         }
-        status : _int64 = answer!!.status;
+        status : long = answer!!.status;
         if(status == 404 || status == 401) { throw not_found(address); }
         if(status == 403 || status == 429) { throw limit_used_up(answer); }
         if(!answer!!.ok()) { return tags_from_api(address, "github.com answered " + status); }
@@ -55,21 +55,21 @@ class github_host : package_host {
      */
     static def tags_of_refs(refs: string) : list<string> {
         found := new list<string>();
-        at : _int64 = 0;
-        total : _int64 = refs.size();
+        at : long = 0;
+        total : long = refs.size();
         while(at + 4 <= total) {
-            length : _int64 = hex_number(refs.substring(at, at + 4));
+            length : long = hex_number(refs.substring(at, at + 4));
             if(length < 0) { throw new hone_error("github.com sent a list of tags that cannot be read"); }
             if(length == 0) { at = at + 4; continue; }
             if(length < 4 || at + length > total) { throw new hone_error("github.com sent a list of tags that cannot be read"); }
             line : string = refs.substring(at + 4, at + length);
             at = at + length;
-            end : _int64 = line.size();
-            for(i : _int64 = 0; i < line.size(); i++) {
+            end : long = line.size();
+            for(i : long = 0; i < line.size(); i++) {
                 if(line.char_at(i) == 0 || line.char_at(i) == 10) { end = i; break; }
             }
             line = line.substring(0, end);
-            space : _int64 = line.index_of(" ") as _int64;
+            space : long = line.index_of(" ") as long;
             if(space < 0) { continue; }
             ref : string = line.substring(space + 1);
             if(!ref.starts_with("refs/tags/") || ref.ends_with("^{}")) { continue; }
@@ -79,11 +79,11 @@ class github_host : package_host {
     }
 
     /** 4 hex digits as a number; -1 when they are not */
-    static def hex_number(digits: string) : _int64 {
-        value : _int64 = 0;
-        for(i : _int64 = 0; i < digits.size(); i++) {
-            c : _int64 = digits.char_at(i);
-            d : _int64 = -1;
+    static def hex_number(digits: string) : long {
+        value : long = 0;
+        for(i : long = 0; i < digits.size(); i++) {
+            c : long = digits.char_at(i);
+            d : long = -1;
             if(c >= '0' && c <= '9') { d = c - '0'; }
             else if(c >= 'a' && c <= 'f') { d = c - 'a' + 10; }
             else if(c >= 'A' && c <= 'F') { d = c - 'A' + 10; }
@@ -103,13 +103,13 @@ class github_host : package_host {
             if(proxy_for(where) != null) { throw through_proxy(where, failed); }
             throw new hone_error(why + "; the API did not answer either: " + failed.get_message()).with_help("check the network");
         }
-        status : _int64 = answer!!.status;
+        status : long = answer!!.status;
         if(status == 404) { throw not_found(address); }
         if(status == 403 || status == 429) { throw limit_used_up(answer); }
         if(!answer!!.ok()) { throw new hone_error(why + "; the API answered " + status); }
         found := new list<string>();
         listed := answer!!.json();
-        for(i : _int64 = 0; i < listed.size(); i++) { found.add(listed.at(i).string_or("name", "")); }
+        for(i : long = 0; i < listed.size(); i++) { found.add(listed.at(i).string_or("name", "")); }
         return found;
     }
 
@@ -124,7 +124,7 @@ class github_host : package_host {
             if(proxy_for(where) != null) { throw through_proxy(where, failed); }
             throw new hone_error("could not download " + address.text() + " " + tag + ": " + failed.get_message()).with_help("check the network");
         }
-        status : _int64 = answer!!.status;
+        status : long = answer!!.status;
         if(status == 404) {
             throw new hone_error(address.text() + " has no tag `" + tag + "`").with_help("tags are listed at " + base_address + "/" + address.owner + "/" + address.repo + "/tags");
         }
@@ -137,7 +137,7 @@ class github_host : package_host {
      * The files of a GitHub archive, into `into`. An archive holds one folder (`<repo>-<version>/`) with the
      * repository in it; the folder itself is left out.
      */
-    static def unpack(address: package_address, tag: string, bytes: _int8[], into: string) {
+    static def unpack(address: package_address, tag: string, bytes: char[], into: string) {
         archive : zip_archive? = null;
         try {
             archive = zip_archive.of_bytes(bytes);
@@ -146,7 +146,7 @@ class github_host : package_host {
         }
         file_utils.ensure_directory(into);
         top : string = "";
-        for(i : _int64 = 0; i < archive!!.size(); i++) {
+        for(i : long = 0; i < archive!!.size(); i++) {
             entry := archive!!.entry_at(i);
             parts := entry.name.replace_char('\\', '/').split("/");
             if(sizeof(parts) < 2) { continue; }                 // (a file beside the folder: not the repository's)
@@ -155,7 +155,7 @@ class github_host : package_host {
                 throw new hone_error("the download of " + address.text() + " " + tag + " has an unexpected layout");
             }
             relative := new list<string>();
-            for(k : _int64 = 1; k < sizeof(parts); k++) {
+            for(k : long = 1; k < sizeof(parts); k++) {
                 part : string = parts[k];
                 if(part.size() == 0 || part == ".") { continue; }
                 if(part == ".." || part.contains(":")) {
@@ -190,7 +190,7 @@ class github_host : package_host {
             if(via != null) { return token_answer.not_asked("through the proxy " + via!!.host + ":" + via!!.port); }
             return token_answer.not_asked(failed.get_message());
         }
-        status : _int64 = answer!!.status;
+        status : long = answer!!.status;
         if(status == 200) {
             login : string = "";
             try {
@@ -264,9 +264,9 @@ class github_host : package_host {
     }
 
     /** "45 seconds", "2 minutes" */
-    static def waiting_text(seconds: _int64) : string {
+    static def waiting_text(seconds: long) : string {
         if(seconds < 90) { return "" + seconds + " second" + (seconds == 1 ? "" : "s"); }
-        minutes : _int64 = (seconds + 59) / 60;
+        minutes : long = (seconds + 59) / 60;
         return "" + minutes + " minutes";
     }
 }

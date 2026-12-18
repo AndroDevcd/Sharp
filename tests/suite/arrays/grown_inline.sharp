@@ -13,35 +13,35 @@ import ( std.testing, std.io )
  * growing is a new array put into the field.)
  */
 class bag {
-    private count : _int64;
-    private data : _int64[]?;
+    private count : long;
+    private data : long[]?;
 
-    bag() { data = new _int64[4]; }
+    bag() { data = new long[4]; }
 
     private def expand() {
         data = resized(data!!, sizeof(data) + (sizeof(data) >> 4) + 4);
     }
 
-    def add(element: _int64) {
+    def add(element: long) {
         if(count >= sizeof(data))
             expand();
         data[count++] = element;
     }
 
-    def size() : _int64 { return count; }
-    def room() : _int64 { return sizeof(data); }
-    def at(index: _int64) : _int64 { return data[index]; }
+    def size() : long { return count; }
+    def room() : long { return sizeof(data); }
+    def at(index: long) : long { return data[index]; }
 }
 
 class holder {
-    numbers : _int64[];
-    holder(numbers: _int64[]) { self->numbers = numbers; }
+    numbers : long[];
+    holder(numbers: long[]) { self->numbers = numbers; }
 }
 
 /** the sum of a field's array that a call inside the loop replaces by a shorter one: the loop must see the new length */
-def sum_while_shrinking(h: holder) : _int64 {
-    total : _int64 = 0;
-    for(i : _int64 = 0; i < sizeof(h.numbers); i++) {
+def sum_while_shrinking(h: holder) : long {
+    total : long = 0;
+    for(i : long = 0; i < sizeof(h.numbers); i++) {
         if(i == 2) { h.numbers = resized(h.numbers, 4); }
         total += h.numbers[i];
     }
@@ -52,20 +52,20 @@ tests "suite.arrays.grown_inline" {
     test "a bag that grows by resized keeps all forty it was given" {
         b := new bag();
         rooms := "";
-        for(i : _int64 = 0; i < 40; i++) {
+        for(i : long = 0; i < 40; i++) {
             b.add(i);
             if(i % 8 == 7) { rooms = rooms + b.room() + " "; }
         }
         expect(b.size()).named("forty were added").should_be(40);
         expect(rooms).named("the room grew each time it ran out").should_be("8 16 26 36 42 ");
-        total : _int64 = 0;
-        for(i : _int64 = 0; i < b.size(); i++) { total += b.at(i); }
+        total : long = 0;
+        for(i : long = 0; i < b.size(); i++) { total += b.at(i); }
         expect(total).named("every element is there").should_be(780);
     }
 
     test "a loop over a field whose array gets shorter stops at its new end" {
-        numbers := new _int64[10];
-        for(i : _int64 = 0; i < 10; i++) { numbers[i] = i + 1; }
+        numbers := new long[10];
+        for(i : long = 0; i < 10; i++) { numbers[i] = i + 1; }
         h := new holder(numbers);
         expect(sum_while_shrinking(h)).named("the sum").should_be(10);
         expect(sizeof(h.numbers)).named("the field holds the shorter one").should_be(4);

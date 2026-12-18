@@ -36,7 +36,7 @@ interface span_processor {
 class span_json {
     private static def attributes_of(list_of: list<span_attribute>) : json_value {
         made := json_value.new_object();
-        for(i : _int64 = 0; i < list_of.size(); i++) {
+        for(i : long = 0; i < list_of.size(); i++) {
             one : span_attribute = list_of.at(i);
             if(one.kind == "string") { made.put_string(one.key, one.text); }
             else if(one.kind == "bool") { made.put_bool(one.key, one.flag); }
@@ -69,7 +69,7 @@ class span_json {
         made.put("attributes", attributes_of(one.attributes));
         if(one.events.size() > 0) {
             listed := json_value.new_array();
-            for(i : _int64 = 0; i < one.events.size(); i++) {
+            for(i : long = 0; i < one.events.size(); i++) {
                 e : span_event = one.events.at(i);
                 entry := json_value.new_object();
                 entry.put_string("name", e.name);
@@ -81,7 +81,7 @@ class span_json {
         }
         if(one.links.size() > 0) {
             listed := json_value.new_array();
-            for(i : _int64 = 0; i < one.links.size(); i++) {
+            for(i : long = 0; i < one.links.size(); i++) {
                 entry := json_value.new_object();
                 entry.put_string("trace_id", one.links.at(i).context.trace_id);
                 entry.put_string("span_id", one.links.at(i).context.span_id);
@@ -115,15 +115,15 @@ class memory_exporter : span_exporter {
     def find(name: string) : span? {
         found : span? = null;
         lock(guard) {
-            for(i : _int64 = 0; i < kept.size() && found == null; i++) {
+            for(i : long = 0; i < kept.size() && found == null; i++) {
                 if(kept.at(i).name == name) { found = kept.at(i); }
             }
         }
         return found;
     }
 
-    def size() : _int64 {
-        count : _int64 = 0;
+    def size() : long {
+        count : long = 0;
         lock(guard) { count = kept.size(); }
         return count;
     }
@@ -140,7 +140,7 @@ class memory_exporter : span_exporter {
  */
 class console_exporter : span_exporter {
     override def export(batch: list<span>) {
-        for(i : _int64 = 0; i < batch.size(); i++) { println(line_of(batch.at(i))); }
+        for(i : long = 0; i < batch.size(); i++) { println(line_of(batch.at(i))); }
     }
 
     override def shutdown() {}
@@ -153,7 +153,7 @@ class console_exporter : span_exporter {
         out.append(" ").append(one.name).append(" [").append(one.kind).append("] ");
         out.append("" + ((one.end_nanos - one.start_nanos) / 1000000.0)).append(" ms ").append(one.status);
         if(sizeof(one.status_message.data) > 0) { out.append(" (").append(one.status_message).append(")"); }
-        for(i : _int64 = 0; i < one.attributes.size(); i++) {
+        for(i : long = 0; i < one.attributes.size(); i++) {
             out.append(" ").append(one.attributes.at(i).key).append("=").append(one.attributes.at(i).value_text());
         }
         return out.build();
@@ -174,7 +174,7 @@ class json_lines_exporter : span_exporter {
 
     override def export(batch: list<span>) {
         out := new char_buffer();
-        for(i : _int64 = 0; i < batch.size(); i++) { out.append(span_json.of(batch.at(i)).to_string()!!).append("\n"); }
+        for(i : long = 0; i < batch.size(); i++) { out.append(span_json.of(batch.at(i)).to_string()!!).append("\n"); }
         new file(path).append_text(out.build());
     }
 
@@ -199,7 +199,7 @@ class otlp_http_exporter : span_exporter {
     private service : string;
     private extra_headers : http_headers = new http_headers();
     private resource : list<span_attribute> = new list<span_attribute>();
-    private wait_ms : _int64 = 5000;
+    private wait_ms : long = 5000;
 
     otlp_http_exporter(endpoint: string, service_name: string) {
         self->endpoint = endpoint;
@@ -213,7 +213,7 @@ class otlp_http_exporter : span_exporter {
     }
 
     /** milliseconds to wait for the collector (5000 without saying) */
-    def timeout(milliseconds: _int64) : otlp_http_exporter {
+    def timeout(milliseconds: long) : otlp_http_exporter {
         wait_ms = milliseconds;
         return self;
     }
@@ -235,7 +235,7 @@ class otlp_http_exporter : span_exporter {
 
     private static def attributes_of(list_of: list<span_attribute>) : json_value {
         listed := json_value.new_array();
-        for(i : _int64 = 0; i < list_of.size(); i++) {
+        for(i : long = 0; i < list_of.size(); i++) {
             entry := json_value.new_object();
             entry.put_string("key", list_of.at(i).key);
             entry.put("value", value_of(list_of.at(i)));
@@ -244,7 +244,7 @@ class otlp_http_exporter : span_exporter {
         return listed;
     }
 
-    private static def kind_number(kind: string) : decimal {
+    private static def kind_number(kind: string) : double {
         if(kind == "internal") { return 1; }
         if(kind == "server") { return 2; }
         if(kind == "client") { return 3; }
@@ -253,7 +253,7 @@ class otlp_http_exporter : span_exporter {
         return 0;
     }
 
-    private static def status_number(status: string) : decimal {
+    private static def status_number(status: string) : double {
         if(status == "ok") { return 1; }
         if(status == "error") { return 2; }
         return 0;
@@ -272,7 +272,7 @@ class otlp_http_exporter : span_exporter {
         made.put("attributes", attributes_of(one.attributes));
         if(one.dropped_attributes > 0) { made.put_number("droppedAttributesCount", one.dropped_attributes); }
         events := json_value.new_array();
-        for(i : _int64 = 0; i < one.events.size(); i++) {
+        for(i : long = 0; i < one.events.size(); i++) {
             e : span_event = one.events.at(i);
             entry := json_value.new_object();
             entry.put_string("timeUnixNano", "" + e.at_nanos);
@@ -282,7 +282,7 @@ class otlp_http_exporter : span_exporter {
         }
         made.put("events", events);
         links := json_value.new_array();
-        for(i : _int64 = 0; i < one.links.size(); i++) {
+        for(i : long = 0; i < one.links.size(); i++) {
             entry := json_value.new_object();
             entry.put_string("traceId", one.links.at(i).context.trace_id);
             entry.put_string("spanId", one.links.at(i).context.span_id);
@@ -303,7 +303,7 @@ class otlp_http_exporter : span_exporter {
         resource_attributes.add(new span_attribute("service.name", service));
         resource_attributes.add_all(resource);
         spans := json_value.new_array();
-        for(i : _int64 = 0; i < batch.size(); i++) { spans.add(span_of(batch.at(i))); }
+        for(i : long = 0; i < batch.size(); i++) { spans.add(span_of(batch.at(i))); }
         scope := json_value.new_object();
         scope.put_string("name", "std.trace");
         scope_spans := json_value.new_object();
@@ -327,8 +327,8 @@ class otlp_http_exporter : span_exporter {
         text : string = body_for(batch).to_string()!!;
         answer := http.POST(endpoint, { it ->
             it.body(text, "application/json");
-            it.timeout(wait_ms);
-            for(i : _int64 = 0; i < extra_headers.size(); i++) { it.header(extra_headers.name_at(i), extra_headers.value_at(i)); }
+            it.silence_timeout(wait_ms);
+            for(i : long = 0; i < extra_headers.size(); i++) { it.header(extra_headers.name_at(i), extra_headers.value_at(i)); }
         });
         if(!answer.ok()) {
             throw new io_exception("the collector at " + endpoint + " answered " + answer.status);
@@ -360,7 +360,7 @@ class simple_processor : span_processor {
     override def shutdown() { target.shutdown(); }
 
     /** how many spans the exporter threw for */
-    def failed() : _int64 { return failures.read(); }
+    def failed() : long { return failures.read(); }
 }
 
 /**
@@ -377,9 +377,9 @@ class simple_processor : span_processor {
  */
 class batch_processor : span_processor {
     private target : span_exporter;
-    private capacity : _int64;
-    private batch_size : _int64;
-    private interval_ms : _int64;
+    private capacity : long;
+    private batch_size : long;
+    private interval_ms : long;
     private queue : list<span> = new list<span>();
     private guard : object = new _object_();
     private export_guard : object = new _object_();
@@ -393,11 +393,11 @@ class batch_processor : span_processor {
         init_with(target, 2048, 512, 5000);
     }
 
-    batch_processor(target: span_exporter, queue_size: _int64, batch_size: _int64, interval_ms: _int64) {
+    batch_processor(target: span_exporter, queue_size: long, batch_size: long, interval_ms: long) {
         init_with(target, queue_size, batch_size, interval_ms);
     }
 
-    private def init_with(target: span_exporter, queue_size: _int64, batch_size: _int64, interval_ms: _int64) {
+    private def init_with(target: span_exporter, queue_size: long, batch_size: long, interval_ms: long) {
         if(queue_size < 1 || batch_size < 1 || interval_ms < 1) { throw new illegal_argument_exception("queue_size, batch_size and interval_ms must be at least 1"); }
         self->target = target;
         capacity = queue_size;
@@ -420,25 +420,25 @@ class batch_processor : span_processor {
     }
 
     /** spans waiting to be exported */
-    def queued() : _int64 {
-        count : _int64 = 0;
+    def queued() : long {
+        count : long = 0;
         lock(guard) { count = queue.size(); }
         return count;
     }
 
     /** spans dropped because the queue was full */
-    def dropped() : _int64 { return dropped_count.read(); }
+    def dropped() : long { return dropped_count.read(); }
     /** spans the exporter took without an exception */
-    def exported() : _int64 { return exported_count.read(); }
+    def exported() : long { return exported_count.read(); }
     /** batches the exporter threw for (their spans are gone) */
-    def failed_batches() : _int64 { return failed_count.read(); }
+    def failed_batches() : long { return failed_count.read(); }
 
     /** the worker: wait until a batch is full or the interval is over, export, again */
     def loop() {
-        last : _int64 = nano_time().value / 1000000;
+        last : long = nano_time() / 1000000;
         while(running.read()) {
             thread.sleep_real(2);
-            now : _int64 = nano_time().value / 1000000;
+            now : long = nano_time() / 1000000;
             if(queued() >= batch_size || (now - last >= interval_ms && queued() > 0)) {
                 drain(false);
                 last = now;
@@ -457,11 +457,11 @@ class batch_processor : span_processor {
             batch := new list<span>();
             lock(export_guard) {
                 lock(guard) {
-                    n : _int64 = queue.size() < batch_size ? queue.size() : batch_size;
-                    for(i : _int64 = 0; i < n; i++) { batch.add(queue.at(i)); }
+                    n : long = queue.size() < batch_size ? queue.size() : batch_size;
+                    for(i : long = 0; i < n; i++) { batch.add(queue.at(i)); }
                     if(n > 0) {
                         rest := new list<span>();
-                        for(i : _int64 = n; i < queue.size(); i++) { rest.add(queue.at(i)); }
+                        for(i : long = n; i < queue.size(); i++) { rest.add(queue.at(i)); }
                         queue = rest;
                     }
                 }

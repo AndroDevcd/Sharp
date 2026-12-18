@@ -9,8 +9,8 @@ import ( std.testing, std.io, std.data )
  */
 
 /** a string of the given byte values */
-def bytes3(a: decimal, b: decimal, c: decimal): string {
-    raw := new _int8[3];
+def bytes3(a: double, b: double, c: double): string {
+    raw := new char[3];
     raw[0] = a; raw[1] = b; raw[2] = c;
     return new string(raw);
 }
@@ -18,7 +18,7 @@ def bytes3(a: decimal, b: decimal, c: decimal): string {
 /** all 256 byte values in order */
 def all_bytes(): string {
     buf := new char_buffer(256);
-    for(i : decimal = 0; i < 256; i++) {
+    for(i : double = 0; i < 256; i++) {
         buf.append_char(i);
     }
     return buf.build();
@@ -29,7 +29,7 @@ def same_bytes(a: string, b: string): bool {
     if(io_strings.length(a) != io_strings.length(b)) {
         return false;
     }
-    for(i : decimal = 0; i < io_strings.length(a); i++) {
+    for(i : double = 0; i < io_strings.length(a); i++) {
         if((a.data[i] & 0xff) != (b.data[i] & 0xff)) {
             return false;
         }
@@ -38,8 +38,8 @@ def same_bytes(a: string, b: string): bool {
 }
 
 /** the bytes "hi" */
-def hi_bytes(): _int8[] {
-    raw := new _int8[2];
+def hi_bytes(): char[] {
+    raw := new char[2];
     raw[0] = 'h'; raw[1] = 'i';
     return raw;
 }
@@ -208,9 +208,9 @@ tests "suite.library.data.encoding" {
             expect(same_bytes(base32.decode_hex(base32.encode_hex_unpadded(all_bytes())), all_bytes()), "base32hex unpadded");
         }
         test "every leftover length round trips" {
-            for(n : decimal = 1; n <= 11; n++) {
-                raw := new _int8[n];
-                for(i : decimal = 0; i < n; i++) { raw[i] = 250 - i * 23; }
+            for(n : double = 1; n <= 11; n++) {
+                raw := new char[n];
+                for(i : double = 0; i < n; i++) { raw[i] = 250 - i * 23; }
                 piece := new string(raw);
                 expect(same_bytes(base32.decode(base32.encode(piece)), piece), "padded, " + n + " bytes");
                 expect(same_bytes(base32.decode(base32.encode_unpadded(piece)), piece), "unpadded, " + n + " bytes");
@@ -275,7 +275,7 @@ tests "suite.library.data.encoding" {
         test "encode high bytes" { expect(hex.encode(bytes3(0, 0x80, 0xff))).should_be("0080ff"); }
         test "encode_separated" { expect(hex.encode_separated("Hi!", ':')).should_be("48:69:21"); }
         test "encode_bytes" {
-            raw := new _int8[2];
+            raw := new char[2];
             raw[0] = 1; raw[1] = 0x7f;
             expect(hex.encode_bytes(raw)).should_be("017f");
         }

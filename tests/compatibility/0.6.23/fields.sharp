@@ -22,25 +22,25 @@ mod main;
  * - a number and an object - read, assigned, `+=` and `++`.
  */
 class base_shape {
-    name_length : _int64 = 4;
-    corners : _int64;
+    name_length : long = 4;
+    corners : long;
 }
 
 class square base base_shape {
-    side : _int64 = 3;
+    side : long = 3;
     inner : square?;
-    static made : _int64 = 0;
+    static made : long = 0;
 
     square() { made++; corners = 4; }
 
-    def area() : _int64 { return side * side; }
+    def area() : long { return side * side; }
 }
 
-class tally { count : _int64 = 1; }
+class tally { count : long = 1; }
 
-localized hits : _int64 = 5;
+localized hits : long = 5;
 localized log : tally = new tally();
-total : _int64 = 40;
+total : long = 40;
 
 def main() {
     s := new square();
@@ -83,7 +83,7 @@ def main() {
  */
 
 /** a whole number, then a line end */
-def show(n: _int64) {
+def show(n: long) {
     asm {
         loadl ebx, [n]
         put ebx
@@ -93,7 +93,7 @@ def show(n: _int64) {
 }
 
 /** a decimal, then a line end */
-def show_decimal(d: decimal) {
+def show_decimal(d: double) {
     asm {
         loadl ebx, [d]
         dput ebx

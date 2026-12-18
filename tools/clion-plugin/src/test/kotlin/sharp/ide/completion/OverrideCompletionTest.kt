@@ -55,8 +55,8 @@ class OverrideCompletionTest {
         val offered = overrides("class empty_clock : clock {", "")
         assertTrue(names(offered).toString(), names(offered).containsAll(setOf("now_ms", "name")))
         val now = offered.first { it.name == "now_ms" }
-        assertEquals("now_ms() : _int64", now.writes)
-        assertEquals("override def now_ms() : _int64 {...}", now.shownAs)
+        assertEquals("now_ms() : long", now.writes)
+        assertEquals("override def now_ms() : long {...}", now.shownAs)
         assertEquals("the declaring type on the right", "clock", now.typeText)
         assertEquals("named", offered.first { it.name == "name" }.typeText)
     }
@@ -77,7 +77,7 @@ class OverrideCompletionTest {
         // `class circle base shape` - shape's `area` has no body: circle owes it (shape cannot be made with `new`)
         val offered = overrides("class circle base shape {", "ar")
         val area = offered.first { it.name == "area" }
-        assertEquals("area() : decimal", area.writes)
+        assertEquals("area() : double", area.writes)
         assertEquals("shape", area.typeText)
         assertEquals(OverrideCompletion.OWED_PRIORITY, area.priority)
         assertFalse("`label` has a body and is not `override`", names(offered).contains("label"))
@@ -110,7 +110,7 @@ class OverrideCompletionTest {
         assertFalse(half.toString(), "name" in half)
         assertFalse(names(overrides("class wall_clock : clock {", "")).contains("now_ms"))
         // and typed since the last run (name and number of parameters)
-        val typed = names(overrides("class empty_clock : clock {", "", extra = "    override def now_ms() : _int64 { return 0; }\n\n"))
+        val typed = names(overrides("class empty_clock : clock {", "", extra = "    override def now_ms() : long { return 0; }\n\n"))
         assertFalse(typed.toString(), "now_ms" in typed)
         assertTrue(typed.toString(), "name" in typed)
     }
@@ -151,7 +151,7 @@ class OverrideCompletionTest {
 
     @Test
     fun nothingInsideAFunctionOutsideAClassOrInAnInterface() {
-        assertTrue(overrides("    override def now_ms() : _int64 {", "n").isEmpty())
+        assertTrue(overrides("    override def now_ms() : long {", "n").isEmpty())
         assertTrue(overrides("interface clock : named {", "").isEmpty())
         val at = saved.indexOf("def main")
         val text = saved.substring(0, at) + "no\n" + saved.substring(at)
@@ -169,18 +169,18 @@ class OverrideCompletionTest {
 
     @Test
     fun theWholeMemberWithAnEmptyBodyAndTheCaretInside() {
-        assertEquals("class a : clock {\n    override def now_ms() : _int64 {\n        |\n    }\n}",
-            written("class a : clock {\n    ", "now_ms", "now_ms() : _int64"))
+        assertEquals("class a : clock {\n    override def now_ms() : long {\n        |\n    }\n}",
+            written("class a : clock {\n    ", "now_ms", "now_ms() : long"))
     }
 
     @Test
     fun theWordsAlreadyTypedAreKept() {
-        val member = "now_ms() : _int64 {\n        |\n    }\n}"
-        assertEquals("c {\n    override def $member", written("c {\n    override def ", "now_ms", "now_ms() : _int64"))
-        assertEquals("c {\n    override def $member", written("c {\n    override ", "now_ms", "now_ms() : _int64"))
-        assertEquals("c {\n    override def $member", written("c {\n    def ", "now_ms", "now_ms() : _int64"))
-        assertEquals("c {\n    public override def $member", written("c {\n    public def ", "now_ms", "now_ms() : _int64"))
-        assertEquals("c {\n    public override def $member", written("c {\n    public ", "now_ms", "now_ms() : _int64"))
+        val member = "now_ms() : long {\n        |\n    }\n}"
+        assertEquals("c {\n    override def $member", written("c {\n    override def ", "now_ms", "now_ms() : long"))
+        assertEquals("c {\n    override def $member", written("c {\n    override ", "now_ms", "now_ms() : long"))
+        assertEquals("c {\n    override def $member", written("c {\n    def ", "now_ms", "now_ms() : long"))
+        assertEquals("c {\n    public override def $member", written("c {\n    public def ", "now_ms", "now_ms() : long"))
+        assertEquals("c {\n    public override def $member", written("c {\n    public ", "now_ms", "now_ms() : long"))
     }
 
     @Test

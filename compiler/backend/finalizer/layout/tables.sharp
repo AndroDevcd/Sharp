@@ -32,7 +32,7 @@ class text_table {
     }
 
     /** the position of `text`, added at the end when it is not there yet */
-    def number_of(text: string) : _int64 {
+    def number_of(text: string) : long {
         found := numbers.at(text);
         if(found != null) { return found!!.value; }
         made := new numbered(texts.size());
@@ -42,23 +42,23 @@ class text_table {
     }
 
     /** the position of `text`, or -1 */
-    def find(text: string) : _int64 {
+    def find(text: string) : long {
         found := numbers.at(text);
         if(found == null) { return 0 - 1; }
         return found!!.value;
     }
 
     /** how many texts the table holds */
-    def count() : _int64 {
+    def count() : long {
         return texts.size();
     }
 }
 
 /** a number kept as an object (the value of a hash table entry) */
 class numbered {
-    value : _int64;
+    value : long;
 
-    numbered(value: _int64) {
+    numbered(value: long) {
         self->value = value;
     }
 }
@@ -88,13 +88,13 @@ class numbered {
  *      C++ comparison: it writes `std::scientific` with 17 significant digits,
  *      which also round-trips; Sharp has no such formatting to rely on.
  */
-def exact_decimal_text(value: decimal) : string {
+def exact_decimal_text(value: double) : string {
     if(value != value) { return "nan"; }
     if(value > 1.7976931348623157e308) { return "inf"; }
     if(value < 0 - 1.7976931348623157e308) { return "-inf"; }
 
     out := new string_builder("");
-    magnitude : decimal = value;
+    magnitude : double = value;
     if(value < 0 || (value == 0 && is_negative_zero(value))) {
         out.append("-");
         magnitude = 0 - value;
@@ -104,15 +104,15 @@ def exact_decimal_text(value: decimal) : string {
         return out.build();
     }
 
-    exponent : _int64 = 0;
+    exponent : long = 0;
     while(magnitude >= 2) { magnitude = magnitude / 2; exponent++; }
     while(magnitude < 1) { magnitude = magnitude * 2; exponent--; }
 
     out.append("0x1.");
-    fraction : decimal = magnitude - 1;
-    for(i : _int64 = 0; i < 13; i++) {
+    fraction : double = magnitude - 1;
+    for(i : long = 0; i < 13; i++) {
         fraction = fraction * 16;
-        digit : _int64 = fraction as _int64;
+        digit : long = fraction as long;
         if(digit < 10) { out.append_char(48 + digit); }      // '0' .. '9'
         else { out.append_char(87 + digit); }               // 'a' .. 'f'
 
@@ -125,6 +125,6 @@ def exact_decimal_text(value: decimal) : string {
 }
 
 /** is this zero the negative one? (1 / -0.0 is -infinity) */
-def is_negative_zero(value: decimal) : _int64 {
+def is_negative_zero(value: double) : long {
     return (1 / value) < 0;
 }

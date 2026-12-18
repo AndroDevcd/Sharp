@@ -31,16 +31,16 @@ import (
  */
 stable class label base widget : behavior, shows_words {
     private words : string = "";
-    private pixels : decimal = 0;                   // 0: the theme's text size
+    private pixels : double = 0;                   // 0: the theme's text size
     private tint : color?;                          // null: the theme's text colour
-    private quiet : _int64 = 0;                     // 1: the theme's dim colour
-    private sideways : _int64 = ALIGN_START;
-    private heavy : _int64 = 0;                     // 1: bold
-    private most : _int64 = 0;                      // show at most this many lines; 0: all of them
+    private quiet : long = 0;                     // 1: the theme's dim colour
+    private sideways : long = ALIGN_START;
+    private heavy : long = 0;                     // 1: bold
+    private most : long = 0;                      // show at most this many lines; 0: all of them
 
     // the text cut into lines, and the room that cut was made for
     private lines : list<string> = new list<string>();
-    private cut_for : decimal = 0 - 1;
+    private cut_for : double = 0 - 1;
 
     label(content: string) {
         attach(self);
@@ -48,7 +48,7 @@ stable class label base widget : behavior, shows_words {
     }
 
     /** the font size in pixels */
-    def size(px: decimal) : label {
+    def size(px: double) : label {
         pixels = px;
         cut_for = 0 - 1;
         return self;
@@ -67,7 +67,7 @@ stable class label base widget : behavior, shows_words {
     }
 
     /** where the lines sit across the label: ALIGN_START, ALIGN_CENTER, ALIGN_END */
-    def align(how: _int64) : label {
+    def align(how: long) : label {
         sideways = how;
         return self;
     }
@@ -85,7 +85,7 @@ stable class label base widget : behavior, shows_words {
      * text(title).max_lines(1) is the usual one-line title in a list row.
      * (Android: maxLines + ellipsize. Compose: maxLines + TextOverflow.Ellipsis.)
      */
-    def max_lines(count: _int64) : label {
+    def max_lines(count: long) : label {
         most = count;
         cut_for = 0 - 1;
         return self;
@@ -104,7 +104,7 @@ stable class label base widget : behavior, shows_words {
     /** the words it shows (asked by UI tests: behavior.sharp, WHAT A WIDGET TELLS ABOUT ITSELF) */
     override def words_shown() : string { return words; }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
         f : font = face();
         if(cut_for != max_w) {
             cut_into_lines(f, max_w);
@@ -112,9 +112,9 @@ stable class label base widget : behavior, shows_words {
             cut_for = max_w;
         }
 
-        widest : decimal = 0;
-        count : _int64 = lines.size();
-        for(i : _int64 = 0; i < count; i++) {
+        widest : double = 0;
+        count : long = lines.size();
+        for(i : long = 0; i < count; i++) {
             widest = num.larger(widest, f.width_of(lines.at(i)));
         }
         me.content_w = num.smaller(widest, max_w);
@@ -132,16 +132,16 @@ stable class label base widget : behavior, shows_words {
         if(tint != null) { ink = tint!!; }
         if(me.enabled == 0) { ink = look.text_dim; }
 
-        left : decimal = me.inner_x();
-        top : decimal = me.inner_y();
-        room : decimal = me.inner_w();
+        left : double = me.inner_x();
+        top : double = me.inner_y();
+        room : double = me.inner_w();
 
-        count : _int64 = lines.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = lines.size();
+        for(i : long = 0; i < count; i++) {
             line : string = lines.at(i);
-            start : decimal = left;
+            start : double = left;
             if(sideways != ALIGN_START) {
-                free : decimal = room - f.width_of(line);
+                free : double = room - f.width_of(line);
                 if(sideways == ALIGN_CENTER) { start = left + free / 2; }
                 else { start = left + free; }
             }
@@ -156,17 +156,17 @@ stable class label base widget : behavior, shows_words {
      * kept with "..." - shortening it letter by letter until line and dots fit
      * the room together.
      */
-    private def keep_to_most(f: font, room: decimal) {
-        count : _int64 = lines.size();
+    private def keep_to_most(f: font, room: double) {
+        count : long = lines.size();
         if(most <= 0 || count <= most) {
             return;
         }
-        for(i : _int64 = count - 1; i >= most; i--) {
+        for(i : long = count - 1; i >= most; i--) {
             lines.remove_at(i);
         }
 
         last : string = lines.at(most - 1);
-        keep : _int64 = last.size();
+        keep : long = last.size();
         while(keep > 0 && num.is_bounded(room) == 1 && f.width_of(txt.slice(last, 0, keep) + "...") > room) {
             keep = keep - 1;
         }
@@ -174,18 +174,18 @@ stable class label base widget : behavior, shows_words {
         lines.add(txt.slice(last, 0, keep) + "...");
     }
 
-    private static const LINE_FEED : _int64 = 10;
-    private static const SPACE : _int64 = 32;
+    private static const LINE_FEED : long = 10;
+    private static const SPACE : long = 32;
 
     /** fill `lines` with the text broken at line feeds, and between words where it is wider than `room` */
-    private def cut_into_lines(f: font, room: decimal) {
+    private def cut_into_lines(f: font, room: double) {
         lines.clear();
-        total : _int64 = words.size();
-        start : _int64 = 0;
-        for(i : _int64 = 0; i <= total; i++) {
-            at_end : _int64 = 0;
+        total : long = words.size();
+        start : long = 0;
+        for(i : long = 0; i <= total; i++) {
+            at_end : long = 0;
             if(i == total) { at_end = 1; }
-            else if(words.at(i).value == LINE_FEED) { at_end = 1; }
+            else if(words.at(i) == LINE_FEED) { at_end = 1; }
 
             if(at_end == 1) {
                 wrap_paragraph(f, txt.slice(words, start, i), room);
@@ -195,20 +195,20 @@ stable class label base widget : behavior, shows_words {
     }
 
     /** one paragraph (no line feeds in it): as one line if it fits, otherwise word by word */
-    private def wrap_paragraph(f: font, paragraph: string, room: decimal) {
+    private def wrap_paragraph(f: font, paragraph: string, room: double) {
         if(num.is_bounded(room) == 0 || f.width_of(paragraph) <= room) {
             lines.add(paragraph);
             return;
         }
 
-        total : _int64 = paragraph.size();
-        line_start : _int64 = 0;        // where the line being filled begins
-        fits_to : _int64 = 0 - 1;       // the last place the line could end and still fit (-1: no word fits yet)
+        total : long = paragraph.size();
+        line_start : long = 0;        // where the line being filled begins
+        fits_to : long = 0 - 1;       // the last place the line could end and still fit (-1: no word fits yet)
 
-        for(i : _int64 = 0; i <= total; i++) {
-            word_ends : _int64 = 0;
+        for(i : long = 0; i <= total; i++) {
+            word_ends : long = 0;
             if(i == total) { word_ends = 1; }
-            else if(paragraph.at(i).value == SPACE) { word_ends = 1; }
+            else if(paragraph.at(i) == SPACE) { word_ends = 1; }
             if(word_ends == 0) { continue; }
 
             if(f.width_of(txt.slice(paragraph, line_start, i)) <= room || fits_to < 0) {

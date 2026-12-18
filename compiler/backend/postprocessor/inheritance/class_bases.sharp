@@ -42,7 +42,7 @@ import (
  * checks of base_classes.sharp and interfaces.sharp are made here, for the
  * instance, with the same codes:
  *
- *      E0320   the type argument is not a class        mixin<_int64>, mixin<shape[]>
+ *      E0320   the type argument is not a class        mixin<long>, mixin<shape[]>
  *      E0321   it is an interface                      mixin<printable>
  *      E0322   it is an enum                           mixin<color>
  *      E0323   the instance would inherit from itself  class k base mixin<k>
@@ -82,9 +82,9 @@ def resolve_bases(prog: sharp_program, declared: sharp_class) {
 
     // ---- the interfaces: the ones stage 4 accepted, as real classes
     real := new list<sharp_class>();
-    for(i : _int64 = 0; i < source.interface_types.size(); i++) {
+    for(i : long = 0; i < source.interface_types.size(); i++) {
         written := source.interface_types.at(i);
-        is_parameter : _int64 = names_type_parameter(written);
+        is_parameter : long = names_type_parameter(written);
         if(is_parameter == 0 && !was_accepted_as_interface(source, written)) { continue; }
 
         resolved := resolve_written_type(prog, written, declared.environment, problems);
@@ -129,11 +129,11 @@ def stand_in_above(prog: sharp_program, declared: sharp_class, written: sharp_ty
 
     // "not known" is the type argument that makes `declared` a stand-in
     unknown : resolved_type? = null;
-    for(i : _int64 = 0; i < declared.type_arguments!!.size() && unknown == null; i++) {
+    for(i : long = 0; i < declared.type_arguments!!.size() && unknown == null; i++) {
         if(declared.type_arguments!!.at(i).is_error()) { unknown = declared.type_arguments!!.at(i); }
     }
     arguments := new list<resolved_type>();
-    for(i : _int64 = 0; i < blueprint.type_parameters.size(); i++) { arguments.add(unknown!!); }
+    for(i : long = 0; i < blueprint.type_parameters.size(); i++) { arguments.add(unknown!!); }
 
     found := instantiate(prog, blueprint, arguments, written, null, prog.problems);
     if(found == null) { declared.members_uncertain = 1; }
@@ -161,18 +161,18 @@ def report_same_interface_in_instance(declared: sharp_class, written: sharp_type
 }
 
 /** did stage 4 take this written type as an interface of `source`? (it refuses classes, and a second mention) */
-def was_accepted_as_interface(source: sharp_class, written: sharp_type) : _int64 {
+def was_accepted_as_interface(source: sharp_class, written: sharp_type) : long {
     named := look_through(written, null).type.declaration;
     if(named == null) { return 0; }
-    for(i : _int64 = 0; i < source.interfaces.size(); i++) {
+    for(i : long = 0; i < source.interfaces.size(); i++) {
         if(source.interfaces.at(i) == named) { return 1; }
     }
     return 0;
 }
 
 /** is `wanted` one of these classes? (the lists are short: the interfaces of one class) */
-def contains_class(classes: list<sharp_class>, wanted: sharp_class) : _int64 {
-    for(i : _int64 = 0; i < classes.size(); i++) {
+def contains_class(classes: list<sharp_class>, wanted: sharp_class) : long {
+    for(i : long = 0; i < classes.size(); i++) {
         if(classes.at(i) == wanted) { return 1; }
     }
     return 0;
@@ -189,13 +189,13 @@ def real_base_of(prog: sharp_program, declared: sharp_class) : sharp_class? {
  * through base classes, or implement it through interfaces (its own, its
  * base classes', and the interfaces those inherit from)?
  */
-def inherits_from(prog: sharp_program, declared: sharp_class, wanted: sharp_class) : _int64 {
+def inherits_from(prog: sharp_program, declared: sharp_class, wanted: sharp_class) : long {
     current : sharp_class? = declared;
-    for(depth : _int64 = 0; current != null && depth < 256; depth++) {
+    for(depth : long = 0; current != null && depth < 256; depth++) {
         if(current == wanted) { return 1; }
         resolve_bases(prog, current!!);
         if(wanted.is_interface()) {
-            for(i : _int64 = 0; i < current!!.interfaces.size(); i++) {
+            for(i : long = 0; i < current!!.interfaces.size(); i++) {
                 if(inherits_from(prog, current!!.interfaces.at(i), wanted)) { return 1; }
             }
         }
@@ -252,7 +252,7 @@ def usable_as_base(prog: sharp_program, declared: sharp_class, written: sharp_ty
 
     // class k base mixin<k>: mixin<k> inherits from k, which inherits from mixin<k>
     up : sharp_class? = parent;
-    for(depth : _int64 = 0; up != null && depth < 256; depth++) {
+    for(depth : long = 0; up != null && depth < 256; depth++) {
         if(up == declared) {
             report_base_in_instance(prog, declared, written, "E0323",
                 "`" + name + "` inherits from itself",

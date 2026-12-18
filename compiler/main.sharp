@@ -205,13 +205,13 @@ def throttle_max_threads() {
 
     if(threads > 3)
        threads /= 2;
-    dispatchers.set_parallelism(threads.value);
+    dispatchers.set_parallelism(threads);
 }
 
 /** the folders whose files are a library's (-L, "extern_lib", the standard library): whose `main` and tests are never this program's */
 def library_folders_of_build() : list<string> {
     folders := new list<string>();
-    for(i := 0; i < options.libraries.size(); i++) { folders.add(options.libraries.at(i)); }
+    for(i : int = 0; i < options.libraries.size(); i++) { folders.add(options.libraries.at(i)); }
     if(options.standard_library.size() > 0) { folders.add(options.standard_library); }
     return folders;
 }
@@ -228,8 +228,8 @@ def report_no_tests() {
 }
 
 /** the clock, in milliseconds: for timing the stages */
-def now_ms() : decimal {
-    return vm.time_in_nanoseconds().value / 1000000.0;
+def now_ms() : double {
+    return vm.time_in_nanoseconds() / 1000000.0;
 }
 
 /**
@@ -252,17 +252,17 @@ def exec_runtime(files: list<string>) : int {
        flush_generators();
     }
 
-    stage_started : decimal = now_ms();
+    stage_started : double = now_ms();
     open_cache();
     units := parse_all(files);
     update_cache(units);
-    parse_ms : decimal = now_ms() - stage_started;
+    parse_ms : double = now_ms() - stage_started;
 
     // ---- report: every problem of every file, then one line for the whole build
     // (the syntax errors of all files are printed through the same -errlmt limit as the
     //  errors of the later stages; a file that could not be read at all is one line of its own)
-    problems : decimal = 0;
-    failed_files : decimal = 0;
+    problems : double = 0;
+    failed_files : double = 0;
     syntax_errors := new list<diagnostic>();
     foreach(unit in units) {
         if(!unit.is_good()) {
@@ -271,10 +271,10 @@ def exec_runtime(files: list<string>) : int {
             else { syntax_errors.add_all(unit.parsed!!.errors); }
         }
     }
-    problems += print_within_limit(syntax_errors, options.max_errors as _int64);
+    problems += print_within_limit(syntax_errors, options.max_errors as long);
 
     if(problems > 0) {
-        println("" + (problems as _int64) + " error(s) in " + (failed_files as _int64) + " of "
+        println("" + (problems as long) + " error(s) in " + (failed_files as long) + " of "
                 + units.size() + " file(s)");
         if(options.ide_folder != "") { write_syntax_errors_for_editor(options.ide_folder, units); }
         return 1;
@@ -283,8 +283,8 @@ def exec_runtime(files: list<string>) : int {
     // (`progress`: printed by the debug compiler only - configuration/build_kind.sharp)
     if(cache_enabled()) {
         progress("parsed " + units.size() + " file(s), no errors: "
-                + (unchanged_files as _int64) + " unchanged since the last build, "
-                + (changed_files as _int64) + " new or changed");
+                + (unchanged_files as long) + " unchanged since the last build, "
+                + (changed_files as long) + " new or changed");
     } else {
         progress("parsed " + units.size() + " file(s), no errors");
     }
@@ -296,7 +296,7 @@ def exec_runtime(files: list<string>) : int {
     //      the generators and their order: backend/written/driver).
     // (the tests written as declarations are part of a build that collects them, and of no other:
     //  project.sharp, collects_test_declarations)
-    collects_tests : _int64 = collects_test_declarations() ? 1 : 0;
+    collects_tests : long = collects_test_declarations() ? 1 : 0;
     library_folders := library_folders_of_build();
     // (a project build also puts each written unit in build/generated, to be read: project.sharp)
     written_code := write_generated_code(units, collects_tests, library_folders, written_code_folder(), generator_runner_of_build());
@@ -306,13 +306,13 @@ def exec_runtime(files: list<string>) : int {
     // does not even parse.
     if(written_code.stopped() == 1 && (options.ide_folder == "" || written_code.syntax_errors.size() > 0)) {
         stopped_by : list<diagnostic> = written_code.errors();
-        print_within_limit(stopped_by, options.max_errors as _int64);
-        println("" + (count_errors(stopped_by) as _int64) + " error(s)");
+        print_within_limit(stopped_by, options.max_errors as long);
+        println("" + (count_errors(stopped_by) as long) + " error(s)");
         return 1;
     }
     // (1: the first declaration found mistakes - the compile proper below reports them - and what
     //  needed the declarations was not written)
-    stand_ins_missing : _int64 = written_code.declarations_failed;
+    stand_ins_missing : long = written_code.declarations_failed;
     // a package has no `main` of its own: so that code generation can run - and the native parts build - it is
     // given one that does nothing (packages.sharp); the program that results is never kept
     if(options.package_build && !options.compile && options.ide_folder == "") { units.add(package_entry_unit()); }
@@ -346,24 +346,24 @@ def exec_runtime(files: list<string>) : int {
     if(options.main_module != "") { mark_all_but_the_entry_on_demand(whole_program, units); }
     // (no standard library at all: said once, alone, before its missing names set off
     //  a message each - backend/compiler/program/required_declarations.sharp)
-    in_project : _int64 = options.compile_mode == compilation_mode.project_mode ? 1 : 0;
+    in_project : long = options.compile_mode == compilation_mode.project_mode ? 1 : 0;
     if(report_library_missing_first(whole_program, found, in_project) == 1) {
-        print_within_limit(found, options.max_errors as _int64);
-        println("" + (count_errors(found) as _int64) + " error(s)");
+        print_within_limit(found, options.max_errors as long);
+        println("" + (count_errors(found) as long) + " error(s)");
         return 1;
     }
     process_imports(whole_program, found);
-    collect_ms : decimal = now_ms() - stage_started;
+    collect_ms : double = now_ms() - stage_started;
 
     stage_started = now_ms();
     resolve_type_names(whole_program, found);
-    resolve_ms : decimal = now_ms() - stage_started;
+    resolve_ms : double = now_ms() - stage_started;
     // (-annotated: what a generator would be given, read from the program as it is declared so far)
     if(options.show_annotated != "") { print_places_annotated_with(whole_program, options.show_annotated); }
 
     stage_started = now_ms();
     check_classes(whole_program, found);
-    checks_ms : decimal = now_ms() - stage_started;
+    checks_ms : double = now_ms() - stage_started;
 
     // ---- generics and members: what every declared type is, what every class has.
     // ---- bodies: every function body and field value becomes a typed tree
@@ -377,11 +377,11 @@ def exec_runtime(files: list<string>) : int {
     // too; only the completeness self-check waits for a program whose declarations are sound.
     stage_started = now_ms();
     bodies : analysis_session? = null;
-    declaration_errors : decimal = count_errors(found);
+    declaration_errors : double = count_errors(found);
     if(declaration_errors == 0) {
         resolve_members(whole_program, found);
     }
-    members_ms : decimal = now_ms() - stage_started;
+    members_ms : double = now_ms() - stage_started;
 
     stage_started = now_ms();
     if(count_errors(found) == 0) {
@@ -389,7 +389,7 @@ def exec_runtime(files: list<string>) : int {
     } else {
         analyse_bodies_after_declaration_errors(whole_program, found, declaration_errors == 0);
     }
-    bodies_ms : decimal = now_ms() - stage_started;
+    bodies_ms : double = now_ms() - stage_started;
 
     // ---- flow: can every statement be reached, does every path of a function
     // that returns a value return one (backend/compiler/flow) - a pass over
@@ -398,7 +398,7 @@ def exec_runtime(files: list<string>) : int {
     if(bodies != null) {
         check_flow(bodies!!);
     }
-    flow_ms : decimal = now_ms() - stage_started;
+    flow_ms : double = now_ms() - stage_started;
 
     // ---- unused generics: a generic class or function the program makes no instance of
     // has no body the stages above looked at. Each is analysed once as a stand-in whose
@@ -410,7 +410,7 @@ def exec_runtime(files: list<string>) : int {
         check_flow_from(bodies!!, stand_ins.analysed_functions);
         forget_stand_ins(bodies!!, stand_ins);
     }
-    blueprints_ms : decimal = now_ms() - stage_started;
+    blueprints_ms : double = now_ms() - stage_started;
 
     // ---- components: what only the whole program can say about the dependency-injection
     // system (backend/compiler/components) - a component or a definition declared twice,
@@ -425,14 +425,14 @@ def exec_runtime(files: list<string>) : int {
         // (backend/compiler/annotations)
         check_annotations(bodies!!);
     }
-    components_ms : decimal = now_ms() - stage_started;
+    components_ms : double = now_ms() - stage_started;
 
     // ---- initializers: in what order objects, classes and the program are set up
     // (backend/compiler/initializers) - a pass over the finished field values and
     // constructors.
     stage_started = now_ms();
     if(bodies != null) { order_initializers(bodies!!); }
-    initializers_ms : decimal = now_ms() - stage_started;
+    initializers_ms : double = now_ms() - stage_started;
 
     // ---- completeness: the self-check that no expression was left without a type and
     // without a message (backend/compiler/program/completeness.sharp). The first such
@@ -441,7 +441,7 @@ def exec_runtime(files: list<string>) : int {
     stage_started = now_ms();
     unknown : unknown_count? = null;
     if(bodies != null) { unknown = check_completeness(bodies!!); }
-    completeness_ms : decimal = now_ms() - stage_started;
+    completeness_ms : double = now_ms() - stage_started;
 
     // ---- program checks: what only the whole program can say (backend/compiler/program) - the
     // entry point `main`, fields nothing gives a value, the platform's start-up functions, unused
@@ -453,7 +453,7 @@ def exec_runtime(files: list<string>) : int {
         bodies!!.extra_warnings = options.extra_warnings ? 1 : 0;
         analysed = check_program(bodies!!);
     }
-    program_ms : decimal = now_ms() - stage_started;
+    program_ms : double = now_ms() - stage_started;
 
     // The warning switches (-w, -w<kind>, -werror) decide what is printed and what counts as an
     // error; the analysed program is told the result, because that is what code generation asks.
@@ -482,11 +482,11 @@ def exec_runtime(files: list<string>) : int {
         write_for_editor(options.ide_folder, units, whole_program, shown, bodies, analysed);
     }
 
-    name_errors : decimal = print_within_limit(shown, options.max_errors as _int64);
+    name_errors : double = print_within_limit(shown, options.max_errors as long);
     hidden_line := library_warnings_line(warnings_set);
     if(sizeof(hidden_line.data) > 0) { progress(hidden_line); }
     if(name_errors > 0) {
-        println("" + (name_errors as _int64) + " error(s)");
+        println("" + (name_errors as long) + " error(s)");
         return 1;
     }
     // a tests build with nothing to run: no test declaration anywhere (E0933; doc/tests.md). A `main`
@@ -497,12 +497,12 @@ def exec_runtime(files: list<string>) : int {
     }
     progress("names resolved in " + whole_program.module_list.size() + " module(s)");
     if(options.show_timings) {
-        println("time: parsing " + (parse_ms as _int64) + " ms, declarations " + (collect_ms as _int64)
-                + " ms, type names " + (resolve_ms as _int64) + " ms, class checks " + (checks_ms as _int64)
-                + " ms, members " + (members_ms as _int64) + " ms, bodies " + (bodies_ms as _int64) + " ms, flow "
-                + (flow_ms as _int64) + " ms, unused generics " + (blueprints_ms as _int64) + " ms, components " + (components_ms as _int64) + " ms, initializers "
-                + (initializers_ms as _int64) + " ms, completeness " + (completeness_ms as _int64) + " ms, program checks "
-                + (program_ms as _int64) + " ms");
+        println("time: parsing " + (parse_ms as long) + " ms, declarations " + (collect_ms as long)
+                + " ms, type names " + (resolve_ms as long) + " ms, class checks " + (checks_ms as long)
+                + " ms, members " + (members_ms as long) + " ms, bodies " + (bodies_ms as long) + " ms, flow "
+                + (flow_ms as long) + " ms, unused generics " + (blueprints_ms as long) + " ms, components " + (components_ms as long) + " ms, initializers "
+                + (initializers_ms as long) + " ms, completeness " + (completeness_ms as long) + " ms, program checks "
+                + (program_ms as long) + " ms");
         if(unknown != null) { println(unknown_line(unknown!!)); }
     }
 

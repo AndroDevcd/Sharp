@@ -52,7 +52,7 @@ import (
  */
 
 /** E0400 (or E0407): the plain name at `node` means nothing here */
-def report_unknown_name(context: analysis_context, name: string, node: _int64, is_called: _int64) {
+def report_unknown_name(context: analysis_context, name: string, node: long, is_called: long) {
     if(already_reported(context, "E0400", node) || already_reported(context, "E0407", node)) { return; }
     // inside a class whose base was not found (or that is declared twice) the name may well be
     // a member the compiler could not see: saying "there is no ..." would follow from that error
@@ -64,7 +64,7 @@ def report_unknown_name(context: analysis_context, name: string, node: _int64, i
         return;
     }
 
-    own : _int64 = declaration_this_is_the_value_of(context, name, node);
+    own : long = declaration_this_is_the_value_of(context, name, node);
     if(own >= 0) {
         d := problem_at(context, "E0407", "`" + name + "` is used in its own declaration", node);
         d.with_label("`" + name + "` does not exist yet here");
@@ -75,7 +75,7 @@ def report_unknown_name(context: analysis_context, name: string, node: _int64, i
         return;
     }
 
-    later : _int64 = declared_further_down(context, name, node);
+    later : long = declared_further_down(context, name, node);
     if(later >= 0) {
         d := problem_at(context, "E0407", "`" + name + "` is used before it is declared", node);
         d.with_label("not declared yet at this point");
@@ -95,7 +95,7 @@ def report_unknown_name(context: analysis_context, name: string, node: _int64, i
 
     what := "variable, field or type";
     if(is_called == 1) { what = "function, class or variable"; }
-    call : _int64 = call_of_named_argument(context, node);
+    call : long = call_of_named_argument(context, node);
     if(call >= 0) {
         report_named_argument(context, name, node, call, key);
         return;
@@ -107,12 +107,12 @@ def report_unknown_name(context: analysis_context, name: string, node: _int64, i
     d := problem_at(context, "E0400", "there is no " + what + " named `" + name + "` here", node);
     d.with_label(where_it_was_looked_for(context));
     context.session.unknown_names.put(key, d);
-    declared_here : _int64 = add_declare_by_assignment(context, d, name, node);
+    declared_here : long = add_declare_by_assignment(context, d, name, node);
 
     // (a one-letter name is "close" to every other one-letter name: with the declaration
     // already offered, guesses like that are only noise)
     // `math.sqrt(x)`: the last part of a module's name used like an object (other_language_habits.sharp)
-    module_meant : _int64 = 0;
+    module_meant : long = 0;
     if(is_called == 0) { module_meant = add_module_named_by_last_part(context, d, name, node); }
     if(module_meant == 0 && (declared_here == 0 || sizeof(name.data) > 1)) {
         close := closest_names(name, names_visible_from(context), 3);
@@ -142,7 +142,7 @@ def report_unknown_name(context: analysis_context, name: string, node: _int64, i
  * missing there is the same missing name inside the lambda.
  */
 def unknown_name_key(context: analysis_context, name: string) : string {
-    owner : _int64 = 0 - 1;
+    owner : long = 0 - 1;
     function : sharp_function? = context.function;
     while(function != null && function!!.is_lambda == 1 && function!!.enclosing != null) { function = function!!.enclosing; }
     if(function != null) { owner = function!!.node; }
@@ -150,10 +150,10 @@ def unknown_name_key(context: analysis_context, name: string) : string {
 }
 
 /** a later use of a name already reported in this function: a place of the first message (three at most) */
-def add_later_use(context: analysis_context, first: diagnostic, name: string, node: _int64) {
+def add_later_use(context: analysis_context, first: diagnostic, name: string, node: long) {
     if(first.related.size() >= 3) { return; }
     p : parse_state = context.state;
-    token : _int64 = context.tree.tokens!![node];
+    token : long = context.tree.tokens!![node];
     first.with_related(p.start_of(token), p.end_of(token), "`" + name + "` is used here too");
 }
 
@@ -186,8 +186,8 @@ def add_where_it_exists(context: analysis_context, d: diagnostic, name: string) 
     }
 
     // in a module the file does not import
-    shown : _int64 = 0;
-    for(i : _int64 = 0; i < context.prog.module_list.size() && shown < 3; i++) {
+    shown : long = 0;
+    for(i : long = 0; i < context.prog.module_list.size() && shown < 3; i++) {
         module := context.prog.module_list.at(i);
         group := context.file.group_importing(module);
         if(context.file.imports_module(module) && group == null) { continue; }
@@ -222,19 +222,19 @@ def add_where_it_exists(context: analysis_context, d: diagnostic, name: string) 
  */
 def add_similar_names_elsewhere(context: analysis_context, d: diagnostic, name: string) {
     elsewhere := new list<string>();
-    for(i : _int64 = 0; i < context.prog.module_list.size(); i++) {
+    for(i : long = 0; i < context.prog.module_list.size(); i++) {
         module := context.prog.module_list.at(i);
         if(context.file.imports_module(module)) { continue; }
-        for(k : _int64 = 0; k < module.declared.ordered.size(); k++) {
+        for(k : long = 0; k < module.declared.ordered.size(); k++) {
             declared := module.declared.ordered.at(k);
             if(can_be_named(declared.kind) && !declared.has(FLAG_LOCAL) && !declared.has(FLAG_PRIVATE)) { elsewhere.add(declared.name); }
         }
     }
 
     close := closest_names(name, elsewhere, 3);
-    for(c : _int64 = 0; c < close.size(); c++) {
+    for(c : long = 0; c < close.size(); c++) {
         // the first module that declares it, in the order the modules were read
-        for(i : _int64 = 0; i < context.prog.module_list.size(); i++) {
+        for(i : long = 0; i < context.prog.module_list.size(); i++) {
             module := context.prog.module_list.at(i);
             if(context.file.imports_module(module)) { continue; }
             same_name := module.declared.find(close.at(c));
@@ -254,10 +254,10 @@ def add_similar_names_elsewhere(context: analysis_context, d: diagnostic, name: 
  *
  * @return how many were shown
  */
-def add_static_members_called(context: analysis_context, d: diagnostic, name: string) : _int64 {
-    shown : _int64 = 0;
+def add_static_members_called(context: analysis_context, d: diagnostic, name: string) : long {
+    shown : long = 0;
     classes := context.prog.all_classes;
-    for(i : _int64 = 0; i < classes.size() && shown < 2; i++) {
+    for(i : long = 0; i < classes.size() && shown < 2; i++) {
         owner := classes.at(i);
         if(owner.members == null) { continue; }
         same_name := owner.members!!.find(name);
@@ -279,16 +279,16 @@ def add_static_members_called(context: analysis_context, d: diagnostic, name: st
 }
 
 /**
- * `x := x + 1;` / `n : _int64 = n;` - when `node` stands inside the value of
+ * `x := x + 1;` / `n : long = n;` - when `node` stands inside the value of
  * the declaration of a local called `name`: that declaration. -1 otherwise.
  * (The C++ compiler accepts this and reads the variable before it has a
  * value; it has no meaning, so it is refused here.)
  */
-def declaration_this_is_the_value_of(context: analysis_context, name: string, node: _int64) : _int64 {
+def declaration_this_is_the_value_of(context: analysis_context, name: string, node: long) : long {
     tree : syntax_tree = context.tree;
-    up : _int64 = tree.parents!![node];
+    up : long = tree.parents!![node];
     while(up >= 0) {
-        kind : _int64 = tree.kinds!![up];
+        kind : long = tree.kinds!![up];
         if(kind == N_VARIABLE && name_at(context, up) == name) { return up; }
         if(kind == N_BLOCK || kind == N_FUNCTION || kind == N_CONSTRUCTOR || kind == N_INIT || kind == N_LAMBDA || kind == N_GETTER
            || kind == N_SETTER || kind == N_CLASS) {
@@ -304,17 +304,17 @@ def declaration_this_is_the_value_of(context: analysis_context, name: string, no
  * `node`; -1 when there is none. Only the syntax tree can answer this: the
  * scopes do not know about variables that are not declared yet.
  */
-def declared_further_down(context: analysis_context, name: string, node: _int64) : _int64 {
+def declared_further_down(context: analysis_context, name: string, node: long) : long {
     tree : syntax_tree = context.tree;
-    used_at : _int64 = tree.tokens!![node];
-    up : _int64 = tree.parents!![node];
+    used_at : long = tree.tokens!![node];
+    up : long = tree.parents!![node];
     while(up >= 0) {
-        kind : _int64 = tree.kinds!![up];
+        kind : long = tree.kinds!![up];
         if(kind == N_BLOCK) {
-            statement : _int64 = tree.first_child!![up];
+            statement : long = tree.first_child!![up];
             while(statement >= 0) {
                 if(tree.kinds!![statement] == N_VARIABLE && tree.tokens!![statement] > used_at) {
-                    found : _int64 = variable_named(context, statement, name);
+                    found : long = variable_named(context, statement, name);
                     if(found >= 0) { return found; }
                 }
                 statement = tree.next_sibling!![statement];
@@ -328,13 +328,13 @@ def declared_further_down(context: analysis_context, name: string, node: _int64)
     return 0 - 1;
 }
 
-/** `a : int = 1, b = 2;` is one N_VARIABLE with the further ones below it: the one called `name`, or -1 */
-def variable_named(context: analysis_context, variable: _int64, name: string) : _int64 {
+/** `a : int_ref = 1, b = 2;` is one N_VARIABLE with the further ones below it: the one called `name`, or -1 */
+def variable_named(context: analysis_context, variable: long, name: string) : long {
     if(name_at(context, variable) == name) { return variable; }
-    child : _int64 = context.tree.first_child!![variable];
+    child : long = context.tree.first_child!![variable];
     while(child >= 0) {
         if(context.tree.kinds!![child] == N_VARIABLE) {
-            found : _int64 = variable_named(context, child, name);
+            found : long = variable_named(context, child, name);
             if(found >= 0) { return found; }
         }
         child = context.tree.next_sibling!![child];
@@ -347,8 +347,8 @@ def variable_named(context: analysis_context, variable: _int64, name: string) : 
  * written without `->` whose function type has exactly one parameter
  * (`items.each { println(it); }`): there it is that parameter.
  */
-def report_no_it(context: analysis_context, node: _int64) {
-    in_lambda : _int64 = context.function != null && context.function!!.is_lambda == 1;
+def report_no_it(context: analysis_context, node: long) {
+    in_lambda : long = context.function != null && context.function!!.is_lambda == 1;
     d := problem_at(context, "E0809", "`it` means nothing here", node);
     if(in_lambda == 1) {
         d.with_label("this lambda has no parameter called `it`");

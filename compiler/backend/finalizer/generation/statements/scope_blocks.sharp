@@ -31,16 +31,16 @@ import (
  * live in slots, not on a stack: a `return` or a `break` inside a block
  * leaves nothing half built behind.
  */
-def with_value(g: generator, e: bound_with) : _int64 {
-    holder : _int64 = g.slot_of(e.holder, e.unit, e.node);
-    subject : _int64 = value_of(g, e.subject);
+def with_value(g: generator, e: bound_with) : long {
+    holder : long = g.slot_of(e.holder, e.unit, e.node);
+    subject : long = value_of(g, e.subject);
     g.b.copy(holder, subject, NARROW_NONE);
     g.b.release(subject);
 
-    finish : _int64 = g.b.new_label();
+    finish : long = g.b.new_label();
     if(e.may_be_null == 1 && g.b.kind_of(holder) == SLOT_REF) {
-        present : _int64 = g.b.new_label();
-        missing : _int64 = g.b.temp(SLOT_INT);
+        present : long = g.b.new_label();
+        missing : long = g.b.temp(SLOT_INT);
         test := g.b.emit(IR_IS_NULL);
         test.target = missing;
         test.first = holder;
@@ -53,7 +53,7 @@ def with_value(g: generator, e: bound_with) : _int64 {
     if(e.type.is_nullable_number()) {
         // the name is a plain number: the number the holder's object carries
         if(e.number_field == null) { g.stop("a `with` on a number that may be null", e.unit, e.node); }
-        number : _int64 = g.temp_for(e.inside.type);
+        number : long = g.temp_for(e.inside.type);
         g.b.get_field(number, holder, e.number_field!!);
         store_local(g, e.inside, number, e.unit, e.node);
         g.b.release(number);

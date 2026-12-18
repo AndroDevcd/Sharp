@@ -13,9 +13,9 @@ import (
  */
 class crypto_door {
     /** 1 when the VM has the crypto area, else 0 */
-    static def present() : _int64 {
-        which : _int64 = 100;
-        answer : _int64 = 0;
+    static def present() : long {
+        which : long = 100;
+        answer : long = 0;
         asm {
             loadl ebx, [which]
             int 0x7a
@@ -25,16 +25,16 @@ class crypto_door {
     }
 
     /** the call `which` of the area with its arrays and numbers (see area_crypto.cpp); `made` is the array it made, null for none */
-    static def call(work: _int64, a: _int8[]?, b: _int8[]?, c: _int8[]?, d: _int8[]?, first: _int64, second: _int64) : native_answer {
-        which : _int64 = work;
-        pa : _int8[]? = a;
-        pb : _int8[]? = b;
-        pc : _int8[]? = c;
-        pd : _int8[]? = d;
-        n1 : _int64 = first;
-        n2 : _int64 = second;
+    static def call(work: long, a: char[]?, b: char[]?, c: char[]?, d: char[]?, first: long, second: long) : native_answer {
+        which : long = work;
+        pa : char[]? = a;
+        pb : char[]? = b;
+        pc : char[]? = c;
+        pd : char[]? = d;
+        n1 : long = first;
+        n2 : long = second;
         made : object? = null;
-        answer : _int64 = 0;
+        answer : long = 0;
         asm {
             pushl [pa]
             pushl [pb]

@@ -17,37 +17,37 @@ import ( std.math, std.text, std.collections )
  */
 
 class node {
-    children : hash_map<_int64, node> = new hash_map<_int64, node>();
-    terminal : _int64 = 0;
+    children : hash_map<long, node> = new hash_map<long, node>();
+    terminal : long = 0;
 }
 
 class sieve {
-    limit : _int64;
-    prime : _int8[];
+    limit : long;
+    prime : char[];
 
-    sieve(upper: _int64) {
+    sieve(upper: long) {
         limit = upper;
-        prime = new _int8[upper + 1];
+        prime = new char[upper + 1];
     }
 
-    def to_list() : list<int> {
-        result := new list<int>();
+    def to_list() : list<int_ref> {
+        result := new list<int_ref>();
         result.add(2);
         result.add(3);
-        for(p : _int64 = 5; p <= limit; p++) {
+        for(p : long = 5; p <= limit; p++) {
             if(prime[p]) { result.add(p); }
         }
         return result;
     }
 
-    def loop_y(x: _int64) {
-        max : _int64 = limit;
-        y : _int64 = 1;
+    def loop_y(x: long) {
+        max : long = limit;
+        y : long = 1;
         while(y * y < max) {
             // step 1
-            n : _int64 = 4 * x * x + y * y;
+            n : long = 4 * x * x + y * y;
             if(n <= max) {
-                m : _int64 = n % 12;
+                m : long = n % 12;
                 if(m == 1 || m == 5) { prime[n] = !prime[n]; }
             }
 
@@ -64,7 +64,7 @@ class sieve {
     }
 
     def loop_x() {
-        x : _int64 = 1;
+        x : long = 1;
         while(x * x < limit) {
             loop_y(x);
             x++;
@@ -72,11 +72,11 @@ class sieve {
     }
 
     def omit_squares() {
-        r : _int64 = 5;
+        r : long = 5;
         while(r * r < limit) {
             if(prime[r]) {
-                step : _int64 = r * r;
-                i : _int64 = step;
+                step : long = r * r;
+                i : long = step;
                 while(i < limit) {
                     prime[i] = 0;
                     i += step;
@@ -92,16 +92,16 @@ class sieve {
     }
 }
 
-def generate_trie(primes: list<int>) : node {
+def generate_trie(primes: list<int_ref>) : node {
     root := new node();
-    count : _int64 = primes.size();
+    count : long = primes.size();
 
-    for(i : _int64 = 0; i < count; i++) {
+    for(i : long = 0; i < count; i++) {
         digits := number_to_fixed(primes.at(i).value, 0).to_bytes();
         head := root;
 
-        for(d : _int64 = 0; d < sizeof(digits); d++) {
-            key : _int64 = digits[d];
+        for(d : long = 0; d < sizeof(digits); d++) {
+            key : long = digits[d];
             next := head.children.at(key);
             if(next == null) {
                 made := new node();
@@ -116,7 +116,7 @@ def generate_trie(primes: list<int>) : node {
 }
 
 /** the primes up to `upper_bound` that start with the digits of `prefix`, in ascending order; null if there are none */
-def find(upper_bound: _int64, prefix: _int64) : _int64[]? {
+def find(upper_bound: long, prefix: long) : long[]? {
     primes := new sieve(upper_bound);
     primes.calc();
 
@@ -124,8 +124,8 @@ def find(upper_bound: _int64, prefix: _int64) : _int64[]? {
     head := generate_trie(primes.to_list());
 
     prefix_digits := str_prefix.to_bytes();
-    for(d : _int64 = 0; d < sizeof(prefix_digits); d++) {
-        key : _int64 = prefix_digits[d];
+    for(d : long = 0; d < sizeof(prefix_digits); d++) {
+        key : long = prefix_digits[d];
         next := head.children.at(key);
         if(next == null) { return null; }
         head = next!!;
@@ -133,36 +133,36 @@ def find(upper_bound: _int64, prefix: _int64) : _int64[]? {
 
     // breadth first: a queue of nodes and the number each one spells
     queue_nodes := new list<node>();
-    queue_values := new list<int>();
+    queue_values := new list<int_ref>();
     queue_nodes.add(head);
     queue_values.add(prefix);
-    front : _int64 = 0;
+    front : long = 0;
 
-    found := new list<int>();
+    found := new list<int_ref>();
     while(front < queue_nodes.size()) {
         top := queue_nodes.at(front);
-        value : _int64 = queue_values.at(front).value;
+        value : long = queue_values.at(front).value;
         front++;
 
         if(top.terminal) { found.add(value); }
 
         keys := top.children.keys();
-        for(k : _int64 = 0; k < keys.size(); k++) {
+        for(k : long = 0; k < keys.size(); k++) {
             digit := keys.at(k);
             queue_nodes.add(top.children.at(digit)!!);
             queue_values.add(value * 10 + (digit - '0'));
         }
     }
 
-    result := new _int64[found.size()];
-    for(i : _int64 = 0; i < sizeof(result); i++) {
+    result := new long[found.size()];
+    for(i : long = 0; i < sizeof(result); i++) {
         result[i] = found.at(i).value;
     }
 
     // insertion sort: the list is short
-    for(i : _int64 = 1; i < sizeof(result); i++) {
-        current : _int64 = result[i];
-        j : _int64 = i - 1;
+    for(i : long = 1; i < sizeof(result); i++) {
+        current : long = result[i];
+        j : long = i - 1;
         while(j >= 0 && result[j] > current) {
             result[j + 1] = result[j];
             j--;
@@ -172,12 +172,12 @@ def find(upper_bound: _int64, prefix: _int64) : _int64[]? {
     return result;
 }
 
-def to_text(values: _int64[]?) : string {
+def to_text(values: long[]?) : string {
     if(values == null) { return "None"; }
 
     text := new string_builder();
     text += "[";
-    for(i : _int64 = 0; i < sizeof(values); i++) {
+    for(i : long = 0; i < sizeof(values); i++) {
         if(i > 0) { text += ", "; }
         text += number_to_fixed(values!![i], 0);
     }
@@ -194,16 +194,16 @@ def verify() {
 }
 
 def main(args: string[]) {
-    upper_bound : _int64 = 5000000;
-    prefix : _int64 = 32338;
+    upper_bound : long = 5000000;
+    prefix : long = 32338;
     if(sizeof(args) > 0) { upper_bound = args[0].to_int(); }
     if(sizeof(args) > 1) { prefix = args[1].to_int(); }
 
     verify();
 
-    start : decimal = nano_time().value;
+    start : double = nano_time();
     results := find(upper_bound, prefix);
-    seconds : decimal = (nano_time().value - start) / 1000000000;
+    seconds : double = (nano_time() - start) / 1000000000;
 
     println(to_text(results));
     println("time: " + number_to_fixed(seconds, 3));

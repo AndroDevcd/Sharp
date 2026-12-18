@@ -1,0 +1,143 @@
+mod backend.finalizer.layout;
+
+import (
+    std.io,
+    backend.types.declarations,
+    backend.types.type_system
+)
+
+/**
+ * WHERE A FIELD IS IN ITS OBJECT
+ *
+ * An object is a 16-byte header and then its fields. Every field has a byte
+ * OFFSET (counted from the end of the header) and a KIND - how many bytes it
+ * takes and how a number in it is read:
+ *
+ *      FK_INT8   0   char                       1 byte, read with its sign
+ *      FK_UINT8  1   uchar, byte, bool          1 byte
+ *      FK_INT16  2   short                      2 bytes, with its sign
+ *      FK_UINT16 3   ushort                     2 bytes
+ *      FK_INT32  4   int                        4 bytes, with its sign
+ *      FK_UINT32 5   uint                       4 bytes
+ *      FK_CELL   7   long, ulong, double, every reference (a `long?` too), a function    8 bytes, as they are
+ *
+ * The fields are PACKED: each class puts its own fields after those of the
+ * classes above it, the biggest first (8 bytes, then 4, 2, 1), each at the
+ * first place of its own alignment that is free - which may be a gap the
+ * classes above left. So
+ *
+ *      class account { id : long; age : int; active : bool; name : string; role : int; }
+ *
+ * is   id at 0, name at 8, age at 16, role at 20, active at 24: 32 bytes, where
+ * one 8-byte cell each took 40. A reference always takes a word of its own, at
+ * a multiple of 8: the collector reads the object word by word.
+ *
+ * An object of a class is an object of its base with more fields: the base's
+ * fields keep their offsets in every class below it. The static fields of a
+ * class (its static object) are packed the same way, without a base.
+ *
+ * The instructions that read and write a field carry its offset and its kind
+ * (selection_objects.sharp), so neither the interpreter nor the JIT looks
+ * anything up while the program runs; the VM works out each class's size and
+ * which of its words hold references from the fields' offsets when it loads
+ * the program (runtime/types/sharp_class.cpp).
+ */
+
+const FK_INT8   : long = 0;
+const FK_UINT8  : long = 1;
+const FK_INT16  : long = 2;
+const FK_UINT16 : long = 3;
+const FK_INT32  : long = 4;
+const FK_UINT32 : long = 5;
+const FK_CELL   : long = 7;
+
+/** how many bytes a field of this kind takes */
+def field_size(kind: long) : long {
+    if(kind == FK_INT8 || kind == FK_UINT8) { return 1; }
+    if(kind == FK_INT16 || kind == FK_UINT16) { return 2; }
+    if(kind == FK_INT32 || kind == FK_UINT32) { return 4; }
+    return 8;
+}
+
+/** the kind of a field that holds a value of this type */
+def field_kind_of(type: resolved_type?) : long {
+    if(type == null) { return FK_CELL; }
+    found : resolved_type = type!!;
+    if(found.is_array == 1 || found.is_nullable == 1 || found.kind != RT_INTEGER || found.bits >= 64) { return FK_CELL; }
+    if(found.bits == 8) { return found.is_signed == 1 ? FK_INT8 : FK_UINT8; }
+    if(found.bits == 16) { return found.is_signed == 1 ? FK_INT16 : FK_UINT16; }
+    return found.is_signed == 1 ? FK_INT32 : FK_UINT32;
+}
+
+/** the kind of a static field, an enum value, a flag ... */
+def declaration_kind(declared: sharp_declaration) : long {
+    if(declared.kind != D_FIELD) { return FK_CELL; }        // an enum value: a reference
+    return field_kind_of((declared as sharp_field).value_type);
+}
+
+/** the first offset at or after `from` of this size's alignment where `size` bytes are free of `taken` ([start, end) pairs) */
+def free_place(taken: list<long>, size: long, from: long) : long {
+    at : long = from;
+    moved : bool = true;
+    while(moved) {
+        moved = false;
+        if(at % size != 0) { at = at + (size - at % size); }
+        for(i : long = 0; i < taken.size(); i += 2) {
+            if(at < taken.at(i + 1) && taken.at(i) < at + size) {
+                at = taken.at(i + 1);
+                moved = true;
+                break;
+            }
+        }
+    }
+    return at;
+}
+
+/** give `fields` their offsets around what is `taken`: 8-byte fields first, then 4, 2, 1, each kind in the order written */
+def pack_declarations(fields: list<sharp_declaration>, taken: list<long>) {
+    size : long = 8;
+    while(size >= 1) {
+        for(i : long = 0; i < fields.size(); i++) {
+            field := fields.at(i);
+            if(field_size(field.field_kind) != size) { continue; }
+            field.offset = free_place(taken, size, 0);
+            taken.add(field.offset);
+            taken.add(field.offset + size);
+        }
+        size = size / 2;
+    }
+}
+
+/** the offsets of a class's instance fields (after those of the classes above it) and of its static fields */
+def place_fields(made: class_layout) {
+    if(made.fields_placed == 1) { return; }
+    made.fields_placed = 1;
+
+    taken := new list<long>();
+    first : long = 0;
+    if(made.base_layout != null) {
+        place_fields(made.base_layout!!);
+        first = made.base_layout!!.instance_fields.size();
+        for(i : long = 0; i < first; i++) {
+            field := made.instance_fields.at(i);
+            taken.add(field.offset);
+            taken.add(field.offset + field_size(field.field_kind));
+        }
+    }
+    own := new list<sharp_declaration>();
+    for(i : long = first; i < made.instance_fields.size(); i++) {
+        field := made.instance_fields.at(i);
+        field.field_kind = field_kind_of(field.value_type);
+        own.add(field);
+    }
+    pack_declarations(own, taken);
+
+    statics := new list<sharp_declaration>();
+    for(i : long = 0; i < made.static_fields.size(); i++) {
+        field := made.static_fields.at(i);
+        if(field.kind == D_FIELD && field.has(FLAG_LOCALIZED)) { continue; }     // (a slot of every fiber, not of the object)
+        field.field_kind = declaration_kind(field);
+        statics.add(field);
+    }
+    pack_declarations(statics, new list<long>());
+}

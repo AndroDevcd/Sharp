@@ -48,11 +48,11 @@ import (
  * asked of the classes that implement `i` (it has a body).
  */
 def check_interface_members(prog: sharp_program, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < prog.all_classes.size(); i++) {
+    for(i : long = 0; i < prog.all_classes.size(); i++) {
         declared := prog.all_classes.at(i);
         if(declared.kind != D_INTERFACE) { continue; }
 
-        for(j : _int64 = 0; j < declared.fields.size(); j++) {
+        for(j : long = 0; j < declared.fields.size(); j++) {
             field := declared.fields.at(j);
             problems.add(error_at_node("E0379", "interface `" + declared.name + "` cannot have the field `" + field.name + "`",
                                        field.unit, field.node)
@@ -62,7 +62,7 @@ def check_interface_members(prog: sharp_program, problems: list<diagnostic>) {
                 .with_help("or make `" + declared.name + "` a class and inherit from it with `base " + declared.name + "`"));
         }
 
-        for(j : _int64 = 0; j < declared.constructors.size(); j++) {
+        for(j : long = 0; j < declared.constructors.size(); j++) {
             constructor := declared.constructors.at(j);
             problems.add(error_at_node("E0379", "interface `" + declared.name + "` cannot have a constructor",
                                        constructor.unit, constructor.node)
@@ -71,7 +71,7 @@ def check_interface_members(prog: sharp_program, problems: list<diagnostic>) {
                 .with_help("remove it; if this was meant to be a function, start it with `def`"));
         }
 
-        for(j : _int64 = 0; j < declared.functions.size(); j++) {
+        for(j : long = 0; j < declared.functions.size(); j++) {
             function := declared.functions.at(j);
             if(!function.has_body() || function.extension_of != null || function.extends != null || function.has(FLAG_MUTATED)) { continue; }
             problems.add(error_at_node("E0379", "the function `" + function.name + "` of interface `" + declared.name + "` cannot have a body",
@@ -82,7 +82,7 @@ def check_interface_members(prog: sharp_program, problems: list<diagnostic>) {
                 .with_help("for code every implementing class shares, move the function out of the interface into a `mutate` of it:  mutate " + declared.name + " { def " + function_text(function, null) + " { ... } }"));
         }
 
-        for(j : _int64 = 0; j < declared.classes.size(); j++) {
+        for(j : long = 0; j < declared.classes.size(); j++) {
             inner := declared.classes.at(j);
             problems.add(error_at_node("E0379", "interface `" + declared.name + "` cannot have the " + declaration_kind_name(inner.kind)
                                        + " `" + inner.name + "` inside it", inner.unit, inner.node)
@@ -90,7 +90,7 @@ def check_interface_members(prog: sharp_program, problems: list<diagnostic>) {
                 .with_help("declare `" + inner.name + "` next to `" + declared.name + "`, outside it"));
         }
 
-        for(j : _int64 = 0; j < declared.init_blocks.size(); j++) {
+        for(j : long = 0; j < declared.init_blocks.size(); j++) {
             block := declared.init_blocks.at(j);
             problems.add(error_at_node("E0379", "interface `" + declared.name + "` cannot have an init block", block.unit, block.node)
                 .with_label("an interface has no objects to initialise")

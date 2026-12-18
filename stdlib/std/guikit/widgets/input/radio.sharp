@@ -28,12 +28,12 @@ import (
 stable class radio base widget : behavior, shows_words, on_or_off {
     private words : string = "";
     private caption : view?;                // the caption built from widgets (the block form); null: the words are painted
-    private bound : state<_int64>;
-    private mine : _int64 = 0;              // the number this radio stands for
+    private bound : state<long>;
+    private mine : long = 0;              // the number this radio stands for
 
-    private static const DOT : decimal = 20;
+    private static const DOT : double = 20;
 
-    radio(caption: string, choice: state<_int64>, stands_for: _int64) {
+    radio(caption: string, choice: state<long>, stands_for: long) {
         attach(self);
         words = caption;
         bound = choice;
@@ -42,7 +42,7 @@ stable class radio base widget : behavior, shows_words, on_or_off {
     }
 
     /** the caption built from the widgets `caption_of` makes, instead of words */
-    radio(choice: state<_int64>, stands_for: _int64, caption_of: ()()) {
+    radio(choice: state<long>, stands_for: long, caption_of: ()()) {
         attach(self);
         bound = choice;
         mine = stands_for;
@@ -58,7 +58,7 @@ stable class radio base widget : behavior, shows_words, on_or_off {
     /** is it the one chosen? */
     override def is_on() : bool { return bound.value == mine; }
 
-    override def measure(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal) {
+    override def measure(min_w: double, max_w: double, min_h: double, max_h: double) {
         host := ui_host.current!!;
         if(caption != null) {
             box : view = caption!!;
@@ -84,9 +84,9 @@ stable class radio base widget : behavior, shows_words, on_or_off {
         t : theme = host.look;
         f : font = host.font_of(t.text_size);
 
-        centre_x : decimal = me.inner_x() + DOT / 2;
-        centre_y : decimal = me.inner_y() + me.inner_h() / 2;
-        chosen : _int64 = 0;
+        centre_x : double = me.inner_x() + DOT / 2;
+        centre_y : double = me.inner_y() + me.inner_h() / 2;
+        chosen : long = 0;
         if(bound.value == mine) { chosen = 1; }
 
         ring : color = t.border;

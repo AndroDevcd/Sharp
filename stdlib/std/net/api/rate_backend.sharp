@@ -44,10 +44,10 @@ interface rate_cas_backend {
      * Throws when the platform cannot be reached (io_exception, or what it throws) - the limit then refuses the call, or
      * lets it through, as its settings say (`fail_open`).
      */
-    def update(key: string, ttl_ms: _int64, change: (string?)(string)) : string;
+    def update(key: string, ttl_ms: long, change: (string?)(string)) : string;
 
     /** the platform's own clock, milliseconds since 1970, so that machines whose clocks differ agree; -1 when it has none */
-    def clock_ms() : _int64;
+    def clock_ms() : long;
 
     /** let go of connections and the like */
     def close();
@@ -55,13 +55,13 @@ interface rate_cas_backend {
 
 interface rate_counter_backend {
     /** add `delta` (it may be negative) to the counter `key` - a counter that is not there is 0 - atomically; it is forgotten `ttl_ms` after this call; returns the value after */
-    def add(key: string, delta: _int64, ttl_ms: _int64) : _int64;
+    def add(key: string, delta: long, ttl_ms: long) : long;
 
     /** the counter `key` (read, because `get` is a reserved word); 0 when there is none */
-    def read(key: string) : _int64;
+    def read(key: string) : long;
 
     /** the platform's own clock, milliseconds since 1970; -1 when it has none */
-    def clock_ms() : _int64;
+    def clock_ms() : long;
 
     def close();
 }
@@ -71,8 +71,8 @@ class rate_kit_worker {
     static def cas(args: object[]) : int {
         backend := args[0] as rate_cas_backend;
         key : string = (args[1] as string);
-        rounds : _int64 = io_strings.parse_int(args[2] as string);
-        for(i : _int64 = 0; i < rounds; i++) {
+        rounds : long = io_strings.parse_int(args[2] as string);
+        for(i : long = 0; i < rounds; i++) {
             backend.update(key, 60000, { old -> "" + ((old == null ? 0 : io_strings.parse_int(old!!)) + 1) });
         }
         return 0;
@@ -81,8 +81,8 @@ class rate_kit_worker {
     static def counters(args: object[]) : int {
         backend := args[0] as rate_counter_backend;
         key : string = (args[1] as string);
-        rounds : _int64 = io_strings.parse_int(args[2] as string);
-        for(i : _int64 = 0; i < rounds; i++) { backend.add(key, 1, 60000); }
+        rounds : long = io_strings.parse_int(args[2] as string);
+        for(i : long = 0; i < rounds; i++) { backend.add(key, 1, 60000); }
         return 0;
     }
 }
@@ -105,7 +105,7 @@ class rate_backend_kit {
      * Check a rate_cas_backend. `with_expiry` also checks that a key is forgotten after its `ttl_ms` (it waits 300 ms; a
      * platform whose timeouts are coarse - seconds - passes false). `threads` threads each make `rounds` updates to one key.
      */
-    static def check_cas(backend: rate_cas_backend, with_expiry: bool, threads: _int64, rounds: _int64) : list<string> {
+    static def check_cas(backend: rate_cas_backend, with_expiry: bool, threads: long, rounds: long) : list<string> {
         problems := new list<string>();
         key : string = fresh("cas");
 
@@ -125,25 +125,25 @@ class rate_backend_kit {
         stored : string = backend.update(fresh("odd"), 60000, { old -> odd });
         if(stored != odd) { problems.add("a value with commas, bars, spaces and a non-ASCII character came back as `" + stored + "`"); }
 
-        clock : _int64 = backend.clock_ms();
+        clock : long = backend.clock_ms();
         if(clock != 0 - 1) {
-            real : _int64 = system_clock.instance.nanos() / 1000000;
+            real : long = system_clock.instance.nanos() / 1000000;
             if(clock < 1000000000000 || clock > real + 86400000 * 3650) { problems.add("clock_ms() says " + clock + ", which is not milliseconds since 1970"); }
         }
 
         if(with_expiry) {
-            short : string = fresh("ttl");
-            backend.update(short, 100, { old -> "x" });
+            brief : string = fresh("ttl");
+            backend.update(brief, 100, { old -> "x" });
             thread.sleep_real(400);
             gone := new list<string>();
-            backend.update(short, 60000, { old: string? -> (string) gone.add(old == null ? "<none>" : old!!); return "y"; });
+            backend.update(brief, 60000, { old: string? -> (string) gone.add(old == null ? "<none>" : old!!); return "y"; });
             if(gone.size() == 0 || gone.at(0) != "<none>") { problems.add("a key was still there 300 ms after its ttl of 100 ms"); }
         }
 
         // the one a limit stands on: no update is lost
         shared : string = fresh("race");
         workers := new list<thread>();
-        for(i : _int64 = 0; i < threads; i++) {
+        for(i : long = 0; i < threads; i++) {
             worker := new thread("kit " + i, 1, rate_kit_worker.cas);
             workers.add(worker);
             worker.start(new object[] { backend, shared, "" + rounds });
@@ -163,35 +163,35 @@ class rate_backend_kit {
     }
 
     /** Check a rate_counter_backend (the same meanings as check_cas). */
-    static def check_counters(backend: rate_counter_backend, with_expiry: bool, threads: _int64, rounds: _int64) : list<string> {
+    static def check_counters(backend: rate_counter_backend, with_expiry: bool, threads: long, rounds: long) : list<string> {
         problems := new list<string>();
         key : string = fresh("counter");
 
         if(backend.read(key) != 0) { problems.add("read() of a counter that is not there is not 0"); }
-        first : _int64 = backend.add(key, 5, 60000);
+        first : long = backend.add(key, 5, 60000);
         if(first != 5) { problems.add("add(key, 5) on a new counter gave " + first + ", not 5"); }
-        second : _int64 = backend.add(key, 3, 60000);
+        second : long = backend.add(key, 3, 60000);
         if(second != 8) { problems.add("add(key, 3) on 5 gave " + second + ", not 8"); }
-        taken : _int64 = backend.add(key, 0 - 2, 60000);
+        taken : long = backend.add(key, 0 - 2, 60000);
         if(taken != 6) { problems.add("add(key, -2) on 8 gave " + taken + ", not 6 (a negative delta takes back)"); }
         if(backend.read(key) != 6) { problems.add("read() gave " + backend.read(key) + " after adding up to 6"); }
-        negative : _int64 = backend.add(fresh("negative"), 0 - 3, 60000);
+        negative : long = backend.add(fresh("negative"), 0 - 3, 60000);
         if(negative != 0 - 3) { problems.add("add(key, -3) on a new counter gave " + negative + ", not -3"); }
 
-        clock : _int64 = backend.clock_ms();
+        clock : long = backend.clock_ms();
         if(clock != 0 - 1 && clock < 1000000000000) { problems.add("clock_ms() says " + clock + ", which is not milliseconds since 1970"); }
 
         if(with_expiry) {
-            short : string = fresh("ttl");
-            backend.add(short, 7, 100);
+            brief : string = fresh("ttl");
+            backend.add(brief, 7, 100);
             thread.sleep_real(400);
-            if(backend.read(short) != 0) { problems.add("a counter was still there 300 ms after its ttl of 100 ms"); }
-            if(backend.add(short, 1, 60000) != 1) { problems.add("a counter that expired did not start again from 0"); }
+            if(backend.read(brief) != 0) { problems.add("a counter was still there 300 ms after its ttl of 100 ms"); }
+            if(backend.add(brief, 1, 60000) != 1) { problems.add("a counter that expired did not start again from 0"); }
         }
 
         shared : string = fresh("race");
         workers := new list<thread>();
-        for(i : _int64 = 0; i < threads; i++) {
+        for(i : long = 0; i < threads; i++) {
             worker := new thread("kit " + i, 1, rate_kit_worker.counters);
             workers.add(worker);
             worker.start(new object[] { backend, shared, "" + rounds });

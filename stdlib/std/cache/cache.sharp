@@ -52,27 +52,27 @@ class cache<k, v> {
     private newest : cache_node<k, v>? = null;
     private oldest : cache_node<k, v>? = null;
 
-    private limit_entries : _int64;
-    private limit_weight : _int64 = 0;
-    private weigher : (v)(_int64)? = null;
-    private write_ttl : _int64 = 0;
-    private idle_ttl : _int64 = 0;
+    private limit_entries : long;
+    private limit_weight : long = 0;
+    private weigher : (v)(long)? = null;
+    private write_ttl : long = 0;
+    private idle_ttl : long = 0;
     private gone : (k, v, string)()? = null;
     private time_source : clock = system_clock.instance;
-    private total_weight : _int64 = 0;
-    private writes_since_purge : _int64 = 0;
+    private total_weight : long = 0;
+    private writes_since_purge : long = 0;
 
     // counters (inside the lock)
-    private hit_count : _int64 = 0;
-    private miss_count : _int64 = 0;
-    private load_count : _int64 = 0;
-    private load_failure_count : _int64 = 0;
-    private eviction_count : _int64 = 0;
-    private expiration_count : _int64 = 0;
-    private write_count : _int64 = 0;
+    private hit_count : long = 0;
+    private miss_count : long = 0;
+    private load_count : long = 0;
+    private load_failure_count : long = 0;
+    private eviction_count : long = 0;
+    private expiration_count : long = 0;
+    private write_count : long = 0;
 
     /** a cache of at most `max_entries` entries (0: no limit by number) */
-    cache(max_entries: _int64) {
+    cache(max_entries: long) {
         if(max_entries < 0) { throw new illegal_argument_exception("cache: a negative size"); }
         limit_entries = max_entries;
     }
@@ -80,7 +80,7 @@ class cache<k, v> {
     // ================================================================ settings
 
     /** also limit the sum of the values' weights (see the class notes) */
-    def max_weight(limit: _int64, weigh: (v)(_int64)) : self {
+    def max_weight(limit: long, weigh: (v)(long)) : self {
         if(limit < 1) { throw new illegal_argument_exception("cache: the weight limit is at least 1"); }
         limit_weight = limit;
         weigher = weigh;
@@ -88,10 +88,10 @@ class cache<k, v> {
     }
 
     /** entries expire this many milliseconds after they are written (0: never) */
-    def expire_after_write(milliseconds: _int64) : self { write_ttl = milliseconds; return self; }
+    def expire_after_write(milliseconds: long) : self { write_ttl = milliseconds; return self; }
 
     /** entries expire when not used for this many milliseconds (0: never) */
-    def expire_after_access(milliseconds: _int64) : self { idle_ttl = milliseconds; return self; }
+    def expire_after_access(milliseconds: long) : self { idle_ttl = milliseconds; return self; }
 
     /** told (key, value, reason) of every entry that leaves */
     def on_evict(callback: (k, v, string)()) : self { gone = callback; return self; }
@@ -101,10 +101,10 @@ class cache<k, v> {
 
     // ================================================================ reading
 
-    private def now_ms() : _int64 { return time_source.now().to_epoch_milli() as _int64; }
+    private def now_ms() : long { return time_source.now().to_epoch_milli() as long; }
 
     /** true when the entry is past its time (call inside the lock) */
-    private def is_expired(node: cache_node<k, v>, now: _int64) : bool {
+    private def is_expired(node: cache_node<k, v>, now: long) : bool {
         if(node.expires_at > 0 && now >= node.expires_at) { return true; }
         if(idle_ttl > 0 && now >= node.idle_deadline) { return true; }
         return false;
@@ -151,7 +151,7 @@ class cache<k, v> {
     private def look_up(key: k, events: list<cache_event<k, v>>) : cache_node<k, v>? {
         node : cache_node<k, v>? = entries.at(key);
         if(node == null) { return null; }
-        now : _int64 = now_ms();
+        now : long = now_ms();
         if(is_expired(node!!, now)) {
             remove_node(node!!);
             expiration_count++;
@@ -171,17 +171,17 @@ class cache<k, v> {
     }
 
     /** store the value with a lifetime of its own, `ttl_ms` milliseconds (0: as expire_after_write says) */
-    def put(key: k, value: v, ttl_ms: _int64) {
+    def put(key: k, value: v, ttl_ms: long) {
         events := new list<cache_event<k, v>>();
         lock(self) { store(key, value, ttl_ms, events); }
         announce(events);
     }
 
     /** the real put (inside the lock) */
-    private def store(key: k, value: v, ttl_ms: _int64, events: list<cache_event<k, v>>) {
-        now : _int64 = now_ms();
+    private def store(key: k, value: v, ttl_ms: long, events: list<cache_event<k, v>>) {
+        now : long = now_ms();
         write_count++;
-        weight : _int64 = 1;
+        weight : long = 1;
         if(weigher != null) {
             weight = weigher!!(value);
             if(weight < 0) { weight = 0; }
@@ -197,7 +197,7 @@ class cache<k, v> {
             return;
         }
         node := new cache_node<k, v>(key, value, weight);
-        life : _int64 = ttl_ms;
+        life : long = ttl_ms;
         if(life <= 0) { life = write_ttl; }
         if(life > 0) { node.expires_at = now + life; }
         if(idle_ttl > 0) { node.idle_deadline = now + idle_ttl; }
@@ -223,9 +223,9 @@ class cache<k, v> {
         }
     }
 
-    private def purge_inside(now: _int64, events: list<cache_event<k, v>>) : _int64 {
+    private def purge_inside(now: long, events: list<cache_event<k, v>>) : long {
         if(write_ttl <= 0 && idle_ttl <= 0 && !has_own_lifetimes()) { return 0; }
-        removed : _int64 = 0;
+        removed : long = 0;
         expired := new list<cache_node<k, v>>();
         walker : cache_node<k, v>? = newest;
         while(walker != null) {
@@ -251,9 +251,9 @@ class cache<k, v> {
     }
 
     /** remove all the expired entries now; how many */
-    def purge_expired() : _int64 {
+    def purge_expired() : long {
         events := new list<cache_event<k, v>>();
-        removed : _int64 = 0;
+        removed : long = 0;
         lock(self) { removed = purge_inside(now_ms(), events); }
         announce(events);
         return removed;
@@ -344,7 +344,7 @@ class cache<k, v> {
             problem = e;
         }
         after := new list<cache_event<k, v>>();
-        waiting : _int64 = 0;
+        waiting : long = 0;
         lock(self) {
             flights.remove(key);
             load_count++;
@@ -358,7 +358,7 @@ class cache<k, v> {
             flight!!.done = true;
             waiting = flight!!.waiters;
         }
-        for(i : _int64 = 0; i < waiting; i++) { flight!!.gate.release(); }
+        for(i : long = 0; i < waiting; i++) { flight!!.gate.release(); }
         announce(after);
         if(problem != null) { throw problem!!; }
         return made!!;
@@ -367,15 +367,15 @@ class cache<k, v> {
     // ================================================================ looking
 
     /** how many entries there are (expired ones that were not met yet included) */
-    def size() : _int64 {
-        n : _int64 = 0;
+    def size() : long {
+        n : long = 0;
         lock(self) { n = entries.size(); }
         return n;
     }
 
     /** the sum of the weights of the entries (each is 1 without a weigher) */
-    def weight() : _int64 {
-        w : _int64 = 0;
+    def weight() : long {
+        w : long = 0;
         lock(self) { w = total_weight; }
         return w;
     }
@@ -440,17 +440,17 @@ class cache<k, v> {
 class cache_node<k, v> {
     key : k;
     value : v;
-    weight : _int64;
+    weight : long;
     /** when it expires, ms since 1970; 0: not by time of writing */
-    expires_at : _int64 = 0;
+    expires_at : long = 0;
     /** when it expires if not used again */
-    idle_deadline : _int64 = 0;
+    idle_deadline : long = 0;
     /** the neighbour that was used more recently */
     before : cache_node<k, v>? = null;
     /** the neighbour that was used less recently */
     after : cache_node<k, v>? = null;
 
-    cache_node(key: k, value: v, weight: _int64) {
+    cache_node(key: k, value: v, weight: long) {
         self->key = key;
         self->value = value;
         self->weight = weight;
@@ -475,24 +475,24 @@ class cache_flight<v> {
     done : bool = false;
     result : v? = null;
     error : throwable? = null;
-    waiters : _int64 = 0;
+    waiters : long = 0;
     gate := new semaphore(0);
 }
 
 /** the counters of a cache at one moment */
 class cache_stats {
-    hits : _int64;
-    misses : _int64;
+    hits : long;
+    misses : long;
     /** loader runs (one per key however many callers waited) */
-    loads : _int64;
-    load_failures : _int64;
+    loads : long;
+    load_failures : long;
     /** entries removed for size, weight or being too heavy (not by time, not by remove) */
-    evictions : _int64;
+    evictions : long;
     /** entries removed because they expired */
-    expirations : _int64;
-    writes : _int64;
+    expirations : long;
+    writes : long;
 
-    cache_stats(hits: _int64, misses: _int64, loads: _int64, load_failures: _int64, evictions: _int64, expirations: _int64, writes: _int64) {
+    cache_stats(hits: long, misses: long, loads: long, load_failures: long, evictions: long, expirations: long, writes: long) {
         self->hits = hits;
         self->misses = misses;
         self->loads = loads;
@@ -503,8 +503,8 @@ class cache_stats {
     }
 
     /** hits / (hits + misses), 0 when nothing was asked */
-    def hit_rate() : decimal {
-        total : decimal = hits + misses;
+    def hit_rate() : double {
+        total : double = hits + misses;
         if(total == 0) { return 0; }
         return hits / total;
     }

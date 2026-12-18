@@ -8,13 +8,13 @@ mod app;
  */
 
 class point {
-    x : decimal;
-    def move(a: decimal, b: decimal) { }
+    x : double;
+    def move(a: double, b: double) { }
     def move(a: string) { }
-    class inner { depth : decimal; }
+    class inner { depth : double; }
 }
 def start(args: string[]) { }
-total : decimal = 0;
+total : double = 0;
 
 obfuscate -kep { point }                    // E0950 (did you mean -keep)
 obfuscate -keep {
@@ -22,11 +22,11 @@ obfuscate -keep {
     pont,                                   // E0951 (did you mean point)
     point.y,                                // E0951 no member
     point.move,                             // E0951 a function needs its parameters
-    point.move(decimal),                    // E0951 no such overload
+    point.move(double),                    // E0951 no such overload
     start,                                  // E0951 needs parameters
-    total(decimal),                         // E0951 a field with parameters
+    total(double),                         // E0951 a field with parameters
     nomod#point,                            // E0951 no such module
     list,                                   // W1016 a generic class in a block that does not reach inside
     point.inner.depth.more,                 // E0951 a name inside a field
-    _int64                                  // E0951 not a declared name
+    long                                  // E0951 not a declared name
 }

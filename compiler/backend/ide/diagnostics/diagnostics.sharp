@@ -28,7 +28,7 @@ import (
  */
 
 /** the most diagnostics one file holds; the manifest's two counts are of these (manifest.sharp) */
-const MOST_DIAGNOSTICS : _int64 = 1000;
+const MOST_DIAGNOSTICS : long = 1000;
 
 /**
  * `diagnostics.json`
@@ -42,13 +42,13 @@ def write_diagnostics(folder: string, run: string, files: ide_files, shown: list
     w.key(KEY_FORMAT);  w.number(1);
     w.key(KEY_RUN);  w.text(run);
 
-    truncated : _int64 = 0;
+    truncated : long = 0;
     if(shown.size() > MOST_DIAGNOSTICS) { truncated = 1; }
     w.key(KEY_TRUNCATED);  w.flag(truncated);
 
     w.key(KEY_DIAGNOSTICS);
     w.begin_array();
-    for(i : _int64 = 0; i < shown.size() && i < MOST_DIAGNOSTICS; i++) {
+    for(i : long = 0; i < shown.size() && i < MOST_DIAGNOSTICS; i++) {
         w.line();
         write_diagnostic(w, files, shown.at(i));
     }
@@ -57,7 +57,7 @@ def write_diagnostics(folder: string, run: string, files: ide_files, shown: list
 
     w.key(KEY_UNREADABLE);
     w.begin_array();
-    for(i : _int64 = 0; i < files.count(); i++) {
+    for(i : long = 0; i < files.count(); i++) {
         f := files.at(i);
         if(f.is_readable() == 1) { continue; }
         w.begin_object();

@@ -22,7 +22,7 @@ import (
  *
  *      total += price;         a number: worked out like `total + price` (number_operators.sharp)
  *                              and the result converted back to total's type (`small += 1`
- *                              with small : _int8 cuts the sum to 8 bits): a bound_assign
+ *                              with small : char cuts the sum to 8 bits): a bound_assign
  *      p.count += 1;           a property: read through the getter, worked out, written through
  *                              the setter (a getter without a setter: stored into the field)
  *      text += "x";            an object: the class's operator+= (AS_ASSIGN_OPERATOR); a class
@@ -38,8 +38,8 @@ import (
  *      C++ comparison: the `else` half of `compile_assignment` and
  *      `compile_property_compound_assignment` in assign_expression.cpp.
  */
-def compound_assignment(context: analysis_context, node: _int64, target: assign_target, value_node: _int64,
-                        operation: _int64) : bound_expression {
+def compound_assignment(context: analysis_context, node: long, target: assign_target, value_node: long,
+                        operation: long) : bound_expression {
     error_type : resolved_type = context.session.types.error_type;
     value := analyse_value(context, value_node, null);
     if(target.kind == TARGET_ERROR || value.type.kind == RT_ERROR) { return new bound_error(context.unit, node, error_type); }
@@ -90,7 +90,7 @@ def compound_assignment(context: analysis_context, node: _int64, target: assign_
         report_remainder_by_zero(context, number!!);
         return new bound_error(context.unit, node, error_type);
     }
-    operands : _int64 = operands_of(operation, type, number!!.type);
+    operands : long = operands_of(operation, type, number!!.type);
     result_type := number_result_type(context.session.types, operation, type, number!!.type);
     made := new bound_assign(context.unit, node, target.storage!!, number!!);
     made.operation = operation;
@@ -103,7 +103,7 @@ def compound_assignment(context: analysis_context, node: _int64, target: assign_
 }
 
 /** P_PLUS for `+=`, P_MINUS for `-=` ...: the arithmetic of a compound assignment operator */
-def arithmetic_of(compound: _int64) : _int64 {
+def arithmetic_of(compound: long) : long {
     if(compound == P_PLUSEQ) { return P_PLUS; }
     if(compound == P_MINUSEQ) { return P_MINUS; }
     if(compound == P_MULTEQ) { return P_STAR; }
@@ -116,14 +116,14 @@ def arithmetic_of(compound: _int64) : _int64 {
 }
 
 /** does `owner` have an operator function `name` that takes `value`? (for the help of E0712) */
-def takes_operator(context: analysis_context, owner: sharp_class, name: string, value: bound_expression) : _int64 {
+def takes_operator(context: analysis_context, owner: sharp_class, name: string, value: bound_expression) : long {
     functions := operator_functions(context, owner, name);
     if(functions.size() == 0) { return 0; }
     return resolve_overload(context, functions, one_argument(value), null, owner).best != null;
 }
 
 /** E0712: `target <op>= value` has no meaning for the target's type */
-def report_no_compound(context: analysis_context, node: _int64, target: assign_target, value: bound_expression) {
+def report_no_compound(context: analysis_context, node: long, target: assign_target, value: bound_expression) {
     text := name_at(context, node);
     type : resolved_type = target.type;
     d := problem_at(context, "E0712", "`" + text + "` is not available for " + described_type(type), node);
@@ -185,8 +185,8 @@ def explain_enum_arithmetic(context: analysis_context, d: diagnostic, read: boun
 /** "`red`, `green` and `blue`": the values of an enum, at most four */
 def enum_value_names(owner: sharp_class) : string {
     text := new string_builder("");
-    count : _int64 = owner.enum_values.size();
-    for(i : _int64 = 0; i < count && i < 4; i++) {
+    count : long = owner.enum_values.size();
+    for(i : long = 0; i < count && i < 4; i++) {
         if(i > 0 && (i == count - 1 || i == 3)) { text.append(" and "); }
         else if(i > 0) { text.append(", "); }
         text.append("`" + owner.enum_values.at(i).name + "`");
@@ -201,7 +201,7 @@ def enum_value_names(owner: sharp_class) : string {
  * written back through the setter - or into the field when there is no
  * setter. (C++: `compile_property_compound_assignment`.)
  */
-def compound_on_class_property(context: analysis_context, node: _int64, target: assign_target, value: bound_expression) : bound_expression {
+def compound_on_class_property(context: analysis_context, node: long, target: assign_target, value: bound_expression) : bound_expression {
     error_type : resolved_type = context.session.types.error_type;
     text := name_at(context, node);
     arithmetic := text.substring(0, text.size() - 1);

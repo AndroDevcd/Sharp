@@ -25,7 +25,7 @@ out = []
 def fx(name, data, note=""):
     b64 = base64.b64encode(data).decode()
     out.append("/** %s (%d bytes) */" % (note or name, len(data)))
-    out.append("def fx_%s() : _int8[] {" % name)
+    out.append("def fx_%s() : char[] {" % name)
     # long texts are cut in pieces so that no line is gigantic
     pieces = [b64[i:i + 100] for i in range(0, len(b64), 100)] or [""]
     out.append("    text := new char_buffer();")

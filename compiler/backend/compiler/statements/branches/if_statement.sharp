@@ -29,8 +29,8 @@ import (
  * tests a type parameter (decided_conditions.sharp):
  *
  *      class probe<t> {
- *          def code(item: t) : _int64 {
- *              if(t is _int64) return item;            // probe<_int64> keeps only this
+ *          def code(item: t) : long {
+ *              if(t is long) return item;            // probe<long> keeps only this
  *              else return item.hash_code();           // ... every other instance only this
  *          }
  *      }
@@ -56,27 +56,27 @@ import (
  */
 
 // where the next kept part of the chain goes
-const CHAIN_START   : _int64 = 0;   // it is the whole statement
-const CHAIN_IF      : _int64 = 1;   // the else part of `last`
-const CHAIN_BLOCK   : _int64 = 2;   // the end of `block`
+const CHAIN_START   : long = 0;   // it is the whole statement
+const CHAIN_IF      : long = 1;   // the else part of `last`
+const CHAIN_BLOCK   : long = 2;   // the end of `block`
 
-def analyse_if(context: analysis_context, node: _int64) : bound_statement {
+def analyse_if(context: analysis_context, node: long) : bound_statement {
     made := analyse_if_ladder(context, node);
     if(made.kind == BS_IF) { note_ladder_as_when(context, made as bound_if); }
     return made;
 }
 
 /** the ladder that begins at `node`, as the header says */
-def analyse_if_ladder(context: analysis_context, node: _int64) : bound_statement {
+def analyse_if_ladder(context: analysis_context, node: long) : bound_statement {
     tree : syntax_tree = context.tree;
     counters : analysis_counters = context.session.counters;
     excuse first : bound_statement;         // the statement the whole chain becomes
     excuse last : bound_if;                 // (CHAIN_IF)
     excuse block : bound_block;             // (CHAIN_BLOCK)
-    goes : _int64 = CHAIN_START;
+    goes : long = CHAIN_START;
     excuse last_outcome : condition_outcome;
-    last_condition : _int64 = 0 - 1;        // the condition of `last`, for the else part's messages
-    current : _int64 = node;
+    last_condition : long = 0 - 1;        // the condition of `last`, for the else part's messages
+    current : long = node;
 
     while(current >= 0 && tree.kinds!![current] == N_IF) {
         if(current != node) {
@@ -85,11 +85,11 @@ def analyse_if_ladder(context: analysis_context, node: _int64) : bound_statement
             counters.statements++;
             counters.statements_by_kind[BS_IF]++;
         }
-        condition_node : _int64 = tree.first_child!![current];
-        then_node : _int64 = then_node_of(context, current);
+        condition_node : long = tree.first_child!![current];
+        then_node : long = then_node_of(context, current);
         outcome := outcome_of(context, condition_node);
         excuse made : bound_statement;
-        next_goes : _int64 = CHAIN_START;       // where the part after this one goes; CHAIN_START: nothing after it is kept
+        next_goes : long = CHAIN_START;       // where the part after this one goes; CHAIN_START: nothing after it is kept
 
         if(outcome.always_false() == 1) {
             current = else_node_of(context, current);
@@ -138,13 +138,13 @@ def analyse_if_ladder(context: analysis_context, node: _int64) : bound_statement
 }
 
 /** the node of the then part of the `if` at `node` */
-def then_node_of(context: analysis_context, node: _int64) : _int64 {
+def then_node_of(context: analysis_context, node: long) : long {
     return context.tree.next_sibling!![context.tree.first_child!![node]];
 }
 
 /** the node of the else part of the `if` at `node`; -1 when it has none */
-def else_node_of(context: analysis_context, node: _int64) : _int64 {
-    then_node : _int64 = then_node_of(context, node);
+def else_node_of(context: analysis_context, node: long) : long {
+    then_node : long = then_node_of(context, node);
     if(then_node < 0) { return 0 - 1; }
     return context.tree.next_sibling!![then_node];
 }

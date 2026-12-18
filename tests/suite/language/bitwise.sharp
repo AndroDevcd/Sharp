@@ -10,20 +10,20 @@ import ( std.testing )
  * For reference, in binary:  12 = 1100   10 = 1010   6 = 0110   3 = 0011
  */
 
-def bit_and(a: decimal, b: decimal): decimal { return a & b; }
-def bit_or(a: decimal, b: decimal): decimal { return a | b; }
-def bit_xor(a: decimal, b: decimal): decimal { return a ^ b; }
-def shift_left(a: decimal, n: decimal): decimal { return a << n; }
-def shift_right(a: decimal, n: decimal): decimal { return a >> n; }
+def bit_and(a: double, b: double): double { return a & b; }
+def bit_or(a: double, b: double): double { return a | b; }
+def bit_xor(a: double, b: double): double { return a ^ b; }
+def shift_left(a: double, n: double): double { return a << n; }
+def shift_right(a: double, n: double): double { return a >> n; }
 
 /** 1 when bit number `bit` (0 is the lowest) is set in `value` */
-def has_bit(value: decimal, bit: decimal): decimal {
+def has_bit(value: double, bit: double): double {
     return (value >> bit) & 1;
 }
 
 /** 0 with bits 2 and 5 set by |= */
-def bits_2_and_5(): decimal {
-    flags : decimal = 0;
+def bits_2_and_5(): double {
+    flags : double = 0;
     flags |= 1 << 2;
     flags |= 1 << 5;
     return flags;
@@ -86,9 +86,9 @@ tests "suite.language.bitwise" {
 
     // ---- variables
     tests "variables" {
-        a : decimal;
-        b : decimal;
-        two : decimal;
+        a : double;
+        b : double;
+        two : double;
         before_each { a = 12; b = 10; two = 2; }
 
         test "bit operations on variables" {
@@ -113,78 +113,78 @@ tests "suite.language.bitwise" {
 
     // ---- negative numbers
     test "-1 & 255 (all bits set)" {
-        minus_one : decimal = 0 - 1;
+        minus_one : double = 0 - 1;
         expect(minus_one & 255).should_be(255);
     }
     test "-1 | 5" {
-        minus_one : decimal = 0 - 1;
+        minus_one : double = 0 - 1;
         expect(minus_one | 5).should_be(0 - 1);
     }
     test "-1 ^ 0" {
-        minus_one : decimal = 0 - 1;
+        minus_one : double = 0 - 1;
         expect(minus_one ^ 0).should_be(0 - 1);
     }
     test "-1 ^ 5 flips every bit of 5" {
-        minus_one : decimal = 0 - 1;
+        minus_one : double = 0 - 1;
         expect(minus_one ^ 5).should_be(0 - 6);
     }
     test "-16 >> 2" { expect((0 - 16) >> 2).should_be(0 - 4); }
 
     // ---- a fraction loses its fractional part first
     test "6.7 & 3" {
-        f : decimal = 6.7;
+        f : double = 6.7;
         expect(f & 3).should_be(2);
     }
     test "6.7 | 1" {
-        f : decimal = 6.7;
+        f : double = 6.7;
         expect(f | 1).should_be(7);
     }
     test "6.7 << 1" {
-        f : decimal = 6.7;
+        f : double = 6.7;
         expect(f << 1).should_be(12);
     }
 
     // ---- compound assignment
     test "&=" {
-        c : decimal = 12;
+        c : double = 12;
         c &= 10;
         expect(c).should_be(8);
     }
     test "|=" {
-        c : decimal = 8;
+        c : double = 8;
         c |= 3;
         expect(c).should_be(11);
     }
     test "^=" {
-        c : decimal = 11;
+        c : double = 11;
         c ^= 1;
         expect(c).should_be(10);
     }
     test "^= with itself" {
-        c : decimal = 10;
+        c : double = 10;
         c ^= c;
         expect(c).should_be(0);
     }
     test "|= twice" {
-        c : decimal = 0;
+        c : double = 0;
         c |= 0xf0;
         c |= 0x0f;
         expect(c).should_be(255);
     }
     test "&= with a mask" {
-        c : decimal = 255;
+        c : double = 255;
         c &= 0x3c;
         expect(c).should_be(60);
     }
     test "&= with a variable" {
-        c : decimal = 60;
-        mask : decimal = 0x18;
+        c : double = 60;
+        mask : double = 0x18;
         c &= mask;
         expect(c).should_be(24);
     }
     test "|= with an expression" {
-        c : decimal = 24;
-        mask : decimal = 0x18;
+        c : double = 24;
+        mask : double = 0x18;
         c |= mask << 1;
         expect(c).should_be(56);
     }
@@ -223,8 +223,8 @@ tests "suite.language.bitwise" {
 
     // ---- swapping two numbers with ^
     test "p and q swapped with three ^=" {
-        p : decimal = 21;
-        q : decimal = 99;
+        p : double = 21;
+        q : double = 99;
         p ^= q;
         q ^= p;
         p ^= q;
@@ -234,8 +234,8 @@ tests "suite.language.bitwise" {
 
     // ---- counting the set bits of 0xb7 (1011 0111) in a loop
     test "0xb7 has 6 bits set" {
-        value : decimal = 0xb7;
-        count : decimal = 0;
+        value : double = 0xb7;
+        count : double = 0;
         while(value != 0) {
             count += value & 1;
             value = value >> 1;

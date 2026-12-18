@@ -9,18 +9,18 @@ mod main;
  */
 
 def main(args: string[]) {
-    n : _int64 = 7;
+    n : long = 7;
     if(sizeof(args) > 0) { n = args[0].to_int(); }
 
-    perm := new _int64[32];
-    perm1 := new _int64[32];
-    count := new _int64[32];
-    max_flips : _int64 = 0;
-    checksum : _int64 = 0;
-    permutations : _int64 = 0;
-    r : _int64 = n;
+    perm := new long[32];
+    perm1 := new long[32];
+    count := new long[32];
+    max_flips : long = 0;
+    checksum : long = 0;
+    permutations : long = 0;
+    r : long = n;
 
-    for(i : _int64 = 0; i < n; i++) { perm1[i] = i; }
+    for(i : long = 0; i < n; i++) { perm1[i] = i; }
 
     while(true) {
         while(r != 1) {
@@ -28,14 +28,14 @@ def main(args: string[]) {
             r--;
         }
 
-        for(i : _int64 = 0; i < n; i++) { perm[i] = perm1[i]; }
-        flips : _int64 = 0;
-        k : _int64 = perm[0];
+        for(i : long = 0; i < n; i++) { perm[i] = perm1[i]; }
+        flips : long = 0;
+        k : long = perm[0];
         while(k != 0) {
-            i : _int64 = 0;
-            j : _int64 = k;
+            i : long = 0;
+            j : long = k;
             while(i < j) {
-                t : _int64 = perm[i];
+                t : long = perm[i];
                 perm[i] = perm[j];
                 perm[j] = t;
                 i++;
@@ -55,8 +55,8 @@ def main(args: string[]) {
                 println("Pfannkuchen(" + n + ") = " + max_flips);
                 return;
             }
-            first : _int64 = perm1[0];
-            for(i : _int64 = 0; i < r; i++) { perm1[i] = perm1[i + 1]; }
+            first : long = perm1[0];
+            for(i : long = 0; i < r; i++) { perm1[i] = perm1[i + 1]; }
             perm1[r] = first;
             count[r]--;
             if(count[r] > 0) { break; }

@@ -47,56 +47,56 @@ mod main;
  * another one (`called_directly`, generation/calls.sharp).
  */
 interface speaker {
-    def sound() : _int64;
-    def volume() : _int64;
+    def sound() : long;
+    def volume() : long;
 }
 
 interface walker {
-    def legs() : _int64;
+    def legs() : long;
 }
 
 class animal : speaker {
-    override def sound() : _int64 { return 1; }
-    override def volume() : _int64 { return 10; }
-    def both() : _int64 { return sound() * 100 + volume(); }
-    def kind() : _int64 { return 1; }
-    def kind_twice() : _int64 { return kind() * 2; }
+    override def sound() : long { return 1; }
+    override def volume() : long { return 10; }
+    def both() : long { return sound() * 100 + volume(); }
+    def kind() : long { return 1; }
+    def kind_twice() : long { return kind() * 2; }
 }
 
 class dog base animal : walker {
-    override def sound() : _int64 { return 2; }
-    override def legs() : _int64 { return 4; }
-    def kind() : _int64 { return 2; }
+    override def sound() : long { return 2; }
+    override def legs() : long { return 4; }
+    def kind() : long { return 2; }
 }
 
 class puppy base dog {
-    override def sound() : _int64 { return base->sound() + 5; }
-    override def volume() : _int64 { return base->volume() + 1; }
-    override def legs() : _int64 { return base->legs() - 1; }
+    override def sound() : long { return base->sound() + 5; }
+    override def volume() : long { return base->volume() + 1; }
+    override def legs() : long { return base->legs() - 1; }
 }
 
 class cat base animal {
 }
 
 class kitten base cat {
-    override def volume() : _int64 { return 3; }
+    override def volume() : long { return 3; }
 }
 
 class robot : speaker, walker {
-    override def sound() : _int64 { return 9; }
-    override def volume() : _int64 { return 99; }
-    override def legs() : _int64 { return 2; }
+    override def sound() : long { return 9; }
+    override def volume() : long { return 99; }
+    override def legs() : long { return 2; }
 }
 
 class shelf<t> : walker {
     held : t;
     shelf(held: t) { self->held = held; }
-    override def legs() : _int64 { return 40; }
+    override def legs() : long { return 40; }
     def take() : t { return held; }
 }
 
-def loud(s: speaker) : _int64 { return s.sound() * 1000 + s.volume(); }
-def steps(w: walker) : _int64 { return w.legs(); }
+def loud(s: speaker) : long { return s.sound() * 1000 + s.volume(); }
+def steps(w: walker) : long { return w.legs(); }
 
 def main() {
     a := new animal();
@@ -115,13 +115,13 @@ def main() {
     as_cat : cat = k;
     show(as_cat.volume()); show(as_cat.sound());
     animals := new animal[] { a, d, p, c, k };
-    total : _int64 = 0;
+    total : long = 0;
     foreach(one in animals) { total = total * 3 + one.sound() + one.volume(); }
     show(total);
     s := new shelf<animal>(p);
     show(s.take().sound());
     show(steps(s));
-    n := new shelf<_int64>(6);
+    n := new shelf<long>(6);
     show(n.take() + steps(n));
     walkers := new walker[] { d, p, r, s, n };
     foreach(w in walkers) { show(w.legs()); }

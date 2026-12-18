@@ -7,25 +7,25 @@ import ( std.io, std.net, std.net.api, std.system, std.metrics, std.time, soak.a
  * the run's rate). Everything it counts is its own - the reporter only reads - so nothing here takes a lock.
  */
 class load_worker {
-    index : _int64;
+    index : long;
     users : list<virtual_user> = new list<virtual_user>();
-    cursor : _int64 = 0;
+    cursor : long = 0;
 
-    sent : _int64 = 0;
-    ok : _int64 = 0;
-    failed : _int64 = 0;
-    timeouts : _int64 = 0;
-    wrong : _int64 = 0;
-    conflicts : _int64 = 0;
-    lag_ms : decimal = 0;                       // the longest a request was late since the reporter looked (it resets it)
+    sent : long = 0;
+    ok : long = 0;
+    failed : long = 0;
+    timeouts : long = 0;
+    wrong : long = 0;
+    conflicts : long = 0;
+    lag_ms : double = 0;                       // the longest a request was late since the reporter looked (it resets it)
     times : time_histogram = new time_histogram();        // microseconds, from sending to the answer
-    per_action : _int64[] = new _int64[virtual_user.ACTIONS];
+    per_action : long[] = new long[virtual_user.ACTIONS];
     action_times : time_histogram[] = new time_histogram[virtual_user.ACTIONS];      // microseconds, one for each action
-    failures_told : _int64 = 0;
+    failures_told : long = 0;
 
-    load_worker(number: _int64) {
+    load_worker(number: long) {
         index = number;
-        for(a : _int64 = 0; a < virtual_user.ACTIONS; a++) { action_times[a] = new time_histogram(); }
+        for(a : long = 0; a < virtual_user.ACTIONS; a++) { action_times[a] = new time_histogram(); }
     }
 }
 
@@ -36,7 +36,7 @@ class load_worker {
 class run_load {
     static config : load_config = new load_config();
     static workers : list<load_worker> = new list<load_worker>();
-    static started : _int64 = 0;
+    static started : long = 0;
     static running : bool = true;
     static chaos_done : atomic_int = new atomic_int();
     static events_told : atomic_int = new atomic_int();
@@ -47,18 +47,18 @@ class run_load {
         run_files.event(config.folder, "info", "load starting: " + config.users + " users, " + config.workers + " workers, " + config.rate + " requests a second, " + config.seconds + " seconds, against " + config.url);
 
         // the users: each worker owns an equal part; the accounts they use are spread over the server's
-        per_worker : _int64 = (config.users + config.workers - 1) / config.workers;
-        for(w : _int64 = 0; w < config.workers; w++) { workers.add(new load_worker(w)); }
-        for(u : _int64 = 0; u < config.users; u++) {
-            account : _int64 = u * (config.accounts / config.users);
+        per_worker : long = (config.users + config.workers - 1) / config.workers;
+        for(w : long = 0; w < config.workers; w++) { workers.add(new load_worker(w)); }
+        for(u : long = 0; u < config.users; u++) {
+            account : long = u * (config.accounts / config.users);
             workers.at(u / per_worker).users.add(new virtual_user(account, config.accounts, config.url, config.seed));
         }
         sign_everyone_in();
 
-        started = nano_time().value;
+        started = nano_time();
         gc_watch.start();
         threads := new list<thread>();
-        for(w : _int64 = 0; w < config.workers; w++) {
+        for(w : long = 0; w < config.workers; w++) {
             one := new thread("send " + w, 1, run_load.work);
             one.start(new object[] { workers.at(w) });
             threads.add(one);
@@ -69,7 +69,7 @@ class run_load {
         }
         report();
         running = false;
-        for(i : _int64 = 0; i < threads.size(); i++) { threads.at(i).join(); }
+        for(i : long = 0; i < threads.size(); i++) { threads.at(i).join(); }
         finish_line();
         run_files.event(config.folder, "info", "load finished after " + elapsed() + " seconds");
     }
@@ -77,22 +77,22 @@ class run_load {
     /** the last line of load.jsonl: the totals, phase "done" (the monitor shows RUN ENDED, the summary knows it ended cleanly) */
     private static def finish_line() {
         empty := new time_histogram[virtual_user.ACTIONS];
-        for(a : _int64 = 0; a < virtual_user.ACTIONS; a++) { empty[a] = new time_histogram(); }
-        write_line("done", 0, new time_histogram(), 0, new _int64[virtual_user.ACTIONS], new _int64[virtual_user.ACTIONS], empty);
+        for(a : long = 0; a < virtual_user.ACTIONS; a++) { empty[a] = new time_histogram(); }
+        write_line("done", 0, new time_histogram(), 0, new long[virtual_user.ACTIONS], new long[virtual_user.ACTIONS], empty);
     }
 
-    static def elapsed() : _int64 {
-        return (nano_time().value - started) / 1000000000;
+    static def elapsed() : long {
+        return (nano_time() - started) / 1000000000;
     }
 
     /** every virtual user signs in, a few at a time (a server that is just starting is not to be asked by all at once) */
     private static def sign_everyone_in() {
-        failures : _int64 = 0;
-        for(w : _int64 = 0; w < workers.size(); w++) {
+        failures : long = 0;
+        for(w : long = 0; w < workers.size(); w++) {
             users := workers.at(w).users;
-            for(u : _int64 = 0; u < users.size(); u++) {
+            for(u : long = 0; u < users.size(); u++) {
                 done : bool = false;
-                for(attempt : _int64 = 0; attempt < 30 && !done; attempt++) {
+                for(attempt : long = 0; attempt < 30 && !done; attempt++) {
                     try {
                         users.at(u).sign_in();
                         done = true;
@@ -114,28 +114,28 @@ class run_load {
 
     static def work(args: object[]) : int {
         me := args[0] as load_worker;
-        interval_nanos : decimal = 0;
-        due : _int64 = nano_time().value;
+        interval_nanos : double = 0;
+        due : long = nano_time();
         while(running) {
-            now : _int64 = nano_time().value;
-            rate : _int64 = config.rate_at((now - started) / 1000000000);
+            now : long = nano_time();
+            rate : long = config.rate_at((now - started) / 1000000000);
             if(rate <= 0) {
                 thread.sleep(200);
-                due = nano_time().value;
+                due = nano_time();
                 continue;
             }
             interval_nanos = 1000000000.0 * config.workers / rate;
             if(now < due) {
-                wait : _int64 = due - now;
+                wait : long = due - now;
                 if(wait > 1000000) { wait = 1000000; }
                 thread.sleep_micros(wait / 1000);
                 continue;
             }
-            late : decimal = (now - due) / 1000000.0;
+            late : double = (now - due) / 1000000.0;
             if(late > me.lag_ms) { me.lag_ms = late; }
             // a worker that fell far behind does not try to make up for all of it (that would be a burst of its own)
             if(now - due > 2000000000) { due = now; }
-            due = due + interval_nanos as _int64;
+            due = due + interval_nanos as long;
             send_one(me);
         }
         return 0;
@@ -144,10 +144,10 @@ class run_load {
     private static def send_one(me: load_worker) {
         user := me.users.at(me.cursor);
         me.cursor = (me.cursor + 1) % me.users.size();
-        action : _int64 = user.next_action();
-        began : _int64 = nano_time().value;
+        action : long = user.next_action();
+        began : long = nano_time();
         failure : string = "";
-        kind : _int64 = 0;                  // 0 ok, 1 failed, 2 timeout, 3 wrong
+        kind : long = 0;                  // 0 ok, 1 failed, 2 timeout, 3 wrong
         try {
             user.perform(action);
         } catch(wrong_one: wrong_answer) {
@@ -163,7 +163,7 @@ class run_load {
             kind = 1;
             failure = broken.get_message();
         }
-        micros : _int64 = (nano_time().value - began) / 1000;
+        micros : long = (nano_time() - began) / 1000;
         me.times.add(micros);
         me.sent++;
         me.per_action[action]++;
@@ -177,7 +177,7 @@ class run_load {
 
     /** an event for the file, but not a flood of them: the first 300 in all, and one in a hundred after that */
     private static def tell(text: string, kind: string) {
-        number : _int64 = events_told.increment();
+        number : long = events_told.increment();
         if(number <= 300 || number % 100 == 0) { run_files.event(config.folder, kind, text); }
     }
 
@@ -185,54 +185,54 @@ class run_load {
 
     private static def report() {
         last := new time_histogram();
-        before_sent : _int64 = 0;
-        last_report : _int64 = nano_time().value;
-        before_actions := new _int64[virtual_user.ACTIONS];
+        before_sent : long = 0;
+        last_report : long = nano_time();
+        before_actions := new long[virtual_user.ACTIONS];
         last_by_action := new time_histogram[virtual_user.ACTIONS];
-        for(a : _int64 = 0; a < virtual_user.ACTIONS; a++) { last_by_action[a] = new time_histogram(); }
+        for(a : long = 0; a < virtual_user.ACTIONS; a++) { last_by_action[a] = new time_histogram(); }
         while(elapsed() < config.seconds) {
             thread.sleep(config.report * 1000);
-            now : _int64 = nano_time().value;
+            now : long = nano_time();
             all := new time_histogram();
-            sent : _int64 = 0;
-            lag : decimal = 0;
-            actions := new _int64[virtual_user.ACTIONS];
+            sent : long = 0;
+            lag : double = 0;
+            actions := new long[virtual_user.ACTIONS];
             by_action := new time_histogram[virtual_user.ACTIONS];
-            for(a : _int64 = 0; a < virtual_user.ACTIONS; a++) { by_action[a] = new time_histogram(); }
-            for(w : _int64 = 0; w < workers.size(); w++) {
+            for(a : long = 0; a < virtual_user.ACTIONS; a++) { by_action[a] = new time_histogram(); }
+            for(w : long = 0; w < workers.size(); w++) {
                 one := workers.at(w);
                 part := one.times.copy();
-                for(b : _int64 = 0; b < time_histogram.BUCKETS; b++) { all.counts[b] += part.counts[b]; }
+                for(b : long = 0; b < time_histogram.BUCKETS; b++) { all.counts[b] += part.counts[b]; }
                 sent += one.sent;
                 if(one.lag_ms > lag) { lag = one.lag_ms; }
                 one.lag_ms = 0;
-                for(a : _int64 = 0; a < virtual_user.ACTIONS; a++) {
+                for(a : long = 0; a < virtual_user.ACTIONS; a++) {
                     actions[a] += one.per_action[a];
                     mine := one.action_times[a].copy();
-                    for(b : _int64 = 0; b < time_histogram.BUCKETS; b++) { by_action[a].counts[b] += mine.counts[b]; }
+                    for(b : long = 0; b < time_histogram.BUCKETS; b++) { by_action[a].counts[b] += mine.counts[b]; }
                 }
             }
             window := time_histogram.window(all, last);
-            seconds : decimal = (now - last_report) / 1000000000.0;
+            seconds : double = (now - last_report) / 1000000000.0;
             action_windows := new time_histogram[virtual_user.ACTIONS];
-            for(a : _int64 = 0; a < virtual_user.ACTIONS; a++) { action_windows[a] = time_histogram.window(by_action[a], last_by_action[a]); }
+            for(a : long = 0; a < virtual_user.ACTIONS; a++) { action_windows[a] = time_histogram.window(by_action[a], last_by_action[a]); }
             write_line(config.phase_at(elapsed() - config.report / 2), (sent - before_sent) / seconds, window, lag, actions, before_actions, action_windows);
             last_by_action = by_action;
             last = all;
             before_sent = sent;
             last_report = now;
-            for(a : _int64 = 0; a < virtual_user.ACTIONS; a++) { before_actions[a] = actions[a]; }
+            for(a : long = 0; a < virtual_user.ACTIONS; a++) { before_actions[a] = actions[a]; }
         }
     }
 
-    private static def write_line(phase: string, rate: decimal, window: time_histogram, lag: decimal, actions: _int64[], before: _int64[], by_action: time_histogram[]) {
+    private static def write_line(phase: string, rate: double, window: time_histogram, lag: double, actions: long[], before: long[], by_action: time_histogram[]) {
         line := new load_sample();
         line.t = run_files.now();
         line.elapsed = elapsed();
         line.phase = phase;
         line.target = config.rate_at(elapsed() - config.report / 2);
         line.rate = rate;
-        for(w : _int64 = 0; w < workers.size(); w++) {
+        for(w : long = 0; w < workers.size(); w++) {
             one := workers.at(w);
             line.sent += one.sent;
             line.ok += one.ok;
@@ -247,10 +247,10 @@ class run_load {
         line.p999 = window.percentile(999);
         line.max = window.highest();
         line.users = config.users;
-        for(a : _int64 = 0; a < virtual_user.ACTIONS; a++) {
+        for(a : long = 0; a < virtual_user.ACTIONS; a++) {
             line.actions[virtual_user.NAMES[a]] = actions[a] - before[a];
         }
-        for(a : _int64 = 1; a < virtual_user.ACTIONS; a++) {
+        for(a : long = 1; a < virtual_user.ACTIONS; a++) {
             line.action_p50[virtual_user.NAMES[a]] = by_action[a].percentile(500);
             line.action_p99[virtual_user.NAMES[a]] = by_action[a].percentile(990);
         }
@@ -262,9 +262,9 @@ class run_load {
         line.own_gc_window_max_ms = gc_watch.take_worst();
         line.own_gc_longest_ms = stats.longest_pause;
         line.actions["chaos"] = chaos_done.read();
-        pending : _int64 = 0;
-        for(w : _int64 = 0; w < workers.size(); w++) {
-            for(u : _int64 = 0; u < workers.at(w).users.size(); u++) { pending += workers.at(w).users.at(u).conflicts; }
+        pending : long = 0;
+        for(w : long = 0; w < workers.size(); w++) {
+            for(u : long = 0; u < workers.at(w).users.size(); u++) { pending += workers.at(w).users.at(u).conflicts; }
         }
         line.actions["conflicts_total"] = pending;
         run_files.append(config.folder, "load.jsonl", line.to_json());
@@ -279,18 +279,18 @@ class run_load {
      */
     static def hostile(args: object[]) : int {
         host : string = "127.0.0.1";
-        port : _int64 = 8080;
+        port : long = 8080;
         rest : string = config.url;
         if(rest.starts_with("http://")) { rest = rest.substring(7, rest.size()); }
-        colon : _int64 = io_strings.index_of(rest, ':');
+        colon : long = io_strings.index_of(rest, ':');
         if(colon > 0) {
             host = rest.substring(0, colon);
             port = io_strings.parse_int(rest.substring(colon + 1, rest.size()));
         } else { host = rest; }
-        kind : _int64 = 0;
+        kind : long = 0;
         checker := new social_api();
         checker.base_url(config.url);
-        checker.timeout(5000);
+        checker.silence_timeout(5000);
         while(running) {
             thread.sleep(config.chaos * 1000);
             if(!running) { return 0; }
@@ -312,7 +312,7 @@ class run_load {
         return 0;
     }
 
-    private static def misbehave(host: string, port: _int64, kind: _int64) {
+    private static def misbehave(host: string, port: long, kind: long) {
         line := tcp_socket.connect(host, port);
         line.set_timeout(3000);
         try {
@@ -324,7 +324,7 @@ class run_load {
             } else if(kind == 2) {
                 head : string = "GET /health HTTP/1.1\r\nHost: soak\r\nX-Big: ";
                 filler : string = "x";
-                for(i : _int64 = 0; i < 17; i++) { filler = filler + filler; }                     // 131072 characters
+                for(i : long = 0; i < 17; i++) { filler = filler + filler; }                     // 131072 characters
                 line.write_text(head + filler + "\r\n\r\n");
                 line.read_text(200);
             } else if(kind == 3) {

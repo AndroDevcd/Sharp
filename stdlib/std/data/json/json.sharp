@@ -9,7 +9,7 @@ import ( std.io, std.reflect )
  *
  *      class user {
  *          name : string = "";
- *          age : _int64 = 0;
+ *          age : long = 0;
  *          admin : bool = false;
  *          home : address?;
  *          tags : list<string> = new list<string>();
@@ -27,11 +27,11 @@ import ( std.io, std.reflect )
  *
  *      json                field
  *      "text"              string
- *      12, 1.5             any number type (_int64, decimal, int, long, double ...); "12" in quotes is read too
+ *      12, 1.5             any number type (long, decimal, int, long, double ...); "12" in quotes is read too
  *      true, false         bool, boolean
  *      { ... }             a class of yours - filled the same way, as deep as it goes
- *      [ ... ]             list<T>, T[] (T any of the above), a number array (_int64[], decimal[] ...)
- *      "text"              _int8[]: the characters (and json.of writes an _int8[] as a text)
+ *      [ ... ]             list<T>, T[] (T any of the above), a number array (long[], decimal[] ...)
+ *      "text"              char[]: the characters (and json.of writes an char[] as a text)
  *      anything            json_value: the value as it is, for parts without a fixed shape
  *      null, or missing    the field keeps what its constructor gave it
  *
@@ -103,13 +103,13 @@ class json {
 
 /** how json.to / json.of work: objects made and read through std.reflect */
 class json_objects {
-    private static const DEEPEST : _int64 = 200;
+    private static const DEEPEST : long = 200;
 
     // the kinds of std.reflect's type_info
-    private static const KIND_UINT8 : _int64 = 4;       // what `bool` is
-    private static const KIND_NUMBER_LAST : _int64 = 9;
-    private static const KIND_OBJECT : _int64 = 10;
-    private static const KIND_CLASS : _int64 = 11;
+    private static const KIND_UINT8 : long = 4;       // what `bool` is
+    private static const KIND_NUMBER_LAST : long = 9;
+    private static const KIND_OBJECT : long = 10;
+    private static const KIND_CLASS : long = 11;
 
     // ================================================================ json -> objects
 
@@ -128,7 +128,7 @@ class json_objects {
         }
         if(!value.is_object()) { throw wrong(where, "an object", value); }
         all := shape.fields();
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             field := all.at(i);
             member : json_value? = value.find(field.name);
             if(member == null) {
@@ -142,7 +142,7 @@ class json_objects {
 
     /** give one field its value from one json value */
     private static def put(target: object, field: field_info, value: json_value, where: string) {
-        kind : _int64 = field.type.kind;
+        kind : long = field.type.kind;
         if(field.type.is_array) {
             if(kind <= KIND_NUMBER_LAST) { field.write(target, number_array(kind, value, where)); }
             else if(kind == KIND_CLASS) { field.write(target, object_array(field.type.class_of()!!, value, where)); }
@@ -160,7 +160,7 @@ class json_objects {
     }
 
     /** the number a json value stands for: a number, true / false for a bool field, a number in quotes */
-    private static def number_from(value: json_value, is_bool: bool, where: string) : decimal {
+    private static def number_from(value: json_value, is_bool: bool, where: string) : double {
         if(value.is_number()) { return value.as_number(); }
         if(value.is_bool()) {
             if(value.as_bool()) { return 1; }
@@ -197,7 +197,7 @@ class json_objects {
             box : object = shape.create();
             inner : field_info? = shape.field("value");
             if(inner == null) { return null; }
-            inner!!.write(box, number_from(value, name == "std#boolean", where));
+            inner!!.write(box, number_from(value, name == "std#bool_ref", where));
             return box;
         }
         if(shape.is_enum) { return enum_from(shape, value, where); }
@@ -215,7 +215,7 @@ class json_objects {
         if(found == null) {
             names := new string_builder();
             all := shape.values();
-            for(i : _int64 = 0; i < all.size(); i++) {
+            for(i : long = 0; i < all.size(); i++) {
                 if(i > 0) { names.append(", "); }
                 names.append(all.at(i).name);
             }
@@ -238,11 +238,11 @@ class json_objects {
     /** `shape[]` with one item per json item */
     private static def object_array(shape: class_info, value: json_value, where: string) : object? {
         if(!value.is_array()) { throw wrong(where, "an array", value); }
-        size : _int64 = value.size();
+        size : long = value.size();
         if(size == 0) { return null; }
         made : object = shape.create_array(size)!!;
         items : object[] = made as object[];
-        for(i : _int64 = 0; i < size; i++) {
+        for(i : long = 0; i < size; i++) {
             item : json_value = value.at(i);
             if(item.is_null()) { continue; }
             items[i] = object_from(shape, item, where + "[" + i + "]");
@@ -250,35 +250,35 @@ class json_objects {
         return made;
     }
 
-    /** a number array of the field's kind with one number per json item; a json string fills an _int8[] with its characters */
-    private static def number_array(kind: _int64, value: json_value, where: string) : object {
+    /** a number array of the field's kind with one number per json item; a json string fills an char[] with its characters */
+    private static def number_array(kind: long, value: json_value, where: string) : object {
         if(value.is_string() && (kind == 0 || kind == KIND_UINT8)) {
             text : string = value.as_string();
-            if(sizeof(text.data) == 0) { return new _int8[0]; }
+            if(sizeof(text.data) == 0) { return new char[0]; }
             return copy(text.data!!, 0, sizeof(text.data))!!;
         }
         if(!value.is_array()) { throw wrong(where, "an array", value); }
-        size : _int64 = value.size();
-        if(kind == 0) { made := new _int8[size]; for(i : _int64 = 0; i < size; i++) { made[i] = number_from(value.at(i), false, where + "[" + i + "]"); } return made; }
-        if(kind == 1) { made := new _int16[size]; for(i : _int64 = 0; i < size; i++) { made[i] = number_from(value.at(i), false, where + "[" + i + "]"); } return made; }
-        if(kind == 2) { made := new _int32[size]; for(i : _int64 = 0; i < size; i++) { made[i] = number_from(value.at(i), false, where + "[" + i + "]"); } return made; }
-        if(kind == 4) { made := new _uint8[size]; for(i : _int64 = 0; i < size; i++) { made[i] = number_from(value.at(i), true, where + "[" + i + "]"); } return made; }
-        if(kind == 5) { made := new _uint16[size]; for(i : _int64 = 0; i < size; i++) { made[i] = number_from(value.at(i), false, where + "[" + i + "]"); } return made; }
-        if(kind == 6) { made := new _uint32[size]; for(i : _int64 = 0; i < size; i++) { made[i] = number_from(value.at(i), false, where + "[" + i + "]"); } return made; }
-        if(kind == 7) { made := new _uint64[size]; for(i : _int64 = 0; i < size; i++) { made[i] = number_from(value.at(i), false, where + "[" + i + "]"); } return made; }
-        if(kind == 9) { made := new decimal[size]; for(i : _int64 = 0; i < size; i++) { made[i] = number_from(value.at(i), false, where + "[" + i + "]"); } return made; }
-        made := new _int64[size];
-        for(i : _int64 = 0; i < size; i++) { made[i] = number_from(value.at(i), false, where + "[" + i + "]"); }
+        size : long = value.size();
+        if(kind == 0) { made := new char[size]; for(i : long = 0; i < size; i++) { made[i] = number_from(value.at(i), false, where + "[" + i + "]"); } return made; }
+        if(kind == 1) { made := new short[size]; for(i : long = 0; i < size; i++) { made[i] = number_from(value.at(i), false, where + "[" + i + "]"); } return made; }
+        if(kind == 2) { made := new int[size]; for(i : long = 0; i < size; i++) { made[i] = number_from(value.at(i), false, where + "[" + i + "]"); } return made; }
+        if(kind == 4) { made := new uchar[size]; for(i : long = 0; i < size; i++) { made[i] = number_from(value.at(i), true, where + "[" + i + "]"); } return made; }
+        if(kind == 5) { made := new ushort[size]; for(i : long = 0; i < size; i++) { made[i] = number_from(value.at(i), false, where + "[" + i + "]"); } return made; }
+        if(kind == 6) { made := new uint[size]; for(i : long = 0; i < size; i++) { made[i] = number_from(value.at(i), false, where + "[" + i + "]"); } return made; }
+        if(kind == 7) { made := new ulong[size]; for(i : long = 0; i < size; i++) { made[i] = number_from(value.at(i), false, where + "[" + i + "]"); } return made; }
+        if(kind == 9) { made := new double[size]; for(i : long = 0; i < size; i++) { made[i] = number_from(value.at(i), false, where + "[" + i + "]"); } return made; }
+        made := new long[size];
+        for(i : long = 0; i < size; i++) { made[i] = number_from(value.at(i), false, where + "[" + i + "]"); }
         return made;
     }
 
     // ================================================================ objects -> json
 
-    static def value_of(source: object?, depth: _int64) : json_value {
+    static def value_of(source: object?, depth: long) : json_value {
         if(source == null) { return json_value.of_null(); }
         if(depth > DEEPEST) { throw new json_exception("json.of: the objects are nested more than " + DEEPEST + " deep (does one of them lead back to itself?)"); }
         said : type_info = reflect.type_of(source);
-        kind : _int64 = said.kind;
+        kind : long = said.kind;
         if(said.is_array) { return array_value(source!!, kind, depth); }
         if(kind != KIND_CLASS || said.class_of() == null) { return json_value.of_null(); }
 
@@ -286,10 +286,10 @@ class json_objects {
         name : string = shape.full_name;
         if(name == "std#string") { return json_value.of_string(source as string); }
         if(name == "std.data#json_value") { return source as json_value; }
-        if(name == "std#boolean") { return json_value.of_bool((source as boolean).value); }
+        if(name == "std#bool_ref") { return json_value.of_bool((source as bool_ref).value); }
         if(is_number_box(name)) { return json_value.of_number(box_number(source!!, name)); }
         if(shape.is_enum || name == "std#_enum_") {
-            label : _int8[]? = (source as _enum_).name;
+            label : char[]? = (source as _enum_).name;
             if(sizeof(label) == 0) { return json_value.of_string(""); }
             return json_value.of_string(new string(label!!, 0, sizeof(label)));
         }
@@ -300,28 +300,28 @@ class json_objects {
             if(storage == null || count == null) { return made; }
             raw : object? = storage!!.read(source);
             if(raw == null) { return made; }
-            size : _int64 = count!!.number(source);
+            size : long = count!!.number(source);
             held : type_info = reflect.type_of(raw);
             if(held.is_array && held.kind != KIND_CLASS) {
-                // a list of plain numbers (list<_int64>, list<decimal>) keeps them in a number array: read as numbers,
+                // a list of plain numbers (list<long>, list<decimal>) keeps them in a number array: read as numbers,
                 // never as objects (reading `5` as an object crashed)
                 whole := array_value(raw!!, held.kind, depth + 1);
-                for(i : _int64 = 0; i < size; i++) { made.add(whole.at(i)); }
+                for(i : long = 0; i < size; i++) { made.add(whole.at(i)); }
                 return made;
             }
             items : object[]? = raw as object[];
-            for(i : _int64 = 0; i < size; i++) { made.add(value_of(items[i], depth + 1)); }
+            for(i : long = 0; i < size; i++) { made.add(value_of(items[i], depth + 1)); }
             return made;
         }
 
         made := json_value.new_object();
         // (the fields of the classes above come first, as they are written first)
         all := shape.fields();
-        for(i : _int64 = 0; i < all.size(); i++) {
+        for(i : long = 0; i < all.size(); i++) {
             field := all.at(i);
             if(made.has(field.name)) { continue; }
             if(field.type.is_number) {
-                number : decimal = field.number(source);
+                number : double = field.number(source);
                 if(field.type.kind == KIND_UINT8) { made.put_bool(field.name, number != 0); }
                 else { made.put_number(field.name, number); }
             } else {
@@ -331,39 +331,39 @@ class json_objects {
         return made;
     }
 
-    private static def array_value(source: object, kind: _int64, depth: _int64) : json_value {
-        // an _int8[] is characters: a text (what a text in quotes is when it is handed over as an `object`)
+    private static def array_value(source: object, kind: long, depth: long) : json_value {
+        // an char[] is characters: a text (what a text in quotes is when it is handed over as an `object`)
         if(kind == 0) {
-            characters : _int8[] = source as _int8[];
+            characters : char[] = source as char[];
             return json_value.of_string(new string(characters, 0, sizeof(characters)));
         }
         made := json_value.new_array();
         if(kind > KIND_NUMBER_LAST) {
             items : object[] = source as object[];
-            for(i : _int64 = 0; i < sizeof(items); i++) { made.add(value_of(items[i], depth + 1)); }
+            for(i : long = 0; i < sizeof(items); i++) { made.add(value_of(items[i], depth + 1)); }
             return made;
         }
-        if(kind == 1) { items := source as _int16[]; for(i : _int64 = 0; i < sizeof(items); i++) { made.add_number(items[i]); } }
-        else if(kind == 2) { items := source as _int32[]; for(i : _int64 = 0; i < sizeof(items); i++) { made.add_number(items[i]); } }
-        else if(kind == 4) { items := source as _uint8[]; for(i : _int64 = 0; i < sizeof(items); i++) { made.add_bool(items[i] != 0); } }
-        else if(kind == 5) { items := source as _uint16[]; for(i : _int64 = 0; i < sizeof(items); i++) { made.add_number(items[i]); } }
-        else if(kind == 6) { items := source as _uint32[]; for(i : _int64 = 0; i < sizeof(items); i++) { made.add_number(items[i]); } }
-        else if(kind == 7) { items := source as _uint64[]; for(i : _int64 = 0; i < sizeof(items); i++) { made.add_number(items[i]); } }
-        else if(kind == 9) { items := source as decimal[]; for(i : _int64 = 0; i < sizeof(items); i++) { made.add_number(items[i]); } }
-        else { items := source as _int64[]; for(i : _int64 = 0; i < sizeof(items); i++) { made.add_number(items[i]); } }
+        if(kind == 1) { items := source as short[]; for(i : long = 0; i < sizeof(items); i++) { made.add_number(items[i]); } }
+        else if(kind == 2) { items := source as int[]; for(i : long = 0; i < sizeof(items); i++) { made.add_number(items[i]); } }
+        else if(kind == 4) { items := source as uchar[]; for(i : long = 0; i < sizeof(items); i++) { made.add_bool(items[i] != 0); } }
+        else if(kind == 5) { items := source as ushort[]; for(i : long = 0; i < sizeof(items); i++) { made.add_number(items[i]); } }
+        else if(kind == 6) { items := source as uint[]; for(i : long = 0; i < sizeof(items); i++) { made.add_number(items[i]); } }
+        else if(kind == 7) { items := source as ulong[]; for(i : long = 0; i < sizeof(items); i++) { made.add_number(items[i]); } }
+        else if(kind == 9) { items := source as double[]; for(i : long = 0; i < sizeof(items); i++) { made.add_number(items[i]); } }
+        else { items := source as long[]; for(i : long = 0; i < sizeof(items); i++) { made.add_number(items[i]); } }
         return made;
     }
 
-    private static def box_number(box: object, name: string) : decimal {
-        if(name == "std#int") { return (box as int).value; }
-        if(name == "std#long") { return (box as long).value; }
-        if(name == "std#double") { return (box as double).value; }
-        if(name == "std#char") { return (box as char).value; }
-        if(name == "std#short") { return (box as short).value; }
-        if(name == "std#uint") { return (box as uint).value; }
-        if(name == "std#ulong") { return (box as ulong).value; }
-        if(name == "std#ushort") { return (box as ushort).value; }
-        return (box as uchar).value;
+    private static def box_number(box: object, name: string) : double {
+        if(name == "std#int_ref") { return (box as int_ref).value; }
+        if(name == "std#long_ref") { return (box as long_ref).value; }
+        if(name == "std#double_ref") { return (box as double_ref).value; }
+        if(name == "std#char_ref") { return (box as char_ref).value; }
+        if(name == "std#short_ref") { return (box as short_ref).value; }
+        if(name == "std#uint_ref") { return (box as uint_ref).value; }
+        if(name == "std#ulong_ref") { return (box as ulong_ref).value; }
+        if(name == "std#ushort_ref") { return (box as ushort_ref).value; }
+        return (box as uchar_ref).value;
     }
 
     // ================================================================ what a class is
@@ -373,8 +373,8 @@ class json_objects {
     }
 
     private static def is_number_box(name: string) : bool {
-        return name == "std#int" || name == "std#long" || name == "std#double" || name == "std#boolean" || name == "std#char"
-            || name == "std#short" || name == "std#uint" || name == "std#ulong" || name == "std#ushort" || name == "std#uchar" || name == "std#byte";
+        return name == "std#int_ref" || name == "std#long_ref" || name == "std#double_ref" || name == "std#bool_ref" || name == "std#char_ref"
+            || name == "std#short_ref" || name == "std#uint_ref" || name == "std#ulong_ref" || name == "std#ushort_ref" || name == "std#uchar_ref" || name == "std#byte_ref";
     }
 
     /** photo_url -> photoUrl: the name as most web APIs write it */
@@ -382,8 +382,8 @@ class json_objects {
         if(io_strings.index_of(name, '_') < 0) { return name; }
         made := new char_buffer();
         upper : bool = false;
-        for(i : _int64 = 0; i < sizeof(name.data); i++) {
-            ch : _int64 = name.data!![i];
+        for(i : long = 0; i < sizeof(name.data); i++) {
+            ch : long = name.data!![i];
             if(ch == '_' && i > 0) { upper = true; continue; }
             if(upper) { made.append_char(character.to_upper(ch)); upper = false; }
             else { made.append_char(ch); }
@@ -391,8 +391,8 @@ class json_objects {
         return made.build();
     }
 
-    private static def http_free_number_text(value: decimal) : string {
-        whole : _int64 = value as _int64;
+    private static def http_free_number_text(value: double) : string {
+        whole : long = value as long;
         if(whole == value) { return "" + whole; }
         return io_strings.number_to_string(value);
     }

@@ -21,7 +21,7 @@ def sni_header_text() : string {
     text.append("//\n");
     text.append("// THE WHOLE IDEA IN FOUR LINES\n");
     text.append("//\n");
-    text.append("//      Sharp:    native \"sensors\" { def read(port: _int32) : decimal; }\n");
+    text.append("//      Sharp:    native \"sensors\" { def read(port: int) : double; }\n");
     text.append("//                load_library(\"sensors\");                     (before the first call)\n");
     text.append("//      build:    sharpc main.sharp -o app -sni native/        (writes native/sensors_sni.h and .cpp)\n");
     text.append("//      C++:      double sensors_read(sni_env* env, int32_t port) { return 0.5 * port; }\n");
@@ -170,7 +170,7 @@ def sni_header_text() : string {
     text.append("/** One native function of a library: its Sharp name, its signature as text, and its glue. */\n");
     text.append("typedef struct sni_function {\n");
     text.append("    const char* name;           // \"sensors#__srt_global.read\"\n");
-    text.append("    const char* signature;      // \"(_int32)decimal\": the VM compares it with the program's\n");
+    text.append("    const char* signature;      // \"(int)double\": the VM compares it with the program's\n");
     text.append("    sni_glue glue;\n");
     text.append("} sni_function;\n");
     text.append("\n");

@@ -8,11 +8,11 @@ import ( std.testing, std.io, std.data, std.proto, std.math )
  * the protobuf encoding guide gives, against hostile bytes, and against the schema codec that works without classes.
  */
 
-def hx(bytes: _int8[]) : string {
+def hx(bytes: char[]) : string {
     return hex.encode_bytes(bytes);
 }
 
-def bx(text: string) : _int8[] {
+def bx(text: string) : char[] {
     return hex.decode_bytes(text)!!;
 }
 
@@ -20,14 +20,14 @@ enum shade { none, red, green, blue }
 
 @proto_message
 class point {
-    @proto_field(1) x : _int32 = 0;
-    @proto_field(2) y : _int32 = 0;
+    @proto_field(1) x : int = 0;
+    @proto_field(2) y : int = 0;
 }
 
 /** the message of the encoding guide: field 1 is an int32 */
 @proto_message
 class test1 {
-    @proto_field(1) a : _int32 = 0;
+    @proto_field(1) a : int = 0;
 }
 
 @proto_message
@@ -42,56 +42,56 @@ class test3 {
 
 @proto_message
 class numbers {
-    @proto_field(1) a : _int32 = 0;
-    @proto_field(2) b : _int64 = 0;
-    @proto_field(3) c : _uint32 = 0;
-    @proto_field(4) d : _uint64 = 0;
-    @proto_field(5, "sint32") e : _int32 = 0;
-    @proto_field(6, "sint64") f : _int64 = 0;
-    @proto_field(7, "fixed32") g : _uint32 = 0;
-    @proto_field(8, "fixed64") h : _uint64 = 0;
-    @proto_field(9, "sfixed32") i : _int32 = 0;
-    @proto_field(10, "sfixed64") j : _int64 = 0;
-    @proto_field(11, "float") k : decimal = 0;
-    @proto_field(12) l : decimal = 0;
+    @proto_field(1) a : int = 0;
+    @proto_field(2) b : long = 0;
+    @proto_field(3) c : uint = 0;
+    @proto_field(4) d : ulong = 0;
+    @proto_field(5, "sint32") e : int = 0;
+    @proto_field(6, "sint64") f : long = 0;
+    @proto_field(7, "fixed32") g : uint = 0;
+    @proto_field(8, "fixed64") h : ulong = 0;
+    @proto_field(9, "sfixed32") i : int = 0;
+    @proto_field(10, "sfixed64") j : long = 0;
+    @proto_field(11, "float") k : double = 0;
+    @proto_field(12) l : double = 0;
     @proto_field(13) m : bool = false;
     @proto_field(14) n : string = "";
-    @proto_field(15) o : _int8[] = new _int8[0];
+    @proto_field(15) o : char[] = new char[0];
 }
 
 @proto_message
 class library {
     @proto_field(1) name : string = "";
     @proto_field(2) books : list<string> = new list<string>();
-    @proto_field(3) ids : list<_int32> = new list<_int32>();
-    @proto_field(4, "sint64") deltas : list<_int64> = new list<_int64>();
-    @proto_field(5, "fixed32") codes : list<_uint32> = new list<_uint32>();
-    @proto_field(6, "double") weights : list<decimal> = new list<decimal>();
+    @proto_field(3) ids : list<int> = new list<int>();
+    @proto_field(4, "sint64") deltas : list<long> = new list<long>();
+    @proto_field(5, "fixed32") codes : list<uint> = new list<uint>();
+    @proto_field(6, "double") weights : list<double> = new list<double>();
     @proto_field(7) flags : list<bool> = new list<bool>();
     @proto_field(8) shades : list<shade> = new list<shade>();
     @proto_field(9) points : list<point> = new list<point>();
-    @proto_field(10, "float") ratios : list<decimal> = new list<decimal>();
-    @proto_field(11, "fixed64") big : list<_uint64> = new list<_uint64>();
+    @proto_field(10, "float") ratios : list<double> = new list<double>();
+    @proto_field(11, "fixed64") big : list<ulong> = new list<ulong>();
 }
 
 @proto_message
 class person {
     @proto_field(1) name : string = "";
-    @proto_field(2) id : _int32 = 0;
+    @proto_field(2) id : int = 0;
     @proto_field(3) email : string? = null;
-    @proto_field(4) age : _int32? = null;
+    @proto_field(4) age : int? = null;
     @proto_field(5) mood : shade = shade.none;
     @proto_field(6) favorite : shade? = null;
     @proto_field(7) home : point? = null;
     @proto_field(8) origin : point = new point();
     @proto_field(9) active : bool? = null;
-    @proto_field(10) ratio : decimal? = null;
+    @proto_field(10) ratio : double? = null;
 }
 
 @proto_message
 class directory {
     @proto_field(1) labels : hash_map<string, string> = new hash_map<string, string>();
-    @proto_field(2) counts : hash_map<_int32, _int64> = new hash_map<_int32, _int64>();
+    @proto_field(2) counts : hash_map<int, long> = new hash_map<int, long>();
     @proto_field(3) places : hash_map<string, point> = new hash_map<string, point>();
     @proto_field(4) moods : hash_map<string, shade> = new hash_map<string, shade>();
     @proto_field(5) flags : hash_map<bool, string> = new hash_map<bool, string>();
@@ -99,8 +99,8 @@ class directory {
 
 @proto_message
 class far_numbers {
-    @proto_field(536870911) last : _int32 = 0;
-    @proto_field(16) sixteen : _int32 = 0;
+    @proto_field(536870911) last : int = 0;
+    @proto_field(16) sixteen : int = 0;
     @proto_field(2048) wide : string = "";
 }
 
@@ -113,25 +113,25 @@ class tree_node {
 /** field numbers in an order other than the one the fields stand in */
 @proto_message
 class scrambled {
-    @proto_field(3) third : _int32 = 0;
-    @proto_field(1) first : _int32 = 0;
-    @proto_field(2) second : _int32 = 0;
+    @proto_field(3) third : int = 0;
+    @proto_field(1) first : int = 0;
+    @proto_field(2) second : int = 0;
 }
 
 /** a class that uses the library's number classes */
 @proto_message
 class boxed {
-    @proto_field(1) count : int = new int(0);
-    @proto_field(2) total : long = new long(0);
-    @proto_field(3) ratio : double = new double(0);
+    @proto_field(1) count : int_ref = new int_ref(0);
+    @proto_field(2) total : long_ref = new long_ref(0);
+    @proto_field(3) ratio : double_ref = new double_ref(0);
 }
 
 /** a newer version of test1 with more fields: what an older class does not know it keeps */
 @proto_message
 class newer {
-    @proto_field(1) a : _int32 = 0;
+    @proto_field(1) a : int = 0;
     @proto_field(2) b : string = "";
-    @proto_field(3) c : _int32 = 0;
+    @proto_field(3) c : int = 0;
 }
 
 tests "suite.library.formats.proto_messages" {
@@ -172,7 +172,7 @@ tests "suite.library.formats.proto_messages" {
             expect(test1.from_proto(bx("0801" + "0802")).a).should_be(2);
         }
         test "an empty message" {
-            expect(test1.from_proto(new _int8[0]).a).should_be(0);
+            expect(test1.from_proto(new char[0]).a).should_be(0);
         }
     }
 
@@ -235,9 +235,9 @@ tests "suite.library.formats.proto_messages" {
         }
         test "the library's number classes" {
             b := new boxed();
-            b.count = new int(5);
-            b.total = new long(0 - 6);
-            b.ratio = new double(2.5);
+            b.count = new int_ref(5);
+            b.total = new long_ref(0 - 6);
+            b.ratio = new double_ref(2.5);
             expect(hx(b.to_proto())).should_be("0805" + "10faffffffffffffffff01" + "19" + "0000000000000440");
             back := boxed.from_proto(b.to_proto());
             expect(back.count.value).should_be(5);
@@ -516,22 +516,22 @@ tests "suite.library.formats.proto_messages" {
             expect_throws<proto_exception>() { library.from_proto(bx("0a02c080")); };
         }
         test "a length that is too long never allocates" {
-            started : _int64 = utc_mills().value;
+            started : long = utc_mills();
             expect_throws<proto_exception>() { test2.from_proto(bx("12ffffffff0f")); };
             expect_throws<proto_exception>() { library.from_proto(bx("1affffff7f")); };
             expect_throws<proto_exception>() { library.from_proto(bx("4affffff7f")); };
             expect_throws<proto_exception>() { directory.from_proto(bx("0affffffff07")); };
-            expect_true(utc_mills().value - started < 1000);
+            expect_true(utc_mills() - started < 1000);
         }
         test "messages nested too deep" {
             inner : string = "";
-            for(i : _int64 = 0; i < 300; i++) {
+            for(i : long = 0; i < 300; i++) {
                 length := inner.size() / 2;
                 varint : string = "";
                 if(length < 128) {
-                    varint = hex.encode_bytes(new _int8[] { length });
+                    varint = hex.encode_bytes(new char[] { length });
                 } else {
-                    varint = hex.encode_bytes(new _int8[] { (length & 127) - 128, length >> 7 });
+                    varint = hex.encode_bytes(new char[] { (length & 127) - 128, length >> 7 });
                 }
                 inner = "12" + varint + inner;
             }
@@ -543,10 +543,10 @@ tests "suite.library.formats.proto_messages" {
             expect_throws<proto_exception>() { library.from_proto(bx("2a03010000")); };
         }
         test "noise does not crash" {
-            seed : _int64 = 777;
-            for(round : _int64 = 0; round < 300; round++) {
-                bytes := new _int8[40];
-                for(i : _int64 = 0; i < 40; i++) {
+            seed : long = 777;
+            for(round : long = 0; round < 300; round++) {
+                bytes := new char[40];
+                for(i : long = 0; i < 40; i++) {
                     seed = (seed * 1103515245 + 12345) % 2147483648;
                     bytes[i] = (seed / 65536) % 256 - 128;
                 }
@@ -592,14 +592,14 @@ tests "suite.library.formats.proto_messages" {
         }
         test "text in every language" {
             t := new test2();
-            t.b = "caf" + new string(new _int8[] { 0 - 61, 0 - 87 }, 0, 2) + " " + new string(new _int8[] { 0 - 30, 0 - 104, 0 - 70 }, 0, 3) + " " + new string(new _int8[] { 0 - 16, 0 - 97, 0 - 104, 0 - 128 }, 0, 4);
+            t.b = "caf" + new string(new char[] { 0 - 61, 0 - 87 }, 0, 2) + " " + new string(new char[] { 0 - 30, 0 - 104, 0 - 70 }, 0, 3) + " " + new string(new char[] { 0 - 16, 0 - 97, 0 - 104, 0 - 128 }, 0, 4);
             back := test2.from_proto(t.to_proto());
             expect(back.b).should_be(t.b);
         }
         test "a long string and a big list" {
             l := new library();
             l.name = io_strings.repeat("long ", 20000);
-            for(i : _int64 = 0; i < 20000; i++) {
+            for(i : long = 0; i < 20000; i++) {
                 l.ids.add(i * 7 - 50000);
             }
             back := library.from_proto(l.to_proto());

@@ -34,18 +34,18 @@ class ir_builder {
     code : ir_function;
     free_slots : list<number_list>;     // [kind]: the free slots of that kind
     is_free : number_list;              // per slot: 1 while it is on a free list
-    last_line : _int64 = 0 - 1;
+    last_line : long = 0 - 1;
 
     ir_builder(code: ir_function) {
         self->code = code;
         free_slots = new list<number_list>();
-        for(i : _int64 = 0; i < 4; i++) { free_slots.add(new number_list()); }
+        for(i : long = 0; i < 4; i++) { free_slots.add(new number_list()); }
         is_free = new number_list();
     }
 
     /** a slot that belongs to the function's frame for its whole run: self, a parameter, a local */
-    def fixed_slot(kind: _int64) : _int64 {
-        slot : _int64 = code.slot_kinds.count;
+    def fixed_slot(kind: long) : long {
+        slot : long = code.slot_kinds.count;
         code.slot_kinds.add(kind);
         is_free.add(0);
         code.fixed_slots = code.slot_kinds.count;
@@ -53,21 +53,21 @@ class ir_builder {
     }
 
     /** a slot for a value the generator makes; a free one of the same kind when there is one */
-    def temp(kind: _int64) : _int64 {
+    def temp(kind: long) : long {
         free := free_slots.at(kind);
         if(free.count > 0) {
-            slot : _int64 = free.pop_last();
+            slot : long = free.pop_last();
             is_free.replace(slot, 0);
             return slot;
         }
-        slot : _int64 = code.slot_kinds.count;
+        slot : long = code.slot_kinds.count;
         code.slot_kinds.add(kind);
         is_free.add(0);
         return slot;
     }
 
     /** a value has been used: its slot may hold the next value of its kind */
-    def release(slot: _int64) {
+    def release(slot: long) {
         if(slot < code.fixed_slots || slot >= code.slot_kinds.count) { return; }
         if(is_free.at(slot) == 1) { return; }
         is_free.replace(slot, 1);
@@ -82,9 +82,9 @@ class ir_builder {
      * 11.1, a VM bug). A free slot that would be such a number is passed
      * over and given back.
      */
-    def finally_exception_slot() : _int64 {
-        passed_over : _int64 = 0 - 1;
-        slot : _int64 = temp(SLOT_REF);
+    def finally_exception_slot() : long {
+        passed_over : long = 0 - 1;
+        slot : long = temp(SLOT_REF);
         if((slot & 0xff) == 5) {
             passed_over = slot;
             slot = temp(SLOT_REF);
@@ -94,55 +94,55 @@ class ir_builder {
     }
 
     /** is this the slot of `self`, a parameter or a local (and not a value on the way)? */
-    def is_fixed_slot(slot: _int64) : _int64 {
+    def is_fixed_slot(slot: long) : long {
         return slot >= 0 && slot < code.fixed_slots;
     }
 
     /** the kind of a slot */
-    def kind_of(slot: _int64) : _int64 {
+    def kind_of(slot: long) : long {
         return code.slot_kinds.at(slot);
     }
 
     /** a new label (a position in the code, placed later with `place`) */
-    def new_label() : _int64 {
-        label : _int64 = code.label_count;
+    def new_label() : long {
+        label : long = code.label_count;
         code.label_count++;
         return label;
     }
 
     /** add an instruction of this kind and return it, for its operands to be filled in */
-    def emit(kind: _int64) : ir_instruction {
+    def emit(kind: long) : ir_instruction {
         made := new ir_instruction(kind);
         code.instructions.add(made);
         return made;
     }
 
     /** the code that follows starts source line `line` */
-    def line(line: _int64) {
+    def line(line: long) {
         if(line == last_line || line <= 0) { return; }
         last_line = line;
         emit(IR_LINE).number = line;
     }
 
     /** label `label` is here */
-    def place(label: _int64) {
+    def place(label: long) {
         emit(IR_LABEL).number = label;
     }
 
     /** go to a label */
-    def jump(label: _int64) {
+    def jump(label: long) {
         emit(IR_JUMP).number = label;
     }
 
     /** go to a label when the condition is not 0 */
-    def jump_if(condition: _int64, label: _int64) {
+    def jump_if(condition: long, label: long) {
         made := emit(IR_JUMP_IF);
         made.first = condition;
         made.number = label;
     }
 
     /** go to a label when the condition is 0 */
-    def jump_unless(condition: _int64, label: _int64) {
+    def jump_unless(condition: long, label: long) {
         made := emit(IR_JUMP_UNLESS);
         made.first = condition;
         made.number = label;
@@ -153,7 +153,7 @@ class ir_builder {
      * low + 1, ... (a label for each); any other number goes on to the next
      * instruction.
      */
-    def jump_table(subject: _int64, low: _int64, labels: number_list) {
+    def jump_table(subject: long, low: long, labels: number_list) {
         made := emit(IR_JUMP_TABLE);
         made.first = subject;
         made.number = low;
@@ -161,7 +161,7 @@ class ir_builder {
     }
 
     /** target = numbers[subject - low] when the number in `subject` is one of low, low + 1, ...; else `other` */
-    def value_table(target: _int64, subject: _int64, low: _int64, other: _int64, numbers: number_list) {
+    def value_table(target: long, subject: long, low: long, other: long, numbers: number_list) {
         made := emit(IR_VALUE_TABLE);
         made.target = target;
         made.first = subject;
@@ -171,26 +171,26 @@ class ir_builder {
     }
 
     /** target = the number of the class of the object in `holder`, -1 when it has none */
-    def class_of(target: _int64, holder: _int64) {
+    def class_of(target: long, holder: long) {
         made := emit(IR_CLASS_OF);
         made.target = target;
         made.first = holder;
     }
 
     /** target = where the object in `holder` is in memory (its identity; 0 for null) */
-    def identity(target: _int64, holder: _int64) {
+    def identity(target: long, holder: long) {
         made := emit(IR_IDENTITY);
         made.target = target;
         made.first = holder;
     }
 
     /** raise the exception object in `slot` */
-    def throw_value(slot: _int64) {
+    def throw_value(slot: long) {
         emit(IR_THROW).first = slot;
     }
 
     /** lock the object in `slot` (IR_LOCK) or unlock it (IR_UNLOCK) */
-    def lock_object(kind: _int64, slot: _int64) {
+    def lock_object(kind: long, slot: long) {
         emit(kind).first = slot;
     }
 
@@ -206,14 +206,14 @@ class ir_builder {
     }
 
     /** target = an integer */
-    def int_constant(target: _int64, value: _int64) {
+    def int_constant(target: long, value: long) {
         made := emit(IR_INT_CONSTANT);
         made.target = target;
         made.number = value;
     }
 
     /** a decimal; `digits` is the literal's own text when it is one (doc/codegen.md 3.6), else null */
-    def decimal_constant(target: _int64, value: decimal, digits: string?) {
+    def decimal_constant(target: long, value: double, digits: string?) {
         made := emit(IR_DECIMAL_CONSTANT);
         made.target = target;
         made.real = value;
@@ -221,12 +221,12 @@ class ir_builder {
     }
 
     /** target = null */
-    def null_constant(target: _int64) {
+    def null_constant(target: long) {
         emit(IR_NULL).target = target;
     }
 
     /** target = source; `narrow` cuts an integer to a smaller type on the way (NARROW_...) */
-    def copy(target: _int64, source: _int64, narrow: _int64) {
+    def copy(target: long, source: long, narrow: long) {
         made := emit(IR_COPY);
         made.target = target;
         made.first = source;
@@ -234,7 +234,7 @@ class ir_builder {
     }
 
     /** target = source converted (CONVERT_...), then cut to a narrower integer (NARROW_...) */
-    def convert(target: _int64, source: _int64, how: _int64, narrow: _int64) {
+    def convert(target: long, source: long, how: long, narrow: long) {
         made := emit(IR_CONVERT);
         made.target = target;
         made.first = source;
@@ -243,7 +243,7 @@ class ir_builder {
     }
 
     /** target = left <operation> right, for IR_INT_BINARY, IR_DECIMAL_BINARY and the two compares */
-    def binary(kind: _int64, operation: _int64, target: _int64, left: _int64, right: _int64) {
+    def binary(kind: long, operation: long, target: long, left: long, right: long) {
         made := emit(kind);
         made.number = operation;
         made.target = target;
@@ -252,7 +252,7 @@ class ir_builder {
     }
 
     /** target = a field of the object in `holder` */
-    def get_field(target: _int64, holder: _int64, field: sharp_declaration) {
+    def get_field(target: long, holder: long, field: sharp_declaration) {
         made := emit(IR_GET_FIELD);
         made.target = target;
         made.first = holder;
@@ -260,7 +260,7 @@ class ir_builder {
     }
 
     /** a field of the object in `holder` = value (cut to the field's type: `narrow`) */
-    def set_field(holder: _int64, field: sharp_declaration, value: _int64, narrow: _int64) {
+    def set_field(holder: long, field: sharp_declaration, value: long, narrow: long) {
         made := emit(IR_SET_FIELD);
         made.first = holder;
         made.second = value;
@@ -269,7 +269,7 @@ class ir_builder {
     }
 
     /** a static field or global; `class_address` is the class whose static object holds it */
-    def get_static(target: _int64, class_address: _int64, field: sharp_declaration) {
+    def get_static(target: long, class_address: long, field: sharp_declaration) {
         made := emit(IR_GET_STATIC);
         made.target = target;
         made.detail = class_address;
@@ -277,7 +277,7 @@ class ir_builder {
     }
 
     /** a static field or global = value (cut to the field's type: `narrow`) */
-    def set_static(class_address: _int64, field: sharp_declaration, value: _int64, narrow: _int64) {
+    def set_static(class_address: long, field: sharp_declaration, value: long, narrow: long) {
         made := emit(IR_SET_STATIC);
         made.detail = class_address;
         made.second = value;
@@ -286,7 +286,7 @@ class ir_builder {
     }
 
     /** target = a new object of a class; its constructor is a separate call */
-    def new_object(target: _int64, made_of: sharp_declaration) {
+    def new_object(target: long, made_of: sharp_declaration) {
         made := emit(IR_NEW_OBJECT);
         made.target = target;
         made.declaration = made_of;
@@ -297,7 +297,7 @@ class ir_builder {
      * function that has an object; `target` is -1 when the result is not used
      * (or there is none).
      */
-    def call(target: _int64, function: sharp_declaration, arguments: number_list, how: _int64) : ir_instruction {
+    def call(target: long, function: sharp_declaration, arguments: number_list, how: long) : ir_instruction {
         made := emit(IR_CALL);
         made.target = target;
         made.declaration = function;

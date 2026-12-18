@@ -33,7 +33,7 @@ class column_shape {
     sql_type : string = "TEXT";
     not_null : bool = false;
     /** 0: not part of the key; 1, 2 ...: its place in the primary key */
-    key_place : _int64 = 0;
+    key_place : long = 0;
     /** the key is made by SQLite (`AUTOINCREMENT`): only for a single INTEGER key */
     auto : bool = false;
     /** the SQL of the default: `0`, `'none'`, `CURRENT_TIMESTAMP`; null for none */
@@ -48,7 +48,7 @@ class column_shape {
         self->not_null = not_null;
     }
 
-    def key(place: _int64, auto: bool) : self {
+    def key(place: long, auto: bool) : self {
         key_place = place;
         self->auto = auto;
         return self;
@@ -89,7 +89,7 @@ class index_shape {
         text : string = "CREATE ";
         if(unique) { text = text + "UNIQUE "; }
         names := new list<string>();
-        for(i : _int64 = 0; i < columns.size(); i++) { names.add(quoted_name(columns.at(i))); }
+        for(i : long = 0; i < columns.size(); i++) { names.add(quoted_name(columns.at(i))); }
         return text + "INDEX IF NOT EXISTS " + quoted_name(name) + " ON " + quoted_name(table) + " (" + io_strings.join(names, ", ") + ")";
     }
 }
@@ -120,7 +120,7 @@ class foreign_key_shape {
     def clause() : string {
         mine := new list<string>();
         theirs := new list<string>();
-        for(i : _int64 = 0; i < columns.size(); i++) {
+        for(i : long = 0; i < columns.size(); i++) {
             mine.add(quoted_name(columns.at(i)));
             theirs.add(quoted_name(parent_columns.at(i)));
         }
@@ -145,7 +145,7 @@ class table_shape {
     def renamed(old: string?) : self { renamed_from = old; return self; }
 
     def column_named(wanted: string) : column_shape? {
-        for(i : _int64 = 0; i < columns.size(); i++) {
+        for(i : long = 0; i < columns.size(); i++) {
             if(columns.at(i).name == wanted) { return columns.at(i); }
         }
         return null;
@@ -154,8 +154,8 @@ class table_shape {
     /** the columns of the primary key, in the order of the key */
     def key_columns() : list<column_shape> {
         found := new list<column_shape>();
-        for(place : _int64 = 1; place <= columns.size(); place++) {
-            for(i : _int64 = 0; i < columns.size(); i++) {
+        for(place : long = 1; place <= columns.size(); place++) {
+            for(i : long = 0; i < columns.size(); i++) {
                 if(columns.at(i).key_place == place) { found.add(columns.at(i)); }
             }
         }
@@ -167,15 +167,15 @@ class table_shape {
         key := key_columns();
         inline_key : bool = key.size() == 1 && key.at(0).auto;
         parts := new list<string>();
-        for(i : _int64 = 0; i < columns.size(); i++) {
+        for(i : long = 0; i < columns.size(); i++) {
             parts.add(columns.at(i).definition(inline_key && columns.at(i).key_place == 1));
         }
         if(key.size() > 0 && !inline_key) {
             names := new list<string>();
-            for(i : _int64 = 0; i < key.size(); i++) { names.add(quoted_name(key.at(i).name)); }
+            for(i : long = 0; i < key.size(); i++) { names.add(quoted_name(key.at(i).name)); }
             parts.add("PRIMARY KEY(" + io_strings.join(names, ", ") + ")");
         }
-        for(i : _int64 = 0; i < foreign_keys.size(); i++) { parts.add(foreign_keys.at(i).clause()); }
+        for(i : long = 0; i < foreign_keys.size(); i++) { parts.add(foreign_keys.at(i).clause()); }
         return "CREATE TABLE IF NOT EXISTS " + quoted_name(name) + " (" + io_strings.join(parts, ", ") + ")";
     }
 
@@ -183,11 +183,11 @@ class table_shape {
     def canonical() : string {
         key := key_columns();
         key_names := new list<string>();
-        for(i : _int64 = 0; i < key.size(); i++) { key_names.add(key.at(i).name); }
+        for(i : long = 0; i < key.size(); i++) { key_names.add(key.at(i).name); }
         text : string = name + "|key=" + io_strings.join(key_names, ",");
         if(key.size() == 1 && key.at(0).auto) { text = text + "|auto"; }
         cols := new list<string>();
-        for(i : _int64 = 0; i < columns.size(); i++) {
+        for(i : long = 0; i < columns.size(); i++) {
             column := columns.at(i);
             line : string = column.name + "-" + column.sql_type + "-" + flag_text(column.not_null);
             if(column.default_value != null) { line = line + "-default=" + column.default_value!!; }
@@ -196,14 +196,14 @@ class table_shape {
         io_strings.sort(cols);
         text = text + "|columns=" + io_strings.join(cols, ",");
         idx := new list<string>();
-        for(i : _int64 = 0; i < indices.size(); i++) {
+        for(i : long = 0; i < indices.size(); i++) {
             index := indices.at(i);
             idx.add(flag_text(index.unique) + "-" + index.name + "-" + io_strings.join(index.columns, ","));
         }
         io_strings.sort(idx);
         text = text + "|indices=" + io_strings.join(idx, ";");
         fks := new list<string>();
-        for(i : _int64 = 0; i < foreign_keys.size(); i++) {
+        for(i : long = 0; i < foreign_keys.size(); i++) {
             fk := foreign_keys.at(i);
             fks.add(fk.parent + "-" + io_strings.join(fk.parent_columns, ",") + "-" + io_strings.join(fk.columns, ",") + "-" + fk.on_delete + "-" + fk.on_update);
         }
@@ -212,7 +212,7 @@ class table_shape {
     }
 
     def index_named(wanted: string) : index_shape? {
-        for(i : _int64 = 0; i < indices.size(); i++) {
+        for(i : long = 0; i < indices.size(); i++) {
             if(indices.at(i).name == wanted) { return indices.at(i); }
         }
         return null;
@@ -226,7 +226,7 @@ class schema_shape {
     def add(table: table_shape) : self { tables.add(table); return self; }
 
     def table_named(wanted: string) : table_shape? {
-        for(i : _int64 = 0; i < tables.size(); i++) {
+        for(i : long = 0; i < tables.size(); i++) {
             if(tables.at(i).name == wanted) { return tables.at(i); }
         }
         return null;
@@ -235,10 +235,10 @@ class schema_shape {
     /** every statement that makes the database: the tables, then their indices */
     def create_statements() : list<string> {
         found := new list<string>();
-        for(i : _int64 = 0; i < tables.size(); i++) { found.add(tables.at(i).create_sql()); }
-        for(i : _int64 = 0; i < tables.size(); i++) {
+        for(i : long = 0; i < tables.size(); i++) { found.add(tables.at(i).create_sql()); }
+        for(i : long = 0; i < tables.size(); i++) {
             table := tables.at(i);
-            for(k : _int64 = 0; k < table.indices.size(); k++) { found.add(table.indices.at(k).create_sql(table.name)); }
+            for(k : long = 0; k < table.indices.size(); k++) { found.add(table.indices.at(k).create_sql(table.name)); }
         }
         return found;
     }
@@ -252,10 +252,10 @@ class schema_shape {
      */
     def identity() : string {
         names := new list<string>();
-        for(i : _int64 = 0; i < tables.size(); i++) { names.add(tables.at(i).name); }
+        for(i : long = 0; i < tables.size(); i++) { names.add(tables.at(i).name); }
         io_strings.sort(names);
         parts := new list<string>();
-        for(i : _int64 = 0; i < names.size(); i++) { parts.add(table_named(names.at(i))!!.canonical()); }
+        for(i : long = 0; i < names.size(); i++) { parts.add(table_named(names.at(i))!!.canonical()); }
         return sha256.hex("1?:?" + io_strings.join(parts, "?:?"));
     }
 
@@ -263,13 +263,13 @@ class schema_shape {
      * The schema as JSON, to be kept with the program (`schemas/<name>/<version>.json`): every table with its
      * columns, key, indices and foreign keys, and the statements that make it.
      */
-    def to_json(name: string, version: _int64) : string {
+    def to_json(name: string, version: long) : string {
         text := new string_builder();
         text.append("{\n  \"format\": 1,\n  \"database\": {\n    \"name\": ").append(json_text(name));
         text.append(",\n    \"version\": ").append("" + version);
         text.append(",\n    \"identity\": ").append(json_text(identity()));
         text.append(",\n    \"tables\": [");
-        for(i : _int64 = 0; i < tables.size(); i++) {
+        for(i : long = 0; i < tables.size(); i++) {
             if(i > 0) { text.append(","); }
             table_json(text, tables.at(i));
         }
@@ -280,12 +280,12 @@ class schema_shape {
     private static def json_text(value: string) : string {
         text := new string_builder();
         text.append("\"");
-        for(i : _int64 = 0; i < sizeof(value.data); i++) {
-            ch : _int64 = value.data!![i];
+        for(i : long = 0; i < sizeof(value.data); i++) {
+            ch : long = value.data!![i];
             if(ch == '"') { text.append("\\\""); }
             else if(ch == '\\') { text.append("\\\\"); }
             else if(ch == '\n') { text.append("\\n"); }
-            else { text.append(ch as _int8); }
+            else { text.append(ch as char); }
         }
         text.append("\"");
         return text.to_string()!!;
@@ -293,7 +293,7 @@ class schema_shape {
 
     private static def names_json(names: list<string>) : string {
         parts := new list<string>();
-        for(i : _int64 = 0; i < names.size(); i++) { parts.add(json_text(names.at(i))); }
+        for(i : long = 0; i < names.size(); i++) { parts.add(json_text(names.at(i))); }
         return "[" + io_strings.join(parts, ", ") + "]";
     }
 
@@ -301,7 +301,7 @@ class schema_shape {
         text.append("\n      {\n        \"name\": ").append(json_text(table.name));
         text.append(",\n        \"create_sql\": ").append(json_text(table.create_sql()));
         text.append(",\n        \"columns\": [");
-        for(i : _int64 = 0; i < table.columns.size(); i++) {
+        for(i : long = 0; i < table.columns.size(); i++) {
             column := table.columns.at(i);
             if(i > 0) { text.append(","); }
             text.append("\n          { \"name\": ").append(json_text(column.name));
@@ -313,7 +313,7 @@ class schema_shape {
             text.append(" }");
         }
         text.append("\n        ],\n        \"indices\": [");
-        for(i : _int64 = 0; i < table.indices.size(); i++) {
+        for(i : long = 0; i < table.indices.size(); i++) {
             index := table.indices.at(i);
             if(i > 0) { text.append(","); }
             text.append("\n          { \"name\": ").append(json_text(index.name));
@@ -322,7 +322,7 @@ class schema_shape {
             text.append(", \"create_sql\": ").append(json_text(index.create_sql(table.name))).append(" }");
         }
         text.append("\n        ],\n        \"foreign_keys\": [");
-        for(i : _int64 = 0; i < table.foreign_keys.size(); i++) {
+        for(i : long = 0; i < table.foreign_keys.size(); i++) {
             key := table.foreign_keys.at(i);
             if(i > 0) { text.append(","); }
             text.append("\n          { \"parent\": ").append(json_text(key.parent));

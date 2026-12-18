@@ -36,7 +36,7 @@ def result_text(function: sharp_function) : string {
 /** name(type, type) with the real types, for messages */
 def resolved_signature(function: sharp_function) : string {
     text := new string_builder(function.name + "(");
-    for(i : _int64 = 0; i < function.parameters.size(); i++) {
+    for(i : long = 0; i < function.parameters.size(); i++) {
         if(i > 0) { text.append(", "); }
         parameter := function.parameters.at(i);
         text.append(parameter.name);
@@ -57,7 +57,7 @@ def report_missing_in_real_class(prog: sharp_program, declared: sharp_class, mis
         .with_label("must define `" + resolved_signature(first) + "`");
 
     stubs := new string_builder("add to `" + declared.written.name + "`:");
-    for(i : _int64 = 0; i < missing.size(); i++) {
+    for(i : long = 0; i < missing.size(); i++) {
         wanted := missing.at(i);
         if(i < 3) {
             d.with_related_place(place_of_node(wanted.unit, wanted.node, "`" + wanted.name + "` is declared without a body in "
@@ -65,7 +65,7 @@ def report_missing_in_real_class(prog: sharp_program, declared: sharp_class, mis
         }
         near := declared.members!!.find(wanted.name);
         if(near != null) {
-            for(j : _int64 = 0; j < near!!.size(); j++) {
+            for(j : long = 0; j < near!!.size(); j++) {
                 if(near!!.at(j).kind == D_FUNCTION) {
                     d.with_note("`" + declared.qualified_name() + "` has `" + resolved_signature(near!!.at(j) as sharp_function)
                                 + "`, but the parameters must be exactly those of `" + resolved_signature(wanted) + "`");
@@ -96,8 +96,8 @@ def report_overrides_nothing_exactly(declared: sharp_class, function: sharp_func
                        function.unit, function.node)
         .with_label("nothing above `" + declared.qualified_name() + "` has a body-less `" + function.name + "` with exactly these parameter types");
 
-    shown : _int64 = 0;
-    for(i : _int64 = 0; i < above.size() && shown < 3; i++) {
+    shown : long = 0;
+    for(i : long = 0; i < above.size() && shown < 3; i++) {
         if(above.at(i).name == function.name) {
             d.with_related_place(place_of_node(above.at(i).unit, above.at(i).node,
                                                kind_and_name(above.at(i).owner!!) + " declares `" + resolved_signature(above.at(i)) + "`"));

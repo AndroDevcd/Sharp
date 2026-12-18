@@ -10,24 +10,24 @@ import ( std.testing, std.io, std.data, std.sql, std.time )
 
 class pool_log {
     entries := new list<string>();
-    opens : _int64 = 0;
-    closes : _int64 = 0;
-    pings : _int64 = 0;
-    open_now : _int64 = 0;
-    most_open : _int64 = 0;
-    running : _int64 = 0;
-    most_running : _int64 = 0;
-    executed : _int64 = 0;
-    timeouts_seen := new list<_int64>();
-    fail_open : _int64 = 0;                      // the open with this number (1 = the first) fails
+    opens : long = 0;
+    closes : long = 0;
+    pings : long = 0;
+    open_now : long = 0;
+    most_open : long = 0;
+    running : long = 0;
+    most_running : long = 0;
+    executed : long = 0;
+    timeouts_seen := new list<long>();
+    fail_open : long = 0;                      // the open with this number (1 = the first) fails
     fail_ping : bool = false;
     break_on : string = "";                      // a statement with this text kills its connection
-    run_ms : _int64 = 0;                         // how long a statement takes
+    run_ms : long = 0;                         // how long a statement takes
 
     def note(text: string) { lock(self) { entries.add(text); } }
-    def count(text: string) : _int64 {
-        total : _int64 = 0;
-        lock(self) { for(i : _int64 = 0; i < entries.size(); i++) { if(entries.at(i) == text) { total++; } } }
+    def count(text: string) : long {
+        total : long = 0;
+        lock(self) { for(i : long = 0; i < entries.size(); i++) { if(entries.at(i) == text) { total++; } } }
         return total;
     }
 }
@@ -44,7 +44,7 @@ class pool_driver : db_driver {
     override def name() : string { return label; }
 
     override def open(settings: db_settings) : db_connection {
-        number : _int64 = 0;
+        number : long = 0;
         lock(log) {
             log.opens++;
             number = log.opens;
@@ -60,7 +60,7 @@ class pool_driver : db_driver {
 }
 
 class pool_cursor : db_cursor {
-    private at : _int64 = 0;
+    private at : long = 0;
 
     override def columns() : db_column[] {
         made := new db_column[1];
@@ -82,10 +82,10 @@ class pool_cursor : db_cursor {
 
 class pool_connection : db_connection {
     private log : pool_log;
-    private number : _int64;
+    private number : long;
     private closed : bool = false;
 
-    pool_connection(log: pool_log, number: _int64) {
+    pool_connection(log: pool_log, number: long) {
         self->log = log;
         self->number = number;
     }
@@ -123,7 +123,7 @@ class pool_connection : db_connection {
     }
 
     override def prepare(text: string) : db_prepared { throw new db_error("not in this test driver"); }
-    override def begin(level: _int64, read_only: bool) { log.note("begin " + number); }
+    override def begin(level: long, read_only: bool) { log.note("begin " + number); }
     override def commit() { log.note("commit " + number); }
     override def rollback() { log.note("rollback " + number); }
 
@@ -142,13 +142,13 @@ class pool_connection : db_connection {
 
     override def is_open() : bool { return !closed; }
     override def server_version() : string { return "test"; }
-    override def set_timeout(milliseconds: _int64) { lock(log) { log.timeouts_seen.add(milliseconds); } }
+    override def set_timeout(milliseconds: long) { lock(log) { log.timeouts_seen.add(milliseconds); } }
     override def cancel() : bool { return true; }
 }
 
 class pool_fixture {
     log := new pool_log();
-    clock := new _int64[1];
+    clock := new long[1];
     pool : db_pool;
 
     pool_fixture(label: string, settings: db_pool_settings, manual_clock: bool) {
@@ -158,7 +158,7 @@ class pool_fixture {
         pool = databases.open(new db_settings().for_driver(label), settings);
     }
 
-    def advance(milliseconds: _int64) { clock[0] = clock[0] + milliseconds; }
+    def advance(milliseconds: long) { clock[0] = clock[0] + milliseconds; }
 }
 
 def new_fixture(label: string) : pool_fixture {
@@ -174,7 +174,7 @@ def waiter(args: object[]) : int {
     pool := args[0] as db_pool;
     result := args[1] as holder_result;
     name : string = (args[2] as db_value).as_text();
-    keep : _int64 = (args[3] as db_value).as_whole();
+    keep : long = (args[3] as db_value).as_whole();
     try {
         lease := pool.acquire();
         lock(result) { result.order.add(name); }
@@ -188,12 +188,12 @@ def waiter(args: object[]) : int {
 
 def hammer(args: object[]) : int {
     pool := args[0] as db_pool;
-    count : _int64 = (args[1] as db_value).as_whole();
-    for(i : _int64 = 0; i < count; i++) { pool.sql("select 1").run(); }
+    count : long = (args[1] as db_value).as_whole();
+    for(i : long = 0; i < count; i++) { pool.sql("select 1").run(); }
     return 0;
 }
 
-def start_waiter(pool: db_pool, result: holder_result, name: string, keep: _int64) : thread {
+def start_waiter(pool: db_pool, result: holder_result, name: string, keep: long) : thread {
     worker := new thread("waiter " + name, 1, waiter);
     worker.start(new object[] { pool, result, db_value.of_text(name), db_value.of_whole(keep) });
     return worker;
@@ -214,7 +214,7 @@ tests "suite.library.sql.sql_pool" {
 
         test "one after the other reuse the same connection" {
             f := new_fixture("pool_t2");
-            for(i : _int64 = 0; i < 10; i++) { f.pool.sql("select 1").run(); }
+            for(i : long = 0; i < 10; i++) { f.pool.sql("select 1").run(); }
             expect(f.log.opens).should_be(1);
             expect(f.pool.stats().acquired).should_be(10);
             expect(f.pool.stats().opened).should_be(1);
@@ -318,13 +318,13 @@ tests "suite.library.sql.sql_pool" {
             names := new list<string>();
             names.add("A"); names.add("B"); names.add("C"); names.add("D");
             workers := new list<thread>();
-            for(i : _int64 = 0; i < 4; i++) {
+            for(i : long = 0; i < 4; i++) {
                 workers.add(start_waiter(f.pool, result, names.at(i), 20));
                 thread.sleep(60);
             }
             expect(f.pool.stats().waiting).should_be(4);
             f.pool.release(held);
-            for(i : _int64 = 0; i < 4; i++) { workers.at(i).join(); }
+            for(i : long = 0; i < 4; i++) { workers.at(i).join(); }
             expect(io_strings.join(result.order, ",")).should_be("A,B,C,D");
             f.pool.close();
         }
@@ -372,12 +372,12 @@ tests "suite.library.sql.sql_pool" {
             databases.register(new pool_driver(log, label));
             pool := databases.open(new db_settings().for_driver(label), new db_pool_settings().max_open(3).max_idle(3));
             workers := new list<thread>();
-            for(i : _int64 = 0; i < 8; i++) {
+            for(i : long = 0; i < 8; i++) {
                 worker := new thread("hammer " + i, 1, hammer);
                 worker.start(new object[] { pool, db_value.of_whole(40) });
                 workers.add(worker);
             }
-            for(i : _int64 = 0; i < 8; i++) { workers.at(i).join(); }
+            for(i : long = 0; i < 8; i++) { workers.at(i).join(); }
             expect(log.executed).should_be(320);
             expect_true(log.most_open <= 3);
             expect_true(log.most_running <= 3);
@@ -535,7 +535,7 @@ tests "suite.library.sql.sql_pool" {
         }
 
         test "the on_connect hook runs on every new connection" {
-            seen := new _int64[1];
+            seen := new long[1];
             f := new pool_fixture("pool_f4", new db_pool_settings().max_idle(0).on_connect({ c -> seen[0] = seen[0] + 1; }), true);
             f.pool.sql("select 1").run();
             f.pool.sql("select 1").run();
@@ -649,6 +649,6 @@ def fixture_of_one(label: string) : pool_fixture {
     return new pool_fixture(label, new db_pool_settings().max_open(1).acquire_timeout(0), false);
 }
 
-def fixture_with_timeout(label: string, timeout: _int64) : pool_fixture {
+def fixture_with_timeout(label: string, timeout: long) : pool_fixture {
     return new pool_fixture(label, new db_pool_settings().max_open(1).acquire_timeout(timeout), false);
 }

@@ -53,9 +53,9 @@ import (
  * code uses them; the rule is taken from its backend.
  */
 def attach_extension_functions(prog: sharp_program, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < prog.module_list.size(); i++) {
+    for(i : long = 0; i < prog.module_list.size(); i++) {
         module := prog.module_list.at(i);
-        for(j : _int64 = 0; j < module.functions.size(); j++) {
+        for(j : long = 0; j < module.functions.size(); j++) {
             function := module.functions.at(j);
             if(function.extends != null) { attach_extension(prog, module, function, problems); }
         }
@@ -110,7 +110,7 @@ def attach_extension(prog: sharp_program, module: sharp_module, function: sharp_
     // the class may have it already
     same_name := target.members!!.find(function.name);
     if(same_name != null) {
-        for(i : _int64 = 0; i < same_name!!.size(); i++) {
+        for(i : long = 0; i < same_name!!.size(); i++) {
             other := same_name!!.at(i);
             if(other.kind == D_FUNCTION && same_parameters(other as sharp_function, function, null, 0)) {
                 problems.add(error_at_node("E0331", "`" + target.name + "` already has a function `" + function.signature() + "`",
@@ -144,8 +144,8 @@ def refuse_extension(module: sharp_module, function: sharp_function, target: sha
 }
 
 /** is one of the type arguments (at any depth) a name that was not found? */
-def has_unknown_argument(written: sharp_type) : _int64 {
-    for(i : _int64 = 0; i < written.arguments.size(); i++) {
+def has_unknown_argument(written: sharp_type) : long {
+    for(i : long = 0; i < written.arguments.size(); i++) {
         argument := written.arguments.at(i);
         if(argument.form == TYPE_NAMED && argument.declaration == null) { return 1; }
         if(has_unknown_argument(argument)) { return 1; }
@@ -154,8 +154,8 @@ def has_unknown_argument(written: sharp_type) : _int64 {
 }
 
 /** is one of the type arguments (at any depth) a type parameter? */
-def names_a_type_parameter(written: sharp_type) : _int64 {
-    for(i : _int64 = 0; i < written.arguments.size(); i++) {
+def names_a_type_parameter(written: sharp_type) : long {
+    for(i : long = 0; i < written.arguments.size(); i++) {
         argument := written.arguments.at(i);
         if(argument.form == TYPE_NAMED && argument.declaration != null && argument.declaration!!.kind == D_TYPE_PARAMETER) { return 1; }
         if(names_a_type_parameter(argument)) { return 1; }
@@ -172,7 +172,7 @@ def names_a_type_parameter(written: sharp_type) : _int64 {
  */
 def report_mixed_type_parameters(function: sharp_function, written: sharp_type, target: sharp_class, problems: list<diagnostic>) {
     own := new string_builder(target.name + "<");
-    for(i : _int64 = 0; i < target.type_parameters.size(); i++) {
+    for(i : long = 0; i < target.type_parameters.size(); i++) {
         if(i > 0) { own.append(", "); }
         own.append(target.type_parameters.at(i).name);
     }
@@ -186,9 +186,9 @@ def report_mixed_type_parameters(function: sharp_function, written: sharp_type, 
 }
 
 /** `box<T>` written for `class box<T>`: every type argument is the class's own type parameter, in order */
-def names_its_own_parameters(written: sharp_type, target: sharp_class) : _int64 {
+def names_its_own_parameters(written: sharp_type, target: sharp_class) : long {
     if(written.arguments.size() != target.type_parameters.size()) { return 0; }
-    for(i : _int64 = 0; i < written.arguments.size(); i++) {
+    for(i : long = 0; i < written.arguments.size(); i++) {
         argument := written.arguments.at(i);
         if(argument.form != TYPE_NAMED || argument.declaration != target.type_parameters.at(i)
            || argument.is_array == 1 || argument.is_nullable == 1) {
@@ -205,7 +205,7 @@ def names_its_own_parameters(written: sharp_type, target: sharp_class) : _int64 
  * here if nothing else named it.
  */
 def attach_instance_extensions(prog: sharp_program, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < prog.instance_extensions.size(); i++) {
+    for(i : long = 0; i < prog.instance_extensions.size(); i++) {
         function := prog.instance_extensions.at(i);
         resolved := resolve_written_type(prog, function.extends!!, null, problems);
         target := resolved.class_or_null();
@@ -227,8 +227,8 @@ def attach_instance_extensions(prog: sharp_program, problems: list<diagnostic>) 
         resolve_function_types(prog, function, instance.environment, 0, problems);
 
         // the class may have it already (with the real types)
-        is_new : _int64 = 1;
-        for(j : _int64 = 0; j < instance.functions.size(); j++) {
+        is_new : long = 1;
+        for(j : long = 0; j < instance.functions.size(); j++) {
             other := instance.functions.at(j);
             if(other.name == function.name && same_resolved_parameters(other, function)) {
                 problems.add(error_at_node("E0331", "`" + instance.qualified_name() + "` already has a function `"

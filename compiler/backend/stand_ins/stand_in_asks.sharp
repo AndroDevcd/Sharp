@@ -32,11 +32,11 @@ import (
 /** one `mock<T>()` or `subject<T>(...)` in the source */
 class stand_in_ask {
     unit : source_unit;
-    name_node : _int64;                 // the `mock` / `subject`
-    type_node : _int64;                 // the T
-    is_subject : _int64;
+    name_node : long;                 // the `mock` / `subject`
+    type_node : long;                 // the T
+    is_subject : long;
 
-    stand_in_ask(unit: source_unit, name_node: _int64, type_node: _int64, is_subject: _int64) {
+    stand_in_ask(unit: source_unit, name_node: long, type_node: long, is_subject: long) {
         self->unit = unit;
         self->name_node = name_node;
         self->type_node = type_node;
@@ -55,25 +55,25 @@ const SUBJECT_WORD : string = "subject";
  * `library_folders`: the folders whose files are a library's. A library's declarations are never
  * collected (preprocessor/declare.sharp, declare_test), so their asks are left out in every build.
  */
-def find_stand_in_asks(units: list<source_unit>, collects_tests: _int64,
+def find_stand_in_asks(units: list<source_unit>, collects_tests: long,
                        library_folders: list<string>) : list<stand_in_ask> {
     asks := new list<stand_in_ask>();
-    for(u : _int64 = 0; u < units.size(); u++) {
+    for(u : long = 0; u < units.size(); u++) {
         unit := units.at(u);
         if(unit.parsed == null) { continue; }
         // (most files name neither word: those are not walked)
         if(!unit.text.find("mock") && !unit.text.find("subject")) { continue; }
-        collects_here : _int64 = collects_tests;
-        for(f : _int64 = 0; f < library_folders.size(); f++) {
+        collects_here : long = collects_tests;
+        for(f : long = 0; f < library_folders.size(); f++) {
             if(is_in_folder(unit.file, library_folders.at(f))) { collects_here = 0; }
         }
 
         tree : syntax_tree = unit.parsed!!.tree;
-        for(node : _int64 = 0; node < tree.count; node++) {
+        for(node : long = 0; node < tree.count; node++) {
             if(tree.kinds!![node] != N_CALL) { continue; }
-            callee : _int64 = tree.first_child!![node];
+            callee : long = tree.first_child!![node];
             if(callee < 0 || tree.kinds!![callee] != N_IDENTIFIER) { continue; }
-            type_node : _int64 = only_type_argument(tree, callee);
+            type_node : long = only_type_argument(tree, callee);
             if(type_node < 0) { continue; }
             name : string = node_text(unit, callee);
             if(name != MOCK_WORD && name != SUBJECT_WORD) { continue; }
@@ -89,9 +89,9 @@ def find_stand_in_asks(units: list<source_unit>, collects_tests: _int64,
 }
 
 /** the one type argument written after a name (`mock<T>`); -1 when there is none, or more than one */
-def only_type_argument(tree: syntax_tree, name_node: _int64) : _int64 {
-    found : _int64 = 0 - 1;
-    child : _int64 = tree.first_child!![name_node];
+def only_type_argument(tree: syntax_tree, name_node: long) : long {
+    found : long = 0 - 1;
+    child : long = tree.first_child!![name_node];
     while(child >= 0) {
         if(tree.kinds!![child] == N_TYPE) {
             if(found >= 0) { return 0 - 1; }
@@ -112,7 +112,7 @@ def class_asked_for(prog: sharp_program, ask: stand_in_ask) : sharp_class? {
     if(file == null) { return null; }
     written : sharp_type = make_type(ask.unit, ask.type_node);
     if(written.form != TYPE_NAMED || written.is_array == 1) { return null; }
-    name_node : _int64 = name_node_of(written);
+    name_node : long = name_node_of(written);
     if(name_node < 0) { return null; }
     written.declaration = resolve_type_name(prog, file!!, name_node, null, 1, null);
     if(written.declaration == null) { return null; }

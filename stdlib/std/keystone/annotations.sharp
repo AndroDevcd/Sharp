@@ -8,14 +8,14 @@ import ( std.reflect )
  *
  *      @entity
  *      class user {
- *          @primary_key(auto: true) id : _int64 = 0;
+ *          @primary_key(auto: true) id : long = 0;
  *          name : string = "";
  *          @index(unique: true) email : string? = null;
  *      }
  *
  *      @dao
  *      class user_dao {
- *          @insert def add(person: user) : _int64;
+ *          @insert def add(person: user) : long;
  *          @query("select * from user where name like :pattern") def named(pattern: string) : list<user>;
  *      }
  *
@@ -44,10 +44,10 @@ enum conflict { abort, replace, ignore, fail, rollback }
 annotation entity(table: string = "", renamed_from: string = "") on class
 
 /**
- * This field is (part of) the primary key. `auto: true` lets SQLite choose the number (a single `_int64` key
+ * This field is (part of) the primary key. `auto: true` lets SQLite choose the number (a single `long` key
  * only; a key of 0 is "not given yet"). A key of several fields: each says its place, 1, 2 ...
  */
-annotation primary_key(auto: bool = false, place: _int64 = 1) on field
+annotation primary_key(auto: bool = false, place: long = 1) on field
 
 /**
  * The column of this field when it is not the field's name (`name:`), what SQLite says when the column is
@@ -102,7 +102,7 @@ annotation relation_via(entity: class_info, parent_column: string, link: class_i
  */
 annotation dao(results: class_info[] = { }) on class
 
-/** inserts the entity or the entities (a list) it is given; gives nothing, the row's id (`_int64`), or the ids (`list<_int64>`) */
+/** inserts the entity or the entities (a list) it is given; gives nothing, the row's id (`long`), or the ids (`list<long>`) */
 annotation insert(on_conflict: conflict = conflict.abort) on function
 
 /** updates the row of each entity it is given, by its primary key; gives nothing or how many rows changed */
@@ -144,15 +144,15 @@ annotation skip_query_check on function
  *      wal             write-ahead mode for files (on)
  *      schema_dir      the schema is written there as JSON for each version, to be kept with the program ("" none)
  */
-annotation keystone(version: _int64, entities: class_info[], daos: class_info[], converters: class_info[] = { }, auto_migrate: bool = false, drop_removed: bool = false, destructive: bool = false, wal: bool = true, schema_dir: string = "schemas") on class
+annotation keystone(version: long, entities: class_info[], daos: class_info[], converters: class_info[] = { }, auto_migrate: bool = false, drop_removed: bool = false, destructive: bool = false, wal: bool = true, schema_dir: string = "schemas") on class
 
 /**
  * A function of a class named in `@keystone(converters: ...)` that turns a value of a type no column holds into one a
  * column holds, or back. Static, one parameter, a result - written in pairs for each type:
  *
  *      class money_converter {
- *          @converter static def to_cents(value: money) : _int64 { return value.cents; }
- *          @converter static def from_cents(value: _int64) : money { return new money(value); }
+ *          @converter static def to_cents(value: money) : long { return value.cents; }
+ *          @converter static def from_cents(value: long) : money { return new money(value); }
  *      }
  *
  * A field of the type `money` is then stored as a whole number; a `money` can be a parameter of a query, too.
@@ -160,4 +160,4 @@ annotation keystone(version: _int64, entities: class_info[], daos: class_info[],
 annotation converter on function
 
 /** a step of a migration: a STATIC function of the database class, given the `migration` to change the file with */
-annotation migrate(from: _int64, to: _int64) on function
+annotation migrate(from: long, to: long) on function

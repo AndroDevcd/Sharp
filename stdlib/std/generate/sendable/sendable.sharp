@@ -24,7 +24,7 @@ import (
  * What can be sent:
  *
  *      text                            string
- *      whole numbers                   _int8 .. _int64, _uint8 .. _uint32 - as text, so an _int64 stays exact
+ *      whole numbers                   char .. long, uchar .. uint - as text, so an long stays exact
  *      decimal                         as a number
  *      bool
  *      the number classes              int, long, short, double, uint, ulong, ushort, char, uchar, byte
@@ -47,7 +47,7 @@ class sendable {
 
     /** the words for an error message: what can be sent */
     static def allowed() : string {
-        return "what crosses to another program is text, a whole number (`_int64` or smaller), `decimal`, bool, a number class (int, long, double ...), "
+        return "what crosses to another program is text, a whole number (`long` or smaller), `double`, bool, a number class (int, long, double ...), "
              + "a date or time of std.time, an enum, a class with @json (std.json), or a list of those";
     }
 
@@ -84,14 +84,14 @@ class sendable {
     }
 
     private static def is_whole_number(source: string) : bool {
-        return source == "_int64" || source == "_int32" || source == "_int16" || source == "_int8"
-            || source == "_uint32" || source == "_uint16" || source == "_uint8";
+        return source == "long" || source == "int" || source == "short" || source == "char"
+            || source == "uint" || source == "ushort" || source == "uchar";
     }
 
     /** a number class whose number is whole (int, long ...): written as text, as the plain numbers are */
     private static def is_whole_class(name: string) : bool {
-        return name == "std#int" || name == "std#long" || name == "std#short" || name == "std#uint" || name == "std#ulong"
-            || name == "std#ushort" || name == "std#char" || name == "std#uchar" || name == "std#byte";
+        return name == "std#int_ref" || name == "std#long_ref" || name == "std#short_ref" || name == "std#uint_ref" || name == "std#ulong_ref"
+            || name == "std#ushort_ref" || name == "std#char_ref" || name == "std#uchar_ref" || name == "std#byte_ref";
     }
 
     private static def is_time(name: string) : bool {
@@ -104,10 +104,10 @@ class sendable {
         name : string = type.class_name;
         if(source == "std#string") { return `$out.text($value);`; }
         if(is_whole_number(source)) { return `$out.text("" + $value);`; }
-        if(source == "decimal") { return `$out.number($value);`; }
+        if(source == "double") { return `$out.number($value);`; }
         if(source == "bool") { return `$out.flag($value);`; }
         if(is_whole_class(name)) { return `$out.text("" + $value.value);`; }
-        if(name == "std#double") { return `$out.number($value.value);`; }
+        if(name == "std#double_ref") { return `$out.number($value.value);`; }
         if(is_time(name)) { return `$out.text($value.to_string()!!);`; }
         if(type.is_enum) { return `$out.text($value.to_string());`; }
         if(type.has_annotation("std.json#json")) { return `$out.raw($value.to_json());`; }
@@ -132,12 +132,12 @@ class sendable {
         source : string = type.plain_source();
         name : string = type.class_name;
         if(source == "std#string") { return `$held : std#string = $from.text();`; }
-        if(source == "_int64") { return `$held : _int64 = std.io#io_strings.parse_int($from.text());`; }
+        if(source == "long") { return `$held : long = std.io#io_strings.parse_int($from.text());`; }
         if(is_whole_number(source)) { return `$held : $source = std.io#io_strings.parse_int($from.text());`; }
-        if(source == "decimal") { return `$held : decimal = $from.number();`; }
+        if(source == "double") { return `$held : double = $from.number();`; }
         if(source == "bool") { return `$held : bool = $from.flag();`; }
         if(is_whole_class(name)) { return `$held : $source = std.io#io_strings.parse_int($from.text());`; }
-        if(name == "std#double") { return `$held : $source = $from.number();`; }
+        if(name == "std#double_ref") { return `$held : $source = $from.number();`; }
         if(is_time(name)) { return `$held : $source = $name.parse($from.text());`; }
         if(type.is_enum) { return `$held : $source = ${type.class_name}.from_name($from.text())!!;`; }
         if(type.has_annotation("std.json#json")) { return `$held : $source = $source.read_json($from);`; }

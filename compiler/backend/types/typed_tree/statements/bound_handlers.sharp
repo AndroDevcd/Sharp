@@ -27,7 +27,7 @@ class bound_try base bound_statement {
     catches : list<bound_catch>;
     finally_part : bound_statement?;            // null: no `finally`
 
-    bound_try(unit: source_unit, node: _int64) -> base(BS_TRY, unit, node) {
+    bound_try(unit: source_unit, node: long) -> base(BS_TRY, unit, node) {
         body = new bound_empty(unit, node);
         catches = new list<bound_catch>();
     }
@@ -43,7 +43,7 @@ class bound_catch base bound_node {
     variable : local_variable?;                 // the `e`; null for `catch(some_exception)`
     body : bound_statement;
 
-    bound_catch(unit: source_unit, node: _int64, caught: sharp_class?, variable: local_variable?)
+    bound_catch(unit: source_unit, node: long, caught: sharp_class?, variable: local_variable?)
             -> base(BS_CATCH, unit, node) {
         self->caught = caught;
         self->variable = variable;
@@ -60,7 +60,7 @@ class bound_lock base bound_statement {
     held : local_variable;                      // hidden: the object while the block runs
     body : bound_statement;
 
-    bound_lock(unit: source_unit, node: _int64, locked: bound_expression, held: local_variable)
+    bound_lock(unit: source_unit, node: long, locked: bound_expression, held: local_variable)
             -> base(BS_LOCK, unit, node) {
         self->locked = locked;
         self->held = held;

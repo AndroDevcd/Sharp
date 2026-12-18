@@ -28,7 +28,7 @@ import (
  *      E0391   a second `mod` line
  */
 def check_file_rules(prog: sharp_program, problems: list<diagnostic>) {
-    for(i : _int64 = 0; i < prog.files.size(); i++) {
+    for(i : long = 0; i < prog.files.size(); i++) {
         check_module_line(prog.files.at(i), problems);
     }
 }
@@ -38,10 +38,10 @@ def check_module_line(file: sharp_file, problems: list<diagnostic>) {
     unit := file.unit;
     tree : syntax_tree = unit.parsed!!.tree;
 
-    first : _int64 = tree.first_child!![0];
+    first : long = tree.first_child!![0];
     if(first < 0) { return; }       // an empty file declares nothing
 
-    first_module : _int64 = tree.child_of_kind(0, N_MODULE);
+    first_module : long = tree.child_of_kind(0, N_MODULE);
     if(tree.kinds!![first] != N_MODULE) {
         if(first_module >= 0) {
             problems.add(error_at_node("E0390", "the `mod` line must be the first thing in the file", unit, first_module)
@@ -57,8 +57,8 @@ def check_module_line(file: sharp_file, problems: list<diagnostic>) {
     }
 
     // a second one
-    seen : _int64 = 0;
-    child : _int64 = first;
+    seen : long = 0;
+    child : long = first;
     while(child >= 0) {
         if(tree.kinds!![child] == N_MODULE) {
             if(seen == 1) {

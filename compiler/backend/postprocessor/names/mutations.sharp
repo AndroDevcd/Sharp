@@ -45,13 +45,13 @@ import (
  */
 def apply_mutations(prog: sharp_program, problems: list<diagnostic>) {
     // (by index: a mutate block inside a mutate block adds to the list while it is walked)
-    for(i : _int64 = 0; i < prog.mutations.size(); i++) {
+    for(i : long = 0; i < prog.mutations.size(); i++) {
         mutation := prog.mutations.at(i);
         file := mutation.file;
         tree : syntax_tree = file.unit.parsed!!.tree;
 
         target := mutate_target(prog, file, mutation.node);
-        members : _int64 = tree.child_of_kind(mutation.node, N_MEMBERS);
+        members : long = tree.child_of_kind(mutation.node, N_MEMBERS);
         if(target != null && !may_be_mutated(file, mutation.node, target!!, problems)) { continue; }
 
         if(target != null && is_class_kind(target!!.kind)) {
@@ -74,9 +74,9 @@ def apply_mutations(prog: sharp_program, problems: list<diagnostic>) {
  *      E0383   type arguments          mutate box<int> { }   - a mutate changes the class as
  *                                      written, for every use of it; it cannot pick one instance
  */
-def may_be_mutated(file: sharp_file, mutate_node: _int64, target: sharp_declaration, problems: list<diagnostic>) : _int64 {
+def may_be_mutated(file: sharp_file, mutate_node: long, target: sharp_declaration, problems: list<diagnostic>) : long {
     unit := file.unit;
-    name_node : _int64 = unit.parsed!!.tree.child_of_kind(mutate_node, N_TYPE_NAME);
+    name_node : long = unit.parsed!!.tree.child_of_kind(mutate_node, N_TYPE_NAME);
 
     if(!is_class_kind(target.kind)) {
         d := error_at_node("E0380", "`" + target.name + "` is " + a_or_an(declaration_kind_name(target.kind))
@@ -101,32 +101,32 @@ def may_be_mutated(file: sharp_file, mutate_node: _int64, target: sharp_declarat
 }
 
 /**
- * E0383: `mutate box<int> { }`. The members of a `mutate` are added to the
+ * E0383: `mutate box<int_ref> { }`. The members of a `mutate` are added to the
  * class as written - for a generic class to the blueprint, so every instance
  * has them. Written with type arguments it would read as "only box<int>",
  * which is not what happens; `mutate box { }` and `mutate box<T> { }` (the
  * class's own parameter names) say what does.
  *
- * (The C++ compiler takes `mutate box<int>` without a word and adds nothing
+ * (The C++ compiler takes `mutate box<int_ref>` without a word and adds nothing
  * that any other instance can see; `mutate box<T>` it cannot resolve.)
  *
  * @return 1 when it was reported
  */
-def report_if_mutating_one_instance(unit: source_unit, name_node: _int64, target: sharp_class, problems: list<diagnostic>) : _int64 {
+def report_if_mutating_one_instance(unit: source_unit, name_node: long, target: sharp_class, problems: list<diagnostic>) : long {
     tree : syntax_tree = unit.parsed!!.tree;
 
     // the type arguments are the N_TYPE children of the last part of the name
-    last_part : _int64 = 0 - 1;
-    part : _int64 = tree.first_child!![name_node];
+    last_part : long = 0 - 1;
+    part : long = tree.first_child!![name_node];
     while(part >= 0) {
         if(tree.kinds!![part] == N_TYPE_PART) { last_part = part; }
         part = tree.next_sibling!![part];
     }
     if(last_part < 0) { return 0; }
 
-    own_names : _int64 = 1;
-    count : _int64 = 0;
-    argument : _int64 = tree.first_child!![last_part];
+    own_names : long = 1;
+    count : long = 0;
+    argument : long = tree.first_child!![last_part];
     while(argument >= 0) {
         if(tree.kinds!![argument] == N_TYPE) {
             if(count >= target.type_parameters.size()
@@ -162,13 +162,13 @@ def report_if_mutating_one_instance(unit: source_unit, name_node: _int64, target
  *
  *      E0382   the class already has a base class (a class has one)
  */
-def add_base_and_interfaces(file: sharp_file, mutate_node: _int64, target: sharp_class, problems: list<diagnostic>) {
+def add_base_and_interfaces(file: sharp_file, mutate_node: long, target: sharp_class, problems: list<diagnostic>) {
     unit := file.unit;
     tree : syntax_tree = unit.parsed!!.tree;
 
-    base_node : _int64 = tree.child_of_kind(mutate_node, N_BASE);
+    base_node : long = tree.child_of_kind(mutate_node, N_BASE);
     if(base_node >= 0) {
-        name_node : _int64 = tree.child_of_kind(base_node, N_TYPE_NAME);
+        name_node : long = tree.child_of_kind(base_node, N_TYPE_NAME);
         if(name_node >= 0 && target.base_type == null) {
             target.base_type = make_named_type(unit, name_node);
         } else if(name_node >= 0) {
@@ -182,9 +182,9 @@ def add_base_and_interfaces(file: sharp_file, mutate_node: _int64, target: sharp
         }
     }
 
-    interfaces : _int64 = tree.child_of_kind(mutate_node, N_INTERFACES);
+    interfaces : long = tree.child_of_kind(mutate_node, N_INTERFACES);
     if(interfaces >= 0) {
-        name_node : _int64 = tree.first_child!![interfaces];
+        name_node : long = tree.first_child!![interfaces];
         while(name_node >= 0) {
             if(tree.kinds!![name_node] == N_TYPE_NAME) {
                 target.interface_types.add(make_named_type(unit, name_node));
@@ -195,9 +195,9 @@ def add_base_and_interfaces(file: sharp_file, mutate_node: _int64, target: sharp
 }
 
 /** the class a `mutate` block adds to, or null */
-def mutate_target(prog: sharp_program, file: sharp_file, mutate_node: _int64) : sharp_declaration? {
+def mutate_target(prog: sharp_program, file: sharp_file, mutate_node: long) : sharp_declaration? {
     tree : syntax_tree = file.unit.parsed!!.tree;
-    name_node : _int64 = tree.child_of_kind(mutate_node, N_TYPE_NAME);
+    name_node : long = tree.child_of_kind(mutate_node, N_TYPE_NAME);
     if(name_node < 0) { return null; }
     return resolve_type_name(prog, file, name_node, null, 0, null);
 }

@@ -3,8 +3,8 @@ mod std.math;
 /**
  * Rounding native numbers, and whole number division.
  *
- * floor() and ceil() in math.sharp return `double` objects; the functions
- * here return native `decimal` numbers (floor_of / ceil_of in native_math.sharp
+ * floor() and ceil() in math.sharp return `double_ref` objects; the functions
+ * here return native `double` numbers (floor_of / ceil_of in native_math.sharp
  * are the native floor and ceil).
  *
  *     value   floor_of  ceil_of  trunc  round_half_away  round_half_even
@@ -18,7 +18,7 @@ mod std.math;
  * Drop the fractional part (round toward zero): trunc(2.9) == 2,
  * trunc(-2.9) == -2. NaN and the infinities are returned unchanged.
  */
-def trunc(v: decimal): decimal {
+def trunc(v: double): double {
     if(v < 0) return ceil(v);
     return floor(v);
 }
@@ -27,7 +27,7 @@ def trunc(v: decimal): decimal {
  * The fractional part, with the sign of v: fract(2.75) == 0.75,
  * fract(-2.75) == -0.75. Always v == trunc(v) + fract(v).
  */
-def fract(v: decimal): decimal {
+def fract(v: double): double {
     return v - trunc(v);
 }
 
@@ -35,7 +35,7 @@ def fract(v: decimal): decimal {
  * Round to the nearest whole number; a tie (x.5) goes AWAY from zero, which
  * is what people usually call rounding: 2.5 -> 3, -2.5 -> -3, 2.4 -> 2.
  */
-def round_half_away(v: decimal): decimal {
+def round_half_away(v: double): double {
     if(v < 0) return ceil(v - 0.5);
     return floor(v + 0.5);
 }
@@ -46,9 +46,9 @@ def round_half_away(v: decimal): decimal {
  * -2.5 -> -2. Over many values this does not drift upward the way
  * round_half_away does.
  */
-def round_half_even(v: decimal): decimal {
-    low : decimal = floor(v);
-    difference : decimal = v - low;
+def round_half_even(v: double): double {
+    low : double = floor(v);
+    difference : double = v - low;
 
     if(difference < 0.5) return low;
     if(difference > 0.5) return low + 1;
@@ -67,25 +67,25 @@ def round_half_even(v: decimal): decimal {
  * The usual floating point caveat applies: 1.005 is stored as
  * 1.00499999999999989..., so round_to(1.005, 2) is 1 and not 1.01.
  */
-def round_to(v: decimal, decimals: decimal): decimal {
+def round_to(v: double, decimals: double): double {
     if(decimals < 0) {
-        scale : decimal = pow(10, 0 - decimals);
+        scale : double = pow(10, 0 - decimals);
         return round_half_away(v / scale) * scale;
     }
 
-    scale : decimal = pow(10, decimals);
+    scale : double = pow(10, decimals);
     return round_half_away(v * scale) / scale;
 }
 
 /** round DOWN to `decimals` digits after the point: floor_to(3.149, 2) == 3.14 */
-def floor_to(v: decimal, decimals: decimal): decimal {
-    scale : decimal = pow(10, decimals);
+def floor_to(v: double, decimals: double): double {
+    scale : double = pow(10, decimals);
     return floor(v * scale) / scale;
 }
 
 /** round UP to `decimals` digits after the point: ceil_to(3.141, 2) == 3.15 */
-def ceil_to(v: decimal, decimals: decimal): decimal {
-    scale : decimal = pow(10, decimals);
+def ceil_to(v: double, decimals: double): double {
+    scale : double = pow(10, decimals);
     return ceil(v * scale) / scale;
 }
 
@@ -95,7 +95,7 @@ def ceil_to(v: decimal, decimals: decimal): decimal {
  *
  * Throws division_by_zero_exception when step is 0.
  */
-def round_to_multiple(v: decimal, step: decimal): decimal {
+def round_to_multiple(v: double, step: double): double {
     if(step == 0)
         throw new division_by_zero_exception("round_to_multiple: step is 0");
     return round_half_away(v / step) * step;
@@ -107,7 +107,7 @@ def round_to_multiple(v: decimal, step: decimal): decimal {
  *
  * Throws division_by_zero_exception when divisor is 0.
  */
-def int_div(dividend: decimal, divisor: decimal): decimal {
+def int_div(dividend: double, divisor: double): double {
     if(divisor == 0)
         throw new division_by_zero_exception("int_div: division by zero");
     return trunc(dividend / divisor);
@@ -120,7 +120,7 @@ def int_div(dividend: decimal, divisor: decimal): decimal {
  *
  * Throws division_by_zero_exception when divisor is 0.
  */
-def int_rem(dividend: decimal, divisor: decimal): decimal {
+def int_rem(dividend: double, divisor: double): double {
     if(divisor == 0)
         throw new division_by_zero_exception("int_rem: division by zero");
     return dividend - trunc(dividend / divisor) * divisor;
@@ -132,7 +132,7 @@ def int_rem(dividend: decimal, divisor: decimal): decimal {
  *
  * Throws division_by_zero_exception when divisor is 0.
  */
-def floor_div(dividend: decimal, divisor: decimal): decimal {
+def floor_div(dividend: double, divisor: double): double {
     if(divisor == 0)
         throw new division_by_zero_exception("floor_div: division by zero");
     return floor(dividend / divisor);
@@ -147,7 +147,7 @@ def floor_div(dividend: decimal, divisor: decimal): decimal {
  * Formula: dividend - floor(dividend / divisor) * divisor.
  * Throws division_by_zero_exception when divisor is 0.
  */
-def floor_mod(dividend: decimal, divisor: decimal): decimal {
+def floor_mod(dividend: double, divisor: double): double {
     if(divisor == 0)
         throw new division_by_zero_exception("floor_mod: division by zero");
     return dividend - floor(dividend / divisor) * divisor;
@@ -159,7 +159,7 @@ def floor_mod(dividend: decimal, divisor: decimal): decimal {
  *
  * Throws division_by_zero_exception when divisor is 0.
  */
-def ceil_div(dividend: decimal, divisor: decimal): decimal {
+def ceil_div(dividend: double, divisor: double): double {
     if(divisor == 0)
         throw new division_by_zero_exception("ceil_div: division by zero");
     return ceil(dividend / divisor);

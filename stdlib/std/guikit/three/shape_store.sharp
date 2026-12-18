@@ -15,27 +15,27 @@ import (
  */
 stable class shape_store {
     private static names : list<string> = new list<string>();
-    private static models : list<long> = new list<long>();
+    private static models : list<long_ref> = new list<long_ref>();
 
     /** the model kept under this name (0: none yet) */
-    static def find(name: string) : _int64 {
-        count : _int64 = names.size();
-        for(i : _int64 = 0; i < count; i++) {
+    static def find(name: string) : long {
+        count : long = names.size();
+        for(i : long = 0; i < count; i++) {
             if(names.at(i) == name) { return models.at(i).value; }
         }
         return 0;
     }
 
     /** put a mesh on the graphics card and keep its model under this name; gives the model */
-    static def keep(name: string, shape: mesh) : _int64 {
-        id : _int64 = shape.ready();
+    static def keep(name: string, shape: mesh) : long {
+        id : long = shape.ready();
         names.add(name);
-        models.add(new long(id));
+        models.add(new long_ref(id));
         return id;
     }
 
     /** a new thing that shows this model */
-    static def thing_of(id: _int64) : thing {
+    static def thing_of(id: long) : thing {
         made := new thing();
         made.model = id;
         return made;

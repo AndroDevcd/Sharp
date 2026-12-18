@@ -44,7 +44,7 @@ texts of ASCII only are still answered by `unicode_text` (case, width, grapheme 
 
 ## What each class gives
 
-**utf8.** `is_valid`, `first_invalid`, `code_points` (an `_int64[]`), `code_points_strict`, `code_point_count`, `from_code_points`, `from_code_point`, `scrub`
+**utf8.** `is_valid`, `first_invalid`, `code_points` (an `long[]`), `code_points_strict`, `code_point_count`, `from_code_points`, `from_code_point`, `scrub`
 (ill-formed parts to U+FFFD, the way the Unicode Standard recommends), `size_of_point`, `is_scalar_value`; UTF-16 and UTF-32 both byte orders
 (`to_utf16`, `from_utf16`, `utf16_units`, `from_utf16_units`, `to_utf32`, `from_utf32`, each with `_strict` where it matters). Overlong forms, surrogates, values above U+10FFFF and
 cut-short sequences are refused.

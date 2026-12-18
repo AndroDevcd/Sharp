@@ -9,17 +9,17 @@ import ( std, std.testing, std.io, std.ipc, std.time, std.system )
 
 @child_process
 class adder {
-    def add(a: _int64, b: _int64) : _int64 { return a + b; }
+    def add(a: long, b: long) : long { return a + b; }
     def twice(word: string) : string { return word + word; }
-    def counted(n: int) : int { return n.value + 1; }                     // a number class crosses (sendable)
+    def counted(n: int_ref) : int_ref { return n.value + 1; }                     // a number class crosses (sendable)
     def tomorrow(day: date) : date { return day.plus_days(1); }          // and a date of std.time
-    def pid() : _int64 { return process.id(); }
+    def pid() : long { return process.id(); }
 }
 
 @child_process(job: true)
 class checker {
     @entry
-    def run(name: string, wanted: _int64) : _int64 {
+    def run(name: string, wanted: long) : long {
         if(name == "missing") { return 2; }
         if(name == "broken") { throw new illegal_state_exception("the check broke"); }
         return wanted;

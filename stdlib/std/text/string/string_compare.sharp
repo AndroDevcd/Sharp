@@ -20,13 +20,13 @@ mutate string {
      * they are equal. If one string is the start of the other, the shorter one
      * comes first ("ab" before "abc"); "" comes before everything else.
      */
-    def compare_to(other: string): decimal {
-        n : decimal = sizeof(data);
-        m : decimal = sizeof(other.data);
-        shared : decimal = n < m ? n : m;
-        for(i : decimal = 0; i < shared; i++) {
-            a : decimal = data[i];
-            b : decimal = other.data[i];
+    def compare_to(other: string): double {
+        n : double = sizeof(data);
+        m : double = sizeof(other.data);
+        shared : double = n < m ? n : m;
+        for(i : double = 0; i < shared; i++) {
+            a : double = data[i];
+            b : double = other.data[i];
             if(a < b) return -1;
             if(a > b) return 1;
         }
@@ -36,13 +36,13 @@ mutate string {
     }
 
     /** compare_to(other) that treats ASCII capital and small letters as equal ("apple" before "Zebra"). */
-    def compare_to_ignore_case(other: string): decimal {
-        n : decimal = sizeof(data);
-        m : decimal = sizeof(other.data);
-        shared : decimal = n < m ? n : m;
-        for(i : decimal = 0; i < shared; i++) {
-            a : decimal = string_support.lower_of(data[i]);
-            b : decimal = string_support.lower_of(other.data[i]);
+    def compare_to_ignore_case(other: string): double {
+        n : double = sizeof(data);
+        m : double = sizeof(other.data);
+        shared : double = n < m ? n : m;
+        for(i : double = 0; i < shared; i++) {
+            a : double = string_support.lower_of(data[i]);
+            b : double = string_support.lower_of(other.data[i]);
             if(a < b) return -1;
             if(a > b) return 1;
         }
@@ -65,9 +65,9 @@ mutate string {
      * (A sign or a decimal point makes it 0: see is_number() for those.)
      */
     def is_digits(): bool {
-        n : decimal = sizeof(data);
-        for(i : decimal = 0; i < n; i++) {
-            c : decimal = data[i];
+        n : double = sizeof(data);
+        for(i : double = 0; i < n; i++) {
+            c : double = data[i];
             if(c < '0' || c > '9') return false;
         }
         return n > 0;
@@ -75,9 +75,9 @@ mutate string {
 
     /** true if the string is not empty and every character is an ASCII letter. */
     def is_letters(): bool {
-        n : decimal = sizeof(data);
-        for(i : decimal = 0; i < n; i++) {
-            c : decimal = data[i];
+        n : double = sizeof(data);
+        for(i : double = 0; i < n; i++) {
+            c : double = data[i];
             if(!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))) return false;
         }
         return n > 0;
@@ -85,9 +85,9 @@ mutate string {
 
     /** true if the string is not empty and every character is an ASCII letter or a digit. */
     def is_letters_or_digits(): bool {
-        n : decimal = sizeof(data);
-        for(i : decimal = 0; i < n; i++) {
-            c : decimal = data[i];
+        n : double = sizeof(data);
+        for(i : double = 0; i < n; i++) {
+            c : double = data[i];
             if(!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))) return false;
         }
         return n > 0;
@@ -98,8 +98,8 @@ mutate string {
      * (Characters are stored as signed bytes, so the others show up as negative numbers.)
      */
     def is_ascii(): bool {
-        n : decimal = sizeof(data);
-        for(i : decimal = 0; i < n; i++) {
+        n : double = sizeof(data);
+        for(i : double = 0; i < n; i++) {
             if(data[i] < 0) return false;
         }
         return true;
@@ -110,8 +110,8 @@ mutate string {
      * "" and one-character strings give 1. Case matters: "Abba" gives 0.
      */
     def is_palindrome(): bool {
-        i : decimal = 0;
-        j : decimal = sizeof(data) - 1;
+        i : double = 0;
+        j : double = sizeof(data) - 1;
         while(i < j) {
             if(data[i] != data[j]) return false;
             i++;

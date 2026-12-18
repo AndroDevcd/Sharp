@@ -96,7 +96,7 @@ tests "hone.proxy" {
         expect_true(answer.ok);
         expect(answer.login).should_be("octocat");
         seen := proxy.received_text();
-        head_end : _int64 = seen.index_of("\r\n\r\n") as _int64;
+        head_end : long = seen.index_of("\r\n\r\n") as long;
         connect_part : string = seen.substring(0, head_end);
         expect_true(connect_part.starts_with("CONNECT api.github.com:443"));
         expect_false(connect_part.contains("ghp_tunnelled_token"));
@@ -145,9 +145,9 @@ tests "hone.proxy" {
         made.add("r-1.0.0/settings.json", "{ }");
         zipped := made.bytes();
         head : string = "HTTP/1.1 200 OK\r\nContent-Type: application/zip\r\nContent-Length: " + sizeof(zipped) + "\r\nConnection: close\r\n\r\n";
-        whole := new _int8[head.size() + sizeof(zipped)];
-        for(i : _int64 = 0; i < head.size(); i++) { whole[i] = head.data!![i]; }
-        for(i : _int64 = 0; i < sizeof(zipped); i++) { whole[head.size() + i] = zipped[i]; }
+        whole := new char[head.size() + sizeof(zipped)];
+        for(i : long = 0; i < head.size(); i++) { whole[i] = head.data!![i]; }
+        for(i : long = 0; i < sizeof(zipped); i++) { whole[head.size() + i] = zipped[i]; }
         proxy := net.tcp("10.9.9.9", 3128);
         proxy.on_data {
             if(it.request.text().starts_with("CONNECT")) { it.respond.text("HTTP/1.1 200 Connection established\r\n\r\n"); }

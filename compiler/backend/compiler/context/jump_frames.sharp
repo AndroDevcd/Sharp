@@ -36,16 +36,16 @@ import (
  *      `retrieve_finally_labels` search.
  */
 
-const FRAME_LOOP    : _int64 = 1;   // inside the body of a loop
-const FRAME_LOCK    : _int64 = 2;   // inside the body of a lock
-const FRAME_GUARDED : _int64 = 3;   // inside the body or a catch of a try that has a finally
-const FRAME_FINALLY : _int64 = 4;   // inside a finally block
+const FRAME_LOOP    : long = 1;   // inside the body of a loop
+const FRAME_LOCK    : long = 2;   // inside the body of a lock
+const FRAME_GUARDED : long = 3;   // inside the body or a catch of a try that has a finally
+const FRAME_FINALLY : long = 4;   // inside a finally block
 
 class jump_frame {
-    kind : _int64;                  // FRAME_...
+    kind : long;                  // FRAME_...
     statement : bound_statement;    // the loop, the lock or the try
 
-    jump_frame(kind: _int64, statement: bound_statement) {
+    jump_frame(kind: long, statement: bound_statement) {
         self->kind = kind;
         self->statement = statement;
     }

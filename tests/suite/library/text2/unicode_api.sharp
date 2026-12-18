@@ -3,7 +3,7 @@ mod suite.library.text2.unicode_api;
 import ( std.testing, std.text, std.io )
 
 /** a text of the code points */
-def of(points: _int64[]) : string {
+def of(points: long[]) : string {
     return utf8.from_code_points(points);
 }
 
@@ -11,7 +11,7 @@ def of(points: _int64[]) : string {
 def listed(text: string) : string {
     points := utf8.code_points(text);
     out := "";
-    for(i : _int64 = 0; i < sizeof(points); i++) {
+    for(i : long = 0; i < sizeof(points); i++) {
         if(i > 0) { out = out + " "; }
         out = out + points[i];
     }
@@ -152,50 +152,50 @@ tests "suite.library.text2.unicode_api" {
 
     tests "normalization" {
         test "composed and decomposed" {
-            decomposed := of(new _int64[] { 101, 0x301 });
+            decomposed := of(new long[] { 101, 0x301 });
             expect(listed(unicode_text.nfc(decomposed))).should_be("233");
-            expect(listed(unicode_text.nfd(of(new _int64[] { 233 })))).should_be("101 769");
-            expect(listed(unicode_text.nfd(of(new _int64[] { 0xAC00 })))).should_be("4352 4449");
-            expect(listed(unicode_text.nfc(of(new _int64[] { 0x1100, 0x1161, 0x11A8 })))).should_be("44033");
+            expect(listed(unicode_text.nfd(of(new long[] { 233 })))).should_be("101 769");
+            expect(listed(unicode_text.nfd(of(new long[] { 0xAC00 })))).should_be("4352 4449");
+            expect(listed(unicode_text.nfc(of(new long[] { 0x1100, 0x1161, 0x11A8 })))).should_be("44033");
         }
         test "the K forms replace compatibility characters" {
-            expect(listed(unicode_text.nfkc(of(new _int64[] { 0xFB01 })))).should_be("102 105");
-            expect(listed(unicode_text.nfkc(of(new _int64[] { 0x2460 })))).should_be("49");
-            expect(listed(unicode_text.nfkc(of(new _int64[] { 0xFF21 })))).should_be("65");
-            expect(listed(unicode_text.nfkd(of(new _int64[] { 0xB2 })))).should_be("50");
-            expect(listed(unicode_text.nfc(of(new _int64[] { 0xFB01 })))).should_be("64257");
+            expect(listed(unicode_text.nfkc(of(new long[] { 0xFB01 })))).should_be("102 105");
+            expect(listed(unicode_text.nfkc(of(new long[] { 0x2460 })))).should_be("49");
+            expect(listed(unicode_text.nfkc(of(new long[] { 0xFF21 })))).should_be("65");
+            expect(listed(unicode_text.nfkd(of(new long[] { 0xB2 })))).should_be("50");
+            expect(listed(unicode_text.nfc(of(new long[] { 0xFB01 })))).should_be("64257");
         }
         test "normalize with a number, and a wrong number" {
-            expect(listed(unicode_text.normalize(of(new _int64[] { 101, 0x301 }), unicode_text.NFC))).should_be("233");
+            expect(listed(unicode_text.normalize(of(new long[] { 101, 0x301 }), unicode_text.NFC))).should_be("233");
             expect_throws<illegal_argument_exception>() { unicode_text.normalize("a", 4); };
             expect_throws<illegal_argument_exception>() { unicode_text.normalize("a", 0 - 1); };
         }
         test "is_normalized, equivalent, compatibly_equivalent" {
             expect_true(unicode_text.is_normalized("abc", unicode_text.NFC));
-            expect_true(unicode_text.is_normalized(of(new _int64[] { 233 }), unicode_text.NFC));
-            expect_false(unicode_text.is_normalized(of(new _int64[] { 101, 0x301 }), unicode_text.NFC));
-            expect_true(unicode_text.is_normalized(of(new _int64[] { 101, 0x301 }), unicode_text.NFD));
-            expect_true(unicode_text.equivalent(of(new _int64[] { 233 }), of(new _int64[] { 101, 0x301 })));
-            expect_false(unicode_text.equivalent("e", of(new _int64[] { 233 })));
-            expect_false(unicode_text.equivalent(of(new _int64[] { 0xFB01 }), "fi"));
-            expect_true(unicode_text.compatibly_equivalent(of(new _int64[] { 0xFB01 }), "fi"));
+            expect_true(unicode_text.is_normalized(of(new long[] { 233 }), unicode_text.NFC));
+            expect_false(unicode_text.is_normalized(of(new long[] { 101, 0x301 }), unicode_text.NFC));
+            expect_true(unicode_text.is_normalized(of(new long[] { 101, 0x301 }), unicode_text.NFD));
+            expect_true(unicode_text.equivalent(of(new long[] { 233 }), of(new long[] { 101, 0x301 })));
+            expect_false(unicode_text.equivalent("e", of(new long[] { 233 })));
+            expect_false(unicode_text.equivalent(of(new long[] { 0xFB01 }), "fi"));
+            expect_true(unicode_text.compatibly_equivalent(of(new long[] { 0xFB01 }), "fi"));
             expect_true(unicode_text.equivalent("same", "same"));
         }
         test "marks in a different order are the same text after normalization (canonical ordering)" {
-            a := of(new _int64[] { 97, 0x323, 0x301 });
-            b := of(new _int64[] { 97, 0x301, 0x323 });
+            a := of(new long[] { 97, 0x323, 0x301 });
+            b := of(new long[] { 97, 0x301, 0x323 });
             expect_true(unicode_text.equivalent(a, b));
             expect(listed(unicode_text.nfd(b))).should_be("97 803 769");
         }
         test "remove_marks takes the accents off" {
-            expect(unicode_text.remove_marks(of(new _int64[] { 99, 114, 232, 109, 101, 32, 98, 114, 251, 108, 233, 101 }))).should_be("creme brulee");
+            expect(unicode_text.remove_marks(of(new long[] { 99, 114, 232, 109, 101, 32, 98, 114, 251, 108, 233, 101 }))).should_be("creme brulee");
             expect(unicode_text.remove_marks("plain")).should_be("plain");
-            expect(unicode_text.remove_marks(of(new _int64[] { 101, 0x301, 0x302 }))).should_be("e");
+            expect(unicode_text.remove_marks(of(new long[] { 101, 0x301, 0x302 }))).should_be("e");
         }
         test "empty text and ill-formed text" {
             expect(unicode_text.nfc("")).should_be("");
             expect(unicode_text.nfd("")).should_be("");
-            bad := new string(new _int8[] { 97, 0 - 1, 98 }, 0, 3);
+            bad := new string(new char[] { 97, 0 - 1, 98 }, 0, 3);
             expect(listed(unicode_text.nfc(bad))).should_be("97 65533 98");
             expect_false(unicode_text.is_normalized(bad, unicode_text.NFC));
         }
@@ -206,8 +206,8 @@ tests "suite.library.text2.unicode_api" {
             expect(unicode_text.to_upper("straße")).should_be("STRASSE");
             expect(unicode_text.to_upper("hello")).should_be("HELLO");
             expect(unicode_text.to_upper("éàü")).should_be("ÉÀÜ");
-            expect(listed(unicode_text.to_upper(of(new _int64[] { 0x1C6 })))).should_be("452");
-            expect(listed(unicode_text.to_upper(of(new _int64[] { 0x149 })))).should_be("700 78");
+            expect(listed(unicode_text.to_upper(of(new long[] { 0x1C6 })))).should_be("452");
+            expect(listed(unicode_text.to_upper(of(new long[] { 0x149 })))).should_be("700 78");
             expect(unicode_text.to_upper("")).should_be("");
             expect(unicode_text.to_upper("ﬃ")).should_be("FFI");
         }
@@ -220,12 +220,12 @@ tests "suite.library.text2.unicode_api" {
             expect(listed(unicode_text.to_lower("ΑΣ.Β"))).should_be("945 963 46 946");
             expect(listed(unicode_text.to_lower("ΑΣ."))).should_be("945 962 46");
             expect(listed(unicode_text.to_lower("ΑΣΒ"))).should_be("945 963 946");
-            expect(listed(unicode_text.to_lower(of(new _int64[] { 0x130 })))).should_be("105 775");
+            expect(listed(unicode_text.to_lower(of(new long[] { 0x130 })))).should_be("105 775");
         }
         test "title case by words" {
             expect(unicode_text.to_title("hello wORLD, it's 3rd")).should_be("Hello World, It's 3rd");
-            expect(listed(unicode_text.to_title(of(new _int64[] { 0x1C6 })))).should_be("453");
-            expect(listed(unicode_text.to_title(of(new _int64[] { 0xDF, 97 })))).should_be("83 115 97");
+            expect(listed(unicode_text.to_title(of(new long[] { 0x1C6 })))).should_be("453");
+            expect(listed(unicode_text.to_title(of(new long[] { 0xDF, 97 })))).should_be("83 115 97");
             expect(unicode_text.to_title("")).should_be("");
             expect(unicode_text.to_title("éCOLE normale")).should_be("École Normale");
         }
@@ -235,30 +235,30 @@ tests "suite.library.text2.unicode_api" {
             expect_true(unicode_text.caseless_equals("Straße", "STRASSE"));
             expect_true(unicode_text.caseless_equals("É", "é"));
             expect_true(unicode_text.caseless_equals("ΟΔΟΣ", "οδος"));
-            expect_true(unicode_text.caseless_equals(of(new _int64[] { 0xC9 }), of(new _int64[] { 101, 0x301 })));
+            expect_true(unicode_text.caseless_equals(of(new long[] { 0xC9 }), of(new long[] { 101, 0x301 })));
             expect_false(unicode_text.caseless_equals("a", "b"));
-            expect(unicode_text.search_key(of(new _int64[] { 0xFB01 }))).should_be("fi");
-            expect(unicode_text.search_key(of(new _int64[] { 0xFF21 }))).should_be("a");
-            expect(unicode_text.search_key(of(new _int64[] { 115, 0xAD, 111 }))).should_be("so");
+            expect(unicode_text.search_key(of(new long[] { 0xFB01 }))).should_be("fi");
+            expect(unicode_text.search_key(of(new long[] { 0xFF21 }))).should_be("a");
+            expect(unicode_text.search_key(of(new long[] { 115, 0xAD, 111 }))).should_be("so");
         }
     }
 
     tests "graphemes" {
         test "clusters of marks, flags, emoji sequences, hangul and line ends" {
-            expect(unicode_text.grapheme_count(of(new _int64[] { 101, 0x301, 120 }))).should_be(2);
-            expect(unicode_text.grapheme_count(of(new _int64[] { 0x1F1EF, 0x1F1F5 }))).should_be(1);
-            expect(unicode_text.grapheme_count(of(new _int64[] { 0x1F1EF, 0x1F1F5, 0x1F1FA }))).should_be(2);
-            expect(unicode_text.grapheme_count(of(new _int64[] { 0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467 }))).should_be(1);
-            expect(unicode_text.grapheme_count(of(new _int64[] { 0x1100, 0x1161, 0x11A8 }))).should_be(1);
-            expect(unicode_text.grapheme_count(of(new _int64[] { 13, 10 }))).should_be(1);
-            expect(unicode_text.grapheme_count(of(new _int64[] { 10, 13 }))).should_be(2);
+            expect(unicode_text.grapheme_count(of(new long[] { 101, 0x301, 120 }))).should_be(2);
+            expect(unicode_text.grapheme_count(of(new long[] { 0x1F1EF, 0x1F1F5 }))).should_be(1);
+            expect(unicode_text.grapheme_count(of(new long[] { 0x1F1EF, 0x1F1F5, 0x1F1FA }))).should_be(2);
+            expect(unicode_text.grapheme_count(of(new long[] { 0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467 }))).should_be(1);
+            expect(unicode_text.grapheme_count(of(new long[] { 0x1100, 0x1161, 0x11A8 }))).should_be(1);
+            expect(unicode_text.grapheme_count(of(new long[] { 13, 10 }))).should_be(1);
+            expect(unicode_text.grapheme_count(of(new long[] { 10, 13 }))).should_be(2);
             expect(unicode_text.grapheme_count("")).should_be(0);
             expect(unicode_text.grapheme_count("abc")).should_be(3);
             expect(unicode_text.grapheme_count("a\r\nb")).should_be(3);
-            expect(unicode_text.grapheme_count(of(new _int64[] { 0x915, 0x94D, 0x937 }))).should_be(1);
+            expect(unicode_text.grapheme_count(of(new long[] { 0x915, 0x94D, 0x937 }))).should_be(1);
         }
         test "graphemes as texts and their offsets" {
-            t := of(new _int64[] { 97, 0x301, 98, 0x1F1EF, 0x1F1F5 });
+            t := of(new long[] { 97, 0x301, 98, 0x1F1EF, 0x1F1F5 });
             parts := unicode_text.graphemes(t);
             expect(parts.size()).should_be(3);
             expect(listed(parts.at(0))).should_be("97 769");
@@ -273,7 +273,7 @@ tests "suite.library.text2.unicode_api" {
             expect(sizeof(unicode_text.grapheme_offsets(""))).should_be(0);
         }
         test "slice, truncate and reverse by clusters" {
-            t := of(new _int64[] { 97, 0x301, 98, 99 });
+            t := of(new long[] { 97, 0x301, 98, 99 });
             expect(listed(unicode_text.slice_graphemes(t, 0, 2))).should_be("97 769 98");
             expect(listed(unicode_text.slice_graphemes(t, 1, 3))).should_be("98 99");
             expect(unicode_text.slice_graphemes(t, 5, 9)).should_be("");
@@ -321,12 +321,12 @@ tests "suite.library.text2.unicode_api" {
             expect(unicode_text.display_width("")).should_be(0);
             expect(unicode_text.display_width("abc")).should_be(3);
             expect(unicode_text.display_width("日本語")).should_be(6);
-            expect(unicode_text.display_width(of(new _int64[] { 233 }))).should_be(1);
-            expect(unicode_text.display_width(of(new _int64[] { 101, 0x301 }))).should_be(1);
-            expect(unicode_text.display_width(of(new _int64[] { 0x1F1EF, 0x1F1F5 }))).should_be(2);
-            expect(unicode_text.display_width(of(new _int64[] { 0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467 }))).should_be(2);
-            expect(unicode_text.display_width(of(new _int64[] { 0x2764, 0xFE0F }))).should_be(2);
-            expect(unicode_text.display_width(of(new _int64[] { 0x2764 }))).should_be(1);
+            expect(unicode_text.display_width(of(new long[] { 233 }))).should_be(1);
+            expect(unicode_text.display_width(of(new long[] { 101, 0x301 }))).should_be(1);
+            expect(unicode_text.display_width(of(new long[] { 0x1F1EF, 0x1F1F5 }))).should_be(2);
+            expect(unicode_text.display_width(of(new long[] { 0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467 }))).should_be(2);
+            expect(unicode_text.display_width(of(new long[] { 0x2764, 0xFE0F }))).should_be(2);
+            expect(unicode_text.display_width(of(new long[] { 0x2764 }))).should_be(1);
             expect(unicode_text.display_width("a\tb")).should_be(2);
             expect(unicode_text.display_width("ｱ")).should_be(1);
             expect(unicode_text.display_width("Ａ")).should_be(2);
@@ -344,7 +344,7 @@ tests "suite.library.text2.unicode_api" {
             expect(unicode_text.truncate_width("日本語", 1)).should_be("");
             expect(unicode_text.truncate_width("hello", 3)).should_be("hel");
             expect(unicode_text.truncate_width("hello", 0)).should_be("");
-            fam := of(new _int64[] { 97, 0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467, 98 });
+            fam := of(new long[] { 97, 0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467, 98 });
             expect(unicode_text.truncate_width(fam, 2)).should_be("a");
             expect(listed(unicode_text.truncate_width(fam, 3))).should_be("97 128104 8205 128105 8205 128103");
             expect_throws<illegal_argument_exception>() { unicode_text.truncate_width("a", 0 - 1); };

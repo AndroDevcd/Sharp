@@ -10,12 +10,12 @@ import ( std.testing, std.math )
  */
 
 /* a fractional literal on the LEFT of a variable (it used to lose its fraction) */
-def half_minus(v: decimal): decimal { return 0.5 - v; }
-def half_times(v: decimal): decimal { return 0.5 * v; }
-def one_and_half_plus(v: decimal): decimal { return 1.5 + v; }
+def half_minus(v: double): double { return 0.5 - v; }
+def half_times(v: double): double { return 0.5 * v; }
+def one_and_half_plus(v: double): double { return 1.5 + v; }
 
-def five_values() : decimal[] {
-    values := new decimal[5];
+def five_values() : double[] {
+    values := new double[5];
     values[0] = 4; values[1] = 0 - 7; values[2] = 12; values[3] = 0; values[4] = 3.5;
     return values;
 }
@@ -42,7 +42,7 @@ tests "suite.library.math.functions" {
         }
         test "1 + EPSILON is above 1" { expect_true(1 + EPSILON > 1); }
         test "1 + EPSILON / 2 is 1" {
-            half_gap : decimal = EPSILON / 2;
+            half_gap : double = EPSILON / 2;
             expect(1 + half_gap).should_be(1);
         }
         test "MAX_SAFE_INTEGER" { expect(MAX_SAFE_INTEGER).should_be(9007199254740991); }
@@ -111,8 +111,8 @@ tests "suite.library.math.functions" {
 
         test "min_of" { expect(min_of(five_values())).should_be(0 - 7); }
         test "max_of" { expect(max_of(five_values())).should_be(12); }
-        test "min_of(empty) throws" { expect_throws<illegal_argument_exception>() { min_of(new decimal[0]); }; }
-        test "max_of(empty) throws" { expect_throws<illegal_argument_exception>() { max_of(new decimal[0]); }; }
+        test "min_of(empty) throws" { expect_throws<illegal_argument_exception>() { min_of(new double[0]); }; }
+        test "max_of(empty) throws" { expect_throws<illegal_argument_exception>() { max_of(new double[0]); }; }
 
         test "clamp above" { expect(clamp(15, 0, 10)).should_be(10); }
         test "clamp below" { expect(clamp(0 - 3, 0, 10)).should_be(0); }

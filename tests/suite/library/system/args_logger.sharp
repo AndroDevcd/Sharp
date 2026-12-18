@@ -63,7 +63,7 @@ def list_parser(): args_parser {
 def server_log(sink: string_writer): logger {
     log := new logger("server");
     log.add_writer(sink);
-    log.set_clock({ -> (decimal) return 1762939800123; });
+    log.set_clock({ -> (double) return 1762939800123; });
     return log;
 }
 
@@ -100,10 +100,10 @@ def rotating(turning: string): logger {
 }
 
 /** "line 0001" up to "line <last>" */
-def write_lines(log: logger, last: _int64) {
+def write_lines(log: logger, last: long) {
     names := new string[] { "line 0001", "line 0002", "line 0003", "line 0004", "line 0005",
                             "line 0006", "line 0007", "line 0008", "line 0009", "line 0010" };
-    for(i : _int64 = 0; i < last; i++) { log.info(names[i]); }
+    for(i : long = 0; i < last; i++) { log.info(names[i]); }
 }
 
 tests "suite.library.system.args_logger" {

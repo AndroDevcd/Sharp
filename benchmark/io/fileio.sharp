@@ -22,9 +22,9 @@ import ( std.io, std.math, std.text )
 
 def block() : string {
     text := new string_builder();
-    for(i : decimal = 0; i < 32768; i++) {
+    for(i : double = 0; i < 32768; i++) {
         digits := number_to_fixed(i, 0);
-        for(pad : decimal = digits.size(); pad < 8; pad++) { text += "0"; }
+        for(pad : double = digits.size(); pad < 8; pad++) { text += "0"; }
         text += digits;
         text += ",abcdefghijklmnopqrstuv\n";
     }
@@ -32,22 +32,22 @@ def block() : string {
 }
 
 def main(args: string[]) {
-    megabytes : decimal = 16;
-    rounds : decimal = 10;
+    megabytes : double = 16;
+    rounds : double = 10;
     if(sizeof(args) > 0) { megabytes = args[0].to_int(); }
     if(sizeof(args) > 1) { rounds = args[1].to_int(); }
 
     one := block();
     whole := new string_builder();
-    for(i : decimal = 0; i < megabytes; i++) { whole += one; }
+    for(i : double = 0; i < megabytes; i++) { whole += one; }
     text := whole.to_string()!!;
 
     f := new file("fileio.txt");
     back := "";
-    total : decimal = 0;
+    total : double = 0;
 
-    start : decimal = nano_time().value;
-    for(r : decimal = 0; r < rounds; r++) {
+    start : double = nano_time();
+    for(r : double = 0; r < rounds; r++) {
         f.write_text(text);
         back = f.read_text();
         if(back.size() != text.size()) {
@@ -57,7 +57,7 @@ def main(args: string[]) {
         }
         total += back.size();
     }
-    seconds : decimal = (nano_time().value - start) / 1000000000;
+    seconds : double = (nano_time() - start) / 1000000000;
 
     if(back != text) {
         println("the text read back is not the text written");

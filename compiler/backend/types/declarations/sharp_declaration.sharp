@@ -48,27 +48,27 @@ import (
  */
 
 // ---- kinds of declaration
-const D_CLASS          : _int64 = 1;
-const D_INTERFACE      : _int64 = 2;
-const D_ENUM           : _int64 = 3;
-const D_ENUM_VALUE     : _int64 = 4;
-const D_ALIAS          : _int64 = 5;    // alias list<string> as names;
-const D_TYPE_PARAMETER : _int64 = 6;    // the T of class box<T>
-const D_FUNCTION       : _int64 = 7;
-const D_FIELD          : _int64 = 8;    // a field of a class, or a global variable
-const D_CONSTRUCTOR    : _int64 = 9;
-const D_COMPONENT      : _int64 = 10;
-const D_INIT           : _int64 = 11;   // an init { } block
-const D_GETTER         : _int64 = 12;
-const D_SETTER         : _int64 = 13;
+const D_CLASS          : long = 1;
+const D_INTERFACE      : long = 2;
+const D_ENUM           : long = 3;
+const D_ENUM_VALUE     : long = 4;
+const D_ALIAS          : long = 5;    // alias list<string> as names;
+const D_TYPE_PARAMETER : long = 6;    // the T of class box<T>
+const D_FUNCTION       : long = 7;
+const D_FIELD          : long = 8;    // a field of a class, or a global variable
+const D_CONSTRUCTOR    : long = 9;
+const D_COMPONENT      : long = 10;
+const D_INIT           : long = 11;   // an init { } block
+const D_GETTER         : long = 12;
+const D_SETTER         : long = 13;
 
 /** can a declaration of this kind be written where a type is expected? */
-def names_a_type(kind: _int64) : _int64 {
+def names_a_type(kind: long) : long {
     return kind == D_CLASS || kind == D_INTERFACE || kind == D_ENUM || kind == D_ALIAS || kind == D_TYPE_PARAMETER;
 }
 
 /** "class", "interface", ... for messages */
-def declaration_kind_name(kind: _int64) : string {
+def declaration_kind_name(kind: long) : string {
     if(kind == D_CLASS) { return "class"; }
     if(kind == D_INTERFACE) { return "interface"; }
     if(kind == D_ENUM) { return "enum"; }
@@ -87,23 +87,23 @@ def declaration_kind_name(kind: _int64) : string {
 
 // ---- flags: the words in front of a declaration. One bit each, so a
 // declaration's flags are one number:  public static  =  FLAG_PUBLIC | FLAG_STATIC
-const FLAG_PUBLIC    : _int64 = 1;
-const FLAG_PRIVATE   : _int64 = 2;
-const FLAG_PROTECTED : _int64 = 4;
-const FLAG_STATIC    : _int64 = 8;
-const FLAG_CONST     : _int64 = 16;
-const FLAG_LOCAL     : _int64 = 32;
-const FLAG_EXT       : _int64 = 64;
-const FLAG_STABLE    : _int64 = 128;
-const FLAG_NATIVE    : _int64 = 256;
-const FLAG_EXCUSE    : _int64 = 512;
-const FLAG_OVERRIDE  : _int64 = 1024;
-const FLAG_LOCALIZED : _int64 = 2048;   // one per fiber
-const FLAG_MUTATED   : _int64 = 4096;   // added to its class by a `mutate` block, not written in the class itself
-const FLAG_INLINE    : _int64 = 8192;   // `inline def`: a call of it is to be its body, copied in (optimizer, inline_calls.sharp)
+const FLAG_PUBLIC    : long = 1;
+const FLAG_PRIVATE   : long = 2;
+const FLAG_PROTECTED : long = 4;
+const FLAG_STATIC    : long = 8;
+const FLAG_CONST     : long = 16;
+const FLAG_LOCAL     : long = 32;
+const FLAG_EXT       : long = 64;
+const FLAG_STABLE    : long = 128;
+const FLAG_NATIVE    : long = 256;
+const FLAG_EXCUSE    : long = 512;
+const FLAG_OVERRIDE  : long = 1024;
+const FLAG_LOCALIZED : long = 2048;   // one per fiber
+const FLAG_MUTATED   : long = 4096;   // added to its class by a `mutate` block, not written in the class itself
+const FLAG_INLINE    : long = 8192;   // `inline def`: a call of it is to be its body, copied in (optimizer, inline_calls.sharp)
 
 /** the flag a modifier keyword stands for; 0 for a token that is not one */
-def flag_of_keyword(kind: _int64) : _int64 {
+def flag_of_keyword(kind: long) : long {
     if(kind == K_PUBLIC) { return FLAG_PUBLIC; }
     if(kind == K_PRIVATE) { return FLAG_PRIVATE; }
     if(kind == K_PROTECTED) { return FLAG_PROTECTED; }
@@ -121,7 +121,7 @@ def flag_of_keyword(kind: _int64) : _int64 {
 }
 
 /** "public static" for a flags number */
-def flags_text(flags: _int64) : string {
+def flags_text(flags: long) : string {
     text := new string_builder("");
     if((flags & FLAG_PUBLIC) != 0) { text.append("public "); }
     if((flags & FLAG_PRIVATE) != 0) { text.append("private "); }
@@ -141,14 +141,14 @@ def flags_text(flags: _int64) : string {
 
 /** what every declared thing has; see the top of this file */
 class sharp_declaration {
-    kind : _int64;                  // D_...
+    kind : long;                  // D_...
     name : string;
-    flags : _int64 = 0;             // FLAG_... added together
+    flags : long = 0;             // FLAG_... added together
     unit : source_unit;             // the file it is declared in
-    node : _int64;                  // its declaration in that file's syntax tree
+    node : long;                  // its declaration in that file's syntax tree
     owner : sharp_class?;           // the class it is a member of; null for something declared in a module
     module : sharp_module;          // the module it belongs to
-    settled : _int64 = 0;           // 1 once code generation asked for it and it was made ready (analysed_program.sharp, `late_analysis`)
+    settled : long = 0;           // 1 once code generation asked for it and it was made ready (analysed_program.sharp, `late_analysis`)
 
     // Only a class, interface or enum has members; for every other kind this
     // is null. It is here, and not only in sharp_class, so that code looking
@@ -161,26 +161,32 @@ class sharp_declaration {
     // (dependency_runner.cpp). For the code generator, which may leave the rest out; analysis
     // itself never skips anything on account of it. `used_anywhere` is 1 when ANY analysed
     // code names it, reached or not (what the "never used" warnings ask).
-    reached : _int64 = 0;
-    used_anywhere : _int64 = 0;
+    reached : long = 0;
+    used_anywhere : long = 0;
     uses : list<sharp_declaration>?;     // what its typed tree names (functions, fields, classes ...), each once; null: no tree
-    usage_stamp : _int64 = 0;           // (bookkeeping of the walk that fills `uses`)
+    usage_stamp : long = 0;           // (bookkeeping of the walk that fills `uses`)
 
     // ---- set by code generation (backend/finalizer/layout, doc/codegen.md 5.5)
     // `kept`: 1 when the executable has it - what the program can come to from where it starts.
     // `address`: its number in the executable: a class's address in the VM's class table, a
     // function's in the method table, a field's (or enum value's) slot (codegen.md 3.5, 3.7);
     // -1 while it has none. Code generation runs once per compile, so these are set once.
-    library_marks : _int64 = 0 - 1;     // which annotations the compiler acts on stand in front of it (as written):
+    library_marks : long = 0 - 1;     // which annotations the compiler acts on stand in front of it (as written):
                                         // MARK_... added up, -1 not looked at yet (backend/annotations/library_annotations.sharp)
-    kept : _int64 = 0;
-    address : _int64 = 0 - 1;
-    optimizer_facts : _int64 = 0;       // for a function, with -O: what a call of it can and cannot do (FACT_... of
+    kept : long = 0;
+    address : long = 0 - 1;
+    // a field's (or enum value's) place in its object - an instance, or its class's static object: the byte
+    // after the header it starts at, and its kind (FK_...: how many bytes, and whether a number is read with
+    // its sign). Set by code generation (backend/finalizer/layout/field_packing.sharp); `address` stays its
+    // place in its class's list of fields. -1 for what is in no object (a `localized` field: a fiber slot).
+    offset : long = 0 - 1;
+    field_kind : long = 7;
+    optimizer_facts : long = 0;       // for a function, with -O: what a call of it can and cannot do (FACT_... of
                                         // backend/optimizer/analysis/instruction_facts.sharp); 0: nothing is known
-    optimizer_kept_in : _int64 = 0;     // for a function, with -O: bit k set = its argument k (`self` first) does not
+    optimizer_kept_in : long = 0;     // for a function, with -O: bit k set = its argument k (`self` first) does not
                                         // escape it (backend/optimizer/passes/calls/escape_analysis.sharp)
 
-    sharp_declaration(kind: _int64, name: string, unit: source_unit, node: _int64, owner: sharp_class?,
+    sharp_declaration(kind: long, name: string, unit: source_unit, node: long, owner: sharp_class?,
                       module: sharp_module) {
         self->kind = kind;
         self->name = name;
@@ -190,7 +196,7 @@ class sharp_declaration {
         self->module = module;
     }
 
-    def has(flag: _int64) : _int64 {
+    def has(flag: long) : long {
         return (flags & flag) != 0;
     }
 
@@ -242,14 +248,14 @@ class scope {
         same_name := names.at(declared.name);
         if(same_name != null) {
             kept := new list<sharp_declaration>();
-            for(i : _int64 = 0; i < same_name!!.size(); i++) {
+            for(i : long = 0; i < same_name!!.size(); i++) {
                 if(same_name!!.at(i) != declared) { kept.add(same_name!!.at(i)); }
             }
             names.put(declared.name, kept);
         }
 
         still_ordered := new list<sharp_declaration>();
-        for(i : _int64 = 0; i < ordered.size(); i++) {
+        for(i : long = 0; i < ordered.size(); i++) {
             if(ordered.at(i) != declared) { still_ordered.add(ordered.at(i)); }
         }
         ordered = still_ordered;
@@ -265,7 +271,7 @@ class scope {
         found := names.at(name);
         if(found == null) { return null; }
 
-        for(i : _int64 = 0; i < found!!.size(); i++) {
+        for(i : long = 0; i < found!!.size(); i++) {
             candidate := found!!.at(i);
             if(names_a_type(candidate.kind)) { return candidate; }
         }
@@ -274,7 +280,7 @@ class scope {
 }
 
 /** the text of the token a node is at: the name of a declaration, an identifier ... */
-def node_text(unit: source_unit, node: _int64) : string {
+def node_text(unit: source_unit, node: long) : string {
     p : parse_state = unit.parsed!!;
     return token_text(p.source, p.table, p.tree.tokens!![node]);
 }
@@ -296,7 +302,7 @@ def node_text(unit: source_unit, node: _int64) : string {
  * lookup_result that do not depend on WHERE the name is used.
  */
 class remembered_name {
-    kind : _int64 = 0;
+    kind : long = 0;
     field : sharp_field?;
     value : sharp_enum_value?;
     declaration : sharp_declaration?;

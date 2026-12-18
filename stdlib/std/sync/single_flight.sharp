@@ -73,16 +73,16 @@ class single_flight<t> {
      * milliseconds. (A caller that leads runs the work to its end, however long.)
      * @throws timeout_exception when it waited for `ms` milliseconds in vain
      */
-    def call_for(key: string, ms: decimal, work: ()(t)) : t {
+    def call_for(key: string, ms: double, work: ()(t)) : t {
         return fly(key, work, ms);
     }
 
-    private def fly(key: string, work: ()(t), ms: decimal) : t {
+    private def fly(key: string, work: ()(t), ms: double) : t {
         // refused for waiting callers too: a fiber that waits inside the work of another call would be
         // on the stack of `fly` twice while it sleeps (THE NESTING RULE)
         check_scope_nesting(sync_support.FLIGHT_DO, "single_flight.call");
         ensure_active();
-        started : decimal = sync_support.now();
+        started : double = sync_support.now();
 
         for( ;; ) {
             leader : bool = false;
@@ -106,14 +106,14 @@ class single_flight<t> {
                 return lead(key, current!!, work);
             }
 
-            left : decimal = ms;
+            left : double = ms;
             if(ms >= 0) {
                 left = ms - (sync_support.now() - started);
                 if(left < 0) {
                     left = 0;
                 }
             }
-            outcome : _int64 = sync_support.wait_on(w!!, current!!.waiters, lk, left);
+            outcome : long = sync_support.wait_on(w!!, current!!.waiters, lk, left);
             if(outcome == 2) {
                 throw_cancellation();
             }
@@ -181,8 +181,8 @@ class single_flight<t> {
     }
 
     /** number of keys with a flight in progress */
-    def in_flight() : _int64 {
-        seen : _int64 = 0;
+    def in_flight() : long {
+        seen : long = 0;
         lock(lk) {
             seen = calls.size();
         }

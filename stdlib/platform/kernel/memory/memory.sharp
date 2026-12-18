@@ -10,7 +10,7 @@ mod std.io;
 * An array never changes its length once it is made: growing one is making a longer one with
 * this and putting it where the old one was. `length` must be at least 1.
 */
-def resized(data: object[], length: _int64) : object[] {
+def resized(data: object[], length: long) : object[] {
     asm {
         pushl [data]
         ipushl [length]
@@ -22,7 +22,7 @@ def resized(data: object[], length: _int64) : object[] {
     return data; // not reached: the asm returns the new array
 }
 
-def resized(data: decimal[], length: _int64) : decimal[] {
+def resized(data: double[], length: long) : double[] {
     asm {
         pushl [data]
         ipushl [length]
@@ -34,7 +34,7 @@ def resized(data: decimal[], length: _int64) : decimal[] {
     return data; // not reached: the asm returns the new array
 }
 
-def resized(data: _int8[], length: _int64) : _int8[] {
+def resized(data: char[], length: long) : char[] {
     asm {
         pushl [data]
         ipushl [length]
@@ -46,7 +46,7 @@ def resized(data: _int8[], length: _int64) : _int8[] {
     return data; // not reached: the asm returns the new array
 }
 
-def resized(data: _int16[], length: _int64) : _int16[] {
+def resized(data: short[], length: long) : short[] {
     asm {
         pushl [data]
         ipushl [length]
@@ -58,7 +58,7 @@ def resized(data: _int16[], length: _int64) : _int16[] {
     return data; // not reached: the asm returns the new array
 }
 
-def resized(data: _int32[], length: _int64) : _int32[] {
+def resized(data: int[], length: long) : int[] {
     asm {
         pushl [data]
         ipushl [length]
@@ -70,7 +70,7 @@ def resized(data: _int32[], length: _int64) : _int32[] {
     return data; // not reached: the asm returns the new array
 }
 
-def resized(data: _int64[], length: _int64) : _int64[] {
+def resized(data: long[], length: long) : long[] {
     asm {
         pushl [data]
         ipushl [length]
@@ -82,7 +82,7 @@ def resized(data: _int64[], length: _int64) : _int64[] {
     return data; // not reached: the asm returns the new array
 }
 
-def resized(data: _uint8[], length: _int64) : _uint8[] {
+def resized(data: uchar[], length: long) : uchar[] {
     asm {
         pushl [data]
         ipushl [length]
@@ -94,7 +94,7 @@ def resized(data: _uint8[], length: _int64) : _uint8[] {
     return data; // not reached: the asm returns the new array
 }
 
-def resized(data: _uint16[], length: _int64) : _uint16[] {
+def resized(data: ushort[], length: long) : ushort[] {
     asm {
         pushl [data]
         ipushl [length]
@@ -106,7 +106,7 @@ def resized(data: _uint16[], length: _int64) : _uint16[] {
     return data; // not reached: the asm returns the new array
 }
 
-def resized(data: _uint32[], length: _int64) : _uint32[] {
+def resized(data: uint[], length: long) : uint[] {
     asm {
         pushl [data]
         ipushl [length]
@@ -118,7 +118,7 @@ def resized(data: _uint32[], length: _int64) : _uint32[] {
     return data; // not reached: the asm returns the new array
 }
 
-def resized(data: _uint64[], length: _int64) : _uint64[] {
+def resized(data: ulong[], length: long) : ulong[] {
     asm {
         pushl [data]
         ipushl [length]
@@ -143,7 +143,7 @@ def resized(data: _uint64[], length: _int64) : _uint64[] {
 * program's feet. (`dest` is written, and the compiler knows that.) If this
 * ever has to change, change `find_read_only_arguments` in that file too.
 */
-def memcopy(src: object[], dest: object[],  dest_start: _int32, src_start: _int32, src_end: _int32) {
+def memcopy(src: object[], dest: object[],  dest_start: int, src_start: int, src_end: int) {
     asm {
         pushl [dest]
         pushl [src]
@@ -154,7 +154,7 @@ def memcopy(src: object[], dest: object[],  dest_start: _int32, src_start: _int3
     }
 }
 
-def memcopy(src: decimal[], dest: decimal[],  dest_start: _int32, src_start: _int32, src_end: _int64) {
+def memcopy(src: double[], dest: double[],  dest_start: int, src_start: int, src_end: long) {
     asm {
         pushl [dest]
         pushl [src]
@@ -165,7 +165,7 @@ def memcopy(src: decimal[], dest: decimal[],  dest_start: _int32, src_start: _in
     }
 }
 
-def memcopy(src: _int8[], dest: _int8[],  dest_start: _int32, src_start: _int32, src_end: _int32) {
+def memcopy(src: char[], dest: char[],  dest_start: int, src_start: int, src_end: int) {
     asm {
         pushl [dest]
         pushl [src]
@@ -176,7 +176,7 @@ def memcopy(src: _int8[], dest: _int8[],  dest_start: _int32, src_start: _int32,
     }
 }
 
-def memcopy(src: _int16[], dest: _int16[],  dest_start: _int32, src_start: _int32, src_end: _int32) {
+def memcopy(src: short[], dest: short[],  dest_start: int, src_start: int, src_end: int) {
     asm {
         pushl [dest]
         pushl [src]
@@ -187,7 +187,7 @@ def memcopy(src: _int16[], dest: _int16[],  dest_start: _int32, src_start: _int3
     }
 }
 
-def memcopy(src: _int32[], dest: _int32[],  dest_start: _int32, src_start: _int32, src_end: _int32) {
+def memcopy(src: int[], dest: int[],  dest_start: int, src_start: int, src_end: int) {
     asm {
         pushl [dest]
         pushl [src]
@@ -198,7 +198,7 @@ def memcopy(src: _int32[], dest: _int32[],  dest_start: _int32, src_start: _int3
     }
 }
 
-def memcopy(src: _int64[], dest: _int64[],  dest_start: _int32, src_start: _int32, src_end: _int32) {
+def memcopy(src: long[], dest: long[],  dest_start: int, src_start: int, src_end: int) {
     asm {
         pushl [dest]
         pushl [src]
@@ -209,7 +209,7 @@ def memcopy(src: _int64[], dest: _int64[],  dest_start: _int32, src_start: _int3
     }
 }
 
-def memcopy(src: _uint8[], dest: _uint8[],  dest_start: _int32, src_start: _int32, src_end: _int32) {
+def memcopy(src: uchar[], dest: uchar[],  dest_start: int, src_start: int, src_end: int) {
     asm {
         pushl [dest]
         pushl [src]
@@ -220,7 +220,7 @@ def memcopy(src: _uint8[], dest: _uint8[],  dest_start: _int32, src_start: _int3
     }
 }
 
-def memcopy(src: _uint16[], dest: _uint16[],  dest_start: _int32, src_start: _int32, src_end: _int32) {
+def memcopy(src: ushort[], dest: ushort[],  dest_start: int, src_start: int, src_end: int) {
     asm {
         pushl [dest]
         pushl [src]
@@ -231,7 +231,7 @@ def memcopy(src: _uint16[], dest: _uint16[],  dest_start: _int32, src_start: _in
     }
 }
 
-def memcopy(src: _uint32[], dest: _uint32[],  dest_start: _int32, src_start: _int32, src_end: _int32) {
+def memcopy(src: uint[], dest: uint[],  dest_start: int, src_start: int, src_end: int) {
     asm {
         pushl [dest]
         pushl [src]
@@ -242,7 +242,7 @@ def memcopy(src: _uint32[], dest: _uint32[],  dest_start: _int32, src_start: _in
     }
 }
 
-def memcopy(src: _uint64[], dest: _uint64[],  dest_start: _int32, src_start: _int32, src_end: _int32) {
+def memcopy(src: ulong[], dest: ulong[],  dest_start: int, src_start: int, src_end: int) {
     asm {
         pushl [dest]
         pushl [src]
@@ -253,7 +253,7 @@ def memcopy(src: _uint64[], dest: _uint64[],  dest_start: _int32, src_start: _in
     }
 }
 
-def copy(src: object, src_start: _int32, src_end: _int32) : object? {
+def copy(src: object, src_start: int, src_end: int) : object? {
     asm {
         pushl [src]
         ipushl [src_start]
@@ -267,7 +267,7 @@ def copy(src: object, src_start: _int32, src_end: _int32) : object? {
     return null; // to satisfy the compiler
 }
 
-def copy(src: decimal[], src_start: _int32, src_end: _int32) : decimal[]? {
+def copy(src: double[], src_start: int, src_end: int) : double[]? {
     asm {
         pushl [src]
         ipushl [src_start]
@@ -280,7 +280,7 @@ def copy(src: decimal[], src_start: _int32, src_end: _int32) : decimal[]? {
     return null; // to satisfy the compiler
 }
 
-def copy(src: _int8[], src_start: _int32, src_end: _int32) : _int8[]? {
+def copy(src: char[], src_start: int, src_end: int) : char[]? {
     asm {
         pushl [src]
         ipushl [src_start]
@@ -293,7 +293,7 @@ def copy(src: _int8[], src_start: _int32, src_end: _int32) : _int8[]? {
     return null; // to satisfy the compiler
 }
 
-def copy(src: _int16[], src_start: _int32, src_end: _int32) : _int16[]? {
+def copy(src: short[], src_start: int, src_end: int) : short[]? {
     asm {
         pushl [src]
         ipushl [src_start]
@@ -306,7 +306,7 @@ def copy(src: _int16[], src_start: _int32, src_end: _int32) : _int16[]? {
     return null; // to satisfy the compiler
 }
 
-def copy(src: _int32[], src_start: _int32, src_end: _int32) : _int32[]? {
+def copy(src: int[], src_start: int, src_end: int) : int[]? {
     asm {
         pushl [src]
         ipushl [src_start]
@@ -319,7 +319,7 @@ def copy(src: _int32[], src_start: _int32, src_end: _int32) : _int32[]? {
     return null; // to satisfy the compiler
 }
 
-def copy(src: _uint8[], src_start: _int32, src_end: _int32) : _uint8[]? {
+def copy(src: uchar[], src_start: int, src_end: int) : uchar[]? {
     asm {
         pushl [src]
         ipushl [src_start]
@@ -332,7 +332,7 @@ def copy(src: _uint8[], src_start: _int32, src_end: _int32) : _uint8[]? {
     return null; // to satisfy the compiler
 }
 
-def copy(src: _uint16[], src_start: _int32, src_end: _int32) : _uint16[]? {
+def copy(src: ushort[], src_start: int, src_end: int) : ushort[]? {
     asm {
         pushl [src]
         ipushl [src_start]
@@ -345,7 +345,7 @@ def copy(src: _uint16[], src_start: _int32, src_end: _int32) : _uint16[]? {
     return null; // to satisfy the compiler
 }
 
-def copy(src: _uint32[], src_start: _int32, src_end: _int32) : _uint32[]? {
+def copy(src: uint[], src_start: int, src_end: int) : uint[]? {
     asm {
         pushl [src]
         ipushl [src_start]
@@ -358,7 +358,7 @@ def copy(src: _uint32[], src_start: _int32, src_end: _int32) : _uint32[]? {
     return null; // to satisfy the compiler
 }
 
-def copy(src: _uint64[], src_start: _int32, src_end: _int32) : _uint64[]? {
+def copy(src: ulong[], src_start: int, src_end: int) : ulong[]? {
     asm {
         pushl [src]
         ipushl [src_start]
@@ -371,7 +371,7 @@ def copy(src: _uint64[], src_start: _int32, src_end: _int32) : _uint64[]? {
     return null; // to satisfy the compiler
 }
 
-def copy(src: _int64[], src_start: _int32, src_end: _int32) : _int64[]? {
+def copy(src: long[], src_start: int, src_end: int) : long[]? {
     asm {
         pushl [src]
         ipushl [src_start]
@@ -386,9 +386,9 @@ def copy(src: _int64[], src_start: _int32, src_end: _int32) : _int64[]? {
 
 
 
-// ---- arrays of bool (the items are one byte each, like _uint8): what list<bool> needs
+// ---- arrays of bool (the items are one byte each, like uchar): what list<bool> needs
 
-def resized(data: bool[], length: _int64) : bool[] {
+def resized(data: bool[], length: long) : bool[] {
     asm {
         pushl [data]
         ipushl [length]
@@ -400,7 +400,7 @@ def resized(data: bool[], length: _int64) : bool[] {
     return data; // not reached: the asm returns the new array
 }
 
-def copy(src: bool[], src_start: _int32, src_end: _int32) : bool[]? {
+def copy(src: bool[], src_start: int, src_end: int) : bool[]? {
     asm {
         pushl [src]
         ipushl [src_start]
@@ -413,7 +413,7 @@ def copy(src: bool[], src_start: _int32, src_end: _int32) : bool[]? {
     return null; // to satisfy the compiler
 }
 
-def memcopy(src: bool[], dest: bool[],  dest_start: _int32, src_start: _int32, src_end: _int32) {
+def memcopy(src: bool[], dest: bool[],  dest_start: int, src_start: int, src_end: int) {
     asm {
         pushl [dest]
         pushl [src]

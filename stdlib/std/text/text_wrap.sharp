@@ -25,23 +25,23 @@ import ( std.io )
 class text_wrap {
 
     /** Throws illegal_argument_exception unless the width is at least 1. */
-    private static def check_width(width: decimal) {
+    private static def check_width(width: double) {
         if(width < 1)
             throw new illegal_argument_exception("the width must be at least 1, but was " + number_format.integer(width));
     }
 
     /** Appends the lines of one paragraph (text without paragraph breaks) to `lines`. */
-    private static def wrap_into(lines: list<string>, text: string, width: decimal) {
+    private static def wrap_into(lines: list<string>, text: string, width: double) {
         words := text.split_whitespace();
-        count : decimal = sizeof(words);
+        count : double = sizeof(words);
         line := new char_buffer();
 
-        for(w : decimal = 0; w < count; w++) {
+        for(w : double = 0; w < count; w++) {
             word := words[w];
-            len : decimal = sizeof(word.data);
+            len : double = sizeof(word.data);
 
             // does the word fit on the current line (after a space, if the line has words)?
-            needed : decimal = line.length() == 0 ? len : line.length() + 1 + len;
+            needed : double = line.length() == 0 ? len : line.length() + 1 + len;
             if(needed <= width) {
                 if(line.length() > 0) line.append_char(' ');
                 line.append(word);
@@ -51,7 +51,7 @@ class text_wrap {
                     line.clear();
                 }
                 // a word wider than a whole line is cut into full-width pieces
-                start : decimal = 0;
+                start : double = 0;
                 while(len - start > width) {
                     lines.add(new string(word.data!!, start, start + width));
                     start += width;
@@ -75,9 +75,9 @@ class text_wrap {
      * Throws illegal_argument_exception if width is less than 1.
      */
     static def wrap(text: string, width: int): string[] {
-        check_width(width.value);
+        check_width(width);
         lines := new list<string>();
-        wrap_into(lines, text, width.value);
+        wrap_into(lines, text, width);
         return to_array(lines);
     }
 
@@ -88,16 +88,16 @@ class text_wrap {
      * Throws illegal_argument_exception if width is less than 1.
      */
     static def wrap_paragraphs(text: string, width: int): string[] {
-        check_width(width.value);
+        check_width(width);
         lines := new list<string>();
         source := text.lines();
-        count : decimal = sizeof(source);
+        count : double = sizeof(source);
 
         paragraph := new char_buffer();
-        pending_break : decimal = 0;            // an empty line was seen since the last paragraph
-        for(i : decimal = 0; i <= count; i++) {
+        pending_break : double = 0;            // an empty line was seen since the last paragraph
+        for(i : double = 0; i <= count; i++) {
             // (i == count is one extra round to write the last paragraph)
-            at_break : decimal = 1;
+            at_break : double = 1;
             if(i < count) at_break = source[i].is_blank();
 
             if(!at_break) {
@@ -106,7 +106,7 @@ class text_wrap {
             } else {
                 if(paragraph.length() > 0) {
                     if(pending_break && !lines.is_empty()) lines.add("");
-                    wrap_into(lines, paragraph.build(), width.value);
+                    wrap_into(lines, paragraph.build(), width);
                     paragraph.clear();
                     pending_break = 0;
                 }
@@ -135,16 +135,16 @@ class text_wrap {
      * character of room after the longer prefix.
      */
     static def fill(text: string, width: int, first_prefix: string, rest_prefix: string): string {
-        first_len : decimal = sizeof(first_prefix.data);
-        rest_len : decimal = sizeof(rest_prefix.data);
-        longest : decimal = first_len > rest_len ? first_len : rest_len;
-        room : decimal = width.value - longest;
+        first_len : double = sizeof(first_prefix.data);
+        rest_len : double = sizeof(rest_prefix.data);
+        longest : double = first_len > rest_len ? first_len : rest_len;
+        room : double = width - longest;
         check_width(room);
 
         lines := wrap(text, room);
-        count : decimal = sizeof(lines);
+        count : double = sizeof(lines);
         out := new char_buffer();
-        for(i : decimal = 0; i < count; i++) {
+        for(i : double = 0; i < count; i++) {
             if(i > 0) out.append_char('\n');
             if(i == 0) out.append(first_prefix);
             else out.append(rest_prefix);
@@ -160,9 +160,9 @@ class text_wrap {
      */
     static def indent(text: string, prefix: string): string {
         lines := text.lines();
-        count : decimal = sizeof(lines);
+        count : double = sizeof(lines);
         out := new char_buffer();
-        for(i : decimal = 0; i < count; i++) {
+        for(i : double = 0; i < count; i++) {
             if(i > 0) out.append_char('\n');
             if(sizeof(lines[i].data) > 0) {
                 out.append(prefix);
@@ -177,7 +177,7 @@ class text_wrap {
      * (It has its own name because indent(text, 3) would be ambiguous: a number also converts to a string.)
      */
     static def indent_by(text: string, spaces: int): string {
-        return indent(text, character.repeat(32, spaces.value));
+        return indent(text, character.repeat(32, spaces));
     }
 
     /**
@@ -189,21 +189,21 @@ class text_wrap {
      */
     static def dedent(text: string): string {
         lines := text.lines();
-        count : decimal = sizeof(lines);
+        count : double = sizeof(lines);
 
         // the smallest indentation of any non-blank line
-        shared : decimal = -1;
-        for(i : decimal = 0; i < count; i++) {
+        shared : double = -1;
+        for(i : double = 0; i < count; i++) {
             line := lines[i];
             if(!line.is_blank()) {
-                depth : decimal = line.index_of_none(" \t");
+                depth : double = line.index_of_none(" \t");
                 if(shared < 0 || depth < shared) shared = depth;
             }
         }
         if(shared < 0) shared = 0;
 
         out := new char_buffer();
-        for(i : decimal = 0; i < count; i++) {
+        for(i : double = 0; i < count; i++) {
             if(i > 0) out.append_char('\n');
             line := lines[i];
             if(!line.is_blank()) out.append(line.drop(shared));
@@ -212,11 +212,11 @@ class text_wrap {
     }
 
     /** The length of the longest line of the text (0 for ""). */
-    static def max_line_length(text: string): decimal {
+    static def max_line_length(text: string): double {
         lines := text.lines();
-        count : decimal = sizeof(lines);
-        longest : decimal = 0;
-        for(i : decimal = 0; i < count; i++) {
+        count : double = sizeof(lines);
+        longest : double = 0;
+        for(i : double = 0; i < count; i++) {
             if(sizeof(lines[i].data) > longest) longest = sizeof(lines[i].data);
         }
         return longest;

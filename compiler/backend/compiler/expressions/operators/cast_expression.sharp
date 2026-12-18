@@ -37,10 +37,10 @@ import (
  *
  *      C++ comparison: primary/cast_expression.cpp.
  */
-def analyse_cast(context: analysis_context, node: _int64) : bound_expression {
+def analyse_cast(context: analysis_context, node: long) : bound_expression {
     tree : syntax_tree = context.tree;
-    value_node : _int64 = tree.first_child!![node];
-    type_node : _int64 = tree.child_of_kind(node, N_TYPE);
+    value_node : long = tree.first_child!![node];
+    type_node : long = tree.child_of_kind(node, N_TYPE);
     if(value_node < 0 || type_node < 0) { return new bound_error(context.unit, node, context.session.types.error_type); }
 
     wanted := resolve_type_at(context, type_node);
@@ -70,7 +70,7 @@ def analyse_cast(context: analysis_context, node: _int64) : bound_expression {
 
 /**
  * `o as T[]` in a body of a generic class, in an instance where `T` is a
- * function type (`list<(decimal)(decimal)>`). Written directly, `o as fn[]`
+ * function type (`list<(double)(double)>`). Written directly, `o as fn[]`
  * is E0412 (explicit_conversion.sharp). But here the programmer wrote no
  * such cast - the library's `list.to_array()` did, for every `T` - and every
  * body of every instance is analysed (4.1): refusing it would make every
@@ -81,21 +81,21 @@ def analyse_cast(context: analysis_context, node: _int64) : bound_expression {
  * the C++ compiler, which compiles a function of an instance only when it is
  * called, refuses the call of `to_array` there.]
  */
-def is_instance_cast_to_function_array(context: analysis_context, how: conversion, type_node: _int64) : _int64 {
+def is_instance_cast_to_function_array(context: analysis_context, how: conversion, type_node: long) : long {
     if(how.problem != WHY_NOT_CASTABLE || how.to.kind != RT_FUNCTION || how.to.is_array == 0) { return 0; }
     if(context.environment == null) { return 0; }
     return mentions_type_parameter(written_type_at(context, type_node));
 }
 
-/** does a written type name a type parameter anywhere (`T[]`, `list<T>`, `(T)(decimal)`)? */
-def mentions_type_parameter(written: sharp_type) : _int64 {
+/** does a written type name a type parameter anywhere (`T[]`, `list<T>`, `(T)(double)`)? */
+def mentions_type_parameter(written: sharp_type) : long {
     if(written.form == TYPE_NAMED) {
         if(written.declaration != null && written.declaration!!.kind == D_TYPE_PARAMETER) { return 1; }
-        for(i : _int64 = 0; i < written.arguments.size(); i++) {
+        for(i : long = 0; i < written.arguments.size(); i++) {
             if(mentions_type_parameter(written.arguments.at(i))) { return 1; }
         }
     } else if(written.form == TYPE_FUNCTION) {
-        for(i : _int64 = 0; i < written.parameters.size(); i++) {
+        for(i : long = 0; i < written.parameters.size(); i++) {
             if(mentions_type_parameter(written.parameters.at(i))) { return 1; }
         }
         if(written.result != null) { return mentions_type_parameter(written.result!!); }
@@ -104,7 +104,7 @@ def mentions_type_parameter(written: sharp_type) : _int64 {
 }
 
 /** E0412, with the reason and the thing to write instead */
-def report_impossible_cast(context: analysis_context, value: bound_expression, how: conversion, node: _int64, type_node: _int64) {
+def report_impossible_cast(context: analysis_context, value: bound_expression, how: conversion, node: long, type_node: long) {
     from : resolved_type = how.from;
     to : resolved_type = how.to;
     written := source_text_of(context, value.node);
@@ -131,7 +131,7 @@ def report_impossible_cast(context: analysis_context, value: bound_expression, h
         // "abc" as string - refused by the C++ compiler too ("cannot cast `string_literal`")
         d := problem_at(context, "E0412", "a text literal cannot be cast to `" + to.to_text() + "`", node);
         d.with_label("a cast does not build an object");
-        d.with_note("a text literal is an `_int8[]`, an array of characters; a `string` is an object that is BUILT from one");
+        d.with_note("a text literal is an `char[]`, an array of characters; a `string` is an object that is BUILT from one");
         if(to == context.session.string_type()) {
             d.with_help("build the string: `new string(" + written + ")` - or leave the cast out where a `string` is expected: the literal becomes one by itself");
         }
@@ -171,11 +171,11 @@ def report_impossible_cast(context: analysis_context, value: bound_expression, h
 }
 
 /**
- * E0412 for a number object (`char`, `int` ...) cast to a plain number: the
+ * E0412 for a number object (`char_ref`, `int_ref` ...) cast to a plain number: the
  * number is its `value` field. When that field already is the type asked
  * for, `.value` alone is the fix and the cast goes. Otherwise the field is
  * cast - and for an operation (`(c - 32)`) the parts are first given a name:
- * `(c - 32).value as _int16` makes the C++ compiler crash, and a fix must
+ * `(c - 32).value as short` makes the C++ compiler crash, and a fix must
  * build with the toolchain there is (tests/helps).
  */
 def add_read_the_number(context: analysis_context, d: diagnostic, value: bound_expression, operand: string, to: resolved_type) {

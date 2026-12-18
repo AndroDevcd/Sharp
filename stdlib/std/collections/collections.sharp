@@ -17,7 +17,7 @@ mod std.collections;
  * The source is any collection (`loopable<T>`): a list, a linked_list, a
  * deque, a hash_set, a tree_set ... It is never changed.
  *
- * Limitation: T has to be an object type; native `decimal` cannot be used.
+ * Limitation: T has to be an object type; native `double` cannot be used.
  */
 class collections<T base _object_> {
 
@@ -26,10 +26,10 @@ class collections<T base _object_> {
         result := new list<T>();
         outer := lists.get_elements();
         if(outer == null) return result;
-        for(i : _int64 = 0; i < sizeof(outer); i++) {
+        for(i : long = 0; i < sizeof(outer); i++) {
             inner := outer[i];
-            n : _int64 = inner.size();
-            for(j : _int64 = 0; j < n; j++)
+            n : long = inner.size();
+            for(j : long = 0; j < n; j++)
                 result.add(inner.at(j));
         }
         return result;
@@ -42,7 +42,7 @@ class collections<T base _object_> {
      * @throws illegal_argument_exception when size is not positive
      */
     static def chunked(source: loopable<T>, size: int) : list<list<T> > {
-        if(size.value <= 0)
+        if(size <= 0)
             throw new illegal_argument_exception("collections.chunked: size must be positive, got $size");
 
         result := new list<list<T> >();
@@ -50,9 +50,9 @@ class collections<T base _object_> {
         if(items == null) return result;
 
         chunk := new list<T>();
-        for(i : _int64 = 0; i < sizeof(items); i++) {
+        for(i : long = 0; i < sizeof(items); i++) {
             chunk.add(items[i]);
-            if(chunk.size() == size.value) {
+            if(chunk.size() == size) {
                 result.add(chunk);
                 chunk = new list<T>();
             }
@@ -69,16 +69,16 @@ class collections<T base _object_> {
      * @throws illegal_argument_exception when size is not positive
      */
     static def windowed(source: loopable<T>, size: int) : list<list<T> > {
-        if(size.value <= 0)
+        if(size <= 0)
             throw new illegal_argument_exception("collections.windowed: size must be positive, got $size");
 
         result := new list<list<T> >();
         items := source.get_elements();
         if(items == null) return result;
 
-        for(start : _int64 = 0; start + size.value <= sizeof(items); start++) {
+        for(start : long = 0; start + size <= sizeof(items); start++) {
             window := new list<T>();
-            for(i : _int64 = 0; i < size.value; i++)
+            for(i : long = 0; i < size; i++)
                 window.add(items[start + i]);
             result.add(window);
         }

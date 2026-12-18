@@ -51,7 +51,7 @@ class offset_date_time {
      * year-month-day hour:minute:second.nano at `offset`.
      * @throws date_time_exception when a field is out of range
      */
-    static def of(year: decimal, month_number: decimal, day: decimal, hour: decimal, minute: decimal, second: decimal, nano: decimal,
+    static def of(year: double, month_number: double, day: double, hour: double, minute: double, second: double, nano: double,
                   offset: zone_offset): offset_date_time {
         return new offset_date_time(date_time.of(year, month_number, day, hour, minute, second, nano), offset);
     }
@@ -84,17 +84,17 @@ class offset_date_time {
     /** the offset from UTC */
     def offset(): zone_offset { return offset_part; }
 
-    def year(): decimal { return local_part.year(); }
-    def month_value(): decimal { return local_part.month_value(); }
-    def day(): decimal { return local_part.day(); }
+    def year(): double { return local_part.year(); }
+    def month_value(): double { return local_part.month_value(); }
+    def day(): double { return local_part.day(); }
     def day_of_week(): day_of_week { return local_part.day_of_week(); }
-    def hour(): decimal { return local_part.hour(); }
-    def minute(): decimal { return local_part.minute(); }
-    def second(): decimal { return local_part.second(); }
-    def nano(): decimal { return local_part.nano(); }
+    def hour(): double { return local_part.hour(); }
+    def minute(): double { return local_part.minute(); }
+    def second(): double { return local_part.second(); }
+    def nano(): double { return local_part.nano(); }
 
     /** whole seconds from 1970-01-01T00:00:00Z to this moment (negative before) */
-    def to_epoch_second(): decimal {
+    def to_epoch_second(): double {
         return local_part.to_epoch_second(offset_part);
     }
 
@@ -120,7 +120,7 @@ class offset_date_time {
         if(offset == offset_part) {
             return self;
         }
-        difference : decimal = offset.total_seconds() - offset_part.total_seconds();
+        difference : double = offset.total_seconds() - offset_part.total_seconds();
         return new offset_date_time(local_part.plus_seconds(difference), offset);
     }
 
@@ -140,12 +140,12 @@ class offset_date_time {
     def minus(amount: duration): offset_date_time { return new offset_date_time(local_part.minus(amount), offset_part); }
     def plus(amount: period): offset_date_time { return new offset_date_time(local_part.plus(amount), offset_part); }
     def minus(amount: period): offset_date_time { return new offset_date_time(local_part.minus(amount), offset_part); }
-    def plus_days(days: decimal): offset_date_time { return new offset_date_time(local_part.plus_days(days), offset_part); }
-    def plus_months(months: decimal): offset_date_time { return new offset_date_time(local_part.plus_months(months), offset_part); }
-    def plus_years(years: decimal): offset_date_time { return new offset_date_time(local_part.plus_years(years), offset_part); }
-    def plus_hours(hours: decimal): offset_date_time { return new offset_date_time(local_part.plus_hours(hours), offset_part); }
-    def plus_minutes(minutes: decimal): offset_date_time { return new offset_date_time(local_part.plus_minutes(minutes), offset_part); }
-    def plus_seconds(seconds: decimal): offset_date_time { return new offset_date_time(local_part.plus_seconds(seconds), offset_part); }
+    def plus_days(days: double): offset_date_time { return new offset_date_time(local_part.plus_days(days), offset_part); }
+    def plus_months(months: double): offset_date_time { return new offset_date_time(local_part.plus_months(months), offset_part); }
+    def plus_years(years: double): offset_date_time { return new offset_date_time(local_part.plus_years(years), offset_part); }
+    def plus_hours(hours: double): offset_date_time { return new offset_date_time(local_part.plus_hours(hours), offset_part); }
+    def plus_minutes(minutes: double): offset_date_time { return new offset_date_time(local_part.plus_minutes(minutes), offset_part); }
+    def plus_seconds(seconds: double): offset_date_time { return new offset_date_time(local_part.plus_seconds(seconds), offset_part); }
 
     /** the exact time from this moment to `other` (the offsets may differ) */
     def until(other: offset_date_time): duration {
@@ -157,7 +157,7 @@ class offset_date_time {
     // ------------------------------------------------------------------
 
     /** -1 when this moment is before `other`, 0 when it is the same moment, 1 when after */
-    def compare_to(other: offset_date_time): decimal {
+    def compare_to(other: offset_date_time): double {
         return to_instant().compare_to(other.to_instant());
     }
 
@@ -180,7 +180,7 @@ class offset_date_time {
     def operator-(amount: duration): offset_date_time { return minus(amount); }
 
     /** a hash that is the same for values that are the same moment */
-    override def hash_code() : _int64 {
+    override def hash_code() : long {
         return to_instant().hash_code();
     }
 

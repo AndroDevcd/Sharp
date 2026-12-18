@@ -46,12 +46,12 @@ class HoverModelTest {
     fun aFunctionCallShowsItsSignatureItsTypeItsOwnerAndWhereItIsDeclared() {
         val info = hover("names.size", 6)!!
         assertEquals("function", info.kind)
-        assertEquals("def size() : _int64", info.definition.replace("public ", ""))
-        assertEquals("_int64", info.type)
+        assertEquals("def size() : long", info.definition.replace("public ", ""))
+        assertEquals("long", info.type)
         assertEquals("std#list", info.memberOf)
         assertEquals("std", info.module)
         assertTrue(info.declaredIn!!, info.declaredIn!!.startsWith("list.sharp:"))
-        assertEquals("function size : _int64", info.hint)
+        assertEquals("function size : long", info.hint)
     }
 
     @Test
@@ -74,7 +74,7 @@ class HoverModelTest {
     fun aVariableAndAParameter() {
         val local = hover("count;", 2)!!
         assertEquals("local variable", local.kind)
-        assertEquals("count : _int64", local.definition)
+        assertEquals("count : long", local.definition)
         assertEquals("function `probe`", local.memberOf)
         assertTrue(local.declaredIn!!.startsWith("shop.sharp:"))
 
@@ -138,9 +138,9 @@ class HoverModelTest {
         val info = hover("def summary", 6)!!
         assertEquals("function", info.kind)
         assertEquals("def summary() : string", info.definition)
-        val field = hover("pages : _int64", 1)!!
+        val field = hover("pages : long", 1)!!
         assertEquals("field", field.kind)
-        assertEquals("pages : _int64", field.definition)
+        assertEquals("pages : long", field.definition)
     }
 
     @Test
@@ -164,7 +164,7 @@ class HoverModelTest {
     fun theTextIsEscapedAndHasTheParts() {
         val html = HoverHtml.page(hover("names.size", 6)!!)
         assertTrue(html, html.contains("<div class='definition'><pre>"))
-        assertTrue(html, html.contains("<b>Type:</b> <code>_int64</code>"))
+        assertTrue(html, html.contains("<b>Type:</b> <code>long</code>"))
         assertTrue(html, html.contains("<b>Member of:</b> <code>std#list</code>"))
         assertTrue(html, html.contains("<b>Module:</b> <code>std</code>"))
         val generic = HoverHtml.page(hover("names.size", 2)!!)

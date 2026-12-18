@@ -40,7 +40,7 @@ def write_definitions(w: json_writer, job: declaration_job, prog: sharp_program)
     definitions := definitions_in_order(prog.components);
     w.key(KEY_DEFINITIONS);
     w.begin_array();
-    for(i : _int64 = 0; i < definitions.size(); i++) {
+    for(i : long = 0; i < definitions.size(); i++) {
         w.line();
         write_definition(w, job, definitions.at(i));
     }
@@ -69,7 +69,7 @@ private def write_definition(w: json_writer, job: declaration_job, definition: t
  * the compiler has put `replaceable_in_single` in its place and marked the
  * definition (backend/compiler/components/definitions.sharp, `keep_in_library`).
  */
-private def is_replaceable(definition: type_definition) : _int64 {
+private def is_replaceable(definition: type_definition) : long {
     if(definition.kept_by_library == 1) { return 1; }
     if(definition.value == null || definition.value!!.kind != BX_CALL) { return 0; }
     written : sharp_function? = (definition.value!! as bound_call).function.blueprint;

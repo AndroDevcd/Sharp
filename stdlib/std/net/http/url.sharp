@@ -27,14 +27,14 @@ import ( std.io )
 class url {
     scheme : string = "http";
     host : string = "";
-    port : _int64 = 80;
+    port : long = 80;
     path : string = "/";
     query : string = "";
 
     static def parse(text: string) : url {
         made := new url();
         whole : string = io_strings.trim(text);
-        cut : _int64 = io_strings.index_of_text(whole, "://", 0) as _int64;
+        cut : long = io_strings.index_of_text(whole, "://", 0) as long;
         if(cut <= 0) { throw new illegal_argument_exception("`" + text + "` is not a web address: it has to start with http:// or https://"); }
         made.scheme = io_strings.to_lower(io_strings.slice(whole, 0, cut));
         if(made.scheme != "http" && made.scheme != "https") {
@@ -44,22 +44,22 @@ class url {
         if(made.scheme == "https") { made.port = 443; }
 
         // the host (and port) end where the path, the query or the fragment begins
-        start : _int64 = cut + 3;
-        length : _int64 = sizeof(whole.data);
-        end : _int64 = start;
+        start : long = cut + 3;
+        length : long = sizeof(whole.data);
+        end : long = start;
         while(end < length) {
-            ch : _int64 = whole.data!![end];
+            ch : long = whole.data!![end];
             if(ch == '/' || ch == '?' || ch == '#') { break; }
             end++;
         }
         where : string = io_strings.slice(whole, start, end);
-        at : _int64 = io_strings.last_index_of(where, '@') as _int64;       // "user:password@host": the host is what follows
+        at : long = io_strings.last_index_of(where, '@') as long;       // "user:password@host": the host is what follows
         if(at >= 0) { where = io_strings.slice_from(where, at + 1); }
-        colon : _int64 = io_strings.last_index_of(where, ':') as _int64;
+        colon : long = io_strings.last_index_of(where, ':') as long;
         if(colon >= 0) {
             number : string = io_strings.slice_from(where, colon + 1);
             if(!io_strings.is_int(number)) { throw new illegal_argument_exception("`" + text + "` is not a web address: `" + number + "` is not a port"); }
-            made.port = io_strings.parse_int(number) as _int64;
+            made.port = io_strings.parse_int(number) as long;
             if(made.port < 1 || made.port > 65535) { throw new illegal_argument_exception("`" + text + "` is not a web address: a port is 1 to 65535"); }
             where = io_strings.slice(where, 0, colon);
         }
@@ -71,9 +71,9 @@ class url {
 
     /** "/a/b?x=1#frag": the path, the query; the fragment is dropped */
     private def take_path_and_query(rest: string) {
-        hash : _int64 = io_strings.index_of(rest, '#') as _int64;
+        hash : long = io_strings.index_of(rest, '#') as long;
         if(hash >= 0) { rest = io_strings.slice(rest, 0, hash); }
-        mark : _int64 = io_strings.index_of(rest, '?') as _int64;
+        mark : long = io_strings.index_of(rest, '?') as long;
         if(mark >= 0) {
             query = io_strings.slice_from(rest, mark + 1);
             rest = io_strings.slice(rest, 0, mark);
@@ -123,10 +123,10 @@ class url {
      */
     /** 1 when a link starts with a scheme ("https://..."): `://` with nothing but the scheme's name before it */
     private static def names_scheme(link: string) : bool {
-        at : _int64 = io_strings.index_of_text(link, "://", 0);
+        at : long = io_strings.index_of_text(link, "://", 0);
         if(at <= 0) { return false; }
-        for(i : _int64 = 0; i < at; i++) {
-            ch : _int64 = link.data!![i];
+        for(i : long = 0; i < at; i++) {
+            ch : long = link.data!![i];
             if(ch == '/' || ch == '?' || ch == '#') { return false; }
         }
         return true;
@@ -141,13 +141,13 @@ class url {
         made.host = host;
         made.port = port;
         if(sizeof(link.data) == 0) { made.path = path; made.query = query; return made; }
-        first : _int64 = link.data!![0];
+        first : long = link.data!![0];
         if(first == '/') {
             made.take_path_and_query(link);
         } else if(first == '?' || first == '#') {
             made.take_path_and_query(path + link);
         } else {
-            slash : _int64 = io_strings.last_index_of(path, '/') as _int64;
+            slash : long = io_strings.last_index_of(path, '/') as long;
             made.take_path_and_query(io_strings.slice(path, 0, slash + 1) + link);
         }
         made.path = remove_dot_segments(made.path);
@@ -159,7 +159,7 @@ class url {
         if(!io_strings.contains(where, "/.")) { return where; }
         parts := io_strings.split(where, '/');
         kept := new list<string>();
-        for(i : _int64 = 0; i < parts.size(); i++) {
+        for(i : long = 0; i < parts.size(); i++) {
             part : string = parts.at(i);
             last : bool = i == parts.size() - 1;
             if(part == ".") { if(last) { kept.add(""); } continue; }

@@ -122,14 +122,14 @@ class image_fixtures {
     }
 
     /** the bytes of the fixture file */
-    static def file(name: string) : _int8[] {
+    static def file(name: string) : char[] {
         text := entries().at(name);
         if(text == null) { throw new illegal_argument_exception("no fixture named " + name); }
         return base64.decode_bytes(text!!)!!;
     }
 
     /** the RGBA pixels the file must decode to (the first frame for a GIF; all frames one after the other for gif_animation) */
-    static def pixels(name: string) : _int8[] {
+    static def pixels(name: string) : char[] {
         text := entries().at(name + ":pixels");
         if(text == null) { throw new illegal_argument_exception("no pixels for the fixture " + name); }
         return base64.decode_bytes(text!!)!!;

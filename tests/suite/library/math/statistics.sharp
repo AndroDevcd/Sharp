@@ -9,17 +9,17 @@ import ( std.testing, std.math )
 
 tests "suite.library.math.statistics" {
     tests "statistics" {
-        data : decimal[];
-        odd : decimal[];
-        lone : decimal[];
-        nothing : decimal[];
-        xs : decimal[];
+        data : double[];
+        odd : double[];
+        lone : double[];
+        nothing : double[];
+        xs : double[];
         before_each {
-            data = new decimal[] { 2, 4, 4, 4, 5, 5, 7, 9 };          // the textbook set: mean 5, std dev 2
-            odd = new decimal[] { 5, 1, 3 };
-            lone = new decimal[] { 42 };
-            nothing = new decimal[0];
-            xs = new decimal[] { 1, 2, 3, 4, 5 };
+            data = new double[] { 2, 4, 4, 4, 5, 5, 7, 9 };          // the textbook set: mean 5, std dev 2
+            odd = new double[] { 5, 1, 3 };
+            lone = new double[] { 42 };
+            nothing = new double[0];
+            xs = new double[] { 1, 2, 3, 4, 5 };
         }
 
         test "count" { expect(statistics.count(data)).should_be(8); }
@@ -38,25 +38,25 @@ tests "suite.library.math.statistics" {
 
         // Kahan summation: ten times 0.1 is exactly 1
         test "compensated sum of ten tenths" {
-            tenths := new decimal[10];
-            for(i : decimal = 0; i < 10; i++) { tenths[i] = 0.1; }
+            tenths := new double[10];
+            for(i : double = 0; i < 10; i++) { tenths[i] = 0.1; }
             expect(statistics.sum(tenths)).should_be(1);
         }
 
         test "median, even count" { expect(statistics.median(data)).should_be(4.5); }
         test "median, odd count" { expect(statistics.median(odd)).should_be(3); }
         test "median of one" { expect(statistics.median(lone)).should_be(42); }
-        test "median of two" { expect(statistics.median(new decimal[] { 1, 2 })).should_be(1.5); }
+        test "median of two" { expect(statistics.median(new double[] { 1, 2 })).should_be(1.5); }
         test "median does not change the array" {
             statistics.median(odd);
             expect(odd[0] * 100 + odd[1] * 10 + odd[2]).should_be(513);
         }
         test "mode" { expect(statistics.mode(data)).should_be(4); }
-        test "mode with a tie is the smallest" { expect(statistics.mode(new decimal[] { 7, 3, 7, 3, 9 })).should_be(3); }
+        test "mode with a tie is the smallest" { expect(statistics.mode(new double[] { 7, 3, 7, 3, 9 })).should_be(3); }
         test "mode when all differ is the smallest" { expect(statistics.mode(odd)).should_be(1); }
 
         test "sorted" {
-            ordered := statistics.sorted(new decimal[] { 5, 0 - 1, 3.5, 0, 5, 2 });
+            ordered := statistics.sorted(new double[] { 5, 0 - 1, 3.5, 0, 5, 2 });
             expect(ordered[0]).named("[0]").should_be(0 - 1);
             expect(ordered[1]).named("[1]").should_be(0);
             expect(ordered[2]).named("[2]").should_be(2);
@@ -67,39 +67,39 @@ tests "suite.library.math.statistics" {
         test "sorted of nothing" { expect(sizeof(statistics.sorted(nothing))).should_be(0); }
         // a longer, descending run: 100 .. 1 must come back as 1 .. 100
         test "sorted 100 values" {
-            falling := new decimal[100];
-            for(i : decimal = 0; i < 100; i++) { falling[i] = 100 - i; }
+            falling := new double[100];
+            for(i : double = 0; i < 100; i++) { falling[i] = 100 - i; }
             rising := statistics.sorted(falling);
-            for(i : decimal = 0; i < 100; i++) {
+            for(i : double = 0; i < 100; i++) {
                 expect(rising[i]).named("[" + i + "]").should_be(i + 1);
             }
         }
 
         test "percentile" {
-            quartiles := new decimal[] { 1, 2, 3, 4, 5 };
+            quartiles := new double[] { 1, 2, 3, 4, 5 };
             expect(statistics.percentile(quartiles, 0)).named("percentile 0").should_be(1);
             expect(statistics.percentile(quartiles, 25)).named("percentile 25").should_be(2);
             expect(statistics.percentile(quartiles, 50)).named("percentile 50").should_be(3);
             expect(statistics.percentile(quartiles, 100)).named("percentile 100").should_be(5);
             expect(statistics.percentile(quartiles, 90)).named("percentile 90").should_be_near(4.6, 0.000000000001);
         }
-        test "percentile interpolates" { expect(statistics.percentile(new decimal[] { 10, 20 }, 25)).should_be(12.5); }
+        test "percentile interpolates" { expect(statistics.percentile(new double[] { 10, 20 }, 25)).should_be(12.5); }
         test "percentile of one" { expect(statistics.percentile(lone, 75)).should_be(42); }
 
-        test "geometric_mean" { expect(statistics.geometric_mean(new decimal[] { 2, 8 })).should_be_near(4, 0.000000000001); }
-        test "geometric_mean of three" { expect(statistics.geometric_mean(new decimal[] { 1, 3, 9 })).should_be_near(3, 0.000000000001); }
-        test "harmonic_mean" { expect(statistics.harmonic_mean(new decimal[] { 40, 60 })).should_be_near(48, 0.000000000001); }
+        test "geometric_mean" { expect(statistics.geometric_mean(new double[] { 2, 8 })).should_be_near(4, 0.000000000001); }
+        test "geometric_mean of three" { expect(statistics.geometric_mean(new double[] { 1, 3, 9 })).should_be_near(3, 0.000000000001); }
+        test "harmonic_mean" { expect(statistics.harmonic_mean(new double[] { 40, 60 })).should_be_near(48, 0.000000000001); }
 
-        test "correlation of a rising line" { expect(statistics.correlation(xs, new decimal[] { 2, 4, 6, 8, 10 })).should_be_near(1, 0.000000000001); }
-        test "correlation of a falling line" { expect(statistics.correlation(xs, new decimal[] { 10, 8, 6, 4, 2 })).should_be_near(0 - 1, 0.000000000001); }
-        test "correlation of mixed data" { expect(statistics.correlation(xs, new decimal[] { 2, 1, 4, 3, 5 })).should_be_near(0.8, 0.000000000001); }
-        test "covariance" { expect(statistics.covariance(xs, new decimal[] { 2, 4, 6, 8, 10 })).should_be(4); }
-        test "covariance falling" { expect(statistics.covariance(xs, new decimal[] { 10, 8, 6, 4, 2 })).should_be(0 - 4); }
+        test "correlation of a rising line" { expect(statistics.correlation(xs, new double[] { 2, 4, 6, 8, 10 })).should_be_near(1, 0.000000000001); }
+        test "correlation of a falling line" { expect(statistics.correlation(xs, new double[] { 10, 8, 6, 4, 2 })).should_be_near(0 - 1, 0.000000000001); }
+        test "correlation of mixed data" { expect(statistics.correlation(xs, new double[] { 2, 1, 4, 3, 5 })).should_be_near(0.8, 0.000000000001); }
+        test "covariance" { expect(statistics.covariance(xs, new double[] { 2, 4, 6, 8, 10 })).should_be(4); }
+        test "covariance falling" { expect(statistics.covariance(xs, new double[] { 10, 8, 6, 4, 2 })).should_be(0 - 4); }
         test "z_score above" { expect(statistics.z_score(data, 9)).should_be(2); }
         test "z_score below" { expect(statistics.z_score(data, 4)).should_be(0 - 0.5); }
 
         test "to_array of a list" {
-            boxes := new list<double>();
+            boxes := new list<double_ref>();
             boxes.add(1.5);
             boxes.add(2.5);
             boxes.add(5);
@@ -126,13 +126,13 @@ tests "suite.library.math.statistics" {
             expect_throws<illegal_argument_exception>() { statistics.percentile(data, 0 - 1); };
             expect_throws<illegal_argument_exception>() { statistics.correlation(xs, data); };
             expect_throws<illegal_argument_exception>() { statistics.covariance(xs, data); };
-            expect_throws<illegal_argument_exception>() { statistics.geometric_mean(new decimal[] { 1, 0 }); };
-            expect_throws<illegal_argument_exception>() { statistics.harmonic_mean(new decimal[] { 1, 0 - 2 }); };
+            expect_throws<illegal_argument_exception>() { statistics.geometric_mean(new double[] { 1, 0 }); };
+            expect_throws<illegal_argument_exception>() { statistics.harmonic_mean(new double[] { 1, 0 - 2 }); };
         }
 
         test "constant series throw arithmetic_exception" {
-            expect_throws<arithmetic_exception>() { statistics.correlation(xs, new decimal[] { 3, 3, 3, 3, 3 }); };
-            expect_throws<arithmetic_exception>() { statistics.z_score(new decimal[] { 3, 3 }, 3); };
+            expect_throws<arithmetic_exception>() { statistics.correlation(xs, new double[] { 3, 3, 3, 3, 3 }); };
+            expect_throws<arithmetic_exception>() { statistics.z_score(new double[] { 3, 3 }, 3); };
         }
     }
 

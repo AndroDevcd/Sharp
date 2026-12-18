@@ -96,7 +96,7 @@ tests "suite.library.net.udp" {
 
         test "for real: two shared sockets on one port, a datagram to the group reaches the one that joined" {
             ear := udp_socket.bind_shared(0).set_timeout(1500);
-            port : _int64 = ear.port();
+            port : long = ear.port();
             twin := udp_socket.bind_shared(port).set_timeout(300);
             joined : string = multicast_problem_in() { ear.join_multicast("224.0.0.251"); };
             if(joined != "") {
@@ -154,12 +154,12 @@ tests "suite.library.net.udp" {
         }
 
         test "1200 bytes arrive whole, and unchanged" {
-            raw := new _int8[1200];
-            for(i : _int64 = 0; i < 1200; i++) { raw[i] = i % 251; }
+            raw := new char[1200];
+            for(i : long = 0; i < 1200; i++) { raw[i] = i % 251; }
             mouth!!.send("127.0.0.1", ear!!.port(), raw);
             big := ear!!.receive();
             expect(big.size()).should_be(1200);
-            for(i : _int64 = 0; i < 1200; i++) { expect(big.data[i] & 0xFF).named("byte " + i).should_be(i % 251); }
+            for(i : long = 0; i < 1200; i++) { expect(big.data[i] & 0xFF).named("byte " + i).should_be(i % 251); }
         }
 
         test "an empty datagram is a datagram" {

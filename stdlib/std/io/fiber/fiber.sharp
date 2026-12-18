@@ -10,9 +10,9 @@ class fiber { // Thread 1mb fiber 6kb <starting size>
    private fiber() {}
 
    name : string = "";
-   id : _int64 = -1;
+   id : long = -1;
    excuse main : (object[])(int);
-   exit_val : _int64 = 0;
+   exit_val : long = 0;
    bound_thread : thread?;
 
    fiber(name : string, main : (object[])(int)) {
@@ -31,22 +31,22 @@ class fiber { // Thread 1mb fiber 6kb <starting size>
          id = vm.start_fiber(self, bound_thread, args, fiber_main).value;
    }
 
-   def suspend() : int {
+   def suspend() : int_ref {
       return vm.suspend_fiber(self);
    }
 
-   def unsuspend() : int {
+   def unsuspend() : int_ref {
       return vm.unsuspend_fiber(self);
    }
 
-   def kill() : int {
+   def kill() : int_ref {
       result := vm.kill_fiber(self);
       if(result == 0)
          id = -1;
       return result;
    }
 
-   def bind(t: thread) : int {
+   def bind(t: thread) : int_ref {
       result := vm.bind_fiber(self, t);
       if(result == 0)
          bound_thread = t;
@@ -61,7 +61,7 @@ class fiber { // Thread 1mb fiber 6kb <starting size>
       }
    }
 
-   def unbind() : int {
+   def unbind() : int_ref {
       return vm.bind_fiber(self, null);
    }
 
@@ -91,7 +91,7 @@ class fiber { // Thread 1mb fiber 6kb <starting size>
       return vm.current_fiber();
    }
 
-   static def poll(t: thread?) : int {
+   static def poll(t: thread?) : int_ref {
       return vm.get_bound_fibers(t);
    }
 
@@ -102,7 +102,7 @@ class fiber { // Thread 1mb fiber 6kb <starting size>
       try {
          // (started without arguments: the function is written to take an array, so it is handed an empty
          //  one - which on this VM is the same null reference it was handed before)
-         fib.exit_val = fib.main(args ?: new object[0]).value;
+         fib.exit_val = fib.main(args ?: new object[0]);
       } catch(t: throwable) {
          fib.id = -1;
          fib.exit_val = 300;

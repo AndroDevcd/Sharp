@@ -70,17 +70,17 @@ import (
  *      C++ comparison: passes/pass_loop_rotation.cpp (without the guard).
  */
 class rotation_result {
-    rotated : _int64 = 0;               // loops rotated
-    guarded : _int64 = 0;               // how many of them got a guard
+    rotated : long = 0;               // loops rotated
+    guarded : long = 0;               // how many of them got a guard
 }
 
-def rotate_loops(code: ir_function, with_guards: _int64) : rotation_result {
+def rotate_loops(code: ir_function, with_guards: long) : rotation_result {
     result := new rotation_result();
     // (a function with a `try` gets no guards: loop-invariant code motion leaves it alone anyway)
     if(code.tries.size() > 0) { with_guards = 0; }
     // one loop at a time; each rotation changes the positions, so the search starts again
-    for(round : _int64 = 0; round < 256; round++) {
-        how : _int64 = rotate_one_loop(code, with_guards);
+    for(round : long = 0; round < 256; round++) {
+        how : long = rotate_one_loop(code, with_guards);
         if(how == 0) { return result; }
         result.rotated++;
         if(how == 2) { result.guarded++; }
@@ -89,22 +89,22 @@ def rotate_loops(code: ir_function, with_guards: _int64) : rotation_result {
 }
 
 /** find one loop of the shape in the header and rotate it; 1 when one was found, 2 when it also got a guard */
-def rotate_one_loop(code: ir_function, with_guards: _int64) : _int64 {
+def rotate_one_loop(code: ir_function, with_guards: long) : long {
     places := places_of_labels(code);
     facts := label_facts_of(code);
-    count : _int64 = code.instructions.size();
-    for(back : _int64 = 0; back < count; back++) {
+    count : long = code.instructions.size();
+    for(back : long = 0; back < count; back++) {
         made := code.instructions.at(back);
         if(made.kind != IR_JUMP) { continue; }
-        top : _int64 = made.number;
-        top_place : _int64 = places.at(top);
+        top : long = made.number;
+        top_place : long = places.at(top);
         if(top_place < 0 || top_place >= back || facts.is_protected(top)) { continue; }
-        test_end : _int64 = end_of_test(code, top_place, back);
+        test_end : long = end_of_test(code, top_place, back);
         if(test_end < 0) { continue; }
-        exit : _int64 = code.instructions.at(test_end).number;
+        exit : long = code.instructions.at(test_end).number;
         if(places.at(exit) <= back || !lands_right_after(code, places, back, exit)) { continue; }
         if(closes_a_range(code, facts, back)) { continue; }
-        guarded : _int64 = with_guards == 1 && wants_guard(code, top_place, test_end, back);
+        guarded : long = with_guards == 1 && wants_guard(code, top_place, test_end, back);
         rotate(code, top_place, test_end, back, guarded);
         return 1 + guarded;
     }
@@ -112,16 +112,16 @@ def rotate_one_loop(code: ir_function, with_guards: _int64) : _int64 {
 }
 
 /** the most instructions a test may have to be written twice */
-const MAX_GUARD_INSTRUCTIONS : _int64 = 8;
+const MAX_GUARD_INSTRUCTIONS : long = 8;
 
 /**
  * Is the loop one a guard helps (the top of the file says which)? The loop
  * is the instructions from `top_place` (its label) to `back` (the jump back).
  */
-def wants_guard(code: ir_function, top_place: _int64, test_end: _int64, back: _int64) : _int64 {
+def wants_guard(code: ir_function, top_place: long, test_end: long, back: long) : long {
     // the test: short, and it only computes
-    real : _int64 = 0;
-    for(i : _int64 = top_place + 1; i < test_end; i++) {
+    real : long = 0;
+    for(i : long = top_place + 1; i < test_end; i++) {
         made := code.instructions.at(i);
         if(made.kind == IR_LINE) { continue; }
         if(has_effect(made)) { return 0; }
@@ -130,7 +130,7 @@ def wants_guard(code: ir_function, top_place: _int64, test_end: _int64, back: _i
     if(real > MAX_GUARD_INSTRUCTIONS) { return 0; }
 
     // the body: what it begins with
-    for(i : _int64 = test_end + 1; i < back; i++) {
+    for(i : long = test_end + 1; i < back; i++) {
         made := code.instructions.at(i);
         if(made.kind == IR_LINE) { continue; }
         if(made.kind == IR_GET_FIELD && made.first >= 0 && !writes_slot(code, top_place, back, made.first)) { return 1; }
@@ -140,8 +140,8 @@ def wants_guard(code: ir_function, top_place: _int64, test_end: _int64, back: _i
 }
 
 /** does an instruction from `from` to `to` write slot `slot`? */
-def writes_slot(code: ir_function, from: _int64, to: _int64, slot: _int64) : _int64 {
-    for(i : _int64 = from; i <= to; i++) {
+def writes_slot(code: ir_function, from: long, to: long, slot: long) : long {
+    for(i : long = from; i <= to; i++) {
         if(slot_written(code.instructions.at(i)) == slot) { return 1; }
     }
     return 0;
@@ -152,9 +152,9 @@ def writes_slot(code: ir_function, from: _int64, to: _int64, slot: _int64) : _in
  * after the label at `top_place` is a straight run (no label, no jump, no
  * return) of real code ending in one; -1 otherwise.
  */
-def end_of_test(code: ir_function, top_place: _int64, back: _int64) : _int64 {
-    real : _int64 = 0;
-    for(i : _int64 = top_place + 1; i < back; i++) {
+def end_of_test(code: ir_function, top_place: long, back: long) : long {
+    real : long = 0;
+    for(i : long = top_place + 1; i < back; i++) {
         made := code.instructions.at(i);
         if(made.kind == IR_JUMP_IF || made.kind == IR_JUMP_UNLESS) {
             if(real == 0) { return 0 - 1; }
@@ -167,8 +167,8 @@ def end_of_test(code: ir_function, top_place: _int64, back: _int64) : _int64 {
 }
 
 /** the source line in effect at instruction `index`: the last `line` mark before it, -1 when none */
-def line_in_effect(code: ir_function, index: _int64) : _int64 {
-    for(i : _int64 = index - 1; i >= 0; i--) {
+def line_in_effect(code: ir_function, index: long) : long {
+    for(i : long = index - 1; i >= 0; i--) {
         made := code.instructions.at(i);
         if(made.kind == IR_LINE) { return made.number; }
     }
@@ -176,9 +176,9 @@ def line_in_effect(code: ir_function, index: _int64) : _int64 {
 }
 
 /** does the code from `index` on begin with a `line` mark (before any instruction that makes code)? */
-def starts_with_line(code: ir_function, index: _int64, end: _int64) : _int64 {
-    for(i : _int64 = index; i < end; i++) {
-        kind : _int64 = code.instructions.at(i).kind;
+def starts_with_line(code: ir_function, index: long, end: long) : long {
+    for(i : long = index; i < end; i++) {
+        kind : long = code.instructions.at(i).kind;
         if(kind == IR_LINE) { return 1; }
         if(kind != IR_LABEL) { return 0; }
     }
@@ -195,20 +195,20 @@ def starts_with_line(code: ir_function, index: _int64, end: _int64) : _int64 {
  * `guarded`: a copy of the test, with its jump to the exit, takes the place
  * of `jump top`.
  */
-def rotate(code: ir_function, top_place: _int64, test_end: _int64, back: _int64, guarded: _int64) {
+def rotate(code: ir_function, top_place: long, test_end: long, back: long, guarded: long) {
     old := code.instructions;
     top_label := old.at(top_place);
-    body_label : _int64 = code.label_count;
+    body_label : long = code.label_count;
     code.label_count++;
-    line_at_top : _int64 = line_in_effect(code, top_place);
-    line_after_test : _int64 = line_in_effect(code, test_end + 1);
-    line_at_back : _int64 = line_in_effect(code, back);
+    line_at_top : long = line_in_effect(code, top_place);
+    line_after_test : long = line_in_effect(code, test_end + 1);
+    line_at_back : long = line_in_effect(code, back);
 
     made := new list<ir_instruction>();
-    for(i : _int64 = 0; i < top_place; i++) { made.add(old.at(i)); }
+    for(i : long = 0; i < top_place; i++) { made.add(old.at(i)); }
     if(guarded == 1) {
         // the test once more, as it is written (its line marks too), ending in its jump to the exit
-        for(i : _int64 = top_place + 1; i <= test_end; i++) { made.add(copy_of_instruction(old.at(i))); }
+        for(i : long = top_place + 1; i <= test_end; i++) { made.add(copy_of_instruction(old.at(i))); }
     } else {
         into_test := new ir_instruction(IR_JUMP);
         into_test.number = top_label.number;
@@ -218,23 +218,23 @@ def rotate(code: ir_function, top_place: _int64, test_end: _int64, back: _int64,
     placed.number = body_label;
     made.add(placed);
     if(line_after_test > 0 && !starts_with_line(code, test_end + 1, back)) { made.add(line_mark(line_after_test)); }
-    for(i : _int64 = test_end + 1; i < back; i++) { made.add(old.at(i)); }
+    for(i : long = test_end + 1; i < back; i++) { made.add(old.at(i)); }
     made.add(top_label);
     if(line_at_top > 0 && !starts_with_line(code, top_place + 1, test_end)) { made.add(line_mark(line_at_top)); }
-    for(i : _int64 = top_place + 1; i < test_end; i++) { made.add(old.at(i)); }
+    for(i : long = top_place + 1; i < test_end; i++) { made.add(old.at(i)); }
     test := old.at(test_end);
     if(test.kind == IR_JUMP_UNLESS) { test.kind = IR_JUMP_IF; } else { test.kind = IR_JUMP_UNLESS; }
     test.number = body_label;
     made.add(test);
     // the code after the loop was on the line the jump back was on
     if(line_at_back > 0) { made.add(line_mark(line_at_back)); }
-    old_count : _int64 = old.size();
-    for(i : _int64 = back + 1; i < old_count; i++) { made.add(old.at(i)); }
+    old_count : long = old.size();
+    for(i : long = back + 1; i < old_count; i++) { made.add(old.at(i)); }
     code.instructions = made;
 }
 
 /** a `line n` mark */
-def line_mark(line: _int64) : ir_instruction {
+def line_mark(line: long) : ir_instruction {
     made := new ir_instruction(IR_LINE);
     made.number = line;
     return made;

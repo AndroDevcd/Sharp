@@ -7,7 +7,7 @@ import ( std.io )
  *
  *      age := shape.field("age")!!;
  *      age.name                    // "age"
- *      age.type.name               // "_int64"
+ *      age.type.name               // "long"
  *      age.is_static               age.is_private              age.is_constant
  *
  *      age.read(someone)           // the value as an object: a number in its number class
@@ -36,25 +36,25 @@ class field_info {
     type : type_info;
     /** the class this field_info was asked from (the field may be declared in a class above it: declared_in()) */
     owner : class_info;
-    is_static : decimal;
-    is_public : decimal;
-    is_private : decimal;
-    is_protected : decimal;
+    is_static : double;
+    is_public : double;
+    is_private : double;
+    is_protected : double;
     /** 1 for a `const` field */
-    is_constant : decimal;
+    is_constant : double;
 
-    private place : _int64;
-    private declared_id : _int64;
+    private place : long;
+    private declared_id : long;
     // what the protections go by (not the public fields above, which a program can change)
     private guarded : bool = false;
     private constant : bool = false;
     private hidden_as : string = "private";
 
-    field_info(owner: class_info, place: _int64) {
+    field_info(owner: class_info, place: long) {
         self->owner = owner;
         self->place = place;
         said := reflect_vm.facts(2, owner.id, place);
-        flags : _int64 = said[0];
+        flags : long = said[0];
         type = new type_info(said[1], said[2], said[3]);
         is_static = said[4] != 0;
         declared_id = said[5];
@@ -114,10 +114,10 @@ class field_info {
     }
 
     /**
-     * A field that holds a number that may be null (`count : _int64?`) holds
+     * A field that holds a number that may be null (`count : long?`) holds
      * null or an object of the library that carries the number - an object no
      * program gets to see. What is handed out is the number in its number
-     * class: a `long` for a whole number (and for a bool: 0 or 1), a `double`
+     * class: a `long_ref` for a whole number (and for a bool: 0 or 1), a `double_ref`
      * for a decimal.
      */
     private static def shown(held: object?) : object? {
@@ -127,38 +127,38 @@ class field_info {
         carried_in : class_info? = said.class_of();
         if(carried_in == null) { return held; }
         if(carried_in!!.full_name == "std#nullable_whole") {
-            whole : _int64 = carried_in!!.field("value")!!.number(held);
-            return new long(whole) as object;
+            whole : long = carried_in!!.field("value")!!.number(held);
+            return new long_ref(whole) as object;
         }
         if(carried_in!!.full_name == "std#nullable_decimal") {
-            return new double(carried_in!!.field("value")!!.number(held)) as object;
+            return new double_ref(carried_in!!.field("value")!!.number(held)) as object;
         }
         return held;
     }
 
     /** the number in a number field of `target`; throws reflect_exception for a field that holds no number */
-    def number(target: object?) : decimal {
+    def number(target: object?) : double {
         allowed("reading");
         if(!type.is_number) { throw new reflect_exception("`" + owner.full_name + "." + name + "` holds a `" + type.name + "`, not a number"); }
         box : object? = reflect_vm.read(owner.id, place, target);
         if(box == null) { return 0; }
-        if(type.kind == type_info.INT8) { return (box as char).value; }
-        if(type.kind == type_info.INT16) { return (box as short).value; }
-        if(type.kind == type_info.INT32) { return (box as int).value; }
-        if(type.kind == type_info.UINT8) { return (box as uchar).value; }
-        if(type.kind == type_info.UINT16) { return (box as ushort).value; }
-        if(type.kind == type_info.UINT32) { return (box as uint).value; }
-        if(type.kind == type_info.UINT64) { return (box as ulong).value; }
-        if(type.kind == type_info.DECIMAL) { return (box as double).value; }
-        return (box as long).value;
+        if(type.kind == type_info.INT8) { return (box as char_ref).value; }
+        if(type.kind == type_info.INT16) { return (box as short_ref).value; }
+        if(type.kind == type_info.INT32) { return (box as int_ref).value; }
+        if(type.kind == type_info.UINT8) { return (box as uchar_ref).value; }
+        if(type.kind == type_info.UINT16) { return (box as ushort_ref).value; }
+        if(type.kind == type_info.UINT32) { return (box as uint_ref).value; }
+        if(type.kind == type_info.UINT64) { return (box as ulong_ref).value; }
+        if(type.kind == type_info.DECIMAL) { return (box as double_ref).value; }
+        return (box as long_ref).value;
     }
 
     /** the field's value as text: the string of a string field, the number of a number field, to_string() of anything else; null for null */
     def text(target: object?) : string? {
         if(type.is_number) {
-            found : decimal = number(target);
+            found : double = number(target);
             if(type.kind == type_info.DECIMAL) { return "" + found; }
-            whole : _int64 = found;
+            whole : long = found;
             return "" + whole;
         }
         allowed("reading");
@@ -168,7 +168,7 @@ class field_info {
         said := reflect.type_of(held);
         if(said.is_array) {
             if(said.kind == type_info.INT8) {
-                characters : _int8[] = held as _int8[];
+                characters : char[] = held as char[];
                 return new string(characters, 0, sizeof(characters));
             }
             return said.name;
@@ -189,7 +189,7 @@ class field_info {
         given := reflect.type_of(value);
         // a text in quotes, handed over as an object, is its characters: a string field gets a string of them
         if(type.is_text && given.is_array && given.kind == type_info.INT8) {
-            characters : _int8[] = value as _int8[];
+            characters : char[] = value as char[];
             reflect_vm.write(owner.id, place, target, new string(characters, 0, sizeof(characters)));
             return;
         }
@@ -197,16 +197,16 @@ class field_info {
         reflect_vm.write(owner.id, place, target, value);
     }
 
-    /** the number field's value in `target` becomes `value`, cut to the field's size (an _int8 field keeps 8 bits) */
-    def write(target: object?, value: decimal) {
+    /** the number field's value in `target` becomes `value`, cut to the field's size (an char field keeps 8 bits) */
+    def write(target: object?, value: double) {
         writable();
         if(!type.is_number) { throw new reflect_exception("`" + owner.full_name + "." + name + "` holds a `" + type.name + "` and was given a number"); }
-        cell := new decimal[1];
+        cell := new double[1];
         cell[0] = value;
         reflect_vm.write(owner.id, place, target, cell);
     }
 
-    /** "age : _int64" */
+    /** "age : long" */
     override def to_string() : string? {
         return name + " : " + type.name;
     }

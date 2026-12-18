@@ -51,7 +51,7 @@ import (
  *      C++ comparison: compiler/expressions/binary/binary_expression.cpp,
  *      unary/unary_expression.cpp.
  */
-def analyse_binary(context: analysis_context, node: _int64) : bound_expression {
+def analyse_binary(context: analysis_context, node: long) : bound_expression {
     tree : syntax_tree = context.tree;
 
     // a + b + c + d is ((a + b) + c) + d: the left operand is itself an
@@ -63,11 +63,11 @@ def analyse_binary(context: analysis_context, node: _int64) : bound_expression {
     // from there upwards, each one taking the one below as its left
     // operand. (The usual cure for a left-deep tree: turn the recursion
     // along the spine into iteration.)
-    bottom : _int64 = node;
+    bottom : long = node;
     while(is_operation(context, tree.first_child!![bottom])) { bottom = tree.first_child!![bottom]; }
 
     left := analyse_value(context, tree.first_child!![bottom], null);
-    current : _int64 = bottom;
+    current : long = bottom;
     while(current != node) {
         left = as_value_for(context, operation_with_left(context, current, left), null);
         current = tree.parents!![current];
@@ -77,17 +77,17 @@ def analyse_binary(context: analysis_context, node: _int64) : bound_expression {
 }
 
 /** is `node` an operation with two operands (`a + b`, `a == b`, `a && b`), whose left one is worked out first? */
-def is_operation(context: analysis_context, node: _int64) : _int64 {
+def is_operation(context: analysis_context, node: long) : long {
     return node >= 0 && context.tree.kinds!![node] == N_BINARY;
 }
 
 /** the operation at `node`, its left operand already analysed: the right one, then the rule chosen by the left */
-def operation_with_left(context: analysis_context, node: _int64, left_value: bound_expression) : bound_expression {
+def operation_with_left(context: analysis_context, node: long, left_value: bound_expression) : bound_expression {
     tree : syntax_tree = context.tree;
     error_type : resolved_type = context.session.types.error_type;
-    operation : _int64 = token_kind_at(context, node);
+    operation : long = token_kind_at(context, node);
     left := left_value;
-    left_node : _int64 = tree.first_child!![node];
+    left_node : long = tree.first_child!![node];
     right := analyse_value(context, tree.next_sibling!![left_node], null);
     if(operation == P_ANDAND || operation == P_OROR) { return logical_operation(context, node, operation, left, right); }
     if(left.type.kind == RT_ERROR || right.type.kind == RT_ERROR) {
@@ -95,7 +95,7 @@ def operation_with_left(context: analysis_context, node: _int64, left_value: bou
         failed.inner = left;
         return failed;
     }
-    is_equality : _int64 = operation == P_EQEQ || operation == P_NOTEQ;
+    is_equality : long = operation == P_EQEQ || operation == P_NOTEQ;
 
     // "a" + "b", and x + "a" + "b": texts written out side by side are one text (joined_texts below)
     if(operation == P_PLUS && right.literal == LIT_TEXT) {
@@ -122,7 +122,7 @@ def operation_with_left(context: analysis_context, node: _int64, left_value: bou
     }
 
     type : resolved_type = left.type;
-    // a number that may be null (`_int64?`) on either side of a number: it is compared, and nothing else (equality.sharp)
+    // a number that may be null (`long?`) on either side of a number: it is compared, and nothing else (equality.sharp)
     if(type.is_nullable_number() || (type.is_number() && right.type.is_nullable_number())) {
         return nullable_number_operation(context, node, operation, left, right);
     }
@@ -147,7 +147,7 @@ def operation_with_left(context: analysis_context, node: _int64, left_value: bou
         compared := same_object_test(context, node, operation, left, right);
         if(compared != null) { return compared!!; }
         help := "";
-        // `chars == word` (a `_int8[]` from a text literal, a `string`): the string's `==` takes the
+        // `chars == word` (a `char[]` from a text literal, a `string`): the string's `==` takes the
         // characters, so the other order compares the texts
         if(right.type.kind == RT_CLASS && right.type.is_array == 0 && call_would_work_the_other_way(context, right, left, name_at(context, node))) {
             help = "put the `" + right.type.to_text() + "` first, its `" + name_at(context, node) + "` compares the texts: `" + source_text_of(context, right.node) + " "
@@ -183,7 +183,7 @@ def operation_with_left(context: analysis_context, node: _int64, left_value: bou
  *
  * @return the joined expression, or null when neither form is there
  */
-def joined_texts(context: analysis_context, node: _int64, left: bound_expression, right: bound_expression) : bound_expression? {
+def joined_texts(context: analysis_context, node: long, left: bound_expression, right: bound_expression) : bound_expression? {
     if(right.constant == null || right.constant!!.text == null) { return null; }
     last : string = right.constant!!.text!!;
 
@@ -205,9 +205,9 @@ def joined_texts(context: analysis_context, node: _int64, left: bound_expression
 }
 
 /** the left side is an object of a class */
-def class_operation(context: analysis_context, node: _int64, operation: _int64, left: bound_expression,
+def class_operation(context: analysis_context, node: long, operation: long, left: bound_expression,
                     right: bound_expression) : bound_expression {
-    is_equality : _int64 = operation == P_EQEQ || operation == P_NOTEQ;
+    is_equality : long = operation == P_EQEQ || operation == P_NOTEQ;
     if(is_equality == 1 && right.type.kind == RT_NULL) { return null_test(context, node, operation, left, right); }
 
     called := call_operator(context, node, left, "operator" + name_at(context, node), one_argument(right));
@@ -221,9 +221,9 @@ def class_operation(context: analysis_context, node: _int64, operation: _int64, 
 }
 
 /** the left side is a function value: only `==` / `!=` */
-def function_operation(context: analysis_context, node: _int64, operation: _int64, left: bound_expression,
+def function_operation(context: analysis_context, node: long, operation: long, left: bound_expression,
                        right: bound_expression) : bound_expression {
-    is_equality : _int64 = operation == P_EQEQ || operation == P_NOTEQ;
+    is_equality : long = operation == P_EQEQ || operation == P_NOTEQ;
     if(is_equality == 1) {
         if(right.type.kind == RT_NULL) { return null_test(context, node, operation, left, right); }
         if(right.type.kind == RT_FUNCTION) {

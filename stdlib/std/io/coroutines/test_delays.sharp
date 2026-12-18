@@ -50,7 +50,7 @@ import (
 class test_delays : time_watcher {
 
     /** how long a delay waits for the test to move its clock, in real milliseconds, before it gives up */
-    static const PATIENCE : _int64 = 10000;
+    static const PATIENCE : long = 10000;
 
     private static guard : object = new _object_();
     private static waiting : list<test_delay> = new list<test_delay>();
@@ -65,8 +65,8 @@ class test_delays : time_watcher {
     }
 
     /** how many delays are waiting for the test to move its clock */
-    static def count() : _int64 {
-        total : _int64 = 0;
+    static def count() : long {
+        total : long = 0;
         lock(guard) {
             total = waiting.size();
         }
@@ -78,20 +78,20 @@ class test_delays : time_watcher {
      * further. Gives the waiter's final state (waiter.RESUMED, or
      * waiter.CANCELLED for the caller to throw).
      */
-    static def wait(clock: mock_time_hal, ms: decimal) : _int64 {
+    static def wait(clock: mock_time_hal, ms: double) : long {
         w := new waiter(guard);
-        mine := new test_delay(w, clock.nanos() + (ms * 1000000) as _int64, ms);
+        mine := new test_delay(w, clock.nanos() + (ms * 1000000) as long, ms);
         lock(guard) {
             waiting.add(mine);
         }
         clock.watcher = watcher;
 
-        state : _int64 = await_waiter(w, PATIENCE);
+        state : long = await_waiter(w, PATIENCE);
         lock(guard) {
             waiting.remove(mine);
         }
         if(state == 3) {        // waiter.TIMED_OUT: ten real seconds, and the clock was never moved far enough
-            left : decimal = (mine.wanted - clock.nanos()) / 1000000;
+            left : double = (mine.wanted - clock.nanos()) / 1000000;
             throw new illegal_state_exception("delay(" + ms + ") waits on the test's clock (test_time()), and the clock was not moved far enough: "
                 + "it is still " + left + " ms short. Move it with time.advance_millis(...) once the code has reached its delay (wait_for_delays(1))");
         }
@@ -99,12 +99,12 @@ class test_delays : time_watcher {
     }
 
     /** the test moved its clock: wake the delays whose time has come, the earliest first */
-    override def time_moved(now_nanos: _int64) {
+    override def time_moved(now_nanos: long) {
         while(true) {
             next : test_delay? = null;
             claimed : bool = false;
             lock(guard) {
-                for(i : _int64 = 0; i < waiting.size(); i++) {
+                for(i : long = 0; i < waiting.size(); i++) {
                     one := waiting.at(i);
                     if(one.wanted <= now_nanos && (next == null || one.wanted < next!!.wanted)) { next = one; }
                 }
@@ -127,10 +127,10 @@ class test_delays : time_watcher {
 /** one delay that waits on a test's clock */
 class test_delay {
     sleeper : waiter;
-    wanted : _int64;        // the clock's time, in nanoseconds, at which it ends
-    asked : decimal;        // the milliseconds delay() was called with
+    wanted : long;        // the clock's time, in nanoseconds, at which it ends
+    asked : double;        // the milliseconds delay() was called with
 
-    test_delay(sleeper: waiter, wanted: _int64, asked: decimal) {
+    test_delay(sleeper: waiter, wanted: long, asked: double) {
         self->sleeper = sleeper;
         self->wanted = wanted;
         self->asked = asked;

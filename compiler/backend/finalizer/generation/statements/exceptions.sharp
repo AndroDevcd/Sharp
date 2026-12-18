@@ -67,8 +67,8 @@ import (
 /** `try { } catch(...) { } finally { }`: the layout at the top of this file */
 def generate_try(g: generator, statement: bound_try) {
     region := g.b.new_try();
-    after : _int64 = g.b.new_label();
-    normal : _int64 = after;
+    after : long = g.b.new_label();
+    normal : long = after;
     exits : try_exits? = null;
     if(statement.finally_part != null) {
         normal = g.b.new_label();
@@ -82,16 +82,16 @@ def generate_try(g: generator, statement: bound_try) {
     g.b.jump(normal);
     g.b.place(region.block_end);
 
-    for(i : _int64 = 0; i < statement.catches.size(); i++) {
+    for(i : long = 0; i < statement.catches.size(); i++) {
         clause := statement.catches.at(i);
         if(clause.caught == null || clause.caught!!.kept == 0 || clause.caught!!.address < 0) {
             g.stop("a catch clause of a class the program does not keep", clause.unit, clause.node);
         }
-        handler : _int64 = g.b.new_label();
-        slot : _int64 = 0 - 1;
+        handler : long = g.b.new_label();
+        slot : long = 0 - 1;
         // the VM stores the caught object into a frame slot (4.7); a variable a lambda captures lives in
         // its closure record instead, so it is caught in a slot of its own and stored there first thing
-        stored_elsewhere : _int64 = 0;
+        stored_elsewhere : long = 0;
         if(clause.variable != null) { stored_elsewhere = 1 - lives_in_frame(clause.variable!!); }
         if(clause.variable != null) {
             if(stored_elsewhere == 1) { slot = g.b.temp(SLOT_REF); }
@@ -130,7 +130,7 @@ def generate_try(g: generator, statement: bound_try) {
     g.b.jump(after);
 
     ways := exits!!.ways;
-    for(i : _int64 = 0; i < ways.size(); i++) {
+    for(i : long = 0; i < ways.size(); i++) {
         way := ways.at(i);
         g.b.place(way.label);
         generate_statement(g, finally_block);
@@ -141,7 +141,7 @@ def generate_try(g: generator, statement: bound_try) {
 
 /** `throw v;`, with the null check of every value that is not a `new` object (the comment at the top of this file) */
 def generate_throw(g: generator, statement: bound_throw) {
-    value : _int64 = value_of(g, statement.value);
+    value : long = value_of(g, statement.value);
     if(statement.value.kind != BX_NEW) {
         checked := g.b.emit(IR_CAST);
         checked.first = value;
@@ -158,9 +158,9 @@ def generate_throw(g: generator, statement: bound_throw) {
  * `throwable` itself is always kept, codegen.md 3.11). Every real exception
  * passes; only null fails.
  */
-def kept_class_above(g: generator, declared: sharp_class?, statement: bound_throw) : _int64 {
+def kept_class_above(g: generator, declared: sharp_class?, statement: bound_throw) : long {
     current : sharp_class? = declared;
-    for(depth : _int64 = 0; current != null && depth < 64; depth++) {
+    for(depth : long = 0; current != null && depth < 64; depth++) {
         if(current!!.kept == 1 && current!!.address >= 0) { return current!!.address; }
         current = current!!.base_class;
     }

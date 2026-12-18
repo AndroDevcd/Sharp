@@ -43,7 +43,7 @@ interface db_connection {
     /** parse a statement once */
     def prepare(text: string) : db_prepared;
     /** start a transaction (`level`: a db_isolation constant, DEFAULT for the server's) */
-    def begin(level: _int64, read_only: bool);
+    def begin(level: long, read_only: bool);
     def commit();
     def rollback();
     /** is the server there? false (never an exception) when it is not; a false ping closes the connection */
@@ -53,7 +53,7 @@ interface db_connection {
     /** the server's version text ("16.1", "8.0.36", "3.45.1") */
     def server_version() : string;
     /** give up a statement after this long (0: wait as long as it takes); the connection is then closed (db_timeout) */
-    def set_timeout(milliseconds: _int64);
+    def set_timeout(milliseconds: long);
     /** ask the server to stop what this connection is doing (callable from another thread); false when the driver cannot */
     def cancel() : bool;
 }
@@ -62,20 +62,20 @@ interface db_prepared {
     def execute(args: db_value[]) : db_outcome;
     def query(args: db_value[]) : db_cursor;
     /** how many values the statement takes (-1 when the driver does not know) */
-    def parameter_count() : _int64;
+    def parameter_count() : long;
     def close();
 }
 
 /** the isolation levels of a transaction (db_isolation.DEFAULT: whatever the server is set to) */
 class db_isolation {
-    static const DEFAULT : _int64 = 0;
-    static const READ_UNCOMMITTED : _int64 = 1;
-    static const READ_COMMITTED : _int64 = 2;
-    static const REPEATABLE_READ : _int64 = 3;
-    static const SERIALIZABLE : _int64 = 4;
+    static const DEFAULT : long = 0;
+    static const READ_UNCOMMITTED : long = 1;
+    static const READ_COMMITTED : long = 2;
+    static const REPEATABLE_READ : long = 3;
+    static const SERIALIZABLE : long = 4;
 
     /** "READ COMMITTED"; "" for the default */
-    static def sql_text(level: _int64) : string {
+    static def sql_text(level: long) : string {
         if(level == READ_UNCOMMITTED) { return "READ UNCOMMITTED"; }
         if(level == READ_COMMITTED) { return "READ COMMITTED"; }
         if(level == REPEATABLE_READ) { return "REPEATABLE READ"; }
@@ -109,35 +109,35 @@ class db_isolation {
  * between the client and the server: use "require" or "verify" wherever the network is not your own.
  */
 class db_settings {
-    static const TLS_DISABLE : _int64 = 0;
-    static const TLS_PREFER : _int64 = 1;
-    static const TLS_REQUIRE : _int64 = 2;
-    static const TLS_VERIFY : _int64 = 3;
+    static const TLS_DISABLE : long = 0;
+    static const TLS_PREFER : long = 1;
+    static const TLS_REQUIRE : long = 2;
+    static const TLS_VERIFY : long = 3;
 
     driver : string = "";
     host : string = "localhost";
-    port : _int64 = 0;
+    port : long = 0;
     user : string = "";
     password : string = "";
     database : string = "";
-    tls : _int64 = 1;
-    connect_timeout_ms : _int64 = 10000;
-    query_timeout_ms : _int64 = 0;
+    tls : long = 1;
+    connect_timeout_ms : long = 10000;
+    query_timeout_ms : long = 0;
     application_name : string = "sharp";
     options := new hash_map<string, string>();
 
     def for_driver(name: string) : self { driver = name; return self; }
-    def at(host: string, port: _int64) : self { self->host = host; self->port = port; return self; }
+    def at(host: string, port: long) : self { self->host = host; self->port = port; return self; }
     def as_user(user: string, password: string) : self { self->user = user; self->password = password; return self; }
     def on_database(database: string) : self { self->database = database; return self; }
-    def with_tls(mode: _int64) : self { tls = mode; return self; }
-    def with_connect_timeout(milliseconds: _int64) : self { connect_timeout_ms = milliseconds; return self; }
-    def with_query_timeout(milliseconds: _int64) : self { query_timeout_ms = milliseconds; return self; }
+    def with_tls(mode: long) : self { tls = mode; return self; }
+    def with_connect_timeout(milliseconds: long) : self { connect_timeout_ms = milliseconds; return self; }
+    def with_query_timeout(milliseconds: long) : self { query_timeout_ms = milliseconds; return self; }
     def with_application_name(name: string) : self { application_name = name; return self; }
     def with_option(name: string, value: string) : self { options.put(name, value); return self; }
 
     /** the port to connect to: the one given, or the driver's own */
-    def port_or(default_port: _int64) : _int64 {
+    def port_or(default_port: long) : long {
         if(port > 0) { return port; }
         return default_port;
     }
@@ -155,8 +155,8 @@ class db_settings {
      */
     static def parse(url: string) : db_settings {
         made := new db_settings();
-        marker : _int64 = 0 - 1;
-        for(i : _int64 = 0; i + 2 < url.size(); i++) {
+        marker : long = 0 - 1;
+        for(i : long = 0; i + 2 < url.size(); i++) {
             if(url.data!![i] == ':' && url.data!![i + 1] == '/' && url.data!![i + 2] == '/') { marker = i; break; }
         }
         scheme : string = "";
@@ -168,7 +168,7 @@ class db_settings {
         if(scheme == "sqlite") {
             rest : string = url.substring(7, url.size());               // after "sqlite:"
             if(io_strings.starts_with(rest, "//")) { rest = rest.substring(2, rest.size()); }
-            query_at : _int64 = io_strings.index_of(rest, '?');
+            query_at : long = io_strings.index_of(rest, '?');
             if(query_at >= 0) { rest = rest.substring(0, query_at); }
             made.database = url_codec.decode(rest);
             return made;
@@ -176,19 +176,19 @@ class db_settings {
 
         rest : string = url.substring(marker + 3, url.size());
         query : string = "";
-        query_at : _int64 = io_strings.index_of(rest, '?');
+        query_at : long = io_strings.index_of(rest, '?');
         if(query_at >= 0) { query = rest.substring(query_at + 1, rest.size()); rest = rest.substring(0, query_at); }
         path : string = "";
-        slash : _int64 = io_strings.index_of(rest, '/');
+        slash : long = io_strings.index_of(rest, '/');
         if(slash >= 0) { path = rest.substring(slash + 1, rest.size()); rest = rest.substring(0, slash); }
         made.database = url_codec.decode(path);
 
         // user:password@ - the LAST `@` ends it (a password may hold one, written %40 or not)
-        at : _int64 = io_strings.last_index_of(rest, '@');
+        at : long = io_strings.last_index_of(rest, '@');
         if(at >= 0) {
             login : string = rest.substring(0, at);
             rest = rest.substring(at + 1, rest.size());
-            colon : _int64 = io_strings.index_of(login, ':');
+            colon : long = io_strings.index_of(login, ':');
             if(colon >= 0) {
                 made.user = url_codec.decode(login.substring(0, colon));
                 made.password = url_codec.decode(login.substring(colon + 1, login.size()));
@@ -200,14 +200,14 @@ class db_settings {
         // host and port; [::1] is an IPv6 host
         port_text : string = "";
         if(io_strings.starts_with(rest, "[")) {
-            close : _int64 = io_strings.index_of(rest, ']');
+            close : long = io_strings.index_of(rest, ']');
             if(close < 0) { throw new illegal_argument_exception("the address has a `[` without a `]`: " + url); }
             made.host = rest.substring(1, close);
             after : string = rest.substring(close + 1, rest.size());
             if(io_strings.starts_with(after, ":")) { port_text = after.substring(1, after.size()); }
             else if(after.size() > 0) { throw new illegal_argument_exception("unexpected text after the host in " + url); }
         } else {
-            colon : _int64 = io_strings.last_index_of(rest, ':');
+            colon : long = io_strings.last_index_of(rest, ':');
             if(colon >= 0) { made.host = rest.substring(0, colon); port_text = rest.substring(colon + 1, rest.size()); }
             else { made.host = rest; }
         }
@@ -222,7 +222,7 @@ class db_settings {
             keys := new list<string>();
             values := new list<string>();
             url_codec.parse_query(query, keys, values);
-            for(i : _int64 = 0; i < keys.size(); i++) {
+            for(i : long = 0; i < keys.size(); i++) {
                 key : string = keys.at(i);
                 value : string = values.at(i);
                 if(key == "sslmode" || key == "tls" || key == "ssl-mode") { made.tls = tls_of(value); }
@@ -241,7 +241,7 @@ class db_settings {
         return made;
     }
 
-    private static def tls_of(word: string) : _int64 {
+    private static def tls_of(word: string) : long {
         shown : string = io_strings.to_lower(word);
         if(shown == "disable" || shown == "disabled" || shown == "false" || shown == "off") { return TLS_DISABLE; }
         if(shown == "allow" || shown == "prefer" || shown == "preferred" || shown == "true") { return TLS_PREFER; }

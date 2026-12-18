@@ -17,6 +17,7 @@
 // Nothing of the VM is made during the walk (no object moves): the text grows in memory of
 // this thread's own, and becomes a string at the end.
 //
+#include "../../types/field_places.h"
 #include "json_write.h"
 #include <cstring>
 #include <vector>
@@ -100,9 +101,18 @@ static size_t json_quote(const uint8_t *text, size_t n, int ascii_only, uint8_t 
 
 struct json_open { sharp_object *container; Int done; Int total; bool array; };
 
+// the fields of a std.data#json_value, by name (types/field_places.h)
+static const char *const JSON_VALUE_NAMES[6] = { "value_kind", "number", "text", "items", "names", "count" };
+enum { JV_KIND, JV_NUMBER, JV_TEXT, JV_ITEMS, JV_NAMES, JV_COUNT };
+static thread_local field_places<6> json_value_fields;
+
 static inline bool json_value_like(sharp_object *v) {
-    return v != nullptr && v->is_instance() && v->length() >= 6;
+    return v != nullptr && v->is_instance() && json_value_fields.of_class(vm.classes + v->class_id(), JSON_VALUE_NAMES);
 }
+
+static inline Int jv_whole(sharp_object *v, int which) { return v->whole_field_at(json_value_fields.at[which].offset, json_value_fields.at[which].kind); }
+static inline double jv_decimal(sharp_object *v, int which) { return v->decimal_field_at(json_value_fields.at[which].offset); }
+static inline sharp_object* jv_ref(sharp_object *v, int which) { return v->ref_field(json_value_fields.at[which].offset); }
 
 static void json_new_line(std::string &out, Int indent, size_t depth) {
     if(indent > 0) {
@@ -161,29 +171,29 @@ bool json_write_text(sharp_object *root, Int indent, bool ascii_only, std::strin
             sharp_object *v = current;
             current = nullptr;
             if(!json_value_like(v)) return false;
-            const Int kind = v->number_field(0).i;
+            const Int kind = jv_whole(v, JV_KIND);
             if(kind == 0) {
                 out.append("null");
             } else if(kind == 1) {
-                out.append(v->number_field(1).d != 0 ? "true" : "false");
+                out.append(jv_decimal(v, JV_NUMBER) != 0 ? "true" : "false");
             } else if(kind == 2) {
-                const double number = v->number_field(1).d;
+                const double number = jv_decimal(v, JV_NUMBER);
                 if(number - number != 0) return false;              // (not a number, or endless: Sharp says so)
                 char digits[48];
                 out.append(digits, natural_number_chars(number, digits));
             } else if(kind == 3) {
-                sharp_object *text = v->field_slot(2)->o;
+                sharp_object *text = jv_ref(v, JV_TEXT);
                 if(text == nullptr || !text->is_string()) return false;
                 json_quoted(out, text, ascii_only);
             } else if(kind == 4 || kind == 5) {
-                const Int total = v->number_field(5).i;
+                const Int total = jv_whole(v, JV_COUNT);
                 if(total == 0) {
                     out.append(kind == 4 ? "[]" : "{}");
                 } else {
-                    sharp_object *items = v->field_slot(3)->o;
+                    sharp_object *items = jv_ref(v, JV_ITEMS);
                     if(total < 0 || items == nullptr || !items->is_object_array() || (Int) items->length() < total) return false;
                     if(kind == 5) {
-                        sharp_object *names = v->field_slot(4)->o;
+                        sharp_object *names = jv_ref(v, JV_NAMES);
                         if(names == nullptr || !names->is_object_array() || (Int) names->length() < total) return false;
                     }
                     out.push_back(kind == 4 ? '[' : '{');
@@ -209,13 +219,13 @@ bool json_write_text(sharp_object *root, Int indent, bool ascii_only, std::strin
         json_new_line(out, indent, open.size());
         const Int position = top.done++;
         if(!top.array) {
-            sharp_object *name = top.container->field_slot(4)->o->object_at(position);
+            sharp_object *name = jv_ref(top.container, JV_NAMES)->object_at(position);
             if(name == nullptr || !name->is_string()) return false;
             json_quoted(out, name, ascii_only);
             out.push_back(':');
             if(indent > 0) out.push_back(' ');
         }
-        current = top.container->field_slot(3)->o->object_at(position);
+        current = jv_ref(top.container, JV_ITEMS)->object_at(position);
         if(current == nullptr) return false;
     }
 }
@@ -236,8 +246,8 @@ bool json_write_text(sharp_object *root, Int indent, bool ascii_only, std::strin
 //      3  string       what ends the object: `}`, or `{}` for a class without fields
 //                      (an array of none is null)
 //
-// Field number i of the plan is slot i of the object: the generator makes plans only for classes
-// without a class above them. Everything is checked before it is read - the number of slots, what
+// Field number i of the plan is field i of the class (sc->fields[i], at its own offset and of its
+// own kind): the generator makes plans only for classes without a class above them. Everything is checked before it is read - the number of slots, what
 // each slot holds, that an object is of exactly the class the field (or the list) is declared with
 // (a class below it may write more) - and whatever does not fit answers "could not": the Sharp
 // code the generator wrote then does the writing. So a field the compiler left out, or a plan
@@ -290,30 +300,32 @@ static bool json_reference(sharp_object *v, std::string_view type, sharp_object 
     if(type[0] == 'o') return declared != nullptr && json_object_into(v, plan, declared, out, depth + 1);
 
     if(type[0] == 'e') {
-        // a value of an enum is a std#_enum_: slot 0 its name, slot 1 its place
+        // a value of an enum is a std#_enum_: its name and its place
+        static const char *const ENUM_NAMES[2] = { "name", "ordinal" };
+        static thread_local field_places<2> enum_fields;
         if(declared != nullptr && sc != declared && sc != declared->base) return false;
-        const bool *numbers = number_slots_of(v);
-        if(v->length() < 2 || numbers == nullptr || numbers[0] || !numbers[1]) return false;
-        sharp_object *name = v->object_field(0);
+        if(!enum_fields.of_class(sc, ENUM_NAMES) || !enum_fields.at[0].reference || enum_fields.at[1].reference) return false;
+        sharp_object *name = v->ref_field(enum_fields.at[0].offset);
         if(name == nullptr || !name->holds_numbers() || !name->holds_bytes()) return false;
         json_quoted(out, name, false);
         return true;
     }
 
     if(type[0] == 'x') {
-        // an object that is one number
-        if(type.size() < 2 || (declared != nullptr && sc != declared) || sc->instanceFields < 1 || v->length() < 1 || !number_slots_of(v)[0]) return false;
+        // an object that is one number: its field `value`
+        if(type.size() < 2 || (declared != nullptr && sc != declared) || sc->instanceFields < 1) return false;
         const sharp_field &held = sc->fields[0];
         if(held.type == nullptr || held.isArray || held.type->type > type_var) return false;
-        return json_cell(out, v->number_field(0), held.type->type, type[1] == 'b');
+        return json_cell(out, v->get_field(held.address, held.kind), held.type->type, type[1] == 'b');
     }
 
-    // a std#list: slot 0 how many, slot 1 the array
-    if(type[0] != 'l' || type.size() < 2 || (declared != nullptr && sc != declared) || v->length() < 2) return false;
-    const bool *numbers = number_slots_of(v);
-    if(numbers == nullptr || !numbers[0] || numbers[1]) return false;
-    const Int count = v->number_field(0).i;
-    sharp_object *items = v->object_field(1);
+    // a std#list: how many, and the array
+    static const char *const LIST_NAMES[2] = { "n_elements", "data" };
+    static thread_local field_places<2> list_fields;
+    if(type[0] != 'l' || type.size() < 2 || (declared != nullptr && sc != declared)) return false;
+    if(!list_fields.of_class(sc, LIST_NAMES) || list_fields.at[0].reference || !list_fields.at[1].reference) return false;
+    const Int count = v->whole_field_at(list_fields.at[0].offset, list_fields.at[0].kind);
+    sharp_object *items = v->ref_field(list_fields.at[1].offset);
     if(count == 0) { out.append("[]"); return true; }
     if(count < 0 || items == nullptr || (Int) items->length() < count) return false;
 
@@ -347,8 +359,11 @@ static bool json_reference(sharp_object *v, std::string_view type, sharp_object 
 /** `declared`: the class `v` has to be exactly; null for the object that was asked for */
 static bool json_object_into(sharp_object *v, sharp_object *plan, sharp_class *declared, std::string &out, int depth) {
     if(depth >= JSON_DEEPEST || v == nullptr || !v->is_instance()) return false;
-    if(plan == nullptr || !plan->is_instance() || plan->length() < 4) return false;
-    sharp_object *names = plan->object_field(0), *types = plan->object_field(1), *plans = plan->object_field(2), *end = plan->object_field(3);
+    static const char *const PLAN_NAMES[4] = { "names", "kinds", "plans", "end" };
+    static thread_local field_places<4> plan_fields;
+    if(plan == nullptr || !plan->is_instance() || !plan_fields.of_class(vm.classes + plan->class_id(), PLAN_NAMES)) return false;
+    sharp_object *names = plan->ref_field(plan_fields.at[0].offset), *types = plan->ref_field(plan_fields.at[1].offset),
+                 *plans = plan->ref_field(plan_fields.at[2].offset), *end = plan->ref_field(plan_fields.at[3].offset);
     if(end == nullptr || !end->is_string()) return false;
     if(names != nullptr && !names->is_object_array()) return false;
     const Int count = names == nullptr ? 0 : (Int) names->length();
@@ -357,8 +372,8 @@ static bool json_object_into(sharp_object *v, sharp_object *plan, sharp_class *d
 
     sharp_class *sc = vm.classes + v->class_id();
     if(declared != nullptr && sc != declared) return false;
-    // (a class below the one the plan is of has more slots, and may write more)
-    if(sc->instanceFields != count || (Int) v->length() != count) return false;
+    // (a class below the one the plan is of has more fields, and may write more)
+    if(sc->instanceFields != count) return false;
 
     // THE OBJECTS THIS ONE POINTS TO are asked of memory all together, before the first of them is read. A server
     // writes pages of objects that nothing has touched for a while (a store of many thousands of them): they are not in the
@@ -367,7 +382,7 @@ static bool json_object_into(sharp_object *v, sharp_object *plan, sharp_class *d
     for(Int i = 0; i < count; i++) {
         const sharp_field &field = sc->fields[i];
         if(field.type != nullptr && !field.isArray && (field.type->type == type_class || field.type->type == type_object)) {
-            __builtin_prefetch(v->field_slot(i)->o);
+            __builtin_prefetch(v->ref_field(field.address));
         }
     }
 
@@ -381,12 +396,12 @@ static bool json_object_into(sharp_object *v, sharp_object *plan, sharp_class *d
         if(field.type == nullptr || field.isArray) return false;
         const data_type held = field.type->type;
         if(letters[0] == 'n' || letters[0] == 'b') {
-            if(held > type_var || !json_cell(out, v->number_field(i), held, letters[0] == 'b')) return false;
+            if(held > type_var || !json_cell(out, v->get_field(field.address, field.kind), held, letters[0] == 'b')) return false;
         } else {
             // (a number that may be null is a field of `object`)
             if(held != type_class && held != type_object) return false;
             sharp_class *of = held == type_class ? field.type->sc : nullptr;
-            if(!json_reference(v->object_field(i), letters, plans->object_at(i), of, out, depth)) return false;
+            if(!json_reference(v->ref_field(field.address), letters, plans->object_at(i), of, out, depth)) return false;
         }
     }
     out.append(end->text());

@@ -13,7 +13,7 @@ import (
  * number for a class (its address) and for a function type (its position in
  * the FUNCTION-TYPE TABLE):
  *
- *      _int8 .. _int64     0 .. 3          _uint8 .. _uint64   4 .. 7
+ *      char .. long     0 .. 3          uchar .. ulong   4 .. 7
  *      decimal             9               object              10
  *      a class             11, address     a function type     12, index
  *      nil (no result)     19
@@ -25,19 +25,19 @@ import (
  * real function" without a word (codegen.md 10, G18). One entry per distinct
  * type, found by the type's canonical text (`resolved_type.key()`).
  */
-const VM_TYPE_INT8    : _int64 = 0;
-const VM_TYPE_INT16   : _int64 = 1;
-const VM_TYPE_INT32   : _int64 = 2;
-const VM_TYPE_INT64   : _int64 = 3;
-const VM_TYPE_UINT8   : _int64 = 4;
-const VM_TYPE_UINT16  : _int64 = 5;
-const VM_TYPE_UINT32  : _int64 = 6;
-const VM_TYPE_UINT64  : _int64 = 7;
-const VM_TYPE_DECIMAL : _int64 = 9;
-const VM_TYPE_OBJECT  : _int64 = 10;
-const VM_TYPE_CLASS   : _int64 = 11;
-const VM_TYPE_FUNCTION : _int64 = 12;
-const VM_TYPE_NIL     : _int64 = 19;
+const VM_TYPE_INT8    : long = 0;
+const VM_TYPE_INT16   : long = 1;
+const VM_TYPE_INT32   : long = 2;
+const VM_TYPE_INT64   : long = 3;
+const VM_TYPE_UINT8   : long = 4;
+const VM_TYPE_UINT16  : long = 5;
+const VM_TYPE_UINT32  : long = 6;
+const VM_TYPE_UINT64  : long = 7;
+const VM_TYPE_DECIMAL : long = 9;
+const VM_TYPE_OBJECT  : long = 10;
+const VM_TYPE_CLASS   : long = 11;
+const VM_TYPE_FUNCTION : long = 12;
+const VM_TYPE_NIL     : long = 19;
 
 /** the function types the file lists, each once, in the order first met */
 class function_type_table {
@@ -55,30 +55,30 @@ class function_type_table {
         plain : resolved_type = type!!.with_marks(0, 0, 0);
         key := plain.key();
         if(numbers.at(key) != null) { return; }
-        for(i : _int64 = 0; i < plain.parameters!!.size(); i++) { note(plain.parameters!!.at(i)); }
+        for(i : long = 0; i < plain.parameters!!.size(); i++) { note(plain.parameters!!.at(i)); }
         note(plain.result);
         numbers.put(key, new numbered(types.size()));
         types.add(plain);
     }
 
     /** the position of a function type in the table; -1 when it was never noted (a bug the verifier reports) */
-    def index_of(type: resolved_type) : _int64 {
+    def index_of(type: resolved_type) : long {
         found := numbers.at(type.with_marks(0, 0, 0).key());
         if(found == null) { return 0 - 1; }
         return found!!.value;
     }
 
     /** how many function types the table holds */
-    def count() : _int64 {
+    def count() : long {
         return types.size();
     }
 }
 
 /**
- * The VM's number type of a number type: _int8 is 0 ... decimal is 9;
+ * The VM's number type of a number type: char is 0 ... decimal is 9;
  * -1 for anything that is not a plain number (an array, an object ...).
  */
-def vm_number_type(type: resolved_type) : _int64 {
+def vm_number_type(type: resolved_type) : long {
     if(type.is_array == 1 || type.is_nullable == 1) { return 0 - 1; }
     if(type.kind == RT_DECIMAL) { return VM_TYPE_DECIMAL; }
     if(type.kind != RT_INTEGER) { return 0 - 1; }
@@ -86,8 +86,8 @@ def vm_number_type(type: resolved_type) : _int64 {
 }
 
 /** the VM's type number of an integer type, array or not */
-def integer_type_number(type: resolved_type) : _int64 {
-    first_number : _int64 = 0;
+def integer_type_number(type: resolved_type) : long {
+    first_number : long = 0;
     if(type.is_signed == 0) { first_number = 4; }
     if(type.bits == 8) { return first_number; }
     if(type.bits == 16) { return first_number + 1; }

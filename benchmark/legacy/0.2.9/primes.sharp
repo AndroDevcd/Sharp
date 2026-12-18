@@ -18,12 +18,12 @@ mod main;
  * The last line is `time: <seconds>`.
  */
 
-class child_map base hashmap<int, node> {
+class child_map base hashmap<int_ref, node> {
     child_map() -> base(16) {}
 
     /** a new list with every key, in bucket order */
-    def keys() : list<int> {
-        result := new list<int>();
+    def keys() : list<int_ref> {
+        result := new list<int_ref>();
         for(i : var = 0; i < sizeof(data); i++) {
             item := data[i];
             while(item != null) {
@@ -42,19 +42,19 @@ class node {
 
 class sieve {
     limit : var;
-    prime : _int8[];
+    prime : char[];
 
     sieve(upper: var) {
         limit = upper;
-        prime = new _int8[upper + 1];
+        prime = new char[upper + 1];
     }
 
-    def to_list() : list<int> {
-        result := new list<int>();
-        result.add(new int(2));
-        result.add(new int(3));
+    def to_list() : list<int_ref> {
+        result := new list<int_ref>();
+        result.add(new int_ref(2));
+        result.add(new int_ref(3));
         for(p : var = 5; p <= limit; p++) {
-            if(prime[p]) { result.add(new int(p)); }
+            if(prime[p]) { result.add(new int_ref(p)); }
         }
         return result;
     }
@@ -121,11 +121,11 @@ def whole(x: var) : string {
 }
 
 /** the digits of a whole number */
-def digits_of(x: var) : _int8[] {
+def digits_of(x: var) : char[] {
     return whole(x).get_data();
 }
 
-def generate_trie(primes: list<int>) : node {
+def generate_trie(primes: list<int_ref>) : node {
     root := new node();
     count : var = primes.size();
 
@@ -134,7 +134,7 @@ def generate_trie(primes: list<int>) : node {
         head := root;
 
         for(d : var = 0; d < sizeof(digits); d++) {
-            key := new int(digits[d]);
+            key := new int_ref(digits[d]);
             next := head.children.at(key);
             if(next == null) {
                 made := new node();
@@ -157,7 +157,7 @@ def find(upper_bound: var, prefix: var) : var[] {
 
     prefix_digits := digits_of(prefix);
     for(d : var = 0; d < sizeof(prefix_digits); d++) {
-        key := new int(prefix_digits[d]);
+        key := new int_ref(prefix_digits[d]);
         next := head.children.at(key);
         if(next == null) { return null; }
         head = next;
@@ -165,24 +165,24 @@ def find(upper_bound: var, prefix: var) : var[] {
 
     // breadth first: a queue of nodes and the number each one spells
     queue_nodes := new list<node>();
-    queue_values := new list<int>();
+    queue_values := new list<int_ref>();
     queue_nodes.add(head);
-    queue_values.add(new int(prefix));
+    queue_values.add(new int_ref(prefix));
     front : var = 0;
 
-    found := new list<int>();
+    found := new list<int_ref>();
     while(front < queue_nodes.size()) {
         top := queue_nodes.at(front);
         value : var = queue_values.at(front).value;
         front++;
 
-        if(top.terminal) { found.add(new int(value)); }
+        if(top.terminal) { found.add(new int_ref(value)); }
 
         keys := top.children.keys();
         for(k : var = 0; k < keys.size(); k++) {
             digit := keys.at(k);
             queue_nodes.add(top.children.at(digit));
-            queue_values.add(new int(value * 10 + (digit.value - '0')));
+            queue_values.add(new int_ref(value * 10 + (digit.value - '0')));
         }
     }
 
@@ -233,8 +233,8 @@ def verify() {
 def main(args: string[]) {
     upper_bound : var = 5000000;
     prefix : var = 32338;
-    if(sizeof(args) > 0) { upper_bound = int.parse(args[0]); }
-    if(sizeof(args) > 1) { prefix = int.parse(args[1]); }
+    if(sizeof(args) > 0) { upper_bound = int_ref.parse(args[0]); }
+    if(sizeof(args) > 1) { prefix = int_ref.parse(args[1]); }
 
     verify();
 

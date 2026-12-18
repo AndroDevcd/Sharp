@@ -15,14 +15,14 @@ extern "c_test" {
     def write_past_end(bytes: pointer, size: c_int, extra: c_int);
     def fill_rect(into: pointer, first: c_int);
     def read_rect(from: pointer) : c_double;
-    def text_length(text: pointer) : _int64;
+    def text_length(text: pointer) : long;
     def ret_ptr(p: pointer, add: c_int) : pointer;
 }
 
-checks : _int64 = 0;
-failures : _int64 = 0;
+checks : long = 0;
+failures : long = 0;
 
-def same(name: string, got: decimal, want: decimal) {
+def same(name: string, got: double, want: double) {
     checks++;
     if(got != want) {
         failures++;
@@ -30,7 +30,7 @@ def same(name: string, got: decimal, want: decimal) {
     }
 }
 
-def refused(name: string, did: _int64) {
+def refused(name: string, did: long) {
     checks++;
     if(did == 0) {
         failures++;
@@ -71,7 +71,7 @@ def main(args: string[]) {
     same("C reads the text", text_length(block.address_at(40)), 8);
     checks++;
     if(block.text_at(40) != "hello, C") { failures++; println("FAIL  text_at gave \"" + block.text_at(40) + "\""); }
-    some := new _int8[] { 1, 2, 3, 4 };
+    some := new char[] { 1, 2, 3, 4 };
     block.put_bytes(50, some);
     back := block.bytes_at(50, 4);
     same("bytes", back[0] * 1000 + back[1] * 100 + back[2] * 10 + back[3], 1234);
@@ -89,7 +89,7 @@ def main(args: string[]) {
     same("... and writes it", block.int32_at(4), 55);
 
     // ---- what is refused
-    did : _int64 = 0;
+    did : long = 0;
     try { block.int32_at(61); } catch(problem: out_of_bounds_exception) { did = 1; }
     refused("a read that ends outside the block", did);
     did = 0;

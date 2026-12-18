@@ -68,7 +68,8 @@
 namespace {
     // what the first two bytes are
     constexpr unsigned char START = 0x3c;
-    constexpr unsigned char VERSION = 3;        // 3: a string is TEXT, one object (it was an instance of std#string around an _int8[])
+    constexpr unsigned char VERSION = 4;        // 4: an instance is written word by word, its fields where the compiler packed
+                                                //    them (memory/sharp_object.h); 3: a string is TEXT, one object
     constexpr unsigned char END = 0x3d;
 
     // what an object is
@@ -92,6 +93,15 @@ namespace {
         Int used = 0;       // bytes written
     };
     thread_local out_buffer body;           // the objects
+    /** the type of the reference field that starts at `offset` of an instance of `klass` (a reference fills its word) */
+    int reference_type_at(sharp_class *klass, Int offset) {
+        for(Int n = 0; n < klass->instanceFields; n++) {
+            const sharp_field &field = klass->fields[n];
+            if(field.address == offset && !(field.type->type <= type_var && !field.isArray)) return field.type->type;
+        }
+        return type_class;
+    }
+
     thread_local out_buffer head;           // START, VERSION and the classes: known only when the objects are written
 
     void room_for(out_buffer &b, Int more) {
@@ -289,7 +299,7 @@ namespace {
                 if(o->length() > 0) writing.push_back({ o, 0, nullptr });
             } else {
                 // (the reader builds an instance from its class: both must mean the same number of fields)
-                if((Int) o->length() != klass->instanceFields) {
+                if((Int) o->length() != klass->instanceWords) {
                     throw vm_exception("cannot serialize an instance of `" + klass->fullName + "`: it does not have the fields of its class");
                 }
                 put_byte(body, INSTANCE);
@@ -324,7 +334,7 @@ namespace {
             }
             uint32_t at = step.next++;
             if(step.numbers != nullptr && step.numbers[at]) {
-                put_bytes(body, &step.o->number_field(at).i, 8);
+                put_bytes(body, &step.o->cell_field((Int) at * 8).i, 8);     // a word of numbers, as it is
             } else {
                 write_object(step.o->slots()[at].o);    // (may add to `writing`: `step` is not used after it)
             }
@@ -341,7 +351,7 @@ namespace {
                 throw vm_exception("serialized class name too long for `" + klass->fullName + "`");
             }
             put_int32(head, klass->hash);
-            put_int32(head, (uint32_t) klass->instanceFields);
+            put_int32(head, (uint32_t) klass->instanceWords);
             put_byte(head, (unsigned char) klass->fullName.size());
             put_bytes(head, klass->fullName.data(), (Int) klass->fullName.size());
         }
@@ -406,7 +416,7 @@ namespace {
             if(klass->fullName != name) {
                 throw vm_exception("hash mismatch: unexpected hash mismatch when trying to deserialize class `" + name + "`");
             }
-            if(klass->instanceFields != fields) {
+            if(klass->instanceWords != fields) {
                 throw vm_exception("field count mismatch: mismatching field sizes found when trying to deserialize class `" + name + "`");
             }
             listed.push_back(klass);
@@ -535,8 +545,8 @@ namespace {
                 sharp_object *o = create_object(klass);
                 made.push_back(o);
                 put_into(to, owner, o);
-                if(klass->instanceFields > 0) {
-                    reading.push_back({ o, 0, (uint32_t) klass->instanceFields, klass, number_slots_of(o), true });
+                if(klass->instanceWords > 0) {
+                    reading.push_back({ o, 0, (uint32_t) klass->instanceWords, klass, number_slots_of(o), true });
                 }
             }
         }
@@ -560,10 +570,10 @@ namespace {
             if(step.instance) {
                 if(step.numbers != nullptr && step.numbers[at]) {
                     need(8);
-                    memcpy(&step.o->number_field(at).i, in.at + in.pos, 8);
+                    memcpy(&step.o->cell_field((Int) at * 8).i, in.at + in.pos, 8);
                     in.pos += 8;
                 } else {
-                    read_object(step.o->field_slot(at), step.o, step.klass->fields[at].type->type, nullptr);
+                    read_object(step.o->field_ref((Int) at * 8), step.o, reference_type_at(step.klass, (Int) at * 8), nullptr);
                 }
             } else {
                 read_object(step.o->slot_at(at), step.o, -1, step.klass);

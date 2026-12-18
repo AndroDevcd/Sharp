@@ -61,7 +61,7 @@ python3 test.py try my_program.sharp
 
 Found by the check and fixed the same day (VM 4.0.14, `language/whole_numbers_as_text.sharp`):
 
-- **A whole number above 2^53 lost its low digits when it became TEXT**: `n : _int64 = 9007199254740990; n = n + 3;`
+- **A whole number above 2^53 lost its low digits when it became TEXT**: `n : long = 9007199254740990; n = n + 3;`
   printed 9007199254740992 with `"" + n`, with `"$n"` and with `new long(n).to_string()`. The number
   itself was right; the way to text went through a decimal. The VM has a call of its own for the
   digits of a whole number now (interrupt 0x69, `whole_text`), and `string` and the number classes use it.
@@ -70,7 +70,7 @@ Each of these was tried with a small program; they are fixed, or no longer true:
 
 - **String assignment** changed every other reference to the same string: a string variable or
   field now points at the new string (0.5.12).
-- **A closure could not capture a plain number**: it can (`count : _int64 = 0; bump := { -> count = count + 1; };`
+- **A closure could not capture a plain number**: it can (`count : long = 0; bump := { -> count = count + 1; };`
   called twice leaves 2).
 - **Enum members had values that depended on when the enum was compiled**: they count up from 0.
 - **An error in the initializer of a global** was reported in the files that import the module, and
@@ -87,7 +87,7 @@ Each of these was tried with a small program; they are fixed, or no longer true:
   of the first `parse_all` of the compiler**: neither was ever reproduced after 2026-11-14, and the
   code of the second is gone. The warm-ups in the coroutine tests stay; they cost nothing.
 - **No environment-variable call**: `std.system`'s `environment` class has it.
-- **`read_line()` looped for ever at the end of input**: it returns. **`print_numbers(_int16[])` called itself**: it does not.
+- **`read_line()` looped for ever at the end of input**: it returns. **`print_numbers(short[])` called itself**: it does not.
 - **`file.get_free_space()` under `-O`**: the function is `free_space()` now and gives a positive number, with and without `-O`.
 
 ## Fixed (kept here so the history is easy to find)
@@ -147,7 +147,7 @@ Fixed in the compiler / library round of 2026-11-12 (the files moved into the su
   literals are folded with 64-bit doubles, like the VM computes.
 - **`"n" + (2 + 3)` printed `n5.0000000000000000`** (`strings/fixes.sharp`): two
   whole-number literals fold to a whole number. **`text + 4294967296` printed
-  0**: a whole-number literal that does not fit in 32 bits is an `_int64`.
+  0**: a whole-number literal that does not fit in 32 bits is an `long`.
   **`s += s`, `s += 5`, `s += 2.5`** work (library).
 - **`x == null` on a class with its own `==`** (`library/io/language.sharp`, `library/basics/misc_fixes.sharp`,
   `strings/fixes.sharp`): it is always a test for "no object" and never calls
@@ -157,7 +157,7 @@ Fixed in the compiler / library round of 2026-11-12 (the files moved into the su
 - **`names : string[] = { "a", "b", "c" }`** makes three strings
   (`library/time/array_initializer.sharp`), and **a string literal is no longer accepted
   for a `string[]`** (it was, and crashed at run time): now a compile error.
-- **`def f(x: _int8)` called with 200** sees -56 (`language/casts_fixes.sharp`): an argument
+- **`def f(x: char)` called with 200** sees -56 (`language/casts_fixes.sharp`): an argument
   is cut to the parameter's size, as a cast would do.
 - **`n : int?;` and `n : int[]?;`** start as null (`library/collections/language.sharp`
   bug 2); only a plain `n : int;` is given an object.
@@ -188,7 +188,7 @@ Second part of the same round:
 - **`"abc".size()`** (`library/io/syntax.sharp`): a function can be called on a string
   literal; the literal becomes a `string` object first.
 - **A number where a `string` is expected is a compile error**
-  (`library/text/literals.sharp`). Only a character ('a', an `_int8` / `_uint8`) still
+  (`library/text/literals.sharp`). Only a character ('a', an `char` / `uchar`) still
   becomes a string by itself; write `"" + n` for the text of a number.
 
 - **`mutate` on a generic class** (`library/collections/mutate_generic.sharp`): a

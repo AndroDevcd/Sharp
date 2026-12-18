@@ -7,7 +7,7 @@ import ( std.testing, std.schedule, std.time, std.io )
  * 2027-02-01 a Monday), the rules of the day fields, errors, and a property check of next / previous / matches.
  */
 
-def at(y: _int64, mo: _int64, d: _int64, h: _int64, mi: _int64, s: _int64) : date_time {
+def at(y: long, mo: long, d: long, h: long, mi: long, s: long) : date_time {
     return date_time.of(y, mo, d, h, mi, s);
 }
 
@@ -273,10 +273,10 @@ tests "suite.library.misc2.schedule_cron" {
             expressions.add("0 0 15W * *");
             expressions.add("*/20 6-9 * 6-8 *");
             random := new seeded_random(5);
-            problems : _int64 = 0;
+            problems : long = 0;
             foreach(text in expressions) {
                 c := cron_expression.parse(text);
-                for(trial : _int64 = 0; trial < 12; trial++) {
+                for(trial : long = 0; trial < 12; trial++) {
                     t := at(2024 + random.next_int(0, 5), 1 + random.next_int(0, 11), 1 + random.next_int(0, 27), random.next_int(0, 23), random.next_int(0, 59), random.next_int(0, 59));
                     n := c.next_after(t);
                     p := c.previous_before(t);
@@ -294,8 +294,8 @@ tests "suite.library.misc2.schedule_cron" {
         test "no minute between two firings matches (brute force over a month)" {
             c := cron_expression.parse("*/17 4-6 2,20 * *");
             t := at(2026, 3, 1, 0, 0, 0);
-            fired : _int64 = 0;
-            bad : _int64 = 0;
+            fired : long = 0;
+            bad : long = 0;
             minute := t;
             end := at(2026, 4, 1, 0, 0, 0);
             expected := c.next_after(t.minus_seconds(1));

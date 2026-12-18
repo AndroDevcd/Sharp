@@ -19,7 +19,7 @@ import (
 /**
  * WHAT `foreach` CAN WALK
  *
- *      foreach(n in numbers)       numbers : _int64[]          an array: its items
+ *      foreach(n in numbers)       numbers : long[]          an array: its items
  *      foreach(c in "text")        a text literal is an array of characters
  *      foreach(s in names)         names : list<string>        an object whose class is `loopable<t>`:
  *      foreach(c in name)          name : string                 the array its get_elements() gives
@@ -47,7 +47,7 @@ import (
  * the call of its get_elements() for a loopable object. An error node (E0609
  * reported) for anything else.
  */
-def collection_as_array(context: analysis_context, collection: bound_expression, node: _int64) : bound_expression {
+def collection_as_array(context: analysis_context, collection: bound_expression, node: long) : bound_expression {
     type : resolved_type = collection.type;
     if(type.kind == RT_ERROR || type.is_array == 1) { return collection; }
 
@@ -65,12 +65,12 @@ def collection_as_array(context: analysis_context, collection: bound_expression,
 }
 
 /** is `declared` an instance of `loopable`, or does it inherit or implement one (through any base class or interface)? */
-def is_loopable_class(prog: sharp_program, declared: sharp_class, loopable: sharp_class, depth: _int64) : _int64 {
+def is_loopable_class(prog: sharp_program, declared: sharp_class, loopable: sharp_class, depth: long) : long {
     current : sharp_class? = declared;
-    for(level : _int64 = depth; current != null && level < 64; level++) {
+    for(level : long = depth; current != null && level < 64; level++) {
         if(current == loopable || current!!.blueprint == loopable) { return 1; }
         resolve_bases(prog, current!!);
-        for(i : _int64 = 0; i < current!!.interfaces.size(); i++) {
+        for(i : long = 0; i < current!!.interfaces.size(); i++) {
             if(is_loopable_class(prog, current!!.interfaces.at(i), loopable, level + 1)) { return 1; }
         }
         if(current!!.is_interface()) { return 0; }      // an interface ends where its own interfaces end (inheritance.sharp: not at _object_)
@@ -80,7 +80,7 @@ def is_loopable_class(prog: sharp_program, declared: sharp_class, loopable: shar
 }
 
 /** `collection.get_elements()`: the call the loop walks; an error node (E0609) when the class has no usable one */
-def elements_call(context: analysis_context, collection: bound_expression, made: sharp_class, node: _int64) : bound_expression {
+def elements_call(context: analysis_context, collection: bound_expression, made: sharp_class, node: long) : bound_expression {
     error_type : resolved_type = context.session.types.error_type;
     found := new lookup_result();
     find_class_member(context.prog, made, "get_elements", found);
@@ -108,7 +108,7 @@ def elements_call(context: analysis_context, collection: bound_expression, made:
 }
 
 /** E0609, with the loop the programmer most likely meant */
-def report_not_iterable(context: analysis_context, collection: bound_expression, node: _int64, why: string) {
+def report_not_iterable(context: analysis_context, collection: bound_expression, node: long, why: string) {
     type : resolved_type = collection.type;
     written := source_text_of(context, node);
     d := problem_over(context, "E0609", "`foreach` cannot walk " + described_value(collection), node);
@@ -119,7 +119,7 @@ def report_not_iterable(context: analysis_context, collection: bound_expression,
     if(sizeof(why.data) > 0) {
         // the class meant to be loopable: the note says what is wrong with it
     } else if(type.kind == RT_INTEGER) {
-        d.with_help("to count from 0 up to it write `for(i : _int64 = 0; i < " + written + "; i++) { ... }`");
+        d.with_help("to count from 0 up to it write `for(i : long = 0; i < " + written + "; i++) { ... }`");
     } else if(type.kind == RT_OBJECT) {
         d.with_help("`object` may hold anything: say what it holds, `foreach(... in " + written + " as <type>[])`");
     } else if(type.kind == RT_CLASS && type.is_array == 0 && type.class_of!!.module.is_library()) {
@@ -144,12 +144,12 @@ def add_walkable_parts(context: analysis_context, d: diagnostic, made: sharp_cla
     ensure_members(context.prog, made);
     loopable := context.session.known.loopable_class;
     names := new list<string>();
-    for(i : _int64 = 0; i < made.functions.size(); i++) {
+    for(i : long = 0; i < made.functions.size(); i++) {
         function := made.functions.at(i);
         if(function.kind != D_FUNCTION || function.parameters.size() != 0 || function.has(FLAG_STATIC)) { continue; }
         if(!function.has(FLAG_PUBLIC) || function.result_type == null) { continue; }
         result : resolved_type = function.result_type!!;
-        walkable : _int64 = result.is_array == 1;
+        walkable : long = result.is_array == 1;
         if(!walkable && result.kind == RT_CLASS && loopable != null) {
             walkable = is_loopable_class(context.prog, result.class_of!!, loopable!!, 0);
         }
@@ -160,7 +160,7 @@ def add_walkable_parts(context: analysis_context, d: diagnostic, made: sharp_cla
         return;
     }
     listed := new string_builder("");
-    for(i : _int64 = 0; i < names.size(); i++) {
+    for(i : long = 0; i < names.size(); i++) {
         if(i > 0) { listed.append(", "); }
         listed.append("`").append(names.at(i)).append("()`");
     }

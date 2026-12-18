@@ -17,7 +17,7 @@ class index_shard {
     name : string;
     file : string = "";
     sha256 : string = "";
-    packages : _int64 = 0;
+    packages : long = 0;
 
     index_shard(name: string) {
         self->name = name;
@@ -25,10 +25,10 @@ class index_shard {
 }
 
 class index_manifest {
-    static const understood : decimal = 1;
+    static const understood : double = 1;
 
     built : string = "";
-    packages : _int64 = 0;
+    packages : long = 0;
     /** in the manifest's order (its keys are sorted when it is built) */
     shards : list<index_shard> = new list<index_shard>();
 
@@ -51,7 +51,7 @@ class index_manifest {
         }
         made := new index_manifest();
         made.built = document!!.string_or("built", "");
-        made.packages = document!!.number_or("packages", 0) as _int64;
+        made.packages = document!!.number_or("packages", 0) as long;
         listed := document!!.find("shards");
         if(listed == null || !listed!!.is_object()) { throw new hone_error("the package index's index.json has no shards"); }
         foreach(name in listed!!.keys()) {
@@ -59,7 +59,7 @@ class index_manifest {
             shard := new index_shard(name);
             shard.file = one.string_or("file", "");
             shard.sha256 = one.string_or("sha256", "").to_lower();
-            shard.packages = one.number_or("packages", 0) as _int64;
+            shard.packages = one.number_or("packages", 0) as long;
             if(shard.file.size() == 0 || shard.sha256.size() != 64) {
                 throw new hone_error("the package index's shard `" + name + "` has no file or no sha256");
             }
@@ -78,7 +78,7 @@ class index_entry {
     version : string = "";
     sharp : string = "";
     /** -1: not known */
-    stars : _int64 = -1;
+    stars : long = -1;
     updated : string = "";
 
     index_entry(package: string) {
@@ -89,7 +89,7 @@ class index_entry {
     def name() : string { return package.substring_after_last("/"); }
 
     /** `androdevcd/yaml` */
-    def short() : string {
+    def short_name() : string {
         if(package.starts_with("github.com/")) { return package.substring("github.com/".size()); }
         return package;
     }
@@ -104,7 +104,7 @@ class index_entry {
         }
         if(!document!!.is_array()) { throw new hone_error("the shard `" + shard + "` of the package index must hold a list"); }
         found := new list<index_entry>();
-        for(i : _int64 = 0; i < document!!.size(); i++) {
+        for(i : long = 0; i < document!!.size(); i++) {
             one := document!!.at(i);
             address : string = one.string_or("package", "").to_lower();
             if(address.size() == 0) { throw new hone_error("the shard `" + shard + "` lists a package with no address"); }
@@ -113,11 +113,11 @@ class index_entry {
             made.license = one.string_or("license", "");
             made.version = one.string_or("version", "");
             made.sharp = one.string_or("sharp", "");
-            made.stars = one.number_or("stars", -1) as _int64;
+            made.stars = one.number_or("stars", -1) as long;
             made.updated = one.string_or("updated", "");
             tags := one.find("tags");
             if(tags != null && tags!!.is_array()) {
-                for(t : _int64 = 0; t < tags!!.size(); t++) {
+                for(t : long = 0; t < tags!!.size(); t++) {
                     if(tags!!.at(t).is_string()) { made.tags.add(tags!!.at(t).as_string().to_lower()); }
                 }
             }

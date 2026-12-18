@@ -19,10 +19,10 @@ def write_three_lines(at: string) {
 
 /** 400 blocks of the bytes 0 to 255, then the first 10 of a block once more: 102410 bytes */
 def write_blocks(at: string) {
-    block := new _int8[256];
-    for(i : decimal = 0; i < 256; i++) { block[i] = i; }
+    block := new char[256];
+    for(i : double = 0; i < 256; i++) { block[i] = i; }
     bytes := file_stream.open(at, "w");
-    for(i : decimal = 0; i < 400; i++) { bytes.write(block); }
+    for(i : double = 0; i < 400; i++) { bytes.write(block); }
     bytes.write(block, 10);
     bytes.close();
 }
@@ -125,7 +125,7 @@ tests "suite.library.io.file_stream" {
         more.write_text("\nfourth\n");
         more.close();
         again := file_stream.open(path, "r");
-        lines : decimal = 0;
+        lines : double = 0;
         last : string = "";
         while(true) {
             line := again.read_line();
@@ -169,7 +169,7 @@ tests "suite.library.io.file_stream" {
             expect(part[56] & 0xFF).named("and 0 of the next").should_be(0);
         }
         test "read to the end in pieces" {
-            total : decimal = 0;
+            total : double = 0;
             back.seek(0);
             while(true) {
                 piece := back.read(4096);
@@ -183,7 +183,7 @@ tests "suite.library.io.file_stream" {
     test "a line of 10000 characters, and the line after it" {
         long_path : string = folder.path + "/long.txt";
         long_out := file_stream.open(long_path, "w");
-        for(i : decimal = 0; i < 1000; i++) { long_out.write_text("0123456789"); }
+        for(i : double = 0; i < 1000; i++) { long_out.write_text("0123456789"); }
         long_out.write_text("\nshort\n");
         long_out.close();
         long_in := file_stream.open(long_path, "r");
@@ -199,7 +199,7 @@ tests "suite.library.io.file_stream" {
     test "a line longer than a block, and lines after it" {
         long_path : string = folder.path + "/longer.txt";
         long_out := file_stream.open(long_path, "w");
-        for(i : decimal = 0; i < 15000; i++) { long_out.write_text("0123456789"); }
+        for(i : double = 0; i < 15000; i++) { long_out.write_text("0123456789"); }
         long_out.write_text("\r\nsecond\nthird");
         long_out.close();
         long_in := file_stream.open(long_path, "r");
@@ -217,7 +217,7 @@ tests "suite.library.io.file_stream" {
         across_path : string = folder.path + "/across.txt";
         across_out := file_stream.open(across_path, "w");
         // 65535 characters, then "\r" as the last byte of the first block and "\n" as the first of the second
-        for(i : decimal = 0; i < 65535; i++) { across_out.write_text("x"); }
+        for(i : double = 0; i < 65535; i++) { across_out.write_text("x"); }
         across_out.write_text("\r\nnext\r\n");
         across_out.close();
         across_in := file_stream.open(across_path, "r");
@@ -230,11 +230,11 @@ tests "suite.library.io.file_stream" {
     test "many lines: every one, in order" {
         many_path : string = folder.path + "/many.txt";
         many_out := file_stream.open(many_path, "w");
-        for(i : _int64 = 0; i < 30000; i++) { many_out.write_text("line " + i + "\n"); }
+        for(i : long = 0; i < 30000; i++) { many_out.write_text("line " + i + "\n"); }
         many_out.close();
         many_in := file_stream.open(many_path, "r");
-        count : _int64 = 0;
-        wrong : _int64 = 0;
+        count : long = 0;
+        wrong : long = 0;
         while(true) {
             line : string? = many_in.read_line();
             if(line == null) { break; }
@@ -279,7 +279,7 @@ tests "suite.library.io.file_stream" {
         log.append_text("");
         log.append_line(" and three");
         expect(log.read_text()).should_be("one\ntwo and three\n");
-        for(i : _int64 = 0; i < 500; i++) { log.append_line("more"); }
+        for(i : long = 0; i < 500; i++) { log.append_line("more"); }
         expect(log.read_lines().size()).should_be(502);
         expect(log.size()).should_be(18 + 500 * 5);
     }

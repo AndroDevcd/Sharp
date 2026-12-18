@@ -78,8 +78,8 @@ mutate file {
      */
     def write_lines(lines: list<string>) {
         buf := new char_buffer(256);
-        count : _int64 = lines.size();
-        for(i : _int64 = 0; i < count; i++) {
+        count : long = lines.size();
+        for(i : long = 0; i < count; i++) {
             buf.append(lines.at(i));
             buf.append_char('\n');
         }
@@ -102,8 +102,8 @@ mutate file {
         if(end == null) {
             throw new io_exception("could not write file: " + path);
         }
-        count : _int64 = sizeof(text.data);
-        written : _int64 = count;
+        count : long = sizeof(text.data);
+        written : long = count;
         if(count > 0) { written = end!!.write(text.data!!, count); }
         end!!.close();
         if(written != count) {
@@ -132,7 +132,7 @@ mutate file {
      *
      * Throws io_exception when the file does not exist or is a directory.
      */
-    def read_bytes() : _int8[]? {
+    def read_bytes() : char[]? {
         text := read_text();
         // (the string was made for this call alone: its characters are handed out as they are)
         if(sizeof(text.data) == 0) return null;
@@ -146,7 +146,7 @@ mutate file {
      *
      * Throws io_exception when the file cannot be written.
      */
-    def write_bytes(bytes: _int8[]?) {
+    def write_bytes(bytes: char[]?) {
         if(bytes == null) {
             write_text("");
             return;

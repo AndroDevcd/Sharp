@@ -8,7 +8,7 @@ import ( std.data, std.io )
  */
 
 /** the text everything is packed from (6001 bytes) */
-def fx_text() : _int8[] {
+def fx_text() : char[] {
     text := new char_buffer();
     text.append("dGhlIGVwc2lsb24gemV0YSBsYW1iZGEgZm94IHF1aWNrIHF1aWNrIGxhbWJkYSBsYW1iZGEgemV0YSB0aGUgbXUgYnJvd24gZm94");
     text.append("IGRlbHRhIGFscGhhIGthcHBhIHRoZSBxdWljayBhbHBoYSBmb3gga2FwcGEgZm94IGFscGhhIHF1aWNrIGVwc2lsb24gdGhlIGVw");
@@ -95,7 +95,7 @@ def fx_text() : _int8[] {
 }
 
 /** bytes that do not repeat (3000 bytes) */
-def fx_noise() : _int8[] {
+def fx_noise() : char[] {
     text := new char_buffer();
     text.append("sL2k6AlVTOsO02x4aHCqIZ2/ivZBY3if3JGUPJpJP/21U2mAo/yZ7v+OudQ3kKfB+8J8pWHXmuTY8Hg9090tXjESvUNuaydSjJ8q");
     text.append("OL+G24HbC+j6fu+qxv1C7EIPon2aPDJ4KANaTpDOQJiclgme2FbQpu0xY/6+YsDJROdSiSrt63Ao+oBmH92o2flV00k+g0qPdxHq");
@@ -141,7 +141,7 @@ def fx_noise() : _int8[] {
 }
 
 /** the text, gzip level 6, no name, no time (1196 bytes) */
-def fx_gzip_plain() : _int8[] {
+def fx_gzip_plain() : char[] {
     text := new char_buffer();
     text.append("H4sIAAAAAAAA/32Y/XITMQzE/+cp7tXuaKCdJiRAOjB5es4nWftbO2WGJsEnW1+rlXz319Nyuv1+O19/LI/TfV3O62V7WZdv17/L");
     text.append("z4+3r+/5mcv5dUje962Xj2X7df3z45B/OZ335fV8e12X9/V2C5HYH6tNKp60X7EWz7sNd9gTT76vl8vaFDWdb9f9I/SkKfG4Hdf+");
@@ -163,7 +163,7 @@ def fx_gzip_plain() : _int8[] {
 }
 
 /** the text, gzip level 9, name report.txt, time 1700000000, comment (1226 bytes) */
-def fx_gzip_named() : _int8[] {
+def fx_gzip_named() : char[] {
     text := new char_buffer();
     text.append("H4sIGADxU2UC/3JlcG9ydC50eHQAbWFkZSBieSBweXRob24AfZj9chMxDMT/5ynyajl60E4TEiAdmHt6zidb+1srZYYmwSfb+lit");
     text.append("pHu8rqf1/vvtcvtx2tbH+XQ5X5eX8+nb7e/p58fb1/f+2Zf71yH52LdeP07Lr9ufH4f8y3rZl8+X++v59H6+30Mk9sdqk4on7Ves");
@@ -186,7 +186,7 @@ def fx_gzip_named() : _int8[] {
 }
 
 /** the text, gzip level 1 (1468 bytes) */
-def fx_gzip_level1() : _int8[] {
+def fx_gzip_level1() : char[] {
     text := new char_buffer();
     text.append("H4sIAAAAAAAE/22VUXKcNwyD33uKvdrvxG08sWO3dSadnr4EPlCidjuT1UokCAKUvPn89nx7/vj75fX9x+3f58/r9nq9PX29br+/");
     text.append("/3P78+fLl+9ZE86XkZ9V+vbz9vTX+68fxn99fi2C6/Xj23X7fn18XDdBYCEqVjLaESPfGlTRezJ/XG9vlxpJ3ct7LfSJFNKi0wcx");
@@ -212,7 +212,7 @@ def fx_gzip_level1() : _int8[] {
 }
 
 /** three gzip members one after the other (100 bytes) */
-def fx_gzip_multi() : _int8[] {
+def fx_gzip_multi() : char[] {
     text := new char_buffer();
     text.append("H4sIAAAAAAAA/0vLLCouUchNzU1KLeICAKf0hQoNAAAAH4sIAAAAAAAA/ytOTc7PS1HITc1NSi3iAgA2GEsODgAAAB+LCAAAAAAA");
     text.append("AP8rycgsSlHITc1NSi3iAgCZwa6LDQAAAA==");
@@ -220,14 +220,14 @@ def fx_gzip_multi() : _int8[] {
 }
 
 /** gzip of nothing (20 bytes) */
-def fx_gzip_empty() : _int8[] {
+def fx_gzip_empty() : char[] {
     text := new char_buffer();
     text.append("H4sIAAAAAAAA/wMAAAAAAAAAAAA=");
     return base64.decode_bytes(text.build())!!;
 }
 
 /** gzip of 5,000,000 zero bytes (a 5 KB bomb of a harmless size) (4892 bytes) */
-def fx_gzip_zeros() : _int8[] {
+def fx_gzip_zeros() : char[] {
     text := new char_buffer();
     text.append("H4sIAAAAAAAA/+zBAQEAAACAkP6v7ggKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
     text.append("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
@@ -299,7 +299,7 @@ def fx_gzip_zeros() : _int8[] {
 }
 
 /** gzip of random bytes (3023 bytes) */
-def fx_gzip_noise() : _int8[] {
+def fx_gzip_noise() : char[] {
     text := new char_buffer();
     text.append("H4sIAAAAAAAA/wG4C0f0sL2k6AlVTOsO02x4aHCqIZ2/ivZBY3if3JGUPJpJP/21U2mAo/yZ7v+OudQ3kKfB+8J8pWHXmuTY8Hg9");
     text.append("090tXjESvUNuaydSjJ8qOL+G24HbC+j6fu+qxv1C7EIPon2aPDJ4KANaTpDOQJiclgme2FbQpu0xY/6+YsDJROdSiSrt63Ao+oBm");
@@ -346,14 +346,14 @@ def fx_gzip_noise() : _int8[] {
 }
 
 /** gzip with an extra field and a header checksum (45 bytes) */
-def fx_gzip_extra_hcrc() : _int8[] {
+def fx_gzip_extra_hcrc() : char[] {
     text := new char_buffer();
     text.append("H4sIBgAAAAAAAwcAQUIDAHh5evvNS60oKUpUSMxLUchILkoGAOj/OewOAAAA");
     return base64.decode_bytes(text.build())!!;
 }
 
 /** the text, zlib level 1 (1456 bytes) */
-def fx_zlib_1() : _int8[] {
+def fx_zlib_1() : char[] {
     text := new char_buffer();
     text.append("eAFtlVFynDcMg997ir3a78RtPLFjt3UmnZ6+BD5QonY7k9VKJAgClLz5/PZ8e/74++X1/cft3+fP6/Z6vT19vW6/v/9z+/Pny5fv");
     text.append("WRPOl5GfVfr28/b01/uvH8Z/fX4tguv149t1+359fFw3QWAhKlYy2hEj3xpU0Xsyf1xvb5caSd3Ley30iRTSotMHMUXSWLo96UyO");
@@ -379,7 +379,7 @@ def fx_zlib_1() : _int8[] {
 }
 
 /** the text, zlib level 6 (1184 bytes) */
-def fx_zlib_6() : _int8[] {
+def fx_zlib_6() : char[] {
     text := new char_buffer();
     text.append("eJx9mP1yEzEMxP/nKe7V7mignSYkQDoweXrOJ1n7WztlhibBJ1tfq5V899fTcrr9fjtffyyP031dzutle1mXb9e/y8+Pt6/v+ZnL");
     text.append("+XVI3vetl49l+3X98+OQfzmd9+X1fHtdl/f1dguR2B+rTSqetF+xFs+7DXfYE0++r5fL2hQ1nW/X/SP0pCnxuB3X/sKY/ZAuG9q2");
@@ -401,7 +401,7 @@ def fx_zlib_6() : _int8[] {
 }
 
 /** the text, zlib level 9 (1188 bytes) */
-def fx_zlib_9() : _int8[] {
+def fx_zlib_9() : char[] {
     text := new char_buffer();
     text.append("eNp9mP1yEzEMxP/nKfJqOXrQThMSIB2Ye3rOJ1v7WytlhibBJ9v6WK2ke7yup/X+++1y+3Ha1sf5dDlfl5fz6dvt7+nnx9vX9/7Z");
     text.append("l/vXIfnYt14/Tsuv258fh/zLetmXz5f76/n0fr7fQyT2x2qTiiftV6zF86HDA/rEk+/n6/XcLmp3vt32j7inqxKP23HtL5TZDxmy");
@@ -423,7 +423,7 @@ def fx_zlib_9() : _int8[] {
 }
 
 /** the text, zlib with a preset dictionary (1150 bytes) */
-def fx_zlib_dictionary() : _int8[] {
+def fx_zlib_dictionary() : char[] {
     text := new char_buffer();
     text.append("eLtMhQ9jfZjNbhsxDITvfYq8mhf1IWjSGKh72afvSqQ434hOgTY2din+DoeUn5fk/fHn/ePr99s53n3cPo+ft3kiNMTffJwfU3Ic");
     text.append("/fwLC1Nh2vl1ezxCJM7H0yEVb+RRvF8+0J94E85ehobN969nOr5ciddD3fgfzlxKlmxYm1HHu3gQpi+lU2iGUzGFBA4OxeNTqVPM");
@@ -445,14 +445,14 @@ def fx_zlib_dictionary() : _int8[] {
 }
 
 /** the preset dictionary (42 bytes) */
-def fx_zlib_dictionary_bytes() : _int8[] {
+def fx_zlib_dictionary_bytes() : char[] {
     text := new char_buffer();
     text.append("dGhlIHF1aWNrIGJyb3duIGZveCBhbHBoYSBiZXRhIGdhbW1hIGRlbHRh");
     return base64.decode_bytes(text.build())!!;
 }
 
 /** the text, raw deflate (1178 bytes) */
-def fx_raw_deflate() : _int8[] {
+def fx_raw_deflate() : char[] {
     text := new char_buffer();
     text.append("fZj9chMxDMT/5ynu1e5ooJ0mJEA6MHl6zidZ+1s7ZYYmwSdbX6uVfPfX03K6/X47X38sj9N9Xc7rZXtZl2/Xv8vPj7ev7/mZy/l1");
     text.append("SN73rZePZft1/fPjkH85nffl9Xx7XZf39XYLkdgfq00qnrRfsRbPuw132BNPvq+Xy9oUNZ1v1/0j9KQp8bgd1/7CmP2QLhvatvb/");
@@ -474,7 +474,7 @@ def fx_raw_deflate() : _int8[] {
 }
 
 /** raw deflate of the first 3000 bytes of the text, ended with a sync flush (668 bytes) */
-def fx_raw_sync_first() : _int8[] {
+def fx_raw_sync_first() : char[] {
     text := new char_buffer();
     text.append("bJaBUuMwDER/Jb+WHAE6tLRwYe4mX0/klaWnuDM0CbYsadcr2dv7Oq2Pv5fr/XPa122ervNteZmn1/v/6evn8ufDnz7sr2a5HUtv");
     text.append("P9Pyff/32exf1usxPF8f7/P0MT8eMtF6jZqVZuxLY5rvOWzIRzNv8+02WyCLebkfD8XxVDRt7uynZA4n3VbRFvtfcxpQ6MNpM2pw");
@@ -489,7 +489,7 @@ def fx_raw_sync_first() : _int8[] {
 }
 
 /** the rest of that stream (513 bytes) */
-def fx_raw_sync_second() : _int8[] {
+def fx_raw_sync_second() : char[] {
     text := new char_buffer();
     text.append("fZhBTgUxDEP3HHMkbsD9hfi09nsJnw2godNmEsd2ShkuUJmsTfrdVcH+PqIlWaZZWRq/n2ZCYLJ17IIIA09UfYDY9n3wVLWIJr1i");
     text.append("pCZCuSmSh9MY+DUbBp250/ZTtF9utvo2bs0YJdbKQb5TMJDzt3YcWAIAI6VEm0xWrG2TETyXF1W9LN9jGuunQNZSFo7WColj9Yb+");
@@ -502,7 +502,7 @@ def fx_raw_sync_second() : _int8[] {
 }
 
 /** zlib level 0: stored blocks (3011 bytes) */
-def fx_zlib_stored() : _int8[] {
+def fx_zlib_stored() : char[] {
     text := new char_buffer();
     text.append("eAEBuAtH9LC9pOgJVUzrDtNseGhwqiGdv4r2QWN4n9yRlDyaST/9tVNpgKP8me7/jrnUN5CnwfvCfKVh15rk2PB4PdPdLV4xEr1D");
     text.append("bmsnUoyfKji/htuB2wvo+n7vqsb9QuxCD6J9mjwyeCgDWk6QzkCYnJYJnthW0KbtMWP+vmLAyUTnUokq7etwKPqAZh/dqNn5VdNJ");
@@ -549,14 +549,14 @@ def fx_zlib_stored() : _int8[] {
 }
 
 /** zlib with a short text (fixed codes) (17 bytes) */
-def fx_zlib_fixed() : _int8[] {
+def fx_zlib_fixed() : char[] {
     text := new char_buffer();
     text.append("eJxLTISBJDiACyUCALDqC2k=");
     return base64.decode_bytes(text.build())!!;
 }
 
 /** zlib of 3,000,000 zero bytes (2929 bytes) */
-def fx_zlib_zeros() : _int8[] {
+def fx_zlib_zeros() : char[] {
     text := new char_buffer();
     text.append("eNrtwQEBAAAAgiD/r25IQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
     text.append("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
@@ -602,7 +602,7 @@ def fx_zlib_zeros() : _int8[] {
 }
 
 /** the text, bzip2 block size 9 (888 bytes) */
-def fx_bzip2_9() : _int8[] {
+def fx_bzip2_9() : char[] {
     text := new char_buffer();
     text.append("QlpoOTFBWSZTWfrAWJUACtXRgAAQQAA/7/7QYAZQAOgAB88E4oEKAAaBkyBKehSqjTI0ZMAan4qqaDQAAEmVUygGgA0KAAaBkyAp");
     text.append("U1Eg9CMQaJ8/5h+X8IXQWJ20PmnnsvoHngr5PUl961DzHCL5q6BsyvMnBkCovXUpyIT0L7bBhO8+mvdhUU1hUPOY8S29LIvp4fJv");
@@ -620,7 +620,7 @@ def fx_bzip2_9() : _int8[] {
 }
 
 /** the text, bzip2 block size 1 (888 bytes) */
-def fx_bzip2_1() : _int8[] {
+def fx_bzip2_1() : char[] {
     text := new char_buffer();
     text.append("QlpoMTFBWSZTWfrAWJUACtXRgAAQQAA/7/7QYAZQAOgAB88E4oEKAAaBkyBKehSqjTI0ZMAan4qqaDQAAEmVUygGgA0KAAaBkyAp");
     text.append("U1Eg9CMQaJ8/5h+X8IXQWJ20PmnnsvoHngr5PUl961DzHCL5q6BsyvMnBkCovXUpyIT0L7bBhO8+mvdhUU1hUPOY8S29LIvp4fJv");
@@ -638,7 +638,7 @@ def fx_bzip2_1() : _int8[] {
 }
 
 /** two bzip2 streams one after the other (104 bytes) */
-def fx_bzip2_multi() : _int8[] {
+def fx_bzip2_multi() : char[] {
     text := new char_buffer();
     text.append("QlpoOTFBWSZTWSoEXTgAAAJRgAAQQAAjIhwAIAAxADAgGmJzC0kIJx4u5IpwoSBUCLpwQlpoOTFBWSZTWYRSkJQAAAXRgAAQQAAu");
     text.append("A5wAIAAiANDQQNA0BQS9OE8eHi7kinChIQilISg=");
@@ -646,14 +646,14 @@ def fx_bzip2_multi() : _int8[] {
 }
 
 /** bzip2 of nothing (14 bytes) */
-def fx_bzip2_empty() : _int8[] {
+def fx_bzip2_empty() : char[] {
     text := new char_buffer();
     text.append("QlpoORdyRThQkAAAAAA=");
     return base64.decode_bytes(text.build())!!;
 }
 
 /** bzip2 of random bytes (3473 bytes) */
-def fx_bzip2_noise() : _int8[] {
+def fx_bzip2_noise() : char[] {
     text := new char_buffer();
     text.append("QlpoOTFBWSZTWacSNmQABAn/////////////////////////////////////////////4Aeua+udfd59897u+ebb7vvfeb6e++PP");
     text.append("d9992nrmOpppibJMj0mmTTRppppppkMhpg1MmmnqYaT0Jk9TaCepkxDI009TIzUGGQCbQhhqehoTRkyaaZM0mBqMCHpGnkTaNGk8");
@@ -706,14 +706,14 @@ def fx_bzip2_noise() : _int8[] {
 }
 
 /** bzip2 of 4,000,000 zero bytes (49 bytes) */
-def fx_bzip2_zeros() : _int8[] {
+def fx_bzip2_zeros() : char[] {
     text := new char_buffer();
     text.append("QlpoOTFBWSZTWf5U2/MAHqNEAMAAEAAACCAAMMwJqmmipIbUKkh4u5IpwoSH8qbfmA==");
     return base64.decode_bytes(text.build())!!;
 }
 
 /** bzip2, block size 1, of the text 200 times (more than one block) (24507 bytes) */
-def fx_bzip2_big() : _int8[] {
+def fx_bzip2_big() : char[] {
     text := new char_buffer();
     text.append("QlpoMTFBWSZTWRaY7JsAtIvRgAAQQAA/7/7QYBX/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAFAANAyZBQADQMmQUAA0DJkFAANAyZBQ");
     text.append("ADQMmQFJJJVQepiYhicH9If7hwP8w0P8BkHg+DoMGDoYi+h9DoP6Q0H4Mi+DQwfodQfoapHoaH6Gg/B5Doeh+D9D0PBoH6GDg0Po");
@@ -1046,7 +1046,7 @@ def fx_bzip2_big() : _int8[] {
 }
 
 /** a ustar archive: docs/, docs/readme.txt, run.sh, empty.txt, docs/big.txt (20480 bytes) */
-def fx_tar_ustar() : _int8[] {
+def fx_tar_ustar() : char[] {
     text := new char_buffer();
     text.append("ZG9jcy8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
     text.append("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAwMDA3NTUAMDAwMTc1MAAwMDAxNzUwADAwMDAwMDAwMDAwADE0NTI0NzcwNDAwADAx");
@@ -1326,7 +1326,7 @@ def fx_tar_ustar() : _int8[] {
 }
 
 /** the same entries in pax format (20480 bytes) */
-def fx_tar_pax() : _int8[] {
+def fx_tar_pax() : char[] {
     text := new char_buffer();
     text.append("ZG9jcy8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
     text.append("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAwMDA3NTUAMDAwMTc1MAAwMDAxNzUwADAwMDAwMDAwMDAwADE0NTI0NzcwNDAwADAx");
@@ -1606,7 +1606,7 @@ def fx_tar_pax() : _int8[] {
 }
 
 /** the same entries in GNU format (20480 bytes) */
-def fx_tar_gnu() : _int8[] {
+def fx_tar_gnu() : char[] {
     text := new char_buffer();
     text.append("ZG9jcy8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
     text.append("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAwMDA3NTUAMDAwMTc1MAAwMDAxNzUwADAwMDAwMDAwMDAwADE0NTI0NzcwNDAwADAx");
@@ -1886,7 +1886,7 @@ def fx_tar_gnu() : _int8[] {
 }
 
 /** pax archive: a path of 200+ bytes, a flat name of 134 bytes, unicode, a symlink, a time and uid beyond ustar (10240 bytes) */
-def fx_tar_pax_long() : _int8[] {
+def fx_tar_pax_long() : char[] {
     text := new char_buffer();
     text.append("Li8uL0BQYXhIZWFkZXIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
     text.append("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAwMDAwMDAAMDAwMDAwMAAwMDAwMDAwADAwMDAwMDAwMzAwADAwMDAwMDAwMDAwADAx");
@@ -2029,7 +2029,7 @@ def fx_tar_pax_long() : _int8[] {
 }
 
 /** GNU archive: long names (L entries) and a symlink (10240 bytes) */
-def fx_tar_gnu_long() : _int8[] {
+def fx_tar_gnu_long() : char[] {
     text := new char_buffer();
     text.append("Li8uL0BMb25nTGluawAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
     text.append("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAwMDAwMDAAMDAwMDAwMAAwMDAwMDAwADAwMDAwMDAwMjY3ADAwMDAwMDAwMDAwADAw");
@@ -2172,7 +2172,7 @@ def fx_tar_gnu_long() : _int8[] {
 }
 
 /** ustar archive: a 150-byte path that uses the prefix field (10240 bytes) */
-def fx_tar_ustar_long() : _int8[] {
+def fx_tar_ustar_long() : char[] {
     text := new char_buffer();
     text.append("ZGlyZWN0b3J5X3dpdGhfYV9sb25nX25hbWVfMi9kaXJlY3Rvcnlfd2l0aF9hX2xvbmdfbmFtZV8zL2RpcmVjdG9yeV93aXRoX2Ff");
     text.append("bG9uZ19uYW1lXzQvZGlyZWMAAAAAAAAAADAwMDA2NDQAMDAwMTc1MAAwMDAxNzUwADAwMDAwMDAwMDE1ADE0NTI0NzcwNDAwADA0");
@@ -2315,7 +2315,7 @@ def fx_tar_ustar_long() : _int8[] {
 }
 
 /** a file, a hard link to it, a symbolic link to it (10240 bytes) */
-def fx_tar_links() : _int8[] {
+def fx_tar_links() : char[] {
     text := new char_buffer();
     text.append("b3JpZ2luYWwudHh0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
     text.append("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAwMDA2NDQAMDAwMTc1MAAwMDAxNzUwADAwMDAwMDAwMDE1ADE0NTI0NzcwNDAwADAx");
@@ -2458,7 +2458,7 @@ def fx_tar_links() : _int8[] {
 }
 
 /** an entry named ../escape.txt (10240 bytes) */
-def fx_tar_dotdot() : _int8[] {
+def fx_tar_dotdot() : char[] {
     text := new char_buffer();
     text.append("Li4vZXNjYXBlLnR4dAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
     text.append("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAwMDA2NDQAMDAwMTc1MAAwMDAxNzUwADAwMDAwMDAwMDEwADE0NTI0NzcwNDAwADAx");
@@ -2601,7 +2601,7 @@ def fx_tar_dotdot() : _int8[] {
 }
 
 /** an entry with an absolute path (10240 bytes) */
-def fx_tar_absolute() : _int8[] {
+def fx_tar_absolute() : char[] {
     text := new char_buffer();
     text.append("L3RtcC9hYnNvbHV0ZV9lc2NhcGUudHh0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
     text.append("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAwMDA2NDQAMDAwMTc1MAAwMDAxNzUwADAwMDAwMDAwMDExADE0NTI0NzcwNDAwADAx");
@@ -2744,7 +2744,7 @@ def fx_tar_absolute() : _int8[] {
 }
 
 /** an entry named a/b/../../../nested_escape.txt (10240 bytes) */
-def fx_tar_nested_dotdot() : _int8[] {
+def fx_tar_nested_dotdot() : char[] {
     text := new char_buffer();
     text.append("YS9iLy4uLy4uLy4uL25lc3RlZF9lc2NhcGUudHh0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
     text.append("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAwMDA2NDQAMDAwMTc1MAAwMDAxNzUwADAwMDAwMDAwMDA3ADE0NTI0NzcwNDAwADAx");
@@ -2887,7 +2887,7 @@ def fx_tar_nested_dotdot() : _int8[] {
 }
 
 /** an entry with a backslash in its name (10240 bytes) */
-def fx_tar_backslash() : _int8[] {
+def fx_tar_backslash() : char[] {
     text := new char_buffer();
     text.append("Li5cd2luX2VzY2FwZS50eHQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
     text.append("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAwMDA2NDQAMDAwMTc1MAAwMDAxNzUwADAwMDAwMDAwMDEyADE0NTI0NzcwNDAwADAx");
@@ -3030,7 +3030,7 @@ def fx_tar_backslash() : _int8[] {
 }
 
 /** project/, project/src/main.txt, top.txt (10240 bytes) */
-def fx_tar_strip() : _int8[] {
+def fx_tar_strip() : char[] {
     text := new char_buffer();
     text.append("cHJvamVjdC8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
     text.append("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAwMDA3NTUAMDAwMTc1MAAwMDAxNzUwADAwMDAwMDAwMDAwADE0NTI0NzcwNDAwADAx");
@@ -3173,7 +3173,7 @@ def fx_tar_strip() : _int8[] {
 }
 
 /** the pax archive, gzipped (1482 bytes) */
-def fx_tar_gz() : _int8[] {
+def fx_tar_gz() : char[] {
     text := new char_buffer();
     text.append("H4sIAAAAAAAA/+2Z23IbNwyGfZ2n2E7vE0mxoufR2ltLE8tSdZimevouFyTwgbSdi46ciwCTSAoXJE4/Dtw87h9OX+5uS7ORVstl");
     text.append("+p6vljN+F7qb3y8X96vV7H78PZvPVvfLu255Y70mupzO6+OoyuU0HN/jezruL4ePUOhj6THF/zisH3fD5/OP801kpAB/u79/O/7z");
@@ -3199,7 +3199,7 @@ def fx_tar_gz() : _int8[] {
 }
 
 /** the pax archive, bzip2 compressed (1154 bytes) */
-def fx_tar_bz2() : _int8[] {
+def fx_tar_bz2() : char[] {
     text := new char_buffer();
     text.append("QlpoOTFBWSZTWRpSx7IABgT7jdKQAEBoAf+AJJh/7/7wAgAAAQAIAghgBx9eAACIAGeymSbBYSKaamqek0aDQ9TRo9QPUeoAAYaG");
     text.append("mgBoADQAAyGgY0qoGjTRkBoAGTIGmjQJNElSoDIA0ZAA0BoBjDQ00ANAAaAAGQ0BSpKbSZTZQ2RBo0HqND0jQNPU4z73Db5W/Dl3");
@@ -3221,21 +3221,21 @@ def fx_tar_bz2() : _int8[] {
 }
 
 /** raw deflate: a literal, then a repeat 5 bytes back (4 bytes) */
-def fx_raw_bad_distance() : _int8[] {
+def fx_raw_bad_distance() : char[] {
     text := new char_buffer();
     text.append("SwQSAA==");
     return base64.decode_bytes(text.build())!!;
 }
 
 /** raw deflate: a literal, then a repeat 1 back, 3 long: aaaa (4 bytes) */
-def fx_raw_good_repeat() : _int8[] {
+def fx_raw_good_repeat() : char[] {
     text := new char_buffer();
     text.append("SwQCAA==");
     return base64.decode_bytes(text.build())!!;
 }
 
 /** raw deflate: a dynamic block that says 288 literal codes (11 bytes) */
-def fx_raw_too_many_codes() : _int8[] {
+def fx_raw_too_many_codes() : char[] {
     text := new char_buffer();
     text.append("/QAAAAAAAAAAAAA=");
     return base64.decode_bytes(text.build())!!;

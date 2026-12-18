@@ -53,7 +53,7 @@ import (
  *
  *      statements.sharp            this front door: analyse_statement (the dispatcher), blocks, parts
  *      local_declaration.sharp     local variables: typed, inferred, several at once, default objects,
- *                                  `inject` (E0600, E0617, E0618, W1023)
+ *                                  `inject` (E0600, E0617, E0618)
  *      local_alias.sharp           `alias t as name;` inside a body (E0600)
  *      expression_statement.sharp  an expression as a statement; W1018 when it does nothing
  *
@@ -72,18 +72,18 @@ import (
 
 /**
  * Analyse the statement at `node` and add what it becomes to `into`. (One
- * statement of the source can be several of the tree: `a : int = 1, b = 2;`
+ * statement of the source can be several of the tree: `a : int_ref = 1, b = 2;`
  * declares two variables.)
  */
-def analyse_statement(context: analysis_context, node: _int64, into: list<bound_statement>) {
+def analyse_statement(context: analysis_context, node: long, into: list<bound_statement>) {
     // one statement deeper (context/reporting.sharp, ANALYSIS_NESTING_LIMIT). The exception is
     // the one the VM raises when the stack runs out: the driver of a body catches both (E0992).
     context.statement_depth++;
     if(context.statement_depth > ANALYSIS_NESTING_LIMIT) { throw new stack_overflow_exception("nested deeper than the analysis follows"); }
 
-    kind : _int64 = context.tree.kinds!![node];
-    before : _int64 = into.size();
-    blocks_before : _int64 = context.scope_blocks;
+    kind : long = context.tree.kinds!![node];
+    before : long = into.size();
+    blocks_before : long = context.scope_blocks;
 
     if(kind == N_BLOCK) { into.add(analyse_block(context, node)); }
     else if(kind == N_VARIABLE) { declare_locals(context, node, into, null, 0); }
@@ -114,12 +114,12 @@ def analyse_statement(context: analysis_context, node: _int64, into: list<bound_
 
     // a `with` / `apply` somewhere in it: the flow analysis must find its blocks (flow/reachability.sharp)
     if(context.scope_blocks != blocks_before) {
-        for(i : _int64 = before; i < into.size(); i++) { into.at(i).holds_blocks = 1; }
+        for(i : long = before; i < into.size(); i++) { into.at(i).holds_blocks = 1; }
     }
 
     // for -analysis-stats
     counters : analysis_counters = context.session.counters;
-    for(i : _int64 = before; i < into.size(); i++) {
+    for(i : long = before; i < into.size(); i++) {
         counters.statements++;
         counters.statements_by_kind[into.at(i).kind]++;
     }
@@ -127,10 +127,10 @@ def analyse_statement(context: analysis_context, node: _int64, into: list<bound_
 }
 
 /** `{ ... }`: a scope of its own; what is declared in it is gone when it ends */
-def analyse_block(context: analysis_context, node: _int64) : bound_block {
+def analyse_block(context: analysis_context, node: long) : bound_block {
     block := new bound_block(context.unit, node);
     context.open_scope();
-    statement : _int64 = context.tree.first_child!![node];
+    statement : long = context.tree.first_child!![node];
     while(statement >= 0) {
         analyse_statement(context, statement, block.statements);
         statement = context.tree.next_sibling!![statement];
@@ -146,7 +146,7 @@ def analyse_block(context: analysis_context, node: _int64) : bound_block {
  * an `x` nobody after it can see. When it declares several variables
  * (`if(a) b := 1, c := 2;`) they are held in a block.
  */
-def analyse_part(context: analysis_context, node: _int64) : bound_statement {
+def analyse_part(context: analysis_context, node: long) : bound_statement {
     if(node < 0) { return new bound_empty(context.unit, 0); }
     if(context.tree.kinds!![node] == N_BLOCK) { return analyse_block(context, node); }
 
@@ -157,7 +157,7 @@ def analyse_part(context: analysis_context, node: _int64) : bound_statement {
 
     if(made.size() == 1) { return made.at(0); }
     block := new bound_block(context.unit, node);
-    for(i : _int64 = 0; i < made.size(); i++) { block.statements.add(made.at(i)); }
+    for(i : long = 0; i < made.size(); i++) { block.statements.add(made.at(i)); }
     return block;
 }
 
@@ -166,7 +166,7 @@ def analyse_part(context: analysis_context, node: _int64) : bound_statement {
  * parser makes no such node today; the message is there so that a statement
  * added to the grammar without a rule here is never silently ignored.
  */
-def report_statement_without_rule(context: analysis_context, node: _int64) : bound_statement {
+def report_statement_without_rule(context: analysis_context, node: long) : bound_statement {
     d := problem_at(context, "E0990", "the compiler has no rule for this statement (a `" + node_kind_name(context.tree.kinds!![node])
                     + "` node)", node);
     d.with_label("not analysed");

@@ -15,7 +15,7 @@ import ( std.io, std.math )
  *
  *         r := new msgpack_reader(bytes);
  *         n := r.read_map_header();                         // 2 pairs follow
- *         for(i : _int64 = 0; i < n; i++) {
+ *         for(i : long = 0; i < n; i++) {
  *             key := r.read_string();
  *             if(key == "id") { id := r.read_int(); }       // exact, whole 64 bits
  *             else { r.skip(); }                            // a value that is not wanted
@@ -44,33 +44,33 @@ import ( std.io, std.math )
  * thread. A reader object is made for one array.
  */
 class msgpack_reader {
-    static const type_nil : _int64 = 0;
-    static const type_bool : _int64 = 1;
-    static const type_int : _int64 = 2;
-    static const type_float : _int64 = 3;
-    static const type_string : _int64 = 4;
-    static const type_binary : _int64 = 5;
-    static const type_array : _int64 = 6;
-    static const type_map : _int64 = 7;
-    static const type_ext : _int64 = 8;
+    static const type_nil : long = 0;
+    static const type_bool : long = 1;
+    static const type_int : long = 2;
+    static const type_float : long = 3;
+    static const type_string : long = 4;
+    static const type_binary : long = 5;
+    static const type_array : long = 6;
+    static const type_map : long = 7;
+    static const type_ext : long = 8;
 
-    private d : _int8[];
-    private p : _int64 = 0;
-    private end : _int64 = 0;
-    private start : _int64 = 0;
-    private max_depth : _int64 = 512;
+    private d : char[];
+    private p : long = 0;
+    private end : long = 0;
+    private start : long = 0;
+    private max_depth : long = 512;
     private validate_utf8 : bool = true;
     private scratch : byte_buffer = new byte_buffer();
-    private stack : _int64[] = new _int64[0];
+    private stack : long[] = new long[0];
 
     /** a reader of all of `bytes` */
-    msgpack_reader(bytes: _int8[]) {
+    msgpack_reader(bytes: char[]) {
         d = bytes;
         end = sizeof(bytes);
     }
 
     /** a reader of bytes[from] .. bytes[to - 1] */
-    msgpack_reader(bytes: _int8[], from: _int64, to: _int64) {
+    msgpack_reader(bytes: char[], from: long, to: long) {
         if(from < 0 || to < from || to > sizeof(bytes)) {
             throw new illegal_argument_exception("msgpack_reader: the range is outside the array");
         }
@@ -81,7 +81,7 @@ class msgpack_reader {
     }
 
     /** the one value in `bytes` as a tree; throws msgpack_exception when there is more than one (use decode_all) */
-    static def decode(bytes: _int8[]) : json_value {
+    static def decode(bytes: char[]) : json_value {
         r := new msgpack_reader(bytes);
         value := r.read_value();
         if(r.has_remaining()) {
@@ -91,7 +91,7 @@ class msgpack_reader {
     }
 
     /** all the values in `bytes`, as trees, in order */
-    static def decode_all(bytes: _int8[]) : list<json_value> {
+    static def decode_all(bytes: char[]) : list<json_value> {
         r := new msgpack_reader(bytes);
         result := new list<json_value>();
         while(r.has_remaining()) {
@@ -101,12 +101,12 @@ class msgpack_reader {
     }
 
     /** the deepest nesting that is read (512 by default). Returns this reader. */
-    def set_max_depth(levels: _int64) : msgpack_reader {
+    def set_max_depth(levels: long) : msgpack_reader {
         if(levels < 1) {
             throw new illegal_argument_exception("set_max_depth: at least 1");
         }
         max_depth = levels;
-        stack = new _int64[0];
+        stack = new long[0];
         return self;
     }
 
@@ -117,12 +117,12 @@ class msgpack_reader {
     }
 
     /** the index in the array of the next byte */
-    def position() : _int64 {
+    def position() : long {
         return p;
     }
 
     /** how many bytes are left */
-    def remaining() : _int64 {
+    def remaining() : long {
         return end - p;
     }
 
@@ -135,31 +135,31 @@ class msgpack_reader {
     /* small pieces                                                        */
     /* ------------------------------------------------------------------ */
 
-    private def fail(what: string, at: _int64) {
+    private def fail(what: string, at: long) {
         throw new msgpack_exception("msgpack: " + what + " (at byte " + io_strings.int_to_string(at) + ")", at);
     }
 
-    private def u8(i: _int64) : _int64 {
+    private def u8(i: long) : long {
         return d[i] & 255;
     }
 
     /** the next `count` bytes have to be there */
-    private def need(count: _int64) {
+    private def need(count: long) {
         if(p + count > end) {
             fail("the bytes stop inside a value (" + io_strings.int_to_string(count - (end - p)) + " more are needed)", p);
         }
     }
 
     /** `width` bytes at `at` as an unsigned number, most significant first (width 8: the bits of a 64 bit number) */
-    private def be(at: _int64, width: _int64) : _int64 {
-        value : _int64 = 0;
-        for(i : _int64 = 0; i < width; i++) {
+    private def be(at: long, width: long) : long {
+        value : long = 0;
+        for(i : long = 0; i < width; i++) {
             value = (value << 8) | (d[at + i] & 255);
         }
         return value;
     }
 
-    private static def type_name(t: _int64) : string {
+    private static def type_name(t: long) : string {
         if(t == type_nil) { return "nil"; }
         if(t == type_bool) { return "bool"; }
         if(t == type_int) { return "int"; }
@@ -172,8 +172,8 @@ class msgpack_reader {
     }
 
     /** the type of the value at `at` (the byte there is known to be there) */
-    private def type_at(at: _int64) : _int64 {
-        b : _int64 = u8(at);
+    private def type_at(at: long) : long {
+        b : long = u8(at);
         if(b <= 0x7f || b >= 0xe0) { return type_int; }
         if(b >= 0xa0 && b <= 0xbf) { return type_string; }
         if(b >= 0x90 && b <= 0x9f) { return type_array; }
@@ -192,14 +192,14 @@ class msgpack_reader {
     }
 
     /** the type of the next value: type_nil, type_bool, type_int, type_float, type_string, type_binary, type_array, type_map or type_ext */
-    def peek_type() : _int64 {
+    def peek_type() : long {
         need(1);
         return type_at(p);
     }
 
-    private def expect(t: _int64) {
+    private def expect(t: long) {
         need(1);
-        found : _int64 = type_at(p);
+        found : long = type_at(p);
         if(found != t) {
             fail("expected " + type_name(t) + " but there is " + type_name(found), p);
         }
@@ -218,15 +218,15 @@ class msgpack_reader {
     /** true or false */
     def read_bool() : bool {
         expect(type_bool);
-        b : _int64 = u8(p);
+        b : long = u8(p);
         p++;
         return b == 0xc3;
     }
 
     /** a whole number of any integer form, exact. Throws msgpack_exception for a uint64 above 2^63 - 1. */
-    def read_int() : _int64 {
+    def read_int() : long {
         expect(type_int);
-        b : _int64 = u8(p);
+        b : long = u8(p);
         if(b <= 0x7f) {
             p++;
             return b;
@@ -235,13 +235,13 @@ class msgpack_reader {
             p++;
             return b - 256;
         }
-        width : _int64 = 1;
+        width : long = 1;
         if(b == 0xcd || b == 0xd1) { width = 2; }
         else if(b == 0xce || b == 0xd2) { width = 4; }
         else if(b == 0xcf || b == 0xd3) { width = 8; }
         need(1 + width);
-        raw : _int64 = be(p + 1, width);
-        at : _int64 = p;
+        raw : long = be(p + 1, width);
+        at : long = p;
         p += 1 + width;
         if(b >= 0xd0) {
             // signed: widen the sign
@@ -258,20 +258,20 @@ class msgpack_reader {
     }
 
     /** any number: an integer (a uint64 above 2^63 as the nearest float), a float32 or a float64 */
-    def read_number() : decimal {
+    def read_number() : double {
         need(1);
-        t : _int64 = type_at(p);
+        t : long = type_at(p);
         if(t == type_float) {
-            b : _int64 = u8(p);
+            b : long = u8(p);
             if(b == 0xca) {
                 need(5);
-                bits : _int64 = be(p + 1, 4);
+                bits : long = be(p + 1, 4);
                 p += 5;
                 return msgpack_floats.float32_of_bits(bits);
             }
             need(9);
             scratch.clear();
-            for(i : _int64 = 1; i <= 8; i++) {
+            for(i : long = 1; i <= 8; i++) {
                 scratch.put_int8(u8(p + i));
             }
             p += 9;
@@ -279,8 +279,8 @@ class msgpack_reader {
         }
         if(t == type_int && u8(p) == 0xcf) {
             need(9);
-            high : _int64 = be(p + 1, 4);
-            low : _int64 = be(p + 5, 4);
+            high : long = be(p + 1, 4);
+            low : long = be(p + 5, 4);
             p += 9;
             return high * 4294967296.0 + low;
         }
@@ -288,10 +288,10 @@ class msgpack_reader {
     }
 
     /** the length that a str, bin or ext header holds, with the header past; checked against what is left */
-    private def take_length(small: _int64, tag8: _int64) : _int64 {
-        b : _int64 = u8(p);
-        length : _int64 = 0;
-        header : _int64 = 1;
+    private def take_length(small: long, tag8: long) : long {
+        b : long = u8(p);
+        length : long = 0;
+        header : long = 1;
         if(small >= 0 && b >= small && b <= small + 31) {
             length = b - small;
         } else if(b == tag8) {
@@ -314,7 +314,7 @@ class msgpack_reader {
         return length;
     }
 
-    private def take_text(length: _int64) : string {
+    private def take_text(length: long) : string {
         text := new string(d, p, p + length);
         if(validate_utf8 && length > 0) {
             bad := format_text.invalid_utf8_at(text.data!!, length);
@@ -333,10 +333,10 @@ class msgpack_reader {
     }
 
     /** a bin, as a new array */
-    def read_binary() : _int8[] {
+    def read_binary() : char[] {
         expect(type_binary);
         length := take_length(0 - 1, 0xc4);
-        result := new _int8[length];
+        result := new char[length];
         if(length > 0) {
             memcopy(d, result, 0, p, p + length);
         }
@@ -345,10 +345,10 @@ class msgpack_reader {
     }
 
     /** the start of an array: how many values follow (checked to be possible in the bytes that are left) */
-    def read_array_header() : _int64 {
+    def read_array_header() : long {
         expect(type_array);
-        b : _int64 = u8(p);
-        count : _int64 = 0;
+        b : long = u8(p);
+        count : long = 0;
         if(b <= 0x9f) {
             count = b & 15;
             p++;
@@ -368,10 +368,10 @@ class msgpack_reader {
     }
 
     /** the start of a map: how many pairs follow (checked to be possible in the bytes that are left) */
-    def read_map_header() : _int64 {
+    def read_map_header() : long {
         expect(type_map);
-        b : _int64 = u8(p);
-        count : _int64 = 0;
+        b : long = u8(p);
+        count : long = 0;
         if(b <= 0x8f) {
             count = b & 15;
             p++;
@@ -393,9 +393,9 @@ class msgpack_reader {
     /** an extension value (any type, the timestamp too) */
     def read_ext() : msgpack_ext {
         expect(type_ext);
-        b : _int64 = u8(p);
-        length : _int64 = 0;
-        header : _int64 = 0;
+        b : long = u8(p);
+        length : long = 0;
+        header : long = 0;
         if(b >= 0xd4) {
             // fixext: 1, 2, 4, 8 or 16 bytes
             length = 1 << (b - 0xd4);
@@ -416,8 +416,8 @@ class msgpack_reader {
         if(length < 0 || p + header + 1 + length > end) {
             fail("the extension of " + io_strings.int_to_string(length) + " bytes is longer than the bytes that are left", p);
         }
-        type : _int64 = d[p + header];
-        data := new _int8[length];
+        type : long = d[p + header];
+        data := new char[length];
         if(length > 0) {
             memcopy(d, data, 0, p + header + 1, p + header + 1 + length);
         }
@@ -427,7 +427,7 @@ class msgpack_reader {
 
     /** a timestamp (extension type -1) in any of its three forms */
     def read_timestamp() : msgpack_timestamp {
-        at : _int64 = p;
+        at : long = p;
         extension := read_ext();
         if(extension.type != 0 - 1) {
             p = at;
@@ -436,22 +436,22 @@ class msgpack_reader {
         return stamp_of(extension.data, at);
     }
 
-    private def stamp_of(data: _int8[], at: _int64) : msgpack_timestamp {
-        length : _int64 = sizeof(data);
+    private def stamp_of(data: char[], at: long) : msgpack_timestamp {
+        length : long = sizeof(data);
         if(length == 4) {
             return new msgpack_timestamp(be_of(data, 0, 4), 0);
         }
         if(length == 8) {
-            packed : _int64 = be_of(data, 0, 8);
-            nanos : _int64 = (packed >> 34) & 0x3FFFFFFF;
-            seconds : _int64 = packed & 0x3FFFFFFFF;
+            packed : long = be_of(data, 0, 8);
+            nanos : long = (packed >> 34) & 0x3FFFFFFF;
+            seconds : long = packed & 0x3FFFFFFFF;
             if(nanos > 999999999) {
                 fail("the timestamp has " + io_strings.int_to_string(nanos) + " nanoseconds", at);
             }
             return new msgpack_timestamp(seconds, nanos);
         }
         if(length == 12) {
-            nanos : _int64 = be_of(data, 0, 4);
+            nanos : long = be_of(data, 0, 4);
             if(nanos > 999999999) {
                 fail("the timestamp has " + io_strings.int_to_string(nanos) + " nanoseconds", at);
             }
@@ -461,9 +461,9 @@ class msgpack_reader {
         return new msgpack_timestamp(0, 0);
     }
 
-    private static def be_of(data: _int8[], from: _int64, width: _int64) : _int64 {
-        value : _int64 = 0;
-        for(i : _int64 = 0; i < width; i++) {
+    private static def be_of(data: char[], from: long, width: long) : long {
+        value : long = 0;
+        for(i : long = 0; i < width; i++) {
             value = (value << 8) | (data[from + i] & 255);
         }
         return value;
@@ -477,20 +477,20 @@ class msgpack_reader {
      * The position after the value that starts at `at`, or -1 when the bytes end inside it. Throws for bytes that
      * are not MessagePack. It does not allocate for what it passes over, and it does not use recursion.
      */
-    private def scan(at: _int64) : _int64 {
+    private def scan(at: long) : long {
         if(sizeof(stack) == 0) {
-            stack = new _int64[max_depth + 2];
+            stack = new long[max_depth + 2];
         }
-        sp : _int64 = 0;
-        pending : _int64 = 1;
-        q : _int64 = at;
+        sp : long = 0;
+        pending : long = 1;
+        q : long = at;
         while(pending > 0) {
             if(q >= end) {
                 return 0 - 1;
             }
-            b : _int64 = u8(q);
-            size : _int64 = 1;
-            count : _int64 = 0;
+            b : long = u8(q);
+            size : long = 1;
+            count : long = 0;
             container : bool = false;
             if(b <= 0x7f || b >= 0xe0 || b == 0xc0 || b == 0xc2 || b == 0xc3) {
                 size = 1;
@@ -575,11 +575,11 @@ class msgpack_reader {
     }
 
     /** the number of bytes of the value that comes next, or -1 when the bytes stop inside it (or are all used) */
-    def value_length() : _int64 {
+    def value_length() : long {
         if(p >= end) {
             return 0 - 1;
         }
-        finish : _int64 = scan(p);
+        finish : long = scan(p);
         if(finish < 0) {
             return 0 - 1;
         }
@@ -594,7 +594,7 @@ class msgpack_reader {
     /** past the next value, whatever it is, without making anything of it */
     def skip() {
         need(1);
-        finish : _int64 = scan(p);
+        finish : long = scan(p);
         if(finish < 0) {
             fail("the bytes stop inside a value", p);
         }
@@ -610,12 +610,12 @@ class msgpack_reader {
         return tree(1);
     }
 
-    private def tree(level: _int64) : json_value {
+    private def tree(level: long) : json_value {
         if(level > max_depth) {
             fail("the nesting is deeper than " + io_strings.int_to_string(max_depth) + " levels (set_max_depth() raises the limit)", p);
         }
         need(1);
-        b : _int64 = u8(p);
+        b : long = u8(p);
         if(b <= 0x7f) {
             p++;
             return json_value.of_number(b);
@@ -624,14 +624,14 @@ class msgpack_reader {
             p++;
             return json_value.of_number(b - 256);
         }
-        t : _int64 = type_at(p);
+        t : long = type_at(p);
         if(t == type_string) {
             return json_value.of_string(read_string());
         }
         if(t == type_array) {
             total := read_array_header();
             result := json_value.new_array();
-            for(i : _int64 = 0; i < total; i++) {
+            for(i : long = 0; i < total; i++) {
                 result.add(tree(level + 1));
             }
             return result;
@@ -639,8 +639,8 @@ class msgpack_reader {
         if(t == type_map) {
             total := read_map_header();
             result := json_value.new_object();
-            for(i : _int64 = 0; i < total; i++) {
-                at : _int64 = p;
+            for(i : long = 0; i < total; i++) {
+                at : long = p;
                 name := key_name();
                 if(result.has(name)) {
                     fail("the key \"" + name + "\" is in the map twice", at);
@@ -662,7 +662,7 @@ class msgpack_reader {
         if(t == type_binary) {
             return json_value.of_string(base64.encode_bytes(read_binary()));
         }
-        at : _int64 = p;
+        at : long = p;
         extension := read_ext();
         if(extension.type == 0 - 1) {
             stamp := stamp_of(extension.data, at);
@@ -680,7 +680,7 @@ class msgpack_reader {
     /** the key of a map for a tree: a str, or an integer as its text */
     private def key_name() : string {
         need(1);
-        t : _int64 = type_at(p);
+        t : long = type_at(p);
         if(t == type_string) {
             return read_string();
         }

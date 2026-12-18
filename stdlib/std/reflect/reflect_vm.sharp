@@ -14,50 +14,50 @@ import ( platform.kernel )
  */
 class reflect_vm {
     /** numbers about the program (kind 0), a class (1), a field (2), a class's functions (3), a function (4) */
-    static def facts(kind: _int64, a: _int64, b: _int64) : _int64[] {
-        return raw_facts(kind, a, b) as _int64[];
+    static def facts(kind: long, a: long, b: long) : long[] {
+        return raw_facts(kind, a, b) as long[];
     }
 
     /** a name: a class's (kind 0), its full name (1), a field's (2), a function's (3), its full name (4) */
-    static def text(kind: _int64, a: _int64, b: _int64) : string {
-        characters : _int8[]? = raw_text(kind, a, b) as _int8[];
+    static def text(kind: long, a: long, b: long) : string {
+        characters : char[]? = raw_text(kind, a, b) as char[];
         if(sizeof(characters) == 0) { return new string(""); }
         return new string(characters!!, 0, sizeof(characters));
     }
 
     /** what an object is: [ kind, class or -1, array or not, size ]; kind -1 for null */
-    static def class_of(target: object?) : _int64[] {
-        return raw_class_of(target) as _int64[];
+    static def class_of(target: object?) : long[] {
+        return raw_class_of(target) as long[];
     }
 
     /** the number of the class with a full name, or -1 */
-    static def find(full_name: string) : _int64 {
+    static def find(full_name: string) : long {
         if(sizeof(full_name.data) == 0) { return 0 - 1; }
-        return (raw_find(full_name.data!!) as _int64[])[0];
+        return (raw_find(full_name.data!!) as long[])[0];
     }
 
     /** an object of a class with empty fields and no constructor run (count < 0), or an array with room for `count` of them */
-    static def make(class_id: _int64, count: _int64) : object? {
+    static def make(class_id: long, count: long) : object? {
         return raw_new(class_id, count);
     }
 
     /** a field's value; a number as an object of its number class */
-    static def read(class_id: _int64, place: _int64, target: object?) : object? {
+    static def read(class_id: long, place: long, target: object?) : object? {
         return raw_get(class_id, place, target);
     }
 
     /** give a field a value; a number as an object of a number class or as a number array */
-    static def write(class_id: _int64, place: _int64, target: object?, value: object?) {
+    static def write(class_id: long, place: long, target: object?, value: object?) {
         raw_put(class_id, place, target, value);
     }
 
     /** the annotations of a class (kind 1), a field (2: its class and place) or a function (4); null when it has none */
-    static def notes(kind: _int64, a: _int64, b: _int64) : object[]? {
+    static def notes(kind: long, a: long, b: long) : object[]? {
         return raw_notes(kind, a, b) as object[];
     }
 
     /** the annotations of that class, field or function from now on (null: none) */
-    static def note(kind: _int64, a: _int64, b: _int64, list: object[]?) {
+    static def note(kind: long, a: long, b: long, list: object[]?) {
         raw_note(kind, a, b, list);
     }
 
@@ -67,11 +67,11 @@ class reflect_vm {
      * What it gives comes back as an object (a number in its number class);
      * null when it gives nothing.
      */
-    static def call(function_id: _int64, arguments: object[]?) : object? {
+    static def call(function_id: long, arguments: object[]?) : object? {
         // a function value that names the function: what `calld` calls
         named := new function_value();
         named.address = function_id;
-        count : _int64 = sizeof(arguments);
+        count : long = sizeof(arguments);
         if(count == 0) { return call_0(named, arguments, function_id); }
         if(count == 1) { return call_1(named, arguments, function_id); }
         if(count == 2) { return call_2(named, arguments, function_id); }

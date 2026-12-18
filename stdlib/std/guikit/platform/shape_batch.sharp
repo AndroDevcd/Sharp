@@ -34,27 +34,27 @@ import (
 stable class shape_batch {
     // the lists the graphics side reads (native/shapes.cpp, draw_shapes): for
     // shape i its kind, its colour, and six numbers at data[i * 6 ...]
-    kinds : _int8[];
-    data : decimal[];
-    colors : _int64[];
-    count : _int64 = 0;             // how many shapes are in it
+    kinds : char[];
+    data : double[];
+    colors : long[];
+    count : long = 0;             // how many shapes are in it
 
-    private room : _int64 = 0;      // how many it can hold before the lists grow
+    private room : long = 0;      // how many it can hold before the lists grow
 
     shape_batch() {
         room = 256;
-        kinds = new _int8[room];
-        data = new decimal[room * 6];
-        colors = new _int64[room];
+        kinds = new char[room];
+        data = new double[room * 6];
+        colors = new long[room];
     }
 
     /** a batch with room for this many shapes to begin with (it grows by itself when more are added) */
-    shape_batch(shapes: _int64) {
+    shape_batch(shapes: long) {
         room = shapes;
         if(room < 16) { room = 16; }
-        kinds = new _int8[room];
-        data = new decimal[room * 6];
-        colors = new _int64[room];
+        kinds = new char[room];
+        data = new double[room * 6];
+        colors = new long[room];
     }
 
     /** forget every shape (the lists are kept, so filling it again makes nothing new) */
@@ -63,8 +63,8 @@ stable class shape_batch {
     }
 
     /** a filled rectangle */
-    def rect(x: decimal, y: decimal, w: decimal, h: decimal, packed: _int64) {
-        at : _int64 = add(0, packed);
+    def rect(x: double, y: double, w: double, h: double, packed: long) {
+        at : long = add(0, packed);
         data[at] = x;
         data[at + 1] = y;
         data[at + 2] = w;
@@ -73,8 +73,8 @@ stable class shape_batch {
     }
 
     /** a filled rectangle with round corners */
-    def rect(x: decimal, y: decimal, w: decimal, h: decimal, radius: decimal, packed: _int64) {
-        at : _int64 = add(0, packed);
+    def rect(x: double, y: double, w: double, h: double, radius: double, packed: long) {
+        at : long = add(0, packed);
         data[at] = x;
         data[at + 1] = y;
         data[at + 2] = w;
@@ -83,16 +83,16 @@ stable class shape_batch {
     }
 
     /** a filled circle around (cx, cy) */
-    def circle(cx: decimal, cy: decimal, radius: decimal, packed: _int64) {
-        at : _int64 = add(1, packed);
+    def circle(cx: double, cy: double, radius: double, packed: long) {
+        at : long = add(1, packed);
         data[at] = cx;
         data[at + 1] = cy;
         data[at + 2] = radius;
     }
 
     /** a straight line, `thickness` wide */
-    def line(x1: decimal, y1: decimal, x2: decimal, y2: decimal, thickness: decimal, packed: _int64) {
-        at : _int64 = add(2, packed);
+    def line(x1: double, y1: double, x2: double, y2: double, thickness: double, packed: long) {
+        at : long = add(2, packed);
         data[at] = x1;
         data[at + 1] = y1;
         data[at + 2] = x2;
@@ -101,8 +101,8 @@ stable class shape_batch {
     }
 
     /** a filled triangle */
-    def triangle(x1: decimal, y1: decimal, x2: decimal, y2: decimal, x3: decimal, y3: decimal, packed: _int64) {
-        at : _int64 = add(3, packed);
+    def triangle(x1: double, y1: double, x2: double, y2: double, x3: double, y3: double, packed: long) {
+        at : long = add(3, packed);
         data[at] = x1;
         data[at + 1] = y1;
         data[at + 2] = x2;
@@ -112,8 +112,8 @@ stable class shape_batch {
     }
 
     /** only the ring of a circle, `thickness` wide, inside the radius */
-    def ring(cx: decimal, cy: decimal, radius: decimal, thickness: decimal, packed: _int64) {
-        at : _int64 = add(4, packed);
+    def ring(cx: double, cy: double, radius: double, thickness: double, packed: long) {
+        at : long = add(4, packed);
         data[at] = cx;
         data[at + 1] = cy;
         data[at + 2] = radius;
@@ -121,7 +121,7 @@ stable class shape_batch {
     }
 
     /** a place for one more shape of this kind and colour: where its six numbers start */
-    private def add(kind: _int8, packed: _int64) : _int64 {
+    private def add(kind: char, packed: long) : long {
         if(count == room) {
             room = room * 2;
             kinds = resized(kinds, room);
