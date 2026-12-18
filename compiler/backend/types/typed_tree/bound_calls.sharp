@@ -74,6 +74,9 @@ class bound_call base bound_expression {
     function : sharp_function;
     on : bound_expression?;                         // the object; null for a static or global function
     arguments : list<bound_expression>?;            // each already converted to its parameter; null: none
+    // `pad("a", with: f(), width: g())`: the arguments stand in the order of the parameters, and are
+    // worked out in the order they were WRITTEN - here: which argument first, second ... Null: as they stand.
+    evaluation_order : long[]?;
     dispatch : int = 0;                          // CALL_...
     written_as : int = 0;                        // AS_...
 
@@ -116,6 +119,7 @@ class bound_new base bound_expression {
     class_of : sharp_class;
     constructor : sharp_function;
     arguments : list<bound_expression>;             // each already converted to its parameter
+    evaluation_order : long[]?;                     // as bound_call's
     without_new : long = 0;
 
     bound_new(unit: source_unit, node: long, class_of: sharp_class, constructor: sharp_function,

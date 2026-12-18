@@ -2159,9 +2159,13 @@ one it implements, parameter by parameter, and writes none of its own
 (`E0522`): which function a call means is decided from the type the program
 wrote, and the default must not change with the object's class.
 
-**The order of the values.** The values of a call are worked out in the
-order of the PARAMETERS. Named arguments written in another order
-(`pad("a", with: f(), width: g())`) run `g()` first.
+**The order of the values.** The values of a call are worked out as the
+call is read, left to right: the values that are written, in the order they
+are written, then the defaults of the parameters left out, in the order of
+the parameters. `pad("a", with: f(), width: g())` runs `f()` first, though
+`width` is the earlier parameter. The call node keeps its arguments in the
+order of the parameters and says the order to work them out in beside them
+(`bound_call.evaluation_order`, read by the generator: `add_arguments_in_order`).
 
 **Not there.** A function value is called by position (`E0523`): its type
 lists types, not names. An annotation's values keep their own rules

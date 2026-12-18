@@ -108,7 +108,7 @@ def one_call(g: generator, e: bound_call, used: long, object_value: long) : long
         if(receiver < 0) { receiver = value_of(g, e.on!!); }
         arguments.add(held_over_all(g, receiver, e.arguments, 0));
     }
-    add_arguments(g, arguments, e.arguments);
+    add_arguments_in_order(g, arguments, e.arguments, e.evaluation_order);
 
     // the arguments' slots are given back before the result's is taken: every argument is on the
     // operand stack before the call runs, so the result may use the slot of one (frames stay small)
@@ -179,6 +179,23 @@ def dispatch_of(function: sharp_function) : long {
  * first one must keep the OLD value, so it is copied first (`held_over_all`,
  * generation/expressions.sharp; codegen.md 5.3, "when a local's slot may stand for its value").
  */
+def add_arguments_in_order(g: generator, arguments: number_list, given: list<bound_expression>?, order: long[]?) {
+    if(order == null || given == null) {
+        add_arguments(g, arguments, given);
+        return;
+    }
+    // worked out in the order the call was written (bound_call.evaluation_order), handed over in the parameters'
+    count : long = given!!.size();
+    as_written := new list<bound_expression>();
+    for(k : long = 0; k < count; k++) { as_written.add(given!!.at(order[k])); }
+    slots := new long[count];
+    for(k : long = 0; k < count; k++) {
+        slots[order[k]] = held_over_all(g, value_of(g, as_written.at(k)), as_written, k + 1);
+    }
+    for(i : long = 0; i < count; i++) { arguments.add(slots[i]); }
+}
+
+/** the arguments as they stand: add_arguments_in_order without an order */
 def add_arguments(g: generator, arguments: number_list, given: list<bound_expression>?) {
     if(given == null) { return; }
     for(i : long = 0; i < given!!.size(); i++) {

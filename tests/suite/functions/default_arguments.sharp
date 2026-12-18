@@ -43,6 +43,12 @@ def first_of<T>(items: list<T>, fallback: T, from: long = 0) : T {
     return fallback;
 }
 
+trail : string = "";
+
+def note(what: string, value: long) : long { trail = trail + what; return value; }
+
+def three(a: long, b: long = note("B", 2), c: long = 3) : long { return a * 100 + b * 10 + c; }
+
 interface shape {
     def describe(prefix: string = "a ", times: long = 1) : string;
 }
@@ -97,6 +103,17 @@ tests "suite.functions.default_arguments" {
         expect(made).named("it ran twice").should_be(2);
         expect(fresh().size()).named("a new object each time: one").should_be(1);
         expect(fresh().size()).named("a new object each time: one again").should_be(1);
+    }
+
+    test "the values of a call are worked out in the order they are written" {
+        trail = "";
+        expect(three(c: note("c", 7), a: note("a", 1), b: note("b", 5))).named("each value lands on its parameter").should_be(157);
+        expect(trail).named("written order, not the parameters' order").should_be("cab");
+        trail = "";
+        expect(three(c: note("c", 7), a: note("a", 1))).named("a parameter between them left out").should_be(127);
+        expect(trail).named("the written values, then the default").should_be("caB");
+        n : long = 1;
+        expect(three(c: n, a: n = 5)).named("a local is read before a later value changes it").should_be(521);
     }
 
     test "the block behind a call is the value of the last parameter" {

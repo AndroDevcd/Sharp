@@ -103,6 +103,7 @@ def construct(context: analysis_context, type: resolved_type, arguments: list<ca
     check_function_access(context, chosen.function, name_node);
     warn_if_promises_unkept(context, made, name_node);
     made_object := new bound_new(context.unit, node, made, chosen.function, converted, type.as_non_null());
+    made_object.evaluation_order = chosen.evaluation_order;
     made_object.without_new = without_new;
     return made_object;
 }

@@ -87,6 +87,11 @@ def report_value_after_named(context: analysis_context, node: long) {
  * The values of a call in the order of the chosen function's parameters,
  * each converted to its parameter: the arguments as they were given, and for
  * a parameter the call leaves out its default (default_values.sharp).
+ *
+ * They are worked out as the call is read, left to right: the values that
+ * are written, in the order they are written, then the defaults. When that
+ * is not the order of the parameters (names in another order, a default
+ * between two values), `chosen.evaluation_order` says so for the call node.
  */
 def ordered_arguments(context: analysis_context, chosen: call_candidate, arguments: list<call_argument>, node: long) : list<bound_expression> {
     function : sharp_function = chosen.function;
@@ -97,14 +102,24 @@ def ordered_arguments(context: analysis_context, chosen: call_candidate, argumen
         }
         return values;
     }
-    for(at : long = 0; at < function.parameters.size(); at++) {
+    count : long = function.parameters.size();
+    order := new long[count];
+    next : long = arguments.size();          // the defaults come after the values that are written
+    as_they_stand : long = 1;
+    for(at : long = 0; at < count; at++) {
         i : long = chosen.argument_index(at, arguments.size());
         if(i < 0) {
             values.add(default_value_of(context, function, at, node));
+            order[next] = at;
+            if(next != at) { as_they_stand = 0; }
+            next++;
         } else {
             values.add(argument_for(context, arguments.at(i), chosen.conversions.at(i), function.parameters.at(at).value_type, at, function.name));
+            order[i] = at;
+            if(i != at) { as_they_stand = 0; }
         }
     }
+    if(as_they_stand == 0) { chosen.evaluation_order = order; }
     return values;
 }
 

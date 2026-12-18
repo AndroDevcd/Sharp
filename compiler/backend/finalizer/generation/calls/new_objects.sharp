@@ -35,7 +35,7 @@ def new_value(g: generator, e: bound_new) : long {
     g.b.new_object(made, e.class_of);
     arguments := new number_list();
     arguments.add(made);
-    add_arguments(g, arguments, e.arguments);
+    add_arguments_in_order(g, arguments, e.arguments, e.evaluation_order);
     g.line_of_node(e.unit, e.node);
     g.b.call(0 - 1, e.constructor, arguments, CALL_HOW_DIRECT);
     for(i : long = 1; i < arguments.count; i++) { g.b.release(arguments.at(i)); }
@@ -45,7 +45,7 @@ def new_value(g: generator, e: bound_new) : long {
 /** `new string(arguments)`: the call of the constructor, which returns the string it makes */
 def string_made_by(g: generator, e: bound_new) : long {
     arguments := new number_list();
-    add_arguments(g, arguments, e.arguments);
+    add_arguments_in_order(g, arguments, e.arguments, e.evaluation_order);
     g.line_of_node(e.unit, e.node);
     made : long = g.b.temp(SLOT_REF);
     g.b.call(made, e.constructor, arguments, CALL_HOW_DIRECT);

@@ -29,7 +29,8 @@ not know the language: what can be done now, or what behaves differently.
           written is chosen.
         * An argument can be given by the name of its parameter: `pad("a", with: '*')`. Values by position come
           first, named ones after them, in any order. The block behind a call is the value of the last parameter:
-          `repeat(times: 3) { ... }`. Constructors and `-> base(...)` take them too.
+          `repeat(times: 3) { ... }`. Constructors and `-> base(...)` take them too. The values of a call are worked out
+          in the order they are written, also when the names put them in another order than the parameters.
         * A function that implements another (an override, a function of an interface) has the defaults of the
           function it implements and writes none of its own (E0522).
         * `f(name = value)` is still an assignment and an error; its message now shows the call written with colons.
