@@ -341,7 +341,7 @@ class formula_code {
     /** a new slot holding the constant */
     def constant(value: long) : long {
         made := new ir_instruction(IR_INT_CONSTANT);
-        made.target = slot();
+        made.target = slot() as int;
         made.number = value;
         out.add(made);
         return made.target;
@@ -351,17 +351,17 @@ class formula_code {
     def binary(op: long, a: long, b: long) : long {
         made := new ir_instruction(IR_INT_BINARY);
         made.number = op;
-        made.target = slot();
-        made.first = a;
-        made.second = b;
+        made.target = slot() as int;
+        made.first = a as int;
+        made.second = b as int;
         out.add(made);
         return made.target;
     }
 
     def copy(target: long, from: long) {
         made := new ir_instruction(IR_COPY);
-        made.target = target;
-        made.first = from;
+        made.target = target as int;
+        made.first = from as int;
         made.number = NARROW_NONE;
         out.add(made);
     }

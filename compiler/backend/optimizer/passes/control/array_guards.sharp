@@ -257,13 +257,13 @@ def guard_loop(analyses: function_analyses, graph: flow_graph, forest: loop_fore
         if(seen == 1) { continue; }
         arrays.add(array);
         isnull := new ir_instruction(IR_IS_NULL);
-        isnull.target = new_int_slot(code);
-        isnull.first = array;
+        isnull.target = new_int_slot(code) as int;
+        isnull.first = array as int;
         guard.add(isnull);
         guard.add(jump_if(isnull.target, slow));
         measured := new ir_instruction(IR_LENGTH);
-        measured.target = new_int_slot(code);
-        measured.first = array;
+        measured.target = new_int_slot(code) as int;
+        measured.first = array as int;
         guard.add(measured);
         lengths.add(measured.target);
     }
@@ -401,14 +401,14 @@ def new_int_slot(code: ir_function) : long {
 
 def constant_instruction(slot: long, value: long) : ir_instruction {
     made := new ir_instruction(IR_INT_CONSTANT);
-    made.target = slot;
+    made.target = slot as int;
     made.number = value;
     return made;
 }
 
 def jump_if(condition: long, label: long) : ir_instruction {
     made := new ir_instruction(IR_JUMP_IF);
-    made.first = condition;
+    made.first = condition as int;
     made.number = label;
     return made;
 }
@@ -416,9 +416,9 @@ def jump_if(condition: long, label: long) : ir_instruction {
 /** "if a <how> b, the guard fails": a compare and a jump to the slow loop */
 def refuse_if(code: ir_function, guard: list<ir_instruction>, how: long, a: long, b: long, slow: long) {
     compared := new ir_instruction(IR_INT_COMPARE);
-    compared.target = new_int_slot(code);
-    compared.first = a;
-    compared.second = b;
+    compared.target = new_int_slot(code) as int;
+    compared.first = a as int;
+    compared.second = b as int;
     compared.number = how;
     guard.add(compared);
     guard.add(jump_if(compared.target, slow));
@@ -427,9 +427,9 @@ def refuse_if(code: ir_function, guard: list<ir_instruction>, how: long, a: long
 /** `target = a <op> b` on whole numbers, in a new slot */
 def sum_of(code: ir_function, guard: list<ir_instruction>, op: long, a: long, b: long) : long {
     made := new ir_instruction(IR_INT_BINARY);
-    made.target = new_int_slot(code);
-    made.first = a;
-    made.second = b;
+    made.target = new_int_slot(code) as int;
+    made.first = a as int;
+    made.second = b as int;
     made.number = op;
     guard.add(made);
     return made.target;
@@ -438,8 +438,8 @@ def sum_of(code: ir_function, guard: list<ir_instruction>, op: long, a: long, b:
 /** `target = a + constant`, in a new slot (the constant a 32-bit number) */
 def sum_with(code: ir_function, guard: list<ir_instruction>, a: long, value: long) : long {
     made := new ir_instruction(IR_INT_IMMEDIATE);
-    made.target = new_int_slot(code);
-    made.first = a;
+    made.target = new_int_slot(code) as int;
+    made.first = a as int;
     made.number = ARITH_ADD;
     made.detail = value;
     guard.add(made);

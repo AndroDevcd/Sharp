@@ -111,12 +111,12 @@ def eliminate_common_subexpressions(analyses: function_analyses) : long {
         }
         goes_to : long = made.target;
         if(redundant[i] == 0) {
-            made.target = slot_of[e];
+            made.target = slot_of[e] as int;
             made_list.add(made);
         }
         copy := new ir_instruction(IR_COPY);
-        copy.target = goes_to;
-        copy.first = slot_of[e];
+        copy.target = goes_to as int;
+        copy.first = slot_of[e] as int;
         copy.number = NARROW_NONE;
         made_list.add(copy);
     }

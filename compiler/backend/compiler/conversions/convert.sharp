@@ -115,7 +115,56 @@ def apply_conversion(context: analysis_context, value: bound_expression, how: co
         converted.constant = converted_constant(value.constant!!, how.to);
         converted.literal = value.literal;
     }
+    if(how.kind == CONV_NUMERIC && value.constant == null) { warn_if_narrowed(context, value, how.to); }
     return converted;
+}
+
+/**
+ * W1054: a whole number that is not known while compiling, given without a
+ * cast to a whole-number type with fewer bits:
+ *
+ *      total : long = ...;
+ *      n : int = total;            W1054: cut to 32 bits when it does not fit
+ *      n = total as int;           quiet: the cut is written on purpose
+ *      small : int = total & 0xff; quiet: it always fits
+ *
+ * A number the compiler knows is W1043's. The value is cut to the size of
+ * the type (7.5.2), which is right when it always fits, and a quiet wrong
+ * number when it does not. Quiet for what always fits (`fits_in_bits`), and
+ * in generic code: there one line is every instance's (`value = num;` in a
+ * number<T> is a cut for some T and not for others), so no one cast is right.
+ */
+def warn_if_narrowed(context: analysis_context, value: bound_expression, to: resolved_type) {
+    if(context.environment != null) { return; }
+    from : resolved_type = value.type;
+    if(from.kind != RT_INTEGER || to.kind != RT_INTEGER || from.is_bool_type == 1 || to.is_bool_type == 1) { return; }
+    if(to.bits >= from.bits) { return; }
+    if(fits_in_bits(value, from.bits, to.bits)) { return; }
+    d := problem_over(context, "W1054", "`" + from.to_text() + "` is cut to `" + to.to_text() + "` here", value.node);
+    d.with_label("a `" + from.to_text() + "`: anything past " + to.bits + " bits is lost");
+    d.with_note("a whole number given to a narrower type keeps only its last " + to.bits + " bits; a value that does not fit becomes another number, with no error");
+    d.with_help("if it always fits, say so: `(" + source_text_of(context, value.node) + ") as " + to.to_text() + "`; otherwise use a `" + from.to_text() + "`");
+    report(context, d);
+}
+
+/**
+ * Are all the bits of `value` (a whole number of `from_bits`) kept in `bits`? Only the shapes that are
+ * plain to see; anything else might not fit:
+ *
+ *      x & 0xff            a mask no wider than the type: a byte stays the byte it is
+ *      x % 100             a remainder: smaller than the number either way, as the sign of x is kept
+ *      x >> 56             a shift that leaves no more bits than the type holds
+ */
+def fits_in_bits(value: bound_expression, from_bits: long, bits: long) : bool {
+    if(value.kind != BX_BINARY) { return false; }
+    binary : bound_binary = value as bound_binary;
+    limit : bound_expression = binary.right;
+    if(limit.constant == null || limit.constant!!.kind != CONST_INTEGER) { return false; }
+    n : long = limit.constant!!.integer;
+    if(binary.operation == P_AND) { return n >= 0 && n < (1 << bits); }
+    if(binary.operation == P_PERCENT) { return n > 0 && n <= (1 << (bits - 1)); }
+    if(binary.operation == P_SHR) { return n > 0 && n < from_bits && from_bits - n <= bits; }
+    return false;
 }
 
 /**

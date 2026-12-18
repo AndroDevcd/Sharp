@@ -89,8 +89,8 @@ class syntax_tree {
         if(count == capacity) { grow(); }
 
         node : long = count;
-        kinds!![node] = kind;
-        tokens!![node] = token;
+        kinds!![node] = kind as uchar;
+        tokens!![node] = token as int;
         parents!![node] = 0 - 1;
         first_child!![node] = 0 - 1;
         last_child!![node] = 0 - 1;
@@ -103,12 +103,12 @@ class syntax_tree {
     def append(parent: long, child: long) {
         last : long = last_child!![parent];
         if(last < 0) {
-            first_child!![parent] = child;
+            first_child!![parent] = child as int;
         } else {
-            next_sibling!![last] = child;
+            next_sibling!![last] = child as int;
         }
-        last_child!![parent] = child;
-        parents!![child] = parent;
+        last_child!![parent] = child as int;
+        parents!![child] = parent as int;
     }
 
     /**
@@ -118,10 +118,10 @@ class syntax_tree {
      */
     def prepend(parent: long, child: long) {
         first : long = first_child!![parent];
-        next_sibling!![child] = first;
-        first_child!![parent] = child;
-        if(first < 0) { last_child!![parent] = child; }
-        parents!![child] = parent;
+        next_sibling!![child] = first as int;
+        first_child!![parent] = child as int;
+        if(first < 0) { last_child!![parent] = child as int; }
+        parents!![child] = parent as int;
     }
 
     /** add(kind, token) and append it to `parent` */

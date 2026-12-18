@@ -159,8 +159,8 @@ def give_boxes_their_own_slots(analyses: function_analyses) : long {
         if(alone == 0) { continue; }
         own : long = code.slot_kinds.count;
         code.slot_kinds.add(SLOT_REF);
-        made.target = own;
-        for(u : long = 0; u < uses.count; u++) { code.instructions.at(uses.at(u)).first = own; }
+        made.target = own as int;
+        for(u : long = 0; u < uses.count; u++) { code.instructions.at(uses.at(u)).first = own as int; }
         moved++;
     }
     if(moved > 0) { analyses.changed_reads(); }
@@ -197,13 +197,13 @@ def replace_box(code: ir_function, box: long, made_at: long) {
             if(made.kind == IR_SET_FIELD) {
                 narrowing : long = made.number;
                 made.kind = IR_COPY;
-                made.target = field_slot;
+                made.target = field_slot as int;
                 made.first = made.second;
                 made.second = 0 - 1;
                 made.number = narrowing;
             } else {
                 made.kind = IR_COPY;
-                made.first = field_slot;
+                made.first = field_slot as int;
                 made.number = NARROW_NONE;
             }
             made.declaration = null;
@@ -250,6 +250,6 @@ def start_value(code: ir_function, slot: long) : ir_instruction {
     if(kind == SLOT_INT) { made = new ir_instruction(IR_INT_CONSTANT); }
     else if(kind == SLOT_DEC) { made = new ir_instruction(IR_DECIMAL_CONSTANT); }
     else { made = new ir_instruction(IR_NULL); }
-    made!!.target = slot;
+    made!!.target = slot as int;
     return made!!;
 }

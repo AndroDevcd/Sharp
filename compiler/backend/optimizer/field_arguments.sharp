@@ -232,15 +232,15 @@ def hand_over_at(layout: program_layout, known: hash_map<string, field_parameter
     nothing : long = code.slot_kinds.count;
     code.slot_kinds.add(SLOT_REF);
     no_object := new ir_instruction(IR_NULL);
-    no_object.target = nothing;
+    no_object.target = nothing as int;
     before.add(no_object);
     given.replace(place, nothing);
     for(f : long = 0; f < facts.fields.size(); f++) {
         value : long = code.slot_kinds.count;
         code.slot_kinds.add(kind_of_field(facts.fields.at(f)));
         read := new ir_instruction(IR_GET_FIELD);
-        read.target = value;
-        read.first = slot;
+        read.target = value as int;
+        read.first = slot as int;
         read.declaration = facts.fields.at(f);
         before.add(read);
         given.add(value);
@@ -294,16 +294,16 @@ def copy_that_takes_fields(layout: program_layout, callee: function_layout, plac
             // the field of the object that is no longer handed over: its parameter
             from : long = own + place_of_field(fields, copied.declaration!!);
             copied.kind = IR_COPY;
-            copied.first = from;
+            copied.first = from as int;
             copied.number = NARROW_NONE;
             copied.declaration = null;
-            if(copied.target >= own) { copied.target = copied.target + more; }
+            if(copied.target >= own) { copied.target = (copied.target + more) as int; }
             code.instructions.add(copied);
             continue;
         }
-        if(copied.target >= own) { copied.target = copied.target + more; }
-        if(copied.first >= own) { copied.first = copied.first + more; }
-        if(copied.second >= own) { copied.second = copied.second + more; }
+        if(copied.target >= own) { copied.target = (copied.target + more) as int; }
+        if(copied.first >= own) { copied.first = (copied.first + more) as int; }
+        if(copied.second >= own) { copied.second = (copied.second + more) as int; }
         if(copied.kind == IR_SET_ELEMENT && copied.detail >= own) { copied.detail = copied.detail + more; }
         if((copied.kind == IR_CALL || copied.kind == IR_CALL_VALUE) && copied.arguments != null) {
             handed : number_list = copied.arguments!!;

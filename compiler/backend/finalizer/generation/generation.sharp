@@ -192,7 +192,7 @@ class generator {
     def add_local(variable: local_variable) {
         // a captured PARAMETER still arrives in its frame slot; the prologue copies it into the record
         if(variable.storage != null && variable.is_parameter == 0) { return; }
-        variable.slot = b.fixed_slot(slot_kind_of(variable.type));
+        variable.slot = (b.fixed_slot(slot_kind_of(variable.type))) as int;
     }
 
     /** the slot of a local that lives in the frame; stops when the local is not one this frame has */

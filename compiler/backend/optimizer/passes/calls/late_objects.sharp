@@ -226,13 +226,13 @@ def make_late(code: ir_function, made_at: long, slot: long, uses: number_list) {
             if(made.kind == IR_SET_FIELD) {
                 narrowing : long = made.number;
                 made.kind = IR_COPY;
-                made.target = field_slot;
+                made.target = field_slot as int;
                 made.first = made.second;
                 made.second = 0 - 1;
                 made.number = narrowing;
             } else {
                 made.kind = IR_COPY;
-                made.first = field_slot;
+                made.first = field_slot as int;
                 made.number = NARROW_NONE;
             }
             made.declaration = null;
@@ -243,19 +243,19 @@ def make_late(code: ir_function, made_at: long, slot: long, uses: number_list) {
         late : long = code.slot_kinds.count;
         code.slot_kinds.add(SLOT_REF);
         new_one := new ir_instruction(IR_NEW_OBJECT);
-        new_one.target = late;
+        new_one.target = late as int;
         new_one.declaration = of_class;
         after.add(new_one);
         for(f : long = 0; f < slots.count; f++) {
             store := new ir_instruction(IR_SET_FIELD);
-            store.first = late;
-            store.second = slots.at(f);
+            store.first = late as int;
+            store.second = slots.at(f) as int;
             store.declaration = fields.at(f);
             store.number = NARROW_NONE;
             after.add(store);
         }
-        if(made.kind == IR_SET_FIELD || made.kind == IR_SET_STATIC) { made.second = late; }
-        else if(made.kind == IR_RETURN_VALUE || made.kind == IR_THROW || made.kind == IR_COPY) { made.first = late; }
+        if(made.kind == IR_SET_FIELD || made.kind == IR_SET_STATIC) { made.second = late as int; }
+        else if(made.kind == IR_RETURN_VALUE || made.kind == IR_THROW || made.kind == IR_COPY) { made.first = late as int; }
         else if(made.kind == IR_SET_ELEMENT) { made.detail = late; }
         else if(made.kind == IR_CALL) {
             for(a : long = 0; a < made.arguments!!.count; a++) {

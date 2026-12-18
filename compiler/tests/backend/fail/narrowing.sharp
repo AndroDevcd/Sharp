@@ -1,0 +1,42 @@
+// expect: W1054 W1054 W1054 W1054 W1054 W1054
+mod narrowing;
+
+import ( std.io )
+
+/*
+ * A whole number the compiler does not know, given without a cast to a narrower whole-number type
+ * (W1054, conversions/convert.sharp): what does not fit is cut. One row per way a value is given;
+ * then what stays quiet.
+ */
+
+class holder { small : int = 0; }
+
+def takes_int(n: int) { }
+def gives_int(n: long) : int { return n; }                       // W1054 a return
+
+class box<T> {
+    value : T;
+    box(v: T) { value = v; }
+    def put(n: long) { value = n; }                              // quiet: a cut for some T only
+}
+
+def main() {
+    big : long = 5000000000;
+    a : int = big;                                               // W1054 a declaration
+    a = big + 1;                                                 // W1054 an assignment
+    h := new holder();
+    h.small = big;                                               // W1054 a field
+    takes_int(big);                                              // W1054 an argument
+    c : char = a;                                                // W1054 int to char
+
+    // quiet
+    d : int = big as int;                                        // a cast says it is meant
+    e : char = big & 0xff;                                       // a mask no wider than the type
+    f : int = big % 1000;                                        // a remainder by a known number
+    g : char = big >> 56;                                        // a shift that leaves 8 bits
+    k : int = 300;                                               // a number the compiler knows (W1043's)
+    w : long = a;                                                // wider
+    b := new box<int>(1);
+    b.put(big);
+    println("" + a + d + e + f + g + k + w + c + gives_int(1));
+}

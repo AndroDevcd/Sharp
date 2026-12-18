@@ -139,17 +139,17 @@ def evaluate_loops(analyses: function_analyses, calls: known_calls) : long {
             kind : long = code.slot_kinds.at(s);
             if(holds[s] == VALUE_WHOLE && kind == SLOT_INT) {
                 known_now := new ir_instruction(IR_INT_CONSTANT);
-                known_now.target = s;
+                known_now.target = s as int;
                 known_now.number = wholes[s];
                 after.add(known_now);
             } else if(holds[s] == VALUE_DECIMAL && kind == SLOT_DEC && can_be_a_constant(reals[s]) == 1) {
                 known_now := new ir_instruction(IR_DECIMAL_CONSTANT);
-                known_now.target = s;
+                known_now.target = s as int;
                 known_now.real = reals[s];
                 after.add(known_now);
             } else if(holds[s] == VALUE_OBJECT && wholes[s] == 0 && kind == SLOT_REF) {
                 known_now := new ir_instruction(IR_NULL);
-                known_now.target = s;
+                known_now.target = s as int;
                 after.add(known_now);
             } else {
                 fits = 0;

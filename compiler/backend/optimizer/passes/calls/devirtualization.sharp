@@ -203,11 +203,11 @@ def devirtualize_calls(analyses: function_analyses, targets: virtual_targets) : 
         after : long = code.label_count + 1;
         code.label_count = code.label_count + 2;
         test := new ir_instruction(IR_IS_NULL);
-        test.target = answer;
-        test.first = call.arguments!!.at(0);
+        test.target = answer as int;
+        test.first = call.arguments!!.at(0) as int;
         made_list.add(test);
         branch := new ir_instruction(IR_JUMP_IF);
-        branch.first = answer;
+        branch.first = answer as int;
         branch.number = slow;
         made_list.add(branch);
         direct := copy_of_instruction(call);

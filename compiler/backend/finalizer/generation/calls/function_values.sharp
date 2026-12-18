@@ -125,8 +125,8 @@ def result_dropped(g: generator, value: long, how: conversion, at: bound_express
         past = g.b.new_label();
         missing : long = g.b.temp(SLOT_INT);
         test := g.b.emit(IR_IS_NULL);
-        test.target = missing;
-        test.first = value;
+        test.target = missing as int;
+        test.first = value as int;
         g.b.jump_if(missing, past);
         g.b.release(missing);
     }
@@ -156,8 +156,8 @@ def value_call_value(g: generator, e: bound_value_call, used: long) : long {
     if(used == 1 && returns == 1) { target = g.temp_for(e.type); }
     g.line_of_node(e.unit, e.node);
     call := g.b.emit(IR_CALL_VALUE);
-    call.target = target;
-    call.first = callee;
+    call.target = target as int;
+    call.first = callee as int;
     call.arguments = arguments;
     call.detail = returns;
     return target;

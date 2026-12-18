@@ -233,7 +233,7 @@ def build_tables() : lexer_tables {
     for(i : long = 0; i < sizeof(marks.data); i++) {
         c : long = marks.data[i];
         classes[c] = C_PUNCT;
-        one_char[c] = T_PUNCT + i;
+        one_char[c] = (T_PUNCT + i) as uchar;
     }
     t.classes = classes;
     t.one_char = one_char;
@@ -246,8 +246,8 @@ def build_tables() : lexer_tables {
         h : long = hash_of(words[i].data!!);
         slot : long = h & 255;
         while(hashes[slot] != 0) { slot = (slot + 1) & 255; }
-        hashes[slot] = h;
-        kinds[slot] = T_KEYWORD + i;
+        hashes[slot] = h as int;
+        kinds[slot] = (T_KEYWORD + i) as uchar;
         texts[slot] = words[i];
     }
     // a second name of a keyword: the same token as the keyword
@@ -258,8 +258,8 @@ def build_tables() : lexer_tables {
         h : long = hash_of(aliases[i].data!!);
         slot : long = h & 255;
         while(hashes[slot] != 0) { slot = (slot + 1) & 255; }
-        hashes[slot] = h;
-        kinds[slot] = T_KEYWORD + target;
+        hashes[slot] = h as int;
+        kinds[slot] = (T_KEYWORD + target) as uchar;
         texts[slot] = aliases[i];
     }
     t.keyword_hash = hashes;
@@ -368,8 +368,8 @@ def scan(source: char[]) : token_table {
                 interp_top = 0;
                 errors++;
                 kinds[count] = T_ERROR;
-                starts[count] = i;
-                ends[count] = i;
+                starts[count] = i as int;
+                ends[count] = i as int;
                 count++;
             }
             i++;
@@ -379,7 +379,7 @@ def scan(source: char[]) : token_table {
                 line_starts = bigger;
                 line_capacity = line_capacity * 2;
             }
-            line_starts[line_count] = i;
+            line_starts[line_count] = i as int;
             line_count++;
             continue;
         }
@@ -494,7 +494,7 @@ def scan(source: char[]) : token_table {
                             line_starts = bigger;
                             line_capacity = line_capacity * 2;
                         }
-                        line_starts[line_count] = i;
+                        line_starts[line_count] = i as int;
                         line_count++;
                     } else if(c == '\\' && block == 1) {
                         // in a text block a backslash is itself - but for \$ and \`
@@ -507,8 +507,8 @@ def scan(source: char[]) : token_table {
                         // the piece of text up to here is a token of its own
                         kinds[count] = T_STRING_MIDDLE;
                         if(first_piece == 1) { kinds[count] = T_STRING_BEGIN; }
-                        starts[count] = start;
-                        ends[count] = i;
+                        starts[count] = start as int;
+                        ends[count] = i as int;
                         count++;
 
                         if(next_char == '{') {
@@ -564,7 +564,7 @@ def scan(source: char[]) : token_table {
                 //  no indentation to take off where there are no lines)
                 over_lines : long = 0;
                 for(q : long = text_start; q < i - 1 && over_lines == 0; q++) { if(source[q] == '\n') { over_lines = 1; } }
-                block_tokens!![block_count] = count;        // (the token this piece is about to become)
+                block_tokens!![block_count] = count as int;        // (the token this piece is about to become)
                 block_count++;
                 if(first_piece == 0) {
                     inside : long = 0;
@@ -578,14 +578,14 @@ def scan(source: char[]) : token_table {
                             if(piece == T_STRING_BEGIN) { piece_start++; opens = 1; }
                             least = block_least_indent(source, piece_start, ends[back], opens, 0, least);
                             for(q : long = piece_start; q < ends[back] && over_lines == 0; q++) { if(source[q] == '\n') { over_lines = 1; } }
-                            block_tokens!![block_count] = back;
+                            block_tokens!![block_count] = back as int;
                             block_count++;
                             if(opens == 1) { break; }
                         }
                     }
                 }
                 if(least < 0 || over_lines == 0) { least = 0; }
-                for(k : long = noted; k < block_count; k++) { block_indents!![k] = least; }
+                for(k : long = noted; k < block_count; k++) { block_indents!![k] = least as int; }
             }
         } else if(cls == C_CHAR) {
             // 'c' or '\n': up to the closing quote, on the same line
@@ -624,7 +624,7 @@ def scan(source: char[]) : token_table {
                             line_starts = bigger;
                             line_capacity = line_capacity * 2;
                         }
-                        line_starts[line_count] = i + 1;
+                        line_starts[line_count] = (i + 1) as int;
                         line_count++;
                     }
                     i++;
@@ -700,9 +700,9 @@ def scan(source: char[]) : token_table {
             ends = more_ends;
             capacity = capacity * 2;
         }
-        kinds[count] = kind;
-        starts[count] = start;
-        ends[count] = i;
+        kinds[count] = kind as uchar;
+        starts[count] = start as int;
+        ends[count] = i as int;
         count++;
     }
 

@@ -243,11 +243,11 @@ def site_field(code: ir_function, graph: flow_graph, live: liveness, at: long, r
 /** the call now goes to the twin and gives its number into `number_slot`; the field reads become copies of it */
 def redirect(code: ir_function, call: ir_instruction, twin: sharp_function, number_slot: long, reads: number_list) {
     call.declaration = twin;
-    call.target = number_slot;
+    call.target = number_slot as int;
     for(r : long = 0; r < reads.count; r++) {
         made := code.instructions.at(reads.at(r));
         made.kind = IR_COPY;
-        made.first = number_slot;
+        made.first = number_slot as int;
         made.number = NARROW_NONE;
         made.declaration = null;
     }
@@ -336,11 +336,11 @@ def code_of_twin(original: ir_function, field: sharp_declaration, name: string) 
         copied := copy_of_instruction(original.instructions.at(i));
         if(copied.kind == IR_RETURN_VALUE) {
             read := new ir_instruction(IR_GET_FIELD);
-            read.target = number_slot;
+            read.target = number_slot as int;
             read.first = copied.first;
             read.declaration = field;
             code.instructions.add(read);
-            copied.first = number_slot;
+            copied.first = number_slot as int;
             copied.number = NARROW_NONE;        // the field holds the number as it was stored: nothing to cut
         }
         code.instructions.add(copied);

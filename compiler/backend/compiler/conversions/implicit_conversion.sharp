@@ -107,14 +107,14 @@ def find_conversion(session: analysis_session, from: resolved_type, to: resolved
 /** "does not convert", with the reason */
 def refused(from: resolved_type, to: resolved_type, why: long) : conversion {
     answer := new conversion(CONV_NONE, from, to);
-    answer.problem = why;
+    answer.problem = why as int;
     return answer;
 }
 
 /** a conversion that works */
 def accepted(kind: long, from: resolved_type, to: resolved_type, rank: long) : conversion {
     answer := new conversion(kind, from, to);
-    answer.rank = rank;
+    answer.rank = rank as int;
     return answer;
 }
 

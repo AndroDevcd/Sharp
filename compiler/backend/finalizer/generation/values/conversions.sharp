@@ -65,13 +65,13 @@ def converted(g: generator, value: long, how: conversion, at: bound_expression) 
             past = g.b.new_label();
             missing : long = g.b.temp(SLOT_INT);
             test := g.b.emit(IR_IS_NULL);
-            test.target = missing;
-            test.first = value;
+            test.target = missing as int;
+            test.first = value as int;
             g.b.jump_if(missing, past);
             g.b.release(missing);
         }
         cast := g.b.emit(IR_CAST);
-        cast.first = value;
+        cast.first = value as int;
         if(to.is_array == 1 && to.kind == RT_INTEGER) {
             cast.detail = 1;
             cast.number = integer_type_number(to);

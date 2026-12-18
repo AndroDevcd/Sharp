@@ -157,7 +157,7 @@ class machine_heap {
         from := objects.at(number - 1);
         if(from.element != VM_TYPE_INT8) { return null; }
         bytes := new char[from.length];
-        for(i : long = 0; i < from.length; i++) { bytes[i] = from.wholes[i]; }
+        for(i : long = 0; i < from.length; i++) { bytes[i] = from.wholes[i] as char; }
         return new string(bytes, 0, from.length);
     }
 
@@ -244,7 +244,7 @@ class machine_heap {
         }
         into.wholes[cell] = stored;
         into.reals[cell] = real;
-        into.holds[cell] = what;
+        into.holds[cell] = what as char;
         return 1;
     }
 

@@ -54,12 +54,12 @@ def apply_default_access(prog: sharp_program) {
 
     for(i : long = 0; i < prog.all_classes.size(); i++) {
         declared := prog.all_classes.at(i);
-        declared.flags = with_default_access(declared.flags, FLAG_PUBLIC);
-        if(declared.kind == D_ENUM) { declared.flags = declared.flags | FLAG_EXT; }
+        declared.flags = (with_default_access(declared.flags, FLAG_PUBLIC)) as int;
+        if(declared.kind == D_ENUM) { declared.flags = (declared.flags | FLAG_EXT) as int; }
 
         for(j : long = 0; j < declared.enum_values.size(); j++) {
             value := declared.enum_values.at(j);
-            value.flags = value.flags | FLAG_PUBLIC | FLAG_STATIC | FLAG_CONST | FLAG_EXCUSE;
+            value.flags = (value.flags | FLAG_PUBLIC | FLAG_STATIC | FLAG_CONST | FLAG_EXCUSE) as int;
         }
         for(j : long = 0; j < declared.fields.size(); j++) { default_field_flags(declared.fields.at(j)); }
         for(j : long = 0; j < declared.functions.size(); j++) { default_function_flags(declared.functions.at(j)); }
@@ -76,8 +76,8 @@ def with_default_access(flags: long, fallback: long) : long {
 
 /** a field: public unless it says otherwise; a global or `localized` one is static */
 def default_field_flags(field: sharp_field) {
-    field.flags = with_default_access(field.flags, FLAG_PUBLIC);
-    if(field.owner == null || field.has(FLAG_LOCALIZED)) { field.flags = field.flags | FLAG_STATIC; }
+    field.flags = (with_default_access(field.flags, FLAG_PUBLIC)) as int;
+    if(field.owner == null || field.has(FLAG_LOCALIZED)) { field.flags = (field.flags | FLAG_STATIC) as int; }
 
     if(field.getter != null) { default_accessor_flags(field.getter!!, field); }
     if(field.setter != null) { default_accessor_flags(field.setter!!, field); }
@@ -91,9 +91,9 @@ def has_written_modifiers(declared: sharp_declaration) : long {
 /** a getter or setter: its own words if it has any (public unless ...), else exactly its field's */
 def default_accessor_flags(accessor: sharp_function, field: sharp_field) {
     if(has_written_modifiers(accessor)) {
-        accessor.flags = with_default_access(accessor.flags, FLAG_PUBLIC);
+        accessor.flags = (with_default_access(accessor.flags, FLAG_PUBLIC)) as int;
     } else {
-        accessor.flags = field.flags - (field.flags & FLAG_MUTATED);
+        accessor.flags = (field.flags - (field.flags & FLAG_MUTATED)) as int;
     }
 }
 
@@ -103,16 +103,16 @@ def default_accessor_flags(accessor: sharp_function, field: sharp_field) {
  * objects, and the C++ function is handed the object first - backend/finalizer/native.)
  */
 def default_function_flags(function: sharp_function) {
-    function.flags = with_default_access(function.flags, FLAG_PUBLIC);
+    function.flags = (with_default_access(function.flags, FLAG_PUBLIC)) as int;
     // (an extension function is a member of a class even when it is not attached to one yet)
     if(function.kind == D_FUNCTION && function.owner == null && function.extends == null) {
-        function.flags = function.flags | FLAG_STATIC;
+        function.flags = (function.flags | FLAG_STATIC) as int;
     }
 }
 
 /** an alias: public in a module, private in a class; always static */
 def default_alias_flags(named: sharp_alias) {
-    if(named.owner == null) { named.flags = with_default_access(named.flags, FLAG_PUBLIC); }
-    else { named.flags = with_default_access(named.flags, FLAG_PRIVATE); }
-    named.flags = named.flags | FLAG_STATIC;
+    if(named.owner == null) { named.flags = (with_default_access(named.flags, FLAG_PUBLIC)) as int; }
+    else { named.flags = (with_default_access(named.flags, FLAG_PRIVATE)) as int; }
+    named.flags = (named.flags | FLAG_STATIC) as int;
 }

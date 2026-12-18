@@ -38,7 +38,7 @@ def is_value(g: generator, e: bound_is) : long {
     tested : resolved_type = e.tested;
     if(tested.kind == RT_OBJECT) { return is_an_object(g, value); }
     made := g.b.emit(IR_IS);
-    made.first = value;
+    made.first = value as int;
     if(tested.is_array == 1 && tested.kind == RT_INTEGER) {
         made.detail = 1;
         made.number = integer_type_number(tested);
@@ -54,7 +54,7 @@ def is_value(g: generator, e: bound_is) : long {
     }
     g.b.release(value);
     target : long = g.b.temp(SLOT_INT);
-    made.target = target;
+    made.target = target as int;
     return target;
 }
 
@@ -68,11 +68,11 @@ def is_an_object(g: generator, value: long) : long {
     g.b.release(value);
     target : long = g.b.temp(SLOT_INT);
     test := g.b.emit(IR_IS_NULL);
-    test.target = target;
-    test.first = value;
+    test.target = target as int;
+    test.first = value as int;
     flipped := g.b.emit(IR_NOT);            // "is null" turned into "is an object"
-    flipped.target = target;
-    flipped.first = target;
+    flipped.target = target as int;
+    flipped.first = target as int;
     return target;
 }
 
@@ -83,7 +83,7 @@ def sizeof_value(g: generator, e: bound_sizeof) : long {
     g.b.release(value);
     target : long = g.b.temp(SLOT_INT);
     length := g.b.emit(IR_LENGTH);
-    length.target = target;
-    length.first = value;
+    length.target = target as int;
+    length.first = value as int;
     return target;
 }

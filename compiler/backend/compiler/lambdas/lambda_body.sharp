@@ -98,7 +98,7 @@ def new_lambda_function(context: analysis_context, form: lambda_form, signature:
     if(context.function == null) { function.enclosing_field = context.field; }
     if(context.scope != null) { function.loop_home = context.scope!!.innermost_loop(); }    // made in a loop: each pass's lambda keeps its pass
     function.environment = context.environment;
-    function.body = form.body;
+    function.body = form.body as int;
 
     for(i : long = 0; i < signature.names.size(); i++) {
         parameter := new sharp_parameter(signature.names.at(i), null, signature.nodes[i]);

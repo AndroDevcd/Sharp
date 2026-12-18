@@ -88,7 +88,7 @@ class resolved_type {
     marked_forms : resolved_type[]??;
 
     resolved_type(kind: long) {
-        self->kind = kind;
+        self->kind = kind as int;
     }
 
     /** this type with exactly these marks: the SAME object every time it is asked for */
@@ -115,9 +115,9 @@ class resolved_type {
         made.result = root.result;
         made.parameter = root.parameter;
         made.is_open_type = root.is_open_type;
-        made.is_array = array;
-        made.is_nullable = nullable;
-        made.has_nullable_items = nullable_items;
+        made.is_array = array as int;
+        made.is_nullable = nullable as int;
+        made.has_nullable_items = nullable_items as int;
         made.plain = root;
         root.marked_forms!![slot] = made;
         return made;
@@ -335,8 +335,8 @@ class type_table {
 
     private def integer(bits: long, is_signed: long) : resolved_type {
         made := new resolved_type(RT_INTEGER);
-        made.bits = bits;
-        made.is_signed = is_signed;
+        made.bits = bits as int;
+        made.is_signed = is_signed as int;
         return made;
     }
 

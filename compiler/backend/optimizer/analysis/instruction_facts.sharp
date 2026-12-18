@@ -111,13 +111,13 @@ def replace_slot_read(made: ir_instruction, k: long, slot: long) {
     kind : long = made.kind;
     if(kind == IR_CALL) { made.arguments!!.replace(k, slot); return; }
     if(kind == IR_CALL_VALUE) {
-        if(k == 0) { made.first = slot; } else { made.arguments!!.replace(k - 1, slot); }
+        if(k == 0) { made.first = slot as int; } else { made.arguments!!.replace(k - 1, slot); }
         return;
     }
-    if(kind == IR_SET_FIELD && made.first < 0) { made.second = slot; return; }
-    if(kind == IR_SET_STATIC) { made.second = slot; return; }
-    if(k == 0) { made.first = slot; }
-    else if(k == 1) { made.second = slot; }
+    if(kind == IR_SET_FIELD && made.first < 0) { made.second = slot as int; return; }
+    if(kind == IR_SET_STATIC) { made.second = slot as int; return; }
+    if(k == 0) { made.first = slot as int; }
+    else if(k == 1) { made.second = slot as int; }
     else if(k == 2) { made.detail = slot; }      // set_element: the value stored
 }
 

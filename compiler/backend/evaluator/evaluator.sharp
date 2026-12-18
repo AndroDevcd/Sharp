@@ -279,14 +279,14 @@ class call_evaluator : known_calls {
             made = made_again(machine.result_whole, code, target);
         } else if(ended == ENDED_WITH_A_VALUE && texts > 0 && machine.result_holds == HOLDS_WHOLE && code.slot_kinds.at(target) == SLOT_INT) {
             value := new ir_instruction(IR_INT_CONSTANT);
-            value.target = target;
+            value.target = target as int;
             value.number = machine.result_whole;
             made = new list<ir_instruction>();
             made!!.add(value);
         } else if(ended == ENDED_WITH_A_VALUE && texts > 0 && machine.result_holds == HOLDS_DECIMAL && code.slot_kinds.at(target) == SLOT_DEC
                   && can_be_a_constant(machine.result_real) == 1) {
             value := new ir_instruction(IR_DECIMAL_CONSTANT);
-            value.target = target;
+            value.target = target as int;
             value.real = machine.result_real;
             made = new list<ir_instruction>();
             made!!.add(value);
@@ -350,24 +350,24 @@ class call_evaluator : known_calls {
                 characters : string? = heap.text_of(reached.at(r));
                 if(characters == null) { return null; }
                 made := new ir_instruction(IR_TEXT);
-                made.target = slots.at(r);
+                made.target = slots.at(r) as int;
                 made.number = layout.strings.number_of(characters!!);
                 made.detail = TEXT_FRESH;
                 out.add(made);
             } else if(from.element < 0) {
                 if(from.of_class == null) { return null; }
                 made := new ir_instruction(IR_NEW_OBJECT);
-                made.target = slots.at(r);
+                made.target = slots.at(r) as int;
                 made.declaration = from.of_class;
                 out.add(made);
             } else {
                 length := new ir_instruction(IR_INT_CONSTANT);
-                length.target = whole_slot;
+                length.target = whole_slot as int;
                 length.number = from.length;
                 out.add(length);
                 made := new ir_instruction(IR_NEW_ARRAY);
-                made.target = slots.at(r);
-                made.first = whole_slot;
+                made.target = slots.at(r) as int;
+                made.first = whole_slot as int;
                 made.number = from.element;
                 made.detail = from.element_class;
                 out.add(made);
@@ -388,19 +388,19 @@ class call_evaluator : known_calls {
                 value_slot : long = whole_slot;
                 if(held == HOLDS_WHOLE) {
                     value := new ir_instruction(IR_INT_CONSTANT);
-                    value.target = whole_slot;
+                    value.target = whole_slot as int;
                     value.number = from.wholes[cell];
                     out.add(value);
                 } else if(held == HOLDS_DECIMAL) {
                     if(can_be_a_constant(from.reals[cell]) == 0) { return null; }
                     value := new ir_instruction(IR_DECIMAL_CONSTANT);
-                    value.target = decimal_slot;
+                    value.target = decimal_slot as int;
                     value.real = from.reals[cell];
                     out.add(value);
                     value_slot = decimal_slot;
                 } else if(from.wholes[cell] == 0) {
                     value := new ir_instruction(IR_NULL);
-                    value.target = null_slot;
+                    value.target = null_slot as int;
                     out.add(value);
                     value_slot = null_slot;
                 } else {
@@ -408,19 +408,19 @@ class call_evaluator : known_calls {
                 }
                 if(is_array == 1) {
                     index := new ir_instruction(IR_INT_CONSTANT);
-                    index.target = index_slot;
+                    index.target = index_slot as int;
                     index.number = cell;
                     out.add(index);
                     store := new ir_instruction(IR_SET_ELEMENT);
-                    store.first = slots.at(r);
-                    store.second = index_slot;
+                    store.first = slots.at(r) as int;
+                    store.second = index_slot as int;
                     store.detail = value_slot;
                     store.number = from.element;
                     out.add(store);
                 } else {
                     store := new ir_instruction(IR_SET_FIELD);
-                    store.first = slots.at(r);
-                    store.second = value_slot;
+                    store.first = slots.at(r) as int;
+                    store.second = value_slot as int;
                     store.declaration = from.fields.at(k);
                     store.number = NARROW_NONE;
                     out.add(store);
@@ -428,8 +428,8 @@ class call_evaluator : known_calls {
             }
         }
         result := new ir_instruction(IR_COPY);
-        result.target = target;
-        result.first = slots.at(0);
+        result.target = target as int;
+        result.first = slots.at(0) as int;
         out.add(result);
         return out;
     }

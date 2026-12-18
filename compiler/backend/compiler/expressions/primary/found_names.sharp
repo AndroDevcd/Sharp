@@ -45,7 +45,7 @@ def expression_for_found(context: analysis_context, found: lookup_result, node: 
         variable : local_variable = found.variable!!;
         variable.reads++;
         used := new bound_local(context.unit, node, variable);
-        used.depth = found.depth;
+        used.depth = found.depth as int;
         // (declared with a value its type refused, and reported there: its uses say
         // nothing more - statements/local_declaration.sharp `written_type_refused`)
         if(variable.value_refused == 1) { used.type = context.session.types.error_type; }
@@ -109,7 +109,7 @@ def type_hidden_by_function(context: analysis_context, node: long) : resolved_ty
 def applied_object(context: analysis_context, variable: local_variable, depth: long, node: long) : bound_expression {
     variable.reads++;
     used := new bound_local(context.unit, node, variable);
-    used.depth = depth;
+    used.depth = depth as int;
     if(depth > 0) { note_local_capture(context, variable, depth); }
     return used;
 }

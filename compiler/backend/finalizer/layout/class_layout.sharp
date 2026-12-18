@@ -126,7 +126,7 @@ def lay_out_fields(made: class_layout, fiber_slots: numbered, prog: sharp_progra
     for(i : long = 0; i < declared.enum_values.size(); i++) {
         value := declared.enum_values.at(i);
         if(value.kept == 0) { continue; }
-        value.address = made.static_fields.size();
+        value.address = made.static_fields.size() as int;
         made.static_fields.add(value);
     }
     for(i : long = 0; i < own_fields.size(); i++) {
@@ -134,14 +134,14 @@ def lay_out_fields(made: class_layout, fiber_slots: numbered, prog: sharp_progra
         if(field.kept == 0) { continue; }
         if(is_static_storage(field, made)) {
             if(field.has(FLAG_LOCALIZED)) {
-                field.address = fiber_slots.value;
+                field.address = fiber_slots.value as int;
                 fiber_slots.value++;
             } else {
-                field.address = made.static_fields.size();
+                field.address = made.static_fields.size() as int;
             }
             made.static_fields.add(field);
         } else {
-            field.address = made.instance_fields.size();
+            field.address = made.instance_fields.size() as int;
             made.instance_fields.add(field);
         }
     }

@@ -73,7 +73,7 @@ class json_writer {
     /** one byte */
     def put(b: long) {
         if(size >= sizeof(data)) { reserve(1); }
-        data[size] = b;
+        data[size] = b as char;
         size++;
     }
 
@@ -93,7 +93,7 @@ class json_writer {
         if(value == 0) { put('0'); return; }
         count : long = 0;
         while(value > 0) {
-            digits[count] = '0' + (value % 10);
+            digits[count] = ('0' + (value % 10)) as char;
             count++;
             value = value / 10;
         }

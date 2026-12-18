@@ -156,7 +156,7 @@ def make_fiber_local_field(variable: local_variable, module: sharp_module, slot:
     field.value_type = variable.type;
     field.type_state = TYPE_KNOWN;
     field.kept = 1;
-    field.address = slot;
+    field.address = slot as int;
     variable.storage = field;
     return field;
 }
@@ -198,9 +198,9 @@ def make_component_function(definition: type_definition, number: long, globals: 
         flag.type_state = TYPE_KNOWN;
         flag.kept = 1;
         definition.made_flag = flag;
-        storage.address = globals.static_fields.size();
+        storage.address = globals.static_fields.size() as int;
         globals.static_fields.add(storage);
-        flag.address = globals.static_fields.size();
+        flag.address = globals.static_fields.size() as int;
         globals.static_fields.add(flag);
     }
     return made;

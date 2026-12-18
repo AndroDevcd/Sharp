@@ -355,8 +355,8 @@ def copy_body(code: ir_function, made: list<ir_instruction>, call: ir_instructio
     arguments : number_list = call.arguments!!;
     for(a : long = 0; a < arguments.count; a++) {
         into := new ir_instruction(IR_COPY);
-        into.target = renumbered.at(a);
-        into.first = arguments.at(a);
+        into.target = renumbered.at(a) as int;
+        into.first = arguments.at(a) as int;
         made.add(into);
     }
     // ---- the body
@@ -368,7 +368,7 @@ def copy_body(code: ir_function, made: list<ir_instruction>, call: ir_instructio
             if(original.kind == IR_RETURN_VALUE && call.target >= 0) {
                 result := new ir_instruction(IR_COPY);
                 result.target = call.target;
-                result.first = renumbered.at(original.first);
+                result.first = renumbered.at(original.first) as int;
                 result.number = original.number;        // the narrowing of the value returned
                 made.add(result);
             }
@@ -378,9 +378,9 @@ def copy_body(code: ir_function, made: list<ir_instruction>, call: ir_instructio
             continue;
         }
         copied := copy_of_instruction(original);
-        if(copied.target >= 0) { copied.target = renumbered.at(copied.target); }
-        if(copied.first >= 0) { copied.first = renumbered.at(copied.first); }
-        if(copied.second >= 0) { copied.second = renumbered.at(copied.second); }
+        if(copied.target >= 0) { copied.target = renumbered.at(copied.target) as int; }
+        if(copied.first >= 0) { copied.first = renumbered.at(copied.first) as int; }
+        if(copied.second >= 0) { copied.second = renumbered.at(copied.second) as int; }
         if(copied.kind == IR_SET_ELEMENT) { copied.detail = renumbered.at(copied.detail); }
         if((copied.kind == IR_CALL || copied.kind == IR_CALL_VALUE) && copied.arguments != null) {
             called_with : number_list = copied.arguments!!;

@@ -77,7 +77,7 @@ def generate_expression_statement(g: generator, statement: bound_expression_stat
     if(statement.is_result == 1 && g.made.returns_value()) {
         value : long = value_of(g, e);
         returned := g.b.emit(IR_RETURN_VALUE);
-        returned.first = value;
+        returned.first = value as int;
         returned.number = narrowing_of(g.made.of.result_type);
         return;
     }
@@ -186,7 +186,7 @@ def generate_return(g: generator, statement: bound_return) {
     }
     value : long = value_of(g, statement.value!!);
     returned := g.b.emit(IR_RETURN_VALUE);
-    returned.first = value;
+    returned.first = value as int;
     returned.number = narrowing_of(g.made.of.result_type);
     g.b.release(value);
 }

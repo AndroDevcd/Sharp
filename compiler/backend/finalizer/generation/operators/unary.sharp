@@ -28,16 +28,16 @@ def unary_value(g: generator, e: bound_unary) : long {
         g.b.release(value);
         target : long = g.b.temp(g.b.kind_of(value));
         made := g.b.emit(IR_NEGATE);
-        made.target = target;
-        made.first = value;
+        made.target = target as int;
+        made.first = value as int;
         made.detail = decimal_operand;
         return target;
     }
     if(e.operation == P_NOT) {
         target : long = g.b.temp(SLOT_INT);
         made := g.b.emit(IR_NOT);
-        made.target = target;
-        made.first = value;
+        made.target = target as int;
+        made.first = value as int;
         made.detail = g.b.kind_of(value) == SLOT_DEC;
         g.b.release(value);
         return target;
