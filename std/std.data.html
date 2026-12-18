@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -103,17 +103,17 @@ base32.encode_hex(&quot;foobar&quot;)                  &quot;CPNMUOJ1E8======&qu
 <h3>Functions</h3><div>
 <div class="fn" id="base32.decode"><div class="sig">static def <b>decode</b>(text: string) : string</div><p>The bytes that <code>text</code> encodes in base32, as a string with one character per byte. Small letters are accepted, padding is optional. &quot;&quot; gives &quot;&quot;.</p>
 <p>Throws parse_exception when the text contains a character that is not base32 (white space included), has padding in the middle or the wrong amount of it, has a length that no input produces (1, 3 or 6 characters left over), or ends in bits that are not zero.</p></div>
-<div class="fn" id="base32.decode_bytes"><div class="sig">static def <b>decode_bytes</b>(text: string) : _int8[]?</div><p>The bytes that <code>text</code> encodes in base32 as an array; null when it encodes no bytes at all. Accepts and throws like decode().</p></div>
+<div class="fn" id="base32.decode_bytes"><div class="sig">static def <b>decode_bytes</b>(text: string) : char[]?</div><p>The bytes that <code>text</code> encodes in base32 as an array; null when it encodes no bytes at all. Accepts and throws like decode().</p></div>
 <div class="fn" id="base32.decode_hex"><div class="sig">static def <b>decode_hex</b>(text: string) : string</div><p>the bytes that <code>text</code> encodes in base32hex (0-9 A-V); accepts and throws like decode()</p></div>
-<div class="fn" id="base32.decode_hex_bytes"><div class="sig">static def <b>decode_hex_bytes</b>(text: string) : _int8[]?</div><p>the bytes that <code>text</code> encodes in base32hex as an array; null when there are none</p></div>
+<div class="fn" id="base32.decode_hex_bytes"><div class="sig">static def <b>decode_hex_bytes</b>(text: string) : char[]?</div><p>the bytes that <code>text</code> encodes in base32hex as an array; null when there are none</p></div>
 <div class="fn" id="base32.encode"><div class="sig">static def <b>encode</b>(data: string) : string</div><p>the bytes of <code>data</code> (one per character) in base32 with &#x27;=&#x27; padding; &quot;&quot; gives &quot;&quot;</p></div>
-<div class="fn" id="base32.encode_bytes"><div class="sig">static def <b>encode_bytes</b>(bytes: _int8[]?) : string</div><p><code>bytes</code> in base32 with &#x27;=&#x27; padding; null gives &quot;&quot;</p></div>
+<div class="fn" id="base32.encode_bytes"><div class="sig">static def <b>encode_bytes</b>(bytes: char[]?) : string</div><p><code>bytes</code> in base32 with &#x27;=&#x27; padding; null gives &quot;&quot;</p></div>
 <div class="fn" id="base32.encode_hex"><div class="sig">static def <b>encode_hex</b>(data: string) : string</div><p>the bytes of <code>data</code> in base32hex (0-9 A-V) with &#x27;=&#x27; padding</p></div>
-<div class="fn" id="base32.encode_hex_bytes"><div class="sig">static def <b>encode_hex_bytes</b>(bytes: _int8[]?) : string</div><p><code>bytes</code> in base32hex (0-9 A-V) with &#x27;=&#x27; padding; null gives &quot;&quot;</p></div>
+<div class="fn" id="base32.encode_hex_bytes"><div class="sig">static def <b>encode_hex_bytes</b>(bytes: char[]?) : string</div><p><code>bytes</code> in base32hex (0-9 A-V) with &#x27;=&#x27; padding; null gives &quot;&quot;</p></div>
 <div class="fn" id="base32.encode_hex_unpadded"><div class="sig">static def <b>encode_hex_unpadded</b>(data: string) : string</div><p>the bytes of <code>data</code> in base32hex (0-9 A-V) without padding</p></div>
-<div class="fn" id="base32.encode_hex_unpadded_bytes"><div class="sig">static def <b>encode_hex_unpadded_bytes</b>(bytes: _int8[]?) : string</div><p><code>bytes</code> in base32hex (0-9 A-V) without padding; null gives &quot;&quot;</p></div>
+<div class="fn" id="base32.encode_hex_unpadded_bytes"><div class="sig">static def <b>encode_hex_unpadded_bytes</b>(bytes: char[]?) : string</div><p><code>bytes</code> in base32hex (0-9 A-V) without padding; null gives &quot;&quot;</p></div>
 <div class="fn" id="base32.encode_unpadded"><div class="sig">static def <b>encode_unpadded</b>(data: string) : string</div><p>the bytes of <code>data</code> in base32 without padding</p></div>
-<div class="fn" id="base32.encode_unpadded_bytes"><div class="sig">static def <b>encode_unpadded_bytes</b>(bytes: _int8[]?) : string</div><p><code>bytes</code> in base32 without padding; null gives &quot;&quot;</p></div>
+<div class="fn" id="base32.encode_unpadded_bytes"><div class="sig">static def <b>encode_unpadded_bytes</b>(bytes: char[]?) : string</div><p><code>bytes</code> in base32 without padding; null gives &quot;&quot;</p></div>
 <div class="fn" id="base32.is_valid"><div class="sig">static def <b>is_valid</b>(text: string) : bool</div><p>true when decode(text) would succeed</p></div>
 <div class="fn" id="base32.is_valid_hex"><div class="sig">static def <b>is_valid_hex</b>(text: string) : bool</div><p>true when decode_hex(text) would succeed</p></div>
 </div>
@@ -132,12 +132,12 @@ base64.encode_url(&quot;\xfb\xff&quot;)       &quot;-_8&quot;       (URL safe, n
 <h3>Functions</h3><div>
 <div class="fn" id="base64.decode"><div class="sig">static def <b>decode</b>(text: string) : string</div><p>The bytes that <code>text</code> encodes, as a string with one character per byte. Both alphabets are accepted, padding is optional, white space is skipped. &quot;&quot; gives &quot;&quot;.</p>
 <p>Throws parse_exception when the text contains a character that is not Base64, has padding in the middle, has a length that no input produces (one character left over), or ends in bits that are not zero.</p></div>
-<div class="fn" id="base64.decode_bytes"><div class="sig">static def <b>decode_bytes</b>(text: string) : _int8[]?</div><p>The bytes that <code>text</code> encodes as an array; null when it encodes no bytes at all. Accepts and throws like decode().</p></div>
+<div class="fn" id="base64.decode_bytes"><div class="sig">static def <b>decode_bytes</b>(text: string) : char[]?</div><p>The bytes that <code>text</code> encodes as an array; null when it encodes no bytes at all. Accepts and throws like decode().</p></div>
 <div class="fn" id="base64.encode"><div class="sig">static def <b>encode</b>(data: string) : string</div><p>the bytes of <code>data</code> (one per character) in standard Base64 with &#x27;=&#x27; padding; &quot;&quot; gives &quot;&quot;</p></div>
-<div class="fn" id="base64.encode_bytes"><div class="sig">static def <b>encode_bytes</b>(bytes: _int8[]?) : string</div><p><code>bytes</code> in standard Base64 with &#x27;=&#x27; padding; null gives &quot;&quot;</p></div>
-<div class="fn" id="base64.encode_lines"><div class="sig">static def <b>encode_lines</b>(data: string, line_length: _int64) : string</div><p>Standard Base64 broken into lines of <code>line_length</code> characters with &quot;\r\n&quot; between them (MIME uses 76, PEM files 64). No line break at the end. Throws illegal_argument_exception when line_length is below 4.</p></div>
+<div class="fn" id="base64.encode_bytes"><div class="sig">static def <b>encode_bytes</b>(bytes: char[]?) : string</div><p><code>bytes</code> in standard Base64 with &#x27;=&#x27; padding; null gives &quot;&quot;</p></div>
+<div class="fn" id="base64.encode_lines"><div class="sig">static def <b>encode_lines</b>(data: string, line_length: long) : string</div><p>Standard Base64 broken into lines of <code>line_length</code> characters with &quot;\r\n&quot; between them (MIME uses 76, PEM files 64). No line break at the end. Throws illegal_argument_exception when line_length is below 4.</p></div>
 <div class="fn" id="base64.encode_url"><div class="sig">static def <b>encode_url</b>(data: string) : string</div><p>the bytes of <code>data</code> in URL safe Base64 (&#x27;-&#x27; and &#x27;_&#x27;), without padding</p></div>
-<div class="fn" id="base64.encode_url_bytes"><div class="sig">static def <b>encode_url_bytes</b>(bytes: _int8[]?) : string</div><p><code>bytes</code> in URL safe Base64 (&#x27;-&#x27; and &#x27;_&#x27;), without padding; null gives &quot;&quot;</p></div>
+<div class="fn" id="base64.encode_url_bytes"><div class="sig">static def <b>encode_url_bytes</b>(bytes: char[]?) : string</div><p><code>bytes</code> in URL safe Base64 (&#x27;-&#x27; and &#x27;_&#x27;), without padding; null gives &quot;&quot;</p></div>
 <div class="fn" id="base64.is_valid"><div class="sig">static def <b>is_valid</b>(text: string) : bool</div><p>true when decode(text) would succeed</p></div>
 </div>
 </section>
@@ -145,16 +145,16 @@ base64.encode_url(&quot;\xfb\xff&quot;)       &quot;-_8&quot;       (URL safe, n
 <h2><span class="kind">class</span> cbor</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/cbor/cbor.sharp">source</a></p>
 <p>CBOR (RFC 8949) in one place: a json_value to bytes and back.</p>
-<div class="code"><pre class="sharp">bytes := cbor.encode(doc);                       // _int8[]
+<div class="code"><pre class="sharp">bytes := cbor.encode(doc);                       // char[]
 doc := cbor.decode(bytes);
 cbor.save(doc, new file(&quot;data.cbor&quot;));
 doc := cbor.load(new file(&quot;data.cbor&quot;));</pre></div>
 <p>The value is the json_value the JSON classes use, so a class written with <code>@json</code> goes to CBOR through its value (<code>cbor.encode(user.to_json_value())</code>, <code>user.from_json(cbor.decode(bytes))</code>). What a tree cannot say - byte strings, tags, undefined, simple values, indefinite lengths, a float of one size or another, an integer beyond 2^53 - is written and read with cbor_writer and cbor_reader piece by piece; the mapping encode() and decode() use is described there. A reader checks every length against the bytes that are left, so bytes from the network can be decoded without further care.</p>
 <p>Everything is static.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="cbor.decode"><div class="sig">static def <b>decode</b>(bytes: _int8[]) : json_value</div><p>the one item in <code>bytes</code>. Throws cbor_exception for bytes that are not CBOR, or when more than one item is there.</p></div>
-<div class="fn" id="cbor.decode_all"><div class="sig">static def <b>decode_all</b>(bytes: _int8[]) : list&lt;json_value&gt;</div><p>all the items in <code>bytes</code> (a CBOR sequence), in order</p></div>
-<div class="fn" id="cbor.encode"><div class="sig">static def <b>encode</b>(value: json_value) : _int8[]</div><p>the CBOR bytes of <code>value</code></p></div>
+<div class="fn" id="cbor.decode"><div class="sig">static def <b>decode</b>(bytes: char[]) : json_value</div><p>the one item in <code>bytes</code>. Throws cbor_exception for bytes that are not CBOR, or when more than one item is there.</p></div>
+<div class="fn" id="cbor.decode_all"><div class="sig">static def <b>decode_all</b>(bytes: char[]) : list&lt;json_value&gt;</div><p>all the items in <code>bytes</code> (a CBOR sequence), in order</p></div>
+<div class="fn" id="cbor.encode"><div class="sig">static def <b>encode</b>(value: json_value) : char[]</div><p>the CBOR bytes of <code>value</code></p></div>
 <div class="fn" id="cbor.load"><div class="sig">static def <b>load</b>(source: file) : json_value</div><p>the one item in the file <code>source</code></p></div>
 <div class="fn" id="cbor.save"><div class="sig">static def <b>save</b>(value: json_value, target: file)</div><p>the file <code>target</code> gets the CBOR bytes of <code>value</code></p></div>
 </div>
@@ -164,10 +164,10 @@ doc := cbor.load(new file(&quot;data.cbor&quot;));</pre></div>
 <p class="meta"><code>base parse_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/cbor/cbor_exception.sharp">source</a></p>
 <p>Thrown by the CBOR classes: by cbor_reader for bytes that are not valid CBOR (a length that is longer than what is left, a break outside an indefinite item, a text that is not UTF-8, an unassigned simple value, nesting that is too deep, a value of another type than the one asked for), and by cbor_writer for what it cannot write. It is a parse_exception.</p>
 <p><code>position</code> is the index in the bytes where the problem is (from 0), or -1 when it is not about bytes.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>position</code></td><td><code>_int64</code></td><td>the index in the bytes of the value that is wrong (from 0), or -1</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>position</code></td><td><code>long</code></td><td>the index in the bytes of the value that is wrong (from 0), or -1</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="cbor_exception.cbor_exception"><div class="sig">public <b>cbor_exception</b>(message: string) -&gt; base(message)</div><p>an error that is not about a place in some bytes</p></div>
-<div class="fn" id="cbor_exception.cbor_exception-2"><div class="sig">public <b>cbor_exception</b>(message: string, position: _int64) -&gt; base(message)</div><p>an error at a known place; the message already mentions it</p></div>
+<div class="fn" id="cbor_exception.cbor_exception-2"><div class="sig">public <b>cbor_exception</b>(message: string, position: long) -&gt; base(message)</div><p>an error at a known place; the message already mentions it</p></div>
 </div>
 </section>
 <section class="type" id="cbor_reader">
@@ -177,7 +177,7 @@ doc := cbor.load(new file(&quot;data.cbor&quot;));</pre></div>
 <p>1. The whole item as a json_value tree: <code>cbor_reader.decode(bytes)</code>, or reader.read_value() for the next item. 2. Piece by piece, asking for the type that is expected:</p>
 <div class="code"><pre class="sharp">r := new cbor_reader(bytes);
 n := r.read_map_header();                         // 2 pairs follow (-1: a map without a length)
-for(i : _int64 = 0; i &lt; n; i++) {
+for(i : long = 0; i &lt; n; i++) {
     key := r.read_text();
     if(key == &quot;id&quot;) { id := r.read_int(); } else { r.skip(); }
 }</pre></div>
@@ -186,35 +186,35 @@ for(i : _int64 = 0; i &lt; n; i++) {
 <p>Every length and count read from the bytes is checked against what is left BEFORE anything is made of it: an array that promises four billion items in a ten byte message throws, it does not allocate. Texts have to be valid UTF-8 (set_validate_utf8(false) takes any bytes), nesting deeper than set_max_depth() (512 by default) is an error, so are the bytes the RFC calls not well-formed: the additional information 28 to 30, a break where none is open, a chunk of an indefinite text that is not a text, a simple value in the one byte form that is below 32.</p>
 <p>How read_value() makes a tree: an integer a number (exact up to 2^53; read_int() is exact for 64 bits), a float a number, a byte string a string of the bytes in standard Base64, a text a string, null and undefined null, a map an object (a key must be a text or an integer, which becomes its decimal text; a key twice is an error), an array an array, and a tag is dropped: its item is what the tree holds - except the big numbers (tags 2 and 3), which become the number they stand for (as near as a native number gets). Another simple value throws: read it with read_simple().</p>
 <p>Java&#x27;s analogue is Jackson&#x27;s CBOR module, Python&#x27;s is cbor2, Go&#x27;s is fxamacker/cbor. A reader is used by one thread.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>type_int</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_bytes</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_text</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_array</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_map</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_tag</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_bool</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_null</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_undefined</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_float</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_simple</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_break</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>type_int</code></td><td><code>long</code></td><td></td></tr><tr><td><code>type_bytes</code></td><td><code>long</code></td><td></td></tr><tr><td><code>type_text</code></td><td><code>long</code></td><td></td></tr><tr><td><code>type_array</code></td><td><code>long</code></td><td></td></tr><tr><td><code>type_map</code></td><td><code>long</code></td><td></td></tr><tr><td><code>type_tag</code></td><td><code>long</code></td><td></td></tr><tr><td><code>type_bool</code></td><td><code>long</code></td><td></td></tr><tr><td><code>type_null</code></td><td><code>long</code></td><td></td></tr><tr><td><code>type_undefined</code></td><td><code>long</code></td><td></td></tr><tr><td><code>type_float</code></td><td><code>long</code></td><td></td></tr><tr><td><code>type_simple</code></td><td><code>long</code></td><td></td></tr><tr><td><code>type_break</code></td><td><code>long</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="cbor_reader.cbor_reader"><div class="sig"><b>cbor_reader</b>(bytes: _int8[])</div><p>a reader of all of <code>bytes</code></p></div>
-<div class="fn" id="cbor_reader.cbor_reader-2"><div class="sig"><b>cbor_reader</b>(bytes: _int8[], from: _int64, to: _int64)</div><p>a reader of bytes[from] .. bytes[to - 1]</p></div>
+<div class="fn" id="cbor_reader.cbor_reader"><div class="sig"><b>cbor_reader</b>(bytes: char[])</div><p>a reader of all of <code>bytes</code></p></div>
+<div class="fn" id="cbor_reader.cbor_reader-2"><div class="sig"><b>cbor_reader</b>(bytes: char[], from: long, to: long)</div><p>a reader of bytes[from] .. bytes[to - 1]</p></div>
 <div class="fn" id="cbor_reader.at_break"><div class="sig">def <b>at_break</b>() : bool</div><p>true when the next byte is the break that ends an indefinite item</p></div>
-<div class="fn" id="cbor_reader.decode"><div class="sig">static def <b>decode</b>(bytes: _int8[]) : json_value</div><p>the one item in <code>bytes</code> as a tree; throws cbor_exception when bytes are left after it (use decode_all)</p></div>
-<div class="fn" id="cbor_reader.decode_all"><div class="sig">static def <b>decode_all</b>(bytes: _int8[]) : list&lt;json_value&gt;</div><p>all the items in <code>bytes</code> (a CBOR sequence), as trees, in order</p></div>
+<div class="fn" id="cbor_reader.decode"><div class="sig">static def <b>decode</b>(bytes: char[]) : json_value</div><p>the one item in <code>bytes</code> as a tree; throws cbor_exception when bytes are left after it (use decode_all)</p></div>
+<div class="fn" id="cbor_reader.decode_all"><div class="sig">static def <b>decode_all</b>(bytes: char[]) : list&lt;json_value&gt;</div><p>all the items in <code>bytes</code> (a CBOR sequence), as trees, in order</p></div>
 <div class="fn" id="cbor_reader.has_remaining"><div class="sig">def <b>has_remaining</b>() : bool</div><p>true when there are bytes left</p></div>
 <div class="fn" id="cbor_reader.has_value"><div class="sig">def <b>has_value</b>() : bool</div><p>true when a whole item is there to read next</p></div>
-<div class="fn" id="cbor_reader.peek_type"><div class="sig">def <b>peek_type</b>() : _int64</div><p>the type of the next item (see the class comment)</p></div>
-<div class="fn" id="cbor_reader.position"><div class="sig">def <b>position</b>() : _int64</div><p>the index in the array of the next byte</p></div>
-<div class="fn" id="cbor_reader.read_array_header"><div class="sig">def <b>read_array_header</b>() : _int64</div><p>The start of an array: how many items follow (checked to be possible in the bytes that are left), or -1 for an array without a length, whose items are read until at_break() (then read_break()).</p></div>
+<div class="fn" id="cbor_reader.peek_type"><div class="sig">def <b>peek_type</b>() : long</div><p>the type of the next item (see the class comment)</p></div>
+<div class="fn" id="cbor_reader.position"><div class="sig">def <b>position</b>() : long</div><p>the index in the array of the next byte</p></div>
+<div class="fn" id="cbor_reader.read_array_header"><div class="sig">def <b>read_array_header</b>() : long</div><p>The start of an array: how many items follow (checked to be possible in the bytes that are left), or -1 for an array without a length, whose items are read until at_break() (then read_break()).</p></div>
 <div class="fn" id="cbor_reader.read_bool"><div class="sig">def <b>read_bool</b>() : bool</div><p>true or false</p></div>
 <div class="fn" id="cbor_reader.read_break"><div class="sig">def <b>read_break</b>()</div><p>past the break that ends an indefinite item</p></div>
-<div class="fn" id="cbor_reader.read_bytes"><div class="sig">def <b>read_bytes</b>() : _int8[]</div><p>a byte string, as a new array</p></div>
-<div class="fn" id="cbor_reader.read_int"><div class="sig">def <b>read_int</b>() : _int64</div><p>a whole number, exact for 64 bits. Throws cbor_exception for one outside -2^63 to 2^63 - 1 (read it with read_number()).</p></div>
-<div class="fn" id="cbor_reader.read_map_header"><div class="sig">def <b>read_map_header</b>() : _int64</div><p>the start of a map: how many pairs follow (checked), or -1 for a map without a length</p></div>
+<div class="fn" id="cbor_reader.read_bytes"><div class="sig">def <b>read_bytes</b>() : char[]</div><p>a byte string, as a new array</p></div>
+<div class="fn" id="cbor_reader.read_int"><div class="sig">def <b>read_int</b>() : long</div><p>a whole number, exact for 64 bits. Throws cbor_exception for one outside -2^63 to 2^63 - 1 (read it with read_number()).</p></div>
+<div class="fn" id="cbor_reader.read_map_header"><div class="sig">def <b>read_map_header</b>() : long</div><p>the start of a map: how many pairs follow (checked), or -1 for a map without a length</p></div>
 <div class="fn" id="cbor_reader.read_null"><div class="sig">def <b>read_null</b>()</div><p>null</p></div>
-<div class="fn" id="cbor_reader.read_number"><div class="sig">def <b>read_number</b>() : decimal</div><p>any number: an integer (also beyond 64 bits, as the nearest native number) or a float16, float32 or float64</p></div>
-<div class="fn" id="cbor_reader.read_simple"><div class="sig">def <b>read_simple</b>() : _int64</div><p>a simple value that is none of false, true, null, undefined (0 to 19, 32 to 255)</p></div>
-<div class="fn" id="cbor_reader.read_tag"><div class="sig">def <b>read_tag</b>() : _int64</div><p>a tag: its number (a number of 2^63 or more is negative). The item it tags comes next.</p></div>
+<div class="fn" id="cbor_reader.read_number"><div class="sig">def <b>read_number</b>() : double</div><p>any number: an integer (also beyond 64 bits, as the nearest native number) or a float16, float32 or float64</p></div>
+<div class="fn" id="cbor_reader.read_simple"><div class="sig">def <b>read_simple</b>() : long</div><p>a simple value that is none of false, true, null, undefined (0 to 19, 32 to 255)</p></div>
+<div class="fn" id="cbor_reader.read_tag"><div class="sig">def <b>read_tag</b>() : long</div><p>a tag: its number (a number of 2^63 or more is negative). The item it tags comes next.</p></div>
 <div class="fn" id="cbor_reader.read_text"><div class="sig">def <b>read_text</b>() : string</div><p>a text</p></div>
 <div class="fn" id="cbor_reader.read_undefined"><div class="sig">def <b>read_undefined</b>()</div><p>undefined</p></div>
 <div class="fn" id="cbor_reader.read_value"><div class="sig">def <b>read_value</b>() : json_value</div><p>the next item as a tree (see the class comment for the mapping)</p></div>
-<div class="fn" id="cbor_reader.remaining"><div class="sig">def <b>remaining</b>() : _int64</div><p>how many bytes are left</p></div>
-<div class="fn" id="cbor_reader.set_max_depth"><div class="sig">def <b>set_max_depth</b>(levels: _int64) : cbor_reader</div><p>the deepest nesting that is read (512 by default). Returns this reader.</p></div>
+<div class="fn" id="cbor_reader.remaining"><div class="sig">def <b>remaining</b>() : long</div><p>how many bytes are left</p></div>
+<div class="fn" id="cbor_reader.set_max_depth"><div class="sig">def <b>set_max_depth</b>(levels: long) : cbor_reader</div><p>the deepest nesting that is read (512 by default). Returns this reader.</p></div>
 <div class="fn" id="cbor_reader.set_validate_utf8"><div class="sig">def <b>set_validate_utf8</b>(enabled: bool) : cbor_reader</div><p>true (the default): a text has to be valid UTF-8; false: any bytes are a text. Returns this reader.</p></div>
 <div class="fn" id="cbor_reader.skip"><div class="sig">def <b>skip</b>()</div><p>past the next item, whatever it is (a tag with the item it tags)</p></div>
-<div class="fn" id="cbor_reader.value_length"><div class="sig">def <b>value_length</b>() : _int64</div><p>the number of bytes of the item that comes next, or -1 when the bytes stop inside it (or are all used)</p></div>
+<div class="fn" id="cbor_reader.value_length"><div class="sig">def <b>value_length</b>() : long</div><p>the number of bytes of the item that comes next, or -1 when the bytes stop inside it (or are all used)</p></div>
 </div>
 </section>
 <section class="type" id="cbor_writer">
@@ -233,34 +233,34 @@ bytes := w.to_bytes();                       // a2 64 6e 61 6d 65 63 41 64 61 ..
 <p>Java&#x27;s analogue is Jackson&#x27;s CBOR module, Python&#x27;s is cbor2, Go&#x27;s is fxamacker/cbor. Not thread safe.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="cbor_writer.cbor_writer"><div class="sig"><b>cbor_writer</b>()</div><p>an empty writer</p></div>
-<div class="fn" id="cbor_writer.encode"><div class="sig">static def <b>encode</b>(value: json_value) : _int8[]</div><p><code>value</code> as CBOR bytes</p></div>
+<div class="fn" id="cbor_writer.encode"><div class="sig">static def <b>encode</b>(value: json_value) : char[]</div><p><code>value</code> as CBOR bytes</p></div>
 <div class="fn" id="cbor_writer.reset"><div class="sig">def <b>reset</b>()</div><p>forget everything written</p></div>
-<div class="fn" id="cbor_writer.set_max_depth"><div class="sig">def <b>set_max_depth</b>(levels: _int64) : cbor_writer</div><p>the deepest nesting write_value() follows (512 by default). Returns this writer.</p></div>
+<div class="fn" id="cbor_writer.set_max_depth"><div class="sig">def <b>set_max_depth</b>(levels: long) : cbor_writer</div><p>the deepest nesting write_value() follows (512 by default). Returns this writer.</p></div>
 <div class="fn" id="cbor_writer.set_validate_utf8"><div class="sig">def <b>set_validate_utf8</b>(enabled: bool) : cbor_writer</div><p>true (the default): a text has to be valid UTF-8; false: any bytes pass. Returns this writer.</p></div>
-<div class="fn" id="cbor_writer.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many bytes have been written</p></div>
-<div class="fn" id="cbor_writer.to_bytes"><div class="sig">def <b>to_bytes</b>() : _int8[]</div><p>the bytes written so far, as a new array</p></div>
-<div class="fn" id="cbor_writer.write_array_header"><div class="sig">def <b>write_array_header</b>(length: _int64) : cbor_writer</div><p>the start of an array of <code>length</code> items, which the caller writes next</p></div>
+<div class="fn" id="cbor_writer.size"><div class="sig">def <b>size</b>() : long</div><p>how many bytes have been written</p></div>
+<div class="fn" id="cbor_writer.to_bytes"><div class="sig">def <b>to_bytes</b>() : char[]</div><p>the bytes written so far, as a new array</p></div>
+<div class="fn" id="cbor_writer.write_array_header"><div class="sig">def <b>write_array_header</b>(length: long) : cbor_writer</div><p>the start of an array of <code>length</code> items, which the caller writes next</p></div>
 <div class="fn" id="cbor_writer.write_array_start"><div class="sig">def <b>write_array_start</b>() : cbor_writer</div><p>the start of an array without a length: items follow, then write_break()</p></div>
 <div class="fn" id="cbor_writer.write_bool"><div class="sig">def <b>write_bool</b>(value: bool) : cbor_writer</div><p>false or true</p></div>
 <div class="fn" id="cbor_writer.write_break"><div class="sig">def <b>write_break</b>() : cbor_writer</div><p>the end of an indefinite array, map, text or byte string</p></div>
-<div class="fn" id="cbor_writer.write_bytes"><div class="sig">def <b>write_bytes</b>(bytes: _int8[]) : cbor_writer</div><p>bytes (major type 2)</p></div>
+<div class="fn" id="cbor_writer.write_bytes"><div class="sig">def <b>write_bytes</b>(bytes: char[]) : cbor_writer</div><p>bytes (major type 2)</p></div>
 <div class="fn" id="cbor_writer.write_bytes_start"><div class="sig">def <b>write_bytes_start</b>() : cbor_writer</div><p>the start of a byte string without a length: write_bytes() chunks follow, then write_break()</p></div>
-<div class="fn" id="cbor_writer.write_float"><div class="sig">def <b>write_float</b>(value: decimal) : cbor_writer</div><p>a float in the shortest of float16, float32 and float64 that holds the number exactly (NaN as float16)</p></div>
-<div class="fn" id="cbor_writer.write_float16"><div class="sig">def <b>write_float16</b>(value: decimal) : cbor_writer</div><p>a float16, whatever the number (rounded to float16)</p></div>
-<div class="fn" id="cbor_writer.write_float32"><div class="sig">def <b>write_float32</b>(value: decimal) : cbor_writer</div><p>a float32, whatever the number (rounded to float32)</p></div>
-<div class="fn" id="cbor_writer.write_float64"><div class="sig">def <b>write_float64</b>(value: decimal) : cbor_writer</div><p>a float64, whatever the number</p></div>
-<div class="fn" id="cbor_writer.write_head"><div class="sig">def <b>write_head</b>(major: _int64, argument: _int64)</div><p>the head of an item: the major type (0 to 7) and its argument, in the shortest form (argument: the 64 bits of a number)</p></div>
-<div class="fn" id="cbor_writer.write_int"><div class="sig">def <b>write_int</b>(value: _int64) : cbor_writer</div><p>a whole number: major type 0 for 0 and up, 1 for below 0</p></div>
-<div class="fn" id="cbor_writer.write_map_header"><div class="sig">def <b>write_map_header</b>(length: _int64) : cbor_writer</div><p>the start of a map of <code>length</code> pairs (a key, then its value)</p></div>
+<div class="fn" id="cbor_writer.write_float"><div class="sig">def <b>write_float</b>(value: double) : cbor_writer</div><p>a float in the shortest of float16, float32 and float64 that holds the number exactly (NaN as float16)</p></div>
+<div class="fn" id="cbor_writer.write_float16"><div class="sig">def <b>write_float16</b>(value: double) : cbor_writer</div><p>a float16, whatever the number (rounded to float16)</p></div>
+<div class="fn" id="cbor_writer.write_float32"><div class="sig">def <b>write_float32</b>(value: double) : cbor_writer</div><p>a float32, whatever the number (rounded to float32)</p></div>
+<div class="fn" id="cbor_writer.write_float64"><div class="sig">def <b>write_float64</b>(value: double) : cbor_writer</div><p>a float64, whatever the number</p></div>
+<div class="fn" id="cbor_writer.write_head"><div class="sig">def <b>write_head</b>(major: long, argument: long)</div><p>the head of an item: the major type (0 to 7) and its argument, in the shortest form (argument: the 64 bits of a number)</p></div>
+<div class="fn" id="cbor_writer.write_int"><div class="sig">def <b>write_int</b>(value: long) : cbor_writer</div><p>a whole number: major type 0 for 0 and up, 1 for below 0</p></div>
+<div class="fn" id="cbor_writer.write_map_header"><div class="sig">def <b>write_map_header</b>(length: long) : cbor_writer</div><p>the start of a map of <code>length</code> pairs (a key, then its value)</p></div>
 <div class="fn" id="cbor_writer.write_map_start"><div class="sig">def <b>write_map_start</b>() : cbor_writer</div><p>the start of a map without a length: pairs follow, then write_break()</p></div>
-<div class="fn" id="cbor_writer.write_negative_uint64"><div class="sig">def <b>write_negative_uint64</b>(bits: _int64) : cbor_writer</div><p>a negative number of 64 bits: the number -1 - <code>bits</code> (bits as the 64 bit unsigned number, 2^63 and more as negative ones)</p></div>
+<div class="fn" id="cbor_writer.write_negative_uint64"><div class="sig">def <b>write_negative_uint64</b>(bits: long) : cbor_writer</div><p>a negative number of 64 bits: the number -1 - <code>bits</code> (bits as the 64 bit unsigned number, 2^63 and more as negative ones)</p></div>
 <div class="fn" id="cbor_writer.write_null"><div class="sig">def <b>write_null</b>() : cbor_writer</div><p>null</p></div>
-<div class="fn" id="cbor_writer.write_number"><div class="sig">def <b>write_number</b>(value: decimal) : cbor_writer</div><p>A number: an integer when it is whole and fits 64 bits, else a float in the shortest form that holds it exactly. A whole number of 2^63 or more is written as a float (write_uint64() writes the unsigned form).</p></div>
-<div class="fn" id="cbor_writer.write_simple"><div class="sig">def <b>write_simple</b>(value: _int64) : cbor_writer</div><p>a simple value that has no name here, 0 to 19 and 32 to 255 (20 to 23 are false, true, null and undefined; 24 to 31 cannot be written)</p></div>
-<div class="fn" id="cbor_writer.write_tag"><div class="sig">def <b>write_tag</b>(tag: _int64) : cbor_writer</div><p>a tag: a number that says what the next item means (0 date-time text, 1 epoch time, 2 and 3 big numbers, 24 encoded CBOR, 32 URI ...)</p></div>
+<div class="fn" id="cbor_writer.write_number"><div class="sig">def <b>write_number</b>(value: double) : cbor_writer</div><p>A number: an integer when it is whole and fits 64 bits, else a float in the shortest form that holds it exactly. A whole number of 2^63 or more is written as a float (write_uint64() writes the unsigned form).</p></div>
+<div class="fn" id="cbor_writer.write_simple"><div class="sig">def <b>write_simple</b>(value: long) : cbor_writer</div><p>a simple value that has no name here, 0 to 19 and 32 to 255 (20 to 23 are false, true, null and undefined; 24 to 31 cannot be written)</p></div>
+<div class="fn" id="cbor_writer.write_tag"><div class="sig">def <b>write_tag</b>(tag: long) : cbor_writer</div><p>a tag: a number that says what the next item means (0 date-time text, 1 epoch time, 2 and 3 big numbers, 24 encoded CBOR, 32 URI ...)</p></div>
 <div class="fn" id="cbor_writer.write_text"><div class="sig">def <b>write_text</b>(text: string) : cbor_writer</div><p>a text (major type 3); throws cbor_exception for bytes that are not UTF-8 (see set_validate_utf8)</p></div>
 <div class="fn" id="cbor_writer.write_text_start"><div class="sig">def <b>write_text_start</b>() : cbor_writer</div><p>the start of a text without a length: write_text() chunks follow, then write_break()</p></div>
-<div class="fn" id="cbor_writer.write_uint64"><div class="sig">def <b>write_uint64</b>(bits: _int64) : cbor_writer</div><p>an unsigned number of 64 bits (<code>bits</code> is its 64 bits: 2^63 and more come in as negative numbers)</p></div>
+<div class="fn" id="cbor_writer.write_uint64"><div class="sig">def <b>write_uint64</b>(bits: long) : cbor_writer</div><p>an unsigned number of 64 bits (<code>bits</code> is its 64 bits: 2^63 and more come in as negative numbers)</p></div>
 <div class="fn" id="cbor_writer.write_undefined"><div class="sig">def <b>write_undefined</b>() : cbor_writer</div><p>undefined (the &quot;no value&quot; of CBOR)</p></div>
 <div class="fn" id="cbor_writer.write_value"><div class="sig">def <b>write_value</b>(value: json_value) : cbor_writer</div><p>a whole json_value (see the class comment for the mapping)</p></div>
 </div>
@@ -270,10 +270,10 @@ bytes := w.to_bytes();                       // a2 64 6e 61 6d 65 63 41 64 61 ..
 <p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/csv/csv_exception.sharp">source</a></p>
 <p>Thrown by csv_reader for text that is not well formed CSV: a quoted field that is never closed, or text directly behind the closing quote of a field (&quot;ab&quot;c). Also thrown by csv_writer and csv_reader for settings that cannot work (a separator that is a quote or a line end).</p>
 <p><code>line</code> is the line of the text where the problem is (counting from 1, and counting the line breaks inside quoted fields too), <code>column</code> the place in that line (from 1). Both are -1 when the error is not about a place in a text. The message already contains them.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>line</code></td><td><code>_int64</code></td><td>line of the problem, counting from 1, or -1</td></tr><tr><td><code>column</code></td><td><code>_int64</code></td><td>place within the line, counting from 1, or -1</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>line</code></td><td><code>long</code></td><td>line of the problem, counting from 1, or -1</td></tr><tr><td><code>column</code></td><td><code>long</code></td><td>place within the line, counting from 1, or -1</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="csv_exception.csv_exception"><div class="sig">public <b>csv_exception</b>(message: string) -&gt; base(message)</div><p>an error that is not about a place in a text</p></div>
-<div class="fn" id="csv_exception.csv_exception-2"><div class="sig">public <b>csv_exception</b>(message: string, line: _int64, column: _int64) -&gt; base(message)</div><p>an error at a known place; <code>message</code> should already mention the place</p></div>
+<div class="fn" id="csv_exception.csv_exception-2"><div class="sig">public <b>csv_exception</b>(message: string, line: long, column: long) -&gt; base(message)</div><p>an error at a known place; <code>message</code> should already mention the place</p></div>
 </div>
 </section>
 <section class="type" id="csv_reader">
@@ -294,18 +294,18 @@ while(reader.has_next()) {
 <p>The whole text is in memory; rows are taken from it one by one. Configure the reader before reading the first row. Not thread safe.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="csv_reader.csv_reader"><div class="sig"><b>csv_reader</b>(text: string)</div><p>a reader for the CSV text <code>text</code> (null or &quot;&quot; is a text without rows)</p></div>
-<div class="fn" id="csv_reader.column_index"><div class="sig">def <b>column_index</b>(name: string) : _int64</div><p>The position (from 0) of the column called <code>name</code> in the header that read_header() read, or -1 when there is no such column. Names are compared exactly (case matters). Throws illegal_state_exception when read_header() was not called.</p></div>
-<div class="fn" id="csv_reader.get_rows_read"><div class="sig">def <b>get_rows_read</b>() : _int64</div><p>how many rows have been read so far (the header counts as one)</p></div>
+<div class="fn" id="csv_reader.column_index"><div class="sig">def <b>column_index</b>(name: string) : long</div><p>The position (from 0) of the column called <code>name</code> in the header that read_header() read, or -1 when there is no such column. Names are compared exactly (case matters). Throws illegal_state_exception when read_header() was not called.</p></div>
+<div class="fn" id="csv_reader.get_rows_read"><div class="sig">def <b>get_rows_read</b>() : long</div><p>how many rows have been read so far (the header counts as one)</p></div>
 <div class="fn" id="csv_reader.has_next"><div class="sig">def <b>has_next</b>() : bool</div><p>true when there is another row to read</p></div>
 <div class="fn" id="csv_reader.next_fields"><div class="sig">def <b>next_fields</b>() : list&lt;string&gt;</div><p>The fields of the next row as a plain list. Throws illegal_state_exception when there are no more rows and csv_exception when the row is malformed.</p></div>
 <div class="fn" id="csv_reader.next_row"><div class="sig">def <b>next_row</b>() : csv_row</div><p>The next row. When read_header() was called before, the row knows the column names (csv_row.field). Throws illegal_state_exception when there are no more rows (ask has_next() first) and csv_exception when the row is malformed.</p></div>
 <div class="fn" id="csv_reader.parse"><div class="sig">static def <b>parse</b>(text: string) : list&lt;csv_row&gt;</div><p>all rows of <code>text</code>, with the default settings (comma, double quote). Throws csv_exception for malformed text.</p></div>
-<div class="fn" id="csv_reader.parse-2"><div class="sig">static def <b>parse</b>(text: string, separator: _int64) : list&lt;csv_row&gt;</div><p>all rows of <code>text</code> with the fields separated by <code>separator</code>. Throws csv_exception for malformed text or an impossible separator.</p></div>
+<div class="fn" id="csv_reader.parse-2"><div class="sig">static def <b>parse</b>(text: string, separator: long) : list&lt;csv_row&gt;</div><p>all rows of <code>text</code> with the fields separated by <code>separator</code>. Throws csv_exception for malformed text or an impossible separator.</p></div>
 <div class="fn" id="csv_reader.parse_file"><div class="sig">static def <b>parse_file</b>(source: file) : list&lt;csv_row&gt;</div><p>All rows of the file <code>source</code>, with the default settings. Throws io_exception when the file does not exist or is a directory, csv_exception for malformed text.</p></div>
 <div class="fn" id="csv_reader.read_all"><div class="sig">def <b>read_all</b>() : list&lt;csv_row&gt;</div><p>All rows that have not been read yet. An empty list when there are none. Throws csv_exception when a row is malformed.</p></div>
 <div class="fn" id="csv_reader.read_header"><div class="sig">def <b>read_header</b>() : list&lt;string&gt;</div><p>Read the next row as the header: the names of the columns. They are remembered for column_index(). Returns the names. Throws illegal_state_exception when there is no row to read, csv_exception when it is malformed.</p></div>
-<div class="fn" id="csv_reader.set_quote"><div class="sig">def <b>set_quote</b>(ch: _int64) : csv_reader</div><p>Use the character <code>ch</code> instead of the double quote to enclose fields (the single quote is sometimes used). Returns this reader. Throws csv_exception when <code>ch</code> is the separator or a line end.</p></div>
-<div class="fn" id="csv_reader.set_separator"><div class="sig">def <b>set_separator</b>(ch: _int64) : csv_reader</div><p>Separate fields at the character <code>ch</code> instead of the comma. Returns this reader. Throws csv_exception when <code>ch</code> is the quote character or a line end.</p></div>
+<div class="fn" id="csv_reader.set_quote"><div class="sig">def <b>set_quote</b>(ch: long) : csv_reader</div><p>Use the character <code>ch</code> instead of the double quote to enclose fields (the single quote is sometimes used). Returns this reader. Throws csv_exception when <code>ch</code> is the separator or a line end.</p></div>
+<div class="fn" id="csv_reader.set_separator"><div class="sig">def <b>set_separator</b>(ch: long) : csv_reader</div><p>Separate fields at the character <code>ch</code> instead of the comma. Returns this reader. Throws csv_exception when <code>ch</code> is the quote character or a line end.</p></div>
 <div class="fn" id="csv_reader.set_skip_empty_lines"><div class="sig">def <b>set_skip_empty_lines</b>(enabled: bool) : csv_reader</div><p>skip lines without any character (true, the default) or report them as a row with one empty field (false). Returns this reader.</p></div>
 <div class="fn" id="csv_reader.set_trim"><div class="sig">def <b>set_trim</b>(enabled: bool) : csv_reader</div><p>Remove spaces and tabs around unquoted fields (true) or keep fields exactly as written (false, the default). Quoted fields are never trimmed, but spaces between a quote and the separator are then allowed. Returns this reader.</p></div>
 </div>
@@ -326,13 +326,13 @@ row.add(&quot;Ada&quot;).add(&quot;36&quot;);</pre></div>
 <div class="fn" id="csv_row.csv_row-2"><div class="sig"><b>csv_row</b>(fields: list&lt;string&gt;)</div><p>a row with the given fields (the list is used as it is, not copied)</p></div>
 <div class="fn" id="csv_row.csv_row-3"><div class="sig"><b>csv_row</b>(fields: list&lt;string&gt;, header: list&lt;string&gt;?)</div><p>a row with the given fields that belongs to the header <code>header</code></p></div>
 <div class="fn" id="csv_row.add"><div class="sig">def <b>add</b>(field: string) : csv_row</div><p>add a field at the end; returns this row so calls can be chained</p></div>
-<div class="fn" id="csv_row.at"><div class="sig">def <b>at</b>(index: _int64) : string</div><p>The field at position <code>index</code> (0 is the first). Throws out_of_bounds_exception when the row has no such field.</p></div>
-<div class="fn" id="csv_row.at_or"><div class="sig">def <b>at_or</b>(index: _int64, fallback: string) : string</div><p>the field at position <code>index</code>, or <code>fallback</code> when the row is shorter than that</p></div>
-<div class="fn" id="csv_row.column_index"><div class="sig">def <b>column_index</b>(name: string) : _int64</div><p>the position of the column called <code>name</code> in the header, or -1 (also when there is no header)</p></div>
+<div class="fn" id="csv_row.at"><div class="sig">def <b>at</b>(index: long) : string</div><p>The field at position <code>index</code> (0 is the first). Throws out_of_bounds_exception when the row has no such field.</p></div>
+<div class="fn" id="csv_row.at_or"><div class="sig">def <b>at_or</b>(index: long, fallback: string) : string</div><p>the field at position <code>index</code>, or <code>fallback</code> when the row is shorter than that</p></div>
+<div class="fn" id="csv_row.column_index"><div class="sig">def <b>column_index</b>(name: string) : long</div><p>the position of the column called <code>name</code> in the header, or -1 (also when there is no header)</p></div>
 <div class="fn" id="csv_row.field"><div class="sig">def <b>field</b>(name: string) : string</div><p>The field in the column called <code>name</code>. Throws csv_exception when no header was read, the header has no such column, or this row is too short to have that column.</p></div>
 <div class="fn" id="csv_row.fields"><div class="sig">def <b>fields</b>() : list&lt;string&gt;</div><p>the fields as a list (the list of this row itself: changing it changes the row)</p></div>
 <div class="fn" id="csv_row.has_field"><div class="sig">def <b>has_field</b>(name: string) : bool</div><p>true when the header has a column <code>name</code> and this row is long enough to have a field in it</p></div>
-<div class="fn" id="csv_row.size"><div class="sig">def <b>size</b>() : _int64</div><p>the number of fields</p></div>
+<div class="fn" id="csv_row.size"><div class="sig">def <b>size</b>() : long</div><p>the number of fields</p></div>
 <div class="fn" id="csv_row.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>the fields joined with &quot;, &quot; - for messages and debugging, not valid CSV (see csv_writer)</p></div>
 </div>
 </section>
@@ -354,16 +354,16 @@ out.save(new file(&quot;people.csv&quot;));</pre></div>
 <div class="fn" id="csv_writer.clear"><div class="sig">def <b>clear</b>()</div><p>forget everything written; the settings stay</p></div>
 <div class="fn" id="csv_writer.end_row"><div class="sig">def <b>end_row</b>() : csv_writer</div><p>Finish the current row: write the line end. A row without fields is written as an empty line (which a reader skips by default). Returns this writer.</p></div>
 <div class="fn" id="csv_writer.format"><div class="sig">static def <b>format</b>(rows: list&lt;csv_row&gt;) : string</div><p>the CSV text for <code>rows</code> with the default settings</p></div>
-<div class="fn" id="csv_writer.format-2"><div class="sig">static def <b>format</b>(rows: list&lt;csv_row&gt;, separator: _int64) : string</div><p>the CSV text for <code>rows</code> with the fields separated by <code>separator</code>. Throws csv_exception for an impossible separator.</p></div>
-<div class="fn" id="csv_writer.get_rows_written"><div class="sig">def <b>get_rows_written</b>() : _int64</div><p>how many rows have been finished so far</p></div>
+<div class="fn" id="csv_writer.format-2"><div class="sig">static def <b>format</b>(rows: list&lt;csv_row&gt;, separator: long) : string</div><p>the CSV text for <code>rows</code> with the fields separated by <code>separator</code>. Throws csv_exception for an impossible separator.</p></div>
+<div class="fn" id="csv_writer.get_rows_written"><div class="sig">def <b>get_rows_written</b>() : long</div><p>how many rows have been finished so far</p></div>
 <div class="fn" id="csv_writer.save"><div class="sig">def <b>save</b>(target: file)</div><p>Replace the content of the file <code>target</code> with everything written so far. Throws io_exception when the file cannot be written.</p></div>
 <div class="fn" id="csv_writer.set_always_quote"><div class="sig">def <b>set_always_quote</b>(enabled: bool) : csv_writer</div><p>put every field in quotes (true) or only those that need it (false, the default). Returns this writer.</p></div>
 <div class="fn" id="csv_writer.set_line_end"><div class="sig">def <b>set_line_end</b>(ending: string) : csv_writer</div><p>end rows with <code>ending</code> (&quot;\n&quot; by default; &quot;\r\n&quot; for the standard form). Returns this writer.</p></div>
-<div class="fn" id="csv_writer.set_quote"><div class="sig">def <b>set_quote</b>(ch: _int64) : csv_writer</div><p>Enclose fields with the character <code>ch</code> instead of the double quote. Returns this writer. Throws csv_exception when <code>ch</code> is the separator or a line end.</p></div>
-<div class="fn" id="csv_writer.set_separator"><div class="sig">def <b>set_separator</b>(ch: _int64) : csv_writer</div><p>Separate fields with the character <code>ch</code> instead of the comma. Returns this writer. Throws csv_exception when <code>ch</code> is the quote character or a line end.</p></div>
+<div class="fn" id="csv_writer.set_quote"><div class="sig">def <b>set_quote</b>(ch: long) : csv_writer</div><p>Enclose fields with the character <code>ch</code> instead of the double quote. Returns this writer. Throws csv_exception when <code>ch</code> is the separator or a line end.</p></div>
+<div class="fn" id="csv_writer.set_separator"><div class="sig">def <b>set_separator</b>(ch: long) : csv_writer</div><p>Separate fields with the character <code>ch</code> instead of the comma. Returns this writer. Throws csv_exception when <code>ch</code> is the quote character or a line end.</p></div>
 <div class="fn" id="csv_writer.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>everything written so far (a row that was started but not ended is included as far as it got)</p></div>
 <div class="fn" id="csv_writer.write_field"><div class="sig">def <b>write_field</b>(field: string) : csv_writer</div><p>Add a field to the current row, with a separator in front when it is not the first, quoted when needed. Returns this writer so calls can be chained.</p></div>
-<div class="fn" id="csv_writer.write_number"><div class="sig">def <b>write_number</b>(value: decimal) : csv_writer</div><p>add a number as a field, written the short way (&quot;3&quot;, &quot;0.5&quot;). Returns this writer.</p></div>
+<div class="fn" id="csv_writer.write_number"><div class="sig">def <b>write_number</b>(value: double) : csv_writer</div><p>add a number as a field, written the short way (&quot;3&quot;, &quot;0.5&quot;). Returns this writer.</p></div>
 <div class="fn" id="csv_writer.write_row"><div class="sig">def <b>write_row</b>(fields: list&lt;string&gt;) : csv_writer</div><p>Write a whole row: all strings of <code>fields</code>, then the line end. A row that was started with write_field() is finished first. Returns this writer.</p></div>
 <div class="fn" id="csv_writer.write_row-2"><div class="sig">def <b>write_row</b>(row: csv_row) : csv_writer</div><p>write a whole row: all fields of <code>row</code>, then the line end. Returns this writer.</p></div>
 <div class="fn" id="csv_writer.write_rows"><div class="sig">def <b>write_rows</b>(rows: list&lt;csv_row&gt;) : csv_writer</div><p>write every row of <code>rows</code> with write_row(). Returns this writer.</p></div>
@@ -391,21 +391,21 @@ config.apply();                          // into the environment, what is set th
 <p>Not thread safe.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="env_file.env_file"><div class="sig"><b>env_file</b>()</div><p>settings without any entry</p></div>
-<div class="fn" id="env_file.apply"><div class="sig">def <b>apply</b>() : _int64</div><p>Put the entries into the program&#x27;s environment (std.system environment), for this program and the programs it starts. A variable that is set there already KEEPS its value - what the program was started with wins over the file, as in every tool that reads .env files. Returns how many were set.</p></div>
-<div class="fn" id="env_file.apply_replacing"><div class="sig">def <b>apply_replacing</b>() : _int64</div><p>like apply(), but the file wins: every entry is set, a variable that is set already is replaced. Returns how many were set.</p></div>
+<div class="fn" id="env_file.apply"><div class="sig">def <b>apply</b>() : long</div><p>Put the entries into the program&#x27;s environment (std.system environment), for this program and the programs it starts. A variable that is set there already KEEPS its value - what the program was started with wins over the file, as in every tool that reads .env files. Returns how many were set.</p></div>
+<div class="fn" id="env_file.apply_replacing"><div class="sig">def <b>apply_replacing</b>() : long</div><p>like apply(), but the file wins: every entry is set, a variable that is set already is replaced. Returns how many were set.</p></div>
 <div class="fn" id="env_file.bool_or"><div class="sig">def <b>bool_or</b>(key: string, fallback: bool) : bool</div><p>The value of <code>key</code> as a boolean, or <code>fallback</code> when it is not set here. true / yes / on / 1 mean true and false / no / off / 0 mean false, in any case. Throws parse_exception when it is set but is none of these.</p></div>
 <div class="fn" id="env_file.find"><div class="sig">def <b>find</b>(key: string) : string?</div><p>the value of <code>key</code>, or null when it is not set here</p></div>
 <div class="fn" id="env_file.has"><div class="sig">def <b>has</b>(key: string) : bool</div><p>true when <code>key</code> is set here</p></div>
 <div class="fn" id="env_file.keep"><div class="sig">def <b>keep</b>(key: string, value: string)</div><p>a key as the reader found it: it has been checked</p></div>
 <div class="fn" id="env_file.keys"><div class="sig">def <b>keys</b>() : list&lt;string&gt;</div><p>the keys, in the order they first appeared</p></div>
 <div class="fn" id="env_file.load"><div class="sig">static def <b>load</b>(source: file) : env_file</div><p>The settings in the file <code>source</code>. Throws io_exception when the file does not exist or is a directory, parse_exception for a malformed line.</p></div>
-<div class="fn" id="env_file.number_or"><div class="sig">def <b>number_or</b>(key: string, fallback: decimal) : decimal</div><p>The value of <code>key</code> as a number, or <code>fallback</code> when it is not set here. Throws number_format_exception when it is set but is not a number (&quot;12&quot;, &quot;-0.5&quot;, &quot;1e3&quot; are; &quot;&quot;, &quot;abc&quot;, &quot;12px&quot; are not).</p></div>
+<div class="fn" id="env_file.number_or"><div class="sig">def <b>number_or</b>(key: string, fallback: double) : double</div><p>The value of <code>key</code> as a number, or <code>fallback</code> when it is not set here. Throws number_format_exception when it is set but is not a number (&quot;12&quot;, &quot;-0.5&quot;, &quot;1e3&quot; are; &quot;&quot;, &quot;abc&quot;, &quot;12px&quot; are not).</p></div>
 <div class="fn" id="env_file.parse"><div class="sig">static def <b>parse</b>(text: string) : env_file</div><p>The settings in the .env text <code>text</code>. Throws parse_exception for a malformed line.</p></div>
 <div class="fn" id="env_file.put"><div class="sig">def <b>put</b>(key: string, value: string) : env_file</div><p>Set <code>key</code> to <code>value</code>. Returns these settings so calls can be chained. Throws illegal_argument_exception when the key is empty or has a character a key cannot have.</p></div>
 <div class="fn" id="env_file.read_text"><div class="sig">def <b>read_text</b>(text: string)</div><p>Add the entries of the .env text <code>text</code> to these settings (entries that exist already are replaced; a $NAME in the text sees the entries that are here already). Throws parse_exception for a malformed line; the entries before it have been added then.</p></div>
 <div class="fn" id="env_file.remove"><div class="sig">def <b>remove</b>(key: string) : bool</div><p>take <code>key</code> out; false when it was not set here</p></div>
 <div class="fn" id="env_file.save"><div class="sig">def <b>save</b>(target: file)</div><p>Replace the content of the file <code>target</code> with to_string(). Throws io_exception when the file cannot be written.</p></div>
-<div class="fn" id="env_file.size"><div class="sig">def <b>size</b>() : _int64</div><p>the number of entries</p></div>
+<div class="fn" id="env_file.size"><div class="sig">def <b>size</b>() : long</div><p>the number of entries</p></div>
 <div class="fn" id="env_file.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>the entries as .env text, one &quot;KEY=value&quot; per line; a value that needs it is in double quotes with its escapes</p></div>
 <div class="fn" id="env_file.value_or"><div class="sig">def <b>value_or</b>(key: string, fallback: string) : string</div><p>the value of <code>key</code>, or <code>fallback</code> when it is not set here</p></div>
 </div>
@@ -426,12 +426,12 @@ config.apply();                          // into the environment, what is set th
 <p>The few text helpers that the readers and writers of the data formats (toml, msgpack, protobuf, and the yaml package) share: UTF-8 from a character number, a printable name for a character in an error message, the place of a byte in a text as line and column. Strings in this language are bytes, so everything here works on bytes.</p>
 <p>Everything is static.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="format_text.append_utf8"><div class="sig">static def <b>append_utf8</b>(buf: char_buffer, code: _int64)</div><p>append the character with the Unicode number <code>code</code> as UTF-8 bytes (1 to 4 of them)</p></div>
-<div class="fn" id="format_text.column_of"><div class="sig">static def <b>column_of</b>(chars: _int8[], count: _int64, position: _int64) : _int64</div><p>the column (from 1, in bytes) of the byte at <code>position</code> in <code>chars</code></p></div>
-<div class="fn" id="format_text.describe"><div class="sig">static def <b>describe</b>(ch: _int64) : string</div><p>a character for an error message: &#x27;x&#x27;, or its code when it cannot be printed; the end of the text is &quot;the end of the text&quot;</p></div>
-<div class="fn" id="format_text.hex_value"><div class="sig">static def <b>hex_value</b>(ch: _int64) : _int64</div><p>the value of a hexadecimal digit, or -1 when <code>ch</code> is none</p></div>
-<div class="fn" id="format_text.invalid_utf8_at"><div class="sig">static def <b>invalid_utf8_at</b>(chars: _int8[], count: _int64) : _int64</div><p>The index of the first byte of <code>chars</code> (its first <code>count</code> bytes) that is not valid UTF-8, or -1 when all of it is: no overlong forms, no surrogates, nothing above U+10FFFF, no sequence that is cut short.</p></div>
-<div class="fn" id="format_text.line_of"><div class="sig">static def <b>line_of</b>(chars: _int8[], count: _int64, position: _int64) : _int64</div><p>the line (from 1) of the byte at <code>position</code> in <code>chars</code> (only the first <code>count</code> bytes count)</p></div>
+<div class="fn" id="format_text.append_utf8"><div class="sig">static def <b>append_utf8</b>(buf: char_buffer, code: long)</div><p>append the character with the Unicode number <code>code</code> as UTF-8 bytes (1 to 4 of them)</p></div>
+<div class="fn" id="format_text.column_of"><div class="sig">static def <b>column_of</b>(chars: char[], count: long, position: long) : long</div><p>the column (from 1, in bytes) of the byte at <code>position</code> in <code>chars</code></p></div>
+<div class="fn" id="format_text.describe"><div class="sig">static def <b>describe</b>(ch: long) : string</div><p>a character for an error message: &#x27;x&#x27;, or its code when it cannot be printed; the end of the text is &quot;the end of the text&quot;</p></div>
+<div class="fn" id="format_text.hex_value"><div class="sig">static def <b>hex_value</b>(ch: long) : long</div><p>the value of a hexadecimal digit, or -1 when <code>ch</code> is none</p></div>
+<div class="fn" id="format_text.invalid_utf8_at"><div class="sig">static def <b>invalid_utf8_at</b>(chars: char[], count: long) : long</div><p>The index of the first byte of <code>chars</code> (its first <code>count</code> bytes) that is not valid UTF-8, or -1 when all of it is: no overlong forms, no surrogates, nothing above U+10FFFF, no sequence that is cut short.</p></div>
+<div class="fn" id="format_text.line_of"><div class="sig">static def <b>line_of</b>(chars: char[], count: long, position: long) : long</div><p>the line (from 1) of the byte at <code>position</code> in <code>chars</code> (only the first <code>count</code> bytes count)</p></div>
 </div>
 </section>
 <section class="type" id="hex">
@@ -450,16 +450,16 @@ hex.dump(&quot;Hello, world! 123&quot;)
 <h3>Functions</h3><div>
 <div class="fn" id="hex.decode"><div class="sig">static def <b>decode</b>(text: string) : string</div><p>The bytes that the hexadecimal text encodes, as a string with one character per byte. Upper and lower case digits are accepted; spaces, tabs, line ends and the characters &#x27;:&#x27; and &#x27;-&#x27; between bytes are skipped, so &quot;48 69 21&quot;, &quot;48:69:21&quot; and &quot;486921&quot; all work. An optional &quot;0x&quot; at the very beginning is skipped too.</p>
 <p>Throws parse_exception for any other character and for an odd number of digits.</p></div>
-<div class="fn" id="hex.decode_bytes"><div class="sig">static def <b>decode_bytes</b>(text: string) : _int8[]?</div><p>the bytes that the hexadecimal text encodes as an array; null when there are none. Accepts and throws like decode().</p></div>
+<div class="fn" id="hex.decode_bytes"><div class="sig">static def <b>decode_bytes</b>(text: string) : char[]?</div><p>the bytes that the hexadecimal text encodes as an array; null when there are none. Accepts and throws like decode().</p></div>
 <div class="fn" id="hex.dump"><div class="sig">static def <b>dump</b>(data: string) : string</div><p>A hex dump of the bytes of <code>data</code>: 16 bytes per line, each line with the offset of its first byte (8 hexadecimal digits), the bytes as two digits each (an extra space after the eighth), and the same bytes as text between &#x27;|&#x27; - printable ASCII as it is, everything else as &#x27;.&#x27;. Every line ends with &quot;\n&quot;. &quot;&quot; gives &quot;&quot;.</p></div>
-<div class="fn" id="hex.dump_bytes"><div class="sig">static def <b>dump_bytes</b>(bytes: _int8[]?) : string</div><p>a hex dump of <code>bytes</code> (see dump()); null gives &quot;&quot;</p></div>
+<div class="fn" id="hex.dump_bytes"><div class="sig">static def <b>dump_bytes</b>(bytes: char[]?) : string</div><p>a hex dump of <code>bytes</code> (see dump()); null gives &quot;&quot;</p></div>
 <div class="fn" id="hex.encode"><div class="sig">static def <b>encode</b>(data: string) : string</div><p>the bytes of <code>data</code> (one per character) as lower case hexadecimal, two digits per byte; &quot;&quot; gives &quot;&quot;</p></div>
-<div class="fn" id="hex.encode_bytes"><div class="sig">static def <b>encode_bytes</b>(bytes: _int8[]?) : string</div><p><code>bytes</code> as lower case hexadecimal; null gives &quot;&quot;</p></div>
-<div class="fn" id="hex.encode_separated"><div class="sig">static def <b>encode_separated</b>(data: string, separator: _int64) : string</div><p>The bytes of <code>data</code> as lower case hexadecimal with the character <code>separator</code> between the bytes: encode_separated(&quot;Hi!&quot;, &#x27;:&#x27;) gives &quot;48:69:21&quot; (the way network addresses and fingerprints are written).</p></div>
+<div class="fn" id="hex.encode_bytes"><div class="sig">static def <b>encode_bytes</b>(bytes: char[]?) : string</div><p><code>bytes</code> as lower case hexadecimal; null gives &quot;&quot;</p></div>
+<div class="fn" id="hex.encode_separated"><div class="sig">static def <b>encode_separated</b>(data: string, separator: long) : string</div><p>The bytes of <code>data</code> as lower case hexadecimal with the character <code>separator</code> between the bytes: encode_separated(&quot;Hi!&quot;, &#x27;:&#x27;) gives &quot;48:69:21&quot; (the way network addresses and fingerprints are written).</p></div>
 <div class="fn" id="hex.encode_upper"><div class="sig">static def <b>encode_upper</b>(data: string) : string</div><p>the bytes of <code>data</code> as upper case hexadecimal</p></div>
-<div class="fn" id="hex.from_number"><div class="sig">static def <b>from_number</b>(value: decimal, min_digits: decimal) : string</div><p>A whole number from 0 to 2^53 in lower case hexadecimal, padded with zeros on the left to at least <code>min_digits</code> digits (0 for no padding): from_number(255, 0) is &quot;ff&quot;, from_number(255, 4) is &quot;00ff&quot;. Throws illegal_argument_exception for a negative number.</p></div>
+<div class="fn" id="hex.from_number"><div class="sig">static def <b>from_number</b>(value: double, min_digits: double) : string</div><p>A whole number from 0 to 2^53 in lower case hexadecimal, padded with zeros on the left to at least <code>min_digits</code> digits (0 for no padding): from_number(255, 0) is &quot;ff&quot;, from_number(255, 4) is &quot;00ff&quot;. Throws illegal_argument_exception for a negative number.</p></div>
 <div class="fn" id="hex.is_valid"><div class="sig">static def <b>is_valid</b>(text: string) : bool</div><p>true when decode(text) would succeed</p></div>
-<div class="fn" id="hex.to_number"><div class="sig">static def <b>to_number</b>(text: string) : decimal</div><p>The value of a hexadecimal number: &quot;ff&quot;, &quot;FF&quot; and &quot;0xff&quot; give 255. Exact up to 2^53 (13 digits and a bit). Throws parse_exception for &quot;&quot;, for other characters, and for more than 16 digits.</p></div>
+<div class="fn" id="hex.to_number"><div class="sig">static def <b>to_number</b>(text: string) : double</div><p>The value of a hexadecimal number: &quot;ff&quot;, &quot;FF&quot; and &quot;0xff&quot; give 255. Exact up to 2^53 (13 digits and a bit). Throws parse_exception for &quot;&quot;, for other characters, and for more than 16 digits.</p></div>
 </div>
 </section>
 <section class="type" id="ini_file">
@@ -489,18 +489,18 @@ config.save(new file(&quot;app.ini&quot;));</pre></div>
 <div class="fn" id="ini_file.has_section"><div class="sig">def <b>has_section</b>(name: string) : bool</div><p>true when there is a section <code>name</code> (&quot;&quot; is the global section, which exists once it has an entry)</p></div>
 <div class="fn" id="ini_file.keys"><div class="sig">def <b>keys</b>(name: string) : list&lt;string&gt;</div><p>the keys of the section <code>name</code> in order; an empty list when there is no such section</p></div>
 <div class="fn" id="ini_file.load"><div class="sig">static def <b>load</b>(source: file) : ini_file</div><p>The settings in the file <code>source</code>. Throws io_exception when the file does not exist or is a directory, parse_exception for a malformed line.</p></div>
-<div class="fn" id="ini_file.number_or"><div class="sig">def <b>number_or</b>(section_name: string, key: string, fallback: decimal) : decimal</div><p>The value of <code>key</code> in the section <code>section_name</code> as a number, or <code>fallback</code> when the entry does not exist. Throws number_format_exception when the entry exists but is not a number (&quot;12&quot;, &quot;-0.5&quot;, &quot;1e3&quot; are; &quot;&quot;, &quot;abc&quot;, &quot;12px&quot; are not).</p></div>
+<div class="fn" id="ini_file.number_or"><div class="sig">def <b>number_or</b>(section_name: string, key: string, fallback: double) : double</div><p>The value of <code>key</code> in the section <code>section_name</code> as a number, or <code>fallback</code> when the entry does not exist. Throws number_format_exception when the entry exists but is not a number (&quot;12&quot;, &quot;-0.5&quot;, &quot;1e3&quot; are; &quot;&quot;, &quot;abc&quot;, &quot;12px&quot; are not).</p></div>
 <div class="fn" id="ini_file.parse"><div class="sig">static def <b>parse</b>(text: string) : ini_file</div><p>The settings in the INI text <code>text</code>. Throws parse_exception for a malformed line.</p></div>
 <div class="fn" id="ini_file.put"><div class="sig">def <b>put</b>(section_name: string, key: string, value: string) : ini_file</div><p>Set <code>key</code> in the section <code>section_name</code> to <code>value</code>, creating the section when needed. Returns these settings so calls can be chained. Throws illegal_argument_exception when the key is empty or contains &#x27;=&#x27;, &#x27;:&#x27; or a line end, starts with &#x27;[&#x27;, &#x27;;&#x27; or &#x27;#&#x27;, or when the section name contains &#x27;]&#x27; or a line end (such entries could not be read back).</p></div>
 <div class="fn" id="ini_file.put_bool"><div class="sig">def <b>put_bool</b>(section_name: string, key: string, value: bool) : ini_file</div><p>set <code>key</code> in the section <code>section_name</code> to &quot;true&quot; or &quot;false&quot;. Returns these settings. Throws like put().</p></div>
-<div class="fn" id="ini_file.put_number"><div class="sig">def <b>put_number</b>(section_name: string, key: string, value: decimal) : ini_file</div><p>set <code>key</code> in the section <code>section_name</code> to a number, written the short way (&quot;8080&quot;, &quot;0.5&quot;). Returns these settings. Throws like put().</p></div>
+<div class="fn" id="ini_file.put_number"><div class="sig">def <b>put_number</b>(section_name: string, key: string, value: double) : ini_file</div><p>set <code>key</code> in the section <code>section_name</code> to a number, written the short way (&quot;8080&quot;, &quot;0.5&quot;). Returns these settings. Throws like put().</p></div>
 <div class="fn" id="ini_file.read_text"><div class="sig">def <b>read_text</b>(text: string)</div><p>Add the entries of the INI text <code>text</code> to these settings (entries that exist already are replaced). Throws parse_exception for a malformed line; the entries of the lines before it have been added then.</p></div>
 <div class="fn" id="ini_file.remove"><div class="sig">def <b>remove</b>(section_name: string, key: string) : bool</div><p>remove <code>key</code> from the section <code>section_name</code>; returns true when there was such an entry. An emptied section stays.</p></div>
 <div class="fn" id="ini_file.remove_section"><div class="sig">def <b>remove_section</b>(name: string) : bool</div><p>remove the section <code>name</code> with all its entries; returns true when there was one</p></div>
 <div class="fn" id="ini_file.save"><div class="sig">def <b>save</b>(target: file)</div><p>Replace the content of the file <code>target</code> with to_string(). Throws io_exception when the file cannot be written.</p></div>
 <div class="fn" id="ini_file.section"><div class="sig">def <b>section</b>(name: string) : ini_section?</div><p>the section <code>name</code> with its entries, or null when there is none. Changing the section changes these settings.</p></div>
 <div class="fn" id="ini_file.sections"><div class="sig">def <b>sections</b>() : list&lt;string&gt;</div><p>the names of all sections in order (&quot;&quot; for the global section, when it has entries)</p></div>
-<div class="fn" id="ini_file.size"><div class="sig">def <b>size</b>() : _int64</div><p>the number of entries in all sections together</p></div>
+<div class="fn" id="ini_file.size"><div class="sig">def <b>size</b>() : long</div><p>the number of entries in all sections together</p></div>
 <div class="fn" id="ini_file.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>The settings as INI text: the global entries first, then every section as &quot;[name]&quot; followed by its &quot;key = value&quot; lines, with an empty line between sections. Values that need it are written in double quotes. parse() of this text gives the same settings.</p></div>
 <div class="fn" id="ini_file.value_or"><div class="sig">def <b>value_or</b>(section_name: string, key: string, fallback: string) : string</div><p>the value of <code>key</code> in the section <code>section_name</code>, or <code>fallback</code> when the section or the key does not exist</p></div>
 </div>
@@ -511,20 +511,20 @@ config.save(new file(&quot;app.ini&quot;));</pre></div>
 <p>One section of an ini_file: a name and its &quot;key = value&quot; entries, in the order they were added. A key occurs once; putting it again replaces the value. Keys are compared exactly (case matters).</p>
 <p>Programs normally go through ini_file (find, put, ...); a section object is handy to walk over all entries of a section:</p>
 <div class="code"><pre class="sharp">section := config.section(&quot;server&quot;);
-for(i : _int64 = 0; i &lt; section.size(); i++) {
+for(i : long = 0; i &lt; section.size(); i++) {
     println(section.key_at(i) + &quot; -&gt; &quot; + section.value_at(i));
 }</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="ini_section.ini_section"><div class="sig"><b>ini_section</b>(name: string)</div><p>an empty section called <code>name</code> (&quot;&quot; is the section for entries before the first [header])</p></div>
 <div class="fn" id="ini_section.find"><div class="sig">def <b>find</b>(key: string) : string?</div><p>the value of the entry <code>key</code>, or null when there is none</p></div>
 <div class="fn" id="ini_section.has"><div class="sig">def <b>has</b>(key: string) : bool</div><p>true when the section has an entry <code>key</code></p></div>
-<div class="fn" id="ini_section.key_at"><div class="sig">def <b>key_at</b>(index: _int64) : string</div><p>the key of the entry at position <code>index</code> (0 is the first). Throws out_of_bounds_exception when there is no such entry.</p></div>
+<div class="fn" id="ini_section.key_at"><div class="sig">def <b>key_at</b>(index: long) : string</div><p>the key of the entry at position <code>index</code> (0 is the first). Throws out_of_bounds_exception when there is no such entry.</p></div>
 <div class="fn" id="ini_section.keys"><div class="sig">def <b>keys</b>() : list&lt;string&gt;</div><p>the keys of all entries in order (a new list)</p></div>
 <div class="fn" id="ini_section.name"><div class="sig">def <b>name</b>() : string</div><p>the name of the section, without the brackets</p></div>
 <div class="fn" id="ini_section.put"><div class="sig">def <b>put</b>(key: string, value: string)</div><p>set the entry <code>key</code> to <code>value</code>: an existing entry keeps its place, a new one goes to the end</p></div>
 <div class="fn" id="ini_section.remove"><div class="sig">def <b>remove</b>(key: string) : bool</div><p>remove the entry <code>key</code>; returns true when there was one</p></div>
-<div class="fn" id="ini_section.size"><div class="sig">def <b>size</b>() : _int64</div><p>the number of entries</p></div>
-<div class="fn" id="ini_section.value_at"><div class="sig">def <b>value_at</b>(index: _int64) : string</div><p>the value of the entry at position <code>index</code>. Throws out_of_bounds_exception when there is no such entry.</p></div>
+<div class="fn" id="ini_section.size"><div class="sig">def <b>size</b>() : long</div><p>the number of entries</p></div>
+<div class="fn" id="ini_section.value_at"><div class="sig">def <b>value_at</b>(index: long) : string</div><p>the value of the entry at position <code>index</code>. Throws out_of_bounds_exception when there is no such entry.</p></div>
 </div>
 </section>
 <section class="type" id="json">
@@ -534,7 +534,7 @@ for(i : _int64 = 0; i &lt; section.size(); i++) {
 <div class="code"><pre class="sharp">class address { street : string = &quot;&quot;; city : string = &quot;&quot;; }</pre></div>
 <div class="code"><pre class="sharp">class user {
     name : string = &quot;&quot;;
-    age : _int64 = 0;
+    age : long = 0;
     admin : bool = false;
     home : address?;
     tags : list&lt;string&gt; = new list&lt;string&gt;();
@@ -547,11 +547,11 @@ text := json.of(someone);                   // {&quot;name&quot;:&quot;ann&quot;
 <p>A json object fills an object FIELD BY FIELD, by name. Nothing is written per class: no annotations, no from_json().</p>
 <div class="code"><pre class="sharp">json                field
 &quot;text&quot;              string
-12, 1.5             any number type (_int64, decimal, int, long, double ...); &quot;12&quot; in quotes is read too
+12, 1.5             any number type (long, decimal, int, long, double ...); &quot;12&quot; in quotes is read too
 true, false         bool, boolean
 { ... }             a class of yours - filled the same way, as deep as it goes
-[ ... ]             list&lt;T&gt;, T[] (T any of the above), a number array (_int64[], decimal[] ...)
-&quot;text&quot;              _int8[]: the characters (and json.of writes an _int8[] as a text)
+[ ... ]             list&lt;T&gt;, T[] (T any of the above), a number array (long[], decimal[] ...)
+&quot;text&quot;              char[]: the characters (and json.of writes an char[] as a text)
 anything            json_value: the value as it is, for parts without a fixed shape
 null, or missing    the field keeps what its constructor gave it</pre></div>
 <p>NAMES. A member is looked for under the field&#x27;s name, and then under the name as most web APIs write it: the field <code>photo_url</code> is filled by &quot;photo_url&quot; or by &quot;photoUrl&quot;. Members no field has are skipped. json.of() writes the field&#x27;s name as it is.</p>
@@ -585,10 +585,10 @@ Kotlin: Json.decodeFromString&lt;User&gt;(text).</pre></div>
 <p>For a parse error the place is recorded: <code>position</code> is the index of the offending character in the text (from 0), <code>line</code> and <code>column</code> count from 1. The message already contains them, e.g.</p>
 <div class="code"><pre class="sharp">expected &#x27;,&#x27; or &#x27;}&#x27; but found &#x27;]&#x27; at line 3, column 14</pre></div>
 <p>For the other errors all three are -1.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>position</code></td><td><code>_int64</code></td><td>index in the text of the character that is wrong (from 0), or -1 when the error is not about text</td></tr><tr><td><code>line</code></td><td><code>_int64</code></td><td>line of that character, counting from 1, or -1</td></tr><tr><td><code>column</code></td><td><code>_int64</code></td><td>place of that character in its line, counting from 1, or -1</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>position</code></td><td><code>long</code></td><td>index in the text of the character that is wrong (from 0), or -1 when the error is not about text</td></tr><tr><td><code>line</code></td><td><code>long</code></td><td>line of that character, counting from 1, or -1</td></tr><tr><td><code>column</code></td><td><code>long</code></td><td>place of that character in its line, counting from 1, or -1</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="json_exception.json_exception"><div class="sig">public <b>json_exception</b>(message: string) -&gt; base(message)</div><p>an error that is not about a place in a text</p></div>
-<div class="fn" id="json_exception.json_exception-2"><div class="sig">public <b>json_exception</b>(message: string, position: _int64, line: _int64, column: _int64) -&gt; base(message)</div><p>a parse error at a known place; <code>message</code> should already mention the place</p></div>
+<div class="fn" id="json_exception.json_exception-2"><div class="sig">public <b>json_exception</b>(message: string, position: long, line: long, column: long) -&gt; base(message)</div><p>a parse error at a known place; <code>message</code> should already mention the place</p></div>
 </div>
 </section>
 <section class="type" id="json_member_order">
@@ -597,7 +597,7 @@ Kotlin: Json.decodeFromString&lt;User&gt;(text).</pre></div>
 <p>Helper of json_writer: the order in which the entries of one array or object are written - as they are, or, for an object when keys are sorted, by name. Programs do not need this class.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="json_member_order.json_member_order"><div class="sig"><b>json_member_order</b>(container: json_value, sorted: bool)</div></div>
-<div class="fn" id="json_member_order.position_of"><div class="sig">def <b>position_of</b>(n: _int64) : _int64</div><p>which entry of the container is written as number <code>n</code></p></div>
+<div class="fn" id="json_member_order.position_of"><div class="sig">def <b>position_of</b>(n: long) : long</div><p>which entry of the container is written as number <code>n</code></p></div>
 </div>
 </section>
 <section class="type" id="json_objects">
@@ -606,7 +606,7 @@ Kotlin: Json.decodeFromString&lt;User&gt;(text).</pre></div>
 <p>how json.to / json.of work: objects made and read through std.reflect</p>
 <h3>Functions</h3><div>
 <div class="fn" id="json_objects.fill_top"><div class="sig">static def <b>fill_top</b>(target: object, value: json_value)</div></div>
-<div class="fn" id="json_objects.value_of"><div class="sig">static def <b>value_of</b>(source: object?, depth: _int64) : json_value</div></div>
+<div class="fn" id="json_objects.value_of"><div class="sig">static def <b>value_of</b>(source: object?, depth: long) : json_value</div></div>
 </div>
 </section>
 <section class="type" id="json_output">
@@ -632,11 +632,11 @@ text := out.build();            // {&quot;id&quot;:7,&quot;name&quot;:&quot;ana 
 <div class="fn" id="json_output.end_array"><div class="sig">def <b>end_array</b>()</div><p><code>]</code></p></div>
 <div class="fn" id="json_output.end_object"><div class="sig">def <b>end_object</b>()</div><p><code>}</code></p></div>
 <div class="fn" id="json_output.flag"><div class="sig">def <b>flag</b>(value: bool)</div><p><code>true</code> or <code>false</code></p></div>
-<div class="fn" id="json_output.length"><div class="sig">def <b>length</b>() : _int64</div><p>how many characters are written so far</p></div>
+<div class="fn" id="json_output.length"><div class="sig">def <b>length</b>() : long</div><p>how many characters are written so far</p></div>
 <div class="fn" id="json_output.next_item"><div class="sig">def <b>next_item</b>()</div><p>in front of every item of an array: the comma between two of them</p></div>
 <div class="fn" id="json_output.next_name"><div class="sig">def <b>next_name</b>(name: string)</div><p>in front of every member&#x27;s value: the comma between two members, the name in quotes, the colon</p></div>
 <div class="fn" id="json_output.nothing"><div class="sig">def <b>nothing</b>()</div><p><code>null</code></p></div>
-<div class="fn" id="json_output.number"><div class="sig">def <b>number</b>(value: decimal)</div><p>A number, the short way (&quot;3&quot;, &quot;0.1&quot;, &quot;2.5&quot;). Throws json_exception for a number JSON cannot express (infinity, not-a-number).</p></div>
+<div class="fn" id="json_output.number"><div class="sig">def <b>number</b>(value: double)</div><p>A number, the short way (&quot;3&quot;, &quot;0.1&quot;, &quot;2.5&quot;). Throws json_exception for a number JSON cannot express (infinity, not-a-number).</p></div>
 <div class="fn" id="json_output.raw"><div class="sig">def <b>raw</b>(piece: string)</div><p>text put in as it is: <code>{</code>, <code>,&quot;name&quot;:</code>, <code>}</code></p></div>
 <div class="fn" id="json_output.text"><div class="sig">def <b>text</b>(value: string)</div><p>a text value: in double quotes, with everything escaped that has to be (as json_writer does)</p></div>
 </div>
@@ -653,12 +653,12 @@ doc := json_parser.parse_file(new file(&quot;config.json&quot;));</pre></div>
 <p>The parser does not use recursion: nesting depth is limited only by set_max_depth() (1000 levels by default), which exists so that a hostile text of a million &#x27;[&#x27; cannot use up the memory.</p>
 <p>parse() and parse_file() are static shortcuts; make a json_parser object to change the depth limit. A parser object can be used again and again. Not thread safe.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="json_parser.get_max_depth"><div class="sig">def <b>get_max_depth</b>() : _int64</div><p>the nesting depth this parser allows</p></div>
+<div class="fn" id="json_parser.get_max_depth"><div class="sig">def <b>get_max_depth</b>() : long</div><p>the nesting depth this parser allows</p></div>
 <div class="fn" id="json_parser.is_valid"><div class="sig">static def <b>is_valid</b>(text: string) : bool</div><p>true when <code>text</code> is valid JSON (the value itself is thrown away)</p></div>
 <div class="fn" id="json_parser.parse"><div class="sig">static def <b>parse</b>(text: string) : json_value</div><p>parse <code>text</code> with the default settings. Throws json_exception when it is not valid JSON.</p></div>
 <div class="fn" id="json_parser.parse_file"><div class="sig">static def <b>parse_file</b>(source: file) : json_value</div><p>Parse the content of the file <code>source</code> with the default settings. Throws io_exception when the file does not exist or is a directory, json_exception when its content is not valid JSON.</p></div>
 <div class="fn" id="json_parser.parse_text"><div class="sig">def <b>parse_text</b>(text: string) : json_value</div><p>Parse <code>text</code> and return its value. Throws json_exception when the text is not valid JSON or nested deeper than the limit.</p></div>
-<div class="fn" id="json_parser.set_max_depth"><div class="sig">def <b>set_max_depth</b>(depth: _int64) : json_parser</div><p>Allow arrays and objects to be nested at most <code>depth</code> levels deep (a plain value has depth 0, [1] has depth 1, [[1]] depth 2). Returns this parser. Throws illegal_argument_exception when depth is negative.</p></div>
+<div class="fn" id="json_parser.set_max_depth"><div class="sig">def <b>set_max_depth</b>(depth: long) : json_parser</div><p>Allow arrays and objects to be nested at most <code>depth</code> levels deep (a plain value has depth 0, [1] has depth 1, [[1]] depth 2). Returns this parser. Throws illegal_argument_exception when depth is negative.</p></div>
 </div>
 </section>
 <section class="type" id="json_plan">
@@ -668,7 +668,7 @@ doc := json_parser.parse_file(new file(&quot;config.json&quot;));</pre></div>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>plans_guard</code></td><td><code>object</code></td><td>the one lock the generated code holds while it makes the plans of a class (and the classes in it): one for all, so classes that hold each other cannot wait for each other</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="json_plan.json_plan"><div class="sig"><b>json_plan</b>(names: string[], kinds: string[], end: string)</div></div>
-<div class="fn" id="json_plan.of"><div class="sig">def <b>of</b>(field: _int64, plan: json_plan)</div><p>the plan of the class of the objects in field number <code>field</code></p></div>
+<div class="fn" id="json_plan.of"><div class="sig">def <b>of</b>(field: long, plan: json_plan)</div><p>the plan of the class of the objects in field number <code>field</code></p></div>
 <div class="fn" id="json_plan.write"><div class="sig">def <b>write</b>(value: object) : string?</div><p><code>value</code> as JSON text, written by the VM; null when the VM did not write it (no native library, or something in the object it does not write): the caller then writes it itself.</p></div>
 <div class="fn" id="json_plan.write_list"><div class="sig">def <b>write_list</b>(value: object) : string?</div><p>A std#list of objects of the class this is the plan of, as a JSON array, written by the VM in one call; null when the VM did not write it (the caller then writes it itself).</p></div>
 </div>
@@ -678,10 +678,10 @@ doc := json_parser.parse_file(new file(&quot;config.json&quot;));</pre></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/json/json_read_plan.sharp">source</a></p>
 
 <h3>Functions</h3><div>
-<div class="fn" id="json_read_plan.json_read_plan"><div class="sig"><b>json_read_plan</b>(keys: string[], kinds: string[], checked: bool, work: (_int64, object?, decimal)(object?))</div></div>
-<div class="fn" id="json_read_plan.of"><div class="sig">def <b>of</b>(field: _int64, plan: json_read_plan)</div><p>the plan of the class of the objects in field number <code>field</code></p></div>
+<div class="fn" id="json_read_plan.json_read_plan"><div class="sig"><b>json_read_plan</b>(keys: string[], kinds: string[], checked: bool, work: (long, object?, double)(object?))</div></div>
+<div class="fn" id="json_read_plan.of"><div class="sig">def <b>of</b>(field: long, plan: json_read_plan)</div><p>the plan of the class of the objects in field number <code>field</code></p></div>
 <div class="fn" id="json_read_plan.read"><div class="sig">def <b>read</b>(text: string) : object?</div><p>An object of the class from <code>text</code>, read by the VM; null when the VM did not read it (no native library, or something in the text it does not take): the caller then reads it itself, and says what is wrong.</p></div>
-<div class="fn" id="json_read_plan.values"><div class="sig">def <b>values</b>(field: _int64, all: object)</div><p>the values of the enum of field number <code>field</code></p></div>
+<div class="fn" id="json_read_plan.values"><div class="sig">def <b>values</b>(field: long, all: object)</div><p>the values of the enum of field number <code>field</code></p></div>
 </div>
 </section>
 <section class="type" id="json_reader">
@@ -714,9 +714,9 @@ from.finish();                          // nothing but space may follow</pre></d
 <div class="fn" id="json_reader.name_is"><div class="sig">def <b>name_is</b>(name: string) : bool</div><p>is this the name of the member next_member() found?</p></div>
 <div class="fn" id="json_reader.next_item"><div class="sig">def <b>next_item</b>() : bool</div><p>the next item of the array: true when there is one - its value is read next. False at the closing <code>]</code>.</p></div>
 <div class="fn" id="json_reader.next_member"><div class="sig">def <b>next_member</b>() : bool</div><p>The next member of the object: true when there is one - its name is asked for with name_is(), and its value is read next. False at the closing <code>}</code>.</p></div>
-<div class="fn" id="json_reader.next_member_among"><div class="sig">def <b>next_member_among</b>(names: string[], guess: _int64) : _int64</div><p>The next member of the object and which of <code>names</code> it is, in one step: the index in <code>names</code>, -1 for a name that is not among them (its value is still to be read or skipped), -2 at the closing <code>}</code>.</p>
+<div class="fn" id="json_reader.next_member_among"><div class="sig">def <b>next_member_among</b>(names: string[], guess: long) : long</div><p>The next member of the object and which of <code>names</code> it is, in one step: the index in <code>names</code>, -1 for a name that is not among them (its value is still to be read or skipped), -2 at the closing <code>}</code>.</p>
 <p><code>guess</code> is the index tried first - the one after the member read last, since text mostly has its members in the order they were written; then finding the name is one comparison.</p></div>
-<div class="fn" id="json_reader.number"><div class="sig">def <b>number</b>() : decimal</div><p>a number</p></div>
+<div class="fn" id="json_reader.number"><div class="sig">def <b>number</b>() : double</div><p>a number</p></div>
 <div class="fn" id="json_reader.skip"><div class="sig">def <b>skip</b>()</div><p>step over the value here, whatever it is - an object or array with everything in it</p></div>
 <div class="fn" id="json_reader.take_null"><div class="sig">def <b>take_null</b>() : bool</div><p>when the value here is <code>null</code>: steps over it and answers true</p></div>
 <div class="fn" id="json_reader.text"><div class="sig">def <b>text</b>() : string</div><p>a text value</p></div>
@@ -745,18 +745,18 @@ text := doc.to_string();     // {&quot;name&quot;:&quot;Ada&quot;,&quot;age&quot
 <p>Numbers are native numbers (decimal): whole numbers are exact up to 2^53.</p>
 <p>Arrays and objects are changed in place and are shared, not copied, when put into another value (deep_copy() makes an independent copy). Do not put a value into itself: writing or comparing such a structure never ends. Not thread safe.</p>
 <p>(<code>get</code> and <code>set</code> are keywords of the language, which is why the functions are called at / member / find and put / put_at.)</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>kind_null</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>kind_bool</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>kind_number</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>kind_string</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>kind_array</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>kind_object</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>kind_null</code></td><td><code>long</code></td><td></td></tr><tr><td><code>kind_bool</code></td><td><code>long</code></td><td></td></tr><tr><td><code>kind_number</code></td><td><code>long</code></td><td></td></tr><tr><td><code>kind_string</code></td><td><code>long</code></td><td></td></tr><tr><td><code>kind_array</code></td><td><code>long</code></td><td></td></tr><tr><td><code>kind_object</code></td><td><code>long</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="json_value.add"><div class="sig">def <b>add</b>(value: json_value?) : json_value</div><p>Add <code>value</code> at the end of this array (null adds a JSON null). Returns this array so calls can be chained. Throws json_exception when this is not an array.</p></div>
 <div class="fn" id="json_value.add_bool"><div class="sig">def <b>add_bool</b>(value: bool) : json_value</div><p>add a boolean at the end of this array; returns this array. Throws json_exception when this is not an array.</p></div>
 <div class="fn" id="json_value.add_null"><div class="sig">def <b>add_null</b>() : json_value</div><p>add a null at the end of this array; returns this array. Throws json_exception when this is not an array.</p></div>
-<div class="fn" id="json_value.add_number"><div class="sig">def <b>add_number</b>(value: decimal) : json_value</div><p>add a number at the end of this array; returns this array. Throws json_exception when this is not an array.</p></div>
+<div class="fn" id="json_value.add_number"><div class="sig">def <b>add_number</b>(value: double) : json_value</div><p>add a number at the end of this array; returns this array. Throws json_exception when this is not an array.</p></div>
 <div class="fn" id="json_value.add_string"><div class="sig">def <b>add_string</b>(value: string) : json_value</div><p>add a string at the end of this array; returns this array. Throws json_exception when this is not an array.</p></div>
 <div class="fn" id="json_value.as_bool"><div class="sig">def <b>as_bool</b>() : bool</div><p>the value of a boolean. Throws json_exception when this is not a boolean.</p></div>
-<div class="fn" id="json_value.as_int"><div class="sig">def <b>as_int</b>() : decimal</div><p>The value of a number that has to be whole (a count, an index, an id). Throws json_exception when this is not a number or has a fraction (2.5), is NaN or infinite.</p></div>
-<div class="fn" id="json_value.as_number"><div class="sig">def <b>as_number</b>() : decimal</div><p>the value of a number. Throws json_exception when this is not a number.</p></div>
+<div class="fn" id="json_value.as_int"><div class="sig">def <b>as_int</b>() : double</div><p>The value of a number that has to be whole (a count, an index, an id). Throws json_exception when this is not a number or has a fraction (2.5), is NaN or infinite.</p></div>
+<div class="fn" id="json_value.as_number"><div class="sig">def <b>as_number</b>() : double</div><p>the value of a number. Throws json_exception when this is not a number.</p></div>
 <div class="fn" id="json_value.as_string"><div class="sig">def <b>as_string</b>() : string</div><p>the text of a string. Throws json_exception when this is not a string.</p></div>
-<div class="fn" id="json_value.at"><div class="sig">def <b>at</b>(index: _int64) : json_value</div><p>The element at <code>index</code> of this array (0 is the first). Throws json_exception when this is not an array or the index is not in 0 .. size() - 1.</p></div>
+<div class="fn" id="json_value.at"><div class="sig">def <b>at</b>(index: long) : json_value</div><p>The element at <code>index</code> of this array (0 is the first). Throws json_exception when this is not an array or the index is not in 0 .. size() - 1.</p></div>
 <div class="fn" id="json_value.at_path"><div class="sig">def <b>at_path</b>(steps: string) : json_value?</div><p>Follow a path of member names and array indexes down from this value: &quot;server.ports[0]&quot; is member &quot;server&quot;, then its member &quot;ports&quot;, then element 0. Names are separated by periods, indexes are written in square brackets; a path may start with an index (&quot;[2].name&quot;). An empty path gives this value.</p>
 <p>Returns null when the path leads nowhere: a member is missing, an index is outside its array, or a step is tried on a value of the wrong kind. (Member names that contain &#x27;.&#x27; or &#x27;[&#x27; cannot be reached this way; use member().)</p>
 <p>Throws json_exception when the path itself is malformed (&quot;a..b&quot;, &quot;a[x]&quot;, &quot;a[1&quot;).</p></div>
@@ -767,7 +767,7 @@ text := doc.to_string();     // {&quot;name&quot;:&quot;Ada&quot;,&quot;age&quot
 <p>Works without recursion, so deeply nested values are fine.</p></div>
 <div class="fn" id="json_value.find"><div class="sig">def <b>find</b>(name: string) : json_value?</div><p>The value of the member <code>name</code>, or null (no object at all) when this object has no such member. A member whose value is a JSON null gives a json_value for which is_null() is true. Throws json_exception when this is not an object.</p></div>
 <div class="fn" id="json_value.has"><div class="sig">def <b>has</b>(name: string) : bool</div><p>true when this object has a member <code>name</code> (also when its value is null). Throws json_exception when this is not an object.</p></div>
-<div class="fn" id="json_value.insert_at"><div class="sig">def <b>insert_at</b>(index: _int64, value: json_value) : json_value</div><p>Insert <code>value</code> in front of the element at <code>index</code> of this array (index == size() adds at the end). Returns this array. Throws json_exception when this is not an array or the index is not in 0 .. size().</p></div>
+<div class="fn" id="json_value.insert_at"><div class="sig">def <b>insert_at</b>(index: long, value: json_value) : json_value</div><p>Insert <code>value</code> in front of the element at <code>index</code> of this array (index == size() adds at the end). Returns this array. Throws json_exception when this is not an array or the index is not in 0 .. size().</p></div>
 <div class="fn" id="json_value.is_array"><div class="sig">def <b>is_array</b>() : bool</div></div>
 <div class="fn" id="json_value.is_bool"><div class="sig">def <b>is_bool</b>() : bool</div></div>
 <div class="fn" id="json_value.is_empty"><div class="sig">def <b>is_empty</b>() : bool</div><p>true for an array without elements or an object without members. Throws json_exception for the other kinds.</p></div>
@@ -775,32 +775,32 @@ text := doc.to_string();     // {&quot;name&quot;:&quot;Ada&quot;,&quot;age&quot
 <div class="fn" id="json_value.is_number"><div class="sig">def <b>is_number</b>() : bool</div></div>
 <div class="fn" id="json_value.is_object"><div class="sig">def <b>is_object</b>() : bool</div></div>
 <div class="fn" id="json_value.is_string"><div class="sig">def <b>is_string</b>() : bool</div></div>
-<div class="fn" id="json_value.key_at"><div class="sig">def <b>key_at</b>(index: _int64) : string</div><p>The name of the member at position <code>index</code> (0 is the first that was added). Together with value_at() this walks an object without making a list. The name is a copy: changing it does not change the object. Throws json_exception when this is not an object or the index is not in 0 .. size() - 1.</p></div>
+<div class="fn" id="json_value.key_at"><div class="sig">def <b>key_at</b>(index: long) : string</div><p>The name of the member at position <code>index</code> (0 is the first that was added). Together with value_at() this walks an object without making a list. The name is a copy: changing it does not change the object. Throws json_exception when this is not an object or the index is not in 0 .. size() - 1.</p></div>
 <div class="fn" id="json_value.keys"><div class="sig">def <b>keys</b>() : list&lt;string&gt;</div><p>The member names of this object in the order the members were added (a new list; changing it does not change the object). Throws json_exception when this is not an object.</p></div>
-<div class="fn" id="json_value.kind"><div class="sig">def <b>kind</b>() : _int64</div><p>the kind of this value: one of json_value.kind_null, kind_bool, kind_number, kind_string, kind_array, kind_object</p></div>
+<div class="fn" id="json_value.kind"><div class="sig">def <b>kind</b>() : long</div><p>the kind of this value: one of json_value.kind_null, kind_bool, kind_number, kind_string, kind_array, kind_object</p></div>
 <div class="fn" id="json_value.kind_name"><div class="sig">def <b>kind_name</b>() : string</div><p>the kind as a word: &quot;null&quot;, &quot;boolean&quot;, &quot;number&quot;, &quot;string&quot;, &quot;array&quot; or &quot;object&quot;</p></div>
 <div class="fn" id="json_value.member"><div class="sig">def <b>member</b>(name: string) : json_value</div><p>The value of the member <code>name</code>, which has to exist. Throws json_exception when this is not an object or has no such member.</p></div>
 <div class="fn" id="json_value.new_array"><div class="sig">static def <b>new_array</b>() : json_value</div><p>a new, empty array</p></div>
 <div class="fn" id="json_value.new_object"><div class="sig">static def <b>new_object</b>() : json_value</div><p>a new, empty object</p></div>
-<div class="fn" id="json_value.number_or"><div class="sig">def <b>number_or</b>(name: string, fallback: decimal) : decimal</div><p>The value of the number member <code>name</code>, or <code>fallback</code> when there is no such member or it is not a number. Throws json_exception when this is not an object.</p></div>
+<div class="fn" id="json_value.number_or"><div class="sig">def <b>number_or</b>(name: string, fallback: double) : double</div><p>The value of the number member <code>name</code>, or <code>fallback</code> when there is no such member or it is not a number. Throws json_exception when this is not an object.</p></div>
 <div class="fn" id="json_value.of_bool"><div class="sig">static def <b>of_bool</b>(value: bool) : json_value</div><p>a new boolean value</p></div>
 <div class="fn" id="json_value.of_null"><div class="sig">static def <b>of_null</b>() : json_value</div><p>a new null value</p></div>
-<div class="fn" id="json_value.of_number"><div class="sig">static def <b>of_number</b>(value: decimal) : json_value</div><p>A new number value. NaN and infinities can be stored but JSON has no way to write them: json_writer throws for them.</p></div>
+<div class="fn" id="json_value.of_number"><div class="sig">static def <b>of_number</b>(value: double) : json_value</div><p>A new number value. NaN and infinities can be stored but JSON has no way to write them: json_writer throws for them.</p></div>
 <div class="fn" id="json_value.of_string"><div class="sig">static def <b>of_string</b>(value: string) : json_value</div><p>a new string value (a null string becomes &quot;&quot;)</p></div>
 <div class="fn" id="json_value.put"><div class="sig">def <b>put</b>(name: string, value: json_value?) : json_value</div><p>Set the member <code>name</code> of this object to <code>value</code> (null stores a JSON null). A member with that name is replaced and keeps its place; a new one is added at the end. Returns this object so calls can be chained. Throws json_exception when this is not an object.</p></div>
-<div class="fn" id="json_value.put_at"><div class="sig">def <b>put_at</b>(index: _int64, value: json_value?) : json_value</div><p>Replace the element at <code>index</code> of this array (null stores a JSON null). Returns the element that was there. Throws json_exception when this is not an array or the index is not in 0 .. size() - 1.</p></div>
+<div class="fn" id="json_value.put_at"><div class="sig">def <b>put_at</b>(index: long, value: json_value?) : json_value</div><p>Replace the element at <code>index</code> of this array (null stores a JSON null). Returns the element that was there. Throws json_exception when this is not an array or the index is not in 0 .. size() - 1.</p></div>
 <div class="fn" id="json_value.put_bool"><div class="sig">def <b>put_bool</b>(name: string, value: bool) : json_value</div><p>set the member <code>name</code> to a boolean; returns this object. Throws json_exception when this is not an object.</p></div>
 <div class="fn" id="json_value.put_null"><div class="sig">def <b>put_null</b>(name: string) : json_value</div><p>set the member <code>name</code> to null; returns this object. Throws json_exception when this is not an object.</p></div>
-<div class="fn" id="json_value.put_number"><div class="sig">def <b>put_number</b>(name: string, value: decimal) : json_value</div><p>set the member <code>name</code> to a number; returns this object. Throws json_exception when this is not an object.</p></div>
+<div class="fn" id="json_value.put_number"><div class="sig">def <b>put_number</b>(name: string, value: double) : json_value</div><p>set the member <code>name</code> to a number; returns this object. Throws json_exception when this is not an object.</p></div>
 <div class="fn" id="json_value.put_string"><div class="sig">def <b>put_string</b>(name: string, value: string) : json_value</div><p>set the member <code>name</code> to a string; returns this object. Throws json_exception when this is not an object.</p></div>
 <div class="fn" id="json_value.remove"><div class="sig">def <b>remove</b>(name: string) : bool</div><p>Remove the member <code>name</code>. Returns true when there was one. Throws json_exception when this is not an object.</p></div>
-<div class="fn" id="json_value.remove_at"><div class="sig">def <b>remove_at</b>(index: _int64) : json_value</div><p>Remove the element at <code>index</code> of this array and return it; the elements behind it move up. Throws json_exception when this is not an array or the index is not in 0 .. size() - 1.</p></div>
-<div class="fn" id="json_value.shared_key_at"><div class="sig">def <b>shared_key_at</b>(index: _int64) : string</div><p>The name of the member at position <code>index</code> WITHOUT a copy, for code that only reads it (json_writer). The string is the stored one and may be shared with other objects: never change it. Throws json_exception when this is not an object or the index is not in 0 .. size() - 1.</p></div>
-<div class="fn" id="json_value.size"><div class="sig">def <b>size</b>() : _int64</div><p>The number of elements of an array or of members of an object. Throws json_exception for the other kinds.</p></div>
+<div class="fn" id="json_value.remove_at"><div class="sig">def <b>remove_at</b>(index: long) : json_value</div><p>Remove the element at <code>index</code> of this array and return it; the elements behind it move up. Throws json_exception when this is not an array or the index is not in 0 .. size() - 1.</p></div>
+<div class="fn" id="json_value.shared_key_at"><div class="sig">def <b>shared_key_at</b>(index: long) : string</div><p>The name of the member at position <code>index</code> WITHOUT a copy, for code that only reads it (json_writer). The string is the stored one and may be shared with other objects: never change it. Throws json_exception when this is not an object or the index is not in 0 .. size() - 1.</p></div>
+<div class="fn" id="json_value.size"><div class="sig">def <b>size</b>() : long</div><p>The number of elements of an array or of members of an object. Throws json_exception for the other kinds.</p></div>
 <div class="fn" id="json_value.string_or"><div class="sig">def <b>string_or</b>(name: string, fallback: string) : string</div><p>The text of the string member <code>name</code>, or <code>fallback</code> when there is no such member or it is not a string. Throws json_exception when this is not an object.</p></div>
 <div class="fn" id="json_value.to_pretty_string"><div class="sig">def <b>to_pretty_string</b>() : string</div><p>This value as JSON text for people: one member or element per line, indented by 2 spaces per level. Throws json_exception when a number in it is NaN or infinite.</p></div>
 <div class="fn" id="json_value.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>This value as compact JSON text, without any white space: {&quot;a&quot;:[1,2],&quot;b&quot;:null}. See json_writer for indented output and options. Throws json_exception when a number in it is NaN or infinite.</p></div>
-<div class="fn" id="json_value.value_at"><div class="sig">def <b>value_at</b>(index: _int64) : json_value</div><p>The element at position <code>index</code> of an array, or the value of the member at that position of an object. Throws json_exception for the other kinds and when the index is not in 0 .. size() - 1.</p></div>
+<div class="fn" id="json_value.value_at"><div class="sig">def <b>value_at</b>(index: long) : json_value</div><p>The element at position <code>index</code> of an array, or the value of the member at that position of an object. Throws json_exception for the other kinds and when the index is not in 0 .. size() - 1.</p></div>
 </div>
 </section>
 <section class="type" id="json_writer">
@@ -821,7 +821,7 @@ w.write_file(doc, new file(&quot;out.json&quot;));</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="json_writer.quote"><div class="sig">static def <b>quote</b>(text: string) : string</div><p>the JSON text for a single string, with the quotes: quote(&quot;a\&quot;b&quot;) gives &quot;a\&quot;b&quot; with the back slash in the text</p></div>
 <div class="fn" id="json_writer.set_ascii_only"><div class="sig">def <b>set_ascii_only</b>(enabled: bool) : json_writer</div><p>write characters outside ASCII as \uXXXX escapes (true) or as they are (false). Returns this writer.</p></div>
-<div class="fn" id="json_writer.set_indent"><div class="sig">def <b>set_indent</b>(spaces: _int64) : json_writer</div><p>Indent by <code>spaces</code> spaces per level (0 = compact text). Returns this writer. Throws illegal_argument_exception when spaces is negative.</p></div>
+<div class="fn" id="json_writer.set_indent"><div class="sig">def <b>set_indent</b>(spaces: long) : json_writer</div><p>Indent by <code>spaces</code> spaces per level (0 = compact text). Returns this writer. Throws illegal_argument_exception when spaces is negative.</p></div>
 <div class="fn" id="json_writer.set_sort_keys"><div class="sig">def <b>set_sort_keys</b>(enabled: bool) : json_writer</div><p>write the members of objects sorted by name (true) or in the order they were added (false). Returns this writer.</p></div>
 <div class="fn" id="json_writer.to_compact"><div class="sig">static def <b>to_compact</b>(value: json_value) : string</div><p><code>value</code> as compact JSON text. Throws json_exception for NaN or infinite numbers.</p></div>
 <div class="fn" id="json_writer.to_pretty"><div class="sig">static def <b>to_pretty</b>(value: json_value) : string</div><p><code>value</code> as JSON text indented by 2 spaces per level. Throws json_exception for NaN or infinite numbers.</p></div>
@@ -833,7 +833,7 @@ w.write_file(doc, new file(&quot;out.json&quot;));</pre></div>
 <h2><span class="kind">class</span> msgpack</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/msgpack/msgpack.sharp">source</a></p>
 <p>MessagePack in one place: a json_value to bytes and back.</p>
-<div class="code"><pre class="sharp">bytes := msgpack.encode(doc);                    // _int8[]
+<div class="code"><pre class="sharp">bytes := msgpack.encode(doc);                    // char[]
 doc := msgpack.decode(bytes);
 msgpack.save(doc, new file(&quot;data.msgpack&quot;));
 doc := msgpack.load(new file(&quot;data.msgpack&quot;));</pre></div>
@@ -841,9 +841,9 @@ doc := msgpack.load(new file(&quot;data.msgpack&quot;));</pre></div>
 <p>What a tree cannot say - binary data, extension types, timestamps, a number of 2^53 or more exactly, a float32 - is written and read with msgpack_writer and msgpack_reader piece by piece; the mapping that encode() and decode() use is described there. A reader checks every length against the bytes that are left, so bytes from the network can be decoded without further care: nesting is limited (512 levels), allocations follow what is there, texts have to be valid UTF-8.</p>
 <p>Everything is static.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="msgpack.decode"><div class="sig">static def <b>decode</b>(bytes: _int8[]) : json_value</div><p>the one value in <code>bytes</code>. Throws msgpack_exception for bytes that are not MessagePack, or when more than one value is there.</p></div>
-<div class="fn" id="msgpack.decode_all"><div class="sig">static def <b>decode_all</b>(bytes: _int8[]) : list&lt;json_value&gt;</div><p>all the values in <code>bytes</code>, in order</p></div>
-<div class="fn" id="msgpack.encode"><div class="sig">static def <b>encode</b>(value: json_value) : _int8[]</div><p>the MessagePack bytes of <code>value</code></p></div>
+<div class="fn" id="msgpack.decode"><div class="sig">static def <b>decode</b>(bytes: char[]) : json_value</div><p>the one value in <code>bytes</code>. Throws msgpack_exception for bytes that are not MessagePack, or when more than one value is there.</p></div>
+<div class="fn" id="msgpack.decode_all"><div class="sig">static def <b>decode_all</b>(bytes: char[]) : list&lt;json_value&gt;</div><p>all the values in <code>bytes</code>, in order</p></div>
+<div class="fn" id="msgpack.encode"><div class="sig">static def <b>encode</b>(value: json_value) : char[]</div><p>the MessagePack bytes of <code>value</code></p></div>
 <div class="fn" id="msgpack.load"><div class="sig">static def <b>load</b>(source: file) : json_value</div><p>the one value in the file <code>source</code></p></div>
 <div class="fn" id="msgpack.save"><div class="sig">static def <b>save</b>(value: json_value, target: file)</div><p>the file <code>target</code> gets the MessagePack bytes of <code>value</code></p></div>
 </div>
@@ -853,10 +853,10 @@ doc := msgpack.load(new file(&quot;data.msgpack&quot;));</pre></div>
 <p class="meta"><code>base parse_exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/msgpack/msgpack_exception.sharp">source</a></p>
 <p>Thrown by the MessagePack classes: by msgpack_reader for bytes that are not valid MessagePack (a byte that no type uses, a length that is longer than what is left, a string that is not UTF-8, nesting that is too deep, a value of another type than the one asked for), and by msgpack_writer for what it cannot write. It is a parse_exception, so <code>catch(e: parse_exception)</code> catches it with the other formats.</p>
 <p><code>position</code> is the index in the bytes where the problem is (from 0), or -1 when it is not about bytes.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>position</code></td><td><code>_int64</code></td><td>the index in the bytes of the value that is wrong (from 0), or -1</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>position</code></td><td><code>long</code></td><td>the index in the bytes of the value that is wrong (from 0), or -1</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="msgpack_exception.msgpack_exception"><div class="sig">public <b>msgpack_exception</b>(message: string) -&gt; base(message)</div><p>an error that is not about a place in some bytes</p></div>
-<div class="fn" id="msgpack_exception.msgpack_exception-2"><div class="sig">public <b>msgpack_exception</b>(message: string, position: _int64) -&gt; base(message)</div><p>an error at a known place; the message already mentions it</p></div>
+<div class="fn" id="msgpack_exception.msgpack_exception-2"><div class="sig">public <b>msgpack_exception</b>(message: string, position: long) -&gt; base(message)</div><p>an error at a known place; the message already mentions it</p></div>
 </div>
 </section>
 <section class="type" id="msgpack_ext">
@@ -865,9 +865,9 @@ doc := msgpack.load(new file(&quot;data.msgpack&quot;));</pre></div>
 <p>An extension value of MessagePack: an application type (a number from -128 to 127; -1 is the timestamp, which has its own class) with the bytes that belong to it.</p>
 <div class="code"><pre class="sharp">writer.write_ext(new msgpack_ext(5, bytes));
 ext := reader.read_ext();     // ext.type, ext.data</pre></div>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>type</code></td><td><code>_int64</code></td><td>the type, -128 to 127 (negative numbers are reserved for the specification&#x27;s own types)</td></tr><tr><td><code>data</code></td><td><code>_int8[]</code></td><td>the bytes of the value</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>type</code></td><td><code>long</code></td><td>the type, -128 to 127 (negative numbers are reserved for the specification&#x27;s own types)</td></tr><tr><td><code>data</code></td><td><code>char[]</code></td><td>the bytes of the value</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="msgpack_ext.msgpack_ext"><div class="sig"><b>msgpack_ext</b>(type: _int64, data: _int8[])</div><p>an extension of type <code>type</code> holding <code>data</code></p></div>
+<div class="fn" id="msgpack_ext.msgpack_ext"><div class="sig"><b>msgpack_ext</b>(type: long, data: char[])</div><p>an extension of type <code>type</code> holding <code>data</code></p></div>
 </div>
 </section>
 <section class="type" id="msgpack_floats">
@@ -878,10 +878,10 @@ ext := reader.read_ext();     // ext.type, ext.data</pre></div>
 msgpack_floats.float32_of_bits(0x3FC00000)      // 1.5</pre></div>
 <p>A number that has more precision than a float32 is rounded to the nearest one (ties to even); one that is too large becomes infinity, one that is too small becomes 0 or a subnormal number. NaN has one pattern here (0x7FC00000).</p>
 <h3>Functions</h3><div>
-<div class="fn" id="msgpack_floats.bits_of_float16"><div class="sig">static def <b>bits_of_float16</b>(value: decimal) : _int64</div><p>the 16 bits of the half precision number (IEEE 754 binary16, CBOR&#x27;s float16) nearest to <code>value</code>, 0 to 65535</p></div>
-<div class="fn" id="msgpack_floats.bits_of_float32"><div class="sig">static def <b>bits_of_float32</b>(value: decimal) : _int64</div><p>the 32 bits of the float32 nearest to <code>value</code>, as a number from 0 to 4294967295</p></div>
-<div class="fn" id="msgpack_floats.float16_of_bits"><div class="sig">static def <b>float16_of_bits</b>(bits: _int64) : decimal</div><p>the number that the 16 bits <code>bits</code> (0 to 65535) stand for</p></div>
-<div class="fn" id="msgpack_floats.float32_of_bits"><div class="sig">static def <b>float32_of_bits</b>(bits: _int64) : decimal</div><p>the number that the 32 bits <code>bits</code> (0 to 4294967295) stand for</p></div>
+<div class="fn" id="msgpack_floats.bits_of_float16"><div class="sig">static def <b>bits_of_float16</b>(value: double) : long</div><p>the 16 bits of the half precision number (IEEE 754 binary16, CBOR&#x27;s float16) nearest to <code>value</code>, 0 to 65535</p></div>
+<div class="fn" id="msgpack_floats.bits_of_float32"><div class="sig">static def <b>bits_of_float32</b>(value: double) : long</div><p>the 32 bits of the float32 nearest to <code>value</code>, as a number from 0 to 4294967295</p></div>
+<div class="fn" id="msgpack_floats.float16_of_bits"><div class="sig">static def <b>float16_of_bits</b>(bits: long) : double</div><p>the number that the 16 bits <code>bits</code> (0 to 65535) stand for</p></div>
+<div class="fn" id="msgpack_floats.float32_of_bits"><div class="sig">static def <b>float32_of_bits</b>(bits: long) : double</div><p>the number that the 32 bits <code>bits</code> (0 to 4294967295) stand for</p></div>
 </div>
 </section>
 <section class="type" id="msgpack_reader">
@@ -894,7 +894,7 @@ doc.member(&quot;name&quot;).as_string();</pre></div>
 <p>2. Piece by piece, asking for the type that is expected, which is also how a class is read without a tree:</p>
 <div class="code"><pre class="sharp">r := new msgpack_reader(bytes);
 n := r.read_map_header();                         // 2 pairs follow
-for(i : _int64 = 0; i &lt; n; i++) {
+for(i : long = 0; i &lt; n; i++) {
     key := r.read_string();
     if(key == &quot;id&quot;) { id := r.read_int(); }       // exact, whole 64 bits
     else { r.skip(); }                            // a value that is not wanted
@@ -904,32 +904,32 @@ for(i : _int64 = 0; i &lt; n; i++) {
 <p>Every length read from the bytes is checked against what is left BEFORE anything is made of it: a header that promises four billion elements in a ten byte message throws, it does not allocate. A text must be valid UTF-8 (set_validate_utf8(false) takes any bytes), nesting deeper than set_max_depth() (512 by default) is an error, so is the byte 0xc1 that MessagePack never uses.</p>
 <p>How read_value() makes a tree: nil is null, bool a boolean, every integer and float a number (an integer is exact up to 2^53; read_int() is exact for all 64 bits), str a string, a map an object (a key must be a str or an integer, which becomes its decimal text; a key twice is an error), an array an array, bin a string of the bytes in standard Base64, and the timestamp extension an ISO 8601 text in UTC (&quot;2025-12-01T00:05:09.123Z&quot;). Another extension throws: read it with read_ext().</p>
 <p>Java&#x27;s analogue is MessageUnpacker of msgpack-java, Python&#x27;s is msgpack.Unpacker. A reader is used by one thread. A reader object is made for one array.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>type_nil</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_bool</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_int</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_float</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_string</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_binary</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_array</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_map</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>type_ext</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>type_nil</code></td><td><code>long</code></td><td></td></tr><tr><td><code>type_bool</code></td><td><code>long</code></td><td></td></tr><tr><td><code>type_int</code></td><td><code>long</code></td><td></td></tr><tr><td><code>type_float</code></td><td><code>long</code></td><td></td></tr><tr><td><code>type_string</code></td><td><code>long</code></td><td></td></tr><tr><td><code>type_binary</code></td><td><code>long</code></td><td></td></tr><tr><td><code>type_array</code></td><td><code>long</code></td><td></td></tr><tr><td><code>type_map</code></td><td><code>long</code></td><td></td></tr><tr><td><code>type_ext</code></td><td><code>long</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="msgpack_reader.msgpack_reader"><div class="sig"><b>msgpack_reader</b>(bytes: _int8[])</div><p>a reader of all of <code>bytes</code></p></div>
-<div class="fn" id="msgpack_reader.msgpack_reader-2"><div class="sig"><b>msgpack_reader</b>(bytes: _int8[], from: _int64, to: _int64)</div><p>a reader of bytes[from] .. bytes[to - 1]</p></div>
-<div class="fn" id="msgpack_reader.decode"><div class="sig">static def <b>decode</b>(bytes: _int8[]) : json_value</div><p>the one value in <code>bytes</code> as a tree; throws msgpack_exception when there is more than one (use decode_all)</p></div>
-<div class="fn" id="msgpack_reader.decode_all"><div class="sig">static def <b>decode_all</b>(bytes: _int8[]) : list&lt;json_value&gt;</div><p>all the values in <code>bytes</code>, as trees, in order</p></div>
+<div class="fn" id="msgpack_reader.msgpack_reader"><div class="sig"><b>msgpack_reader</b>(bytes: char[])</div><p>a reader of all of <code>bytes</code></p></div>
+<div class="fn" id="msgpack_reader.msgpack_reader-2"><div class="sig"><b>msgpack_reader</b>(bytes: char[], from: long, to: long)</div><p>a reader of bytes[from] .. bytes[to - 1]</p></div>
+<div class="fn" id="msgpack_reader.decode"><div class="sig">static def <b>decode</b>(bytes: char[]) : json_value</div><p>the one value in <code>bytes</code> as a tree; throws msgpack_exception when there is more than one (use decode_all)</p></div>
+<div class="fn" id="msgpack_reader.decode_all"><div class="sig">static def <b>decode_all</b>(bytes: char[]) : list&lt;json_value&gt;</div><p>all the values in <code>bytes</code>, as trees, in order</p></div>
 <div class="fn" id="msgpack_reader.has_remaining"><div class="sig">def <b>has_remaining</b>() : bool</div><p>true when there are bytes left</p></div>
 <div class="fn" id="msgpack_reader.has_value"><div class="sig">def <b>has_value</b>() : bool</div><p>true when a whole value is there to read next (false while the bytes stop inside it)</p></div>
-<div class="fn" id="msgpack_reader.peek_type"><div class="sig">def <b>peek_type</b>() : _int64</div><p>the type of the next value: type_nil, type_bool, type_int, type_float, type_string, type_binary, type_array, type_map or type_ext</p></div>
-<div class="fn" id="msgpack_reader.position"><div class="sig">def <b>position</b>() : _int64</div><p>the index in the array of the next byte</p></div>
-<div class="fn" id="msgpack_reader.read_array_header"><div class="sig">def <b>read_array_header</b>() : _int64</div><p>the start of an array: how many values follow (checked to be possible in the bytes that are left)</p></div>
-<div class="fn" id="msgpack_reader.read_binary"><div class="sig">def <b>read_binary</b>() : _int8[]</div><p>a bin, as a new array</p></div>
+<div class="fn" id="msgpack_reader.peek_type"><div class="sig">def <b>peek_type</b>() : long</div><p>the type of the next value: type_nil, type_bool, type_int, type_float, type_string, type_binary, type_array, type_map or type_ext</p></div>
+<div class="fn" id="msgpack_reader.position"><div class="sig">def <b>position</b>() : long</div><p>the index in the array of the next byte</p></div>
+<div class="fn" id="msgpack_reader.read_array_header"><div class="sig">def <b>read_array_header</b>() : long</div><p>the start of an array: how many values follow (checked to be possible in the bytes that are left)</p></div>
+<div class="fn" id="msgpack_reader.read_binary"><div class="sig">def <b>read_binary</b>() : char[]</div><p>a bin, as a new array</p></div>
 <div class="fn" id="msgpack_reader.read_bool"><div class="sig">def <b>read_bool</b>() : bool</div><p>true or false</p></div>
 <div class="fn" id="msgpack_reader.read_ext"><div class="sig">def <b>read_ext</b>() : msgpack_ext</div><p>an extension value (any type, the timestamp too)</p></div>
-<div class="fn" id="msgpack_reader.read_int"><div class="sig">def <b>read_int</b>() : _int64</div><p>a whole number of any integer form, exact. Throws msgpack_exception for a uint64 above 2^63 - 1.</p></div>
-<div class="fn" id="msgpack_reader.read_map_header"><div class="sig">def <b>read_map_header</b>() : _int64</div><p>the start of a map: how many pairs follow (checked to be possible in the bytes that are left)</p></div>
+<div class="fn" id="msgpack_reader.read_int"><div class="sig">def <b>read_int</b>() : long</div><p>a whole number of any integer form, exact. Throws msgpack_exception for a uint64 above 2^63 - 1.</p></div>
+<div class="fn" id="msgpack_reader.read_map_header"><div class="sig">def <b>read_map_header</b>() : long</div><p>the start of a map: how many pairs follow (checked to be possible in the bytes that are left)</p></div>
 <div class="fn" id="msgpack_reader.read_nil"><div class="sig">def <b>read_nil</b>()</div><p>a nil</p></div>
-<div class="fn" id="msgpack_reader.read_number"><div class="sig">def <b>read_number</b>() : decimal</div><p>any number: an integer (a uint64 above 2^63 as the nearest float), a float32 or a float64</p></div>
+<div class="fn" id="msgpack_reader.read_number"><div class="sig">def <b>read_number</b>() : double</div><p>any number: an integer (a uint64 above 2^63 as the nearest float), a float32 or a float64</p></div>
 <div class="fn" id="msgpack_reader.read_string"><div class="sig">def <b>read_string</b>() : string</div><p>a str</p></div>
 <div class="fn" id="msgpack_reader.read_timestamp"><div class="sig">def <b>read_timestamp</b>() : msgpack_timestamp</div><p>a timestamp (extension type -1) in any of its three forms</p></div>
 <div class="fn" id="msgpack_reader.read_value"><div class="sig">def <b>read_value</b>() : json_value</div><p>the next value as a tree (see the class comment for the mapping)</p></div>
-<div class="fn" id="msgpack_reader.remaining"><div class="sig">def <b>remaining</b>() : _int64</div><p>how many bytes are left</p></div>
-<div class="fn" id="msgpack_reader.set_max_depth"><div class="sig">def <b>set_max_depth</b>(levels: _int64) : msgpack_reader</div><p>the deepest nesting that is read (512 by default). Returns this reader.</p></div>
+<div class="fn" id="msgpack_reader.remaining"><div class="sig">def <b>remaining</b>() : long</div><p>how many bytes are left</p></div>
+<div class="fn" id="msgpack_reader.set_max_depth"><div class="sig">def <b>set_max_depth</b>(levels: long) : msgpack_reader</div><p>the deepest nesting that is read (512 by default). Returns this reader.</p></div>
 <div class="fn" id="msgpack_reader.set_validate_utf8"><div class="sig">def <b>set_validate_utf8</b>(enabled: bool) : msgpack_reader</div><p>true (the default): a text has to be valid UTF-8; false: any bytes are a text. Returns this reader.</p></div>
 <div class="fn" id="msgpack_reader.skip"><div class="sig">def <b>skip</b>()</div><p>past the next value, whatever it is, without making anything of it</p></div>
-<div class="fn" id="msgpack_reader.value_length"><div class="sig">def <b>value_length</b>() : _int64</div><p>the number of bytes of the value that comes next, or -1 when the bytes stop inside it (or are all used)</p></div>
+<div class="fn" id="msgpack_reader.value_length"><div class="sig">def <b>value_length</b>() : long</div><p>the number of bytes of the value that comes next, or -1 when the bytes stop inside it (or are all used)</p></div>
 </div>
 </section>
 <section class="type" id="msgpack_timestamp">
@@ -939,9 +939,9 @@ for(i : _int64 = 0; i &lt; n; i++) {
 <div class="code"><pre class="sharp">stamp := new msgpack_timestamp(1764547509, 123000000);
 stamp.to_iso();                    // &quot;2025-12-01T00:05:09.123Z&quot;</pre></div>
 <p>The nanoseconds are 0 to 999,999,999 (a timestamp before 1970 has negative seconds and positive nanoseconds).</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>seconds</code></td><td><code>_int64</code></td><td>seconds since 1970-01-01T00:00:00Z (negative before)</td></tr><tr><td><code>nanos</code></td><td><code>_int64</code></td><td>nanoseconds after the second, 0 to 999,999,999</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>seconds</code></td><td><code>long</code></td><td>seconds since 1970-01-01T00:00:00Z (negative before)</td></tr><tr><td><code>nanos</code></td><td><code>long</code></td><td>nanoseconds after the second, 0 to 999,999,999</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="msgpack_timestamp.msgpack_timestamp"><div class="sig"><b>msgpack_timestamp</b>(seconds: _int64, nanos: _int64)</div><p>a timestamp of <code>seconds</code> and <code>nanos</code></p></div>
+<div class="fn" id="msgpack_timestamp.msgpack_timestamp"><div class="sig"><b>msgpack_timestamp</b>(seconds: long, nanos: long)</div><p>a timestamp of <code>seconds</code> and <code>nanos</code></p></div>
 <div class="fn" id="msgpack_timestamp.to_iso"><div class="sig">def <b>to_iso</b>() : string</div><p>The timestamp as ISO 8601 text in UTC: 2025-12-01T00:05:09Z, with the fraction (3, 6 or 9 digits, as few as hold it) when it has one. Throws illegal_state_exception for a year outside 0000 to 9999.</p></div>
 <div class="fn" id="msgpack_timestamp.to_string"><div class="sig">override def <b>to_string</b>() : string?</div></div>
 </div>
@@ -962,23 +962,23 @@ bytes := w.to_bytes();                       // 82 a4 6e 61 6d 65 a3 41 64 61 ..
 <p>Java&#x27;s analogue is MessageBufferPacker of msgpack-java, Python&#x27;s is msgpack.Packer. A writer object can be used again after reset(). Not thread safe.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="msgpack_writer.msgpack_writer"><div class="sig"><b>msgpack_writer</b>()</div><p>an empty writer</p></div>
-<div class="fn" id="msgpack_writer.encode"><div class="sig">static def <b>encode</b>(value: json_value) : _int8[]</div><p><code>value</code> as MessagePack bytes (a json_value: see write_value() for how it is mapped)</p></div>
+<div class="fn" id="msgpack_writer.encode"><div class="sig">static def <b>encode</b>(value: json_value) : char[]</div><p><code>value</code> as MessagePack bytes (a json_value: see write_value() for how it is mapped)</p></div>
 <div class="fn" id="msgpack_writer.reset"><div class="sig">def <b>reset</b>()</div><p>forget everything written, to write something new</p></div>
-<div class="fn" id="msgpack_writer.set_max_depth"><div class="sig">def <b>set_max_depth</b>(levels: _int64) : msgpack_writer</div><p>the deepest nesting write_value() follows (512 by default). Returns this writer.</p></div>
+<div class="fn" id="msgpack_writer.set_max_depth"><div class="sig">def <b>set_max_depth</b>(levels: long) : msgpack_writer</div><p>the deepest nesting write_value() follows (512 by default). Returns this writer.</p></div>
 <div class="fn" id="msgpack_writer.set_validate_utf8"><div class="sig">def <b>set_validate_utf8</b>(enabled: bool) : msgpack_writer</div><p>true (the default): a text that is written has to be valid UTF-8; false: any bytes pass. Returns this writer.</p></div>
-<div class="fn" id="msgpack_writer.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many bytes have been written</p></div>
-<div class="fn" id="msgpack_writer.to_bytes"><div class="sig">def <b>to_bytes</b>() : _int8[]</div><p>the bytes written so far, as a new array</p></div>
-<div class="fn" id="msgpack_writer.write_array_header"><div class="sig">def <b>write_array_header</b>(length: _int64) : msgpack_writer</div><p>the start of an array of <code>length</code> values, which the caller writes next</p></div>
-<div class="fn" id="msgpack_writer.write_binary"><div class="sig">def <b>write_binary</b>(bytes: _int8[]) : msgpack_writer</div><p>bytes as bin</p></div>
-<div class="fn" id="msgpack_writer.write_binary_range"><div class="sig">def <b>write_binary_range</b>(bytes: _int8[], from: _int64, to: _int64) : msgpack_writer</div><p>bytes[from] .. bytes[to - 1] as bin</p></div>
+<div class="fn" id="msgpack_writer.size"><div class="sig">def <b>size</b>() : long</div><p>how many bytes have been written</p></div>
+<div class="fn" id="msgpack_writer.to_bytes"><div class="sig">def <b>to_bytes</b>() : char[]</div><p>the bytes written so far, as a new array</p></div>
+<div class="fn" id="msgpack_writer.write_array_header"><div class="sig">def <b>write_array_header</b>(length: long) : msgpack_writer</div><p>the start of an array of <code>length</code> values, which the caller writes next</p></div>
+<div class="fn" id="msgpack_writer.write_binary"><div class="sig">def <b>write_binary</b>(bytes: char[]) : msgpack_writer</div><p>bytes as bin</p></div>
+<div class="fn" id="msgpack_writer.write_binary_range"><div class="sig">def <b>write_binary_range</b>(bytes: char[], from: long, to: long) : msgpack_writer</div><p>bytes[from] .. bytes[to - 1] as bin</p></div>
 <div class="fn" id="msgpack_writer.write_bool"><div class="sig">def <b>write_bool</b>(value: bool) : msgpack_writer</div><p>true or false</p></div>
 <div class="fn" id="msgpack_writer.write_ext"><div class="sig">def <b>write_ext</b>(extension: msgpack_ext) : msgpack_writer</div><p>an extension value: fixext for 1, 2, 4, 8 and 16 bytes, ext8 / ext16 / ext32 for other sizes</p></div>
-<div class="fn" id="msgpack_writer.write_float32"><div class="sig">def <b>write_float32</b>(value: decimal) : msgpack_writer</div><p>a float32: the number rounded to the nearest float32 (it may become infinite when it is too large)</p></div>
-<div class="fn" id="msgpack_writer.write_float64"><div class="sig">def <b>write_float64</b>(value: decimal) : msgpack_writer</div><p>a float64 (every number is exact)</p></div>
-<div class="fn" id="msgpack_writer.write_int"><div class="sig">def <b>write_int</b>(value: _int64) : msgpack_writer</div><p>a whole number, in the smallest of the integer forms (fixint, uint8-64, int8-64) that holds it</p></div>
-<div class="fn" id="msgpack_writer.write_map_header"><div class="sig">def <b>write_map_header</b>(length: _int64) : msgpack_writer</div><p>the start of a map of <code>length</code> pairs (a key, then its value), which the caller writes next</p></div>
+<div class="fn" id="msgpack_writer.write_float32"><div class="sig">def <b>write_float32</b>(value: double) : msgpack_writer</div><p>a float32: the number rounded to the nearest float32 (it may become infinite when it is too large)</p></div>
+<div class="fn" id="msgpack_writer.write_float64"><div class="sig">def <b>write_float64</b>(value: double) : msgpack_writer</div><p>a float64 (every number is exact)</p></div>
+<div class="fn" id="msgpack_writer.write_int"><div class="sig">def <b>write_int</b>(value: long) : msgpack_writer</div><p>a whole number, in the smallest of the integer forms (fixint, uint8-64, int8-64) that holds it</p></div>
+<div class="fn" id="msgpack_writer.write_map_header"><div class="sig">def <b>write_map_header</b>(length: long) : msgpack_writer</div><p>the start of a map of <code>length</code> pairs (a key, then its value), which the caller writes next</p></div>
 <div class="fn" id="msgpack_writer.write_nil"><div class="sig">def <b>write_nil</b>() : msgpack_writer</div><p>nil</p></div>
-<div class="fn" id="msgpack_writer.write_number"><div class="sig">def <b>write_number</b>(value: decimal) : msgpack_writer</div><p>A number: an integer form when it is whole and fits 64 bits (as write_int), else a float64. A whole number of 2^63 or more is written as a float64.</p></div>
+<div class="fn" id="msgpack_writer.write_number"><div class="sig">def <b>write_number</b>(value: double) : msgpack_writer</div><p>A number: an integer form when it is whole and fits 64 bits (as write_int), else a float64. A whole number of 2^63 or more is written as a float64.</p></div>
 <div class="fn" id="msgpack_writer.write_string"><div class="sig">def <b>write_string</b>(text: string) : msgpack_writer</div><p>a text as str; throws msgpack_exception when it is not valid UTF-8 (see set_validate_utf8)</p></div>
 <div class="fn" id="msgpack_writer.write_timestamp"><div class="sig">def <b>write_timestamp</b>(stamp: msgpack_timestamp) : msgpack_writer</div><p>a timestamp (ext type -1), in the smallest of the 4, 8 and 12 byte forms</p></div>
 <div class="fn" id="msgpack_writer.write_value"><div class="sig">def <b>write_value</b>(value: json_value) : msgpack_writer</div><p>a whole json_value (see the class comment for the mapping)</p></div>
@@ -992,7 +992,7 @@ bytes := w.to_bytes();                       // 82 a4 6e 61 6d 65 a3 41 64 61 ..
 db.run(&quot;create table if not exists users (id integer primary key, name text, age integer, admin integer)&quot;);</pre></div>
 <div class="code"><pre class="sharp">db.sql(&quot;insert into users (name, age) values (?, ?)&quot;).with(&quot;ann&quot;).with(31).run();
 id := db.last_id();</pre></div>
-<div class="code"><pre class="sharp">class user { id : _int64 = 0; name : string = &quot;&quot;; age : _int64 = 0; admin : bool = false; }</pre></div>
+<div class="code"><pre class="sharp">class user { id : long = 0; name : string = &quot;&quot;; age : long = 0; admin : bool = false; }</pre></div>
 <div class="code"><pre class="sharp">adults := db.sql(&quot;select * from users where age &gt;= ?&quot;).with(18).all&lt;user&gt;();    // list&lt;user&gt;
 ann := db.sql(&quot;select * from users where id = ?&quot;).with(id).first&lt;user&gt;();       // user? (null: no such row)
 count := db.sql(&quot;select count(*) from users&quot;).number();</pre></div>
@@ -1020,22 +1020,22 @@ row.text_at(0)      row.number_at(1)    row.size()          row.name_at(0)</pre>
 <p>A value is given as what is asked for: number() of a text column reads the number in the text, text() of a number writes it out; of null they give 0 and &quot;&quot;. A column that is not in the result is a sql_exception.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="sql_row.sql_row"><div class="sig"><b>sql_row</b>(names: string[], cells: sql_value[])</div></div>
-<div class="fn" id="sql_row.bytes"><div class="sig">def <b>bytes</b>(name: string) : _int8[]?</div></div>
-<div class="fn" id="sql_row.bytes_at"><div class="sig">def <b>bytes_at</b>(index: _int64) : _int8[]?</div></div>
+<div class="fn" id="sql_row.bytes"><div class="sig">def <b>bytes</b>(name: string) : char[]?</div></div>
+<div class="fn" id="sql_row.bytes_at"><div class="sig">def <b>bytes_at</b>(index: long) : char[]?</div></div>
 <div class="fn" id="sql_row.flag"><div class="sig">def <b>flag</b>(name: string) : bool</div></div>
 <div class="fn" id="sql_row.has"><div class="sig">def <b>has</b>(name: string) : bool</div></div>
 <div class="fn" id="sql_row.is_null"><div class="sig">def <b>is_null</b>(name: string) : bool</div></div>
-<div class="fn" id="sql_row.is_null_at"><div class="sig">def <b>is_null_at</b>(index: _int64) : bool</div></div>
-<div class="fn" id="sql_row.name_at"><div class="sig">def <b>name_at</b>(index: _int64) : string</div></div>
-<div class="fn" id="sql_row.number"><div class="sig">def <b>number</b>(name: string) : decimal</div></div>
-<div class="fn" id="sql_row.number_at"><div class="sig">def <b>number_at</b>(index: _int64) : decimal</div></div>
-<div class="fn" id="sql_row.size"><div class="sig">def <b>size</b>() : _int64</div></div>
+<div class="fn" id="sql_row.is_null_at"><div class="sig">def <b>is_null_at</b>(index: long) : bool</div></div>
+<div class="fn" id="sql_row.name_at"><div class="sig">def <b>name_at</b>(index: long) : string</div></div>
+<div class="fn" id="sql_row.number"><div class="sig">def <b>number</b>(name: string) : double</div></div>
+<div class="fn" id="sql_row.number_at"><div class="sig">def <b>number_at</b>(index: long) : double</div></div>
+<div class="fn" id="sql_row.size"><div class="sig">def <b>size</b>() : long</div></div>
 <div class="fn" id="sql_row.text"><div class="sig">def <b>text</b>(name: string) : string</div></div>
-<div class="fn" id="sql_row.text_at"><div class="sig">def <b>text_at</b>(index: _int64) : string</div></div>
+<div class="fn" id="sql_row.text_at"><div class="sig">def <b>text_at</b>(index: long) : string</div></div>
 <div class="fn" id="sql_row.to_json"><div class="sig">def <b>to_json</b>() : json_value</div><p>the row as a json object: a member per column</p></div>
 <div class="fn" id="sql_row.to_string"><div class="sig">override def <b>to_string</b>() : string?</div></div>
-<div class="fn" id="sql_row.whole"><div class="sig">def <b>whole</b>(name: string) : _int64</div><p>a whole number, exact to the last digit (what <code>number</code> gives is a decimal)</p></div>
-<div class="fn" id="sql_row.whole_at"><div class="sig">def <b>whole_at</b>(index: _int64) : _int64</div></div>
+<div class="fn" id="sql_row.whole"><div class="sig">def <b>whole</b>(name: string) : long</div><p>a whole number, exact to the last digit (what <code>number</code> gives is a decimal)</p></div>
+<div class="fn" id="sql_row.whole_at"><div class="sig">def <b>whole_at</b>(index: long) : long</div></div>
 </div>
 </section>
 <section class="type" id="sql_statement">
@@ -1057,16 +1057,16 @@ text()          ... as a text (&quot;&quot; when there is no row)</pre></div>
 <div class="fn" id="sql_statement.each"><div class="sig">def <b>each</b>(work: (sql_row)())</div><p>the block once per row, in order; the rows are not all held at once</p></div>
 <div class="fn" id="sql_statement.first"><div class="sig">def <b>first</b>&lt;t&gt;() : t?</div></div>
 <div class="fn" id="sql_statement.first_row"><div class="sig">def <b>first_row</b>() : sql_row?</div></div>
-<div class="fn" id="sql_statement.number"><div class="sig">def <b>number</b>() : decimal</div></div>
+<div class="fn" id="sql_statement.number"><div class="sig">def <b>number</b>() : double</div></div>
 <div class="fn" id="sql_statement.parameter_names"><div class="sig">def <b>parameter_names</b>() : string[]</div></div>
 <div class="fn" id="sql_statement.rows"><div class="sig">def <b>rows</b>() : list&lt;sql_row&gt;</div></div>
-<div class="fn" id="sql_statement.run"><div class="sig">def <b>run</b>() : _int64</div></div>
+<div class="fn" id="sql_statement.run"><div class="sig">def <b>run</b>() : long</div></div>
 <div class="fn" id="sql_statement.text"><div class="sig">def <b>text</b>() : string</div></div>
 <div class="fn" id="sql_statement.with"><div class="sig">def <b>with</b>(value: string) : sql_statement</div></div>
-<div class="fn" id="sql_statement.with-2"><div class="sig">def <b>with</b>(value: decimal) : sql_statement</div></div>
-<div class="fn" id="sql_statement.with-3"><div class="sig">def <b>with</b>(value: _int64) : sql_statement</div><p>a whole number as it is, to the last digit (a decimal keeps 15 or so)</p></div>
+<div class="fn" id="sql_statement.with-2"><div class="sig">def <b>with</b>(value: double) : sql_statement</div></div>
+<div class="fn" id="sql_statement.with-3"><div class="sig">def <b>with</b>(value: long) : sql_statement</div><p>a whole number as it is, to the last digit (a decimal keeps 15 or so)</p></div>
 <div class="fn" id="sql_statement.with-4"><div class="sig">def <b>with</b>(value: bool) : sql_statement</div></div>
-<div class="fn" id="sql_statement.with_bytes"><div class="sig">def <b>with_bytes</b>(value: _int8[]?) : sql_statement</div></div>
+<div class="fn" id="sql_statement.with_bytes"><div class="sig">def <b>with_bytes</b>(value: char[]?) : sql_statement</div></div>
 <div class="fn" id="sql_statement.with_null"><div class="sig">def <b>with_null</b>() : sql_statement</div></div>
 <div class="fn" id="sql_statement.with_value"><div class="sig">def <b>with_value</b>(value: sql_value) : sql_statement</div><p>a value made by sql_value (for code that holds the values of a statement before it has one)</p></div>
 </div>
@@ -1075,12 +1075,12 @@ text()          ... as a text (&quot;&quot; when there is no row)</pre></div>
 <h2><span class="kind">class</span> sql_value</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/data/sql/sqlite.sharp">source</a></p>
 <p>one value going into a statement or coming out of a row</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>NOTHING</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>WHOLE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>NUMBER</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>TEXT</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>BYTES</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>number</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>whole</code></td><td><code>_int64</code></td><td>exact, when kind is WHOLE (number holds it as a decimal too)</td></tr><tr><td><code>bytes</code></td><td><code>_int8[]?</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>NOTHING</code></td><td><code>long</code></td><td></td></tr><tr><td><code>WHOLE</code></td><td><code>long</code></td><td></td></tr><tr><td><code>NUMBER</code></td><td><code>long</code></td><td></td></tr><tr><td><code>TEXT</code></td><td><code>long</code></td><td></td></tr><tr><td><code>BYTES</code></td><td><code>long</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>long</code></td><td></td></tr><tr><td><code>number</code></td><td><code>double</code></td><td></td></tr><tr><td><code>whole</code></td><td><code>long</code></td><td>exact, when kind is WHOLE (number holds it as a decimal too)</td></tr><tr><td><code>bytes</code></td><td><code>char[]?</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="sql_value.of_bytes"><div class="sig">static def <b>of_bytes</b>(value: _int8[]?) : sql_value</div></div>
-<div class="fn" id="sql_value.of_number"><div class="sig">static def <b>of_number</b>(value: decimal) : sql_value</div></div>
+<div class="fn" id="sql_value.of_bytes"><div class="sig">static def <b>of_bytes</b>(value: char[]?) : sql_value</div></div>
+<div class="fn" id="sql_value.of_number"><div class="sig">static def <b>of_number</b>(value: double) : sql_value</div></div>
 <div class="fn" id="sql_value.of_text"><div class="sig">static def <b>of_text</b>(value: string) : sql_value</div></div>
-<div class="fn" id="sql_value.of_whole"><div class="sig">static def <b>of_whole</b>(value: _int64) : sql_value</div></div>
+<div class="fn" id="sql_value.of_whole"><div class="sig">static def <b>of_whole</b>(value: long) : sql_value</div></div>
 <div class="fn" id="sql_value.shown"><div class="sig">def <b>shown</b>() : string</div><p>as a test&#x27;s query log shows it</p></div>
 </div>
 </section>
@@ -1090,19 +1090,19 @@ text()          ... as a text (&quot;&quot; when there is no row)</pre></div>
 
 <h3>Functions</h3><div>
 <div class="fn" id="sqlite.available"><div class="sig">static def <b>available</b>() : bool</div><p>is the SQLite library on this machine? (what <code>open</code> needs; false instead of the exception)</p></div>
-<div class="fn" id="sqlite.changed"><div class="sig">def <b>changed</b>() : _int64</div><p>how many rows the last insert, update or delete changed</p></div>
+<div class="fn" id="sqlite.changed"><div class="sig">def <b>changed</b>() : long</div><p>how many rows the last insert, update or delete changed</p></div>
 <div class="fn" id="sqlite.check_failure"><div class="sig">def <b>check_failure</b>(text: string)</div><p>(for sql_statement and run) the failure a test asked for, if this text is one it applies to</p></div>
 <div class="fn" id="sqlite.close"><div class="sig">def <b>close</b>()</div><p>close the database. Closing twice does nothing.</p></div>
 <div class="fn" id="sqlite.fail_with"><div class="sig">def <b>fail_with</b>(message: string?, reads_too: bool)</div><p>(for tests) every statement that writes - or, with <code>reads_too</code>, every one - fails with this message, as a full disk or a locked file would (<code>sql_exception</code>). null puts it right.</p></div>
 <div class="fn" id="sqlite.has_table"><div class="sig">def <b>has_table</b>(name: string) : bool</div><p>is there a table of that name?</p></div>
 <div class="fn" id="sqlite.is_open"><div class="sig">def <b>is_open</b>() : bool</div></div>
 <div class="fn" id="sqlite.last_error"><div class="sig">def <b>last_error</b>() : string</div><p>SQLite&#x27;s words for what went wrong last</p></div>
-<div class="fn" id="sqlite.last_id"><div class="sig">def <b>last_id</b>() : _int64</div><p>the id SQLite gave the row that was inserted last (its &quot;integer primary key&quot;)</p></div>
+<div class="fn" id="sqlite.last_id"><div class="sig">def <b>last_id</b>() : long</div><p>the id SQLite gave the row that was inserted last (its &quot;integer primary key&quot;)</p></div>
 <div class="fn" id="sqlite.memory"><div class="sig">static def <b>memory</b>() : sqlite</div><p>a database in memory: gone when it is closed. For tests, and for data that need not be kept.</p></div>
 <div class="fn" id="sqlite.note"><div class="sig">def <b>note</b>(text: string, values: list&lt;sql_value&gt;?)</div><p>(for sql_statement and run) one statement is about to run</p></div>
 <div class="fn" id="sqlite.open"><div class="sig">static def <b>open</b>(path: string) : sqlite</div><p>open the database in that file; it is made when it is not there</p></div>
 <div class="fn" id="sqlite.record_queries"><div class="sig">def <b>record_queries</b>(into: list&lt;string&gt;?)</div><p>(for tests) every statement this connection runs is written to <code>into</code>, with its values: <code>select * from users where id = ?  [3]</code>. null stops it.</p></div>
-<div class="fn" id="sqlite.run"><div class="sig">def <b>run</b>(text: string) : _int64</div><p>Run SQL that needs no values and gives no rows: &quot;create table ...&quot;, &quot;delete from log&quot;. Several statements separated by <code>;</code> are run one after the other. Returns how many rows the last one changed.</p></div>
+<div class="fn" id="sqlite.run"><div class="sig">def <b>run</b>(text: string) : long</div><p>Run SQL that needs no values and gives no rows: &quot;create table ...&quot;, &quot;delete from log&quot;. Several statements separated by <code>;</code> are run one after the other. Returns how many rows the last one changed.</p></div>
 <div class="fn" id="sqlite.sql"><div class="sig">def <b>sql</b>(text: string) : sql_statement</div><p>one statement, to be given its values and run: db.sql(&quot;...&quot;).with(v).run() / all&lt;t&gt;() / rows() ...</p></div>
 <div class="fn" id="sqlite.system_handle"><div class="sig">def <b>system_handle</b>() : pointer</div><p>(for sql_statement)</p></div>
 <div class="fn" id="sqlite.transaction"><div class="sig">def <b>transaction</b>(work: ()())</div><p>Everything the block does to the database happens together, or - when the block throws - not at all (and the exception goes on). A transaction inside a transaction is part of the outer one.</p></div>
@@ -1151,12 +1151,12 @@ doc.date_kind(doc.root().member(&quot;when&quot;));                  // toml_doc
 doc.is_float(doc.root().member(&quot;ratio&quot;));                  // true: a float that is a whole number</pre></div>
 <p>A date or a time is a string value in the tree, in the text TOML writes it with (&quot;1979-05-27T07:32:00Z&quot;): that is also what a class with <code>@json</code> reads into a std.time field. date_kind() says which of the four kinds of TOML a string node is (0 for every other node). is_float() is true for the nodes that were floats and are whole numbers (<code>2.0</code>), so that toml_writer can write <code>2.0</code> again and not the integer <code>2</code>.</p>
 <p>The nodes are found by identity, so a node that was copied (deep_copy()) is not known any more. Write a document with toml.write_document() to keep the types; write the tree alone (toml.write()) and the dates become quoted strings and the whole floats integers.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>offset_date_time</code></td><td><code>_int64</code></td><td>a date and a time with an offset: 1979-05-27T07:32:00Z, 1979-05-27T00:32:00.999999-07:00</td></tr><tr><td><code>local_date_time</code></td><td><code>_int64</code></td><td>a date and a time without an offset: 1979-05-27T07:32:00</td></tr><tr><td><code>local_date</code></td><td><code>_int64</code></td><td>a date: 1979-05-27</td></tr><tr><td><code>local_time</code></td><td><code>_int64</code></td><td>a time: 07:32:00, 00:32:00.999999</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>offset_date_time</code></td><td><code>long</code></td><td>a date and a time with an offset: 1979-05-27T07:32:00Z, 1979-05-27T00:32:00.999999-07:00</td></tr><tr><td><code>local_date_time</code></td><td><code>long</code></td><td>a date and a time without an offset: 1979-05-27T07:32:00</td></tr><tr><td><code>local_date</code></td><td><code>long</code></td><td>a date: 1979-05-27</td></tr><tr><td><code>local_time</code></td><td><code>long</code></td><td>a time: 07:32:00, 00:32:00.999999</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="toml_document.toml_document"><div class="sig"><b>toml_document</b>(top: json_value, kinds: hash_map&lt;_int64, _int64&gt;)</div><p>a document of <code>top</code>, whose date and float nodes are in <code>kinds</code> (by identity)</p></div>
-<div class="fn" id="toml_document.date_kind"><div class="sig">def <b>date_kind</b>(node: json_value) : _int64</div><p>which kind of date or time the string node <code>node</code> is: offset_date_time, local_date_time, local_date or local_time; 0 when it is none</p></div>
+<div class="fn" id="toml_document.toml_document"><div class="sig"><b>toml_document</b>(top: json_value, kinds: hash_map&lt;long, long&gt;)</div><p>a document of <code>top</code>, whose date and float nodes are in <code>kinds</code> (by identity)</p></div>
+<div class="fn" id="toml_document.date_kind"><div class="sig">def <b>date_kind</b>(node: json_value) : long</div><p>which kind of date or time the string node <code>node</code> is: offset_date_time, local_date_time, local_date or local_time; 0 when it is none</p></div>
 <div class="fn" id="toml_document.is_float"><div class="sig">def <b>is_float</b>(node: json_value) : bool</div><p>true when the number node <code>node</code> was a float that is a whole number (<code>2.0</code>, <code>1e3</code>)</p></div>
-<div class="fn" id="toml_document.mark_date"><div class="sig">def <b>mark_date</b>(node: json_value, kind: _int64)</div><p>record that the string node <code>node</code> is a date or time of <code>kind</code> (used by the reader, and to build a document by hand)</p></div>
+<div class="fn" id="toml_document.mark_date"><div class="sig">def <b>mark_date</b>(node: json_value, kind: long)</div><p>record that the string node <code>node</code> is a date or time of <code>kind</code> (used by the reader, and to build a document by hand)</p></div>
 <div class="fn" id="toml_document.mark_float"><div class="sig">def <b>mark_float</b>(node: json_value)</div><p>record that the number node <code>node</code> is a float (to be written as <code>2.0</code>, not <code>2</code>)</p></div>
 <div class="fn" id="toml_document.of"><div class="sig">static def <b>of</b>(top: json_value) : toml_document</div><p>a document that knows no dates and floats: <code>top</code> alone</p></div>
 <div class="fn" id="toml_document.root"><div class="sig">def <b>root</b>() : json_value</div><p>the table at the top of the document</p></div>
@@ -1169,10 +1169,10 @@ doc.is_float(doc.root().member(&quot;ratio&quot;));                  // true: a 
 <p>For a problem in a text the place is recorded: <code>position</code> is the index of the byte (from 0), <code>line</code> and <code>column</code> count from 1. The message already contains them:</p>
 <div class="code"><pre class="sharp">toml: the key &quot;name&quot; is defined twice at line 4, column 1</pre></div>
 <p>For other errors all three are -1.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>position</code></td><td><code>_int64</code></td><td>index in the text of the byte that is wrong (from 0), or -1</td></tr><tr><td><code>line</code></td><td><code>_int64</code></td><td>line of that byte, from 1, or -1</td></tr><tr><td><code>column</code></td><td><code>_int64</code></td><td>place of that byte in its line, from 1, or -1</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>position</code></td><td><code>long</code></td><td>index in the text of the byte that is wrong (from 0), or -1</td></tr><tr><td><code>line</code></td><td><code>long</code></td><td>line of that byte, from 1, or -1</td></tr><tr><td><code>column</code></td><td><code>long</code></td><td>place of that byte in its line, from 1, or -1</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="toml_exception.toml_exception"><div class="sig">public <b>toml_exception</b>(message: string) -&gt; base(message)</div><p>an error that is not about a place in a text</p></div>
-<div class="fn" id="toml_exception.toml_exception-2"><div class="sig">public <b>toml_exception</b>(message: string, position: _int64, line: _int64, column: _int64) -&gt; base(message)</div><p>an error at a known place; <code>message</code> should already mention it</p></div>
+<div class="fn" id="toml_exception.toml_exception-2"><div class="sig">public <b>toml_exception</b>(message: string, position: long, line: long, column: long) -&gt; base(message)</div><p>an error at a known place; <code>message</code> should already mention it</p></div>
 </div>
 </section>
 <section class="type" id="toml_reader">
@@ -1190,7 +1190,7 @@ typed := new toml_reader().read(text);                         // a toml_documen
 <div class="fn" id="toml_reader.parse"><div class="sig">static def <b>parse</b>(text: string) : json_value</div><p>the table at the top of the TOML text <code>text</code>. Throws toml_exception.</p></div>
 <div class="fn" id="toml_reader.parse_file"><div class="sig">static def <b>parse_file</b>(source: file) : json_value</div><p>the file <code>source</code> as a table</p></div>
 <div class="fn" id="toml_reader.read"><div class="sig">def <b>read</b>(text: string) : toml_document</div><p>the document in <code>text</code>: its table and which strings are dates and which numbers floats</p></div>
-<div class="fn" id="toml_reader.set_max_depth"><div class="sig">def <b>set_max_depth</b>(levels: _int64) : toml_reader</div><p>the deepest nesting of arrays and inline tables that is read (256 by default). Returns this reader.</p></div>
+<div class="fn" id="toml_reader.set_max_depth"><div class="sig">def <b>set_max_depth</b>(levels: long) : toml_reader</div><p>the deepest nesting of arrays and inline tables that is read (256 by default). Returns this reader.</p></div>
 </div>
 </section>
 <section class="type" id="toml_writer">
@@ -1207,7 +1207,7 @@ text := w.write_document(document);             // a toml_document: dates and wh
 <p>Throws toml_exception for nesting deeper than set_max_depth() (256 levels). A writer object can be used again and again. Not thread safe.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="toml_writer.toml_writer"><div class="sig"><b>toml_writer</b>()</div><p>a writer that refuses null</p></div>
-<div class="fn" id="toml_writer.set_max_depth"><div class="sig">def <b>set_max_depth</b>(levels: _int64) : toml_writer</div><p>the deepest nesting that is written (256 by default). Returns this writer.</p></div>
+<div class="fn" id="toml_writer.set_max_depth"><div class="sig">def <b>set_max_depth</b>(levels: long) : toml_writer</div><p>the deepest nesting that is written (256 by default). Returns this writer.</p></div>
 <div class="fn" id="toml_writer.set_skip_nulls"><div class="sig">def <b>set_skip_nulls</b>(enabled: bool) : toml_writer</div><p>true: a null member of a table is left out; false (the default): it is an error. Returns this writer.</p></div>
 <div class="fn" id="toml_writer.to_toml"><div class="sig">static def <b>to_toml</b>(value: json_value) : string</div><p>the TOML text of the table <code>value</code></p></div>
 <div class="fn" id="toml_writer.write"><div class="sig">def <b>write</b>(value: json_value) : string</div><p>the table <code>value</code> as TOML; dates are strings, whole floats are integers</p></div>
@@ -1240,7 +1240,7 @@ url_codec.query_value(&quot;q=sharp+lang&amp;page=2&quot;, &quot;q&quot;)    &qu
 <div class="fn" id="url_codec.encode"><div class="sig">static def <b>encode</b>(text: string) : string</div><p><code>text</code> percent encoded so that it can be one piece of a URL (a path segment, a query key or value): everything but letters, digits and - . _ ~ becomes %XX (upper case digits). A space becomes &quot;%20&quot;.</p></div>
 <div class="fn" id="url_codec.encode_form"><div class="sig">static def <b>encode_form</b>(text: string) : string</div><p>like encode() but a space becomes &#x27;+&#x27;: the encoding of query strings and HTML form data</p></div>
 <div class="fn" id="url_codec.encode_path"><div class="sig">static def <b>encode_path</b>(text: string) : string</div><p>Like encode() but &#x27;/&#x27; is kept, for encoding a whole path at once: encode_path(&quot;/my files/a&amp;b.txt&quot;) gives &quot;/my%20files/a%26b.txt&quot;.</p></div>
-<div class="fn" id="url_codec.parse_query"><div class="sig">static def <b>parse_query</b>(query: string, keys: list&lt;string&gt;, values: list&lt;string&gt;) : _int64</div><p>Take a query string apart: for every &quot;key=value&quot; piece (pieces are separated by &#x27;&amp;&#x27; or &#x27;;&#x27;) the decoded key is added to <code>keys</code> and the decoded value to <code>values</code>. A piece without &#x27;=&#x27; is a key with the value &quot;&quot;; empty pieces (&quot;a=1&amp;&amp;b=2&quot;) are skipped. One &#x27;?&#x27; at the very beginning is skipped, and when the text is a whole URL only the part behind its first &#x27;?&#x27; and before a &#x27;#&#x27; is read (a &#x27;?&#x27; that comes after the first &#x27;=&#x27; or &#x27;&amp;&#x27; belongs to a value). Returns the number of pairs added. Throws parse_exception for a malformed %XX.</p></div>
+<div class="fn" id="url_codec.parse_query"><div class="sig">static def <b>parse_query</b>(query: string, keys: list&lt;string&gt;, values: list&lt;string&gt;) : long</div><p>Take a query string apart: for every &quot;key=value&quot; piece (pieces are separated by &#x27;&amp;&#x27; or &#x27;;&#x27;) the decoded key is added to <code>keys</code> and the decoded value to <code>values</code>. A piece without &#x27;=&#x27; is a key with the value &quot;&quot;; empty pieces (&quot;a=1&amp;&amp;b=2&quot;) are skipped. One &#x27;?&#x27; at the very beginning is skipped, and when the text is a whole URL only the part behind its first &#x27;?&#x27; and before a &#x27;#&#x27; is read (a &#x27;?&#x27; that comes after the first &#x27;=&#x27; or &#x27;&amp;&#x27; belongs to a value). Returns the number of pairs added. Throws parse_exception for a malformed %XX.</p></div>
 <div class="fn" id="url_codec.query_value"><div class="sig">static def <b>query_value</b>(query: string, key: string) : string?</div><p>The decoded value of the first pair with the key <code>key</code> in a query string (or URL, see parse_query), or null when there is no such key. Throws parse_exception for a malformed %XX.</p></div>
 </div>
 </section>
@@ -1256,7 +1256,7 @@ doc.root().child(&quot;book&quot;).attribute(&quot;id&quot;)     // &quot;1&quot
 <p>WHAT IS READ - elements, attributes (in &quot;&quot; or &#x27;&#x27;), text, CDATA sections, the five named entities (&amp;lt; &amp;gt; &amp;amp; &amp;quot; &amp;apos;) and character references (&amp;#65; &amp;#x41;); the text is UTF-8 - the declaration (&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;) at the very start: version() and encoding() say what it said. The encoding is not acted on: the text is read as the UTF-8 it is - line ends: a CR LF or a lone CR in text and in attribute values is a LF; a tab or a line end in an attribute value is read as a space (a reference, &amp;#10;, stays what it says) - as the XML standard has it - comments, processing instructions and the document type declaration are read past and not kept</p>
 <p>WHAT IS REFUSED, with parse_exception and the line and column (&quot;xml: line 3, column 9: ...&quot;): - an end tag that is not the one expected, an element never closed, an attribute given twice, an attribute without a value in quotes, a &#x27;&lt;&#x27; in an attribute value, a name that is none - more than one root element, text outside the root, no root at all - an entity that is not one of the five: THERE ARE NO ENTITY DEFINITIONS. A document type declaration may declare entities - they are ignored, and using one is an error. Nothing is ever fetched from a file or a network, and no entity can grow into a huge text (the attacks known as &quot;billion laughs&quot; and &quot;external entities&quot; have nothing to work with) - elements nested deeper than 1000 levels</p>
 <p>The reading is one pass over the text with no recursion, and has no limit but memory: a document of megabytes is read in the time it takes to write down the elements.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>max_depth</code></td><td><code>_int64</code></td><td>how deep elements may be nested</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>max_depth</code></td><td><code>long</code></td><td>how deep elements may be nested</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="xml_document.xml_document"><div class="sig"><b>xml_document</b>(root: xml_element, version: string, encoding: string?)</div><p>(the reader makes these)</p></div>
 <div class="fn" id="xml_document.encoding"><div class="sig">def <b>encoding</b>() : string?</div><p>the encoding the declaration says, or null when it says none (or there is no declaration)</p></div>
@@ -1265,7 +1265,7 @@ doc.root().child(&quot;book&quot;).attribute(&quot;id&quot;)     // &quot;1&quot
 <div class="fn" id="xml_document.parse-2"><div class="sig">static def <b>parse</b>(text: string, keep_white_space: bool) : xml_document</div><p>The document in <code>text</code>; with <code>keep_white_space</code> the text that is nothing but white space between the elements of an element is kept too (it is dropped otherwise: the indentation of a pretty printed file).</p></div>
 <div class="fn" id="xml_document.root"><div class="sig">def <b>root</b>() : xml_element</div><p>the root element</p></div>
 <div class="fn" id="xml_document.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>the document as XML text with a declaration, all on one line</p></div>
-<div class="fn" id="xml_document.to_xml"><div class="sig">def <b>to_xml</b>(spaces: _int64) : string</div><p>the document as XML text with a declaration, <code>spaces</code> spaces of indentation to a level (0: all on one line)</p></div>
+<div class="fn" id="xml_document.to_xml"><div class="sig">def <b>to_xml</b>(spaces: long) : string</div><p>the document as XML text with a declaration, <code>spaces</code> spaces of indentation to a level (0: all on one line)</p></div>
 <div class="fn" id="xml_document.version"><div class="sig">def <b>version</b>() : string</div><p>the version the declaration says; &quot;1.0&quot; when there is no declaration</p></div>
 </div>
 </section>
@@ -1295,7 +1295,7 @@ for(book in root.children()) { ... }</pre></div>
 <div class="fn" id="xml_element.attribute_names"><div class="sig">def <b>attribute_names</b>() : list&lt;string&gt;</div><p>the names of the attributes, in the order they were written</p></div>
 <div class="fn" id="xml_element.attribute_or"><div class="sig">def <b>attribute_or</b>(key: string, fallback: string) : string</div><p>the value of the attribute <code>key</code>, or <code>fallback</code> when there is none</p></div>
 <div class="fn" id="xml_element.child"><div class="sig">def <b>child</b>(child_name: string) : xml_element?</div><p>the first child element called <code>child_name</code>, or null when there is none</p></div>
-<div class="fn" id="xml_element.child_count"><div class="sig">def <b>child_count</b>() : _int64</div><p>how many elements are directly inside this one</p></div>
+<div class="fn" id="xml_element.child_count"><div class="sig">def <b>child_count</b>() : long</div><p>how many elements are directly inside this one</p></div>
 <div class="fn" id="xml_element.children"><div class="sig">def <b>children</b>() : list&lt;xml_element&gt;</div><p>the elements directly inside this one, in the order they were written (a list of its own: change it as you like)</p></div>
 <div class="fn" id="xml_element.children_named"><div class="sig">def <b>children_named</b>(child_name: string) : list&lt;xml_element&gt;</div><p>every child element called <code>child_name</code>, in order</p></div>
 <div class="fn" id="xml_element.end_element"><div class="sig">def <b>end_element</b>(keep_white_space: bool)</div><p>(for the reader) the element ends: with child elements, the pieces of text that are nothing but white space are dropped</p></div>
@@ -1305,13 +1305,13 @@ for(book in root.children()) { ... }</pre></div>
 <div class="fn" id="xml_element.has_child"><div class="sig">def <b>has_child</b>(child_name: string) : bool</div><p>is there a child element called <code>child_name</code>?</p></div>
 <div class="fn" id="xml_element.local_name"><div class="sig">def <b>local_name</b>() : string</div><p>the part of the name after the colon; all of it when there is none</p></div>
 <div class="fn" id="xml_element.name"><div class="sig">def <b>name</b>() : string</div><p>the name as written, with its prefix: &quot;svg:rect&quot;</p></div>
-<div class="fn" id="xml_element.number_attribute"><div class="sig">def <b>number_attribute</b>(key: string, fallback: decimal) : decimal</div><p>The attribute <code>key</code> as a number, or <code>fallback</code> when there is none. Throws number_format_exception when the attribute is there but is not a number.</p></div>
+<div class="fn" id="xml_element.number_attribute"><div class="sig">def <b>number_attribute</b>(key: string, fallback: double) : double</div><p>The attribute <code>key</code> as a number, or <code>fallback</code> when there is none. Throws number_format_exception when the attribute is there but is not a number.</p></div>
 <div class="fn" id="xml_element.parent"><div class="sig">def <b>parent</b>() : xml_element?</div><p>the element this one is inside, or null for the root</p></div>
 <div class="fn" id="xml_element.prefix"><div class="sig">def <b>prefix</b>() : string?</div><p>the part of the name before the colon, or null when there is none</p></div>
 <div class="fn" id="xml_element.put_attribute"><div class="sig">def <b>put_attribute</b>(key: string, value: string) : bool</div><p>(for the reader) the attribute <code>key</code>; false when there is one of that name already</p></div>
 <div class="fn" id="xml_element.text"><div class="sig">def <b>text</b>() : string</div><p>the text written directly inside the element (see the top of this class); &quot;&quot; when there is none</p></div>
 <div class="fn" id="xml_element.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>this element and what is in it as XML text, all on one line (xml_writer writes it)</p></div>
-<div class="fn" id="xml_element.to_xml"><div class="sig">def <b>to_xml</b>(spaces: _int64) : string</div><p>this element as XML text with <code>spaces</code> spaces of indentation to a level (0: all on one line)</p></div>
+<div class="fn" id="xml_element.to_xml"><div class="sig">def <b>to_xml</b>(spaces: long) : string</div><p>this element as XML text with <code>spaces</code> spaces of indentation to a level (0: all on one line)</p></div>
 <div class="fn" id="xml_element.write_to"><div class="sig">def <b>write_to</b>(writer: xml_writer)</div><p>Write this element into <code>writer</code>: its attributes, its text, then its children. (The text is written before the child elements: where it stood among them is not kept.)</p></div>
 </div>
 </section>
@@ -1352,17 +1352,17 @@ xml.to_string()</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="xml_writer.xml_writer"><div class="sig"><b>xml_writer</b>()</div><p>a writer with nothing written; no indentation</p></div>
 <div class="fn" id="xml_writer.attribute"><div class="sig">def <b>attribute</b>(name: string, value: string) : xml_writer</div><p>Add an attribute to the element that was just started: writes name=&quot;value&quot; with the value escaped. Returns this writer. Throws illegal_state_exception when no start tag is open (content was already written, or no element was started) or the element has this attribute already; illegal_argument_exception for an invalid name or a value with a character XML does not allow.</p></div>
-<div class="fn" id="xml_writer.attribute_number"><div class="sig">def <b>attribute_number</b>(name: string, value: decimal) : xml_writer</div><p>add an attribute whose value is a number, written the short way (&quot;3&quot;, &quot;0.5&quot;). Returns this writer. Throws like attribute().</p></div>
+<div class="fn" id="xml_writer.attribute_number"><div class="sig">def <b>attribute_number</b>(name: string, value: double) : xml_writer</div><p>add an attribute whose value is a number, written the short way (&quot;3&quot;, &quot;0.5&quot;). Returns this writer. Throws like attribute().</p></div>
 <div class="fn" id="xml_writer.cdata"><div class="sig">def <b>cdata</b>(content: string) : xml_writer</div><p>Add text to the innermost open element as a CDATA section, in which nothing needs escaping: &lt;![CDATA[ ... ]]&gt;. Handy for text full of &lt; and &amp;, like code. The one sequence a CDATA section cannot contain, &quot;]]&gt;&quot;, is split over two sections. Returns this writer. Throws illegal_state_exception when no element is open.</p></div>
 <div class="fn" id="xml_writer.comment"><div class="sig">def <b>comment</b>(content: string) : xml_writer</div><p>Add a comment: &lt;!-- content --&gt;. Allowed anywhere, also before and after the root element. Returns this writer. Throws illegal_argument_exception when the content contains &quot;--&quot; or ends with &quot;-&quot; (XML does not allow that in a comment).</p></div>
 <div class="fn" id="xml_writer.declaration"><div class="sig">def <b>declaration</b>() : xml_writer</div><p>Write the XML declaration &lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;. It has to be the very first thing. Throws illegal_state_exception when something was written already.</p></div>
-<div class="fn" id="xml_writer.depth"><div class="sig">def <b>depth</b>() : _int64</div><p>how many elements are open at the moment</p></div>
+<div class="fn" id="xml_writer.depth"><div class="sig">def <b>depth</b>() : long</div><p>how many elements are open at the moment</p></div>
 <div class="fn" id="xml_writer.element"><div class="sig">def <b>element</b>(name: string, content: string) : xml_writer</div><p>a whole element with text and nothing else: start(name), text(content), end(). Returns this writer. Throws like those.</p></div>
 <div class="fn" id="xml_writer.end"><div class="sig">def <b>end</b>() : xml_writer</div><p>Close the innermost open element: writes &lt;/name&gt;, or turns an element without content into &lt;name/&gt;. Returns this writer. Throws illegal_state_exception when no element is open.</p></div>
 <div class="fn" id="xml_writer.end_all"><div class="sig">def <b>end_all</b>() : xml_writer</div><p>close all elements that are still open. Returns this writer.</p></div>
 <div class="fn" id="xml_writer.escape"><div class="sig">static def <b>escape</b>(content: string) : string</div><p>the text of <code>content</code> with &amp; &lt; &gt; escaped, as it would appear between tags: escape(&quot;a&lt;b&quot;) gives &quot;a&amp;lt;b&quot;</p></div>
 <div class="fn" id="xml_writer.save"><div class="sig">def <b>save</b>(target: file)</div><p>Replace the content of the file <code>target</code> with the finished document. Throws illegal_state_exception like to_string(), io_exception when the file cannot be written.</p></div>
-<div class="fn" id="xml_writer.set_indent"><div class="sig">def <b>set_indent</b>(spaces: _int64) : xml_writer</div><p>Indent nested elements by <code>spaces</code> spaces per level and put them on lines of their own (0 = everything in one line). Call it before writing anything. Returns this writer. Throws illegal_argument_exception when spaces is negative.</p></div>
+<div class="fn" id="xml_writer.set_indent"><div class="sig">def <b>set_indent</b>(spaces: long) : xml_writer</div><p>Indent nested elements by <code>spaces</code> spaces per level and put them on lines of their own (0 = everything in one line). Call it before writing anything. Returns this writer. Throws illegal_argument_exception when spaces is negative.</p></div>
 <div class="fn" id="xml_writer.start"><div class="sig">def <b>start</b>(name: string) : xml_writer</div><p>Open an element: writes &lt;name. Attributes can be added until content follows. Returns this writer. Throws illegal_argument_exception for an invalid name and illegal_state_exception for a second root element.</p></div>
 <div class="fn" id="xml_writer.text"><div class="sig">def <b>text</b>(content: string) : xml_writer</div><p>Add text to the innermost open element, escaped. Empty text adds nothing. Returns this writer. Throws illegal_state_exception when no element is open and illegal_argument_exception for a character XML does not allow.</p></div>
 <div class="fn" id="xml_writer.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>The finished document as text (with a line end at the end when indenting). Throws illegal_state_exception when elements are still open or no root element was written.</p></div>

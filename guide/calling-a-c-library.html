@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html" aria-current="page">Guide</a>
@@ -69,13 +69,13 @@ import ( std.c )
 
 extern &quot;c&quot; {
     def strlen(text: string) : c_size;
-    def qsort(items: _int32[], count: c_size, width: c_size, compare: (pointer, pointer)(c_int));
+    def qsort(items: int[], count: c_size, width: c_size, compare: (pointer, pointer)(c_int));
 }
 
 def main() {
     println(&quot;strlen says &quot; + strlen(&quot;hello, C&quot;));
 
-    numbers := new _int32[] { 42, 7, 19, 3 };
+    numbers := new int[] { 42, 7, 19, 3 };
     qsort(numbers, 4, 4, { a: pointer, b: pointer -&gt;
         return c_memory.view(a, 4).int32_at(0) - c_memory.view(b, 4).int32_at(0);
     });

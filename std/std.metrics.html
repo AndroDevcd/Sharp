@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -93,14 +93,14 @@ println(&quot;&quot; + served.value());</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="counter.counter"><div class="sig"><b>counter</b>()</div><p>a counter that is not in any registry (registry.counter makes the usual one)</p></div>
 <div class="fn" id="counter.counter-2"><div class="sig"><b>counter</b>(name: string, help: string)</div></div>
-<div class="fn" id="counter.add"><div class="sig">def <b>add</b>(amount: decimal)</div><p><code>amount</code> more; throws metrics_exception for an amount below 0 or one that is not a number</p></div>
+<div class="fn" id="counter.add"><div class="sig">def <b>add</b>(amount: double)</div><p><code>amount</code> more; throws metrics_exception for an amount below 0 or one that is not a number</p></div>
 <div class="fn" id="counter.collect"><div class="sig">override def <b>collect</b>(into: list&lt;metric_sample&gt;)</div></div>
 <div class="fn" id="counter.help"><div class="sig">override def <b>help</b>() : string</div></div>
 <div class="fn" id="counter.increment"><div class="sig">def <b>increment</b>()</div><p>one more</p></div>
 <div class="fn" id="counter.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
 <div class="fn" id="counter.labels"><div class="sig">override def <b>labels</b>() : list&lt;string&gt;</div></div>
 <div class="fn" id="counter.name"><div class="sig">override def <b>name</b>() : string</div></div>
-<div class="fn" id="counter.value"><div class="sig">def <b>value</b>() : decimal</div><p>the count so far</p></div>
+<div class="fn" id="counter.value"><div class="sig">def <b>value</b>() : double</div><p>the count so far</p></div>
 </div>
 </section>
 <section class="type" id="counter_vec">
@@ -180,7 +180,7 @@ busy.track {                                   // +1 while the block runs, -1 af
 <h3>Functions</h3><div>
 <div class="fn" id="gauge.gauge"><div class="sig"><b>gauge</b>()</div></div>
 <div class="fn" id="gauge.gauge-2"><div class="sig"><b>gauge</b>(name: string, help: string)</div></div>
-<div class="fn" id="gauge.add"><div class="sig">def <b>add</b>(amount: decimal)</div></div>
+<div class="fn" id="gauge.add"><div class="sig">def <b>add</b>(amount: double)</div></div>
 <div class="fn" id="gauge.collect"><div class="sig">override def <b>collect</b>(into: list&lt;metric_sample&gt;)</div></div>
 <div class="fn" id="gauge.decrement"><div class="sig">def <b>decrement</b>()</div></div>
 <div class="fn" id="gauge.help"><div class="sig">override def <b>help</b>() : string</div></div>
@@ -188,11 +188,11 @@ busy.track {                                   // +1 while the block runs, -1 af
 <div class="fn" id="gauge.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
 <div class="fn" id="gauge.labels"><div class="sig">override def <b>labels</b>() : list&lt;string&gt;</div></div>
 <div class="fn" id="gauge.name"><div class="sig">override def <b>name</b>() : string</div></div>
-<div class="fn" id="gauge.put"><div class="sig">def <b>put</b>(value: decimal)</div></div>
+<div class="fn" id="gauge.put"><div class="sig">def <b>put</b>(value: double)</div></div>
 <div class="fn" id="gauge.set_to_current_time"><div class="sig">def <b>set_to_current_time</b>()</div><p>the seconds since 1970 now</p></div>
-<div class="fn" id="gauge.subtract"><div class="sig">def <b>subtract</b>(amount: decimal)</div></div>
+<div class="fn" id="gauge.subtract"><div class="sig">def <b>subtract</b>(amount: double)</div></div>
 <div class="fn" id="gauge.track"><div class="sig">def <b>track</b>(work: ()())</div><p>+1 for as long as <code>work</code> runs (-1 after it, also when it throws)</p></div>
-<div class="fn" id="gauge.value"><div class="sig">def <b>value</b>() : decimal</div><p>the value now</p></div>
+<div class="fn" id="gauge.value"><div class="sig">def <b>value</b>() : double</div><p>the value now</p></div>
 </div>
 </section>
 <section class="type" id="gauge_vec">
@@ -229,21 +229,21 @@ took.time { handle(call); };                                    // the seconds a
 <div class="code"><pre class="sharp">Go comparison: prometheus.Histogram; Java: Micrometer&#x27;s DistributionSummary / Timer with histogram buckets.</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="histogram.histogram"><div class="sig"><b>histogram</b>()</div><p>a histogram with the latency buckets, in no registry</p></div>
-<div class="fn" id="histogram.histogram-2"><div class="sig"><b>histogram</b>(buckets: decimal[])</div><p>a histogram with these buckets, in no registry (what a histogram_vec makes for each series)</p></div>
-<div class="fn" id="histogram.histogram-3"><div class="sig"><b>histogram</b>(name: string, help: string, buckets: decimal[])</div></div>
-<div class="fn" id="histogram.buckets"><div class="sig">def <b>buckets</b>() : decimal[]</div><p>the upper bounds of the buckets (without +Inf)</p></div>
+<div class="fn" id="histogram.histogram-2"><div class="sig"><b>histogram</b>(buckets: double[])</div><p>a histogram with these buckets, in no registry (what a histogram_vec makes for each series)</p></div>
+<div class="fn" id="histogram.histogram-3"><div class="sig"><b>histogram</b>(name: string, help: string, buckets: double[])</div></div>
+<div class="fn" id="histogram.buckets"><div class="sig">def <b>buckets</b>() : double[]</div><p>the upper bounds of the buckets (without +Inf)</p></div>
 <div class="fn" id="histogram.collect"><div class="sig">override def <b>collect</b>(into: list&lt;metric_sample&gt;)</div></div>
 <div class="fn" id="histogram.collect_labelled"><div class="sig">def <b>collect_labelled</b>(into: list&lt;metric_sample&gt;, names: list&lt;string&gt;, values: list&lt;string&gt;)</div><p>(for histogram_vec) the readings of this histogram, each carrying the labels given</p></div>
-<div class="fn" id="histogram.count"><div class="sig">def <b>count</b>() : _int64</div><p>how many observations there have been</p></div>
-<div class="fn" id="histogram.exponential"><div class="sig">static def <b>exponential</b>(start: decimal, factor: decimal, count: _int64) : decimal[]</div><p><code>count</code> buckets: start, start * factor, start * factor * factor ...</p></div>
+<div class="fn" id="histogram.count"><div class="sig">def <b>count</b>() : long</div><p>how many observations there have been</p></div>
+<div class="fn" id="histogram.exponential"><div class="sig">static def <b>exponential</b>(start: double, factor: double, count: long) : double[]</div><p><code>count</code> buckets: start, start * factor, start * factor * factor ...</p></div>
 <div class="fn" id="histogram.help"><div class="sig">override def <b>help</b>() : string</div></div>
 <div class="fn" id="histogram.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
 <div class="fn" id="histogram.labels"><div class="sig">override def <b>labels</b>() : list&lt;string&gt;</div></div>
-<div class="fn" id="histogram.latency"><div class="sig">static def <b>latency</b>() : decimal[]</div><p>the usual latency buckets, in seconds: 0.005 0.01 0.025 0.05 0.1 0.25 0.5 1 2.5 5 10</p></div>
-<div class="fn" id="histogram.linear"><div class="sig">static def <b>linear</b>(start: decimal, width: decimal, count: _int64) : decimal[]</div><p><code>count</code> buckets: start, start + width, start + 2 * width ...</p></div>
+<div class="fn" id="histogram.latency"><div class="sig">static def <b>latency</b>() : double[]</div><p>the usual latency buckets, in seconds: 0.005 0.01 0.025 0.05 0.1 0.25 0.5 1 2.5 5 10</p></div>
+<div class="fn" id="histogram.linear"><div class="sig">static def <b>linear</b>(start: double, width: double, count: long) : double[]</div><p><code>count</code> buckets: start, start + width, start + 2 * width ...</p></div>
 <div class="fn" id="histogram.name"><div class="sig">override def <b>name</b>() : string</div></div>
-<div class="fn" id="histogram.observe"><div class="sig">def <b>observe</b>(value: decimal)</div><p>one observation (NaN is left out)</p></div>
-<div class="fn" id="histogram.sum"><div class="sig">def <b>sum</b>() : decimal</div><p>the sum of the observations</p></div>
+<div class="fn" id="histogram.observe"><div class="sig">def <b>observe</b>(value: double)</div><p>one observation (NaN is left out)</p></div>
+<div class="fn" id="histogram.sum"><div class="sig">def <b>sum</b>() : double</div><p>the sum of the observations</p></div>
 <div class="fn" id="histogram.time"><div class="sig">def <b>time</b>(work: ()())</div><p>run <code>work</code> and observe how many seconds it took (also when it throws)</p></div>
 </div>
 </section>
@@ -252,7 +252,7 @@ took.time { handle(call); };                                    // the seconds a
 <p class="meta"><code>: metric_family</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/metric_vec.sharp">source</a></p>
 <p>A HISTOGRAM WITH LABELS: one histogram (the same buckets) for each combination of label values (see counter_vec)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="histogram_vec.histogram_vec"><div class="sig"><b>histogram_vec</b>(name: string, help: string, label_names: string[], buckets: decimal[])</div></div>
+<div class="fn" id="histogram_vec.histogram_vec"><div class="sig"><b>histogram_vec</b>(name: string, help: string, label_names: string[], buckets: double[])</div></div>
 <div class="fn" id="histogram_vec.collect"><div class="sig">override def <b>collect</b>(into: list&lt;metric_sample&gt;)</div></div>
 <div class="fn" id="histogram_vec.help"><div class="sig">override def <b>help</b>() : string</div></div>
 <div class="fn" id="histogram_vec.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
@@ -320,7 +320,7 @@ took.time { handle(call); };                                    // the seconds a
 <div class="fn" id="metric_rules.is_label_name"><div class="sig">static def <b>is_label_name</b>(name: string) : bool</div><p>is <code>name</code> a label name (letters, digits, &#x27;_&#x27;, not beginning with a digit or with &quot;__&quot;)?</p></div>
 <div class="fn" id="metric_rules.is_metric_name"><div class="sig">static def <b>is_metric_name</b>(name: string) : bool</div><p>is <code>name</code> a metric name (letters, digits, &#x27;_&#x27; and &#x27;:&#x27;, not beginning with a digit)?</p></div>
 <div class="fn" id="metric_rules.names_of"><div class="sig">static def <b>names_of</b>(items: string[]) : list&lt;string&gt;</div><p>the names of an array as a list</p></div>
-<div class="fn" id="metric_rules.number"><div class="sig">static def <b>number</b>(value: decimal) : string</div><p>A number as the exposition writes it: &quot;NaN&quot;, &quot;+Inf&quot;, &quot;-Inf&quot;, else the shortest text that reads back as the number (&quot;3&quot;, &quot;0.005&quot;, &quot;1e+21&quot;).</p></div>
+<div class="fn" id="metric_rules.number"><div class="sig">static def <b>number</b>(value: double) : string</div><p>A number as the exposition writes it: &quot;NaN&quot;, &quot;+Inf&quot;, &quot;-Inf&quot;, else the shortest text that reads back as the number (&quot;3&quot;, &quot;0.005&quot;, &quot;1e+21&quot;).</p></div>
 </div>
 </section>
 <section class="type" id="metric_sample">
@@ -330,9 +330,9 @@ took.time { handle(call); };                                    // the seconds a
 <div class="code"><pre class="sharp">http_request_duration_seconds_bucket{route=&quot;/users/{id}&quot;,le=&quot;0.5&quot;} 12
 ^ the family&#x27;s name + `suffix`        ^ label_names / label_values          ^ value</pre></div>
 <p><code>suffix</code> is &quot;&quot; for a counter and a gauge, &quot;_bucket&quot;, &quot;_sum&quot; and &quot;_count&quot; for a histogram, &quot;&quot; (with the label <code>quantile</code>), &quot;_sum&quot; and &quot;_count&quot; for a summary.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>suffix</code></td><td><code>string</code></td><td></td></tr><tr><td><code>label_names</code></td><td><code>list&lt;string&gt;</code></td><td></td></tr><tr><td><code>label_values</code></td><td><code>list&lt;string&gt;</code></td><td></td></tr><tr><td><code>value</code></td><td><code>decimal</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>suffix</code></td><td><code>string</code></td><td></td></tr><tr><td><code>label_names</code></td><td><code>list&lt;string&gt;</code></td><td></td></tr><tr><td><code>label_values</code></td><td><code>list&lt;string&gt;</code></td><td></td></tr><tr><td><code>value</code></td><td><code>double</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="metric_sample.metric_sample"><div class="sig"><b>metric_sample</b>(suffix: string, value: decimal)</div></div>
+<div class="fn" id="metric_sample.metric_sample"><div class="sig"><b>metric_sample</b>(suffix: string, value: double)</div></div>
 <div class="fn" id="metric_sample.label"><div class="sig">def <b>label</b>(name: string, text: string) : metric_sample</div><p>one more label; returns the sample</p></div>
 </div>
 </section>
@@ -348,12 +348,12 @@ took.time { handle(call); };                                    // the seconds a
 <div class="fn" id="metrics.gauge"><div class="sig">static def <b>gauge</b>(name: string, help: string) : gauge</div></div>
 <div class="fn" id="metrics.gauge_vec"><div class="sig">static def <b>gauge_vec</b>(name: string, help: string, label_names: string[]) : gauge_vec</div></div>
 <div class="fn" id="metrics.histogram"><div class="sig">static def <b>histogram</b>(name: string, help: string) : histogram</div></div>
-<div class="fn" id="metrics.histogram-2"><div class="sig">static def <b>histogram</b>(name: string, help: string, buckets: decimal[]) : histogram</div></div>
+<div class="fn" id="metrics.histogram-2"><div class="sig">static def <b>histogram</b>(name: string, help: string, buckets: double[]) : histogram</div></div>
 <div class="fn" id="metrics.histogram_vec"><div class="sig">static def <b>histogram_vec</b>(name: string, help: string, label_names: string[]) : histogram_vec</div></div>
-<div class="fn" id="metrics.histogram_vec-2"><div class="sig">static def <b>histogram_vec</b>(name: string, help: string, label_names: string[], buckets: decimal[]) : histogram_vec</div></div>
+<div class="fn" id="metrics.histogram_vec-2"><div class="sig">static def <b>histogram_vec</b>(name: string, help: string, label_names: string[], buckets: double[]) : histogram_vec</div></div>
 <div class="fn" id="metrics.summary"><div class="sig">static def <b>summary</b>(name: string, help: string) : summary</div></div>
-<div class="fn" id="metrics.summary-2"><div class="sig">static def <b>summary</b>(name: string, help: string, quantiles: decimal[]) : summary</div></div>
-<div class="fn" id="metrics.summary_vec"><div class="sig">static def <b>summary_vec</b>(name: string, help: string, label_names: string[], quantiles: decimal[]) : summary_vec</div></div>
+<div class="fn" id="metrics.summary-2"><div class="sig">static def <b>summary</b>(name: string, help: string, quantiles: double[]) : summary</div></div>
+<div class="fn" id="metrics.summary_vec"><div class="sig">static def <b>summary_vec</b>(name: string, help: string, label_names: string[], quantiles: double[]) : summary_vec</div></div>
 </div>
 </section>
 <section class="type" id="metrics_exception">
@@ -417,9 +417,9 @@ sharp_hardware_threads                      processors the machine has</pre></di
 <p>WHAT IS NOT THERE, and why: the VM keeps no list of its fibers and threads that a program can ask for (so there is no fiber count - the Linux thread count is the system&#x27;s), and the telemetry of runtime/telemetry is a build option of the VM that writes a file when the program ends. On a system a figure is &quot;Linux&quot; or &quot;Windows&quot; only, the metric is left out, not written as 0 - a missing series is honest, a 0 is a lie. Reading /proc is done on every scrape (a few small files).</p>
 <div class="code"><pre class="sharp">Go comparison: collectors.NewProcessCollector and NewGoCollector.</pre></div>
 <h3>Functions</h3><div>
-<div class="fn" id="process_metrics.cpu_seconds"><div class="sig">static def <b>cpu_seconds</b>() : decimal</div><p>CPU seconds of the process (user + system); -1 where the system gives no answer</p></div>
+<div class="fn" id="process_metrics.cpu_seconds"><div class="sig">static def <b>cpu_seconds</b>() : double</div><p>CPU seconds of the process (user + system); -1 where the system gives no answer</p></div>
 <div class="fn" id="process_metrics.install"><div class="sig">static def <b>install</b>(target: registry)</div><p>put the metrics above into <code>target</code> (a second call, for the same registry, does nothing)</p></div>
-<div class="fn" id="process_metrics.open_files"><div class="sig">static def <b>open_files</b>() : decimal</div><p>how many files and sockets the process has open (Linux); -1 elsewhere</p></div>
+<div class="fn" id="process_metrics.open_files"><div class="sig">static def <b>open_files</b>() : double</div><p>how many files and sockets the process has open (Linux); -1 elsewhere</p></div>
 </div>
 </section>
 <section class="type" id="quantile_digest">
@@ -434,15 +434,15 @@ digest.quantile(0.99)</pre></div>
 <div class="code"><pre class="sharp">Reference: Dunning and Ertl, &quot;Computing Extremely Accurate Quantiles Using t-Digests&quot; (the merging digest).
 Prometheus&#x27; own summaries use a CKMS sketch; this one answers the same questions.</pre></div>
 <h3>Functions</h3><div>
-<div class="fn" id="quantile_digest.quantile_digest"><div class="sig"><b>quantile_digest</b>(compression: decimal)</div><p>a digest of <code>compression</code> (the error and the memory: 100 is the usual; 20 to 1000 are allowed)</p></div>
-<div class="fn" id="quantile_digest.add"><div class="sig">def <b>add</b>(value: decimal)</div><p>one more value (NaN is left out)</p></div>
+<div class="fn" id="quantile_digest.quantile_digest"><div class="sig"><b>quantile_digest</b>(compression: double)</div><p>a digest of <code>compression</code> (the error and the memory: 100 is the usual; 20 to 1000 are allowed)</p></div>
+<div class="fn" id="quantile_digest.add"><div class="sig">def <b>add</b>(value: double)</div><p>one more value (NaN is left out)</p></div>
 <div class="fn" id="quantile_digest.clear"><div class="sig">def <b>clear</b>()</div><p>forget everything</p></div>
-<div class="fn" id="quantile_digest.count"><div class="sig">def <b>count</b>() : decimal</div><p>how many values were added (not the number of points kept)</p></div>
+<div class="fn" id="quantile_digest.count"><div class="sig">def <b>count</b>() : double</div><p>how many values were added (not the number of points kept)</p></div>
 <div class="fn" id="quantile_digest.flush"><div class="sig">def <b>flush</b>()</div><p>the buffered values and the points are merged into at most about compression / 2 points (the k-scale of the merging digest)</p></div>
 <div class="fn" id="quantile_digest.is_empty"><div class="sig">def <b>is_empty</b>() : bool</div></div>
 <div class="fn" id="quantile_digest.merge"><div class="sig">def <b>merge</b>(other: quantile_digest)</div><p>every point of <code>other</code> is added here (how the windows of a summary are put together)</p></div>
-<div class="fn" id="quantile_digest.points"><div class="sig">def <b>points</b>() : _int64</div><p>how many points are kept right now - never more than about twice the compression</p></div>
-<div class="fn" id="quantile_digest.quantile"><div class="sig">def <b>quantile</b>(q: decimal) : decimal</div><p>The value that <code>q</code> (0 to 1) of what was added lies at or below: 0.5 the median, 0.99 the 99th percentile. NaN when nothing was added. Throws metrics_exception for a q outside 0 to 1.</p></div>
+<div class="fn" id="quantile_digest.points"><div class="sig">def <b>points</b>() : long</div><p>how many points are kept right now - never more than about twice the compression</p></div>
+<div class="fn" id="quantile_digest.quantile"><div class="sig">def <b>quantile</b>(q: double) : double</div><p>The value that <code>q</code> (0 to 1) of what was added lies at or below: 0.5 the median, 0.99 the 99th percentile. NaN when nothing was added. Throws metrics_exception for a q outside 0 to 1.</p></div>
 </div>
 </section>
 <section class="type" id="registry">
@@ -460,7 +460,7 @@ by_route := reg.counter_vec(&quot;answers_total&quot;, &quot;Answers given.&quot
 <h3>Functions</h3><div>
 <div class="fn" id="registry.registry"><div class="sig"><b>registry</b>()</div><p>an empty registry</p></div>
 <div class="fn" id="registry.counter"><div class="sig">def <b>counter</b>(name: string, help: string) : counter</div></div>
-<div class="fn" id="registry.counter_func"><div class="sig">def <b>counter_func</b>(name: string, help: string, read: ()(decimal))</div><p>a counter that is <code>read</code> when scraped (the number must only go up)</p></div>
+<div class="fn" id="registry.counter_func"><div class="sig">def <b>counter_func</b>(name: string, help: string, read: ()(double))</div><p>a counter that is <code>read</code> when scraped (the number must only go up)</p></div>
 <div class="fn" id="registry.counter_vec"><div class="sig">def <b>counter_vec</b>(name: string, help: string, label_names: string[]) : counter_vec</div></div>
 <div class="fn" id="registry.custom"><div class="sig">def <b>custom</b>(name: string, help: string, kind: string, producer: (list&lt;metric_sample&gt;)()) : metric_family</div><p>a family whose samples <code>producer</code> adds when scraped (custom_family)</p></div>
 <div class="fn" id="registry.custom-2"><div class="sig">def <b>custom</b>(name: string, help: string, kind: string, label_names: list&lt;string&gt;, producer: (list&lt;metric_sample&gt;)()) : metric_family</div><p>a family with labels: <code>producer</code> adds samples that carry the labels <code>label_names</code> (metric_sample.label)</p></div>
@@ -468,19 +468,19 @@ by_route := reg.counter_vec(&quot;answers_total&quot;, &quot;Answers given.&quot
 <div class="fn" id="registry.families"><div class="sig">def <b>families</b>() : list&lt;metric_family&gt;</div><p>every family, sorted by name</p></div>
 <div class="fn" id="registry.find"><div class="sig">def <b>find</b>(name: string) : metric_family?</div><p>the metric registered as <code>name</code>, or null</p></div>
 <div class="fn" id="registry.gauge"><div class="sig">def <b>gauge</b>(name: string, help: string) : gauge</div></div>
-<div class="fn" id="registry.gauge_func"><div class="sig">def <b>gauge_func</b>(name: string, help: string, read: ()(decimal))</div><p>a gauge that is <code>read</code> when scraped</p></div>
+<div class="fn" id="registry.gauge_func"><div class="sig">def <b>gauge_func</b>(name: string, help: string, read: ()(double))</div><p>a gauge that is <code>read</code> when scraped</p></div>
 <div class="fn" id="registry.gauge_vec"><div class="sig">def <b>gauge_vec</b>(name: string, help: string, label_names: string[]) : gauge_vec</div></div>
 <div class="fn" id="registry.histogram"><div class="sig">def <b>histogram</b>(name: string, help: string) : histogram</div><p>a histogram with the latency buckets (histogram.latency())</p></div>
-<div class="fn" id="registry.histogram-2"><div class="sig">def <b>histogram</b>(name: string, help: string, buckets: decimal[]) : histogram</div></div>
+<div class="fn" id="registry.histogram-2"><div class="sig">def <b>histogram</b>(name: string, help: string, buckets: double[]) : histogram</div></div>
 <div class="fn" id="registry.histogram_vec"><div class="sig">def <b>histogram_vec</b>(name: string, help: string, label_names: string[]) : histogram_vec</div></div>
-<div class="fn" id="registry.histogram_vec-2"><div class="sig">def <b>histogram_vec</b>(name: string, help: string, label_names: string[], buckets: decimal[]) : histogram_vec</div></div>
+<div class="fn" id="registry.histogram_vec-2"><div class="sig">def <b>histogram_vec</b>(name: string, help: string, label_names: string[], buckets: double[]) : histogram_vec</div></div>
 <div class="fn" id="registry.openmetrics"><div class="sig">def <b>openmetrics</b>() : string</div><p>the text of OpenMetrics 1.0 (exposition.sharp)</p></div>
 <div class="fn" id="registry.prometheus"><div class="sig">def <b>prometheus</b>() : string</div><p>the text of Prometheus exposition format 0.0.4 (exposition.sharp)</p></div>
 <div class="fn" id="registry.register"><div class="sig">def <b>register</b>(family: metric_family) : metric_family</div><p>put <code>family</code> in the registry (what the functions below do for a metric they make); throws metrics_exception when its name is taken</p></div>
 <div class="fn" id="registry.shared"><div class="sig">static def <b>shared</b>() : registry</div><p>the registry of the whole program (every function that says &quot;registry.shared()&quot; gets the same one)</p></div>
 <div class="fn" id="registry.summary"><div class="sig">def <b>summary</b>(name: string, help: string) : summary</div><p>a summary of the quantiles 0.5, 0.9 and 0.99</p></div>
-<div class="fn" id="registry.summary-2"><div class="sig">def <b>summary</b>(name: string, help: string, quantiles: decimal[]) : summary</div></div>
-<div class="fn" id="registry.summary_vec"><div class="sig">def <b>summary_vec</b>(name: string, help: string, label_names: string[], quantiles: decimal[]) : summary_vec</div></div>
+<div class="fn" id="registry.summary-2"><div class="sig">def <b>summary</b>(name: string, help: string, quantiles: double[]) : summary</div></div>
+<div class="fn" id="registry.summary_vec"><div class="sig">def <b>summary_vec</b>(name: string, help: string, label_names: string[], quantiles: double[]) : summary_vec</div></div>
 <div class="fn" id="registry.unregister"><div class="sig">def <b>unregister</b>(name: string) : bool</div><p>take the metric <code>name</code> out of the registry; false when there is none by that name</p></div>
 </div>
 </section>
@@ -488,7 +488,7 @@ by_route := reg.counter_vec(&quot;answers_total&quot;, &quot;Answers given.&quot
 <h2><span class="kind">class</span> request_timing</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/http_metrics.sharp">source</a></p>
 <p>when a request began and the route it is counted under: what the hooks of <code>attach</code> keep between before and after</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>owner</code></td><td><code>http_metrics?</code></td><td></td></tr><tr><td><code>began</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>method</code></td><td><code>string</code></td><td></td></tr><tr><td><code>route</code></td><td><code>string</code></td><td></td></tr><tr><td><code>finished</code></td><td><code>bool</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>owner</code></td><td><code>http_metrics?</code></td><td></td></tr><tr><td><code>began</code></td><td><code>long</code></td><td></td></tr><tr><td><code>method</code></td><td><code>string</code></td><td></td></tr><tr><td><code>route</code></td><td><code>string</code></td><td></td></tr><tr><td><code>finished</code></td><td><code>bool</code></td><td></td></tr></table></div>
 </section>
 <section class="type" id="series_entry">
 <h2><span class="kind">class</span> series_entry&lt;t base object&gt;</h2>
@@ -510,13 +510,13 @@ metrics_exception instead - for the test that must notice.</pre></div>
 <p>Looking a series up takes NO lock when it is there (a published, never-changed snapshot of the table is read through an atomic reference); making a series takes one. A snapshot is published again when the table has grown by an eighth, so making N series costs O(N) in all, not O(N squared); a series made since is found under the lock until the next publication. Hot paths keep the series in a variable (<code>ok := by_code.with(&quot;200&quot;)</code>) and skip even that.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="series_set.series_set"><div class="sig"><b>series_set</b>(names: list&lt;string&gt;, make: ()(t))</div></div>
-<div class="fn" id="series_set.dropped"><div class="sig">def <b>dropped</b>() : _int64</div><p>how many readings went to the &quot;overflow&quot; series because the cap was reached</p></div>
+<div class="fn" id="series_set.dropped"><div class="sig">def <b>dropped</b>() : long</div><p>how many readings went to the &quot;overflow&quot; series because the cap was reached</p></div>
 <div class="fn" id="series_set.entries"><div class="sig">def <b>entries</b>() : list&lt;series_entry&lt;t&gt; &gt;</div><p>every series, sorted by its label values (stable: a scrape reads the same order each time)</p></div>
 <div class="fn" id="series_set.label_names"><div class="sig">def <b>label_names</b>() : list&lt;string&gt;</div></div>
-<div class="fn" id="series_set.max_series"><div class="sig">def <b>max_series</b>() : _int64</div></div>
-<div class="fn" id="series_set.set_max_series"><div class="sig">def <b>set_max_series</b>(most: _int64)</div><p>how many series there can be (see above); a number below 1 throws</p></div>
+<div class="fn" id="series_set.max_series"><div class="sig">def <b>max_series</b>() : long</div></div>
+<div class="fn" id="series_set.set_max_series"><div class="sig">def <b>set_max_series</b>(most: long)</div><p>how many series there can be (see above); a number below 1 throws</p></div>
 <div class="fn" id="series_set.set_throw_on_overflow"><div class="sig">def <b>set_throw_on_overflow</b>(on: bool)</div></div>
-<div class="fn" id="series_set.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many series there are (the &quot;overflow&quot; one included)</p></div>
+<div class="fn" id="series_set.size"><div class="sig">def <b>size</b>() : long</div><p>how many series there are (the &quot;overflow&quot; one included)</p></div>
 <div class="fn" id="series_set.with"><div class="sig">def <b>with</b>(values: list&lt;string&gt;) : t</div><p>the series of these label values (as many as the metric has labels), made when it is new</p></div>
 <div class="fn" id="series_set.with-2"><div class="sig">def <b>with</b>(a: string) : t</div><p>the series of one label value: found without making a list or taking a lock when it exists</p></div>
 <div class="fn" id="series_set.with-3"><div class="sig">def <b>with</b>(a: string, b: string) : t</div></div>
@@ -536,21 +536,21 @@ took.quantile(0.99);                     // 0.99 of the observations were at or 
 <div class="code"><pre class="sharp">Go comparison: prometheus.Summary (its objectives, MaxAge, AgeBuckets); Java: Micrometer&#x27;s Timer with percentiles.</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="summary.summary"><div class="sig"><b>summary</b>()</div><p>a summary of the usual quantiles 0.5 0.9 0.99, in no registry</p></div>
-<div class="fn" id="summary.summary-2"><div class="sig"><b>summary</b>(quantiles: decimal[])</div></div>
-<div class="fn" id="summary.summary-3"><div class="sig"><b>summary</b>(name: string, help: string, quantiles: decimal[])</div></div>
-<div class="fn" id="summary.summary-4"><div class="sig"><b>summary</b>(name: string, help: string, quantiles: decimal[], window_ms: _int64, age_buckets: _int64, compression: decimal)</div><p>a summary with the whole window (<code>window_ms</code>, in <code>age_buckets</code> parts) and the digest&#x27;s <code>compression</code> said</p></div>
+<div class="fn" id="summary.summary-2"><div class="sig"><b>summary</b>(quantiles: double[])</div></div>
+<div class="fn" id="summary.summary-3"><div class="sig"><b>summary</b>(name: string, help: string, quantiles: double[])</div></div>
+<div class="fn" id="summary.summary-4"><div class="sig"><b>summary</b>(name: string, help: string, quantiles: double[], window_ms: long, age_buckets: long, compression: double)</div><p>a summary with the whole window (<code>window_ms</code>, in <code>age_buckets</code> parts) and the digest&#x27;s <code>compression</code> said</p></div>
 <div class="fn" id="summary.collect"><div class="sig">override def <b>collect</b>(into: list&lt;metric_sample&gt;)</div></div>
 <div class="fn" id="summary.collect_labelled"><div class="sig">def <b>collect_labelled</b>(into: list&lt;metric_sample&gt;, names: list&lt;string&gt;, values: list&lt;string&gt;)</div><p>(for summary_vec) the readings, each carrying the labels given</p></div>
-<div class="fn" id="summary.count"><div class="sig">def <b>count</b>() : _int64</div></div>
+<div class="fn" id="summary.count"><div class="sig">def <b>count</b>() : long</div></div>
 <div class="fn" id="summary.help"><div class="sig">override def <b>help</b>() : string</div></div>
 <div class="fn" id="summary.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
 <div class="fn" id="summary.labels"><div class="sig">override def <b>labels</b>() : list&lt;string&gt;</div></div>
 <div class="fn" id="summary.name"><div class="sig">override def <b>name</b>() : string</div></div>
-<div class="fn" id="summary.observe"><div class="sig">def <b>observe</b>(value: decimal)</div><p>one observation (NaN is left out)</p></div>
-<div class="fn" id="summary.quantile"><div class="sig">def <b>quantile</b>(q: decimal) : decimal</div><p>the estimate of quantile <code>q</code> (0 to 1) over the window; NaN when the window holds nothing</p></div>
-<div class="fn" id="summary.quantiles"><div class="sig">def <b>quantiles</b>() : decimal[]</div><p>the quantiles the exposition shows</p></div>
-<div class="fn" id="summary.set_clock"><div class="sig">def <b>set_clock</b>(milliseconds: ()(_int64))</div><p>the time in milliseconds (the system clock without saying): for tests</p></div>
-<div class="fn" id="summary.sum"><div class="sig">def <b>sum</b>() : decimal</div></div>
+<div class="fn" id="summary.observe"><div class="sig">def <b>observe</b>(value: double)</div><p>one observation (NaN is left out)</p></div>
+<div class="fn" id="summary.quantile"><div class="sig">def <b>quantile</b>(q: double) : double</div><p>the estimate of quantile <code>q</code> (0 to 1) over the window; NaN when the window holds nothing</p></div>
+<div class="fn" id="summary.quantiles"><div class="sig">def <b>quantiles</b>() : double[]</div><p>the quantiles the exposition shows</p></div>
+<div class="fn" id="summary.set_clock"><div class="sig">def <b>set_clock</b>(milliseconds: ()(long))</div><p>the time in milliseconds (the system clock without saying): for tests</p></div>
+<div class="fn" id="summary.sum"><div class="sig">def <b>sum</b>() : double</div></div>
 <div class="fn" id="summary.time"><div class="sig">def <b>time</b>(work: ()())</div><p>run <code>work</code> and observe how many seconds it took (also when it throws)</p></div>
 </div>
 </section>
@@ -559,7 +559,7 @@ took.quantile(0.99);                     // 0.99 of the observations were at or 
 <p class="meta"><code>: metric_family</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/metrics/metric_vec.sharp">source</a></p>
 <p>A SUMMARY WITH LABELS: one summary (the same quantiles) for each combination of label values (see counter_vec)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="summary_vec.summary_vec"><div class="sig"><b>summary_vec</b>(name: string, help: string, label_names: string[], quantiles: decimal[])</div></div>
+<div class="fn" id="summary_vec.summary_vec"><div class="sig"><b>summary_vec</b>(name: string, help: string, label_names: string[], quantiles: double[])</div></div>
 <div class="fn" id="summary_vec.collect"><div class="sig">override def <b>collect</b>(into: list&lt;metric_sample&gt;)</div></div>
 <div class="fn" id="summary_vec.help"><div class="sig">override def <b>help</b>() : string</div></div>
 <div class="fn" id="summary_vec.kind"><div class="sig">override def <b>kind</b>() : string</div></div>

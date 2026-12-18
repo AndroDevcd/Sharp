@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -127,15 +127,15 @@
 <p>Inside, the current value is an ordinary state&lt;decimal&gt; (<code>shown</code>) - so &quot;who rebuilds when it changes&quot; is the same machinery as for any state: the composables whose build() read it.</p>
 <p>An animated that is on its way is in one list (<code>running</code>). Once per turn of the host&#x27;s loop, step_all() works out where each of them is for the current time and writes that into its state, which rebuilds its readers. While the list is not empty the host keeps producing frames.</p>
 <p>Made with a composable&#x27;s own animated(...), it is remembered like a state: when a parent rebuilds and makes the composable again, the new animated takes over where the old one was - mid-flight included.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>value</code></td><td><code>decimal</code></td><td>where it is now.</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>value</code></td><td><code>double</code></td><td>where it is now.</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="animated.animated"><div class="sig"><b>animated</b>(first: decimal)</div></div>
-<div class="fn" id="animated.go"><div class="sig">def <b>go</b>(goal: decimal, duration: decimal)</div><p>glide to <code>goal</code> over <code>duration</code> seconds, starting from wherever it is now</p></div>
-<div class="fn" id="animated.jump"><div class="sig">def <b>jump</b>(goal: decimal)</div><p>be at <code>goal</code> at once, with no glide</p></div>
-<div class="fn" id="animated.moving"><div class="sig">def <b>moving</b>() : _int64</div><p>1 while it is on its way</p></div>
-<div class="fn" id="animated.step_all"><div class="sig">static def <b>step_all</b>(now: decimal) : _int64</div><p>Move every animated that is on its way to where it should be at time <code>now</code>. Returns 1 while any of them is still moving (the host then asks for another frame). Called once per turn of the host&#x27;s loop.</p></div>
+<div class="fn" id="animated.animated"><div class="sig"><b>animated</b>(first: double)</div></div>
+<div class="fn" id="animated.go"><div class="sig">def <b>go</b>(goal: double, duration: double)</div><p>glide to <code>goal</code> over <code>duration</code> seconds, starting from wherever it is now</p></div>
+<div class="fn" id="animated.jump"><div class="sig">def <b>jump</b>(goal: double)</div><p>be at <code>goal</code> at once, with no glide</p></div>
+<div class="fn" id="animated.moving"><div class="sig">def <b>moving</b>() : long</div><p>1 while it is on its way</p></div>
+<div class="fn" id="animated.step_all"><div class="sig">static def <b>step_all</b>(now: double) : long</div><p>Move every animated that is on its way to where it should be at time <code>now</code>. Returns 1 while any of them is still moving (the host then asks for another frame). Called once per turn of the host&#x27;s loop.</p></div>
 <div class="fn" id="animated.take_from"><div class="sig">override def <b>take_from</b>(other: state_cell)</div><p>take over from the animated this one replaces after a parent rebuilt: its value, and its glide if it is in one</p></div>
-<div class="fn" id="animated.target"><div class="sig">def <b>target</b>() : decimal</div><p>where it is heading - or resting, when it is not moving</p></div>
+<div class="fn" id="animated.target"><div class="sig">def <b>target</b>() : double</div><p>where it is heading - or resting, when it is not moving</p></div>
 </div>
 </section>
 <section class="type" id="fader">
@@ -155,16 +155,16 @@
 <p>The decision to fade is made by YOUR state turning; but a state change rebuilds the screen and makes a NEW fader. So the fader is <code>stateful</code>: the new one adopts the old one&#x27;s <code>amount</code>, finds it is not where it should be, and that difference is the animation. A fader that is new on the screen (nothing to adopt) starts where it should be, without animating.</p>
 <p>The content is built even while it is invisible - it has to exist to fade out, and building it is cheap. What is skipped while fully faded out is measuring, placing and painting it.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="fader.fader"><div class="sig"><b>fader</b>(visible: _int64)</div></div>
+<div class="fn" id="fader.fader"><div class="sig"><b>fader</b>(visible: long)</div></div>
 <div class="fn" id="fader.add"><div class="sig">def <b>add</b>(child: element) : fader</div><p>put a widget into the fading content</p></div>
 <div class="fn" id="fader.adopt"><div class="sig">override def <b>adopt</b>(old: behavior)</div></div>
 <div class="fn" id="fader.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
 <div class="fn" id="fader.content"><div class="sig">def <b>content</b>(block: ()()) : fader</div><p>the nested way to give it its content (scope.sharp)</p></div>
 <div class="fn" id="fader.keep_room"><div class="sig">def <b>keep_room</b>() : fader</div><p>keep its size while invisible, so the things around it do not move</p></div>
 <div class="fn" id="fader.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="fader.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="fader.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="fader.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
-<div class="fn" id="fader.time"><div class="sig">def <b>time</b>(duration: decimal) : fader</div><p>how long a fade takes, in seconds</p></div>
+<div class="fn" id="fader.time"><div class="sig">def <b>time</b>(duration: double) : fader</div><p>how long a fade takes, in seconds</p></div>
 </div>
 </section>
 <section class="type" id="glide">
@@ -182,14 +182,14 @@
 <p>A box with no past in a container that has one is NEW: it fades in and drops a few pixels into place. A row that is removed is simply gone - and the rows below glide up into the room it left.</p>
 <p>WHICH BOX IS &quot;THE SAME BOX&quot; after a rebuild is the reconciler&#x27;s business (reconciler.sharp): it matches by key first, then by position, and carries the memory over. So give rows a key - modifier().key(task.id) - or the row at position 3 is &quot;the same&quot; as whatever was at position 3 before, and nothing appears to move.</p>
 <p>(Compose: Modifier.animateItem() in lazy lists, animateContentSize(). Android: RecyclerView&#x27;s DefaultItemAnimator, LayoutTransition.)</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>TIME</code></td><td><code>decimal</code></td><td>how long a movement takes, in seconds</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>TIME</code></td><td><code>double</code></td><td>how long a movement takes, in seconds</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="glide.carry"><div class="sig">static def <b>carry</b>(fresh: view, before: view)</div><p>A rebuild made a new box for the same thing (the reconciler matched them): the new one takes over the old one&#x27;s past and any movement that was running, so nothing restarts and nothing jumps.</p></div>
-<div class="fn" id="glide.ease"><div class="sig">static def <b>ease</b>(through: decimal) : decimal</div><p>fast at first, settling at the end: 0..1 in, 0..1 out</p></div>
+<div class="fn" id="glide.ease"><div class="sig">static def <b>ease</b>(through: double) : double</div><p>fast at first, settling at the end: 0..1 in, 0..1 out</p></div>
 <div class="fn" id="glide.settle"><div class="sig">static def <b>settle</b>(top: view)</div><p>the host calls this when the tree has been laid out: every container that glides looks at its children</p></div>
-<div class="fn" id="glide.sized"><div class="sig">static def <b>sized</b>(box: view, target: decimal) : decimal</div><p>The height a box with animate_size() reports while it is being measured: <code>target</code> is what it really wants. The first time that is simply the answer. When the target changes, the height runs from what it is to the new target, and the tree is laid out again every frame until it gets there.</p></div>
-<div class="fn" id="glide.step"><div class="sig">static def <b>step</b>(clock: decimal) : _int64</div><p>move every gliding box on to where it should be at <code>clock</code>. Gives 1 while anything is still moving.</p></div>
-<div class="fn" id="glide.to"><div class="sig">static def <b>to</b>(box: view, aim_x: decimal, aim_y: decimal)</div><p>run the box&#x27;s shift from where it is now to (aim_x, aim_y)</p></div>
+<div class="fn" id="glide.sized"><div class="sig">static def <b>sized</b>(box: view, target: double) : double</div><p>The height a box with animate_size() reports while it is being measured: <code>target</code> is what it really wants. The first time that is simply the answer. When the target changes, the height runs from what it is to the new target, and the tree is laid out again every frame until it gets there.</p></div>
+<div class="fn" id="glide.step"><div class="sig">static def <b>step</b>(clock: double) : long</div><p>move every gliding box on to where it should be at <code>clock</code>. Gives 1 while anything is still moving.</p></div>
+<div class="fn" id="glide.to"><div class="sig">static def <b>to</b>(box: view, aim_x: double, aim_y: double)</div><p>run the box&#x27;s shift from where it is now to (aim_x, aim_y)</p></div>
 </div>
 </section>
 <section class="type" id="revealer">
@@ -206,13 +206,13 @@ animated_show(expanded.value) {
 <p>HOW IT WORKS: <code>progress</code> runs between 0 (gone) and 1 (fully there) towards what is wanted. The widget is as tall as its content times the progress, cuts the content off at its own edge, and paints it as solid as the progress. While the progress is on its way, the tree is laid out again every frame. The widget is <code>stateful</code>: a rebuild in the middle carries the progress on. The very first time it is simply open or closed - nothing animates when a screen first appears.</p>
 <p>The content is built even while it is hidden (it must still be there to shrink away). Keep heavy things out of it, or behind an <code>if</code> of their own.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="revealer.revealer"><div class="sig"><b>revealer</b>(visible: _int64, how: _int64)</div></div>
+<div class="fn" id="revealer.revealer"><div class="sig"><b>revealer</b>(visible: long, how: long)</div></div>
 <div class="fn" id="revealer.adopt"><div class="sig">override def <b>adopt</b>(old: behavior)</div></div>
 <div class="fn" id="revealer.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
-<div class="fn" id="revealer.clips"><div class="sig">override def <b>clips</b>() : _int64</div></div>
+<div class="fn" id="revealer.clips"><div class="sig">override def <b>clips</b>() : long</div></div>
 <div class="fn" id="revealer.content"><div class="sig">def <b>content</b>(block: ()()) : revealer</div></div>
 <div class="fn" id="revealer.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="revealer.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="revealer.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="revealer.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
 </div>
 </section>
@@ -227,11 +227,11 @@ animated_show(expanded.value) {
 <p>A row&#x27;s lag is the speed times how far the row is from the LEADING edge: content moving up leads with its top, so the rows near the bottom lag most; moving down it is the other way round. The lag is only painted (view.sway_y) - layout never hears of it, so nothing can end up in the wrong place when the movement stops.</p>
 <p>(iOS Messages has this feel; Android&#x27;s RecyclerView can be given it with an item animator and a scroll listener. Compose: per-item graphicsLayer translation driven by scroll velocity.)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="stagger.push"><div class="sig">def <b>push</b>(distance: decimal)</div><p>the content moved by <code>distance</code> pixels (positive: down)</p></div>
-<div class="fn" id="stagger.sway"><div class="sig">def <b>sway</b>(rows: view, top: decimal, tall: decimal)</div><p>Give every row of <code>rows</code> its lag for this frame. <code>top</code> and <code>tall</code> describe the visible window the rows scroll through. Called while the scrolling area is painted, before its rows are.</p></div>
+<div class="fn" id="stagger.push"><div class="sig">def <b>push</b>(distance: double)</div><p>the content moved by <code>distance</code> pixels (positive: down)</p></div>
+<div class="fn" id="stagger.sway"><div class="sig">def <b>sway</b>(rows: view, top: double, tall: double)</div><p>Give every row of <code>rows</code> its lag for this frame. <code>top</code> and <code>tall</code> describe the visible window the rows scroll through. Called while the scrolling area is painted, before its rows are.</p></div>
 </div>
 </section>
-<section class="type" id="constants"><h2>Constants</h2><div class="scroll"><table class="fields"><tr><td><code>SCROLL_PLAIN</code></td><td><code>_int64</code></td><td><code>0</code></td><td>everything moves as one rigid sheet</td></tr><tr><td><code>SCROLL_STAGGER</code></td><td><code>_int64</code></td><td><code>1</code></td><td>rows trail a little behind, so gaps open while moving and close when it stops</td></tr><tr><td><code>SHOW_EXPAND</code></td><td><code>_int64</code></td><td><code>0</code></td><td>it grows open from nothing (pushing what is below it down) and fades in</td></tr><tr><td><code>SHOW_FADE</code></td><td><code>_int64</code></td><td><code>1</code></td><td>it keeps its room and only fades</td></tr><tr><td><code>SHOW_SLIDE</code></td><td><code>_int64</code></td><td><code>2</code></td><td>it grows open, and the content rises into it from below</td></tr></table></div></section>
+<section class="type" id="constants"><h2>Constants</h2><div class="scroll"><table class="fields"><tr><td><code>SCROLL_PLAIN</code></td><td><code>long</code></td><td><code>0</code></td><td>everything moves as one rigid sheet</td></tr><tr><td><code>SCROLL_STAGGER</code></td><td><code>long</code></td><td><code>1</code></td><td>rows trail a little behind, so gaps open while moving and close when it stops</td></tr><tr><td><code>SHOW_EXPAND</code></td><td><code>long</code></td><td><code>0</code></td><td>it grows open from nothing (pushing what is below it down) and fades in</td></tr><tr><td><code>SHOW_FADE</code></td><td><code>long</code></td><td><code>1</code></td><td>it keeps its room and only fades</td></tr><tr><td><code>SHOW_SLIDE</code></td><td><code>long</code></td><td><code>2</code></td><td>it grows open, and the content rises into it from below</td></tr></table></div></section>
     </main>
 </div></div>
 <script src="search.js"></script>

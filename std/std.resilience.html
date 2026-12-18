@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -88,14 +88,14 @@
 reports.run({ -&gt; build_report(); });                        // bulkhead_full_exception when there is no room in time</pre></div>
 <p><code>wait_up_to(0)</code> (the default) refuses at once. Works from threads and fibers (it is a semaphore). The permit is given back when the call ends, however it ends. Stats: <code>active()</code>, <code>accepted()</code>, <code>rejected()</code>.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="bulkhead.bulkhead"><div class="sig"><b>bulkhead</b>(max_concurrent: _int64)</div></div>
-<div class="fn" id="bulkhead.accepted"><div class="sig">def <b>accepted</b>() : _int64</div></div>
-<div class="fn" id="bulkhead.active"><div class="sig">def <b>active</b>() : _int64</div></div>
+<div class="fn" id="bulkhead.bulkhead"><div class="sig"><b>bulkhead</b>(max_concurrent: long)</div></div>
+<div class="fn" id="bulkhead.accepted"><div class="sig">def <b>accepted</b>() : long</div></div>
+<div class="fn" id="bulkhead.active"><div class="sig">def <b>active</b>() : long</div></div>
 <div class="fn" id="bulkhead.call"><div class="sig">def <b>call</b>&lt;t&gt;(work: ()(t)) : t</div></div>
-<div class="fn" id="bulkhead.max_concurrent"><div class="sig">def <b>max_concurrent</b>() : _int64</div></div>
-<div class="fn" id="bulkhead.rejected"><div class="sig">def <b>rejected</b>() : _int64</div></div>
+<div class="fn" id="bulkhead.max_concurrent"><div class="sig">def <b>max_concurrent</b>() : long</div></div>
+<div class="fn" id="bulkhead.rejected"><div class="sig">def <b>rejected</b>() : long</div></div>
 <div class="fn" id="bulkhead.run"><div class="sig">def <b>run</b>(work: ()())</div></div>
-<div class="fn" id="bulkhead.wait_up_to"><div class="sig">def <b>wait_up_to</b>(milliseconds: _int64) : self</div><p>a call that finds no room waits up to this long (0: not at all)</p></div>
+<div class="fn" id="bulkhead.wait_up_to"><div class="sig">def <b>wait_up_to</b>(milliseconds: long) : self</div><p>a call that finds no room waits up to this long (0: not at all)</p></div>
 </div>
 </section>
 <section class="type" id="bulkhead_full_exception">
@@ -125,22 +125,22 @@ try {
 <div class="fn" id="circuit_breaker.circuit_breaker"><div class="sig"><b>circuit_breaker</b>(name: string)</div></div>
 <div class="fn" id="circuit_breaker.call"><div class="sig">def <b>call</b>&lt;t&gt;(work: ()(t)) : t</div><p>run <code>work</code> through the breaker and give its value</p></div>
 <div class="fn" id="circuit_breaker.failure_if"><div class="sig">def <b>failure_if</b>(which: (throwable)(bool)) : self</div><p>only exceptions this answers true for count as failures</p></div>
-<div class="fn" id="circuit_breaker.failure_rate"><div class="sig">def <b>failure_rate</b>(percent: decimal) : self</div><p>open when this percent (1-100) of the window failed</p></div>
+<div class="fn" id="circuit_breaker.failure_rate"><div class="sig">def <b>failure_rate</b>(percent: double) : self</div><p>open when this percent (1-100) of the window failed</p></div>
 <div class="fn" id="circuit_breaker.force_closed"><div class="sig">def <b>force_closed</b>()</div><p>closed, and nothing opens it until <code>reset</code> (calls are counted but not judged)</p></div>
 <div class="fn" id="circuit_breaker.force_open"><div class="sig">def <b>force_open</b>()</div><p>open at once, and stay open until <code>reset</code> or <code>force_closed</code> (no half open)</p></div>
-<div class="fn" id="circuit_breaker.minimum_calls"><div class="sig">def <b>minimum_calls</b>(calls: _int64) : self</div><p>the window must hold this many calls before the failure rate counts (at least 1)</p></div>
+<div class="fn" id="circuit_breaker.minimum_calls"><div class="sig">def <b>minimum_calls</b>(calls: long) : self</div><p>the window must hold this many calls before the failure rate counts (at least 1)</p></div>
 <div class="fn" id="circuit_breaker.name"><div class="sig">def <b>name</b>() : string</div></div>
 <div class="fn" id="circuit_breaker.on_event"><div class="sig">def <b>on_event</b>(told: (circuit_event)()) : self</div></div>
-<div class="fn" id="circuit_breaker.open_for"><div class="sig">def <b>open_for</b>(milliseconds: _int64) : self</div><p>stay open this long before a probe is allowed</p></div>
-<div class="fn" id="circuit_breaker.probes"><div class="sig">def <b>probes</b>(count: _int64) : self</div><p>how many probes may run at once in the half open state, and how many must succeed (at least 1)</p></div>
+<div class="fn" id="circuit_breaker.open_for"><div class="sig">def <b>open_for</b>(milliseconds: long) : self</div><p>stay open this long before a probe is allowed</p></div>
+<div class="fn" id="circuit_breaker.probes"><div class="sig">def <b>probes</b>(count: long) : self</div><p>how many probes may run at once in the half open state, and how many must succeed (at least 1)</p></div>
 <div class="fn" id="circuit_breaker.reset"><div class="sig">def <b>reset</b>()</div><p>closed, with an empty window and no pin; the totals stay</p></div>
 <div class="fn" id="circuit_breaker.run"><div class="sig">def <b>run</b>(work: ()())</div><p>run <code>work</code> through the breaker; circuit_open_exception when it is refused</p></div>
-<div class="fn" id="circuit_breaker.slow_after"><div class="sig">def <b>slow_after</b>(milliseconds: _int64) : self</div><p>a successful call that takes longer than this counts as a failure (0: off)</p></div>
+<div class="fn" id="circuit_breaker.slow_after"><div class="sig">def <b>slow_after</b>(milliseconds: long) : self</div><p>a successful call that takes longer than this counts as a failure (0: off)</p></div>
 <div class="fn" id="circuit_breaker.state"><div class="sig">def <b>state</b>() : circuit_state</div><p>the state now (an open breaker whose time is up reads as half open)</p></div>
 <div class="fn" id="circuit_breaker.stats"><div class="sig">def <b>stats</b>() : circuit_stats</div></div>
 <div class="fn" id="circuit_breaker.use_clock"><div class="sig">def <b>use_clock</b>(source: clock) : self</div></div>
-<div class="fn" id="circuit_breaker.window"><div class="sig">def <b>window</b>(calls: _int64) : self</div><p>how many calls the rolling window keeps (at least 1)</p></div>
-<div class="fn" id="circuit_breaker.window_ms"><div class="sig">def <b>window_ms</b>(milliseconds: _int64) : self</div><p>also forget outcomes older than this (0: by count only)</p></div>
+<div class="fn" id="circuit_breaker.window"><div class="sig">def <b>window</b>(calls: long) : self</div><p>how many calls the rolling window keeps (at least 1)</p></div>
+<div class="fn" id="circuit_breaker.window_ms"><div class="sig">def <b>window_ms</b>(milliseconds: long) : self</div><p>also forget outcomes older than this (0: by count only)</p></div>
 </div>
 </section>
 <section class="type" id="circuit_event">
@@ -156,9 +156,9 @@ try {
 <h2><span class="kind">class</span> circuit_open_exception</h2>
 <p class="meta"><code>base exception</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/circuit_breaker.sharp">source</a></p>
 <p>thrown by a circuit_breaker that is open (or half open and full of probes) instead of making the call</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>retry_after_ms</code></td><td><code>_int64</code></td><td>milliseconds until the breaker lets a probe through (0 when it is half open)</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>retry_after_ms</code></td><td><code>long</code></td><td>milliseconds until the breaker lets a probe through (0 when it is half open)</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="circuit_open_exception.circuit_open_exception"><div class="sig">public <b>circuit_open_exception</b>(message : string?, retry_after_ms: _int64) -&gt; base(message)</div></div>
+<div class="fn" id="circuit_open_exception.circuit_open_exception"><div class="sig">public <b>circuit_open_exception</b>(message : string?, retry_after_ms: long) -&gt; base(message)</div></div>
 </div>
 </section>
 <section class="type" id="circuit_state">
@@ -170,9 +170,9 @@ try {
 <h2><span class="kind">class</span> circuit_stats</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/circuit_breaker.sharp">source</a></p>
 <p>the numbers of a breaker at one moment</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>state</code></td><td><code>circuit_state</code></td><td></td></tr><tr><td><code>window_calls</code></td><td><code>_int64</code></td><td>calls in the window now</td></tr><tr><td><code>window_failures</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>failure_percent</code></td><td><code>decimal</code></td><td>failures / calls of the window, in percent (0 when empty)</td></tr><tr><td><code>total_successes</code></td><td><code>_int64</code></td><td>since the breaker was made (or reset)</td></tr><tr><td><code>total_failures</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>total_rejected</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>times_opened</code></td><td><code>_int64</code></td><td>how many times it went from closed or half open to open</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>state</code></td><td><code>circuit_state</code></td><td></td></tr><tr><td><code>window_calls</code></td><td><code>long</code></td><td>calls in the window now</td></tr><tr><td><code>window_failures</code></td><td><code>long</code></td><td></td></tr><tr><td><code>failure_percent</code></td><td><code>double</code></td><td>failures / calls of the window, in percent (0 when empty)</td></tr><tr><td><code>total_successes</code></td><td><code>long</code></td><td>since the breaker was made (or reset)</td></tr><tr><td><code>total_failures</code></td><td><code>long</code></td><td></td></tr><tr><td><code>total_rejected</code></td><td><code>long</code></td><td></td></tr><tr><td><code>times_opened</code></td><td><code>long</code></td><td>how many times it went from closed or half open to open</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="circuit_stats.circuit_stats"><div class="sig"><b>circuit_stats</b>(state: circuit_state, window_calls: _int64, window_failures: _int64, total_successes: _int64, total_failures: _int64, total_rejected: _int64, times_opened: _int64)</div></div>
+<div class="fn" id="circuit_stats.circuit_stats"><div class="sig"><b>circuit_stats</b>(state: circuit_state, window_calls: long, window_failures: long, total_successes: long, total_failures: long, total_rejected: long, times_opened: long)</div></div>
 </div>
 </section>
 <section class="type" id="hedge">
@@ -182,7 +182,7 @@ try {
 <div class="code"><pre class="sharp">reply := hedge.call(50, 3, { -&gt; replica.read(key); });          // a 2nd try after 50 ms, a 3rd after 100 ms: at most 3</pre></div>
 <p>Each try runs on a thread of its own; the first VALUE wins and the others are interrupted (see timeout_guard about what that means). A try that FAILS starts the next try at once (not after the delay); when every try failed, the exception of the last one is thrown. Only use it for work that is safe to run twice at the same time (a read, an idempotent request) and keep <code>max_tries</code> small: it multiplies the load.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="hedge.call"><div class="sig">static def <b>call</b>&lt;t&gt;(after_ms: _int64, max_tries: _int64, work: ()(t)) : t</div></div>
+<div class="fn" id="hedge.call"><div class="sig">static def <b>call</b>&lt;t&gt;(after_ms: long, max_tries: long, work: ()(t)) : t</div></div>
 <div class="fn" id="hedge.go"><div class="sig">static def <b>go</b>&lt;t&gt;(args: object[]) : int</div></div>
 </div>
 </section>
@@ -199,9 +199,9 @@ try {
 <h2><span class="kind">class</span> hedge_race&lt;t&gt;</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/time_limits.sharp">source</a></p>
 <p>what the tries of a hedged call share</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>won</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>value</code></td><td><code>t?</code></td><td></td></tr><tr><td><code>failures</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>last_problem</code></td><td><code>throwable?</code></td><td></td></tr><tr><td><code>gate</code></td><td><code></code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>won</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>value</code></td><td><code>t?</code></td><td></td></tr><tr><td><code>failures</code></td><td><code>long</code></td><td></td></tr><tr><td><code>last_problem</code></td><td><code>throwable?</code></td><td></td></tr><tr><td><code>gate</code></td><td><code></code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="hedge_race.hedge_race"><div class="sig"><b>hedge_race</b>(tries: _int64)</div></div>
+<div class="fn" id="hedge_race.hedge_race"><div class="sig"><b>hedge_race</b>(tries: long)</div></div>
 </div>
 </section>
 <section class="type" id="recording_sleeper">
@@ -216,8 +216,8 @@ sleeps.waits         // 100, 200, 400</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="recording_sleeper.recording_sleeper"><div class="sig"><b>recording_sleeper</b>()</div><p>a sleeper that only records</p></div>
 <div class="fn" id="recording_sleeper.recording_sleeper-2"><div class="sig"><b>recording_sleeper</b>(clock: manual_clock)</div><p>a sleeper that records and moves this clock</p></div>
-<div class="fn" id="recording_sleeper.pause"><div class="sig">override def <b>pause</b>(milliseconds: _int64)</div></div>
-<div class="fn" id="recording_sleeper.total"><div class="sig">def <b>total</b>() : _int64</div><p>the total of the waits</p></div>
+<div class="fn" id="recording_sleeper.pause"><div class="sig">override def <b>pause</b>(milliseconds: long)</div></div>
+<div class="fn" id="recording_sleeper.total"><div class="sig">def <b>total</b>() : long</div><p>the total of the waits</p></div>
 </div>
 </section>
 <section class="type" id="resilience_box">
@@ -246,32 +246,35 @@ sleeps.waits         // 100, 200, 400</pre></div>
 <p><code>times(n)</code> is the number of TRIES, the first included (times(1) never retries). The wait before try 2, 3, 4 ... is fixed(ms)                      ms, always linear(ms, cap)                ms, 2 ms, 3 ms ... up to cap exponential(ms, factor, cap)   ms, ms * factor, ms * factor^2 ... up to cap           (the default: 100, 2, 30000) then changed by the jitter (default none - always say <code>full</code> when many callers may fail together, or they all come back at once).</p>
 <p>WHEN IT STOPS. A try that works returns its value. A failure that <code>retry_if</code> refuses (default: any exception), the last try, or a wait that would take the total past <code>max_elapsed</code> (default: no limit): the LAST exception is rethrown as it was. The hook <code>on_retry</code> is told before each wait (attempt, delay, exception). <code>call_until(work, acceptable)</code> also retries a result that <code>acceptable</code> refuses, ending with retry_exhausted_exception when it never is.</p>
 <p>TIME is a <code>clock</code> (for max_elapsed) and a <code>sleeper</code> (for the waits); <code>use_clock</code> and <code>use_sleeper</code> let a test run a whole backoff without waiting. The random numbers are a seeded_random (<code>seed(n)</code> makes the jitter repeat).</p>
-<p>LIMITS. A try that hangs is not interrupted (wrap it in timeout_guard). Retrying something that is not safe to repeat (a payment) is the caller&#x27;s decision: <code>retry_if</code> is where to say so. A policy is not thread safe while it is being configured; once set up, <code>call</code> may be used by several threads (each call has its own count; the jitter&#x27;s random source is locked).</p>
+<p>LIMITS. A try that hangs is only stopped with per_try(ms) (each try at most ms, on a thread of its own as with timeout_guard). Retrying something that is not safe to repeat (a payment) is the caller&#x27;s decision: <code>retry_if</code> is where to say so. A policy is not thread safe while it is being configured; once set up, <code>call</code> may be used by several threads (each call has its own count; the jitter&#x27;s random source is locked).</p>
 <h3>Functions</h3><div>
 <div class="fn" id="retry.call"><div class="sig">def <b>call</b>&lt;t&gt;(work: ()(t)) : t</div><p>run <code>work</code> with this policy and give its value</p></div>
+<div class="fn" id="retry.call_keeping_limit"><div class="sig">def <b>call_keeping_limit</b>&lt;t&gt;(work: ()(t)) : t</div><p>as call, for work that keeps the per_try limit itself (an http request does): it is not put on a thread</p></div>
 <div class="fn" id="retry.call_until"><div class="sig">def <b>call_until</b>&lt;t&gt;(work: ()(t), acceptable: (t)(bool)) : t</div><p>like <code>call</code>, and a value <code>acceptable</code> says false for counts as a failure (retry_exhausted_exception when the last try&#x27;s is refused too)</p></div>
-<div class="fn" id="retry.exponential"><div class="sig">def <b>exponential</b>(first_ms: _int64, multiplier: decimal, cap_ms: _int64) : self</div></div>
-<div class="fn" id="retry.fixed"><div class="sig">def <b>fixed</b>(milliseconds: _int64) : self</div></div>
+<div class="fn" id="retry.exponential"><div class="sig">def <b>exponential</b>(first_ms: long, multiplier: double, cap_ms: long) : self</div></div>
+<div class="fn" id="retry.fixed"><div class="sig">def <b>fixed</b>(milliseconds: long) : self</div></div>
 <div class="fn" id="retry.jitter"><div class="sig">def <b>jitter</b>(choice: retry_jitter) : self</div></div>
-<div class="fn" id="retry.linear"><div class="sig">def <b>linear</b>(step_ms: _int64, cap_ms: _int64) : self</div></div>
-<div class="fn" id="retry.max_elapsed"><div class="sig">def <b>max_elapsed</b>(milliseconds: _int64) : self</div><p>give up when the waits would take the whole thing past this many milliseconds (0: no limit)</p></div>
+<div class="fn" id="retry.linear"><div class="sig">def <b>linear</b>(step_ms: long, cap_ms: long) : self</div></div>
+<div class="fn" id="retry.max_elapsed"><div class="sig">def <b>max_elapsed</b>(milliseconds: long) : self</div><p>give up when the waits would take the whole thing past this many milliseconds (0: no limit)</p></div>
 <div class="fn" id="retry.on_retry"><div class="sig">def <b>on_retry</b>(told: (retry_event)()) : self</div><p>told before each wait</p></div>
+<div class="fn" id="retry.per_try"><div class="sig">def <b>per_try</b>(milliseconds: long) : self</div><p>Each try may take at most this many milliseconds in all (0: no limit). In call() and run() a try that runs out is abandoned as timeout_guard abandons one (it runs on a thread of its own) and counts as a failure, timeout_exception; an http_service or @api client gives the limit to the request instead.</p></div>
+<div class="fn" id="retry.per_try_limit"><div class="sig">def <b>per_try_limit</b>() : long</div><p>the limit of one try in milliseconds (per_try), 0 when there is none</p></div>
 <div class="fn" id="retry.retry_if"><div class="sig">def <b>retry_if</b>(worth_it: (throwable)(bool)) : self</div><p>only exceptions this answers true for are tried again (default: all)</p></div>
 <div class="fn" id="retry.run"><div class="sig">def <b>run</b>(work: ()())</div><p>run <code>work</code> with this policy</p></div>
-<div class="fn" id="retry.seed"><div class="sig">def <b>seed</b>(value: _int64) : self</div><p>make the jitter repeat</p></div>
-<div class="fn" id="retry.times"><div class="sig">static def <b>times</b>(tries: _int64) : retry</div><p>a policy of <code>tries</code> tries in all (at least 1)</p></div>
+<div class="fn" id="retry.seed"><div class="sig">def <b>seed</b>(value: long) : self</div><p>make the jitter repeat</p></div>
+<div class="fn" id="retry.times"><div class="sig">static def <b>times</b>(tries: long) : retry</div><p>a policy of <code>tries</code> tries in all (at least 1)</p></div>
 <div class="fn" id="retry.use_clock"><div class="sig">def <b>use_clock</b>(source: clock) : self</div></div>
 <div class="fn" id="retry.use_sleeper"><div class="sig">def <b>use_sleeper</b>(choice: sleeper) : self</div></div>
-<div class="fn" id="retry.wait_after"><div class="sig">def <b>wait_after</b>(attempt: _int64) : _int64</div><p>the wait before try <code>attempt + 1</code>, after <code>attempt</code> tries failed, before jitter</p></div>
+<div class="fn" id="retry.wait_after"><div class="sig">def <b>wait_after</b>(attempt: long) : long</div><p>the wait before try <code>attempt + 1</code>, after <code>attempt</code> tries failed, before jitter</p></div>
 </div>
 </section>
 <section class="type" id="retry_event">
 <h2><span class="kind">class</span> retry_event</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/retry.sharp">source</a></p>
 <p>what a retry hook is told before each wait</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>attempt</code></td><td><code>_int64</code></td><td>the number of the try that just failed (1 for the first)</td></tr><tr><td><code>delay_ms</code></td><td><code>_int64</code></td><td>the milliseconds it will wait before the next try</td></tr><tr><td><code>problem</code></td><td><code>throwable</code></td><td>what went wrong</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>attempt</code></td><td><code>long</code></td><td>the number of the try that just failed (1 for the first)</td></tr><tr><td><code>delay_ms</code></td><td><code>long</code></td><td>the milliseconds it will wait before the next try</td></tr><tr><td><code>problem</code></td><td><code>throwable</code></td><td>what went wrong</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="retry_event.retry_event"><div class="sig"><b>retry_event</b>(attempt: _int64, delay_ms: _int64, problem: throwable)</div></div>
+<div class="fn" id="retry_event.retry_event"><div class="sig"><b>retry_event</b>(attempt: long, delay_ms: long, problem: throwable)</div></div>
 </div>
 </section>
 <section class="type" id="retry_exhausted_exception">
@@ -292,7 +295,7 @@ sleeps.waits         // 100, 200, 400</pre></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/retry.sharp">source</a></p>
 <p>how a wait between tries is spent: really (thread_sleeper) or, in a test, only written down (recording_sleeper)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="sleeper.pause"><div class="sig">def <b>pause</b>(milliseconds: _int64)</div></div>
+<div class="fn" id="sleeper.pause"><div class="sig">def <b>pause</b>(milliseconds: long)</div></div>
 </div>
 </section>
 <section class="type" id="thread_sleeper">
@@ -300,7 +303,7 @@ sleeps.waits         // 100, 200, 400</pre></div>
 <p class="meta"><code>: sleeper</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/resilience/retry.sharp">source</a></p>
 <p>waits by sleeping the thread</p>
 <h3>Functions</h3><div>
-<div class="fn" id="thread_sleeper.pause"><div class="sig">override def <b>pause</b>(milliseconds: _int64)</div></div>
+<div class="fn" id="thread_sleeper.pause"><div class="sig">override def <b>pause</b>(milliseconds: long)</div></div>
 </div>
 </section>
 <section class="type" id="timeout_guard">
@@ -310,9 +313,9 @@ sleeps.waits         // 100, 200, 400</pre></div>
 <div class="code"><pre class="sharp">page := timeout_guard.call(2000, { -&gt; download(url); });         // timeout_exception after 2 s</pre></div>
 <p>When the time is up the caller gets timeout_exception (std) and the worker thread is INTERRUPTED (thread.interrupt); a thread that is in a sleep or a wait stops at once, one that computes or sits in a blocking system call goes on until it looks - it is abandoned, not killed, and what it still does may happen after the exception. Give the work its own way to stop (a flag, a deadline) when that matters. An exception from the work is thrown to the caller as it is. The work runs on another thread: it must not use things that belong to the caller&#x27;s thread. For coroutines use <code>with_timeout</code> (std.io.coroutines) instead.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="timeout_guard.call"><div class="sig">static def <b>call</b>&lt;t&gt;(milliseconds: _int64, work: ()(t)) : t</div><p>run <code>work</code>, wait at most <code>milliseconds</code> for its value</p></div>
+<div class="fn" id="timeout_guard.call"><div class="sig">static def <b>call</b>&lt;t&gt;(milliseconds: long, work: ()(t)) : t</div><p>run <code>work</code>, wait at most <code>milliseconds</code> for its value</p></div>
 <div class="fn" id="timeout_guard.go"><div class="sig">static def <b>go</b>&lt;t&gt;(args: object[]) : int</div></div>
-<div class="fn" id="timeout_guard.run"><div class="sig">static def <b>run</b>(milliseconds: _int64, work: ()())</div><p>run <code>work</code>, wait at most <code>milliseconds</code> for it to end</p></div>
+<div class="fn" id="timeout_guard.run"><div class="sig">static def <b>run</b>(milliseconds: long, work: ()())</div><p>run <code>work</code>, wait at most <code>milliseconds</code> for it to end</p></div>
 </div>
 </section>
     </main>

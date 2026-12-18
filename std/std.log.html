@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -127,18 +127,18 @@ async_handler.block         the caller waits until there is room (the only polic
 <p>FLUSHING. <code>flush()</code> waits until every queued record is written and the handler behind is flushed. <code>close()</code> does that, ends the worker and closes the handler behind. The worker is a DAEMON thread: it does not keep the program alive, and a program that just ends loses what is still queued - call <code>close()</code> or <code>flush()</code> at the end, or <code>log.flush_on_exit()</code> (which does it for the default logger on every kind of ending). After close() a record is not queued; it is counted as dropped.</p>
 <p>THE WORKER WAITS BY SLEEPING one millisecond when the queue is empty, so a record waits at most about that long before it is written and an idle logger costs a thread that wakes a thousand times a second. A handler behind that throws does not stop the worker: the record is lost and counted in <code>failed()</code>.</p>
 <p>Java analogue: logback&#x27;s AsyncAppender (queueSize, discardingThreshold). Go: slog has none (people write one).</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>drop_newest</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>drop_oldest</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>block</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>drop_newest</code></td><td><code>long</code></td><td></td></tr><tr><td><code>drop_oldest</code></td><td><code>long</code></td><td></td></tr><tr><td><code>block</code></td><td><code>long</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="async_handler.async_handler"><div class="sig"><b>async_handler</b>(inner: log_handler, capacity: _int64)</div><p>a queue of <code>capacity</code> records in front of <code>inner</code>; drop_newest when it is full</p></div>
-<div class="fn" id="async_handler.async_handler-2"><div class="sig"><b>async_handler</b>(inner: log_handler, capacity: _int64, policy: _int64)</div></div>
+<div class="fn" id="async_handler.async_handler"><div class="sig"><b>async_handler</b>(inner: log_handler, capacity: long)</div><p>a queue of <code>capacity</code> records in front of <code>inner</code>; drop_newest when it is full</p></div>
+<div class="fn" id="async_handler.async_handler-2"><div class="sig"><b>async_handler</b>(inner: log_handler, capacity: long, policy: long)</div></div>
 <div class="fn" id="async_handler.close"><div class="sig">override def <b>close</b>()</div><p>write what is queued, stop the worker, close the handler behind. Closing twice is fine.</p></div>
 <div class="fn" id="async_handler.drain"><div class="sig">static def <b>drain</b>(args: object[]) : int</div><p>the thread: write batches until the handler is closed and the queue is empty</p></div>
-<div class="fn" id="async_handler.dropped"><div class="sig">def <b>dropped</b>() : _int64</div><p>how many records were dropped so far (queue full, or logged after close)</p></div>
-<div class="fn" id="async_handler.enabled"><div class="sig">override def <b>enabled</b>(level: _int64) : bool</div></div>
-<div class="fn" id="async_handler.failed"><div class="sig">def <b>failed</b>() : _int64</div><p>how many records the handler behind failed to write</p></div>
+<div class="fn" id="async_handler.dropped"><div class="sig">def <b>dropped</b>() : long</div><p>how many records were dropped so far (queue full, or logged after close)</p></div>
+<div class="fn" id="async_handler.enabled"><div class="sig">override def <b>enabled</b>(level: long) : bool</div></div>
+<div class="fn" id="async_handler.failed"><div class="sig">def <b>failed</b>() : long</div><p>how many records the handler behind failed to write</p></div>
 <div class="fn" id="async_handler.flush"><div class="sig">override def <b>flush</b>()</div><p>wait until everything queued so far is written, then flush the handler behind</p></div>
 <div class="fn" id="async_handler.handle"><div class="sig">override def <b>handle</b>(record: log_record)</div></div>
-<div class="fn" id="async_handler.queued"><div class="sig">def <b>queued</b>() : _int64</div><p>how many records wait right now</p></div>
+<div class="fn" id="async_handler.queued"><div class="sig">def <b>queued</b>() : long</div><p>how many records wait right now</p></div>
 </div>
 </section>
 <section class="type" id="attr">
@@ -158,20 +158,20 @@ async_handler.block         the caller waits until there is room (the only polic
 });</pre></div>
 <p>RULES. A key is any text (a handler quotes what needs it). A group with no attributes is left out. Attributes keep the order they were given, nothing is sorted or made unique: two attributes with one key are both written. A LAZY attribute is a function that is called once, by the logger, after it knows the level is enabled - a line that is dropped never calls it. Its own key is replaced by the key it was given. The function must not log.</p>
 <p>Go analogue: slog.Attr (String, Int, Bool, Duration, Time, Any, Group, LogValuer).</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>kind_text</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>kind_integer</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>kind_number</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>kind_flag</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>kind_duration</code></td><td><code>_int64</code></td><td>the value is a duration in nanoseconds (integer_value)</td></tr><tr><td><code>kind_time</code></td><td><code>_int64</code></td><td>the value is a time in milliseconds since 1970 (integer_value)</td></tr><tr><td><code>kind_error</code></td><td><code>_int64</code></td><td>text_value is the message of an exception, detail its stack trace (&quot;&quot; for none)</td></tr><tr><td><code>kind_group</code></td><td><code>_int64</code></td><td>children are the attributes of the group</td></tr><tr><td><code>kind_lazy</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>key</code></td><td><code>string</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>text_value</code></td><td><code>string</code></td><td></td></tr><tr><td><code>integer_value</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>number_value</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>detail</code></td><td><code>string</code></td><td></td></tr><tr><td><code>children</code></td><td><code>list&lt;attr&gt;?</code></td><td></td></tr><tr><td><code>source</code></td><td><code>()(attr)?</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>kind_text</code></td><td><code>long</code></td><td></td></tr><tr><td><code>kind_integer</code></td><td><code>long</code></td><td></td></tr><tr><td><code>kind_number</code></td><td><code>long</code></td><td></td></tr><tr><td><code>kind_flag</code></td><td><code>long</code></td><td></td></tr><tr><td><code>kind_duration</code></td><td><code>long</code></td><td>the value is a duration in nanoseconds (integer_value)</td></tr><tr><td><code>kind_time</code></td><td><code>long</code></td><td>the value is a time in milliseconds since 1970 (integer_value)</td></tr><tr><td><code>kind_error</code></td><td><code>long</code></td><td>text_value is the message of an exception, detail its stack trace (&quot;&quot; for none)</td></tr><tr><td><code>kind_group</code></td><td><code>long</code></td><td>children are the attributes of the group</td></tr><tr><td><code>kind_lazy</code></td><td><code>long</code></td><td></td></tr><tr><td><code>key</code></td><td><code>string</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>long</code></td><td></td></tr><tr><td><code>text_value</code></td><td><code>string</code></td><td></td></tr><tr><td><code>integer_value</code></td><td><code>long</code></td><td></td></tr><tr><td><code>number_value</code></td><td><code>double</code></td><td></td></tr><tr><td><code>detail</code></td><td><code>string</code></td><td></td></tr><tr><td><code>children</code></td><td><code>list&lt;attr&gt;?</code></td><td></td></tr><tr><td><code>source</code></td><td><code>()(attr)?</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="attr.attr"><div class="sig"><b>attr</b>(key: string, kind: _int64)</div></div>
+<div class="fn" id="attr.attr"><div class="sig"><b>attr</b>(key: string, kind: long)</div></div>
 <div class="fn" id="attr.elapsed"><div class="sig">static def <b>elapsed</b>(key: string, value: duration) : attr</div><p>a duration of <code>value</code></p></div>
 <div class="fn" id="attr.flag"><div class="sig">static def <b>flag</b>(key: string, value: bool) : attr</div><p>true or false</p></div>
 <div class="fn" id="attr.group"><div class="sig">static def <b>group</b>(key: string, items: list&lt;attr&gt;) : attr</div><p>nested attributes: written as <code>key</code>.name=... in text and as an object in json. Empty groups are left out.</p></div>
 <div class="fn" id="attr.group-2"><div class="sig">static def <b>group</b>(key: string, items: attr[]) : attr</div></div>
-<div class="fn" id="attr.integer"><div class="sig">static def <b>integer</b>(key: string, value: _int64) : attr</div><p>a whole number</p></div>
+<div class="fn" id="attr.integer"><div class="sig">static def <b>integer</b>(key: string, value: long) : attr</div><p>a whole number</p></div>
 <div class="fn" id="attr.is_empty_group"><div class="sig">def <b>is_empty_group</b>() : bool</div><p>true for a group that has nothing to write (no attributes, or only empty groups)</p></div>
 <div class="fn" id="attr.lazy"><div class="sig">static def <b>lazy</b>(key: string, make: ()(attr)) : attr</div><p>An attribute worked out when it is needed: <code>make</code> is called once, only when the line is written, and the attribute it returns is written under <code>key</code> whatever key it has itself.</p></div>
-<div class="fn" id="attr.millis"><div class="sig">static def <b>millis</b>(key: string, value: _int64) : attr</div><p>a duration of <code>value</code> milliseconds</p></div>
-<div class="fn" id="attr.moment"><div class="sig">static def <b>moment</b>(key: string, value: _int64) : attr</div><p>a time: <code>value</code> milliseconds since 1970-01-01T00:00:00Z</p></div>
-<div class="fn" id="attr.nanos"><div class="sig">static def <b>nanos</b>(key: string, value: _int64) : attr</div><p>a duration of <code>value</code> nanoseconds</p></div>
-<div class="fn" id="attr.number"><div class="sig">static def <b>number</b>(key: string, value: decimal) : attr</div><p>any number (not a whole one only)</p></div>
+<div class="fn" id="attr.millis"><div class="sig">static def <b>millis</b>(key: string, value: long) : attr</div><p>a duration of <code>value</code> milliseconds</p></div>
+<div class="fn" id="attr.moment"><div class="sig">static def <b>moment</b>(key: string, value: long) : attr</div><p>a time: <code>value</code> milliseconds since 1970-01-01T00:00:00Z</p></div>
+<div class="fn" id="attr.nanos"><div class="sig">static def <b>nanos</b>(key: string, value: long) : attr</div><p>a duration of <code>value</code> nanoseconds</p></div>
+<div class="fn" id="attr.number"><div class="sig">static def <b>number</b>(key: string, value: double) : attr</div><p>any number (not a whole one only)</p></div>
 <div class="fn" id="attr.problem"><div class="sig">static def <b>problem</b>(key: string, value: throwable) : attr</div><p>an exception: its message, and (for a handler that is asked to) its stack trace as <code>key</code>_stack</p></div>
 <div class="fn" id="attr.renamed"><div class="sig">def <b>renamed</b>(new_key: string) : attr</div><p>the same value under another key</p></div>
 <div class="fn" id="attr.resolve_all"><div class="sig">static def <b>resolve_all</b>(items: list&lt;attr&gt;) : list&lt;attr&gt;</div><p>a copy of the attributes of <code>items</code> with every lazy value worked out, groups too</p></div>
@@ -191,11 +191,11 @@ new slog(new console_handler().colors(false))             // no escape codes (a 
 <div class="fn" id="console_handler.console_handler-2"><div class="sig"><b>console_handler</b>(sink: text_writer)</div><p>any text_writer instead of the console (a string_writer in a test)</p></div>
 <div class="fn" id="console_handler.close"><div class="sig">override def <b>close</b>()</div></div>
 <div class="fn" id="console_handler.colors"><div class="sig">def <b>colors</b>(on: bool) : self</div><p>codes for colours (true) or none at all (false)</p></div>
-<div class="fn" id="console_handler.enabled"><div class="sig">override def <b>enabled</b>(level: _int64) : bool</div></div>
+<div class="fn" id="console_handler.enabled"><div class="sig">override def <b>enabled</b>(level: long) : bool</div></div>
 <div class="fn" id="console_handler.flush"><div class="sig">override def <b>flush</b>()</div></div>
 <div class="fn" id="console_handler.handle"><div class="sig">override def <b>handle</b>(record: log_record)</div></div>
 <div class="fn" id="console_handler.options"><div class="sig">def <b>options</b>() : format_options</div></div>
-<div class="fn" id="console_handler.set_level"><div class="sig">def <b>set_level</b>(level: _int64) : self</div></div>
+<div class="fn" id="console_handler.set_level"><div class="sig">def <b>set_level</b>(level: long) : self</div></div>
 </div>
 </section>
 <section class="type" id="format_options">
@@ -204,10 +204,10 @@ new slog(new console_handler().colors(false))             // no escape codes (a 
 <p>WHAT THE TEXT AND JSON HANDLERS LEAVE OUT OR CALL DIFFERENTLY: the choices of how a record becomes a line. Every setter returns the options, so they chain:</p>
 <div class="code"><pre class="sharp">h := new json_handler(sink);
 h.options().show_time(false).message_key(&quot;message&quot;).max_value_size(2000);</pre></div>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>with_time</code></td><td><code>bool</code></td><td>(public for the handlers)</td></tr><tr><td><code>time_name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>level_name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>message_name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>source_name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>with_stack</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>most_value</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>with_time</code></td><td><code>bool</code></td><td>(public for the handlers)</td></tr><tr><td><code>time_name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>level_name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>message_name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>source_name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>with_stack</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>most_value</code></td><td><code>long</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="format_options.level_key"><div class="sig">def <b>level_key</b>(name: string) : self</div></div>
-<div class="fn" id="format_options.max_value_size"><div class="sig">def <b>max_value_size</b>(bytes: _int64) : self</div><p>Cut every text value (and the message) longer than <code>bytes</code> bytes, at a character boundary, and end it with &quot;...&quot; (0: never cut, the default).</p></div>
+<div class="fn" id="format_options.max_value_size"><div class="sig">def <b>max_value_size</b>(bytes: long) : self</div><p>Cut every text value (and the message) longer than <code>bytes</code> bytes, at a character boundary, and end it with &quot;...&quot; (0: never cut, the default).</p></div>
 <div class="fn" id="format_options.message_key"><div class="sig">def <b>message_key</b>(name: string) : self</div></div>
 <div class="fn" id="format_options.show_time"><div class="sig">def <b>show_time</b>(on: bool) : self</div><p>write the time of the record (true, the default) or leave it out - for output that must be the same on every run</p></div>
 <div class="fn" id="format_options.source_key"><div class="sig">def <b>source_key</b>(name: string) : self</div></div>
@@ -222,11 +222,11 @@ h.options().show_time(false).message_key(&quot;message&quot;).max_value_size(200
 <h3>Functions</h3><div>
 <div class="fn" id="json_handler.json_handler"><div class="sig"><b>json_handler</b>(sink: text_writer)</div></div>
 <div class="fn" id="json_handler.close"><div class="sig">override def <b>close</b>()</div></div>
-<div class="fn" id="json_handler.enabled"><div class="sig">override def <b>enabled</b>(level: _int64) : bool</div></div>
+<div class="fn" id="json_handler.enabled"><div class="sig">override def <b>enabled</b>(level: long) : bool</div></div>
 <div class="fn" id="json_handler.flush"><div class="sig">override def <b>flush</b>()</div></div>
 <div class="fn" id="json_handler.handle"><div class="sig">override def <b>handle</b>(record: log_record)</div></div>
 <div class="fn" id="json_handler.options"><div class="sig">def <b>options</b>() : format_options</div><p>how lines look (time, keys, stack traces, the size of values)</p></div>
-<div class="fn" id="json_handler.set_level"><div class="sig">def <b>set_level</b>(level: _int64) : self</div><p>write records of <code>level</code> and above (log_level.info, the default)</p></div>
+<div class="fn" id="json_handler.set_level"><div class="sig">def <b>set_level</b>(level: long) : self</div><p>write records of <code>level</code> and above (log_level.info, the default)</p></div>
 </div>
 </section>
 <section class="type" id="level_filter">
@@ -236,13 +236,13 @@ h.options().show_time(false).message_key(&quot;message&quot;).max_value_size(200
 <div class="code"><pre class="sharp">quiet := new level_filter(new json_handler(file_writer), log_level.warn);
 quiet.set_level(log_level.debug);            // can be changed while the program runs</pre></div>
 <h3>Functions</h3><div>
-<div class="fn" id="level_filter.level_filter"><div class="sig"><b>level_filter</b>(inner: log_handler, least: _int64)</div></div>
+<div class="fn" id="level_filter.level_filter"><div class="sig"><b>level_filter</b>(inner: log_handler, least: long)</div></div>
 <div class="fn" id="level_filter.close"><div class="sig">override def <b>close</b>()</div></div>
-<div class="fn" id="level_filter.enabled"><div class="sig">override def <b>enabled</b>(level: _int64) : bool</div></div>
+<div class="fn" id="level_filter.enabled"><div class="sig">override def <b>enabled</b>(level: long) : bool</div></div>
 <div class="fn" id="level_filter.flush"><div class="sig">override def <b>flush</b>()</div></div>
-<div class="fn" id="level_filter.get_level"><div class="sig">def <b>get_level</b>() : _int64</div></div>
+<div class="fn" id="level_filter.get_level"><div class="sig">def <b>get_level</b>() : long</div></div>
 <div class="fn" id="level_filter.handle"><div class="sig">override def <b>handle</b>(record: log_record)</div></div>
-<div class="fn" id="level_filter.set_level"><div class="sig">def <b>set_level</b>(level: _int64) : self</div></div>
+<div class="fn" id="level_filter.set_level"><div class="sig">def <b>set_level</b>(level: long) : self</div></div>
 </div>
 </section>
 <section class="type" id="log">
@@ -262,7 +262,7 @@ log.flush_on_exit();</pre></div>
 <div class="fn" id="log.debug-2"><div class="sig">static def <b>debug</b>(message: string, items: attr[])</div></div>
 <div class="fn" id="log.debug-3"><div class="sig">static def <b>debug</b>(message: string, one: attr)</div></div>
 <div class="fn" id="log.default_logger"><div class="sig">static def <b>default_logger</b>() : slog</div><p>the default logger (a console logger when none was set)</p></div>
-<div class="fn" id="log.enabled"><div class="sig">static def <b>enabled</b>(level: _int64) : bool</div><p>true when the default logger would write a record of <code>level</code></p></div>
+<div class="fn" id="log.enabled"><div class="sig">static def <b>enabled</b>(level: long) : bool</div><p>true when the default logger would write a record of <code>level</code></p></div>
 <div class="fn" id="log.error"><div class="sig">static def <b>error</b>(message: string)</div></div>
 <div class="fn" id="log.error-2"><div class="sig">static def <b>error</b>(message: string, items: attr[])</div></div>
 <div class="fn" id="log.error-3"><div class="sig">static def <b>error</b>(message: string, one: attr)</div></div>
@@ -273,9 +273,9 @@ log.flush_on_exit();</pre></div>
 <div class="fn" id="log.info"><div class="sig">static def <b>info</b>(message: string)</div></div>
 <div class="fn" id="log.info-2"><div class="sig">static def <b>info</b>(message: string, items: attr[])</div></div>
 <div class="fn" id="log.info-3"><div class="sig">static def <b>info</b>(message: string, one: attr)</div></div>
-<div class="fn" id="log.json"><div class="sig">static def <b>json</b>(sink: text_writer, level: _int64) : slog</div><p>a logger of json lines to <code>sink</code> at level <code>level</code></p></div>
+<div class="fn" id="log.json"><div class="sig">static def <b>json</b>(sink: text_writer, level: long) : slog</div><p>a logger of json lines to <code>sink</code> at level <code>level</code></p></div>
 <div class="fn" id="log.set_default"><div class="sig">static def <b>set_default</b>(replacement: slog)</div><p>make <code>replacement</code> the default logger</p></div>
-<div class="fn" id="log.text"><div class="sig">static def <b>text</b>(sink: text_writer, level: _int64) : slog</div><p>a logger of logfmt lines to <code>sink</code> at level <code>level</code></p></div>
+<div class="fn" id="log.text"><div class="sig">static def <b>text</b>(sink: text_writer, level: long) : slog</div><p>a logger of logfmt lines to <code>sink</code> at level <code>level</code></p></div>
 <div class="fn" id="log.trace"><div class="sig">static def <b>trace</b>(message: string)</div></div>
 <div class="fn" id="log.trace-2"><div class="sig">static def <b>trace</b>(message: string, items: attr[])</div></div>
 <div class="fn" id="log.trace-3"><div class="sig">static def <b>trace</b>(message: string, one: attr)</div></div>
@@ -283,8 +283,8 @@ log.flush_on_exit();</pre></div>
 <div class="fn" id="log.warn-2"><div class="sig">static def <b>warn</b>(message: string, items: attr[])</div></div>
 <div class="fn" id="log.warn-3"><div class="sig">static def <b>warn</b>(message: string, one: attr)</div></div>
 <div class="fn" id="log.with"><div class="sig">static def <b>with</b>(items: attr[]) : slog</div><p>the default logger with <code>items</code> added to every record</p></div>
-<div class="fn" id="log.write"><div class="sig">static def <b>write</b>(level: _int64, message: string)</div><p>any level</p></div>
-<div class="fn" id="log.write-2"><div class="sig">static def <b>write</b>(level: _int64, message: string, items: attr[])</div></div>
+<div class="fn" id="log.write"><div class="sig">static def <b>write</b>(level: long, message: string)</div><p>any level</p></div>
+<div class="fn" id="log.write-2"><div class="sig">static def <b>write</b>(level: long, message: string, items: attr[])</div></div>
 </div>
 </section>
 <section class="type" id="log_context">
@@ -315,17 +315,17 @@ log.flush_on_exit();</pre></div>
 <p>THE WRITING OF LINES that the handlers share: escaping, times, durations, and the two line formats.</p>
 <p>TEXT (logfmt): <code>time=2026-12-10T09:30:00.123Z level=INFO msg=&quot;request done&quot; path=/users/7 user.name=ann took=12ms</code> A value is written as it is unless it is empty or has a space, an equals sign, a quote, a backslash, a control character or bytes that are not UTF-8: then it is in double quotes with \&quot; \\ \n \r \t \b \f and \u00XX for the other control characters (a byte that is not UTF-8 is written as �). Keys are quoted the same way. One record is ONE line: a newline inside a value is the two characters \n. JSON: <code>{&quot;time&quot;:&quot;2026-12-10T09:30:00.123Z&quot;,&quot;level&quot;:&quot;INFO&quot;,&quot;msg&quot;:&quot;request done&quot;,&quot;path&quot;:&quot;/users/7&quot;,&quot;user&quot;:{&quot;name&quot;:&quot;ann&quot;},&quot;took&quot;:12000000}</code> The same escapes, one object a line, the keys in the order time, level, msg, source, then the attributes in the order given. NaN and the infinities (not numbers in json) are written as the texts &quot;NaN&quot;, &quot;+Inf&quot;, &quot;-Inf&quot;. Characters above 127 are written as they are (UTF-8) when they are valid and as � when not.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="log_format.cut_point"><div class="sig">static def <b>cut_point</b>(data: _int8[], most: _int64) : _int64</div><p>where to cut <code>data</code> to at most <code>most</code> bytes without cutting a UTF-8 character in two</p></div>
-<div class="fn" id="log_format.duration_text"><div class="sig">static def <b>duration_text</b>(nanos: _int64) : string</div><p>a duration of <code>nanos</code> nanoseconds as Go writes it: &quot;0s&quot;, &quot;950ns&quot;, &quot;1.5ms&quot;, &quot;12us&quot;, &quot;2.5s&quot;, &quot;1m30s&quot;, &quot;2h0m0s&quot;, &quot;-3ms&quot;</p></div>
+<div class="fn" id="log_format.cut_point"><div class="sig">static def <b>cut_point</b>(data: char[], most: long) : long</div><p>where to cut <code>data</code> to at most <code>most</code> bytes without cutting a UTF-8 character in two</p></div>
+<div class="fn" id="log_format.duration_text"><div class="sig">static def <b>duration_text</b>(nanos: long) : string</div><p>a duration of <code>nanos</code> nanoseconds as Go writes it: &quot;0s&quot;, &quot;950ns&quot;, &quot;1.5ms&quot;, &quot;12us&quot;, &quot;2.5s&quot;, &quot;1m30s&quot;, &quot;2h0m0s&quot;, &quot;-3ms&quot;</p></div>
 <div class="fn" id="log_format.json_line"><div class="sig">static def <b>json_line</b>(record: log_record, options: format_options) : string</div><p>a record as one json object on one line, without the line end</p></div>
 <div class="fn" id="log_format.needs_quotes"><div class="sig">static def <b>needs_quotes</b>(value: string) : bool</div><p>true when <code>value</code> has to be quoted in a text line</p></div>
-<div class="fn" id="log_format.number_text"><div class="sig">static def <b>number_text</b>(value: decimal, json: bool) : string</div><p>a number as json: &quot;NaN&quot;, &quot;+Inf&quot;, &quot;-Inf&quot; are texts, the rest are numbers</p></div>
-<div class="fn" id="log_format.quote"><div class="sig">static def <b>quote</b>(buf: char_buffer, value: string, most: _int64)</div><p><code>value</code> as a json string with its quotes (also how a text line quotes), cut to <code>most</code> bytes (0: whole) with &quot;...&quot;</p></div>
-<div class="fn" id="log_format.rfc3339"><div class="sig">static def <b>rfc3339</b>(mills: _int64) : string</div><p>a time (milliseconds since 1970) as &quot;2026-12-10T09:30:00.123Z&quot;</p></div>
+<div class="fn" id="log_format.number_text"><div class="sig">static def <b>number_text</b>(value: double, json: bool) : string</div><p>a number as json: &quot;NaN&quot;, &quot;+Inf&quot;, &quot;-Inf&quot; are texts, the rest are numbers</p></div>
+<div class="fn" id="log_format.quote"><div class="sig">static def <b>quote</b>(buf: char_buffer, value: string, most: long)</div><p><code>value</code> as a json string with its quotes (also how a text line quotes), cut to <code>most</code> bytes (0: whole) with &quot;...&quot;</p></div>
+<div class="fn" id="log_format.rfc3339"><div class="sig">static def <b>rfc3339</b>(mills: long) : string</div><p>a time (milliseconds since 1970) as &quot;2026-12-10T09:30:00.123Z&quot;</p></div>
 <div class="fn" id="log_format.text_attrs"><div class="sig">static def <b>text_attrs</b>(buf: char_buffer, prefix: string, items: list&lt;attr&gt;, options: format_options)</div><p><code> key=value</code> for each attribute, groups with <code>prefix</code> and a point in front of the keys</p></div>
 <div class="fn" id="log_format.text_line"><div class="sig">static def <b>text_line</b>(record: log_record, options: format_options) : string</div><p>a record as one logfmt line, without the line end</p></div>
-<div class="fn" id="log_format.text_value"><div class="sig">static def <b>text_value</b>(buf: char_buffer, value: string, most: _int64)</div><p><code>value</code> for a text line: as it is, or quoted when it needs that</p></div>
-<div class="fn" id="log_format.utf8_length"><div class="sig">static def <b>utf8_length</b>(data: _int8[], at: _int64, end: _int64) : _int64</div><p>the length of the valid UTF-8 character that begins at <code>at</code> (1 .. 4), or 0 when the bytes there are not UTF-8</p></div>
+<div class="fn" id="log_format.text_value"><div class="sig">static def <b>text_value</b>(buf: char_buffer, value: string, most: long)</div><p><code>value</code> for a text line: as it is, or quoted when it needs that</p></div>
+<div class="fn" id="log_format.utf8_length"><div class="sig">static def <b>utf8_length</b>(data: char[], at: long, end: long) : long</div><p>the length of the valid UTF-8 character that begins at <code>at</code> (1 .. 4), or 0 when the bytes there are not UTF-8</p></div>
 </div>
 </section>
 <section class="type" id="log_handler">
@@ -340,7 +340,7 @@ h.set_level(log_level.debug);</pre></div>
 <p>Go analogue: slog.Handler (without WithAttrs / WithGroup, which the logger does itself).</p>
 <h3>Functions</h3><div>
 <div class="fn" id="log_handler.close"><div class="sig">def <b>close</b>()</div><p>flush and finish</p></div>
-<div class="fn" id="log_handler.enabled"><div class="sig">def <b>enabled</b>(level: _int64) : bool</div><p>true when a record of <code>level</code> would be written (a logger asks before it builds the record)</p></div>
+<div class="fn" id="log_handler.enabled"><div class="sig">def <b>enabled</b>(level: long) : bool</div><p>true when a record of <code>level</code> would be written (a logger asks before it builds the record)</p></div>
 <div class="fn" id="log_handler.flush"><div class="sig">def <b>flush</b>()</div><p>hand on everything that is held back</p></div>
 <div class="fn" id="log_handler.handle"><div class="sig">def <b>handle</b>(record: log_record)</div><p>write (or queue, or drop) the record</p></div>
 </div>
@@ -354,14 +354,14 @@ log_level.debug   -4       details for finding problems
 log_level.info     0       normal events worth noting
 log_level.warn     4       something is odd but the program goes on
 log_level.error    8       something failed</pre></div>
-<div class="code"><pre class="sharp">audit : _int64 = log_level.info + 2;            // &quot;INFO+2&quot;: a level between info and warn
+<div class="code"><pre class="sharp">audit : long = log_level.info + 2;            // &quot;INFO+2&quot;: a level between info and warn
 l.log(audit, &quot;user deleted&quot;, new attr[] { attr.text(&quot;user&quot;, &quot;ann&quot;) });</pre></div>
 <p>A handler writes the records at its level and above (info by default). The name of a level is the name of the usual level at or below it plus the distance (&quot;INFO+2&quot;, &quot;WARN+1&quot;; anything under debug counts from TRACE: &quot;TRACE+3&quot;) - and <code>log_level.of(&quot;info+2&quot;)</code> reads it back. (The numbers are Go&#x27;s log/slog numbers, with trace added.)</p>
 <p>This is not std.system&#x27;s <code>logger</code> (levels 0 .. 5, a pattern for the line): the two can live side by side.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>trace</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>debug</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>info</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>warn</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>error</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>off</code></td><td><code>_int64</code></td><td>a level for a handler that lets nothing through</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>trace</code></td><td><code>long</code></td><td></td></tr><tr><td><code>debug</code></td><td><code>long</code></td><td></td></tr><tr><td><code>info</code></td><td><code>long</code></td><td></td></tr><tr><td><code>warn</code></td><td><code>long</code></td><td></td></tr><tr><td><code>error</code></td><td><code>long</code></td><td></td></tr><tr><td><code>off</code></td><td><code>long</code></td><td>a level for a handler that lets nothing through</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="log_level.name"><div class="sig">static def <b>name</b>(level: _int64) : string</div><p>the name of a level: &quot;INFO&quot;, &quot;WARN&quot;, &quot;ERROR&quot;, &quot;INFO+2&quot;, &quot;TRACE+1&quot; ...</p></div>
-<div class="fn" id="log_level.of"><div class="sig">static def <b>of</b>(word: string) : _int64</div><p>The level with the given name, in any case: &quot;debug&quot;, &quot;WARN&quot;, &quot;warning&quot;, &quot;error&quot;, &quot;off&quot;, with an optional distance (&quot;info+2&quot;, &quot;warn-1&quot;), or a plain whole number (&quot;12&quot;). Throws illegal_argument_exception for anything else - for reading a level from a configuration file.</p></div>
+<div class="fn" id="log_level.name"><div class="sig">static def <b>name</b>(level: long) : string</div><p>the name of a level: &quot;INFO&quot;, &quot;WARN&quot;, &quot;ERROR&quot;, &quot;INFO+2&quot;, &quot;TRACE+1&quot; ...</p></div>
+<div class="fn" id="log_level.of"><div class="sig">static def <b>of</b>(word: string) : long</div><p>The level with the given name, in any case: &quot;debug&quot;, &quot;WARN&quot;, &quot;warning&quot;, &quot;error&quot;, &quot;off&quot;, with an optional distance (&quot;info+2&quot;, &quot;warn-1&quot;), or a plain whole number (&quot;12&quot;). Throws illegal_argument_exception for anything else - for reading a level from a configuration file.</p></div>
 </div>
 </section>
 <section class="type" id="log_record">
@@ -369,9 +369,9 @@ l.log(audit, &quot;user deleted&quot;, new attr[] { attr.text(&quot;user&quot;, 
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/log_record.sharp">source</a></p>
 <p>ONE LOG RECORD: what a logger hands a handler - the time (milliseconds since 1970), the level, the message, the attributes (lazy values already worked out; the attributes of <code>with()</code> and <code>group()</code> of the logger already in their groups) and, when the logger was asked for it, where it was logged from.</p>
 <p>Handlers only read a record. A record is made for each line that passes the level of the handler; do not keep the list of attributes and change it.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>time_ms</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>level</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>message</code></td><td><code>string</code></td><td></td></tr><tr><td><code>attrs</code></td><td><code>list&lt;attr&gt;</code></td><td></td></tr><tr><td><code>source</code></td><td><code>string</code></td><td>&quot;path:line&quot; of the call, or &quot;&quot; when the logger does not look it up</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>time_ms</code></td><td><code>long</code></td><td></td></tr><tr><td><code>level</code></td><td><code>long</code></td><td></td></tr><tr><td><code>message</code></td><td><code>string</code></td><td></td></tr><tr><td><code>attrs</code></td><td><code>list&lt;attr&gt;</code></td><td></td></tr><tr><td><code>source</code></td><td><code>string</code></td><td>&quot;path:line&quot; of the call, or &quot;&quot; when the logger does not look it up</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="log_record.log_record"><div class="sig"><b>log_record</b>(time_ms: _int64, level: _int64, message: string, attrs: list&lt;attr&gt;)</div></div>
+<div class="fn" id="log_record.log_record"><div class="sig"><b>log_record</b>(time_ms: long, level: long, message: string, attrs: list&lt;attr&gt;)</div></div>
 <div class="fn" id="log_record.with_attrs"><div class="sig">def <b>with_attrs</b>(other: list&lt;attr&gt;) : log_record</div><p>the same record with other attributes</p></div>
 </div>
 </section>
@@ -394,8 +394,8 @@ l.log(audit, &quot;user deleted&quot;, new attr[] { attr.text(&quot;user&quot;, 
 <div class="fn" id="multi_handler.multi_handler"><div class="sig"><b>multi_handler</b>()</div></div>
 <div class="fn" id="multi_handler.add"><div class="sig">def <b>add</b>(target: log_handler) : self</div><p>one more handler</p></div>
 <div class="fn" id="multi_handler.close"><div class="sig">override def <b>close</b>()</div></div>
-<div class="fn" id="multi_handler.count"><div class="sig">def <b>count</b>() : _int64</div></div>
-<div class="fn" id="multi_handler.enabled"><div class="sig">override def <b>enabled</b>(level: _int64) : bool</div></div>
+<div class="fn" id="multi_handler.count"><div class="sig">def <b>count</b>() : long</div></div>
+<div class="fn" id="multi_handler.enabled"><div class="sig">override def <b>enabled</b>(level: long) : bool</div></div>
 <div class="fn" id="multi_handler.flush"><div class="sig">override def <b>flush</b>()</div></div>
 <div class="fn" id="multi_handler.handle"><div class="sig">override def <b>handle</b>(record: log_record)</div></div>
 </div>
@@ -412,7 +412,7 @@ l.info(&quot;login&quot;, new attr[] { attr.text(&quot;user&quot;, &quot;ann&quo
 <h3>Functions</h3><div>
 <div class="fn" id="redacting_handler.redacting_handler"><div class="sig"><b>redacting_handler</b>(inner: log_handler)</div></div>
 <div class="fn" id="redacting_handler.close"><div class="sig">override def <b>close</b>()</div></div>
-<div class="fn" id="redacting_handler.enabled"><div class="sig">override def <b>enabled</b>(level: _int64) : bool</div></div>
+<div class="fn" id="redacting_handler.enabled"><div class="sig">override def <b>enabled</b>(level: long) : bool</div></div>
 <div class="fn" id="redacting_handler.flush"><div class="sig">override def <b>flush</b>()</div></div>
 <div class="fn" id="redacting_handler.handle"><div class="sig">override def <b>handle</b>(record: log_record)</div></div>
 <div class="fn" id="redacting_handler.is_secret"><div class="sig">def <b>is_secret</b>(key: string) : bool</div><p>true when a value under <code>key</code> is hidden</p></div>
@@ -435,16 +435,16 @@ l := new slog(new json_handler(sink));</pre></div>
 <p>Java analogue: logback&#x27;s RollingFileAppender (SizeAndTimeBasedRollingPolicy), Python&#x27;s RotatingFileHandler.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="rotating_writer.rotating_writer"><div class="sig"><b>rotating_writer</b>(path: string)</div><p>a rotating file at <code>path</code> (folders must exist); no rotation until by_size or daily is called</p></div>
-<div class="fn" id="rotating_writer.by_size"><div class="sig">def <b>by_size</b>(most_bytes: _int64, keep: _int64) : self</div><p>start a new file when a line would take this one past <code>most_bytes</code>; keep <code>keep</code> full files</p></div>
-<div class="fn" id="rotating_writer.clock"><div class="sig">def <b>clock</b>(now: ()(_int64)) : self</div><p>take the time from <code>now</code> (milliseconds since 1970) - for tests</p></div>
+<div class="fn" id="rotating_writer.by_size"><div class="sig">def <b>by_size</b>(most_bytes: long, keep: long) : self</div><p>start a new file when a line would take this one past <code>most_bytes</code>; keep <code>keep</code> full files</p></div>
+<div class="fn" id="rotating_writer.clock"><div class="sig">def <b>clock</b>(now: ()(long)) : self</div><p>take the time from <code>now</code> (milliseconds since 1970) - for tests</p></div>
 <div class="fn" id="rotating_writer.close"><div class="sig">override def <b>close</b>()</div></div>
-<div class="fn" id="rotating_writer.daily"><div class="sig">def <b>daily</b>(keep_days: _int64) : self</div><p>start a new file every day (UTC); keep the <code>keep_days</code> newest dated files (0: all)</p></div>
-<div class="fn" id="rotating_writer.date_name"><div class="sig">static def <b>date_name</b>(day_number: _int64) : string</div><p>the name of a day: &quot;2026-12-10&quot;</p></div>
+<div class="fn" id="rotating_writer.daily"><div class="sig">def <b>daily</b>(keep_days: long) : self</div><p>start a new file every day (UTC); keep the <code>keep_days</code> newest dated files (0: all)</p></div>
+<div class="fn" id="rotating_writer.date_name"><div class="sig">static def <b>date_name</b>(day_number: long) : string</div><p>the name of a day: &quot;2026-12-10&quot;</p></div>
 <div class="fn" id="rotating_writer.file_path"><div class="sig">def <b>file_path</b>() : string</div><p>the path given to the constructor</p></div>
 <div class="fn" id="rotating_writer.flush"><div class="sig">override def <b>flush</b>()</div></div>
 <div class="fn" id="rotating_writer.flush_each_line"><div class="sig">def <b>flush_each_line</b>(on: bool) : self</div><p>flush after every line (true, the default) or only on flush() and close()</p></div>
 <div class="fn" id="rotating_writer.write"><div class="sig">override def <b>write</b>(text: string)</div></div>
-<div class="fn" id="rotating_writer.write_char"><div class="sig">override def <b>write_char</b>(ch: _int64)</div></div>
+<div class="fn" id="rotating_writer.write_char"><div class="sig">override def <b>write_char</b>(ch: long)</div></div>
 <div class="fn" id="rotating_writer.write_line"><div class="sig">override def <b>write_line</b>(text: string)</div></div>
 </div>
 </section>
@@ -452,7 +452,7 @@ l := new slog(new json_handler(sink));</pre></div>
 <h2><span class="kind">class</span> sample_entry</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/log_wrappers.sharp">source</a></p>
 <p>the count of one repeated message inside sampling_handler</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>window_start</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>seen</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>held_back</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>window_start</code></td><td><code>long</code></td><td></td></tr><tr><td><code>seen</code></td><td><code>long</code></td><td></td></tr><tr><td><code>held_back</code></td><td><code>long</code></td><td></td></tr></table></div>
 </section>
 <section class="type" id="sampling_handler">
 <h2><span class="kind">class</span> sampling_handler</h2>
@@ -462,23 +462,23 @@ l := new slog(new json_handler(sink));</pre></div>
 calm.pass_from(log_level.error);                                      // (the default) errors are never thinned</pre></div>
 <p>Time is the time of the record. Records from <code>pass_from</code> upwards are always passed on. At most <code>most_kinds</code> kinds (1000 by default) are remembered; when there are more the memory is cleared, which lets the next records through again (and loses the counts) - a message that has a different text every time (an id in the message) is not thinned, keep ids in attributes. <code>dropped()</code> counts all the records held back.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="sampling_handler.sampling_handler"><div class="sig"><b>sampling_handler</b>(inner: log_handler, first: _int64, window_ms: _int64)</div></div>
+<div class="fn" id="sampling_handler.sampling_handler"><div class="sig"><b>sampling_handler</b>(inner: log_handler, first: long, window_ms: long)</div></div>
 <div class="fn" id="sampling_handler.close"><div class="sig">override def <b>close</b>()</div></div>
-<div class="fn" id="sampling_handler.dropped"><div class="sig">def <b>dropped</b>() : _int64</div><p>how many records were held back so far</p></div>
-<div class="fn" id="sampling_handler.enabled"><div class="sig">override def <b>enabled</b>(level: _int64) : bool</div></div>
+<div class="fn" id="sampling_handler.dropped"><div class="sig">def <b>dropped</b>() : long</div><p>how many records were held back so far</p></div>
+<div class="fn" id="sampling_handler.enabled"><div class="sig">override def <b>enabled</b>(level: long) : bool</div></div>
 <div class="fn" id="sampling_handler.flush"><div class="sig">override def <b>flush</b>()</div></div>
 <div class="fn" id="sampling_handler.handle"><div class="sig">override def <b>handle</b>(record: log_record)</div></div>
-<div class="fn" id="sampling_handler.pass_from"><div class="sig">def <b>pass_from</b>(level: _int64) : self</div><p>records of <code>level</code> and above are never thinned (log_level.error, the default)</p></div>
-<div class="fn" id="sampling_handler.remember"><div class="sig">def <b>remember</b>(most: _int64) : self</div><p>how many kinds of message are remembered at most</p></div>
+<div class="fn" id="sampling_handler.pass_from"><div class="sig">def <b>pass_from</b>(level: long) : self</div><p>records of <code>level</code> and above are never thinned (log_level.error, the default)</p></div>
+<div class="fn" id="sampling_handler.remember"><div class="sig">def <b>remember</b>(most: long) : self</div><p>how many kinds of message are remembered at most</p></div>
 </div>
 </section>
 <section class="type" id="seconds_text">
 <h2><span class="kind">class</span> seconds_text</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/log/log_format.sharp">source</a></p>
 <p>&quot;2026-09-21T14:13:20&quot; for a second (since 1970): kept by log_format so that it is worked out once a second</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>second</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>head</code></td><td><code>string</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>second</code></td><td><code>long</code></td><td></td></tr><tr><td><code>head</code></td><td><code>string</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="seconds_text.seconds_text"><div class="sig"><b>seconds_text</b>(second: _int64, head: string)</div></div>
+<div class="fn" id="seconds_text.seconds_text"><div class="sig"><b>seconds_text</b>(second: long, head: string)</div></div>
 </div>
 </section>
 <section class="type" id="slog">
@@ -502,7 +502,7 @@ each.group(&quot;db&quot;).error(&quot;query failed&quot;, caught);             
 <div class="fn" id="slog.debug"><div class="sig">def <b>debug</b>(message: string)</div></div>
 <div class="fn" id="slog.debug-2"><div class="sig">def <b>debug</b>(message: string, items: attr[])</div></div>
 <div class="fn" id="slog.debug-3"><div class="sig">def <b>debug</b>(message: string, one: attr)</div></div>
-<div class="fn" id="slog.enabled"><div class="sig">def <b>enabled</b>(level: _int64) : bool</div><p>true when a record of <code>level</code> would be written: ask before working out something costly for the message</p></div>
+<div class="fn" id="slog.enabled"><div class="sig">def <b>enabled</b>(level: long) : bool</div><p>true when a record of <code>level</code> would be written: ask before working out something costly for the message</p></div>
 <div class="fn" id="slog.error"><div class="sig">def <b>error</b>(message: string)</div></div>
 <div class="fn" id="slog.error-2"><div class="sig">def <b>error</b>(message: string, items: attr[])</div></div>
 <div class="fn" id="slog.error-3"><div class="sig">def <b>error</b>(message: string, one: attr)</div></div>
@@ -514,12 +514,12 @@ each.group(&quot;db&quot;).error(&quot;query failed&quot;, caught);             
 <div class="fn" id="slog.info"><div class="sig">def <b>info</b>(message: string)</div></div>
 <div class="fn" id="slog.info-2"><div class="sig">def <b>info</b>(message: string, items: attr[])</div></div>
 <div class="fn" id="slog.info-3"><div class="sig">def <b>info</b>(message: string, one: attr)</div></div>
-<div class="fn" id="slog.log"><div class="sig">def <b>log</b>(level: _int64, message: string)</div><p>write <code>message</code> at <code>level</code> (any number; see log_level)</p></div>
-<div class="fn" id="slog.log-2"><div class="sig">def <b>log</b>(level: _int64, message: string, items: attr[])</div></div>
-<div class="fn" id="slog.log-3"><div class="sig">def <b>log</b>(level: _int64, message: string, one: attr)</div></div>
-<div class="fn" id="slog.log-4"><div class="sig">def <b>log</b>(level: _int64, message: string, items: list&lt;attr&gt;)</div></div>
-<div class="fn" id="slog.log_problem"><div class="sig">def <b>log_problem</b>(level: _int64, message: string, problem: throwable)</div><p>an exception at any level</p></div>
-<div class="fn" id="slog.set_clock"><div class="sig">def <b>set_clock</b>(now: ()(_int64)) : self</div><p>take the time of records from <code>now</code> (milliseconds since 1970) instead of the clock - the same output on every run in a test</p></div>
+<div class="fn" id="slog.log"><div class="sig">def <b>log</b>(level: long, message: string)</div><p>write <code>message</code> at <code>level</code> (any number; see log_level)</p></div>
+<div class="fn" id="slog.log-2"><div class="sig">def <b>log</b>(level: long, message: string, items: attr[])</div></div>
+<div class="fn" id="slog.log-3"><div class="sig">def <b>log</b>(level: long, message: string, one: attr)</div></div>
+<div class="fn" id="slog.log-4"><div class="sig">def <b>log</b>(level: long, message: string, items: list&lt;attr&gt;)</div></div>
+<div class="fn" id="slog.log_problem"><div class="sig">def <b>log_problem</b>(level: long, message: string, problem: throwable)</div><p>an exception at any level</p></div>
+<div class="fn" id="slog.set_clock"><div class="sig">def <b>set_clock</b>(now: ()(long)) : self</div><p>take the time of records from <code>now</code> (milliseconds since 1970) instead of the clock - the same output on every run in a test</p></div>
 <div class="fn" id="slog.source_of_call"><div class="sig">static def <b>source_of_call</b>() : string</div><p>where the program called the logger: &quot;path:line&quot; of the innermost frame that is not in std.log; &quot;&quot; when the VM does not say</p></div>
 <div class="fn" id="slog.trace"><div class="sig">def <b>trace</b>(message: string)</div></div>
 <div class="fn" id="slog.trace-2"><div class="sig">def <b>trace</b>(message: string, items: attr[])</div></div>
@@ -547,9 +547,9 @@ old.warn(&quot;disk almost full&quot;);                      // -&gt; level=WARN
 <div class="fn" id="system_logger_bridge.attach"><div class="sig">static def <b>attach</b>(old: logger, structured: slog)</div><p>make <code>old</code> write into <code>structured</code> (see above for what changes in <code>old</code>)</p></div>
 <div class="fn" id="system_logger_bridge.close"><div class="sig">override def <b>close</b>()</div></div>
 <div class="fn" id="system_logger_bridge.flush"><div class="sig">override def <b>flush</b>()</div></div>
-<div class="fn" id="system_logger_bridge.level_of_word"><div class="sig">static def <b>level_of_word</b>(word: string) : _int64</div><p>the level of the old logger&#x27;s name for it (&quot;WARN&quot; -&gt; log_level.warn); info for a word that is not one</p></div>
+<div class="fn" id="system_logger_bridge.level_of_word"><div class="sig">static def <b>level_of_word</b>(word: string) : long</div><p>the level of the old logger&#x27;s name for it (&quot;WARN&quot; -&gt; log_level.warn); info for a word that is not one</p></div>
 <div class="fn" id="system_logger_bridge.write"><div class="sig">override def <b>write</b>(text: string)</div></div>
-<div class="fn" id="system_logger_bridge.write_char"><div class="sig">override def <b>write_char</b>(ch: _int64)</div></div>
+<div class="fn" id="system_logger_bridge.write_char"><div class="sig">override def <b>write_char</b>(ch: long)</div></div>
 <div class="fn" id="system_logger_bridge.write_line"><div class="sig">override def <b>write_line</b>(text: string)</div></div>
 </div>
 </section>
@@ -562,11 +562,11 @@ old.warn(&quot;disk almost full&quot;);                      // -&gt; level=WARN
 <h3>Functions</h3><div>
 <div class="fn" id="text_handler.text_handler"><div class="sig"><b>text_handler</b>(sink: text_writer)</div></div>
 <div class="fn" id="text_handler.close"><div class="sig">override def <b>close</b>()</div></div>
-<div class="fn" id="text_handler.enabled"><div class="sig">override def <b>enabled</b>(level: _int64) : bool</div></div>
+<div class="fn" id="text_handler.enabled"><div class="sig">override def <b>enabled</b>(level: long) : bool</div></div>
 <div class="fn" id="text_handler.flush"><div class="sig">override def <b>flush</b>()</div></div>
 <div class="fn" id="text_handler.handle"><div class="sig">override def <b>handle</b>(record: log_record)</div></div>
 <div class="fn" id="text_handler.options"><div class="sig">def <b>options</b>() : format_options</div><p>how lines look (time, keys, stack traces, the size of values)</p></div>
-<div class="fn" id="text_handler.set_level"><div class="sig">def <b>set_level</b>(level: _int64) : self</div><p>write records of <code>level</code> and above (log_level.info, the default)</p></div>
+<div class="fn" id="text_handler.set_level"><div class="sig">def <b>set_level</b>(level: long) : self</div><p>write records of <code>level</code> and above (log_level.info, the default)</p></div>
 </div>
 </section>
     </main>

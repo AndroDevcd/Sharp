@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="index.html"><img class="on-light" src="logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="index.html">Home</a>
       <a href="guide/index.html">Guide</a>
@@ -51,9 +51,9 @@ sdb [options]                                       the program that sdb.json na
 <h2 id="the-two-views">The two views</h2>
 <p><b>The full-screen view</b> is what a terminal of at least 100 by 20 gets:</p>
 <div class="code"><pre>┌ output ────────────────────────────────────┐┌ long_run.sharp ─ app#spin ───────────────────────┐
-│ spinning                                   ││      9  def spin(turns: _int64) : _int64 {       │
-│                                            ││     10      total : _int64 = 0;                  │
-│                                            ││     11      for(i : _int64 = 0; i &lt; turns; i++) {│
+│ spinning                                   ││      9  def spin(turns: long) : long {       │
+│                                            ││     10      total : long = 0;                  │
+│                                            ││     11      for(i : long = 0; i &lt; turns; i++) {│
 │                                            ││ →   12          total += i % 7;                  │
 │                                            ││     13      }                                    │
 ├ sdb ───────────────────────────────────────┤│ ●   14      return total;                        │
@@ -77,7 +77,7 @@ breakpoint 1 at app#fill  notebook.sharp:35
 (sdb) continue
 loading notes...
 breakpoint 1: app#fill  notebook.sharp:35   (thread 0, fiber 0)
--&gt;    35      added : _int64 = 0;</pre></div>
+-&gt;    35      added : long = 0;</pre></div>
 <h2 id="the-commands">The commands</h2>
 <p><code>help</code> lists them by topic; <code>help &lt;topic&gt;</code> lists a topic&#x27;s commands; <code>help &lt;command&gt;</code> says all about one, with examples. The same texts, in short:</p>
 <h3 id="running">Running</h3>
@@ -105,7 +105,7 @@ name = &quot;milk\tand bread&quot;                               a text
 nothing = null
 corner = app#point                                     an object: its fields follow, one a line
   x = 3
-numbers = _int64[4] [10, 20, 30, 40]                   an array: its first 15 elements, then ...
+numbers = long[4] [10, 20, 30, 40]                   an array: its first 15 elements, then ...
 notes = std#list&lt;std#string&gt; (2) [&quot;milk&quot;, &quot;bread&quot;]     a list, the same</pre></div>
 <p><code>set</code> takes a number, <code>true</code> or <code>false</code>, a text in quotes, or <code>null</code>:</p>
 <div class="code"><pre>set count = 12

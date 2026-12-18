@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -79,13 +79,13 @@
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / std.testing</p>
 <h1>std.testing <small>module</small></h1>
-<p class="contents"><a href="#bench_clock">bench_clock</a> <a href="#benchmark">benchmark</a> <a href="#benchmark_comparison">benchmark_comparison</a> <a href="#benchmark_report">benchmark_report</a> <a href="#benchmark_result">benchmark_result</a> <a href="#call_check">call_check</a> <a href="#call_order">call_order</a> <a href="#fuzz_data">fuzz_data</a> <a href="#fuzz_failure">fuzz_failure</a> <a href="#fuzz_failure_exception">fuzz_failure_exception</a> <a href="#fuzz_input">fuzz_input</a> <a href="#fuzz_random">fuzz_random</a> <a href="#fuzz_result">fuzz_result</a> <a href="#fuzzer">fuzzer</a> <a href="#group_info">group_info</a> <a href="#mock">mock</a> <a href="#mock_arg">mock_arg</a> <a href="#mock_args">mock_args</a> <a href="#mock_call">mock_call</a> <a href="#mock_console_hal">mock_console_hal</a> <a href="#mock_holder">mock_holder</a> <a href="#mock_noted">mock_noted</a> <a href="#mock_recorder">mock_recorder</a> <a href="#mock_stub">mock_stub</a> <a href="#number_check">number_check</a> <a href="#real_bench_clock">real_bench_clock</a> <a href="#stubbing">stubbing</a> <a href="#subject_parts">subject_parts</a> <a href="#test_failure">test_failure</a> <a href="#test_info">test_info</a> <a href="#test_run">test_run</a> <a href="#test_skipped">test_skipped</a> <a href="#text_check">text_check</a> <a href="#value_check">value_check</a> <a href="#functions">functions</a></p>
+<p class="contents"><a href="#bench_clock">bench_clock</a> <a href="#benchmark">benchmark</a> <a href="#benchmark_comparison">benchmark_comparison</a> <a href="#benchmark_report">benchmark_report</a> <a href="#benchmark_result">benchmark_result</a> <a href="#call_check">call_check</a> <a href="#call_order">call_order</a> <a href="#fuzz_data">fuzz_data</a> <a href="#fuzz_failure">fuzz_failure</a> <a href="#fuzz_failure_exception">fuzz_failure_exception</a> <a href="#fuzz_input">fuzz_input</a> <a href="#fuzz_random">fuzz_random</a> <a href="#fuzz_result">fuzz_result</a> <a href="#fuzzer">fuzzer</a> <a href="#group_info">group_info</a> <a href="#held_dispatcher">held_dispatcher</a> <a href="#mock">mock</a> <a href="#mock_arg">mock_arg</a> <a href="#mock_args">mock_args</a> <a href="#mock_call">mock_call</a> <a href="#mock_console_hal">mock_console_hal</a> <a href="#mock_holder">mock_holder</a> <a href="#mock_noted">mock_noted</a> <a href="#mock_recorder">mock_recorder</a> <a href="#mock_stub">mock_stub</a> <a href="#number_check">number_check</a> <a href="#real_bench_clock">real_bench_clock</a> <a href="#stubbing">stubbing</a> <a href="#subject_parts">subject_parts</a> <a href="#test_dispatcher_set">test_dispatcher_set</a> <a href="#test_failure">test_failure</a> <a href="#test_info">test_info</a> <a href="#test_run">test_run</a> <a href="#test_skipped">test_skipped</a> <a href="#text_check">text_check</a> <a href="#value_check">value_check</a> <a href="#functions">functions</a></p>
 <section class="type" id="bench_clock">
 <h2><span class="kind">interface</span> bench_clock</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/benchmark.sharp">source</a></p>
 <p>what a benchmark can read the time from (nanoseconds, only differences matter)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="bench_clock.nanos"><div class="sig">def <b>nanos</b>() : _int64</div></div>
+<div class="fn" id="bench_clock.nanos"><div class="sig">def <b>nanos</b>() : long</div></div>
 </div>
 </section>
 <section class="type" id="benchmark">
@@ -108,20 +108,20 @@ expect_true(cmp.second_is_faster());</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="benchmark.benchmark"><div class="sig"><b>benchmark</b>(label: string, work: ()())</div><p>a benchmark of <code>work</code> with the name <code>label</code></p></div>
 <div class="fn" id="benchmark.after_each"><div class="sig">def <b>after_each</b>(work: ()()) : self</div><p>code to run after every run, not timed</p></div>
-<div class="fn" id="benchmark.agree"><div class="sig">def <b>agree</b>(samples: _int64) : self</div><p>how many of the last samples have to agree (at least 2)</p></div>
+<div class="fn" id="benchmark.agree"><div class="sig">def <b>agree</b>(samples: long) : self</div><p>how many of the last samples have to agree (at least 2)</p></div>
 <div class="fn" id="benchmark.before_each"><div class="sig">def <b>before_each</b>(work: ()()) : self</div><p>code to run before every run, not timed</p></div>
 <div class="fn" id="benchmark.clock"><div class="sig">def <b>clock</b>(source: bench_clock) : self</div><p>another clock (a test&#x27;s)</p></div>
 <div class="fn" id="benchmark.compare"><div class="sig">static def <b>compare</b>(first_label: string, first: ()(), second_label: string, second: ()()) : benchmark_comparison</div><p>measure two pieces of code against each other (sampled in turn) with the usual settings</p></div>
 <div class="fn" id="benchmark.compare_benchmarks"><div class="sig">static def <b>compare_benchmarks</b>(first: benchmark, second: benchmark) : benchmark_comparison</div><p>measure two configured benchmarks against each other</p></div>
-<div class="fn" id="benchmark.max_samples"><div class="sig">def <b>max_samples</b>(count: _int64) : self</div><p>the most samples taken (at least the window)</p></div>
-<div class="fn" id="benchmark.max_time"><div class="sig">def <b>max_time</b>(milliseconds: _int64) : self</div><p>the most time all of it may take, in milliseconds, calibration and samples (warm-up not counted)</p></div>
+<div class="fn" id="benchmark.max_samples"><div class="sig">def <b>max_samples</b>(count: long) : self</div><p>the most samples taken (at least the window)</p></div>
+<div class="fn" id="benchmark.max_time"><div class="sig">def <b>max_time</b>(milliseconds: long) : self</div><p>the most time all of it may take, in milliseconds, calibration and samples (warm-up not counted)</p></div>
 <div class="fn" id="benchmark.measure"><div class="sig">def <b>measure</b>() : benchmark_result</div><p>run it all and give the result</p></div>
 <div class="fn" id="benchmark.run"><div class="sig">static def <b>run</b>(label: string, work: ()()) : benchmark_result</div><p>measure <code>work</code> with the usual settings</p></div>
-<div class="fn" id="benchmark.sample"><div class="sig">def <b>sample</b>(milliseconds: _int64) : self</div><p>how long one sample should take in milliseconds (at least 1)</p></div>
+<div class="fn" id="benchmark.sample"><div class="sig">def <b>sample</b>(milliseconds: long) : self</div><p>how long one sample should take in milliseconds (at least 1)</p></div>
 <div class="fn" id="benchmark.setup"><div class="sig">def <b>setup</b>(work: ()()) : self</div><p>code to run once before everything, not timed</p></div>
-<div class="fn" id="benchmark.steady"><div class="sig">def <b>steady</b>(percent: decimal) : self</div><p>the spread (percent of the mean) the last samples must be within to be called stable</p></div>
+<div class="fn" id="benchmark.steady"><div class="sig">def <b>steady</b>(percent: double) : self</div><p>the spread (percent of the mean) the last samples must be within to be called stable</p></div>
 <div class="fn" id="benchmark.teardown"><div class="sig">def <b>teardown</b>(work: ()()) : self</div><p>code to run once after everything, not timed</p></div>
-<div class="fn" id="benchmark.warmup"><div class="sig">def <b>warmup</b>(milliseconds: _int64) : self</div><p>how long the warm-up lasts in milliseconds (0: one run)</p></div>
+<div class="fn" id="benchmark.warmup"><div class="sig">def <b>warmup</b>(milliseconds: long) : self</div><p>how long the warm-up lasts in milliseconds (0: one run)</p></div>
 </div>
 </section>
 <section class="type" id="benchmark_comparison">
@@ -133,8 +133,8 @@ expect_true(cmp.second_is_faster());</pre></div>
 <div class="fn" id="benchmark_comparison.benchmark_comparison"><div class="sig"><b>benchmark_comparison</b>(first: benchmark_result, second: benchmark_result)</div></div>
 <div class="fn" id="benchmark_comparison.is_clear"><div class="sig">def <b>is_clear</b>() : bool</div><p>true when the difference is more than noise: the samples of the faster one are ALL below the samples of the slower one (their ranges do not overlap)</p></div>
 <div class="fn" id="benchmark_comparison.second_is_faster"><div class="sig">def <b>second_is_faster</b>() : bool</div></div>
-<div class="fn" id="benchmark_comparison.speedup"><div class="sig">def <b>speedup</b>() : decimal</div><p>how many times faster the second is than the first (below 1: slower)</p></div>
-<div class="fn" id="benchmark_comparison.times"><div class="sig">static def <b>times</b>(ratio: decimal) : string</div></div>
+<div class="fn" id="benchmark_comparison.speedup"><div class="sig">def <b>speedup</b>() : double</div><p>how many times faster the second is than the first (below 1: slower)</p></div>
+<div class="fn" id="benchmark_comparison.times"><div class="sig">static def <b>times</b>(ratio: double) : string</div></div>
 <div class="fn" id="benchmark_comparison.to_json"><div class="sig">def <b>to_json</b>() : string</div><p>both results as a JSON array</p></div>
 <div class="fn" id="benchmark_comparison.to_string"><div class="sig">override def <b>to_string</b>() : string?</div></div>
 </div>
@@ -145,7 +145,7 @@ expect_true(cmp.second_is_faster());</pre></div>
 <p>SEVERAL RESULTS TOGETHER, for a file or a log: <code>report.add(result)</code>; <code>to_json()</code> is a JSON array, <code>to_csv()</code> has a header line, <code>to_table()</code> is for reading.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="benchmark_report.add"><div class="sig">def <b>add</b>(result: benchmark_result) : self</div></div>
-<div class="fn" id="benchmark_report.size"><div class="sig">def <b>size</b>() : _int64</div></div>
+<div class="fn" id="benchmark_report.size"><div class="sig">def <b>size</b>() : long</div></div>
 <div class="fn" id="benchmark_report.to_csv"><div class="sig">def <b>to_csv</b>() : string</div></div>
 <div class="fn" id="benchmark_report.to_json"><div class="sig">def <b>to_json</b>() : string</div></div>
 <div class="fn" id="benchmark_report.to_table"><div class="sig">def <b>to_table</b>() : string</div></div>
@@ -155,13 +155,13 @@ expect_true(cmp.second_is_faster());</pre></div>
 <h2><span class="kind">class</span> benchmark_result</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/benchmark.sharp">source</a></p>
 <p>the numbers of one benchmark (see <code>benchmark</code>)</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td>the benchmark&#x27;s name</td></tr><tr><td><code>runs_per_sample</code></td><td><code>_int64</code></td><td>the runs in one sample</td></tr><tr><td><code>samples</code></td><td><code>_int64</code></td><td>how many samples were taken</td></tr><tr><td><code>ns_per_op</code></td><td><code>decimal</code></td><td>the median nanoseconds of one run</td></tr><tr><td><code>mean_ns</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>min_ns</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>max_ns</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>spread_percent</code></td><td><code>decimal</code></td><td>standard deviation of the last samples as a percent of their mean</td></tr><tr><td><code>is_stable</code></td><td><code>bool</code></td><td>did the last samples agree within the benchmark&#x27;s limit?</td></tr><tr><td><code>bytes_per_op</code></td><td><code>_int64</code></td><td>bytes allocated per run (see benchmark), -1 when not known</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td>the benchmark&#x27;s name</td></tr><tr><td><code>runs_per_sample</code></td><td><code>long</code></td><td>the runs in one sample</td></tr><tr><td><code>samples</code></td><td><code>long</code></td><td>how many samples were taken</td></tr><tr><td><code>ns_per_op</code></td><td><code>double</code></td><td>the median nanoseconds of one run</td></tr><tr><td><code>mean_ns</code></td><td><code>double</code></td><td></td></tr><tr><td><code>min_ns</code></td><td><code>double</code></td><td></td></tr><tr><td><code>max_ns</code></td><td><code>double</code></td><td></td></tr><tr><td><code>spread_percent</code></td><td><code>double</code></td><td>standard deviation of the last samples as a percent of their mean</td></tr><tr><td><code>is_stable</code></td><td><code>bool</code></td><td>did the last samples agree within the benchmark&#x27;s limit?</td></tr><tr><td><code>bytes_per_op</code></td><td><code>long</code></td><td>bytes allocated per run (see benchmark), -1 when not known</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="benchmark_result.benchmark_result"><div class="sig"><b>benchmark_result</b>(name: string, runs_per_sample: _int64, samples: _int64, ns_per_op: decimal, mean_ns: decimal, min_ns: decimal, max_ns: decimal, spread_percent: decimal, is_stable: bool, bytes_per_op: _int64)</div></div>
+<div class="fn" id="benchmark_result.benchmark_result"><div class="sig"><b>benchmark_result</b>(name: string, runs_per_sample: long, samples: long, ns_per_op: double, mean_ns: double, min_ns: double, max_ns: double, spread_percent: double, is_stable: bool, bytes_per_op: long)</div></div>
 <div class="fn" id="benchmark_result.csv_header"><div class="sig">static def <b>csv_header</b>() : string</div><p>the header line of to_csv()</p></div>
 <div class="fn" id="benchmark_result.json_text"><div class="sig">static def <b>json_text</b>(text: string) : string</div></div>
-<div class="fn" id="benchmark_result.ops_per_second"><div class="sig">def <b>ops_per_second</b>() : decimal</div><p>runs per second at the median</p></div>
-<div class="fn" id="benchmark_result.show_time"><div class="sig">static def <b>show_time</b>(nanos: decimal) : string</div><p>a number of nanoseconds as &quot;820 ns&quot;, &quot;38.2 us&quot;, &quot;4.1 ms&quot; or &quot;1.2 s&quot;</p></div>
+<div class="fn" id="benchmark_result.ops_per_second"><div class="sig">def <b>ops_per_second</b>() : double</div><p>runs per second at the median</p></div>
+<div class="fn" id="benchmark_result.show_time"><div class="sig">static def <b>show_time</b>(nanos: double) : string</div><p>a number of nanoseconds as &quot;820 ns&quot;, &quot;38.2 us&quot;, &quot;4.1 ms&quot; or &quot;1.2 s&quot;</p></div>
 <div class="fn" id="benchmark_result.to_csv"><div class="sig">def <b>to_csv</b>() : string</div><p>one CSV line (the name in quotes, <code>&quot;</code> doubled)</p></div>
 <div class="fn" id="benchmark_result.to_json"><div class="sig">def <b>to_json</b>() : string</div><p>one JSON object: {&quot;name&quot;:&quot;...&quot;,&quot;ns_per_op&quot;:..,&quot;ops_per_second&quot;:..,&quot;mean_ns&quot;:..,&quot;min_ns&quot;:..,&quot;max_ns&quot;:..,&quot;spread_percent&quot;:..,&quot;samples&quot;:..,&quot;runs_per_sample&quot;:..,&quot;stable&quot;:true,&quot;bytes_per_op&quot;:..}</p></div>
 <div class="fn" id="benchmark_result.to_string"><div class="sig">override def <b>to_string</b>() : string?</div></div>
@@ -173,10 +173,10 @@ expect_true(cmp.second_is_faster());</pre></div>
 <p>what verify { } gives back: say how often the call should have been made</p>
 <h3>Functions</h3><div>
 <div class="fn" id="call_check.call_check"><div class="sig"><b>call_check</b>(call: mock_call)</div></div>
-<div class="fn" id="call_check.at_least"><div class="sig">def <b>at_least</b>(count: _int64)</div><p>this many times or more</p></div>
+<div class="fn" id="call_check.at_least"><div class="sig">def <b>at_least</b>(count: long)</div><p>this many times or more</p></div>
 <div class="fn" id="call_check.never"><div class="sig">def <b>never</b>()</div><p>not at all</p></div>
 <div class="fn" id="call_check.once"><div class="sig">def <b>once</b>()</div><p>exactly once</p></div>
-<div class="fn" id="call_check.times"><div class="sig">def <b>times</b>(count: _int64)</div><p>exactly this many times</p></div>
+<div class="fn" id="call_check.times"><div class="sig">def <b>times</b>(count: long)</div><p>exactly this many times</p></div>
 <div class="fn" id="call_check.with_any_arguments"><div class="sig">def <b>with_any_arguments</b>() : call_check</div><p>whatever arguments the call had, not only the ones written in the block</p></div>
 </div>
 </section>
@@ -214,29 +214,29 @@ expect_true(cmp.second_is_faster());</pre></div>
 <p>SHRINKING. A failing input is reduced: pieces are cut (halves, quarters ... single bytes), then each byte is made simpler (0, then smaller). A reduced input is kept only if the function still throws the same CLASS of exception. At most <code>shrink_steps</code> calls (default 2000).</p>
 <p>CORPUS. <code>corpus(files)</code> takes a memory_fs (tests of the fuzzer, no disk) or a dir_fs. Files are named &quot;fail-&lt;hash&gt;.bin&quot; for what was found (written once, same input same name) - and any other file you put there (a &quot;seed-1.bin&quot; you wrote by hand) is replayed, never deleted.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="fuzz_data.fuzz_data"><div class="sig"><b>fuzz_data</b>(bytes: _int8[])</div><p>reads values out of <code>bytes</code></p></div>
+<div class="fn" id="fuzz_data.fuzz_data"><div class="sig"><b>fuzz_data</b>(bytes: char[])</div><p>reads values out of <code>bytes</code></p></div>
 <div class="fn" id="fuzz_data.consume_bool"><div class="sig">def <b>consume_bool</b>() : bool</div><p>true or false from one byte</p></div>
-<div class="fn" id="fuzz_data.consume_byte"><div class="sig">def <b>consume_byte</b>() : _int64</div><p>the next byte as 0..255 (0 when the data is used up)</p></div>
-<div class="fn" id="fuzz_data.consume_bytes"><div class="sig">def <b>consume_bytes</b>(most: _int64) : _int8[]</div><p>up to <code>most</code> bytes (the length is read first, then the bytes; fewer when the data is short)</p></div>
-<div class="fn" id="fuzz_data.consume_choice"><div class="sig">def <b>consume_choice</b>(count: _int64) : _int64</div><p>an index 0 .. count - 1 (for picking from a list)</p></div>
-<div class="fn" id="fuzz_data.consume_decimal"><div class="sig">def <b>consume_decimal</b>(low: decimal, high: decimal) : decimal</div><p>a decimal number between <code>low</code> and <code>high</code></p></div>
-<div class="fn" id="fuzz_data.consume_int"><div class="sig">def <b>consume_int</b>(low: _int64, high: _int64) : _int64</div><p>a whole number from <code>low</code> to <code>high</code> (inclusive; at most 2^62 apart): the bytes that are needed are used</p></div>
-<div class="fn" id="fuzz_data.consume_list_size"><div class="sig">def <b>consume_list_size</b>(most: _int64) : _int64</div><p>how many things to make: 0 .. <code>most</code></p></div>
-<div class="fn" id="fuzz_data.consume_raw_text"><div class="sig">def <b>consume_raw_text</b>(most: _int64) : string</div><p>text of any bytes up to <code>most</code> long (not always valid UTF-8: for code that must cope with that)</p></div>
-<div class="fn" id="fuzz_data.consume_text"><div class="sig">def <b>consume_text</b>(most: _int64) : string</div><p>printable ASCII text up to <code>most</code> characters long (every byte becomes one of the 95 printable characters)</p></div>
+<div class="fn" id="fuzz_data.consume_byte"><div class="sig">def <b>consume_byte</b>() : long</div><p>the next byte as 0..255 (0 when the data is used up)</p></div>
+<div class="fn" id="fuzz_data.consume_bytes"><div class="sig">def <b>consume_bytes</b>(most: long) : char[]</div><p>up to <code>most</code> bytes (the length is read first, then the bytes; fewer when the data is short)</p></div>
+<div class="fn" id="fuzz_data.consume_choice"><div class="sig">def <b>consume_choice</b>(count: long) : long</div><p>an index 0 .. count - 1 (for picking from a list)</p></div>
+<div class="fn" id="fuzz_data.consume_decimal"><div class="sig">def <b>consume_decimal</b>(low: double, high: double) : double</div><p>a decimal number between <code>low</code> and <code>high</code></p></div>
+<div class="fn" id="fuzz_data.consume_int"><div class="sig">def <b>consume_int</b>(low: long, high: long) : long</div><p>a whole number from <code>low</code> to <code>high</code> (inclusive; at most 2^62 apart): the bytes that are needed are used</p></div>
+<div class="fn" id="fuzz_data.consume_list_size"><div class="sig">def <b>consume_list_size</b>(most: long) : long</div><p>how many things to make: 0 .. <code>most</code></p></div>
+<div class="fn" id="fuzz_data.consume_raw_text"><div class="sig">def <b>consume_raw_text</b>(most: long) : string</div><p>text of any bytes up to <code>most</code> long (not always valid UTF-8: for code that must cope with that)</p></div>
+<div class="fn" id="fuzz_data.consume_text"><div class="sig">def <b>consume_text</b>(most: long) : string</div><p>printable ASCII text up to <code>most</code> characters long (every byte becomes one of the 95 printable characters)</p></div>
 <div class="fn" id="fuzz_data.has_more"><div class="sig">def <b>has_more</b>() : bool</div></div>
-<div class="fn" id="fuzz_data.remaining"><div class="sig">def <b>remaining</b>() : _int64</div><p>how many bytes are left</p></div>
+<div class="fn" id="fuzz_data.remaining"><div class="sig">def <b>remaining</b>() : long</div><p>how many bytes are left</p></div>
 <div class="fn" id="fuzz_data.require"><div class="sig">def <b>require</b>(condition: bool, message: string)</div><p>throws fuzz_failure_exception with <code>message</code> when <code>condition</code> is false: a property that must hold for every input</p></div>
-<div class="fn" id="fuzz_data.rest"><div class="sig">def <b>rest</b>() : _int8[]</div><p>all the bytes that are left</p></div>
+<div class="fn" id="fuzz_data.rest"><div class="sig">def <b>rest</b>() : char[]</div><p>all the bytes that are left</p></div>
 </div>
 </section>
 <section class="type" id="fuzz_failure">
 <h2><span class="kind">class</span> fuzz_failure</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/fuzz.sharp">source</a></p>
 <p>one input that made the function fail</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>found</code></td><td><code>_int8[]</code></td><td>the input as found</td></tr><tr><td><code>shrunk</code></td><td><code>_int8[]</code></td><td>the same, shrunk</td></tr><tr><td><code>problem</code></td><td><code>string</code></td><td>the class of the exception</td></tr><tr><td><code>message</code></td><td><code>string</code></td><td>what it said</td></tr><tr><td><code>number</code></td><td><code>_int64</code></td><td>which input of the run it was (0 for the first; replayed ones count too)</td></tr><tr><td><code>note</code></td><td><code>string</code></td><td>&quot;replayed&quot; for a corpus file, &quot;slow&quot; for a call over the time limit, else &quot;&quot;</td></tr><tr><td><code>saved_as</code></td><td><code>string</code></td><td>the corpus file it was saved in, &quot;&quot; when none</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>found</code></td><td><code>char[]</code></td><td>the input as found</td></tr><tr><td><code>shrunk</code></td><td><code>char[]</code></td><td>the same, shrunk</td></tr><tr><td><code>problem</code></td><td><code>string</code></td><td>the class of the exception</td></tr><tr><td><code>message</code></td><td><code>string</code></td><td>what it said</td></tr><tr><td><code>number</code></td><td><code>long</code></td><td>which input of the run it was (0 for the first; replayed ones count too)</td></tr><tr><td><code>note</code></td><td><code>string</code></td><td>&quot;replayed&quot; for a corpus file, &quot;slow&quot; for a call over the time limit, else &quot;&quot;</td></tr><tr><td><code>saved_as</code></td><td><code>string</code></td><td>the corpus file it was saved in, &quot;&quot; when none</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="fuzz_failure.fuzz_failure"><div class="sig"><b>fuzz_failure</b>(found: _int8[], shrunk: _int8[], problem: string, message: string, number: _int64, note: string)</div></div>
+<div class="fn" id="fuzz_failure.fuzz_failure"><div class="sig"><b>fuzz_failure</b>(found: char[], shrunk: char[], problem: string, message: string, number: long, note: string)</div></div>
 <div class="fn" id="fuzz_failure.shrunk_hex"><div class="sig">def <b>shrunk_hex</b>() : string</div><p>the shrunk input as hex, 2 digits to a byte, for a log or a test: &quot;00ff10&quot;</p></div>
 <div class="fn" id="fuzz_failure.to_string"><div class="sig">override def <b>to_string</b>() : string?</div></div>
 </div>
@@ -253,9 +253,9 @@ expect_true(cmp.second_is_faster());</pre></div>
 <h2><span class="kind">class</span> fuzz_input</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/fuzz.sharp">source</a></p>
 <p>an input held in a list (a list cannot hold arrays)</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>bytes</code></td><td><code>_int8[]</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>bytes</code></td><td><code>char[]</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="fuzz_input.fuzz_input"><div class="sig"><b>fuzz_input</b>(bytes: _int8[])</div></div>
+<div class="fn" id="fuzz_input.fuzz_input"><div class="sig"><b>fuzz_input</b>(bytes: char[])</div></div>
 </div>
 </section>
 <section class="type" id="fuzz_random">
@@ -263,19 +263,19 @@ expect_true(cmp.second_is_faster());</pre></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/fuzz.sharp">source</a></p>
 <p>the numbers of the fuzzer: a small deterministic generator (xorshift, see seeded_random)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="fuzz_random.fuzz_random"><div class="sig"><b>fuzz_random</b>(seed: _int64)</div></div>
-<div class="fn" id="fuzz_random.below"><div class="sig">def <b>below</b>(bound: _int64) : _int64</div><p>0 .. bound - 1</p></div>
-<div class="fn" id="fuzz_random.byte"><div class="sig">def <b>byte</b>() : _int64</div></div>
-<div class="fn" id="fuzz_random.chance"><div class="sig">def <b>chance</b>(percent: _int64) : bool</div></div>
+<div class="fn" id="fuzz_random.fuzz_random"><div class="sig"><b>fuzz_random</b>(seed: long)</div></div>
+<div class="fn" id="fuzz_random.any_byte"><div class="sig">def <b>any_byte</b>() : long</div></div>
+<div class="fn" id="fuzz_random.below"><div class="sig">def <b>below</b>(bound: long) : long</div><p>0 .. bound - 1</p></div>
+<div class="fn" id="fuzz_random.chance"><div class="sig">def <b>chance</b>(percent: long) : bool</div></div>
 </div>
 </section>
 <section class="type" id="fuzz_result">
 <h2><span class="kind">class</span> fuzz_result</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/fuzz.sharp">source</a></p>
 <p>what a fuzzing run found</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>seed</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>runs</code></td><td><code>_int64</code></td><td>inputs run, corpus replays included</td></tr><tr><td><code>replayed</code></td><td><code>_int64</code></td><td>corpus files replayed</td></tr><tr><td><code>elapsed_ms</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>failures</code></td><td><code></code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>seed</code></td><td><code>long</code></td><td></td></tr><tr><td><code>runs</code></td><td><code>long</code></td><td>inputs run, corpus replays included</td></tr><tr><td><code>replayed</code></td><td><code>long</code></td><td>corpus files replayed</td></tr><tr><td><code>elapsed_ms</code></td><td><code>long</code></td><td></td></tr><tr><td><code>failures</code></td><td><code></code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="fuzz_result.fuzz_result"><div class="sig"><b>fuzz_result</b>(name: string, seed: _int64)</div></div>
+<div class="fn" id="fuzz_result.fuzz_result"><div class="sig"><b>fuzz_result</b>(name: string, seed: long)</div></div>
 <div class="fn" id="fuzz_result.passed"><div class="sig">def <b>passed</b>() : bool</div></div>
 <div class="fn" id="fuzz_result.should_pass"><div class="sig">def <b>should_pass</b>()</div><p>fails the test (fail_test) with the first failure and the seed when there was one</p></div>
 <div class="fn" id="fuzz_result.to_string"><div class="sig">override def <b>to_string</b>() : string?</div></div>
@@ -287,33 +287,33 @@ expect_true(cmp.second_is_faster());</pre></div>
 <p>the driver; see the notes at the top of this file</p>
 <h3>Functions</h3><div>
 <div class="fn" id="fuzzer.allow"><div class="sig">def <b>allow</b>(accept: (throwable)(bool)) : self</div><p>the exceptions that are right answers to bad input and not failures: the function says so</p></div>
-<div class="fn" id="fuzzer.budget_ms"><div class="sig">def <b>budget_ms</b>(milliseconds: _int64) : self</div><p>stop after this many milliseconds even if iterations are left (0 = no limit); makes the count machine dependent</p></div>
+<div class="fn" id="fuzzer.budget_ms"><div class="sig">def <b>budget_ms</b>(milliseconds: long) : self</div><p>stop after this many milliseconds even if iterations are left (0 = no limit); makes the count machine dependent</p></div>
 <div class="fn" id="fuzzer.clock"><div class="sig">def <b>clock</b>(source: bench_clock) : self</div><p>another clock for timing calls (tests of the fuzzer)</p></div>
 <div class="fn" id="fuzzer.corpus"><div class="sig">def <b>corpus</b>(files: memory_fs) : self</div><p>the corpus in memory</p></div>
 <div class="fn" id="fuzzer.corpus-2"><div class="sig">def <b>corpus</b>(files: dir_fs) : self</div><p>the corpus in a folder of the disk (made when the first failure is saved)</p></div>
-<div class="fn" id="fuzzer.from_hex"><div class="sig">static def <b>from_hex</b>(text: string) : _int8[]</div><p>the bytes of a hex text (as hex() makes it)</p></div>
-<div class="fn" id="fuzzer.hex"><div class="sig">static def <b>hex</b>(bytes: _int8[]) : string</div><p>hex of bytes, 2 digits each</p></div>
-<div class="fn" id="fuzzer.iterations"><div class="sig">def <b>iterations</b>(count: _int64) : self</div><p>how many inputs to try after the corpus and seeds (default 1000)</p></div>
+<div class="fn" id="fuzzer.from_hex"><div class="sig">static def <b>from_hex</b>(text: string) : char[]</div><p>the bytes of a hex text (as hex() makes it)</p></div>
+<div class="fn" id="fuzzer.hex"><div class="sig">static def <b>hex</b>(bytes: char[]) : string</div><p>hex of bytes, 2 digits each</p></div>
+<div class="fn" id="fuzzer.iterations"><div class="sig">def <b>iterations</b>(count: long) : self</div><p>how many inputs to try after the corpus and seeds (default 1000)</p></div>
 <div class="fn" id="fuzzer.keep_going"><div class="sig">def <b>keep_going</b>() : self</div><p>keep going after the first failure (default: stop)</p></div>
-<div class="fn" id="fuzzer.max_call_ms"><div class="sig">def <b>max_call_ms</b>(milliseconds: _int64) : self</div><p>a call that takes longer than this is a failure (0 = not checked)</p></div>
-<div class="fn" id="fuzzer.max_size"><div class="sig">def <b>max_size</b>(bytes: _int64) : self</div><p>the longest input made fresh or by growing (default 256 bytes)</p></div>
-<div class="fn" id="fuzzer.on_bytes"><div class="sig">static def <b>on_bytes</b>(label: string, target: (_int8[])()) : fuzzer</div><p>fuzz <code>target</code> with byte arrays</p></div>
+<div class="fn" id="fuzzer.max_call_ms"><div class="sig">def <b>max_call_ms</b>(milliseconds: long) : self</div><p>a call that takes longer than this is a failure (0 = not checked)</p></div>
+<div class="fn" id="fuzzer.max_size"><div class="sig">def <b>max_size</b>(bytes: long) : self</div><p>the longest input made fresh or by growing (default 256 bytes)</p></div>
+<div class="fn" id="fuzzer.on_bytes"><div class="sig">static def <b>on_bytes</b>(label: string, target: (char[])()) : fuzzer</div><p>fuzz <code>target</code> with byte arrays</p></div>
 <div class="fn" id="fuzzer.on_data"><div class="sig">static def <b>on_data</b>(label: string, target: (fuzz_data)()) : fuzzer</div><p>fuzz <code>target</code> with a reader of typed values (the structure-aware way)</p></div>
 <div class="fn" id="fuzzer.on_text"><div class="sig">static def <b>on_text</b>(label: string, target: (string)()) : fuzzer</div><p>fuzz <code>target</code> with text (any bytes, so not always valid UTF-8)</p></div>
 <div class="fn" id="fuzzer.run"><div class="sig">def <b>run</b>() : fuzz_result</div><p>run it all</p></div>
-<div class="fn" id="fuzzer.seed"><div class="sig">def <b>seed</b>(value: _int64) : self</div><p>the seed (default 1)</p></div>
-<div class="fn" id="fuzzer.seed_input"><div class="sig">def <b>seed_input</b>(bytes: _int8[]) : self</div><p>an input to start from (also tried as it is)</p></div>
+<div class="fn" id="fuzzer.seed"><div class="sig">def <b>seed</b>(value: long) : self</div><p>the seed (default 1)</p></div>
+<div class="fn" id="fuzzer.seed_input"><div class="sig">def <b>seed_input</b>(bytes: char[]) : self</div><p>an input to start from (also tried as it is)</p></div>
 <div class="fn" id="fuzzer.seed_text"><div class="sig">def <b>seed_text</b>(text: string) : self</div><p>a text to start from</p></div>
-<div class="fn" id="fuzzer.shrink_steps"><div class="sig">def <b>shrink_steps</b>(count: _int64) : self</div><p>how many calls shrinking may use for each failure (default 2000)</p></div>
+<div class="fn" id="fuzzer.shrink_steps"><div class="sig">def <b>shrink_steps</b>(count: long) : self</div><p>how many calls shrinking may use for each failure (default 2000)</p></div>
 </div>
 </section>
 <section class="type" id="group_info">
 <h2><span class="kind">class</span> group_info</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/test_info.sharp">source</a></p>
 <p>A GROUP OF TESTS - what <code>current_group()</code> gives: the group that is open (the one the running test is in), where it is written, the annotations in front of it, and the group around it.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td>the group&#x27;s own name: &quot;import&quot;</td></tr><tr><td><code>file</code></td><td><code>string</code></td><td>the file it is written in, as a failure&#x27;s trace names it; &quot;&quot; for a group a library&#x27;s own word made as the program ran</td></tr><tr><td><code>line</code></td><td><code>_int64</code></td><td>the line of its name in that file; -1 where <code>file</code> is &quot;&quot;</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td>the group&#x27;s own name: &quot;import&quot;</td></tr><tr><td><code>file</code></td><td><code>string</code></td><td>the file it is written in, as a failure&#x27;s trace names it; &quot;&quot; for a group a library&#x27;s own word made as the program ran</td></tr><tr><td><code>line</code></td><td><code>long</code></td><td>the line of its name in that file; -1 where <code>file</code> is &quot;&quot;</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="group_info.group_info"><div class="sig"><b>group_info</b>(name: string, full: string, file: string, line: _int64, notes: list&lt;annotation&gt;)</div></div>
+<div class="fn" id="group_info.group_info"><div class="sig"><b>group_info</b>(name: string, full: string, file: string, line: long, notes: list&lt;annotation&gt;)</div></div>
 <div class="fn" id="group_info.annotate"><div class="sig">def <b>annotate</b>(note: annotation)</div><p>Put an annotation on it while the program runs - after a look at the machine, say: <code>if(cores() &lt; 4) { current_test().annotate(new slow()); }</code>. @throws illegal_state_exception  it has that annotation with other values (with the same values nothing changes), or the annotation does not go on a test (its <code>on</code>)</p></div>
 <div class="fn" id="group_info.annotations"><div class="sig">def <b>annotations</b>() : list&lt;annotation&gt;</div><p>all its annotations: the ones put on, in that order, then what they carry</p></div>
 <div class="fn" id="group_info.find"><div class="sig">def <b>find</b>&lt;t&gt;() : t?</div><p>its annotation t, or null</p></div>
@@ -326,6 +326,19 @@ expect_true(cmp.second_is_faster());</pre></div>
 <div class="fn" id="group_info.parent"><div class="sig">def <b>parent</b>() : group_info?</div><p>the group it is in; null for a group at the top</p></div>
 <div class="fn" id="group_info.remove"><div class="sig">def <b>remove</b>&lt;t&gt;() : bool</div><p>Take its annotation t off, with what that one carries; false when there was none. @throws illegal_state_exception  t is there because another one carries it: that one is what is taken off</p></div>
 <div class="fn" id="group_info.tests"><div class="sig">def <b>tests</b>() : list&lt;test_info&gt;</div><p>its tests, in the order they are declared (the tests of the groups inside it are theirs)</p></div>
+</div>
+</section>
+<section class="type" id="held_dispatcher">
+<h2><span class="kind">class</span> held_dispatcher</h2>
+<p class="meta"><code>: coroutine_dispatcher, holding_dispatcher</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/dispatchers.sharp">source</a></p>
+<p>A dispatcher for tests: the work it is given is kept, not started, until run_work() - which runs it on the thread that made the dispatcher, the test&#x27;s. Made with test_dispatcher().</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>waiting</code></td><td><code>list&lt;job&gt;</code></td><td>the work every test dispatcher has been given and that has not run yet, in the order it was given</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="held_dispatcher.held_dispatcher"><div class="sig"><b>held_dispatcher</b>()</div></div>
+<div class="fn" id="held_dispatcher.hold"><div class="sig">override def <b>hold</b>(coroutine: job)</div><p>keep a piece of work for run_work()</p></div>
+<div class="fn" id="held_dispatcher.run_next"><div class="sig">static def <b>run_next</b>() : bool</div><p>Run the piece of work that was given first, and wait for it to finish; false when nothing is waiting. Work that never ends fails the test after ten seconds.</p></div>
+<div class="fn" id="held_dispatcher.run_work"><div class="sig">def <b>run_work</b>()</div><p>run everything every test dispatcher holds, and what that starts in turn, until nothing is left</p></div>
+<div class="fn" id="held_dispatcher.select_thread"><div class="sig">override def <b>select_thread</b>() : thread?</div><p>the thread that made this dispatcher: where its work runs once run_work() starts it</p></div>
 </div>
 </section>
 <section class="type" id="mock">
@@ -380,7 +393,7 @@ without the mock.</pre></div>
 given { store.find(any_text()); }.returns(0);           for any text there
 given { store.rename(&quot;a&quot;, &quot;b&quot;); }.with_any_arguments().returns(1);
 given { store.load(); }.throws(io_exception(&quot;disk is full&quot;));</pre></div>
-<p>any_number() stands for ONE WHOLE ARGUMENT that is a number, of any number type (<code>_int8</code> ... <code>_uint64</code>, <code>decimal</code>, and the number classes: <code>int</code>, <code>char</code> ...). Whole numbers are compared as whole numbers - two ids that differ by one are two ids, however large - and decimals as decimals.</p>
+<p>any_number() stands for ONE WHOLE ARGUMENT that is a number, of any number type (<code>char</code> ... <code>ulong</code>, <code>double</code>, and the number classes: <code>int_ref</code>, <code>char_ref</code> ...). Whole numbers are compared as whole numbers - two ids that differ by one are two ids, however large - and decimals as decimals.</p>
 <p>DOING SOMETHING when the call is made, and working the answer out then:</p>
 <div class="code"><pre class="sharp">given { pins.write(any_number(), any_number()); }.does { levels[it.integer_at(0)] = it.integer_at(1); };
 given { pins.read(any_number()); }.returns_integer { return levels[it.integer_at(0)]; };</pre></div>
@@ -405,42 +418,42 @@ it.count()          how many arguments the call has</pre></div>
 <div class="fn" id="mock.add_stub"><div class="sig">def <b>add_stub</b>(stub: mock_stub)</div></div>
 <div class="fn" id="mock.answer"><div class="sig">def <b>answer</b>(function: string) : object</div><p>&quot;This function was called - what do I give back?&quot;: cast the result to the function&#x27;s own type. A function nobody set an answer for fails the test, saying which one.</p></div>
 <div class="fn" id="mock.answer-2"><div class="sig">def <b>answer</b>(function: string, argument: object?) : object</div><p>the same, remembering the argument</p></div>
-<div class="fn" id="mock.answer_as"><div class="sig">def <b>answer_as</b>&lt;t&gt;(function: string, found: object) : t</div><p>What a given { } was told to return, as the type t the function gives back. An object that is a t is given as it is; a number goes into the number object t asks for (returns(5) for a function that gives an <code>int</code>, also where the <code>int</code> is the type argument of a class with type parameters); anything else fails the test, saying what it was.</p></div>
+<div class="fn" id="mock.answer_as"><div class="sig">def <b>answer_as</b>&lt;t&gt;(function: string, found: object) : t</div><p>What a given { } was told to return, as the type t the function gives back. An object that is a t is given as it is; a number goes into the number object t asks for (returns(5) for a function that gives an <code>int_ref</code>, also where the <code>int_ref</code> is the type argument of a class with type parameters); anything else fails the test, saying what it was.</p></div>
 <div class="fn" id="mock.called"><div class="sig">def <b>called</b>(function: string)</div><p>&quot;this function was called&quot;: write it in a function that gives nothing back</p></div>
 <div class="fn" id="mock.called-2"><div class="sig">def <b>called</b>(function: string, argument: object?)</div><p>the same, remembering the argument it was called with</p></div>
-<div class="fn" id="mock.count_fitting"><div class="sig">def <b>count_fitting</b>(wanted: mock_stub) : _int64</div></div>
-<div class="fn" id="mock.first_fitting_after"><div class="sig">def <b>first_fitting_after</b>(wanted: mock_stub, after: _int64) : _int64</div><p>the number of the first call that fits and was made after call number <code>after</code>; -1: there is none</p></div>
+<div class="fn" id="mock.count_fitting"><div class="sig">def <b>count_fitting</b>(wanted: mock_stub) : long</div></div>
+<div class="fn" id="mock.first_fitting_after"><div class="sig">def <b>first_fitting_after</b>(wanted: mock_stub, after: long) : long</div><p>the number of the first call that fits and was made after call number <code>after</code>; -1: there is none</p></div>
 <div class="fn" id="mock.forget_calls"><div class="sig">def <b>forget_calls</b>()</div><p>forget every call so far (what was set up stays): to check only what happens from here on</p></div>
 <div class="fn" id="mock.given"><div class="sig">def <b>given</b>(function: string, value: object) : mock</div><p>what <code>function</code> gives back from now on, whatever its arguments (the by-name form of given { })</p></div>
 <div class="fn" id="mock.last_argument"><div class="sig">def <b>last_argument</b>(function: string) : object?</div><p>the first argument of the last call of <code>function</code> (null when never called, or called with none)</p></div>
 <div class="fn" id="mock.mock_call"><div class="sig">def <b>mock_call</b>(function: string, args: mock_args) : object?</div><p>A call arrived. Inside a given { } or verify { } block it is only noted (and null comes back). Otherwise it is written down, and the answer of the newest given that fits is given back - null when there is none.</p></div>
 <div class="fn" id="mock.mock_held"><div class="sig">override def <b>mock_held</b>() : mock</div><p>the mock itself (a mock of a CLASS is another object that holds one: mock_holder)</p></div>
 <div class="fn" id="mock.mock_missing"><div class="sig">def <b>mock_missing</b>(function: string, gives: string)</div><p>A function that must give back an object has no answer and no harmless default. Inside a given / verify block that is fine - the call is noted and the block is left; in a running test it fails the test, saying what to write.</p></div>
-<div class="fn" id="mock.mock_number"><div class="sig">def <b>mock_number</b>(function: string, args: mock_args) : decimal</div><p>the same for a function that gives back a number: 0 when nothing was set up</p></div>
+<div class="fn" id="mock.mock_number"><div class="sig">def <b>mock_number</b>(function: string, args: mock_args) : double</div><p>the same for a function that gives back a number: 0 when nothing was set up</p></div>
 <div class="fn" id="mock.mock_object"><div class="sig">def <b>mock_object</b>(function: string, args: mock_args) : object</div><p>the same for a function that must give back an object: what a given { } says, or mock_missing</p></div>
 <div class="fn" id="mock.mock_text"><div class="sig">def <b>mock_text</b>(function: string, args: mock_args) : string</div><p>the same for a function that gives back a text: &quot;&quot; when nothing was set up</p></div>
 <div class="fn" id="mock.mock_truth"><div class="sig">def <b>mock_truth</b>(function: string, args: mock_args) : bool</div><p>the same for a function that gives back true or false: false when nothing was set up</p></div>
-<div class="fn" id="mock.mock_whole"><div class="sig">def <b>mock_whole</b>(function: string, args: mock_args) : _int64</div><p>the same for a function that gives back a WHOLE number (<code>_int8</code> ... <code>_uint64</code>): it arrives whole, however large</p></div>
-<div class="fn" id="mock.number_in"><div class="sig">def <b>number_in</b>(function: string, found: object) : decimal</div><p>The number in what a given { } was told to return: returns(4) keeps it as a <code>long</code>, returns(0.5) as a <code>double</code>, returns(new int(4)) as that object. (A function that gives back a number OBJECT - <code>int</code>, <code>long</code> ... - makes its object from this.)</p></div>
+<div class="fn" id="mock.mock_whole"><div class="sig">def <b>mock_whole</b>(function: string, args: mock_args) : long</div><p>the same for a function that gives back a WHOLE number (<code>char</code> ... <code>ulong</code>): it arrives whole, however large</p></div>
+<div class="fn" id="mock.number_in"><div class="sig">def <b>number_in</b>(function: string, found: object) : double</div><p>The number in what a given { } was told to return: returns(4) keeps it as a <code>long_ref</code>, returns(0.5) as a <code>double_ref</code>, returns(new int(4)) as that object. (A function that gives back a number OBJECT - <code>int_ref</code>, <code>long_ref</code> ... - makes its object from this.)</p></div>
 <div class="fn" id="mock.story"><div class="sig">def <b>story</b>() : string</div><p>every call that was made, in order: <code>load(), save(&quot;milk&quot;)</code></p></div>
-<div class="fn" id="mock.times_called"><div class="sig">def <b>times_called</b>(function: string) : _int64</div><p>how many times a function of this name was called</p></div>
+<div class="fn" id="mock.times_called"><div class="sig">def <b>times_called</b>(function: string) : long</div><p>how many times a function of this name was called</p></div>
 <div class="fn" id="mock.truth_in"><div class="sig">def <b>truth_in</b>(function: string, found: object) : bool</div><p>true or false in what a given { } was told to return: returns(true), or a number (0 is false, any other true)</p></div>
 <div class="fn" id="mock.unchecked_story"><div class="sig">def <b>unchecked_story</b>() : string</div><p>the calls no verify has covered, as words (&quot;&quot; when there are none)</p></div>
-<div class="fn" id="mock.whole_in"><div class="sig">def <b>whole_in</b>(function: string, found: object) : _int64</div><p>the same as a WHOLE number: one that was given whole arrives whole, a decimal without what follows its point</p></div>
+<div class="fn" id="mock.whole_in"><div class="sig">def <b>whole_in</b>(function: string, found: object) : long</div><p>the same as a WHOLE number: one that was given whole arrives whole, a decimal without what follows its point</p></div>
 </div>
 </section>
 <section class="type" id="mock_arg">
 <h2><span class="kind">class</span> mock_arg</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/mock.sharp">source</a></p>
 <p>one argument of a call: a plain number, true or false, or an object (text and number objects included)</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>is_number</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>number</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>whole</code></td><td><code>_int64</code></td><td>a whole number - and true (1) or false (0) - as it is: a decimal is exact up to 2^53 only</td></tr><tr><td><code>is_whole</code></td><td><code>_int64</code></td><td>1: a whole number, <code>whole</code> is its value (and <code>number</code> the nearest decimal)</td></tr><tr><td><code>is_truth</code></td><td><code>_int64</code></td><td>1: true or false, in <code>whole</code></td></tr><tr><td><code>is_any_number</code></td><td><code>_int64</code></td><td>1, in a PATTERN: any_number() was written here</td></tr><tr><td><code>thing</code></td><td><code>object?</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>is_number</code></td><td><code>long</code></td><td></td></tr><tr><td><code>number</code></td><td><code>double</code></td><td></td></tr><tr><td><code>whole</code></td><td><code>long</code></td><td>a whole number - and true (1) or false (0) - as it is: a decimal is exact up to 2^53 only</td></tr><tr><td><code>is_whole</code></td><td><code>long</code></td><td>1: a whole number, <code>whole</code> is its value (and <code>number</code> the nearest decimal)</td></tr><tr><td><code>is_truth</code></td><td><code>long</code></td><td>1: true or false, in <code>whole</code></td></tr><tr><td><code>is_any_number</code></td><td><code>long</code></td><td>1, in a PATTERN: any_number() was written here</td></tr><tr><td><code>thing</code></td><td><code>object?</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="mock_arg.mock_arg"><div class="sig"><b>mock_arg</b>(as_number: _int64, value: decimal, other: object?)</div></div>
-<div class="fn" id="mock_arg.mock_arg-2"><div class="sig"><b>mock_arg</b>(value: _int64)</div></div>
+<div class="fn" id="mock_arg.mock_arg"><div class="sig"><b>mock_arg</b>(as_number: long, value: double, other: object?)</div></div>
+<div class="fn" id="mock_arg.mock_arg-2"><div class="sig"><b>mock_arg</b>(value: long)</div></div>
 <div class="fn" id="mock_arg.mock_arg-3"><div class="sig"><b>mock_arg</b>(value: bool)</div></div>
 <div class="fn" id="mock_arg.accepts"><div class="sig">def <b>accepts</b>(real: mock_arg) : bool</div><p>as a PATTERN: does it accept the argument a real call had?</p></div>
 <div class="fn" id="mock_arg.kind_words"><div class="sig">def <b>kind_words</b>() : string</div><p>what the argument is, for a message: &quot;a text&quot;, &quot;a whole number&quot; ...</p></div>
-<div class="fn" id="mock_arg.may_be_any_number"><div class="sig">def <b>may_be_any_number</b>() : bool</div><p>Could this be what any_number() handed over? Its value as it is, or as a narrower number type carries it: the low 8, 16 or 32 bits, read with a sign or without. (A number object - the parameter is an <code>int</code>, a <code>char</code> ... - was made from that value.)</p></div>
+<div class="fn" id="mock_arg.may_be_any_number"><div class="sig">def <b>may_be_any_number</b>() : bool</div><p>Could this be what any_number() handed over? Its value as it is, or as a narrower number type carries it: the low 8, 16 or 32 bits, read with a sign or without. (A number object - the parameter is an <code>int_ref</code>, a <code>char_ref</code> ... - was made from that value.)</p></div>
 <div class="fn" id="mock_arg.words"><div class="sig">def <b>words</b>() : string</div></div>
 </div>
 </section>
@@ -449,16 +462,16 @@ it.count()          how many arguments the call has</pre></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/mock.sharp">source</a></p>
 <p>The arguments of one call, in order. FRAMEWORK USE: the generated class fills one per call - number(...) for a plain number, truth(...) for a bool, thing(...) for everything else (text and every other object).</p>
 <h3>Functions</h3><div>
-<div class="fn" id="mock_args.at"><div class="sig">def <b>at</b>(index: _int64) : mock_arg</div><p>the argument at a place (0 is the first); the caller checked that there is one</p></div>
-<div class="fn" id="mock_args.count"><div class="sig">def <b>count</b>() : _int64</div></div>
-<div class="fn" id="mock_args.first"><div class="sig">def <b>first</b>() : object?</div><p>The first argument as an object; null when there is none. A number comes boxed - a whole number as a <code>long</code>, a decimal as a <code>double</code> - and true or false as a <code>boolean</code>.</p></div>
+<div class="fn" id="mock_args.at"><div class="sig">def <b>at</b>(index: long) : mock_arg</div><p>the argument at a place (0 is the first); the caller checked that there is one</p></div>
+<div class="fn" id="mock_args.count"><div class="sig">def <b>count</b>() : long</div></div>
+<div class="fn" id="mock_args.first"><div class="sig">def <b>first</b>() : object?</div><p>The first argument as an object; null when there is none. A number comes boxed - a whole number as a <code>long_ref</code>, a decimal as a <code>double_ref</code> - and true or false as a <code>bool_ref</code>.</p></div>
 <div class="fn" id="mock_args.fits"><div class="sig">def <b>fits</b>(wanted: mock_args) : bool</div><p>Does a call with THESE arguments answer to the pattern <code>wanted</code> (the arguments written in a given / verify block)? The same count, and each one equal - or the pattern says &quot;any&quot; there.</p></div>
-<div class="fn" id="mock_args.mark_any_numbers"><div class="sig">def <b>mark_any_numbers</b>(written: _int64, call: string)</div><p>any_number() was written <code>written</code> times in the block that made this call: say WHICH arguments it stands for. Its value comes through the parameter it is written for, which may be narrower than the value (<code>_int8</code>), so an argument is told by holding that value as some number type carries it - and the count must come out, or the block is refused with what was found.</p></div>
-<div class="fn" id="mock_args.number"><div class="sig">def <b>number</b>(value: decimal) : mock_args</div></div>
-<div class="fn" id="mock_args.number-2"><div class="sig">def <b>number</b>(value: _int64) : mock_args</div><p>a WHOLE number (what a parameter of <code>_int8</code> ... <code>_uint64</code> hands over): kept whole, so that it is exact however large</p></div>
+<div class="fn" id="mock_args.mark_any_numbers"><div class="sig">def <b>mark_any_numbers</b>(written: long, call: string)</div><p>any_number() was written <code>written</code> times in the block that made this call: say WHICH arguments it stands for. Its value comes through the parameter it is written for, which may be narrower than the value (<code>char</code>), so an argument is told by holding that value as some number type carries it - and the count must come out, or the block is refused with what was found.</p></div>
+<div class="fn" id="mock_args.number"><div class="sig">def <b>number</b>(value: double) : mock_args</div></div>
+<div class="fn" id="mock_args.number-2"><div class="sig">def <b>number</b>(value: long) : mock_args</div><p>a WHOLE number (what a parameter of <code>char</code> ... <code>ulong</code> hands over): kept whole, so that it is exact however large</p></div>
 <div class="fn" id="mock_args.thing"><div class="sig">def <b>thing</b>(value: object?) : mock_args</div></div>
-<div class="fn" id="mock_args.thing-2"><div class="sig">def <b>thing</b>(value: _int64?) : mock_args</div><p>a number that may be null (<code>_int64?</code>, <code>decimal?</code>, <code>bool?</code>): the number it is, or null</p></div>
-<div class="fn" id="mock_args.thing-3"><div class="sig">def <b>thing</b>(value: decimal?) : mock_args</div></div>
+<div class="fn" id="mock_args.thing-2"><div class="sig">def <b>thing</b>(value: long?) : mock_args</div><p>a number that may be null (<code>long?</code>, <code>double?</code>, <code>bool?</code>): the number it is, or null</p></div>
+<div class="fn" id="mock_args.thing-3"><div class="sig">def <b>thing</b>(value: double?) : mock_args</div></div>
 <div class="fn" id="mock_args.thing-4"><div class="sig">def <b>thing</b>(value: bool?) : mock_args</div></div>
 <div class="fn" id="mock_args.truth"><div class="sig">def <b>truth</b>(value: bool) : mock_args</div><p>true or false</p></div>
 <div class="fn" id="mock_args.words"><div class="sig">def <b>words</b>() : string</div></div>
@@ -468,15 +481,15 @@ it.count()          how many arguments the call has</pre></div>
 <h2><span class="kind">class</span> mock_call</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/mock.sharp">source</a></p>
 <p>one call of a mock: which function, with what</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>owner</code></td><td><code>mock</code></td><td></td></tr><tr><td><code>function</code></td><td><code>string</code></td><td></td></tr><tr><td><code>args</code></td><td><code>mock_args</code></td><td></td></tr><tr><td><code>checked</code></td><td><code>_int64</code></td><td>1 once a verify has counted it</td></tr><tr><td><code>number</code></td><td><code>_int64</code></td><td>which call of the whole program it was, counted over every mock (0: only noted)</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>owner</code></td><td><code>mock</code></td><td></td></tr><tr><td><code>function</code></td><td><code>string</code></td><td></td></tr><tr><td><code>args</code></td><td><code>mock_args</code></td><td></td></tr><tr><td><code>checked</code></td><td><code>long</code></td><td>1 once a verify has counted it</td></tr><tr><td><code>number</code></td><td><code>long</code></td><td>which call of the whole program it was, counted over every mock (0: only noted)</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="mock_call.mock_call"><div class="sig"><b>mock_call</b>(on: mock, name: string, given_args: mock_args)</div></div>
-<div class="fn" id="mock_call.bool_at"><div class="sig">def <b>bool_at</b>(place: _int64) : bool</div><p>the argument at <code>place</code>, true or false</p></div>
-<div class="fn" id="mock_call.count"><div class="sig">def <b>count</b>() : _int64</div><p>how many arguments the call has</p></div>
-<div class="fn" id="mock_call.decimal_at"><div class="sig">def <b>decimal_at</b>(place: _int64) : decimal</div><p>the argument at <code>place</code>, a decimal; a whole number is given as a decimal too</p></div>
-<div class="fn" id="mock_call.integer_at"><div class="sig">def <b>integer_at</b>(place: _int64) : _int64</div><p>the argument at <code>place</code>, a whole number</p></div>
-<div class="fn" id="mock_call.object_at"><div class="sig">def <b>object_at</b>(place: _int64) : object?</div><p>The argument at <code>place</code> as an object, whatever it is: null when it is null, a whole number as a <code>long</code>, a decimal as a <code>double</code>, true or false as a <code>boolean</code>.</p></div>
-<div class="fn" id="mock_call.text_at"><div class="sig">def <b>text_at</b>(place: _int64) : string</div><p>the argument at <code>place</code>, a text</p></div>
+<div class="fn" id="mock_call.bool_at"><div class="sig">def <b>bool_at</b>(place: long) : bool</div><p>the argument at <code>place</code>, true or false</p></div>
+<div class="fn" id="mock_call.count"><div class="sig">def <b>count</b>() : long</div><p>how many arguments the call has</p></div>
+<div class="fn" id="mock_call.decimal_at"><div class="sig">def <b>decimal_at</b>(place: long) : double</div><p>the argument at <code>place</code>, a decimal; a whole number is given as a decimal too</p></div>
+<div class="fn" id="mock_call.integer_at"><div class="sig">def <b>integer_at</b>(place: long) : long</div><p>the argument at <code>place</code>, a whole number</p></div>
+<div class="fn" id="mock_call.object_at"><div class="sig">def <b>object_at</b>(place: long) : object?</div><p>The argument at <code>place</code> as an object, whatever it is: null when it is null, a whole number as a <code>long_ref</code>, a decimal as a <code>double_ref</code>, true or false as a <code>bool_ref</code>.</p></div>
+<div class="fn" id="mock_call.text_at"><div class="sig">def <b>text_at</b>(place: long) : string</div><p>the argument at <code>place</code>, a text</p></div>
 <div class="fn" id="mock_call.words"><div class="sig">def <b>words</b>() : string</div></div>
 </div>
 </section>
@@ -501,8 +514,8 @@ it.count()          how many arguments the call has</pre></div>
 <div class="fn" id="mock_console_hal.key_waiting"><div class="sig">override def <b>key_waiting</b>() : bool</div></div>
 <div class="fn" id="mock_console_hal.out_lines"><div class="sig">def <b>out_lines</b>() : list&lt;string&gt;</div><p>what was printed, line by line (a last line without its line end is a line too)</p></div>
 <div class="fn" id="mock_console_hal.out_text"><div class="sig">def <b>out_text</b>() : string</div><p>everything printed so far (println&#x27;s line ends included)</p></div>
-<div class="fn" id="mock_console_hal.read_char"><div class="sig">override def <b>read_char</b>(echo: bool) : _int64</div></div>
-<div class="fn" id="mock_console_hal.write"><div class="sig">override def <b>write</b>(text: _int8[]?, line_end: bool, to_error: bool)</div></div>
+<div class="fn" id="mock_console_hal.read_char"><div class="sig">override def <b>read_char</b>(echo: bool) : long</div></div>
+<div class="fn" id="mock_console_hal.write"><div class="sig">override def <b>write</b>(text: char[]?, line_end: bool, to_error: bool)</div></div>
 </div>
 </section>
 <section class="type" id="mock_holder">
@@ -526,10 +539,10 @@ it.count()          how many arguments the call has</pre></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/mock.sharp">source</a></p>
 <p>While a given { } or verify { } block runs, mocks do not act: they add the call to <code>noted</code>. FRAMEWORK USE.</p>
 <p>That holds for the THREAD THAT RUNS THE BLOCK. A mock another thread calls meanwhile - the program under test working in the background - acts as ever. One block runs at a time (<code>turn</code>): <code>noted</code> is that block&#x27;s.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>noting</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>noting_on</code></td><td><code>thread?</code></td><td>the thread whose block is running</td></tr><tr><td><code>noted</code></td><td><code>list&lt;mock_call&gt;</code></td><td></td></tr><tr><td><code>any_numbers</code></td><td><code>_int64</code></td><td>how many times the running block has asked for any_number() so far</td></tr><tr><td><code>made</code></td><td><code>_int64</code></td><td>how many calls every mock together has been asked so far</td></tr><tr><td><code>ANY_NUMBER</code></td><td><code>decimal</code></td><td>What any_number() gives: a number no test would write.</td></tr><tr><td><code>any_text_mark</code></td><td><code>string</code></td><td>what any_text() gives: one particular text object, recognised by being that very object</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>noting</code></td><td><code>long</code></td><td></td></tr><tr><td><code>noting_on</code></td><td><code>thread?</code></td><td>the thread whose block is running</td></tr><tr><td><code>noted</code></td><td><code>list&lt;mock_call&gt;</code></td><td></td></tr><tr><td><code>any_numbers</code></td><td><code>long</code></td><td>how many times the running block has asked for any_number() so far</td></tr><tr><td><code>made</code></td><td><code>long</code></td><td>how many calls every mock together has been asked so far</td></tr><tr><td><code>ANY_NUMBER</code></td><td><code>double</code></td><td>What any_number() gives: a number no test would write.</td></tr><tr><td><code>any_text_mark</code></td><td><code>string</code></td><td>what any_text() gives: one particular text object, recognised by being that very object</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="mock_recorder.is_noting"><div class="sig">static def <b>is_noting</b>() : bool</div><p>is the thread that asks inside a given / verify block?</p></div>
-<div class="fn" id="mock_recorder.next_number"><div class="sig">static def <b>next_number</b>() : _int64</div><p>the number of the next call: one count over every mock and every thread</p></div>
+<div class="fn" id="mock_recorder.next_number"><div class="sig">static def <b>next_number</b>() : long</div><p>the number of the next call: one count over every mock and every thread</p></div>
 <div class="fn" id="mock_recorder.note_any_number"><div class="sig">static def <b>note_any_number</b>()</div><p>any_number() was written: counted when the thread that asks is inside a given / verify block</p></div>
 <div class="fn" id="mock_recorder.the_call_of"><div class="sig">static def <b>the_call_of</b>(block: ()(), word: string) : mock_call</div><p>run <code>block</code> and give back the ONE call it made on a mock; <code>word</code> is &quot;given&quot; or &quot;verify&quot;, for the messages</p></div>
 </div>
@@ -538,7 +551,7 @@ it.count()          how many arguments the call has</pre></div>
 <h2><span class="kind">class</span> mock_stub</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/mock.sharp">source</a></p>
 <p>one given: the call it is for, and what that call gives back (or throws)</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>pattern</code></td><td><code>mock_call</code></td><td></td></tr><tr><td><code>any_arguments</code></td><td><code>_int64</code></td><td>1: whatever the arguments are</td></tr><tr><td><code>value</code></td><td><code>object?</code></td><td></td></tr><tr><td><code>failure</code></td><td><code>throwable?</code></td><td></td></tr><tr><td><code>action</code></td><td><code>(mock_call)()?</code></td><td>given { }.does { }: run when the call is made (it gives nothing back)</td></tr><tr><td><code>maker</code></td><td><code>(mock_call)(object?)?</code></td><td>given { }.returns { }: run when the call is made; what it returns is the answer</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>pattern</code></td><td><code>mock_call</code></td><td></td></tr><tr><td><code>any_arguments</code></td><td><code>long</code></td><td>1: whatever the arguments are</td></tr><tr><td><code>value</code></td><td><code>object?</code></td><td></td></tr><tr><td><code>failure</code></td><td><code>throwable?</code></td><td></td></tr><tr><td><code>action</code></td><td><code>(mock_call)()?</code></td><td>given { }.does { }: run when the call is made (it gives nothing back)</td></tr><tr><td><code>maker</code></td><td><code>(mock_call)(object?)?</code></td><td>given { }.returns { }: run when the call is made; what it returns is the answer</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="mock_stub.mock_stub"><div class="sig"><b>mock_stub</b>(wanted: mock_call)</div></div>
 <div class="fn" id="mock_stub.fits"><div class="sig">def <b>fits</b>(real: mock_call) : bool</div><p>is <code>real</code> a call this stub is for?</p></div>
@@ -549,16 +562,16 @@ it.count()          how many arguments the call has</pre></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/expect.sharp">source</a></p>
 <p>what expect(number) gives back</p>
 <h3>Functions</h3><div>
-<div class="fn" id="number_check.number_check"><div class="sig"><b>number_check</b>(actual: decimal)</div></div>
+<div class="fn" id="number_check.number_check"><div class="sig"><b>number_check</b>(actual: double)</div></div>
 <div class="fn" id="number_check.named"><div class="sig">def <b>named</b>(what: string) : number_check</div><p>words of your own, shown in front of a failure: what was being checked</p></div>
-<div class="fn" id="number_check.should_be"><div class="sig">def <b>should_be</b>(wanted: decimal)</div></div>
-<div class="fn" id="number_check.should_be_above"><div class="sig">def <b>should_be_above</b>(limit: decimal)</div></div>
-<div class="fn" id="number_check.should_be_at_least"><div class="sig">def <b>should_be_at_least</b>(limit: decimal)</div></div>
-<div class="fn" id="number_check.should_be_at_most"><div class="sig">def <b>should_be_at_most</b>(limit: decimal)</div></div>
-<div class="fn" id="number_check.should_be_below"><div class="sig">def <b>should_be_below</b>(limit: decimal)</div></div>
-<div class="fn" id="number_check.should_be_between"><div class="sig">def <b>should_be_between</b>(low: decimal, high: decimal)</div><p>from <code>low</code> to <code>high</code>, both included</p></div>
-<div class="fn" id="number_check.should_be_near"><div class="sig">def <b>should_be_near</b>(wanted: decimal, slack: decimal)</div><p>Equal, give or take <code>slack</code>. For numbers that came out of arithmetic with fractions: 0.1 + 0.2 is not exactly 0.3 on any computer.</p></div>
-<div class="fn" id="number_check.should_not_be"><div class="sig">def <b>should_not_be</b>(unwanted: decimal)</div></div>
+<div class="fn" id="number_check.should_be"><div class="sig">def <b>should_be</b>(wanted: double)</div></div>
+<div class="fn" id="number_check.should_be_above"><div class="sig">def <b>should_be_above</b>(limit: double)</div></div>
+<div class="fn" id="number_check.should_be_at_least"><div class="sig">def <b>should_be_at_least</b>(limit: double)</div></div>
+<div class="fn" id="number_check.should_be_at_most"><div class="sig">def <b>should_be_at_most</b>(limit: double)</div></div>
+<div class="fn" id="number_check.should_be_below"><div class="sig">def <b>should_be_below</b>(limit: double)</div></div>
+<div class="fn" id="number_check.should_be_between"><div class="sig">def <b>should_be_between</b>(low: double, high: double)</div><p>from <code>low</code> to <code>high</code>, both included</p></div>
+<div class="fn" id="number_check.should_be_near"><div class="sig">def <b>should_be_near</b>(wanted: double, slack: double)</div><p>Equal, give or take <code>slack</code>. For numbers that came out of arithmetic with fractions: 0.1 + 0.2 is not exactly 0.3 on any computer.</p></div>
+<div class="fn" id="number_check.should_not_be"><div class="sig">def <b>should_not_be</b>(unwanted: double)</div></div>
 </div>
 </section>
 <section class="type" id="real_bench_clock">
@@ -566,7 +579,7 @@ it.count()          how many arguments the call has</pre></div>
 <p class="meta"><code>: bench_clock</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/benchmark.sharp">source</a></p>
 <p>the real clock</p>
 <h3>Functions</h3><div>
-<div class="fn" id="real_bench_clock.nanos"><div class="sig">override def <b>nanos</b>() : _int64</div></div>
+<div class="fn" id="real_bench_clock.nanos"><div class="sig">override def <b>nanos</b>() : long</div></div>
 </div>
 </section>
 <section class="type" id="stubbing">
@@ -578,15 +591,15 @@ it.count()          how many arguments the call has</pre></div>
 <div class="fn" id="stubbing.does"><div class="sig">def <b>does</b>(action: (mock_call)())</div><p>Every time the call is made, run this block. For a function that gives nothing back: what a real one would do, done by the test.</p>
 <div class="code"><pre class="sharp">given { pins.write(any_number(), any_number()); }.does { levels[it.integer_at(0)] = it.integer_at(1); };</pre></div>
 <p><code>it</code> is the call (mock_call): integer_at, decimal_at, text_at, bool_at, object_at read its arguments. The call is still written down, so verify { } counts it as before.</p></div>
-<div class="fn" id="stubbing.returns"><div class="sig">def <b>returns</b>(value: decimal)</div><p>the call gives back this number</p></div>
-<div class="fn" id="stubbing.returns-2"><div class="sig">def <b>returns</b>(value: _int64)</div><p>the same for a whole number: kept whole, so that it arrives exact however large</p></div>
+<div class="fn" id="stubbing.returns"><div class="sig">def <b>returns</b>(value: double)</div><p>the call gives back this number</p></div>
+<div class="fn" id="stubbing.returns-2"><div class="sig">def <b>returns</b>(value: long)</div><p>the same for a whole number: kept whole, so that it arrives exact however large</p></div>
 <div class="fn" id="stubbing.returns-3"><div class="sig">def <b>returns</b>(value: bool)</div><p>the call gives back true or false</p></div>
 <div class="fn" id="stubbing.returns-4"><div class="sig">def <b>returns</b>(value: string)</div><p>the call gives back this text</p></div>
-<div class="fn" id="stubbing.returns-5"><div class="sig">def <b>returns</b>(value: _int8[])</div><p>the same for text written in quotes (which is a plain row of characters until something makes a string of it)</p></div>
+<div class="fn" id="stubbing.returns-5"><div class="sig">def <b>returns</b>(value: char[])</div><p>the same for text written in quotes (which is a plain row of characters until something makes a string of it)</p></div>
 <div class="fn" id="stubbing.returns-6"><div class="sig">def <b>returns</b>(value: object?)</div><p>the call gives back this object (null for a function whose result may be null)</p></div>
 <div class="fn" id="stubbing.returns_bool"><div class="sig">def <b>returns_bool</b>(answer: (mock_call)(bool))</div><p>the same for true or false</p></div>
-<div class="fn" id="stubbing.returns_decimal"><div class="sig">def <b>returns_decimal</b>(answer: (mock_call)(decimal))</div><p>the same for a decimal</p></div>
-<div class="fn" id="stubbing.returns_integer"><div class="sig">def <b>returns_integer</b>(answer: (mock_call)(_int64))</div><p>The call gives back what this block returns - worked out when the call is made, from its arguments and from whatever happened before:</p>
+<div class="fn" id="stubbing.returns_decimal"><div class="sig">def <b>returns_decimal</b>(answer: (mock_call)(double))</div><p>the same for a decimal</p></div>
+<div class="fn" id="stubbing.returns_integer"><div class="sig">def <b>returns_integer</b>(answer: (mock_call)(long))</div><p>The call gives back what this block returns - worked out when the call is made, from its arguments and from whatever happened before:</p>
 <div class="code"><pre class="sharp">given { pins.read(any_number()); }.returns_integer { return levels[it.integer_at(0)]; };</pre></div>
 <p>One word for each kind of answer, named like the readers of the arguments: the block must return that kind, which the compiler checks. (One word <code>returns { }</code> for all of them is not possible: the compiler does not choose between functions by what a block returns.)</p></div>
 <div class="fn" id="stubbing.returns_object"><div class="sig">def <b>returns_object</b>(answer: (mock_call)(object?))</div><p>the same for any other object (null for a function whose result may be null)</p></div>
@@ -602,15 +615,27 @@ it.count()          how many arguments the call has</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="subject_parts.begin"><div class="sig">static def <b>begin</b>() : subject_parts</div><p>a subject is about to be made: its injected fields take their mocks from the parts this gives</p></div>
 <div class="fn" id="subject_parts.belongs_to"><div class="sig">def <b>belongs_to</b>(subject: object)</div><p><code>subject</code> is the object that was made. It must be the object the mocks went into. It is not when another object of the class was made BEFORE the subject&#x27;s first injected field was filled (a field value written above the injected fields makes one): that object asked first, and nothing can tell the two apart at that moment. So it is said here, instead of handing back a subject with real parts.</p></div>
-<div class="fn" id="subject_parts.count"><div class="sig">def <b>count</b>() : _int64</div></div>
+<div class="fn" id="subject_parts.count"><div class="sig">def <b>count</b>() : long</div></div>
 <div class="fn" id="subject_parts.end"><div class="sig">static def <b>end</b>(parts: subject_parts)</div><p>the subject was made, or its constructor failed: fields ask no longer</p></div>
-<div class="fn" id="subject_parts.field_at"><div class="sig">def <b>field_at</b>(index: _int64) : string</div></div>
+<div class="fn" id="subject_parts.field_at"><div class="sig">def <b>field_at</b>(index: long) : string</div></div>
 <div class="fn" id="subject_parts.forget"><div class="sig">static def <b>forget</b>()</div><p>a test ended: its subjects end with it</p></div>
-<div class="fn" id="subject_parts.mock_at"><div class="sig">def <b>mock_at</b>(index: _int64) : object</div></div>
+<div class="fn" id="subject_parts.mock_at"><div class="sig">def <b>mock_at</b>(index: long) : object</div></div>
 <div class="fn" id="subject_parts.of"><div class="sig">static def <b>of</b>(subject: object) : subject_parts?</div><p>the parts of <code>subject</code>; null when it was not made with subject&lt;...&gt;() in this test</p></div>
 <div class="fn" id="subject_parts.put"><div class="sig">def <b>put</b>(field: string, stand_in: object)</div><p>the mock the field <code>field</code> (&quot;class.field&quot;) starts as</p></div>
 <div class="fn" id="subject_parts.take"><div class="sig">static def <b>take</b>(field: string, asker: object) : object?</div><p>The injected field <code>field</code> of the object <code>asker</code> asks for its value: the mock of the subject being made - null when it has none (the field is then filled from its definition).</p>
 <p>WHICH OBJECT IS THE SUBJECT. A subject is made on one thread, so only the subjects this thread is making are looked at, the innermost first. The first object that takes one of a subject&#x27;s mocks IS that subject; from then on its mocks go to that object alone. Another object of the same class made meanwhile - by the subject&#x27;s constructor, by one of its field values - asks too, is not the subject, and gets what the definition gives.</p></div>
+</div>
+</section>
+<section class="type" id="test_dispatcher_set">
+<h2><span class="kind">class</span> test_dispatcher_set</h2>
+<p class="meta"><code>base dispatcher_stand_ins</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/dispatchers.sharp">source</a></p>
+<p>what test_dispatchers() gives: the shared dispatchers of one test</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>held</code></td><td><code>held_dispatcher</code></td><td>the dispatcher io() and default_pool() are until the test says otherwise</td></tr></table></div>
+<h3>Functions</h3><div>
+<div class="fn" id="test_dispatcher_set.test_dispatcher_set"><div class="sig"><b>test_dispatcher_set</b>(held: held_dispatcher)</div></div>
+<div class="fn" id="test_dispatcher_set.default_pool"><div class="sig">def <b>default_pool</b>(chosen: coroutine_dispatcher) : self</div><p>dispatchers.default_pool() is <code>chosen</code> for this test</p></div>
+<div class="fn" id="test_dispatcher_set.io"><div class="sig">def <b>io</b>(chosen: coroutine_dispatcher) : self</div><p>dispatchers.io() is <code>chosen</code> for this test</p></div>
+<div class="fn" id="test_dispatcher_set.run"><div class="sig">def <b>run</b>()</div><p>run everything held, in the order it was started, on the test&#x27;s thread, until nothing is left</p></div>
 </div>
 </section>
 <section class="type" id="test_failure">
@@ -626,7 +651,7 @@ it.count()          how many arguments the call has</pre></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/testing/test_info.sharp">source</a></p>
 <p>THE RUNNING TEST - what <code>current_test()</code> gives: the test&#x27;s name, where it is written, and the annotations in front of it.</p>
 <div class="code"><pre class="sharp">annotation slow on test
-annotation issue(number: _int64) on test</pre></div>
+annotation issue(number: long) on test</pre></div>
 <div class="code"><pre class="sharp">tests &quot;import&quot; {
     before_each {
         if(current_test().has&lt;slow&gt;() &amp;&amp; small_machine()) { skip_test(&quot;too slow here&quot;); }
@@ -670,9 +695,9 @@ remove&lt;t&gt;()         take the one of t off; false when there was none</pre>
 <p>A test whose name is made as the program runs (<code>test &quot;adds $n&quot;</code> in a loop) is known from the moment it is reached, not before.</p>
 <p><code>current_test()</code> works inside a test and in what runs for one test - the before_each and after_each blocks around it, a step given to test_run.at_end_of_test. Anywhere else it throws an illegal_state_exception: no test is running.</p>
 <div class="code"><pre class="sharp">(JUnit: TestInfo; pytest: request.node and its markers.)</pre></div>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td>the test&#x27;s name, as it is written: &quot;a large file&quot;</td></tr><tr><td><code>group</code></td><td><code>string</code></td><td>the group it is in, with the groups around that one: &quot;shop.import&quot;</td></tr><tr><td><code>file</code></td><td><code>string</code></td><td>the file it is written in, as a failure&#x27;s trace names it; &quot;&quot; for a test a library&#x27;s own word made as the program ran</td></tr><tr><td><code>line</code></td><td><code>_int64</code></td><td>the line of its name in that file; -1 where <code>file</code> is &quot;&quot;</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td>the test&#x27;s name, as it is written: &quot;a large file&quot;</td></tr><tr><td><code>group</code></td><td><code>string</code></td><td>the group it is in, with the groups around that one: &quot;shop.import&quot;</td></tr><tr><td><code>file</code></td><td><code>string</code></td><td>the file it is written in, as a failure&#x27;s trace names it; &quot;&quot; for a test a library&#x27;s own word made as the program ran</td></tr><tr><td><code>line</code></td><td><code>long</code></td><td>the line of its name in that file; -1 where <code>file</code> is &quot;&quot;</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="test_info.test_info"><div class="sig"><b>test_info</b>(name: string, group: string, file: string, line: _int64, notes: list&lt;annotation&gt;)</div></div>
+<div class="fn" id="test_info.test_info"><div class="sig"><b>test_info</b>(name: string, group: string, file: string, line: long, notes: list&lt;annotation&gt;)</div></div>
 <div class="fn" id="test_info.annotate"><div class="sig">def <b>annotate</b>(note: annotation)</div><p>Put an annotation on it while the program runs - after a look at the machine, say: <code>if(cores() &lt; 4) { current_test().annotate(new slow()); }</code>. @throws illegal_state_exception  it has that annotation with other values (with the same values nothing changes), or the annotation does not go on a test (its <code>on</code>)</p></div>
 <div class="fn" id="test_info.annotations"><div class="sig">def <b>annotations</b>() : list&lt;annotation&gt;</div><p>all its annotations: the ones put on, in that order, then what they carry</p></div>
 <div class="fn" id="test_info.find"><div class="sig">def <b>find</b>&lt;t&gt;() : t?</div><p>its annotation t, or null</p></div>
@@ -777,12 +802,12 @@ test_run.one(&quot;name&quot;, file, line) { ... };</pre></div>
 <p>A step that fails (a check that does not hold, or any exception) fails the test: a test that had passed is reported as failed for it, and when the test had already failed, its own failure is reported and the step&#x27;s is added below it. Either way the steps after it still run. failure_so_far() tells a step whether the test failed, and with what.</p>
 <p>Outside a test - in a group&#x27;s lines, in before_all, in the program itself - it is refused: there is no test for it to end with. So is a step that comes (from a thread the test started) after the test&#x27;s steps have all run: that test has ended, and the step must not run at the end of the next one.</p></div>
 <div class="fn" id="test_run.close"><div class="sig">static def <b>close</b>()</div><p>the group that was opened last ends: its after_all when due (see <code>after_all_due</code>), then it is closed</p></div>
-<div class="fn" id="test_run.count"><div class="sig">static def <b>count</b>() : _int64</div><p>how many tests ran so far, passed and failed together</p></div>
+<div class="fn" id="test_run.count"><div class="sig">static def <b>count</b>() : long</div><p>how many tests ran so far, passed and failed together</p></div>
 <div class="fn" id="test_run.current"><div class="sig">static def <b>current</b>() : test_info</div></div>
 <div class="fn" id="test_run.current_group"><div class="sig">static def <b>current_group</b>() : group_info</div><p>The group that is open - the one a running test is in, or the one whose lines are running: its name, where it is written, its annotations, and the group around it (test_info.sharp).</p>
 <p>@throws illegal_state_exception  outside every group</p></div>
-<div class="fn" id="test_run.declared_group"><div class="sig">static def <b>declared_group</b>(full: string, file: string, line: _int64)</div><p>A group there is, said before any test runs: what a tests build&#x27;s entry calls for every <code>tests &quot;name&quot; { }</code> of the program (and for each file&#x27;s group of loose tests), with the annotations handed over just before it (<code>annotated</code>). <code>full</code> is its full name: &quot;shop.basket&quot;.</p></div>
-<div class="fn" id="test_run.declared_test"><div class="sig">static def <b>declared_test</b>(group: string, name: string, file: string, line: _int64)</div><p>a test there is, of the group <code>group</code> (its full name): said like <code>declared_group</code>, for every test whose name is written out</p></div>
+<div class="fn" id="test_run.declared_group"><div class="sig">static def <b>declared_group</b>(full: string, file: string, line: long)</div><p>A group there is, said before any test runs: what a tests build&#x27;s entry calls for every <code>tests &quot;name&quot; { }</code> of the program (and for each file&#x27;s group of loose tests), with the annotations handed over just before it (<code>annotated</code>). <code>full</code> is its full name: &quot;shop.basket&quot;.</p></div>
+<div class="fn" id="test_run.declared_test"><div class="sig">static def <b>declared_test</b>(group: string, name: string, file: string, line: long)</div><p>a test there is, of the group <code>group</code> (its full name): said like <code>declared_group</code>, for every test whose name is written out</p></div>
 <div class="fn" id="test_run.failure_so_far"><div class="sig">static def <b>failure_so_far</b>() : string</div><p>What has gone wrong in the running test so far, in the words its report will use: &quot;&quot; while nothing has. The test&#x27;s own failure is known once its block has ended (a failing check ends it), so this is for what runs after it: an after_each block, or a step given to at_end_of_test - one that keeps a window up when the test failed, say. A step is also told of a coroutine the test started that died with an exception nobody caught (an after_each is not: that is looked for after it).</p></div>
 <div class="fn" id="test_run.find_group"><div class="sig">static def <b>find_group</b>(full: string) : group_info?</div><p>The group with this FULL name - &quot;shop.basket&quot;, every group around it written out - or null when the program has none. Any group of the program, whether it ran yet or not (test_info.sharp).</p></div>
 <div class="fn" id="test_run.finish"><div class="sig">static def <b>finish</b>(name: string)</div><p>Print the summary, then one more last line that a script can look for, and end the program - exit code 0 when every test passed, 1 when any failed (or a -test-only name fit nothing):</p>
@@ -791,7 +816,7 @@ RESULT PASS &lt;name&gt; (&lt;n&gt; tests, &lt;k&gt; flaky failed)    k flaky te
 RESULT FAIL &lt;name&gt; (&lt;k&gt; of &lt;n&gt; tests failed)
 RESULT FAIL &lt;name&gt; (&lt;n&gt; tests run, none failed: a -test-only name fit no group or test, or several)</pre></div>
 <p>(A -test-only name that fit nothing fails the run, but it is no test: it is said apart, so that the count of failed tests is never more than the tests run.)</p></div>
-<div class="fn" id="test_run.flaky_count"><div class="sig">static def <b>flaky_count</b>() : _int64</div><p>how many flaky tests failed so far: each was said, and none fails the run</p></div>
+<div class="fn" id="test_run.flaky_count"><div class="sig">static def <b>flaky_count</b>() : long</div><p>how many flaky tests failed so far: each was said, and none fails the run</p></div>
 <div class="fn" id="test_run.group"><div class="sig">static def <b>group</b>(name: string, body: ()())</div><p>A GROUP MAY HOLD GROUPS:</p>
 <div class="code"><pre class="sharp">tests &quot;basket&quot; {
     before_each { ... }                     // before every test below, the inner group&#x27;s too
@@ -804,21 +829,21 @@ RESULT FAIL &lt;name&gt; (&lt;n&gt; tests run, none failed: a -test-only name fi
 <p>A GROUP&#x27;S NAME is one word: letters, digits and _ only. Its full name is the groups around it and itself, joined by dots (<code>basket.three_things</code>); a test&#x27;s full name is its group&#x27;s, &quot; &gt; &quot;, and the test&#x27;s own sentence (&quot;basket.three_things &gt; the total is their sum&quot;): what a failure is listed as, and what -test-only takes. Any other sign in a group&#x27;s name is refused there and then, so that these names can always be told apart.</p>
 <p>THE LINES OF A GROUP ITSELF - what stands in the block beside the tests - run once, where they stand: lines before the first test are &quot;before all of them&quot;, lines after the last &quot;after all of them&quot;. There is no other word for it. When such a line throws, the group fails (it is listed as &quot;&lt;group&gt; &gt; the group&#x27;s own lines&quot;) and the tests after it in that group do not run; the groups after it do.</p>
 <p>This form, told no place, is for a library&#x27;s own word that makes a group while the program runs, inside a declared one (a test made the same way is <code>one(name, body)</code>): its place is then found from a stack trace. A declaration becomes the form below.</p></div>
-<div class="fn" id="test_run.group-2"><div class="sig">static def <b>group</b>(name: string, file: string, line: _int64, body: ()())</div><p>The same group, told where it is written (<code>file</code> as a failure&#x27;s trace names it, and the line): what a <code>tests &quot;name&quot; { }</code> declaration becomes. The place then comes from the compiler instead of a stack trace.</p></div>
+<div class="fn" id="test_run.group-2"><div class="sig">static def <b>group</b>(name: string, file: string, line: long, body: ()())</div><p>The same group, told where it is written (<code>file</code> as a failure&#x27;s trace names it, and the line): what a <code>tests &quot;name&quot; { }</code> declaration becomes. The place then comes from the compiler instead of a stack trace.</p></div>
 <div class="fn" id="test_run.groups_inside"><div class="sig">static def <b>groups_inside</b>(full: string) : list&lt;group_info&gt;</div><p>the groups directly inside the group <code>full</code>, in the order they are declared (for group_info.groups())</p></div>
 <div class="fn" id="test_run.in_a_test"><div class="sig">static def <b>in_a_test</b>() : bool</div><p>is a test running right now?</p></div>
 <div class="fn" id="test_run.lines"><div class="sig">static def <b>lines</b>(body: ()())</div><p>the lines of the group that was opened last: see <code>open</code></p></div>
 <div class="fn" id="test_run.one"><div class="sig">static def <b>one</b>(name: string, body: ()())</div></div>
-<div class="fn" id="test_run.one-2"><div class="sig">static def <b>one</b>(name: string, file: string, line: _int64, body: ()())</div><p>The same test, told where it is written (<code>file</code> as a failure&#x27;s trace names it, and the line): what a <code>test &quot;name&quot; { }</code> declaration becomes.</p></div>
+<div class="fn" id="test_run.one-2"><div class="sig">static def <b>one</b>(name: string, file: string, line: long, body: ()())</div><p>The same test, told where it is written (<code>file</code> as a failure&#x27;s trace names it, and the line): what a <code>test &quot;name&quot; { }</code> declaration becomes.</p></div>
 <div class="fn" id="test_run.only_in_tests"><div class="sig">static def <b>only_in_tests</b>(written: string)</div><p><code>written</code> is a word for tests only (mock&lt;...&gt;(), given, verify: mock.sharp). Outside a <code>tests &quot;...&quot; { }</code> group - in the program itself - it is refused.</p></div>
-<div class="fn" id="test_run.open"><div class="sig">static def <b>open</b>(name: string, file: string, line: _int64)</div><p>A group&#x27;s three steps, apart - for a group whose lines and whose children are run by different callers (a declaration in one file, the groups that name it as their parent in others).</p>
+<div class="fn" id="test_run.open"><div class="sig">static def <b>open</b>(name: string, file: string, line: long)</div><p>A group&#x27;s three steps, apart - for a group whose lines and whose children are run by different callers (a declaration in one file, the groups that name it as their parent in others).</p>
 <div class="code"><pre class="sharp">open    the group starts: it is a level from now on, even when it is not
         to be run (-test-only), so that `close` always has one to end
 lines   the group&#x27;s own block: its lines run, and the tests and groups
         written in it - nothing when this level, or one around it, is not run
 close   after_all when it is due, the group ends</pre></div>
 <p>When a group&#x27;s lines throw (or call skip_test), a group opened under it afterwards - one from another file that names it as its parent - does not run: it would run against a parent that never finished setting up, and the parent&#x27;s failure (or skip) already stands for it.</p></div>
-<div class="fn" id="test_run.skipped_count"><div class="sig">static def <b>skipped_count</b>() : _int64</div><p>how many tests were skipped so far (skip_test)</p></div>
+<div class="fn" id="test_run.skipped_count"><div class="sig">static def <b>skipped_count</b>() : long</div><p>how many tests were skipped so far (skip_test)</p></div>
 <div class="fn" id="test_run.start"><div class="sig">static def <b>start</b>()</div><p>Before the first group: read what the program was started with (-test-only, -ide-tests, -only-failures). A tests program whose entry the compiler writes calls this first and <code>finish</code> last.</p></div>
 <div class="fn" id="test_run.test_name"><div class="sig">static def <b>test_name</b>() : string</div><p>the name of the running test, as it is written: &quot;a new basket is empty&quot; (&quot;&quot; outside a test)</p></div>
 </div>
@@ -858,7 +883,7 @@ close   after_all when it is due, the group ends</pre></div>
 </div>
 </section>
 <section class="type" id="functions"><h2>Functions</h2><div>
-<div class="fn" id="any_number"><div class="sig">def <b>any_number</b>() : decimal</div><p>in a given / verify block: &quot;any number here&quot; - for a parameter of any number type</p></div>
+<div class="fn" id="any_number"><div class="sig">def <b>any_number</b>() : double</div><p>in a given / verify block: &quot;any number here&quot; - for a parameter of any number type</p></div>
 <div class="fn" id="any_text"><div class="sig">def <b>any_text</b>() : string</div><p>in a given / verify block: &quot;any text here&quot;</p></div>
 <div class="fn" id="current_group"><div class="sig">def <b>current_group</b>() : group_info</div><p>The group that is open - the one the running test is in: its name, file and line, its annotations, and the group around it (test_info.sharp).</p>
 <div class="code"><pre class="sharp">before_each {
@@ -869,32 +894,38 @@ close   after_all when it is due, the group ends</pre></div>
 test &quot;imports a large file&quot; {
     note(&quot;issue&quot;, current_test().find&lt;issue&gt;()!!.number);
 }</pre></div></div>
-<div class="fn" id="exit_code_of"><div class="sig">def <b>exit_code_of</b>(block: ()()) : _int64</div><p>The code <code>block</code> exited with: run it - a call of the program&#x27;s <code>main</code>, or of anything that may call exit() - and give the code of its exit(code), or 0 when it ended without one. Inside a test exit() ends only the test (std, program_exit), so the line that calls it can be tested like any other:</p>
+<div class="fn" id="exit_code_of"><div class="sig">def <b>exit_code_of</b>(block: ()()) : long</div><p>The code <code>block</code> exited with: run it - a call of the program&#x27;s <code>main</code>, or of anything that may call exit() - and give the code of its exit(code), or 0 when it ended without one. Inside a test exit() ends only the test (std, program_exit), so the line that calls it can be tested like any other:</p>
 <div class="code"><pre class="sharp">test &quot;a bad argument exits with 2&quot; {
     expect(exit_code_of { main({ &quot;--threads&quot;, &quot;0&quot; }); }).should_be(2);
 }</pre></div>
 <p>(A <code>main</code> that returns its code is simply called: expect(main({ &quot;x&quot; })).should_be(1).)</p></div>
-<div class="fn" id="expect"><div class="sig">def <b>expect</b>(value: decimal) : number_check</div><p>a number to check: expect(n).should_be(...)</p></div>
+<div class="fn" id="expect"><div class="sig">def <b>expect</b>(value: double) : number_check</div><p>a number to check: expect(n).should_be(...)</p></div>
 <div class="fn" id="expect-2"><div class="sig">def <b>expect</b>(value: string) : text_check</div><p>a text to check: expect(s).should_be(...)</p></div>
-<div class="fn" id="expect-3"><div class="sig">def <b>expect</b>(value: _int8[]) : text_check</div><p>... written in quotes: expect(&quot;a-b&quot;.replace(&#x27;-&#x27;, &#x27; &#x27;)) is the one above; expect(&quot;as it is&quot;) is this one</p></div>
+<div class="fn" id="expect-3"><div class="sig">def <b>expect</b>(value: char[]) : text_check</div><p>... written in quotes: expect(&quot;a-b&quot;.replace(&#x27;-&#x27;, &#x27; &#x27;)) is the one above; expect(&quot;as it is&quot;) is this one</p></div>
 <div class="fn" id="expect-4"><div class="sig">def <b>expect</b>(condition: bool)</div><p>The condition must hold: expect(basket.is_empty()); expect(a == b); Checked at once - there is no should_... after it. A comparison of two numbers, two bools or two texts shows both sides when it fails (expect_compared below); any other condition can only say it was false.</p></div>
 <div class="fn" id="expect-5"><div class="sig">def <b>expect</b>(condition: bool, what: string)</div><p>... with words of your own in front of a failure, for a test that checks several things: expect(a == b, &quot;the same object&quot;);</p></div>
 <div class="fn" id="expect-6"><div class="sig">def <b>expect</b>(value: object?) : value_check</div><p>a list, an array or an object to check: expect(found).should_be(wanted)</p></div>
-<div class="fn" id="expect_compared"><div class="sig">def <b>expect_compared</b>(left: _int64, right: _int64, operation: _int64)</div><p>NOT WRITTEN BY HAND: what the compiler calls for <code>expect(a == b)</code> - and for != &lt; &lt;= &gt; &gt;= - when the two sides are numbers, bools or texts, so that a failure can show both:</p>
+<div class="fn" id="expect_compared"><div class="sig">def <b>expect_compared</b>(left: long, right: long, operation: long)</div><p>NOT WRITTEN BY HAND: what the compiler calls for <code>expect(a == b)</code> - and for != &lt; &lt;= &gt; &gt;= - when the two sides are numbers, bools or texts, so that a failure can show both:</p>
 <div class="code"><pre class="sharp">expect(basket.count() == 3);</pre></div>
 <div class="code"><pre class="sharp">expected left == right
 left:   2
 right:  3</pre></div>
 <p><code>operation</code>: 1 ==, 2 !=, 3 &lt;, 4 &lt;=, 5 &gt;, 6 &gt;=.</p>
 <p>One function for each way two numbers are compared - two whole numbers, two unsigned 64-bit ones, two decimals - and the compiler hands the two sides over as the plain comparison would take them. So the verdict here is always the plain comparison&#x27;s, and a whole number is compared and shown as a whole number however large it is (never through a decimal, which holds a whole number exactly only up to 2^53).</p></div>
-<div class="fn" id="expect_compared-2"><div class="sig">def <b>expect_compared</b>(left: _uint64, right: _uint64, operation: _int64)</div></div>
-<div class="fn" id="expect_compared-3"><div class="sig">def <b>expect_compared</b>(left: decimal, right: decimal, operation: _int64)</div></div>
-<div class="fn" id="expect_compared-4"><div class="sig">def <b>expect_compared</b>(left: bool, right: bool, operation: _int64)</div></div>
-<div class="fn" id="expect_compared-5"><div class="sig">def <b>expect_compared</b>(left: string, right: string?, operation: _int64)</div></div>
+<div class="fn" id="expect_compared-2"><div class="sig">def <b>expect_compared</b>(left: ulong, right: ulong, operation: long)</div></div>
+<div class="fn" id="expect_compared-3"><div class="sig">def <b>expect_compared</b>(left: double, right: double, operation: long)</div></div>
+<div class="fn" id="expect_compared-4"><div class="sig">def <b>expect_compared</b>(left: bool, right: bool, operation: long)</div></div>
+<div class="fn" id="expect_compared-5"><div class="sig">def <b>expect_compared</b>(left: string, right: string?, operation: long)</div></div>
 <div class="fn" id="expect_false"><div class="sig">def <b>expect_false</b>(condition: bool)</div><p>the condition must not hold</p></div>
 <div class="fn" id="expect_false-2"><div class="sig">def <b>expect_false</b>(condition: bool, what: string)</div></div>
 <div class="fn" id="expect_not_null"><div class="sig">def <b>expect_not_null</b>(value: object?)</div></div>
+<div class="fn" id="expect_not_null-2"><div class="sig">def <b>expect_not_null</b>(value: long?)</div><p>a number that may be null (<code>int?</code>, <code>long?</code> ...): there</p></div>
+<div class="fn" id="expect_not_null-3"><div class="sig">def <b>expect_not_null</b>(value: double?)</div></div>
+<div class="fn" id="expect_not_null-4"><div class="sig">def <b>expect_not_null</b>(value: bool?)</div></div>
 <div class="fn" id="expect_null"><div class="sig">def <b>expect_null</b>(value: object?)</div></div>
+<div class="fn" id="expect_null-2"><div class="sig">def <b>expect_null</b>(value: long?)</div><p>a number that may be null (<code>int?</code>, <code>long?</code> ...): null</p></div>
+<div class="fn" id="expect_null-3"><div class="sig">def <b>expect_null</b>(value: double?)</div></div>
+<div class="fn" id="expect_null-4"><div class="sig">def <b>expect_null</b>(value: bool?)</div></div>
 <div class="fn" id="expect_same"><div class="sig">def <b>expect_same</b>(first: object?, second: object?)</div><p>both must be the very same object (not just two objects that look alike)</p></div>
 <div class="fn" id="expect_throws"><div class="sig">def <b>expect_throws</b>&lt;e&gt;(body: ()())</div><p>The block must throw an exception of class e; if it throws nothing, or something else, the test fails.</p>
 <div class="code"><pre class="sharp">expect_throws&lt;illegal_state_exception&gt;() { basket.take(); };</pre></div></div>
@@ -909,8 +940,8 @@ right:  3</pre></div>
 <div class="code"><pre class="sharp">note(&quot;the link goes down&quot;);
 note(&quot;lines written: &quot; + count);</pre></div></div>
 <div class="fn" id="note-2"><div class="sig">def <b>note</b>(what: string, value: string)</div><p>a value with its name: note(&quot;the total&quot;, 12) is &quot;the total: 12&quot;</p></div>
-<div class="fn" id="note-3"><div class="sig">def <b>note</b>(what: string, value: decimal)</div></div>
-<div class="fn" id="note-4"><div class="sig">def <b>note</b>(what: string, value: _int64)</div><p>(a whole number is shown whole, however large)</p></div>
+<div class="fn" id="note-3"><div class="sig">def <b>note</b>(what: string, value: double)</div></div>
+<div class="fn" id="note-4"><div class="sig">def <b>note</b>(what: string, value: long)</div><p>(a whole number is shown whole, however large)</p></div>
 <div class="fn" id="note-5"><div class="sig">def <b>note</b>(what: string, value: bool)</div></div>
 <div class="fn" id="provide"><div class="sig">def <b>provide</b>&lt;t&gt;(make: ()(t))</div><p>For the rest of this test, wherever the program asks for a t through a replaceable&lt;t&gt;() definition (std.di), it gets what the block makes. The block runs once, now.</p></div>
 <div class="fn" id="skip_test"><div class="sig">def <b>skip_test</b>(why: string)</div><p>Leave the test here: it is counted as SKIPPED - not passed, not failed - and the reason is printed beside it. For a test that cannot run where it is (another system, something not built yet) and should stay visible instead of being deleted or commented out:</p>
@@ -927,6 +958,8 @@ note(&quot;lines written: &quot; + count);</pre></div></div>
     expect(con.out_text()).should_be(&quot;&quot;);
 }</pre></div>
 <div class="code"><pre class="sharp">con.input(&quot;yes\n&quot;);                             // what read_line() reads next</pre></div></div>
+<div class="fn" id="test_dispatcher"><div class="sig">def <b>test_dispatcher</b>() : held_dispatcher</div><p>a dispatcher that holds the work it is given until run_work(); it is also what a test&#x27;s provide&lt;coroutine_dispatcher&gt;() gives</p></div>
+<div class="fn" id="test_dispatchers"><div class="sig">def <b>test_dispatchers</b>() : test_dispatcher_set</div><p>The shared dispatchers, for this test: dispatchers.io() and default_pool() (and so a launch { } that names none) hold their work until run(), or are the dispatchers the test says. Called again in the same test, it gives the same one.</p></div>
 <div class="fn" id="test_environment"><div class="sig">def <b>test_environment</b>() : mock_environment_hal</div><p>From here to the end of this test the environment is the test&#x27;s: no variable is set until the test (or the code under test) sets one, and the real environment is neither read nor changed.</p>
 <div class="code"><pre class="sharp">vars := test_environment();
 vars.put(&quot;HOME&quot;, &quot;/home/ada&quot;);</pre></div>
@@ -995,10 +1028,10 @@ programs.command(&quot;git status --short&quot;).prints(&quot; M main.sharp&quot
 <div class="code"><pre class="sharp">dice := test_random();                      // a fixed sequence, inside the range asked for
 dice := test_random(4);                     // every number is 4
 dice := test_random({ 2, 3, 4, 5 });        // 2, 3, 4, 5, 2, 3 ... round and round</pre></div></div>
-<div class="fn" id="test_random-2"><div class="sig">def <b>test_random</b>(value: decimal) : mock_random_hal</div><p>... where every number asked for is <code>value</code></p></div>
-<div class="fn" id="test_random-3"><div class="sig">def <b>test_random</b>(values: decimal[]) : mock_random_hal</div><p>... where the numbers asked for are these, in order, starting again at the first after the last</p></div>
-<div class="fn" id="test_random-4"><div class="sig">def <b>test_random</b>(values: _int32[]) : mock_random_hal</div></div>
-<div class="fn" id="test_random-5"><div class="sig">def <b>test_random</b>(values: _int64[]) : mock_random_hal</div></div>
+<div class="fn" id="test_random-2"><div class="sig">def <b>test_random</b>(value: double) : mock_random_hal</div><p>... where every number asked for is <code>value</code></p></div>
+<div class="fn" id="test_random-3"><div class="sig">def <b>test_random</b>(values: double[]) : mock_random_hal</div><p>... where the numbers asked for are these, in order, starting again at the first after the last</p></div>
+<div class="fn" id="test_random-4"><div class="sig">def <b>test_random</b>(values: int[]) : mock_random_hal</div></div>
+<div class="fn" id="test_random-5"><div class="sig">def <b>test_random</b>(values: long[]) : mock_random_hal</div></div>
 <div class="fn" id="test_signals"><div class="sig">def <b>test_signals</b>() : mock_signal_hal</div><p>From here to the end of this test, the hooks the program puts on Ctrl+C and the other signals are the test&#x27;s to set off - nobody presses a key:</p>
 <div class="code"><pre class="sharp">keys := test_signals();
 server.start();                 // the program&#x27;s own code: signals.on_interrupt({ -&gt; ... })
@@ -1019,12 +1052,12 @@ baking.join();</pre></div>
 <div class="code"><pre class="sharp">fetcher.fetch(url);                         // retries three times, sleeping between
 expect(time.sleeps()).should_be({ 200, 400, 800 });</pre></div>
 <p>A timeout and a timer still wait in real time.</p></div>
-<div class="fn" id="test_time-2"><div class="sig">def <b>test_time</b>(millis: decimal) : mock_time_hal</div><p>... starting at <code>millis</code> milliseconds after 1970-01-01T00:00:00Z</p></div>
+<div class="fn" id="test_time-2"><div class="sig">def <b>test_time</b>(millis: double) : mock_time_hal</div><p>... starting at <code>millis</code> milliseconds after 1970-01-01T00:00:00Z</p></div>
 <div class="fn" id="verify"><div class="sig">def <b>verify</b>(block: ()()) : call_check</div><p>check how often ONE call on a mock was made:  verify { store.save(&quot;milk&quot;); }.once();</p></div>
 <div class="fn" id="verify-2"><div class="sig">def <b>verify</b>(on: mock, function: string) : call_check</div><p>the by-name form, for a mock class written by hand: every call of that function, whatever its arguments</p></div>
 <div class="fn" id="verify_nothing_else"><div class="sig">def <b>verify_nothing_else</b>(stand_in: object)</div><p>the mock must not have been asked anything that no verify has covered</p></div>
 <div class="fn" id="verify_order"><div class="sig">def <b>verify_order</b>(block: ()()) : call_order</div><p>check that calls were made in an order:  verify_order { a.first(); }.then { b.second(); };</p></div>
-<div class="fn" id="wait_for_delays"><div class="sig">def <b>wait_for_delays</b>(count: _int64)</div><p>Wait until <code>count</code> coroutines have reached a delay(...) and wait on the test&#x27;s clock (test_time()): the moment to move the clock. Moving it before the code got to its delay would leave that delay waiting for a later move. The test fails when they have not got there within five seconds.</p></div>
+<div class="fn" id="wait_for_delays"><div class="sig">def <b>wait_for_delays</b>(count: long)</div><p>Wait until <code>count</code> coroutines have reached a delay(...) and wait on the test&#x27;s clock (test_time()): the moment to move the clock. Moving it before the code got to its delay would leave that delay waiting for a later move. The test fails when they have not got there within five seconds.</p></div>
 </div></section>
     </main>
 </div></div>

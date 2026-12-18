@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -102,25 +102,14 @@
     <main>
 <p class="crumbs"><a href="index.html">Standard library</a> / <a href="std.guikit.html">std.guikit</a> / std.guikit.testing</p>
 <h1>std.guikit.testing <small>module</small></h1>
-<p class="contents"><a href="#held_dispatcher">held_dispatcher</a> <a href="#query_step">query_step</a> <a href="#state_watch">state_watch</a> <a href="#test_screen">test_screen</a> <a href="#ui_node">ui_node</a> <a href="#ui_nodes">ui_nodes</a> <a href="#ui_query">ui_query</a> <a href="#functions">functions</a> <a href="#constants">constants</a></p>
-<section class="type" id="held_dispatcher">
-<h2><span class="kind">class</span> held_dispatcher</h2>
-<p class="meta"><code>: coroutine_dispatcher, holding_dispatcher</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/testing/models.sharp">source</a></p>
-<p>A dispatcher for tests: the work it is given is kept, not started, until run_work() - which runs it on the thread that made the dispatcher, the test&#x27;s. Made with test_dispatcher().</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>waiting</code></td><td><code>list&lt;job&gt;</code></td><td>the work every test dispatcher has been given and that has not run yet, in the order it was given</td></tr></table></div>
-<h3>Functions</h3><div>
-<div class="fn" id="held_dispatcher.held_dispatcher"><div class="sig"><b>held_dispatcher</b>()</div></div>
-<div class="fn" id="held_dispatcher.hold"><div class="sig">override def <b>hold</b>(coroutine: job)</div><p>keep a piece of work for run_work()</p></div>
-<div class="fn" id="held_dispatcher.select_thread"><div class="sig">override def <b>select_thread</b>() : thread?</div><p>the thread that made this dispatcher: where its work runs once run_work() starts it</p></div>
-</div>
-</section>
+<p class="contents"><a href="#query_step">query_step</a> <a href="#state_watch">state_watch</a> <a href="#test_screen">test_screen</a> <a href="#ui_node">ui_node</a> <a href="#ui_nodes">ui_nodes</a> <a href="#ui_query">ui_query</a> <a href="#functions">functions</a> <a href="#constants">constants</a></p>
 <section class="type" id="query_step">
 <h2><span class="kind">class</span> query_step</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/testing/finders.sharp">source</a></p>
 <p>one step of a question: what to find, or what to keep of what was found</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>how</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>what</code></td><td><code>string</code></td><td>the tag, or the words</td></tr><tr><td><code>fits</code></td><td><code>(view)(bool)?</code></td><td>STEP_KIND, STEP_ONLY_KIND: is this view&#x27;s widget of the class?</td></tr><tr><td><code>place</code></td><td><code>_int64</code></td><td>STEP_PICK: which one</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>how</code></td><td><code>long</code></td><td></td></tr><tr><td><code>what</code></td><td><code>string</code></td><td>the tag, or the words</td></tr><tr><td><code>fits</code></td><td><code>(view)(bool)?</code></td><td>STEP_KIND, STEP_ONLY_KIND: is this view&#x27;s widget of the class?</td></tr><tr><td><code>place</code></td><td><code>long</code></td><td>STEP_PICK: which one</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="query_step.query_step"><div class="sig"><b>query_step</b>(kind: _int64, words: string)</div></div>
+<div class="fn" id="query_step.query_step"><div class="sig"><b>query_step</b>(kind: long, words: string)</div></div>
 <div class="fn" id="query_step.named"><div class="sig">def <b>named</b>() : string</div><p>what it looks for, as words</p></div>
 <div class="fn" id="query_step.takes"><div class="sig">def <b>takes</b>(v: view) : bool</div><p>does this view fit a finding or a keeping step?</p></div>
 </div>
@@ -131,32 +120,32 @@
 <p>What a state has been: its value when watching(...) was called, and every value it was given after that, in order. Made with watching(state).</p>
 <h3>Functions</h3><div>
 <div class="fn" id="state_watch.state_watch"><div class="sig"><b>state_watch</b>(of: state&lt;t&gt;)</div></div>
-<div class="fn" id="state_watch.at"><div class="sig">def <b>at</b>(n: _int64) : t</div><p>the n-th of them, from 0</p></div>
+<div class="fn" id="state_watch.at"><div class="sig">def <b>at</b>(n: long) : t</div><p>the n-th of them, from 0</p></div>
 <div class="fn" id="state_watch.last"><div class="sig">def <b>last</b>() : t</div><p>the value it has now</p></div>
 <div class="fn" id="state_watch.should_have_been"><div class="sig">def <b>should_have_been</b>(a: t) : state_watch&lt;t&gt;</div><p>the state had exactly these values, in this order: the one it started with first</p></div>
 <div class="fn" id="state_watch.should_have_been-2"><div class="sig">def <b>should_have_been</b>(a: t, b: t) : state_watch&lt;t&gt;</div></div>
 <div class="fn" id="state_watch.should_have_been-3"><div class="sig">def <b>should_have_been</b>(a: t, b: t, c: t) : state_watch&lt;t&gt;</div></div>
 <div class="fn" id="state_watch.should_have_been-4"><div class="sig">def <b>should_have_been</b>(a: t, b: t, c: t, d: t) : state_watch&lt;t&gt;</div></div>
 <div class="fn" id="state_watch.should_have_been-5"><div class="sig">def <b>should_have_been</b>(a: t, b: t, c: t, d: t, e: t) : state_watch&lt;t&gt;</div></div>
-<div class="fn" id="state_watch.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many values there were, the first one included</p></div>
+<div class="fn" id="state_watch.size"><div class="sig">def <b>size</b>() : long</div><p>how many values there were, the first one included</p></div>
 </div>
 </section>
 <section class="type" id="test_screen">
 <h2><span class="kind">class</span> test_screen</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/testing/test_screen.sharp">source</a></p>
 <p>The screen the running UI test looks at: the host it runs on, and the things every word of this module does through it. (A program does not use this class: it is what the words above are made of.)</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>host</code></td><td><code>ui_host?</code></td><td></td></tr><tr><td><code>wide</code></td><td><code>_int32</code></td><td></td></tr><tr><td><code>tall</code></td><td><code>_int32</code></td><td></td></tr><tr><td><code>title</code></td><td><code>string</code></td><td>the name of the test the screen belongs to (a watched test&#x27;s window shows it)</td></tr><tr><td><code>ends_with_test</code></td><td><code>bool</code></td><td>true: the running test has set a screen up, and its end step is given</td></tr><tr><td><code>watching</code></td><td><code>_int64</code></td><td>1: on a real window. 0: not. -1: the arguments were not looked at yet</td></tr><tr><td><code>rest</code></td><td><code>decimal</code></td><td>seconds the screen rests after each thing the test does</td></tr><tr><td><code>holding</code></td><td><code>bool</code></td><td>hold_on_failure(): a watched test that fails keeps its window up</td></tr><tr><td><code>part_x</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>part_y</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>part_w</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>part_h</code></td><td><code>decimal</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>host</code></td><td><code>ui_host?</code></td><td></td></tr><tr><td><code>wide</code></td><td><code>int</code></td><td></td></tr><tr><td><code>tall</code></td><td><code>int</code></td><td></td></tr><tr><td><code>title</code></td><td><code>string</code></td><td>the name of the test the screen belongs to (a watched test&#x27;s window shows it)</td></tr><tr><td><code>ends_with_test</code></td><td><code>bool</code></td><td>true: the running test has set a screen up, and its end step is given</td></tr><tr><td><code>watching</code></td><td><code>long</code></td><td>1: on a real window. 0: not. -1: the arguments were not looked at yet</td></tr><tr><td><code>rest</code></td><td><code>double</code></td><td>seconds the screen rests after each thing the test does</td></tr><tr><td><code>holding</code></td><td><code>bool</code></td><td>hold_on_failure(): a watched test that fails keeps its window up</td></tr><tr><td><code>part_x</code></td><td><code>double</code></td><td></td></tr><tr><td><code>part_y</code></td><td><code>double</code></td><td></td></tr><tr><td><code>part_w</code></td><td><code>double</code></td><td></td></tr><tr><td><code>part_h</code></td><td><code>double</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="test_screen.belongs_to_test"><div class="sig">static def <b>belongs_to_test</b>()</div><p>The test that is running sets up a screen. The first time in a test it is given one step for its end (test_run.at_end_of_test) that takes the screen down again. Nothing is taken down HERE: no screen of an earlier test is left (each went with its test), and the timers that are running are left alone - a view model the test started before putting its screen up keeps ticking. A test that never sets up a screen never comes here, and nothing is done for it.</p></div>
 <div class="fn" id="test_screen.close"><div class="sig">static def <b>close</b>()</div><p>take the screen down (the next set_content puts up a new one)</p></div>
-<div class="fn" id="test_screen.event_at"><div class="sig">static def <b>event_at</b>(kind: _int64, px: decimal, py: decimal) : event</div><p>an event at a place: a mouse press, release, move or a turn of the wheel</p></div>
-<div class="fn" id="test_screen.event_key"><div class="sig">static def <b>event_key</b>(kind: _int64, key: _int64) : event</div><p>a key going down or coming up</p></div>
+<div class="fn" id="test_screen.event_at"><div class="sig">static def <b>event_at</b>(kind: long, px: double, py: double) : event</div><p>an event at a place: a mouse press, release, move or a turn of the wheel</p></div>
+<div class="fn" id="test_screen.event_key"><div class="sig">static def <b>event_key</b>(kind: long, key: long) : event</div><p>a key going down or coming up</p></div>
 <div class="fn" id="test_screen.fail"><div class="sig">static def <b>fail</b>(word: string, why: string)</div><p>fail the test: what was asked, what was wrong, and what the screen holds</p></div>
 <div class="fn" id="test_screen.hold"><div class="sig">static def <b>hold</b>()</div><p>a watched test failed: its window stays up until it is closed by hand</p></div>
 <div class="fn" id="test_screen.is_there"><div class="sig">static def <b>is_there</b>(v: view) : bool</div><p>is this view there: in the tree, and neither it nor anything around it taken away (show(0))?</p></div>
 <div class="fn" id="test_screen.is_within"><div class="sig">static def <b>is_within</b>(inner: view, outer: view) : bool</div><p>is <code>inner</code> the view <code>outer</code>, or somewhere inside it?</p></div>
 <div class="fn" id="test_screen.linger"><div class="sig">static def <b>linger</b>()</div><p>a watched test rests here a moment, so that what just happened can be seen</p></div>
-<div class="fn" id="test_screen.pass"><div class="sig">static def <b>pass</b>(seconds: decimal)</div><p>Let <code>seconds</code> pass: on a window that is not there its clock is moved on and the loop turned once; on a real one the loop is turned until that much time has really gone.</p></div>
+<div class="fn" id="test_screen.pass"><div class="sig">static def <b>pass</b>(seconds: double)</div><p>Let <code>seconds</code> pass: on a window that is not there its clock is moved on and the loop turned once; on a real one the loop is turned until that much time has really gone.</p></div>
 <div class="fn" id="test_screen.running"><div class="sig">static def <b>running</b>(word: string) : ui_host</div><p>the host of the screen that is up; fails the test when no screen was set</p></div>
 <div class="fn" id="test_screen.says"><div class="sig">static def <b>says</b>(v: view, what: string) : bool</div><p>does this view show these words, or is it named by them (the caption of a text field)?</p></div>
 <div class="fn" id="test_screen.send"><div class="sig">static def <b>send</b>(e: event)</div><p>hand the screen one event, and let it act on it</p></div>
@@ -172,9 +161,9 @@
 <h2><span class="kind">class</span> ui_node</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/testing/finders.sharp">source</a></p>
 <p>one widget of the screen: a question, and which of its answers is meant</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>asks</code></td><td><code>ui_query</code></td><td></td></tr><tr><td><code>place</code></td><td><code>_int64</code></td><td>a number from 0, THE_ONLY or THE_LAST</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>asks</code></td><td><code>ui_query</code></td><td></td></tr><tr><td><code>place</code></td><td><code>long</code></td><td>a number from 0, THE_ONLY or THE_LAST</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="ui_node.ui_node"><div class="sig"><b>ui_node</b>(question: ui_query, which: _int64)</div></div>
+<div class="fn" id="ui_node.ui_node"><div class="sig"><b>ui_node</b>(question: ui_query, which: long)</div></div>
 <div class="fn" id="ui_node.all_kinds"><div class="sig">def <b>all_kinds</b>&lt;t&gt;() : ui_nodes</div><p>every widget of this class inside this one</p></div>
 <div class="fn" id="ui_node.all_tags"><div class="sig">def <b>all_tags</b>(name: string) : ui_nodes</div><p>every widget with this tag inside this one</p></div>
 <div class="fn" id="ui_node.all_text"><div class="sig">def <b>all_text</b>(words: string) : ui_nodes</div><p>every widget that shows these words inside this one</p></div>
@@ -196,12 +185,12 @@
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>asks</code></td><td><code>ui_query</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="ui_nodes.ui_nodes"><div class="sig"><b>ui_nodes</b>(question: ui_query)</div></div>
-<div class="fn" id="ui_nodes.at"><div class="sig">def <b>at</b>(n: _int64) : ui_node</div><p>one of them, counted from 0 in the order they are on the screen</p></div>
-<div class="fn" id="ui_nodes.count"><div class="sig">def <b>count</b>() : _int64</div><p>how many there are right now</p></div>
+<div class="fn" id="ui_nodes.at"><div class="sig">def <b>at</b>(n: long) : ui_node</div><p>one of them, counted from 0 in the order they are on the screen</p></div>
+<div class="fn" id="ui_nodes.count"><div class="sig">def <b>count</b>() : long</div><p>how many there are right now</p></div>
 <div class="fn" id="ui_nodes.first"><div class="sig">def <b>first</b>() : ui_node</div></div>
 <div class="fn" id="ui_nodes.last"><div class="sig">def <b>last</b>() : ui_node</div></div>
 <div class="fn" id="ui_nodes.of_kind"><div class="sig">def <b>of_kind</b>&lt;t&gt;() : ui_nodes</div><p>of these, the ones of this class: all_tags(&quot;row&quot;).of_kind&lt;row&gt;()</p></div>
-<div class="fn" id="ui_nodes.should_have_count"><div class="sig">def <b>should_have_count</b>(wanted: _int64) : ui_nodes</div><p>there must be exactly this many</p></div>
+<div class="fn" id="ui_nodes.should_have_count"><div class="sig">def <b>should_have_count</b>(wanted: long) : ui_nodes</div><p>there must be exactly this many</p></div>
 <div class="fn" id="ui_nodes.that_are_disabled"><div class="sig">def <b>that_are_disabled</b>() : ui_nodes</div><p>of these, the ones that are greyed out</p></div>
 <div class="fn" id="ui_nodes.that_are_enabled"><div class="sig">def <b>that_are_enabled</b>() : ui_nodes</div><p>of these, the ones that can be used</p></div>
 <div class="fn" id="ui_nodes.that_are_off"><div class="sig">def <b>that_are_off</b>() : ui_nodes</div><p>of these, the ones that are off (what is neither on nor off - a text - is in neither)</p></div>
@@ -219,36 +208,36 @@
 <h3>Functions</h3><div>
 <div class="fn" id="ui_query.and_then"><div class="sig">def <b>and_then</b>(next: query_step) : ui_query</div><p>this question with one more step (a new question: this one is not changed)</p></div>
 <div class="fn" id="ui_query.asked"><div class="sig">def <b>asked</b>() : string</div><p>the question in words, for the messages: &quot;the words &quot;Delete&quot; inside the tag <code>row_3</code>&quot;</p></div>
-<div class="fn" id="ui_query.picked"><div class="sig">def <b>picked</b>(which: _int64) : ui_query</div><p>... the step that picks one of what was found</p></div>
+<div class="fn" id="ui_query.picked"><div class="sig">def <b>picked</b>(which: long) : ui_query</div><p>... the step that picks one of what was found</p></div>
 <div class="fn" id="ui_query.run"><div class="sig">def <b>run</b>(word: string) : list&lt;view&gt;</div><p>Ask the question now: the views it finds, in the order they are in the tree. <code>word</code> is the word of the test that asks, for the message when a step that means ONE widget finds several.</p></div>
 </div>
 </section>
 <section class="type" id="functions"><h2>Functions</h2><div>
-<div class="fn" id="advance"><div class="sig">def <b>advance</b>(seconds: decimal)</div><p>this many seconds pass on the test&#x27;s clock, a sixtieth of a second at a time</p></div>
+<div class="fn" id="advance"><div class="sig">def <b>advance</b>(seconds: double)</div><p>this many seconds pass on the test&#x27;s clock, a sixtieth of a second at a time</p></div>
 <div class="fn" id="all_kinds"><div class="sig">def <b>all_kinds</b>&lt;t&gt;() : ui_nodes</div><p>every widget of this class: all_kinds&lt;button&gt;()</p></div>
 <div class="fn" id="all_tags"><div class="sig">def <b>all_tags</b>(name: string) : ui_nodes</div><p>every widget with this tag</p></div>
 <div class="fn" id="all_text"><div class="sig">def <b>all_text</b>(words: string) : ui_nodes</div><p>every widget that shows exactly these words</p></div>
-<div class="fn" id="asking"><div class="sig">def <b>asking</b>(how: _int64, what: string) : ui_query</div><p>a question of one step, asked of the whole screen</p></div>
+<div class="fn" id="asking"><div class="sig">def <b>asking</b>(how: long, what: string) : ui_query</div><p>a question of one step, asked of the whole screen</p></div>
 <div class="fn" id="back"><div class="sig">def <b>back</b>()</div><p>the back key: closes the topmost dialog or menu; with none open, goes back one screen</p></div>
 <div class="fn" id="color_words"><div class="sig">def <b>color_words</b>(c: color) : string</div></div>
 <div class="fn" id="hold_on_failure"><div class="sig">def <b>hold_on_failure</b>()</div><p>When a watched test with a screen fails, keep its window up - as the test left it - until it is closed by hand (see WATCHING A TEST).</p></div>
 <div class="fn" id="idle"><div class="sig">def <b>idle</b>()</div><p>let everything that is waiting to be built again or laid out finish; no time passes</p></div>
-<div class="fn" id="kind_step"><div class="sig">def <b>kind_step</b>&lt;t&gt;(how: _int64) : query_step</div><p>The step that finds, or keeps, the widgets of the class t. It carries the class&#x27;s name, for the messages (&quot;2 widgets fit the kind <code>button</code>&quot;).</p></div>
+<div class="fn" id="kind_step"><div class="sig">def <b>kind_step</b>&lt;t&gt;(how: long) : query_step</div><p>The step that finds, or keeps, the widgets of the class t. It carries the class&#x27;s name, for the messages (&quot;2 widgets fit the kind <code>button</code>&quot;).</p></div>
 <div class="fn" id="needs_a_window"><div class="sig">def <b>needs_a_window</b>(word: string) : ui_host</div><p>a word that looks at what is painted: stops with an exception unless the test runs in a real window</p></div>
 <div class="fn" id="on_kind"><div class="sig">def <b>on_kind</b>&lt;t&gt;() : ui_node</div><p>the one widget of this class: on_kind&lt;checkbox&gt;(), on_kind&lt;login_screen&gt;()</p></div>
 <div class="fn" id="on_now"><div class="sig">def <b>on_now</b>(node: ui_node, word: string) : bool</div><p>Is the widget on? Asked of the widget itself or - words found inside a checkbox that was given a block - of the nearest widget around it that is on or off. Fails the test when there is no such widget.</p></div>
 <div class="fn" id="on_root"><div class="sig">def <b>on_root</b>() : ui_node</div><p>the whole screen: the widget everything else is in</p></div>
 <div class="fn" id="on_tag"><div class="sig">def <b>on_tag</b>(name: string) : ui_node</div><p>the one widget with this tag (modifier().tag(...))</p></div>
 <div class="fn" id="on_text"><div class="sig">def <b>on_text</b>(words: string) : ui_node</div><p>the one widget that shows exactly these words - or, a text field, whose caption they are</p></div>
-<div class="fn" id="painted"><div class="sig">def <b>painted</b>(node: ui_node, word: string, dx: decimal, dy: decimal) : color</div><p>the colour painted at a point of the widget, <code>dx</code> across and <code>dy</code> down from its top left corner</p></div>
+<div class="fn" id="painted"><div class="sig">def <b>painted</b>(node: ui_node, word: string, dx: double, dy: double) : color</div><p>the colour painted at a point of the widget, <code>dx</code> across and <code>dy</code> down from its top left corner</p></div>
 <div class="fn" id="point_on"><div class="sig">def <b>point_on</b>(node: ui_node, word: string) : view</div><p>The middle of the part of the widget that can be seen, as a point to press: left in test_screen.part_x / part_y ... The test fails when the widget is not in sight, or when a press there would land on something else.</p></div>
-<div class="fn" id="press_there"><div class="sig">def <b>press_there</b>(button: _int64)</div><p>the mouse goes to the point point_on left, and a button goes down there</p></div>
+<div class="fn" id="press_there"><div class="sig">def <b>press_there</b>(button: long)</div><p>the mouse goes to the point point_on left, and a button goes down there</p></div>
 <div class="fn" id="print_tree"><div class="sig">def <b>print_tree</b>()</div><p>print the screen as text: every widget, its tag, its words, where it is</p></div>
-<div class="fn" id="release_at"><div class="sig">def <b>release_at</b>(px: decimal, py: decimal)</div><p>the left button comes up at a point</p></div>
+<div class="fn" id="release_at"><div class="sig">def <b>release_at</b>(px: double, py: double)</div><p>the left button comes up at a point</p></div>
 <div class="fn" id="run_work"><div class="sig">def <b>run_work</b>()</div><p>Run everything that is waiting: the work given to test dispatchers, in the order it was started, and what on_main handed back to the main thread - and whatever those start in turn, until nothing is left. When the test has a screen up (set_content), it is then built again for what changed.</p>
 <p>Work that waits on purpose (delay(...)) is waited for. Work that never ends fails the test after ten seconds.</p></div>
 <div class="fn" id="same_color"><div class="sig">def <b>same_color</b>(a: color, b: color) : bool</div><p>are two colours the same to the eye: every part within 4 of the other&#x27;s (a card rounds colours a little)</p></div>
-<div class="fn" id="screen_size"><div class="sig">def <b>screen_size</b>(width: _int32, height: _int32)</div><p>The size of the screen, in pixels: for the screens set after it, and - when one is up - for that one at once (as when a window is resized).</p></div>
+<div class="fn" id="screen_size"><div class="sig">def <b>screen_size</b>(width: int, height: int)</div><p>The size of the screen, in pixels: for the screens set after it, and - when one is up - for that one at once (as when a window is resized).</p></div>
 <div class="fn" id="set_content"><div class="sig">def <b>set_content</b>(screen: element)</div><p>Put a screen up for the test: a screen of the app, or any widget.</p>
 <div class="code"><pre class="sharp">set_content(new login_screen());</pre></div>
 <p>It is built and laid out before this returns. Calling it again takes the first screen down and puts the new one up. The screen belongs to the running test, and is closed when the test ends (see the top of this file); outside a test it is refused.</p></div>
@@ -263,22 +252,21 @@ set_content {
 <div class="fn" id="should_show_toast"><div class="sig">def <b>should_show_toast</b>(words: string)</div><p>a toast (gui.toast) with exactly these words is up</p></div>
 <div class="fn" id="should_show_tooltip"><div class="sig">def <b>should_show_tooltip</b>(words: string)</div><p>the tooltip with exactly these words is up</p></div>
 <div class="fn" id="take_keyboard"><div class="sig">def <b>take_keyboard</b>(node: ui_node, word: string)</div><p>give the widget the keyboard, by clicking it if it has not got it; fails when it cannot take it</p></div>
-<div class="fn" id="test_dispatcher"><div class="sig">def <b>test_dispatcher</b>() : coroutine_dispatcher</div><p>a dispatcher that holds the work it is given until run_work() - hand it to the code under test with provide&lt;...&gt;()</p></div>
 <div class="fn" id="toasts_said"><div class="sig">def <b>toasts_said</b>(h: ui_host) : string</div><p>every toast that is up, as words for a message</p></div>
 <div class="fn" id="ui_node.clear"><div class="sig">def <b>ui_node.clear</b>() : ui_node</div><p>take out everything that is typed in the widget</p></div>
 <div class="fn" id="ui_node.click"><div class="sig">def <b>ui_node.click</b>() : ui_node</div><p>press and release the mouse in the middle of the widget</p></div>
-<div class="fn" id="ui_node.color_at"><div class="sig">def <b>ui_node.color_at</b>(dx: decimal, dy: decimal) : color</div><p>the colour painted <code>dx</code> across and <code>dy</code> down from the widget&#x27;s top left corner. A watched test only.</p></div>
+<div class="fn" id="ui_node.color_at"><div class="sig">def <b>ui_node.color_at</b>(dx: double, dy: double) : color</div><p>the colour painted <code>dx</code> across and <code>dy</code> down from the widget&#x27;s top left corner. A watched test only.</p></div>
 <div class="fn" id="ui_node.double_click"><div class="sig">def <b>ui_node.double_click</b>() : ui_node</div><p>two clicks, one straight after the other</p></div>
-<div class="fn" id="ui_node.drag"><div class="sig">def <b>ui_node.drag</b>(dx: decimal, dy: decimal) : ui_node</div><p>press in the middle of the widget, move the mouse this far across and down in small steps, release</p></div>
+<div class="fn" id="ui_node.drag"><div class="sig">def <b>ui_node.drag</b>(dx: double, dy: double) : ui_node</div><p>press in the middle of the widget, move the mouse this far across and down in small steps, release</p></div>
 <div class="fn" id="ui_node.exists"><div class="sig">def <b>ui_node.exists</b>() : bool</div><p>is there such a widget on the screen right now?</p></div>
 <div class="fn" id="ui_node.hover"><div class="sig">def <b>ui_node.hover</b>() : ui_node</div><p>The mouse moves to the middle of the widget and rests there. Its tooltip (modifier().tooltip(&quot;...&quot;)) comes up when it has rested a moment: let that pass with advance(1), then should_show_tooltip(&quot;...&quot;).</p></div>
 <div class="fn" id="ui_node.is_shown"><div class="sig">def <b>ui_node.is_shown</b>() : bool</div><p>is it there AND can it be seen: not hidden, not scrolled out of sight, not off the screen?</p></div>
 <div class="fn" id="ui_node.long_click"><div class="sig">def <b>ui_node.long_click</b>() : ui_node</div><p>press, hold for more than half a second of the test&#x27;s clock, and release</p></div>
-<div class="fn" id="ui_node.press"><div class="sig">def <b>ui_node.press</b>(key: _int64) : ui_node</div><p>a key goes down and comes up while the widget has the keyboard: press(KEY_ENTER)</p></div>
-<div class="fn" id="ui_node.press-2"><div class="sig">def <b>ui_node.press</b>(key: _int64, held: _int64) : ui_node</div><p>A key goes down and comes up while the widget has the keyboard, with others held: press(&#x27;s&#x27;, MOD_CTRL) is Ctrl+S, press(KEY_TAB, MOD_SHIFT) Shift+Tab, press(&#x27;z&#x27;, MOD_CTRL + MOD_SHIFT) both.</p></div>
+<div class="fn" id="ui_node.press"><div class="sig">def <b>ui_node.press</b>(key: long) : ui_node</div><p>a key goes down and comes up while the widget has the keyboard: press(KEY_ENTER)</p></div>
+<div class="fn" id="ui_node.press-2"><div class="sig">def <b>ui_node.press</b>(key: long, held: long) : ui_node</div><p>A key goes down and comes up while the widget has the keyboard, with others held: press(&#x27;s&#x27;, MOD_CTRL) is Ctrl+S, press(KEY_TAB, MOD_SHIFT) Shift+Tab, press(&#x27;z&#x27;, MOD_CTRL + MOD_SHIFT) both.</p></div>
 <div class="fn" id="ui_node.replace"><div class="sig">def <b>ui_node.replace</b>(words: string) : ui_node</div><p>clear(), then type these words</p></div>
 <div class="fn" id="ui_node.right_click"><div class="sig">def <b>ui_node.right_click</b>() : ui_node</div><p>the right mouse button, in the middle of the widget</p></div>
-<div class="fn" id="ui_node.scroll_down"><div class="sig">def <b>ui_node.scroll_down</b>(steps: _int64) : ui_node</div><p>turn the wheel <code>steps</code> steps over the widget, towards what is further down</p></div>
+<div class="fn" id="ui_node.scroll_down"><div class="sig">def <b>ui_node.scroll_down</b>(steps: long) : ui_node</div><p>turn the wheel <code>steps</code> steps over the widget, towards what is further down</p></div>
 <div class="fn" id="ui_node.scroll_to"><div class="sig">def <b>ui_node.scroll_to</b>() : ui_node</div><p>Bring the widget into sight: the wheel is turned over the scrolling area around it, a step at a time, until some of it can be seen. A widget that is in sight already is left where it is.</p></div>
 <div class="fn" id="ui_node.scroll_to-2"><div class="sig">def <b>ui_node.scroll_to</b>(target: ui_node) : ui_node</div><p>Turn the wheel over this scrolling area until <code>target</code> is on the screen and can be seen. For a row of a long list (lazy_column) that the list has not made yet - it is not there to be found until the list is scrolled to it:</p>
 <div class="code"><pre class="sharp">on_tag(&quot;inbox&quot;).scroll_to(on_tag(&quot;mail_40&quot;));
@@ -286,7 +274,7 @@ on_tag(&quot;mail_40&quot;).click();</pre></div>
 <p>The area is scrolled down to its end, and if the widget did not turn up, back up to its start. The test fails when it is nowhere in the area.</p></div>
 <div class="fn" id="ui_node.scroll_to_end"><div class="sig">def <b>ui_node.scroll_to_end</b>() : ui_node</div><p>scroll the area down as far as it goes</p></div>
 <div class="fn" id="ui_node.scroll_to_start"><div class="sig">def <b>ui_node.scroll_to_start</b>() : ui_node</div><p>scroll the area up as far as it goes</p></div>
-<div class="fn" id="ui_node.scroll_up"><div class="sig">def <b>ui_node.scroll_up</b>(steps: _int64) : ui_node</div><p>... towards what is further up</p></div>
+<div class="fn" id="ui_node.scroll_up"><div class="sig">def <b>ui_node.scroll_up</b>(steps: long) : ui_node</div><p>... towards what is further up</p></div>
 <div class="fn" id="ui_node.should_be_disabled"><div class="sig">def <b>ui_node.should_be_disabled</b>() : ui_node</div></div>
 <div class="fn" id="ui_node.should_be_enabled"><div class="sig">def <b>ui_node.should_be_enabled</b>() : ui_node</div></div>
 <div class="fn" id="ui_node.should_be_focused"><div class="sig">def <b>ui_node.should_be_focused</b>() : ui_node</div></div>
@@ -325,8 +313,8 @@ color_at(4, 4)                                  the colour there, to look at you
 <p>A test that is not watched paints nothing, so there is no colour to check: these words then stop the test with an illegal_state_exception that says so. They do not pass quietly, and they are not skipped.</p>
 <p>(They are named should_... because they are checks. The words that only ASK - exists(), is_shown(), words() in finders.sharp - answer and never fail.)</p></div>
 <div class="fn" id="ui_node.should_have_color"><div class="sig">def <b>ui_node.should_have_color</b>(wanted: color) : ui_node</div><p>the colour painted in the middle of the widget must be this one. A watched test only.</p></div>
-<div class="fn" id="ui_node.should_have_color_at"><div class="sig">def <b>ui_node.should_have_color_at</b>(dx: decimal, dy: decimal, wanted: color) : ui_node</div><p>that colour must be this one. A watched test only: without a window this stops with an exception.</p></div>
-<div class="fn" id="ui_node.should_have_value"><div class="sig">def <b>ui_node.should_have_value</b>(wanted: decimal) : ui_node</div><p>a slider or a progress bar stands at this number (to within a thousandth)</p></div>
+<div class="fn" id="ui_node.should_have_color_at"><div class="sig">def <b>ui_node.should_have_color_at</b>(dx: double, dy: double, wanted: color) : ui_node</div><p>that colour must be this one. A watched test only: without a window this stops with an exception.</p></div>
+<div class="fn" id="ui_node.should_have_value"><div class="sig">def <b>ui_node.should_have_value</b>(wanted: double) : ui_node</div><p>a slider or a progress bar stands at this number (to within a thousandth)</p></div>
 <div class="fn" id="ui_node.should_not_exist"><div class="sig">def <b>ui_node.should_not_exist</b>() : ui_node</div></div>
 <div class="fn" id="ui_node.should_say"><div class="sig">def <b>ui_node.should_say</b>(words: string) : ui_node</div></div>
 <div class="fn" id="ui_node.swipe_down"><div class="sig">def <b>ui_node.swipe_down</b>() : ui_node</div></div>
@@ -336,13 +324,13 @@ color_at(4, 4)                                  the colour there, to look at you
 <div class="fn" id="ui_node.type"><div class="sig">def <b>ui_node.type</b>(words: string) : ui_node</div><p>click the widget so that it has the keyboard, and type these words</p></div>
 <div class="fn" id="ui_node.words"><div class="sig">def <b>ui_node.words</b>() : string</div><p>the words it shows (&quot;&quot; when it shows none)</p></div>
 <div class="fn" id="wait_until"><div class="sig">def <b>wait_until</b>(condition: ()(bool))</div><p>time passes until the block answers true; fails the test after five seconds of the clock</p></div>
-<div class="fn" id="wait_until-2"><div class="sig">def <b>wait_until</b>(most: decimal, condition: ()(bool))</div><p>the same, giving up after <code>most</code> seconds of the test&#x27;s clock</p></div>
-<div class="fn" id="watch_ui_tests"><div class="sig">def <b>watch_ui_tests</b>(seconds: decimal)</div><p>Watch the tests that follow: each one that sets up a screen shows it in a real window, resting <code>seconds</code> after every thing it does (see WATCHING A TEST above). The same as starting the program with -watch, for a program that always wants it.</p></div>
+<div class="fn" id="wait_until-2"><div class="sig">def <b>wait_until</b>(most: double, condition: ()(bool))</div><p>the same, giving up after <code>most</code> seconds of the test&#x27;s clock</p></div>
+<div class="fn" id="watch_ui_tests"><div class="sig">def <b>watch_ui_tests</b>(seconds: double)</div><p>Watch the tests that follow: each one that sets up a screen shows it in a real window, resting <code>seconds</code> after every thing it does (see WATCHING A TEST above). The same as starting the program with -watch, for a program that always wants it.</p></div>
 <div class="fn" id="watch_ui_tests-2"><div class="sig">def <b>watch_ui_tests</b>()</div></div>
 <div class="fn" id="watching"><div class="sig">def <b>watching</b>&lt;t&gt;(of: state&lt;t&gt;) : state_watch&lt;t&gt;</div><p>write down every value this state takes from now on (and the one it has): seen := watching(model.busy);</p></div>
-<div class="fn" id="wheel_over"><div class="sig">def <b>wheel_over</b>(node: ui_node, word: string, turn: _int64) : bool</div><p>One step of the wheel over the widget: <code>turn</code> 1 shows what is further up, -1 what is further down. Answers whether anything on the screen moved.</p></div>
+<div class="fn" id="wheel_over"><div class="sig">def <b>wheel_over</b>(node: ui_node, word: string, turn: long) : bool</div><p>One step of the wheel over the widget: <code>turn</code> 1 shows what is further up, -1 what is further down. Answers whether anything on the screen moved.</p></div>
 </div></section>
-<section class="type" id="constants"><h2>Constants</h2><div class="scroll"><table class="fields"><tr><td><code>STEP_KIDS</code></td><td><code>_int64</code></td><td><code>4</code></td><td>the widgets right inside those found so far</td></tr><tr><td><code>STEP_KIND</code></td><td><code>_int64</code></td><td><code>2</code></td><td>find: the widgets of a class</td></tr><tr><td><code>STEP_ONLY_KIND</code></td><td><code>_int64</code></td><td><code>8</code></td><td>... of a class</td></tr><tr><td><code>STEP_ONLY_STATE</code></td><td><code>_int64</code></td><td><code>10</code></td><td>... that are on, off, enabled, disabled or in sight (query_step.what says which)</td></tr><tr><td><code>STEP_ONLY_TAG</code></td><td><code>_int64</code></td><td><code>6</code></td><td>of those found so far, the ones with this tag</td></tr><tr><td><code>STEP_ONLY_TEXT</code></td><td><code>_int64</code></td><td><code>7</code></td><td>... that show these words</td></tr><tr><td><code>STEP_PARENT</code></td><td><code>_int64</code></td><td><code>5</code></td><td>the widgets those found so far are in</td></tr><tr><td><code>STEP_PICK</code></td><td><code>_int64</code></td><td><code>9</code></td><td>one of those found so far</td></tr><tr><td><code>STEP_ROOT</code></td><td><code>_int64</code></td><td><code>3</code></td><td>the whole screen</td></tr><tr><td><code>STEP_TAG</code></td><td><code>_int64</code></td><td><code>0</code></td><td>find: the widgets with this tag</td></tr><tr><td><code>STEP_TEXT</code></td><td><code>_int64</code></td><td><code>1</code></td><td>find: the widgets that show these words</td></tr><tr><td><code>THE_LAST</code></td><td><code>_int64</code></td><td><code>0 - 2</code></td><td></td></tr><tr><td><code>THE_ONLY</code></td><td><code>_int64</code></td><td><code>0 - 1</code></td><td>query_step.place: there must be exactly one</td></tr></table></div></section>
+<section class="type" id="constants"><h2>Constants</h2><div class="scroll"><table class="fields"><tr><td><code>STEP_KIDS</code></td><td><code>long</code></td><td><code>4</code></td><td>the widgets right inside those found so far</td></tr><tr><td><code>STEP_KIND</code></td><td><code>long</code></td><td><code>2</code></td><td>find: the widgets of a class</td></tr><tr><td><code>STEP_ONLY_KIND</code></td><td><code>long</code></td><td><code>8</code></td><td>... of a class</td></tr><tr><td><code>STEP_ONLY_STATE</code></td><td><code>long</code></td><td><code>10</code></td><td>... that are on, off, enabled, disabled or in sight (query_step.what says which)</td></tr><tr><td><code>STEP_ONLY_TAG</code></td><td><code>long</code></td><td><code>6</code></td><td>of those found so far, the ones with this tag</td></tr><tr><td><code>STEP_ONLY_TEXT</code></td><td><code>long</code></td><td><code>7</code></td><td>... that show these words</td></tr><tr><td><code>STEP_PARENT</code></td><td><code>long</code></td><td><code>5</code></td><td>the widgets those found so far are in</td></tr><tr><td><code>STEP_PICK</code></td><td><code>long</code></td><td><code>9</code></td><td>one of those found so far</td></tr><tr><td><code>STEP_ROOT</code></td><td><code>long</code></td><td><code>3</code></td><td>the whole screen</td></tr><tr><td><code>STEP_TAG</code></td><td><code>long</code></td><td><code>0</code></td><td>find: the widgets with this tag</td></tr><tr><td><code>STEP_TEXT</code></td><td><code>long</code></td><td><code>1</code></td><td>find: the widgets that show these words</td></tr><tr><td><code>THE_LAST</code></td><td><code>long</code></td><td><code>0 - 2</code></td><td></td></tr><tr><td><code>THE_ONLY</code></td><td><code>long</code></td><td><code>0 - 1</code></td><td>query_step.place: there must be exactly one</td></tr></table></div></section>
     </main>
 </div></div>
 <script src="search.js"></script>

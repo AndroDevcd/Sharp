@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="index.html"><img class="on-light" src="logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="index.html">Home</a>
       <a href="guide/index.html">Guide</a>
@@ -112,17 +112,17 @@ sharp hello</pre></div>
 <ul class="plainlist"><li><code>.gap(8)</code> is the room between the children.</li><li><code>spacer()</code> takes all the room that is left: here it pushes the button to the right.</li><li><code>.center()</code> puts the children in the middle.</li></ul>
 <p>More containers: <code>grid_fit(170) { }</code> for cards that take as many columns as fit, <code>wrap { }</code> for things that flow onto the next line, <code>card { }</code>.</p>
 <p>Anything that scrolls is a <code>lazy_column</code> (up-down) or a <code>lazy_row</code> (sideways). It only builds the rows that are in sight, so ten thousand rows cost the same as ten:</p>
-<div class="code"><pre class="sharp">def inbox(count: _int64) {
+<div class="code"><pre class="sharp">def inbox(count: long) {
     lazy_column(modifier().fill().tag(&quot;inbox&quot;)) {
-        items(count) { i: _int64 -&gt;
+        items(count) { i: long -&gt;
             text(&quot;mail &quot; + i, modifier().tag(&quot;mail_&quot; + i).height(40));
         };
     };
 }</pre></div>
 <p>A <code>lazy_row</code> is the same list sideways:</p>
-<div class="code"><pre class="sharp">def photo_strip(count: _int64) {
+<div class="code"><pre class="sharp">def photo_strip(count: long) {
     lazy_row(modifier().fill_width().height(120).tag(&quot;photos&quot;)) {
-        items(count) { i: _int64 -&gt;
+        items(count) { i: long -&gt;
             text(&quot;photo &quot; + i, modifier().tag(&quot;photo_&quot; + i).width(160));
         };
     };
@@ -135,7 +135,7 @@ sharp hello</pre></div>
         return column(modifier().fill()) {
             button(&quot;To row 500&quot;, modifier().tag(&quot;jump&quot;)) { where.scroll_to(500); };
             lazy_column(where, modifier().fill().tag(&quot;rows&quot;)) {
-                items(1000) { i: _int64 -&gt;
+                items(1000) { i: long -&gt;
                     text(&quot;row &quot; + i, modifier().tag(&quot;row_&quot; + i).height(40));
                 };
             };
@@ -233,7 +233,7 @@ image(link, modifier().size(100, 100)).on_error(&quot;assets/logo.png&quot;);   
         things.add(name);
     }
 
-    def take_out(index: _int64) {
+    def take_out(index: long) {
         things.remove_at(index);
     }
 }</pre></div>
@@ -253,7 +253,7 @@ image(link, modifier().size(100, 100)).on_error(&quot;assets/logo.png&quot;);   
                 };
             }.gap(8);
             text(model.problem.value, modifier().tag(&quot;basket_problem&quot;).show(model.problem.value.size() &gt; 0 ? 1 : 0));
-            for(i : _int64 = 0; i &lt; model.things.size(); i++) {
+            for(i : long = 0; i &lt; model.things.size(); i++) {
                 basket_line(model, i);
             }
         }.gap(10);
@@ -261,7 +261,7 @@ image(link, modifier().size(100, 100)).on_error(&quot;assets/logo.png&quot;);   
 }
 
 /** one thing in the basket, and a button that takes it out */
-def basket_line(model: basket_model, index: _int64) {
+def basket_line(model: basket_model, index: long) {
     row {
         text(model.things.at(index), modifier().tag(&quot;thing_&quot; + index));
         button(&quot;Take out&quot;, modifier().tag(&quot;take_out_&quot; + index)) { model.take_out(index); }.plain();
@@ -306,8 +306,8 @@ class notes_model base view_model {
 <div class="code"><pre class="sharp">class to_list base route { }
 
 class to_item base route {
-    number : _int64;
-    to_item(n: _int64) { number = n; }
+    number : long;
+    to_item(n: long) { number = n; }
 }
 
 class shop base composable {
@@ -319,7 +319,7 @@ class shop base composable {
                 screen&lt;to_list&gt;() {
                     column(modifier().fill().padding(16)) {
                         text(&quot;The shop&quot;).size(24).bold();
-                        for(i : _int64 = 1; i &lt;= 3; i++) {
+                        for(i : long = 1; i &lt;= 3; i++) {
                             item_line(nav, i);
                         }
                     }.gap(8);
@@ -336,7 +336,7 @@ class shop base composable {
 }
 
 /** one line of the list: clicking it opens that item */
-def item_line(nav: navigator, n: _int64) {
+def item_line(nav: navigator, n: long) {
     text(&quot;Item &quot; + n, modifier().fill_width().padding(12).tag(&quot;item_&quot; + n).click { nav.go(to_item(n)); });
 }</pre></div>
 <ul class="plainlist"><li><code>screens(nav, first_route) { }</code> lists every screen of the app in one place.</li><li><code>nav.go(to_item(7))</code> goes there. A screen never needs to know another screen, only a route.</li><li><code>nav.back()</code> goes back, and so does Escape. <code>top_bar(title, nav)</code> is a title with a back arrow.</li><li>Inside a <code>screen&lt;...&gt;() { }</code> block, <code>it</code> is the route that was gone to.</li></ul>

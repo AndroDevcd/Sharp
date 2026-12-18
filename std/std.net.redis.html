@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -89,19 +89,19 @@
 <h3>Functions</h3><div>
 <div class="fn" id="redis_client.close"><div class="sig">def <b>close</b>()</div></div>
 <div class="fn" id="redis_client.command"><div class="sig">def <b>command</b>(words: list&lt;string&gt;) : redis_reply</div><p>One command - <code>list_of(&quot;SET&quot;, &quot;k&quot;, &quot;v&quot;)</code> - and its reply. An error reply (-ERR ...) is a redis_exception. Throws socket_exception / redis_exception when the connection is broken; the client is closed then.</p></div>
-<div class="fn" id="redis_client.delete"><div class="sig">def <b>delete</b>(key: string) : _int64</div><p>remove <code>key</code>; how many keys that took away (0 or 1)</p></div>
+<div class="fn" id="redis_client.delete"><div class="sig">def <b>delete</b>(key: string) : long</div><p>remove <code>key</code>; how many keys that took away (0 or 1)</p></div>
 <div class="fn" id="redis_client.encode"><div class="sig">static def <b>encode</b>(words: list&lt;string&gt;) : string</div><p>the bytes of a command as RESP says them: <code>*3 $3 SET $1 k $1 v</code>, each part with its length in bytes and CR LF</p></div>
 <div class="fn" id="redis_client.exchange"><div class="sig">def <b>exchange</b>(commands: list&lt;list&lt;string&gt;&gt;) : list&lt;redis_reply&gt;</div><p>Several commands in one write, and all their replies in order. An error reply is in the list, not an exception: after MULTI, a command that is queued answers +QUEUED and the EXEC answers an array of what they did.</p></div>
 <div class="fn" id="redis_client.fetch"><div class="sig">def <b>fetch</b>(key: string) : string?</div><p>the value of <code>key</code>, or null when there is none</p></div>
 <div class="fn" id="redis_client.is_open"><div class="sig">def <b>is_open</b>() : bool</div></div>
 <div class="fn" id="redis_client.open"><div class="sig">static def <b>open</b>(address: string) : redis_client</div><p>Connect as the address says: <code>redis://[user:password@]host[:port][/database]</code>, or <code>rediss://</code> for TLS. The port is 6379 without saying. A password is sent with AUTH (with the user, for the ACLs of Redis 6), a database is chosen with SELECT. Throws socket_exception when nothing answers and redis_exception when the server refuses the password.</p></div>
-<div class="fn" id="redis_client.open-2"><div class="sig">static def <b>open</b>(host: string, port: _int64, user: string, password: string, database: _int64, tls: bool) : redis_client</div><p>connect to <code>host</code> and <code>port</code>; <code>password</code> (and <code>user</code>, &quot;&quot; for the default one) log in, <code>database</code> is chosen when it is not 0; <code>tls</code> encrypts</p></div>
+<div class="fn" id="redis_client.open-2"><div class="sig">static def <b>open</b>(host: string, port: long, user: string, password: string, database: long, tls: bool) : redis_client</div><p>connect to <code>host</code> and <code>port</code>; <code>password</code> (and <code>user</code>, &quot;&quot; for the default one) log in, <code>database</code> is chosen when it is not 0; <code>tls</code> encrypts</p></div>
 <div class="fn" id="redis_client.over"><div class="sig">static def <b>over</b>(line: connection) : redis_client</div><p>a client over a connection you made (a test&#x27;s, a tunnel)</p></div>
 <div class="fn" id="redis_client.ping"><div class="sig">def <b>ping</b>() : bool</div></div>
-<div class="fn" id="redis_client.set_timeout"><div class="sig">def <b>set_timeout</b>(milliseconds: _int64) : self</div><p>how long a read or write may take (milliseconds; 3000 without saying) - a tcp or tls connection only</p></div>
+<div class="fn" id="redis_client.set_timeout"><div class="sig">def <b>set_timeout</b>(milliseconds: long) : self</div><p>how long a read or write may take (milliseconds; 3000 without saying) - a tcp or tls connection only</p></div>
 <div class="fn" id="redis_client.store"><div class="sig">def <b>store</b>(key: string, value: string)</div></div>
-<div class="fn" id="redis_client.store-2"><div class="sig">def <b>store</b>(key: string, value: string, milliseconds: _int64)</div><p>set <code>key</code>, forgotten by the server after <code>milliseconds</code></p></div>
-<div class="fn" id="redis_client.time_ms"><div class="sig">def <b>time_ms</b>() : _int64</div><p>the server&#x27;s clock in milliseconds since 1970 (TIME)</p></div>
+<div class="fn" id="redis_client.store-2"><div class="sig">def <b>store</b>(key: string, value: string, milliseconds: long)</div><p>set <code>key</code>, forgotten by the server after <code>milliseconds</code></p></div>
+<div class="fn" id="redis_client.time_ms"><div class="sig">def <b>time_ms</b>() : long</div><p>the server&#x27;s clock in milliseconds since 1970 (TIME)</p></div>
 <div class="fn" id="redis_client.words1"><div class="sig">static def <b>words1</b>(a: string) : list&lt;string&gt;</div></div>
 <div class="fn" id="redis_client.words2"><div class="sig">static def <b>words2</b>(a: string, b: string) : list&lt;string&gt;</div></div>
 <div class="fn" id="redis_client.words3"><div class="sig">static def <b>words3</b>(a: string, b: string, c: string) : list&lt;string&gt;</div></div>
@@ -130,9 +130,9 @@ redis.close();</pre></div>
 <h2><span class="kind">class</span> redis_reply</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/net/redis/redis_client.sharp">source</a></p>
 <p>what the server said to one command</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>SIMPLE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>FAILURE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>WHOLE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>BULK</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>NOTHING</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>MANY</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>_int64</code></td><td>SIMPLE (+OK), FAILURE (-ERR ...), WHOLE (:5), BULK ($3 foo), NOTHING ($-1 or *-1), MANY (*2 ...)</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>SIMPLE</code></td><td><code>long</code></td><td></td></tr><tr><td><code>FAILURE</code></td><td><code>long</code></td><td></td></tr><tr><td><code>WHOLE</code></td><td><code>long</code></td><td></td></tr><tr><td><code>BULK</code></td><td><code>long</code></td><td></td></tr><tr><td><code>NOTHING</code></td><td><code>long</code></td><td></td></tr><tr><td><code>MANY</code></td><td><code>long</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>long</code></td><td>SIMPLE (+OK), FAILURE (-ERR ...), WHOLE (:5), BULK ($3 foo), NOTHING ($-1 or *-1), MANY (*2 ...)</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="redis_reply.at"><div class="sig">def <b>at</b>(index: _int64) : redis_reply</div></div>
+<div class="fn" id="redis_reply.at"><div class="sig">def <b>at</b>(index: long) : redis_reply</div></div>
 <div class="fn" id="redis_reply.bulk"><div class="sig">static def <b>bulk</b>(text: string) : redis_reply</div></div>
 <div class="fn" id="redis_reply.failure"><div class="sig">static def <b>failure</b>(text: string) : redis_reply</div></div>
 <div class="fn" id="redis_reply.is_error"><div class="sig">def <b>is_error</b>() : bool</div></div>
@@ -140,12 +140,12 @@ redis.close();</pre></div>
 <div class="fn" id="redis_reply.items"><div class="sig">def <b>items</b>() : list&lt;redis_reply&gt;</div><p>the replies of an array (an empty list for any other reply)</p></div>
 <div class="fn" id="redis_reply.many"><div class="sig">static def <b>many</b>(items: list&lt;redis_reply&gt;) : redis_reply</div></div>
 <div class="fn" id="redis_reply.nothing"><div class="sig">static def <b>nothing</b>() : redis_reply</div></div>
-<div class="fn" id="redis_reply.number"><div class="sig">def <b>number</b>() : _int64</div><p>an integer reply as a number; a text that is a whole number (INCRBYFLOAT is not) is read as one</p></div>
+<div class="fn" id="redis_reply.number"><div class="sig">def <b>number</b>() : long</div><p>an integer reply as a number; a text that is a whole number (INCRBYFLOAT is not) is read as one</p></div>
 <div class="fn" id="redis_reply.simple"><div class="sig">static def <b>simple</b>(text: string) : redis_reply</div></div>
-<div class="fn" id="redis_reply.size"><div class="sig">def <b>size</b>() : _int64</div></div>
+<div class="fn" id="redis_reply.size"><div class="sig">def <b>size</b>() : long</div></div>
 <div class="fn" id="redis_reply.text"><div class="sig">def <b>text</b>() : string?</div><p>the text of a simple or bulk reply, or of an error; null for &quot;nothing&quot; (and for an integer or an array: use number() and items())</p></div>
 <div class="fn" id="redis_reply.text_or"><div class="sig">def <b>text_or</b>(otherwise: string) : string</div><p>the text, or <code>otherwise</code> when there is none</p></div>
-<div class="fn" id="redis_reply.whole"><div class="sig">static def <b>whole</b>(number: _int64) : redis_reply</div></div>
+<div class="fn" id="redis_reply.whole"><div class="sig">static def <b>whole</b>(number: long) : redis_reply</div></div>
 </div>
 </section>
     </main>

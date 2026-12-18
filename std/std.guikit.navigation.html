@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -124,9 +124,9 @@
 <div class="fn" id="nav_bar.always"><div class="sig">def <b>always</b>() : nav_bar</div><p>keep the bar there also while a screen is open on top of a tab</p></div>
 <div class="fn" id="nav_bar.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
 <div class="fn" id="nav_bar.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="nav_bar.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="nav_bar.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="nav_bar.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
-<div class="fn" id="nav_bar.pointer"><div class="sig">override def <b>pointer</b>(what: _int64, x: decimal, y: decimal)</div><p>a press that is released over the same item switches to that tab</p></div>
+<div class="fn" id="nav_bar.pointer"><div class="sig">override def <b>pointer</b>(what: long, x: double, y: double)</div><p>a press that is released over the same item switches to that tab</p></div>
 </div>
 </section>
 <section class="type" id="navigator">
@@ -167,27 +167,27 @@ nav.current()               the route that is showing</pre></div>
 <p><code>stacks</code> holds the back stacks: one per tab, in the order the tabs are listed (an app without tabs just has the one). <code>showing</code> says which is in front. Each entry of a stack is one open screen: its route and its host - a small composable (screen_frame) that builds the screen by asking the screen list for the line that matches the route.</p>
 <p>Every move bumps a small state, <code>moves</code>. The widget that SHOWS the top screen (screens.sharp) and the tab bar read that state while they are built - so every move rebuilds them, like any other state change. <code>last_move</code> tells the showing widget which way to slide.</p>
 <p>Keep the navigator where it lives as long as the app: a field of the root composable. (A field of a nested composable is made anew whenever its parent rebuilds.)</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>listing</code></td><td><code>navigator?</code></td><td>the navigator whose screen list is being written right now (screens(...) sets it while its block runs)</td></tr><tr><td><code>last_move</code></td><td><code>_int64</code></td><td>which way the last move went: 1 forward (go), -1 back, 0 neither (a tab switch, replace, the first screen)</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>listing</code></td><td><code>navigator?</code></td><td>the navigator whose screen list is being written right now (screens(...) sets it while its block runs)</td></tr><tr><td><code>last_move</code></td><td><code>long</code></td><td>which way the last move went: 1 forward (go), -1 back, 0 neither (a tab switch, replace, the first screen)</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="navigator.back"><div class="sig">def <b>back</b>() : _int64</div><p>Return to the screen below. On a tab&#x27;s first screen, return to the first tab. Gives 1 when it went somewhere, 0 when there is nowhere to go back to (the first screen of the first tab).</p></div>
-<div class="fn" id="navigator.back_to"><div class="sig">def <b>back_to</b>&lt;t base route&gt;() : _int64</div><p>Return to the nearest screen of this kind below the one showing, dropping every screen above it: nav.back_to&lt;to_home&gt;(). Gives 1 when it got there, 0 when no such screen is open in this tab (nothing changes).</p></div>
+<div class="fn" id="navigator.back"><div class="sig">def <b>back</b>() : long</div><p>Return to the screen below. On a tab&#x27;s first screen, return to the first tab. Gives 1 when it went somewhere, 0 when there is nowhere to go back to (the first screen of the first tab).</p></div>
+<div class="fn" id="navigator.back_to"><div class="sig">def <b>back_to</b>&lt;t base route&gt;() : long</div><p>Return to the nearest screen of this kind below the one showing, dropping every screen above it: nav.back_to&lt;to_home&gt;(). Gives 1 when it got there, 0 when no such screen is open in this tab (nothing changes).</p></div>
 <div class="fn" id="navigator.begin_listing"><div class="sig">def <b>begin_listing</b>()</div><p>the screen list is about to be written again: forget the old one</p></div>
-<div class="fn" id="navigator.can_go_back"><div class="sig">def <b>can_go_back</b>() : _int64</div><p>is there a screen below this one to go back to, in this tab?</p></div>
+<div class="fn" id="navigator.can_go_back"><div class="sig">def <b>can_go_back</b>() : long</div><p>is there a screen below this one to go back to, in this tab?</p></div>
 <div class="fn" id="navigator.current"><div class="sig">def <b>current</b>() : route?</div><p>the route of the screen that is showing (null before the first screen)</p></div>
-<div class="fn" id="navigator.depth"><div class="sig">def <b>depth</b>() : _int64</div><p>how many screens are open in the tab that is showing</p></div>
+<div class="fn" id="navigator.depth"><div class="sig">def <b>depth</b>() : long</div><p>how many screens are open in the tab that is showing</p></div>
 <div class="fn" id="navigator.go"><div class="sig">def <b>go</b>(where: route)</div><p>Open the screen for <code>where</code>. A tab&#x27;s route switches to that tab (a tab that is already showing goes back to its first screen); any other route opens on top of the screen showing.</p></div>
-<div class="fn" id="navigator.holds"><div class="sig">def <b>holds</b>(screen: view) : _int64</div><p>is this screen (its view) still open somewhere - on any tab&#x27;s stack?</p></div>
+<div class="fn" id="navigator.holds"><div class="sig">def <b>holds</b>(screen: view) : long</div><p>is this screen (its view) still open somewhere - on any tab&#x27;s stack?</p></div>
 <div class="fn" id="navigator.kind_for"><div class="sig">def <b>kind_for</b>(where: route) : screen_kind</div><p>the line of the screen list that shows <code>where</code> - or an error that names the route nobody listed</p></div>
 <div class="fn" id="navigator.list_screen"><div class="sig">def <b>list_screen</b>(kind: screen_kind)</div><p>one line of the screen list (screen&lt;...&gt;() and tab&lt;...&gt;(...) call this)</p></div>
-<div class="fn" id="navigator.on_tab_root"><div class="sig">def <b>on_tab_root</b>() : _int64</div><p>is a tab&#x27;s own first screen showing (nothing opened on top of it)? The tab bar shows itself only then.</p></div>
-<div class="fn" id="navigator.open_tab"><div class="sig">def <b>open_tab</b>(index: _int64)</div><p>switch to tab number <code>index</code> (the tab bar calls this). The tab that is already showing goes back to its first screen.</p></div>
+<div class="fn" id="navigator.on_tab_root"><div class="sig">def <b>on_tab_root</b>() : long</div><p>is a tab&#x27;s own first screen showing (nothing opened on top of it)? The tab bar shows itself only then.</p></div>
+<div class="fn" id="navigator.open_tab"><div class="sig">def <b>open_tab</b>(index: long)</div><p>switch to tab number <code>index</code> (the tab bar calls this). The tab that is already showing goes back to its first screen.</p></div>
 <div class="fn" id="navigator.replace"><div class="sig">def <b>replace</b>(where: route)</div><p>put the screen for <code>where</code> in place of the one showing; &quot;back&quot; will not return to the old one</p></div>
 <div class="fn" id="navigator.reset"><div class="sig">def <b>reset</b>()</div><p>return to the first screen of the tab that is showing, dropping every screen above it</p></div>
 <div class="fn" id="navigator.show"><div class="sig">def <b>show</b>(where: route)</div><p>Make sure the screen for <code>where</code> is showing: like go(), except that nothing happens when a screen of that kind is already on top. For anything a quick double tap must not open twice.</p></div>
 <div class="fn" id="navigator.start_at"><div class="sig">def <b>start_at</b>(where: route)</div><p>the app&#x27;s first screen, once the screen list is written: only when nothing is open yet</p></div>
-<div class="fn" id="navigator.tab_count"><div class="sig">def <b>tab_count</b>() : _int64</div><p>how many tabs the screen list has</p></div>
-<div class="fn" id="navigator.tab_showing"><div class="sig">def <b>tab_showing</b>() : _int64</div><p>the number of the tab that is showing</p></div>
-<div class="fn" id="navigator.tab_title"><div class="sig">def <b>tab_title</b>(index: _int64) : string</div><p>the words of tab number <code>index</code> (0 is the first)</p></div>
+<div class="fn" id="navigator.tab_count"><div class="sig">def <b>tab_count</b>() : long</div><p>how many tabs the screen list has</p></div>
+<div class="fn" id="navigator.tab_showing"><div class="sig">def <b>tab_showing</b>() : long</div><p>the number of the tab that is showing</p></div>
+<div class="fn" id="navigator.tab_title"><div class="sig">def <b>tab_title</b>(index: long) : string</div><p>the words of tab number <code>index</code> (0 is the first)</p></div>
 <div class="fn" id="navigator.top_view"><div class="sig">def <b>top_view</b>() : view?</div><p>the view of the screen on top of the stack in front (null while nothing is open)</p></div>
 <div class="fn" id="navigator.watch"><div class="sig">def <b>watch</b>()</div><p>&quot;rebuild me when the app goes somewhere&quot;: read by whoever shows the navigator, while it is built</p></div>
 </div>
@@ -198,8 +198,8 @@ nav.current()               the route that is showing</pre></div>
 <p>route - where the app can go. Every screen of an app has a route class that extends this one; the route&#x27;s fields are what that screen needs.</p>
 <div class="code"><pre class="sharp">class to_home base route { }                    // a screen that needs nothing</pre></div>
 <div class="code"><pre class="sharp">class to_detail base route {                    // a screen that needs to know which item
-    id : _int64;
-    to_detail(n: _int64) { id = n; }
+    id : long;
+    to_detail(n: long) { id = n; }
 }</pre></div>
 <p>Going somewhere is making a route and handing it to the navigator:</p>
 <div class="code"><pre class="sharp">nav.go(to_detail(7));</pre></div>
@@ -233,11 +233,11 @@ in over the old one       uncovering the one below</pre></div>
 <div class="fn" id="screen_host.screen_host"><div class="sig"><b>screen_host</b>(stack: navigator)</div></div>
 <div class="fn" id="screen_host.adopt"><div class="sig">override def <b>adopt</b>(old: behavior)</div></div>
 <div class="fn" id="screen_host.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
-<div class="fn" id="screen_host.clips"><div class="sig">override def <b>clips</b>() : _int64</div></div>
+<div class="fn" id="screen_host.clips"><div class="sig">override def <b>clips</b>() : long</div></div>
 <div class="fn" id="screen_host.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="screen_host.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="screen_host.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="screen_host.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
-<div class="fn" id="screen_host.transition"><div class="sig">def <b>transition</b>(how: _int64) : screen_host</div><p>how screens give way to each other: TRANSITION_NONE, TRANSITION_SLIDE (the default), TRANSITION_RISE</p></div>
+<div class="fn" id="screen_host.transition"><div class="sig">def <b>transition</b>(how: long) : screen_host</div><p>how screens give way to each other: TRANSITION_NONE, TRANSITION_SLIDE (the default), TRANSITION_RISE</p></div>
 </div>
 </section>
 <section class="type" id="screen_kind">
@@ -245,10 +245,10 @@ in over the old one       uncovering the one below</pre></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/navigation/route.sharp">source</a></p>
 <p>What the navigator knows about one line of the screen list, without knowing the route type it was written for: can it show this route, and how.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="screen_kind.accepts"><div class="sig">def <b>accepts</b>(where: route) : _int64</div><p>is <code>where</code> a route this line of the screen list is for?</p></div>
+<div class="fn" id="screen_kind.accepts"><div class="sig">def <b>accepts</b>(where: route) : long</div><p>is <code>where</code> a route this line of the screen list is for?</p></div>
 <div class="fn" id="screen_kind.fill"><div class="sig">def <b>fill</b>(where: route)</div><p>build the screen for <code>where</code>: the widgets are made into whichever container is open (scope.sharp)</p></div>
 <div class="fn" id="screen_kind.first_route"><div class="sig">def <b>first_route</b>() : route?</div><p>A tab&#x27;s own route, made fresh: what opens the tab the first time the tab bar switches to it. null for a screen that is not a tab.</p></div>
-<div class="fn" id="screen_kind.is_tab"><div class="sig">def <b>is_tab</b>() : _int64</div><p>1 for a top-level screen written with tab&lt;...&gt;(...), 0 for one written with screen&lt;...&gt;()</p></div>
+<div class="fn" id="screen_kind.is_tab"><div class="sig">def <b>is_tab</b>() : long</div><p>1 for a top-level screen written with tab&lt;...&gt;(...), 0 for one written with screen&lt;...&gt;()</p></div>
 <div class="fn" id="screen_kind.title"><div class="sig">def <b>title</b>() : string</div><p>the words on the tab bar - &quot;&quot; for a screen that is not a tab</p></div>
 </div>
 </section>
@@ -259,10 +259,10 @@ in over the old one       uncovering the one below</pre></div>
 <p>It is generic so that the function gets the route AS ITS OWN TYPE (<code>it.id</code> is a real field of to_detail), while the navigator keeps all the lines in one list as plain screen_kind. <code>where is t</code> is what matches a route to its line.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="typed_screen.typed_screen"><div class="sig"><b>typed_screen</b>(content: (t)())</div></div>
-<div class="fn" id="typed_screen.accepts"><div class="sig">override def <b>accepts</b>(where: route) : _int64</div></div>
+<div class="fn" id="typed_screen.accepts"><div class="sig">override def <b>accepts</b>(where: route) : long</div></div>
 <div class="fn" id="typed_screen.fill"><div class="sig">override def <b>fill</b>(where: route)</div></div>
 <div class="fn" id="typed_screen.first_route"><div class="sig">override def <b>first_route</b>() : route?</div></div>
-<div class="fn" id="typed_screen.is_tab"><div class="sig">override def <b>is_tab</b>() : _int64</div></div>
+<div class="fn" id="typed_screen.is_tab"><div class="sig">override def <b>is_tab</b>() : long</div></div>
 <div class="fn" id="typed_screen.title"><div class="sig">override def <b>title</b>() : string</div></div>
 </div>
 </section>
@@ -273,14 +273,14 @@ in over the old one       uncovering the one below</pre></div>
 <p>A tab is opened by the tab bar, which has no route object to hand - so a tab makes its own (<code>new t()</code>). That is why A TAB&#x27;S ROUTE CLASS MUST BE MAKEABLE WITH NO ARGUMENTS: a tab is a place, not a particular item. (A route with arguments is for screen&lt;...&gt;(), which is always opened with a route someone made.)</p>
 <h3>Functions</h3><div>
 <div class="fn" id="typed_tab.typed_tab"><div class="sig"><b>typed_tab</b>(caption: string, content: (t)())</div></div>
-<div class="fn" id="typed_tab.accepts"><div class="sig">override def <b>accepts</b>(where: route) : _int64</div></div>
+<div class="fn" id="typed_tab.accepts"><div class="sig">override def <b>accepts</b>(where: route) : long</div></div>
 <div class="fn" id="typed_tab.fill"><div class="sig">override def <b>fill</b>(where: route)</div></div>
 <div class="fn" id="typed_tab.first_route"><div class="sig">override def <b>first_route</b>() : route?</div></div>
-<div class="fn" id="typed_tab.is_tab"><div class="sig">override def <b>is_tab</b>() : _int64</div></div>
+<div class="fn" id="typed_tab.is_tab"><div class="sig">override def <b>is_tab</b>() : long</div></div>
 <div class="fn" id="typed_tab.title"><div class="sig">override def <b>title</b>() : string</div></div>
 </div>
 </section>
-<section class="type" id="constants"><h2>Constants</h2><div class="scroll"><table class="fields"><tr><td><code>TRANSITION_FADE</code></td><td><code>_int64</code></td><td><code>3</code></td><td>the new screen fades in over the old one</td></tr><tr><td><code>TRANSITION_NONE</code></td><td><code>_int64</code></td><td><code>0</code></td><td>the new screen is simply there</td></tr><tr><td><code>TRANSITION_RISE</code></td><td><code>_int64</code></td><td><code>2</code></td><td>forward: the new screen rises from the bottom; back: it drops away</td></tr><tr><td><code>TRANSITION_SLIDE</code></td><td><code>_int64</code></td><td><code>1</code></td><td>forward: the new screen slides in from the right; back: it slides out again</td></tr></table></div></section>
+<section class="type" id="constants"><h2>Constants</h2><div class="scroll"><table class="fields"><tr><td><code>TRANSITION_FADE</code></td><td><code>long</code></td><td><code>3</code></td><td>the new screen fades in over the old one</td></tr><tr><td><code>TRANSITION_NONE</code></td><td><code>long</code></td><td><code>0</code></td><td>the new screen is simply there</td></tr><tr><td><code>TRANSITION_RISE</code></td><td><code>long</code></td><td><code>2</code></td><td>forward: the new screen rises from the bottom; back: it drops away</td></tr><tr><td><code>TRANSITION_SLIDE</code></td><td><code>long</code></td><td><code>1</code></td><td>forward: the new screen slides in from the right; back: it slides out again</td></tr></table></div></section>
     </main>
 </div></div>
 <script src="search.js"></script>

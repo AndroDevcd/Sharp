@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -117,23 +117,23 @@
 <h3>Functions</h3><div>
 <div class="fn" id="column.column"><div class="sig"><b>column</b>()</div></div>
 <div class="fn" id="column.add"><div class="sig">def <b>add</b>(child: element) : column</div><p>put a widget (or one of your composables) at the bottom of the column</p></div>
-<div class="fn" id="column.align"><div class="sig">def <b>align</b>(how: _int64) : column</div><p>how children sit across the column: ALIGN_START, ALIGN_CENTER, ALIGN_END, ALIGN_STRETCH</p></div>
+<div class="fn" id="column.align"><div class="sig">def <b>align</b>(how: long) : column</div><p>how children sit across the column: ALIGN_START, ALIGN_CENTER, ALIGN_END, ALIGN_STRETCH</p></div>
 <div class="fn" id="column.animate_items"><div class="sig">def <b>animate_items</b>() : column</div><p>When children are added, removed or change places, the others GLIDE to where they now belong, and a new child fades in. Give the children keys (modifier().key(...)) so the framework knows which is which. (glide.sharp. Compose: Modifier.animateItem.)</p></div>
 <div class="fn" id="column.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
 <div class="fn" id="column.center"><div class="sig">def <b>center</b>() : column</div><p>children in the middle, both ways</p></div>
 <div class="fn" id="column.content"><div class="sig">def <b>content</b>(block: ()()) : column</div><p>The nested way to fill the column: every widget made inside the block becomes a child, top to bottom, in the order the lines run. Ordinary <code>if</code> and <code>for</code> work inside it.</p>
 <div class="code"><pre class="sharp">column(modifier().padding(16)).gap(12).content {
     text(&quot;Title&quot;).size(24);
-    for(i : _int64 = 1; i &lt;= 3; i++) { text(&quot;line &quot; + i); }
+    for(i : long = 1; i &lt;= 3; i++) { text(&quot;line &quot; + i); }
     button(&quot;OK&quot;) { save(); };
 }</pre></div>
 <p>column { ... } is the short form when no settings come first. (How a widget &quot;knows&quot; it belongs here: scope.sharp.)</p></div>
-<div class="fn" id="column.gap"><div class="sig">def <b>gap</b>(pixels: decimal) : column</div></div>
-<div class="fn" id="column.justify"><div class="sig">def <b>justify</b>(how: _int64) : column</div><p>where children go when there is height to spare: JUSTIFY_START, _CENTER, _END, _BETWEEN</p></div>
+<div class="fn" id="column.gap"><div class="sig">def <b>gap</b>(pixels: double) : column</div></div>
+<div class="fn" id="column.justify"><div class="sig">def <b>justify</b>(how: long) : column</div><p>where children go when there is height to spare: JUSTIFY_START, _CENTER, _END, _BETWEEN</p></div>
 <div class="fn" id="column.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="column.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="column.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="column.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
-<div class="fn" id="column.reorderable"><div class="sig">def <b>reorderable</b>(moved: (_int64, _int64)()) : column</div><p>The children can be dragged into a new order: hold a row to pick it up, drag, let go. <code>moved</code> is called with where it was and where it is now (counted among the children on the screen); it must change the list the screen is built from. Children glide as with animate_items(). (reorder.sharp)</p></div>
+<div class="fn" id="column.reorderable"><div class="sig">def <b>reorderable</b>(moved: (long, long)()) : column</div><p>The children can be dragged into a new order: hold a row to pick it up, drag, let go. <code>moved</code> is called with where it was and where it is now (counted among the children on the screen); it must change the list the screen is built from. Children glide as with animate_items(). (reorder.sharp)</p></div>
 </div>
 </section>
 <section class="type" id="flex">
@@ -150,8 +150,8 @@ CROSS direction: the other one                      (across, in a column)</pre><
 <p>ARRANGE only decides positions: where the run of children starts and how much extra room goes between them (<code>justify</code>), and where each child sits across (<code>align</code>).</p>
 <p>(CSS flexbox with flex-grow, Android&#x27;s LinearLayout with layout_weight: the same idea. LinearLayout measures weighted children twice; telling them their exact size up front, as here, needs only one measure each.)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="flex.arrange"><div class="sig">static def <b>arrange</b>(me: view, sideways: _int64, gap: decimal, align: _int64, justify: _int64)</div><p>the container <code>me</code> has its final box: put the children at their places in it</p></div>
-<div class="fn" id="flex.measure"><div class="sig">static def <b>measure</b>(me: view, sideways: _int64, gap: decimal, align: _int64, min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div><p>the container <code>me</code> measures its children; sets me.content_w / content_h</p></div>
+<div class="fn" id="flex.arrange"><div class="sig">static def <b>arrange</b>(me: view, sideways: long, gap: double, align: long, justify: long)</div><p>the container <code>me</code> has its final box: put the children at their places in it</p></div>
+<div class="fn" id="flex.measure"><div class="sig">static def <b>measure</b>(me: view, sideways: long, gap: double, align: long, min_w: double, max_w: double, min_h: double, max_h: double)</div><p>the container <code>me</code> measures its children; sets me.content_w / content_h</p></div>
 </div>
 </section>
 <section class="type" id="row">
@@ -167,7 +167,7 @@ CROSS direction: the other one                      (across, in a column)</pre><
 <h3>Functions</h3><div>
 <div class="fn" id="row.row"><div class="sig"><b>row</b>()</div></div>
 <div class="fn" id="row.add"><div class="sig">def <b>add</b>(child: element) : row</div><p>put a widget (or one of your composables) at the right end of the row</p></div>
-<div class="fn" id="row.align"><div class="sig">def <b>align</b>(how: _int64) : row</div><p>how children sit across the row: ALIGN_START, ALIGN_CENTER, ALIGN_END, ALIGN_STRETCH</p></div>
+<div class="fn" id="row.align"><div class="sig">def <b>align</b>(how: long) : row</div><p>how children sit across the row: ALIGN_START, ALIGN_CENTER, ALIGN_END, ALIGN_STRETCH</p></div>
 <div class="fn" id="row.animate_items"><div class="sig">def <b>animate_items</b>() : row</div><p>When children are added, removed or change places, the others GLIDE to where they now belong, and a new child fades in. Give the children keys (modifier().key(...)) so the framework knows which is which. (glide.sharp. Compose: Modifier.animateItem.)</p></div>
 <div class="fn" id="row.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
 <div class="fn" id="row.center"><div class="sig">def <b>center</b>() : row</div><p>children in the middle, both ways</p></div>
@@ -178,10 +178,10 @@ CROSS direction: the other one                      (across, in a column)</pre><
     gui.button(&quot;Edit&quot;) { edit(); };
 }</pre></div>
 <p>gui.row { ... } is the short form when no settings come first. (How a widget &quot;knows&quot; it belongs here: scope.sharp.)</p></div>
-<div class="fn" id="row.gap"><div class="sig">def <b>gap</b>(pixels: decimal) : row</div></div>
-<div class="fn" id="row.justify"><div class="sig">def <b>justify</b>(how: _int64) : row</div><p>where children go when there is width to spare: JUSTIFY_START, _CENTER, _END, _BETWEEN</p></div>
+<div class="fn" id="row.gap"><div class="sig">def <b>gap</b>(pixels: double) : row</div></div>
+<div class="fn" id="row.justify"><div class="sig">def <b>justify</b>(how: long) : row</div><p>where children go when there is width to spare: JUSTIFY_START, _CENTER, _END, _BETWEEN</p></div>
 <div class="fn" id="row.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="row.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="row.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="row.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
 </div>
 </section>
@@ -196,7 +196,7 @@ gui.column().add(a).add(gui.gap(24)).add(b)                  // exactly 24 pixel
 <div class="fn" id="spacer.spacer"><div class="sig"><b>spacer</b>()</div></div>
 <div class="fn" id="spacer.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
 <div class="fn" id="spacer.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="spacer.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="spacer.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="spacer.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
 </div>
 </section>
@@ -205,7 +205,7 @@ gui.column().add(a).add(gui.gap(24)).add(b)                  // exactly 24 pixel
 <p class="meta"><code>base widget : behavior</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/layout/flow/wrap.sharp">source</a></p>
 <p>wrap - children side by side like words in a paragraph: when the line is full, the next child starts a new line.</p>
 <div class="code"><pre class="sharp">wrap {
-    for(i : _int64 = 0; i &lt; tags.size(); i++) { tag_chip(tags.at(i)); }
+    for(i : long = 0; i &lt; tags.size(); i++) { tag_chip(tags.at(i)); }
 }.gap(8)</pre></div>
 <p>Unlike a grid, the children keep their OWN widths - a short tag takes little room, a long one more - so it is the layout for tags, chips, a toolbar that should fold onto a second line in a narrow window.</p>
 <p>.gap(n)      room between children on a line, and between lines</p>
@@ -216,13 +216,13 @@ gui.column().add(a).add(gui.gap(24)).add(b)                  // exactly 24 pixel
 <div class="fn" id="wrap.add"><div class="sig">def <b>add</b>(child: element) : wrap</div><p>put a widget after the ones already there</p></div>
 <div class="fn" id="wrap.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
 <div class="fn" id="wrap.content"><div class="sig">def <b>content</b>(block: ()()) : wrap</div><p>the nested way to fill it: every widget made in the block follows the one before (scope.sharp)</p></div>
-<div class="fn" id="wrap.gap"><div class="sig">def <b>gap</b>(pixels: decimal) : wrap</div><p>room between children on a line, and between lines, in pixels</p></div>
+<div class="fn" id="wrap.gap"><div class="sig">def <b>gap</b>(pixels: double) : wrap</div><p>room between children on a line, and between lines, in pixels</p></div>
 <div class="fn" id="wrap.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="wrap.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="wrap.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="wrap.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
 </div>
 </section>
-<section class="type" id="constants"><h2>Constants</h2><div class="scroll"><table class="fields"><tr><td><code>ALIGN_CENTER</code></td><td><code>_int64</code></td><td><code>1</code></td><td></td></tr><tr><td><code>ALIGN_END</code></td><td><code>_int64</code></td><td><code>2</code></td><td>at the end: right in a column, bottom in a row</td></tr><tr><td><code>ALIGN_START</code></td><td><code>_int64</code></td><td><code>0</code></td><td>at the start: left in a column, top in a row</td></tr><tr><td><code>ALIGN_STRETCH</code></td><td><code>_int64</code></td><td><code>3</code></td><td>made as wide (column) / tall (row) as the container</td></tr><tr><td><code>JUSTIFY_BETWEEN</code></td><td><code>_int64</code></td><td><code>3</code></td><td>first at the start, last at the end, equal gaps between</td></tr><tr><td><code>JUSTIFY_CENTER</code></td><td><code>_int64</code></td><td><code>1</code></td><td>packed in the middle</td></tr><tr><td><code>JUSTIFY_END</code></td><td><code>_int64</code></td><td><code>2</code></td><td>packed at the end</td></tr><tr><td><code>JUSTIFY_START</code></td><td><code>_int64</code></td><td><code>0</code></td><td>packed at the start, leftover room after</td></tr></table></div></section>
+<section class="type" id="constants"><h2>Constants</h2><div class="scroll"><table class="fields"><tr><td><code>ALIGN_CENTER</code></td><td><code>long</code></td><td><code>1</code></td><td></td></tr><tr><td><code>ALIGN_END</code></td><td><code>long</code></td><td><code>2</code></td><td>at the end: right in a column, bottom in a row</td></tr><tr><td><code>ALIGN_START</code></td><td><code>long</code></td><td><code>0</code></td><td>at the start: left in a column, top in a row</td></tr><tr><td><code>ALIGN_STRETCH</code></td><td><code>long</code></td><td><code>3</code></td><td>made as wide (column) / tall (row) as the container</td></tr><tr><td><code>JUSTIFY_BETWEEN</code></td><td><code>long</code></td><td><code>3</code></td><td>first at the start, last at the end, equal gaps between</td></tr><tr><td><code>JUSTIFY_CENTER</code></td><td><code>long</code></td><td><code>1</code></td><td>packed in the middle</td></tr><tr><td><code>JUSTIFY_END</code></td><td><code>long</code></td><td><code>2</code></td><td>packed at the end</td></tr><tr><td><code>JUSTIFY_START</code></td><td><code>long</code></td><td><code>0</code></td><td>packed at the start, leftover room after</td></tr></table></div></section>
     </main>
 </div></div>
 <script src="search.js"></script>

@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -109,14 +109,14 @@
 <p>reorder - drag the children of a column into a new order. Asked for with .reorderable { from, to -&gt; ... } on a column.</p>
 <div class="code"><pre class="sharp">column {
     for(...) { task_card(t); }
-}.animate_items().reorderable { from: _int64, to: _int64 -&gt; model.move(from, to); };</pre></div>
+}.animate_items().reorderable { from: long, to: long -&gt; model.move(from, to); };</pre></div>
 <p>Press a row and HOLD (a long press) to pick it up: it lifts above the others. Drag it up or down and the rows it passes move aside to show where it would land. Let go, and the function is called with where the row was and where it is now - both counted among the column&#x27;s children as they are on the screen. The function changes the list; the screen is built again from it, and the row settles into its new place.</p>
 <p>A quick drag without holding first is not a pick-up: it scrolls the list the column is in, as before.</p>
 <p>FRAMEWORK USE: the column owns one of these and calls wire_all() whenever it arranges its children. (Android: ItemTouchHelper with onMove. Compose: no built-in; libraries do exactly this with detectDragGesturesAfterLongPress.)</p>
 <p>HOW IT WORKS: nothing is laid out differently while a row is carried. The carried row and the rows that step aside are only PAINTED somewhere else (view.shift_y). When the list really changes, the new layout puts every row in its new slot, finds it is already being painted there, and has nothing left to animate (glide.sharp) - so the drop is seamless.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="reorder.reorder"><div class="sig"><b>reorder</b>(container: view, on_move: (_int64, _int64)())</div></div>
-<div class="fn" id="reorder.wire_all"><div class="sig">def <b>wire_all</b>(gap: decimal)</div><p>every child that has not got them yet is given the handlers that make it reorderable</p></div>
+<div class="fn" id="reorder.reorder"><div class="sig"><b>reorder</b>(container: view, on_move: (long, long)())</div></div>
+<div class="fn" id="reorder.wire_all"><div class="sig">def <b>wire_all</b>(gap: double)</div><p>every child that has not got them yet is given the handlers that make it reorderable</p></div>
 </div>
 </section>
 <section class="type" id="swipe_row">
@@ -136,7 +136,7 @@
 <div class="fn" id="swipe_row.behind-2"><div class="sig">def <b>behind</b>(caption: string, back: color) : swipe_row</div><p>the same, on a colour of your own (archive is not as alarming as delete)</p></div>
 <div class="fn" id="swipe_row.content"><div class="sig">def <b>content</b>(block: ()()) : swipe_row</div></div>
 <div class="fn" id="swipe_row.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="swipe_row.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="swipe_row.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="swipe_row.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
 </div>
 </section>

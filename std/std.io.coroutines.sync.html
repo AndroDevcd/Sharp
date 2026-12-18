@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -108,7 +108,7 @@ try { ... } finally { guard.release(); }</pre></div>
 <div class="fn" id="mutex.is_locked"><div class="sig">def <b>is_locked</b>() : bool</div><p>true while somebody holds the mutex. Kotlin: Mutex.isLocked</p></div>
 <div class="fn" id="mutex.release"><div class="sig">def <b>release</b>()</div><p>Give the mutex back; the coroutine that has waited longest gets it. Never suspends. Any fiber may release (hand-over patterns are allowed), holds_lock() tells who holds it. @throws illegal_state_exception when the mutex is not held Kotlin: Mutex.unlock()</p></div>
 <div class="fn" id="mutex.try_acquire"><div class="sig">def <b>try_acquire</b>() : bool</div><p>Take the mutex if it is free right now. @return true when the caller holds it now Never suspends, not a cancellation point. Kotlin: Mutex.tryLock()</p></div>
-<div class="fn" id="mutex.waiting_count"><div class="sig">def <b>waiting_count</b>() : _int64</div><p>number of coroutines waiting for the mutex right now</p></div>
+<div class="fn" id="mutex.waiting_count"><div class="sig">def <b>waiting_count</b>() : long</div><p>number of coroutines waiting for the mutex right now</p></div>
 <div class="fn" id="mutex.with_lock"><div class="sig">def <b>with_lock</b>(block: ()())</div><p>acquire(), run <code>block</code>, release() - also when the block throws (the exception is thrown on after the release).</p>
 <p>The block runs in-line and may capture locals. SUSPENDS while it waits for the mutex; a cancellation point (a cancelled wait does not run the block). @throws illegal_state_exception when called from inside the block of another with_lock() on the same fiber, of this or any other mutex (THE NESTING RULE, std/io/coroutines/scope/scopes.sharp: the runtime cannot continue a fiber with one function on its stack twice). Take the second mutex with acquire() / release() instead. Kotlin: mutex.withLock { }</p></div>
 </div>
@@ -118,7 +118,7 @@ try { ... } finally { guard.release(); }</pre></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/sync/semaphore.sharp">source</a></p>
 <p>semaphore - a counter of permits: at most N coroutines inside at the same time, the others are suspended until a permit comes back.</p>
 <p>USAGE downloads := new semaphore(4);           // at most 4 at once</p>
-<div class="code"><pre class="sharp">for(i : _int64 = 0; i &lt; 100; i++) {
+<div class="code"><pre class="sharp">for(i : long = 0; i &lt; 100; i++) {
     launch(downloads) { limit -&gt;
         limit.acquire();
         try { fetch_next(); } finally { limit.release(); }
@@ -130,14 +130,14 @@ try { ... } finally { guard.release(); }</pre></div>
 <p>LOCKING DISCIPLINE <code>lk</code> (a stripe of lock_stripes, picked once) guards permits and waiters, and is the guard of every waiter queued here. No other lock is taken while it is held, nothing throws and no user code runs inside a lock block. release() with waiters hands the permit straight to the oldest waiter instead of increasing the count (first come first served).</p>
 <p>Suspends: acquire(), with_permit(). Cancellation: acquire() is a cancellation point; a cancelled wait does not take a permit.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="semaphore.semaphore"><div class="sig"><b>semaphore</b>(permits: _int64)</div><p>@param permits how many permits are available at the start (0 or more) @throws illegal_argument_exception for a negative number</p></div>
+<div class="fn" id="semaphore.semaphore"><div class="sig"><b>semaphore</b>(permits: long)</div><p>@param permits how many permits are available at the start (0 or more) @throws illegal_argument_exception for a negative number</p></div>
 <div class="fn" id="semaphore.acquire"><div class="sig">def <b>acquire</b>()</div><p>Take one permit, waiting for one if there is none.</p>
 <p>SUSPENDS while no permit is available. A cancellation point: checked on entry; a cancelled wait is taken out of the queue and throws cancellation_exception (no permit is taken then). Kotlin: Semaphore.acquire()</p></div>
-<div class="fn" id="semaphore.acquire_for"><div class="sig">def <b>acquire_for</b>(ms: decimal) : bool</div><p>acquire() that gives up after <code>ms</code> milliseconds. @return true when a permit was taken, false when the time ran out SUSPENDS for at most <code>ms</code>. A cancellation point. Java: tryAcquire(timeout, MILLISECONDS)</p></div>
-<div class="fn" id="semaphore.available_permits"><div class="sig">def <b>available_permits</b>() : _int64</div><p>number of permits that can be taken without waiting. Kotlin: availablePermits</p></div>
+<div class="fn" id="semaphore.acquire_for"><div class="sig">def <b>acquire_for</b>(ms: double) : bool</div><p>acquire() that gives up after <code>ms</code> milliseconds. @return true when a permit was taken, false when the time ran out SUSPENDS for at most <code>ms</code>. A cancellation point. Java: tryAcquire(timeout, MILLISECONDS)</p></div>
+<div class="fn" id="semaphore.available_permits"><div class="sig">def <b>available_permits</b>() : long</div><p>number of permits that can be taken without waiting. Kotlin: availablePermits</p></div>
 <div class="fn" id="semaphore.release"><div class="sig">def <b>release</b>()</div><p>Give one permit back (or add one: a semaphore does not remember who took what). The coroutine that has waited longest gets it. Never suspends. Kotlin: Semaphore.release()</p></div>
 <div class="fn" id="semaphore.try_acquire"><div class="sig">def <b>try_acquire</b>() : bool</div><p>Take a permit if one is available right now. @return true when a permit was taken Never suspends, not a cancellation point. Kotlin: Semaphore.tryAcquire()</p></div>
-<div class="fn" id="semaphore.waiting_count"><div class="sig">def <b>waiting_count</b>() : _int64</div><p>number of coroutines waiting for a permit right now</p></div>
+<div class="fn" id="semaphore.waiting_count"><div class="sig">def <b>waiting_count</b>() : long</div><p>number of coroutines waiting for a permit right now</p></div>
 <div class="fn" id="semaphore.with_permit"><div class="sig">def <b>with_permit</b>(block: ()())</div><p>acquire(), run <code>block</code>, release() - also when the block throws.</p>
 <p>The block runs in-line and may capture locals. SUSPENDS while it waits for a permit; a cancellation point. @throws illegal_state_exception when called from inside the block of another with_permit() on the same fiber (THE NESTING RULE, std/io/coroutines/scope/scopes.sharp); use acquire() / release() for the inner one. Kotlin: semaphore.withPermit { }</p></div>
 </div>

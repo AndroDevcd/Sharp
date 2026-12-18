@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -90,12 +90,12 @@
 while(it.has_next()) println(it.next());</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="array_iterator.array_iterator"><div class="sig"><b>array_iterator</b>(items: T[]?)</div><p>Walk the whole array. A null array is treated as an empty one.</p></div>
-<div class="fn" id="array_iterator.array_iterator-2"><div class="sig"><b>array_iterator</b>(items: T[]?, from: int, to: int)</div><p>Walk the elements items[from] .. items[to - 1].</p>
+<div class="fn" id="array_iterator.array_iterator-2"><div class="sig"><b>array_iterator</b>(items: T[]?, from: long, to: long)</div><p>Walk the elements items[from] .. items[to - 1].</p>
 <p>@throws out_of_bounds_exception when the range is not inside the array (from &lt; 0, to &gt; length, or from &gt; to)</p></div>
 <div class="fn" id="array_iterator.has_next"><div class="sig">override def <b>has_next</b>() : bool</div><p>1 while there are elements left. O(1).</p></div>
 <div class="fn" id="array_iterator.next"><div class="sig">override def <b>next</b>() : T</div><p>Return the current element and step to the next one. O(1).</p>
 <p>@throws no_such_element_exception when the iterator is finished</p></div>
-<div class="fn" id="array_iterator.remaining"><div class="sig">def <b>remaining</b>() : _int64</div><p>How many elements are still to be returned by next(). O(1).</p></div>
+<div class="fn" id="array_iterator.remaining"><div class="sig">def <b>remaining</b>() : long</div><p>How many elements are still to be returned by next(). O(1).</p></div>
 </div>
 </section>
 <section class="type" id="arrays">
@@ -112,7 +112,7 @@ compare(a, b) == 0    a and b sort the same
 compare(a, b) &gt; 0     a sorts after b</pre></div>
 <p>Equality (index_of, contains, equals, count) uses <code>==</code>: numbers and strings compare by value, other objects by identity.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="arrays.binary_search"><div class="sig">static def <b>binary_search</b>(items: T[], key: T, compare: (T, T)(decimal)) : _int64</div><p>Find <code>key</code> in an array that is SORTED according to <code>compare</code>, by halving the search range. O(log n).</p>
+<div class="fn" id="arrays.binary_search"><div class="sig">static def <b>binary_search</b>(items: T[], key: T, compare: (T, T)(double)) : long</div><p>Find <code>key</code> in an array that is SORTED according to <code>compare</code>, by halving the search range. O(log n).</p>
 <p>@return the index of an element that compares equal to <code>key</code>. When there is none: -(insertion point) - 1, where the insertion point is the index the key would have to be inserted at to keep the array sorted. The result is therefore &gt;= 0 exactly when the key was found.</p></div>
 <div class="fn" id="arrays.concat"><div class="sig">static def <b>concat</b>(first: T[], second: T[]) : T[]</div><p>A new array with the elements of <code>first</code> followed by the elements of <code>second</code>. O(n + m).</p></div>
 <div class="fn" id="arrays.contains"><div class="sig">static def <b>contains</b>(items: T[], element: T) : bool</div><p>true when an element equals <code>element</code>. O(n).</p></div>
@@ -120,22 +120,22 @@ compare(a, b) &gt; 0     a sorts after b</pre></div>
 <p>@throws illegal_argument_exception when new_length is negative</p></div>
 <div class="fn" id="arrays.copy_of_range"><div class="sig">static def <b>copy_of_range</b>(items: T[], from: int, to: int) : T[]</div><p>A new array with the elements items[from] .. items[to - 1].</p>
 <p>@throws out_of_bounds_exception when from &lt; 0, to &gt; length or from &gt; to</p></div>
-<div class="fn" id="arrays.count"><div class="sig">static def <b>count</b>(items: T[], element: T) : _int64</div><p>How many elements equal <code>element</code>. O(n).</p></div>
+<div class="fn" id="arrays.count"><div class="sig">static def <b>count</b>(items: T[], element: T) : long</div><p>How many elements equal <code>element</code>. O(n).</p></div>
 <div class="fn" id="arrays.equals"><div class="sig">static def <b>equals</b>(first: T[], second: T[]) : bool</div><p>true when both arrays have the same length and equal elements at every position. O(n).</p></div>
 <div class="fn" id="arrays.fill"><div class="sig">static def <b>fill</b>(items: T[], value: T)</div><p>Store the same object in every slot of the array. O(n).</p></div>
 <div class="fn" id="arrays.from_list"><div class="sig">static def <b>from_list</b>(items: list&lt;T&gt;) : T[]</div><p>A new array with the elements of a <code>list</code>, in the same order (length 0 for an empty list). O(n).</p></div>
-<div class="fn" id="arrays.index_of"><div class="sig">static def <b>index_of</b>(items: T[], element: T) : _int64</div><p>Index of the first element that equals <code>element</code>, or -1. O(n).</p></div>
-<div class="fn" id="arrays.is_sorted"><div class="sig">static def <b>is_sorted</b>(items: T[], compare: (T, T)(decimal)) : bool</div><p>true when no element sorts before the one in front of it (also for empty and 1 element arrays). O(n).</p></div>
-<div class="fn" id="arrays.last_index_of"><div class="sig">static def <b>last_index_of</b>(items: T[], element: T) : _int64</div><p>Index of the last element that equals <code>element</code>, or -1. O(n).</p></div>
-<div class="fn" id="arrays.max"><div class="sig">static def <b>max</b>(items: T[], compare: (T, T)(decimal)) : T</div><p>The element that sorts last according to <code>compare</code> (the first of them when several tie). O(n).</p>
+<div class="fn" id="arrays.index_of"><div class="sig">static def <b>index_of</b>(items: T[], element: T) : long</div><p>Index of the first element that equals <code>element</code>, or -1. O(n).</p></div>
+<div class="fn" id="arrays.is_sorted"><div class="sig">static def <b>is_sorted</b>(items: T[], compare: (T, T)(double)) : bool</div><p>true when no element sorts before the one in front of it (also for empty and 1 element arrays). O(n).</p></div>
+<div class="fn" id="arrays.last_index_of"><div class="sig">static def <b>last_index_of</b>(items: T[], element: T) : long</div><p>Index of the last element that equals <code>element</code>, or -1. O(n).</p></div>
+<div class="fn" id="arrays.max"><div class="sig">static def <b>max</b>(items: T[], compare: (T, T)(double)) : T</div><p>The element that sorts last according to <code>compare</code> (the first of them when several tie). O(n).</p>
 <p>@throws illegal_argument_exception when the array is empty</p></div>
-<div class="fn" id="arrays.min"><div class="sig">static def <b>min</b>(items: T[], compare: (T, T)(decimal)) : T</div><p>The element that sorts first according to <code>compare</code> (the first of them when several tie). O(n).</p>
+<div class="fn" id="arrays.min"><div class="sig">static def <b>min</b>(items: T[], compare: (T, T)(double)) : T</div><p>The element that sorts first according to <code>compare</code> (the first of them when several tie). O(n).</p>
 <p>@throws illegal_argument_exception when the array is empty</p></div>
 <div class="fn" id="arrays.reverse"><div class="sig">static def <b>reverse</b>(items: T[])</div><p>Reverse the order of the elements in place. O(n).</p></div>
 <div class="fn" id="arrays.reversed"><div class="sig">static def <b>reversed</b>(items: T[]) : T[]</div><p>A new array with the elements in reverse order. O(n).</p></div>
-<div class="fn" id="arrays.sort"><div class="sig">static def <b>sort</b>(items: T[], compare: (T, T)(decimal))</div><p>Sort an array in place, ascending according to <code>compare</code>. Always O(n log n) comparisons, and STABLE: elements that compare as equal keep the order they had (the merge sort of list: list.sort_array).</p></div>
-<div class="fn" id="arrays.sorted"><div class="sig">static def <b>sorted</b>(items: T[], compare: (T, T)(decimal)) : T[]</div><p>A sorted copy of an array; the array itself is not changed. O(n log n), stable.</p></div>
-<div class="fn" id="arrays.sum_of"><div class="sig">static def <b>sum_of</b>(items: T[], selector: (T)(decimal)) : decimal</div><p>Add up a number taken from every element: arrays&lt;int&gt;.sum_of(numbers, { n: int -&gt; (decimal) return n.value; }). O(n).</p></div>
+<div class="fn" id="arrays.sort"><div class="sig">static def <b>sort</b>(items: T[], compare: (T, T)(double))</div><p>Sort an array in place, ascending according to <code>compare</code>. Always O(n log n) comparisons, and STABLE: elements that compare as equal keep the order they had (the merge sort of list: list.sort_array).</p></div>
+<div class="fn" id="arrays.sorted"><div class="sig">static def <b>sorted</b>(items: T[], compare: (T, T)(double)) : T[]</div><p>A sorted copy of an array; the array itself is not changed. O(n log n), stable.</p></div>
+<div class="fn" id="arrays.sum_of"><div class="sig">static def <b>sum_of</b>(items: T[], selector: (T)(double)) : double</div><p>Add up a number taken from every element: arrays&lt;int&gt;.sum_of(numbers, { n: int -&gt; (decimal) return n.value; }). O(n).</p></div>
 <div class="fn" id="arrays.swap"><div class="sig">static def <b>swap</b>(items: T[], first: int, second: int)</div><p>Exchange the elements at two positions.</p>
 <p>@throws out_of_bounds_exception when a position is outside the array</p></div>
 <div class="fn" id="arrays.to_list"><div class="sig">static def <b>to_list</b>(items: T[]) : list&lt;T&gt;</div><p>A new <code>list</code> with the elements of the array, in the same order. O(n).</p></div>
@@ -152,17 +152,17 @@ seen.test(3);               // 1
 seen.test(4);               // 0  (bits that were never touched are off)
 seen.cardinality();         // 2  (how many bits are on)</pre></div>
 <p>Two bit sets can be combined bit by bit with and_with / or_with / xor_with / and_not, which makes a bit_set a fast set of small integers (intersection, union, difference).</p>
-<p>Storage: an array of <code>_int64</code> (&quot;words&quot;), all 64 bits used in each. Bit 63 is the sign bit, so a word with it on is negative; only the bit operators (<code>&amp;</code>, <code>|</code>, <code>^</code>, <code>&lt;&lt;</code>, <code>&gt;&gt;</code>) touch the words, so that does not matter.</p>
+<p>Storage: an array of <code>long</code> (&quot;words&quot;), all 64 bits used in each. Bit 63 is the sign bit, so a word with it on is negative; only the bit operators (<code>&amp;</code>, <code>|</code>, <code>^</code>, <code>&lt;&lt;</code>, <code>&gt;&gt;</code>) touch the words, so that does not matter.</p>
 <p>(<code>set</code> is a keyword of the language, hence the names set_bit / clear_bit.)</p>
 <h3>Functions</h3><div>
 <div class="fn" id="bit_set.bit_set"><div class="sig"><b>bit_set</b>()</div><p>Create an empty bit set (all bits off).</p></div>
-<div class="fn" id="bit_set.bit_set-2"><div class="sig"><b>bit_set</b>(bit_count: int)</div><p>Create an empty bit set with room for the bits 0 .. bit_count - 1, so that it does not have to grow while those are used.</p>
+<div class="fn" id="bit_set.bit_set-2"><div class="sig"><b>bit_set</b>(bit_count: int_ref)</div><p>Create an empty bit set with room for the bits 0 .. bit_count - 1, so that it does not have to grow while those are used.</p>
 <p>@throws illegal_argument_exception when bit_count is negative</p></div>
 <div class="fn" id="bit_set.and_not"><div class="sig">def <b>and_not</b>(other: bit_set)</div><p>Turn off every bit that is on in <code>other</code> (difference). <code>other</code> is not changed.</p></div>
 <div class="fn" id="bit_set.and_with"><div class="sig">def <b>and_with</b>(other: bit_set)</div><p>Keep only the bits that are also on in <code>other</code> (intersection). <code>other</code> is not changed.</p></div>
-<div class="fn" id="bit_set.assign"><div class="sig">def <b>assign</b>(index: int, value: _int64)</div><p>Turn a bit on (value != 0) or off (value == 0). O(1).</p>
+<div class="fn" id="bit_set.assign"><div class="sig">def <b>assign</b>(index: int, value: long)</div><p>Turn a bit on (value != 0) or off (value == 0). O(1).</p>
 <p>@throws out_of_bounds_exception when index is negative</p></div>
-<div class="fn" id="bit_set.cardinality"><div class="sig">def <b>cardinality</b>() : _int64</div><p>Number of bits that are on. O(n) in the number of words.</p></div>
+<div class="fn" id="bit_set.cardinality"><div class="sig">def <b>cardinality</b>() : long</div><p>Number of bits that are on. O(n) in the number of words.</p></div>
 <div class="fn" id="bit_set.clear"><div class="sig">def <b>clear</b>()</div><p>Turn every bit off. O(n).</p></div>
 <div class="fn" id="bit_set.clear_bit"><div class="sig">def <b>clear_bit</b>(index: int)</div><p>Turn a bit off. O(1).</p>
 <p>@throws out_of_bounds_exception when index is negative</p></div>
@@ -173,11 +173,11 @@ seen.cardinality();         // 2  (how many bits are on)</pre></div>
 <p>@throws out_of_bounds_exception when index is negative</p></div>
 <div class="fn" id="bit_set.intersects"><div class="sig">def <b>intersects</b>(other: bit_set) : bool</div><p>true when at least one bit is on in both sets.</p></div>
 <div class="fn" id="bit_set.is_empty"><div class="sig">def <b>is_empty</b>() : bool</div><p>true when no bit is on. O(n) in the number of words.</p></div>
-<div class="fn" id="bit_set.length"><div class="sig">def <b>length</b>() : _int64</div><p>Index of the highest bit that is on, plus one; 0 when no bit is on. (So all bits at index &gt;= length() are off.)</p></div>
-<div class="fn" id="bit_set.next_clear_bit"><div class="sig">def <b>next_clear_bit</b>(from: int) : _int64</div><p>Index of the first bit that is OFF at or after <code>from</code>. There always is one, because the bits beyond the stored ones are off.</p>
+<div class="fn" id="bit_set.length"><div class="sig">def <b>length</b>() : long</div><p>Index of the highest bit that is on, plus one; 0 when no bit is on. (So all bits at index &gt;= length() are off.)</p></div>
+<div class="fn" id="bit_set.next_clear_bit"><div class="sig">def <b>next_clear_bit</b>(from: int) : long</div><p>Index of the first bit that is OFF at or after <code>from</code>. There always is one, because the bits beyond the stored ones are off.</p>
 <p>@throws out_of_bounds_exception when from is negative</p></div>
-<div class="fn" id="bit_set.next_set_bit"><div class="sig">def <b>next_set_bit</b>(from: int) : _int64</div><p>Index of the first bit that is ON at or after <code>from</code>, or -1 when there is none. Loop over all bits that are on with:</p>
-<div class="code"><pre class="sharp">for(i : _int64 = bits.next_set_bit(0); i &gt;= 0; i = bits.next_set_bit(i + 1)) ...</pre></div>
+<div class="fn" id="bit_set.next_set_bit"><div class="sig">def <b>next_set_bit</b>(from: long) : long</div><p>Index of the first bit that is ON at or after <code>from</code>, or -1 when there is none. Loop over all bits that are on with:</p>
+<div class="code"><pre class="sharp">for(i : long = bits.next_set_bit(0); i &gt;= 0; i = bits.next_set_bit(i + 1)) ...</pre></div>
 <p>@throws out_of_bounds_exception when from is negative</p></div>
 <div class="fn" id="bit_set.or_with"><div class="sig">def <b>or_with</b>(other: bit_set)</div><p>Also turn on every bit that is on in <code>other</code> (union). <code>other</code> is not changed.</p></div>
 <div class="fn" id="bit_set.same_bits"><div class="sig">def <b>same_bits</b>(other: bit_set) : bool</div><p>true when exactly the same bits are on in both sets (their capacities may differ).</p></div>
@@ -185,9 +185,9 @@ seen.cardinality();         // 2  (how many bits are on)</pre></div>
 <p>@throws out_of_bounds_exception when index is negative</p></div>
 <div class="fn" id="bit_set.set_range"><div class="sig">def <b>set_range</b>(from: int, to: int)</div><p>Turn on every bit from <code>from</code> up to, but not including, <code>to</code>.</p>
 <p>@throws out_of_bounds_exception when from is negative or from &gt; to</p></div>
-<div class="fn" id="bit_set.test"><div class="sig">def <b>test</b>(index: int) : _int64</div><p>Is the bit on? Bits that were never set are off. O(1).</p>
+<div class="fn" id="bit_set.test"><div class="sig">def <b>test</b>(index: int) : long</div><p>Is the bit on? Bits that were never set are off. O(1).</p>
 <p>@return 1 when the bit is on, 0 when it is off @throws out_of_bounds_exception when index is negative</p></div>
-<div class="fn" id="bit_set.to_list"><div class="sig">def <b>to_list</b>() : list&lt;int&gt;</div><p>The indexes of all bits that are on, in ascending order.</p></div>
+<div class="fn" id="bit_set.to_list"><div class="sig">def <b>to_list</b>() : list&lt;int_ref&gt;</div><p>The indexes of all bits that are on, in ascending order.</p></div>
 <div class="fn" id="bit_set.to_string"><div class="sig">def <b>to_string</b>() : string</div><p>The indexes of the bits that are on, like &quot;{1, 5, 64}&quot; (&quot;{}&quot; when none is).</p></div>
 <div class="fn" id="bit_set.xor_with"><div class="sig">def <b>xor_with</b>(other: bit_set)</div><p>Switch every bit that is on in <code>other</code> (afterwards a bit is on when it was on in exactly one of the two).</p></div>
 </div>
@@ -201,7 +201,7 @@ pairs := collections&lt;int&gt;.windowed(numbers, 2);    // [[1,2],[2,3],[3,4], 
 all := collections&lt;int&gt;.flatten(rows);             // [1,2,3,4,5,6,7]</pre></div>
 <p>Everything else of this kind - filter, map, sorted_by, group_by ... - is a function of the list itself (collection_functions.sharp): <code>numbers.filter { it &gt; 3 }</code>. These three are static functions of a class because a function of every list cannot give a list of lists.</p>
 <p>The source is any collection (<code>loopable&lt;T&gt;</code>): a list, a linked_list, a deque, a hash_set, a tree_set ... It is never changed.</p>
-<p>Limitation: T has to be an object type; native <code>decimal</code> cannot be used.</p>
+<p>Limitation: T has to be an object type; native <code>double</code> cannot be used.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="collections.chunked"><div class="sig">static def <b>chunked</b>(source: loopable&lt;T&gt;, size: int) : list&lt;list&lt;T&gt; &gt;</div><p>Cut the source into lists of <code>size</code> elements; the last one holds the remainder and may be shorter. chunked([1,2,3,4,5], 2) = [[1,2],[3,4],[5]]. O(n).</p>
 <p>@throws illegal_argument_exception when size is not positive</p></div>
@@ -220,15 +220,15 @@ d.add_last(2);  d.add_last(3);  d.add_first(1);      // 1 2 3
 d.remove_first();                                    // 1
 d.remove_last();                                     // 3</pre></div>
 <p>Unlike a linked_list, reading by index (at) is O(1) as well.</p>
-<p>Limitation: the element type has to be an object type; native types such as <code>decimal</code> cannot be used as T.</p>
+<p>Limitation: the element type has to be an object type; native types such as <code>double</code> cannot be used as T.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="deque.deque"><div class="sig"><b>deque</b>()</div><p>Create an empty deque with room for 16 elements.</p></div>
 <div class="fn" id="deque.add"><div class="sig">def <b>add</b>(element: T)</div><p>Add an element at the back (same as add_last). O(1) on average.</p></div>
 <div class="fn" id="deque.add_first"><div class="sig">def <b>add_first</b>(element: T)</div><p>Add an element at the front. O(1) on average.</p></div>
 <div class="fn" id="deque.add_last"><div class="sig">def <b>add_last</b>(element: T)</div><p>Add an element at the back. O(1) on average.</p></div>
-<div class="fn" id="deque.at"><div class="sig">def <b>at</b>(index: int) : T</div><p>The element at a position counted from the front (0 = front). O(1).</p>
+<div class="fn" id="deque.at"><div class="sig">def <b>at</b>(index: long) : T</div><p>The element at a position counted from the front (0 = front). O(1).</p>
 <p>@throws out_of_bounds_exception when index &lt; 0 or index &gt;= size()</p></div>
-<div class="fn" id="deque.capacity"><div class="sig">def <b>capacity</b>() : _int64</div><p>Number of elements that fit before the buffer has to grow. O(1).</p></div>
+<div class="fn" id="deque.capacity"><div class="sig">def <b>capacity</b>() : long</div><p>Number of elements that fit before the buffer has to grow. O(1).</p></div>
 <div class="fn" id="deque.clear"><div class="sig">def <b>clear</b>()</div><p>Remove every element; the capacity goes back to the default. O(1).</p></div>
 <div class="fn" id="deque.contains"><div class="sig">def <b>contains</b>(element: T) : bool</div><p>true when an element equals <code>element</code>. O(n).</p></div>
 <div class="fn" id="deque.ensure_capacity"><div class="sig">def <b>ensure_capacity</b>(wanted: int)</div><p>Make sure at least <code>wanted</code> elements fit without another growth step. Useful before adding a known, large number of elements. O(n) when it has to grow, otherwise O(1).</p></div>
@@ -236,19 +236,19 @@ d.remove_last();                                     // 3</pre></div>
 <p>@throws no_such_element_exception when the deque is empty</p></div>
 <div class="fn" id="deque.first_or_null"><div class="sig">def <b>first_or_null</b>() : T?</div><p>The front element, or null when the deque is empty. O(1).</p></div>
 <div class="fn" id="deque.get_elements"><div class="sig">override def <b>get_elements</b>() : T[]?</div><p>The elements from front to back as an array, or null when the deque is empty. This is what <code>foreach</code> uses. O(n).</p></div>
-<div class="fn" id="deque.index_of"><div class="sig">def <b>index_of</b>(element: T) : _int64</div><p>Position (0 = front) of the first element that equals <code>element</code>, or -1 when there is none. Elements are compared with <code>==</code>. O(n).</p></div>
+<div class="fn" id="deque.index_of"><div class="sig">def <b>index_of</b>(element: T) : long</div><p>Position (0 = front) of the first element that equals <code>element</code>, or -1 when there is none. Elements are compared with <code>==</code>. O(n).</p></div>
 <div class="fn" id="deque.is_empty"><div class="sig">def <b>is_empty</b>() : bool</div><p>true when there are no elements. O(1).</p></div>
 <div class="fn" id="deque.iterator"><div class="sig">override def <b>iterator</b>() : iterator&lt;T&gt;</div><p>An iterator from front to back. It walks a snapshot, so the deque may be changed while iterating. O(n) to create.</p></div>
 <div class="fn" id="deque.last"><div class="sig">def <b>last</b>() : T</div><p>The back element (it stays in the deque). O(1).</p>
 <p>@throws no_such_element_exception when the deque is empty</p></div>
 <div class="fn" id="deque.last_or_null"><div class="sig">def <b>last_or_null</b>() : T?</div><p>The back element, or null when the deque is empty. O(1).</p></div>
-<div class="fn" id="deque.put"><div class="sig">def <b>put</b>(index: int, element: T) : T</div><p>Replace the element at a position (0 = front) and return the element that was there before. O(1).</p>
+<div class="fn" id="deque.put"><div class="sig">def <b>put</b>(index: long, element: T) : T</div><p>Replace the element at a position (0 = front) and return the element that was there before. O(1).</p>
 <p>@throws out_of_bounds_exception when index &lt; 0 or index &gt;= size()</p></div>
 <div class="fn" id="deque.remove_first"><div class="sig">def <b>remove_first</b>() : T</div><p>Remove the front element and return it. O(1).</p>
 <p>@throws no_such_element_exception when the deque is empty</p></div>
 <div class="fn" id="deque.remove_last"><div class="sig">def <b>remove_last</b>() : T</div><p>Remove the back element and return it. O(1).</p>
 <p>@throws no_such_element_exception when the deque is empty</p></div>
-<div class="fn" id="deque.size"><div class="sig">def <b>size</b>() : _int64</div><p>Number of elements. O(1).</p></div>
+<div class="fn" id="deque.size"><div class="sig">def <b>size</b>() : long</div><p>Number of elements. O(1).</p></div>
 <div class="fn" id="deque.to_array"><div class="sig">def <b>to_array</b>() : T[]</div><p>A new array with the elements from front to back (length 0 when empty). O(n).</p></div>
 <div class="fn" id="deque.to_list"><div class="sig">def <b>to_list</b>() : list&lt;T&gt;</div><p>A new <code>list</code> with the elements from front to back. O(n).</p></div>
 <div class="fn" id="deque.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>&quot;[a, b, c]&quot;, the elements front to back, as Kotlin writes a collection: text unquoted, a null item <code>null</code> (see std&#x27;s item_text). O(n).</p></div>
@@ -266,14 +266,14 @@ seen.size();            // 1</pre></div>
 <p>Elements are found through <code>hash_code()</code> and compared with <code>==</code>, so the element type must give equal elements the same hash - int, string and the other std value types do. For your own classes override hash_code().</p>
 <p>Looping over the set (foreach, iterator, to_array, to_list) visits the elements in the order they were first added. That order is a guarantee: the set is built on <code>linked_hash_map</code> (each element is a key), which costs two extra references per element and buys predictable output.</p>
 <p>Besides the single element operations there are the classic set operations: union, intersect, subtract, contains_all.</p>
-<p>An element may also be a plain number (<code>hash_set&lt;_int64&gt;</code>), stored as it is: no object is made for it.</p>
+<p>An element may also be a plain number (<code>hash_set&lt;long&gt;</code>), stored as it is: no object is made for it.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="hash_set.hash_set"><div class="sig"><b>hash_set</b>()</div><p>Create an empty set.</p></div>
 <div class="fn" id="hash_set.add"><div class="sig">def <b>add</b>(element: T) : bool</div><p>Add an element unless an equal one is already in the set. O(1) on average.</p>
 <p>@return true when the element was added, false when it was already there</p></div>
-<div class="fn" id="hash_set.add_all"><div class="sig">def <b>add_all</b>(elements: list&lt;T&gt;) : _int64</div><p>Add every element of a <code>list</code> (duplicates are skipped). O(n).</p>
+<div class="fn" id="hash_set.add_all"><div class="sig">def <b>add_all</b>(elements: list&lt;T&gt;) : long</div><p>Add every element of a <code>list</code> (duplicates are skipped). O(n).</p>
 <p>@return how many elements were actually added</p></div>
-<div class="fn" id="hash_set.add_all-2"><div class="sig">def <b>add_all</b>(elements: T[]) : _int64</div><p>Add every element of an array (duplicates are skipped). O(n).</p>
+<div class="fn" id="hash_set.add_all-2"><div class="sig">def <b>add_all</b>(elements: T[]) : long</div><p>Add every element of an array (duplicates are skipped). O(n).</p>
 <p>@return how many elements were actually added</p></div>
 <div class="fn" id="hash_set.clear"><div class="sig">def <b>clear</b>()</div><p>Remove every element. O(1).</p></div>
 <div class="fn" id="hash_set.contains"><div class="sig">def <b>contains</b>(element: T) : bool</div><p>true when the set holds an element equal to <code>element</code>. O(1) on average.</p></div>
@@ -285,7 +285,7 @@ seen.size();            // 1</pre></div>
 <div class="fn" id="hash_set.remove"><div class="sig">def <b>remove</b>(element: T) : bool</div><p>Remove an element. O(1) on average.</p>
 <p>@return true when it was removed, false when the set did not hold it</p></div>
 <div class="fn" id="hash_set.same_elements"><div class="sig">def <b>same_elements</b>(other: hash_set&lt;T&gt;) : bool</div><p>true when both sets hold exactly the same elements (the order they were added in does not matter). O(n).</p></div>
-<div class="fn" id="hash_set.size"><div class="sig">def <b>size</b>() : _int64</div><p>Number of elements. O(1).</p></div>
+<div class="fn" id="hash_set.size"><div class="sig">def <b>size</b>() : long</div><p>Number of elements. O(1).</p></div>
 <div class="fn" id="hash_set.subtract"><div class="sig">def <b>subtract</b>(other: hash_set&lt;T&gt;) : hash_set&lt;T&gt;</div><p>A new set with the elements of this set that are NOT in <code>other</code>. Neither set is changed. O(n).</p></div>
 <div class="fn" id="hash_set.to_array"><div class="sig">def <b>to_array</b>() : T[]</div><p>A new array with the elements in the order they were added (length 0 when empty). O(n).</p></div>
 <div class="fn" id="hash_set.to_list"><div class="sig">def <b>to_list</b>() : list&lt;T&gt;</div><p>A new <code>list</code> with the elements in the order they were added. O(n).</p></div>
@@ -305,27 +305,27 @@ seen.size();            // 1</pre></div>
 }</pre></div>
 <p>The elements are COPIED when the immutable_list is created (O(n)), so later changes to the original collection do not show through, and the arrays it hands out (to_array, foreach) are copies too. Note that only the list is frozen: if the elements themselves are mutable objects, they can still be changed through their own functions.</p>
 <p>&quot;Changing&quot; functions return a NEW immutable_list and leave this one as it is: plus, sub_list, reversed.</p>
-<p>Limitation: the element type has to be an object type; native types such as <code>decimal</code> cannot be used as T.</p>
+<p>Limitation: the element type has to be an object type; native types such as <code>double</code> cannot be used as T.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="immutable_list.immutable_list"><div class="sig"><b>immutable_list</b>()</div><p>Create an empty immutable list.</p></div>
 <div class="fn" id="immutable_list.immutable_list-2"><div class="sig"><b>immutable_list</b>(source: T[])</div><p>Create an immutable copy of the elements of an array. O(n).</p></div>
 <div class="fn" id="immutable_list.immutable_list-3"><div class="sig"><b>immutable_list</b>(source: loopable&lt;T&gt;)</div><p>Create an immutable copy of any collection (list, linked_list, deque, hash_set, ...), in its iteration order. O(n).</p></div>
-<div class="fn" id="immutable_list.at"><div class="sig">def <b>at</b>(index: int) : T</div><p>The element at a position (0 = first). O(1).</p>
+<div class="fn" id="immutable_list.at"><div class="sig">def <b>at</b>(index: long) : T</div><p>The element at a position (0 = first). O(1).</p>
 <p>@throws out_of_bounds_exception when index &lt; 0 or index &gt;= size()</p></div>
 <div class="fn" id="immutable_list.contains"><div class="sig">def <b>contains</b>(element: T) : bool</div><p>true when an element equals <code>element</code>. O(n).</p></div>
 <div class="fn" id="immutable_list.first"><div class="sig">def <b>first</b>() : T</div><p>The first element.</p>
 <p>@throws no_such_element_exception when the list is empty</p></div>
 <div class="fn" id="immutable_list.get_elements"><div class="sig">override def <b>get_elements</b>() : T[]?</div><p>A copy of the elements as an array, or null when the list is empty. This is what <code>foreach</code> uses. O(n).</p></div>
-<div class="fn" id="immutable_list.index_of"><div class="sig">def <b>index_of</b>(element: T) : _int64</div><p>Position of the first element that equals <code>element</code> (compared with <code>==</code>), or -1. O(n).</p></div>
+<div class="fn" id="immutable_list.index_of"><div class="sig">def <b>index_of</b>(element: T) : long</div><p>Position of the first element that equals <code>element</code> (compared with <code>==</code>), or -1. O(n).</p></div>
 <div class="fn" id="immutable_list.is_empty"><div class="sig">def <b>is_empty</b>() : bool</div><p>true when the list has no elements. O(1).</p></div>
 <div class="fn" id="immutable_list.iterator"><div class="sig">override def <b>iterator</b>() : iterator&lt;T&gt;</div><p>An iterator from the first element to the last.</p></div>
 <div class="fn" id="immutable_list.last"><div class="sig">def <b>last</b>() : T</div><p>The last element.</p>
 <p>@throws no_such_element_exception when the list is empty</p></div>
-<div class="fn" id="immutable_list.last_index_of"><div class="sig">def <b>last_index_of</b>(element: T) : _int64</div><p>Position of the last element that equals <code>element</code>, or -1. O(n).</p></div>
+<div class="fn" id="immutable_list.last_index_of"><div class="sig">def <b>last_index_of</b>(element: T) : long</div><p>Position of the last element that equals <code>element</code>, or -1. O(n).</p></div>
 <div class="fn" id="immutable_list.plus"><div class="sig">def <b>plus</b>(element: T) : immutable_list&lt;T&gt;</div><p>A NEW immutable list with <code>element</code> added at the end; this list is not changed. O(n).</p></div>
 <div class="fn" id="immutable_list.reversed"><div class="sig">def <b>reversed</b>() : immutable_list&lt;T&gt;</div><p>A NEW immutable list with the elements in reverse order. O(n).</p></div>
-<div class="fn" id="immutable_list.size"><div class="sig">def <b>size</b>() : _int64</div><p>Number of elements. O(1).</p></div>
-<div class="fn" id="immutable_list.sub_list"><div class="sig">def <b>sub_list</b>(from: int, to: int) : immutable_list&lt;T&gt;</div><p>A NEW immutable list with the elements at positions from .. to - 1.</p>
+<div class="fn" id="immutable_list.size"><div class="sig">def <b>size</b>() : long</div><p>Number of elements. O(1).</p></div>
+<div class="fn" id="immutable_list.sub_list"><div class="sig">def <b>sub_list</b>(from: long, to: long) : immutable_list&lt;T&gt;</div><p>A NEW immutable list with the elements at positions from .. to - 1.</p>
 <p>@throws out_of_bounds_exception when from &lt; 0, to &gt; size() or from &gt; to</p></div>
 <div class="fn" id="immutable_list.to_array"><div class="sig">def <b>to_array</b>() : T[]</div><p>A new array with the elements (a copy: writing to it does not affect this list). O(n).</p></div>
 <div class="fn" id="immutable_list.to_list"><div class="sig">def <b>to_list</b>() : list&lt;T&gt;</div><p>A new, ordinary (changeable) <code>list</code> with the elements. O(n).</p></div>
@@ -378,7 +378,7 @@ foreach(entry in ages)
     println(entry.key + &quot; &quot; + entry.value);       // tom 32, ann 27</pre></div>
 <p>How it works: an array of buckets, each bucket a chain of nodes whose keys hash to that slot (<code>key.hash_code()</code> picks the bucket, <code>==</code> finds the key inside it). Every node is additionally part of one long doubly linked chain that runs through all pairs in insertion order. When the map holds more than 0.75 pairs per bucket the bucket array is doubled.</p>
 <p>Keys: the key type must give equal keys the same hash_code() - int, string and the other std value types do. For your own classes override hash_code() (and <code>operator==</code> if two different objects should count as the same key).</p>
-<p>The key and the value may be plain numbers (<code>linked_hash_map&lt;_int64, string&gt;</code>, <code>linked_hash_map&lt;string, _int64&gt;</code>), stored as they are.</p>
+<p>The key and the value may be plain numbers (<code>linked_hash_map&lt;long, string&gt;</code>, <code>linked_hash_map&lt;string, long&gt;</code>), stored as they are.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="linked_hash_map.linked_hash_map"><div class="sig"><b>linked_hash_map</b>()</div><p>Create an empty map.</p></div>
 <div class="fn" id="linked_hash_map.at"><div class="sig">def <b>at</b>(key: K) : V?</div><p>The value stored for a key, or null when the map does not have the key. O(1) on average.</p></div>
@@ -405,7 +405,7 @@ foreach(entry in ages)
 <p>@return true when the pair was added, false when the key already existed (the map is left unchanged)</p></div>
 <div class="fn" id="linked_hash_map.remove"><div class="sig">def <b>remove</b>(key: K) : bool</div><p>Remove a key and its value. O(1) on average.</p>
 <p>@return true when the key was removed, false when the map did not have it</p></div>
-<div class="fn" id="linked_hash_map.size"><div class="sig">def <b>size</b>() : _int64</div><p>Number of key/value pairs. O(1).</p></div>
+<div class="fn" id="linked_hash_map.size"><div class="sig">def <b>size</b>() : long</div><p>Number of key/value pairs. O(1).</p></div>
 <div class="fn" id="linked_hash_map.take"><div class="sig">def <b>take</b>(key: K) : V?</div><p>Remove a key and return the value that was stored for it, or null when the map did not have the key. O(1) on average.</p></div>
 <div class="fn" id="linked_hash_map.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>&quot;{k=v, ...}&quot;, as Kotlin writes a map: key=value in the order entries() gives, text unquoted, null as <code>null</code> (see std&#x27;s map_text). O(n).</p></div>
 <div class="fn" id="linked_hash_map.update"><div class="sig">def <b>update</b>(key: K, start: V, change: (V)(V)) : V</div><p>Change the value of a key with one lookup: the block gets the value the key has - or <code>start</code> when the map does not have the key - and what it gives is stored (a new key goes to the end of the order). Returns the value stored. The block must not change the map. O(1) on average.</p>
@@ -419,9 +419,9 @@ foreach(entry in ages)
 <p>The storage cell of a <code>linked_hash_map</code>: one key/value pair that is part of two chains at the same time:</p>
 <p>- the BUCKET chain (<code>chain</code>): all pairs whose keys landed in the same slot of the hash table - the ORDER chain (<code>before</code> / <code>after</code>): all pairs of the map in the order they were first added, which is what gives the map its predictable iteration order</p>
 <p>This class is an implementation detail of linked_hash_map.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>key</code></td><td><code>K</code></td><td>the key (never changes once the node exists)</td></tr><tr><td><code>value</code></td><td><code>V</code></td><td>the value currently stored for the key</td></tr><tr><td><code>hash_code</code></td><td><code>_int64</code></td><td>key.hash_code(), kept so growing the table does not have to hash again</td></tr><tr><td><code>chain</code></td><td><code>linked_hash_node&lt;K, V&gt;</code></td><td>next node in the same bucket, or null at the end of the chain.</td></tr><tr><td><code>before</code></td><td><code>linked_hash_node&lt;K, V&gt;?</code></td><td>the pair that was added before this one, or null for the oldest</td></tr><tr><td><code>after</code></td><td><code>linked_hash_node&lt;K, V&gt;?</code></td><td>the pair that was added after this one, or null for the newest</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>key</code></td><td><code>K</code></td><td>the key (never changes once the node exists)</td></tr><tr><td><code>value</code></td><td><code>V</code></td><td>the value currently stored for the key</td></tr><tr><td><code>hash_code</code></td><td><code>long</code></td><td>key.hash_code(), kept so growing the table does not have to hash again</td></tr><tr><td><code>chain</code></td><td><code>linked_hash_node&lt;K, V&gt;</code></td><td>next node in the same bucket, or null at the end of the chain.</td></tr><tr><td><code>before</code></td><td><code>linked_hash_node&lt;K, V&gt;?</code></td><td>the pair that was added before this one, or null for the oldest</td></tr><tr><td><code>after</code></td><td><code>linked_hash_node&lt;K, V&gt;?</code></td><td>the pair that was added after this one, or null for the newest</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="linked_hash_node.linked_hash_node"><div class="sig"><b>linked_hash_node</b>(key: K, value: V, hash_code: _int64)</div><p>Create a node that is not linked into any chain yet.</p></div>
+<div class="fn" id="linked_hash_node.linked_hash_node"><div class="sig"><b>linked_hash_node</b>(key: K, value: V, hash_code: long)</div><p>Create a node that is not linked into any chain yet.</p></div>
 </div>
 </section>
 <section class="type" id="linked_list">
@@ -435,7 +435,7 @@ names.add_last(&quot;b&quot;);
 names.add_first(&quot;a&quot;);
 foreach(name in names) println(name);        // a, b</pre></div>
 <p>Elements are compared with <code>==</code> (contains, index_of, remove): numbers and strings compare by value, other objects by identity.</p>
-<p>Limitation: the element type has to be an object type (int, string, your own classes). Native types such as <code>decimal</code> cannot be used as T.</p>
+<p>Limitation: the element type has to be an object type (int, string, your own classes). Native types such as <code>double</code> cannot be used as T.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="linked_list.linked_list"><div class="sig"><b>linked_list</b>()</div><p>Create an empty list.</p></div>
 <div class="fn" id="linked_list.linked_list-2"><div class="sig"><b>linked_list</b>(items: T[])</div><p>Create a list holding the elements of an array, in the same order. O(n).</p></div>
@@ -443,7 +443,7 @@ foreach(name in names) println(name);        // a, b</pre></div>
 <div class="fn" id="linked_list.add_all"><div class="sig">def <b>add_all</b>(other: list&lt;T&gt;)</div><p>Append every element of a <code>list</code>, keeping their order. O(n) in the size of <code>other</code>.</p></div>
 <div class="fn" id="linked_list.add_first"><div class="sig">def <b>add_first</b>(element: T)</div><p>Add an element in front of all others. O(1).</p></div>
 <div class="fn" id="linked_list.add_last"><div class="sig">def <b>add_last</b>(element: T)</div><p>Add an element behind all others. O(1).</p></div>
-<div class="fn" id="linked_list.at"><div class="sig">def <b>at</b>(index: int) : T</div><p>The element at a position (0 = first). O(n): the list walks to it from the closer end.</p>
+<div class="fn" id="linked_list.at"><div class="sig">def <b>at</b>(index: long) : T</div><p>The element at a position (0 = first). O(n): the list walks to it from the closer end.</p>
 <p>@throws out_of_bounds_exception when index &lt; 0 or index &gt;= size()</p></div>
 <div class="fn" id="linked_list.clear"><div class="sig">def <b>clear</b>()</div><p>Remove every element. O(1).</p></div>
 <div class="fn" id="linked_list.contains"><div class="sig">def <b>contains</b>(element: T) : bool</div><p>true when at least one element equals <code>element</code>. O(n).</p></div>
@@ -452,26 +452,26 @@ foreach(name in names) println(name);        // a, b</pre></div>
 <p>@throws no_such_element_exception when the list is empty</p></div>
 <div class="fn" id="linked_list.first_or_null"><div class="sig">def <b>first_or_null</b>() : T?</div><p>The first element, or null when the list is empty. O(1).</p></div>
 <div class="fn" id="linked_list.get_elements"><div class="sig">override def <b>get_elements</b>() : T[]?</div><p>The elements as an array, or null when the list is empty. This is the function <code>foreach</code> uses, so <code>foreach(x in my_linked_list)</code> works. O(n).</p></div>
-<div class="fn" id="linked_list.index_of"><div class="sig">def <b>index_of</b>(element: T) : _int64</div><p>Position of the first element that equals <code>element</code>, or -1 when the list does not contain it. O(n).</p></div>
-<div class="fn" id="linked_list.insert"><div class="sig">def <b>insert</b>(index: int, element: T)</div><p>Insert an element so that it ends up at position <code>index</code>; the element that was there and all behind it move one position back. insert(0, x) is add_first(x), insert(size(), x) is add_last(x). O(n).</p>
+<div class="fn" id="linked_list.index_of"><div class="sig">def <b>index_of</b>(element: T) : long</div><p>Position of the first element that equals <code>element</code>, or -1 when the list does not contain it. O(n).</p></div>
+<div class="fn" id="linked_list.insert"><div class="sig">def <b>insert</b>(index: long, element: T)</div><p>Insert an element so that it ends up at position <code>index</code>; the element that was there and all behind it move one position back. insert(0, x) is add_first(x), insert(size(), x) is add_last(x). O(n).</p>
 <p>@throws out_of_bounds_exception when index &lt; 0 or index &gt; size()</p></div>
 <div class="fn" id="linked_list.is_empty"><div class="sig">def <b>is_empty</b>() : bool</div><p>true when the list has no elements. O(1).</p></div>
 <div class="fn" id="linked_list.iterator"><div class="sig">override def <b>iterator</b>() : iterator&lt;T&gt;</div><p>An iterator from the first element to the last.</p></div>
 <div class="fn" id="linked_list.last"><div class="sig">def <b>last</b>() : T</div><p>The last element. O(1).</p>
 <p>@throws no_such_element_exception when the list is empty</p></div>
 <div class="fn" id="linked_list.last_or_null"><div class="sig">def <b>last_or_null</b>() : T?</div><p>The last element, or null when the list is empty. O(1).</p></div>
-<div class="fn" id="linked_list.put"><div class="sig">def <b>put</b>(index: int, element: T) : T</div><p>Replace the element at a position and return the element that was there before. O(n).</p>
+<div class="fn" id="linked_list.put"><div class="sig">def <b>put</b>(index: long, element: T) : T</div><p>Replace the element at a position and return the element that was there before. O(n).</p>
 <p>@throws out_of_bounds_exception when index &lt; 0 or index &gt;= size()</p></div>
 <div class="fn" id="linked_list.remove"><div class="sig">def <b>remove</b>(element: T) : bool</div><p>Remove the first element that equals <code>element</code>. O(n).</p>
 <p>@return true when an element was removed, false when the list does not contain it</p></div>
-<div class="fn" id="linked_list.remove_at"><div class="sig">def <b>remove_at</b>(index: int) : T</div><p>Remove the element at a position and return it. O(n).</p>
+<div class="fn" id="linked_list.remove_at"><div class="sig">def <b>remove_at</b>(index: long) : T</div><p>Remove the element at a position and return it. O(n).</p>
 <p>@throws out_of_bounds_exception when index &lt; 0 or index &gt;= size()</p></div>
 <div class="fn" id="linked_list.remove_first"><div class="sig">def <b>remove_first</b>() : T</div><p>Remove the first element and return it. O(1).</p>
 <p>@throws no_such_element_exception when the list is empty</p></div>
 <div class="fn" id="linked_list.remove_last"><div class="sig">def <b>remove_last</b>() : T</div><p>Remove the last element and return it. O(1).</p>
 <p>@throws no_such_element_exception when the list is empty</p></div>
 <div class="fn" id="linked_list.reverse"><div class="sig">def <b>reverse</b>()</div><p>Reverse the order of the elements in place. O(n), no allocation.</p></div>
-<div class="fn" id="linked_list.size"><div class="sig">def <b>size</b>() : _int64</div><p>Number of elements in the list. O(1).</p></div>
+<div class="fn" id="linked_list.size"><div class="sig">def <b>size</b>() : long</div><p>Number of elements in the list. O(1).</p></div>
 <div class="fn" id="linked_list.to_array"><div class="sig">def <b>to_array</b>() : T[]</div><p>A new array with the elements in list order (length 0 for an empty list). O(n).</p></div>
 <div class="fn" id="linked_list.to_list"><div class="sig">def <b>to_list</b>() : list&lt;T&gt;</div><p>A new <code>list</code> with the elements in list order. O(n).</p></div>
 <div class="fn" id="linked_list.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>&quot;[a, b, c]&quot;, the elements first to last, as Kotlin writes a collection: text unquoted, a null item <code>null</code> (see std&#x27;s item_text). O(n).</p></div>
@@ -515,9 +515,9 @@ pq.poll();      // 3</pre></div>
 <p>Implementation: a binary heap stored in an array. The element at index i has its children at 2i+1 and 2i+2, and every element is &lt;= its children, so the smallest one is always at index 0. add and poll are O(log n), peek is O(1).</p>
 <p>Elements with the same priority come out in no particular order (a heap is not stable).</p>
 <p>Looping (foreach, iterator, to_sorted_array) visits the elements in priority order without removing them; that costs O(n log n) because a sorted copy is made.</p>
-<p>Limitation: the element type has to be an object type; native types such as <code>decimal</code> cannot be used as T.</p>
+<p>Limitation: the element type has to be an object type; native types such as <code>double</code> cannot be used as T.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="priority_queue.priority_queue"><div class="sig"><b>priority_queue</b>(compare: (T, T)(decimal))</div><p>Create an empty priority queue.</p>
+<div class="fn" id="priority_queue.priority_queue"><div class="sig"><b>priority_queue</b>(compare: (T, T)(double))</div><p>Create an empty priority queue.</p>
 <p>@param compare the ordering, see the class comment</p></div>
 <div class="fn" id="priority_queue.add"><div class="sig">def <b>add</b>(element: T)</div><p>Add an element. O(log n).</p></div>
 <div class="fn" id="priority_queue.add_all"><div class="sig">def <b>add_all</b>(elements: list&lt;T&gt;)</div><p>Add every element of a <code>list</code>. O(m log n) for m new elements.</p></div>
@@ -534,7 +534,7 @@ pq.poll();      // 3</pre></div>
 <div class="fn" id="priority_queue.poll_or_null"><div class="sig">def <b>poll_or_null</b>() : T?</div><p>Remove and return the smallest element, or return null when the queue is empty. O(log n).</p></div>
 <div class="fn" id="priority_queue.remove"><div class="sig">def <b>remove</b>(element: T) : bool</div><p>Remove one element that equals <code>element</code> (compared with <code>==</code>). O(n).</p>
 <p>@return true when an element was removed, false when there was none</p></div>
-<div class="fn" id="priority_queue.size"><div class="sig">def <b>size</b>() : _int64</div><p>Number of elements. O(1).</p></div>
+<div class="fn" id="priority_queue.size"><div class="sig">def <b>size</b>() : long</div><p>Number of elements. O(1).</p></div>
 <div class="fn" id="priority_queue.to_list"><div class="sig">def <b>to_list</b>() : list&lt;T&gt;</div><p>A new <code>list</code> with all elements in priority order. The queue is not changed. O(n log n).</p></div>
 <div class="fn" id="priority_queue.to_sorted_array"><div class="sig">def <b>to_sorted_array</b>() : T[]</div><p>A new array with all elements in priority order (smallest first). The queue itself is not changed. O(n log n).</p></div>
 <div class="fn" id="priority_queue.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>&quot;[a, b, c]&quot;, the elements in priority order, as Kotlin writes a collection: text unquoted, a null item <code>null</code> (see std&#x27;s item_text). O(n).</p></div>
@@ -551,7 +551,7 @@ q.dequeue();            // &quot;first&quot;
 q.peek();               // &quot;second&quot; (stays in the queue)</pre></div>
 <p>It is a thin layer over <code>deque</code> (an array used as a ring buffer), so enqueue, dequeue and peek are all O(1) and no elements are ever shifted.</p>
 <p>This class is NOT thread safe. For passing work between threads use the concurrent collections instead.</p>
-<p>Limitation: the element type has to be an object type; native types such as <code>decimal</code> cannot be used as T.</p>
+<p>Limitation: the element type has to be an object type; native types such as <code>double</code> cannot be used as T.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="queue.queue"><div class="sig"><b>queue</b>()</div><p>Create an empty queue.</p></div>
 <div class="fn" id="queue.add"><div class="sig">def <b>add</b>(element: T)</div><p>Add an element at the back of the queue (same as enqueue). O(1) on average.</p></div>
@@ -569,7 +569,7 @@ q.peek();               // &quot;second&quot; (stays in the queue)</pre></div>
 <div class="fn" id="queue.peek"><div class="sig">def <b>peek</b>() : T</div><p>The element at the front of the queue (the next one dequeue() would return). It stays in the queue. O(1).</p>
 <p>@throws no_such_element_exception when the queue is empty</p></div>
 <div class="fn" id="queue.peek_or_null"><div class="sig">def <b>peek_or_null</b>() : T?</div><p>The front element, or null when the queue is empty. O(1).</p></div>
-<div class="fn" id="queue.size"><div class="sig">def <b>size</b>() : _int64</div><p>Number of waiting elements. O(1).</p></div>
+<div class="fn" id="queue.size"><div class="sig">def <b>size</b>() : long</div><p>Number of waiting elements. O(1).</p></div>
 <div class="fn" id="queue.to_array"><div class="sig">def <b>to_array</b>() : T[]</div><p>A new array with the elements in the order they would be dequeued. O(n).</p></div>
 <div class="fn" id="queue.to_list"><div class="sig">def <b>to_list</b>() : list&lt;T&gt;</div><p>A new <code>list</code> with the elements in the order they would be dequeued. O(n).</p></div>
 <div class="fn" id="queue.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>&quot;[a, b, c]&quot;, the elements in dequeue order, as Kotlin writes a collection: text unquoted, a null item <code>null</code> (see std&#x27;s item_text). O(n).</p></div>
@@ -585,7 +585,7 @@ s.pop();        // 3
 s.peek();       // 2 (stays on the stack)</pre></div>
 <p>It is backed by an array that doubles when it is full: push is O(1) on average, pop and peek are O(1).</p>
 <p>Looping over a stack (foreach, iterator, to_array) visits the elements from the TOP down - the order pop() would return them - and does not remove anything.</p>
-<p>Limitation: the element type has to be an object type; native types such as <code>decimal</code> cannot be used as T.</p>
+<p>Limitation: the element type has to be an object type; native types such as <code>double</code> cannot be used as T.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="stack.stack"><div class="sig"><b>stack</b>()</div><p>Create an empty stack.</p></div>
 <div class="fn" id="stack.clear"><div class="sig">def <b>clear</b>()</div><p>Remove every element. O(1).</p></div>
@@ -600,8 +600,8 @@ s.peek();       // 2 (stays on the stack)</pre></div>
 <p>@throws no_such_element_exception when the stack is empty</p></div>
 <div class="fn" id="stack.pop_or_null"><div class="sig">def <b>pop_or_null</b>() : T?</div><p>Take the top element off and return it, or return null when the stack is empty. O(1).</p></div>
 <div class="fn" id="stack.push"><div class="sig">def <b>push</b>(element: T)</div><p>Put an element on top of the stack. O(1) on average.</p></div>
-<div class="fn" id="stack.search"><div class="sig">def <b>search</b>(element: T) : _int64</div><p>How far an element is from the top: 0 for the top element, 1 for the one below it, ... or -1 when no element equals <code>element</code> (compared with <code>==</code>). When it occurs more than once the one nearest to the top counts. O(n).</p></div>
-<div class="fn" id="stack.size"><div class="sig">def <b>size</b>() : _int64</div><p>Number of elements on the stack. O(1).</p></div>
+<div class="fn" id="stack.search"><div class="sig">def <b>search</b>(element: T) : long</div><p>How far an element is from the top: 0 for the top element, 1 for the one below it, ... or -1 when no element equals <code>element</code> (compared with <code>==</code>). When it occurs more than once the one nearest to the top counts. O(n).</p></div>
+<div class="fn" id="stack.size"><div class="sig">def <b>size</b>() : long</div><p>Number of elements on the stack. O(1).</p></div>
 <div class="fn" id="stack.to_array"><div class="sig">def <b>to_array</b>() : T[]</div><p>A new array with the elements from the top down (length 0 when empty). O(n).</p></div>
 <div class="fn" id="stack.to_list"><div class="sig">def <b>to_list</b>() : list&lt;T&gt;</div><p>A new <code>list</code> with the elements from the top down. O(n).</p></div>
 <div class="fn" id="stack.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>&quot;[a, b, c]&quot;, the elements from the top down, as Kotlin writes a collection: text unquoted, a null item <code>null</code> (see std&#x27;s item_text). O(n).</p></div>
@@ -623,15 +623,15 @@ prices.ceiling_key(25);      // 30  (smallest key &gt;= 25)
 foreach(entry in prices) ...  // 10, 20, 30</pre></div>
 <p>Two keys are &quot;the same key&quot; exactly when compare returns 0 for them; <code>==</code> and hash_code() are not used.</p>
 <p>Implementation: an AVL tree - a binary search tree in which the heights of the two sub trees of every node differ by at most 1, which keeps the tree at most ~1.44 * log2(n) levels deep. After every insert and remove the path back to the root is checked and repaired with rotations. All algorithms are written as loops (nodes know their parent), so the depth of the call stack does not grow with the size of the map.</p>
-<p>Limitation: key and value types have to be object types; native types such as <code>decimal</code> cannot be used.</p>
+<p>Limitation: key and value types have to be object types; native types such as <code>double</code> cannot be used.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="tree_map.tree_map"><div class="sig"><b>tree_map</b>(compare: (K, K)(decimal))</div><p>Create an empty map.</p>
+<div class="fn" id="tree_map.tree_map"><div class="sig"><b>tree_map</b>(compare: (K, K)(double))</div><p>Create an empty map.</p>
 <p>@param compare the ordering of the keys, see the class comment</p></div>
 <div class="fn" id="tree_map.at"><div class="sig">def <b>at</b>(key: K) : V?</div><p>The value stored for a key, or null when the map does not have the key. O(log n).</p></div>
 <div class="fn" id="tree_map.at_or_default"><div class="sig">def <b>at_or_default</b>(key: K, fallback: V) : V</div><p>The value stored for a key, or <code>fallback</code> when the map does not have the key. O(log n).</p></div>
 <div class="fn" id="tree_map.ceiling_key"><div class="sig">def <b>ceiling_key</b>(key: K) : K?</div><p>The smallest key that is &gt;= <code>key</code>, or null when every key is smaller. O(log n).</p></div>
 <div class="fn" id="tree_map.clear"><div class="sig">def <b>clear</b>()</div><p>Remove every pair. O(1).</p></div>
-<div class="fn" id="tree_map.comparison"><div class="sig">def <b>comparison</b>() : (K, K)(decimal)</div><p>The comparison function this map orders its keys with.</p></div>
+<div class="fn" id="tree_map.comparison"><div class="sig">def <b>comparison</b>() : (K, K)(double)</div><p>The comparison function this map orders its keys with.</p></div>
 <div class="fn" id="tree_map.contains_key"><div class="sig">def <b>contains_key</b>(key: K) : bool</div><p>true when the map has the key. O(log n).</p></div>
 <div class="fn" id="tree_map.contains_value"><div class="sig">def <b>contains_value</b>(wanted: V) : bool</div><p>true when at least one key maps to a value that equals <code>wanted</code> (compared with <code>==</code>). O(n).</p>
 <p>(The parameter is deliberately not called <code>value</code>. With that name the compiler fails here, inside std/primitives/numbers.sharp: the <code>==</code> of the number classes is compiled on first use, apparently in the scope of the function that uses it, where a parameter named <code>value</code> hides the field <code>value</code> that operator reads.)</p></div>
@@ -643,7 +643,7 @@ foreach(entry in prices) ...  // 10, 20, 30</pre></div>
 <div class="fn" id="tree_map.floor_key"><div class="sig">def <b>floor_key</b>(key: K) : K?</div><p>The largest key that is &lt;= <code>key</code>, or null when every key is larger. O(log n).</p></div>
 <div class="fn" id="tree_map.get_elements"><div class="sig">override def <b>get_elements</b>() : map_entry&lt;K, V&gt;[]?</div><p>The pairs as an array of map_entry in ascending key order, or null when the map is empty. This is what <code>foreach(entry in map)</code> uses. O(n).</p></div>
 <div class="fn" id="tree_map.head_map"><div class="sig">def <b>head_map</b>(to: K) : tree_map&lt;K, V&gt;</div><p>A new, independent map with the pairs whose keys are strictly &lt; <code>to</code>. O(m log m).</p></div>
-<div class="fn" id="tree_map.height"><div class="sig">def <b>height</b>() : _int64</div><p>Number of levels of the tree (0 for an empty map). Only interesting for tests and diagnostics: it never exceeds about 1.44 * log2(size + 2).</p></div>
+<div class="fn" id="tree_map.height"><div class="sig">def <b>height</b>() : long</div><p>Number of levels of the tree (0 for an empty map). Only interesting for tests and diagnostics: it never exceeds about 1.44 * log2(size + 2).</p></div>
 <div class="fn" id="tree_map.higher_key"><div class="sig">def <b>higher_key</b>(key: K) : K?</div><p>The smallest key that is strictly &gt; <code>key</code>, or null when there is none. O(log n).</p></div>
 <div class="fn" id="tree_map.is_empty"><div class="sig">def <b>is_empty</b>() : bool</div><p>true when the map has no pairs. O(1).</p></div>
 <div class="fn" id="tree_map.iterator"><div class="sig">override def <b>iterator</b>() : iterator&lt;map_entry&lt;K, V&gt; &gt;</div><p>An iterator over the pairs in ascending key order. It walks the tree directly: do not change the map while using it.</p></div>
@@ -665,7 +665,7 @@ foreach(entry in prices) ...  // 10, 20, 30</pre></div>
 <div class="fn" id="tree_map.range_keys"><div class="sig">def <b>range_keys</b>(from: K, to: K) : list&lt;K&gt;</div><p>The keys k with from &lt;= k &lt; to, in ascending order (<code>from</code> is included, <code>to</code> is not). Neither bound has to be a key of the map. O(log n + number of keys returned).</p></div>
 <div class="fn" id="tree_map.remove"><div class="sig">def <b>remove</b>(key: K) : bool</div><p>Remove a key and its value. O(log n).</p>
 <p>@return true when the key was removed, false when the map did not have it</p></div>
-<div class="fn" id="tree_map.size"><div class="sig">def <b>size</b>() : _int64</div><p>Number of key/value pairs. O(1).</p></div>
+<div class="fn" id="tree_map.size"><div class="sig">def <b>size</b>() : long</div><p>Number of key/value pairs. O(1).</p></div>
 <div class="fn" id="tree_map.sub_map"><div class="sig">def <b>sub_map</b>(from: K, to: K) : tree_map&lt;K, V&gt;</div><p>A new, independent map with the pairs whose keys k satisfy from &lt;= k &lt; to. O(m log m) for m copied pairs.</p></div>
 <div class="fn" id="tree_map.tail_map"><div class="sig">def <b>tail_map</b>(from: K) : tree_map&lt;K, V&gt;</div><p>A new, independent map with the pairs whose keys are &gt;= <code>from</code>. O(m log m).</p></div>
 <div class="fn" id="tree_map.take"><div class="sig">def <b>take</b>(key: K) : V?</div><p>Remove a key and return the value that was stored for it, or null when the map did not have the key. O(log n).</p></div>
@@ -691,7 +691,7 @@ foreach(entry in prices) ...  // 10, 20, 30</pre></div>
 <p>One node of the balanced search tree inside a <code>tree_map</code>: a key/value pair, the two sub trees (smaller keys on the left, larger keys on the right), the parent node and the height of the sub tree below it.</p>
 <p>The parent link is what lets the tree be walked in key order WITHOUT recursion and without a stack: next_node() and previous_node() step from a node to its neighbour in sorted order.</p>
 <p>This class is an implementation detail of tree_map / tree_map_iterator.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>key</code></td><td><code>K</code></td><td>the key; the tree is ordered by it</td></tr><tr><td><code>value</code></td><td><code>V</code></td><td>the value stored for the key</td></tr><tr><td><code>left</code></td><td><code>tree_node&lt;K, V&gt;?</code></td><td>sub tree with the keys that sort before <code>key</code>, or null</td></tr><tr><td><code>right</code></td><td><code>tree_node&lt;K, V&gt;?</code></td><td>sub tree with the keys that sort after <code>key</code>, or null</td></tr><tr><td><code>parent</code></td><td><code>tree_node&lt;K, V&gt;?</code></td><td>the node this one hangs under, null for the root</td></tr><tr><td><code>height</code></td><td><code>_int64</code></td><td>number of nodes on the longest way down from here, this node included (a leaf has height 1)</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>key</code></td><td><code>K</code></td><td>the key; the tree is ordered by it</td></tr><tr><td><code>value</code></td><td><code>V</code></td><td>the value stored for the key</td></tr><tr><td><code>left</code></td><td><code>tree_node&lt;K, V&gt;?</code></td><td>sub tree with the keys that sort before <code>key</code>, or null</td></tr><tr><td><code>right</code></td><td><code>tree_node&lt;K, V&gt;?</code></td><td>sub tree with the keys that sort after <code>key</code>, or null</td></tr><tr><td><code>parent</code></td><td><code>tree_node&lt;K, V&gt;?</code></td><td>the node this one hangs under, null for the root</td></tr><tr><td><code>height</code></td><td><code>long</code></td><td>number of nodes on the longest way down from here, this node included (a leaf has height 1)</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="tree_node.tree_node"><div class="sig"><b>tree_node</b>(key: K, value: V)</div><p>Create a leaf that is not attached to a tree yet.</p></div>
 <div class="fn" id="tree_node.leftmost"><div class="sig">def <b>leftmost</b>() : tree_node&lt;K, V&gt;</div><p>The node with the smallest key in the sub tree that starts at this node. O(log n).</p></div>
@@ -713,13 +713,13 @@ primes.higher(5);       // 7   (smallest element &gt; 5)
 foreach(p in primes)    // 2, 5, 7</pre></div>
 <p>Two elements are &quot;the same&quot; exactly when the comparison returns 0 for them; <code>==</code> and hash_code() are not used.</p>
 <p>It is built on <code>tree_map</code> (an AVL tree; each element is a key).</p>
-<p>Limitation: the element type has to be an object type; native types such as <code>decimal</code> cannot be used as T.</p>
+<p>Limitation: the element type has to be an object type; native types such as <code>double</code> cannot be used as T.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="tree_set.tree_set"><div class="sig"><b>tree_set</b>(compare: (T, T)(decimal))</div><p>Create an empty set.</p>
+<div class="fn" id="tree_set.tree_set"><div class="sig"><b>tree_set</b>(compare: (T, T)(double))</div><p>Create an empty set.</p>
 <p>@param compare the ordering of the elements, see the class comment</p></div>
 <div class="fn" id="tree_set.add"><div class="sig">def <b>add</b>(element: T) : bool</div><p>Add an element unless the set already holds one that compares as equal. O(log n).</p>
 <p>@return true when the element was added, false when it was already there</p></div>
-<div class="fn" id="tree_set.add_all"><div class="sig">def <b>add_all</b>(elements: list&lt;T&gt;) : _int64</div><p>Add every element of a <code>list</code> (duplicates are skipped). O(m log n).</p>
+<div class="fn" id="tree_set.add_all"><div class="sig">def <b>add_all</b>(elements: list&lt;T&gt;) : long</div><p>Add every element of a <code>list</code> (duplicates are skipped). O(m log n).</p>
 <p>@return how many elements were actually added</p></div>
 <div class="fn" id="tree_set.ceiling"><div class="sig">def <b>ceiling</b>(element: T) : T?</div><p>The smallest element that is &gt;= <code>element</code>, or null when there is none. O(log n).</p></div>
 <div class="fn" id="tree_set.clear"><div class="sig">def <b>clear</b>()</div><p>Remove every element. O(1).</p></div>
@@ -743,7 +743,7 @@ foreach(p in primes)    // 2, 5, 7</pre></div>
 <div class="fn" id="tree_set.range"><div class="sig">def <b>range</b>(from: T, to: T) : list&lt;T&gt;</div><p>The elements e with from &lt;= e &lt; to, in ascending order (<code>from</code> is included, <code>to</code> is not). O(log n + number of elements returned).</p></div>
 <div class="fn" id="tree_set.remove"><div class="sig">def <b>remove</b>(element: T) : bool</div><p>Remove an element. O(log n).</p>
 <p>@return true when it was removed, false when the set did not hold it</p></div>
-<div class="fn" id="tree_set.size"><div class="sig">def <b>size</b>() : _int64</div><p>Number of elements. O(1).</p></div>
+<div class="fn" id="tree_set.size"><div class="sig">def <b>size</b>() : long</div><p>Number of elements. O(1).</p></div>
 <div class="fn" id="tree_set.tail"><div class="sig">def <b>tail</b>(from: T) : list&lt;T&gt;</div><p>The elements greater than or equal to <code>from</code>, in ascending order.</p></div>
 <div class="fn" id="tree_set.to_array"><div class="sig">def <b>to_array</b>() : T[]</div><p>A new array with the elements in ascending order (length 0 when empty). O(n).</p></div>
 <div class="fn" id="tree_set.to_list"><div class="sig">def <b>to_list</b>() : list&lt;T&gt;</div><p>A new <code>list</code> with the elements in ascending order. O(n).</p></div>
@@ -761,33 +761,33 @@ var_arrays.binary_search(samples, 3);       // 2
 var_arrays.sum(samples);                    // 15.5</pre></div>
 <p>For arrays of objects (int[], string[], ...) use <code>arrays&lt;T&gt;</code> instead.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="var_arrays.average"><div class="sig">static def <b>average</b>(items: decimal[]) : decimal</div><p>The arithmetic mean: sum / length. O(n).</p>
+<div class="fn" id="var_arrays.average"><div class="sig">static def <b>average</b>(items: double[]) : double</div><p>The arithmetic mean: sum / length. O(n).</p>
 <p>@throws illegal_argument_exception when the array is empty</p></div>
-<div class="fn" id="var_arrays.binary_search"><div class="sig">static def <b>binary_search</b>(items: decimal[], key: decimal) : _int64</div><p>Find <code>key</code> in an array that is sorted smallest first, by halving the search range. O(log n).</p>
+<div class="fn" id="var_arrays.binary_search"><div class="sig">static def <b>binary_search</b>(items: double[], key: double) : long</div><p>Find <code>key</code> in an array that is sorted smallest first, by halving the search range. O(log n).</p>
 <p>@return the index of an element equal to <code>key</code>. When there is none: -(insertion point) - 1, where the insertion point is the index the key would have to be inserted at to keep the array sorted. The result is &gt;= 0 exactly when the key was found.</p></div>
-<div class="fn" id="var_arrays.contains"><div class="sig">static def <b>contains</b>(items: decimal[], value: decimal) : bool</div><p>true when a number equals <code>value</code>. O(n).</p></div>
-<div class="fn" id="var_arrays.copy_of"><div class="sig">static def <b>copy_of</b>(items: decimal[], new_length: _int64) : decimal[]</div><p>A new array of length <code>new_length</code> that starts with the numbers of <code>items</code>; a longer length is padded with 0, a shorter one cuts the end off. O(new_length).</p>
+<div class="fn" id="var_arrays.contains"><div class="sig">static def <b>contains</b>(items: double[], value: double) : bool</div><p>true when a number equals <code>value</code>. O(n).</p></div>
+<div class="fn" id="var_arrays.copy_of"><div class="sig">static def <b>copy_of</b>(items: double[], new_length: long) : double[]</div><p>A new array of length <code>new_length</code> that starts with the numbers of <code>items</code>; a longer length is padded with 0, a shorter one cuts the end off. O(new_length).</p>
 <p>@throws illegal_argument_exception when new_length is negative</p></div>
-<div class="fn" id="var_arrays.copy_of_range"><div class="sig">static def <b>copy_of_range</b>(items: decimal[], from: _int64, to: _int64) : decimal[]</div><p>A new array with the numbers items[from] .. items[to - 1].</p>
+<div class="fn" id="var_arrays.copy_of_range"><div class="sig">static def <b>copy_of_range</b>(items: double[], from: long, to: long) : double[]</div><p>A new array with the numbers items[from] .. items[to - 1].</p>
 <p>@throws out_of_bounds_exception when from &lt; 0, to &gt; length or from &gt; to</p></div>
-<div class="fn" id="var_arrays.equals"><div class="sig">static def <b>equals</b>(first: decimal[], second: decimal[]) : bool</div><p>true when both arrays have the same length and the same number at every position. O(n).</p></div>
-<div class="fn" id="var_arrays.fill"><div class="sig">static def <b>fill</b>(items: decimal[], value: decimal)</div><p>Store the same number in every slot. O(n).</p></div>
-<div class="fn" id="var_arrays.index_of"><div class="sig">static def <b>index_of</b>(items: decimal[], value: decimal) : _int64</div><p>Index of the first number equal to <code>value</code>, or -1. O(n).</p></div>
-<div class="fn" id="var_arrays.is_sorted"><div class="sig">static def <b>is_sorted</b>(items: decimal[]) : bool</div><p>true when no number is smaller than the one in front of it. O(n).</p></div>
-<div class="fn" id="var_arrays.max"><div class="sig">static def <b>max</b>(items: decimal[]) : decimal</div><p>The largest number. O(n).</p>
+<div class="fn" id="var_arrays.equals"><div class="sig">static def <b>equals</b>(first: double[], second: double[]) : bool</div><p>true when both arrays have the same length and the same number at every position. O(n).</p></div>
+<div class="fn" id="var_arrays.fill"><div class="sig">static def <b>fill</b>(items: double[], value: double)</div><p>Store the same number in every slot. O(n).</p></div>
+<div class="fn" id="var_arrays.index_of"><div class="sig">static def <b>index_of</b>(items: double[], value: double) : long</div><p>Index of the first number equal to <code>value</code>, or -1. O(n).</p></div>
+<div class="fn" id="var_arrays.is_sorted"><div class="sig">static def <b>is_sorted</b>(items: double[]) : bool</div><p>true when no number is smaller than the one in front of it. O(n).</p></div>
+<div class="fn" id="var_arrays.max"><div class="sig">static def <b>max</b>(items: double[]) : double</div><p>The largest number. O(n).</p>
 <p>@throws illegal_argument_exception when the array is empty</p></div>
-<div class="fn" id="var_arrays.min"><div class="sig">static def <b>min</b>(items: decimal[]) : decimal</div><p>The smallest number. O(n).</p>
+<div class="fn" id="var_arrays.min"><div class="sig">static def <b>min</b>(items: double[]) : double</div><p>The smallest number. O(n).</p>
 <p>@throws illegal_argument_exception when the array is empty</p></div>
-<div class="fn" id="var_arrays.order_of"><div class="sig">static def <b>order_of</b>(keys: decimal[]) : _int64[]</div><p>The positions of the numbers in their order, smallest number first: result[0] is where the smallest number is. Equal numbers keep the order they have, and the array is not changed.</p>
+<div class="fn" id="var_arrays.order_of"><div class="sig">static def <b>order_of</b>(keys: double[]) : long[]</div><p>The positions of the numbers in their order, smallest number first: result[0] is where the smallest number is. Equal numbers keep the order they have, and the array is not changed.</p>
 <div class="code"><pre class="sharp">var_arrays.order_of(ages)       // { 30, 10, 20 } gives { 1, 2, 0 }</pre></div>
 <p>This is how a list is sorted by a number (sorted_by): the number of each element once, then the positions merged into order.</p></div>
-<div class="fn" id="var_arrays.reverse"><div class="sig">static def <b>reverse</b>(items: decimal[])</div><p>Reverse the order of the numbers in place. O(n).</p></div>
-<div class="fn" id="var_arrays.sort"><div class="sig">static def <b>sort</b>(items: decimal[])</div><p>Sort an array in place, smallest number first.</p>
+<div class="fn" id="var_arrays.reverse"><div class="sig">static def <b>reverse</b>(items: double[])</div><p>Reverse the order of the numbers in place. O(n).</p></div>
+<div class="fn" id="var_arrays.sort"><div class="sig">static def <b>sort</b>(items: double[])</div><p>Sort an array in place, smallest number first.</p>
 <p>Bottom-up merge sort (loops only, no recursion): always O(n log n), also for sorted or reversed input. Uses one temporary array of the same length.</p></div>
-<div class="fn" id="var_arrays.sort_descending"><div class="sig">static def <b>sort_descending</b>(items: decimal[])</div><p>Sort an array in place, largest number first. O(n log n).</p></div>
-<div class="fn" id="var_arrays.sorted"><div class="sig">static def <b>sorted</b>(items: decimal[]) : decimal[]</div><p>A sorted copy (smallest first); the array itself is not changed. O(n log n).</p></div>
-<div class="fn" id="var_arrays.sum"><div class="sig">static def <b>sum</b>(items: decimal[]) : decimal</div><p>All numbers added up (0 for an empty array). O(n).</p></div>
-<div class="fn" id="var_arrays.to_list"><div class="sig">static def <b>to_list</b>(items: decimal[]) : list&lt;double&gt;</div><p>A new <code>list</code> with every number boxed as a <code>double</code>, in the same order. O(n).</p></div>
+<div class="fn" id="var_arrays.sort_descending"><div class="sig">static def <b>sort_descending</b>(items: double[])</div><p>Sort an array in place, largest number first. O(n log n).</p></div>
+<div class="fn" id="var_arrays.sorted"><div class="sig">static def <b>sorted</b>(items: double[]) : double[]</div><p>A sorted copy (smallest first); the array itself is not changed. O(n log n).</p></div>
+<div class="fn" id="var_arrays.sum"><div class="sig">static def <b>sum</b>(items: double[]) : double</div><p>All numbers added up (0 for an empty array). O(n).</p></div>
+<div class="fn" id="var_arrays.to_list"><div class="sig">static def <b>to_list</b>(items: double[]) : list&lt;double_ref&gt;</div><p>A new <code>list</code> with every number boxed as a <code>double_ref</code>, in the same order. O(n).</p></div>
 </div>
 </section>
     </main>

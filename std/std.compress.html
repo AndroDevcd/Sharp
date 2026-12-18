@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -85,8 +85,8 @@
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/stream.sharp">source</a></p>
 <p>the Adler-32 of zlib, over bytes that come in pieces</p>
 <h3>Functions</h3><div>
-<div class="fn" id="adler32_running.update"><div class="sig">def <b>update</b>(data: _int8[]?)</div></div>
-<div class="fn" id="adler32_running.value"><div class="sig">def <b>value</b>() : _int64</div><p>the Adler-32 of everything given so far (1 for nothing)</p></div>
+<div class="fn" id="adler32_running.update"><div class="sig">def <b>update</b>(data: char[]?)</div></div>
+<div class="fn" id="adler32_running.value"><div class="sig">def <b>value</b>() : long</div><p>the Adler-32 of everything given so far (1 for nothing)</p></div>
 </div>
 </section>
 <section class="type" id="bzip2">
@@ -104,17 +104,17 @@ bzip2.is_bzip2(bytes)</pre></div>
 <p>Every bzip2 stream carries a CRC-32 of its data and of each block: damage is noticed (compress_exception). Several streams one after the other (what <code>cat a.bz2 b.bz2</code> makes) give their contents joined. The one-shot decompress guards against decompression bombs as the others do (compress_limits.output); a stream object takes <code>limit</code> and <code>ratio</code>.</p>
 <p>The compression itself is libbzip2 1.0.8 (a BSD-style licence) in the VM&#x27;s native library; its memory (one block of the VM&#x27;s, 0.4 - 9 MB by the block size) is let go with the object - there is nothing to close.</p>
 <div class="code"><pre class="sharp">Java comparison: Apache Commons Compress BZip2CompressorOutputStream; Python: bz2.compress / bz2.BZ2Decompressor; Go: compress/bzip2 (reads only).</pre></div>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>DEFAULT_BLOCK_SIZE</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>DEFAULT_BLOCK_SIZE</code></td><td><code>long</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="bzip2.compress"><div class="sig">static def <b>compress</b>(data: _int8[]?) : _int8[]</div></div>
-<div class="fn" id="bzip2.compress-2"><div class="sig">static def <b>compress</b>(data: _int8[]?, block_size: _int64) : _int8[]</div><p><code>block_size</code> 1 - 9: the data is cut in blocks of that many hundred kilobytes</p></div>
+<div class="fn" id="bzip2.compress"><div class="sig">static def <b>compress</b>(data: char[]?) : char[]</div></div>
+<div class="fn" id="bzip2.compress-2"><div class="sig">static def <b>compress</b>(data: char[]?, block_size: long) : char[]</div><p><code>block_size</code> 1 - 9: the data is cut in blocks of that many hundred kilobytes</p></div>
 <div class="fn" id="bzip2.compress_file"><div class="sig">static def <b>compress_file</b>(source: file, target: file)</div></div>
-<div class="fn" id="bzip2.compress_text"><div class="sig">static def <b>compress_text</b>(text: string) : _int8[]</div></div>
-<div class="fn" id="bzip2.decompress"><div class="sig">static def <b>decompress</b>(data: _int8[]?) : _int8[]</div><p>every stream of the data, joined; at most <code>compress_limits.output</code> bytes (compress_limit_exception)</p></div>
-<div class="fn" id="bzip2.decompress-2"><div class="sig">static def <b>decompress</b>(data: _int8[]?, limit: _int64) : _int8[]</div><p>at most <code>limit</code> bytes of result (-1: no limit)</p></div>
+<div class="fn" id="bzip2.compress_text"><div class="sig">static def <b>compress_text</b>(text: string) : char[]</div></div>
+<div class="fn" id="bzip2.decompress"><div class="sig">static def <b>decompress</b>(data: char[]?) : char[]</div><p>every stream of the data, joined; at most <code>compress_limits.output</code> bytes (compress_limit_exception)</p></div>
+<div class="fn" id="bzip2.decompress-2"><div class="sig">static def <b>decompress</b>(data: char[]?, limit: long) : char[]</div><p>at most <code>limit</code> bytes of result (-1: no limit)</p></div>
 <div class="fn" id="bzip2.decompress_file"><div class="sig">static def <b>decompress_file</b>(source: file, target: file)</div></div>
-<div class="fn" id="bzip2.decompress_text"><div class="sig">static def <b>decompress_text</b>(data: _int8[]?) : string</div></div>
-<div class="fn" id="bzip2.is_bzip2"><div class="sig">static def <b>is_bzip2</b>(data: _int8[]?) : bool</div><p>does the data start as a bzip2 stream does (&quot;BZh&quot; and a block size 1 - 9)</p></div>
+<div class="fn" id="bzip2.decompress_text"><div class="sig">static def <b>decompress_text</b>(data: char[]?) : string</div></div>
+<div class="fn" id="bzip2.is_bzip2"><div class="sig">static def <b>is_bzip2</b>(data: char[]?) : bool</div><p>does the data start as a bzip2 stream does (&quot;BZh&quot; and a block size 1 - 9)</p></div>
 <div class="fn" id="bzip2.message_of"><div class="sig">static def <b>message_of</b>(found: native_answer, what: string) : string</div></div>
 </div>
 </section>
@@ -127,13 +127,13 @@ out.write_all(packer.write(piece));   ...   out.write_all(packer.finish());</pre
 <p>Bzip2 works on blocks of up to 900 kB: output comes only when a block is full (or at flush() / finish()), so write() often gives nothing. flush() ends the block early. A decompressor can read that block once the bytes after it have come: the last bits of a block share a byte with the start of the next one (or the end of the stream), and bzip2 has no marker that lets a reader go further than that - unlike DEFLATE&#x27;s sync flush or zstd&#x27;s flush, which are readable at once.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="bzip2_compressor.bzip2_compressor"><div class="sig"><b>bzip2_compressor</b>()</div></div>
-<div class="fn" id="bzip2_compressor.bzip2_compressor-2"><div class="sig"><b>bzip2_compressor</b>(block_size: _int64)</div></div>
-<div class="fn" id="bzip2_compressor.bytes_in"><div class="sig">override def <b>bytes_in</b>() : _int64</div></div>
-<div class="fn" id="bzip2_compressor.bytes_out"><div class="sig">override def <b>bytes_out</b>() : _int64</div></div>
-<div class="fn" id="bzip2_compressor.finish"><div class="sig">override def <b>finish</b>() : _int8[]</div></div>
-<div class="fn" id="bzip2_compressor.flush"><div class="sig">override def <b>flush</b>() : _int8[]</div></div>
+<div class="fn" id="bzip2_compressor.bzip2_compressor-2"><div class="sig"><b>bzip2_compressor</b>(block_size: long)</div></div>
+<div class="fn" id="bzip2_compressor.bytes_in"><div class="sig">override def <b>bytes_in</b>() : long</div></div>
+<div class="fn" id="bzip2_compressor.bytes_out"><div class="sig">override def <b>bytes_out</b>() : long</div></div>
+<div class="fn" id="bzip2_compressor.finish"><div class="sig">override def <b>finish</b>() : char[]</div></div>
+<div class="fn" id="bzip2_compressor.flush"><div class="sig">override def <b>flush</b>() : char[]</div></div>
 <div class="fn" id="bzip2_compressor.is_finished"><div class="sig">override def <b>is_finished</b>() : bool</div></div>
-<div class="fn" id="bzip2_compressor.write"><div class="sig">override def <b>write</b>(data: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="bzip2_compressor.write"><div class="sig">override def <b>write</b>(data: char[]?) : char[]</div></div>
 </div>
 </section>
 <section class="type" id="bzip2_decompressor">
@@ -145,16 +145,16 @@ foreach(piece in pieces) { out.put_bytes(unpacker.feed(piece)); }
 unpacker.finish();                                  // throws when the stream was cut off</pre></div>
 <p>Reads every stream of the data one after the other; what follows the last one and is not a bzip2 stream is <code>unused()</code>. <code>small()</code> makes the decoder use about half the memory at half the speed (for a VM with little of it).</p>
 <h3>Functions</h3><div>
-<div class="fn" id="bzip2_decompressor.bytes_in"><div class="sig">override def <b>bytes_in</b>() : _int64</div></div>
-<div class="fn" id="bzip2_decompressor.bytes_out"><div class="sig">override def <b>bytes_out</b>() : _int64</div></div>
-<div class="fn" id="bzip2_decompressor.feed"><div class="sig">override def <b>feed</b>(data: _int8[]?) : _int8[]</div></div>
-<div class="fn" id="bzip2_decompressor.finish"><div class="sig">override def <b>finish</b>() : _int8[]</div></div>
+<div class="fn" id="bzip2_decompressor.bytes_in"><div class="sig">override def <b>bytes_in</b>() : long</div></div>
+<div class="fn" id="bzip2_decompressor.bytes_out"><div class="sig">override def <b>bytes_out</b>() : long</div></div>
+<div class="fn" id="bzip2_decompressor.feed"><div class="sig">override def <b>feed</b>(data: char[]?) : char[]</div></div>
+<div class="fn" id="bzip2_decompressor.finish"><div class="sig">override def <b>finish</b>() : char[]</div></div>
 <div class="fn" id="bzip2_decompressor.is_done"><div class="sig">override def <b>is_done</b>() : bool</div></div>
-<div class="fn" id="bzip2_decompressor.limit"><div class="sig">def <b>limit</b>(most: _int64) : self</div></div>
-<div class="fn" id="bzip2_decompressor.ratio"><div class="sig">def <b>ratio</b>(most: _int64) : self</div></div>
+<div class="fn" id="bzip2_decompressor.limit"><div class="sig">def <b>limit</b>(most: long) : self</div></div>
+<div class="fn" id="bzip2_decompressor.ratio"><div class="sig">def <b>ratio</b>(most: long) : self</div></div>
 <div class="fn" id="bzip2_decompressor.small"><div class="sig">def <b>small</b>() : self</div></div>
-<div class="fn" id="bzip2_decompressor.stream_count"><div class="sig">def <b>stream_count</b>() : _int64</div><p>how many streams were read completely</p></div>
-<div class="fn" id="bzip2_decompressor.unused"><div class="sig">override def <b>unused</b>() : _int8[]</div></div>
+<div class="fn" id="bzip2_decompressor.stream_count"><div class="sig">def <b>stream_count</b>() : long</div><p>how many streams were read completely</p></div>
+<div class="fn" id="bzip2_decompressor.unused"><div class="sig">override def <b>unused</b>() : char[]</div></div>
 </div>
 </section>
 <section class="type" id="checksums">
@@ -162,10 +162,10 @@ unpacker.finish();                                  // throws when the stream wa
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/gzip.sharp">source</a></p>
 <p>numbers of 2 and 4 bytes with the low byte first, as the containers write them (their checksums are hashing.crc32 and hashing.adler32)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="checksums.get16"><div class="sig">static def <b>get16</b>(data: _int8[], at: _int64) : _int64</div></div>
-<div class="fn" id="checksums.get32"><div class="sig">static def <b>get32</b>(data: _int8[], at: _int64) : _int64</div></div>
-<div class="fn" id="checksums.put16"><div class="sig">static def <b>put16</b>(data: _int8[], at: _int64, value: _int64)</div></div>
-<div class="fn" id="checksums.put32"><div class="sig">static def <b>put32</b>(data: _int8[], at: _int64, value: _int64)</div></div>
+<div class="fn" id="checksums.get16"><div class="sig">static def <b>get16</b>(data: char[], at: long) : long</div></div>
+<div class="fn" id="checksums.get32"><div class="sig">static def <b>get32</b>(data: char[], at: long) : long</div></div>
+<div class="fn" id="checksums.put16"><div class="sig">static def <b>put16</b>(data: char[], at: long, value: long)</div></div>
+<div class="fn" id="checksums.put32"><div class="sig">static def <b>put32</b>(data: char[], at: long, value: long)</div></div>
 </div>
 </section>
 <section class="type" id="compress_bytes">
@@ -173,11 +173,11 @@ unpacker.finish();                                  // throws when the stream wa
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/stream.sharp">source</a></p>
 <p>small things every codec needs with arrays of bytes</p>
 <h3>Functions</h3><div>
-<div class="fn" id="compress_bytes.empty"><div class="sig">static def <b>empty</b>() : _int8[]</div></div>
-<div class="fn" id="compress_bytes.join"><div class="sig">static def <b>join</b>(first: _int8[], second: _int8[]) : _int8[]</div><p>a copy of the first and then the second</p></div>
-<div class="fn" id="compress_bytes.or_empty"><div class="sig">static def <b>or_empty</b>(data: _int8[]?) : _int8[]</div></div>
-<div class="fn" id="compress_bytes.slice"><div class="sig">static def <b>slice</b>(data: _int8[], from: _int64, to: _int64) : _int8[]</div><p>a copy of data[from .. to)</p></div>
-<div class="fn" id="compress_bytes.tail_of"><div class="sig">static def <b>tail_of</b>(first: _int8[], second: _int8[], count: _int64) : _int8[]</div><p>the last <code>count</code> bytes of <code>first</code> followed by <code>second</code>: what a window of that size keeps</p></div>
+<div class="fn" id="compress_bytes.empty"><div class="sig">static def <b>empty</b>() : char[]</div></div>
+<div class="fn" id="compress_bytes.join"><div class="sig">static def <b>join</b>(first: char[], second: char[]) : char[]</div><p>a copy of the first and then the second</p></div>
+<div class="fn" id="compress_bytes.or_empty"><div class="sig">static def <b>or_empty</b>(data: char[]?) : char[]</div></div>
+<div class="fn" id="compress_bytes.slice"><div class="sig">static def <b>slice</b>(data: char[], from: long, to: long) : char[]</div><p>a copy of data[from .. to)</p></div>
+<div class="fn" id="compress_bytes.tail_of"><div class="sig">static def <b>tail_of</b>(first: char[], second: char[], count: long) : char[]</div><p>the last <code>count</code> bytes of <code>first</code> followed by <code>second</code>: what a window of that size keeps</p></div>
 </div>
 </section>
 <section class="type" id="compress_exception">
@@ -209,7 +209,7 @@ same := deflate.decompress(small);</pre></div>
 <h2><span class="kind">class</span> compress_limits</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/stream.sharp">source</a></p>
 <p>the limits the one-shot functions of std.compress put on what they decompress</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>output</code></td><td><code>_int64</code></td><td>the most bytes a one-shot decompress gives back; 256 MiB.</td></tr><tr><td><code>zstd_window</code></td><td><code>_int64</code></td><td>the most bytes a window (what a decoder keeps of earlier output) may take for Zstandard: 64 MiB</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>output</code></td><td><code>long</code></td><td>the most bytes a one-shot decompress gives back; 256 MiB.</td></tr><tr><td><code>zstd_window</code></td><td><code>long</code></td><td>the most bytes a window (what a decoder keeps of earlier output) may take for Zstandard: 64 MiB</td></tr></table></div>
 </section>
 <section class="type" id="compressing_writer">
 <h2><span class="kind">class</span> compressing_writer</h2>
@@ -219,7 +219,7 @@ same := deflate.decompress(small);</pre></div>
 <div class="fn" id="compressing_writer.compressing_writer"><div class="sig"><b>compressing_writer</b>(target: byte_writer, engine: stream_compressor)</div></div>
 <div class="fn" id="compressing_writer.close"><div class="sig">override def <b>close</b>()</div><p>ends the compressed stream (its trailer is written) and closes the target</p></div>
 <div class="fn" id="compressing_writer.flush"><div class="sig">override def <b>flush</b>()</div><p>every byte written so far is readable by a decompressor after this (what the format allows)</p></div>
-<div class="fn" id="compressing_writer.write"><div class="sig">override def <b>write</b>(from: _int8[], offset: _int64, count: _int64)</div></div>
+<div class="fn" id="compressing_writer.write"><div class="sig">override def <b>write</b>(from: char[], offset: long, count: long)</div></div>
 </div>
 </section>
 <section class="type" id="crc32_running">
@@ -227,8 +227,8 @@ same := deflate.decompress(small);</pre></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/stream.sharp">source</a></p>
 <p>the CRC-32 of gzip, zip and png, over bytes that come in pieces</p>
 <h3>Functions</h3><div>
-<div class="fn" id="crc32_running.update"><div class="sig">def <b>update</b>(data: _int8[]?)</div></div>
-<div class="fn" id="crc32_running.value"><div class="sig">def <b>value</b>() : _int64</div><p>the CRC-32 of everything given so far (0 for nothing)</p></div>
+<div class="fn" id="crc32_running.update"><div class="sig">def <b>update</b>(data: char[]?)</div></div>
+<div class="fn" id="crc32_running.value"><div class="sig">def <b>value</b>() : long</div><p>the CRC-32 of everything given so far (0 for nothing)</p></div>
 </div>
 </section>
 <section class="type" id="decompressing_reader">
@@ -238,20 +238,20 @@ same := deflate.decompress(small);</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="decompressing_reader.decompressing_reader"><div class="sig"><b>decompressing_reader</b>(source: byte_reader, engine: stream_decompressor)</div></div>
 <div class="fn" id="decompressing_reader.close"><div class="sig">override def <b>close</b>()</div></div>
-<div class="fn" id="decompressing_reader.read"><div class="sig">override def <b>read</b>(into: _int8[], offset: _int64, count: _int64) : _int64</div></div>
-<div class="fn" id="decompressing_reader.unused"><div class="sig">def <b>unused</b>() : _int8[]</div><p>the engine&#x27;s <code>unused()</code>: what followed the end of the compressed stream, once the stream is read to its end</p></div>
+<div class="fn" id="decompressing_reader.read"><div class="sig">override def <b>read</b>(into: char[], offset: long, count: long) : long</div></div>
+<div class="fn" id="decompressing_reader.unused"><div class="sig">def <b>unused</b>() : char[]</div><p>the engine&#x27;s <code>unused()</code>: what followed the end of the compressed stream, once the stream is read to its end</p></div>
 </div>
 </section>
 <section class="type" id="deflate">
 <h2><span class="kind">class</span> deflate</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/deflate.sharp">source</a></p>
 
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>level</code></td><td><code>_int64</code></td><td>how hard compress() looks for repeats: 1 (quick) to 9 (small); 6 is the usual</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>level</code></td><td><code>long</code></td><td>how hard compress() looks for repeats: 1 (quick) to 9 (small); 6 is the usual</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="deflate.compress"><div class="sig">static def <b>compress</b>(data: _int8[]?) : _int8[]</div></div>
-<div class="fn" id="deflate.decompress"><div class="sig">static def <b>decompress</b>(data: _int8[]?) : _int8[]</div><p>the bare stream decompressed; throws compress_limit_exception when it gives more than <code>compress_limits.output</code> bytes (256 MiB)</p></div>
-<div class="fn" id="deflate.decompress-2"><div class="sig">static def <b>decompress</b>(data: _int8[]?, limit: _int64) : _int8[]</div><p>the same with a limit of your own: at most <code>limit</code> bytes (a decompression bomb is stopped there; -1: no limit)</p></div>
-<div class="fn" id="deflate.natively"><div class="sig">static def <b>natively</b>(work: _int64, data: _int8[], number: _int64, found: object[]) : bool</div><p>The VM&#x27;s native library, asked to compress (<code>work</code> 20; <code>number</code> the level) or to decompress (<code>work</code> 21; <code>number</code> where the stream begins). found[0]: what it made (null: no bytes); found[1]: for 21, the bytes of the stream it took, -1 when the stream is damaged. False when the VM has no native library.</p></div>
+<div class="fn" id="deflate.compress"><div class="sig">static def <b>compress</b>(data: char[]?) : char[]</div></div>
+<div class="fn" id="deflate.decompress"><div class="sig">static def <b>decompress</b>(data: char[]?) : char[]</div><p>the bare stream decompressed; throws compress_limit_exception when it gives more than <code>compress_limits.output</code> bytes (256 MiB)</p></div>
+<div class="fn" id="deflate.decompress-2"><div class="sig">static def <b>decompress</b>(data: char[]?, limit: long) : char[]</div><p>the same with a limit of your own: at most <code>limit</code> bytes (a decompression bomb is stopped there; -1: no limit)</p></div>
+<div class="fn" id="deflate.natively"><div class="sig">static def <b>natively</b>(work: long, data: char[], number: long, found: object[]) : bool</div><p>The VM&#x27;s native library, asked to compress (<code>work</code> 20; <code>number</code> the level) or to decompress (<code>work</code> 21; <code>number</code> where the stream begins). found[0]: what it made (null: no bytes); found[1]: for 21, the bytes of the stream it took, -1 when the stream is damaged. False when the VM has no native library.</p></div>
 </div>
 </section>
 <section class="type" id="deflate_compressor">
@@ -267,15 +267,15 @@ a := packer.write(chunk_one);   b := packer.write(chunk_two);   c := packer.fini
 <div class="code"><pre class="sharp">Java comparison: Deflater with SYNC_FLUSH; Python: zlib.compressobj / gzip.GzipFile; Go: compress/gzip.Writer.</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="deflate_compressor.deflate_compressor"><div class="sig"><b>deflate_compressor</b>()</div><p>a compressor for raw DEFLATE at the usual level</p></div>
-<div class="fn" id="deflate_compressor.deflate_compressor-2"><div class="sig"><b>deflate_compressor</b>(format: _int64, level: _int64)</div><p>a compressor for <code>format</code> (deflate_format.RAW, ZLIB or GZIP) at <code>level</code> 0 - 9</p></div>
-<div class="fn" id="deflate_compressor.bytes_in"><div class="sig">override def <b>bytes_in</b>() : _int64</div></div>
-<div class="fn" id="deflate_compressor.bytes_out"><div class="sig">override def <b>bytes_out</b>() : _int64</div></div>
-<div class="fn" id="deflate_compressor.finish"><div class="sig">override def <b>finish</b>() : _int8[]</div></div>
-<div class="fn" id="deflate_compressor.flush"><div class="sig">override def <b>flush</b>() : _int8[]</div></div>
+<div class="fn" id="deflate_compressor.deflate_compressor-2"><div class="sig"><b>deflate_compressor</b>(format: long, level: long)</div><p>a compressor for <code>format</code> (deflate_format.RAW, ZLIB or GZIP) at <code>level</code> 0 - 9</p></div>
+<div class="fn" id="deflate_compressor.bytes_in"><div class="sig">override def <b>bytes_in</b>() : long</div></div>
+<div class="fn" id="deflate_compressor.bytes_out"><div class="sig">override def <b>bytes_out</b>() : long</div></div>
+<div class="fn" id="deflate_compressor.finish"><div class="sig">override def <b>finish</b>() : char[]</div></div>
+<div class="fn" id="deflate_compressor.flush"><div class="sig">override def <b>flush</b>() : char[]</div></div>
 <div class="fn" id="deflate_compressor.is_finished"><div class="sig">override def <b>is_finished</b>() : bool</div></div>
-<div class="fn" id="deflate_compressor.with_dictionary"><div class="sig">def <b>with_dictionary</b>(bytes: _int8[]) : self</div><p>a preset dictionary (zlib only; before the first write): the decompressor has to be given the same bytes</p></div>
+<div class="fn" id="deflate_compressor.with_dictionary"><div class="sig">def <b>with_dictionary</b>(bytes: char[]) : self</div><p>a preset dictionary (zlib only; before the first write): the decompressor has to be given the same bytes</p></div>
 <div class="fn" id="deflate_compressor.with_header"><div class="sig">def <b>with_header</b>(header: gzip_header) : self</div><p>the header a gzip stream starts with (before the first write)</p></div>
-<div class="fn" id="deflate_compressor.write"><div class="sig">override def <b>write</b>(data: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="deflate_compressor.write"><div class="sig">override def <b>write</b>(data: char[]?) : char[]</div></div>
 </div>
 </section>
 <section class="type" id="deflate_decompressor">
@@ -290,43 +290,43 @@ out.put_bytes(unpacker.finish());</pre></div>
 <div class="code"><pre class="sharp">Java comparison: Inflater (needsInput / needsDictionary); Python: zlib.decompressobj (unused_data); Go: compress/gzip.Reader.</pre></div>
 <h3>Functions</h3><div>
 <div class="fn" id="deflate_decompressor.deflate_decompressor"><div class="sig"><b>deflate_decompressor</b>()</div></div>
-<div class="fn" id="deflate_decompressor.deflate_decompressor-2"><div class="sig"><b>deflate_decompressor</b>(format: _int64)</div></div>
-<div class="fn" id="deflate_decompressor.bytes_in"><div class="sig">override def <b>bytes_in</b>() : _int64</div></div>
-<div class="fn" id="deflate_decompressor.bytes_out"><div class="sig">override def <b>bytes_out</b>() : _int64</div></div>
-<div class="fn" id="deflate_decompressor.feed"><div class="sig">override def <b>feed</b>(data: _int8[]?) : _int8[]</div></div>
-<div class="fn" id="deflate_decompressor.finish"><div class="sig">override def <b>finish</b>() : _int8[]</div></div>
+<div class="fn" id="deflate_decompressor.deflate_decompressor-2"><div class="sig"><b>deflate_decompressor</b>(format: long)</div></div>
+<div class="fn" id="deflate_decompressor.bytes_in"><div class="sig">override def <b>bytes_in</b>() : long</div></div>
+<div class="fn" id="deflate_decompressor.bytes_out"><div class="sig">override def <b>bytes_out</b>() : long</div></div>
+<div class="fn" id="deflate_decompressor.feed"><div class="sig">override def <b>feed</b>(data: char[]?) : char[]</div></div>
+<div class="fn" id="deflate_decompressor.finish"><div class="sig">override def <b>finish</b>() : char[]</div></div>
 <div class="fn" id="deflate_decompressor.header"><div class="sig">def <b>header</b>() : gzip_header?</div><p>what the first gzip member said about itself (null until its header is read, and for the other formats)</p></div>
 <div class="fn" id="deflate_decompressor.is_done"><div class="sig">override def <b>is_done</b>() : bool</div></div>
-<div class="fn" id="deflate_decompressor.limit"><div class="sig">def <b>limit</b>(most: _int64) : self</div></div>
-<div class="fn" id="deflate_decompressor.members"><div class="sig">def <b>members</b>() : _int64</div><p>how many gzip members were read completely</p></div>
-<div class="fn" id="deflate_decompressor.ratio"><div class="sig">def <b>ratio</b>(most: _int64) : self</div></div>
+<div class="fn" id="deflate_decompressor.limit"><div class="sig">def <b>limit</b>(most: long) : self</div></div>
+<div class="fn" id="deflate_decompressor.members"><div class="sig">def <b>members</b>() : long</div><p>how many gzip members were read completely</p></div>
+<div class="fn" id="deflate_decompressor.ratio"><div class="sig">def <b>ratio</b>(most: long) : self</div></div>
 <div class="fn" id="deflate_decompressor.single_member"><div class="sig">def <b>single_member</b>() : self</div><p>read only the first gzip member; what follows it is <code>unused()</code></p></div>
-<div class="fn" id="deflate_decompressor.unused"><div class="sig">override def <b>unused</b>() : _int8[]</div></div>
-<div class="fn" id="deflate_decompressor.with_dictionary"><div class="sig">def <b>with_dictionary</b>(bytes: _int8[]) : self</div></div>
+<div class="fn" id="deflate_decompressor.unused"><div class="sig">override def <b>unused</b>() : char[]</div></div>
+<div class="fn" id="deflate_decompressor.with_dictionary"><div class="sig">def <b>with_dictionary</b>(bytes: char[]) : self</div></div>
 </div>
 </section>
 <section class="type" id="deflate_format">
 <h2><span class="kind">class</span> deflate_format</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/deflate_stream.sharp">source</a></p>
 <p>the three ways a DEFLATE stream travels: bare (RFC 1951), in zlib&#x27;s wrapper (RFC 1950) or in gzip&#x27;s (RFC 1952)</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>RAW</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>ZLIB</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>GZIP</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>RAW</code></td><td><code>long</code></td><td></td></tr><tr><td><code>ZLIB</code></td><td><code>long</code></td><td></td></tr><tr><td><code>GZIP</code></td><td><code>long</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="deflate_format.name_of"><div class="sig">static def <b>name_of</b>(format: _int64) : string</div></div>
+<div class="fn" id="deflate_format.name_of"><div class="sig">static def <b>name_of</b>(format: long) : string</div></div>
 </div>
 </section>
 <section class="type" id="deflate_tables">
 <h2><span class="kind">class</span> deflate_tables</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/deflate.sharp">source</a></p>
 <p>the tables both directions share: the lengths and distances a code stands for, and how many more bits follow it</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>length_base</code></td><td><code>_int64[]</code></td><td></td></tr><tr><td><code>length_extra</code></td><td><code>_int64[]</code></td><td></td></tr><tr><td><code>distance_base</code></td><td><code>_int64[]</code></td><td></td></tr><tr><td><code>distance_extra</code></td><td><code>_int64[]</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>length_base</code></td><td><code>long[]</code></td><td></td></tr><tr><td><code>length_extra</code></td><td><code>long[]</code></td><td></td></tr><tr><td><code>distance_base</code></td><td><code>long[]</code></td><td></td></tr><tr><td><code>distance_extra</code></td><td><code>long[]</code></td><td></td></tr></table></div>
 </section>
 <section class="type" id="deflater">
 <h2><span class="kind">class</span> deflater</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/deflate.sharp">source</a></p>
 <p>compression: repeats found through a table of where each three bytes were seen, written in the fixed codes</p>
 <h3>Functions</h3><div>
-<div class="fn" id="deflater.deflater"><div class="sig"><b>deflater</b>(data: _int8[]?)</div></div>
-<div class="fn" id="deflater.run"><div class="sig">def <b>run</b>() : _int8[]</div></div>
+<div class="fn" id="deflater.deflater"><div class="sig"><b>deflater</b>(data: char[]?)</div></div>
+<div class="fn" id="deflater.run"><div class="sig">def <b>run</b>() : char[]</div></div>
 </div>
 </section>
 <section class="type" id="gzip">
@@ -346,14 +346,14 @@ gzip.is_gzip(bytes)                                 // does it start as gzip dat
 <p>decompress() stops at 256 MiB of output (compress_limit_exception: a few kilobytes can say &quot;a gigabyte of zeros&quot;); give it a limit of your own as the second argument (-1: none). For data in pieces, for the fields of the gzip header (name, time, comment) and for zstd, bzip2, LZ4 and tar see deflate_stream.sharp, stream.sharp and doc/COMPRESSION.md.</p>
 <div class="code"><pre class="sharp">Java comparison: GZIPOutputStream / GZIPInputStream; Python: gzip.compress / gzip.decompress.</pre></div>
 <h3>Functions</h3><div>
-<div class="fn" id="gzip.compress"><div class="sig">static def <b>compress</b>(data: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="gzip.compress"><div class="sig">static def <b>compress</b>(data: char[]?) : char[]</div></div>
 <div class="fn" id="gzip.compress_file"><div class="sig">static def <b>compress_file</b>(source: file, target: file)</div></div>
-<div class="fn" id="gzip.compress_text"><div class="sig">static def <b>compress_text</b>(text: string) : _int8[]</div></div>
-<div class="fn" id="gzip.decompress"><div class="sig">static def <b>decompress</b>(data: _int8[]?) : _int8[]</div><p>decompress gzip data; several gzip streams one after the other (which <code>cat a.gz b.gz</code> makes) give their contents joined. Throws compress_limit_exception when the result would be more than <code>compress_limits.output</code> bytes (256 MiB).</p></div>
-<div class="fn" id="gzip.decompress-2"><div class="sig">static def <b>decompress</b>(data: _int8[]?, limit: _int64) : _int8[]</div><p>the same with a limit of your own on the whole result (-1: no limit); see gzip_header and deflate_decompressor for the stream form</p></div>
+<div class="fn" id="gzip.compress_text"><div class="sig">static def <b>compress_text</b>(text: string) : char[]</div></div>
+<div class="fn" id="gzip.decompress"><div class="sig">static def <b>decompress</b>(data: char[]?) : char[]</div><p>decompress gzip data; several gzip streams one after the other (which <code>cat a.gz b.gz</code> makes) give their contents joined. Throws compress_limit_exception when the result would be more than <code>compress_limits.output</code> bytes (256 MiB).</p></div>
+<div class="fn" id="gzip.decompress-2"><div class="sig">static def <b>decompress</b>(data: char[]?, limit: long) : char[]</div><p>the same with a limit of your own on the whole result (-1: no limit); see gzip_header and deflate_decompressor for the stream form</p></div>
 <div class="fn" id="gzip.decompress_file"><div class="sig">static def <b>decompress_file</b>(source: file, target: file)</div></div>
-<div class="fn" id="gzip.decompress_text"><div class="sig">static def <b>decompress_text</b>(data: _int8[]?) : string</div></div>
-<div class="fn" id="gzip.is_gzip"><div class="sig">static def <b>is_gzip</b>(data: _int8[]?) : bool</div></div>
+<div class="fn" id="gzip.decompress_text"><div class="sig">static def <b>decompress_text</b>(data: char[]?) : string</div></div>
+<div class="fn" id="gzip.is_gzip"><div class="sig">static def <b>is_gzip</b>(data: char[]?) : bool</div></div>
 </div>
 </section>
 <section class="type" id="gzip_header">
@@ -364,35 +364,35 @@ gzip.is_gzip(bytes)                                 // does it start as gzip dat
              .with_header(new gzip_header().named(&quot;report.txt&quot;).changed_at(1700000000));
 ...
 unpacker.header().name                              // &quot;report.txt&quot;</pre></div>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string?</code></td><td>the name of the original file (null: none given)</td></tr><tr><td><code>comment</code></td><td><code>string?</code></td><td>a comment (null: none)</td></tr><tr><td><code>mtime</code></td><td><code>_int64</code></td><td>the time of the last change of the original, in seconds since 1970 (0: not given)</td></tr><tr><td><code>os</code></td><td><code>_int64</code></td><td>the system that made it: 255 unknown, 3 Unix, 0 FAT, 11 NTFS, ...</td></tr><tr><td><code>extra</code></td><td><code>_int8[]?</code></td><td>an extra field, as the bytes of subfields (null: none)</td></tr><tr><td><code>text</code></td><td><code>bool</code></td><td>the original is text</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string?</code></td><td>the name of the original file (null: none given)</td></tr><tr><td><code>comment</code></td><td><code>string?</code></td><td>a comment (null: none)</td></tr><tr><td><code>mtime</code></td><td><code>long</code></td><td>the time of the last change of the original, in seconds since 1970 (0: not given)</td></tr><tr><td><code>os</code></td><td><code>long</code></td><td>the system that made it: 255 unknown, 3 Unix, 0 FAT, 11 NTFS, ...</td></tr><tr><td><code>extra</code></td><td><code>char[]?</code></td><td>an extra field, as the bytes of subfields (null: none)</td></tr><tr><td><code>text</code></td><td><code>bool</code></td><td>the original is text</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="gzip_header.as_text"><div class="sig">def <b>as_text</b>() : self</div></div>
-<div class="fn" id="gzip_header.changed_at"><div class="sig">def <b>changed_at</b>(seconds: _int64) : self</div></div>
+<div class="fn" id="gzip_header.changed_at"><div class="sig">def <b>changed_at</b>(seconds: long) : self</div></div>
 <div class="fn" id="gzip_header.commented"><div class="sig">def <b>commented</b>(words: string) : self</div></div>
-<div class="fn" id="gzip_header.made_on"><div class="sig">def <b>made_on</b>(system: _int64) : self</div></div>
+<div class="fn" id="gzip_header.made_on"><div class="sig">def <b>made_on</b>(system: long) : self</div></div>
 <div class="fn" id="gzip_header.named"><div class="sig">def <b>named</b>(file_name: string) : self</div></div>
-<div class="fn" id="gzip_header.with_extra"><div class="sig">def <b>with_extra</b>(bytes: _int8[]) : self</div></div>
+<div class="fn" id="gzip_header.with_extra"><div class="sig">def <b>with_extra</b>(bytes: char[]) : self</div></div>
 </div>
 </section>
 <section class="type" id="huffman_codes">
 <h2><span class="kind">class</span> huffman_codes</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/deflate.sharp">source</a></p>
 <p>a set of Huffman codes, as the format describes one: how many codes of each length, and the symbols in code order</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>count</code></td><td><code></code></td><td></td></tr><tr><td><code>symbol</code></td><td><code>_int64[]</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>count</code></td><td><code></code></td><td></td></tr><tr><td><code>symbol</code></td><td><code>long[]</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="huffman_codes.huffman_codes"><div class="sig"><b>huffman_codes</b>(symbols: _int64)</div></div>
-<div class="fn" id="huffman_codes.build"><div class="sig">def <b>build</b>(lengths: _int64[], from: _int64, symbols: _int64) : _int64</div><p>Build the codes from the length of each symbol&#x27;s code (0: the symbol is not used). Returns 0 for a complete set, a negative number for one that cannot be (more codes than the lengths allow), a positive one for an incomplete set.</p></div>
+<div class="fn" id="huffman_codes.huffman_codes"><div class="sig"><b>huffman_codes</b>(symbols: long)</div></div>
+<div class="fn" id="huffman_codes.build"><div class="sig">def <b>build</b>(lengths: long[], from: long, symbols: long) : long</div><p>Build the codes from the length of each symbol&#x27;s code (0: the symbol is not used). Returns 0 for a complete set, a negative number for one that cannot be (more codes than the lengths allow), a positive one for an incomplete set.</p></div>
 </div>
 </section>
 <section class="type" id="inflater">
 <h2><span class="kind">class</span> inflater</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/deflate.sharp">source</a></p>
 <p>decompression: reads bits from <code>source</code>, writes bytes to a growing array</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>limit</code></td><td><code>_int64</code></td><td>the most bytes it may give (a decompression bomb ends in compress_limit_exception); -1: no limit</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>limit</code></td><td><code>long</code></td><td>the most bytes it may give (a decompression bomb ends in compress_limit_exception); -1: no limit</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="inflater.inflater"><div class="sig"><b>inflater</b>(data: _int8[]?, start: _int64)</div></div>
-<div class="fn" id="inflater.position"><div class="sig">def <b>position</b>() : _int64</div><p>where reading stopped: the first byte after the stream (a container&#x27;s checksum follows there)</p></div>
-<div class="fn" id="inflater.run"><div class="sig">def <b>run</b>() : _int8[]</div></div>
+<div class="fn" id="inflater.inflater"><div class="sig"><b>inflater</b>(data: char[]?, start: long)</div></div>
+<div class="fn" id="inflater.position"><div class="sig">def <b>position</b>() : long</div><p>where reading stopped: the first byte after the stream (a container&#x27;s checksum follows there)</p></div>
+<div class="fn" id="inflater.run"><div class="sig">def <b>run</b>() : char[]</div></div>
 </div>
 </section>
 <section class="type" id="lz4">
@@ -408,21 +408,21 @@ lz4.is_lz4(bytes)</pre></div>
 <p>LZ4 trades size for speed: it decompresses at memory speed (gigabytes a second) and compresses at several hundred MB/s, and the result is about a third larger than gzip&#x27;s. It is the right choice for data that is read often and must be fast (caches, message queues); for the smallest size use zstd.</p>
 <p>The FRAME (a header, blocks, an end mark, a checksum of the content) is written and read here in Sharp, per the specification of the format (lz4_Frame_format.md); the blocks - the part that must be fast - are compressed and decompressed by liblz4 1.10.0 (BSD-2) in the VM&#x27;s native library, the checksum xxHash32 by the same library&#x27;s algorithm in that area. The compressor writes independent blocks (any decoder can start at any block); the decompressor reads linked blocks as well (what the lz4 command makes by default), skippable frames, concatenated frames, block and content checksums, content sizes, and a dictionary given with <code>with_dictionary</code>. A stored block (one that would not get smaller) is written as such.</p>
 <div class="code"><pre class="sharp">Java comparison: lz4-java&#x27;s LZ4FrameOutputStream; Python: lz4.frame; Go: pierrec/lz4.</pre></div>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>MAGIC</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>DEFAULT_LEVEL</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>MAGIC</code></td><td><code>long</code></td><td></td></tr><tr><td><code>DEFAULT_LEVEL</code></td><td><code>long</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="lz4.block_size_of"><div class="sig">static def <b>block_size_of</b>(code: _int64) : _int64</div><p>the size in bytes the code 4 - 7 of a frame&#x27;s descriptor stands for (64 KiB, 256 KiB, 1 MiB, 4 MiB)</p></div>
-<div class="fn" id="lz4.compress"><div class="sig">static def <b>compress</b>(data: _int8[]?) : _int8[]</div></div>
-<div class="fn" id="lz4.compress-2"><div class="sig">static def <b>compress</b>(data: _int8[]?, level: _int64) : _int8[]</div><p><code>level</code> 0 or 1: the fast way; 2 - 12: high compression</p></div>
-<div class="fn" id="lz4.compress_block"><div class="sig">static def <b>compress_block</b>(data: _int8[]?, level: _int64) : _int8[]</div><p>one block in the raw block format (no frame: the reader has to know the size of the original, see decompress_block); null when it does not fit in 2 GB</p></div>
+<div class="fn" id="lz4.block_size_of"><div class="sig">static def <b>block_size_of</b>(code: long) : long</div><p>the size in bytes the code 4 - 7 of a frame&#x27;s descriptor stands for (64 KiB, 256 KiB, 1 MiB, 4 MiB)</p></div>
+<div class="fn" id="lz4.compress"><div class="sig">static def <b>compress</b>(data: char[]?) : char[]</div></div>
+<div class="fn" id="lz4.compress-2"><div class="sig">static def <b>compress</b>(data: char[]?, level: long) : char[]</div><p><code>level</code> 0 or 1: the fast way; 2 - 12: high compression</p></div>
+<div class="fn" id="lz4.compress_block"><div class="sig">static def <b>compress_block</b>(data: char[]?, level: long) : char[]</div><p>one block in the raw block format (no frame: the reader has to know the size of the original, see decompress_block); null when it does not fit in 2 GB</p></div>
 <div class="fn" id="lz4.compress_file"><div class="sig">static def <b>compress_file</b>(source: file, target: file)</div></div>
-<div class="fn" id="lz4.compress_text"><div class="sig">static def <b>compress_text</b>(text: string) : _int8[]</div></div>
-<div class="fn" id="lz4.decompress"><div class="sig">static def <b>decompress</b>(data: _int8[]?) : _int8[]</div></div>
-<div class="fn" id="lz4.decompress-2"><div class="sig">static def <b>decompress</b>(data: _int8[]?, limit: _int64) : _int8[]</div></div>
-<div class="fn" id="lz4.decompress_block"><div class="sig">static def <b>decompress_block</b>(block: _int8[]?, size: _int64) : _int8[]</div><p>one raw block back to its <code>size</code> bytes; throws compress_exception when the block is damaged or says more than <code>size</code></p></div>
+<div class="fn" id="lz4.compress_text"><div class="sig">static def <b>compress_text</b>(text: string) : char[]</div></div>
+<div class="fn" id="lz4.decompress"><div class="sig">static def <b>decompress</b>(data: char[]?) : char[]</div></div>
+<div class="fn" id="lz4.decompress-2"><div class="sig">static def <b>decompress</b>(data: char[]?, limit: long) : char[]</div></div>
+<div class="fn" id="lz4.decompress_block"><div class="sig">static def <b>decompress_block</b>(block: char[]?, size: long) : char[]</div><p>one raw block back to its <code>size</code> bytes; throws compress_exception when the block is damaged or says more than <code>size</code></p></div>
 <div class="fn" id="lz4.decompress_file"><div class="sig">static def <b>decompress_file</b>(source: file, target: file)</div></div>
-<div class="fn" id="lz4.decompress_text"><div class="sig">static def <b>decompress_text</b>(data: _int8[]?) : string</div></div>
-<div class="fn" id="lz4.is_lz4"><div class="sig">static def <b>is_lz4</b>(data: _int8[]?) : bool</div></div>
-<div class="fn" id="lz4.xxhash32"><div class="sig">static def <b>xxhash32</b>(data: _int8[]?, seed: _int64) : _int64</div><p>xxHash32 of bytes (the checksum of the frame format)</p></div>
+<div class="fn" id="lz4.decompress_text"><div class="sig">static def <b>decompress_text</b>(data: char[]?) : string</div></div>
+<div class="fn" id="lz4.is_lz4"><div class="sig">static def <b>is_lz4</b>(data: char[]?) : bool</div></div>
+<div class="fn" id="lz4.xxhash32"><div class="sig">static def <b>xxhash32</b>(data: char[]?, seed: long) : long</div><p>xxHash32 of bytes (the checksum of the frame format)</p></div>
 </div>
 </section>
 <section class="type" id="lz4_compressor">
@@ -434,16 +434,16 @@ out.write_all(packer.write(piece));   ...   out.write_all(packer.finish());</pre
 <p>Input is gathered into blocks (1 MiB unless <code>block_size</code> says another: 64 KiB, 256 KiB, 1 MiB or 4 MiB); a block goes out when it is full, at flush() and at finish(). The frame carries a checksum of its content (<code>without_checksum</code> leaves it out) and, when asked, one for each block (<code>with_block_checksums</code>).</p>
 <h3>Functions</h3><div>
 <div class="fn" id="lz4_compressor.lz4_compressor"><div class="sig"><b>lz4_compressor</b>()</div></div>
-<div class="fn" id="lz4_compressor.lz4_compressor-2"><div class="sig"><b>lz4_compressor</b>(level: _int64)</div></div>
-<div class="fn" id="lz4_compressor.block_size"><div class="sig">def <b>block_size</b>(bytes: _int64) : self</div><p>the size of the blocks in bytes: 65536, 262144, 1048576 or 4194304</p></div>
-<div class="fn" id="lz4_compressor.bytes_in"><div class="sig">override def <b>bytes_in</b>() : _int64</div></div>
-<div class="fn" id="lz4_compressor.bytes_out"><div class="sig">override def <b>bytes_out</b>() : _int64</div></div>
-<div class="fn" id="lz4_compressor.finish"><div class="sig">override def <b>finish</b>() : _int8[]</div></div>
-<div class="fn" id="lz4_compressor.flush"><div class="sig">override def <b>flush</b>() : _int8[]</div></div>
+<div class="fn" id="lz4_compressor.lz4_compressor-2"><div class="sig"><b>lz4_compressor</b>(level: long)</div></div>
+<div class="fn" id="lz4_compressor.block_size"><div class="sig">def <b>block_size</b>(bytes: long) : self</div><p>the size of the blocks in bytes: 65536, 262144, 1048576 or 4194304</p></div>
+<div class="fn" id="lz4_compressor.bytes_in"><div class="sig">override def <b>bytes_in</b>() : long</div></div>
+<div class="fn" id="lz4_compressor.bytes_out"><div class="sig">override def <b>bytes_out</b>() : long</div></div>
+<div class="fn" id="lz4_compressor.finish"><div class="sig">override def <b>finish</b>() : char[]</div></div>
+<div class="fn" id="lz4_compressor.flush"><div class="sig">override def <b>flush</b>() : char[]</div></div>
 <div class="fn" id="lz4_compressor.is_finished"><div class="sig">override def <b>is_finished</b>() : bool</div></div>
 <div class="fn" id="lz4_compressor.with_block_checksums"><div class="sig">def <b>with_block_checksums</b>() : self</div></div>
 <div class="fn" id="lz4_compressor.without_checksum"><div class="sig">def <b>without_checksum</b>() : self</div></div>
-<div class="fn" id="lz4_compressor.write"><div class="sig">override def <b>write</b>(data: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="lz4_compressor.write"><div class="sig">override def <b>write</b>(data: char[]?) : char[]</div></div>
 </div>
 </section>
 <section class="type" id="lz4_decompressor">
@@ -455,16 +455,16 @@ foreach(piece in pieces) { out.put_bytes(unpacker.feed(piece)); }
 unpacker.finish();</pre></div>
 <p>Reads every frame one after the other (skippable frames are skipped); a block is decoded when all of it is here. Checks the checksums the frame has (content, blocks) and the content size when the frame states it. What follows the last frame and is no frame is <code>unused()</code>.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="lz4_decompressor.bytes_in"><div class="sig">override def <b>bytes_in</b>() : _int64</div></div>
-<div class="fn" id="lz4_decompressor.bytes_out"><div class="sig">override def <b>bytes_out</b>() : _int64</div></div>
-<div class="fn" id="lz4_decompressor.feed"><div class="sig">override def <b>feed</b>(data: _int8[]?) : _int8[]</div></div>
-<div class="fn" id="lz4_decompressor.finish"><div class="sig">override def <b>finish</b>() : _int8[]</div></div>
-<div class="fn" id="lz4_decompressor.frame_count"><div class="sig">def <b>frame_count</b>() : _int64</div></div>
+<div class="fn" id="lz4_decompressor.bytes_in"><div class="sig">override def <b>bytes_in</b>() : long</div></div>
+<div class="fn" id="lz4_decompressor.bytes_out"><div class="sig">override def <b>bytes_out</b>() : long</div></div>
+<div class="fn" id="lz4_decompressor.feed"><div class="sig">override def <b>feed</b>(data: char[]?) : char[]</div></div>
+<div class="fn" id="lz4_decompressor.finish"><div class="sig">override def <b>finish</b>() : char[]</div></div>
+<div class="fn" id="lz4_decompressor.frame_count"><div class="sig">def <b>frame_count</b>() : long</div></div>
 <div class="fn" id="lz4_decompressor.is_done"><div class="sig">override def <b>is_done</b>() : bool</div></div>
-<div class="fn" id="lz4_decompressor.limit"><div class="sig">def <b>limit</b>(most: _int64) : self</div></div>
-<div class="fn" id="lz4_decompressor.ratio"><div class="sig">def <b>ratio</b>(most: _int64) : self</div></div>
-<div class="fn" id="lz4_decompressor.unused"><div class="sig">override def <b>unused</b>() : _int8[]</div></div>
-<div class="fn" id="lz4_decompressor.with_dictionary"><div class="sig">def <b>with_dictionary</b>(bytes: _int8[]) : self</div><p>bytes that came before the data of the first blocks (for a frame made with a dictionary)</p></div>
+<div class="fn" id="lz4_decompressor.limit"><div class="sig">def <b>limit</b>(most: long) : self</div></div>
+<div class="fn" id="lz4_decompressor.ratio"><div class="sig">def <b>ratio</b>(most: long) : self</div></div>
+<div class="fn" id="lz4_decompressor.unused"><div class="sig">override def <b>unused</b>() : char[]</div></div>
+<div class="fn" id="lz4_decompressor.with_dictionary"><div class="sig">def <b>with_dictionary</b>(bytes: char[]) : self</div><p>bytes that came before the data of the first blocks (for a frame made with a dictionary)</p></div>
 </div>
 </section>
 <section class="type" id="native_compress">
@@ -481,14 +481,14 @@ unpacker.finish();</pre></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/stream.sharp">source</a></p>
 <p>counts what goes in and comes out of a decompressor and throws when a limit is crossed</p>
 <h3>Functions</h3><div>
-<div class="fn" id="output_guard.input"><div class="sig">def <b>input</b>() : _int64</div></div>
-<div class="fn" id="output_guard.limit"><div class="sig">def <b>limit</b>(most: _int64) : self</div><p>the most output bytes allowed (-1: no limit)</p></div>
-<div class="fn" id="output_guard.limit_value_of"><div class="sig">def <b>limit_value_of</b>() : _int64</div></div>
-<div class="fn" id="output_guard.output"><div class="sig">def <b>output</b>() : _int64</div></div>
-<div class="fn" id="output_guard.put_in"><div class="sig">def <b>put_in</b>(count: _int64)</div></div>
-<div class="fn" id="output_guard.put_out"><div class="sig">def <b>put_out</b>(count: _int64)</div><p><code>count</code> output bytes were made: count them, throw when this is more than allowed</p></div>
-<div class="fn" id="output_guard.ratio"><div class="sig">def <b>ratio</b>(most: _int64) : self</div><p>the most output bytes for each input byte (0: no limit); 65536 bytes of output are always allowed to begin with</p></div>
-<div class="fn" id="output_guard.room"><div class="sig">def <b>room</b>() : _int64</div><p>how many output bytes may still come before the limit (a large number when there is none)</p></div>
+<div class="fn" id="output_guard.input"><div class="sig">def <b>input</b>() : long</div></div>
+<div class="fn" id="output_guard.limit"><div class="sig">def <b>limit</b>(most: long) : self</div><p>the most output bytes allowed (-1: no limit)</p></div>
+<div class="fn" id="output_guard.limit_value_of"><div class="sig">def <b>limit_value_of</b>() : long</div></div>
+<div class="fn" id="output_guard.output"><div class="sig">def <b>output</b>() : long</div></div>
+<div class="fn" id="output_guard.put_in"><div class="sig">def <b>put_in</b>(count: long)</div></div>
+<div class="fn" id="output_guard.put_out"><div class="sig">def <b>put_out</b>(count: long)</div><p><code>count</code> output bytes were made: count them, throw when this is more than allowed</p></div>
+<div class="fn" id="output_guard.ratio"><div class="sig">def <b>ratio</b>(most: long) : self</div><p>the most output bytes for each input byte (0: no limit); 65536 bytes of output are always allowed to begin with</p></div>
+<div class="fn" id="output_guard.room"><div class="sig">def <b>room</b>() : long</div><p>how many output bytes may still come before the limit (a large number when there is none)</p></div>
 </div>
 </section>
 <section class="type" id="stream_compressor">
@@ -508,12 +508,12 @@ unpacker.finish();                                  // throws compress_exception
 <div class="code"><pre class="sharp">Java comparison: java.util.zip.DeflaterOutputStream / InflaterInputStream; Go: compress/flate&#x27;s NewWriter / NewReader;
 Python: zlib.compressobj / decompressobj.</pre></div>
 <h3>Functions</h3><div>
-<div class="fn" id="stream_compressor.bytes_in"><div class="sig">def <b>bytes_in</b>() : _int64</div><p>the bytes given to write() so far</p></div>
-<div class="fn" id="stream_compressor.bytes_out"><div class="sig">def <b>bytes_out</b>() : _int64</div><p>the compressed bytes given back so far</p></div>
-<div class="fn" id="stream_compressor.finish"><div class="sig">def <b>finish</b>() : _int8[]</div><p>end the stream: the last bytes (with the trailer and checksum the format has). Once only; nothing may be written after it</p></div>
-<div class="fn" id="stream_compressor.flush"><div class="sig">def <b>flush</b>() : _int8[]</div><p>make everything handed on so far readable by a decompressor, as far as the format allows; the bytes that are ready</p></div>
+<div class="fn" id="stream_compressor.bytes_in"><div class="sig">def <b>bytes_in</b>() : long</div><p>the bytes given to write() so far</p></div>
+<div class="fn" id="stream_compressor.bytes_out"><div class="sig">def <b>bytes_out</b>() : long</div><p>the compressed bytes given back so far</p></div>
+<div class="fn" id="stream_compressor.finish"><div class="sig">def <b>finish</b>() : char[]</div><p>end the stream: the last bytes (with the trailer and checksum the format has). Once only; nothing may be written after it</p></div>
+<div class="fn" id="stream_compressor.flush"><div class="sig">def <b>flush</b>() : char[]</div><p>make everything handed on so far readable by a decompressor, as far as the format allows; the bytes that are ready</p></div>
 <div class="fn" id="stream_compressor.is_finished"><div class="sig">def <b>is_finished</b>() : bool</div><p>was finish() called</p></div>
-<div class="fn" id="stream_compressor.write"><div class="sig">def <b>write</b>(data: _int8[]?) : _int8[]</div><p>hand on more bytes to compress; the compressed bytes that are ready (possibly none: the codec keeps some back to compress them better)</p></div>
+<div class="fn" id="stream_compressor.write"><div class="sig">def <b>write</b>(data: char[]?) : char[]</div><p>hand on more bytes to compress; the compressed bytes that are ready (possibly none: the codec keeps some back to compress them better)</p></div>
 </div>
 </section>
 <section class="type" id="stream_decompressor">
@@ -521,12 +521,12 @@ Python: zlib.compressobj / decompressobj.</pre></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/stream.sharp">source</a></p>
 
 <h3>Functions</h3><div>
-<div class="fn" id="stream_decompressor.bytes_in"><div class="sig">def <b>bytes_in</b>() : _int64</div><p>the bytes given to feed() so far</p></div>
-<div class="fn" id="stream_decompressor.bytes_out"><div class="sig">def <b>bytes_out</b>() : _int64</div><p>the decompressed bytes given back so far</p></div>
-<div class="fn" id="stream_decompressor.feed"><div class="sig">def <b>feed</b>(data: _int8[]?) : _int8[]</div><p>hand on more compressed bytes; the decompressed bytes that are ready (possibly none)</p></div>
-<div class="fn" id="stream_decompressor.finish"><div class="sig">def <b>finish</b>() : _int8[]</div><p>the data has ended: check that the stream is complete (throws compress_exception when it was cut off) and give what is left</p></div>
+<div class="fn" id="stream_decompressor.bytes_in"><div class="sig">def <b>bytes_in</b>() : long</div><p>the bytes given to feed() so far</p></div>
+<div class="fn" id="stream_decompressor.bytes_out"><div class="sig">def <b>bytes_out</b>() : long</div><p>the decompressed bytes given back so far</p></div>
+<div class="fn" id="stream_decompressor.feed"><div class="sig">def <b>feed</b>(data: char[]?) : char[]</div><p>hand on more compressed bytes; the decompressed bytes that are ready (possibly none)</p></div>
+<div class="fn" id="stream_decompressor.finish"><div class="sig">def <b>finish</b>() : char[]</div><p>the data has ended: check that the stream is complete (throws compress_exception when it was cut off) and give what is left</p></div>
 <div class="fn" id="stream_decompressor.is_done"><div class="sig">def <b>is_done</b>() : bool</div><p>is the stream complete (its trailer read, its checksum right)? More data after a complete stream is kept in <code>unused()</code></p></div>
-<div class="fn" id="stream_decompressor.unused"><div class="sig">def <b>unused</b>() : _int8[]</div><p>bytes that came after the end of the stream (the start of whatever follows it in a file or on a socket)</p></div>
+<div class="fn" id="stream_decompressor.unused"><div class="sig">def <b>unused</b>() : char[]</div><p>bytes that came after the end of the stream (the start of whatever follows it in a file or on a socket)</p></div>
 </div>
 </section>
 <section class="type" id="tar">
@@ -534,32 +534,32 @@ Python: zlib.compressobj / decompressobj.</pre></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/tar_extract.sharp">source</a></p>
 <p>TAR, the whole-archive functions (the pieces are tar_reader, tar_writer, tar_extractor)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="tar.decompressor_for"><div class="sig">static def <b>decompressor_for</b>(head: _int8[]?) : stream_decompressor?</div><p>the decompressor for data that begins with <code>head</code> (gzip, bzip2, zstd or lz4 by the magic number); null for plain tar</p></div>
-<div class="fn" id="tar.extract"><div class="sig">static def <b>extract</b>(data: _int8[]?, directory: string)</div><p>extract into the folder <code>directory</code> (made when it is not there) with the protections described in tar.sharp</p></div>
-<div class="fn" id="tar.extract-2"><div class="sig">static def <b>extract</b>(data: _int8[]?, directory: string, options: tar_extract_options)</div></div>
-<div class="fn" id="tar.extract_compressed"><div class="sig">static def <b>extract_compressed</b>(data: _int8[]?, directory: string, options: tar_extract_options)</div><p>extract the archive (compressed or not) that is the content of <code>data</code>, streaming through the decompressor</p></div>
+<div class="fn" id="tar.decompressor_for"><div class="sig">static def <b>decompressor_for</b>(head: char[]?) : stream_decompressor?</div><p>the decompressor for data that begins with <code>head</code> (gzip, bzip2, zstd or lz4 by the magic number); null for plain tar</p></div>
+<div class="fn" id="tar.extract"><div class="sig">static def <b>extract</b>(data: char[]?, directory: string)</div><p>extract into the folder <code>directory</code> (made when it is not there) with the protections described in tar.sharp</p></div>
+<div class="fn" id="tar.extract-2"><div class="sig">static def <b>extract</b>(data: char[]?, directory: string, options: tar_extract_options)</div></div>
+<div class="fn" id="tar.extract_compressed"><div class="sig">static def <b>extract_compressed</b>(data: char[]?, directory: string, options: tar_extract_options)</div><p>extract the archive (compressed or not) that is the content of <code>data</code>, streaming through the decompressor</p></div>
 <div class="fn" id="tar.extract_file"><div class="sig">static def <b>extract_file</b>(source: file, directory: string)</div><p>extract a <code>.tar</code>, <code>.tar.gz</code>, <code>.tar.bz2</code>, <code>.tar.zst</code> or <code>.tar.lz4</code> file into a folder. The file is read, decompressed and written in pieces of 64 KiB: memory stays small however large the archive is, and the limits of <code>options</code> (what a header says, before the content is read) stop a bomb.</p></div>
 <div class="fn" id="tar.extract_file-2"><div class="sig">static def <b>extract_file</b>(source: file, directory: string, options: tar_extract_options)</div></div>
 <div class="fn" id="tar.extract_gzip"><div class="sig">static def <b>extract_gzip</b>(source: file, directory: string)</div><p>the same for a gzip file (the name says what it is for; the format is found out anyway)</p></div>
-<div class="fn" id="tar.list_entries"><div class="sig">static def <b>list_entries</b>(data: _int8[]?) : list&lt;tar_entry&gt;</div><p>the entries only (names, sizes, kinds), with no content kept</p></div>
-<div class="fn" id="tar.pack"><div class="sig">static def <b>pack</b>(directory: file, prefix: string) : _int8[]</div><p>An archive of everything below <code>directory</code> (files and folders; the paths are relative to <code>directory</code> and begin with <code>prefix</code> when it is not empty). Times are kept; owners are not (uid and gid 0). Links are not followed: a symbolic link is read as what it points to, as the file system gives it.</p></div>
+<div class="fn" id="tar.list_entries"><div class="sig">static def <b>list_entries</b>(data: char[]?) : list&lt;tar_entry&gt;</div><p>the entries only (names, sizes, kinds), with no content kept</p></div>
+<div class="fn" id="tar.pack"><div class="sig">static def <b>pack</b>(directory: file, prefix: string) : char[]</div><p>An archive of everything below <code>directory</code> (files and folders; the paths are relative to <code>directory</code> and begin with <code>prefix</code> when it is not empty). Times are kept; owners are not (uid and gid 0). Links are not followed: a symbolic link is read as what it points to, as the file system gives it.</p></div>
 <div class="fn" id="tar.pack_gzip"><div class="sig">static def <b>pack_gzip</b>(directory: file, target: file)</div><p><code>pack</code> and gzip it into <code>target</code></p></div>
-<div class="fn" id="tar.read"><div class="sig">static def <b>read</b>(data: _int8[]?) : list&lt;tar_item&gt;</div><p>every entry of the archive with its content, in memory; the limits of <code>tar_limits</code> apply (8 GiB per entry is far too much to hold: lower <code>max_entry_size</code>)</p></div>
-<div class="fn" id="tar.read-2"><div class="sig">static def <b>read</b>(data: _int8[]?, limits: tar_limits) : list&lt;tar_item&gt;</div></div>
-<div class="fn" id="tar.read_compressed"><div class="sig">static def <b>read_compressed</b>(data: _int8[]?) : list&lt;tar_item&gt;</div><p>read an archive that may be compressed in any of the four ways; the DECOMPRESSED size is limited by <code>compress_limits.output</code></p></div>
-<div class="fn" id="tar.uncompressed"><div class="sig">static def <b>uncompressed</b>(data: _int8[]?, limit: _int64) : _int8[]</div><p>the archive is compressed: gzip, bzip2, zstd or lz4, found out by its first bytes, or not compressed at all; the decompressed bytes (at most <code>limit</code>, -1: no limit)</p></div>
+<div class="fn" id="tar.read"><div class="sig">static def <b>read</b>(data: char[]?) : list&lt;tar_item&gt;</div><p>every entry of the archive with its content, in memory; the limits of <code>tar_limits</code> apply (8 GiB per entry is far too much to hold: lower <code>max_entry_size</code>)</p></div>
+<div class="fn" id="tar.read-2"><div class="sig">static def <b>read</b>(data: char[]?, limits: tar_limits) : list&lt;tar_item&gt;</div></div>
+<div class="fn" id="tar.read_compressed"><div class="sig">static def <b>read_compressed</b>(data: char[]?) : list&lt;tar_item&gt;</div><p>read an archive that may be compressed in any of the four ways; the DECOMPRESSED size is limited by <code>compress_limits.output</code></p></div>
+<div class="fn" id="tar.uncompressed"><div class="sig">static def <b>uncompressed</b>(data: char[]?, limit: long) : char[]</div><p>the archive is compressed: gzip, bzip2, zstd or lz4, found out by its first bytes, or not compressed at all; the decompressed bytes (at most <code>limit</code>, -1: no limit)</p></div>
 </div>
 </section>
 <section class="type" id="tar_blocks">
 <h2><span class="kind">class</span> tar_blocks</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/tar.sharp">source</a></p>
 <p>the numbers and texts of a 512-byte header, and the checks on them</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>SIZE</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>SIZE</code></td><td><code>long</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="tar_blocks.checksums"><div class="sig">static def <b>checksums</b>(block: _int8[]) : _int64[]</div><p>the checksum of a header: the sum of its bytes with the checksum field read as spaces (as unsigned bytes; signed too, which old tars wrote)</p></div>
-<div class="fn" id="tar_blocks.is_zero"><div class="sig">static def <b>is_zero</b>(block: _int8[]) : bool</div><p>are all 512 bytes zero</p></div>
-<div class="fn" id="tar_blocks.number"><div class="sig">static def <b>number</b>(block: _int8[], from: _int64, length: _int64, what: string) : _int64</div><p>a number field: octal digits (spaces and 0 bytes around them) or, with the top bit of the first byte set, base 256</p></div>
-<div class="fn" id="tar_blocks.text"><div class="sig">static def <b>text</b>(block: _int8[], from: _int64, length: _int64) : string</div><p>a text field: the bytes up to the first 0</p></div>
+<div class="fn" id="tar_blocks.checksums"><div class="sig">static def <b>checksums</b>(block: char[]) : long[]</div></div>
+<div class="fn" id="tar_blocks.is_zero"><div class="sig">static def <b>is_zero</b>(block: char[]) : bool</div><p>are all 512 bytes zero</p></div>
+<div class="fn" id="tar_blocks.number"><div class="sig">static def <b>number</b>(block: char[], from: long, length: long, what: string) : long</div><p>a number field: octal digits (spaces and 0 bytes around them) or, with the top bit of the first byte set, base 256</p></div>
+<div class="fn" id="tar_blocks.text"><div class="sig">static def <b>text</b>(block: char[], from: long, length: long) : string</div><p>a text field: the bytes up to the first 0</p></div>
 </div>
 </section>
 <section class="type" id="tar_collector">
@@ -575,29 +575,29 @@ Python: zlib.compressobj / decompressobj.</pre></div>
 <h2><span class="kind">class</span> tar_entry</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/tar.sharp">source</a></p>
 <p>what one entry of an archive is: a header, as read or as written</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>FILE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>HARD_LINK</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>SYMLINK</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>CHARACTER_DEVICE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>BLOCK_DEVICE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>DIRECTORY</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>FIFO</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>OTHER</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>name</code></td><td><code>string</code></td><td>the path inside the archive, with <code>/</code> as separator (a folder ends without one)</td></tr><tr><td><code>kind</code></td><td><code>_int64</code></td><td>FILE, DIRECTORY, SYMLINK, HARD_LINK, CHARACTER_DEVICE, BLOCK_DEVICE, FIFO or OTHER</td></tr><tr><td><code>mode</code></td><td><code>_int64</code></td><td>the permission bits (0644 is 420, 0755 is 493)</td></tr><tr><td><code>size</code></td><td><code>_int64</code></td><td>the number of bytes of content (0 for everything but files)</td></tr><tr><td><code>mtime</code></td><td><code>_int64</code></td><td>the time of the last change, seconds since 1970</td></tr><tr><td><code>uid</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>gid</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>uname</code></td><td><code>string</code></td><td></td></tr><tr><td><code>gname</code></td><td><code>string</code></td><td></td></tr><tr><td><code>link_name</code></td><td><code>string</code></td><td>where a link points</td></tr><tr><td><code>device_major</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>device_minor</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>pax</code></td><td><code></code></td><td>the pax records that apply to this entry and that the library does not use itself (<code>comment</code>, <code>SCHILY.xattr.*</code>, ...)</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>FILE</code></td><td><code>long</code></td><td></td></tr><tr><td><code>HARD_LINK</code></td><td><code>long</code></td><td></td></tr><tr><td><code>SYMLINK</code></td><td><code>long</code></td><td></td></tr><tr><td><code>CHARACTER_DEVICE</code></td><td><code>long</code></td><td></td></tr><tr><td><code>BLOCK_DEVICE</code></td><td><code>long</code></td><td></td></tr><tr><td><code>DIRECTORY</code></td><td><code>long</code></td><td></td></tr><tr><td><code>FIFO</code></td><td><code>long</code></td><td></td></tr><tr><td><code>OTHER</code></td><td><code>long</code></td><td></td></tr><tr><td><code>name</code></td><td><code>string</code></td><td>the path inside the archive, with <code>/</code> as separator (a folder ends without one)</td></tr><tr><td><code>kind</code></td><td><code>long</code></td><td>FILE, DIRECTORY, SYMLINK, HARD_LINK, CHARACTER_DEVICE, BLOCK_DEVICE, FIFO or OTHER</td></tr><tr><td><code>mode</code></td><td><code>long</code></td><td>the permission bits (0644 is 420, 0755 is 493)</td></tr><tr><td><code>size</code></td><td><code>long</code></td><td>the number of bytes of content (0 for everything but files)</td></tr><tr><td><code>mtime</code></td><td><code>long</code></td><td>the time of the last change, seconds since 1970</td></tr><tr><td><code>uid</code></td><td><code>long</code></td><td></td></tr><tr><td><code>gid</code></td><td><code>long</code></td><td></td></tr><tr><td><code>uname</code></td><td><code>string</code></td><td></td></tr><tr><td><code>gname</code></td><td><code>string</code></td><td></td></tr><tr><td><code>link_name</code></td><td><code>string</code></td><td>where a link points</td></tr><tr><td><code>device_major</code></td><td><code>long</code></td><td></td></tr><tr><td><code>device_minor</code></td><td><code>long</code></td><td></td></tr><tr><td><code>pax</code></td><td><code></code></td><td>the pax records that apply to this entry and that the library does not use itself (<code>comment</code>, <code>SCHILY.xattr.*</code>, ...)</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="tar_entry.tar_entry"><div class="sig"><b>tar_entry</b>()</div></div>
-<div class="fn" id="tar_entry.tar_entry-2"><div class="sig"><b>tar_entry</b>(name: string, size: _int64)</div><p>an entry for a file of <code>size</code> bytes</p></div>
+<div class="fn" id="tar_entry.tar_entry-2"><div class="sig"><b>tar_entry</b>(name: string, size: long)</div><p>an entry for a file of <code>size</code> bytes</p></div>
 <div class="fn" id="tar_entry.directory"><div class="sig">static def <b>directory</b>(name: string) : tar_entry</div></div>
 <div class="fn" id="tar_entry.is_directory"><div class="sig">def <b>is_directory</b>() : bool</div></div>
 <div class="fn" id="tar_entry.is_file"><div class="sig">def <b>is_file</b>() : bool</div></div>
 <div class="fn" id="tar_entry.is_link"><div class="sig">def <b>is_link</b>() : bool</div></div>
 <div class="fn" id="tar_entry.is_symlink"><div class="sig">def <b>is_symlink</b>() : bool</div></div>
 <div class="fn" id="tar_entry.symlink"><div class="sig">static def <b>symlink</b>(name: string, target: string) : tar_entry</div></div>
-<div class="fn" id="tar_entry.with_mode"><div class="sig">def <b>with_mode</b>(permissions: _int64) : self</div></div>
+<div class="fn" id="tar_entry.with_mode"><div class="sig">def <b>with_mode</b>(permissions: long) : self</div></div>
 <div class="fn" id="tar_entry.with_names"><div class="sig">def <b>with_names</b>(user: string, group: string) : self</div></div>
-<div class="fn" id="tar_entry.with_owner"><div class="sig">def <b>with_owner</b>(user: _int64, group: _int64) : self</div></div>
-<div class="fn" id="tar_entry.with_time"><div class="sig">def <b>with_time</b>(seconds: _int64) : self</div></div>
+<div class="fn" id="tar_entry.with_owner"><div class="sig">def <b>with_owner</b>(user: long, group: long) : self</div></div>
+<div class="fn" id="tar_entry.with_time"><div class="sig">def <b>with_time</b>(seconds: long) : self</div></div>
 </div>
 </section>
 <section class="type" id="tar_event">
 <h2><span class="kind">class</span> tar_event</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/tar.sharp">source</a></p>
 <p>one thing the reader saw: an entry begins (ENTRY), a piece of its content (DATA), its content is complete (ENTRY_END), the archive ends (ARCHIVE_END)</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>ENTRY</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>DATA</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>ENTRY_END</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>ARCHIVE_END</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>entry</code></td><td><code>tar_entry?</code></td><td></td></tr><tr><td><code>data</code></td><td><code>_int8[]?</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>ENTRY</code></td><td><code>long</code></td><td></td></tr><tr><td><code>DATA</code></td><td><code>long</code></td><td></td></tr><tr><td><code>ENTRY_END</code></td><td><code>long</code></td><td></td></tr><tr><td><code>ARCHIVE_END</code></td><td><code>long</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>long</code></td><td></td></tr><tr><td><code>entry</code></td><td><code>tar_entry?</code></td><td></td></tr><tr><td><code>data</code></td><td><code>char[]?</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="tar_event.tar_event"><div class="sig"><b>tar_event</b>(kind: _int64, entry: tar_entry?, data: _int8[]?)</div></div>
+<div class="fn" id="tar_event.tar_event"><div class="sig"><b>tar_event</b>(kind: long, entry: tar_entry?, data: char[]?)</div></div>
 </div>
 </section>
 <section class="type" id="tar_exception">
@@ -638,8 +638,8 @@ tar.pack_gzip(new file(&quot;project&quot;), new file(&quot;project.tar.gz&quot;
 <div class="fn" id="tar_extract_options.sets_times"><div class="sig">def <b>sets_times</b>() : bool</div></div>
 <div class="fn" id="tar_extract_options.skip_special"><div class="sig">def <b>skip_special</b>() : self</div><p>links, devices and fifos are skipped without a word instead of throwing tar_unsafe_exception</p></div>
 <div class="fn" id="tar_extract_options.skips_special"><div class="sig">def <b>skips_special</b>() : bool</div></div>
-<div class="fn" id="tar_extract_options.strip"><div class="sig">def <b>strip</b>(count: _int64) : self</div><p>leave off the first <code>count</code> parts of every path (<code>tar --strip-components</code>)</p></div>
-<div class="fn" id="tar_extract_options.strip_count"><div class="sig">def <b>strip_count</b>() : _int64</div></div>
+<div class="fn" id="tar_extract_options.strip"><div class="sig">def <b>strip</b>(count: long) : self</div><p>leave off the first <code>count</code> parts of every path (<code>tar --strip-components</code>)</p></div>
+<div class="fn" id="tar_extract_options.strip_count"><div class="sig">def <b>strip_count</b>() : long</div></div>
 <div class="fn" id="tar_extract_options.without_executable_bit"><div class="sig">def <b>without_executable_bit</b>() : self</div><p>do not give files the executable bit the archive says they have</p></div>
 <div class="fn" id="tar_extract_options.without_times"><div class="sig">def <b>without_times</b>() : self</div><p>do not set the times of the files to the ones in the archive</p></div>
 </div>
@@ -662,22 +662,22 @@ foreach(event in reader.feed(piece)) { extractor.handle(event); }</pre></div>
 <h2><span class="kind">class</span> tar_item</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/tar.sharp">source</a></p>
 <p>an entry with its whole content (what tar.read gives)</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>entry</code></td><td><code>tar_entry</code></td><td></td></tr><tr><td><code>content</code></td><td><code>_int8[]</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>entry</code></td><td><code>tar_entry</code></td><td></td></tr><tr><td><code>content</code></td><td><code>char[]</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="tar_item.tar_item"><div class="sig"><b>tar_item</b>(entry: tar_entry, content: _int8[])</div></div>
+<div class="fn" id="tar_item.tar_item"><div class="sig"><b>tar_item</b>(entry: tar_entry, content: char[])</div></div>
 </div>
 </section>
 <section class="type" id="tar_limits">
 <h2><span class="kind">class</span> tar_limits</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/tar.sharp">source</a></p>
 <p>the limits of a read or an extraction; exceeding one throws compress_limit_exception</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>entries</code></td><td><code>_int64</code></td><td>the most entries in an archive: 1,000,000</td></tr><tr><td><code>entry_size</code></td><td><code>_int64</code></td><td>the most bytes in one entry: 8 GiB</td></tr><tr><td><code>total_size</code></td><td><code>_int64</code></td><td>the most bytes in all entries together: 64 GiB</td></tr><tr><td><code>path_length</code></td><td><code>_int64</code></td><td>the longest path of an entry in bytes: 4096</td></tr><tr><td><code>header_size</code></td><td><code>_int64</code></td><td>the most bytes of one pax or long-name header: 1 MiB</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>entries</code></td><td><code>long</code></td><td>the most entries in an archive: 1,000,000</td></tr><tr><td><code>entry_size</code></td><td><code>long</code></td><td>the most bytes in one entry: 8 GiB</td></tr><tr><td><code>total_size</code></td><td><code>long</code></td><td>the most bytes in all entries together: 64 GiB</td></tr><tr><td><code>path_length</code></td><td><code>long</code></td><td>the longest path of an entry in bytes: 4096</td></tr><tr><td><code>header_size</code></td><td><code>long</code></td><td>the most bytes of one pax or long-name header: 1 MiB</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="tar_limits.max_entries"><div class="sig">def <b>max_entries</b>(n: _int64) : self</div></div>
-<div class="fn" id="tar_limits.max_entry_size"><div class="sig">def <b>max_entry_size</b>(n: _int64) : self</div></div>
-<div class="fn" id="tar_limits.max_header_size"><div class="sig">def <b>max_header_size</b>(n: _int64) : self</div></div>
-<div class="fn" id="tar_limits.max_path_length"><div class="sig">def <b>max_path_length</b>(n: _int64) : self</div></div>
-<div class="fn" id="tar_limits.max_total_size"><div class="sig">def <b>max_total_size</b>(n: _int64) : self</div></div>
+<div class="fn" id="tar_limits.max_entries"><div class="sig">def <b>max_entries</b>(n: long) : self</div></div>
+<div class="fn" id="tar_limits.max_entry_size"><div class="sig">def <b>max_entry_size</b>(n: long) : self</div></div>
+<div class="fn" id="tar_limits.max_header_size"><div class="sig">def <b>max_header_size</b>(n: long) : self</div></div>
+<div class="fn" id="tar_limits.max_path_length"><div class="sig">def <b>max_path_length</b>(n: long) : self</div></div>
+<div class="fn" id="tar_limits.max_total_size"><div class="sig">def <b>max_total_size</b>(n: long) : self</div></div>
 </div>
 </section>
 <section class="type" id="tar_paths">
@@ -694,7 +694,7 @@ tar_paths.safe(&quot;C:/x&quot;, 0)                           // throws: a drive
 tar_paths.safe(&quot;a\\b&quot;, 0)                           // throws: a backslash (a separator on Windows)</pre></div>
 <p>Returns &quot;&quot; for a name that is nothing after the stripping (the folder itself, or an entry above the strip depth): skip it.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="tar_paths.safe"><div class="sig">static def <b>safe</b>(name: string, strip: _int64) : string</div></div>
+<div class="fn" id="tar_paths.safe"><div class="sig">static def <b>safe</b>(name: string, strip: long) : string</div></div>
 </div>
 </section>
 <section class="type" id="tar_reader">
@@ -710,9 +710,9 @@ foreach(piece in pieces) {
 reader.finish();                                    // throws when the archive was cut off</pre></div>
 <p>Pax and GNU extension headers are folded into the entry that follows: an event never shows an <code>x</code>, <code>g</code>, <code>L</code> or <code>K</code> header.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="tar_reader.bytes_in"><div class="sig">def <b>bytes_in</b>() : _int64</div><p>bytes held that belong to nothing (after the end of the archive)</p></div>
-<div class="fn" id="tar_reader.entry_count"><div class="sig">def <b>entry_count</b>() : _int64</div><p>how many entries were seen</p></div>
-<div class="fn" id="tar_reader.feed"><div class="sig">def <b>feed</b>(data: _int8[]?) : list&lt;tar_event&gt;</div><p>hand on more bytes; the events they complete</p></div>
+<div class="fn" id="tar_reader.bytes_in"><div class="sig">def <b>bytes_in</b>() : long</div><p>bytes held that belong to nothing (after the end of the archive)</p></div>
+<div class="fn" id="tar_reader.entry_count"><div class="sig">def <b>entry_count</b>() : long</div><p>how many entries were seen</p></div>
+<div class="fn" id="tar_reader.feed"><div class="sig">def <b>feed</b>(data: char[]?) : list&lt;tar_event&gt;</div><p>hand on more bytes; the events they complete</p></div>
 <div class="fn" id="tar_reader.finish"><div class="sig">def <b>finish</b>() : list&lt;tar_event&gt;</div><p>the data has ended: the events that remain (the end of the archive when it had no end marker); throws tar_exception when it was cut off</p></div>
 <div class="fn" id="tar_reader.is_done"><div class="sig">def <b>is_done</b>() : bool</div><p>has the end of the archive been seen</p></div>
 <div class="fn" id="tar_reader.limits"><div class="sig">def <b>limits</b>(value: tar_limits) : self</div></div>
@@ -741,16 +741,16 @@ out.write_all(writer.end_entry());                  // throws when the pieces di
 <p>The header is ustar when the entry fits it (a name of up to 100 bytes, or up to 255 split at a <code>/</code>; numbers that fit in octal). Else the entry gets a pax extended header with what does not fit (<code>path</code>, <code>linkpath</code>, <code>size</code>, <code>mtime</code>, <code>uid</code>, <code>gid</code>, <code>uname</code>, <code>gname</code>); <code>use_gnu_names()</code> writes long names in GNU&#x27;s way (an <code>L</code> / <code>K</code> entry) instead, which old tars read too. Entries made by one writer are reproducible: nothing in them is taken from the clock or the machine unless given.</p>
 <div class="code"><pre class="sharp">Java comparison: TarArchiveOutputStream (BIGNUMBER_POSIX, LONGFILE_POSIX); Python: tarfile.PAX_FORMAT; Go: tar.Writer.</pre></div>
 <h3>Functions</h3><div>
-<div class="fn" id="tar_writer.add_directory"><div class="sig">def <b>add_directory</b>(name: string) : _int8[]</div></div>
-<div class="fn" id="tar_writer.add_entry"><div class="sig">def <b>add_entry</b>(e: tar_entry) : _int8[]</div><p>an entry that has no content (a directory, a link, a device, a fifo)</p></div>
-<div class="fn" id="tar_writer.add_file"><div class="sig">def <b>add_file</b>(name: string, content: _int8[]) : _int8[]</div><p>a whole file: its header, its content, its padding</p></div>
-<div class="fn" id="tar_writer.add_file-2"><div class="sig">def <b>add_file</b>(name: string, content: _int8[], mode: _int64, mtime: _int64) : _int8[]</div></div>
-<div class="fn" id="tar_writer.add_symlink"><div class="sig">def <b>add_symlink</b>(name: string, target: string) : _int8[]</div></div>
-<div class="fn" id="tar_writer.begin"><div class="sig">def <b>begin</b>(e: tar_entry) : _int8[]</div><p>the header (and extended header) of an entry; then give its <code>size</code> bytes with data()</p></div>
-<div class="fn" id="tar_writer.bytes_out"><div class="sig">def <b>bytes_out</b>() : _int64</div><p>the bytes made so far (a finished archive is a multiple of 10240)</p></div>
-<div class="fn" id="tar_writer.data"><div class="sig">def <b>data</b>(piece: _int8[]?) : _int8[]</div><p>a piece of the content of the entry begun</p></div>
-<div class="fn" id="tar_writer.end_entry"><div class="sig">def <b>end_entry</b>() : _int8[]</div><p>the padding that ends the entry; throws when less content came than the entry&#x27;s size said</p></div>
-<div class="fn" id="tar_writer.finish"><div class="sig">def <b>finish</b>() : _int8[]</div><p>the end of the archive: two empty blocks, then zeros up to a multiple of 10240 bytes as GNU tar does</p></div>
+<div class="fn" id="tar_writer.add_directory"><div class="sig">def <b>add_directory</b>(name: string) : char[]</div></div>
+<div class="fn" id="tar_writer.add_entry"><div class="sig">def <b>add_entry</b>(e: tar_entry) : char[]</div><p>an entry that has no content (a directory, a link, a device, a fifo)</p></div>
+<div class="fn" id="tar_writer.add_file"><div class="sig">def <b>add_file</b>(name: string, content: char[]) : char[]</div><p>a whole file: its header, its content, its padding</p></div>
+<div class="fn" id="tar_writer.add_file-2"><div class="sig">def <b>add_file</b>(name: string, content: char[], mode: long, mtime: long) : char[]</div></div>
+<div class="fn" id="tar_writer.add_symlink"><div class="sig">def <b>add_symlink</b>(name: string, target: string) : char[]</div></div>
+<div class="fn" id="tar_writer.begin"><div class="sig">def <b>begin</b>(e: tar_entry) : char[]</div><p>the header (and extended header) of an entry; then give its <code>size</code> bytes with data()</p></div>
+<div class="fn" id="tar_writer.bytes_out"><div class="sig">def <b>bytes_out</b>() : long</div><p>the bytes made so far (a finished archive is a multiple of 10240)</p></div>
+<div class="fn" id="tar_writer.data"><div class="sig">def <b>data</b>(piece: char[]?) : char[]</div><p>a piece of the content of the entry begun</p></div>
+<div class="fn" id="tar_writer.end_entry"><div class="sig">def <b>end_entry</b>() : char[]</div><p>the padding that ends the entry; throws when less content came than the entry&#x27;s size said</p></div>
+<div class="fn" id="tar_writer.finish"><div class="sig">def <b>finish</b>() : char[]</div><p>the end of the archive: two empty blocks, then zeros up to a multiple of 10240 bytes as GNU tar does</p></div>
 <div class="fn" id="tar_writer.use_gnu_names"><div class="sig">def <b>use_gnu_names</b>() : self</div><p>write long names as GNU <code>L</code> / <code>K</code> entries and not as pax headers</p></div>
 </div>
 </section>
@@ -760,8 +760,8 @@ out.write_all(writer.end_entry());                  // throws when the pieces di
 <p>xxHash32 over bytes that come in pieces (the checksum of LZ4 frames)</p>
 <h3>Functions</h3><div>
 <div class="fn" id="xxhash32_running.xxhash32_running"><div class="sig"><b>xxhash32_running</b>()</div></div>
-<div class="fn" id="xxhash32_running.update"><div class="sig">def <b>update</b>(data: _int8[]?)</div></div>
-<div class="fn" id="xxhash32_running.value"><div class="sig">def <b>value</b>() : _int64</div></div>
+<div class="fn" id="xxhash32_running.update"><div class="sig">def <b>update</b>(data: char[]?)</div></div>
+<div class="fn" id="xxhash32_running.value"><div class="sig">def <b>value</b>() : long</div></div>
 </div>
 </section>
 <section class="type" id="zip_archive">
@@ -769,17 +769,17 @@ out.write_all(writer.end_entry());                  // throws when the pieces di
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/zip.sharp">source</a></p>
 
 <h3>Functions</h3><div>
-<div class="fn" id="zip_archive.entry_at"><div class="sig">def <b>entry_at</b>(index: _int64) : zip_entry</div></div>
-<div class="fn" id="zip_archive.extract_all"><div class="sig">def <b>extract_all</b>(folder: string) : _int64</div><p>unpack every file into <code>folder</code> (made when it is not there). Returns how many files were written.</p></div>
+<div class="fn" id="zip_archive.entry_at"><div class="sig">def <b>entry_at</b>(index: long) : zip_entry</div></div>
+<div class="fn" id="zip_archive.extract_all"><div class="sig">def <b>extract_all</b>(folder: string) : long</div><p>unpack every file into <code>folder</code> (made when it is not there). Returns how many files were written.</p></div>
 <div class="fn" id="zip_archive.find"><div class="sig">def <b>find</b>(name: string) : zip_entry?</div></div>
 <div class="fn" id="zip_archive.has"><div class="sig">def <b>has</b>(name: string) : bool</div></div>
 <div class="fn" id="zip_archive.names"><div class="sig">def <b>names</b>() : list&lt;string&gt;</div><p>the names of the files and folders, in the archive&#x27;s order</p></div>
-<div class="fn" id="zip_archive.of_bytes"><div class="sig">static def <b>of_bytes</b>(data: _int8[]?) : zip_archive</div><p>an archive that is in memory already (a download)</p></div>
+<div class="fn" id="zip_archive.of_bytes"><div class="sig">static def <b>of_bytes</b>(data: char[]?) : zip_archive</div><p>an archive that is in memory already (a download)</p></div>
 <div class="fn" id="zip_archive.open"><div class="sig">static def <b>open</b>(source: file) : zip_archive</div></div>
-<div class="fn" id="zip_archive.read"><div class="sig">def <b>read</b>(name: string) : _int8[]</div><p>the content of a file of the archive. Throws io_exception when it has no such file.</p></div>
-<div class="fn" id="zip_archive.read_entry"><div class="sig">def <b>read_entry</b>(entry: zip_entry) : _int8[]</div></div>
+<div class="fn" id="zip_archive.read"><div class="sig">def <b>read</b>(name: string) : char[]</div><p>the content of a file of the archive. Throws io_exception when it has no such file.</p></div>
+<div class="fn" id="zip_archive.read_entry"><div class="sig">def <b>read_entry</b>(entry: zip_entry) : char[]</div></div>
 <div class="fn" id="zip_archive.read_text"><div class="sig">def <b>read_text</b>(name: string) : string</div></div>
-<div class="fn" id="zip_archive.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many entries the archive has (folders count)</p></div>
+<div class="fn" id="zip_archive.size"><div class="sig">def <b>size</b>() : long</div><p>how many entries the archive has (folders count)</p></div>
 </div>
 </section>
 <section class="type" id="zip_builder">
@@ -788,12 +788,12 @@ out.write_all(writer.end_entry());                  // throws when the pieces di
 
 <h3>Functions</h3><div>
 <div class="fn" id="zip_builder.add"><div class="sig">def <b>add</b>(name: string, text: string) : zip_builder</div><p>a file with this text as its content</p></div>
-<div class="fn" id="zip_builder.add_bytes"><div class="sig">def <b>add_bytes</b>(name: string, content: _int8[]?) : zip_builder</div><p>a file with these bytes as its content. A name that is in the archive already is replaced.</p></div>
+<div class="fn" id="zip_builder.add_bytes"><div class="sig">def <b>add_bytes</b>(name: string, content: char[]?) : zip_builder</div><p>a file with these bytes as its content. A name that is in the archive already is replaced.</p></div>
 <div class="fn" id="zip_builder.add_file"><div class="sig">def <b>add_file</b>(name: string, source: file) : zip_builder</div><p>a file of the disk, under <code>name</code> in the archive. Throws io_exception when it is not there.</p></div>
 <div class="fn" id="zip_builder.add_folder"><div class="sig">def <b>add_folder</b>(name: string) : zip_builder</div><p>an (empty) folder</p></div>
-<div class="fn" id="zip_builder.bytes"><div class="sig">def <b>bytes</b>() : _int8[]</div><p>the archive, as the bytes of a .zip file</p></div>
+<div class="fn" id="zip_builder.bytes"><div class="sig">def <b>bytes</b>() : char[]</div><p>the archive, as the bytes of a .zip file</p></div>
 <div class="fn" id="zip_builder.save"><div class="sig">def <b>save</b>(target: file)</div><p>write the archive to a file (made, or replaced)</p></div>
-<div class="fn" id="zip_builder.size"><div class="sig">def <b>size</b>() : _int64</div></div>
+<div class="fn" id="zip_builder.size"><div class="sig">def <b>size</b>() : long</div></div>
 </div>
 </section>
 <section class="type" id="zip_entry">
@@ -816,7 +816,7 @@ made.save(new file(&quot;release.zip&quot;));</pre></div>
 <p>extract_all refuses a name that would land outside the folder it is given (&quot;../../etc/passwd&quot;): an archive from somewhere else cannot write where it pleases.</p>
 <p>An archive is read into memory whole and built there: fine for the megabytes archives usually are, not for gigabytes. Not read: archives with passwords, the &quot;zip64&quot; form for files over 4 GB, and compression other than deflate (which is what every zip tool writes by default).</p>
 <div class="code"><pre class="sharp">Java comparison: java.util.zip.ZipFile and ZipOutputStream; Python: zipfile.ZipFile.</pre></div>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>size</code></td><td><code>_int64</code></td><td>the file&#x27;s size, unpacked</td></tr><tr><td><code>packed_size</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>is_folder</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>method</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>checksum</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>header_at</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>data</code></td><td><code>_int8[]?</code></td><td>(zip_builder: the packed bytes)</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>size</code></td><td><code>long</code></td><td>the file&#x27;s size, unpacked</td></tr><tr><td><code>packed_size</code></td><td><code>long</code></td><td></td></tr><tr><td><code>is_folder</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>method</code></td><td><code>long</code></td><td></td></tr><tr><td><code>checksum</code></td><td><code>long</code></td><td></td></tr><tr><td><code>header_at</code></td><td><code>long</code></td><td></td></tr><tr><td><code>data</code></td><td><code>char[]?</code></td><td>(zip_builder: the packed bytes)</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="zip_entry.zip_entry"><div class="sig"><b>zip_entry</b>(name: string)</div></div>
 </div>
@@ -826,8 +826,8 @@ made.save(new file(&quot;release.zip&quot;));</pre></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/compress/gzip.sharp">source</a></p>
 
 <h3>Functions</h3><div>
-<div class="fn" id="zlib.compress"><div class="sig">static def <b>compress</b>(data: _int8[]?) : _int8[]</div></div>
-<div class="fn" id="zlib.decompress"><div class="sig">static def <b>decompress</b>(data: _int8[]?) : _int8[]</div><p>decompress zlib data; throws compress_limit_exception when the result would be more than <code>compress_limits.output</code> bytes</p></div>
+<div class="fn" id="zlib.compress"><div class="sig">static def <b>compress</b>(data: char[]?) : char[]</div></div>
+<div class="fn" id="zlib.decompress"><div class="sig">static def <b>decompress</b>(data: char[]?) : char[]</div><p>decompress zlib data; throws compress_limit_exception when the result would be more than <code>compress_limits.output</code> bytes</p></div>
 </div>
 </section>
 <section class="type" id="zstd">
@@ -849,21 +849,21 @@ same := zstd.decompress(small, compress_limits.output, dictionary);</pre></div>
 <p>GUARDS. The one-shot decompress stops at <code>compress_limits.output</code> bytes (a frame that says it holds more is refused before a byte is made) and the stream form can be given <code>limit</code> / <code>ratio</code>. A frame that asks for a window of memory larger than <code>compress_limits.zstd_window</code> (64 MiB) is refused too - a few header bytes can ask for gigabytes.</p>
 <p>The compression itself is the C library libzstd 1.5.7 (BSD licence) in the VM&#x27;s native library; what is here is the API around it. A VM without the native library throws compress_exception from every call.</p>
 <div class="code"><pre class="sharp">Java comparison: zstd-jni&#x27;s Zstd / ZstdOutputStream; Python: compression.zstd (3.14), zstandard; Go: klauspost/compress/zstd.</pre></div>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>DEFAULT_LEVEL</code></td><td><code>_int64</code></td><td>the level used when none is given</td></tr><tr><td><code>MIN_LEVEL</code></td><td><code>_int64</code></td><td>the lowest level (the fastest, least compression) and the highest (22)</td></tr><tr><td><code>MAX_LEVEL</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>MAGIC</code></td><td><code>_int64</code></td><td>the first four bytes of a frame, as a number (little endian)</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>DEFAULT_LEVEL</code></td><td><code>long</code></td><td>the level used when none is given</td></tr><tr><td><code>MIN_LEVEL</code></td><td><code>long</code></td><td>the lowest level (the fastest, least compression) and the highest (22)</td></tr><tr><td><code>MAX_LEVEL</code></td><td><code>long</code></td><td></td></tr><tr><td><code>MAGIC</code></td><td><code>long</code></td><td>the first four bytes of a frame, as a number (little endian)</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="zstd.check_level"><div class="sig">static def <b>check_level</b>(level: _int64)</div></div>
-<div class="fn" id="zstd.compress"><div class="sig">static def <b>compress</b>(data: _int8[]?) : _int8[]</div></div>
-<div class="fn" id="zstd.compress-2"><div class="sig">static def <b>compress</b>(data: _int8[]?, level: _int64) : _int8[]</div></div>
-<div class="fn" id="zstd.compress-3"><div class="sig">static def <b>compress</b>(data: _int8[]?, level: _int64, dictionary: _int8[]?) : _int8[]</div><p><code>dictionary</code>: bytes the decompressor has too (null: none); <code>checksum</code>: write a checksum of the content into the frame (damaged data is then noticed)</p></div>
-<div class="fn" id="zstd.compress-4"><div class="sig">static def <b>compress</b>(data: _int8[]?, level: _int64, dictionary: _int8[]?, checksum: bool) : _int8[]</div></div>
+<div class="fn" id="zstd.check_level"><div class="sig">static def <b>check_level</b>(level: long)</div></div>
+<div class="fn" id="zstd.compress"><div class="sig">static def <b>compress</b>(data: char[]?) : char[]</div></div>
+<div class="fn" id="zstd.compress-2"><div class="sig">static def <b>compress</b>(data: char[]?, level: long) : char[]</div></div>
+<div class="fn" id="zstd.compress-3"><div class="sig">static def <b>compress</b>(data: char[]?, level: long, dictionary: char[]?) : char[]</div><p><code>dictionary</code>: bytes the decompressor has too (null: none); <code>checksum</code>: write a checksum of the content into the frame (damaged data is then noticed)</p></div>
+<div class="fn" id="zstd.compress-4"><div class="sig">static def <b>compress</b>(data: char[]?, level: long, dictionary: char[]?, checksum: bool) : char[]</div></div>
 <div class="fn" id="zstd.compress_file"><div class="sig">static def <b>compress_file</b>(source: file, target: file)</div></div>
-<div class="fn" id="zstd.compress_text"><div class="sig">static def <b>compress_text</b>(text: string) : _int8[]</div></div>
-<div class="fn" id="zstd.decompress"><div class="sig">static def <b>decompress</b>(data: _int8[]?) : _int8[]</div><p>decompress one or more frames; at most <code>compress_limits.output</code> bytes (compress_limit_exception)</p></div>
-<div class="fn" id="zstd.decompress-2"><div class="sig">static def <b>decompress</b>(data: _int8[]?, limit: _int64) : _int8[]</div><p>at most <code>limit</code> bytes of result (-1: no limit)</p></div>
-<div class="fn" id="zstd.decompress-3"><div class="sig">static def <b>decompress</b>(data: _int8[]?, limit: _int64, dictionary: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="zstd.compress_text"><div class="sig">static def <b>compress_text</b>(text: string) : char[]</div></div>
+<div class="fn" id="zstd.decompress"><div class="sig">static def <b>decompress</b>(data: char[]?) : char[]</div><p>decompress one or more frames; at most <code>compress_limits.output</code> bytes (compress_limit_exception)</p></div>
+<div class="fn" id="zstd.decompress-2"><div class="sig">static def <b>decompress</b>(data: char[]?, limit: long) : char[]</div><p>at most <code>limit</code> bytes of result (-1: no limit)</p></div>
+<div class="fn" id="zstd.decompress-3"><div class="sig">static def <b>decompress</b>(data: char[]?, limit: long, dictionary: char[]?) : char[]</div></div>
 <div class="fn" id="zstd.decompress_file"><div class="sig">static def <b>decompress_file</b>(source: file, target: file)</div></div>
-<div class="fn" id="zstd.decompress_text"><div class="sig">static def <b>decompress_text</b>(data: _int8[]?) : string</div></div>
-<div class="fn" id="zstd.is_zstd"><div class="sig">static def <b>is_zstd</b>(data: _int8[]?) : bool</div><p>does the data start with a zstd frame (or a skippable one)</p></div>
+<div class="fn" id="zstd.decompress_text"><div class="sig">static def <b>decompress_text</b>(data: char[]?) : string</div></div>
+<div class="fn" id="zstd.is_zstd"><div class="sig">static def <b>is_zstd</b>(data: char[]?) : bool</div><p>does the data start with a zstd frame (or a skippable one)</p></div>
 <div class="fn" id="zstd.version"><div class="sig">static def <b>version</b>() : string</div><p>the version of libzstd inside the VM as text (&quot;1.5.7&quot;)</p></div>
 <div class="fn" id="zstd.zstd_message"><div class="sig">static def <b>zstd_message</b>(found: native_answer) : string</div><p>the text the native library gave with a failure</p></div>
 </div>
@@ -878,15 +878,15 @@ out.write_all(packer.write(piece));   ...   out.write_all(packer.finish());</pre
 <p>With a dictionary (<code>with_dictionary</code>, before the first write) the frame names it and the decompressor needs the same.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="zstd_compressor.zstd_compressor"><div class="sig"><b>zstd_compressor</b>()</div></div>
-<div class="fn" id="zstd_compressor.zstd_compressor-2"><div class="sig"><b>zstd_compressor</b>(level: _int64)</div></div>
-<div class="fn" id="zstd_compressor.bytes_in"><div class="sig">override def <b>bytes_in</b>() : _int64</div></div>
-<div class="fn" id="zstd_compressor.bytes_out"><div class="sig">override def <b>bytes_out</b>() : _int64</div></div>
-<div class="fn" id="zstd_compressor.finish"><div class="sig">override def <b>finish</b>() : _int8[]</div></div>
-<div class="fn" id="zstd_compressor.flush"><div class="sig">override def <b>flush</b>() : _int8[]</div></div>
+<div class="fn" id="zstd_compressor.zstd_compressor-2"><div class="sig"><b>zstd_compressor</b>(level: long)</div></div>
+<div class="fn" id="zstd_compressor.bytes_in"><div class="sig">override def <b>bytes_in</b>() : long</div></div>
+<div class="fn" id="zstd_compressor.bytes_out"><div class="sig">override def <b>bytes_out</b>() : long</div></div>
+<div class="fn" id="zstd_compressor.finish"><div class="sig">override def <b>finish</b>() : char[]</div></div>
+<div class="fn" id="zstd_compressor.flush"><div class="sig">override def <b>flush</b>() : char[]</div></div>
 <div class="fn" id="zstd_compressor.is_finished"><div class="sig">override def <b>is_finished</b>() : bool</div></div>
-<div class="fn" id="zstd_compressor.with_dictionary"><div class="sig">def <b>with_dictionary</b>(bytes: _int8[]) : self</div><p>bytes the decompressor has too; before the first write</p></div>
+<div class="fn" id="zstd_compressor.with_dictionary"><div class="sig">def <b>with_dictionary</b>(bytes: char[]) : self</div><p>bytes the decompressor has too; before the first write</p></div>
 <div class="fn" id="zstd_compressor.without_checksum"><div class="sig">def <b>without_checksum</b>() : self</div><p>no checksum of the content in the frame (4 bytes less, and damage goes unnoticed)</p></div>
-<div class="fn" id="zstd_compressor.write"><div class="sig">override def <b>write</b>(data: _int8[]?) : _int8[]</div></div>
+<div class="fn" id="zstd_compressor.write"><div class="sig">override def <b>write</b>(data: char[]?) : char[]</div></div>
 </div>
 </section>
 <section class="type" id="zstd_decompressor">
@@ -898,17 +898,17 @@ foreach(piece in pieces) { out.put_bytes(unpacker.feed(piece)); }
 unpacker.finish();</pre></div>
 <p>Reads every frame in the data, one after the other; skippable frames are skipped. The memory a frame needs is taken once its header is read (and refused when the frame asks for more than <code>max_window</code>, 64 MiB unless changed). Bytes that follow the last frame and are not a frame are kept in <code>unused()</code>. Checksums of frames that have one are checked: damage throws compress_exception. Finishing before a frame is complete throws it too.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="zstd_decompressor.bytes_in"><div class="sig">override def <b>bytes_in</b>() : _int64</div></div>
-<div class="fn" id="zstd_decompressor.bytes_out"><div class="sig">override def <b>bytes_out</b>() : _int64</div></div>
-<div class="fn" id="zstd_decompressor.feed"><div class="sig">override def <b>feed</b>(data: _int8[]?) : _int8[]</div></div>
-<div class="fn" id="zstd_decompressor.finish"><div class="sig">override def <b>finish</b>() : _int8[]</div></div>
-<div class="fn" id="zstd_decompressor.frame_count"><div class="sig">def <b>frame_count</b>() : _int64</div><p>how many frames were read completely</p></div>
+<div class="fn" id="zstd_decompressor.bytes_in"><div class="sig">override def <b>bytes_in</b>() : long</div></div>
+<div class="fn" id="zstd_decompressor.bytes_out"><div class="sig">override def <b>bytes_out</b>() : long</div></div>
+<div class="fn" id="zstd_decompressor.feed"><div class="sig">override def <b>feed</b>(data: char[]?) : char[]</div></div>
+<div class="fn" id="zstd_decompressor.finish"><div class="sig">override def <b>finish</b>() : char[]</div></div>
+<div class="fn" id="zstd_decompressor.frame_count"><div class="sig">def <b>frame_count</b>() : long</div><p>how many frames were read completely</p></div>
 <div class="fn" id="zstd_decompressor.is_done"><div class="sig">override def <b>is_done</b>() : bool</div></div>
-<div class="fn" id="zstd_decompressor.limit"><div class="sig">def <b>limit</b>(most: _int64) : self</div></div>
-<div class="fn" id="zstd_decompressor.max_window"><div class="sig">def <b>max_window</b>(bytes: _int64) : self</div><p>the largest window a frame may ask for, in bytes</p></div>
-<div class="fn" id="zstd_decompressor.ratio"><div class="sig">def <b>ratio</b>(most: _int64) : self</div></div>
-<div class="fn" id="zstd_decompressor.unused"><div class="sig">override def <b>unused</b>() : _int8[]</div></div>
-<div class="fn" id="zstd_decompressor.with_dictionary"><div class="sig">def <b>with_dictionary</b>(bytes: _int8[]) : self</div></div>
+<div class="fn" id="zstd_decompressor.limit"><div class="sig">def <b>limit</b>(most: long) : self</div></div>
+<div class="fn" id="zstd_decompressor.max_window"><div class="sig">def <b>max_window</b>(bytes: long) : self</div><p>the largest window a frame may ask for, in bytes</p></div>
+<div class="fn" id="zstd_decompressor.ratio"><div class="sig">def <b>ratio</b>(most: long) : self</div></div>
+<div class="fn" id="zstd_decompressor.unused"><div class="sig">override def <b>unused</b>() : char[]</div></div>
+<div class="fn" id="zstd_decompressor.with_dictionary"><div class="sig">def <b>with_dictionary</b>(bytes: char[]) : self</div></div>
 </div>
 </section>
     </main>

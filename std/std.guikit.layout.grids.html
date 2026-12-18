@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -108,7 +108,7 @@
 <p class="meta"><code>base widget : behavior</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/layout/grids/grid.sharp">source</a></p>
 <p>grid - children in equal columns, filling row after row.</p>
 <div class="code"><pre class="sharp">grid(3) {                                  // always three columns
-    for(i : _int64 = 0; i &lt; count; i++) { photo_card(i); }
+    for(i : long = 0; i &lt; count; i++) { photo_card(i); }
 }.gap(12)</pre></div>
 <div class="code"><pre class="sharp">grid_fit(160) { ... }.gap(12)              // as many columns as fit, each at least 160 wide</pre></div>
 <p>Every column is the same width: the grid&#x27;s width, less the gaps, split evenly. Children in the same row are made the same height (the tallest one&#x27;s), so a row of cards lines up. The grid is as tall as its rows.</p>
@@ -117,13 +117,13 @@
 <p>HOW THE COLUMN COUNT IS FOUND for grid_fit (the rule Compose&#x27;s GridCells.Adaptive uses): with gaps of g between cells of at least m, n cells need n*m + (n-1)*g, so the most that fit in width w is (w + g) / (m + g), rounded down - and never fewer than one.</p>
 <p>A grid inside a scroller scrolls like anything else. It lays out ALL its children; it is not yet a &quot;lazy&quot; grid that only builds what is visible. (Android: GridLayout / RecyclerView with a GridLayoutManager. Compose: LazyVerticalGrid. CSS: display: grid with repeat(auto-fill, minmax()).)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="grid.grid"><div class="sig"><b>grid</b>(across: _int64, least: decimal)</div></div>
+<div class="fn" id="grid.grid"><div class="sig"><b>grid</b>(across: long, least: double)</div></div>
 <div class="fn" id="grid.add"><div class="sig">def <b>add</b>(child: element) : grid</div><p>put a widget (or one of your composables) into the next free cell</p></div>
 <div class="fn" id="grid.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
 <div class="fn" id="grid.content"><div class="sig">def <b>content</b>(block: ()()) : grid</div><p>the nested way to fill the grid: every widget made in the block takes the next cell (scope.sharp)</p></div>
-<div class="fn" id="grid.gap"><div class="sig">def <b>gap</b>(pixels: decimal) : grid</div><p>room between the cells, both ways, in pixels</p></div>
+<div class="fn" id="grid.gap"><div class="sig">def <b>gap</b>(pixels: double) : grid</div><p>room between the cells, both ways, in pixels</p></div>
 <div class="fn" id="grid.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="grid.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="grid.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="grid.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
 </div>
 </section>

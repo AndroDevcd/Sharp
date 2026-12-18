@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html" aria-current="page">Guide</a>
@@ -66,16 +66,16 @@
 
 class player {
     name : string;
-    const lives : _int64 = 3;
-    private points : _int64 = 0;
-    best : _int64? = null;                          // a number that may be null
+    const lives : long = 3;
+    private points : long = 0;
+    best : long? = null;                          // a number that may be null
     team : list&lt;string&gt; = new list&lt;string&gt;();       // cannot be null, so it is given a value
     friend : player? = null;                        // may be missing
     excuse coach : player;                          // set later
 
     player(name: string) { self-&gt;name = name; }
 
-    def score(more: _int64) : self { points += more; return self; }
+    def score(more: long) : self { points += more; return self; }
 
     def finish() : self {
         if(points &gt; (best ?: 0)) { best = points; }
@@ -110,14 +110,14 @@ one more would be 43
 friend: nobody
 !! on null throws</pre></div>
 <p>What that used:</p>
-<div class="scroll"><table class="cmds"><tr><th></th><th></th></tr><tr><td><code>best : _int64? = null</code></td><td>a number that may be null. The same for <code>decimal?</code>, <code>bool?</code> and the other number types.</td></tr><tr><td><code>best ?: 0</code>, <code>best!!</code>, <code>with(best) as n { }</code></td><td>it is used like any value that may be null. Inside the <code>with</code> block, <code>n</code> is the plain number.</td></tr><tr><td><code>x!!</code></td><td>throws <code>nullptr_exception</code> when <code>x</code> is null</td></tr><tr><td><code>team : list&lt;string&gt; = ...</code></td><td>a field that cannot be null must be given a value: where it is declared, in an <code>init { }</code> block, or in every constructor</td></tr><tr><td><code>friend : player? = null</code></td><td>a field that may be missing</td></tr><tr><td><code>excuse coach : player</code></td><td>a field that is set later. The compiler does not ask for its value.</td></tr><tr><td><code>def score(...) : self</code></td><td>the function returns the object it was called on, so calls chain: <code>ada.score(40).score(2)</code></td></tr><tr><td><code>const lives</code></td><td>keeps its value: giving it a new one is an error</td></tr><tr><td><code>private points</code></td><td>only the class itself can use it. <code>protected</code> also lets the classes based on it.</td></tr></table></div>
+<div class="scroll"><table class="cmds"><tr><th></th><th></th></tr><tr><td><code>best : long? = null</code></td><td>a number that may be null. The same for <code>double?</code>, <code>bool?</code> and the other number types.</td></tr><tr><td><code>best ?: 0</code>, <code>best!!</code>, <code>with(best) as n { }</code></td><td>it is used like any value that may be null. Inside the <code>with</code> block, <code>n</code> is the plain number.</td></tr><tr><td><code>x!!</code></td><td>throws <code>nullptr_exception</code> when <code>x</code> is null</td></tr><tr><td><code>team : list&lt;string&gt; = ...</code></td><td>a field that cannot be null must be given a value: where it is declared, in an <code>init { }</code> block, or in every constructor</td></tr><tr><td><code>friend : player? = null</code></td><td>a field that may be missing</td></tr><tr><td><code>excuse coach : player</code></td><td>a field that is set later. The compiler does not ask for its value.</td></tr><tr><td><code>def score(...) : self</code></td><td>the function returns the object it was called on, so calls chain: <code>ada.score(40).score(2)</code></td></tr><tr><td><code>const lives</code></td><td>keeps its value: giving it a new one is an error</td></tr><tr><td><code>private points</code></td><td>only the class itself can use it. <code>protected</code> also lets the classes based on it.</td></tr></table></div>
 <p>The compiler holds you to these. This program is refused:</p>
 <div class="code"><pre class="sharp">mod app;
 
 class engine { }
 
 class car {
-    const wheels : _int64 = 4;
+    const wheels : long = 4;
     private key : string = &quot;secret&quot;;
     motor : engine;
 

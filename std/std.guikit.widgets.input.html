@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -118,7 +118,7 @@ button(&quot;Delete&quot;, modifier().enable(can_delete.value)) { remove(item); 
 <div class="fn" id="button.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
 <div class="fn" id="button.danger"><div class="sig">def <b>danger</b>() : button</div><p>the theme&#x27;s danger colour: delete, discard</p></div>
 <div class="fn" id="button.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="button.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="button.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="button.outline"><div class="sig">def <b>outline</b>() : button</div><p>a border and no fill: a secondary action</p></div>
 <div class="fn" id="button.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
 <div class="fn" id="button.plain"><div class="sig">def <b>plain</b>() : button</div><p>just the words</p></div>
@@ -136,12 +136,12 @@ button(&quot;Continue&quot;, modifier().enable(agreed.value)) { go(); }</pre></d
 <div class="code"><pre class="sharp">checkbox(agreed) { text(&quot;I agree to the&quot;); text(&quot;terms&quot;).color(blue); }</pre></div>
 <p>The checkbox is BOUND to the state: it shows the state&#x27;s value, and a click flips it (0 &lt;-&gt; 1). Because the state changed, everything built from it is rebuilt - the button above enables itself. You never ask the checkbox whether it is ticked; you read the state. (This is &quot;single source of truth&quot;: the value lives in ONE place, your state, and the widget is only a view of it. Compose: Checkbox(checked, onCheckedChange).)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="checkbox.checkbox"><div class="sig"><b>checkbox</b>(caption: string, value: state&lt;_int64&gt;)</div></div>
-<div class="fn" id="checkbox.checkbox-2"><div class="sig"><b>checkbox</b>(value: state&lt;_int64&gt;, caption_of: ()())</div><p>the caption built from the widgets <code>caption_of</code> makes, instead of words</p></div>
+<div class="fn" id="checkbox.checkbox"><div class="sig"><b>checkbox</b>(caption: string, value: state&lt;long&gt;)</div></div>
+<div class="fn" id="checkbox.checkbox-2"><div class="sig"><b>checkbox</b>(value: state&lt;long&gt;, caption_of: ()())</div><p>the caption built from the widgets <code>caption_of</code> makes, instead of words</p></div>
 <div class="fn" id="checkbox.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
 <div class="fn" id="checkbox.is_on"><div class="sig">override def <b>is_on</b>() : bool</div><p>is it ticked?</p></div>
 <div class="fn" id="checkbox.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="checkbox.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="checkbox.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="checkbox.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
 <div class="fn" id="checkbox.words_shown"><div class="sig">override def <b>words_shown</b>() : string</div><p>the words it shows (asked by UI tests: behavior.sharp, WHAT A WIDGET TELLS ABOUT ITSELF)</p></div>
 </div>
@@ -164,7 +164,7 @@ button(&quot;Continue&quot;, modifier().enable(agreed.value)) { go(); }</pre></d
 <p>- whether the list is open is a state of its own (<code>open</code>). It is the dropdown&#x27;s business, not the program&#x27;s, and because it is a composable state it survives the rebuilds that typing or clicking elsewhere cause; - build() returns a stack holding the closed box (a clickable row) and, while open, a popup placed under that stack (popup.sharp).</p>
 <p>Nothing here reaches below the public API, so it doubles as an example of making your own compound widget.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="dropdown.dropdown"><div class="sig"><b>dropdown</b>(choice: state&lt;_int64&gt;, options: list&lt;menu_option&gt;)</div></div>
+<div class="fn" id="dropdown.dropdown"><div class="sig"><b>dropdown</b>(choice: state&lt;long&gt;, options: list&lt;menu_option&gt;)</div></div>
 <div class="fn" id="dropdown.build"><div class="sig">override def <b>build</b>() : element</div></div>
 </div>
 </section>
@@ -182,7 +182,7 @@ button(&quot;Continue&quot;, modifier().enable(agreed.value)) { go(); }</pre></d
 <div class="fn" id="fab.fab"><div class="sig"><b>fab</b>(caption: string, action: ()())</div></div>
 <div class="fn" id="fab.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
 <div class="fn" id="fab.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="fab.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="fab.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="fab.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
 <div class="fn" id="fab.words_shown"><div class="sig">override def <b>words_shown</b>() : string</div><p>the words it shows (asked by UI tests: behavior.sharp, WHAT A WIDGET TELLS ABOUT ITSELF)</p></div>
 </div>
@@ -208,12 +208,12 @@ text_field(model.title).label(&quot;Title&quot;).error(model.rules.problem_of(mo
 <p>check() runs every rule and remembers, per field, the message of the first rule it broke. problem_of(field) gives that message (&quot;&quot; when the field is fine) - and because it reads a state, the screen shows the red text the moment check() ran, and loses it again when a later check() passes.</p>
 <p>Nothing is shown before the first check(): a form that is red before the user typed anything is rude. (Android: TextInputLayout.setError driven from a ViewModel. Compose: the same, with isError / supportingText.)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="form.at_most"><div class="sig">def <b>at_most</b>(field: state&lt;string&gt;, letters: _int64, message: string) : form</div><p>this field must not be longer than <code>letters</code></p></div>
-<div class="fn" id="form.check"><div class="sig">def <b>check</b>() : _int64</div><p>run every rule. Gives 1 when all passed, 0 when at least one field has a problem.</p></div>
+<div class="fn" id="form.at_most"><div class="sig">def <b>at_most</b>(field: state&lt;string&gt;, letters: long, message: string) : form</div><p>this field must not be longer than <code>letters</code></p></div>
+<div class="fn" id="form.check"><div class="sig">def <b>check</b>() : long</div><p>run every rule. Gives 1 when all passed, 0 when at least one field has a problem.</p></div>
 <div class="fn" id="form.clear"><div class="sig">def <b>clear</b>()</div><p>forget what the last check() found (when a sheet or dialog with the form is opened afresh)</p></div>
 <div class="fn" id="form.problem_of"><div class="sig">def <b>problem_of</b>(field: state&lt;string&gt;) : string</div><p>the message of the first rule this field broke at the last check(); &quot;&quot; when it is fine</p></div>
 <div class="fn" id="form.require"><div class="sig">def <b>require</b>(field: state&lt;string&gt;, message: string) : form</div><p>this field must not be empty (spaces alone do not count)</p></div>
-<div class="fn" id="form.rule"><div class="sig">def <b>rule</b>(field: state&lt;string&gt;, message: string, passes: (string)(_int64)) : form</div><p>this field must pass <code>passes</code> (it gives 1 when the text is fine)</p></div>
+<div class="fn" id="form.rule"><div class="sig">def <b>rule</b>(field: state&lt;string&gt;, message: string, passes: (string)(long)) : form</div><p>this field must pass <code>passes</code> (it gives 1 when the text is fine)</p></div>
 </div>
 </section>
 <section class="type" id="menu_option">
@@ -226,7 +226,7 @@ text_field(model.title).label(&quot;Title&quot;).error(model.rules.problem_of(mo
 <div class="fn" id="menu_option.menu_option-2"><div class="sig"><b>menu_option</b>(make: ()())</div></div>
 <div class="fn" id="menu_option.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
 <div class="fn" id="menu_option.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="menu_option.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="menu_option.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="menu_option.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
 <div class="fn" id="menu_option.words_shown"><div class="sig">override def <b>words_shown</b>() : string</div><p>the words it shows (asked by UI tests: behavior.sharp, WHAT A WIDGET TELLS ABOUT ITSELF)</p></div>
 </div>
@@ -243,12 +243,12 @@ radio(&quot;Large&quot;,  size, 2);</pre></div>
 <div class="code"><pre class="sharp">radio(size, 2) { text(&quot;Large&quot;); chip(&quot;popular&quot;); }</pre></div>
 <p>All the radios of one group share ONE state: each radio stands for a number (its last argument), shows itself chosen while the state holds that number, and a click writes its number into the state. There is no &quot;radio group&quot; object to create - the shared state IS the group, and reading it tells you the choice. (Compose: RadioButton(selected, onClick), with the selection hoisted the same way. Android: RadioGroup + RadioButton.)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="radio.radio"><div class="sig"><b>radio</b>(caption: string, choice: state&lt;_int64&gt;, stands_for: _int64)</div></div>
-<div class="fn" id="radio.radio-2"><div class="sig"><b>radio</b>(choice: state&lt;_int64&gt;, stands_for: _int64, caption_of: ()())</div><p>the caption built from the widgets <code>caption_of</code> makes, instead of words</p></div>
+<div class="fn" id="radio.radio"><div class="sig"><b>radio</b>(caption: string, choice: state&lt;long&gt;, stands_for: long)</div></div>
+<div class="fn" id="radio.radio-2"><div class="sig"><b>radio</b>(choice: state&lt;long&gt;, stands_for: long, caption_of: ()())</div><p>the caption built from the widgets <code>caption_of</code> makes, instead of words</p></div>
 <div class="fn" id="radio.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
 <div class="fn" id="radio.is_on"><div class="sig">override def <b>is_on</b>() : bool</div><p>is it the one chosen?</p></div>
 <div class="fn" id="radio.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="radio.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="radio.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="radio.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
 <div class="fn" id="radio.words_shown"><div class="sig">override def <b>words_shown</b>() : string</div><p>the words it shows (asked by UI tests: behavior.sharp, WHAT A WIDGET TELLS ABOUT ITSELF)</p></div>
 </div>
@@ -264,15 +264,15 @@ gui.text(&quot;volume: &quot; + volume.value)</pre></div>
 <p>Bound to a decimal state: dragging writes the state, and whatever was built from it follows while you drag. With the keyboard focus on it, the left and right arrow keys move it a step.</p>
 <p>HOW DRAGGING WORKS: the slider is a <code>pointer_target</code>. From the press until the release the host sends every mouse move to it - also when the mouse strays off the track - and each one is turned into a value: how far along the track the mouse is, as a fraction, scaled into low .. high. (Compose: Slider. Android: SeekBar. HTML: input type=range.)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="slider.slider"><div class="sig"><b>slider</b>(value: state&lt;decimal&gt;, from: decimal, to: decimal)</div></div>
+<div class="fn" id="slider.slider"><div class="sig"><b>slider</b>(value: state&lt;double&gt;, from: double, to: double)</div></div>
 <div class="fn" id="slider.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
-<div class="fn" id="slider.key"><div class="sig">override def <b>key</b>(e: event) : _int64</div></div>
+<div class="fn" id="slider.key"><div class="sig">override def <b>key</b>(e: event) : long</div></div>
 <div class="fn" id="slider.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="slider.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="slider.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="slider.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
-<div class="fn" id="slider.pointer"><div class="sig">override def <b>pointer</b>(what: _int64, x: decimal, y: decimal)</div></div>
+<div class="fn" id="slider.pointer"><div class="sig">override def <b>pointer</b>(what: long, x: double, y: double)</div></div>
 <div class="fn" id="slider.typed"><div class="sig">override def <b>typed</b>(words: string)</div></div>
-<div class="fn" id="slider.value_shown"><div class="sig">override def <b>value_shown</b>() : decimal</div><p>the number it stands at (asked by UI tests: behavior.sharp, WHAT A WIDGET TELLS ABOUT ITSELF)</p></div>
+<div class="fn" id="slider.value_shown"><div class="sig">override def <b>value_shown</b>() : double</div><p>the number it stands at (asked by UI tests: behavior.sharp, WHAT A WIDGET TELLS ABOUT ITSELF)</p></div>
 <div class="fn" id="slider.whole"><div class="sig">def <b>whole</b>() : slider</div><p>only whole numbers</p></div>
 </div>
 </section>
@@ -285,7 +285,7 @@ gui.text(&quot;volume: &quot; + volume.value)</pre></div>
 <div class="fn" id="tab_item.tab_item-2"><div class="sig"><b>tab_item</b>(title_of: ()())</div><p>the title built from the widgets <code>title_of</code> makes, instead of words</p></div>
 <div class="fn" id="tab_item.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
 <div class="fn" id="tab_item.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="tab_item.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="tab_item.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="tab_item.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
 <div class="fn" id="tab_item.words_shown"><div class="sig">override def <b>words_shown</b>() : string</div><p>the words it shows (asked by UI tests: behavior.sharp, WHAT A WIDGET TELLS ABOUT ITSELF)</p></div>
 </div>
@@ -309,14 +309,14 @@ else { settings(); }</pre></div>
 <p>tab(...) ONLY WORKS INSIDE tabs { }. A tab has no meaning anywhere else, and written elsewhere it stops the program with an error that says so (scope.inside).</p>
 <p>HOW IT WORKS: tab_strip is a row (it uses the same flex algorithm). Each tab is a small widget of its own; a tab&#x27;s NUMBER is simply its position among the strip&#x27;s children, worked out when it is clicked or painted, so tabs can be added in a loop or left out by an <code>if</code> without numbering them.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="tab_strip.tab_strip"><div class="sig"><b>tab_strip</b>(choice: state&lt;_int64&gt;)</div></div>
+<div class="fn" id="tab_strip.tab_strip"><div class="sig"><b>tab_strip</b>(choice: state&lt;long&gt;)</div></div>
 <div class="fn" id="tab_strip.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
-<div class="fn" id="tab_strip.choose"><div class="sig">def <b>choose</b>(index: _int64)</div><p>tab number <code>index</code> was clicked</p></div>
-<div class="fn" id="tab_strip.chosen"><div class="sig">def <b>chosen</b>() : _int64</div><p>which tab is chosen right now</p></div>
+<div class="fn" id="tab_strip.choose"><div class="sig">def <b>choose</b>(index: long)</div><p>tab number <code>index</code> was clicked</p></div>
+<div class="fn" id="tab_strip.chosen"><div class="sig">def <b>chosen</b>() : long</div><p>which tab is chosen right now</p></div>
 <div class="fn" id="tab_strip.content"><div class="sig">def <b>content</b>(block: ()()) : tab_strip</div><p>the nested way to give the strip its tabs (scope.sharp)</p></div>
-<div class="fn" id="tab_strip.index_of"><div class="sig">def <b>index_of</b>(tab_view: view) : _int64</div><p>the position of this tab among the strip&#x27;s shown children</p></div>
+<div class="fn" id="tab_strip.index_of"><div class="sig">def <b>index_of</b>(tab_view: view) : long</div><p>the position of this tab among the strip&#x27;s shown children</p></div>
 <div class="fn" id="tab_strip.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="tab_strip.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="tab_strip.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="tab_strip.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
 </div>
 </section>
@@ -344,15 +344,15 @@ text_area(notes, modifier().fill_width().height(140))
 <div class="fn" id="text_area.error"><div class="sig">def <b>error</b>(words: string) : text_area</div><p>what is wrong with what was typed: shown in red under the box, which turns red too. &quot;&quot; means nothing is wrong.</p></div>
 <div class="fn" id="text_area.helper"><div class="sig">def <b>helper</b>(words: string) : text_area</div><p>a quiet line under the box (an error, when there is one, is shown instead)</p></div>
 <div class="fn" id="text_area.hint"><div class="sig">def <b>hint</b>(words: string) : text_area</div><p>grey words shown while the box is empty</p></div>
-<div class="fn" id="text_area.key"><div class="sig">override def <b>key</b>(e: event) : _int64</div></div>
+<div class="fn" id="text_area.key"><div class="sig">override def <b>key</b>(e: event) : long</div></div>
 <div class="fn" id="text_area.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
 <div class="fn" id="text_area.label"><div class="sig">def <b>label</b>(words: string) : text_area</div><p>words above the box that say what it is for</p></div>
-<div class="fn" id="text_area.limit"><div class="sig">def <b>limit</b>(letters: _int64) : text_area</div><p>at most this many letters</p></div>
-<div class="fn" id="text_area.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="text_area.limit"><div class="sig">def <b>limit</b>(letters: long) : text_area</div><p>at most this many letters</p></div>
+<div class="fn" id="text_area.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="text_area.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
-<div class="fn" id="text_area.pointer"><div class="sig">override def <b>pointer</b>(what: _int64, x: decimal, y: decimal)</div></div>
+<div class="fn" id="text_area.pointer"><div class="sig">override def <b>pointer</b>(what: long, x: double, y: double)</div></div>
 <div class="fn" id="text_area.typed"><div class="sig">override def <b>typed</b>(words: string)</div></div>
-<div class="fn" id="text_area.wheel"><div class="sig">override def <b>wheel</b>(dx: decimal, dy: decimal) : _int64</div><p>the wheel scrolls the text when there is more of it than fits</p></div>
+<div class="fn" id="text_area.wheel"><div class="sig">override def <b>wheel</b>(dx: double, dy: double) : long</div><p>the wheel scrolls the text when there is more of it than fits</p></div>
 <div class="fn" id="text_area.words_shown"><div class="sig">override def <b>words_shown</b>() : string</div><p>what is typed in it (asked by UI tests: behavior.sharp, WHAT A WIDGET TELLS ABOUT ITSELF)</p></div>
 </div>
 </section>
@@ -389,16 +389,16 @@ Ctrl+C / Ctrl+X / Ctrl+V    copy / cut / paste - the system clipboard,
 <div class="fn" id="text_field.error"><div class="sig">def <b>error</b>(words: string) : text_field</div><p>What is wrong with what was typed: shown in red under the box, which turns red too. &quot;&quot; means nothing is wrong - so the usual way to use it is with a state the logic sets: .error(model.title_problem.value) (Compose: isError + supportingText.)</p></div>
 <div class="fn" id="text_field.helper"><div class="sig">def <b>helper</b>(words: string) : text_field</div><p>a quiet line under the box (an error, when there is one, is shown instead)</p></div>
 <div class="fn" id="text_field.hint"><div class="sig">def <b>hint</b>(words: string) : text_field</div><p>grey words shown while the field is empty</p></div>
-<div class="fn" id="text_field.key"><div class="sig">override def <b>key</b>(e: event) : _int64</div></div>
+<div class="fn" id="text_field.key"><div class="sig">override def <b>key</b>(e: event) : long</div></div>
 <div class="fn" id="text_field.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
 <div class="fn" id="text_field.label"><div class="sig">def <b>label</b>(words: string) : text_field</div><p>words above the box that say what it is for</p></div>
-<div class="fn" id="text_field.limit"><div class="sig">def <b>limit</b>(letters: _int64) : text_field</div><p>at most this many letters</p></div>
-<div class="fn" id="text_field.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="text_field.limit"><div class="sig">def <b>limit</b>(letters: long) : text_field</div><p>at most this many letters</p></div>
+<div class="fn" id="text_field.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="text_field.numbers_only"><div class="sig">def <b>numbers_only</b>() : text_field</div><p>take only what a number is written with: digits, one point, a minus at the front</p></div>
 <div class="fn" id="text_field.on_submit"><div class="sig">def <b>on_submit</b>(action: ()()) : text_field</div><p>run this when Enter is pressed in the field</p></div>
 <div class="fn" id="text_field.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
 <div class="fn" id="text_field.password"><div class="sig">def <b>password</b>() : text_field</div><p>hide what is typed: every letter is shown as a dot, and the field will not copy or cut</p></div>
-<div class="fn" id="text_field.pointer"><div class="sig">override def <b>pointer</b>(what: _int64, x: decimal, y: decimal)</div><p>press: the cursor goes there, and a selection may begin there. drag: the cursor follows, so the selection stretches. the second click of a double click: the word under it is selected.</p></div>
+<div class="fn" id="text_field.pointer"><div class="sig">override def <b>pointer</b>(what: long, x: double, y: double)</div><p>press: the cursor goes there, and a selection may begin there. drag: the cursor follows, so the selection stretches. the second click of a double click: the word under it is selected.</p></div>
 <div class="fn" id="text_field.typed"><div class="sig">override def <b>typed</b>(words: string)</div></div>
 <div class="fn" id="text_field.words_shown"><div class="sig">override def <b>words_shown</b>() : string</div><p>what is typed in it (asked by UI tests: behavior.sharp, WHAT A WIDGET TELLS ABOUT ITSELF)</p></div>
 </div>
@@ -415,16 +415,16 @@ gui.row().gap(12)
 <p>Bound to a state like a checkbox: it shows the state&#x27;s value and a click flips it. The knob SLIDES to its new side instead of jumping.</p>
 <p>HOW THE SLIDE WORKS: <code>slid</code> is where the knob is drawn, from 0 (off side) to 1 (on side). Every frame it moves a little toward where the state says it should be, and while it is not there yet the toggle asks the host for another frame (request_frame). When it arrives it stops asking, and the app goes back to sleep. <code>slid</code> is the toggle&#x27;s own memory - not your state - so a rebuilt toggle adopts it from the one it replaces; otherwise every rebuild would snap the knob to the end. (Compose: Switch. Android: SwitchCompat.)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="toggle.toggle"><div class="sig"><b>toggle</b>(value: state&lt;_int64&gt;)</div></div>
+<div class="fn" id="toggle.toggle"><div class="sig"><b>toggle</b>(value: state&lt;long&gt;)</div></div>
 <div class="fn" id="toggle.adopt"><div class="sig">override def <b>adopt</b>(old: behavior)</div></div>
 <div class="fn" id="toggle.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
 <div class="fn" id="toggle.is_on"><div class="sig">override def <b>is_on</b>() : bool</div><p>is it switched on? (asked by UI tests: behavior.sharp, WHAT A WIDGET TELLS ABOUT ITSELF)</p></div>
 <div class="fn" id="toggle.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="toggle.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="toggle.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="toggle.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
 </div>
 </section>
-<section class="type" id="constants"><h2>Constants</h2><div class="scroll"><table class="fields"><tr><td><code>BUTTON_DANGER</code></td><td><code>_int64</code></td><td><code>3</code></td><td>solid in the theme&#x27;s danger colour: delete, discard</td></tr><tr><td><code>BUTTON_FILLED</code></td><td><code>_int64</code></td><td><code>0</code></td><td>solid in the theme&#x27;s primary colour: the main action</td></tr><tr><td><code>BUTTON_OUTLINE</code></td><td><code>_int64</code></td><td><code>1</code></td><td>a border and no fill: a secondary action</td></tr><tr><td><code>BUTTON_PLAIN</code></td><td><code>_int64</code></td><td><code>2</code></td><td>just the words: the quietest</td></tr></table></div></section>
+<section class="type" id="constants"><h2>Constants</h2><div class="scroll"><table class="fields"><tr><td><code>BUTTON_DANGER</code></td><td><code>long</code></td><td><code>3</code></td><td>solid in the theme&#x27;s danger colour: delete, discard</td></tr><tr><td><code>BUTTON_FILLED</code></td><td><code>long</code></td><td><code>0</code></td><td>solid in the theme&#x27;s primary colour: the main action</td></tr><tr><td><code>BUTTON_OUTLINE</code></td><td><code>long</code></td><td><code>1</code></td><td>a border and no fill: a secondary action</td></tr><tr><td><code>BUTTON_PLAIN</code></td><td><code>long</code></td><td><code>2</code></td><td>just the words: the quietest</td></tr></table></div></section>
     </main>
 </div></div>
 <script src="search.js"></script>

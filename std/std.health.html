@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -84,9 +84,9 @@
 <h2><span class="kind">class</span> check_outcome</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/health/health.sharp">source</a></p>
 <p>what a check said in a report: its result and how it came by it</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>result</code></td><td><code>check_result</code></td><td></td></tr><tr><td><code>took_ms</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>cached</code></td><td><code>bool</code></td><td>true: an answer from an earlier run (cache_for), not a new one</td></tr><tr><td><code>critical</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>skipped</code></td><td><code>bool</code></td><td>true: not run at all because a check it depends on is down</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>result</code></td><td><code>check_result</code></td><td></td></tr><tr><td><code>took_ms</code></td><td><code>long</code></td><td></td></tr><tr><td><code>cached</code></td><td><code>bool</code></td><td>true: an answer from an earlier run (cache_for), not a new one</td></tr><tr><td><code>critical</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>skipped</code></td><td><code>bool</code></td><td>true: not run at all because a check it depends on is down</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="check_outcome.check_outcome"><div class="sig"><b>check_outcome</b>(name: string, result: check_result, took_ms: _int64, cached: bool, critical: bool)</div></div>
+<div class="fn" id="check_outcome.check_outcome"><div class="sig"><b>check_outcome</b>(name: string, result: check_result, took_ms: long, cached: bool, critical: bool)</div></div>
 <div class="fn" id="check_outcome.status"><div class="sig">def <b>status</b>() : string</div></div>
 </div>
 </section>
@@ -104,7 +104,7 @@ check_result.down(&quot;cannot reach the database&quot;)</pre></div>
 <div class="fn" id="check_result.check_result"><div class="sig"><b>check_result</b>(status: string, message: string)</div></div>
 <div class="fn" id="check_result.degraded"><div class="sig">static def <b>degraded</b>(message: string) : check_result</div></div>
 <div class="fn" id="check_result.detail"><div class="sig">def <b>detail</b>(name: string, value: string) : check_result</div><p>a fact to show with the result (in the verbose report); returns the result</p></div>
-<div class="fn" id="check_result.detail-2"><div class="sig">def <b>detail</b>(name: string, value: decimal) : check_result</div></div>
+<div class="fn" id="check_result.detail-2"><div class="sig">def <b>detail</b>(name: string, value: double) : check_result</div></div>
 <div class="fn" id="check_result.detail-3"><div class="sig">def <b>detail</b>(name: string, value: bool) : check_result</div></div>
 <div class="fn" id="check_result.details"><div class="sig">def <b>details</b>() : json_value?</div><p>the facts shown with the result; null when there are none</p></div>
 <div class="fn" id="check_result.down"><div class="sig">static def <b>down</b>(message: string) : check_result</div></div>
@@ -120,14 +120,14 @@ check_result.down(&quot;cannot reach the database&quot;)</pre></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/health/health.sharp">source</a></p>
 <p>a run of one check on its own thread: what it started with and, when it ends, what it said</p>
 <h3>Functions</h3><div>
-<div class="fn" id="check_run.check_run"><div class="sig"><b>check_run</b>(owner: health_check, work: ()(check_result), began_at: _int64)</div></div>
-<div class="fn" id="check_run.began"><div class="sig">def <b>began</b>() : _int64</div></div>
+<div class="fn" id="check_run.check_run"><div class="sig"><b>check_run</b>(owner: health_check, work: ()(check_result), began_at: long)</div></div>
+<div class="fn" id="check_run.began"><div class="sig">def <b>began</b>() : long</div></div>
 <div class="fn" id="check_run.execute"><div class="sig">def <b>execute</b>()</div></div>
 <div class="fn" id="check_run.is_done"><div class="sig">def <b>is_done</b>() : bool</div></div>
 <div class="fn" id="check_run.main"><div class="sig">static def <b>main</b>(args: object[]) : int</div><p>(the thread&#x27;s function)</p></div>
 <div class="fn" id="check_run.result"><div class="sig">def <b>result</b>() : check_result</div></div>
 <div class="fn" id="check_run.start"><div class="sig">def <b>start</b>()</div></div>
-<div class="fn" id="check_run.took"><div class="sig">def <b>took</b>() : _int64</div></div>
+<div class="fn" id="check_run.took"><div class="sig">def <b>took</b>() : long</div></div>
 </div>
 </section>
 <section class="type" id="health">
@@ -170,7 +170,7 @@ println(report.status());</pre></div>
 <p>A check runs on a thread of its own so that the timeout is true even when the check is stuck in a database driver that never gives up. A check that has timed out is NOT started again until the stuck run ends (threads cannot be killed safely): its answer meanwhile is &quot;down: still running since ...&quot;. <code>depends_on(&quot;database&quot;)</code> makes the check wait for that one and say &quot;down: dependency database is down&quot; without running when it is - a cache check that needs the network need not wait for its own timeout when the network check has said so already.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="health_check.health_check"><div class="sig"><b>health_check</b>(name: string, work: ()(check_result))</div></div>
-<div class="fn" id="health_check.cache_for"><div class="sig">def <b>cache_for</b>(milliseconds: _int64) : health_check</div><p>an answer is used again for this many milliseconds (0: the check runs for every report)</p></div>
+<div class="fn" id="health_check.cache_for"><div class="sig">def <b>cache_for</b>(milliseconds: long) : health_check</div><p>an answer is used again for this many milliseconds (0: the check runs for every report)</p></div>
 <div class="fn" id="health_check.dependencies"><div class="sig">def <b>dependencies</b>() : list&lt;string&gt;</div></div>
 <div class="fn" id="health_check.depends_on"><div class="sig">def <b>depends_on</b>(other: string) : health_check</div><p>this check runs only when <code>other</code> (the name of a check registered before) is not down</p></div>
 <div class="fn" id="health_check.finished"><div class="sig">def <b>finished</b>(from: check_run)</div><p>(for check_run) a run ended: its result is what is kept</p></div>
@@ -181,8 +181,8 @@ println(report.status());</pre></div>
 <div class="fn" id="health_check.name"><div class="sig">def <b>name</b>() : string</div></div>
 <div class="fn" id="health_check.not_critical"><div class="sig">def <b>not_critical</b>() : health_check</div><p>this check being down only DEGRADES the service (200 with &quot;degraded&quot;) instead of making it down (503)</p></div>
 <div class="fn" id="health_check.run"><div class="sig">def <b>run</b>() : check_outcome</div><p>Run the check, or use what it said lately (cache_for), and give what it said: the result, how long it took, and whether it is an old answer. Waits at most <code>timeout</code> milliseconds.</p></div>
-<div class="fn" id="health_check.timeout"><div class="sig">def <b>timeout</b>(milliseconds: _int64) : health_check</div><p>the check is down when it takes longer than this many milliseconds (at least 1)</p></div>
-<div class="fn" id="health_check.timeout_ms"><div class="sig">def <b>timeout_ms</b>() : _int64</div></div>
+<div class="fn" id="health_check.timeout"><div class="sig">def <b>timeout</b>(milliseconds: long) : health_check</div><p>the check is down when it takes longer than this many milliseconds (at least 1)</p></div>
+<div class="fn" id="health_check.timeout_ms"><div class="sig">def <b>timeout_ms</b>() : long</div></div>
 </div>
 </section>
 <section class="type" id="health_http">
@@ -218,7 +218,7 @@ GET /health     every check</pre></div>
 <div class="fn" id="health_report.health_report"><div class="sig"><b>health_report</b>(outcomes: list&lt;check_outcome&gt;)</div></div>
 <div class="fn" id="health_report.checks"><div class="sig">def <b>checks</b>() : list&lt;check_outcome&gt;</div></div>
 <div class="fn" id="health_report.find"><div class="sig">def <b>find</b>(name: string) : check_outcome?</div><p>the outcome of the check called <code>name</code>; null when it was not run</p></div>
-<div class="fn" id="health_report.http_status"><div class="sig">def <b>http_status</b>() : _int64</div></div>
+<div class="fn" id="health_report.http_status"><div class="sig">def <b>http_status</b>() : long</div></div>
 <div class="fn" id="health_report.is_up"><div class="sig">def <b>is_up</b>() : bool</div></div>
 <div class="fn" id="health_report.status"><div class="sig">def <b>status</b>() : string</div></div>
 <div class="fn" id="health_report.to_json"><div class="sig">def <b>to_json</b>(verbose: bool) : json_value</div><p>The report as json:</p>

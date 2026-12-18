@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -124,7 +124,7 @@
 <div class="fn" id="menu_box.close"><div class="sig">def <b>close</b>()</div><p>close the menu (an item calls this after its action)</p></div>
 <div class="fn" id="menu_box.content"><div class="sig">def <b>content</b>(block: ()()) : menu_box</div><p>the nested way to give the menu its items (scope.sharp)</p></div>
 <div class="fn" id="menu_box.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="menu_box.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="menu_box.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="menu_box.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
 </div>
 </section>
@@ -152,21 +152,21 @@ dialog(confirm) {                          // there while confirm.value is 1
 <p>&quot;Closing&quot; is asking: the popup calls the <code>dismiss</code> function it was given, which sets your state back to 0; the rebuild that follows simply does not make the popup again. The state stays yours.</p>
 <p>The ANCHOR of a POPUP_BELOW popup is its parent in the tree: the container it was made in. dropdown puts its closed box and its popup into one small stack for exactly that reason.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="popup.popup"><div class="sig"><b>popup</b>(placement: _int64, on_dismiss: ()())</div></div>
+<div class="fn" id="popup.popup"><div class="sig"><b>popup</b>(placement: long, on_dismiss: ()())</div></div>
 <div class="fn" id="popup.adopt"><div class="sig">override def <b>adopt</b>(old: behavior)</div><p>a popup that is rebuilt while open stays where it opened</p></div>
 <div class="fn" id="popup.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
 <div class="fn" id="popup.ask_to_close"><div class="sig">def <b>ask_to_close</b>()</div><p>the user clicked outside, or pressed Escape: ask to be closed</p></div>
 <div class="fn" id="popup.content"><div class="sig">def <b>content</b>(block: ()()) : popup</div><p>the nested way to give the popup its content (scope.sharp)</p></div>
-<div class="fn" id="popup.content_at"><div class="sig">def <b>content_at</b>(px: decimal, py: decimal) : view?</div><p>the view of this popup&#x27;s content under the window point, or null when the point is outside the content</p></div>
-<div class="fn" id="popup.floats"><div class="sig">override def <b>floats</b>() : _int64</div></div>
+<div class="fn" id="popup.content_at"><div class="sig">def <b>content_at</b>(px: double, py: double) : view?</div><p>the view of this popup&#x27;s content under the window point, or null when the point is outside the content</p></div>
+<div class="fn" id="popup.floats"><div class="sig">override def <b>floats</b>() : long</div></div>
 <div class="fn" id="popup.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
-<div class="fn" id="popup.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="popup.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="popup.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
-<div class="fn" id="popup.paint_floating"><div class="sig">def <b>paint_floating</b>(p: painter, window_w: decimal, window_h: decimal)</div><p>paint the popup over the page: a dialog first dims everything behind it</p></div>
-<div class="fn" id="popup.place_content"><div class="sig">def <b>place_content</b>(window_w: decimal, window_h: decimal)</div><p>measure the content and put it where it belongs in a window of this size</p></div>
+<div class="fn" id="popup.paint_floating"><div class="sig">def <b>paint_floating</b>(p: painter, window_w: double, window_h: double)</div><p>paint the popup over the page: a dialog first dims everything behind it</p></div>
+<div class="fn" id="popup.place_content"><div class="sig">def <b>place_content</b>(window_w: double, window_h: double)</div><p>measure the content and put it where it belongs in a window of this size</p></div>
 </div>
 </section>
-<section class="type" id="constants"><h2>Constants</h2><div class="scroll"><table class="fields"><tr><td><code>POPUP_AT_MOUSE</code></td><td><code>_int64</code></td><td><code>2</code></td><td></td></tr><tr><td><code>POPUP_BELOW</code></td><td><code>_int64</code></td><td><code>1</code></td><td>under the container the popup was made in, at least as wide: a menu</td></tr><tr><td><code>POPUP_BOTTOM</code></td><td><code>_int64</code></td><td><code>3</code></td><td>along the bottom edge of the window, rising into place, the page dimmed: a sheet  // where the mouse was when the popup opened: a context menu</td></tr><tr><td><code>POPUP_CENTER</code></td><td><code>_int64</code></td><td><code>0</code></td><td>in the middle of the window, with the page behind it dimmed: a dialog</td></tr></table></div></section>
+<section class="type" id="constants"><h2>Constants</h2><div class="scroll"><table class="fields"><tr><td><code>POPUP_AT_MOUSE</code></td><td><code>long</code></td><td><code>2</code></td><td></td></tr><tr><td><code>POPUP_BELOW</code></td><td><code>long</code></td><td><code>1</code></td><td>under the container the popup was made in, at least as wide: a menu</td></tr><tr><td><code>POPUP_BOTTOM</code></td><td><code>long</code></td><td><code>3</code></td><td>along the bottom edge of the window, rising into place, the page dimmed: a sheet  // where the mouse was when the popup opened: a context menu</td></tr><tr><td><code>POPUP_CENTER</code></td><td><code>long</code></td><td><code>0</code></td><td>in the middle of the window, with the page behind it dimmed: a dialog</td></tr></table></div></section>
     </main>
 </div></div>
 <script src="search.js"></script>

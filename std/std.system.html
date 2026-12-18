@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -98,9 +98,9 @@ missing required argument &lt;source&gt;</pre></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/args_option.sharp">source</a></p>
 <p>One thing an args_parser knows about: a flag (--verbose), an option with a value (--output FILE) or a positional argument (&lt;source&gt;), with its description and - after parsing - what the command line gave for it.</p>
 <p>Programs declare these through args_parser.add_flag / add_option / add_positional and read the results through the parser; this class only holds the data.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>kind_flag</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>kind_value</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>kind_positional</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>decimal</code></td><td>which of the three kinds this is</td></tr><tr><td><code>name</code></td><td><code>string</code></td><td>the long name, without the dashes (&quot;output&quot;); for a positional the name shown in the help</td></tr><tr><td><code>letter</code></td><td><code>decimal</code></td><td>the one-letter name as a character code (&#x27;o&#x27;), or 0 when there is none</td></tr><tr><td><code>value_name</code></td><td><code>string</code></td><td>what the value is called in the help (&quot;FILE&quot;); only for options with a value</td></tr><tr><td><code>description</code></td><td><code>string</code></td><td>the text for the help</td></tr><tr><td><code>required</code></td><td><code>decimal</code></td><td>1 when leaving it out is an error</td></tr><tr><td><code>has_default</code></td><td><code>decimal</code></td><td>1 when there is a default value</td></tr><tr><td><code>default_value</code></td><td><code>string</code></td><td>the value used when the command line does not give one</td></tr><tr><td><code>seen</code></td><td><code>decimal</code></td><td>how many times it appeared on the command line</td></tr><tr><td><code>value</code></td><td><code>string</code></td><td>the value from the command line (the last one when it appeared several times)</td></tr><tr><td><code>values</code></td><td><code></code></td><td>all values from the command line in order, for options that may be repeated</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>kind_flag</code></td><td><code>double</code></td><td></td></tr><tr><td><code>kind_value</code></td><td><code>double</code></td><td></td></tr><tr><td><code>kind_positional</code></td><td><code>double</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>double</code></td><td>which of the three kinds this is</td></tr><tr><td><code>name</code></td><td><code>string</code></td><td>the long name, without the dashes (&quot;output&quot;); for a positional the name shown in the help</td></tr><tr><td><code>letter</code></td><td><code>double</code></td><td>the one-letter name as a character code (&#x27;o&#x27;), or 0 when there is none</td></tr><tr><td><code>value_name</code></td><td><code>string</code></td><td>what the value is called in the help (&quot;FILE&quot;); only for options with a value</td></tr><tr><td><code>description</code></td><td><code>string</code></td><td>the text for the help</td></tr><tr><td><code>required</code></td><td><code>double</code></td><td>1 when leaving it out is an error</td></tr><tr><td><code>has_default</code></td><td><code>double</code></td><td>1 when there is a default value</td></tr><tr><td><code>default_value</code></td><td><code>string</code></td><td>the value used when the command line does not give one</td></tr><tr><td><code>seen</code></td><td><code>double</code></td><td>how many times it appeared on the command line</td></tr><tr><td><code>value</code></td><td><code>string</code></td><td>the value from the command line (the last one when it appeared several times)</td></tr><tr><td><code>values</code></td><td><code></code></td><td>all values from the command line in order, for options that may be repeated</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="args_option.args_option"><div class="sig"><b>args_option</b>(kind: decimal, name: string, letter: decimal, description: string)</div></div>
+<div class="fn" id="args_option.args_option"><div class="sig"><b>args_option</b>(kind: double, name: string, letter: double, description: string)</div></div>
 <div class="fn" id="args_option.reset"><div class="sig">def <b>reset</b>()</div><p>forget what a previous parse found</p></div>
 </div>
 </section>
@@ -133,18 +133,18 @@ if(parser.help_requested()) { println(parser.help()); exit(0); }</pre></div>
 <p>A parser can parse several times; each parse starts fresh. Not thread safe.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="args_parser.args_parser"><div class="sig"><b>args_parser</b>(program: string, about: string)</div><p>A parser for the program <code>program</code> (the name shown in the usage line); <code>about</code> is a sentence or two for the top of the help (&quot;&quot; for none).</p></div>
-<div class="fn" id="args_parser.add_flag"><div class="sig">def <b>add_flag</b>(name: string, letter: decimal, description: string) : args_parser</div><p>Declare a flag: --name, and -letter when <code>letter</code> is not 0 (pass the character, e.g. &#x27;v&#x27;). A flag is off unless it is on the command line. Returns this parser. Throws illegal_argument_exception for a malformed or already used name.</p></div>
-<div class="fn" id="args_parser.add_option"><div class="sig">def <b>add_option</b>(name: string, letter: decimal, value_name: string, description: string, default_value: string) : args_parser</div><p>Declare an option with a value: --name VALUE, and -letter VALUE when <code>letter</code> is not 0. <code>value_name</code> is what the value is called in the help (&quot;FILE&quot;, &quot;N&quot;). When the command line does not give the option its value is <code>default_value</code>. Returns this parser. Throws illegal_argument_exception for a malformed or already used name.</p></div>
-<div class="fn" id="args_parser.add_optional_option"><div class="sig">def <b>add_optional_option</b>(name: string, letter: decimal, value_name: string, description: string) : args_parser</div><p>Declare an option with a value that may be left out and then has no value at all: has(name) tells whether it was given. Returns this parser. Throws illegal_argument_exception for a malformed or already used name.</p></div>
+<div class="fn" id="args_parser.add_flag"><div class="sig">def <b>add_flag</b>(name: string, letter: double, description: string) : args_parser</div><p>Declare a flag: --name, and -letter when <code>letter</code> is not 0 (pass the character, e.g. &#x27;v&#x27;). A flag is off unless it is on the command line. Returns this parser. Throws illegal_argument_exception for a malformed or already used name.</p></div>
+<div class="fn" id="args_parser.add_option"><div class="sig">def <b>add_option</b>(name: string, letter: double, value_name: string, description: string, default_value: string) : args_parser</div><p>Declare an option with a value: --name VALUE, and -letter VALUE when <code>letter</code> is not 0. <code>value_name</code> is what the value is called in the help (&quot;FILE&quot;, &quot;N&quot;). When the command line does not give the option its value is <code>default_value</code>. Returns this parser. Throws illegal_argument_exception for a malformed or already used name.</p></div>
+<div class="fn" id="args_parser.add_optional_option"><div class="sig">def <b>add_optional_option</b>(name: string, letter: double, value_name: string, description: string) : args_parser</div><p>Declare an option with a value that may be left out and then has no value at all: has(name) tells whether it was given. Returns this parser. Throws illegal_argument_exception for a malformed or already used name.</p></div>
 <div class="fn" id="args_parser.add_positional"><div class="sig">def <b>add_positional</b>(name: string, description: string, required: bool) : args_parser</div><p>Declare the next positional argument. Positional arguments are filled in the order they are declared; <code>required</code> says whether leaving it out is an error. Returns this parser. Throws illegal_argument_exception for a malformed or already used name, and when a required argument is declared after an optional one (which could never be told apart).</p></div>
-<div class="fn" id="args_parser.add_required_option"><div class="sig">def <b>add_required_option</b>(name: string, letter: decimal, value_name: string, description: string) : args_parser</div><p>Declare an option with a value that has to be on the command line. Returns this parser. Throws illegal_argument_exception for a malformed or already used name.</p></div>
+<div class="fn" id="args_parser.add_required_option"><div class="sig">def <b>add_required_option</b>(name: string, letter: double, value_name: string, description: string) : args_parser</div><p>Declare an option with a value that has to be on the command line. Returns this parser. Throws illegal_argument_exception for a malformed or already used name.</p></div>
 <div class="fn" id="args_parser.allow_extra"><div class="sig">def <b>allow_extra</b>(name: string, description: string) : args_parser</div><p>Accept any number of positional arguments beyond the declared ones (see rest()); without this, extra arguments are an error. <code>name</code> and <code>description</code> are for the help (&quot;files&quot;, &quot;more files to process&quot;). Returns this parser.</p></div>
-<div class="fn" id="args_parser.count"><div class="sig">def <b>count</b>(name: string) : decimal</div><p>How many times the flag, option or argument <code>name</code> was on the command line (-vvv gives 3). Throws illegal_argument_exception when <code>name</code> was never declared.</p></div>
+<div class="fn" id="args_parser.count"><div class="sig">def <b>count</b>(name: string) : double</div><p>How many times the flag, option or argument <code>name</code> was on the command line (-vvv gives 3). Throws illegal_argument_exception when <code>name</code> was never declared.</p></div>
 <div class="fn" id="args_parser.flag"><div class="sig">def <b>flag</b>(name: string) : bool</div><p>True when the flag <code>name</code> was on the command line. Throws illegal_argument_exception when <code>name</code> was never declared.</p></div>
 <div class="fn" id="args_parser.has"><div class="sig">def <b>has</b>(name: string) : bool</div><p>True when the option or positional argument <code>name</code> was on the command line (false when its default is used). Throws illegal_argument_exception when <code>name</code> was never declared.</p></div>
 <div class="fn" id="args_parser.help"><div class="sig">def <b>help</b>() : string</div><p>The full help text: the usage line, the description of the program, the positional arguments and the options, each with its description, in aligned columns. Defaults and &quot;required&quot; are mentioned. Ends with a line end.</p></div>
 <div class="fn" id="args_parser.help_requested"><div class="sig">def <b>help_requested</b>() : bool</div><p>true when --help or -h was on the command line (and the program did not declare them itself)</p></div>
-<div class="fn" id="args_parser.number"><div class="sig">def <b>number</b>(name: string) : decimal</div><p>The value of <code>name</code> as a number (&quot;12&quot;, &quot;-0.5&quot;, &quot;1e3&quot;). Throws args_exception when the value is not a number (the user&#x27;s mistake) and illegal_argument_exception when <code>name</code> was never declared (the program&#x27;s).</p></div>
+<div class="fn" id="args_parser.number"><div class="sig">def <b>number</b>(name: string) : double</div><p>The value of <code>name</code> as a number (&quot;12&quot;, &quot;-0.5&quot;, &quot;1e3&quot;). Throws args_exception when the value is not a number (the user&#x27;s mistake) and illegal_argument_exception when <code>name</code> was never declared (the program&#x27;s).</p></div>
 <div class="fn" id="args_parser.parse"><div class="sig">def <b>parse</b>(args: string[])</div><p>Take the command line <code>args</code> apart (the arguments as main() gets them, without the program name). Throws args_exception when it does not fit the declarations.</p></div>
 <div class="fn" id="args_parser.parse_list"><div class="sig">def <b>parse_list</b>(args: list&lt;string&gt;)</div><p>Take the arguments in <code>args</code> apart, like parse(). Throws args_exception when they do not fit the declarations.</p></div>
 <div class="fn" id="args_parser.rest"><div class="sig">def <b>rest</b>() : list&lt;string&gt;</div><p>the positional arguments beyond the declared ones, in order (see allow_extra)</p></div>
@@ -152,7 +152,7 @@ if(parser.help_requested()) { println(parser.help()); exit(0); }</pre></div>
 <div class="fn" id="args_parser.value"><div class="sig">def <b>value</b>(name: string) : string</div><p>The value of the option or positional argument <code>name</code>: from the command line (the last one when it was given several times), or its default. &quot;&quot; when it was not given and has no default (see has()). Throws illegal_argument_exception when <code>name</code> was never declared.</p></div>
 <div class="fn" id="args_parser.value_or"><div class="sig">def <b>value_or</b>(name: string, fallback: string) : string</div><p>the value of <code>name</code>, or <code>fallback</code> when it was not on the command line and has no default. Throws illegal_argument_exception when <code>name</code> was never declared.</p></div>
 <div class="fn" id="args_parser.values"><div class="sig">def <b>values</b>(name: string) : list&lt;string&gt;</div><p>All values the option <code>name</code> was given, in order - for options that may be repeated (-I a -I b). Empty when it was not on the command line (the default is not included). Throws illegal_argument_exception when <code>name</code> was never declared.</p></div>
-<div class="fn" id="args_parser.whole_number"><div class="sig">def <b>whole_number</b>(name: string) : decimal</div><p>The value of <code>name</code> as a whole number. Throws args_exception when the value is not a whole number and illegal_argument_exception when <code>name</code> was never declared.</p></div>
+<div class="fn" id="args_parser.whole_number"><div class="sig">def <b>whole_number</b>(name: string) : double</div><p>The value of <code>name</code> as a whole number. Throws args_exception when the value is not a whole number and illegal_argument_exception when <code>name</code> was never declared.</p></div>
 </div>
 </section>
 <section class="type" id="environment">
@@ -236,19 +236,19 @@ collectgarbage(&quot;stop&quot;). Go&#x27;s collector still steps in at its memo
 limit; here manual mode is out of memory instead. Java: an
 OutOfMemoryError can be caught too, but with no reserve to handle it in.</pre></div>
 <h3>Functions</h3><div>
-<div class="fn" id="gc.allocated_since_collection"><div class="sig">static def <b>allocated_since_collection</b>() : _int64</div><p>bytes of new objects made since the last collection, of either kind</p></div>
-<div class="fn" id="gc.collections"><div class="sig">static def <b>collections</b>() : _int64</div><p>how many collections have run since the program started, young and full</p></div>
+<div class="fn" id="gc.allocated_since_collection"><div class="sig">static def <b>allocated_since_collection</b>() : long</div><p>bytes of new objects made since the last collection, of either kind</p></div>
+<div class="fn" id="gc.collections"><div class="sig">static def <b>collections</b>() : long</div><p>how many collections have run since the program started, young and full</p></div>
 <div class="fn" id="gc.during"><div class="sig">static def <b>during</b>(mode: gc_mode, block: ()())</div><p>Run <code>block</code> with the collector in <code>mode</code>, and put things back as they were when the block is done - also when it throws: the mode is put back first, then the exception goes on to whoever catches it.</p></div>
 <div class="fn" id="gc.forget_hooks"><div class="sig">static def <b>forget_hooks</b>()</div><p>take every hook away: out of memory throws at once again</p></div>
-<div class="fn" id="gc.full_collections"><div class="sig">static def <b>full_collections</b>() : _int64</div><p>how many of them looked at everything</p></div>
-<div class="fn" id="gc.last_pause"><div class="sig">static def <b>last_pause</b>() : decimal</div><p>how long the last collection stopped the program, in milliseconds</p></div>
-<div class="fn" id="gc.longest_pause"><div class="sig">static def <b>longest_pause</b>() : decimal</div><p>the longest any collection stopped it, in milliseconds</p></div>
+<div class="fn" id="gc.full_collections"><div class="sig">static def <b>full_collections</b>() : long</div><p>how many of them looked at everything</p></div>
+<div class="fn" id="gc.last_pause"><div class="sig">static def <b>last_pause</b>() : double</div><p>how long the last collection stopped the program, in milliseconds</p></div>
+<div class="fn" id="gc.longest_pause"><div class="sig">static def <b>longest_pause</b>() : double</div><p>the longest any collection stopped it, in milliseconds</p></div>
 <div class="fn" id="gc.mode"><div class="sig">static def <b>mode</b>() : gc_mode</div><p>the mode the collector is in now</p></div>
 <div class="fn" id="gc.on_out_of_memory"><div class="sig">static def <b>on_out_of_memory</b>(hook: ()())</div><p>Run <code>hook</code> when the program runs out of memory, before anything is thrown. Several hooks run in the order they were added.</p></div>
-<div class="fn" id="gc.pressure"><div class="sig">static def <b>pressure</b>() : decimal</div><p>how full memory is: 0 is empty, 1 is at the limit</p></div>
+<div class="fn" id="gc.pressure"><div class="sig">static def <b>pressure</b>() : double</div><p>how full memory is: 0 is empty, 1 is at the limit</p></div>
 <div class="fn" id="gc.set_mode"><div class="sig">static def <b>set_mode</b>(mode: gc_mode)</div><p>change the mode for the whole program, until it is changed again</p></div>
 <div class="fn" id="gc.stats"><div class="sig">static def <b>stats</b>() : gc_stats</div><p>everything above in one object, as it is now</p></div>
-<div class="fn" id="gc.total_pause"><div class="sig">static def <b>total_pause</b>() : decimal</div><p>how long all collections together stopped it, in milliseconds</p></div>
+<div class="fn" id="gc.total_pause"><div class="sig">static def <b>total_pause</b>() : double</div><p>how long all collections together stopped it, in milliseconds</p></div>
 </div>
 </section>
 <section class="type" id="gc_hook">
@@ -271,9 +271,9 @@ manual      only when the program asks (gc.collect(), gc.collect_young()).</pre>
 <h2><span class="kind">class</span> gc_stats</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/gc.sharp">source</a></p>
 <p>what the collector has been doing, at the moment gc.stats() was called</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>mode</code></td><td><code>gc_mode</code></td><td></td></tr><tr><td><code>memory_in_use</code></td><td><code>_int64</code></td><td>bytes</td></tr><tr><td><code>memory_limit</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>allocated_since_collection</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>collections</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>full_collections</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>last_pause</code></td><td><code>decimal</code></td><td>milliseconds</td></tr><tr><td><code>longest_pause</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>total_pause</code></td><td><code>decimal</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>mode</code></td><td><code>gc_mode</code></td><td></td></tr><tr><td><code>memory_in_use</code></td><td><code>long</code></td><td>bytes</td></tr><tr><td><code>memory_limit</code></td><td><code>long</code></td><td></td></tr><tr><td><code>allocated_since_collection</code></td><td><code>long</code></td><td></td></tr><tr><td><code>collections</code></td><td><code>long</code></td><td></td></tr><tr><td><code>full_collections</code></td><td><code>long</code></td><td></td></tr><tr><td><code>last_pause</code></td><td><code>double</code></td><td>milliseconds</td></tr><tr><td><code>longest_pause</code></td><td><code>double</code></td><td></td></tr><tr><td><code>total_pause</code></td><td><code>double</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="gc_stats.pressure"><div class="sig">def <b>pressure</b>() : decimal</div><p>how full memory was: 0 is empty, 1 is at the limit</p></div>
+<div class="fn" id="gc_stats.pressure"><div class="sig">def <b>pressure</b>() : double</div><p>how full memory was: 0 is empty, 1 is at the limit</p></div>
 </div>
 </section>
 <section class="type" id="interruptions">
@@ -300,35 +300,35 @@ log.close();</pre></div>
 <p>Targets. A logger without a target writes nothing. File targets append to their file. By default every message is flushed to all targets right away, so nothing is lost when the program stops; for a file that means rewriting it on every message (the runtime cannot append), which is fine for ordinary logs and slow for very large ones - set_auto_flush(false) and flush() or close() at the end are the remedy.</p>
 <p>A file that must not grow without end: add_rotating_file(&quot;server.log&quot;, 1000000, 5) really appends (nothing is rewritten), and when the file passes a million bytes it becomes server.log.1 - the old .1 becomes .2, and so on, the fifth is deleted - and a new server.log is started.</p>
 <p>Several threads may log to one logger: each message is written whole, one after the other.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>level_trace</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>level_debug</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>level_info</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>level_warn</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>level_error</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>level_off</code></td><td><code>decimal</code></td><td>a level for set_level() that lets nothing through</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>level_trace</code></td><td><code>double</code></td><td></td></tr><tr><td><code>level_debug</code></td><td><code>double</code></td><td></td></tr><tr><td><code>level_info</code></td><td><code>double</code></td><td></td></tr><tr><td><code>level_warn</code></td><td><code>double</code></td><td></td></tr><tr><td><code>level_error</code></td><td><code>double</code></td><td></td></tr><tr><td><code>level_off</code></td><td><code>double</code></td><td>a level for set_level() that lets nothing through</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="logger.logger"><div class="sig"><b>logger</b>(name: string)</div><p>a logger called <code>name</code> at level info, without targets</p></div>
 <div class="fn" id="logger.add_console"><div class="sig">def <b>add_console</b>() : logger</div><p>also print messages on the console. Returns this logger.</p></div>
 <div class="fn" id="logger.add_file"><div class="sig">def <b>add_file</b>(target: file) : logger</div><p>Also append messages to the file <code>target</code> (created when it does not exist). Returns this logger. Throws io_exception when <code>target</code> is a directory.</p></div>
-<div class="fn" id="logger.add_rotating_file"><div class="sig">def <b>add_rotating_file</b>(path: string, most_bytes: decimal, keep: decimal) : logger</div><p>Also append messages to the file at <code>path</code>, and start a new file when it has grown past <code>most_bytes</code>: the full one is kept as <code>path</code>.1, the one before as <code>path</code>.2 ... up to <code>keep</code> old files (0: none is kept). Returns this logger. Throws io_exception when the file cannot be opened.</p></div>
+<div class="fn" id="logger.add_rotating_file"><div class="sig">def <b>add_rotating_file</b>(path: string, most_bytes: double, keep: double) : logger</div><p>Also append messages to the file at <code>path</code>, and start a new file when it has grown past <code>most_bytes</code>: the full one is kept as <code>path</code>.1, the one before as <code>path</code>.2 ... up to <code>keep</code> old files (0: none is kept). Returns this logger. Throws io_exception when the file cannot be opened.</p></div>
 <div class="fn" id="logger.add_writer"><div class="sig">def <b>add_writer</b>(target: text_writer) : logger</div><p>also write messages to <code>target</code> (a string_writer in tests, a buffered_writer, ...). Returns this logger.</p></div>
 <div class="fn" id="logger.close"><div class="sig">def <b>close</b>()</div><p>Flush and close all targets; logging afterwards throws illegal_state_exception. Closing twice is fine. Throws io_exception when a file cannot be written.</p></div>
 <div class="fn" id="logger.debug"><div class="sig">def <b>debug</b>(message: string)</div><p>log <code>message</code> at level debug: details for finding problems</p></div>
 <div class="fn" id="logger.error"><div class="sig">def <b>error</b>(message: string)</div><p>log <code>message</code> at level error: something failed</p></div>
 <div class="fn" id="logger.flush"><div class="sig">def <b>flush</b>()</div><p>Hand everything on to where it goes (files are written now). Throws io_exception when a file cannot be written.</p></div>
-<div class="fn" id="logger.format_line"><div class="sig">def <b>format_line</b>(message_level: decimal, message: string) : string</div><p>the line for one message, without a line end: the pattern with its placeholders filled in</p></div>
-<div class="fn" id="logger.format_time"><div class="sig">static def <b>format_time</b>(mills: decimal) : string</div><p>Milliseconds since 1970-01-01 00:00 UTC as &quot;YYYY-MM-DD HH:MM:SS.mmm&quot; (UTC, the proleptic Gregorian calendar). Negative values (before 1970) are treated as 0.</p></div>
-<div class="fn" id="logger.get_dropped"><div class="sig">def <b>get_dropped</b>() : decimal</div><p>how many messages were dropped so far because their level was below the level of the logger</p></div>
-<div class="fn" id="logger.get_level"><div class="sig">def <b>get_level</b>() : decimal</div><p>the lowest level that is written</p></div>
-<div class="fn" id="logger.get_written"><div class="sig">def <b>get_written</b>() : decimal</div><p>how many messages were written so far (they passed the level)</p></div>
+<div class="fn" id="logger.format_line"><div class="sig">def <b>format_line</b>(message_level: double, message: string) : string</div><p>the line for one message, without a line end: the pattern with its placeholders filled in</p></div>
+<div class="fn" id="logger.format_time"><div class="sig">static def <b>format_time</b>(mills: double) : string</div><p>Milliseconds since 1970-01-01 00:00 UTC as &quot;YYYY-MM-DD HH:MM:SS.mmm&quot; (UTC, the proleptic Gregorian calendar). Negative values (before 1970) are treated as 0.</p></div>
+<div class="fn" id="logger.get_dropped"><div class="sig">def <b>get_dropped</b>() : double</div><p>how many messages were dropped so far because their level was below the level of the logger</p></div>
+<div class="fn" id="logger.get_level"><div class="sig">def <b>get_level</b>() : double</div><p>the lowest level that is written</p></div>
+<div class="fn" id="logger.get_written"><div class="sig">def <b>get_written</b>() : double</div><p>how many messages were written so far (they passed the level)</p></div>
 <div class="fn" id="logger.info"><div class="sig">def <b>info</b>(message: string)</div><p>log <code>message</code> at level info: normal events worth noting</p></div>
-<div class="fn" id="logger.is_enabled"><div class="sig">def <b>is_enabled</b>(message_level: decimal) : bool</div><p>true when a message of <code>message_level</code> would be written - to skip building an expensive message that would be dropped</p></div>
-<div class="fn" id="logger.level_name"><div class="sig">static def <b>level_name</b>(which: decimal) : string</div><p>the name of a level as it appears in messages: &quot;TRACE&quot;, &quot;DEBUG&quot;, &quot;INFO&quot;, &quot;WARN&quot;, &quot;ERROR&quot; (&quot;OFF&quot; for logger.level_off, &quot;?&quot; otherwise)</p></div>
-<div class="fn" id="logger.level_of"><div class="sig">static def <b>level_of</b>(word: string) : decimal</div><p>The level with the given name, in any case: &quot;debug&quot;, &quot;WARN&quot;, &quot;warning&quot; (same as warn), &quot;off&quot; ... Throws illegal_argument_exception for any other word - for reading the level from a configuration file or the command line.</p></div>
-<div class="fn" id="logger.log"><div class="sig">def <b>log</b>(message_level: decimal, message: string)</div><p>Log <code>message</code> at <code>message_level</code> (logger.level_trace .. logger.level_error): when the level is enabled, one line is written to every target. Throws illegal_state_exception when the logger was closed, illegal_argument_exception for a number that is not a level, and io_exception when a file target cannot be written.</p></div>
+<div class="fn" id="logger.is_enabled"><div class="sig">def <b>is_enabled</b>(message_level: double) : bool</div><p>true when a message of <code>message_level</code> would be written - to skip building an expensive message that would be dropped</p></div>
+<div class="fn" id="logger.level_name"><div class="sig">static def <b>level_name</b>(which: double) : string</div><p>the name of a level as it appears in messages: &quot;TRACE&quot;, &quot;DEBUG&quot;, &quot;INFO&quot;, &quot;WARN&quot;, &quot;ERROR&quot; (&quot;OFF&quot; for logger.level_off, &quot;?&quot; otherwise)</p></div>
+<div class="fn" id="logger.level_of"><div class="sig">static def <b>level_of</b>(word: string) : double</div><p>The level with the given name, in any case: &quot;debug&quot;, &quot;WARN&quot;, &quot;warning&quot; (same as warn), &quot;off&quot; ... Throws illegal_argument_exception for any other word - for reading the level from a configuration file or the command line.</p></div>
+<div class="fn" id="logger.log"><div class="sig">def <b>log</b>(message_level: double, message: string)</div><p>Log <code>message</code> at <code>message_level</code> (logger.level_trace .. logger.level_error): when the level is enabled, one line is written to every target. Throws illegal_state_exception when the logger was closed, illegal_argument_exception for a number that is not a level, and io_exception when a file target cannot be written.</p></div>
 <div class="fn" id="logger.log_exception"><div class="sig">def <b>log_exception</b>(message: string, problem: throwable)</div><p>log an exception at level error: <code>message</code>, then &quot;: &quot; and the message of the exception</p></div>
 <div class="fn" id="logger.name"><div class="sig">def <b>name</b>() : string</div><p>the name given to the constructor, shown as {name}</p></div>
 <div class="fn" id="logger.set_auto_flush"><div class="sig">def <b>set_auto_flush</b>(enabled: bool) : logger</div><p>flush all targets after every message (true, the default) or only on flush() / close() (false). Returns this logger.</p></div>
-<div class="fn" id="logger.set_clock"><div class="sig">def <b>set_clock</b>(source: ()(decimal)) : logger</div><p>Take the time from <code>source</code> instead of the clock of the machine: a function without parameters that returns milliseconds since 1970-01-01 00:00 UTC. Returns this logger.</p></div>
+<div class="fn" id="logger.set_clock"><div class="sig">def <b>set_clock</b>(source: ()(double)) : logger</div><p>Take the time from <code>source</code> instead of the clock of the machine: a function without parameters that returns milliseconds since 1970-01-01 00:00 UTC. Returns this logger.</p></div>
 <div class="fn" id="logger.set_format"><div class="sig">def <b>set_format</b>(new_pattern: string) : logger</div><p>The pattern every line is built from. Placeholders: {time} {level} {name} {message}; everything else is copied as it is. Returns this logger.</p></div>
-<div class="fn" id="logger.set_level"><div class="sig">def <b>set_level</b>(new_level: decimal) : logger</div><p>Write messages of <code>new_level</code> and above (logger.level_trace .. logger.level_error, or logger.level_off for none). Returns this logger. Throws illegal_argument_exception for a number that is not a level.</p></div>
+<div class="fn" id="logger.set_level"><div class="sig">def <b>set_level</b>(new_level: double) : logger</div><p>Write messages of <code>new_level</code> and above (logger.level_trace .. logger.level_error, or logger.level_off for none). Returns this logger. Throws illegal_argument_exception for a number that is not a level.</p></div>
 <div class="fn" id="logger.set_timestamps"><div class="sig">def <b>set_timestamps</b>(enabled: bool) : logger</div><p>Show time stamps (true, the default) or not (false). Without them {time} is replaced by nothing, and the default format loses its &quot;{time} &quot; at the front. Returns this logger.</p></div>
-<div class="fn" id="logger.target_count"><div class="sig">def <b>target_count</b>() : decimal</div><p>how many targets the logger writes to</p></div>
+<div class="fn" id="logger.target_count"><div class="sig">def <b>target_count</b>() : double</div><p>how many targets the logger writes to</p></div>
 <div class="fn" id="logger.trace"><div class="sig">def <b>trace</b>(message: string)</div><p>log <code>message</code> at level trace: very detailed tracing</p></div>
 <div class="fn" id="logger.warn"><div class="sig">def <b>warn</b>(message: string)</div><p>log <code>message</code> at level warn: something is odd but the program goes on</p></div>
 </div>
@@ -373,7 +373,7 @@ programs.input_of(&quot;sort&quot;)                       // what run_with_input
 <div class="fn" id="mock_process_hal.any_other"><div class="sig">def <b>any_other</b>() : mock_program</div><p>what a command does that no <code>command</code> fits (without this, such a command fails the test)</p></div>
 <div class="fn" id="mock_process_hal.command"><div class="sig">def <b>command</b>(line: string) : mock_program</div><p>what the command line <code>command</code>, exactly as written, does</p></div>
 <div class="fn" id="mock_process_hal.commands_starting"><div class="sig">def <b>commands_starting</b>(start: string) : mock_program</div><p>what every command line that begins with <code>start</code> does: commands_starting(&quot;git &quot;)</p></div>
-<div class="fn" id="mock_process_hal.execute"><div class="sig">override def <b>execute</b>(command: string) : decimal</div></div>
+<div class="fn" id="mock_process_hal.execute"><div class="sig">override def <b>execute</b>(command: string) : double</div></div>
 <div class="fn" id="mock_process_hal.input_of"><div class="sig">def <b>input_of</b>(command: string) : string</div><p>what the command was handed as its input the last time it ran (run_with_input); &quot;&quot; when none</p></div>
 <div class="fn" id="mock_process_hal.ran"><div class="sig">def <b>ran</b>() : list&lt;string&gt;</div><p>every command that was asked for, in order</p></div>
 <div class="fn" id="mock_process_hal.run"><div class="sig">override def <b>run</b>(command: string, input: string, has_input: bool, merged: bool) : program_result</div></div>
@@ -385,10 +385,10 @@ programs.input_of(&quot;sort&quot;)                       // what run_with_input
 <h2><span class="kind">class</span> mock_program</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/process.sharp">source</a></p>
 <p>what one command does in a test: mock_process_hal.command(...) gives it, and these fill it in</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>command</code></td><td><code>string</code></td><td></td></tr><tr><td><code>by_its_start</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>out</code></td><td><code>string</code></td><td></td></tr><tr><td><code>err</code></td><td><code>string</code></td><td></td></tr><tr><td><code>code</code></td><td><code>decimal</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>command</code></td><td><code>string</code></td><td></td></tr><tr><td><code>by_its_start</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>out</code></td><td><code>string</code></td><td></td></tr><tr><td><code>err</code></td><td><code>string</code></td><td></td></tr><tr><td><code>code</code></td><td><code>double</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="mock_program.mock_program"><div class="sig"><b>mock_program</b>(command: string, by_its_start: bool)</div></div>
-<div class="fn" id="mock_program.exits"><div class="sig">def <b>exits</b>(exit_code: decimal) : self</div><p>the exit code it ends with (0 when this is not said)</p></div>
+<div class="fn" id="mock_program.exits"><div class="sig">def <b>exits</b>(exit_code: double) : self</div><p>the exit code it ends with (0 when this is not said)</p></div>
 <div class="fn" id="mock_program.fits"><div class="sig">def <b>fits</b>(asked: string) : bool</div><p>is <code>asked</code> the command line this one stands for?</p></div>
 <div class="fn" id="mock_program.prints"><div class="sig">def <b>prints</b>(text: string) : self</div><p>what it prints (its standard output)</p></div>
 <div class="fn" id="mock_program.prints_error"><div class="sig">def <b>prints_error</b>(text: string) : self</div><p>what it prints as errors (its standard error)</p></div>
@@ -407,14 +407,14 @@ keys.hangup();                              // as if its terminal was closed</pr
 <p>The hooks run HERE AND NOW, on the test&#x27;s own thread, in the order they were added - not a moment later on a watcher thread - so the next line of the test can check what they did. An exception a hook throws comes out of <code>interrupt()</code> and fails the test. The real signals are not touched: pressing Ctrl+C during the test run still stops it.</p>
 <p>(A hook that ends the program with exit() ends the test run too: there is no stand-in for exit yet.)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="mock_signal_hal.add"><div class="sig">override def <b>add</b>(which: _int64, hook: ()())</div></div>
+<div class="fn" id="mock_signal_hal.add"><div class="sig">override def <b>add</b>(which: long, hook: ()())</div></div>
 <div class="fn" id="mock_signal_hal.forget"><div class="sig">override def <b>forget</b>()</div></div>
 <div class="fn" id="mock_signal_hal.hangup"><div class="sig">def <b>hangup</b>() : self</div><p>as if the program&#x27;s terminal was closed</p></div>
-<div class="fn" id="mock_signal_hal.hangup_hooks"><div class="sig">def <b>hangup_hooks</b>() : _int64</div></div>
+<div class="fn" id="mock_signal_hal.hangup_hooks"><div class="sig">def <b>hangup_hooks</b>() : long</div></div>
 <div class="fn" id="mock_signal_hal.interrupt"><div class="sig">def <b>interrupt</b>() : self</div><p>as if Ctrl+C was pressed: the program&#x27;s interrupt hooks run now</p></div>
-<div class="fn" id="mock_signal_hal.interrupt_hooks"><div class="sig">def <b>interrupt_hooks</b>() : _int64</div><p>how many hooks the program put on each</p></div>
+<div class="fn" id="mock_signal_hal.interrupt_hooks"><div class="sig">def <b>interrupt_hooks</b>() : long</div><p>how many hooks the program put on each</p></div>
 <div class="fn" id="mock_signal_hal.terminate"><div class="sig">def <b>terminate</b>() : self</div><p>as if the program was asked to end (<code>kill</code>, the system shutting down)</p></div>
-<div class="fn" id="mock_signal_hal.terminate_hooks"><div class="sig">def <b>terminate_hooks</b>() : _int64</div></div>
+<div class="fn" id="mock_signal_hal.terminate_hooks"><div class="sig">def <b>terminate_hooks</b>() : long</div></div>
 </div>
 </section>
 <section class="type" id="other_programs">
@@ -435,7 +435,7 @@ config := platform_info.home_directory() + &quot;/.myapp&quot;;</pre></div>
 <div class="fn" id="platform_info.app_version"><div class="sig">static def <b>app_version</b>() : string</div><p>the version the running program was compiled with</p></div>
 <div class="fn" id="platform_info.bits"><div class="sig">static def <b>bits</b>() : int</div><p>the bits of the running VM: 32 or 64</p></div>
 <div class="fn" id="platform_info.current_directory"><div class="sig">static def <b>current_directory</b>() : string</div><p>the directory the program was started in</p></div>
-<div class="fn" id="platform_info.free_disk_space"><div class="sig">static def <b>free_disk_space</b>() : decimal</div><p>the number of bytes on the disk the program runs on that this program can still use, or -1 when unknown</p></div>
+<div class="fn" id="platform_info.free_disk_space"><div class="sig">static def <b>free_disk_space</b>() : double</div><p>the number of bytes on the disk the program runs on that this program can still use, or -1 when unknown</p></div>
 <div class="fn" id="platform_info.home_directory"><div class="sig">static def <b>home_directory</b>() : string</div><p>the home directory of the user (HOME on unix, USERPROFILE on windows), or &quot;&quot; when unknown</p></div>
 <div class="fn" id="platform_info.host_name"><div class="sig">static def <b>host_name</b>() : string</div><p>the name of the machine, as the command <code>hostname</code> prints it, or &quot;&quot; when unknown</p></div>
 <div class="fn" id="platform_info.is_unix"><div class="sig">static def <b>is_unix</b>() : bool</div><p>true when the program runs on a unix-like system (linux, macOS, BSD, ...)</p></div>
@@ -444,15 +444,15 @@ config := platform_info.home_directory() + &quot;/.myapp&quot;;</pre></div>
 <div class="fn" id="platform_info.machine"><div class="sig">static def <b>machine</b>() : string</div><p>What the MACHINE really is, as the system reports it (no process is started; the VM asks uname(2), or on Windows IsWow64Process2): &quot;x86-64&quot;, &quot;x86-32&quot;, &quot;arm64&quot;, &quot;arm32&quot; or &quot;unknown&quot;. It is not what the VM was compiled for (platform_id): a 32-bit VM on a 64-bit kernel says &quot;arm64&quot; here and &quot;linux-arm32&quot; there.</p></div>
 <div class="fn" id="platform_info.os_id"><div class="sig">static def <b>os_id</b>() : string</div><p>the operating system as the runtime names it: &quot;win&quot; or &quot;posix&quot;</p></div>
 <div class="fn" id="platform_info.os_name"><div class="sig">static def <b>os_name</b>() : string</div><p>the family of the operating system: &quot;windows&quot; or &quot;unix&quot;</p></div>
-<div class="fn" id="platform_info.path_list_separator"><div class="sig">static def <b>path_list_separator</b>() : decimal</div><p>the character between the entries of the PATH variable: &#x27;:&#x27; on unix, &#x27;;&#x27; on windows (as a character code)</p></div>
-<div class="fn" id="platform_info.path_separator"><div class="sig">static def <b>path_separator</b>() : decimal</div><p>the character between the parts of a path: &#x27;/&#x27; or &#x27;\&#x27; (as a character code)</p></div>
+<div class="fn" id="platform_info.path_list_separator"><div class="sig">static def <b>path_list_separator</b>() : double</div><p>the character between the entries of the PATH variable: &#x27;:&#x27; on unix, &#x27;;&#x27; on windows (as a character code)</p></div>
+<div class="fn" id="platform_info.path_separator"><div class="sig">static def <b>path_separator</b>() : double</div><p>the character between the parts of a path: &#x27;/&#x27; or &#x27;\&#x27; (as a character code)</p></div>
 <div class="fn" id="platform_info.platform_id"><div class="sig">static def <b>platform_id</b>() : string</div><p>The platform the RUNNING VM was compiled for, as the release zips name it: &quot;windows-x64&quot;, &quot;linux-x64&quot;, &quot;linux-arm64&quot;, &quot;linux-arm32&quot; (ARMv7 and newer, hard-float), &quot;linux-x86&quot;, or &quot;unknown-&lt;os&gt;-&lt;cpu&gt;&quot; for any other. It is the VM&#x27;s own answer, not the machine&#x27;s: a 64-bit kernel with a 32-bit program says &quot;linux-arm32&quot;.</p></div>
 <div class="fn" id="platform_info.platform_version"><div class="sig">static def <b>platform_version</b>() : string</div><p>the platform (runtime version) the running program was compiled for</p></div>
 <div class="fn" id="platform_info.processor"><div class="sig">static def <b>processor</b>() : string</div><p>the family of the processor the running VM was compiled for: &quot;x86&quot; (Intel / AMD, 32 and 64 bit), &quot;arm&quot;, or &quot;&quot; for any other</p></div>
-<div class="fn" id="platform_info.processor_count"><div class="sig">static def <b>processor_count</b>() : decimal</div><p>the number of processors (cores) the machine has, at least 1</p></div>
+<div class="fn" id="platform_info.processor_count"><div class="sig">static def <b>processor_count</b>() : double</div><p>the number of processors (cores) the machine has, at least 1</p></div>
 <div class="fn" id="platform_info.summary"><div class="sig">static def <b>summary</b>() : string</div><p>a one line summary for logs and bug reports, e.g. &quot;unix, 8 processors, app demo 1.0&quot;</p></div>
 <div class="fn" id="platform_info.temp_directory"><div class="sig">static def <b>temp_directory</b>() : string</div><p>the directory for temporary files (see temp_files.directory)</p></div>
-<div class="fn" id="platform_info.total_disk_space"><div class="sig">static def <b>total_disk_space</b>() : decimal</div><p>the size in bytes of the disk the program runs on, or -1 when unknown</p></div>
+<div class="fn" id="platform_info.total_disk_space"><div class="sig">static def <b>total_disk_space</b>() : double</div><p>the size in bytes of the disk the program runs on, or -1 when unknown</p></div>
 <div class="fn" id="platform_info.user_name"><div class="sig">static def <b>user_name</b>() : string</div><p>the login name of the user (USER / LOGNAME on unix, USERNAME on windows), or &quot;&quot; when unknown</p></div>
 <div class="fn" id="platform_info.vm_matches_machine"><div class="sig">static def <b>vm_matches_machine</b>() : bool</div><p>true when the VM&#x27;s processor family and bit width are the machine&#x27;s (false: a 32-bit VM on a 64-bit machine, or the other way round)</p></div>
 </div>
@@ -483,9 +483,9 @@ programs.ran()                                  // the commands that were asked 
 <div class="fn" id="process.command"><div class="sig">def <b>command</b>() : string</div><p>the command line that was run</p></div>
 <div class="fn" id="process.command_exists"><div class="sig">static def <b>command_exists</b>(name: string) : bool</div><p>true when the shell can find a program called <code>name</code> (looked up the way the shell does, in the PATH)</p></div>
 <div class="fn" id="process.error_output"><div class="sig">def <b>error_output</b>() : string</div><p>everything the command printed to standard error (&quot;&quot; when nothing, and always &quot;&quot; after run_merged)</p></div>
-<div class="fn" id="process.execute"><div class="sig">static def <b>execute</b>(command: string) : decimal</div><p>Run <code>command</code> with its output going straight to the console (and its input coming from the keyboard), wait for it, and return its exit code.</p></div>
-<div class="fn" id="process.exit_code"><div class="sig">def <b>exit_code</b>() : decimal</div><p>the exit code of the command: 0 for success</p></div>
-<div class="fn" id="process.id"><div class="sig">static def <b>id</b>() : _int64</div><p>the number the system knows THIS program by (what subprocess.id() is, seen from the program that started it)</p></div>
+<div class="fn" id="process.execute"><div class="sig">static def <b>execute</b>(command: string) : double</div><p>Run <code>command</code> with its output going straight to the console (and its input coming from the keyboard), wait for it, and return its exit code.</p></div>
+<div class="fn" id="process.exit_code"><div class="sig">def <b>exit_code</b>() : double</div><p>the exit code of the command: 0 for success</p></div>
+<div class="fn" id="process.id"><div class="sig">static def <b>id</b>() : long</div><p>the number the system knows THIS program by (what subprocess.id() is, seen from the program that started it)</p></div>
 <div class="fn" id="process.output"><div class="sig">def <b>output</b>() : string</div><p>everything the command printed to standard output (&quot;&quot; when nothing)</p></div>
 <div class="fn" id="process.output_lines"><div class="sig">def <b>output_lines</b>() : list&lt;string&gt;</div><p>the standard output cut into lines (see io_strings.split_lines)</p></div>
 <div class="fn" id="process.output_trimmed"><div class="sig">def <b>output_trimmed</b>() : string</div><p>the standard output without white space and line ends at its beginning and end - handy for commands that print one value</p></div>
@@ -501,7 +501,7 @@ programs.ran()                                  // the commands that were asked 
 <p class="meta"><code>: program_runner</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/process.sharp">source</a></p>
 <p>the real one: the command is handed to the shell (HAL: the layer over the system)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="process_hal.execute"><div class="sig">override def <b>execute</b>(command: string) : decimal</div></div>
+<div class="fn" id="process_hal.execute"><div class="sig">override def <b>execute</b>(command: string) : double</div></div>
 <div class="fn" id="process_hal.run"><div class="sig">override def <b>run</b>(command: string, input: string, has_input: bool, merged: bool) : program_result</div></div>
 <div class="fn" id="process_hal.starts_live_programs"><div class="sig">override def <b>starts_live_programs</b>() : bool</div></div>
 </div>
@@ -525,13 +525,13 @@ exit_reason.terminate       `kill`, the system shutting down  it.code: 143</pre>
 <p>IT CANNOT HANG THE PROGRAM. The hook has 20 seconds - or the fewer milliseconds given: <code>program.on_exit(5000) { ... }</code>, 100 at least. When they are over the program says so in one line and ends anyway, whatever the hook is doing. For that the hook runs on a thread of its own while the ending thread waits: what the two share is shared as between any two threads. exit() inside the hook ends the program there and then; an exception it throws is printed, and the program ends.</p>
 <div class="code"><pre class="sharp">Java comparison: Runtime.addShutdownHook. C: atexit(), which is not
 run for a signal. Go: nothing built in (defer does not run on os.Exit).</pre></div>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>longest_exit_millis</code></td><td><code>_int64</code></td><td>the longest a hook may take, and what it gets when nothing is said: 20 seconds</td></tr><tr><td><code>shortest_exit_millis</code></td><td><code>_int64</code></td><td>the shortest a hook can be given: a tenth of a second</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>longest_exit_millis</code></td><td><code>long</code></td><td>the longest a hook may take, and what it gets when nothing is said: 20 seconds</td></tr><tr><td><code>shortest_exit_millis</code></td><td><code>long</code></td><td>the shortest a hook can be given: a tenth of a second</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="program.end_by"><div class="sig">static def <b>end_by</b>(reason: exit_reason, code: _int64)</div><p>(the signals) the program ends for this reason, with this code</p></div>
-<div class="fn" id="program.ending"><div class="sig">static def <b>ending</b>(reason: _int64, code: _int64, problem: object?)</div><p>(vm.ending) the program is ending: the hook, on its own thread, for as long as it is allowed</p></div>
+<div class="fn" id="program.end_by"><div class="sig">static def <b>end_by</b>(reason: exit_reason, code: long)</div><p>(the signals) the program ends for this reason, with this code</p></div>
+<div class="fn" id="program.ending"><div class="sig">static def <b>ending</b>(reason: long, code: long, problem: object?)</div><p>(vm.ending) the program is ending: the hook, on its own thread, for as long as it is allowed</p></div>
 <div class="fn" id="program.forget_exit"><div class="sig">static def <b>forget_exit</b>()</div><p>take the hook away: the program ends without it</p></div>
 <div class="fn" id="program.on_exit"><div class="sig">static def <b>on_exit</b>(hook: (program_exit)())</div><p>run <code>hook</code> when the program ends, however it ends; it has 20 seconds</p></div>
-<div class="fn" id="program.on_exit-2"><div class="sig">static def <b>on_exit</b>(millis: _int64, hook: (program_exit)())</div><p>run <code>hook</code> when the program ends; it has <code>millis</code> milliseconds (100 at least, 20 seconds at most: less or more is taken as that)</p></div>
+<div class="fn" id="program.on_exit-2"><div class="sig">static def <b>on_exit</b>(millis: long, hook: (program_exit)())</div><p>run <code>hook</code> when the program ends; it has <code>millis</code> milliseconds (100 at least, 20 seconds at most: less or more is taken as that)</p></div>
 <div class="fn" id="program.run_hook"><div class="sig">static def <b>run_hook</b>(args: object[]) : int</div><p>(the hook&#x27;s thread) the hook; what it throws is printed</p></div>
 </div>
 </section>
@@ -540,30 +540,30 @@ run for a signal. Go: nothing built in (defer does not run on os.Exit).</pre></d
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/program.sharp">source</a></p>
 <p>what the VM&#x27;s side of the library calls when the program ends (platform.kernel#vm.ending)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="program_ending.run"><div class="sig">static def <b>run</b>(reason: _int64, code: _int64, problem: object?)</div></div>
+<div class="fn" id="program_ending.run"><div class="sig">static def <b>run</b>(reason: long, code: long, problem: object?)</div></div>
 </div>
 </section>
 <section class="type" id="program_exit">
 <h2><span class="kind">class</span> program_exit</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/program.sharp">source</a></p>
 <p>how a program ends: what the hook of <code>program.on_exit</code> is handed</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>reason</code></td><td><code>exit_reason</code></td><td>why it ends</td></tr><tr><td><code>code</code></td><td><code>_int64</code></td><td>the code the process ends with</td></tr><tr><td><code>problem</code></td><td><code>throwable?</code></td><td>the exception nobody caught, when that is why; null otherwise</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>reason</code></td><td><code>exit_reason</code></td><td>why it ends</td></tr><tr><td><code>code</code></td><td><code>long</code></td><td>the code the process ends with</td></tr><tr><td><code>problem</code></td><td><code>throwable?</code></td><td>the exception nobody caught, when that is why; null otherwise</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="program_exit.program_exit"><div class="sig"><b>program_exit</b>(reason: exit_reason, code: _int64, problem: throwable?)</div></div>
+<div class="fn" id="program_exit.program_exit"><div class="sig"><b>program_exit</b>(reason: exit_reason, code: long, problem: throwable?)</div></div>
 </div>
 </section>
 <section class="type" id="program_result">
 <h2><span class="kind">class</span> program_result</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/process.sharp">source</a></p>
 <p>what a command gave when it had run to its end</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>code</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>output</code></td><td><code>string</code></td><td></td></tr><tr><td><code>errors</code></td><td><code>string</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>code</code></td><td><code>double</code></td><td></td></tr><tr><td><code>output</code></td><td><code>string</code></td><td></td></tr><tr><td><code>errors</code></td><td><code>string</code></td><td></td></tr></table></div>
 </section>
 <section class="type" id="program_runner">
 <h2><span class="kind">interface</span> program_runner</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/process.sharp">source</a></p>
 <p>What <code>process</code> asks: run a command to its end. The real one starts it (process_hal); a test&#x27;s answers without starting anything (mock_process_hal). The component below decides, as for files (std.io, file_system).</p>
 <h3>Functions</h3><div>
-<div class="fn" id="program_runner.execute"><div class="sig">def <b>execute</b>(command: string) : decimal</div><p>run <code>command</code> with the console as its input and output; its exit code</p></div>
+<div class="fn" id="program_runner.execute"><div class="sig">def <b>execute</b>(command: string) : double</div><p>run <code>command</code> with the console as its input and output; its exit code</p></div>
 <div class="fn" id="program_runner.run"><div class="sig">def <b>run</b>(command: string, input: string, has_input: bool, merged: bool) : program_result</div><p>run <code>command</code> to its end; <code>input</code> is what it reads when <code>has_input</code>; <code>merged</code>: its errors go into its output</p></div>
 <div class="fn" id="program_runner.starts_live_programs"><div class="sig">def <b>starts_live_programs</b>() : bool</div><p>can a program be started that is talked to WHILE it runs (subprocess)?</p></div>
 </div>
@@ -573,7 +573,7 @@ run for a signal. Go: nothing built in (defer does not run on os.Exit).</pre></d
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/logger.sharp">source</a></p>
 <p>A log file that is appended to and replaced by a new one when it is full (logger.add_rotating_file). It is kept open; each line goes to the end of the file, so nothing that is there is written again.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="rotating_log_file.rotating_log_file"><div class="sig"><b>rotating_log_file</b>(path: string, most: decimal, keep: decimal)</div></div>
+<div class="fn" id="rotating_log_file.rotating_log_file"><div class="sig"><b>rotating_log_file</b>(path: string, most: double, keep: double)</div></div>
 <div class="fn" id="rotating_log_file.close"><div class="sig">def <b>close</b>()</div></div>
 <div class="fn" id="rotating_log_file.flush"><div class="sig">def <b>flush</b>()</div></div>
 <div class="fn" id="rotating_log_file.write_line"><div class="sig">def <b>write_line</b>(line: string, flush_now: bool)</div></div>
@@ -584,7 +584,7 @@ run for a signal. Go: nothing built in (defer does not run on os.Exit).</pre></d
 <p class="meta"><code>: signal_source</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/signals.sharp">source</a></p>
 <p>the real signals: the VM hands them over and a watcher thread runs the hooks (HAL: the layer over the system)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="signal_hal.add"><div class="sig">override def <b>add</b>(which: _int64, hook: ()())</div></div>
+<div class="fn" id="signal_hal.add"><div class="sig">override def <b>add</b>(which: long, hook: ()())</div></div>
 <div class="fn" id="signal_hal.forget"><div class="sig">override def <b>forget</b>()</div></div>
 </div>
 </section>
@@ -602,7 +602,7 @@ run for a signal. Go: nothing built in (defer does not run on os.Exit).</pre></d
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/system/signals.sharp">source</a></p>
 <p>What <code>signals</code> hands a hook to: the real signals of the system (signal_hal), or a test that sends them by hand (mock_signal_hal). The component below decides, as for files (std.io, file_system).</p>
 <h3>Functions</h3><div>
-<div class="fn" id="signal_source.add"><div class="sig">def <b>add</b>(which: _int64, hook: ()())</div><p>run <code>hook</code> when the signal <code>which</code> comes (signals.INTERRUPT, TERMINATE, HANGUP)</p></div>
+<div class="fn" id="signal_source.add"><div class="sig">def <b>add</b>(which: long, hook: ()())</div><p>run <code>hook</code> when the signal <code>which</code> comes (signals.INTERRUPT, TERMINATE, HANGUP)</p></div>
 <div class="fn" id="signal_source.forget"><div class="sig">def <b>forget</b>()</div><p>take every hook away</p></div>
 </div>
 </section>
@@ -632,10 +632,10 @@ expect(server.is_stopped());</pre></div>
 <div class="code"><pre class="sharp">C comparison: signal() / sigaction(), whose handler runs inside the
 interrupted code and may call almost nothing. Go: signal.Notify, a
 channel read by a goroutine - the same idea as here.</pre></div>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>INTERRUPT</code></td><td><code>_int64</code></td><td>which signal: Ctrl+C; being asked to end; the terminal was closed</td></tr><tr><td><code>TERMINATE</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>HANGUP</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>INTERRUPT</code></td><td><code>long</code></td><td>which signal: Ctrl+C; being asked to end; the terminal was closed</td></tr><tr><td><code>TERMINATE</code></td><td><code>long</code></td><td></td></tr><tr><td><code>HANGUP</code></td><td><code>long</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="signals.forget_hooks"><div class="sig">static def <b>forget_hooks</b>()</div><p>take every hook away: Ctrl+C and the others end the program again</p></div>
-<div class="fn" id="signals.listen"><div class="sig">static def <b>listen</b>(which: _int64, hook: ()())</div><p>(signal_hal) a hook for the REAL signal: the VM is told to hand it over, and the watcher thread runs the hook</p></div>
+<div class="fn" id="signals.listen"><div class="sig">static def <b>listen</b>(which: long, hook: ()())</div><p>(signal_hal) a hook for the REAL signal: the VM is told to hand it over, and the watcher thread runs the hook</p></div>
 <div class="fn" id="signals.on_hangup"><div class="sig">static def <b>on_hangup</b>(hook: ()())</div><p>run <code>hook</code> when the program&#x27;s terminal is closed, instead of ending the program (never happens on Windows)</p></div>
 <div class="fn" id="signals.on_interrupt"><div class="sig">static def <b>on_interrupt</b>(hook: ()())</div><p>run <code>hook</code> when Ctrl+C is pressed, instead of ending the program</p></div>
 <div class="fn" id="signals.on_terminate"><div class="sig">static def <b>on_terminate</b>(hook: ()())</div><p>run <code>hook</code> when the program is asked to end (<code>kill</code>, the system shutting down), instead of ending it</p></div>
@@ -669,16 +669,16 @@ sorted := sorter.read_all_text();</pre></div>
 <div class="fn" id="subprocess.close"><div class="sig">def <b>close</b>()</div><p>Let go of the three streams (and, on Windows, of the system&#x27;s handle of the program). The program is not stopped by this; one that still runs is not waited for either - wait() before close() when its exit code matters. Closing twice does nothing.</p></div>
 <div class="fn" id="subprocess.close_input"><div class="sig">def <b>close_input</b>()</div><p>&quot;that was all&quot;: the program reads the end of its input. Nothing can be written afterwards.</p></div>
 <div class="fn" id="subprocess.command"><div class="sig">def <b>command</b>() : string</div><p>the command line it was started with</p></div>
-<div class="fn" id="subprocess.exit_code"><div class="sig">def <b>exit_code</b>() : _int64</div><p>The exit code of a program that has ended. Throws illegal_state_exception while it still runs: wait() first.</p></div>
-<div class="fn" id="subprocess.id"><div class="sig">def <b>id</b>() : _int64</div><p>The number the system knows the program by: the program&#x27;s own after start_program() and run(), the shell&#x27;s after start() - a command is run by the shell, which may start several programs for it. process.id() is THIS program&#x27;s.</p></div>
+<div class="fn" id="subprocess.exit_code"><div class="sig">def <b>exit_code</b>() : long</div><p>The exit code of a program that has ended. Throws illegal_state_exception while it still runs: wait() first.</p></div>
+<div class="fn" id="subprocess.id"><div class="sig">def <b>id</b>() : long</div><p>The number the system knows the program by: the program&#x27;s own after start_program() and run(), the shell&#x27;s after start() - a command is run by the shell, which may start several programs for it. process.id() is THIS program&#x27;s.</p></div>
 <div class="fn" id="subprocess.is_running"><div class="sig">def <b>is_running</b>() : bool</div><p>is the program still running?</p></div>
 <div class="fn" id="subprocess.kill"><div class="sig">def <b>kill</b>()</div><p>Stop the program now. It gets no chance to tidy up. (Programs IT started are not stopped with it.) Nothing happens when it has ended.</p></div>
-<div class="fn" id="subprocess.read"><div class="sig">def <b>read</b>(most: _int64) : _int8[]</div><p>Wait for the program to print something and return it: at least one byte, at most <code>most</code>. An EMPTY array: it has closed its output (it ended, usually) and everything it printed has been read.</p></div>
+<div class="fn" id="subprocess.read"><div class="sig">def <b>read</b>(most: long) : char[]</div><p>Wait for the program to print something and return it: at least one byte, at most <code>most</code>. An EMPTY array: it has closed its output (it ended, usually) and everything it printed has been read.</p></div>
 <div class="fn" id="subprocess.read_all_error_text"><div class="sig">def <b>read_all_error_text</b>() : string</div><p>everything the program prints as errors from here to the end (&quot;&quot; when it was started merged)</p></div>
 <div class="fn" id="subprocess.read_all_text"><div class="sig">def <b>read_all_text</b>() : string</div><p>everything the program prints from here to the end of its output (waits for it to close it)</p></div>
-<div class="fn" id="subprocess.read_error"><div class="sig">def <b>read_error</b>(most: _int64) : _int8[]</div><p>as read(), of the program&#x27;s error output (always empty when it was started merged)</p></div>
+<div class="fn" id="subprocess.read_error"><div class="sig">def <b>read_error</b>(most: long) : char[]</div><p>as read(), of the program&#x27;s error output (always empty when it was started merged)</p></div>
 <div class="fn" id="subprocess.read_line"><div class="sig">def <b>read_line</b>() : string?</div><p>The next line the program prints, without its line end (&quot;\n&quot; and &quot;\r\n&quot; both end one). Waits for it. Null when the program has closed its output and nothing is left.</p></div>
-<div class="fn" id="subprocess.read_text"><div class="sig">def <b>read_text</b>(most: _int64) : string</div><p>read as read() does, as a text</p></div>
+<div class="fn" id="subprocess.read_text"><div class="sig">def <b>read_text</b>(most: long) : string</div><p>read as read() does, as a text</p></div>
 <div class="fn" id="subprocess.run"><div class="sig">static def <b>run</b>(program: string, arguments: string[]) : subprocess</div><p>Start another SHARP program: the compiled program at <code>program</code>, run by the same <code>sharp</code> this program is run by, with these arguments (what its main(args) gets).</p>
 <div class="code"><pre class="sharp">worker := subprocess.run(program_folder() + &quot;/worker&quot;, new string[] { &quot;--port&quot;, &quot;8080&quot; });
 again := subprocess.run(program_path(), new string[] { &quot;child&quot; });     // this very program, once more</pre></div>
@@ -694,9 +694,9 @@ plain := subprocess.run(program_path(), { &quot;child&quot; }, { &quot;-nojit&qu
 <div class="code"><pre class="sharp">subprocess.start_program(&quot;git&quot;, new string[] { &quot;commit&quot;, &quot;-m&quot;, message });</pre></div>
 <p>No shell stays between the two programs: id() is the program&#x27;s own number and kill() stops the program itself. (Windows: a file that is not a program by itself - a .cmd or .bat script - is run by cmd.exe, and then the id is cmd.exe&#x27;s, and a <code>&quot;</code> in an argument is dropped: a script&#x27;s arguments cannot carry one.)</p></div>
 <div class="fn" id="subprocess.start_program-2"><div class="sig">static def <b>start_program</b>(program: string, arguments: string[], merge_errors: bool) : subprocess</div></div>
-<div class="fn" id="subprocess.wait"><div class="sig">def <b>wait</b>() : _int64</div><p>Wait until the program has ended and return its exit code (0 means success by convention; on Linux a program ended by a signal has 128 + the signal&#x27;s number, as the shell says it).</p></div>
-<div class="fn" id="subprocess.wait_for"><div class="sig">def <b>wait_for</b>(milliseconds: _int64) : bool</div><p>wait at most that long; true when the program has ended by then</p></div>
-<div class="fn" id="subprocess.write"><div class="sig">def <b>write</b>(data: _int8[]) : subprocess</div><p>Write all of <code>data</code> to the program&#x27;s input. Throws io_exception when the input is closed or the program is gone.</p></div>
+<div class="fn" id="subprocess.wait"><div class="sig">def <b>wait</b>() : long</div><p>Wait until the program has ended and return its exit code (0 means success by convention; on Linux a program ended by a signal has 128 + the signal&#x27;s number, as the shell says it).</p></div>
+<div class="fn" id="subprocess.wait_for"><div class="sig">def <b>wait_for</b>(milliseconds: long) : bool</div><p>wait at most that long; true when the program has ended by then</p></div>
+<div class="fn" id="subprocess.write"><div class="sig">def <b>write</b>(data: char[]) : subprocess</div><p>Write all of <code>data</code> to the program&#x27;s input. Throws io_exception when the input is closed or the program is gone.</p></div>
 <div class="fn" id="subprocess.write_text"><div class="sig">def <b>write_text</b>(text: string) : subprocess</div><p>write a text to the program&#x27;s input, as its bytes</p></div>
 </div>
 </section>

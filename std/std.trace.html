@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -97,15 +97,15 @@ new batch_processor(exporter, 10000, 1000, 2000)              // queue_size, bat
 <p><code>flush()</code> exports everything queued, on the calling thread, before it returns; <code>shutdown()</code> flushes and stops the thread (call it when the program ends: spans of the last seconds are otherwise lost). A batch the exporter throws for is counted in <code>failed_batches()</code> and dropped: nothing is retried.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="batch_processor.batch_processor"><div class="sig"><b>batch_processor</b>(target: span_exporter)</div></div>
-<div class="fn" id="batch_processor.batch_processor-2"><div class="sig"><b>batch_processor</b>(target: span_exporter, queue_size: _int64, batch_size: _int64, interval_ms: _int64)</div></div>
-<div class="fn" id="batch_processor.dropped"><div class="sig">def <b>dropped</b>() : _int64</div><p>spans dropped because the queue was full</p></div>
-<div class="fn" id="batch_processor.exported"><div class="sig">def <b>exported</b>() : _int64</div><p>spans the exporter took without an exception</p></div>
-<div class="fn" id="batch_processor.failed_batches"><div class="sig">def <b>failed_batches</b>() : _int64</div><p>batches the exporter threw for (their spans are gone)</p></div>
+<div class="fn" id="batch_processor.batch_processor-2"><div class="sig"><b>batch_processor</b>(target: span_exporter, queue_size: long, batch_size: long, interval_ms: long)</div></div>
+<div class="fn" id="batch_processor.dropped"><div class="sig">def <b>dropped</b>() : long</div><p>spans dropped because the queue was full</p></div>
+<div class="fn" id="batch_processor.exported"><div class="sig">def <b>exported</b>() : long</div><p>spans the exporter took without an exception</p></div>
+<div class="fn" id="batch_processor.failed_batches"><div class="sig">def <b>failed_batches</b>() : long</div><p>batches the exporter threw for (their spans are gone)</p></div>
 <div class="fn" id="batch_processor.flush"><div class="sig">override def <b>flush</b>()</div></div>
 <div class="fn" id="batch_processor.loop"><div class="sig">def <b>loop</b>()</div><p>the worker: wait until a batch is full or the interval is over, export, again</p></div>
 <div class="fn" id="batch_processor.main"><div class="sig">static def <b>main</b>(args: object[]) : int</div></div>
 <div class="fn" id="batch_processor.on_end"><div class="sig">override def <b>on_end</b>(finished: span)</div></div>
-<div class="fn" id="batch_processor.queued"><div class="sig">def <b>queued</b>() : _int64</div><p>spans waiting to be exported</p></div>
+<div class="fn" id="batch_processor.queued"><div class="sig">def <b>queued</b>() : long</div><p>spans waiting to be exported</p></div>
 <div class="fn" id="batch_processor.shutdown"><div class="sig">override def <b>shutdown</b>()</div></div>
 </div>
 </section>
@@ -139,7 +139,7 @@ new batch_processor(exporter, 10000, 1000, 2000)              // queue_size, bat
 <div class="fn" id="memory_exporter.export"><div class="sig">override def <b>export</b>(batch: list&lt;span&gt;)</div></div>
 <div class="fn" id="memory_exporter.find"><div class="sig">def <b>find</b>(name: string) : span?</div><p>the exported span with this name; null when there is none (the first, when several)</p></div>
 <div class="fn" id="memory_exporter.shutdown"><div class="sig">override def <b>shutdown</b>()</div></div>
-<div class="fn" id="memory_exporter.size"><div class="sig">def <b>size</b>() : _int64</div></div>
+<div class="fn" id="memory_exporter.size"><div class="sig">def <b>size</b>() : long</div></div>
 <div class="fn" id="memory_exporter.spans"><div class="sig">def <b>spans</b>() : list&lt;span&gt;</div><p>a copy of the spans exported so far, in the order they ended</p></div>
 </div>
 </section>
@@ -167,7 +167,7 @@ tracer.shared().add_exporter(exporter);</pre></div>
 <div class="fn" id="otlp_http_exporter.resource_attribute"><div class="sig">def <b>resource_attribute</b>(key: string, value: string) : otlp_http_exporter</div><p>a fact about the program that goes with every span: <code>deployment.environment</code>, <code>service.version</code> ...</p></div>
 <div class="fn" id="otlp_http_exporter.shutdown"><div class="sig">override def <b>shutdown</b>()</div></div>
 <div class="fn" id="otlp_http_exporter.span_of"><div class="sig">static def <b>span_of</b>(one: span) : json_value</div><p>one span in the OTLP json encoding (ids as hex, times as strings of nanoseconds, enums as numbers)</p></div>
-<div class="fn" id="otlp_http_exporter.timeout"><div class="sig">def <b>timeout</b>(milliseconds: _int64) : otlp_http_exporter</div><p>milliseconds to wait for the collector (5000 without saying)</p></div>
+<div class="fn" id="otlp_http_exporter.timeout"><div class="sig">def <b>timeout</b>(milliseconds: long) : otlp_http_exporter</div><p>milliseconds to wait for the collector (5000 without saying)</p></div>
 </div>
 </section>
 <section class="type" id="parent_sampler">
@@ -184,8 +184,8 @@ tracer.shared().add_exporter(exporter);</pre></div>
 <p class="meta"><code>: sampler</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/sampler.sharp">source</a></p>
 <p>A FRACTION of the traces, chosen by the trace id: the 13 last hex digits of the id (52 bits) are compared to the fraction. The same trace id gives the same answer in every service, so even samplers that do not read the parent&#x27;s flag agree. <code>ratio</code> is 0 to 1 (0 never, 1 always).</p>
 <h3>Functions</h3><div>
-<div class="fn" id="ratio_sampler.ratio_sampler"><div class="sig"><b>ratio_sampler</b>(ratio: decimal)</div></div>
-<div class="fn" id="ratio_sampler.fraction"><div class="sig">def <b>fraction</b>() : decimal</div></div>
+<div class="fn" id="ratio_sampler.ratio_sampler"><div class="sig"><b>ratio_sampler</b>(ratio: double)</div></div>
+<div class="fn" id="ratio_sampler.fraction"><div class="sig">def <b>fraction</b>() : double</div></div>
 <div class="fn" id="ratio_sampler.should_sample"><div class="sig">override def <b>should_sample</b>(parent: trace_context?, trace_id: string, name: string) : bool</div></div>
 </div>
 </section>
@@ -208,7 +208,7 @@ tracer.shared().use_sampler(new parent_sampler(new ratio_sampler(0.1)));    // f
 <p>every span goes to the exporter AT ONCE, on the thread that ended it. Simple and exact; the program waits for the exporter.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="simple_processor.simple_processor"><div class="sig"><b>simple_processor</b>(target: span_exporter)</div></div>
-<div class="fn" id="simple_processor.failed"><div class="sig">def <b>failed</b>() : _int64</div><p>how many spans the exporter threw for</p></div>
+<div class="fn" id="simple_processor.failed"><div class="sig">def <b>failed</b>() : long</div><p>how many spans the exporter threw for</p></div>
 <div class="fn" id="simple_processor.flush"><div class="sig">override def <b>flush</b>()</div></div>
 <div class="fn" id="simple_processor.on_end"><div class="sig">override def <b>on_end</b>(finished: span)</div></div>
 <div class="fn" id="simple_processor.shutdown"><div class="sig">override def <b>shutdown</b>()</div></div>
@@ -229,16 +229,16 @@ span.end();                                                     // the span is f
 <p>THE FIELDS are the OpenTelemetry span: trace id and span id (hex), the parent&#x27;s span id (&quot;&quot; for a root), a name, a <code>kind</code> (&quot;internal&quot;, &quot;server&quot;, &quot;client&quot;, &quot;producer&quot;, &quot;consumer&quot;), start and end in nanoseconds since 1970, a status (&quot;unset&quot;, &quot;ok&quot;, &quot;error&quot; + a message), attributes, events and links. LIMITS keep a runaway span small: 128 attributes, 128 events, 32 links, an attribute text of 4096 bytes (the rest is cut); what was left out is counted in <code>dropped_attributes</code>, <code>dropped_events</code> and <code>dropped_links</code>.</p>
 <p>A span that the sampler did not choose (<code>is_recording()</code> false) is still made, and still has an id, so that the context (with the sampled flag off) goes on to the calls it makes; but it keeps nothing and <code>end()</code> exports nothing. Attributes cost nothing on it. <code>end()</code> twice is harmless (the first counts). Methods return the span, so they chain.</p>
 <div class="code"><pre class="sharp">Java/Kotlin comparison: OpenTelemetry&#x27;s Span and tracer.spanBuilder(...).startSpan(); Go: trace.Span.</pre></div>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>MOST_ATTRIBUTES</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>MOST_EVENTS</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>MOST_LINKS</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>LONGEST_TEXT</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>string</code></td><td></td></tr><tr><td><code>trace_id</code></td><td><code>string</code></td><td></td></tr><tr><td><code>span_id</code></td><td><code>string</code></td><td></td></tr><tr><td><code>parent_id</code></td><td><code>string</code></td><td>the span id of the parent; &quot;&quot; for the root of a trace</td></tr><tr><td><code>parent_is_remote</code></td><td><code>bool</code></td><td>true when the parent came from another service</td></tr><tr><td><code>start_nanos</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>end_nanos</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>status</code></td><td><code>string</code></td><td>&quot;unset&quot;, &quot;ok&quot; or &quot;error&quot;</td></tr><tr><td><code>status_message</code></td><td><code>string</code></td><td></td></tr><tr><td><code>attributes</code></td><td><code>list&lt;span_attribute&gt;</code></td><td></td></tr><tr><td><code>events</code></td><td><code>list&lt;span_event&gt;</code></td><td></td></tr><tr><td><code>links</code></td><td><code>list&lt;span_link&gt;</code></td><td></td></tr><tr><td><code>dropped_attributes</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>dropped_events</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>dropped_links</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>MOST_ATTRIBUTES</code></td><td><code>long</code></td><td></td></tr><tr><td><code>MOST_EVENTS</code></td><td><code>long</code></td><td></td></tr><tr><td><code>MOST_LINKS</code></td><td><code>long</code></td><td></td></tr><tr><td><code>LONGEST_TEXT</code></td><td><code>long</code></td><td></td></tr><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>kind</code></td><td><code>string</code></td><td></td></tr><tr><td><code>trace_id</code></td><td><code>string</code></td><td></td></tr><tr><td><code>span_id</code></td><td><code>string</code></td><td></td></tr><tr><td><code>parent_id</code></td><td><code>string</code></td><td>the span id of the parent; &quot;&quot; for the root of a trace</td></tr><tr><td><code>parent_is_remote</code></td><td><code>bool</code></td><td>true when the parent came from another service</td></tr><tr><td><code>start_nanos</code></td><td><code>long</code></td><td></td></tr><tr><td><code>end_nanos</code></td><td><code>long</code></td><td></td></tr><tr><td><code>status</code></td><td><code>string</code></td><td>&quot;unset&quot;, &quot;ok&quot; or &quot;error&quot;</td></tr><tr><td><code>status_message</code></td><td><code>string</code></td><td></td></tr><tr><td><code>attributes</code></td><td><code>list&lt;span_attribute&gt;</code></td><td></td></tr><tr><td><code>events</code></td><td><code>list&lt;span_event&gt;</code></td><td></td></tr><tr><td><code>links</code></td><td><code>list&lt;span_link&gt;</code></td><td></td></tr><tr><td><code>dropped_attributes</code></td><td><code>long</code></td><td></td></tr><tr><td><code>dropped_events</code></td><td><code>long</code></td><td></td></tr><tr><td><code>dropped_links</code></td><td><code>long</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="span.span"><div class="sig"><b>span</b>(owner: tracer?, name: string, context: trace_context, recording: bool, start_nanos: _int64)</div><p>(for tracer.start)</p></div>
+<div class="fn" id="span.span"><div class="sig"><b>span</b>(owner: tracer?, name: string, context: trace_context, recording: bool, start_nanos: long)</div><p>(for tracer.start)</p></div>
 <div class="fn" id="span.attribute"><div class="sig">def <b>attribute</b>(key: string, value: string) : span</div><p>an attribute (the same name again replaces its value)</p></div>
-<div class="fn" id="span.attribute-2"><div class="sig">def <b>attribute</b>(key: string, value: decimal) : span</div></div>
+<div class="fn" id="span.attribute-2"><div class="sig">def <b>attribute</b>(key: string, value: double) : span</div></div>
 <div class="fn" id="span.attribute-3"><div class="sig">def <b>attribute</b>(key: string, value: bool) : span</div></div>
 <div class="fn" id="span.context"><div class="sig">def <b>context</b>() : trace_context</div><p>the context to send on: this span&#x27;s ids, its sampled flag and the tracestate</p></div>
-<div class="fn" id="span.duration_nanos"><div class="sig">def <b>duration_nanos</b>() : _int64</div><p>nanoseconds from start to end (to now while it runs)</p></div>
+<div class="fn" id="span.duration_nanos"><div class="sig">def <b>duration_nanos</b>() : long</div><p>nanoseconds from start to end (to now while it runs)</p></div>
 <div class="fn" id="span.end"><div class="sig">def <b>end</b>()</div><p>the span is over: the end time is now; the exporters get it. (Ending a second time does nothing.)</p></div>
-<div class="fn" id="span.end_at"><div class="sig">def <b>end_at</b>(at: _int64)</div><p>the span is over at <code>at</code> (nanoseconds since 1970)</p></div>
+<div class="fn" id="span.end_at"><div class="sig">def <b>end_at</b>(at: long)</div><p>the span is over at <code>at</code> (nanoseconds since 1970)</p></div>
 <div class="fn" id="span.error"><div class="sig">def <b>error</b>(message: string) : span</div><p>the work failed, and why</p></div>
 <div class="fn" id="span.event"><div class="sig">def <b>event</b>(name: string) : span_event</div><p>something that happened now</p></div>
 <div class="fn" id="span.is_ended"><div class="sig">def <b>is_ended</b>() : bool</div></div>
@@ -255,10 +255,10 @@ span.end();                                                     // the span is f
 <h2><span class="kind">class</span> span_attribute</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/span.sharp">source</a></p>
 <p>one attribute of a span or an event: a name and a text, a number or a yes/no</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>kind</code></td><td><code>string</code></td><td>&quot;string&quot;, &quot;int&quot;, &quot;double&quot; or &quot;bool&quot;</td></tr><tr><td><code>key</code></td><td><code>string</code></td><td></td></tr><tr><td><code>text</code></td><td><code>string</code></td><td></td></tr><tr><td><code>number</code></td><td><code>decimal</code></td><td></td></tr><tr><td><code>flag</code></td><td><code>bool</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>kind</code></td><td><code>string</code></td><td>&quot;string&quot;, &quot;int&quot;, &quot;double&quot; or &quot;bool&quot;</td></tr><tr><td><code>key</code></td><td><code>string</code></td><td></td></tr><tr><td><code>text</code></td><td><code>string</code></td><td></td></tr><tr><td><code>number</code></td><td><code>double</code></td><td></td></tr><tr><td><code>flag</code></td><td><code>bool</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="span_attribute.span_attribute"><div class="sig"><b>span_attribute</b>(key: string, text: string)</div></div>
-<div class="fn" id="span_attribute.span_attribute-2"><div class="sig"><b>span_attribute</b>(key: string, number: decimal)</div></div>
+<div class="fn" id="span_attribute.span_attribute-2"><div class="sig"><b>span_attribute</b>(key: string, number: double)</div></div>
 <div class="fn" id="span_attribute.span_attribute-3"><div class="sig"><b>span_attribute</b>(key: string, flag: bool)</div></div>
 <div class="fn" id="span_attribute.value_text"><div class="sig">def <b>value_text</b>() : string</div><p>the value as text</p></div>
 </div>
@@ -267,11 +267,11 @@ span.end();                                                     // the span is f
 <h2><span class="kind">class</span> span_event</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/trace/span.sharp">source</a></p>
 <p>something that happened during a span, with the time it did (nanoseconds since 1970)</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>at_nanos</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>attributes</code></td><td><code>list&lt;span_attribute&gt;</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>at_nanos</code></td><td><code>long</code></td><td></td></tr><tr><td><code>attributes</code></td><td><code>list&lt;span_attribute&gt;</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="span_event.span_event"><div class="sig"><b>span_event</b>(name: string, at_nanos: _int64)</div></div>
+<div class="fn" id="span_event.span_event"><div class="sig"><b>span_event</b>(name: string, at_nanos: long)</div></div>
 <div class="fn" id="span_event.attribute"><div class="sig">def <b>attribute</b>(key: string, value: string) : span_event</div></div>
-<div class="fn" id="span_event.attribute-2"><div class="sig">def <b>attribute</b>(key: string, value: decimal) : span_event</div></div>
+<div class="fn" id="span_event.attribute-2"><div class="sig">def <b>attribute</b>(key: string, value: double) : span_event</div></div>
 </div>
 </section>
 <section class="type" id="span_exporter">
@@ -333,9 +333,9 @@ child := context.child();                                              // same t
 outgoing.header(&quot;traceparent&quot;, child.to_header());</pre></div>
 <p>THE RULES parse() follows, which are the specification&#x27;s (every one is a test): - four fields separated by &#x27;-&#x27;: version (2), trace id (32), parent id (16), flags (2), all LOWERCASE hex - an upper case letter is invalid; - version <code>ff</code> is invalid; version <code>00</code> is exactly 55 characters - anything after the flags is invalid; - a higher version (<code>01</code>..<code>fe</code>) is read by the version-00 rules for the first four fields and may go on after them, but only with a &#x27;-&#x27; (&quot;00-...-01-extra&quot; parses for version 01, not for version 00, and &quot;...01extra&quot; parses for neither); - a trace id of 32 zeros, or a parent id of 16 zeros, is invalid; - no spaces, no empty fields, no other characters. (The HTTP layer has already trimmed the header&#x27;s own white space.) A header that is not valid is IGNORED, which means a new trace is started (the specification says so - never an error to the caller). <code>problem(text)</code> says WHY a header is invalid, for logs and tests.</p>
 <p>The flags this library knows: 0x01 sampled (the caller may record this trace), and 0x02 &quot;random trace id&quot; (Trace Context level 2), which is carried through unchanged. Other flag bits are kept and sent on as they came.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>SAMPLED</code></td><td><code>_int64</code></td><td>0x01: the caller decided to record this trace</td></tr><tr><td><code>RANDOM_TRACE_ID</code></td><td><code>_int64</code></td><td>0x02: the trace id was generated at random (level 2)</td></tr><tr><td><code>version</code></td><td><code>string</code></td><td></td></tr><tr><td><code>trace_id</code></td><td><code>string</code></td><td></td></tr><tr><td><code>span_id</code></td><td><code>string</code></td><td></td></tr><tr><td><code>flags</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>state</code></td><td><code>trace_state</code></td><td>the <code>tracestate</code> header that came with it (&quot;&quot; when none, or when it was invalid)</td></tr><tr><td><code>remote</code></td><td><code>bool</code></td><td>true when this context came off the wire from another service (a <code>remote</code> parent)</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>SAMPLED</code></td><td><code>long</code></td><td>0x01: the caller decided to record this trace</td></tr><tr><td><code>RANDOM_TRACE_ID</code></td><td><code>long</code></td><td>0x02: the trace id was generated at random (level 2)</td></tr><tr><td><code>version</code></td><td><code>string</code></td><td></td></tr><tr><td><code>trace_id</code></td><td><code>string</code></td><td></td></tr><tr><td><code>span_id</code></td><td><code>string</code></td><td></td></tr><tr><td><code>flags</code></td><td><code>long</code></td><td></td></tr><tr><td><code>state</code></td><td><code>trace_state</code></td><td>the <code>tracestate</code> header that came with it (&quot;&quot; when none, or when it was invalid)</td></tr><tr><td><code>remote</code></td><td><code>bool</code></td><td>true when this context came off the wire from another service (a <code>remote</code> parent)</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="trace_context.trace_context"><div class="sig"><b>trace_context</b>(trace_id: string, span_id: string, flags: _int64)</div></div>
+<div class="fn" id="trace_context.trace_context"><div class="sig"><b>trace_context</b>(trace_id: string, span_id: string, flags: long)</div></div>
 <div class="fn" id="trace_context.child"><div class="sig">def <b>child</b>() : trace_context</div><p>a context in the same trace for a new span: the id is a new one, the flags and the state are this one&#x27;s</p></div>
 <div class="fn" id="trace_context.create"><div class="sig">static def <b>create</b>(sampled: bool) : trace_context</div><p>a context for a trace that starts here: new ids</p></div>
 <div class="fn" id="trace_context.from_headers"><div class="sig">static def <b>from_headers</b>(traceparent: string?, tracestate: string?) : trace_context?</div><p>the context of a request or a response: its <code>traceparent</code>, and its <code>tracestate</code> when that is valid too (an invalid one is dropped)</p></div>
@@ -383,16 +383,16 @@ shop.GET(&quot;/users/{id}&quot;) { it.json(users.find(it.number(&quot;id&quot;)
 state.value(&quot;rojo&quot;)                          // &quot;00f067aa0ba902b7&quot;
 next := state.with(&quot;vendor&quot;, &quot;new&quot;);         // a copy with the entry first (it replaces one of the same key); at most 32 entries stay</pre></div>
 <p>THE RULES (every one is a test): at most 32 members, separated by commas with optional spaces and tabs around them; a key is <code>[a-z][a-z0-9_\-*\/]{0,255}</code>, or the multi-tenant <code>tenant@system</code> with a tenant of 1 to 241 characters beginning with a letter or digit and a system of 1 to 14 beginning with a letter; a value is 0 to 256 printable ASCII characters (0x20 to 0x7e) without &#x27;,&#x27; and &#x27;=&#x27; and not ending in a space; no key twice. An empty member (&quot;,,&quot;) is allowed and ignored.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>MOST</code></td><td><code>_int64</code></td><td>the most entries a tracestate has</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>MOST</code></td><td><code>long</code></td><td>the most entries a tracestate has</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="trace_state.is_valid_key"><div class="sig">static def <b>is_valid_key</b>(key: string) : bool</div><p>is <code>key</code> a valid tracestate key?</p></div>
 <div class="fn" id="trace_state.is_valid_value"><div class="sig">static def <b>is_valid_value</b>(value: string) : bool</div><p>is <code>value</code> a valid tracestate value?</p></div>
-<div class="fn" id="trace_state.key_at"><div class="sig">def <b>key_at</b>(index: _int64) : string</div></div>
+<div class="fn" id="trace_state.key_at"><div class="sig">def <b>key_at</b>(index: long) : string</div></div>
 <div class="fn" id="trace_state.parse"><div class="sig">static def <b>parse</b>(header: string?) : trace_state?</div><p>the tracestate of a header; null when it is not valid (see the rules above). An empty header is a valid, empty state.</p></div>
-<div class="fn" id="trace_state.size"><div class="sig">def <b>size</b>() : _int64</div></div>
+<div class="fn" id="trace_state.size"><div class="sig">def <b>size</b>() : long</div></div>
 <div class="fn" id="trace_state.to_header"><div class="sig">def <b>to_header</b>() : string</div><p><code>key=value,key=value</code>: the header&#x27;s text (&quot;&quot; for an empty state)</p></div>
 <div class="fn" id="trace_state.value"><div class="sig">def <b>value</b>(key: string) : string?</div><p>the value of <code>key</code>; null when there is no such entry</p></div>
-<div class="fn" id="trace_state.value_at"><div class="sig">def <b>value_at</b>(index: _int64) : string</div></div>
+<div class="fn" id="trace_state.value_at"><div class="sig">def <b>value_at</b>(index: long) : string</div></div>
 <div class="fn" id="trace_state.with"><div class="sig">def <b>with</b>(key: string, value: string) : trace_state</div><p>a copy with <code>key</code> first, with <code>value</code> (an entry of that key is replaced, the oldest entries fall off beyond 32); throws illegal_argument_exception for an invalid key or value</p></div>
 <div class="fn" id="trace_state.without"><div class="sig">def <b>without</b>(key: string) : trace_state</div><p>a copy without <code>key</code></p></div>
 </div>

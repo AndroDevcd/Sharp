@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html" aria-current="page">Guide</a>
@@ -67,31 +67,31 @@
 
 interface shape {
     def name() : string;
-    def area() : decimal;
+    def area() : double;
 }
 
 class circle : shape {
-    radius : decimal;
-    circle(radius: decimal) { self-&gt;radius = radius; }
+    radius : double;
+    circle(radius: double) { self-&gt;radius = radius; }
 
     override def name() : string { return &quot;circle&quot;; }
-    override def area() : decimal { return 3.14159 * radius * radius; }
+    override def area() : double { return 3.14159 * radius * radius; }
 }
 
 class rectangle : shape {
-    width : decimal;
-    height : decimal;
-    rectangle(width: decimal, height: decimal) {
+    width : double;
+    height : double;
+    rectangle(width: double, height: double) {
         self-&gt;width = width;
         self-&gt;height = height;
     }
 
     override def name() : string { return &quot;rectangle&quot;; }
-    override def area() : decimal { return width * height; }
+    override def area() : double { return width * height; }
 }
 
 // a generic function: one definition, any type
-def largest&lt;T&gt;(items: list&lt;T&gt;, score: (T)(decimal)) : T {
+def largest&lt;T&gt;(items: list&lt;T&gt;, score: (T)(double)) : T {
     best := items.at(0);
     foreach(item in items) {
         if(score(item) &gt; score(best)) { best = item; }
@@ -107,7 +107,7 @@ def find(shapes: list&lt;shape&gt;, name: string) : shape? {
     return null;
 }
 
-def corners(s: shape) : decimal {
+def corners(s: shape) : double {
     when(s.name()) {
         &quot;circle&quot; -&gt; { return 0; }
         &quot;rectangle&quot;, &quot;square&quot; -&gt; { return 4; }
@@ -136,7 +136,7 @@ rectangle: area 15, 4 corners
 largest: rectangle
 triangle: not found</pre></div>
 <p>What that used:</p>
-<div class="scroll"><table class="cmds"><tr><th></th><th></th></tr><tr><td><code>x := value</code></td><td>the type is worked out for you</td></tr><tr><td><code>&quot;$name&quot;</code>, <code>&quot;${a + b}&quot;</code></td><td>values inside text</td></tr><tr><td><code>&quot;\$5&quot;</code>, <code>&quot;\n&quot;</code>, <code>&quot;\t&quot;</code>, <code>&quot;\&quot;&quot;</code>, <code>&quot;\\&quot;</code></td><td>escapes: a dollar sign itself (<code>&quot;\$name&quot;</code> is the text <code>$name</code>, not a value), a new line, a tab, a quote, a backslash (also <code>$$</code> for one dollar sign)</td></tr><tr><td><code>class circle : shape</code></td><td>a class that implements an interface (<code>class dog base animal</code> inherits)</td></tr><tr><td><code>override def</code></td><td>the class&#x27;s own version of a function the interface declares</td></tr><tr><td><code>def largest&lt;T&gt;(...)</code></td><td>generic functions, next to generic classes like <code>list&lt;T&gt;</code></td></tr><tr><td><code>shape?</code>, <code>x?.y</code>, <code>x ?: y</code>, <code>x!!</code></td><td>types that may be null, and the three ways to handle one. <code>x!!</code> throws when <code>x</code> is null.</td></tr><tr><td><code>when(value) { ... }</code></td><td>a multi-way branch, with no fall through</td></tr><tr><td><code>f(a) { it.area() }</code></td><td>a trailing block; <code>{ a, b -&gt; ... }</code> names its parameters</td></tr><tr><td><code>(T)(decimal)</code></td><td>the type of a function that takes a <code>T</code> and gives a <code>decimal</code></td></tr></table></div>
+<div class="scroll"><table class="cmds"><tr><th></th><th></th></tr><tr><td><code>x := value</code></td><td>the type is worked out for you</td></tr><tr><td><code>int</code>, <code>long</code>, <code>double</code>, <code>bool</code> ...</td><td>plain numbers: each variable has its own value (<code>j := i; j = 7</code> leaves <code>i</code> alone). <code>x := 5</code> is an <code>int</code>, <code>3000000000</code> a <code>long</code>, <code>1.5</code> a <code>double</code></td></tr><tr><td><code>long_ref</code>, <code>int_ref</code>, <code>double_ref</code> ...</td><td>a number as an object, shared by every variable that holds it: for an <code>object</code>, or when a change must be seen through another variable. <code>long?</code> is a plain number that may be null</td></tr><tr><td><code>&quot;$name&quot;</code>, <code>&quot;${a + b}&quot;</code></td><td>values inside text</td></tr><tr><td><code>&quot;\$5&quot;</code>, <code>&quot;\n&quot;</code>, <code>&quot;\t&quot;</code>, <code>&quot;\&quot;&quot;</code>, <code>&quot;\\&quot;</code></td><td>escapes: a dollar sign itself (<code>&quot;\$name&quot;</code> is the text <code>$name</code>, not a value), a new line, a tab, a quote, a backslash (also <code>$$</code> for one dollar sign)</td></tr><tr><td><code>class circle : shape</code></td><td>a class that implements an interface (<code>class dog base animal</code> inherits)</td></tr><tr><td><code>override def</code></td><td>the class&#x27;s own version of a function the interface declares</td></tr><tr><td><code>def largest&lt;T&gt;(...)</code></td><td>generic functions, next to generic classes like <code>list&lt;T&gt;</code></td></tr><tr><td><code>shape?</code>, <code>x?.y</code>, <code>x ?: y</code>, <code>x!!</code></td><td>types that may be null, and the three ways to handle one. <code>x!!</code> throws when <code>x</code> is null.</td></tr><tr><td><code>when(value) { ... }</code></td><td>a multi-way branch, with no fall through</td></tr><tr><td><code>f(a) { it.area() }</code></td><td>a trailing block; <code>{ a, b -&gt; ... }</code> names its parameters</td></tr><tr><td><code>(T)(double)</code></td><td>the type of a function that takes a <code>T</code> and gives a <code>double</code></td></tr></table></div>
       <div class="pager"><a href="a-program-with-a-class.html">&larr; A program with a class</a><a href="dictionaries-with-and-apply.html">Dictionaries, with and apply &rarr;</a></div>
     </main>
 </div></div>

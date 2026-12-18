@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -84,9 +84,9 @@
 <h2><span class="kind">class</span> bit_flags</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/util/bit_flags.sharp">source</a></p>
 <p>A small set of on/off options packed into one number, one bit per option. Define the options as powers of two and combine them with add():</p>
-<div class="code"><pre class="sharp">const READ : _int64 = 1;        // bit_flags.flag(0)
-const WRITE : _int64 = 2;       // bit_flags.flag(1)
-const EXECUTE : _int64 = 4;     // bit_flags.flag(2)</pre></div>
+<div class="code"><pre class="sharp">const READ : long = 1;        // bit_flags.flag(0)
+const WRITE : long = 2;       // bit_flags.flag(1)
+const EXECUTE : long = 4;     // bit_flags.flag(2)</pre></div>
 <div class="code"><pre class="sharp">access := new bit_flags(READ);
 access.add(WRITE);
 access.has(WRITE).value         // true
@@ -95,27 +95,27 @@ access.has_any(READ + EXECUTE)    // true: one of them is
 access.value                    // 3, e.g. to store in a file</pre></div>
 <p>A &quot;mask&quot; is any combination of flags (their sum, as long as each flag appears once). Up to 32 flags are supported: masks are whole numbers in 0 .. 4294967295. Unlike most classes in this library a bit_flags object is MUTABLE: add / remove / toggle / clear change it (and return it, so calls can be chained).</p>
 <p>Every method throws illegal_argument_exception for a mask that is negative or above 4294967295.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>value</code></td><td><code>_int64</code></td><td>all flags that are currently set, as one number (read only; use add / remove / assign)</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>value</code></td><td><code>long</code></td><td>all flags that are currently set, as one number (read only; use add / remove / assign)</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="bit_flags.bit_flags"><div class="sig"><b>bit_flags</b>()</div><p>no flag set</p></div>
-<div class="fn" id="bit_flags.bit_flags-2"><div class="sig"><b>bit_flags</b>(mask: _int64)</div><p>the flags of <code>mask</code> set</p></div>
-<div class="fn" id="bit_flags.add"><div class="sig">def <b>add</b>(mask: _int64): bit_flags</div><p>switch on every flag of <code>mask</code>; flags that are already on stay on</p></div>
-<div class="fn" id="bit_flags.assign"><div class="sig">def <b>assign</b>(mask: _int64, enabled: bool): bit_flags</div><p>switch the flags of <code>mask</code> on (enabled true) or off (enabled false)</p></div>
+<div class="fn" id="bit_flags.bit_flags-2"><div class="sig"><b>bit_flags</b>(mask: long)</div><p>the flags of <code>mask</code> set</p></div>
+<div class="fn" id="bit_flags.add"><div class="sig">def <b>add</b>(mask: long): bit_flags</div><p>switch on every flag of <code>mask</code>; flags that are already on stay on</p></div>
+<div class="fn" id="bit_flags.assign"><div class="sig">def <b>assign</b>(mask: long, enabled: bool): bit_flags</div><p>switch the flags of <code>mask</code> on (enabled true) or off (enabled false)</p></div>
 <div class="fn" id="bit_flags.clear"><div class="sig">def <b>clear</b>(): bit_flags</div><p>switch every flag off</p></div>
 <div class="fn" id="bit_flags.copy_of"><div class="sig">def <b>copy_of</b>(): bit_flags</div><p>an independent copy of this set</p></div>
-<div class="fn" id="bit_flags.count"><div class="sig">def <b>count</b>(): _int64</div><p>how many flags are on</p></div>
-<div class="fn" id="bit_flags.flag"><div class="sig">static def <b>flag</b>(position: _int64): _int64</div><p>The mask for flag number <code>position</code> (0 .. 31): 2^position, so flag(0) == 1, flag(1) == 2, flag(5) == 32. Throws illegal_argument_exception for any other position.</p></div>
-<div class="fn" id="bit_flags.has"><div class="sig">def <b>has</b>(mask: _int64): bool</div><p>true when ALL flags of <code>mask</code> are on (true for the empty mask 0)</p></div>
-<div class="fn" id="bit_flags.has_any"><div class="sig">def <b>has_any</b>(mask: _int64): bool</div><p>true when AT LEAST ONE flag of <code>mask</code> is on (false for the empty mask 0)</p></div>
-<div class="fn" id="bit_flags.has_none"><div class="sig">def <b>has_none</b>(mask: _int64): bool</div><p>true when NO flag of <code>mask</code> is on</p></div>
-<div class="fn" id="bit_flags.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>the hash code is the mask itself (equal sets have equal hashes)</p></div>
+<div class="fn" id="bit_flags.count"><div class="sig">def <b>count</b>(): long</div><p>how many flags are on</p></div>
+<div class="fn" id="bit_flags.flag"><div class="sig">static def <b>flag</b>(position: long): long</div><p>The mask for flag number <code>position</code> (0 .. 31): 2^position, so flag(0) == 1, flag(1) == 2, flag(5) == 32. Throws illegal_argument_exception for any other position.</p></div>
+<div class="fn" id="bit_flags.has"><div class="sig">def <b>has</b>(mask: long): bool</div><p>true when ALL flags of <code>mask</code> are on (true for the empty mask 0)</p></div>
+<div class="fn" id="bit_flags.has_any"><div class="sig">def <b>has_any</b>(mask: long): bool</div><p>true when AT LEAST ONE flag of <code>mask</code> is on (false for the empty mask 0)</p></div>
+<div class="fn" id="bit_flags.has_none"><div class="sig">def <b>has_none</b>(mask: long): bool</div><p>true when NO flag of <code>mask</code> is on</p></div>
+<div class="fn" id="bit_flags.hash_code"><div class="sig">override def <b>hash_code</b>() : long</div><p>the hash code is the mask itself (equal sets have equal hashes)</p></div>
 <div class="fn" id="bit_flags.intersection"><div class="sig">def <b>intersection</b>(other: bit_flags): bit_flags</div><p>a new set with the flags that are on in this set AND in <code>other</code></p></div>
 <div class="fn" id="bit_flags.is_empty"><div class="sig">def <b>is_empty</b>(): bool</div><p>true when no flag at all is on</p></div>
 <div class="fn" id="bit_flags.operator_"><div class="sig">def <b>operator!=</b>(other: bit_flags): bool</div><p>true when the sets differ in at least one flag</p></div>
 <div class="fn" id="bit_flags.operator_-2"><div class="sig">def <b>operator==</b>(other: bit_flags): bool</div><p>true when both sets have exactly the same flags on</p></div>
-<div class="fn" id="bit_flags.remove"><div class="sig">def <b>remove</b>(mask: _int64): bit_flags</div><p>switch off every flag of <code>mask</code>; flags that are already off stay off</p></div>
+<div class="fn" id="bit_flags.remove"><div class="sig">def <b>remove</b>(mask: long): bit_flags</div><p>switch off every flag of <code>mask</code>; flags that are already off stay off</p></div>
 <div class="fn" id="bit_flags.to_string"><div class="sig">override def <b>to_string</b>(): string?</div><p>The flags as binary digits, the highest set flag first: a set with flags 0 and 2 on is &quot;101&quot;; the empty set is &quot;0&quot;.</p></div>
-<div class="fn" id="bit_flags.toggle"><div class="sig">def <b>toggle</b>(mask: _int64): bit_flags</div><p>flip every flag of <code>mask</code>: on becomes off, off becomes on</p></div>
+<div class="fn" id="bit_flags.toggle"><div class="sig">def <b>toggle</b>(mask: long): bit_flags</div><p>flip every flag of <code>mask</code>: on becomes off, off becomes on</p></div>
 <div class="fn" id="bit_flags.union_with"><div class="sig">def <b>union_with</b>(other: bit_flags): bit_flags</div><p>a new set with the flags that are on in this set OR in <code>other</code></p></div>
 </div>
 </section>
@@ -133,12 +133,12 @@ youngest := by_age.min_of(people);</pre></div>
 <p>A comparator never changes after it is made; reversed() and then_by() return new comparators. The class std.util#comparators has ready-made comparators for strings and the number classes.</p>
 <p>LIMITATION: T must be an object type.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="comparator.comparator"><div class="sig"><b>comparator</b>(compare_function: (T, T)(decimal))</div><p>A comparator from a function that returns a negative number, 0 or a positive number for &quot;a before b&quot;, &quot;same&quot; and &quot;a after b&quot;.</p></div>
-<div class="fn" id="comparator.binary_search"><div class="sig">def <b>binary_search</b>(items: T[], wanted: T): _int64</div><p>Find <code>wanted</code> in an array that is SORTED by this ordering, by halving the search interval: O(log n). Returns the index of an element that compares equal to <code>wanted</code>, or -1 when there is none.</p></div>
-<div class="fn" id="comparator.by_key"><div class="sig">static def <b>by_key</b>(key: (T)(decimal)): comparator&lt;T&gt;</div><p>Order objects by a number taken from each: the object with the smaller key comes first (Kotlin compareBy).</p></div>
+<div class="fn" id="comparator.comparator"><div class="sig"><b>comparator</b>(compare_function: (T, T)(double))</div><p>A comparator from a function that returns a negative number, 0 or a positive number for &quot;a before b&quot;, &quot;same&quot; and &quot;a after b&quot;.</p></div>
+<div class="fn" id="comparator.binary_search"><div class="sig">def <b>binary_search</b>(items: T[], wanted: T): long</div><p>Find <code>wanted</code> in an array that is SORTED by this ordering, by halving the search interval: O(log n). Returns the index of an element that compares equal to <code>wanted</code>, or -1 when there is none.</p></div>
+<div class="fn" id="comparator.by_key"><div class="sig">static def <b>by_key</b>(key: (T)(double)): comparator&lt;T&gt;</div><p>Order objects by a number taken from each: the object with the smaller key comes first (Kotlin compareBy).</p></div>
 <div class="fn" id="comparator.by_text"><div class="sig">static def <b>by_text</b>(key: (T)(string)): comparator&lt;T&gt;</div><p>Order objects by a text taken from each, compared character by character by character code (&quot;Zebra&quot; comes before &quot;apple&quot;; a text comes after its own prefixes).</p></div>
-<div class="fn" id="comparator.compare"><div class="sig">def <b>compare</b>(a: T, b: T): decimal</div><p>Compare two objects: negative when a comes before b, positive when a comes after b, 0 when this ordering does not distinguish them.</p></div>
-<div class="fn" id="comparator.compare_text"><div class="sig">static def <b>compare_text</b>(a: string, b: string): decimal</div><p>Compare two texts character by character by character code: negative when a comes first, positive when b comes first, 0 when they are equal. A text that is a prefix of the other comes first.</p></div>
+<div class="fn" id="comparator.compare"><div class="sig">def <b>compare</b>(a: T, b: T): double</div><p>Compare two objects: negative when a comes before b, positive when a comes after b, 0 when this ordering does not distinguish them.</p></div>
+<div class="fn" id="comparator.compare_text"><div class="sig">static def <b>compare_text</b>(a: string, b: string): double</div><p>Compare two texts character by character by character code: negative when a comes first, positive when b comes first, 0 when they are equal. A text that is a prefix of the other comes first.</p></div>
 <div class="fn" id="comparator.in_order"><div class="sig">def <b>in_order</b>(a: T, b: T): bool</div><p>true when a and b are in order or equal: compare(a, b) &lt;= 0</p></div>
 <div class="fn" id="comparator.is_sorted"><div class="sig">def <b>is_sorted</b>(items: T[]): bool</div><p>true when every element is in order with the one after it (also for 0 or 1 elements)</p></div>
 <div class="fn" id="comparator.max_of"><div class="sig">def <b>max_of</b>(items: T[]): T</div><p>The element that comes last in this ordering (the last of several equal ones). Throws no_such_element_exception when the array is empty.</p></div>
@@ -148,7 +148,7 @@ youngest := by_age.min_of(people);</pre></div>
 <p>Algorithm: bottom-up merge sort (no recursion) with one helper array. O(n log n) comparisons and STABLE: objects the ordering calls equal keep their original relative order, which is what makes sorting by one key and then by another work.</p></div>
 <div class="fn" id="comparator.sort-2"><div class="sig">def <b>sort</b>(items: list&lt;T&gt;)</div><p>sort a list in place (see sort for arrays); does nothing for an empty list</p></div>
 <div class="fn" id="comparator.then_by"><div class="sig">def <b>then_by</b>(other: comparator&lt;T&gt;): comparator&lt;T&gt;</div><p>This ordering, with <code>other</code> deciding between objects this one calls equal (sort by last name, then by first name).</p></div>
-<div class="fn" id="comparator.then_by_key"><div class="sig">def <b>then_by_key</b>(key: (T)(decimal)): comparator&lt;T&gt;</div><p>then_by(by_key(key)): ties are decided by a number taken from each object</p></div>
+<div class="fn" id="comparator.then_by_key"><div class="sig">def <b>then_by_key</b>(key: (T)(double)): comparator&lt;T&gt;</div><p>then_by(by_key(key)): ties are decided by a number taken from each object</p></div>
 <div class="fn" id="comparator.then_by_text"><div class="sig">def <b>then_by_text</b>(key: (T)(string)): comparator&lt;T&gt;</div><p>then_by(by_text(key)): ties are decided by a text taken from each object</p></div>
 </div>
 </section>
@@ -163,11 +163,11 @@ comparators.string_length().then_by(comparators.strings()).sort(names);    // fi
 comparators.ints().reversed().sort(scores);         // largest first</pre></div>
 <p>Every function returns a new comparator&lt;T&gt; that can be combined further with reversed() and then_by().</p>
 <h3>Functions</h3><div>
-<div class="fn" id="comparators.bools"><div class="sig">static def <b>bools</b>(): comparator&lt;boolean&gt;</div><p>bool objects: false before true</p></div>
-<div class="fn" id="comparators.chars"><div class="sig">static def <b>chars</b>(): comparator&lt;char&gt;</div><p>char objects by character code</p></div>
-<div class="fn" id="comparators.doubles"><div class="sig">static def <b>doubles</b>(): comparator&lt;double&gt;</div><p>double objects, smallest first</p></div>
-<div class="fn" id="comparators.ints"><div class="sig">static def <b>ints</b>(): comparator&lt;int&gt;</div><p>int objects, smallest first</p></div>
-<div class="fn" id="comparators.longs"><div class="sig">static def <b>longs</b>(): comparator&lt;long&gt;</div><p>long objects, smallest first</p></div>
+<div class="fn" id="comparators.bools"><div class="sig">static def <b>bools</b>(): comparator&lt;bool_ref&gt;</div><p>bool objects: false before true</p></div>
+<div class="fn" id="comparators.chars"><div class="sig">static def <b>chars</b>(): comparator&lt;char_ref&gt;</div><p>char objects by character code</p></div>
+<div class="fn" id="comparators.doubles"><div class="sig">static def <b>doubles</b>(): comparator&lt;double_ref&gt;</div><p>double objects, smallest first</p></div>
+<div class="fn" id="comparators.ints"><div class="sig">static def <b>ints</b>(): comparator&lt;int_ref&gt;</div><p>int objects, smallest first</p></div>
+<div class="fn" id="comparators.longs"><div class="sig">static def <b>longs</b>(): comparator&lt;long_ref&gt;</div><p>long objects, smallest first</p></div>
 <div class="fn" id="comparators.string_length"><div class="sig">static def <b>string_length</b>(): comparator&lt;string&gt;</div><p>strings by their length, shortest first (equal lengths compare as equal)</p></div>
 <div class="fn" id="comparators.strings"><div class="sig">static def <b>strings</b>(): comparator&lt;string&gt;</div><p>Strings by character code, character by character (&quot;Zebra&quot; &lt; &quot;apple&quot; because capital letters have smaller codes; &quot;ab&quot; &lt; &quot;abc&quot;).</p></div>
 <div class="fn" id="comparators.strings_ignore_case"><div class="sig">static def <b>strings_ignore_case</b>(): comparator&lt;string&gt;</div><p>strings compared after turning A-Z into a-z, so &quot;apple&quot; and &quot;Apple&quot; are equal and &quot;apple&quot; &lt; &quot;Zebra&quot;</p></div>
@@ -177,21 +177,21 @@ comparators.ints().reversed().sort(scores);         // largest first</pre></div>
 <h2><span class="kind">class</span> counter</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/util/counter.sharp">source</a></p>
 <p>A number in an object: something to count with that can be shared.</p>
-<p>A lambda can use the objects around it but cannot assign to an outer native variable, so <code>total += x</code> inside a lambda does not work on a <code>decimal</code>. A counter is an object, so this does:</p>
+<p>A lambda can use the objects around it but cannot assign to an outer native variable, so <code>total += x</code> inside a lambda does not work on a <code>double</code>. A counter is an object, so this does:</p>
 <div class="code"><pre class="sharp">seen := new counter();
 items.for_each({ item: string -&gt; seen.increment(); });
 println(&quot;&quot; + seen.value);</pre></div>
 <p>It is also handy as a tally that several functions update, or as a running total (add() takes any number, not only 1).</p>
 <p><code>value</code> is a public field and may be read or assigned directly. The class does no locking; guard it when several threads count together.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>value</code></td><td><code>decimal</code></td><td>the current count</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>value</code></td><td><code>double</code></td><td>the current count</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="counter.counter"><div class="sig"><b>counter</b>()</div><p>a counter that starts at 0</p></div>
-<div class="fn" id="counter.counter-2"><div class="sig"><b>counter</b>(start: decimal)</div><p>a counter that starts at <code>start</code> (and returns there on reset())</p></div>
-<div class="fn" id="counter.add"><div class="sig">def <b>add</b>(amount: decimal): decimal</div><p>add <code>amount</code> (which may be negative or fractional) and return the new value</p></div>
-<div class="fn" id="counter.decrement"><div class="sig">def <b>decrement</b>(): decimal</div><p>subtract 1 and return the new value</p></div>
-<div class="fn" id="counter.increment"><div class="sig">def <b>increment</b>(): decimal</div><p>add 1 and return the new value</p></div>
+<div class="fn" id="counter.counter-2"><div class="sig"><b>counter</b>(start: double)</div><p>a counter that starts at <code>start</code> (and returns there on reset())</p></div>
+<div class="fn" id="counter.add"><div class="sig">def <b>add</b>(amount: double): double</div><p>add <code>amount</code> (which may be negative or fractional) and return the new value</p></div>
+<div class="fn" id="counter.decrement"><div class="sig">def <b>decrement</b>(): double</div><p>subtract 1 and return the new value</p></div>
+<div class="fn" id="counter.increment"><div class="sig">def <b>increment</b>(): double</div><p>add 1 and return the new value</p></div>
 <div class="fn" id="counter.is_zero"><div class="sig">def <b>is_zero</b>(): bool</div><p>true when the count is exactly 0</p></div>
-<div class="fn" id="counter.next"><div class="sig">def <b>next</b>(): decimal</div><p>Return the current value and THEN add 1 (like value++): calling next() repeatedly on a new counter gives 0, 1, 2 ...</p></div>
+<div class="fn" id="counter.next"><div class="sig">def <b>next</b>(): double</div><p>Return the current value and THEN add 1 (like value++): calling next() repeatedly on a new counter gives 0, 1, 2 ...</p></div>
 <div class="fn" id="counter.reset"><div class="sig">def <b>reset</b>()</div><p>go back to the starting value</p></div>
 <div class="fn" id="counter.to_string"><div class="sig">override def <b>to_string</b>(): string?</div><p>the count as text, without decimals for whole numbers: &quot;42&quot;</p></div>
 </div>
@@ -216,39 +216,39 @@ if(cache &gt; limit) { ... }</pre></div>
 <div class="code"><pre class="sharp">data_size.of_gigabytes(1).megabytes()        // 1024
 data_size.of_bytes(1572864).megabytes()      // 1.5</pre></div>
 <p>The words that change it (<code>set_...</code>, <code>add</code>, <code>subtract</code>) change THIS object and hand it back, so they chain; <code>+</code> and <code>-</code> make a new one and leave both sides as they were.</p>
-<p>How the amount is stored ------------------------ In bytes, as a <code>decimal</code>. A decimal holds every whole number exactly up to 2^53 - that is 8 petabytes - so up to there a size is exact to the byte. Above it the round sizes are still exact (1 ZB, 3 YB: powers of 1024 are), but not every single byte in between. A whole-number type would stop at 8 exabytes and could not hold a zettabyte at all.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>step</code></td><td><code>decimal</code></td><td>how many of a unit make the next one</td></tr></table></div>
+<p>How the amount is stored ------------------------ In bytes, as a <code>double</code>. A decimal holds every whole number exactly up to 2^53 - that is 8 petabytes - so up to there a size is exact to the byte. Above it the round sizes are still exact (1 ZB, 3 YB: powers of 1024 are), but not every single byte in between. A whole-number type would stop at 8 exabytes and could not hold a zettabyte at all.</p>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>step</code></td><td><code>double</code></td><td>how many of a unit make the next one</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="data_size.data_size"><div class="sig"><b>data_size</b>()</div><p>no data at all</p></div>
-<div class="fn" id="data_size.data_size-2"><div class="sig"><b>data_size</b>(bytes: decimal)</div><p>this many bytes</p></div>
+<div class="fn" id="data_size.data_size-2"><div class="sig"><b>data_size</b>(bytes: double)</div><p>this many bytes</p></div>
 <div class="fn" id="data_size.add"><div class="sig">def <b>add</b>(other: data_size) : self</div><p>more by the amount of <code>other</code>: size.add(data_size.of_megabytes(5))</p></div>
-<div class="fn" id="data_size.bytes"><div class="sig">def <b>bytes</b>() : decimal</div></div>
+<div class="fn" id="data_size.bytes"><div class="sig">def <b>bytes</b>() : double</div></div>
 <div class="fn" id="data_size.compact_text"><div class="sig">def <b>compact_text</b>() : string</div><p>The amount written for a settings file or a command line: a whole number, then the unit in small letters with no space, in the largest unit that holds the amount exactly: &quot;512mb&quot;, &quot;1gb&quot;, &quot;1400mb&quot;, &quot;1536kb&quot;. An amount that fills no unit is written in bytes (&quot;7b&quot;; a part of a byte is not kept). parse() reads it back.</p></div>
-<div class="fn" id="data_size.compare_to"><div class="sig">def <b>compare_to</b>(other: data_size) : decimal</div><p>-1 when this is less than <code>other</code>, 0 when they are the same amount, 1 when it is more</p></div>
+<div class="fn" id="data_size.compare_to"><div class="sig">def <b>compare_to</b>(other: data_size) : double</div><p>-1 when this is less than <code>other</code>, 0 when they are the same amount, 1 when it is more</p></div>
 <div class="fn" id="data_size.copy"><div class="sig">def <b>copy</b>() : data_size</div><p>another object that holds the same amount</p></div>
-<div class="fn" id="data_size.exabytes"><div class="sig">def <b>exabytes</b>() : decimal</div></div>
-<div class="fn" id="data_size.gigabytes"><div class="sig">def <b>gigabytes</b>() : decimal</div></div>
-<div class="fn" id="data_size.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>a hash that is the same for equal amounts</p></div>
+<div class="fn" id="data_size.exabytes"><div class="sig">def <b>exabytes</b>() : double</div></div>
+<div class="fn" id="data_size.gigabytes"><div class="sig">def <b>gigabytes</b>() : double</div></div>
+<div class="fn" id="data_size.hash_code"><div class="sig">override def <b>hash_code</b>() : long</div><p>a hash that is the same for equal amounts</p></div>
 <div class="fn" id="data_size.holds"><div class="sig">def <b>holds</b>(other: data_size) : bool</div><p>does all of <code>other</code> fit into this amount?</p></div>
 <div class="fn" id="data_size.is_negative"><div class="sig">def <b>is_negative</b>() : bool</div><p>is it less than nothing? (after subtracting more than there was)</p></div>
 <div class="fn" id="data_size.is_zero"><div class="sig">def <b>is_zero</b>() : bool</div><p>is it no data at all?</p></div>
-<div class="fn" id="data_size.kilobytes"><div class="sig">def <b>kilobytes</b>() : decimal</div></div>
-<div class="fn" id="data_size.megabytes"><div class="sig">def <b>megabytes</b>() : decimal</div></div>
-<div class="fn" id="data_size.multiply"><div class="sig">def <b>multiply</b>(factor: decimal) : self</div><p><code>factor</code> times as much: size.multiply(2) doubles it, size.multiply(0.5) halves it</p></div>
-<div class="fn" id="data_size.of_bytes"><div class="sig">static def <b>of_bytes</b>(count: decimal) : data_size</div></div>
-<div class="fn" id="data_size.of_exabytes"><div class="sig">static def <b>of_exabytes</b>(count: decimal) : data_size</div></div>
-<div class="fn" id="data_size.of_gigabytes"><div class="sig">static def <b>of_gigabytes</b>(count: decimal) : data_size</div></div>
-<div class="fn" id="data_size.of_kilobytes"><div class="sig">static def <b>of_kilobytes</b>(count: decimal) : data_size</div></div>
-<div class="fn" id="data_size.of_megabytes"><div class="sig">static def <b>of_megabytes</b>(count: decimal) : data_size</div></div>
-<div class="fn" id="data_size.of_petabytes"><div class="sig">static def <b>of_petabytes</b>(count: decimal) : data_size</div></div>
-<div class="fn" id="data_size.of_terabytes"><div class="sig">static def <b>of_terabytes</b>(count: decimal) : data_size</div></div>
-<div class="fn" id="data_size.of_yottabytes"><div class="sig">static def <b>of_yottabytes</b>(count: decimal) : data_size</div></div>
-<div class="fn" id="data_size.of_zettabytes"><div class="sig">static def <b>of_zettabytes</b>(count: decimal) : data_size</div></div>
+<div class="fn" id="data_size.kilobytes"><div class="sig">def <b>kilobytes</b>() : double</div></div>
+<div class="fn" id="data_size.megabytes"><div class="sig">def <b>megabytes</b>() : double</div></div>
+<div class="fn" id="data_size.multiply"><div class="sig">def <b>multiply</b>(factor: double) : self</div><p><code>factor</code> times as much: size.multiply(2) doubles it, size.multiply(0.5) halves it</p></div>
+<div class="fn" id="data_size.of_bytes"><div class="sig">static def <b>of_bytes</b>(count: double) : data_size</div></div>
+<div class="fn" id="data_size.of_exabytes"><div class="sig">static def <b>of_exabytes</b>(count: double) : data_size</div></div>
+<div class="fn" id="data_size.of_gigabytes"><div class="sig">static def <b>of_gigabytes</b>(count: double) : data_size</div></div>
+<div class="fn" id="data_size.of_kilobytes"><div class="sig">static def <b>of_kilobytes</b>(count: double) : data_size</div></div>
+<div class="fn" id="data_size.of_megabytes"><div class="sig">static def <b>of_megabytes</b>(count: double) : data_size</div></div>
+<div class="fn" id="data_size.of_petabytes"><div class="sig">static def <b>of_petabytes</b>(count: double) : data_size</div></div>
+<div class="fn" id="data_size.of_terabytes"><div class="sig">static def <b>of_terabytes</b>(count: double) : data_size</div></div>
+<div class="fn" id="data_size.of_yottabytes"><div class="sig">static def <b>of_yottabytes</b>(count: double) : data_size</div></div>
+<div class="fn" id="data_size.of_zettabytes"><div class="sig">static def <b>of_zettabytes</b>(count: double) : data_size</div></div>
 <div class="fn" id="data_size.operator_"><div class="sig">def <b>operator!=</b>(other: data_size) : bool</div></div>
-<div class="fn" id="data_size.operator_-2"><div class="sig">def <b>operator*</b>(factor: decimal) : data_size</div></div>
+<div class="fn" id="data_size.operator_-2"><div class="sig">def <b>operator*</b>(factor: double) : data_size</div></div>
 <div class="fn" id="data_size.operator_-3"><div class="sig">def <b>operator+</b>(other: data_size) : data_size</div></div>
 <div class="fn" id="data_size.operator_-4"><div class="sig">def <b>operator-</b>(other: data_size) : data_size</div></div>
-<div class="fn" id="data_size.operator_-5"><div class="sig">def <b>operator/</b>(divisor: decimal) : data_size</div></div>
+<div class="fn" id="data_size.operator_-5"><div class="sig">def <b>operator/</b>(divisor: double) : data_size</div></div>
 <div class="fn" id="data_size.operator_-6"><div class="sig">def <b>operator&lt;</b>(other: data_size) : bool</div></div>
 <div class="fn" id="data_size.operator_-7"><div class="sig">def <b>operator&lt;=</b>(other: data_size) : bool</div></div>
 <div class="fn" id="data_size.operator_-8"><div class="sig">def <b>operator==</b>(other: data_size) : bool</div></div>
@@ -256,23 +256,23 @@ data_size.of_bytes(1572864).megabytes()      // 1.5</pre></div>
 <div class="fn" id="data_size.operator_-10"><div class="sig">def <b>operator&gt;=</b>(other: data_size) : bool</div></div>
 <div class="fn" id="data_size.parse"><div class="sig">static def <b>parse</b>(text: string) : data_size</div><p>The amount written in <code>text</code>: a number, then a unit - &quot;512 MB&quot;, &quot;1.5gb&quot;, &quot;64 kb&quot;, &quot;100&quot; (no unit: bytes). The unit is one of B KB MB GB TB PB EB ZB YB, in capitals or small letters, with or without a space before it; the long spellings KiB, MiB ... mean the same. Throws parse_exception when it is not such a text.</p></div>
 <div class="fn" id="data_size.parse_or_null"><div class="sig">static def <b>parse_or_null</b>(text: string) : data_size?</div><p>like parse(), but null instead of throwing when the text is not a data size</p></div>
-<div class="fn" id="data_size.petabytes"><div class="sig">def <b>petabytes</b>() : decimal</div></div>
-<div class="fn" id="data_size.set_bytes"><div class="sig">def <b>set_bytes</b>(count: decimal) : self</div></div>
-<div class="fn" id="data_size.set_exabytes"><div class="sig">def <b>set_exabytes</b>(count: decimal) : self</div></div>
-<div class="fn" id="data_size.set_gigabytes"><div class="sig">def <b>set_gigabytes</b>(count: decimal) : self</div></div>
-<div class="fn" id="data_size.set_kilobytes"><div class="sig">def <b>set_kilobytes</b>(count: decimal) : self</div></div>
-<div class="fn" id="data_size.set_megabytes"><div class="sig">def <b>set_megabytes</b>(count: decimal) : self</div></div>
-<div class="fn" id="data_size.set_petabytes"><div class="sig">def <b>set_petabytes</b>(count: decimal) : self</div></div>
-<div class="fn" id="data_size.set_terabytes"><div class="sig">def <b>set_terabytes</b>(count: decimal) : self</div></div>
+<div class="fn" id="data_size.petabytes"><div class="sig">def <b>petabytes</b>() : double</div></div>
+<div class="fn" id="data_size.set_bytes"><div class="sig">def <b>set_bytes</b>(count: double) : self</div></div>
+<div class="fn" id="data_size.set_exabytes"><div class="sig">def <b>set_exabytes</b>(count: double) : self</div></div>
+<div class="fn" id="data_size.set_gigabytes"><div class="sig">def <b>set_gigabytes</b>(count: double) : self</div></div>
+<div class="fn" id="data_size.set_kilobytes"><div class="sig">def <b>set_kilobytes</b>(count: double) : self</div></div>
+<div class="fn" id="data_size.set_megabytes"><div class="sig">def <b>set_megabytes</b>(count: double) : self</div></div>
+<div class="fn" id="data_size.set_petabytes"><div class="sig">def <b>set_petabytes</b>(count: double) : self</div></div>
+<div class="fn" id="data_size.set_terabytes"><div class="sig">def <b>set_terabytes</b>(count: double) : self</div></div>
 <div class="fn" id="data_size.set_to"><div class="sig">def <b>set_to</b>(other: data_size) : self</div><p>the amount of <code>other</code>, put in place of this one&#x27;s</p></div>
-<div class="fn" id="data_size.set_yottabytes"><div class="sig">def <b>set_yottabytes</b>(count: decimal) : self</div></div>
-<div class="fn" id="data_size.set_zettabytes"><div class="sig">def <b>set_zettabytes</b>(count: decimal) : self</div></div>
+<div class="fn" id="data_size.set_yottabytes"><div class="sig">def <b>set_yottabytes</b>(count: double) : self</div></div>
+<div class="fn" id="data_size.set_zettabytes"><div class="sig">def <b>set_zettabytes</b>(count: double) : self</div></div>
 <div class="fn" id="data_size.subtract"><div class="sig">def <b>subtract</b>(other: data_size) : self</div><p>less by the amount of <code>other</code> (it may go below nothing: the result is then negative)</p></div>
-<div class="fn" id="data_size.terabytes"><div class="sig">def <b>terabytes</b>() : decimal</div></div>
+<div class="fn" id="data_size.terabytes"><div class="sig">def <b>terabytes</b>() : double</div></div>
 <div class="fn" id="data_size.text"><div class="sig">def <b>text</b>(places: int) : string</div><p>like to_string(), with at most <code>places</code> digits after the point (0 .. 15)</p></div>
 <div class="fn" id="data_size.to_string"><div class="sig">override def <b>to_string</b>() : string?</div><p>The amount in the largest unit it fills at least once, with at most two digits after the point: &quot;512 B&quot;, &quot;1.5 KB&quot;, &quot;2 GB&quot;, &quot;1.25 TB&quot;.</p></div>
-<div class="fn" id="data_size.yottabytes"><div class="sig">def <b>yottabytes</b>() : decimal</div></div>
-<div class="fn" id="data_size.zettabytes"><div class="sig">def <b>zettabytes</b>() : decimal</div></div>
+<div class="fn" id="data_size.yottabytes"><div class="sig">def <b>yottabytes</b>() : double</div></div>
+<div class="fn" id="data_size.zettabytes"><div class="sig">def <b>zettabytes</b>() : double</div></div>
 </div>
 </section>
 <section class="type" id="either">
@@ -314,7 +314,7 @@ else println(answer.left_value());</pre></div>
 <div class="code"><pre class="sharp">hashing.fnv1a(&quot;hello&quot;)              // 1335831723
 hashing.crc32(&quot;123456789&quot;)          // 3421780262 (0xCBF43926)
 hashing.to_hex(hashing.crc32(&quot;123456789&quot;))      // &quot;cbf43926&quot;
-code : _int64 = hashing.combine(name_hash, age);    // a hash for an object with two fields</pre></div>
+code : long = hashing.combine(name_hash, age);    // a hash for an object with two fields</pre></div>
 <p>Which one to use:</p>
 <div class="code"><pre class="sharp">fnv1a     hash tables and general purpose hashing: fast, spreads well
 djb2      the classic &quot;times 33&quot; string hash; simple, common in older code
@@ -322,25 +322,25 @@ crc32     detecting accidental changes (files, network packets); the
           same polynomial as zip, gzip, png and Ethernet
 adler32   a cheaper but weaker checksum (zlib)</pre></div>
 <p>None of these is cryptographic: it is easy to construct two inputs with the same result on purpose. Do not use them for passwords or signatures.</p>
-<p>All results are whole numbers in 0 .. 4294967295 (an unsigned 32-bit word) and are the same on every machine. Every function exists for a string and for a byte array (_int8[]); characters above 127 are treated as the unsigned bytes 128 .. 255, so a string and its bytes hash the same.</p>
+<p>All results are whole numbers in 0 .. 4294967295 (an unsigned 32-bit word) and are the same on every machine. Every function exists for a string and for a byte array (char[]); characters above 127 are treated as the unsigned bytes 128 .. 255, so a string and its bytes hash the same.</p>
 <p>The arithmetic is done in 64-bit whole numbers: a word times a number below 2^31 fits, and multiply() below multiplies two full words modulo 2^32 in 16-bit halves.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="hashing.adler32"><div class="sig">static def <b>adler32</b>(data: _int8[]?): _int64</div><p>Adler-32 (the checksum of zlib). Two running sums modulo 65521: a = 1 + the sum of all bytes, b = the sum of all values a has had. The result is b * 65536 + a. The checksum of no bytes is 1.</p></div>
-<div class="fn" id="hashing.adler32-2"><div class="sig">static def <b>adler32</b>(text: string): _int64</div><p>Adler-32 of the characters of a text (see adler32 for bytes); 1 for &quot;&quot;</p></div>
-<div class="fn" id="hashing.combine"><div class="sig">static def <b>combine</b>(seed: decimal, value: decimal): _int64</div><p>Mix a further value into a hash code, for hashing an object field by field: start with seed 17 (or any number) and combine every field in.</p>
-<div class="code"><pre class="sharp">code : _int64 = hashing.combine(hashing.combine(17, x), y);</pre></div>
+<div class="fn" id="hashing.adler32"><div class="sig">static def <b>adler32</b>(data: char[]?): long</div><p>Adler-32 (the checksum of zlib). Two running sums modulo 65521: a = 1 + the sum of all bytes, b = the sum of all values a has had. The result is b * 65536 + a. The checksum of no bytes is 1.</p></div>
+<div class="fn" id="hashing.adler32-2"><div class="sig">static def <b>adler32</b>(text: string): long</div><p>Adler-32 of the characters of a text (see adler32 for bytes); 1 for &quot;&quot;</p></div>
+<div class="fn" id="hashing.combine"><div class="sig">static def <b>combine</b>(seed: double, value: double): long</div><p>Mix a further value into a hash code, for hashing an object field by field: start with seed 17 (or any number) and combine every field in.</p>
+<div class="code"><pre class="sharp">code : long = hashing.combine(hashing.combine(17, x), y);</pre></div>
 <p>Formula: (seed * 31 + value) modulo 2^32, the scheme of Java&#x27;s Objects.hash. <code>seed</code> and <code>value</code> may be any numbers: the sign and the fraction are dropped and they are reduced modulo 2^32 first. The order of the values matters.</p></div>
-<div class="fn" id="hashing.combine_all"><div class="sig">static def <b>combine_all</b>(values: decimal[]): _int64</div><p>combine() over all values of an array, starting from 17; 17 for an empty array</p></div>
-<div class="fn" id="hashing.crc32"><div class="sig">static def <b>crc32</b>(data: _int8[]?): _int64</div><p>CRC-32 (the checksum of zip, gzip, png, Ethernet; &quot;CRC-32/ISO-HDLC&quot;).</p>
+<div class="fn" id="hashing.combine_all"><div class="sig">static def <b>combine_all</b>(values: double[]): long</div><p>combine() over all values of an array, starting from 17; 17 for an empty array</p></div>
+<div class="fn" id="hashing.crc32"><div class="sig">static def <b>crc32</b>(data: char[]?): long</div><p>CRC-32 (the checksum of zip, gzip, png, Ethernet; &quot;CRC-32/ISO-HDLC&quot;).</p>
 <p>Start with all 32 bits set; every byte is XORed into the low 8 bits, which then pick the next state from a table of 256 numbers (what eight rounds of &quot;shift right, XOR with 0xEDB88320 when a 1 fell out&quot; give); finally all bits are inverted. The CRC of no bytes is 0; the CRC of &quot;123456789&quot; is 0xCBF43926.</p></div>
-<div class="fn" id="hashing.crc32-2"><div class="sig">static def <b>crc32</b>(text: string): _int64</div><p>CRC-32 of the characters of a text (see crc32 for bytes); 0 for &quot;&quot;</p></div>
-<div class="fn" id="hashing.djb2"><div class="sig">static def <b>djb2</b>(data: _int8[]): _int64</div><p>djb2 (Daniel J. Bernstein): start with 5381; for every byte hash = hash * 33 + byte (modulo 2^32). The hash of no bytes is 5381.</p></div>
-<div class="fn" id="hashing.djb2-2"><div class="sig">static def <b>djb2</b>(text: string): _int64</div><p>djb2 of the characters of a text (see djb2 for bytes); 5381 for &quot;&quot;</p></div>
-<div class="fn" id="hashing.fnv1a"><div class="sig">static def <b>fnv1a</b>(data: _int8[]): _int64</div><p>FNV-1a (Fowler-Noll-Vo), 32 bit. Start with the offset basis 2166136261; for every byte: XOR the byte in, then multiply by the FNV prime 16777619 (modulo 2^32). The hash of no bytes is 2166136261.</p></div>
-<div class="fn" id="hashing.fnv1a-2"><div class="sig">static def <b>fnv1a</b>(text: string): _int64</div><p>FNV-1a of the characters of a text (see fnv1a for bytes); 2166136261 for &quot;&quot;</p></div>
-<div class="fn" id="hashing.multiply"><div class="sig">static def <b>multiply</b>(a: _int64, b: _int64): _int64</div><p>(a * b) modulo 2^32 for two words in 0 .. 4294967295, exactly.</p>
+<div class="fn" id="hashing.crc32-2"><div class="sig">static def <b>crc32</b>(text: string): long</div><p>CRC-32 of the characters of a text (see crc32 for bytes); 0 for &quot;&quot;</p></div>
+<div class="fn" id="hashing.djb2"><div class="sig">static def <b>djb2</b>(data: char[]): long</div><p>djb2 (Daniel J. Bernstein): start with 5381; for every byte hash = hash * 33 + byte (modulo 2^32). The hash of no bytes is 5381.</p></div>
+<div class="fn" id="hashing.djb2-2"><div class="sig">static def <b>djb2</b>(text: string): long</div><p>djb2 of the characters of a text (see djb2 for bytes); 5381 for &quot;&quot;</p></div>
+<div class="fn" id="hashing.fnv1a"><div class="sig">static def <b>fnv1a</b>(data: char[]): long</div><p>FNV-1a (Fowler-Noll-Vo), 32 bit. Start with the offset basis 2166136261; for every byte: XOR the byte in, then multiply by the FNV prime 16777619 (modulo 2^32). The hash of no bytes is 2166136261.</p></div>
+<div class="fn" id="hashing.fnv1a-2"><div class="sig">static def <b>fnv1a</b>(text: string): long</div><p>FNV-1a of the characters of a text (see fnv1a for bytes); 2166136261 for &quot;&quot;</p></div>
+<div class="fn" id="hashing.multiply"><div class="sig">static def <b>multiply</b>(a: long, b: long): long</div><p>(a * b) modulo 2^32 for two words in 0 .. 4294967295, exactly.</p>
 <p>With a = ah * 2^16 + al and b = bh * 2^16 + bl: a * b = ah bh 2^32 + (ah bl + al bh) 2^16 + al bl The first term vanishes modulo 2^32, and of the middle term only the low 16 bits survive the shift, so every intermediate value stays below 2^34.</p></div>
-<div class="fn" id="hashing.to_hex"><div class="sig">static def <b>to_hex</b>(word: decimal): string</div><p>A 32-bit word as 8 lowercase hexadecimal digits, with leading zeros: to_hex(255) is &quot;000000ff&quot;, to_hex(3421780262) is &quot;cbf43926&quot;. Throws illegal_argument_exception when the value is not a whole number in 0 .. 4294967295.</p></div>
+<div class="fn" id="hashing.to_hex"><div class="sig">static def <b>to_hex</b>(word: double): string</div><p>A 32-bit word as 8 lowercase hexadecimal digits, with leading zeros: to_hex(255) is &quot;000000ff&quot;, to_hex(3421780262) is &quot;cbf43926&quot;. Throws illegal_argument_exception when the value is not a whole number in 0 .. 4294967295.</p></div>
 </div>
 </section>
 <section class="type" id="id_generator">
@@ -348,21 +348,21 @@ adler32   a cheaper but weaker checksum (zlib)</pre></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/util/id_generator.sharp">source</a></p>
 <p>Hands out identifiers that are unique within one generator: 1, 2, 3 ... or, with a prefix, &quot;order-1&quot;, &quot;order-2&quot; ...</p>
 <div class="code"><pre class="sharp">ids := new id_generator();
-first : _int64 = ids.next_id();             // 1
-second : _int64 = ids.next_id();            // 2</pre></div>
+first : long = ids.next_id();             // 1
+second : long = ids.next_id();            // 2</pre></div>
 <div class="code"><pre class="sharp">tickets := new id_generator(&quot;T-&quot;, 1000);
 name := tickets.next_text();            // &quot;T-1000&quot;</pre></div>
 <p>The sequence is fully predictable (no clock, no random numbers), which makes it suitable for tests and for anything that must be reproducible. For identifiers that must be unique across programs or machines use std.util#uuid instead.</p>
-<p>Ids are 64-bit whole numbers (_int64). The class does no locking: guard next_id() when several threads share a generator.</p>
+<p>Ids are 64-bit whole numbers (long). The class does no locking: guard next_id() when several threads share a generator.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="id_generator.id_generator"><div class="sig"><b>id_generator</b>()</div><p>a generator whose first id is 1</p></div>
-<div class="fn" id="id_generator.id_generator-2"><div class="sig"><b>id_generator</b>(first_id: _int64)</div><p>a generator whose first id is <code>first_id</code></p></div>
-<div class="fn" id="id_generator.id_generator-3"><div class="sig"><b>id_generator</b>(prefix: string, first_id: _int64)</div><p>A generator whose text ids are <code>prefix</code> followed by the number, starting at <code>first_id</code>.</p></div>
-<div class="fn" id="id_generator.issued"><div class="sig">def <b>issued</b>(): _int64</div><p>how many ids have been handed out since the generator was made or reset</p></div>
-<div class="fn" id="id_generator.last_id"><div class="sig">def <b>last_id</b>(): _int64</div><p>the id handed out most recently; first id - 1 when none has been handed out</p></div>
-<div class="fn" id="id_generator.next_id"><div class="sig">def <b>next_id</b>(): _int64</div><p>the next id as a number; every call returns a number one higher than the call before</p></div>
+<div class="fn" id="id_generator.id_generator-2"><div class="sig"><b>id_generator</b>(first_id: long)</div><p>a generator whose first id is <code>first_id</code></p></div>
+<div class="fn" id="id_generator.id_generator-3"><div class="sig"><b>id_generator</b>(prefix: string, first_id: long)</div><p>A generator whose text ids are <code>prefix</code> followed by the number, starting at <code>first_id</code>.</p></div>
+<div class="fn" id="id_generator.issued"><div class="sig">def <b>issued</b>(): long</div><p>how many ids have been handed out since the generator was made or reset</p></div>
+<div class="fn" id="id_generator.last_id"><div class="sig">def <b>last_id</b>(): long</div><p>the id handed out most recently; first id - 1 when none has been handed out</p></div>
+<div class="fn" id="id_generator.next_id"><div class="sig">def <b>next_id</b>(): long</div><p>the next id as a number; every call returns a number one higher than the call before</p></div>
 <div class="fn" id="id_generator.next_text"><div class="sig">def <b>next_text</b>(): string</div><p>the next id as text: the prefix followed by the number (&quot;order-17&quot;). Advances the same sequence as next_id().</p></div>
-<div class="fn" id="id_generator.peek"><div class="sig">def <b>peek</b>(): _int64</div><p>the id the next call will return, without using it up</p></div>
+<div class="fn" id="id_generator.peek"><div class="sig">def <b>peek</b>(): long</div><p>the id the next call will return, without using it up</p></div>
 <div class="fn" id="id_generator.reset"><div class="sig">def <b>reset</b>()</div><p>start again from the first id (ids will then repeat)</p></div>
 </div>
 </section>
@@ -439,8 +439,8 @@ todo(...)             the code is not written yet        -&gt; not_implemented_e
 <div class="fn" id="preconditions.error"><div class="sig">static def <b>error</b>(message: string)</div><p>Always throws illegal_state_exception with <code>message</code>. For branches that must never be reached (&quot;unknown shape kind&quot;).</p></div>
 <div class="fn" id="preconditions.require"><div class="sig">static def <b>require</b>(condition: bool, message: string)</div><p>Throws illegal_argument_exception with <code>message</code> when <code>condition</code> is false. Use it to validate the arguments of a function.</p></div>
 <div class="fn" id="preconditions.require-2"><div class="sig">static def <b>require</b>(condition: bool)</div><p>like require(condition, message) with the message &quot;requirement failed&quot;</p></div>
-<div class="fn" id="preconditions.require_in_range"><div class="sig">static def <b>require_in_range</b>(value: decimal, low: decimal, high: decimal, message: string): decimal</div><p>Throws illegal_argument_exception with <code>message</code> unless low &lt;= value &lt;= high; returns the value otherwise.</p></div>
-<div class="fn" id="preconditions.require_index"><div class="sig">static def <b>require_index</b>(index: _int64, size: _int64): _int64</div><p>Throws out_of_bounds_exception unless 0 &lt;= index &lt; size; returns the index otherwise. The message names the index and the size.</p></div>
+<div class="fn" id="preconditions.require_in_range"><div class="sig">static def <b>require_in_range</b>(value: double, low: double, high: double, message: string): double</div><p>Throws illegal_argument_exception with <code>message</code> unless low &lt;= value &lt;= high; returns the value otherwise.</p></div>
+<div class="fn" id="preconditions.require_index"><div class="sig">static def <b>require_index</b>(index: long, size: long): long</div><p>Throws out_of_bounds_exception unless 0 &lt;= index &lt; size; returns the index otherwise. The message names the index and the size.</p></div>
 <div class="fn" id="preconditions.require_not_empty"><div class="sig">static def <b>require_not_empty</b>(text: string?, message: string): string</div><p>Throws illegal_argument_exception with <code>message</code> when the text is null or has no characters; returns the text otherwise.</p></div>
 <div class="fn" id="preconditions.require_not_null"><div class="sig">static def <b>require_not_null</b>(value: object, message: string): object</div><p>Returns <code>value</code> when it is not null, so the call can be used inline; throws nullptr_exception with <code>message</code> when it is null.</p></div>
 <div class="fn" id="preconditions.todo"><div class="sig">static def <b>todo</b>(what: string)</div><p>Always throws not_implemented_error: marks code that still has to be written. The message is &quot;not implemented: &quot; followed by <code>what</code>.</p></div>
@@ -449,7 +449,7 @@ todo(...)             the code is not written yet        -&gt; not_implemented_e
 </section>
 <section class="type" id="range">
 <h2><span class="kind">class</span> range</h2>
-<p class="meta"><code>: loopable&lt;decimal&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/util/range.sharp">source</a></p>
+<p class="meta"><code>: loopable&lt;double&gt;</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/util/range.sharp">source</a></p>
 <p>An arithmetic progression of native numbers: first, first + step, first + 2 * step ... up to and INCLUDING the last value (Kotlin&#x27;s IntRange / IntProgression).</p>
 <div class="code"><pre class="sharp">foreach(i in new range(1, 5)) { ... }            // 1 2 3 4 5
 foreach(i in new range(10, 1, 0 - 3)) { ... }    // 10 7 4 1
@@ -459,27 +459,27 @@ new range(1, 10).stepped(2).to_array()           // { 1, 3, 5, 7, 9 }</pre></div
 <p>A range is a VALUE: it cannot be changed after it is made; reversed() and stepped() return new ranges.</p>
 <p>The end is normalised: <code>last</code> is always a value the range really reaches, so new range(1, 10, 4) has last == 9 (1, 5, 9). A range whose start lies beyond its end in the direction of the step is EMPTY (size 0), e.g. new range(5, 1) - that is not an error, loops over it just do not run.</p>
 <p>Steps and bounds need not be whole numbers (new range(0, 1, 0.25) is 0, 0.25, 0.5, 0.75, 1), but then the usual floating point caveats apply.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>first</code></td><td><code>decimal</code></td><td>the first value (read only)</td></tr><tr><td><code>last</code></td><td><code>decimal</code></td><td>the last value the range reaches (read only); meaningless when the range is empty</td></tr><tr><td><code>step</code></td><td><code>decimal</code></td><td>the distance between two neighbouring values; never 0, negative for a falling range (read only)</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>first</code></td><td><code>double</code></td><td>the first value (read only)</td></tr><tr><td><code>last</code></td><td><code>double</code></td><td>the last value the range reaches (read only); meaningless when the range is empty</td></tr><tr><td><code>step</code></td><td><code>double</code></td><td>the distance between two neighbouring values; never 0, negative for a falling range (read only)</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="range.range"><div class="sig"><b>range</b>(first: decimal, last: decimal)</div><p>the range first, first + 1, ... last (empty when first &gt; last)</p></div>
-<div class="fn" id="range.range-2"><div class="sig"><b>range</b>(first: decimal, last: decimal, step: decimal)</div><p>The range first, first + step, ... not going past <code>last</code>. A negative step counts down. Throws illegal_argument_exception when step is 0.</p></div>
-<div class="fn" id="range.at"><div class="sig">def <b>at</b>(index: decimal): decimal</div><p>The value at position <code>index</code> (0 is the first): first + index * step. Throws out_of_bounds_exception when index is outside 0 .. size() - 1.</p></div>
-<div class="fn" id="range.contains"><div class="sig">def <b>contains</b>(value: decimal): bool</div><p>True when <code>value</code> is one of the values of the range: inside the bounds AND on the step grid. new range(1, 9, 2).contains(4) is false.</p></div>
-<div class="fn" id="range.down_to"><div class="sig">static def <b>down_to</b>(first: decimal, last: decimal): range</div><p>the falling range first, first - 1, ... last (Kotlin <code>downTo</code>). Empty when first &lt; last.</p></div>
-<div class="fn" id="range.for_each"><div class="sig">def <b>for_each</b>(action: (decimal)())</div><p>call <code>action</code> with every value, in order</p></div>
-<div class="fn" id="range.get_elements"><div class="sig">override def <b>get_elements</b>(): decimal[]?</div><p>The values for a foreach loop: <code>foreach(i in some_range) { ... }</code>. (The loopable interface; the same array as to_array().)</p></div>
-<div class="fn" id="range.index_of"><div class="sig">def <b>index_of</b>(value: decimal): decimal</div><p>The position of <code>value</code> in the range (0 for the first value), or -1 when the range does not contain it.</p></div>
-<div class="fn" id="range.indices"><div class="sig">static def <b>indices</b>(count: decimal): range</div><p>the range 0 .. count - 1: the valid indexes of something with <code>count</code> elements</p></div>
+<div class="fn" id="range.range"><div class="sig"><b>range</b>(first: double, last: double)</div><p>the range first, first + 1, ... last (empty when first &gt; last)</p></div>
+<div class="fn" id="range.range-2"><div class="sig"><b>range</b>(first: double, last: double, step: double)</div><p>The range first, first + step, ... not going past <code>last</code>. A negative step counts down. Throws illegal_argument_exception when step is 0.</p></div>
+<div class="fn" id="range.at"><div class="sig">def <b>at</b>(index: double): double</div><p>The value at position <code>index</code> (0 is the first): first + index * step. Throws out_of_bounds_exception when index is outside 0 .. size() - 1.</p></div>
+<div class="fn" id="range.contains"><div class="sig">def <b>contains</b>(value: double): bool</div><p>True when <code>value</code> is one of the values of the range: inside the bounds AND on the step grid. new range(1, 9, 2).contains(4) is false.</p></div>
+<div class="fn" id="range.down_to"><div class="sig">static def <b>down_to</b>(first: double, last: double): range</div><p>the falling range first, first - 1, ... last (Kotlin <code>downTo</code>). Empty when first &lt; last.</p></div>
+<div class="fn" id="range.for_each"><div class="sig">def <b>for_each</b>(action: (double)())</div><p>call <code>action</code> with every value, in order</p></div>
+<div class="fn" id="range.get_elements"><div class="sig">override def <b>get_elements</b>(): double[]?</div><p>The values for a foreach loop: <code>foreach(i in some_range) { ... }</code>. (The loopable interface; the same array as to_array().)</p></div>
+<div class="fn" id="range.index_of"><div class="sig">def <b>index_of</b>(value: double): double</div><p>The position of <code>value</code> in the range (0 for the first value), or -1 when the range does not contain it.</p></div>
+<div class="fn" id="range.indices"><div class="sig">static def <b>indices</b>(count: double): range</div><p>the range 0 .. count - 1: the valid indexes of something with <code>count</code> elements</p></div>
 <div class="fn" id="range.is_empty"><div class="sig">def <b>is_empty</b>(): bool</div><p>true when the range has no values</p></div>
 <div class="fn" id="range.operator_"><div class="sig">def <b>operator!=</b>(other: range): bool</div><p>true when the ranges produce different values</p></div>
 <div class="fn" id="range.operator_-2"><div class="sig">def <b>operator==</b>(other: range): bool</div><p>true when both ranges produce exactly the same values in the same order (two empty ranges are equal)</p></div>
 <div class="fn" id="range.reversed"><div class="sig">def <b>reversed</b>(): range</div><p>the same values in the opposite order: (1, 3, 5) becomes (5, 3, 1)</p></div>
-<div class="fn" id="range.size"><div class="sig">def <b>size</b>(): decimal</div><p>how many values the range has</p></div>
-<div class="fn" id="range.stepped"><div class="sig">def <b>stepped</b>(new_step: decimal): range</div><p>The same range walked with a different step size, keeping the direction (Kotlin <code>step</code>): new range(1, 10).stepped(3) is 1, 4, 7, 10 and range.down_to(10, 1).stepped(3) is 10, 7, 4, 1. Throws illegal_argument_exception when new_step is not positive.</p></div>
-<div class="fn" id="range.sum"><div class="sig">def <b>sum</b>(): decimal</div><p>the sum of all values: size * (first + last) / 2 (0 for an empty range)</p></div>
-<div class="fn" id="range.to_array"><div class="sig">def <b>to_array</b>(): decimal[]</div><p>all values as a new array (of length 0 for an empty range)</p></div>
+<div class="fn" id="range.size"><div class="sig">def <b>size</b>(): double</div><p>how many values the range has</p></div>
+<div class="fn" id="range.stepped"><div class="sig">def <b>stepped</b>(new_step: double): range</div><p>The same range walked with a different step size, keeping the direction (Kotlin <code>step</code>): new range(1, 10).stepped(3) is 1, 4, 7, 10 and range.down_to(10, 1).stepped(3) is 10, 7, 4, 1. Throws illegal_argument_exception when new_step is not positive.</p></div>
+<div class="fn" id="range.sum"><div class="sig">def <b>sum</b>(): double</div><p>the sum of all values: size * (first + last) / 2 (0 for an empty range)</p></div>
+<div class="fn" id="range.to_array"><div class="sig">def <b>to_array</b>(): double[]</div><p>all values as a new array (of length 0 for an empty range)</p></div>
 <div class="fn" id="range.to_string"><div class="sig">override def <b>to_string</b>(): string?</div><p>&quot;1..10&quot;, &quot;1..9 step 2&quot;, &quot;10..1 step -3&quot;</p></div>
-<div class="fn" id="range.until"><div class="sig">static def <b>until</b>(first: decimal, end: decimal): range</div><p>the range first .. end - 1: the end is NOT included (Kotlin <code>until</code>). Empty when first &gt;= end.</p></div>
+<div class="fn" id="range.until"><div class="sig">static def <b>until</b>(first: double, end: double): range</div><p>the range first .. end - 1: the end is NOT included (Kotlin <code>until</code>). Empty when first &gt;= end.</p></div>
 </div>
 </section>
 <section class="type" id="ref">
@@ -492,7 +492,7 @@ words.for_each({ w: string -&gt; if(w.size() &gt; longest.value.size()) longest.
 println(longest.value);</pre></div>
 <p>It also serves as an &quot;out parameter&quot;: a function that needs to hand back a second result can fill a ref the caller passed in.</p>
 <p><code>value</code> is a public field: read and assign it directly.</p>
-<p>LIMITATION: T must be an object type. For a native number use std.util#counter, which is the same idea for a <code>decimal</code>.</p>
+<p>LIMITATION: T must be an object type. For a native number use std.util#counter, which is the same idea for a <code>double</code>.</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>value</code></td><td><code>T</code></td><td>the object currently held</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="ref.ref"><div class="sig"><b>ref</b>(value: T)</div><p>a holder that starts out holding <code>value</code></p></div>
@@ -523,10 +523,10 @@ id.time()                               // the instant it was made, to the milli
 <p>THE TEXT is case insensitive when read and written in capitals. Reading is strict otherwise: 26 characters of the alphabet 0123456789ABCDEFGHJKMNPQRSTVWXYZ, the first of them 0 .. 7 (anything higher would not fit in 48 bits). The largest ulid is 7ZZZZZZZZZZZZZZZZZZZZZZZZZ.</p>
 <p>A ulid is a VALUE and cannot be changed after it is made.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="ulid.compare_to"><div class="sig">def <b>compare_to</b>(other: ulid): decimal</div><p>Three-way comparison, byte by byte from the most significant: -1, 0 or 1. Earlier times come first; in the same millisecond the randomness decides. This is the same order as comparing the text forms.</p></div>
-<div class="fn" id="ulid.from_bytes"><div class="sig">static def <b>from_bytes</b>(values: _int64[]): ulid</div><p>A ulid from its 16 bytes, most significant first; the array is copied. Throws illegal_argument_exception when the array does not hold exactly 16 numbers in 0 .. 255.</p></div>
-<div class="fn" id="ulid.from_time"><div class="sig">static def <b>from_time</b>(time: instant, randomness: _int64[]): ulid</div><p>The ulid for the millisecond of <code>time</code> with the given randomness: an array of 10 numbers in 0 .. 255, most significant first (copied). Throws illegal_argument_exception when the time is before 1970 or past the 48 bits (the year 10889), or the randomness is not 10 bytes.</p></div>
-<div class="fn" id="ulid.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>a hash code over all 16 bytes (equal ulids have equal hashes)</p></div>
+<div class="fn" id="ulid.compare_to"><div class="sig">def <b>compare_to</b>(other: ulid): double</div><p>Three-way comparison, byte by byte from the most significant: -1, 0 or 1. Earlier times come first; in the same millisecond the randomness decides. This is the same order as comparing the text forms.</p></div>
+<div class="fn" id="ulid.from_bytes"><div class="sig">static def <b>from_bytes</b>(values: long[]): ulid</div><p>A ulid from its 16 bytes, most significant first; the array is copied. Throws illegal_argument_exception when the array does not hold exactly 16 numbers in 0 .. 255.</p></div>
+<div class="fn" id="ulid.from_time"><div class="sig">static def <b>from_time</b>(time: instant, randomness: long[]): ulid</div><p>The ulid for the millisecond of <code>time</code> with the given randomness: an array of 10 numbers in 0 .. 255, most significant first (copied). Throws illegal_argument_exception when the time is before 1970 or past the 48 bits (the year 10889), or the randomness is not 10 bytes.</p></div>
+<div class="fn" id="ulid.hash_code"><div class="sig">override def <b>hash_code</b>() : long</div><p>a hash code over all 16 bytes (equal ulids have equal hashes)</p></div>
 <div class="fn" id="ulid.is_valid"><div class="sig">static def <b>is_valid</b>(text: string): bool</div><p>true when parse(text) would succeed</p></div>
 <div class="fn" id="ulid.next"><div class="sig">def <b>next</b>(): ulid</div><p>The ulid that follows this one in the same millisecond: the same time, the randomness one higher (as one 80-bit number). This is how random() keeps its ids in order within a millisecond. Throws overflow_exception when the randomness is all ones already.</p></div>
 <div class="fn" id="ulid.operator_"><div class="sig">def <b>operator!=</b>(other: ulid): bool</div><p>true when at least one bit differs</p></div>
@@ -538,9 +538,9 @@ id.time()                               // the instant it was made, to the milli
 <div class="fn" id="ulid.parse_or_null"><div class="sig">static def <b>parse_or_null</b>(text: string): ulid?</div><p>like parse(), but returns null instead of throwing when the text is not a ulid</p></div>
 <div class="fn" id="ulid.random"><div class="sig">static def <b>random</b>(): ulid</div><p>A new ulid for this moment with random bits from the operating system&#x27;s generator; in the same millisecond as the last one, that one&#x27;s next(). Throws overflow_exception when the randomness cannot go any higher.</p></div>
 <div class="fn" id="ulid.random-2"><div class="sig">static def <b>random</b>(generator: seeded_random): ulid</div><p>A new ulid for this moment whose random bits come from <code>generator</code>; in the same millisecond as the last one, that one&#x27;s next(). The time still comes from the clock, so two runs differ.</p></div>
-<div class="fn" id="ulid.randomness"><div class="sig">def <b>randomness</b>(): _int64[]</div><p>a copy of the 10 bytes of randomness, most significant first</p></div>
+<div class="fn" id="ulid.randomness"><div class="sig">def <b>randomness</b>(): long[]</div><p>a copy of the 10 bytes of randomness, most significant first</p></div>
 <div class="fn" id="ulid.time"><div class="sig">def <b>time</b>(): instant</div><p>the moment this ulid was made, to the millisecond (the first 48 bits as an instant)</p></div>
-<div class="fn" id="ulid.to_bytes"><div class="sig">def <b>to_bytes</b>(): _int64[]</div><p>a copy of the 16 bytes, most significant first</p></div>
+<div class="fn" id="ulid.to_bytes"><div class="sig">def <b>to_bytes</b>(): long[]</div><p>a copy of the 16 bytes, most significant first</p></div>
 <div class="fn" id="ulid.to_string"><div class="sig">override def <b>to_string</b>(): string?</div><p>the text form, 26 capital letters and digits: &quot;01ARZ3NDEKTSV4RRFFQ69G5FAV&quot;</p></div>
 </div>
 </section>
@@ -561,9 +561,9 @@ same := uuid.parse(text);
 <p>random() takes its bits from the operating system&#x27;s generator (std.crypto#secure_random), so nobody can guess the next id from the ones seen; random(generator) takes them from a std#seeded_random and is fully reproducible - that one is NOT secure, and its ids must not be used as secrets (session tokens, password reset links).</p>
 <p>A uuid is a VALUE and cannot be changed after it is made.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="uuid.compare_to"><div class="sig">def <b>compare_to</b>(other: uuid): decimal</div><p>Three-way comparison, byte by byte from the most significant: -1, 0 or 1. This is the same order as comparing the text forms.</p></div>
-<div class="fn" id="uuid.from_bytes"><div class="sig">static def <b>from_bytes</b>(values: _int64[]): uuid</div><p>A uuid from its 16 bytes, most significant first; the array is copied. Throws illegal_argument_exception when the array does not hold exactly 16 numbers in 0 .. 255.</p></div>
-<div class="fn" id="uuid.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>a hash code over all 16 bytes (equal uuids have equal hashes)</p></div>
+<div class="fn" id="uuid.compare_to"><div class="sig">def <b>compare_to</b>(other: uuid): double</div><p>Three-way comparison, byte by byte from the most significant: -1, 0 or 1. This is the same order as comparing the text forms.</p></div>
+<div class="fn" id="uuid.from_bytes"><div class="sig">static def <b>from_bytes</b>(values: long[]): uuid</div><p>A uuid from its 16 bytes, most significant first; the array is copied. Throws illegal_argument_exception when the array does not hold exactly 16 numbers in 0 .. 255.</p></div>
+<div class="fn" id="uuid.hash_code"><div class="sig">override def <b>hash_code</b>() : long</div><p>a hash code over all 16 bytes (equal uuids have equal hashes)</p></div>
 <div class="fn" id="uuid.is_nil"><div class="sig">def <b>is_nil</b>(): bool</div><p>true for the nil uuid (all bits zero)</p></div>
 <div class="fn" id="uuid.is_valid"><div class="sig">static def <b>is_valid</b>(text: string): bool</div><p>true when parse(text) would succeed</p></div>
 <div class="fn" id="uuid.nil_uuid"><div class="sig">static def <b>nil_uuid</b>(): uuid</div><p>the &quot;nil&quot; uuid: all 128 bits zero, 00000000-0000-0000-0000-000000000000</p></div>
@@ -576,10 +576,10 @@ same := uuid.parse(text);
 <div class="fn" id="uuid.parse_or_null"><div class="sig">static def <b>parse_or_null</b>(text: string): uuid?</div><p>like parse(), but returns null instead of throwing when the text is not a uuid</p></div>
 <div class="fn" id="uuid.random"><div class="sig">static def <b>random</b>(): uuid</div><p>a new random version 4 uuid from the operating system&#x27;s random generator</p></div>
 <div class="fn" id="uuid.random-2"><div class="sig">static def <b>random</b>(generator: seeded_random): uuid</div><p>A new random version 4 uuid whose bits come from <code>generator</code>: the same seed gives the same sequence of uuids.</p></div>
-<div class="fn" id="uuid.to_bytes"><div class="sig">def <b>to_bytes</b>(): _int64[]</div><p>a copy of the 16 bytes, most significant first</p></div>
+<div class="fn" id="uuid.to_bytes"><div class="sig">def <b>to_bytes</b>(): long[]</div><p>a copy of the 16 bytes, most significant first</p></div>
 <div class="fn" id="uuid.to_string"><div class="sig">override def <b>to_string</b>(): string?</div><p>the text form in small letters: &quot;123e4567-e89b-42d3-a456-426614174000&quot;</p></div>
-<div class="fn" id="uuid.variant"><div class="sig">def <b>variant</b>(): _int64</div><p>The variant: 2 for the standard layout of RFC 4122 (top bits of byte 8 are &quot;10&quot;), 0 for the old NCS layout (&quot;0x&quot;), 6 for Microsoft GUIDs (&quot;110&quot;) and 7 for the reserved pattern (&quot;111&quot;).</p></div>
-<div class="fn" id="uuid.version_number"><div class="sig">def <b>version_number</b>(): _int64</div><p>the version number 0 .. 15: the top four bits of byte 6 (4 for random uuids, 0 for nil)</p></div>
+<div class="fn" id="uuid.variant"><div class="sig">def <b>variant</b>(): long</div><p>The variant: 2 for the standard layout of RFC 4122 (top bits of byte 8 are &quot;10&quot;), 0 for the old NCS layout (&quot;0x&quot;), 6 for Microsoft GUIDs (&quot;110&quot;) and 7 for the reserved pattern (&quot;111&quot;).</p></div>
+<div class="fn" id="uuid.version_number"><div class="sig">def <b>version_number</b>(): long</div><p>the version number 0 .. 15: the top four bits of byte 6 (4 for random uuids, 0 for nil)</p></div>
 </div>
 </section>
 <section class="type" id="version">
@@ -594,12 +594,12 @@ v.pre_release           // &quot;beta.3&quot;
 version.parse(&quot;1.2.3&quot;).next_minor().to_string()                 // &quot;1.3.0&quot;</pre></div>
 <p>ORDER (precedence), as the specification defines it: 1. major, minor and patch are compared as NUMBERS, in that order. 2. A version with a pre-release part comes BEFORE the same version without one: 1.0.0-rc.1 &lt; 1.0.0. 3. Two pre-release parts are compared identifier by identifier (the pieces between the dots): two numbers compare as numbers, a number comes before a word, two words compare by character code; when all shared identifiers are equal the shorter list comes first: alpha &lt; alpha.1 &lt; alpha.beta &lt; beta &lt; beta.2 &lt; beta.11 &lt; rc.1 4. The build part is IGNORED when comparing: 1.0.0+a equals 1.0.0+b.</p>
 <p>Versions are VALUES: the fields are read only and next_major() etc. return new versions.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>major</code></td><td><code>_int64</code></td><td>incremented for incompatible changes (read only)</td></tr><tr><td><code>minor</code></td><td><code>_int64</code></td><td>incremented for new, backward compatible functionality (read only)</td></tr><tr><td><code>patch</code></td><td><code>_int64</code></td><td>incremented for backward compatible bug fixes (read only)</td></tr><tr><td><code>pre_release</code></td><td><code>string</code></td><td>the part after &quot;-&quot;, e.g.</td></tr><tr><td><code>build</code></td><td><code>string</code></td><td>the part after &quot;+&quot;, e.g.</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>major</code></td><td><code>long</code></td><td>incremented for incompatible changes (read only)</td></tr><tr><td><code>minor</code></td><td><code>long</code></td><td>incremented for new, backward compatible functionality (read only)</td></tr><tr><td><code>patch</code></td><td><code>long</code></td><td>incremented for backward compatible bug fixes (read only)</td></tr><tr><td><code>pre_release</code></td><td><code>string</code></td><td>the part after &quot;-&quot;, e.g.</td></tr><tr><td><code>build</code></td><td><code>string</code></td><td>the part after &quot;+&quot;, e.g.</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="version.version"><div class="sig"><b>version</b>(major: _int64, minor: _int64, patch: _int64)</div><p>The release version major.minor.patch. Throws illegal_argument_exception when a number is negative.</p></div>
-<div class="fn" id="version.version-2"><div class="sig"><b>version</b>(major: _int64, minor: _int64, patch: _int64, pre_release: string)</div><p>The version major.minor.patch-pre_release (pass &quot;&quot; for no pre-release part). Throws illegal_argument_exception when a number is negative, and parse_exception when the pre-release text is malformed (see parse()).</p></div>
-<div class="fn" id="version.compare_to"><div class="sig">def <b>compare_to</b>(other: version): decimal</div><p>Three-way comparison by semantic version precedence (see the class comment): -1 when this version is older than <code>other</code>, 1 when it is newer, 0 when they have the same precedence (build parts may differ).</p></div>
-<div class="fn" id="version.hash_code"><div class="sig">override def <b>hash_code</b>() : _int64</div><p>A hash code from the numbers and the pre-release part (not the build part, so versions that compare equal have equal hashes).</p></div>
+<div class="fn" id="version.version"><div class="sig"><b>version</b>(major: long, minor: long, patch: long)</div><p>The release version major.minor.patch. Throws illegal_argument_exception when a number is negative.</p></div>
+<div class="fn" id="version.version-2"><div class="sig"><b>version</b>(major: long, minor: long, patch: long, pre_release: string)</div><p>The version major.minor.patch-pre_release (pass &quot;&quot; for no pre-release part). Throws illegal_argument_exception when a number is negative, and parse_exception when the pre-release text is malformed (see parse()).</p></div>
+<div class="fn" id="version.compare_to"><div class="sig">def <b>compare_to</b>(other: version): double</div><p>Three-way comparison by semantic version precedence (see the class comment): -1 when this version is older than <code>other</code>, 1 when it is newer, 0 when they have the same precedence (build parts may differ).</p></div>
+<div class="fn" id="version.hash_code"><div class="sig">override def <b>hash_code</b>() : long</div><p>A hash code from the numbers and the pre-release part (not the build part, so versions that compare equal have equal hashes).</p></div>
 <div class="fn" id="version.is_compatible_with"><div class="sig">def <b>is_compatible_with</b>(required: version): bool</div><p>True when code written against <code>required</code> can use this version: the same major number, and this version is not older than <code>required</code>. For major 0 the minor number must match as well, because 0.x releases make no compatibility promise between minor versions.</p></div>
 <div class="fn" id="version.is_pre_release"><div class="sig">def <b>is_pre_release</b>(): bool</div><p>true when the version has a pre-release part (1.0.0-rc.1)</p></div>
 <div class="fn" id="version.is_stable"><div class="sig">def <b>is_stable</b>(): bool</div><p>True for a version that promises a stable public interface: major is at least 1 and there is no pre-release part. (0.x.y is for initial development; anything may change.)</p></div>

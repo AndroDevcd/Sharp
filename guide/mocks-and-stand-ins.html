@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html" aria-current="page">Guide</a>
@@ -109,18 +109,18 @@ all 2 tests passed</pre></div>
 import ( std.testing, std.di )
 
 class payment_gateway {
-    def charge(amount: _int64) : bool { return true; }     // talks to the bank
+    def charge(amount: long) : bool { return true; }     // talks to the bank
 }
 
 class mailer {
-    def receipt(to: string, amount: _int64) { }             // sends a mail
+    def receipt(to: string, amount: long) { }             // sends a mail
 }
 
 class checkout {
     inject gateway : payment_gateway;
     inject mail : mailer;
 
-    def sell(to: string, amount: _int64) : bool {
+    def sell(to: string, amount: long) : bool {
         if(!gateway.charge(amount)) { return false; }
         mail.receipt(to, amount);
         return true;
@@ -186,7 +186,7 @@ tests &quot;diary&quot; {
   ok    a full disk
 
 all 2 tests passed</pre></div>
-<div class="scroll"><table class="cmds"><tr><th>In a test</th><th>What it takes over</th></tr><tr><td><code>test_files()</code></td><td>Every file lives in memory. <code>files.fail_writes()</code> is a full disk.</td></tr><tr><td><code>test_time()</code></td><td>The time stands still until the test moves it: <code>time.advance_minutes(5)</code>.</td></tr><tr><td><code>test_random()</code></td><td>The numbers are the test&#x27;s: <code>test_random({ 2, 3, 4 })</code>.</td></tr><tr><td><code>test_environment()</code></td><td>Only the variables the test sets.</td></tr><tr><td><code>test_programs()</code></td><td>A command answers what the test says. Nothing is started.</td></tr><tr><td><code>test_network()</code></td><td>The test plays the server. Nothing leaves the program.</td></tr><tr><td><code>test_console()</code></td><td>What <code>println</code> and <code>eprintln</code> print is kept for the test to read, and <code>read_line</code> reads what the test gave.</td></tr><tr><td><code>test_processes()</code></td><td><code>@child_process</code> classes run inside the test. No process is started.</td></tr><tr><td><code>test_ipc()</code></td><td>The test plays the other programs an <code>@ipc</code> client talks to. No socket is opened.</td></tr></table></div>
+<div class="scroll"><table class="cmds"><tr><th>In a test</th><th>What it takes over</th></tr><tr><td><code>test_files()</code></td><td>Every file lives in memory. <code>files.fail_writes()</code> is a full disk.</td></tr><tr><td><code>test_time()</code></td><td>The time stands still until the test moves it: <code>time.advance_minutes(5)</code>.</td></tr><tr><td><code>test_random()</code></td><td>The numbers are the test&#x27;s: <code>test_random({ 2, 3, 4 })</code>.</td></tr><tr><td><code>test_environment()</code></td><td>Only the variables the test sets.</td></tr><tr><td><code>test_programs()</code></td><td>A command answers what the test says. Nothing is started.</td></tr><tr><td><code>test_network()</code></td><td>The test plays the server. Nothing leaves the program.</td></tr><tr><td><code>test_console()</code></td><td>What <code>println</code> and <code>eprintln</code> print is kept for the test to read, and <code>read_line</code> reads what the test gave.</td></tr><tr><td><code>test_processes()</code></td><td><code>@child_process</code> classes run inside the test. No process is started.</td></tr><tr><td><code>test_ipc()</code></td><td>The test plays the other programs an <code>@ipc</code> client talks to. No socket is opened.</td></tr><tr><td><code>test_dispatchers()</code></td><td><code>dispatchers.io()</code>, <code>default_pool()</code> and a plain <code>launch { }</code> hold their work until the test runs it.</td></tr></table></div>
 <p><a href="https://github.com/AndroDevcd/Sharp/blob/master/examples/testing"><code>examples/testing</code></a> has longer programs, the network one among them.</p>
       <div class="pager"><a href="your-first-test.html">&larr; Your first test</a><a href="coverage-and-the-profiler.html">Coverage and the profiler &rarr;</a></div>
     </main>

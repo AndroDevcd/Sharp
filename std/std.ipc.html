@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -97,9 +97,9 @@
 <h2><span class="kind">class</span> ipc_caller</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
 <p>who sent the call being answered: <code>ipc_caller.current()</code> in a function of a service</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>process_id</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>process_id</code></td><td><code>long</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="ipc_caller.ipc_caller"><div class="sig"><b>ipc_caller</b>(process_id: _int64, line: tcp_socket?)</div></div>
+<div class="fn" id="ipc_caller.ipc_caller"><div class="sig"><b>ipc_caller</b>(process_id: long, line: tcp_socket?)</div></div>
 <div class="fn" id="ipc_caller.current"><div class="sig">static def <b>current</b>() : ipc_caller?</div><p>null outside a call</p></div>
 <div class="fn" id="ipc_caller.enter"><div class="sig">static def <b>enter</b>(caller: ipc_caller)</div></div>
 <div class="fn" id="ipc_caller.is_cancelled"><div class="sig">def <b>is_cancelled</b>() : bool</div><p>did the caller give up (timed out, closed, ended)? A long function may ask now and then and stop.</p></div>
@@ -134,7 +134,7 @@
 <div class="fn" id="ipc_client.named"><div class="sig">def <b>named</b>(name: string) : self</div><p>another name (before the first call)</p></div>
 <div class="fn" id="ipc_client.on_disconnect"><div class="sig">def <b>on_disconnect</b>(hook: ()())</div><p>runs once, when the service goes away (it is watched by a thread of its own from now on)</p></div>
 <div class="fn" id="ipc_client.setup"><div class="sig">def <b>setup</b>(name: string)</div></div>
-<div class="fn" id="ipc_client.timeout"><div class="sig">def <b>timeout</b>(milliseconds: _int64) : self</div><p>how long a call may take, in milliseconds (0: for ever)</p></div>
+<div class="fn" id="ipc_client.timeout"><div class="sig">def <b>timeout</b>(milliseconds: long) : self</div><p>how long a call may take, in milliseconds (0: for ever)</p></div>
 <div class="fn" id="ipc_client.watch"><div class="sig">def <b>watch</b>(life: tcp_socket)</div></div>
 <div class="fn" id="ipc_client.watch_thread"><div class="sig">static def <b>watch_thread</b>(args: object[]) : int</div></div>
 </div>
@@ -161,8 +161,8 @@
 <h2><span class="kind">class</span> ipc_flow&lt;t&gt;</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
 <p>MANY VALUES, one after the other. What is collected is produced then and there: nothing happens before <code>collect</code>.</p>
-<div class="code"><pre class="sharp">override def progress(path: string) : ipc_flow&lt;_int64&gt; {
-    return new ipc_flow&lt;_int64&gt;({ out -&gt; for(i : _int64 = 0; i &lt;= 100; i++) { if(!out.emit(i)) { return; } } });
+<div class="code"><pre class="sharp">override def progress(path: string) : ipc_flow&lt;long&gt; {
+    return new ipc_flow&lt;long&gt;({ out -&gt; for(i : long = 0; i &lt;= 100; i++) { if(!out.emit(i)) { return; } } });
 }</pre></div>
 <p><code>emit</code> waits while the reader is behind, and gives false once nobody wants more.</p>
 <h3>Functions</h3><div>
@@ -175,9 +175,9 @@
 <h2><span class="kind">class</span> ipc_frame</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
 <p>one message: its kind (a character) and its text</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>kind</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>text</code></td><td><code>string</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>kind</code></td><td><code>long</code></td><td></td></tr><tr><td><code>text</code></td><td><code>string</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="ipc_frame.ipc_frame"><div class="sig"><b>ipc_frame</b>(kind: _int64, text: string)</div></div>
+<div class="fn" id="ipc_frame.ipc_frame"><div class="sig"><b>ipc_frame</b>(kind: long, text: string)</div></div>
 </div>
 </section>
 <section class="type" id="ipc_generator">
@@ -196,10 +196,10 @@
 <div class="fn" id="ipc_host.accept_loop"><div class="sig">def <b>accept_loop</b>()</div></div>
 <div class="fn" id="ipc_host.accept_thread"><div class="sig">static def <b>accept_thread</b>(args: object[]) : int</div></div>
 <div class="fn" id="ipc_host.answer"><div class="sig">def <b>answer</b>(method: string, args: json_reader, call: ipc_call) : bool</div><p>(the written host) run the function <code>method</code>; false when there is none</p></div>
-<div class="fn" id="ipc_host.answer_here"><div class="sig">def <b>answer_here</b>(kind: _int64, method: string, values: string, caller: ipc_caller, taking: (string)(bool)?) : string</div><p>(test_ipc) answer a call made inside this process, as handle() answers one that came on a connection: what the client reads, or the exception it would get. <code>kind</code> is &#x27;C&#x27; (a call), &#x27;O&#x27; (@oneway) or &#x27;S&#x27; (a stream into <code>taking</code>).</p></div>
+<div class="fn" id="ipc_host.answer_here"><div class="sig">def <b>answer_here</b>(kind: long, method: string, values: string, caller: ipc_caller, taking: (string)(bool)?) : string</div><p>(test_ipc) answer a call made inside this process, as handle() answers one that came on a connection: what the client reads, or the exception it would get. <code>kind</code> is &#x27;C&#x27; (a call), &#x27;O&#x27; (@oneway) or &#x27;S&#x27; (a stream into <code>taking</code>).</p></div>
 <div class="fn" id="ipc_host.connection_thread"><div class="sig">static def <b>connection_thread</b>(args: object[]) : int</div></div>
 <div class="fn" id="ipc_host.converse"><div class="sig">def <b>converse</b>(line: tcp_socket)</div><p>one connection, from its greeting to its end</p></div>
-<div class="fn" id="ipc_host.has_lost_parent"><div class="sig">def <b>has_lost_parent</b>(waited: _int64) : bool</div><p>(for a pool&#x27;s worker) the program that started it has gone, or never came</p></div>
+<div class="fn" id="ipc_host.has_lost_parent"><div class="sig">def <b>has_lost_parent</b>(waited: long) : bool</div><p>(for a pool&#x27;s worker) the program that started it has gone, or never came</p></div>
 <div class="fn" id="ipc_host.is_running"><div class="sig">def <b>is_running</b>() : bool</div></div>
 <div class="fn" id="ipc_host.let_go"><div class="sig">def <b>let_go</b>()</div><p>The program is ending: the connections and the socket file are dropped, and nothing else. (Not stop(): that would let serve() return on the main thread, and the program would end with main&#x27;s code in place of the one given to exit.)</p></div>
 <div class="fn" id="ipc_host.listen_at"><div class="sig">def <b>listen_at</b>(place: string)</div><p>(for a pool&#x27;s worker) listen on this file</p></div>
@@ -211,7 +211,7 @@
 <div class="fn" id="ipc_host.setup"><div class="sig">def <b>setup</b>(name: string)</div></div>
 <div class="fn" id="ipc_host.start"><div class="sig">def <b>start</b>()</div><p>listen and answer in the background. Throws ipc_exception when the name is taken.</p></div>
 <div class="fn" id="ipc_host.stop"><div class="sig">def <b>stop</b>()</div></div>
-<div class="fn" id="ipc_host.tell_parent"><div class="sig">def <b>tell_parent</b>(kind: _int64, text: string)</div><p>(for the library, in a child process) say something to the program that started this one: it hears it with ipc_child.heard()</p></div>
+<div class="fn" id="ipc_host.tell_parent"><div class="sig">def <b>tell_parent</b>(kind: long, text: string)</div><p>(for the library, in a child process) say something to the program that started this one: it hears it with ipc_child.heard()</p></div>
 </div>
 </section>
 <section class="type" id="ipc_link">
@@ -241,10 +241,10 @@
 <div class="fn" id="ipc_pool.ipc_ask"><div class="sig">override def <b>ipc_ask</b>(method: string, args: string) : string</div></div>
 <div class="fn" id="ipc_pool.ipc_tell"><div class="sig">override def <b>ipc_tell</b>(method: string, args: string)</div></div>
 <div class="fn" id="ipc_pool.ipc_watch"><div class="sig">override def <b>ipc_watch</b>(method: string, args: string, take_value: (string)(bool))</div></div>
-<div class="fn" id="ipc_pool.process_ids"><div class="sig">def <b>process_ids</b>() : list&lt;_int64&gt;</div><p>the process id of each worker</p></div>
-<div class="fn" id="ipc_pool.setup"><div class="sig">def <b>setup</b>(service: string, count: _int64)</div><p>start the workers (<code>count</code> 0: one for every processor)</p></div>
-<div class="fn" id="ipc_pool.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many workers there are</p></div>
-<div class="fn" id="ipc_pool.timeout"><div class="sig">def <b>timeout</b>(milliseconds: _int64) : self</div><p>how long a call may take, in milliseconds (0: for ever)</p></div>
+<div class="fn" id="ipc_pool.process_ids"><div class="sig">def <b>process_ids</b>() : list&lt;long&gt;</div><p>the process id of each worker</p></div>
+<div class="fn" id="ipc_pool.setup"><div class="sig">def <b>setup</b>(service: string, count: long)</div><p>start the workers (<code>count</code> 0: one for every processor)</p></div>
+<div class="fn" id="ipc_pool.size"><div class="sig">def <b>size</b>() : long</div><p>how many workers there are</p></div>
+<div class="fn" id="ipc_pool.timeout"><div class="sig">def <b>timeout</b>(milliseconds: long) : self</div><p>how long a call may take, in milliseconds (0: for ever)</p></div>
 </div>
 </section>
 <section class="type" id="ipc_posix">
@@ -274,19 +274,19 @@
 <h2><span class="kind">class</span> ipc_system</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/local_socket.sharp">source</a></p>
 
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>PROTOCOL_INFO</code></td><td><code>_int64</code></td><td>the size of WSAPROTOCOL_INFOA: what Windows needs to open another process&#x27;s socket in this one</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>PROTOCOL_INFO</code></td><td><code>long</code></td><td>the size of WSAPROTOCOL_INFOA: what Windows needs to open another process&#x27;s socket in this one</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="ipc_system.accept_from"><div class="sig">static def <b>accept_from</b>(listener: _int64) : tcp_socket?</div></div>
-<div class="fn" id="ipc_system.claim"><div class="sig">static def <b>claim</b>(path: string) : _int64</div><p>hold a name for as long as this process lives (or until release): -1 when another process holds it</p></div>
+<div class="fn" id="ipc_system.accept_from"><div class="sig">static def <b>accept_from</b>(listener: long) : tcp_socket?</div></div>
+<div class="fn" id="ipc_system.claim"><div class="sig">static def <b>claim</b>(path: string) : long</div><p>hold a name for as long as this process lives (or until release): -1 when another process holds it</p></div>
 <div class="fn" id="ipc_system.connect_to"><div class="sig">static def <b>connect_to</b>(path: string) : tcp_socket?</div><p>connect to the socket file; null when nobody listens there</p></div>
 <div class="fn" id="ipc_system.folder"><div class="sig">static def <b>folder</b>() : string</div><p>the folder the sockets of this user are in; made when it is not there</p></div>
-<div class="fn" id="ipc_system.hand_over"><div class="sig">static def <b>hand_over</b>(connection: _int64, process_id: _int64) : string?</div><p>what process <code>process_id</code> needs to open <code>connection</code>, as text to send it; null when it cannot be done</p></div>
-<div class="fn" id="ipc_system.listen_on"><div class="sig">static def <b>listen_on</b>(path: string) : _int64</div><p>listen on the socket file. The caller holds the name (claim), so a file that is there was left by a crash.</p></div>
+<div class="fn" id="ipc_system.hand_over"><div class="sig">static def <b>hand_over</b>(connection: long, process_id: long) : string?</div><p>what process <code>process_id</code> needs to open <code>connection</code>, as text to send it; null when it cannot be done</p></div>
+<div class="fn" id="ipc_system.listen_on"><div class="sig">static def <b>listen_on</b>(path: string) : long</div><p>listen on the socket file. The caller holds the name (claim), so a file that is there was left by a crash.</p></div>
 <div class="fn" id="ipc_system.path_of"><div class="sig">static def <b>path_of</b>(name: string) : string</div><p>the socket file of a name; a name is letters, digits, <code>_</code>, <code>-</code> and <code>.</code></p></div>
-<div class="fn" id="ipc_system.peer_process"><div class="sig">static def <b>peer_process</b>(line: tcp_socket) : _int64</div><p>the process at the other end; -1 when the system does not say</p></div>
-<div class="fn" id="ipc_system.release"><div class="sig">static def <b>release</b>(claimed: _int64)</div></div>
+<div class="fn" id="ipc_system.peer_process"><div class="sig">static def <b>peer_process</b>(line: tcp_socket) : long</div><p>the process at the other end; -1 when the system does not say</p></div>
+<div class="fn" id="ipc_system.release"><div class="sig">static def <b>release</b>(claimed: long)</div></div>
 <div class="fn" id="ipc_system.remove_file"><div class="sig">static def <b>remove_file</b>(path: string)</div></div>
-<div class="fn" id="ipc_system.take_over"><div class="sig">static def <b>take_over</b>(text: string) : _int64</div><p>(in the process it was meant for) the connection hand_over() described, or -1</p></div>
+<div class="fn" id="ipc_system.take_over"><div class="sig">static def <b>take_over</b>(text: string) : long</div><p>(in the process it was meant for) the connection hand_over() described, or -1</p></div>
 </div>
 </section>
 <section class="type" id="ipc_timeout">
@@ -323,11 +323,11 @@
 <h2><span class="kind">class</span> ipc_wire</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/ipc.sharp">source</a></p>
 
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>VERSION</code></td><td><code>string</code></td><td>the version of the messages; both sides must speak the same</td></tr><tr><td><code>LIMIT</code></td><td><code>_int64</code></td><td>the largest message</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>VERSION</code></td><td><code>string</code></td><td>the version of the messages; both sides must speak the same</td></tr><tr><td><code>LIMIT</code></td><td><code>long</code></td><td>the largest message</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="ipc_wire.is_gone"><div class="sig">static def <b>is_gone</b>(line: tcp_socket) : bool</div><p>has the other side closed? (asked only when it is not its turn to send)</p></div>
 <div class="fn" id="ipc_wire.receive"><div class="sig">static def <b>receive</b>(line: tcp_socket) : ipc_frame?</div><p>the next message; null when the other side is gone. Throws socket_timeout past the line&#x27;s timeout.</p></div>
-<div class="fn" id="ipc_wire.send"><div class="sig">static def <b>send</b>(line: tcp_socket, kind: _int64, text: string)</div></div>
+<div class="fn" id="ipc_wire.send"><div class="sig">static def <b>send</b>(line: tcp_socket, kind: long, text: string)</div></div>
 </div>
 </section>
 <section class="type" id="ipc_workers">
@@ -352,14 +352,14 @@ expect(caller.call(&quot;add&quot;, &quot;[1,2]&quot;)).should_be(&quot;[3]&quot
 caller.calls { new adder_service_client().add(1, 2); };         // ... or with the client, as that program</pre></div>
 <p>A name nobody serves is ipc_unreachable, a function a pretend service has no <code>on</code> for is ipc_no_such_method, and what a service throws comes back as ipc_remote_error - as with real programs. The pretend programs are numbered from 10000 (with test_processes() in the same test, the two count together).</p>
 <h3>Functions</h3><div>
-<div class="fn" id="mock_ipc.as_program"><div class="sig">def <b>as_program</b>(id: _int64, block: ()())</div><p>(mock_ipc_client) the block&#x27;s calls are made as the pretend program <code>id</code></p></div>
-<div class="fn" id="mock_ipc.ask"><div class="sig">def <b>ask</b>(name: string, kind: _int64, method: string, args: string, taking: (string)(bool)?) : string</div><p>(std.ipc&#x27;s client) a call to <code>name</code>: &#x27;C&#x27; asks, &#x27;O&#x27; is @oneway, &#x27;S&#x27; a stream into <code>taking</code></p></div>
+<div class="fn" id="mock_ipc.as_program"><div class="sig">def <b>as_program</b>(id: long, block: ()())</div><p>(mock_ipc_client) the block&#x27;s calls are made as the pretend program <code>id</code></p></div>
+<div class="fn" id="mock_ipc.ask"><div class="sig">def <b>ask</b>(name: string, kind: long, method: string, args: string, taking: (string)(bool)?) : string</div><p>(std.ipc&#x27;s client) a call to <code>name</code>: &#x27;C&#x27; asks, &#x27;O&#x27; is @oneway, &#x27;S&#x27; a stream into <code>taking</code></p></div>
 <div class="fn" id="mock_ipc.calls"><div class="sig">def <b>calls</b>() : list&lt;mock_ipc_call&gt;</div><p>every call so far, the oldest first</p></div>
 <div class="fn" id="mock_ipc.client"><div class="sig">def <b>client</b>(name: string) : mock_ipc_client</div><p>another program, with an id of its own, that calls the service <code>name</code></p></div>
-<div class="fn" id="mock_ipc.count"><div class="sig">def <b>count</b>(method: string) : _int64</div><p>how many calls of the function <code>method</code> there were</p></div>
+<div class="fn" id="mock_ipc.count"><div class="sig">def <b>count</b>(method: string) : long</div><p>how many calls of the function <code>method</code> there were</p></div>
 <div class="fn" id="mock_ipc.is_served"><div class="sig">def <b>is_served</b>(name: string) : bool</div><p>does somebody serve <code>name</code> (a pretend service, or a host)?</p></div>
 <div class="fn" id="mock_ipc.last"><div class="sig">def <b>last</b>() : mock_ipc_call</div><p>the latest call (throws when there was none)</p></div>
-<div class="fn" id="mock_ipc.next_id"><div class="sig">def <b>next_id</b>(id: _int64) : self</div><p>The next pretend program made - by client(...) or service(...) - gets <code>id</code>, and the ones after it count on from there. An id this test already gave is refused. (With test_processes() in the test the two share one count.)</p>
+<div class="fn" id="mock_ipc.next_id"><div class="sig">def <b>next_id</b>(id: long) : self</div><p>The next pretend program made - by client(...) or service(...) - gets <code>id</code>, and the ones after it count on from there. An id this test already gave is refused. (With test_processes() in the test the two share one count.)</p>
 <div class="code"><pre class="sharp">ipc := test_ipc().next_id(4242);
 caller := ipc.client(&quot;adder_service&quot;);          // 4242</pre></div></div>
 <div class="fn" id="mock_ipc.register"><div class="sig">def <b>register</b>(host: ipc_host)</div><p>(ipc_host.start, in a test) the host answers the calls to its name</p></div>
@@ -374,11 +374,11 @@ caller := ipc.client(&quot;adder_service&quot;);          // 4242</pre></div></d
 <p>one call that went to a service in the test: what was sent, and (in an on(...)) the answer to give</p>
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>failure</code></td><td><code>ipc_exception?</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="mock_ipc_call.mock_ipc_call"><div class="sig"><b>mock_ipc_call</b>(service: string, method: string, args: string, caller: _int64, kind: _int64, taking: (string)(bool)?)</div></div>
+<div class="fn" id="mock_ipc_call.mock_ipc_call"><div class="sig"><b>mock_ipc_call</b>(service: string, method: string, args: string, caller: long, kind: long, taking: (string)(bool)?)</div></div>
 <div class="fn" id="mock_ipc_call.answer"><div class="sig">def <b>answer</b>() : string</div><p>(mock_ipc) what the client reads</p></div>
-<div class="fn" id="mock_ipc_call.arg"><div class="sig">def <b>arg</b>&lt;t&gt;(at: _int64) : t</div><p>the argument at <code>at</code> (from 0), read as a <code>t</code>: <code>arg&lt;_int64&gt;(1)</code>, <code>arg&lt;picture&gt;(0)</code></p></div>
+<div class="fn" id="mock_ipc_call.arg"><div class="sig">def <b>arg</b>&lt;t&gt;(at: long) : t</div><p>the argument at <code>at</code> (from 0), read as a <code>t</code>: <code>arg&lt;long&gt;(1)</code>, <code>arg&lt;picture&gt;(0)</code></p></div>
 <div class="fn" id="mock_ipc_call.args"><div class="sig">def <b>args</b>() : string</div><p>the arguments, as the JSON array they were sent as: <code>[2,3]</code>, <code>[&quot;cat.png&quot;,200]</code></p></div>
-<div class="fn" id="mock_ipc_call.caller_id"><div class="sig">def <b>caller_id</b>() : _int64</div><p>the process id of the program that called (this program&#x27;s own, or a test_ipc().client(...)&#x27;s)</p></div>
+<div class="fn" id="mock_ipc_call.caller_id"><div class="sig">def <b>caller_id</b>() : long</div><p>the process id of the program that called (this program&#x27;s own, or a test_ipc().client(...)&#x27;s)</p></div>
 <div class="fn" id="mock_ipc_call.emit"><div class="sig">def <b>emit</b>&lt;t&gt;(value: t) : bool</div><p>one value of a stream (a function that gives <code>ipc_flow&lt;t&gt;</code>); false once the caller wants no more</p></div>
 <div class="fn" id="mock_ipc_call.fail"><div class="sig">def <b>fail</b>(kind: string, message: string)</div><p>the service threw an exception of the class <code>kind</code> (its full name): the caller gets ipc_remote_error</p></div>
 <div class="fn" id="mock_ipc_call.is_oneway"><div class="sig">def <b>is_oneway</b>() : bool</div><p>was it @oneway (nobody waited for an answer)?</p></div>
@@ -396,9 +396,9 @@ caller := ipc.client(&quot;adder_service&quot;);          // 4242</pre></div></d
 <h2><span class="kind">class</span> mock_ipc_client</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/mock_ipc.sharp">source</a></p>
 <p>another program that calls a service in the test (test_ipc().client(name))</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>process_id</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>process_id</code></td><td><code>long</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="mock_ipc_client.mock_ipc_client"><div class="sig"><b>mock_ipc_client</b>(owner: mock_ipc, name: string, process_id: _int64)</div></div>
+<div class="fn" id="mock_ipc_client.mock_ipc_client"><div class="sig"><b>mock_ipc_client</b>(owner: mock_ipc, name: string, process_id: long)</div></div>
 <div class="fn" id="mock_ipc_client.call"><div class="sig">def <b>call</b>(method: string, args: string) : string</div><p>call <code>method</code> with the arguments as a JSON array (<code>&quot;[1,2]&quot;</code>): its answer, as JSON (<code>&quot;[3]&quot;</code>)</p></div>
 <div class="fn" id="mock_ipc_client.calls"><div class="sig">def <b>calls</b>(block: ()())</div><p>the calls the block makes - with a generated <code>_service_client</code> too - are made as this program</p></div>
 <div class="fn" id="mock_ipc_client.tell"><div class="sig">def <b>tell</b>(method: string, args: string)</div><p>... @oneway</p></div>
@@ -408,9 +408,9 @@ caller := ipc.client(&quot;adder_service&quot;);          // 4242</pre></div></d
 <h2><span class="kind">class</span> mock_ipc_service</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/mock_ipc.sharp">source</a></p>
 <p>a pretend other program (test_ipc().service(name))</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>process_id</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>process_id</code></td><td><code>long</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="mock_ipc_service.mock_ipc_service"><div class="sig"><b>mock_ipc_service</b>(name: string, process_id: _int64)</div></div>
+<div class="fn" id="mock_ipc_service.mock_ipc_service"><div class="sig"><b>mock_ipc_service</b>(name: string, process_id: long)</div></div>
 <div class="fn" id="mock_ipc_service.handler_of"><div class="sig">def <b>handler_of</b>(method: string) : (mock_ipc_call)()?</div><p>(mock_ipc) null when there is no on(...) for it</p></div>
 <div class="fn" id="mock_ipc_service.on"><div class="sig">def <b>on</b>(method: string, handler: (mock_ipc_call)()) : self</div><p>what a call of the function <code>method</code> does: <code>it.respond(...)</code>, <code>it.emit(...)</code>, <code>it.fail(...)</code></p></div>
 </div>
@@ -427,16 +427,16 @@ expect(procs.ids()).should_be({ 10000, 10002, 10003 });
 expect(checker.launch(&quot;x.txt&quot;).await()).should_be(2);
 expect(procs.launched(&quot;checker&quot;)).should_be(1);</pre></div>
 <h3>Functions</h3><div>
-<div class="fn" id="mock_processes.crash"><div class="sig">def <b>crash</b>(id: _int64)</div><p>as if the child <code>id</code> died: a new one, with the next id, takes its place</p></div>
-<div class="fn" id="mock_processes.ids"><div class="sig">def <b>ids</b>() : list&lt;_int64&gt;</div><p>the ids of the service processes that are running, in the order they were started</p></div>
-<div class="fn" id="mock_processes.launched"><div class="sig">def <b>launched</b>(class_name: string) : _int64</div><p>how many jobs of the class (its name, or its full name) were launched</p></div>
-<div class="fn" id="mock_processes.next_id"><div class="sig">def <b>next_id</b>(id: _int64) : self</div><p>The next process made gets <code>id</code>, and the ones after it count on from there, passing over any id this test already gave. <code>id</code> itself must be one it has not given.</p>
+<div class="fn" id="mock_processes.crash"><div class="sig">def <b>crash</b>(id: long)</div><p>as if the child <code>id</code> died: a new one, with the next id, takes its place</p></div>
+<div class="fn" id="mock_processes.ids"><div class="sig">def <b>ids</b>() : list&lt;long&gt;</div><p>the ids of the service processes that are running, in the order they were started</p></div>
+<div class="fn" id="mock_processes.launched"><div class="sig">def <b>launched</b>(class_name: string) : long</div><p>how many jobs of the class (its name, or its full name) were launched</p></div>
+<div class="fn" id="mock_processes.next_id"><div class="sig">def <b>next_id</b>(id: long) : self</div><p>The next process made gets <code>id</code>, and the ones after it count on from there, passing over any id this test already gave. <code>id</code> itself must be one it has not given.</p>
 <div class="code"><pre class="sharp">procs := test_processes().next_id(30000);
 adder.pool(3);                  // 30000, 30001, 30002</pre></div></div>
-<div class="fn" id="mock_processes.run_job"><div class="sig">def <b>run_job</b>(class_name: string, run: ()(_int64)) : process_job</div><p>(for the code @child_process writes) a job run in the test: its code, or 1 and the message when it threw</p></div>
-<div class="fn" id="mock_processes.start_group"><div class="sig">def <b>start_group</b>(count: _int64) : process_group</div><p>(for the code @child_process writes) <code>count</code> pretend children of a service class</p></div>
-<div class="fn" id="mock_processes.started"><div class="sig">def <b>started</b>() : _int64</div><p>the service processes started so far (a pool of 3 is 3)</p></div>
-<div class="fn" id="mock_processes.take_id"><div class="sig">def <b>take_id</b>() : _int64</div><p>(test_ipc) the next id: the two stand-ins count together, and never give one twice</p></div>
+<div class="fn" id="mock_processes.run_job"><div class="sig">def <b>run_job</b>(class_name: string, run: ()(long)) : process_job</div><p>(for the code @child_process writes) a job run in the test: its code, or 1 and the message when it threw</p></div>
+<div class="fn" id="mock_processes.start_group"><div class="sig">def <b>start_group</b>(count: long) : process_group</div><p>(for the code @child_process writes) <code>count</code> pretend children of a service class</p></div>
+<div class="fn" id="mock_processes.started"><div class="sig">def <b>started</b>() : long</div><p>the service processes started so far (a pool of 3 is 3)</p></div>
+<div class="fn" id="mock_processes.take_id"><div class="sig">def <b>take_id</b>() : long</div><p>(test_ipc) the next id: the two stand-ins count together, and never give one twice</p></div>
 </div>
 </section>
 <section class="type" id="process_generator">
@@ -451,7 +451,7 @@ adder.pool(3);                  // 30000, 30001, 30002</pre></div></div>
 <h2><span class="kind">class</span> process_group</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/process.sharp">source</a></p>
 <p>(between mock_processes and the code @child_process writes) the pretend children of one start() or pool(n)</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>ids</code></td><td><code>list&lt;_int64&gt;</code></td><td></td></tr><tr><td><code>fresh</code></td><td><code>list&lt;bool&gt;</code></td><td>a child (re)started: its object is made anew before its next call</td></tr><tr><td><code>made</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>stopped</code></td><td><code>bool</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>ids</code></td><td><code>list&lt;long&gt;</code></td><td></td></tr><tr><td><code>fresh</code></td><td><code>list&lt;bool&gt;</code></td><td>a child (re)started: its object is made anew before its next call</td></tr><tr><td><code>made</code></td><td><code>long</code></td><td></td></tr><tr><td><code>stopped</code></td><td><code>bool</code></td><td></td></tr></table></div>
 </section>
 <section class="type" id="process_job">
 <h2><span class="kind">class</span> process_job</h2>
@@ -459,13 +459,13 @@ adder.pool(3);                  // 30000, 30001, 30002</pre></div></div>
 <p>what launch(...) of a job gives back: the child that runs the job</p>
 <h3>Functions</h3><div>
 <div class="fn" id="process_job.process_job"><div class="sig"><b>process_job</b>(program: subprocess, error_file: string)</div><p>(a real child)</p></div>
-<div class="fn" id="process_job.process_job-2"><div class="sig"><b>process_job</b>(id: _int64, code: _int64, said: string)</div><p>(a job a test ran in place: test_processes())</p></div>
-<div class="fn" id="process_job.await"><div class="sig">def <b>await</b>() : _int64</div><p>wait until the child has ended: its exit code (1 when its entry threw: error() says what). Never throws.</p></div>
+<div class="fn" id="process_job.process_job-2"><div class="sig"><b>process_job</b>(id: long, code: long, said: string)</div><p>(a job a test ran in place: test_processes())</p></div>
+<div class="fn" id="process_job.await"><div class="sig">def <b>await</b>() : long</div><p>wait until the child has ended: its exit code (1 when its entry threw: error() says what). Never throws.</p></div>
 <div class="fn" id="process_job.cancel"><div class="sig">def <b>cancel</b>()</div><p>end the child now (await() then gives what the system says of a killed process)</p></div>
 <div class="fn" id="process_job.copy_output"><div class="sig">static def <b>copy_output</b>(args: object[]) : int</div></div>
 <div class="fn" id="process_job.error"><div class="sig">def <b>error</b>() : string</div><p>what the entry threw, when it did (&quot;&quot; when it did not); asked after await()</p></div>
 <div class="fn" id="process_job.is_running"><div class="sig">def <b>is_running</b>() : bool</div><p>is the child still running?</p></div>
-<div class="fn" id="process_job.process_id"><div class="sig">def <b>process_id</b>() : _int64</div><p>the child&#x27;s process id</p></div>
+<div class="fn" id="process_job.process_id"><div class="sig">def <b>process_id</b>() : long</div><p>the child&#x27;s process id</p></div>
 </div>
 </section>
 <section class="type" id="processes">
@@ -473,8 +473,8 @@ adder.pool(3);                  // 30000, 30001, 30002</pre></div></div>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/ipc/process.sharp">source</a></p>
 <p>(for the code @child_process writes) starting job processes, and a child becoming the job it was started for</p>
 <h3>Functions</h3><div>
-<div class="fn" id="processes.launch_job"><div class="sig">static def <b>launch_job</b>(class_name: string, args: string, in_test: ()(_int64)) : process_job</div><p>Start this program again as the job <code>class_name</code> with its arguments (json); <code>in_test</code> runs the job here instead when a test put test_processes() in place.</p></div>
-<div class="fn" id="processes.offer_job"><div class="sig">static def <b>offer_job</b>(class_name: string, run: (json_reader)(_int64)) : bool</div><p>Static setup of a job class: in a child started for it, the job takes the place of <code>main</code> - it runs and the child ends with its code. True when this process is that child.</p></div>
+<div class="fn" id="processes.launch_job"><div class="sig">static def <b>launch_job</b>(class_name: string, args: string, in_test: ()(long)) : process_job</div><p>Start this program again as the job <code>class_name</code> with its arguments (json); <code>in_test</code> runs the job here instead when a test put test_processes() in place.</p></div>
+<div class="fn" id="processes.offer_job"><div class="sig">static def <b>offer_job</b>(class_name: string, run: (json_reader)(long)) : bool</div><p>Static setup of a job class: in a child started for it, the job takes the place of <code>main</code> - it runs and the child ends with its code. True when this process is that child.</p></div>
 </div>
 </section>
     </main>

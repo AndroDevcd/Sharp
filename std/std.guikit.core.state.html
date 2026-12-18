@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -149,28 +149,28 @@ gui.run(&quot;Counter&quot;, 360, 240, { -&gt;
 <p>A composable has its own view in the tree with exactly one child: whatever build() returned. For layout and painting it is invisible - it measures as its child and places its child over itself.</p>
 <p>When a state that this composable&#x27;s build() read changes, the state calls invalidate(), which puts the composable on the host&#x27;s list; before the next frame the host calls rebuild(): build() runs again, and the reconciler settles the new widgets in, carrying over what the old ones remembered (reconciler.sharp). While build() runs, the host&#x27;s <code>building</code> points at this composable - that is how a state knows who is reading it (state.sharp).</p>
 <p>When a PARENT rebuilds, its build() makes this composable again - a NEW object with states at their starting values. The reconciler pairs the new object with the old one and the new one adopts the old states&#x27; values (adopt, below). From then on the old object forwards to the new one (<code>replaced_by</code>), in case a click handler still holds it.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>me</code></td><td><code>view</code></td><td></td></tr><tr><td><code>waiting</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>me</code></td><td><code>view</code></td><td></td></tr><tr><td><code>waiting</code></td><td><code>long</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="composable.composable"><div class="sig"><b>composable</b>()</div></div>
 <div class="fn" id="composable.adopt"><div class="sig">override def <b>adopt</b>(old: behavior)</div><p>The old composable at this place in the tree hands over: each of my states takes the value of the old state made at the same position, and the old object forwards to me from now on.</p></div>
-<div class="fn" id="composable.animated"><div class="sig">def <b>animated</b>(first: decimal) : animated</div><p>A number that glides to new values instead of jumping (animated.sharp): <code>width := animated(0);</code> then width.go(240, 0.25) and read width.value. Remembered with the composable like a state.</p></div>
+<div class="fn" id="composable.animated"><div class="sig">def <b>animated</b>(first: double) : animated</div><p>A number that glides to new values instead of jumping (animated.sharp): <code>width := animated(0);</code> then width.go(240, 0.25) and read width.value. Remembered with the composable like a state.</p></div>
 <div class="fn" id="composable.appeared"><div class="sig">def <b>appeared</b>()</div><p>the composable is on the screen now (the reconciler calls this after building it; a second call does nothing)</p></div>
 <div class="fn" id="composable.arrange"><div class="sig">override def <b>arrange</b>()</div></div>
 <div class="fn" id="composable.build"><div class="sig">def <b>build</b>() : element</div><p>What this piece of screen looks like right now. You write this.</p></div>
 <div class="fn" id="composable.built"><div class="sig">def <b>built</b>() : view?</div><p>the child that build() last produced (null before the first build)</p></div>
-<div class="fn" id="composable.every"><div class="sig">def <b>every</b>(seconds: decimal, action: ()())</div><p>run this every <code>seconds</code>, for as long as the composable is on the screen</p></div>
+<div class="fn" id="composable.every"><div class="sig">def <b>every</b>(seconds: double, action: ()())</div><p>run this every <code>seconds</code>, for as long as the composable is on the screen</p></div>
 <div class="fn" id="composable.invalidate"><div class="sig">def <b>invalidate</b>()</div><p>&quot;build me again before the next frame&quot; - called by a state my build() read, when it changes</p></div>
-<div class="fn" id="composable.is_replaced"><div class="sig">def <b>is_replaced</b>() : _int64</div><p>has a newer object taken this one&#x27;s place (after a parent rebuilt)?</p></div>
+<div class="fn" id="composable.is_replaced"><div class="sig">def <b>is_replaced</b>() : long</div><p>has a newer object taken this one&#x27;s place (after a parent rebuilt)?</p></div>
 <div class="fn" id="composable.kind"><div class="sig">override def <b>kind</b>() : string</div></div>
 <div class="fn" id="composable.left"><div class="sig">def <b>left</b>()</div><p>the composable is gone from the screen for good (the reconciler calls this)</p></div>
-<div class="fn" id="composable.measure"><div class="sig">override def <b>measure</b>(min_w: decimal, max_w: decimal, min_h: decimal, max_h: decimal)</div></div>
+<div class="fn" id="composable.measure"><div class="sig">override def <b>measure</b>(min_w: double, max_w: double, min_h: double, max_h: double)</div></div>
 <div class="fn" id="composable.node"><div class="sig">override def <b>node</b>() : view</div></div>
 <div class="fn" id="composable.paint"><div class="sig">override def <b>paint</b>(p: painter)</div></div>
 <div class="fn" id="composable.rebuild"><div class="sig">def <b>rebuild</b>(before: view?)</div><p>Run build() and settle the result in as this composable&#x27;s one child. <code>before</code> is the child it replaces (null the first time): the new widgets take over what the old ones remembered.</p></div>
 <div class="fn" id="composable.scroll_state"><div class="sig">def <b>scroll_state</b>() : scroll_state</div><p>A handle on a lazy list&#x27;s position, to move it from the program (scroll_state.sharp): <code>where := scroll_state();</code> then lazy_column(where, ...) { } or lazy_row(where, ...) { }, and where.animate_scroll_to(n). Remembered with the composable like a state. (Compose: rememberLazyListState.)</p></div>
-<div class="fn" id="composable.state"><div class="sig">def <b>state</b>(first: _int64) : state&lt;_int64&gt;</div><p>A value this composable&#x27;s screen depends on (see state&lt;t&gt;). Call it in a field&#x27;s start value: <code>count := state(0);</code> - a whole number here; the functions below make decimal, text and any-object states.</p>
+<div class="fn" id="composable.state"><div class="sig">def <b>state</b>(first: long) : state&lt;long&gt;</div><p>A value this composable&#x27;s screen depends on (see state&lt;t&gt;). Call it in a field&#x27;s start value: <code>count := state(0);</code> - a whole number here; the functions below make decimal, text and any-object states.</p>
 <p>A state made here is REMEMBERED with the composable: when a parent rebuilds and makes this composable again, the new object&#x27;s states take the old values (adopt, below). Make them in the same order every time - as field start values, not inside an <code>if</code>.</p></div>
-<div class="fn" id="composable.state-2"><div class="sig">def <b>state</b>(first: decimal) : state&lt;decimal&gt;</div><p>a decimal state: <code>volume := state(0.5);</code></p></div>
+<div class="fn" id="composable.state-2"><div class="sig">def <b>state</b>(first: double) : state&lt;double&gt;</div><p>a decimal state: <code>volume := state(0.5);</code></p></div>
 <div class="fn" id="composable.state-3"><div class="sig">def <b>state</b>(first: string) : state&lt;string&gt;</div><p>a text state: <code>name := state(&quot;&quot;);</code></p></div>
 <div class="fn" id="composable.state_of"><div class="sig">def <b>state_of</b>&lt;t&gt;(first: t) : state&lt;t&gt;</div><p>A state holding any other kind of value - an object, a list: <code>items := state_of(new list&lt;todo&gt;());</code>. After changing something INSIDE the object, call items.touch() so the screen follows.</p></div>
 <div class="fn" id="composable.when_gone"><div class="sig">def <b>when_gone</b>(action: ()())</div><p>run this once, when the composable is gone from the screen for good</p></div>
@@ -240,7 +240,7 @@ count.value += 1;                        // the same</pre></div>
 <div class="code"><pre class="sharp">tasks.add(task(&quot;Write the notes&quot;));         // the screen follows
 tasks.remove(done_one);
 tasks.move(0, 3);</pre></div>
-<div class="code"><pre class="sharp">for(i : _int64 = 0; i &lt; tasks.size(); i++) { task_row(tasks.at(i)); }</pre></div>
+<div class="code"><pre class="sharp">for(i : long = 0; i &lt; tasks.size(); i++) { task_row(tasks.at(i)); }</pre></div>
 <p>WHY NOT state&lt;list&lt;t&gt;&gt;: a state only notices that it was given a NEW value. Adding to the list it already holds changes nothing it can see, so the screen would stay as it was (unless you remember to call touch()). This class does the remembering: every function that changes the list announces it.</p>
 <p>Changing something INSIDE an item (task.done = 1) is still invisible to the list - it holds the same item as before. Say so with changed():</p>
 <div class="code"><pre class="sharp">t.done = 1;
@@ -248,19 +248,19 @@ tasks.changed();</pre></div>
 <p>(Compose: mutableStateListOf / SnapshotStateList.)</p>
 <h3>Functions</h3><div>
 <div class="fn" id="state_list.add"><div class="sig">def <b>add</b>(item: t)</div></div>
-<div class="fn" id="state_list.at"><div class="sig">def <b>at</b>(index: _int64) : t</div><p>the item at <code>index</code> (0 is the first)</p></div>
+<div class="fn" id="state_list.at"><div class="sig">def <b>at</b>(index: long) : t</div><p>the item at <code>index</code> (0 is the first)</p></div>
 <div class="fn" id="state_list.changed"><div class="sig">def <b>changed</b>()</div><p>something INSIDE an item changed: the screens that show the list are built again</p></div>
 <div class="fn" id="state_list.clear"><div class="sig">def <b>clear</b>()</div></div>
-<div class="fn" id="state_list.index_of"><div class="sig">def <b>index_of</b>(item: t) : _int64</div><p>where <code>item</code> is in the list, or -1 when it is not in it</p></div>
-<div class="fn" id="state_list.insert"><div class="sig">def <b>insert</b>(index: _int64, item: t)</div><p>put <code>item</code> in at <code>index</code>, moving the ones from there on down by one</p></div>
-<div class="fn" id="state_list.is_empty"><div class="sig">def <b>is_empty</b>() : _int64</div><p>1 when the list has no items</p></div>
-<div class="fn" id="state_list.move"><div class="sig">def <b>move</b>(from: _int64, to: _int64)</div><p>take the item at <code>from</code> out and put it back in at <code>to</code>: what dragging a row to a new place does</p></div>
+<div class="fn" id="state_list.index_of"><div class="sig">def <b>index_of</b>(item: t) : long</div><p>where <code>item</code> is in the list, or -1 when it is not in it</p></div>
+<div class="fn" id="state_list.insert"><div class="sig">def <b>insert</b>(index: long, item: t)</div><p>put <code>item</code> in at <code>index</code>, moving the ones from there on down by one</p></div>
+<div class="fn" id="state_list.is_empty"><div class="sig">def <b>is_empty</b>() : long</div><p>1 when the list has no items</p></div>
+<div class="fn" id="state_list.move"><div class="sig">def <b>move</b>(from: long, to: long)</div><p>take the item at <code>from</code> out and put it back in at <code>to</code>: what dragging a row to a new place does</p></div>
 <div class="fn" id="state_list.on_change"><div class="sig">def <b>on_change</b>(action: ()())</div><p>run <code>action</code> after every change (for logic that follows the list - saving it)</p></div>
-<div class="fn" id="state_list.remove"><div class="sig">def <b>remove</b>(item: t) : _int64</div><p>take <code>item</code> out. Gives 1 when it was in the list.</p></div>
-<div class="fn" id="state_list.remove_at"><div class="sig">def <b>remove_at</b>(index: _int64)</div></div>
+<div class="fn" id="state_list.remove"><div class="sig">def <b>remove</b>(item: t) : long</div><p>take <code>item</code> out. Gives 1 when it was in the list.</p></div>
+<div class="fn" id="state_list.remove_at"><div class="sig">def <b>remove_at</b>(index: long)</div></div>
 <div class="fn" id="state_list.replace_all"><div class="sig">def <b>replace_all</b>(items: list&lt;t&gt;)</div><p>replace everything with the items of <code>items</code> (what loading from a file or a server ends with)</p></div>
 <div class="fn" id="state_list.restore"><div class="sig">def <b>restore</b>(items: list&lt;t&gt;)</div><p>the items, put in without telling anybody: for what a saved list had in its file (saved.sharp)</p></div>
-<div class="fn" id="state_list.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many items</p></div>
+<div class="fn" id="state_list.size"><div class="sig">def <b>size</b>() : long</div><p>how many items</p></div>
 </div>
 </section>
     </main>

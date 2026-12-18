@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -91,37 +91,37 @@
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/c/memory.sharp">source</a></p>
 
 <h3>Functions</h3><div>
-<div class="fn" id="c_memory.c_memory"><div class="sig"><b>c_memory</b>(size: _int64)</div><p><code>size</code> bytes of C&#x27;s memory, all 0. Throws illegal_argument_exception for a size below 1 and out_of_memory_exception when C has none to give.</p></div>
+<div class="fn" id="c_memory.c_memory"><div class="sig"><b>c_memory</b>(size: long)</div><p><code>size</code> bytes of C&#x27;s memory, all 0. Throws illegal_argument_exception for a size below 1 and out_of_memory_exception when C has none to give.</p></div>
 <div class="fn" id="c_memory.address"><div class="sig">def <b>address</b>() : pointer</div><p>the address of the block&#x27;s first byte: what a C function is handed</p></div>
-<div class="fn" id="c_memory.address_at"><div class="sig">def <b>address_at</b>(offset: _int64) : pointer</div><p>the address of the byte <code>offset</code> bytes in</p></div>
-<div class="fn" id="c_memory.bytes_at"><div class="sig">def <b>bytes_at</b>(offset: _int64, count: _int64) : _int8[]</div><p><code>count</code> bytes as an array of their own (a copy)</p></div>
+<div class="fn" id="c_memory.address_at"><div class="sig">def <b>address_at</b>(offset: long) : pointer</div><p>the address of the byte <code>offset</code> bytes in</p></div>
+<div class="fn" id="c_memory.bytes_at"><div class="sig">def <b>bytes_at</b>(offset: long, count: long) : char[]</div><p><code>count</code> bytes as an array of their own (a copy)</p></div>
 <div class="fn" id="c_memory.damaged"><div class="sig">def <b>damaged</b>() : bool</div><p>Was something written in front of the block or behind its end? (C writing more than the block has room for.) Always false for a view: memory that is C&#x27;s has no guards of ours.</p></div>
-<div class="fn" id="c_memory.double_at"><div class="sig">def <b>double_at</b>(offset: _int64) : decimal</div><p>a C <code>double</code></p></div>
-<div class="fn" id="c_memory.fill"><div class="sig">def <b>fill</b>(value: _int64) : c_memory</div><p>every byte of the block set to <code>value</code></p></div>
-<div class="fn" id="c_memory.float_at"><div class="sig">def <b>float_at</b>(offset: _int64) : decimal</div><p>a C <code>float</code></p></div>
-<div class="fn" id="c_memory.int16_at"><div class="sig">def <b>int16_at</b>(offset: _int64) : _int64</div></div>
-<div class="fn" id="c_memory.int32_at"><div class="sig">def <b>int32_at</b>(offset: _int64) : _int64</div></div>
-<div class="fn" id="c_memory.int64_at"><div class="sig">def <b>int64_at</b>(offset: _int64) : _int64</div></div>
-<div class="fn" id="c_memory.int8_at"><div class="sig">def <b>int8_at</b>(offset: _int64) : _int64</div></div>
+<div class="fn" id="c_memory.double_at"><div class="sig">def <b>double_at</b>(offset: long) : double</div><p>a C <code>double_ref</code></p></div>
+<div class="fn" id="c_memory.fill"><div class="sig">def <b>fill</b>(value: long) : c_memory</div><p>every byte of the block set to <code>value</code></p></div>
+<div class="fn" id="c_memory.float_at"><div class="sig">def <b>float_at</b>(offset: long) : double</div><p>a C <code>float</code></p></div>
+<div class="fn" id="c_memory.int16_at"><div class="sig">def <b>int16_at</b>(offset: long) : long</div></div>
+<div class="fn" id="c_memory.int32_at"><div class="sig">def <b>int32_at</b>(offset: long) : long</div></div>
+<div class="fn" id="c_memory.int64_at"><div class="sig">def <b>int64_at</b>(offset: long) : long</div></div>
+<div class="fn" id="c_memory.int8_at"><div class="sig">def <b>int8_at</b>(offset: long) : long</div></div>
 <div class="fn" id="c_memory.is_released"><div class="sig">def <b>is_released</b>() : bool</div><p>was the block given back (release())?</p></div>
-<div class="fn" id="c_memory.pointer_at"><div class="sig">def <b>pointer_at</b>(offset: _int64) : pointer</div><p>an address stored in the block (8 bytes on a 64-bit machine, 4 on a 32-bit one)</p></div>
-<div class="fn" id="c_memory.pointer_size"><div class="sig">static def <b>pointer_size</b>() : _int64</div><p>how many bytes an address has on this machine: 8, or 4 on a 32-bit one</p></div>
-<div class="fn" id="c_memory.put_bytes"><div class="sig">def <b>put_bytes</b>(offset: _int64, values: _int8[]) : c_memory</div><p>every byte of <code>values</code></p></div>
-<div class="fn" id="c_memory.put_double"><div class="sig">def <b>put_double</b>(offset: _int64, value: decimal) : c_memory</div><p>as a C <code>double</code></p></div>
-<div class="fn" id="c_memory.put_float"><div class="sig">def <b>put_float</b>(offset: _int64, value: decimal) : c_memory</div><p>as a C <code>float</code></p></div>
-<div class="fn" id="c_memory.put_int16"><div class="sig">def <b>put_int16</b>(offset: _int64, value: _int64) : c_memory</div></div>
-<div class="fn" id="c_memory.put_int32"><div class="sig">def <b>put_int32</b>(offset: _int64, value: _int64) : c_memory</div></div>
-<div class="fn" id="c_memory.put_int64"><div class="sig">def <b>put_int64</b>(offset: _int64, value: _int64) : c_memory</div></div>
-<div class="fn" id="c_memory.put_int8"><div class="sig">def <b>put_int8</b>(offset: _int64, value: _int64) : c_memory</div></div>
-<div class="fn" id="c_memory.put_pointer"><div class="sig">def <b>put_pointer</b>(offset: _int64, value: pointer) : c_memory</div><p>an address (8 bytes on a 64-bit machine, 4 on a 32-bit one)</p></div>
-<div class="fn" id="c_memory.put_text"><div class="sig">def <b>put_text</b>(offset: _int64, text: string) : c_memory</div><p><code>text</code> as a C string: its characters and a 0 after them (so it takes one byte more than it has characters)</p></div>
+<div class="fn" id="c_memory.pointer_at"><div class="sig">def <b>pointer_at</b>(offset: long) : pointer</div><p>an address stored in the block (8 bytes on a 64-bit machine, 4 on a 32-bit one)</p></div>
+<div class="fn" id="c_memory.pointer_size"><div class="sig">static def <b>pointer_size</b>() : long</div><p>how many bytes an address has on this machine: 8, or 4 on a 32-bit one</p></div>
+<div class="fn" id="c_memory.put_bytes"><div class="sig">def <b>put_bytes</b>(offset: long, values: char[]) : c_memory</div><p>every byte of <code>values</code></p></div>
+<div class="fn" id="c_memory.put_double"><div class="sig">def <b>put_double</b>(offset: long, value: double) : c_memory</div><p>as a C <code>double_ref</code></p></div>
+<div class="fn" id="c_memory.put_float"><div class="sig">def <b>put_float</b>(offset: long, value: double) : c_memory</div><p>as a C <code>float</code></p></div>
+<div class="fn" id="c_memory.put_int16"><div class="sig">def <b>put_int16</b>(offset: long, value: long) : c_memory</div></div>
+<div class="fn" id="c_memory.put_int32"><div class="sig">def <b>put_int32</b>(offset: long, value: long) : c_memory</div></div>
+<div class="fn" id="c_memory.put_int64"><div class="sig">def <b>put_int64</b>(offset: long, value: long) : c_memory</div></div>
+<div class="fn" id="c_memory.put_int8"><div class="sig">def <b>put_int8</b>(offset: long, value: long) : c_memory</div></div>
+<div class="fn" id="c_memory.put_pointer"><div class="sig">def <b>put_pointer</b>(offset: long, value: pointer) : c_memory</div><p>an address (8 bytes on a 64-bit machine, 4 on a 32-bit one)</p></div>
+<div class="fn" id="c_memory.put_text"><div class="sig">def <b>put_text</b>(offset: long, text: string) : c_memory</div><p><code>text</code> as a C string: its characters and a 0 after them (so it takes one byte more than it has characters)</p></div>
 <div class="fn" id="c_memory.release"><div class="sig">def <b>release</b>()</div><p>Give the block back to C. Afterwards it refuses every use. Releasing twice does nothing; releasing a view does nothing (it is not ours). Throws illegal_state_exception - after the memory is given back - when the guard bytes around the block were written over: C wrote outside it.</p></div>
-<div class="fn" id="c_memory.size"><div class="sig">def <b>size</b>() : _int64</div><p>how many bytes the block has</p></div>
-<div class="fn" id="c_memory.text_at"><div class="sig">def <b>text_at</b>(offset: _int64) : string</div><p>The C string that starts at <code>offset</code>: the characters up to the first 0. Throws out_of_bounds_exception when there is no 0 before the block ends.</p></div>
-<div class="fn" id="c_memory.uint16_at"><div class="sig">def <b>uint16_at</b>(offset: _int64) : _int64</div></div>
-<div class="fn" id="c_memory.uint32_at"><div class="sig">def <b>uint32_at</b>(offset: _int64) : _int64</div></div>
-<div class="fn" id="c_memory.uint8_at"><div class="sig">def <b>uint8_at</b>(offset: _int64) : _int64</div></div>
-<div class="fn" id="c_memory.view"><div class="sig">static def <b>view</b>(address: pointer, size: _int64) : c_memory</div><p>Memory that is C&#x27;s: <code>size</code> bytes at <code>address</code> (a pointer a C function returned, a field of a C struct). Reads and writes are checked against <code>size</code>; whether the address really has that many bytes is yours to know. Throws illegal_argument_exception for the address 0 or a size below 1.</p></div>
+<div class="fn" id="c_memory.size"><div class="sig">def <b>size</b>() : long</div><p>how many bytes the block has</p></div>
+<div class="fn" id="c_memory.text_at"><div class="sig">def <b>text_at</b>(offset: long) : string</div><p>The C string that starts at <code>offset</code>: the characters up to the first 0. Throws out_of_bounds_exception when there is no 0 before the block ends.</p></div>
+<div class="fn" id="c_memory.uint16_at"><div class="sig">def <b>uint16_at</b>(offset: long) : long</div></div>
+<div class="fn" id="c_memory.uint32_at"><div class="sig">def <b>uint32_at</b>(offset: long) : long</div></div>
+<div class="fn" id="c_memory.uint8_at"><div class="sig">def <b>uint8_at</b>(offset: long) : long</div></div>
+<div class="fn" id="c_memory.view"><div class="sig">static def <b>view</b>(address: pointer, size: long) : c_memory</div><p>Memory that is C&#x27;s: <code>size</code> bytes at <code>address</code> (a pointer a C function returned, a field of a C struct). Reads and writes are checked against <code>size</code>; whether the address really has that many bytes is yours to know. Throws illegal_argument_exception for the address 0 or a size below 1.</p></div>
 </div>
 </section>
 <section class="type" id="c_pointer_cell">
@@ -151,7 +151,7 @@ SDL_RenderFillRect(renderer, r);</pre></div>
 <p>AN ARRAY MEMBER is an array field whose value says how many items:</p>
 <div class="code"><pre class="sharp">name : c_char[] = new c_char[32];               // char name[32];</pre></div>
 <p>THE SIZE C HAS FOR THE STRUCT may be said, as a static field called c_bytes. It is checked when a function that uses the struct is linked, so a field that is missing or of another type shows before the first call:</p>
-<div class="code"><pre class="sharp">static const c_bytes : _int64 = 16;             // sizeof(SDL_Rect)</pre></div>
+<div class="code"><pre class="sharp">static const c_bytes : long = 16;             // sizeof(SDL_Rect)</pre></div>
 <p>BY VALUE OR BY POINTER is how the parameter is written:</p>
 <div class="code"><pre class="sharp">rect: SDL_Rect          the struct itself, by value         void f(SDL_Rect rect)
 rect: SDL_Rect?         a pointer to it; null is NULL       void f(SDL_Rect *rect)</pre></div>

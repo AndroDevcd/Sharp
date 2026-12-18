@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -137,9 +137,9 @@
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/guikit/core/model/saved.sharp">source</a></p>
 <p>the makers behind saved(...) and saved_list(...): FRAMEWORK USE (gui.sharp calls them)</p>
 <h3>Functions</h3><div>
-<div class="fn" id="saved_maker.number"><div class="sig">static def <b>number</b>(key: string, first: decimal) : state&lt;decimal&gt;</div></div>
+<div class="fn" id="saved_maker.number"><div class="sig">static def <b>number</b>(key: string, first: double) : state&lt;double&gt;</div></div>
 <div class="fn" id="saved_maker.text"><div class="sig">static def <b>text</b>(key: string, first: string) : state&lt;string&gt;</div></div>
-<div class="fn" id="saved_maker.whole"><div class="sig">static def <b>whole</b>(key: string, first: _int64) : state&lt;_int64&gt;</div></div>
+<div class="fn" id="saved_maker.whole"><div class="sig">static def <b>whole</b>(key: string, first: long) : state&lt;long&gt;</div></div>
 </div>
 </section>
 <section class="type" id="saved_store">
@@ -188,7 +188,7 @@ Windows     %APPDATA%\&lt;app&gt;\</pre></div>
     model := model_of&lt;tasks_model&gt;();</pre></div>
 <div class="code"><pre class="sharp">    override def build() : element {
         return column {
-            for(i : _int64 = 0; i &lt; model.tasks.size(); i++) { task_row(model.tasks.at(i)); }
+            for(i : long = 0; i &lt; model.tasks.size(); i++) { task_row(model.tasks.at(i)); }
             button(&quot;Add&quot;) { model.add(&quot;New task&quot;); };
         };
     }
@@ -214,7 +214,7 @@ Windows     %APPDATA%\&lt;app&gt;\</pre></div>
 <p>WITHOUT A WINDOW</p>
 <p>A model is plain logic, so it also works in a console program or a test: make it with <code>new</code>, call its functions, read its states. Two things differ and are worth knowing: nobody drops it (call drop() yourself to run its when_cleared blocks), and nobody runs what on_main handed over - call main_queue.run_waiting() where you want it run. model_of&lt;...&gt;() itself is for screens: called with no window ever opening it still hands out a model, but that model is never dropped.</p>
 <p>A model class must be makeable with no arguments: model_of makes it. What a model needs from outside it takes from the route (give it a function like <code>open(id)</code> that the screen calls once) or from an object the app shares.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>alive</code></td><td><code>_int64</code></td><td>1 from when the model was made until it is dropped: work that comes back late checks it</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>alive</code></td><td><code>long</code></td><td>1 from when the model was made until it is dropped: work that comes back late checks it</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="view_model.drop"><div class="sig">def <b>drop</b>()</div><p>Drop the model by hand: its work is cancelled and its when_cleared blocks run. The framework does this for a model made with model_of; call it yourself only for one you made with <code>new</code> (a console program, a test).</p></div>
 <div class="fn" id="view_model.launch"><div class="sig">def <b>launch</b>(where: coroutine_dispatcher, block: ()()) : job</div><p>Start <code>block</code> on the threads of <code>where</code> (dispatchers.io() for anything that waits, dispatchers.default_pool() for computing) and return at once. The work belongs to the model: it is cancelled when the model is dropped. To change a state from inside it, use on_main.</p></div>

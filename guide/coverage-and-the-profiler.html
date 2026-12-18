@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html" aria-current="page">Guide</a>
@@ -68,10 +68,10 @@
 import ( std.testing )
 
 class till {
-    total : _int64 = 0;
-    items : _int64 = 0;
+    total : long = 0;
+    items : long = 0;
 
-    def add(price: _int64) {
+    def add(price: long) {
         if(price &lt; 0) {
             throw new exception(&quot;a price cannot be negative&quot;);
         }
@@ -79,7 +79,7 @@ class till {
         items++;
     }
 
-    def discounted(percent: _int64) : _int64 {
+    def discounted(percent: long) : long {
         if(percent &lt;= 0) {
             return total;
         }
@@ -129,21 +129,21 @@ report: coverage/index.html   (for other tools: lcov.info, cobertura.xml)</pre><
 <p>The profiler says where the time went. The program times itself while it runs:</p>
 <div class="code"><pre class="sharp">mod bakery;
 
-def knead(turns: _int64) : _int64 {
-    sum : _int64 = 0;
-    for(i : _int64 = 0; i &lt; turns; i++) {
+def knead(turns: long) : long {
+    sum : long = 0;
+    for(i : long = 0; i &lt; turns; i++) {
         sum += i;
     }
     return sum;
 }
 
-def label(loaf: _int64) : string {
+def label(loaf: long) : string {
     return &quot;loaf &quot; + loaf;
 }
 
-def bake(loaves: _int64) : _int64 {
-    total : _int64 = 0;
-    for(i : _int64 = 0; i &lt; loaves; i++) {
+def bake(loaves: long) : long {
+    total : long = 0;
+    for(i : long = 0; i &lt; loaves; i++) {
         total += knead(250);
         total += label(i).size();
     }
@@ -151,8 +151,8 @@ def bake(loaves: _int64) : _int64 {
 }
 
 def main() {
-    total : _int64 = 0;
-    for(day : _int64 = 0; day &lt; 3; day++) {
+    total : long = 0;
+    for(day : long = 0; day &lt; 3; day++) {
         total += bake(100);
     }
     println(&quot;baked $total&quot;);

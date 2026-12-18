@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -99,11 +99,11 @@
 <h2><span class="kind">class</span> column_shape</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/shapes.sharp">source</a></p>
 <p>one column of a table</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>sql_type</code></td><td><code>string</code></td><td>INTEGER, TEXT, REAL or BLOB: what SQLite stores it as</td></tr><tr><td><code>not_null</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>key_place</code></td><td><code>_int64</code></td><td>0: not part of the key; 1, 2 ...: its place in the primary key</td></tr><tr><td><code>auto</code></td><td><code>bool</code></td><td>the key is made by SQLite (<code>AUTOINCREMENT</code>): only for a single INTEGER key</td></tr><tr><td><code>default_value</code></td><td><code>string?</code></td><td>the SQL of the default: <code>0</code>, <code>&#x27;none&#x27;</code>, <code>CURRENT_TIMESTAMP</code>; null for none</td></tr><tr><td><code>collate</code></td><td><code>string?</code></td><td></td></tr><tr><td><code>renamed_from</code></td><td><code>string?</code></td><td>the name this column had before: an automatic migration renames instead of adding a new one</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>sql_type</code></td><td><code>string</code></td><td>INTEGER, TEXT, REAL or BLOB: what SQLite stores it as</td></tr><tr><td><code>not_null</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>key_place</code></td><td><code>long</code></td><td>0: not part of the key; 1, 2 ...: its place in the primary key</td></tr><tr><td><code>auto</code></td><td><code>bool</code></td><td>the key is made by SQLite (<code>AUTOINCREMENT</code>): only for a single INTEGER key</td></tr><tr><td><code>default_value</code></td><td><code>string?</code></td><td>the SQL of the default: <code>0</code>, <code>&#x27;none&#x27;</code>, <code>CURRENT_TIMESTAMP</code>; null for none</td></tr><tr><td><code>collate</code></td><td><code>string?</code></td><td></td></tr><tr><td><code>renamed_from</code></td><td><code>string?</code></td><td>the name this column had before: an automatic migration renames instead of adding a new one</td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="column_shape.column_shape"><div class="sig"><b>column_shape</b>(name: string, sql_type: string, not_null: bool)</div></div>
 <div class="fn" id="column_shape.definition"><div class="sig">def <b>definition</b>(inline_key: bool) : string</div><p><code>name</code> TYPE ... as it is written inside CREATE TABLE</p></div>
-<div class="fn" id="column_shape.key"><div class="sig">def <b>key</b>(place: _int64, auto: bool) : self</div></div>
+<div class="fn" id="column_shape.key"><div class="sig">def <b>key</b>(place: long, auto: bool) : self</div></div>
 <div class="fn" id="column_shape.renamed"><div class="sig">def <b>renamed</b>(old: string?) : self</div></div>
 <div class="fn" id="column_shape.with_collate"><div class="sig">def <b>with_collate</b>(name: string?) : self</div></div>
 <div class="fn" id="column_shape.with_default"><div class="sig">def <b>with_default</b>(sql: string?) : self</div></div>
@@ -112,7 +112,7 @@
 <section class="type" id="conflict">
 <h2><span class="kind">enum</span> conflict</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/annotations.sharp">source</a></p>
-<p>what an insert does when the row is already there (its key, or a unique index, is taken)</p>
+
 </section>
 <section class="type" id="converter_pair">
 <h2><span class="kind">class</span> converter_pair</h2>
@@ -130,7 +130,7 @@
 <h3>Functions</h3><div>
 <div class="fn" id="converter_table.clear"><div class="sig">static def <b>clear</b>()</div></div>
 <div class="fn" id="converter_table.find"><div class="sig">static def <b>find</b>(type: declared_type) : converter_pair?</div><p>the converter of this type (a nullable <code>money?</code> is converted as <code>money</code>); null for a type that has none</p></div>
-<div class="fn" id="converter_table.load"><div class="sig">static def <b>load</b>(target: declared, classes: list&lt;declared&gt;, code: generated_code) : _int64</div><p>read the <code>@converter</code> functions of these classes; the number of mistakes (each said at the database class)</p></div>
+<div class="fn" id="converter_table.load"><div class="sig">static def <b>load</b>(target: declared, classes: list&lt;declared&gt;, code: generated_code) : long</div><p>read the <code>@converter</code> functions of these classes; the number of mistakes (each said at the database class)</p></div>
 </div>
 </section>
 <section class="type" id="dao_checks">
@@ -139,7 +139,7 @@
 <p>THE CHECK OF EVERY QUERY AGAINST THE TABLES, while the program is compiled. The way Room does it: an in-memory SQLite database is made from the entities (their CREATE TABLE and CREATE INDEX), and each query is handed to SQLite to be prepared there. A column that is not there, a table that is not there, a syntax mistake come back in SQLite&#x27;s own words, as an error of the build. What the query returns is compared with what the function gives. Which tables a query reads and writes is read from SQLite&#x27;s own plan (EXPLAIN): that is what an observable query waits on.</p>
 <p>Without the SQLite library on the build machine nothing can be checked: one warning says so, and the queries are written as they are.</p>
 <h3>Functions</h3><div>
-<div class="fn" id="dao_checks.check"><div class="sig">static def <b>check</b>(target: declared, schema: schema_shape, models: list&lt;entity_model&gt;, daos: list&lt;dao_model&gt;, code: generated_code) : _int64</div><p>the number of mistakes found (each reported)</p></div>
+<div class="fn" id="dao_checks.check"><div class="sig">static def <b>check</b>(target: declared, schema: schema_shape, models: list&lt;entity_model&gt;, daos: list&lt;dao_model&gt;, code: generated_code) : long</div><p>the number of mistakes found (each reported)</p></div>
 </div>
 </section>
 <section class="type" id="dao_function">
@@ -285,7 +285,7 @@ watching.stop();</pre></div>
 <p>THE BASE OF A DAO THAT NEEDS ITS DATABASE: <code>class user_dao base keystone_dao</code>. Only the functions Keystone writes (<code>@insert</code>, <code>@query</code> ...) have no body; a function you write yourself can ask for the database - to run several of the others as one transaction:</p>
 <div class="code"><pre class="sharp">@dao
 class user_dao base keystone_dao {
-    @update def change(person: user) : _int64;
+    @update def change(person: user) : long;
     def rename_both(a: user, b: user) {
         database().transaction { change(a); change(b); };
     }
@@ -379,18 +379,18 @@ a column or a table that the entities no longer have
 <h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>MASTER</code></td><td><code>string</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
 <div class="fn" id="keystone_opening.open"><div class="sig">static def <b>open</b>(engine: keystone_engine, path: string, plan: keystone_plan) : sqlite</div><p>a connection to <code>path</code> made ready for this plan: the tables there, migrated, checked</p></div>
-<div class="fn" id="keystone_opening.shortest_route"><div class="sig">static def <b>shortest_route</b>(steps: list&lt;migration_step&gt;, from: _int64, to: _int64) : list&lt;migration_step&gt;?</div><p>the fewest steps from version <code>from</code> to version <code>to</code> (breadth first); null when there is no chain</p></div>
+<div class="fn" id="keystone_opening.shortest_route"><div class="sig">static def <b>shortest_route</b>(steps: list&lt;migration_step&gt;, from: long, to: long) : list&lt;migration_step&gt;?</div><p>the fewest steps from version <code>from</code> to version <code>to</code> (breadth first); null when there is no chain</p></div>
 </div>
 </section>
 <section class="type" id="keystone_plan">
 <h2><span class="kind">class</span> keystone_plan</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/opening.sharp">source</a></p>
 <p>everything the opening needs to know, as the compiler writes it</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>version</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>shape</code></td><td><code>schema_shape</code></td><td></td></tr><tr><td><code>steps</code></td><td><code>list&lt;migration_step&gt;</code></td><td></td></tr><tr><td><code>auto_migrate</code></td><td><code>bool</code></td><td>migrate what no step covers: new tables, columns and indices, renames, relaxed columns</td></tr><tr><td><code>drop_removed</code></td><td><code>bool</code></td><td>an automatic migration removes the columns and tables the entities no longer have (they are kept otherwise)</td></tr><tr><td><code>destructive</code></td><td><code>bool</code></td><td>when no migration is possible: start again from empty tables (the data is lost)</td></tr><tr><td><code>wal</code></td><td><code>bool</code></td><td>write-ahead mode for files</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>version</code></td><td><code>long</code></td><td></td></tr><tr><td><code>shape</code></td><td><code>schema_shape</code></td><td></td></tr><tr><td><code>steps</code></td><td><code>list&lt;migration_step&gt;</code></td><td></td></tr><tr><td><code>auto_migrate</code></td><td><code>bool</code></td><td>migrate what no step covers: new tables, columns and indices, renames, relaxed columns</td></tr><tr><td><code>drop_removed</code></td><td><code>bool</code></td><td>an automatic migration removes the columns and tables the entities no longer have (they are kept otherwise)</td></tr><tr><td><code>destructive</code></td><td><code>bool</code></td><td>when no migration is possible: start again from empty tables (the data is lost)</td></tr><tr><td><code>wal</code></td><td><code>bool</code></td><td>write-ahead mode for files</td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="keystone_plan.keystone_plan"><div class="sig"><b>keystone_plan</b>(name: string, version: _int64, shape: schema_shape)</div></div>
+<div class="fn" id="keystone_plan.keystone_plan"><div class="sig"><b>keystone_plan</b>(name: string, version: long, shape: schema_shape)</div></div>
 <div class="fn" id="keystone_plan.migrating"><div class="sig">def <b>migrating</b>(automatic: bool, drop_removed: bool, destructive: bool, wal: bool) : self</div></div>
-<div class="fn" id="keystone_plan.step"><div class="sig">def <b>step</b>(from: _int64, to: _int64, work: (migration)()) : self</div></div>
+<div class="fn" id="keystone_plan.step"><div class="sig">def <b>step</b>(from: long, to: long, work: (migration)()) : self</div></div>
 </div>
 </section>
 <section class="type" id="keystone_storage">
@@ -404,7 +404,7 @@ a column or a table that the entities no longer have
 <p>what the code written for a query calls while it runs</p>
 <h3>Functions</h3><div>
 <div class="fn" id="keystone_text.add_once"><div class="sig">static def <b>add_once</b>(items: list&lt;string&gt;, name: string)</div></div>
-<div class="fn" id="keystone_text.marks"><div class="sig">static def <b>marks</b>(count: _int64) : string</div><p><code>?, ?, ?</code> for a list of three: the places of the values of <code>in (:ids)</code>; nothing for an empty list (<code>in ()</code> is valid SQL and matches no row)</p></div>
+<div class="fn" id="keystone_text.marks"><div class="sig">static def <b>marks</b>(count: long) : string</div><p><code>?, ?, ?</code> for a list of three: the places of the values of <code>in (:ids)</code>; nothing for an empty list (<code>in ()</code> is valid SQL and matches no row)</p></div>
 <div class="fn" id="keystone_text.plan_tables"><div class="sig">static def <b>plan_tables</b>(db: sqlite, text: string, give: (sql_statement)(), reading: list&lt;string&gt;, writing: list&lt;string&gt;)</div><p>The tables a statement reads and the ones it writes, from SQLite&#x27;s own plan (EXPLAIN): the root pages it opens, turned into table names. <code>give</code> hands the statement its values. When the plan cannot be read the lists stay as they are.</p></div>
 </div>
 </section>
@@ -412,7 +412,7 @@ a column or a table that the entities no longer have
 <h2><span class="kind">class</span> live_column</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/schema_checks.sharp">source</a></p>
 <p>a column as the file has it (<code>pragma table_info</code>)</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>sql_type</code></td><td><code>string</code></td><td></td></tr><tr><td><code>not_null</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>default_value</code></td><td><code>string?</code></td><td></td></tr><tr><td><code>key_place</code></td><td><code>_int64</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>name</code></td><td><code>string</code></td><td></td></tr><tr><td><code>sql_type</code></td><td><code>string</code></td><td></td></tr><tr><td><code>not_null</code></td><td><code>bool</code></td><td></td></tr><tr><td><code>default_value</code></td><td><code>string?</code></td><td></td></tr><tr><td><code>key_place</code></td><td><code>long</code></td><td></td></tr></table></div>
 </section>
 <section class="type" id="live_foreign_key">
 <h2><span class="kind">class</span> live_foreign_key</h2>
@@ -459,7 +459,7 @@ bind_key_3(s, e)            ... of the key&#x27;s columns (for update and delete
 <h3>Functions</h3><div>
 <div class="fn" id="migration.migration"><div class="sig"><b>migration</b>(connection: sqlite)</div></div>
 <div class="fn" id="migration.has_table"><div class="sig">def <b>has_table</b>(name: string) : bool</div></div>
-<div class="fn" id="migration.run"><div class="sig">def <b>run</b>(text: string) : _int64</div><p>SQL that gives no rows: &quot;alter table ...&quot;, &quot;update ...&quot;. Several statements are run one after the other.</p></div>
+<div class="fn" id="migration.run"><div class="sig">def <b>run</b>(text: string) : long</div><p>SQL that gives no rows: &quot;alter table ...&quot;, &quot;update ...&quot;. Several statements are run one after the other.</p></div>
 <div class="fn" id="migration.sql"><div class="sig">def <b>sql</b>(text: string) : sql_statement</div><p>a statement with values: migration.sql(&quot;update user set name = ? where id = ?&quot;).with(&quot;x&quot;).with(1).run()</p></div>
 </div>
 </section>
@@ -467,9 +467,9 @@ bind_key_3(s, e)            ... of the key&#x27;s columns (for update and delete
 <h2><span class="kind">class</span> migration_step</h2>
 <p class="meta"><a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/keystone/opening.sharp">source</a></p>
 <p>one hand-written step</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>from</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>to</code></td><td><code>_int64</code></td><td></td></tr><tr><td><code>work</code></td><td><code>(migration)()</code></td><td></td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>from</code></td><td><code>long</code></td><td></td></tr><tr><td><code>to</code></td><td><code>long</code></td><td></td></tr><tr><td><code>work</code></td><td><code>(migration)()</code></td><td></td></tr></table></div>
 <h3>Functions</h3><div>
-<div class="fn" id="migration_step.migration_step"><div class="sig"><b>migration_step</b>(from: _int64, to: _int64, work: (migration)())</div></div>
+<div class="fn" id="migration_step.migration_step"><div class="sig"><b>migration_step</b>(from: long, to: long, work: (migration)())</div></div>
 </div>
 </section>
 <section class="type" id="mock_keystone_engine">
@@ -497,7 +497,7 @@ store.database&lt;app_data&gt;(&quot;app.db&quot;)         // the very database 
 <div class="fn" id="mock_keystone_engine.queries"><div class="sig">def <b>queries</b>(path: string) : list&lt;string&gt;</div><p>Every statement run on the database at that path since the program opened it, with its values: <code>select * from user where id = ?  [3]</code>. A test can say &quot;no N+1&quot;: <code>expect(store.queries(&quot;app.db&quot;).size()).should_be(2)</code>.</p></div>
 <div class="fn" id="mock_keystone_engine.release"><div class="sig">override def <b>release</b>(path: string, connection: sqlite)</div><p>the data stays (a file would keep it) until forget() or the end of the test</p></div>
 <div class="fn" id="mock_keystone_engine.sql"><div class="sig">def <b>sql</b>(path: string, text: string) : sql_statement</div><p>one statement against the database at that path (not through a DAO): store.sql(&quot;app.db&quot;, &quot;select count(*) from user&quot;).number()</p></div>
-<div class="fn" id="mock_keystone_engine.start_at"><div class="sig">def <b>start_at</b>(path: string, version: _int64) : sqlite</div><p>The database at that path as it was at an earlier version, for the program&#x27;s own <code>open</code> to migrate: the connection comes back with <code>user_version</code> set and nothing else in it - make the old tables with it (<code>db.run(&quot;create table ...&quot;)</code>).</p>
+<div class="fn" id="mock_keystone_engine.start_at"><div class="sig">def <b>start_at</b>(path: string, version: long) : sqlite</div><p>The database at that path as it was at an earlier version, for the program&#x27;s own <code>open</code> to migrate: the connection comes back with <code>user_version</code> set and nothing else in it - make the old tables with it (<code>db.run(&quot;create table ...&quot;)</code>).</p>
 <div class="code"><pre class="sharp">old := store.start_at(&quot;app.db&quot;, 1);
 old.run(&quot;create table user (id integer primary key autoincrement not null, name text not null)&quot;);
 old.run(&quot;insert into user (name) values (&#x27;ann&#x27;)&quot;);
@@ -542,8 +542,8 @@ new raw_sql(&quot;select * from user_view&quot;).reading(&quot;user&quot;)      
 <div class="fn" id="raw_sql.sql"><div class="sig">def <b>sql</b>() : string</div></div>
 <div class="fn" id="raw_sql.tables"><div class="sig">def <b>tables</b>(db: sqlite) : string[]</div><p>(for the written code) the tables a flow of this SQL waits on: the named ones, or those of the plan</p></div>
 <div class="fn" id="raw_sql.with"><div class="sig">def <b>with</b>(value: string) : self</div></div>
-<div class="fn" id="raw_sql.with-2"><div class="sig">def <b>with</b>(value: decimal) : self</div></div>
-<div class="fn" id="raw_sql.with-3"><div class="sig">def <b>with</b>(value: _int64) : self</div></div>
+<div class="fn" id="raw_sql.with-2"><div class="sig">def <b>with</b>(value: double) : self</div></div>
+<div class="fn" id="raw_sql.with-3"><div class="sig">def <b>with</b>(value: long) : self</div></div>
 <div class="fn" id="raw_sql.with-4"><div class="sig">def <b>with</b>(value: bool) : self</div></div>
 <div class="fn" id="raw_sql.with_null"><div class="sig">def <b>with_null</b>() : self</div></div>
 </div>
@@ -563,7 +563,7 @@ new raw_sql(&quot;select * from user_view&quot;).reading(&quot;user&quot;)      
 <p>every class rows are made into - the entities, then the result classes the DAOs name - each once</p>
 <h3>Functions</h3><div>
 <div class="fn" id="row_set.collect"><div class="sig">static def <b>collect</b>(models: list&lt;entity_model&gt;, daos: list&lt;dao_model&gt;) : list&lt;entity_model&gt;</div></div>
-<div class="fn" id="row_set.index_of"><div class="sig">static def <b>index_of</b>(rows: list&lt;entity_model&gt;, full_name: string) : _int64</div></div>
+<div class="fn" id="row_set.index_of"><div class="sig">static def <b>index_of</b>(rows: list&lt;entity_model&gt;, full_name: string) : long</div></div>
 </div>
 </section>
 <section class="type" id="schema_shape">
@@ -576,7 +576,7 @@ new raw_sql(&quot;select * from user_view&quot;).reading(&quot;user&quot;)      
 <div class="fn" id="schema_shape.create_statements"><div class="sig">def <b>create_statements</b>() : list&lt;string&gt;</div><p>every statement that makes the database: the tables, then their indices</p></div>
 <div class="fn" id="schema_shape.identity"><div class="sig">def <b>identity</b>() : string</div><p>What identifies this schema: the SHA-256 of a canonical description of it (hash version 1) - for each table, in the order of the names: its name, its key, its columns (name, what SQLite stores, NOT NULL, default) in the order of their names, its indices and its foreign keys. Not the text of CREATE TABLE, so how the SQL is written can change without making every database another one; nor collations, which a file cannot report. A file made from another schema has another identity: written in it when it was made, asked on opening.</p></div>
 <div class="fn" id="schema_shape.table_named"><div class="sig">def <b>table_named</b>(wanted: string) : table_shape?</div></div>
-<div class="fn" id="schema_shape.to_json"><div class="sig">def <b>to_json</b>(name: string, version: _int64) : string</div><p>The schema as JSON, to be kept with the program (<code>schemas/&lt;name&gt;/&lt;version&gt;.json</code>): every table with its columns, key, indices and foreign keys, and the statements that make it.</p></div>
+<div class="fn" id="schema_shape.to_json"><div class="sig">def <b>to_json</b>(name: string, version: long) : string</div><p>The schema as JSON, to be kept with the program (<code>schemas/&lt;name&gt;/&lt;version&gt;.json</code>): every table with its columns, key, indices and foreign keys, and the statements that make it.</p></div>
 </div>
 </section>
 <section class="type" id="scoped_watch">

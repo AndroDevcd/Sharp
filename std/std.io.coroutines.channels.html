@@ -17,7 +17,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="../index.html"><img class="on-light" src="../logo-light.png?v=c104f752" alt="Sharp" height="40"><img class="on-dark" src="../logo-dark.png?v=c104f752" alt="Sharp" height="40"></a>
-    <span class="version">0.7.9</span>
+    <span class="version">0.7.15</span>
     <nav class="main" aria-label="Site">
       <a href="../index.html">Home</a>
       <a href="../guide/index.html">Guide</a>
@@ -91,10 +91,10 @@
 <p>channel&lt;t&gt; - a queue between coroutines: send() on one side, receive() on the other, and whoever is too fast is suspended until the other side has caught up.</p>
 <p>USAGE numbers := new channel&lt;int&gt;(16);                 // see <code>channels</code> for the capacities</p>
 <div class="code"><pre class="sharp">launch(numbers) { out -&gt;                         // the producer: `out` is `numbers`
-    for(i : _int64 = 0; i &lt; 100; i++) { out.send(i); }
+    for(i : long = 0; i &lt; 100; i++) { out.send(i); }
     out.close();
 };</pre></div>
-<div class="code"><pre class="sharp">total : _int64 = 0;
+<div class="code"><pre class="sharp">total : long = 0;
 for( ;; ) {                                      // the consumer
     n := numbers.receive_or_null();
     if(n == null) { break; }                     // closed and empty
@@ -109,12 +109,12 @@ for( ;; ) {                                      // the consumer
 <p>Suspends: send (full), receive / receive_or_null / for_each / to_list (empty). All of them are cancellation points. try_send, try_receive, close, cancel and the queries never suspend.</p>
 <h3>Functions</h3><div>
 <div class="fn" id="channel.channel"><div class="sig"><b>channel</b>()</div><p>A rendezvous channel: every send waits for a receive. Kotlin: Channel()</p></div>
-<div class="fn" id="channel.channel-2"><div class="sig"><b>channel</b>(capacity: _int64)</div><p>@param capacity 0 (channels.RENDEZVOUS), a buffer size, channels.UNLIMITED or channels.CONFLATED @throws illegal_argument_exception for any other negative number</p></div>
+<div class="fn" id="channel.channel-2"><div class="sig"><b>channel</b>(capacity: long)</div><p>@param capacity 0 (channels.RENDEZVOUS), a buffer size, channels.UNLIMITED or channels.CONFLATED @throws illegal_argument_exception for any other negative number</p></div>
 <div class="fn" id="channel.cancel"><div class="sig">override def <b>cancel</b>()</div><p>The consumer gives up: closes the channel, throws away the elements that are waiting in it and makes senders that are waiting fail with closed_channel_exception. Never suspends. Kotlin: ReceiveChannel.cancel()</p></div>
 <div class="fn" id="channel.close"><div class="sig">override def <b>close</b>()</div><p>No more elements will be sent. Receivers that are waiting on the empty channel wake up (closed_channel_exception / null); elements that are still in the channel stay receivable. Closing twice is harmless. Never suspends. Kotlin: SendChannel.close()</p></div>
 <div class="fn" id="channel.for_each"><div class="sig">override def <b>for_each</b>(action: (t)())</div><p>Call <code>action(element)</code> for every element until the channel is closed and empty. The way to &quot;iterate over a channel&quot;.</p>
 <p>The action runs in-line in the calling fiber (it may capture locals). SUSPENDS while it waits for the next element; a cancellation point. An exception of the action ends the loop and is thrown on; the channel is left as it is. Do not call for_each from inside the action of another for_each on the same fiber (THE NESTING RULE, std/io/coroutines/scope/scopes.sharp); use a receive_or_null() loop for the inner one. Kotlin: for (x in channel) { } / consumeEach { }</p></div>
-<div class="fn" id="channel.get_capacity"><div class="sig">def <b>get_capacity</b>() : _int64</div><p>the capacity the channel was created with</p></div>
+<div class="fn" id="channel.get_capacity"><div class="sig">def <b>get_capacity</b>() : long</div><p>the capacity the channel was created with</p></div>
 <div class="fn" id="channel.is_cancelled"><div class="sig">def <b>is_cancelled</b>() : bool</div><p>true after cancel()</p></div>
 <div class="fn" id="channel.is_closed_for_receive"><div class="sig">override def <b>is_closed_for_receive</b>() : bool</div><p>true when the channel is closed and nothing is left to receive. Kotlin: isClosedForReceive</p></div>
 <div class="fn" id="channel.is_closed_for_send"><div class="sig">override def <b>is_closed_for_send</b>() : bool</div><p>true after close() or cancel(): send() will throw. Kotlin: isClosedForSend</p></div>
@@ -124,7 +124,7 @@ for( ;; ) {                                      // the consumer
 <div class="fn" id="channel.receive_or_null"><div class="sig">override def <b>receive_or_null</b>() : t?</div><p>receive() that returns null when the channel is closed and empty. SUSPENDS while the channel is empty and open. A cancellation point. Kotlin: receiveCatching().getOrNull()</p></div>
 <div class="fn" id="channel.send"><div class="sig">override def <b>send</b>(value: t)</div><p>Hand <code>value</code> to a receiver, or put it into the buffer.</p>
 <p>SUSPENDS while the channel is full (always, for a rendezvous channel without a waiting receiver). A cancellation point: checked on entry, and a cancelled wait takes the element back and throws. @throws closed_channel_exception when the channel is closed (also when it is cancelled while this call waits) @throws cancellation_exception when the calling coroutine is cancelled Kotlin: SendChannel.send(element)</p></div>
-<div class="fn" id="channel.size"><div class="sig">def <b>size</b>() : _int64</div><p>number of elements waiting in the buffer right now</p></div>
+<div class="fn" id="channel.size"><div class="sig">def <b>size</b>() : long</div><p>number of elements waiting in the buffer right now</p></div>
 <div class="fn" id="channel.to_list"><div class="sig">def <b>to_list</b>() : list&lt;t&gt;</div><p>Receive everything until the channel is closed and return it as a list. SUSPENDS until the channel is closed; a cancellation point. Kotlin: channel.toList()</p></div>
 <div class="fn" id="channel.try_receive"><div class="sig">override def <b>try_receive</b>() : t?</div><p>receive() that never waits: the next element, or null when nothing is there right now (empty or closed - is_closed_for_receive() tells). Never suspends, not a cancellation point. Kotlin: tryReceive().getOrNull()</p></div>
 <div class="fn" id="channel.try_send"><div class="sig">override def <b>try_send</b>(value: t) : bool</div><p>send() that never waits. @return true when the element was handed over or buffered; false when the channel is full or closed Never suspends, not a cancellation point. Kotlin: trySend(element).isSuccess</p></div>
@@ -142,7 +142,7 @@ n &gt; 0             suspends only when n elements are waiting already
 UNLIMITED         never suspends, the buffer grows
 CONFLATED         never suspends, replaces the element that was waiting</pre></div>
 <p>Kotlin equivalent: Channel.RENDEZVOUS, Channel.BUFFERED, Channel.UNLIMITED, Channel.CONFLATED.</p>
-<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>RENDEZVOUS</code></td><td><code>_int64</code></td><td>no buffer: every send meets a receive</td></tr><tr><td><code>BUFFERED</code></td><td><code>_int64</code></td><td>a buffer of a sensible default size</td></tr><tr><td><code>UNLIMITED</code></td><td><code>_int64</code></td><td>a buffer without a limit</td></tr><tr><td><code>CONFLATED</code></td><td><code>_int64</code></td><td>a buffer of one that always holds the newest element</td></tr></table></div>
+<h3>Fields</h3><div class="scroll"><table class="fields"><tr><td><code>RENDEZVOUS</code></td><td><code>long</code></td><td>no buffer: every send meets a receive</td></tr><tr><td><code>BUFFERED</code></td><td><code>long</code></td><td>a buffer of a sensible default size</td></tr><tr><td><code>UNLIMITED</code></td><td><code>long</code></td><td>a buffer without a limit</td></tr><tr><td><code>CONFLATED</code></td><td><code>long</code></td><td>a buffer of one that always holds the newest element</td></tr></table></div>
 </section>
 <section class="type" id="closed_channel_exception">
 <h2><span class="kind">class</span> closed_channel_exception</h2>
@@ -159,7 +159,7 @@ CONFLATED         never suspends, replaces the element that was waiting</pre></d
 <h2><span class="kind">class</span> produce&lt;t&gt;</h2>
 <p class="meta"><code>: coroutine_body</code> &middot; <a href="https://github.com/AndroDevcd/Sharp/blob/master/stdlib/std/io/coroutines/channels/produce.sharp">source</a></p>
 <p>produce&lt;t&gt; - start a coroutine that fills a channel, and get the receiving end of that channel.</p>
-<p>USAGE squares := produce&lt;int&gt;.start({ out: send_channel&lt;int&gt; -&gt; for(i : _int64 = 1; i &lt;= 5; i++) { out.send(i * i); } });                                              // the channel is closed when the block returns</p>
+<p>USAGE squares := produce&lt;int&gt;.start({ out: send_channel&lt;int&gt; -&gt; for(i : long = 1; i &lt;= 5; i++) { out.send(i * i); } });                                              // the channel is closed when the block returns</p>
 <div class="code"><pre class="sharp">squares.for_each({ n: int -&gt; println(&quot;$n&quot;); });  // 1 4 9 16 25</pre></div>
 <div class="code"><pre class="sharp">// with a buffer and a state object (THE CLOSURE RULE: no captured locals)
 lines := produce&lt;string&gt;.start(64, file, { out: send_channel&lt;string&gt;, s: object -&gt;
@@ -173,8 +173,8 @@ lines := produce&lt;string&gt;.start(64, file, { out: send_channel&lt;string&gt;
 <h3>Functions</h3><div>
 <div class="fn" id="produce.run_body"><div class="sig">override def <b>run_body</b>()</div><p>runs the block, then closes the channel whatever happened</p></div>
 <div class="fn" id="produce.start"><div class="sig">static def <b>start</b>(block: (send_channel&lt;t&gt;)()) : receive_channel&lt;t&gt;</div><p>Start a producer on a rendezvous channel: each send waits for the consumer. Does not suspend.</p></div>
-<div class="fn" id="produce.start-2"><div class="sig">static def <b>start</b>(capacity: _int64, block: (send_channel&lt;t&gt;)()) : receive_channel&lt;t&gt;</div><p>Start a producer on a channel of the given capacity (see <code>channels</code>).</p></div>
-<div class="fn" id="produce.start-3"><div class="sig">static def <b>start</b>(capacity: _int64, state: object, block: (send_channel&lt;t&gt;, object)()) : receive_channel&lt;t&gt;</div><p>start() with a state object handed to the block: block(out, state)</p></div>
+<div class="fn" id="produce.start-2"><div class="sig">static def <b>start</b>(capacity: long, block: (send_channel&lt;t&gt;)()) : receive_channel&lt;t&gt;</div><p>Start a producer on a channel of the given capacity (see <code>channels</code>).</p></div>
+<div class="fn" id="produce.start-3"><div class="sig">static def <b>start</b>(capacity: long, state: object, block: (send_channel&lt;t&gt;, object)()) : receive_channel&lt;t&gt;</div><p>start() with a state object handed to the block: block(out, state)</p></div>
 </div>
 </section>
 <section class="type" id="receive_channel">
