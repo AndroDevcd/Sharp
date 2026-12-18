@@ -5,7 +5,8 @@
  *   (doc/ide.md 6.9.) The declaration and the type of what is under the offset, its owner, its module
  *   and where it is declared:
  *
- *       def area(scale: double) : double          <- the signature, in code style
+ *       def area(scale: double = 1) : double      <- the signature, in code style: with the defaults
+ *                                                    and `...` of its parameters (ParameterShapes)
  *       Type: double
  *       Member of: shapes#circle
  *       Module: shapes
@@ -103,7 +104,7 @@ object HoverModel {
             is FunctionInfo -> HoverInfo(
                 kind = if (d.isConstructor) "constructor" else if (d.isOperator) "operator" else if (d.isExtension) "extension function" else "function",
                 name = d.name,
-                definition = flagsPrefix(d) + (if (d.isConstructor) "" else "def ") + d.signature,
+                definition = flagsPrefix(d) + (if (d.isConstructor) "" else "def ") + view.shapes.signature(d),
                 type = valueType ?: d.result?.text, memberOf = owner, module = d.module, declaredIn = declaredIn, note = note,
             )
             is FieldInfo -> HoverInfo(

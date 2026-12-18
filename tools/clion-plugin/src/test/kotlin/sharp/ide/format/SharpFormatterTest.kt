@@ -605,4 +605,81 @@ class SharpFormatterTest {
                 row(modifier().a().b().c()
         """,
     )
+
+    // ---------------------------------------------------------------- defaults, names, `...`, `in`
+
+    /** The forms as the compiler's tests write them (tests/suite/functions, tests/suite/language) are in the style. */
+    @Test
+    fun defaultsNamedArgumentsDotsAndInStayAsTheyAreWritten() = same(
+        """
+        def pad(text: string, width: long = 8, with: char = '.') : string {
+            return text;
+        }
+
+        def total(first: long, values: long...) : long {
+            return first;
+        }
+
+        def apply(n: long, change: (long)(long) = { x -> x * 2 }) : long {
+            return change(n);
+        }
+
+        def fresh(into: list<string> = new list<string>()) : list<string> {
+            return into;
+        }
+
+        class crate base box {
+            crate(side: long) -> base(side, label: "crate") { }
+        }
+
+        def main() {
+            expect(pad("a", with: '+', width: 4)).named("names in another order").should_be("a+++");
+            repeat(times: 3) {
+                runs = runs + 100;
+            };
+            made := new box(3, label: "big", height: 4).area(scale: 10);
+            if("ana" in names && "@" !in email) {
+                counts[word] += 1;
+                counts[word]++;
+            }
+            foreach(name in names) {
+                if(name !in seen) {
+                    seen.add(name);
+                }
+            }
+            titles := people.map { it.name };
+        }
+        """,
+    )
+
+    @Test
+    fun aLongCallWithNamedArgumentsKeepsEachNameWithItsValue() = check(
+        """
+        def f() {
+            shown := framed(text: title_of(selected_item, in_language), around: border_character_for(theme), more: first_note);
+        }
+
+        def framed_long(text: string, around: char = border_character_for(default_theme), fill: char = ' ', more: string...) : string {
+            return text;
+        }
+        """,
+        """
+        def f() {
+            shown := framed(
+                text: title_of(selected_item, in_language),
+                around: border_character_for(theme),
+                more: first_note
+            );
+        }
+
+        def framed_long(
+            text: string,
+            around: char = border_character_for(default_theme),
+            fill: char = ' ',
+            more: string...
+        ) : string {
+            return text;
+        }
+        """,
+    )
 }

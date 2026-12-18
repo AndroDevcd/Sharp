@@ -120,4 +120,25 @@ class SharpHighlightingTest {
         val missing = SharpColorSettingsPage().attributeDescriptors.map { it.key.externalName }.filter { it !in seen && it != "SHARP_BAD_CHARACTER" }   // the demo is good code: no bad character
         assertTrue("slots the demo text never shows: $missing", missing.isEmpty())
     }
+
+    @Test
+    fun defaultsNamedArgumentsDotsAndIn() {
+        assertEquals(
+            listOf(
+                "def -> KEYWORD_DECLARATION", "total -> IDENTIFIER", "( -> PARENTHESES",
+                "first -> IDENTIFIER", ": -> OPERATOR", "long -> BUILT_IN_TYPE", "= -> OPERATOR", "1 -> NUMBER", ", -> COMMA",
+                "values -> IDENTIFIER", ": -> OPERATOR", "long -> BUILT_IN_TYPE", "... -> CONTEXT_KEYWORD", ") -> PARENTHESES",
+            ),
+            colours("def total(first: long = 1, values: long...)"),
+        )
+        // the name of an argument is a plain name: no declaration, no label
+        assertEquals(
+            listOf("pad -> IDENTIFIER", "( -> PARENTHESES", "\"a\" -> STRING", ", -> COMMA", "with -> IDENTIFIER", ": -> OPERATOR", "'*' -> CHARACTER", ") -> PARENTHESES"),
+            colours("pad(\"a\", with: '*')"),
+        )
+        assertEquals(
+            listOf("name -> IDENTIFIER", "in -> KEYWORD_OPERATOR", "names -> IDENTIFIER", "&& -> OPERATOR", "\"@\" -> STRING", "! -> OPERATOR", "in -> KEYWORD_OPERATOR", "email -> IDENTIFIER"),
+            colours("name in names && \"@\" !in email"),
+        )
+    }
 }

@@ -63,7 +63,12 @@ class FieldInfo(
     val hasSetter: Boolean,
 ) : Declaration()
 
-class ParameterInfo(val name: String, val type: SharpType?)
+/**
+ * One parameter. `default` is its default value as it is written and `isRest` says it is declared `type...`
+ * (any number of values) - both only when the compiler's index says so; else they are read from the
+ * source (sharp.ide.editor.ParameterShapes).
+ */
+class ParameterInfo(val name: String, val type: SharpType?, val default: String? = null, val isRest: Boolean = false)
 
 class FunctionInfo(
     override val name: String,

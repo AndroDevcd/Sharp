@@ -170,7 +170,8 @@ class SharpCompletionProvider : CompletionProvider<CompletionParameters>() {
 
 /**
  * What choosing an item does besides inserting its name: a function or a class after `new` gets `()` (the caret
- * goes inside when there are parameters), and a class of a module that is not imported also adds the import.
+ * goes inside when there are parameters), a parameter given by name gets `: `, and a class of a module that is
+ * not imported also adds the import.
  */
 class SharpInsertHandler(private val candidate: Candidate) : InsertHandler<LookupElement> {
 
@@ -182,6 +183,21 @@ class SharpInsertHandler(private val candidate: Candidate) : InsertHandler<Looku
             val plan = OverrideCompletion.plan(document.charsSequence, context.startOffset, context.tailOffset, candidate.writes ?: return)
             document.replaceString(plan.change.from, plan.change.to, plan.change.text)
             editor.caretModel.moveToOffset(plan.caret)
+            return
+        }
+        if (candidate.insertion == Insertion.NAMED_ARGUMENT) {
+            // `with: |`: the value follows (a `:` that stands there already is kept)
+            val tail = context.tailOffset
+            val chars = document.charsSequence
+            var next = tail
+            while (next < chars.length && (chars[next] == ' ' || chars[next] == '\t')) next++
+            val already = next < chars.length && chars[next] == ':' && chars.getOrNull(next + 1) != '='
+            if (already) {
+                editor.caretModel.moveToOffset(if (chars.getOrNull(next + 1) == ' ') next + 2 else next + 1)
+            } else {
+                document.insertString(tail, ": ")
+                editor.caretModel.moveToOffset(tail + 2)
+            }
             return
         }
         if (candidate.insertion == Insertion.NAME_TEXT || candidate.insertion == Insertion.BLOCK) {

@@ -8,7 +8,7 @@
  *
  *       class circle base shape
  *           radius : double
- *           area(scale: double) : double
+ *           area(scale: double = 1) : double       <- defaults and `...` as they are declared
  *       enum color
  *           red  green  blue
  *       def total(scale: double) : double
@@ -92,7 +92,7 @@ object StructureOutline {
     private fun leaf(view: FileView, d: Declaration, prefix: String = ""): OutlineNode? {
         val offset = view.toCurrent(d.at.from) ?: return null
         return when (d) {
-            is FunctionInfo -> OutlineNode(prefix + d.signature, if (d.isConstructor) "constructor" else "function", offset, emptyList())
+            is FunctionInfo -> OutlineNode(prefix + view.shapes.signature(d), if (d.isConstructor) "constructor" else "function", offset, emptyList())
             is FieldInfo -> OutlineNode(d.name + (d.type?.let { " : ${it.text}" } ?: ""), if (d.hasGetter || d.hasSetter) "property" else "field", offset, emptyList())
             is EnumValueInfo -> OutlineNode(d.name, "value", offset, emptyList())
             is AliasInfo -> OutlineNode("${d.name} = ${d.target?.text ?: "?"}", "alias", offset, emptyList())

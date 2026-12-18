@@ -196,7 +196,10 @@ object IndexLoader {
             signature = o.get("sig")?.asString ?: (o.get("name")?.asString ?: "?"),
             parameters = array(o, "params").map {
                 val p = it.asJsonObject
-                ParameterInfo(p.get("name")?.asString ?: "?", p.get("type")?.takeIf { t -> t.isJsonPrimitive }?.asInt?.let { t -> r.types.typeOf(t) })
+                ParameterInfo(
+                    p.get("name")?.asString ?: "?", p.get("type")?.takeIf { t -> t.isJsonPrimitive }?.asInt?.let { t -> r.types.typeOf(t) },
+                    default = p.get("default")?.takeIf { d -> d.isJsonPrimitive }?.asString, isRest = flag(p, "rest"),
+                )
             },
             result = o.get("result")?.takeIf { it.isJsonPrimitive }?.asInt?.let { r.types.typeOf(it) },
             typeParameters = array(o, "tparams").map { readTypeParameter(it.asJsonObject, owner, module, file, r) },

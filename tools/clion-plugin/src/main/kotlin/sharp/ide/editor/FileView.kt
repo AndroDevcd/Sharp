@@ -13,6 +13,9 @@
  *                for this file are not used, and only what is found by NAME is offered)
  *     text       the text now
  *     map        OffsetMap(snapshot, text): the way between the two texts
+ *     sources    the text the compiler read of ANY file of the run, by its number (null when it is
+ *                not known): what a declaration in another file looks like as it is written - the
+ *                index does not say everything (ParameterShapes)
  *
  *   `placeAt(offset)` is the scope question: which function, class and locals surround the caret.
  *   An offset inside freshly typed text goes through the caret rule (3.6, rule 4) - the start of
@@ -50,8 +53,23 @@ class FileView(
     val file: Int?,
     val snapshot: String?,
     val text: String,
+    private val sources: (Int) -> String? = { null },
 ) {
     val lookup = TypeLookup(index)
+
+    /** What the parameters of a function are besides a name and a type: a default, `...`. */
+    val shapes = ParameterShapes(this)
+
+    private val sourceTexts = HashMap<Int, String?>()
+
+    /** The text the compiler read of file `number` of the run (this file: the snapshot); null when it is not known. */
+    fun sourceOf(number: Int): String? {
+        if (number == file && snapshot != null) return snapshot
+        synchronized(sourceTexts) {
+            if (!sourceTexts.containsKey(number)) sourceTexts[number] = try { sources(number) } catch (_: java.io.IOException) { null }
+            return sourceTexts[number]
+        }
+    }
 
     val map: OffsetMap? = snapshot?.let { OffsetMap(it, text) }
 

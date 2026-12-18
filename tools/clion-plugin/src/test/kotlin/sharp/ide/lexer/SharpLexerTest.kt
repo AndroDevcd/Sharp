@@ -1,6 +1,7 @@
 package sharp.ide.lexer
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -222,5 +223,46 @@ class SharpLexerTest {
             }
             assertEquals("restart at ${token.start}", whole.filter { it.start >= token.start }, rest)
         }
+    }
+
+    // ---------------------------------------------------------------- defaults, names, `...`, `in`
+
+    @Test
+    fun dotsBehindTheTypeOfALastParameter() {
+        assertEquals(
+            listOf("IDENTIFIER[values]", "OPERATOR[:]", "KEYWORD_TYPE[long]", "CONTEXT_KEYWORD[...]", "RPAREN[)]"),
+            kinds("values: long...)"),
+        )
+        assertEquals(listOf("IDENTIFIER[items]", "OPERATOR[:]", "IDENTIFIER[T]", "CONTEXT_KEYWORD[...]"), kinds("items: T..."))
+        // it has the colour of a word of the language, but the features that read tokens do not take it for a name
+        val dots = CodeTokens.scan("values: long...").code.last()
+        assertTrue(dots.isRestMark && !dots.isIdentifier)
+        assertTrue(CodeTokens.scan("values").code.single().isIdentifier)
+    }
+
+    @Test
+    fun inAndNotInAreAnOperatorWordAndItsMark() {
+        assertEquals(listOf("STRING_TEXT[\"@\"]", "OPERATOR[!]", "KEYWORD_OPERATOR[in]", "IDENTIFIER[email]"), kinds("\"@\" !in email"))
+        assertEquals(listOf("IDENTIFIER[n]", "OPERATOR[+]", "INTEGER[1]", "KEYWORD_OPERATOR[in]", "IDENTIFIER[made]"), kinds("n + 1 in made"))
+        assertEquals("`!=` is still one mark", listOf("IDENTIFIER[a]", "OPERATOR[!=]", "IDENTIFIER[b]"), kinds("a != b"))
+        assertEquals("a name that starts with `in` is a name", listOf("OPERATOR[!]", "IDENTIFIER[inside]"), kinds("!inside"))
+    }
+
+    @Test
+    fun aDefaultANamedArgumentAndACompoundStore() {
+        assertEquals(
+            listOf("IDENTIFIER[width]", "OPERATOR[:]", "KEYWORD_TYPE[long]", "OPERATOR[=]", "INTEGER[8]", "COMMA[,]", "IDENTIFIER[with]", "OPERATOR[:]", "KEYWORD_TYPE[char]", "OPERATOR[=]", "CHAR['.']"),
+            kinds("width: long = 8, with: char = '.'"),
+        )
+        assertEquals(
+            "the name of an argument is a plain name",
+            listOf("IDENTIFIER[pad]", "LPAREN[(]", "STRING_TEXT[\"a\"]", "COMMA[,]", "IDENTIFIER[with]", "OPERATOR[:]", "CHAR['*']", "RPAREN[)]"),
+            kinds("pad(\"a\", with: '*')"),
+        )
+        assertEquals(
+            listOf("IDENTIFIER[counts]", "LBRACKET[[]", "IDENTIFIER[word]", "RBRACKET[]]", "OPERATOR[+=]", "INTEGER[1]", "SEMICOLON[;]",
+                "IDENTIFIER[counts]", "LBRACKET[[]", "IDENTIFIER[word]", "RBRACKET[]]", "OPERATOR[++]", "SEMICOLON[;]"),
+            kinds("counts[word] += 1; counts[word]++;"),
+        )
     }
 }

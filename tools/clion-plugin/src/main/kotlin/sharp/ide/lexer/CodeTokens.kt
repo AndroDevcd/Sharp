@@ -19,11 +19,14 @@ import com.intellij.psi.TokenType
 import com.intellij.psi.tree.IElementType
 
 class Tok(val type: IElementType, val start: Int, val end: Int, val text: String) {
-    // (a built-in call and a testing word are still names: they complete, hover and navigate like any other)
-    val isIdentifier: Boolean get() = SharpTokenKinds.NAMES.contains(type)
+    // (a built-in call and a testing word are still names: they complete, hover and navigate like any other;
+    // `...` has the colour of a word of the language but is a mark, not a name)
+    val isIdentifier: Boolean get() = SharpTokenKinds.NAMES.contains(type) && !isRestMark
     fun isKeyword(word: String): Boolean = SharpTokenKinds.KEYWORDS.contains(type) && text == word
     /** An operator or punctuation token with exactly this text. */
     fun isMark(mark: String): Boolean = text == mark && !isIdentifier && !SharpTokenKinds.KEYWORDS.contains(type)
+    /** `...` behind the type of a last parameter (`values: long...`), or C's "and whatever else" in an extern function. */
+    val isRestMark: Boolean get() = type == SharpTokenKinds.CONTEXT_KEYWORD && text == "..."
     val isDot: Boolean get() = type == SharpTokenKinds.DOT
     override fun toString(): String = "$type[$text]"
 }

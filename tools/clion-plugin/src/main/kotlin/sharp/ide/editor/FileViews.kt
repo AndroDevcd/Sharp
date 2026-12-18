@@ -13,12 +13,16 @@
  *     - otherwise none: the run's offsets for this file are not used, and only what can be found
  *       by name is offered.
  *
+ *   The view can also be asked for the text of the run's OTHER files (`FileView.sourceOf`): found
+ *   on disk by the path the compiler wrote, under the same rule of the hash.
+ *
  *   Every answer is "null" rather than an exception: no index yet, a disposed project, an
  *   unreadable file all mean "this feature has nothing to say".
  */
 package sharp.ide.editor
 
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import sharp.ide.index.RunIndex
 import sharp.ide.run.AnalysisService
@@ -42,7 +46,17 @@ object FileViews {
         val path = compilerPath(project, file)
         val number = index.fileByPath[path]
         val snapshot = if (number != null) snapshotOf(service, index, path, number, file) else null
-        return FileView(index, number, snapshot, currentText)
+        return FileView(index, number, snapshot, currentText) { other -> sourceOf(project, service, index, other) }
+    }
+
+    /** The text the compiler saw of file number `number` of the run, found on disk by the path the compiler wrote. */
+    private fun sourceOf(project: Project, service: AnalysisService, index: RunIndex, number: Int): String? {
+        if (project.isDisposed) return null
+        val path = index.fileEntry(number)?.path ?: return null
+        service.snapshots.get(index.run, path)?.let { return it.text }
+        val translator = AnalysisService.translatorFor(SharpApplicationSettings.getInstance().state, project.basePath)
+        val file = LocalFileSystem.getInstance().findFileByPath(translator?.toEditorPath(path) ?: path) ?: return null
+        return snapshotOf(service, index, path, number, file)
     }
 
     /**

@@ -101,7 +101,9 @@ object ImplementMembers {
             }
             .map {
                 val f = it.declaration as FunctionInfo
-                MissingMember(f.name, it.signature ?: f.signature, it.declaredIn.name, it.declaredIn.id, isBodyLess(view, f, it))
+                // (written as declared above: `values: long...` stays `...`; the defaults are not written again -
+                // an override has those of the function it implements, E0522)
+                MissingMember(f.name, view.shapes.signature(f, it.signature ?: f.signature, defaults = false), it.declaredIn.name, it.declaredIn.id, isBodyLess(view, f, it))
             }
 
     // (a compiler older than 0.5.15 does not say which functions have no body: then every function of an interface counts)

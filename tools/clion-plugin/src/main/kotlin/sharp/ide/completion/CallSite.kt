@@ -11,6 +11,12 @@
  *       owner.add(first, sec|ond)      the call `add`, argument 1
  *       new book(|                     the call `book` (a constructor), argument 0
  *
+ *   An argument may be given by the NAME of its parameter (`name: value`, after the ones given by
+ *   position): then the name says which parameter the caret is in, not the number.
+ *
+ *       pad("a", with: '*|')           the call `pad`, the argument for `with`
+ *       pad("a", width: 3, |           after a named one every argument is named: none yet
+ *
  *   And how far the call has got (`shapeOf`): is its `)` written, and how many arguments are there?
  *   That says whether a call is finished - the hint comes back to one that is not (CallHintOnReturn).
  */
@@ -20,7 +26,23 @@ import sharp.ide.lexer.CodeTokens
 import sharp.ide.lexer.SharpTokenKinds
 
 /** The call the caret is in: `code[parenIndex]` is its `(`, `code[nameIndex]` the name before it. */
-class CallSiteInfo(val parenIndex: Int, val nameIndex: Int, val argumentIndex: Int, val parenOffset: Int)
+class CallSiteInfo(
+    val parenIndex: Int, val nameIndex: Int, val argumentIndex: Int, val parenOffset: Int,
+    /** The name each argument of the call is written with, in order (`with` of `with: '*'`); null for one given by position. */
+    val argumentNames: List<String?> = emptyList(),
+) {
+    /** The parameter the argument at the caret is written for by name; null when it is given by position. */
+    val argumentName: String? get() = argumentNames.getOrNull(argumentIndex)
+
+    /** How many arguments before the caret's are given by position. */
+    val positionalBefore: Int get() = argumentNames.take(argumentIndex).count { it == null }
+
+    /** An argument before the caret's has a name: from there on every argument is written with one. */
+    val afterNamed: Boolean get() = argumentNames.take(argumentIndex).any { it != null }
+
+    /** The names the call's OTHER arguments are written with. */
+    val otherNames: List<String> get() = argumentNames.filterIndexed { i, name -> i != argumentIndex && name != null }.filterNotNull()
+}
 
 /** How far a call is written: is its `)` there, and how many arguments stand between the parentheses (an empty place is none). */
 class CallShape(val closed: Boolean, val arguments: Int)
@@ -102,6 +124,34 @@ object CallSite {
         }
         val name = code.getOrNull(nameIndex) ?: return null
         if (!name.isIdentifier || name.text in notCalls) return null
-        return CallSiteInfo(paren, nameIndex, commas, code[paren].start)
+        return CallSiteInfo(paren, nameIndex, commas, code[paren].start, argumentNames(code, paren))
+    }
+
+    /**
+     * The name of each argument written after `code[paren]`, up to the call's `)` (or where the statement
+     * ends without one): `("a", with: '*', width: 4)` gives null, `with`, `width`. An argument has a name
+     * when it starts with a name and a `:` - `c ? a : b` starts with neither.
+     */
+    fun argumentNames(code: List<sharp.ide.lexer.Tok>, paren: Int): List<String?> {
+        val names = ArrayList<String?>()
+        var depth = 0
+        var first = true                 // the next token starts an argument
+        var i = paren + 1
+        while (i < code.size) {
+            val t = code[i]
+            // (a `,` right here is an empty place, `f(a, , b)`: it still counts)
+            if (first && t.type != SharpTokenKinds.RPAREN && t.type != SharpTokenKinds.RBRACE && t.type != SharpTokenKinds.SEMICOLON) {
+                names.add(if (t.isIdentifier && code.getOrNull(i + 1)?.isMark(":") == true) t.text else null)
+                first = false
+            }
+            when (t.type) {
+                SharpTokenKinds.LPAREN, SharpTokenKinds.LBRACKET, SharpTokenKinds.LBRACE -> depth++
+                SharpTokenKinds.RPAREN, SharpTokenKinds.RBRACKET, SharpTokenKinds.RBRACE -> { if (depth == 0) return names; depth-- }
+                SharpTokenKinds.SEMICOLON -> if (depth == 0) return names
+                SharpTokenKinds.COMMA -> if (depth == 0) first = true
+            }
+            i++
+        }
+        return names
     }
 }
