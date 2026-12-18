@@ -21,6 +21,7 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+- A release now stops before anything is built when the change list's section below it was never published (a build that failed, a version only tagged): the release page shows one section, so that section has to be merged into the new one first.
 
 ##### Version 0.7.15 (December 18, 2026)
     # Language
