@@ -67,7 +67,6 @@ public:
     void p_subtract(PReg to, PReg left, PReg right) override;
     void p_shift_right(PReg r, int bits) override;
     void p_low_bits(PReg r, int bits) override;
-    void p_multiply(PReg r, uint32_t by) override;
     void p_jump_if_zero(PReg r, int label) override;
     void p_jump_if_not_zero(PReg r, int label) override;
     void p_jump_if(PReg left, PReg right, PCond how, int label) override;
