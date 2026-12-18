@@ -1,0 +1,305 @@
+mod main;
+
+// output:
+// 12 2 35 5 7 2 28 1
+// 17 -3 70 3 15 6 14 3 3 1
+// 2 1 0.75 3 7 1 4
+// -56 200 -25536 40000 -1294967296 3000000000
+// 1 1
+// 1298
+// 20 7 3 -5 4294967291 9
+// 41 7 true 12
+// true true
+// 20 0 -1 30
+// 1 -1 1
+// 77 77
+// 8 3
+// 99 yes
+
+/*
+ * Every instruction of the VM can be written in an `asm` block (doc/codegen.md 6.17): here the ones the
+ * first compiler did not have - the slot forms, the jumps on a slot and on a small number, the tables,
+ * the packed fields - each with operands that NAME what they are about:
+ *
+ *      add_s [r], [a], [b]             locals: the compiler puts in their slots
+ *      getf_s [r], [p], $point[x]      a field: the compiler puts in where it packed it, and its size
+ *      jlt_k [a], 7, @done, false      a label, and the sense (jump when the test does NOT hold)
+ *      jtab_s [n], 1, @one, @two       a table: as many labels as written
+ */
+
+class point {
+    x : int = 0;
+    y : int = 0;
+    flag : bool = false;
+    total : long = 0;
+    next : point?;
+}
+
+localized counter : long = 0;
+
+def ninety_nine() : long {
+    v : long = 99;
+    asm {
+        returnval_s [v]
+        ret 0
+    }
+    return 0;
+}
+
+def the_text() : string {
+    v : string = "yes";
+    asm {
+        returnobj_s [v]
+        ret 0
+    }
+    return "no";
+}
+
+def main() {
+    a : long = 7;
+    b : long = 5;
+    two : long = 2;
+    r : long = 0;
+
+    // whole numbers, slot to slot
+    r1 : long = 0; r2 : long = 0; r3 : long = 0; r4 : long = 0; r5 : long = 0; r6 : long = 0; r7 : long = 0; r8 : long = 0;
+    asm {
+        add_s [r1], [a], [b]
+        sub_s [r2], [a], [b]
+        mul_s [r3], [a], [b]
+        and_s [r4], [a], [b]
+        or_s [r5], [a], [b]
+        xor_s [r6], [a], [b]
+        shl_s [r7], [a], [two]
+        shr_s [r8], [a], [two]
+    }
+    println("" + r1 + " " + r2 + " " + r3 + " " + r4 + " " + r5 + " " + r6 + " " + r7 + " " + r8);
+
+    // a number in the instruction
+    k1 : long = 0; k2 : long = 0; k3 : long = 0; k4 : long = 0; k5 : long = 0; k6 : long = 0; k7 : long = 0; k8 : long = 0;
+    k9 : long = 0; k10 : long = 0;
+    asm {
+        iadd_s [k1], [a], 10
+        isub_s [k2], [a], 10
+        imul_s [k3], [a], 10
+        iand_s [k4], [a], 3
+        ior_s [k5], [a], 8
+        ixor_s [k6], [a], 1
+        ishl_s [k7], [a], 1
+        ishr_s [k8], [a], 1
+        idiv_s [k9], [a], 2
+        imod_s [k10], [a], 2
+    }
+    println("" + k1 + " " + k2 + " " + k3 + " " + k4 + " " + k5 + " " + k6 + " " + k7 + " " + k8 + " " + k9 + " " + k10);
+
+    // decimals, and the conversions
+    x : double = 1.5;
+    y : double = 0.5;
+    sixteen : double = 16;
+    d1 : double = 0; d2 : double = 0; d3 : double = 0; d4 : double = 0; d5 : double = 0; d7 : double = 0;
+    w6 : long = 0;
+    asm {
+        dadd_s [d1], [x], [y]
+        dsub_s [d2], [x], [y]
+        dmul_s [d3], [x], [y]
+        ddiv_s [d4], [x], [y]
+        i2d_s [d5], [a]
+        d2i_s [w6], [x]
+        dmath_s [d7], [sixteen], 0xe
+    }
+    println("" + d1 + " " + d2 + " " + d3 + " " + d4 + " " + d5 + " " + w6 + " " + d7);
+
+    // cut to a width, with and without the sign
+    m200 : long = 200; m40k : long = 40000; m3g : long = 3000000000;
+    c1 : long = 0; c2 : long = 0; c3 : long = 0; c4 : long = 0; c5 : long = 0; c6 : long = 0;
+    asm {
+        mov8_s [c1], [m200]
+        movu8_s [c2], [m200]
+        mov16_s [c3], [m40k]
+        movu16_s [c4], [m40k]
+        mov32_s [c5], [m3g]
+        movu32_s [c6], [m3g]
+    }
+    println("" + c1 + " " + c2 + " " + c3 + " " + c4 + " " + c5 + " " + c6);
+
+    // tests on one slot
+    zero : long = 0;
+    nothing : point? = null;
+    n1 : long = 0; n2 : long = 0;
+    asm {
+        not_s [n1], [zero]
+        isnull_s [n2], [nothing]
+    }
+    println("" + n1 + " " + n2);
+
+    // jumps: on two slots, on a slot and a number, on one slot; `, false` jumps when the test does not hold
+    asm {
+        jlt_s [b], [a], @skip1
+        iadd_s [r], [r], 1
+    .skip1:
+        jgt_s [b], [a], @skip2
+        iadd_s [r], [r], 2
+    .skip2:
+        jlt_s [a], [b], @skip3, false
+        iadd_s [r], [r], 4
+    .skip3:
+        jeq_k [a], 7, @skip4
+        iadd_s [r], [r], 8
+    .skip4:
+        jlt_k [a], -3, @skip5
+        iadd_s [r], [r], 16
+    .skip5:
+        djlt_s [y], [x], @skip6
+        iadd_s [r], [r], 32
+    .skip6:
+        djgt_k [x], 1, @skip7
+        iadd_s [r], [r], 64
+    .skip7:
+        jnz_s [a], @skip8
+        iadd_s [r], [r], 128
+    .skip8:
+        jz_s [a], @skip9
+        iadd_s [r], [r], 256
+    .skip9:
+        jnull_s [nothing], @skip10
+        iadd_s [r], [r], 512
+    .skip10:
+        jnull_s [nothing], @skip11, false
+        iadd_s [r], [r], 1024
+    .skip11:
+        nop
+    }
+    println(r);
+
+    // arrays
+    numbers : long[] = new long[] { 10, 20, 30 };
+    ints : int[] = { 0 - 5, 6 };
+    one : long = 1;
+    nine : long = 9;
+    e1 : long = 0; e3 : long = 0; e4 : long = 0; e5 : long = 0; e6 : long = 0;
+    asm {
+        aload64_s [e1], [numbers], [one]
+        astore64_s [numbers], [one], [a]
+        sizeof_s [e3], [numbers]
+        aload32_s [e4], [ints], [zero]
+        aloadu32_s [e5], [ints], [zero]
+        astore32_s [ints], [one], [nine]
+        aload32_s [e6], [ints], [one]
+    }
+    println("" + e1 + " " + numbers[1] + " " + e3 + " " + e4 + " " + e5 + " " + e6);
+
+    // fields: named, wherever the compiler packed them
+    p := new point();
+    p.x = 41;
+    p.total = 12;
+    f1 : long = 0; f4 : long = 0;
+    asm {
+        getf_s [f1], [p], $point[x]
+        putf_s [p], $point[y], [a]
+        putf_s [p], $point[flag], [one]
+        getf_s [f4], [p], $point[total]
+    }
+    println("" + f1 + " " + p.y + " " + p.flag + " " + f4);
+
+    // reference fields and references in slots
+    q := new point();
+    first : point? = null;
+    copy : point? = null;
+    asm {
+        putobj_s [p], $point[next], [q]
+        getobj_s [first], [p], $point[next]
+        movobj_s [copy], [first]
+    }
+    println("" + (first == q) + " " + (copy == q));
+
+    // tables: a jump for each value, and a number for each value
+    n : long = 2;
+    t1 : long = 0;
+    asm {
+        jtab_s [n], 1, @one, @two, @three
+        movi ebx, 0
+        smovr2 [t1], ebx
+        jmp @out
+    .one:
+        movi ebx, 10
+        smovr2 [t1], ebx
+        jmp @out
+    .two:
+        movi ebx, 20
+        smovr2 [t1], ebx
+        jmp @out
+    .three:
+        movi ebx, 30
+        smovr2 [t1], ebx
+    .out:
+        nop
+    }
+    far : long = 9;
+    t2 : long = 0;
+    t3 : long = 0;
+    t4 : long = 0;
+    three : long = 3;
+    asm {
+        jtab_s [far], 1, @a1, @a2
+        jmp @a3
+    .a1:
+        nop
+    .a2:
+        movi ebx, 5
+        smovr2 [t2], ebx
+    .a3:
+        vtab_s [t3], [far], 1, -1, 10, 20, 30
+        vtab_s [t4], [three], 1, -1, 10, 20, 30
+    }
+    println("" + t1 + " " + t2 + " " + t3 + " " + t4);
+
+    // classes: what `is` asks, and the number of an object's class
+    same : long = 0;
+    none : long = 0;
+    is_point : long = 0;
+    c_p : long = 0;
+    c_q : long = 0;
+    asm {
+        classof_s [c_p], [p]
+        classof_s [c_q], [q]
+        classof_s [none], [nothing]
+        movl [p]
+        is ebx, $point
+        smovr2 [is_point], ebx
+    }
+    if(c_p == c_q) { same = 1; }
+    println("" + same + " " + none + " " + is_point);
+
+    // a `localized` variable: a slot of every fiber
+    from_slot : long = 0;
+    asm {
+        movi ebx, 77
+        mov_abs [counter]
+        movi ebx, 0
+        load_abs [counter]
+        smovr2 [from_slot], ebx
+    }
+    println("" + counter + " " + from_slot);
+
+    // registers: a whole-number division and a power
+    q8 : long = 0;
+    p3 : double = 0;
+    asm {
+        movi ebx, 17
+        movi ecx, 2
+        wdiv egx, ebx, ecx
+        smovr2 [q8], egx
+        smovr4 [q8], [q8]
+    }
+    asm {
+        movi ebx, 2
+        i2d ebx, ebx
+        movi ecx, 3
+        i2d ecx, ecx
+        dexp egx, ebx, ecx
+        smovr2 [p3], egx
+    }
+    println("" + q8 + " " + (p3 == 8 ? 3 : 0));
+
+    println("" + ninety_nine() + " " + the_text());
+}

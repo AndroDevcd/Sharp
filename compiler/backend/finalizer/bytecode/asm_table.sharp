@@ -3,7 +3,8 @@ mod backend.finalizer.bytecode;
 import (
     std.io,
     backend.types.declarations,
-    backend.finalizer.ir
+    backend.finalizer.ir,
+    backend.finalizer.layout
 )
 
 /**
@@ -25,6 +26,17 @@ import (
  *
  *      forms   E   no operand          D   a               C   a, b            B   a, b, c
  *              DK  a, raw word         EK  raw word        DEL invoke_delegate: function, count, static
+ *              BK  a, b, c, raw word (iadd_s d, a; k)
+ *              BJ  a, b, c, raw word: a jump on slots; c is the sense, 1 when it is left out
+ *              BF  a, b, c with a number field in the position the last number names (0 - 2):
+ *                  the field counted in its own size, its kind where the signs would be (class_b_field)
+ *              JT  jtab_s: the slot, the lowest value, then a `jmp` for each label written
+ *              VT  vtab_s: the result, the slot, the lowest value, the other, then a number for each
+ *              (`f` for an operand: none is written there, so the field is 0)
+ *
+ * A field written as an operand comes here as the compiler placed it (layout/field_packing.sharp,
+ * generation/statements/assembly.sharp): getf / putf / getf_s / putf_s get its offset * 8 + kind,
+ * getobj_s / putobj_s the word it is in, movn the byte it starts at. Nobody writes an offset.
  *
  * The mapping was read from the C++ compiler: the operand order of
  * `compile_asm_instruction` (compiler/functions/statements/asm_statement.cpp),
@@ -184,6 +196,58 @@ def build_asm_specs() {
     add_spec("dceil", "f3 C 0 1");          add_spec("dabs", "f4 C 0 1");
     add_spec("dmath", "f5 B 0 1 2");
     add_spec("strhash", "fd C 0 1");        add_spec("streq", "fe B 0 1 2");
+
+    // ---- every other instruction of the VM (their written operands: asm_instructions.sharp)
+    add_spec("ill", "ff E");
+    add_spec("dexp", "74 B 1 2 0");         add_spec("wdiv", "f7 B 1 2 0");
+    add_spec("is", "75 DK 0 1");
+    add_spec("mov_abs", "76 D 0");          add_spec("load_abs", "77 D 0");
+    add_spec("smovr4", "78 DK 0 1");
+    add_spec("add_s", "a4 B 0 1 2");        add_spec("sub_s", "a5 B 0 1 2");
+    add_spec("mul_s", "a6 B 0 1 2");        add_spec("and_s", "a7 B 0 1 2");
+    add_spec("or_s", "a8 B 0 1 2");         add_spec("xor_s", "a9 B 0 1 2");
+    add_spec("shl_s", "aa B 0 1 2");        add_spec("shr_s", "ab B 0 1 2");
+    add_spec("dadd_s", "ac B 0 1 2");       add_spec("dsub_s", "ad B 0 1 2");
+    add_spec("dmul_s", "ae B 0 1 2");       add_spec("ddiv_s", "af B 0 1 2");
+    add_spec("i2d_s", "b0 B 0 1");          add_spec("d2i_s", "b1 B 0 1");
+    add_spec("jlt_s", "b2 BJ 0 1 3 2");     add_spec("jgt_s", "b3 BJ 0 1 3 2");
+    add_spec("jle_s", "b4 BJ 0 1 3 2");     add_spec("jge_s", "b5 BJ 0 1 3 2");
+    add_spec("jeq_s", "b6 BJ 0 1 3 2");     add_spec("jne_s", "b7 BJ 0 1 3 2");
+    add_spec("djlt_s", "b8 BJ 0 1 3 2");    add_spec("djgt_s", "b9 BJ 0 1 3 2");
+    add_spec("djle_s", "ba BJ 0 1 3 2");    add_spec("djge_s", "bb BJ 0 1 3 2");
+    add_spec("djeq_s", "bc BJ 0 1 3 2");    add_spec("djne_s", "bd BJ 0 1 3 2");
+    add_spec("aload8_s", "be B 0 1 2");     add_spec("aloadu8_s", "bf B 0 1 2");
+    add_spec("aload16_s", "c0 B 0 1 2");    add_spec("aloadu16_s", "c1 B 0 1 2");
+    add_spec("aload32_s", "c2 B 0 1 2");    add_spec("aloadu32_s", "c3 B 0 1 2");
+    add_spec("aload64_s", "c4 B 0 1 2");
+    add_spec("astore8_s", "c5 B 0 1 2");    add_spec("astore16_s", "c6 B 0 1 2");
+    add_spec("astore32_s", "c7 B 0 1 2");   add_spec("astore64_s", "c8 B 0 1 2");
+    add_spec("getf_s", "c9 BF 0 1 2 2");    add_spec("putf_s", "ca BF 0 1 2 1");
+    add_spec("sizeof_s", "cb B 0 1");       add_spec("agetobj_s", "cc B 0 1 2");
+    add_spec("getobj_s", "cd B 0 1 2");
+    add_spec("jnz_s", "ce DK 0 1");         add_spec("jz_s", "cf DK 0 1");
+    add_spec("jnull_s", "d0 BJ 0 f 2 1");
+    add_spec("isnull_s", "d1 B 0 1");       add_spec("not_s", "d2 B 0 1");
+    add_spec("mov8_s", "d3 B 0 1");         add_spec("mov16_s", "d4 B 0 1");
+    add_spec("mov32_s", "d5 B 0 1");        add_spec("movu8_s", "d6 B 0 1");
+    add_spec("movu16_s", "d7 B 0 1");       add_spec("movu32_s", "d8 B 0 1");
+    add_spec("returnval_s", "d9 D 0");      add_spec("returnobj_s", "da D 0");
+    add_spec("iadd_s", "db BK 0 1 f 2");    add_spec("isub_s", "dc BK 0 1 f 2");
+    add_spec("imul_s", "dd BK 0 1 f 2");
+    add_spec("putobj_s", "de B 0 1 2");     add_spec("movobj_s", "df B 0 1");
+    add_spec("iand_s", "e0 BK 0 1 f 2");    add_spec("ior_s", "e1 BK 0 1 f 2");
+    add_spec("ixor_s", "e2 BK 0 1 f 2");    add_spec("ishl_s", "e3 BK 0 1 f 2");
+    add_spec("ishr_s", "e4 BK 0 1 f 2");
+    add_spec("jlt_k", "e5 BJ 0 1 3 2");     add_spec("jgt_k", "e6 BJ 0 1 3 2");
+    add_spec("jle_k", "e7 BJ 0 1 3 2");     add_spec("jge_k", "e8 BJ 0 1 3 2");
+    add_spec("jeq_k", "e9 BJ 0 1 3 2");     add_spec("jne_k", "ea BJ 0 1 3 2");
+    add_spec("djlt_k", "eb BJ 0 1 3 2");    add_spec("djgt_k", "ec BJ 0 1 3 2");
+    add_spec("djle_k", "ed BJ 0 1 3 2");    add_spec("djge_k", "ee BJ 0 1 3 2");
+    add_spec("djeq_k", "ef BJ 0 1 3 2");    add_spec("djne_k", "f0 BJ 0 1 3 2");
+    add_spec("dmath_s", "f6 B 0 1 2");
+    add_spec("jtab_s", "f8 JT 0 1");        add_spec("classof_s", "f9 DK 0 1");
+    add_spec("vtab_s", "fa VT 0 1 2 3");
+    add_spec("idiv_s", "fb BK 0 1 f 2");    add_spec("imod_s", "fc BK 0 1 f 2");
 }
 
 /**
@@ -219,6 +283,54 @@ def emit_asm(out: code_emitter, spec: asm_spec, values: number_list) {
     }
     if(form == "EK") {
         out.e_and_raw(op, operand_value(values, spec.fields, 0));
+        return;
+    }
+    if(form == "BK" || form == "BJ") {
+        c : long = operand_value(values, spec.fields, 2);
+        if(form == "BJ") {
+            // the sense: jump when the test holds (1), or when it does not (`, false`); left out, 1
+            c = 1;
+            sense_at : long = spec.fields.at(2);
+            if(sense_at < values.count && values.at(sense_at) == 0) { c = 0; }
+        }
+        out.class_b(op, operand_value(values, spec.fields, 0), operand_value(values, spec.fields, 1), c);
+        out.raw(operand_value(values, spec.fields, 3));
+        return;
+    }
+    if(form == "BF") {
+        // the number field in one of the three positions: its place (offset * 8 + kind) becomes the field
+        // counted in its own size, with the kind where the signs would be (encoding.sharp)
+        at : long = spec.fields.at(3);
+        place : long = operand_value(values, spec.fields, at);
+        kind : long = place & 7;
+        units : long = (place >> 3) / field_size(kind);
+        a : long = operand_value(values, spec.fields, 0);
+        b : long = operand_value(values, spec.fields, 1);
+        c : long = operand_value(values, spec.fields, 2);
+        if(at == 0) { a = units; } else if(at == 1) { b = units; } else { c = units; }
+        out.class_b_field(op, a, b, c, kind);
+        return;
+    }
+    if(form == "JT") {
+        // jtab_s: the slot, the lowest value, how many follow, then a `jmp` for each (runtime/opcode/opcode.h)
+        out.class_d(op, operand_value(values, spec.fields, 0));
+        out.raw(operand_value(values, spec.fields, 1));
+        out.raw(values.count - 2);
+        for(i : long = 2; i < values.count; i++) { out.class_d(OP_JMP, values.at(i)); }
+        return;
+    }
+    if(form == "VT") {
+        // vtab_s: the result; the slot, the lowest value, how many, the other; then a `nop` holding each number
+        out.class_d(op, operand_value(values, spec.fields, 0));
+        out.raw(operand_value(values, spec.fields, 1));
+        out.raw(operand_value(values, spec.fields, 2));
+        out.raw(values.count - 4);
+        out.raw(operand_value(values, spec.fields, 3));
+        for(i : long = 4; i < values.count; i++) {
+            word : long = OP_NOP | ((values.at(i) & 0xffffff) << 8);
+            if(word > 2147483647) { word = word - 4294967296; }
+            out.raw(word);
+        }
         return;
     }
     // DEL: invoke_delegate function, argument count, static

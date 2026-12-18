@@ -2288,10 +2288,36 @@ its value never runs - the same in the C++-built program
   number, a number as is, a text as a string-table index, `@label` the pc of
   the block's label (plus its offset, `@label+2`), `[local]` the variable's
   slot (a local that has none - captured by a lambda, or `localized` - is
-  refused by analysis: `E0925`, backend.md 7.21), `[field]` / `$C[field]` the field's slot, `$C[function]` /
-  `$m#__srt_global[name]` the function's address, `$C` the class's address.
-  The operand order per mnemonic is the C++ compiler's
-  (`asm_statement.cpp`). A label is an `IR label`.
+  refused by analysis: `E0925`, backend.md 7.21), `[field]` / `$C[field]` the field where the compiler
+  placed it (3.12), in the form the instruction takes - `getf` / `putf` / `getf_s` / `putf_s` its offset
+  and kind, `getobj_s` / `putobj_s` the word it is in, `movn` the byte it starts at - so no offset is
+  ever written by hand, `$C[function]` / `$m#__srt_global[name]` the function's address, `$C` the
+  class's address. The operand order per mnemonic is the C++ compiler's (`asm_statement.cpp`). A label
+  is an `IR label`.
+
+  EVERY instruction of the VM can be written (`ill` included). Those the first compiler did not have
+  take their operands in the order the language would - the result first - and each operand says what
+  it must be (asm_instructions.sharp; anything else is `E0927`):
+
+  | written | instructions |
+  |---|---|
+  | `[d], [a], [b]` (locals) | `add_s` `sub_s` `mul_s` `and_s` `or_s` `xor_s` `shl_s` `shr_s` `dadd_s` `dsub_s` `dmul_s` `ddiv_s` |
+  | `[d], [a]` | `i2d_s` `d2i_s` `sizeof_s` `isnull_s` `not_s` `mov8_s` `mov16_s` `mov32_s` `movu8_s` `movu16_s` `movu32_s` `movobj_s` `classof_s` `smovr4` |
+  | `[d], [a], k` (a number) | `iadd_s` `isub_s` `imul_s` `iand_s` `ior_s` `ixor_s` `ishl_s` `ishr_s` `idiv_s` `imod_s` `dmath_s` (k: the function) |
+  | `[d], [array], [i]` / `[array], [i], [v]` | `aload8_s` ... `aload64_s` `agetobj_s` / `astore8_s` ... `astore64_s` |
+  | `[d], [object], $C[field]` / `[object], $C[field], [v]` | `getf_s` `getobj_s` / `putf_s` `putobj_s` (a number field, a reference field) |
+  | `[a], [b], @label` (`, false`: jump when the test does not hold) | `jlt_s` ... `jne_s` `djlt_s` ... `djne_s` |
+  | `[a], k, @label` (k from -127 to 127; `, false` as above) | `jlt_k` ... `jne_k` `djlt_k` ... `djne_k` |
+  | `[a], @label` | `jnz_s` `jz_s`; `jnull_s` (`, false`: when it is not null) |
+  | `[a]` | `returnval_s` `returnobj_s` (then `ret 0`) |
+  | `[n], low, @l0, @l1 ...` | `jtab_s`: a jump for each value from `low`, the rest falls through |
+  | `[d], [n], low, other, v0, v1 ...` | `vtab_s`: a number for each value from `low`, `other` for the rest |
+  | `result, a, b` (registers) | `wdiv` (whole numbers), `dexp` (a power) |
+  | `register, $C` | `is` (the object `ptr` points at) |
+  | `[localized]` | `mov_abs` `load_abs` (the fiber's slot, from / to `ebx`) |
+
+  The slot forms reach slots 0 to 127; a block in a function with more slots uses the older forms
+  (a slot out of reach is `E0972` where the instruction is written into the file).
 - **natives**: a `native` function has no code (kind 7, flag native, code size
   0); calls use `invoke_delegate f, argc, 1` (6.6). The C++ compiler also
   writes C++ glue files for natives with `-nativedir` (`native_generator.cpp`);

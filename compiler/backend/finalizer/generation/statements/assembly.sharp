@@ -22,7 +22,7 @@ import (
  *      "text"                  the text's number in the string table
  *      @again                  the label (its pc is filled in by the bytecode step)
  *      [count]                 a local's slot in this frame
- *      [total], $c[total]      a field's slot
+ *      [total], $c[total]      a field: where the compiler placed it, as the instruction takes it
  *      [run], $c[run]          a function's address
  *      $thread                 a class's address
  *
@@ -104,10 +104,14 @@ def operand_number(g: generator, operand: bound_asm_operand, at: bound_asm_instr
         field := operand.field!!;
         if(field.address < 0) { g.stop("an asm operand naming a field that is not kept", at.unit, at.node); }
         if(field.offset < 0) { return field.address; }          // a `localized` field: its fiber slot
-        // where the field is in its object (field_packing.sharp): getf / putf take its offset and kind,
-        // every other instruction (movn) the byte it starts at
+        // where the field is in its object (field_packing.sharp): getf / putf / getf_s / putf_s take its
+        // offset and kind (asm_table.sharp turns them into what the slot forms hold), getobj_s / putobj_s
+        // the word it is in, every other instruction (movn) the byte it starts at
         mnemonic : string = lower_case(at.mnemonic);
-        if(mnemonic == "getf" || mnemonic == "putf") { return field.offset * 8 + field.field_kind; }
+        if(mnemonic == "getf" || mnemonic == "putf" || mnemonic == "getf_s" || mnemonic == "putf_s") {
+            return field.offset * 8 + field.field_kind;
+        }
+        if(mnemonic == "getobj_s" || mnemonic == "putobj_s") { return field.offset / 8; }
         return field.offset;
     }
     if(kind == ASM_FUNCTION) {

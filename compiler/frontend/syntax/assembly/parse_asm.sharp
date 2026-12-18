@@ -128,14 +128,20 @@ def parse_asm_instruction(p: parse_state, parent: long) {
 
     wanted : char[]? = operands!!.data;
     count : long = sizeof(wanted);
-    for(i : long = 0; i < count; i++) {
+    repeats : bool = count > 0 && wanted!![count - 1] == '*';      // the letter before it, as often as written
+    if(repeats) { count--; }
+    i : long = 0;
+    while(i < count || (repeats && p.at(P_COMMA))) {
+        letter : long = wanted!![i < count ? i : count - 1];
+        optional : bool = letter >= 'a' && letter <= 'z';
+        if(optional) { letter = letter - 32; }
         if(i > 0 && p.accept(P_COMMA) == 0) {
+            if(optional) { return; }                // left out, with its comma
             p.missing(P_COMMA, "`,` between the operands")
              .with_note("`" + name + "` takes " + describe_operands(operands!!));
             return;
         }
 
-        letter : long = wanted!![i];
         ok : long = 0;
         if(letter == 'R') { ok = parse_asm_register(p, instruction); }
         else if(letter == 'L') { ok = parse_asm_plain_literal(p, instruction); }
@@ -147,6 +153,7 @@ def parse_asm_instruction(p: parse_state, parent: long) {
              .with_label("expected " + describe_operand(letter));
             return;
         }
+        i++;
     }
 
     // pushl 12, 13: one operand more than the instruction has
@@ -159,8 +166,11 @@ def parse_asm_instruction(p: parse_state, parent: long) {
 
 /** "a register and an operand", "nothing" ... for messages */
 def describe_operands(operands: string) : string {
-    count : long = sizeof(operands.data);
+    letters : char[] = operands.data!!;
+    count : long = sizeof(letters);
     if(count == 0) { return "no operands"; }
+    repeats : bool = letters[count - 1] == '*';
+    if(repeats) { count--; }
 
     text := new string_builder("");
     for(i : long = 0; i < count; i++) {
@@ -168,14 +178,24 @@ def describe_operands(operands: string) : string {
             if(i == count - 1) { text.append(" and "); }
             else { text.append(", "); }
         }
-        text.append(describe_operand(operands.data!![i]));
+        letter : long = letters[i];
+        if(letter >= 'a' && letter <= 'z') { text.append("(if wanted) " + describe_operand(letter - 32)); }
+        else { text.append(describe_operand(letter)); }
     }
+    if(repeats) { text.append(", as many as wanted"); }
     return text.build();
 }
 
 def describe_operand(letter: long) : string {
     if(letter == 'R') { return "a register"; }
     if(letter == 'L') { return "a literal"; }
+    if(letter == 'S') { return "a local variable ([name])"; }
+    if(letter == 'F') { return "a number field ([name] or $$type[name])"; }
+    if(letter == 'O') { return "a reference field ([name] or $$type[name])"; }
+    if(letter == 'J') { return "a label (@name)"; }
+    if(letter == 'K') { return "a number from -127 to 127"; }
+    if(letter == 'N') { return "a number"; }
+    if(letter == 'C') { return "a class ($$type)"; }
     return "a value (a literal, @label, [name] or $$type)";      // $$: one dollar sign in the text
 }
 
