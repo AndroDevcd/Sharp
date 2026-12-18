@@ -45,16 +45,67 @@ def arguments_of(context: analysis_context, node: long) : list<call_argument> {
         kind : long = tree.kinds!![child];
         if(kind == N_ARGUMENTS) {
             argument : long = tree.first_child!![child];
+            named : long = 0;
             while(argument >= 0) {
-                found.add(argument_at(context, argument));
+                if(tree.kinds!![argument] == N_NAMED_ARGUMENT) {
+                    // pad: '0' - the value is the node's child, the name its token
+                    one := argument_at(context, tree.first_child!![argument]);
+                    one.name = node_text(context.unit, argument);
+                    found.add(one);
+                    named = 1;
+                } else {
+                    if(named == 1) {
+                        // reported: the call then fails without a second message (has_error_argument)
+                        report_value_after_named(context, argument);
+                        found.add(new call_argument(new bound_error(context.unit, argument, context.session.types.error_type), argument));
+                    } else {
+                        found.add(argument_at(context, argument));
+                    }
+                }
                 argument = tree.next_sibling!![argument];
             }
         } else if(kind == N_LAMBDA && child != tree.first_child!![node]) {
-            found.add(argument_at(context, child));     // the trailing lambda
+            trailing := argument_at(context, child);     // the trailing lambda
+            trailing.is_trailing = 1;
+            found.add(trailing);
         }
         child = tree.next_sibling!![child];
     }
     return found;
+}
+
+/** E0521: `f(pad: '0', 8)` - once a value is named, the ones after it say their parameter too */
+def report_value_after_named(context: analysis_context, node: long) {
+    d := problem_over(context, "E0521", "a value without a name after a named one", node);
+    d.with_label("which parameter is this for?");
+    d.with_note("values given by position come first; after the first `name: value` every value is given by name");
+    d.with_help("write it as `name: " + source_text_of(context, node) + "`, or move it in front of the named values");
+    report(context, d);
+}
+
+/**
+ * The values of a call in the order of the chosen function's parameters,
+ * each converted to its parameter: the arguments as they were given, and for
+ * a parameter the call leaves out its default (default_values.sharp).
+ */
+def ordered_arguments(context: analysis_context, chosen: call_candidate, arguments: list<call_argument>, node: long) : list<bound_expression> {
+    function : sharp_function = chosen.function;
+    values := new list<bound_expression>();
+    if(chosen.laid_out == 0) {
+        for(i : long = 0; i < arguments.size(); i++) {
+            values.add(argument_for(context, arguments.at(i), chosen.conversions.at(i), function.parameters.at(i).value_type, i, function.name));
+        }
+        return values;
+    }
+    for(at : long = 0; at < function.parameters.size(); at++) {
+        i : long = chosen.argument_index(at, arguments.size());
+        if(i < 0) {
+            values.add(default_value_of(context, function, at, node));
+        } else {
+            values.add(argument_for(context, arguments.at(i), chosen.conversions.at(i), function.parameters.at(at).value_type, at, function.name));
+        }
+    }
+    return values;
 }
 
 /**

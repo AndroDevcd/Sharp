@@ -45,6 +45,7 @@ const N_CONSTRUCTOR     : long = 23;  // name(...) { }     children: [N_MODIFIER
 const N_INIT            : long = 24;  // init { }          children: [N_MODIFIERS] [N_PARAMETERS] [N_BASE_CALL] body
 const N_PARAMETERS      : long = 25;  // (a: int, b: int)  children: N_PARAMETER...
 const N_PARAMETER       : long = 26;  // token: the name (or the first token of the type when unnamed). children: [type]
+                                        //   [N_INITIALIZER]: `pad: char = ' '`, the value of a parameter the call leaves out
 const N_RETURN_TYPE     : long = 27;  // : type  or  : nil children: [type]   (no child: nil; N_SELF_RESULT: `: self`)
 const N_EXPRESSION_BODY : long = 28;  // := e;  or  : t = e;       children: expression
 const N_BASE_CALL       : long = 29;  // -> base(args)     children: N_ARGUMENTS
@@ -164,6 +165,7 @@ const N_ANNOTATIONS       : long = 141; // the annotations in front of a declara
 const N_ANNOTATION        : long = 142; // @std.net#route("/users")    token: the `@`.   children: N_TYPE_NAME [N_ARGUMENTS]
                                           //   (the arguments: expressions, or N_ANNOTATION_VALUE when the values are named)
 const N_ANNOTATION_VALUE  : long = 143; // path: "/users"    token: the name.   children: the expression
+const N_NAMED_ARGUMENT    : long = 144; // pad: '0' in a call's N_ARGUMENTS    token: the name.   children: the expression
 
 /**
  * Is `node` part of a test written as a declaration (`tests` / `test` / set-up)? A build that does
@@ -300,6 +302,7 @@ def node_kind_name(kind: long) : string {
     if(kind == N_ANNOTATIONS) { return "annotations"; }
     if(kind == N_ANNOTATION) { return "annotation"; }
     if(kind == N_ANNOTATION_VALUE) { return "annotation_value"; }
+    if(kind == N_NAMED_ARGUMENT) { return "named_argument"; }
     if(kind == N_ERROR) { return "error"; }
     return "?";
 }

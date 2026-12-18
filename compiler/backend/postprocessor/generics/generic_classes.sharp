@@ -445,8 +445,12 @@ def copy_function(function: sharp_function, owner: sharp_class?) : sharp_functio
 
     for(i : long = 0; i < function.parameters.size(); i++) {
         parameter := function.parameters.at(i);
-        copy.parameters.add(new sharp_parameter(parameter.name, parameter.type, parameter.node));
+        made := new sharp_parameter(parameter.name, parameter.type, parameter.node);
+        made.default_node = parameter.default_node;
+        made.default_from = parameter.default_from;
+        copy.parameters.add(made);
     }
+    copy.defaults = function.defaults;
     return copy;
 }
 

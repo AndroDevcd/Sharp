@@ -40,17 +40,22 @@ def fit_candidate(session: analysis_session, function: sharp_function, arguments
     candidate := new call_candidate(function);
     parameter_count : long = function.parameters.size();
     argument_count : long = arguments.size();
-    if(parameter_count != argument_count) {
-        candidate.wrong_count = 1;
-        candidate.parameter_count = parameter_count;
-        candidate.argument_count = argument_count;
-        return candidate;
+    if(parameter_count != argument_count || has_named_argument(arguments) == 1) {
+        if(parameter_count != argument_count && function.defaults == 0 && has_named_argument(arguments) == 0) {
+            candidate.wrong_count = 1;
+            candidate.parameter_count = parameter_count;
+            candidate.required_count = parameter_count;
+            candidate.argument_count = argument_count;
+            return candidate;
+        }
+        if(lay_out(function, arguments, candidate) == 0) { return candidate; }
     }
 
     for(i : long = 0; i < argument_count; i++) {
         argument := arguments.at(i);
         wanted : resolved_type = session.types.error_type;
-        parameter_type := function.parameters.at(i).value_type;
+        at : long = candidate.parameter_index(i);
+        parameter_type := function.parameters.at(at).value_type;
         if(parameter_type != null) { wanted = parameter_type!!; }
 
         if(argument.is_lambda == 1) {
@@ -69,7 +74,7 @@ def fit_candidate(session: analysis_session, function: sharp_function, arguments
             }
             candidate.failed_argument = i;
             candidate.failed_how = how;
-            candidate.failed_parameter = function.parameters.at(i).name;
+            candidate.failed_parameter = function.parameters.at(at).name;
             candidate.failed_is_text = argument.value.literal == LIT_TEXT;
             return candidate;
         }
@@ -83,6 +88,99 @@ def fit_candidate(session: analysis_session, function: sharp_function, arguments
     }
     candidate.applicable = 1;
     return candidate;
+}
+
+/** is any argument given by the name of its parameter (`pad: '0'`)? */
+def has_named_argument(arguments: list<call_argument>) : long {
+    for(i : long = 0; i < arguments.size(); i++) {
+        if(sizeof(arguments.at(i).name.data) > 0) { return 1; }
+    }
+    return 0;
+}
+
+/** could `function` take this many arguments: as many as it has parameters, or fewer when some have a default? */
+def could_take_count(function: sharp_function, arguments: list<call_argument>) : long {
+    return function.parameters.size() == arguments.size() || function.defaults > 0 || has_named_argument(arguments) == 1;
+}
+
+/**
+ * WHICH PARAMETER EACH ARGUMENT IS FOR, in a call that names arguments or
+ * gives fewer than there are parameters:
+ *
+ *      def pad_start(width: long, pad: char = ' ')
+ *      s.pad_start(8)                  width = 8; pad is left to its default
+ *      s.pad_start(8, pad: '0')        by position, then by name
+ *      run(retries: 3) { work(); }     the block behind a call is the value of the LAST parameter
+ *
+ * A value given by position is for the parameter at that position; a named
+ * one for the parameter of that name; a parameter left without a value must
+ * have a default. (That a value without a name does not follow a named one
+ * was checked where the arguments were read: call_arguments.sharp.)
+ *
+ * The candidate gets `slots`, one entry for each argument, and `laid_out`.
+ * 0 when the arguments cannot be laid out; the candidate then says why (its
+ * count facts, or `reason`).
+ */
+def lay_out(function: sharp_function, arguments: list<call_argument>, candidate: call_candidate) : long {
+    parameters := function.parameters;
+    parameter_count : long = parameters.size();
+    argument_count : long = arguments.size();
+    named : long = has_named_argument(arguments);
+    slots := new long[argument_count];
+    taken := new long[parameter_count];
+    for(i : long = 0; i < argument_count; i++) {
+        argument := arguments.at(i);
+        at : long = i;
+        if(argument.is_trailing == 1) {
+            at = parameter_count - 1;
+        } else if(sizeof(argument.name.data) > 0) {
+            at = 0 - 1;
+            for(j : long = 0; j < parameter_count && at < 0; j++) {
+                if(parameters.at(j).name == argument.name) { at = j; }
+            }
+            if(at < 0) {
+                candidate.failed_argument = i;
+                candidate.reason = "has no parameter named `" + argument.name + "`";
+                return 0;
+            }
+        }
+        if(at < 0 || at >= parameter_count) {
+            wrong_count_of(function, arguments, candidate);
+            return 0;
+        }
+        if(taken[at] == 1) {
+            if(named == 0) {
+                wrong_count_of(function, arguments, candidate);
+                return 0;
+            }
+            candidate.failed_argument = i;
+            candidate.reason = "is given `" + parameters.at(at).name + "` twice";
+            return 0;
+        }
+        taken[at] = 1;
+        slots[i] = at;
+    }
+    for(j : long = 0; j < parameter_count; j++) {
+        if(taken[j] == 1) { continue; }
+        if(parameters.at(j).default_node < 0) {
+            if(named == 0) { wrong_count_of(function, arguments, candidate); }
+            else { candidate.reason = "needs a value for `" + parameters.at(j).name + "`"; }
+            candidate.defaults_used = 0;
+            return 0;
+        }
+        candidate.defaults_used++;
+    }
+    candidate.slots = slots;
+    candidate.laid_out = 1;
+    return 1;
+}
+
+/** the candidate's count facts: the number of arguments is not one it takes */
+def wrong_count_of(function: sharp_function, arguments: list<call_argument>, candidate: call_candidate) {
+    candidate.wrong_count = 1;
+    candidate.parameter_count = function.parameters.size();
+    candidate.required_count = function.required_count();
+    candidate.argument_count = arguments.size();
 }
 
 /**

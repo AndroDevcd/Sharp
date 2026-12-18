@@ -119,7 +119,7 @@ def is_a_guess(session: analysis_session, candidates: list<sharp_function>, argu
                best: call_candidate) : long {
     for(i : long = 0; i < candidates.size(); i++) {
         other := candidates.at(i);
-        if(other == best.function || other.parameters.size() != arguments.size()) { continue; }
+        if(other == best.function || could_take_count(other, arguments) == 0) { continue; }
         if(other.result_type != null && best.function.result_type != null
            && same_resolved_type(other.result_type!!, best.function.result_type!!)) { continue; }
         if(fit_candidate(session, other, arguments, 1).applicable == 1) { return 1; }

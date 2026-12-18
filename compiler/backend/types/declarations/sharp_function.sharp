@@ -54,6 +54,7 @@ import (
 class sharp_function base sharp_declaration {
     type_parameters := new list<sharp_type_parameter>();    // def first<T>(...)
     parameters := new list<sharp_parameter>();
+    defaults : int = 0;              // how many of the parameters have a default value (`pad: char = ' '`)
     return_type : sharp_type?;
     returns_nil : int = 0;
     returns_self : int = 0;
@@ -170,6 +171,26 @@ class sharp_function base sharp_declaration {
         return kind == D_CONSTRUCTOR && owner != null && owner!!.full_name() == "std#string";
     }
 
+    /** how many arguments a call must give at least: the parameters without a default */
+    def required_count() : long { return parameters.size() - defaults; }
+
+    /**
+     * An override takes the defaults of the function it implements: where `declared` has
+     * one, the same parameter of this function gets it (analysed where it is written).
+     */
+    def take_defaults_of(declared: sharp_function) {
+        if(declared.defaults == 0 || declared.parameters.size() != parameters.size()) { return; }
+        for(i : long = 0; i < parameters.size(); i++) {
+            theirs := declared.parameters.at(i);
+            mine := parameters.at(i);
+            if(theirs.default_node < 0 || mine.default_node >= 0) { continue; }
+            mine.default_node = theirs.default_node;
+            mine.default_from = theirs.default_from;
+            if(mine.default_from == null) { mine.default_from = declared; }
+            defaults++;
+        }
+    }
+
     def is_extension() : long { return extends != null; }
     def is_generic() : long { return type_parameters.size() > 0; }
 
@@ -193,6 +214,8 @@ class sharp_parameter {
     type : sharp_type?;             // null for the untyped parameter of a setter
     node : int;                  // its node in the tree of the function's file
     value_type : resolved_type?;    // what a value of it is (set by stage 5)
+    default_node : int = 0 - 1;  // `= value`: the expression a call that leaves the parameter out gets; -1: none
+    default_from : sharp_function?; // the function the default is written on, when it is not this one (an override takes them)
 
     sharp_parameter(name: string, type: sharp_type?, node: long) {
         self->name = name;

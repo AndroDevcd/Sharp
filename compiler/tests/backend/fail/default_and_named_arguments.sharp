@@ -1,0 +1,40 @@
+// expect: E0410 E0703 E0400 E0522 E0501 E0501 E0501 E0501 E0521 E0506 E0501 E0523
+mod default_and_named_arguments;
+
+import ( std.io )
+
+/*
+ * Parameters with a default value and arguments given by name (overloads/applicability.sharp: lay_out,
+ * expressions/calls/default_values.sharp). First the defaults that are wrong where they are written,
+ * then the calls that cannot be laid over the parameters. What works is in pass/default_and_named_arguments.sharp.
+ */
+
+def pad(text: string, width: long = 8, with: char = '.') : string { return text; }
+def wrong_type(n: long = "eight") { }                            // E0410 the default is not the parameter's type
+
+class thing {
+    size : long = 3;
+    def grow(by: long = size) : long { return by; }              // E0703 a default has no object
+    def other(a: long, b: long = a) : long { return b; }         // E0400 nor the other parameters
+}
+
+interface shape { def area(scale: long = 1) : long; }
+class square : shape {
+    override def area(scale: long = 2) : long { return scale; }  // E0522 the default belongs to what it implements
+}
+
+class box {
+    box(width: long, height: long = 1) { }
+}
+
+def main() {
+    pad();                                                       // E0501 `text` has no default
+    pad("a", 1, '-', 4);                                         // E0501 too many
+    pad("a", size: 3);                                           // E0501 no parameter of that name
+    pad("a", 3, width: 4);                                       // E0501 `width` twice
+    pad(width: 3, "a");                                          // E0521 a value without a name after a named one
+    new box(height: 2);                                          // E0506 the constructor needs `width`
+    pad("a", with: "--");                                        // E0501 the named value is the wrong type
+    padder : (string, long, char)(string) = pad;
+    padder("a", width: 3, with: 1);                              // E0523 a function value has no parameter names
+}

@@ -99,12 +99,7 @@ def construct(context: analysis_context, type: resolved_type, arguments: list<ca
     }
 
     chosen : call_candidate = result.best!!;
-    converted := new list<bound_expression>();
-    for(i : long = 0; i < arguments.size(); i++) {
-        argument := arguments.at(i);
-        converted.add(argument_for(context, argument, chosen.conversions.at(i), chosen.function.parameters.at(i).value_type,
-                                   i, chosen.function.name));
-    }
+    converted := ordered_arguments(context, chosen, arguments, node);
     check_function_access(context, chosen.function, name_node);
     warn_if_promises_unkept(context, made, name_node);
     made_object := new bound_new(context.unit, node, made, chosen.function, converted, type.as_non_null());

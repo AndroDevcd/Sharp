@@ -1,0 +1,90 @@
+mod backend.compiler.expressions.calls;
+
+import (
+    std.io,
+    frontend.lexer,
+    frontend.syntax.tree,
+    frontend.diagnostics,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system,
+    backend.types.typed_tree,
+    backend.compiler.context,
+    backend.compiler.conversions,
+    backend.compiler.driver,
+    backend.compiler.expressions
+)
+
+/**
+ * THE VALUE OF A PARAMETER A CALL LEAVES OUT
+ *
+ *      def pad_start(width: long, pad: char = ' ') : string
+ *      s.pad_start(8)                  is  s.pad_start(8, ' ')
+ *
+ * The default is an expression, not only a constant, and it is worked out
+ * WHEN THE CALL RUNS, each time the call leaves the parameter out
+ * (`into: list<string> = new list<string>()` is a new list for every such
+ * call). So the call gets a value of its own: the expression is analysed
+ * again for it, as if it were written among the arguments.
+ *
+ * Where it is analysed is where it is WRITTEN: in the file of the function,
+ * with that file's imports and inside the function's class - so it may name
+ * what a caller in another module cannot see. It has no object and no
+ * parameters: `self`, the instance members and the other parameters of the
+ * function are not in reach (a default is given before there is a call).
+ *
+ * A mistake in a default is reported once, at the default (the report of a
+ * place is never repeated: context/reporting.sharp) - when the function's own
+ * body is analysed (check_parameter_defaults), so also for a function no
+ * call leaves anything out of.
+ *
+ * An override has the defaults of the function it implements
+ * (sharp_function.take_defaults_of) and writes none of its own: E0522. Which
+ * function a call means is decided from the type the program wrote, and a
+ * default that changed with the object's class would say one thing and do another.
+ */
+
+/**
+ * The default of parameter `at` of `function`, converted to the parameter's type.
+ *
+ * @param node  the call, for the value that stands in when the default cannot be read
+ */
+def default_value_of(context: analysis_context, function: sharp_function, at: long, node: long) : bound_expression {
+    parameter := function.parameters.at(at);
+    written_on : sharp_function = function;
+    if(parameter.default_from != null) { written_on = parameter.default_from!!; }
+    file := context.session.prog.file_of(written_on.unit);
+    wanted := parameter.value_type;
+    if(file == null || wanted == null || parameter.default_node < 0) {
+        return new bound_error(context.unit, node, context.session.types.error_type);
+    }
+    where := context_of_function(context.session, written_on, file!!);
+    where.is_static = 1;
+    where.function = null;       // (not inside the function: its parameters and its `self` are not in reach)
+    where.open_scope();
+    return analyse_converted(where, parameter.default_node, wanted!!, "the default of `" + parameter.name + "`");
+}
+
+/** every default written on `function`, analysed once where it is written: its mistakes are reported there */
+def check_parameter_defaults(context: analysis_context, function: sharp_function) {
+    if(function.defaults == 0) { return; }
+    for(i : long = 0; i < function.parameters.size(); i++) {
+        parameter := function.parameters.at(i);
+        if(parameter.default_node < 0 || parameter.default_from != null) { continue; }
+        if(function.overrides != null) {
+            report_default_on_override(context, function, parameter);
+            continue;
+        }
+        default_value_of(context, function, i, parameter.node);
+    }
+}
+
+/** E0522: a default written on a function that implements another */
+def report_default_on_override(context: analysis_context, function: sharp_function, parameter: sharp_parameter) {
+    d := problem_over(context, "E0522", "`" + parameter.name + "` of `" + function.name + "` cannot have a default here", parameter.default_node);
+    d.with_label("`" + function.name + "` implements a function declared above it");
+    d.with_note("a function that implements another has the defaults of the one it implements: which default a call gets must not depend on the object's class");
+    d.with_help("remove `= " + source_text_of(context, parameter.default_node) + "`, and write the default on the function `"
+                + function.name + "` implements");
+    report(context, d);
+}

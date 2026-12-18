@@ -288,19 +288,31 @@ def parse_member(p: parse_state, target: long) : long {
     return member;
 }
 
-/** value_list: ( a, b, c ) */
+/** value_list: ( a, b, c )   ( a, pad: c )  - a value may be given by the name of its parameter */
 def parse_arguments(p: parse_state, parent: long) : long {
     arguments : long = p.child(parent, N_ARGUMENTS);
     opener : long = p.position;
     p.expect(P_LPAREN, "`(`");
     if(!p.at(P_RPAREN)) {
-        parse_expression_into(p, arguments);
+        parse_argument(p, arguments);
         while(p.accept(P_COMMA) == 1) {
-            parse_expression_into(p, arguments);
+            parse_argument(p, arguments);
         }
     }
     p.expect_closing(P_RPAREN, "`)` at the end of the arguments", opener);
     return arguments;
+}
+
+/** one argument: a value, or `name: value` (an N_NAMED_ARGUMENT around the value) */
+def parse_argument(p: parse_state, arguments: long) {
+    if(p.at(T_IDENTIFIER) && p.peek(1) == P_COLON) {
+        named : long = p.child(arguments, N_NAMED_ARGUMENT);
+        p.advance();
+        p.advance();
+        parse_expression_into(p, named);
+        return;
+    }
+    parse_expression_into(p, arguments);
 }
 
 /**

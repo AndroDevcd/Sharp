@@ -2115,6 +2115,58 @@ argument of the call; `run { }` has an `N_ARGUMENTS` with no children.
 
 `module#name(args)`: steps 5, 6, 7 in that module only.
 
+#### 7.7.6 Defaults and named arguments (`overloads/applicability.sharp`: `lay_out`; `expressions/calls/default_values.sharp`)
+
+```
+def pad(text: string, width: long = 8, with: char = '.') : string
+
+pad("a")                    width and with are left to their defaults
+pad("a", 3)
+pad("a", with: '*')         by position first, then by name
+pad(text: "a", width: 2)
+```
+
+**Laying the arguments over the parameters.** A value given by position is
+for the parameter at that position; a named one (`N_NAMED_ARGUMENT`) for the
+parameter of that name; the block behind a call is the value of the LAST
+parameter. After the first named value every value is named (`E0521`). A
+parameter that gets no value must have a default. A function that cannot be
+laid out this way is not a candidate, and the `E0501` note says why: "has no
+parameter named `x`", "is given `x` twice", "needs a value for `x`", or the
+count ("takes 1 to 3 arguments, 4 were given"). Constructors (`new`,
+`-> base(...)`) follow the same rules. Parameters with a default may stand
+anywhere in the list; a call reaches a parameter behind one it leaves out by
+its name.
+
+**Choosing.** The conversions of the arguments are ranked as in 7.6, each
+argument against the parameter it is laid over. Before that, a candidate
+that takes the arguments as they are given comes before one that fills
+parameters in: among the applicable candidates only those that use the
+FEWEST defaults stay. `pick(1)` with `pick(a)` and `pick(a, b = 0)` is the
+first.
+
+**The default.** Any expression. It is worked out when the call runs, each
+time the call leaves the parameter out: `id: long = next()` counts on,
+`into: list<string> = new list<string>()` is a new list each time. The
+compiler analyses it again for each such call, WHERE IT IS WRITTEN: in the
+function's file and class, so it may name what the caller cannot see (a
+private constant). It has no object and no parameters: `self`, instance
+members and the other parameters are not in reach. Its mistakes are reported
+once, at the default, whether or not a call uses it.
+
+**Overrides.** A function that implements another has the defaults of the
+one it implements, parameter by parameter, and writes none of its own
+(`E0522`): which function a call means is decided from the type the program
+wrote, and the default must not change with the object's class.
+
+**The order of the values.** The values of a call are worked out in the
+order of the PARAMETERS. Named arguments written in another order
+(`pad("a", with: f(), width: g())`) run `g()` first.
+
+**Not there.** A function value is called by position (`E0523`): its type
+lists types, not names. An annotation's values keep their own rules
+(annotations.md).
+
 #### 7.7.2 `value.name(args)` and `type.name(args)`
 
 On a value of class `C` (after the null rules, 7.11): a function-typed field
@@ -3620,6 +3672,9 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0516` | type arguments on a function that is not generic [CO] |
 | `E0517` | a generic function called without its type arguments [CO] |
 | `E0518` | a type argument of a generic function call does not satisfy `T base x` [CO] |
+| `E0521` | a value without a name after a named one: `pad(width: 3, "a")` (7.7.6) [CO] |
+| `E0522` | a default written on a function that implements another: it has the defaults of the one it implements (7.7.6) [CO] |
+| `E0523` | a function value called with a named argument (7.7.6) [CO] |
 | `E0600` | a local declared twice; also two parameters with one name in one list - of a function, a constructor, a function without a body, a lambda (D90) [SF, CP] |
 | `E0602` | `break` outside a loop [SF] |
 | `E0603` | `continue` outside a loop [SF] |

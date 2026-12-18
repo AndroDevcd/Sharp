@@ -67,6 +67,7 @@ def analyse_function_body(session: analysis_session, function: sharp_function) {
             // no body to analyse, but its parameter list is still held to the rule of every list
             context := context_of_function(session, function, file!!);
             for(i : long = 0; i < function.parameters.size(); i++) { report_if_parameter_twice(context, function, i); }
+            check_parameter_defaults(context, function);
         }
         return;
     }
@@ -74,6 +75,7 @@ def analyse_function_body(session: analysis_session, function: sharp_function) {
     context := context_of_function(session, function, file!!);
     context.open_scope();
     declare_parameters(context, function);
+    check_parameter_defaults(context, function);
 
     if(function.base_call >= 0) {
         function.bound_base_call = bind_base_constructor_call(context, function, function.base_call);

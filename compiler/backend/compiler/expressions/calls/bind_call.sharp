@@ -55,11 +55,8 @@ def bind_call(context: analysis_context, chosen: call_candidate, on: bound_expre
     result : resolved_type = result_type_of(context, function, name_node);
     if(function.returns_self == 1 && receiver != null) { result = type_called_on(context, receiver!!, result); }
     call := new bound_call(context.unit, node, function, receiver, result);
-    for(i : long = 0; i < arguments.size(); i++) {
-        argument := arguments.at(i);
-        call.add_argument(argument_for(context, argument, chosen.conversions.at(i), chosen.function.parameters.at(i).value_type,
-                                       i, chosen.function.name));
-    }
+    values := ordered_arguments(context, chosen, arguments, node);
+    for(i : long = 0; i < values.size(); i++) { call.add_argument(values.at(i)); }
     call.dispatch = (dispatch_of(function, receiver)) as int;
     if(call.dispatch == CALL_BASE) { check_base_call_has_body(context, function, name_node); }
     if(call.dispatch == CALL_STATIC) { check_static_call_has_body(context, function, name_node); }

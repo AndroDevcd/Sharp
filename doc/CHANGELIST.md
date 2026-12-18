@@ -21,6 +21,18 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
+    # Language
+        * A parameter can have a default value: `def pad(text: string, width: long = 8, with: char = ' ')`. A call
+          may leave such a parameter out. The default is any expression, worked out when the call runs, each time
+          the parameter is left out; it is written without `self` and without the other parameters. One function
+          with defaults replaces a family of overloads; where both exist, the one that takes the call as it is
+          written is chosen.
+        * An argument can be given by the name of its parameter: `pad("a", with: '*')`. Values by position come
+          first, named ones after them, in any order. The block behind a call is the value of the last parameter:
+          `repeat(times: 3) { ... }`. Constructors and `-> base(...)` take them too.
+        * A function that implements another (an override, a function of an interface) has the defaults of the
+          function it implements and writes none of its own (E0522).
+        * `f(name = value)` is still an assignment and an error; its message now shows the call written with colons.
     # Compiler
         * A new warning, W1055, for a number with a fraction given to a whole-number type without a cast:
           `n : long = 2.5;` or `day.plus_days(1.5)`. The fraction is dropped, as before; the warning says so and shows
