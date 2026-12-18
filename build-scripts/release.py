@@ -15,7 +15,8 @@ named after it. Given a number, this script writes it into the three places of t
 hold it (steps/sources.py). Given none, it uses the number that is already there.
 (The VM has its own number, runtime/main.h `#define progvers`: change it by hand when the VM changed.)
 
-THE CHANGE LIST COMES FIRST. doc/CHANGELIST.md must have a section for the version being released,
+THE CHANGE LIST COMES FIRST. doc/CHANGELIST.md must have a section for the version being released (the section below it a
+PUBLISHED release, asked of gh: the release page shows one section, so it holds everything since the last published one),
 and nothing left under "Current development"; else this script stops before anything is built or
 changed.
 
@@ -67,6 +68,7 @@ pieces, each of which runs alone, on any system (no WSL needed):
 import hashlib
 import datetime
 import re
+import subprocess
 import sys
 
 from steps import chain, development, gui_library, places, plugin, sources, vm
@@ -100,6 +102,7 @@ def main(words):
     version = version or current
 
     check_the_change_list(version)
+    check_the_version_below(version)
     say("release: Sharp %s   (%s)" % (version, "the version in the sources" if version == current else "the sources say %s now" % current))
     ask_before_replacing(version)
 
@@ -147,11 +150,12 @@ def by_itself(words):
         return 0
     if what == "check":
         check_the_change_list(version)
+        check_the_version_below(version)
         current = places.language_version()
         if current != version:
             fail("the sources say %s, the release is %s: run  python build-scripts/release.py set-version %s  and commit before tagging"
                  % (current, version, version))
-        say("release %s: the change list has its section, nothing waits under Current development, the sources agree" % version)
+        say("release %s: the change list has its section, the one below it was published, nothing waits under Current development, the sources agree" % version)
         return 0
     print(release_notes(version))
     return 0
@@ -224,6 +228,44 @@ def check_the_change_list(version):
     if waiting:
         stop('THE CHANGE LIST STILL HAS %d LINES UNDER "Current development": doc/CHANGELIST.md' % waiting,
              "    They belong to the release being made: move them into the section of %s." % version)
+
+
+def version_below(version, lines):
+    """The version of the change list's section right below `version`'s, or "" when it is the last one."""
+    found = False
+    for line in lines:
+        named = re.match(r"##### Version (\d+\.\d+\.\d+) \(", line)
+        if not named:
+            continue
+        if found:
+            return named.group(1)
+        found = named.group(1) == version
+    return ""
+
+
+def check_the_version_below(version):
+    """
+    THE SECTION BELOW WAS PUBLISHED. The release page shows this version's section only, so it must hold everything since the
+    last PUBLISHED release. A version whose release never went out (its build failed, it was only tagged) has no section of its
+    own: its lines belong to the next one. So the section right below must be a published GitHub release, asked of `gh`.
+    """
+    lines = CHANGE_LIST.read_text(encoding="utf-8").splitlines()
+    below = version_below(version, lines)
+    if not below:
+        return
+    try:
+        asked = subprocess.run(["gh", "release", "view", "v" + below, "--json", "isDraft", "--jq", ".isDraft"],
+                               capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as why:
+        fail("could not ask GitHub whether %s was published (%s): gh must be installed and signed in" % (below, why),
+             "nothing was built or changed")
+    if asked.returncode != 0 or asked.stdout.strip() != "false":
+        state = "is only a draft" if asked.returncode == 0 else "has no GitHub release"
+        fail("%s, THE SECTION BELOW %s IN doc/CHANGELIST.md, %s: it was never published" % (below, version, state),
+             "    The release page shows the %s section only, so the changes of %s would be missing from it." % (version, below),
+             "    Merge the %s section into %s's (one section, the %s heading gone), and delete the tag v%s if it exists."
+             % (below, version, below, below),
+             "nothing was built or changed")
 
 
 def ask_before_replacing(version):

@@ -22,6 +22,22 @@ not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
 
+##### Version 0.7.16 (December 18, 2026)
+    # Virtual machine
+        * A long-running program takes far less memory from the system. The object heap used to hold on to pages that
+          were mostly empty and ask the system for new ones instead; a thread now goes on in the page it was filling,
+          and mostly empty pages are used again before new ones are taken. A web server under load that took 160 MB
+          after two and a half minutes, and kept growing, takes 50 MB, with the same objects alive. Small objects are
+          also made a little faster.
+    # Tools
+        * A release now stops before anything is built when the change list's section below it was never published (a
+          build that failed, a version only tagged): the release page shows one section, so that section has to be
+          merged into the new one first.
+
+    runtime version: 4.1.8r21
+    compiler version: 0.7.16
+    debugger (sdb) version: 0.3.4
+
 ##### Version 0.7.15 (December 18, 2026)
     # Language
         * **Breaking:** `int`, `long`, `double`, `bool` and the other number names are now plain values (what `_int32`,

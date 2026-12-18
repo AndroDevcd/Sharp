@@ -3,8 +3,8 @@
 # The same steps as build-scripts/release.py (its top lists them), split over the two systems a release holds programs for,
 # and then the proof a person would make by hand:
 #
-#   check    the tag is on master; doc/CHANGELIST.md has the section for the version and nothing waits under "Current
-#            development"; the sources say that version; no PUBLISHED release of that tag exists (a draft is replaced)
+#   check    the tag is on master; doc/CHANGELIST.md has the section for the version, the section below it is a PUBLISHED release,
+#            nothing waits under "Current development"; the sources say that version; no PUBLISHED release of that tag exists (a draft is replaced)
 #   linux    Ubuntu 24.04: the Linux VM and the compiler from the pinned snapshot, the short tests, the three release compilers,
 #            the Linux GUI library (and the C++ bridge the Windows one needs), sdb, the ARM VMs by cross compilers (their GUI
 #            libraries when SDL2 for ARM installs through multiarch; else the zip says `gui library: not included`), linux-x86
@@ -58,7 +58,9 @@ jobs:
           git fetch origin master --depth=200
           if git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then echo "on master"; else
             echo "::error::the tag $GITHUB_REF_NAME is not on master - a release is tagged after the merge into master"; exit 1; fi
-      - name: the change list has the section and the sources say the version
+      - name: the change list has the section (the one below it published) and the sources say the version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 build-scripts/release.py check "${{ steps.version.outputs.version }}"
       - name: no published release of this tag
         env:
