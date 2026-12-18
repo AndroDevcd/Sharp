@@ -194,6 +194,8 @@ enum page_place : uint8_t {
 // die together in a full collection and are wanted again only a few minor ones later (the next
 // list that grows): with 3, the biggest went back one collection before they were asked for.
 #define SPARE_LARGE_COLLECTIONS 8
+// the partial pages of a class a thread leaves for its own empty pages (fill, PARTIAL PAGES FIRST): 1 MB a class
+#define PARTIAL_PILE 16
 // how much of a page a thread links into its free list at a time - and counts as in use
 #define LINK_BYTES 4096
 // CREDIT: what a thread counts as in use in one go, from the counters every thread shares (the young
@@ -242,6 +244,7 @@ struct heap_state {
     heap_lock mut;                                      // every list below up to `outside`; held by the collector for a whole collection
     std::vector<arena> arenas;                          // in the order of their addresses
     std::vector<heap_page*> partial[SIZE_CLASSES];      // pages with free blocks, the emptiest last (taken first)
+    std::atomic<uint32_t> partialCount[SIZE_CLASSES];   // ... how many: read without the lock (fill, PARTIAL PAGES FIRST)
     std::vector<heap_page*> empty, released;            // empty pages: ready / given back to the system
     std::vector<heap_page*> taken;                      // pages threads took since the last collection
     std::vector<heap_page*> large;                      // the regions of large objects older than the running collection, by address
@@ -263,6 +266,9 @@ struct heap_state {
 // (made once and never freed: a thread that ends while the program exits still gives its pages
 //  back. `new heap_state()` starts every list and the outside cache empty.)
 static heap_state &heap = *new heap_state();
+
+/** partialCount follows heap.partial[c]; heap.mut held */
+static void partial_changed(int c) { heap.partialCount[c].store((uint32_t) heap.partial[c].size(), std::memory_order_relaxed); }
 
 /** the cache allocates from no page (its own empty pages stay) */
 static void drop_lists(heap_cache *cache) {
@@ -513,6 +519,7 @@ static heap_page* take_page(heap_cache *cache, int c, bool unsafe) {
     if(!heap.partial[c].empty()) {
         page = heap.partial[c].back();
         heap.partial[c].pop_back();
+        partial_changed(c);
     } else {
         bool fresh;
         page = new_page(fresh);
@@ -525,6 +532,7 @@ static heap_page* take_page(heap_cache *cache, int c, bool unsafe) {
             // out of memory: the page is for somebody else later, with its list
             page->place = page_partial;
             heap.partial[c].push_back(page);
+            partial_changed(c);
             return nullptr;
         }
         page->counted_blocks += page->given_back;
@@ -580,7 +588,13 @@ static bool fill(heap_cache *cache, int c, bool unsafe, bool locked) {
             if(outOfMemory) return false;
         }
         // (each time round one page fewer is left to look at, or a new one is made: this ends)
-        if(!locked && cache->ownCount != 0 && cache->ownTakenCount < OWN_PAGES) {
+        // PARTIAL PAGES FIRST when they pile up: past PARTIAL_PILE pages of this class with free blocks, one of
+        // them before one of the thread's own empty pages. With own pages always first nobody took the partial
+        // pages, and a class found none of its own and took new pages from the system (heap_sweep, A THREAD KEEPS
+        // THE PAGE IT WAS FILLING, says what that cost). A few partial pages are the usual turnover: the own page,
+        // taken without the lock, stays first for them.
+        if(!locked && cache->ownCount != 0 && cache->ownTakenCount < OWN_PAGES
+           && heap.partialCount[c].load(std::memory_order_relaxed) <= PARTIAL_PILE) {
             take_own_page(cache, c);
             continue;
         }
@@ -763,6 +777,7 @@ static void give_back(heap_cache *cache) {
         page->given_back = count;
         page->place = page_partial;
         heap.partial[c].push_back(page);
+        partial_changed(c);
     }
 }
 
@@ -970,6 +985,7 @@ void heap_census(int shown) {
 
 void heap_sweep(bool full, heap_sweep_result &result) {
     result = heap_sweep_result();
+    std::vector<std::pair<heap_page*, heap_cache*>> kept;       // the pages their threads go on in (below)
 
     if(full) {
         // every page: what was reached lives, nothing else
@@ -991,6 +1007,7 @@ void heap_sweep(bool full, heap_sweep_result &result) {
         // the pages threads took since the last collection: the only ones young objects can be in
         // (a large object's page among them has one block: alive and in use, or empty)
         for(heap_page *page : heap.taken) {
+            uint32_t countedBefore = page->counted_blocks;
             sweep_page(page, false, result);
             bool listed = page->place == page_partial;
             if(page->live_count == 0) {
@@ -1000,7 +1017,17 @@ void heap_sweep(bool full, heap_sweep_result &result) {
                 }
                 to_empty_pages(page);
             } else if(page->live_count < page->block_count) {
-                if(!listed) {
+                // A THREAD KEEPS THE PAGE IT WAS FILLING: blocks of it died just now, so its thread wrote it since
+                // the last collection and goes on in it (one page a class), with no lock and the page still in its
+                // processor's cache. On the list of partial pages instead, nobody took it while threads had empty
+                // pages of their own, and each collection left one more page a thread and class there, most of it
+                // free: the soak server grew 60 MB a minute that way, with 15 MB of objects alive (2026-12-18).
+                heap_cache *owner = page->owner;
+                if(!listed && owner != nullptr && page->size_class != NOT_A_SIZE_CLASS && countedBefore > page->live_count
+                   && owner->pages[page->size_class] == nullptr) {
+                    owner->pages[page->size_class] = page;
+                    kept.emplace_back(page, owner);
+                } else if(!listed) {
                     page->place = page_partial;
                     heap.partial[page->size_class].push_back(page);
                 }
@@ -1015,6 +1042,22 @@ void heap_sweep(bool full, heap_sweep_result &result) {
     }
     for(heap_page *page : heap.taken) { page->taken = 0; page->owner = nullptr; }
     heap.taken.clear();
+    // (the pages threads keep are taken already for the next collection: on their thread's list, as own pages are)
+    for(auto &one : kept) {
+        heap_page *page = one.first;
+        heap_cache *owner = one.second;
+        if(owner->ownTakenCount < OWN_PAGES) {
+            page->place = page_in_use;
+            page->taken = 1;
+            page->owner = owner;
+            owner->ownTaken[owner->ownTakenCount++] = page;
+        } else {        // no room on its list: a partial page like the others
+            owner->pages[page->size_class] = nullptr;
+            page->place = page_partial;
+            heap.partial[page->size_class].push_back(page);
+        }
+    }
+    for(int c = 0; c < SIZE_CLASSES; c++) partial_changed(c);
 
     // large objects in regions: every one in a full collection, the new ones in a minor one
     std::vector<heap_page*> dead;
