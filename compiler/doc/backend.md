@@ -2450,7 +2450,7 @@ the assignment means:
 | array element | the same | the same |
 | property with a setter (7.17) | the setter is called with the converted value | getter, operator, setter |
 | property with a getter only | the value is stored in the field directly - `g.value = 50;` works from anywhere (`properties_getter_only_assignment.sharp` in the suite) | getter, operator, store. (The C++ code generator stops with a fatal error on this form; the meaning follows from the two rows above.) |
-| object index `o[i]` | `o.put(i, value)`, or `operator=` on what `operator[]` returns (7.8.3) | `operator+=` on what `operator[]` returns |
+| object index `o[i]` | `o.put(i, value)`, or `operator=` on what `operator[]` returns (7.8.3) | a NUMBER: read with `operator[]`, stored with the `put` for the same key, object and key worked out once (`index_place`; `++` / `--` too). An object: `operator+=` on what `operator[]` returns |
 | a class-typed target and a value that only fits through the class | 7.5.4: `operator=`, or construct when the target may be null / is an array element | |
 | an OBJECT that an expression gave back, whose class has an `operator=` that takes the value: `title() = "x";` | that `operator=` is called on the object (`string` has none: a string never changes) | its `operator+=`, as for any object |
 | anything else: a call, a literal, `self`, a type, an enum value, the name of a function, `a + b`, a `?.` chain **[D58]**, `(a ?: b)` **[D59]** | `E0711` "cannot be assigned to" | `E0711` |

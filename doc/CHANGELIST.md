@@ -46,6 +46,10 @@ not know the language: what can be done now, or what behaves differently.
         * `in` is an operator: `if("ana" in names)`, `if("@" !in email)`. `item in holder` asks the holder's
           `contains(item)` - a list, a set, a string (a piece of its text), a range, a class of your own with a
           `contains` - and a map for its keys. `!in` is the opposite answer.
+        * `counts[word] += 1` and `counts[word]++` work on an object: any class with an `operator[]` that gives a
+          number and a `put(key, value)` for the same key takes `+=`, `-=`, `*=`, `/=`, `%=`, `++` and `--` on
+          `object[key]`. The value is read with `operator[]` and stored with `put`; the object and the key are
+          worked out once. (`object[key] = value` already called `put`.)
         * A function that implements another (an override, a function of an interface) has the defaults of the
           function it implements and writes none of its own (E0522).
         * `f(name = value)` is still an assignment and an error; its message now shows the call written with colons.

@@ -30,6 +30,8 @@ import (
  *                              does: `text = text + "x"` - how a value that never changes (a
  *                              string) is added to. Kotlin has the same rule (plus / plusAssign).
  *      names[0] += 1;          an object indexed: operator+= on what operator[] returned
+ *      counts[word] += 1;      a NUMBER read with operator[]: stored with the class's put(key, value),
+ *                              the object and the key worked out once (assignment_targets.sharp: index_place)
  *
  *      E0712   there is no compound assignment for this type (an object whose class has
  *              no fitting operator+=, `object`, an array, a function value)
@@ -68,6 +70,7 @@ def compound_assignment(context: analysis_context, node: long, target: assign_ta
         return new bound_error(context.unit, node, error_type);
     }
     if(type.kind == RT_CLASS && type.is_array == 0) { return compound_on_class_property(context, node, target, value); }
+    if(target.kind == TARGET_INDEX) { index_place(context, target); }
     if(target.kind == TARGET_NONE || target.kind == TARGET_INDEX) {
         report_not_assignable(context, target, node, "assigned to");
         return new bound_error(context.unit, node, error_type);

@@ -1,0 +1,83 @@
+mod suite.language.index_stores;
+
+import ( std.testing, std.collections )
+
+/**
+ * `o[key] = v`, `o[key] += v`, `o[key]++` on an object: read with its
+ * `operator[]`, stored with its `put(key, value)`; the object and the key are
+ * worked out once.
+ */
+
+class counts {
+    kept := new hash_map<string, long>();
+    reads : long = 0;
+    writes : long = 0;
+
+    def operator[](key: string) : long {
+        reads = reads + 1;
+        found := kept.at(key);
+        if(found == null) { throw new illegal_state_exception("no " + key); }
+        return found!!;
+    }
+    def put(key: string, value: long) { writes = writes + 1; kept.put(key, value); }
+}
+
+class grid {
+    cells := new double[9];
+    def operator[](row: long, column: long) : double { return cells[row * 3 + column]; }
+    def put(row: long, column: long, value: double) { cells[row * 3 + column] = value; }
+}
+
+asked : long = 0;
+
+def the_key() : string { asked = asked + 1; return "a"; }
+
+tests "suite.language.index_stores" {
+    made : counts;
+
+    before_each {
+        made = new counts();
+        made["a"] = 5;
+        asked = 0;
+    }
+
+    test "a compound store reads with operator[] and stores with put" {
+        made["a"] += 2;
+        expect(made["a"]).named("+=").should_be(7);
+        made["a"] -= 1;
+        made["a"] *= 3;
+        expect(made["a"]).named("-= then *=").should_be(18);
+        made["a"] /= 4;
+        expect(made["a"]).named("/= on whole numbers").should_be(4);
+        made["a"] %= 3;
+        expect(made["a"]).named("%=").should_be(1);
+    }
+
+    test "++ and --, and the value they give" {
+        expect(made["a"]++).named("postfix gives the old value").should_be(5);
+        expect(++made["a"]).named("prefix gives the new one").should_be(7);
+        made["a"]--;
+        expect(made["a"]).named("--").should_be(6);
+    }
+
+    test "the object and the key are worked out once" {
+        made[the_key()] += 10;
+        made[the_key()]++;
+        expect(asked).named("one call of the key for each statement").should_be(2);
+        expect(made["a"]).named("the value").should_be(16);
+        expect(made.writes).named("one put each (and the one of before_each)").should_be(3);
+    }
+
+    test "a key that is not there is operator[]'s to answer" {
+        expect_throws<illegal_state_exception>() { made["zz"] += 1; };
+        expect(made.writes).named("nothing was stored").should_be(1);
+    }
+
+    test "two keys, a decimal" {
+        cells := new grid();
+        cells[1, 2] = 1.5;
+        cells[1, 2] += 2;
+        cells[1, 2] *= 2;
+        expect(cells[1, 2]).should_be(7);
+    }
+}

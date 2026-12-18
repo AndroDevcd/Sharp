@@ -27,6 +27,8 @@ import (
  *      a[i] += 1           the slot of `a` and the slot of `i` (each evaluated once)
  *      box.width += 1      a PROPERTY: the slot of `box`, read through get_width(),
  *                          written through set_width(v)
+ *      counts[word] += 1   an object indexed: the slot of `counts` and of `word`, read through
+ *                          operator[](word), written through put(word, v)
  *
  * `read_place` gives its value now, `write_place` stores into it (cut to its
  * type), `release_place` gives back the slots of its parts.
@@ -39,7 +41,7 @@ import (
  * evaluating `x` twice.
  */
 class storage_place {
-    kind : long;                      // STORE_LOCAL, STORE_FIELD, STORE_ELEMENT
+    kind : long;                      // STORE_LOCAL, STORE_FIELD, STORE_ELEMENT, STORE_INDEXED
     type : resolved_type;               // what the place holds
     slot : long = 0 - 1;              // STORE_LOCAL: the variable's slot
     holder : long = 0 - 1;            // STORE_FIELD of an object: the slot of the object
@@ -47,6 +49,7 @@ class storage_place {
     field : sharp_field?;
     array : long = 0 - 1;             // STORE_ELEMENT
     index : long = 0 - 1;
+    keys : number_list?;                // STORE_INDEXED: the slots of the key(s) given to operator[] and to put, after `holder`
     getter : sharp_function?;           // a property: read through this function (null: the stored field is read)
     setter : sharp_function?;           // ... and written through this one (null: the stored field is written)
 
@@ -67,7 +70,7 @@ def place_of(g: generator, target: bound_expression, at: bound_expression, gette
     place := plain_place_of(g, target, at);
     place.getter = getter;
     place.setter = setter;
-    if((getter != null || setter != null) && place.kind != STORE_FIELD) {
+    if((getter != null || setter != null) && place.kind != STORE_FIELD && place.kind != STORE_INDEXED) {
         g.stop("a property that is not a field", at.unit, at.node);
     }
     return place;
@@ -104,6 +107,15 @@ def plain_place_of(g: generator, target: bound_expression, at: bound_expression)
         }
         return place;
     }
+    if(target.kind == BX_CALL && (target as bound_call).written_as == AS_INDEX && (target as bound_call).on != null) {
+        // counts[word]: the object, then the key(s), each once; read and written through the functions place_of adds
+        indexed := target as bound_call;
+        place := new storage_place(STORE_INDEXED, target.type);
+        place.holder = held_over_all(g, value_of(g, indexed.on!!), indexed.arguments, 0);
+        place.keys = new number_list();
+        add_arguments(g, place.keys!!, indexed.arguments);
+        return place;
+    }
     if(target.kind == BX_INDEX) {
         element := target as bound_index;
         place := new storage_place(STORE_ELEMENT, element.type);
@@ -123,6 +135,7 @@ def read_place(g: generator, place: storage_place, at: bound_expression) : long 
         getter : sharp_function = place.getter!!;
         arguments := new number_list();
         if(place.holder >= 0 && !getter.has(FLAG_STATIC)) { arguments.add(place.holder); }
+        add_keys(place, arguments);
         g.line_of_node(at.unit, at.node);
         emit_call(g, target, getter, arguments, dispatch_of(getter), at);
         return target;
@@ -155,6 +168,7 @@ def write_place(g: generator, place: storage_place, value: long, at: bound_expre
         }
         arguments := new number_list();
         if(place.holder >= 0 && !setter.has(FLAG_STATIC)) { arguments.add(place.holder); }
+        add_keys(place, arguments);
         arguments.add(given);
         g.line_of_node(at.unit, at.node);
         emit_call(g, 0 - 1, setter, arguments, dispatch_of(setter), at);
@@ -170,8 +184,15 @@ def write_place(g: generator, place: storage_place, value: long, at: bound_expre
     }
 }
 
+/** STORE_INDEXED: the key(s), after the object, in a call of its operator[] or its put */
+def add_keys(place: storage_place, arguments: number_list) {
+    if(place.keys == null) { return; }
+    for(i : long = 0; i < place.keys!!.count; i++) { arguments.add(place.keys!!.at(i)); }
+}
+
 /** give back the slots that held the parts of a place (its object, or its array and index) */
 def release_place(g: generator, place: storage_place) {
+    if(place.keys != null) { release_all(g, place.keys!!); }
     g.b.release(place.holder);
     g.b.release(place.array);
     g.b.release(place.index);
