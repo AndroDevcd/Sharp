@@ -21,15 +21,8 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
-- A new warning, W1054: a whole number given without a cast to a narrower type (a `long` into an `int`) when it might not fit, since what does not fit is cut silently. Writing the cut as a cast (`total as int`) says it is meant; values that always fit (`x & 0xff`, `x % 100`) stay quiet. `-wcast` turns it off with the other cast warnings.
-- **Breaking (small):** positions and counts in the library take `long`, as `size()` gives one: `substring`, `at`, `put`, `insert`, `remove_at`, `sub_list` and `[]` of the lists, `memcopy` and `copy`. Code passing an `int` is unchanged.
-- A redundant cast inside a generic class is no longer W1003, as another instance of the class may need it.
-- The standard library compiles with almost no warnings (`-wlib`): one, down from over a hundred.
-- The compiler needs less memory: about a fifth less at its peak when it compiles itself (smaller lists, and the numbers it keeps for every declaration, typed tree node and IR instruction held in 4 bytes instead of 8).
-- A `list` takes less memory: a new one holds no room for elements until the first is added, then room for 4, and it doubles as it grows. A program with many small lists uses less memory; the compiler compiling itself holds about 12% less at its peak.
-- `SHARP_GC=census` prints, after every full collection, which kinds of object hold the most memory (per class, and per kind of array): to find where a program's memory goes.
 
-##### Version 0.7.14 (December 17, 2026)
+##### Version 0.7.15 (December 18, 2026)
     # Language
         * **Breaking:** `int`, `long`, `double`, `bool` and the other number names are now plain values (what `_int32`,
           `_int64`, `decimal` were; those names are gone, and `byte` is another name for `uchar`). The old classes are
@@ -51,6 +44,11 @@ not know the language: what can be done now, or what behaves differently.
           $point[x]` finds where the compiler packed `x` and how big it is. An operand that is not what the instruction
           takes (a field holding an object where a number field is needed, a number too big for the instruction) is
           reported where it is written.
+        * A new warning, W1054, says when a whole number is given without a cast to a narrower type (a `long` into an
+          `int`) and might not fit, since what does not fit is cut silently. Writing the cut as a cast (`total as
+          int`) says it is meant; values that always fit (`x & 0xff`, `x % 100`) stay quiet. `-wcast` turns it off
+          with the other cast warnings. A redundant cast inside a generic class is no longer a warning, as another
+          instance of the class may need it.
     # Library
         * `flat_hash_map<k, v>` in std: a hash map kept in three plain arrays (open addressing), with the everyday API
           of `hash_map`; it makes no object per entry, so it takes about half the memory per entry and its puts and
@@ -75,14 +73,23 @@ not know the language: what can be done now, or what behaves differently.
         * `test_dispatchers()` in std.testing holds the work of `dispatchers.io()`, `dispatchers.default_pool()` and a
           plain `launch { }` until the test runs it, or makes each of them a dispatcher the test chooses;
           `test_dispatcher()` moved from std.guikit.testing to std.testing, provides itself, and has `run_work()`.
+        * **Breaking (small):** positions and counts take `long`, as `size()` gives one: `substring`, `at`, `put`,
+          `insert`, `remove_at`, `sub_list` and `[]` of the lists, `memcopy` and `copy`. Code passing an `int` is
+          unchanged.
+        * A `list` takes less memory: a new one holds no room for elements until the first is added, then room for 4,
+          and it doubles as it grows.
+        * The standard library compiles with almost no warnings (`-wlib`): one, down from over a thousand.
     # Tools
         * The debugger (sdb) shows the number types by their new names.
         * The CLion plugin (0.5.22) knows the new number names, shows what `x := 5` makes, renames across files without
           counting the code the compiler writes for itself, completes an annotation's values when the library has one of
           the same name, and knows the package settings `description`, `tags` and `license`.
+        * The compiler needs less memory: about a fifth less at its peak when it compiles itself.
+        * `SHARP_GC=census` prints, after every full collection, which kinds of object hold the most memory (per
+          class, and per kind of array): to find where a program's memory goes.
 
     runtime version: 4.1.7r21
-    compiler version: 0.7.14
+    compiler version: 0.7.15
     debugger (sdb) version: 0.3.4
 
 ##### Version 0.7.9 (December 17, 2026)
