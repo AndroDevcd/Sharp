@@ -89,13 +89,17 @@ def select_set_field(out: code_emitter, made: ir_instruction) {
         return;
     }
     in_units : long = field.offset / field_size(field.field_kind);
+    // (a field narrower than 8 bytes keeps only its own bytes and is read back with or without its sign:
+    //  the store itself is the narrowing)
+    narrows : long = made.number;
+    if(field.field_kind != FK_CELL) { narrows = NARROW_NONE; }
     if(holds_number(field)) {
-        if(made.kind == IR_SET_FIELD && made.number == NARROW_NONE && slots_in_reach(made.first, in_units, made.second)) {
+        if(made.kind == IR_SET_FIELD && narrows == NARROW_NONE && slots_in_reach(made.first, in_units, made.second)) {
             out.class_b_field(OP_PUTF_S, made.first, in_units, made.second, field.field_kind);
             return;
         }
         out.class_c(OP_LOADL, REG_EBX, made.second);
-        narrow(out, REG_EBX, made.number);
+        narrow(out, REG_EBX, narrows);
         point_at_holder(out, made);
         out.class_c(OP_PUTF, REG_EBX, field.offset * 8 + field.field_kind);
     } else {

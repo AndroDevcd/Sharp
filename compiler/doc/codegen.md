@@ -526,12 +526,10 @@ the bootstrap writes is checked to be in `0 .. N-1`.
 
 ```
 22  text name  text full name (`std#string.data`)
-    int32 slot              instance: its slot in the object (the fields of the classes above come
-                            first: base's count + position among the kept own instance fields);
-                            static: its position among the kept own static fields (a localized
-                            field among them still takes a position, which stays unused);
+    int32 offset            instance and static: its byte offset in the object (3.12);
                             localized: its fiber-local slot (3.3, tag 1B) - it is written in the
                             static part of the list and counted in the static field count
+    char kind               its kind (3.12): 0 - 5 a whole number of 1, 2 or 4 bytes, 7 eight bytes
     int32 guid  int32 flags (3.5.1)
     flag-char array  flag-char localized  type
     int32 owner address     the class that DECLARES it (for an inherited field, the base)
@@ -736,6 +734,30 @@ keeps every class of THIS list with all its fields (kept.sharp,
 
 ---
 
+
+### 3.12 Where a field is in its object
+
+An object is a 16-byte header and then its fields. Every field has a byte
+OFFSET after the header and a KIND, written in the symbol section after its
+address (one byte) and carried by the instructions that reach it:
+
+| kind | types | bytes |
+|---|---|---|
+| 0 / 1 | `char` / `uchar`, `byte`, `bool` | 1, with / without its sign |
+| 2 / 3 | `short` / `ushort` | 2 |
+| 4 / 5 | `int` / `uint` | 4 |
+| 7 | `long`, `ulong`, `double`, every reference (a `long?` too), a function | 8 |
+
+A class's own fields come after those of the classes above it, the biggest
+first (8 bytes, then 4, 2, 1, each kind in the order written), each at the
+first free place of its own alignment - a gap the classes above left
+included. The fields of a class above keep their offsets in every class below
+it. A reference always fills a word of its own at a multiple of 8, so the
+collector reads an object word by word: the VM works out each class's size in
+words and which words hold numbers from the offsets when it loads the
+program. Static fields are packed the same way in the class's static object;
+a `localized` field is a fiber slot and has no offset.
+
 ## 4. The virtual machine as code generation sees it
 
 ### 4.1 Registers
@@ -791,8 +813,8 @@ than fits; the bootstrap checks 23 bits.)
 
 Limits that follow: a function at most 8,388,607 words (jumps are absolute
 class-D pcs); slots in a class-C `b` at most 262,143; decimal constants
-reachable by `ldc` at most 262,143; field slots for `getf` / `putf` at most
-262,143. A function or a program past one of these is `E0972`.
+reachable by `ldc` at most 262,143; the operand of `getf` / `putf` (a field's
+byte offset * 8 + its kind) at most 262,143. A function or a program past one of these is `E0972`.
 
 ### 4.3 Numbers: integers, decimals, conversions
 
@@ -1104,7 +1126,7 @@ optimizer may use more).
 | 2e | del | E | | `*ptr = null` | no |
 | 2f | call | D | function | 4.4 | yes |
 | 30 | newclass | E+k | class | push a new object | yes |
-| 31 | movn | E+k | field slot | `ptr = &(*ptr).field[k]` | yes |
+| 31 | movn | E+k | field's byte offset | `ptr = &` the reference field at byte k of `*ptr` | yes |
 | 32 | sleep | D | r | sleep `regs[r]` ms | asm only |
 | 33 34 | test tne | C | r1, r2 | `bmr = regs[r1] == / != regs[r2]` (integer) | yes |
 | 35 36 | lock ulock | E | | 4.8 | yes |
@@ -1175,7 +1197,7 @@ optimizer may use more).
 | 93 | dmovi | D+k | r, k | `regs[r] = (double)k` | yes |
 | 94 | dput | D | r | print decimal | asm only |
 | 95 96 | i2d d2i | C | r1, r2 | 4.3 | yes |
-| 97 98 | getf putf | C | r, field slot | number field of `*ptr` | yes |
+| 97 98 | getf putf | C | r, offset * 8 + kind | number field of `*ptr` (3.12) | yes |
 | 99-9f | aload8 aloadu8 aload16 aloadu16 aload32 aloadu32 aload64 | C | r, index r | element of the number array at `ptr` | yes |
 | a0-a3 | astore8 astore16 astore32 astore64 | C | index r, r | store (cut to the width) | yes |
 | ff | ill | | | illegal; only as the opcode of `invoke_delegate`'s second word | - |
@@ -1212,7 +1234,7 @@ the end of `main_vm_loop`; machine code: `jit/x64/opcode/slot_forms.cpp`,
 | b8-bd | djlt_s ... djne_s | B+L | a, b, sense | the same for decimals (with "not a number" every comparison is false but `!=`) |
 | be-c4 | aload8_s aloadu8_s aload16_s aloadu16_s aload32_s aloadu32_s aload64_s | B | d, array, index | `fp[d] = array[index]`; null and position checked by the instruction |
 | c5-c8 | astore8_s astore16_s astore32_s astore64_s | B | array, index, value | store (cut to the width) |
-| c9 ca | getf_s putf_s | B | d, object, field / object, field, value | number field of the object in a slot |
+| c9 ca | getf_s putf_s | B | d, object, field / object, field, value | number field of the object in a slot; the operands are never negative, the field is counted in units of its size and its kind takes the three sign bits (3.12) |
 | cb | sizeof_s | B | d, array | its length, 0 for null |
 | cc | agetobj_s | B | d, array, index | `fp[d].obj` = element of an array of references |
 | cd | getobj_s | B | d, object, field | `fp[d].obj` = a reference field |
@@ -1415,9 +1437,10 @@ plus what the generator itself adds or needs:
 - the synthesized members of 5.6;
 - the module global classes that have kept members.
 
-A kept class keeps only its kept fields: the field slots and an object's
-`sizeof` count them alone, exactly as in the C++ output (probed, Q10: a class
-with two fields of which the program names one has `sizeof` 1). A required
+A kept class keeps only its kept fields: only they take room in an object
+(3.12), as in the C++ output, where a class with two fields of which the
+program names one had `sizeof` 1 (probed, Q10). `sizeof` of an object is the
+number of 8-byte words its fields are packed into. A required
 class keeps all its fields (analysis already counts them reached).
 
 **A field that is not kept is not given its value either - and that can be
