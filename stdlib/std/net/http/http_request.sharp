@@ -114,10 +114,10 @@ class http_request {
                 text = io_strings.replace_text(text, slot, url_codec.encode(path_values!!.at(i)));
             }
         }
-        open : long = io_strings.index_of(text, '{') as long;
+        open : long = io_strings.index_of(text, '{');
         if(open >= 0) {
-            close : long = io_strings.index_of(text, '}', open) as long;
-            mark : long = io_strings.index_of(text, '?') as long;
+            close : long = io_strings.index_of(text, '}', open);
+            mark : long = io_strings.index_of(text, '?');
             if(close > open && (mark < 0 || open < mark)) {
                 throw new illegal_argument_exception("the address `" + address + "` has " + io_strings.slice(text, open, close + 1)
                     + " and nothing was given for it: path(\"" + io_strings.slice(text, open + 1, close) + "\", value)");

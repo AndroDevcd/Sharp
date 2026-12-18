@@ -104,7 +104,7 @@ class string : loopable<char> {
 
 
     /** a new string: this one with the character at `pos` replaced by `ch` */
-    def with_char_at(pos : int, ch: char) : string {
+    def with_char_at(pos: long, ch: char) : string {
         if(pos >= sizeof(data) || pos < 0) {
             throw bounds_error(pos);
         }
@@ -275,7 +275,7 @@ class string : loopable<char> {
     /** the number of characters (a plain number) */
     def size() : long = sizeof(data);
 
-    def substring(start_pos: int, end_pos: int) : string {
+    def substring(start_pos: long, end_pos: long) : string {
         if((start_pos > sizeof(data)) || (start_pos < 0))
             throw bounds_error(start_pos);
         if(end_pos < start_pos)
@@ -289,7 +289,7 @@ class string : loopable<char> {
         return text_of(data, start_pos, end_pos);
     }
 
-    private def bounds_error(pos : int) : out_of_bounds_exception {
+    private def bounds_error(pos : long) : out_of_bounds_exception {
         return new out_of_bounds_exception("Index out of bounds exception at: $pos with size of: ${sizeof(data)}");
     }
 

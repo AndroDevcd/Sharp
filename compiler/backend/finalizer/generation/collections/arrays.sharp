@@ -39,9 +39,9 @@ def element_value(g: generator, e: bound_index) : long {
     index : long = value_of(g, e.index);
     target : long = g.temp_for(e.type);
     made := g.b.emit(IR_GET_ELEMENT);
-    made.target = target;
-    made.first = array;
-    made.second = index;
+    made.target = target as int;
+    made.first = array as int;
+    made.second = index as int;
     made.number = element_code_of(e.type);
     g.b.release(array);
     g.b.release(index);
@@ -51,8 +51,8 @@ def element_value(g: generator, e: bound_index) : long {
 /** a[i] = value: the store of 6.7 (a number is cut to the element's width by the VM itself) */
 def store_element(g: generator, array: long, index: long, value: long, element: resolved_type) {
     made := g.b.emit(IR_SET_ELEMENT);
-    made.first = array;
-    made.second = index;
+    made.first = array as int;
+    made.second = index as int;
     made.detail = value;
     made.number = element_code_of(element);
 }
@@ -82,8 +82,8 @@ def new_array_value(g: generator, e: bound_new_array) : long {
 def make_array(g: generator, element: resolved_type, size: long) : long {
     target : long = g.b.temp(SLOT_REF);
     made := g.b.emit(IR_NEW_ARRAY);
-    made.target = target;
-    made.first = size;
+    made.target = target as int;
+    made.first = size as int;
     made.number = element_code_of(element);
     made.detail = 0 - 1;
     if(made.number == ELEMENT_REFERENCE) {

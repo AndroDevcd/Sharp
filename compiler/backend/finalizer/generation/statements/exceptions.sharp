@@ -144,7 +144,7 @@ def generate_throw(g: generator, statement: bound_throw) {
     value : long = value_of(g, statement.value);
     if(statement.value.kind != BX_NEW) {
         checked := g.b.emit(IR_CAST);
-        checked.first = value;
+        checked.first = value as int;
         checked.number = kept_class_above(g, statement.value.type.class_of, statement);
     }
     g.b.throw_value(value);

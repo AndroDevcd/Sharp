@@ -388,8 +388,8 @@ class disk_stream_hal : open_file {
     }
 
     override def move(offset: long, from: long) : bool {
-        if(build.is_windows()) { return _fseeki64(stream, offset, from) == 0; }
-        return fseeko64(stream, offset, from) == 0;
+        if(build.is_windows()) { return _fseeki64(stream, offset, from as int) == 0; }
+        return fseeko64(stream, offset, from as int) == 0;
     }
 
     override def at_end() : bool {

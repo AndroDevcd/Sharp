@@ -158,7 +158,7 @@ class ipc_wire {
         out[1] = (size >> 16) & 255;
         out[2] = (size >> 8) & 255;
         out[3] = size & 255;
-        out[4] = kind;
+        out[4] = kind as char;
         for(i : long = 0; i < size; i++) { out[5 + i] = text.data!![i]; }
         line.write(out);
     }
@@ -840,11 +840,11 @@ class ipc_pool : ipc_link {
 
     /** the process id of each worker */
     def process_ids() : list<long> {
-        made := new list<long>();
+        ids := new list<long>();
         lock(guard) {
-            for(i : long = 0; i < workers.size(); i++) { made.add(workers.at(i).program.id()); }
+            for(i : long = 0; i < workers.size(); i++) { ids.add(workers.at(i).program.id()); }
         }
-        return made;
+        return ids;
     }
 
     /** end the workers; the pool is not used afterwards. (They end by themselves when the program does.) */

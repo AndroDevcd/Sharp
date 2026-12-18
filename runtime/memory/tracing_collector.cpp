@@ -44,6 +44,7 @@ extern recursive_mutex gc_lock;
 
 Int stressEvery = 0;                // > 0: ask for a collection every N allocated objects (tgc_note_object, tracing_collector.h)
 static bool logging = false;        // one line per collection on stderr
+static int census = 0;              // SHARP_GC=census[=n]: after every full collection, the n largest kinds of live object (heap_census)
 
 // The two numbers that decide WHEN (tracing_collector.h, GENERATIONS). Bytes, not objects:
 // a count would treat a 32 byte object and a 10 MB array as the same thing.
@@ -60,7 +61,7 @@ void tgc_set_stress(Int everyNAllocations) {
 }
 
 /**
- * SHARP_GC is a comma separated list:  stress=<n>   log   young=<mb>   full=<percent>   parallel
+ * SHARP_GC is a comma separated list:  stress=<n>   log   young=<mb>   full=<percent>   parallel   census[=<n>]
  * (parallel: every full collection marks with several threads, however small the heap - so that
  * the tests, collector stress above all, go through that path; PARALLEL MARKING below)
  * It exists so a whole test run can be switched over without touching the
@@ -74,6 +75,8 @@ void tgc_configure_from_environment() {
     stringstream words(text);
     while(std::getline(words, word, ',')) {
         if(word == "log") tgc_set_logging(true);
+        else if(word == "census") census = 30;
+        else if(word.rfind("census=", 0) == 0) census = atoi(word.c_str() + 7);
         else if(word == "parallel") forceParallelMarking = true;
         else if(word.rfind("young=", 0) == 0) {
             Int mb = (Int)atoll(word.c_str() + 6);
@@ -1214,6 +1217,7 @@ static void collect(bool full) {
         if(!full) fprintf(stderr, ", %llu remembered slots", (unsigned long long)rememberedSlots);
         fprintf(stderr, "\n");
     }
+    if(full && census > 0) heap_census(census);
 }
 
 /** is it time to look at the old objects too? (tracing_collector.h, GENERATIONS) */

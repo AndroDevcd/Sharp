@@ -204,8 +204,8 @@ class lz4_compressor : stream_compressor {
         if(block_checksums) { flags = flags | 0x10; }
         if(content_checksum) { flags = flags | 0x04; }
         descriptor := new char[2];
-        descriptor[0] = flags;
-        descriptor[1] = block_code << 4;
+        descriptor[0] = flags as char;
+        descriptor[1] = (block_code << 4) as char;
         out.put_int32(0x184D2204);
         out.put_int8(flags).put_int8(block_code << 4);
         out.put_int8((lz4.xxhash32(descriptor, 0) >> 8) & 0xFF);

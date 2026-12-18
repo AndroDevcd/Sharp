@@ -42,8 +42,8 @@ def with_value(g: generator, e: bound_with) : long {
         present : long = g.b.new_label();
         missing : long = g.b.temp(SLOT_INT);
         test := g.b.emit(IR_IS_NULL);
-        test.target = missing;
-        test.first = holder;
+        test.target = missing as int;
+        test.first = holder as int;
         g.b.jump_unless(missing, present);
         g.b.release(missing);
         if(e.else_part != null) { generate_statement(g, e.else_part!!); }

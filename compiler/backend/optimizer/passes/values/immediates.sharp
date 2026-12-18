@@ -74,7 +74,7 @@ def use_bits_immediate(made: ir_instruction, state: constant_state) : long {
         else if(state.knows(made.first) && state.whole_of(made.first) == 4294967295) { operand = made.second; }
         if(operand >= 0) {
             made.kind = IR_COPY;
-            made.first = operand;
+            made.first = operand as int;
             made.second = 0 - 1;
             made.number = NARROW_U32;
             made.detail = 0;
@@ -152,12 +152,12 @@ def become_immediate(made: ir_instruction, operand: long, constant: long) {
     if((operation == ARITH_MUL && constant == 1) || (operation != ARITH_MUL && constant == 0)) {
         // x * 1, x + 0, x - 0 are x
         made.kind = IR_COPY;
-        made.first = operand;
+        made.first = operand as int;
         made.number = NARROW_NONE;
         made.detail = 0;
         return;
     }
     made.kind = IR_INT_IMMEDIATE;
-    made.first = operand;
+    made.first = operand as int;
     made.detail = constant;
 }

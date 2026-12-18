@@ -201,8 +201,8 @@ def replace_object_variables(analyses: function_analyses, parameters: long) : lo
             from := field_slots.at(made.first);
             for(f : long = 0; f < to.count; f++) {
                 moved := new ir_instruction(IR_COPY);
-                moved.target = to.at(f);
-                moved.first = from.at(f);
+                moved.target = to.at(f) as int;
+                moved.first = from.at(f) as int;
                 made_list.add(moved);
             }
             continue;
@@ -214,13 +214,13 @@ def replace_object_variables(analyses: function_analyses, parameters: long) : lo
                 if(made.kind == IR_SET_FIELD) {
                     narrowing : long = made.number;
                     made.kind = IR_COPY;
-                    made.target = field_slot;
+                    made.target = field_slot as int;
                     made.first = made.second;
                     made.second = 0 - 1;
                     made.number = narrowing;
                 } else {
                     made.kind = IR_COPY;
-                    made.first = field_slot;
+                    made.first = field_slot as int;
                     made.number = NARROW_NONE;
                 }
                 made.declaration = null;

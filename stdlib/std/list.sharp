@@ -41,12 +41,14 @@ class list<T> : loopable<T> {
     private n_elements : long;
     /** the storage; usually longer than n_elements so that add() has room */
     private data : T[]?;
-    private static const default_capacity : int = 10;
-    private static const min_capacity : int = 128;
+    private static const first_capacity : int = 4;
 
-    /** Create an empty list. */
+    /**
+     * Create an empty list. It takes no room for elements until the first is added (an empty array
+     * of 16 bytes), and then room for 4: a program holds many lists that stay empty or small.
+     */
     list() {
-        data = new T[default_capacity];
+        data = new T[0];
     }
 
     /**
@@ -86,7 +88,7 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def operator[](index: int): T {
+    def operator[](index: long): T {
         if(index >= n_elements || index < 0)
             fail_out_of_bounds(index);
         return data[index];
@@ -94,20 +96,6 @@ class list<T> : loopable<T> {
 
     /**
      * The element at a position (0 = first). O(1).
-     *
-     * @throws out_of_bounds_exception when index < 0 or index >= size()
-     */
-    def at(index: int): T {
-        if(index >= n_elements || index < 0)
-            fail_out_of_bounds(index);
-        return data[index];
-    }
-
-    /**
-     * The same, for an index that is a plain number (a loop counter, a
-     * literal). The compiler picks this version whenever the index is not an
-     * `int_ref` object, and no object is created for the call - which is what
-     * makes a loop over a list cheap:
      *
      *     for(i : long = 0; i < count; i++) { total += items.at(i).value; }
      *
@@ -143,7 +131,7 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def put(index: int, element: T) : T {
+    def put(index: long, element: T) : T {
         if (index >= n_elements || index < 0)
             fail_out_of_bounds(index);
 
@@ -153,28 +141,27 @@ class list<T> : loopable<T> {
     }
 
     /**
-     * Make the storage longer: twice its length, and at least 128 places
-     * more. Doubling is what keeps a long row of add() cheap - the elements
-     * are moved about once each in all. (It grew by a sixteenth: 100,000
-     * elements were moved some 150 times over.)
+     * Make the storage longer: twice its length. Doubling is what keeps a
+     * long row of add() cheap - the elements are moved about once each in
+     * all. (It grew by a sixteenth: 100,000 elements were moved some 150
+     * times over.)
      *
-     * A list made with room for nothing has no storage yet (an array of 0
-     * places is no array): it gets its first one here.
+     * A list with no room yet (new, cleared, or made with room for 0) gets
+     * its first 4 places here: most lists a program makes hold a few
+     * elements, and a small list should take a small array.
      */
     private def expand() {
-        more : long = sizeof(data);
-        if(more < min_capacity) { more = min_capacity; }
         if(sizeof(data) == 0) {
-            data = new T[more];
+            data = new T[first_capacity];
             return;
         }
-        data = resized(data!!, sizeof(data) + more) as T[];
+        data = resized(data!!, sizeof(data) * 2) as T[];
     }
 
     /** Remove every element. O(1). */
     def clear() {
        if(n_elements > 0) {
-           data = new T[default_capacity];
+           data = new T[0];
            n_elements = 0;
        }
     }
@@ -254,7 +241,7 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index > size()
      */
-    def insert(index: int, element: T) {
+    def insert(index: long, element: T) {
        if(index > n_elements || index < 0)
           fail_out_of_bounds(index);
 
@@ -299,7 +286,7 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when index < 0 or index >= size()
      */
-    def remove_at(index: int) {
+    def remove_at(index: long) {
        if(index >= n_elements || index < 0)
           fail_out_of_bounds(index);
 
@@ -412,7 +399,7 @@ class list<T> : loopable<T> {
      *
      * @throws out_of_bounds_exception when from < 0, to > size() or from > to
      */
-    def sub_list(from: int, to: int) : list<T> {
+    def sub_list(from: long, to: long) : list<T> {
         if(from < 0 || to > n_elements || from > to)
             throw new out_of_bounds_exception("sub_list: range $from..$to is out of bounds");
 
@@ -504,8 +491,8 @@ class list<T> : loopable<T> {
      * its own so that `at` and `[]` stay a test and a read: small enough for the
      * optimizer to put them straight into the loop that calls them.
      */
-    private def fail_out_of_bounds(index: int) {
-        throw new out_of_bounds_exception(out_of_bounds_msg(index));
+    private def fail_out_of_bounds(index: long) {
+        throw new out_of_bounds_exception(out_of_bounds_msg(index as int));
     }
 
     private def out_of_bounds_msg(index: int) : string {

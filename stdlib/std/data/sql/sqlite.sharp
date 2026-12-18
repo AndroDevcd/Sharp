@@ -359,11 +359,11 @@ class sql_statement {
             // `empty` with the length 0: a zero-length array reaches C as a null pointer, which SQLite takes for NULL.
             given : char[] = empty;
             if(sizeof(value.bytes) > 0) { given = value.bytes!!; }
-            if(value.kind == sql_value.TEXT) { status = sqlite_library.sqlite3_bind_text(statement, i + 1, given, sizeof(value.bytes), 0 - 1); }
-            else if(value.kind == sql_value.BYTES) { status = sqlite_library.sqlite3_bind_blob(statement, i + 1, given, sizeof(value.bytes), 0 - 1); }
-            else if(value.kind == sql_value.WHOLE) { status = sqlite_library.sqlite3_bind_int64(statement, i + 1, value.whole); }
-            else if(value.kind == sql_value.NUMBER) { status = sqlite_library.sqlite3_bind_double(statement, i + 1, value.number); }
-            else { status = sqlite_library.sqlite3_bind_null(statement, i + 1); }
+            if(value.kind == sql_value.TEXT) { status = sqlite_library.sqlite3_bind_text(statement, (i + 1) as int, given, sizeof(value.bytes), 0 - 1); }
+            else if(value.kind == sql_value.BYTES) { status = sqlite_library.sqlite3_bind_blob(statement, (i + 1) as int, given, sizeof(value.bytes), 0 - 1); }
+            else if(value.kind == sql_value.WHOLE) { status = sqlite_library.sqlite3_bind_int64(statement, (i + 1) as int, value.whole); }
+            else if(value.kind == sql_value.NUMBER) { status = sqlite_library.sqlite3_bind_double(statement, (i + 1) as int, value.number); }
+            else { status = sqlite_library.sqlite3_bind_null(statement, (i + 1) as int); }
             if(status != 0) {
                 said : string = database.last_error();
                 sqlite_library.sqlite3_finalize(statement);
@@ -377,7 +377,7 @@ class sql_statement {
     private static def names_of(statement: pointer) : string[] {
         count : long = sqlite_library.sqlite3_column_count(statement);
         names := new string[count];
-        for(i : long = 0; i < count; i++) { names[i] = sqlite_library.sqlite3_column_name(statement, i); }
+        for(i : long = 0; i < count; i++) { names[i] = sqlite_library.sqlite3_column_name(statement, i as int); }
         return names;
     }
 
@@ -387,13 +387,13 @@ class sql_statement {
         cells := new sql_value[count];
         for(i : long = 0; i < count; i++) {
             cell := new sql_value();
-            kind : long = sqlite_library.sqlite3_column_type(statement, i);
-            if(kind == 1) { cell.kind = sql_value.WHOLE; cell.whole = sqlite_library.sqlite3_column_int64(statement, i); cell.number = cell.whole; }
-            else if(kind == 2) { cell.kind = sql_value.NUMBER; cell.number = sqlite_library.sqlite3_column_double(statement, i); }
+            kind : long = sqlite_library.sqlite3_column_type(statement, i as int);
+            if(kind == 1) { cell.kind = sql_value.WHOLE; cell.whole = sqlite_library.sqlite3_column_int64(statement, i as int); cell.number = cell.whole; }
+            else if(kind == 2) { cell.kind = sql_value.NUMBER; cell.number = sqlite_library.sqlite3_column_double(statement, i as int); }
             else if(kind == 3 || kind == 4) {
                 if(kind == 3) { cell.kind = sql_value.TEXT; } else { cell.kind = sql_value.BYTES; }
-                from : pointer = sqlite_library.sqlite3_column_blob(statement, i);
-                size : long = sqlite_library.sqlite3_column_bytes(statement, i);
+                from : pointer = sqlite_library.sqlite3_column_blob(statement, i as int);
+                size : long = sqlite_library.sqlite3_column_bytes(statement, i as int);
                 if(from != 0 && size > 0) { cell.bytes = c_memory.view(from, size).bytes_at(0, size); }
             }
             cells[i] = cell;
@@ -431,7 +431,7 @@ class sql_statement {
             count : long = sqlite_library.sqlite3_bind_parameter_count(statement);
             names := new string[count];
             for(i : long = 0; i < count; i++) {
-                found : string? = sqlite_library.sqlite3_bind_parameter_name(statement, i + 1);
+                found : string? = sqlite_library.sqlite3_bind_parameter_name(statement, (i + 1) as int);
                 if(found != null) { names[i] = found!!; } else { names[i] = ""; }
             }
             sqlite_library.sqlite3_finalize(statement);

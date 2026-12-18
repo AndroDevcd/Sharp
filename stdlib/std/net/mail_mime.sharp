@@ -87,9 +87,9 @@ class mail_mime {
         while(i < n) {
             if(i + 1 < n && text.data!![i] == '=' && text.data!![i + 1] == '?') {
                 // =?charset?B?data?=
-                q1 : long = io_strings.index_of(text, '?', i + 2) as long;
-                q2 : long = q1 < 0 ? 0 - 1 : io_strings.index_of(text, '?', q1 + 1) as long;
-                end : long = q2 < 0 ? 0 - 1 : io_strings.index_of_text(text, "?=", q2 + 1) as long;
+                q1 : long = io_strings.index_of(text, '?', i + 2);
+                q2 : long = q1 < 0 ? 0 - 1 : io_strings.index_of(text, '?', q1 + 1);
+                end : long = q2 < 0 ? 0 - 1 : io_strings.index_of_text(text, "?=", q2 + 1);
                 if(q1 > 0 && q2 > 0 && end > 0 && q2 == q1 + 2) {
                     kind : long = text.data!![q1 + 1];
                     data : string = io_strings.slice(text, q2 + 1, end);

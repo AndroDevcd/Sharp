@@ -301,7 +301,7 @@ class x509_builder {
         count : long = highest / 8 + 1;
         bytes := new char[count];
         for(i : long = 0; i < 9; i++) {
-            if((bits & (1 << i)) != 0) { bytes[i / 8] = (bytes[i / 8] & 0xFF) | (0x80 >> (i % 8)); }
+            if((bits & (1 << i)) != 0) { bytes[i / 8] = ((bytes[i / 8] & 0xFF) | (0x80 >> (i % 8))) as char; }
         }
         return asn1.bit_string_bits(bytes, 7 - (highest % 8));
     }

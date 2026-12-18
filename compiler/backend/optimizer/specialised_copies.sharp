@@ -195,7 +195,7 @@ def make_specialised_copies(layout: program_layout, chosen: list<function_layout
             for(i : long = 0; i < total; i++) {
                 while(next < null_before.count && null_before.at(next) == i) {
                     no_block := new ir_instruction(IR_NULL);
-                    no_block.target = null_slot.at(next);
+                    no_block.target = null_slot.at(next) as int;
                     with_nulls.add(no_block);
                     next++;
                 }
@@ -309,7 +309,7 @@ def try_a_copy(layout: program_layout, callee: function_layout, slots: number_li
     code.label_count = original.label_count;
     for(k : long = 0; k < slots.count; k++) {
         known := new ir_instruction(IR_INT_CONSTANT);
-        known.target = slots.at(k);
+        known.target = slots.at(k) as int;
         known.number = values.at(k);
         code.instructions.add(known);
     }
@@ -317,18 +317,18 @@ def try_a_copy(layout: program_layout, callee: function_layout, slots: number_li
     for(k : long = 0; k < blocks.size(); k++) {
         block := blocks.at(k);
         value := new ir_instruction(IR_NEW_OBJECT);
-        value.target = block.parameter;
+        value.target = block.parameter as int;
         value.declaration = block.of_class;
         code.instructions.add(value);
         address_slot : long = code.slot_kinds.count;
         code.slot_kinds.add(SLOT_INT);
         address := new ir_instruction(IR_INT_CONSTANT);
-        address.target = address_slot;
+        address.target = address_slot as int;
         address.number = block.address;
         code.instructions.add(address);
         store := new ir_instruction(IR_SET_FIELD);
-        store.first = block.parameter;
-        store.second = address_slot;
+        store.first = block.parameter as int;
+        store.second = address_slot as int;
         store.declaration = block.address_field;
         code.instructions.add(store);
     }

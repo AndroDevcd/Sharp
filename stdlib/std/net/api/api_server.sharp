@@ -199,6 +199,7 @@ class api_server {
     // ================================================================ for the written code
 
     /** ?name=... of the request; 400 when it has none */
+    @suppress("W1001")
     static def query(asked: http_exchange, name: string) : string {
         found : string? = asked.query(name);
         if(found == null) { throw new http_error(400, "the request has no `" + name + "` (?" + name + "=...)"); }
@@ -206,6 +207,7 @@ class api_server {
     }
 
     /** the header `name` of the request; 400 when it has none */
+    @suppress("W1001")
     static def header(asked: http_exchange, name: string) : string {
         found : string? = asked.header(name);
         if(found == null) { throw new http_error(400, "the request has no header `" + name + "`"); }
@@ -213,6 +215,7 @@ class api_server {
     }
 
     /** the field `name` of the request's form; 400 when it has none */
+    @suppress("W1001")
     static def form(asked: http_exchange, name: string) : string {
         found : string? = asked.form(name);
         if(found == null) { throw new http_error(400, "the form has no field `" + name + "`"); }

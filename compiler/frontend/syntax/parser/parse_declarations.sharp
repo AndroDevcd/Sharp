@@ -214,13 +214,13 @@ def parse_native_block(p: parse_state, parent: long) {
         }
         if(marked == 0) {
             word : long = p.child(modifiers, N_MODIFIER);
-            p.tree.tokens!![word] = native_at;
+            p.tree.tokens!![word] = native_at as int;
         }
         p.last_function = 0 - 1;
         parse_function(p, parent, modifiers);
         if(p.last_function >= 0) {
             library : long = p.child(p.last_function, N_NATIVE_LIBRARY);
-            p.tree.tokens!![library] = library_at;
+            p.tree.tokens!![library] = library_at as int;
         }
     }
     p.expect_closing(P_RBRACE, "`}` to end the native block", opener);
@@ -270,7 +270,7 @@ def parse_extern_block(p: parse_state, parent: long) {
         parse_function(p, parent, modifiers);
         if(p.last_function >= 0) {
             library : long = p.child(p.last_function, N_EXTERN_LIBRARY);
-            p.tree.tokens!![library] = library_at;
+            p.tree.tokens!![library] = library_at as int;
         }
     }
     p.expect_closing(P_RBRACE, "`}` to end the extern block", opener);
@@ -585,7 +585,7 @@ def parse_function(p: parse_state, parent: long, modifiers: long) {
         if(extension_owner_follows(p)) {
             // def string.shout() ...: the type the function is added to, then its name
             parse_extension_owner(p, function);
-            p.tree.tokens!![function] = p.position;         // the node is "at" the function's own name
+            p.tree.tokens!![function] = p.position as int;         // the node is "at" the function's own name
             if(p.at(K_OPERATOR)) {
                 p.advance();
                 p.child(function, N_OPERATOR_NAME);
@@ -902,7 +902,7 @@ def parse_alias(p: parse_state, parent: long, modifiers: long) {
     p.advance();
     parse_type(p, alias_node);
     p.expect(K_AS, "`as` and the new name");
-    p.tree.tokens!![alias_node] = p.position;       // the node is "at" the new name
+    p.tree.tokens!![alias_node] = p.position as int;       // the node is "at" the new name
     p.expect(T_IDENTIFIER, "the new name");
     p.expect(P_SEMICOLON, "`;`");
 }

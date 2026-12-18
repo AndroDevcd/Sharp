@@ -98,9 +98,9 @@ def declare_locals(context: analysis_context, node: long, into: list<bound_state
     flags : long = shared_flags & FLAG_CONST;
     if(tree.child_of_kind(node, N_MODIFIERS) >= 0 || tree.child_of_kind(node, N_MODIFIER) >= 0) { flags = flags | flags_of(context.unit, node); }
     variable.is_const = (flags & FLAG_CONST) != 0;
-    variable.is_injected = injected;
+    variable.is_injected = injected as int;
     variable.is_localized = (flags & FLAG_LOCALIZED) != 0;
-    variable.value_refused = written_type_refused(value);
+    variable.value_refused = written_type_refused(value) as int;
     if(value != null) { variable.writes++; }
     context.declare(variable);
 

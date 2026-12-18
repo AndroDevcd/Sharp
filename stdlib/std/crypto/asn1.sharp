@@ -48,11 +48,11 @@ class der {
             while(rest > 0) { count++; rest = rest >> 8; }
         }
         made := new char[2 + count + n];
-        made[0] = tag;
+        made[0] = tag as char;
         if(count == 0) {
-            made[1] = n;
+            made[1] = n as char;
         } else {
-            made[1] = 0x80 | count;
+            made[1] = (0x80 | count) as char;
             for(i : long = 0; i < count; i++) { made[2 + count - 1 - i] = (n >> (8 * i)) & 0xFF; }
         }
         for(i : long = 0; i < n; i++) { made[2 + count + i] = content!![i]; }
@@ -119,7 +119,7 @@ class der {
             for(g : long = 0; g < groups; g++) {
                 part : long = (value >> (7 * (groups - 1 - g))) & 0x7F;
                 if(g < groups - 1) { part = part | 0x80; }
-                body[used] = part;
+                body[used] = part as char;
                 used++;
             }
         }

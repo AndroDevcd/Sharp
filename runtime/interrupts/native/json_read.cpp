@@ -34,6 +34,7 @@
 // is stored into its place before the next is made.
 //
 #include "../../types/field_places.h"
+#include "../../reflect/reflect_helpers.h"
 #include "json_read.h"
 #include <cerrno>
 #include <cmath>
@@ -391,6 +392,17 @@ struct filling {
         if(!list_like(list)) return nullptr;
         used = list_count(list);
         sharp_object *data = list->ref_field(list_fields.at[1].offset);
+        if(data == nullptr && used == 0) {
+            // a list nothing was added to yet has no array (an array of no elements is null): its first,
+            // of the type its `data` field holds, as the list's own add() makes it (std/list.sharp)
+            const sharp_field &kept = field_of_class(vm.classes + list->class_id(), "data");
+            if(kept.type == nullptr || !kept.isArray) return nullptr;
+            if(kept.type->type == type_class && kept.type->sc != nullptr) data = create_object(kept.type->sc, (Int) 4);
+            else if(kept.type->type <= type_var) data = create_object((Int) 4, (data_type) kept.type->type);
+            else data = create_object((Int) 4);
+            put_object(list, list->field_ref(list_fields.at[1].offset), data);
+            return data;
+        }
         if(used < 0 || data == nullptr || !data->is_array() || used > (Int) data->length()) return nullptr;
         if(used == (Int) data->length()) {
             sharp_object *bigger = create_resized(data, used < 5 ? 10 : used * 2);

@@ -779,7 +779,7 @@ stable class test_run {
      * before it (`annotated`). `full` is its full name: "shop.basket".
      */
     static def declared_group(full: string, file: string, line: long) {
-        notes : list<annotation> = next_notes;
+        taken : list<annotation> = next_notes;
         next_notes = new list<annotation>();
         if(known_groups.at(full) != null) { return; }
         name : string = full;
@@ -789,16 +789,16 @@ stable class test_run {
                 break;
             }
         }
-        remember_group(name, full, file, line, notes);
+        remember_group(name, full, file, line, taken);
     }
 
     /** a test there is, of the group `group` (its full name): said like `declared_group`, for every test whose name is written out */
     static def declared_test(group: string, name: string, file: string, line: long) {
-        notes : list<annotation> = next_notes;
+        taken : list<annotation> = next_notes;
         next_notes = new list<annotation>();
         holder : group_info? = known_groups.at(group);
         if(holder == null || holder!!.find_test(name) != null) { return; }
-        holder!!.know_test(new test_info(name, group, file, line, notes));
+        holder!!.know_test(new test_info(name, group, file, line, taken));
     }
 
     /**

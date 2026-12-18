@@ -55,8 +55,9 @@ def analyse_cast(context: analysis_context, node: long) : bound_expression {
         report_impossible_cast(context, value, how, node, type_node);
         return new bound_error(context.unit, node, context.session.types.error_type);
     }
-    // `x as t` where x is a `t` already; also `x as t?`, which an assignment does by itself
-    if(wanted.kind != RT_ERROR && (how.kind == CONV_IDENTITY || (how.kind == CONV_TO_NULLABLE && value.type.as_nullable() == wanted))) {
+    // `x as t` where x is a `t` already; also `x as t?`, which an assignment does by itself. Not in generic
+    // code: `item as object?` does nothing in list<object> and is needed in list<string>
+    if(wanted.kind != RT_ERROR && context.environment == null && (how.kind == CONV_IDENTITY || (how.kind == CONV_TO_NULLABLE && value.type.as_nullable() == wanted))) {
         d := problem_over(context, "W1003", "this cast does nothing: the value already is a `" + value.type.to_text() + "`", type_node);
         d.with_label("already `" + value.type.to_text() + "`");
         if(how.kind == CONV_IDENTITY) { d.with_help("remove ` as " + wanted.to_text() + "`"); }

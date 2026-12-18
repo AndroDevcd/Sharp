@@ -141,14 +141,14 @@ def flags_text(flags: long) : string {
 
 /** what every declared thing has; see the top of this file */
 class sharp_declaration {
-    kind : long;                  // D_...
+    kind : int;                  // D_...
     name : string;
-    flags : long = 0;             // FLAG_... added together
+    flags : int = 0;             // FLAG_... added together
     unit : source_unit;             // the file it is declared in
-    node : long;                  // its declaration in that file's syntax tree
+    node : int;                  // its declaration in that file's syntax tree
     owner : sharp_class?;           // the class it is a member of; null for something declared in a module
     module : sharp_module;          // the module it belongs to
-    settled : long = 0;           // 1 once code generation asked for it and it was made ready (analysed_program.sharp, `late_analysis`)
+    settled : int = 0;           // 1 once code generation asked for it and it was made ready (analysed_program.sharp, `late_analysis`)
 
     // Only a class, interface or enum has members; for every other kind this
     // is null. It is here, and not only in sharp_class, so that code looking
@@ -161,37 +161,37 @@ class sharp_declaration {
     // (dependency_runner.cpp). For the code generator, which may leave the rest out; analysis
     // itself never skips anything on account of it. `used_anywhere` is 1 when ANY analysed
     // code names it, reached or not (what the "never used" warnings ask).
-    reached : long = 0;
-    used_anywhere : long = 0;
+    reached : int = 0;
+    used_anywhere : int = 0;
     uses : list<sharp_declaration>?;     // what its typed tree names (functions, fields, classes ...), each once; null: no tree
-    usage_stamp : long = 0;           // (bookkeeping of the walk that fills `uses`)
+    usage_stamp : int = 0;           // (bookkeeping of the walk that fills `uses`)
 
     // ---- set by code generation (backend/finalizer/layout, doc/codegen.md 5.5)
     // `kept`: 1 when the executable has it - what the program can come to from where it starts.
     // `address`: its number in the executable: a class's address in the VM's class table, a
     // function's in the method table, a field's (or enum value's) slot (codegen.md 3.5, 3.7);
     // -1 while it has none. Code generation runs once per compile, so these are set once.
-    library_marks : long = 0 - 1;     // which annotations the compiler acts on stand in front of it (as written):
+    library_marks : int = 0 - 1;     // which annotations the compiler acts on stand in front of it (as written):
                                         // MARK_... added up, -1 not looked at yet (backend/annotations/library_annotations.sharp)
-    kept : long = 0;
-    address : long = 0 - 1;
+    kept : int = 0;
+    address : int = 0 - 1;
     // a field's (or enum value's) place in its object - an instance, or its class's static object: the byte
     // after the header it starts at, and its kind (FK_...: how many bytes, and whether a number is read with
     // its sign). Set by code generation (backend/finalizer/layout/field_packing.sharp); `address` stays its
     // place in its class's list of fields. -1 for what is in no object (a `localized` field: a fiber slot).
-    offset : long = 0 - 1;
-    field_kind : long = 7;
-    optimizer_facts : long = 0;       // for a function, with -O: what a call of it can and cannot do (FACT_... of
+    offset : int = 0 - 1;
+    field_kind : int = 7;
+    optimizer_facts : int = 0;       // for a function, with -O: what a call of it can and cannot do (FACT_... of
                                         // backend/optimizer/analysis/instruction_facts.sharp); 0: nothing is known
     optimizer_kept_in : long = 0;     // for a function, with -O: bit k set = its argument k (`self` first) does not
                                         // escape it (backend/optimizer/passes/calls/escape_analysis.sharp)
 
     sharp_declaration(kind: long, name: string, unit: source_unit, node: long, owner: sharp_class?,
                       module: sharp_module) {
-        self->kind = kind;
+        self->kind = kind as int;
         self->name = name;
         self->unit = unit;
-        self->node = node;
+        self->node = node as int;
         self->owner = owner;
         self->module = module;
     }

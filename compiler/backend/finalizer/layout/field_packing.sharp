@@ -100,7 +100,7 @@ def pack_declarations(fields: list<sharp_declaration>, taken: list<long>) {
         for(i : long = 0; i < fields.size(); i++) {
             field := fields.at(i);
             if(field_size(field.field_kind) != size) { continue; }
-            field.offset = free_place(taken, size, 0);
+            field.offset = (free_place(taken, size, 0)) as int;
             taken.add(field.offset);
             taken.add(field.offset + size);
         }
@@ -127,7 +127,7 @@ def place_fields(made: class_layout) {
     own := new list<sharp_declaration>();
     for(i : long = first; i < made.instance_fields.size(); i++) {
         field := made.instance_fields.at(i);
-        field.field_kind = field_kind_of(field.value_type);
+        field.field_kind = field_kind_of(field.value_type) as int;
         own.add(field);
     }
     pack_declarations(own, taken);
@@ -136,7 +136,7 @@ def place_fields(made: class_layout) {
     for(i : long = 0; i < made.static_fields.size(); i++) {
         field := made.static_fields.at(i);
         if(field.kind == D_FIELD && field.has(FLAG_LOCALIZED)) { continue; }     // (a slot of every fiber, not of the object)
-        field.field_kind = declaration_kind(field);
+        field.field_kind = declaration_kind(field) as int;
         statics.add(field);
     }
     pack_declarations(statics, new list<long>());

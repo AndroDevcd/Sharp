@@ -301,7 +301,7 @@ class http_exchange {
 /** what a file is, by the ending of its name */
 class http_types {
     static def of_name(name: string) : string {
-        dot : long = io_strings.last_index_of(name, '.') as long;
+        dot : long = io_strings.last_index_of(name, '.');
         if(dot < 0) { return "application/octet-stream"; }
         ending : string = io_strings.to_lower(io_strings.slice_from(name, dot + 1));
         if(ending == "html" || ending == "htm") { return "text/html; charset=utf-8"; }
@@ -741,7 +741,7 @@ class http_server {
     }
 
     private static def ticks() : long {
-        return nano_time() as long;
+        return nano_time();
     }
 
     /** a worker more: its number, or -1 when there are as many as most_workers allows */
@@ -1042,7 +1042,7 @@ class http_server {
             head_bytes = head_bytes + sizeof(one!!.data) + 2;
             if(head_bytes > limits.most_header) { reply(line, 431, new http_headers(), error_body("the request's head is too large"), false, false); return false; }
             if(count > limits.most_headers) { reply(line, 400, new http_headers(), error_body("too many headers"), false, false); return false; }
-            colon : long = io_strings.index_of(one!!, ':') as long;
+            colon : long = io_strings.index_of(one!!, ':');
             if(colon > 0) { headers.add(io_strings.trim(io_strings.slice(one!!, 0, colon)), io_strings.trim(io_strings.slice_from(one!!, colon + 1))); }
         }
 
@@ -1089,7 +1089,7 @@ class http_server {
 
         // ---- the path and the query
         query : string = "";
-        mark : long = io_strings.index_of(target, '?') as long;
+        mark : long = io_strings.index_of(target, '?');
         if(mark >= 0) {
             query = io_strings.slice_from(target, mark + 1);
             target = io_strings.slice(target, 0, mark);

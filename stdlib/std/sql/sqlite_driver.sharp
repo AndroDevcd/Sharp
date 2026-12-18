@@ -125,21 +125,21 @@ class sqlite_connection : db_connection {
             status : long = 0;
             place : long = i + 1;
             kind : long = value.kind;
-            if(kind == db_value.NOTHING) { status = sqlite_library.sqlite3_bind_null(statement, place); }
-            else if(kind == db_value.WHOLE || kind == db_value.BOOL) { status = sqlite_library.sqlite3_bind_int64(statement, place, value.whole); }
-            else if(kind == db_value.REAL) { status = sqlite_library.sqlite3_bind_double(statement, place, value.real); }
+            if(kind == db_value.NOTHING) { status = sqlite_library.sqlite3_bind_null(statement, place as int); }
+            else if(kind == db_value.WHOLE || kind == db_value.BOOL) { status = sqlite_library.sqlite3_bind_int64(statement, place as int, value.whole); }
+            else if(kind == db_value.REAL) { status = sqlite_library.sqlite3_bind_double(statement, place as int, value.real); }
             else if(kind == db_value.BYTES) {
                 given : char[] = empty;
                 size : long = sizeof(value.bytes);
                 if(size > 0) { given = value.bytes!!; }
                 // -1: SQLite copies the bytes; a zero-length array reaches C as null, which would be NULL: `empty` with length 0
-                status = sqlite_library.sqlite3_bind_blob(statement, place, given, size, 0 - 1);
+                status = sqlite_library.sqlite3_bind_blob(statement, place as int, given, size as int, 0 - 1);
             } else {
                 raw : char[]? = value.as_text().data;
                 given : char[] = empty;
                 size : long = sizeof(raw);
                 if(size > 0) { given = raw!!; }
-                status = sqlite_library.sqlite3_bind_text(statement, place, given, size, 0 - 1);
+                status = sqlite_library.sqlite3_bind_text(statement, place as int, given, size as int, 0 - 1);
             }
             if(status != 0) {
                 problem : db_error = fail(text);
@@ -264,7 +264,7 @@ class sqlite_connection : db_connection {
 
     override def set_timeout(milliseconds: long) {
         if(closed || milliseconds <= 0) { return; }
-        sqlite_library.sqlite3_busy_timeout(handle, milliseconds);
+        sqlite_library.sqlite3_busy_timeout(handle, milliseconds as int);
     }
 
     override def cancel() : bool {
@@ -294,7 +294,7 @@ class sqlite_cursor : db_cursor {
         } else {
             count : long = sqlite_library.sqlite3_column_count(statement);
             names = new db_column[count];
-            for(i : long = 0; i < count; i++) { names[i] = db_column.of(sqlite_library.sqlite3_column_name(statement, i), "", 0); }
+            for(i : long = 0; i < count; i++) { names[i] = db_column.of(sqlite_library.sqlite3_column_name(statement, i as int), "", 0); }
         }
     }
 
@@ -323,12 +323,12 @@ class sqlite_cursor : db_cursor {
     }
 
     private def cell(column: long) : db_value {
-        kind : long = sqlite_library.sqlite3_column_type(statement, column);
-        if(kind == 1) { return db_value.of_whole(sqlite_library.sqlite3_column_int64(statement, column)); }
-        if(kind == 2) { return db_value.of_real(sqlite_library.sqlite3_column_double(statement, column)); }
+        kind : long = sqlite_library.sqlite3_column_type(statement, column as int);
+        if(kind == 1) { return db_value.of_whole(sqlite_library.sqlite3_column_int64(statement, column as int)); }
+        if(kind == 2) { return db_value.of_real(sqlite_library.sqlite3_column_double(statement, column as int)); }
         if(kind == 3 || kind == 4) {
-            from : pointer = sqlite_library.sqlite3_column_blob(statement, column);
-            size : long = sqlite_library.sqlite3_column_bytes(statement, column);
+            from : pointer = sqlite_library.sqlite3_column_blob(statement, column as int);
+            size : long = sqlite_library.sqlite3_column_bytes(statement, column as int);
             data := new char[0];
             if(from != 0 && size > 0) { data = c_memory.view(from, size).bytes_at(0, size); }
             if(kind == 4) { return db_value.of_bytes(data); }

@@ -94,8 +94,8 @@ def null_test_value(g: generator, e: bound_binary) : long {
     value : long = value_of(g, tested);
     target : long = g.b.temp(SLOT_INT);
     test := g.b.emit(IR_IS_NULL);
-    test.target = target;
-    test.first = value;
+    test.target = target as int;
+    test.first = value as int;
     g.b.release(value);
     if(e.operation == P_NOTEQ) { return negated(g, target); }
     return target;
@@ -127,9 +127,9 @@ def operation_value(g: generator, e: bound_binary, left_value: long, right_value
     else { target = g.temp_for(e.type); }
     if(e.operands == OPERANDS_REFERENCE) {
         same := g.b.emit(IR_SAME_OBJECT);
-        same.target = target;
-        same.first = left;
-        same.second = right;
+        same.target = target as int;
+        same.first = left as int;
+        same.second = right as int;
         if(operation == P_NOTEQ) { return negated(g, target); }
         return target;
     }
@@ -189,8 +189,8 @@ def negated(g: generator, value: long) : long {
     g.b.release(value);
     target : long = g.b.temp(SLOT_INT);
     made := g.b.emit(IR_NOT);
-    made.target = target;
-    made.first = value;
+    made.target = target as int;
+    made.first = value as int;
     return target;
 }
 

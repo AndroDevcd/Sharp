@@ -229,7 +229,7 @@ def move_loop_invariants(analyses: function_analyses, constants: long) : long {
             for(i : long = 0; i < total; i++) {
                 if(moved_to[i] != l || same_as[i] >= 0) { continue; }
                 out := copy_of_instruction(code.instructions.at(i));
-                out.target = own_slot[i];
+                out.target = own_slot[i] as int;
                 made_list.add(out);
             }
         }
@@ -243,7 +243,7 @@ def move_loop_invariants(analyses: function_analyses, constants: long) : long {
             if(moved_to[i] >= 0) {
                 copy := new ir_instruction(IR_COPY);
                 copy.target = made.target;
-                copy.first = own_slot[i];
+                copy.first = own_slot[i] as int;
                 copy.number = NARROW_NONE;
                 made_list.add(copy);
             } else {
@@ -303,7 +303,7 @@ def add_constants_of_loops_entered(code: ir_function, entry_block: number_list, 
         for(i : long = 0; i < total; i++) {
             if(moved_to[i] != l || same_as[i] >= 0) { continue; }
             out := copy_of_instruction(code.instructions.at(i));
-            out.target = own_slot[i];
+            out.target = own_slot[i] as int;
             made_list.add(out);
         }
     }

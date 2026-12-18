@@ -167,7 +167,7 @@ def declare_test(prog: sharp_program, file: sharp_file, node: long) {
 
     declared := new sharp_function(D_FUNCTION, name, unit, node, null, file.module);
     declared.flags = FLAG_STATIC;
-    declared.body = node;
+    declared.body = node as int;
     declared.is_test_declaration = 1;
     declared.returns_nil = 1;
     declared.result_type = prog.types.nil_type;
@@ -218,7 +218,7 @@ def declare_class(prog: sharp_program, file: sharp_file, node: long, kind: long,
     tree : syntax_tree = unit.parsed!!.tree;
 
     declared := new sharp_class(kind, node_text(unit, node), unit, node, owner, file.module);
-    declared.flags = flags_of(unit, node) | extra_flags;
+    declared.flags = (flags_of(unit, node) | extra_flags) as int;
     report_if_declared_twice(file, declared, owner, problems);
     scope_for(file, owner).add(declared);
     if(owner != null) { owner!!.classes.add(declared); }
@@ -270,7 +270,7 @@ def declare_enum(file: sharp_file, node: long, owner: sharp_class?, extra_flags:
     tree : syntax_tree = unit.parsed!!.tree;
 
     declared := new sharp_class(D_ENUM, node_text(unit, node), unit, node, owner, file.module);
-    declared.flags = flags_of(unit, node) | extra_flags;
+    declared.flags = (flags_of(unit, node) | extra_flags) as int;
     report_if_declared_twice(file, declared, owner, problems);
     scope_for(file, owner).add(declared);
     if(owner != null) { owner!!.classes.add(declared); }
@@ -295,7 +295,7 @@ def declare_alias(file: sharp_file, node: long, owner: sharp_class?, extra_flags
     tree : syntax_tree = unit.parsed!!.tree;
 
     declared := new sharp_alias(node_text(unit, node), unit, node, owner, file.module);
-    declared.flags = alias_flags(flags_of(unit, node) | extra_flags, owner);
+    declared.flags = (alias_flags(flags_of(unit, node) | extra_flags, owner)) as int;
     type_node : long = tree.child_of_kind(node, N_TYPE);
     if(type_node >= 0) { declared.target = make_type(unit, type_node); }
 
@@ -392,7 +392,7 @@ def declare_one_field(file: sharp_file, node: long, owner: sharp_class?, flags: 
     tree : syntax_tree = unit.parsed!!.tree;
 
     declared := new sharp_field(node_text(unit, node), unit, node, owner, file.module);
-    declared.flags = flags;
+    declared.flags = flags as int;
     declared.type = shared_type;
 
     child : long = tree.first_child!![node];
@@ -403,7 +403,7 @@ def declare_one_field(file: sharp_file, node: long, owner: sharp_class?, flags: 
         } else if(kind == N_INITIALIZER) {
             declared.initializer = tree.first_child!![child];       // the value itself
         } else if(kind == N_INJECT) {
-            declared.inject_node = child;
+            declared.inject_node = child as int;
         } else if(kind == N_GETTER) {
             declared.getter = make_accessor(file, child, D_GETTER, declared);
         } else if(kind == N_SETTER) {
@@ -428,10 +428,10 @@ def make_accessor(file: sharp_file, node: long, kind: long, field: sharp_field) 
     tree : syntax_tree = unit.parsed!!.tree;
 
     accessor := new sharp_function(kind, field.name, unit, node, field.owner, file.module);
-    accessor.flags = flags_of(unit, node);
+    accessor.flags = (flags_of(unit, node)) as int;
     if(accessor.flags == 0) { accessor.flags = field.flags; }      // no words of its own: it is as visible as its field
     accessor.field = field;
-    accessor.body = body_of(tree, node);
+    accessor.body = (body_of(tree, node)) as int;
 
     if(kind == D_SETTER) {
         value_name : long = tree.child_of_kind(node, N_NAME);
@@ -462,7 +462,7 @@ def declare_function(file: sharp_file, node: long, owner: sharp_class?, extra_fl
     tree : syntax_tree = unit.parsed!!.tree;
 
     declared := new sharp_function(D_FUNCTION, function_name(unit, node), unit, node, owner, file.module);
-    declared.flags = flags_of(unit, node) | extra_flags;
+    declared.flags = (flags_of(unit, node) | extra_flags) as int;
     declared.is_operator = tree.child_of_kind(node, N_OPERATOR_NAME) >= 0;
 
     child : long = tree.first_child!![node];
@@ -484,7 +484,7 @@ def declare_function(file: sharp_file, node: long, owner: sharp_class?, extra_fl
             else if(tree.child_of_kind(child, N_SELF_RESULT) >= 0) { declared.returns_self = 1; }
             else { declared.returns_nil = 1; }
         } else if(kind == N_BLOCK) {
-            declared.body = child;
+            declared.body = child as int;
         } else if(kind == N_EXPRESSION_BODY) {
             declared.expression = tree.first_child!![child];
         } else if(kind == N_NATIVE_LIBRARY) {
@@ -492,7 +492,7 @@ def declare_function(file: sharp_file, node: long, owner: sharp_class?, extra_fl
         } else if(kind == N_EXTERN_LIBRARY) {
             // extern "sdl" { ... }: a native function the VM calls in a C library, static wherever it is written
             declared.extern_library = text_without_quotes(node_text(unit, child));
-            declared.flags = declared.flags | FLAG_NATIVE;
+            declared.flags = (declared.flags | FLAG_NATIVE) as int;
         }
         child = tree.next_sibling!![child];
     }
@@ -527,7 +527,7 @@ def add_parameters(unit: source_unit, parameters: long, function: sharp_function
             function.parameters.add(new sharp_parameter(node_text(unit, parameter), type, parameter));
         } else if(tree.kinds!![parameter] == N_VARIADIC && function.variadic_from < 0) {
             // def printf(format: string, ..., count: c_int): C's variable arguments begin after `format`
-            function.variadic_from = function.parameters.size();
+            function.variadic_from = function.parameters.size() as int;
         }
         parameter = tree.next_sibling!![parameter];
     }
@@ -539,9 +539,9 @@ def declare_constructor(file: sharp_file, node: long, owner: sharp_class?, extra
     tree : syntax_tree = unit.parsed!!.tree;
 
     declared := new sharp_function(D_CONSTRUCTOR, node_text(unit, node), unit, node, owner, file.module);
-    declared.flags = flags_of(unit, node) | extra_flags;
+    declared.flags = (flags_of(unit, node) | extra_flags) as int;
     // a constructor of string returns the string it makes: there is no object to call it on
-    if(declared.makes_a_string()) { declared.flags = declared.flags | FLAG_STATIC; }
+    if(declared.makes_a_string()) { declared.flags = (declared.flags | FLAG_STATIC) as int; }
     read_parameters_and_body(unit, node, declared);
 
     scope_for(file, owner).add(declared);
@@ -552,7 +552,7 @@ def declare_constructor(file: sharp_file, node: long, owner: sharp_class?, extra
 def declare_init_block(file: sharp_file, node: long, owner: sharp_class?, extra_flags: long) {
     unit := file.unit;
     declared := new sharp_function(D_INIT, "init", unit, node, owner, file.module);
-    declared.flags = flags_of(unit, node) | extra_flags;
+    declared.flags = (flags_of(unit, node) | extra_flags) as int;
     read_parameters_and_body(unit, node, declared);
 
     // an init block is not called by name: it is in its class's list only
@@ -564,8 +564,8 @@ def read_parameters_and_body(unit: source_unit, node: long, declared: sharp_func
     tree : syntax_tree = unit.parsed!!.tree;
     parameters : long = tree.child_of_kind(node, N_PARAMETERS);
     if(parameters >= 0) { add_parameters(unit, parameters, declared); }
-    declared.base_call = tree.child_of_kind(node, N_BASE_CALL);
-    declared.body = body_of(tree, node);
+    declared.base_call = (tree.child_of_kind(node, N_BASE_CALL)) as int;
+    declared.body = (body_of(tree, node)) as int;
 }
 
 /**
@@ -648,7 +648,7 @@ def make_type(unit: source_unit, node: long) : sharp_type {
             type!!.native_kind = p.kinds[tree.tokens!![child]];
         } else if(kind == N_TYPE_NAME) {
             type = make_named_type(unit, child);
-            type!!.node = node;
+            type!!.node = node as int;
         } else if(kind == N_FUNCTION_TYPE) {
             type = make_function_type(unit, node, child);
         } else if(kind == N_ARRAY_SUFFIX) {
@@ -662,7 +662,7 @@ def make_type(unit: source_unit, node: long) : sharp_type {
     if(type == null) {
         type = new sharp_type(TYPE_NAMED, unit, node);     // a type the parser could not read (already reported)
     }
-    type!!.is_array = is_array;
+    type!!.is_array = is_array as int;
     type!!.is_nullable = nullable_marks >= 1;
     type!!.has_nullable_items = nullable_marks >= 2;
     return type!!;

@@ -553,7 +553,7 @@ class mock_web_link : mock_socket_peer, mock_reply, connection {
         if(words.size() < 2) { throw new illegal_state_exception("a connection to " + where + " is a web socket's in this test, and what came is not its opening request"); }
         target : string = words.at(1);
         query : string = "";
-        mark : long = io_strings.index_of(target, '?') as long;
+        mark : long = io_strings.index_of(target, '?');
         if(mark >= 0) {
             query = io_strings.slice_from(target, mark + 1);
             target = io_strings.slice(target, 0, mark);
@@ -561,7 +561,7 @@ class mock_web_link : mock_socket_peer, mock_reply, connection {
         headers := new http_headers();
         for(i : long = 1; i < rows.size(); i++) {
             row : string = io_strings.trim(rows.at(i));
-            colon : long = io_strings.index_of(row, ':') as long;
+            colon : long = io_strings.index_of(row, ':');
             if(colon > 0) { headers.add(io_strings.trim(io_strings.slice(row, 0, colon)), io_strings.trim(io_strings.slice_from(row, colon + 1))); }
         }
 

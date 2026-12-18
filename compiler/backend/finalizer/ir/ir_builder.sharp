@@ -137,14 +137,14 @@ class ir_builder {
     /** go to a label when the condition is not 0 */
     def jump_if(condition: long, label: long) {
         made := emit(IR_JUMP_IF);
-        made.first = condition;
+        made.first = condition as int;
         made.number = label;
     }
 
     /** go to a label when the condition is 0 */
     def jump_unless(condition: long, label: long) {
         made := emit(IR_JUMP_UNLESS);
-        made.first = condition;
+        made.first = condition as int;
         made.number = label;
     }
 
@@ -155,7 +155,7 @@ class ir_builder {
      */
     def jump_table(subject: long, low: long, labels: number_list) {
         made := emit(IR_JUMP_TABLE);
-        made.first = subject;
+        made.first = subject as int;
         made.number = low;
         made.arguments = labels;
     }
@@ -163,8 +163,8 @@ class ir_builder {
     /** target = numbers[subject - low] when the number in `subject` is one of low, low + 1, ...; else `other` */
     def value_table(target: long, subject: long, low: long, other: long, numbers: number_list) {
         made := emit(IR_VALUE_TABLE);
-        made.target = target;
-        made.first = subject;
+        made.target = target as int;
+        made.first = subject as int;
         made.number = low;
         made.detail = other;
         made.arguments = numbers;
@@ -173,25 +173,25 @@ class ir_builder {
     /** target = the number of the class of the object in `holder`, -1 when it has none */
     def class_of(target: long, holder: long) {
         made := emit(IR_CLASS_OF);
-        made.target = target;
-        made.first = holder;
+        made.target = target as int;
+        made.first = holder as int;
     }
 
     /** target = where the object in `holder` is in memory (its identity; 0 for null) */
     def identity(target: long, holder: long) {
         made := emit(IR_IDENTITY);
-        made.target = target;
-        made.first = holder;
+        made.target = target as int;
+        made.first = holder as int;
     }
 
     /** raise the exception object in `slot` */
     def throw_value(slot: long) {
-        emit(IR_THROW).first = slot;
+        emit(IR_THROW).first = slot as int;
     }
 
     /** lock the object in `slot` (IR_LOCK) or unlock it (IR_UNLOCK) */
     def lock_object(kind: long, slot: long) {
-        emit(kind).first = slot;
+        emit(kind).first = slot as int;
     }
 
     /**
@@ -208,36 +208,36 @@ class ir_builder {
     /** target = an integer */
     def int_constant(target: long, value: long) {
         made := emit(IR_INT_CONSTANT);
-        made.target = target;
+        made.target = target as int;
         made.number = value;
     }
 
     /** a decimal; `digits` is the literal's own text when it is one (doc/codegen.md 3.6), else null */
     def decimal_constant(target: long, value: double, digits: string?) {
         made := emit(IR_DECIMAL_CONSTANT);
-        made.target = target;
+        made.target = target as int;
         made.real = value;
         made.text = digits;
     }
 
     /** target = null */
     def null_constant(target: long) {
-        emit(IR_NULL).target = target;
+        emit(IR_NULL).target = target as int;
     }
 
     /** target = source; `narrow` cuts an integer to a smaller type on the way (NARROW_...) */
     def copy(target: long, source: long, narrow: long) {
         made := emit(IR_COPY);
-        made.target = target;
-        made.first = source;
+        made.target = target as int;
+        made.first = source as int;
         made.number = narrow;
     }
 
     /** target = source converted (CONVERT_...), then cut to a narrower integer (NARROW_...) */
     def convert(target: long, source: long, how: long, narrow: long) {
         made := emit(IR_CONVERT);
-        made.target = target;
-        made.first = source;
+        made.target = target as int;
+        made.first = source as int;
         made.number = how;
         made.detail = narrow;
     }
@@ -246,24 +246,24 @@ class ir_builder {
     def binary(kind: long, operation: long, target: long, left: long, right: long) {
         made := emit(kind);
         made.number = operation;
-        made.target = target;
-        made.first = left;
-        made.second = right;
+        made.target = target as int;
+        made.first = left as int;
+        made.second = right as int;
     }
 
     /** target = a field of the object in `holder` */
     def get_field(target: long, holder: long, field: sharp_declaration) {
         made := emit(IR_GET_FIELD);
-        made.target = target;
-        made.first = holder;
+        made.target = target as int;
+        made.first = holder as int;
         made.declaration = field;
     }
 
     /** a field of the object in `holder` = value (cut to the field's type: `narrow`) */
     def set_field(holder: long, field: sharp_declaration, value: long, narrow: long) {
         made := emit(IR_SET_FIELD);
-        made.first = holder;
-        made.second = value;
+        made.first = holder as int;
+        made.second = value as int;
         made.declaration = field;
         made.number = narrow;
     }
@@ -271,7 +271,7 @@ class ir_builder {
     /** a static field or global; `class_address` is the class whose static object holds it */
     def get_static(target: long, class_address: long, field: sharp_declaration) {
         made := emit(IR_GET_STATIC);
-        made.target = target;
+        made.target = target as int;
         made.detail = class_address;
         made.declaration = field;
     }
@@ -280,7 +280,7 @@ class ir_builder {
     def set_static(class_address: long, field: sharp_declaration, value: long, narrow: long) {
         made := emit(IR_SET_STATIC);
         made.detail = class_address;
-        made.second = value;
+        made.second = value as int;
         made.declaration = field;
         made.number = narrow;
     }
@@ -288,7 +288,7 @@ class ir_builder {
     /** target = a new object of a class; its constructor is a separate call */
     def new_object(target: long, made_of: sharp_declaration) {
         made := emit(IR_NEW_OBJECT);
-        made.target = target;
+        made.target = target as int;
         made.declaration = made_of;
     }
 
@@ -299,7 +299,7 @@ class ir_builder {
      */
     def call(target: long, function: sharp_declaration, arguments: number_list, how: long) : ir_instruction {
         made := emit(IR_CALL);
-        made.target = target;
+        made.target = target as int;
         made.declaration = function;
         made.arguments = arguments;
         made.number = how;

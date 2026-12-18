@@ -92,7 +92,7 @@ class process_metrics {
             reading := file_stream.open("/proc/self/stat", "r");
             text : string = reading.read_text(4096);
             reading.close();
-            close : long = io_strings.last_index_of(text, ')') as long;
+            close : long = io_strings.last_index_of(text, ')');
             if(close < 0) { return 0 - 1; }
             fields := io_strings.split(io_strings.trim(io_strings.slice_from(text, close + 1)), ' ');
             // fields.at(0) is field 3 (the state), so field 14 is at 11 and field 15 at 12
@@ -101,7 +101,6 @@ class process_metrics {
         } catch(unknown: throwable) {
             return 0 - 1;
         }
-        return 0 - 1;
     }
 
     /** the number after `key` in /proc/self/status (Linux); -1 when there is none */
@@ -115,7 +114,7 @@ class process_metrics {
             foreach(line in io_strings.split_lines(text)) {
                 if(line.starts_with(key)) {
                     rest : string = io_strings.trim(line.substring(key.size(), line.size()));
-                    space : long = io_strings.index_of(rest, ' ') as long;
+                    space : long = io_strings.index_of(rest, ' ');
                     if(space > 0) { rest = rest.substring(0, space); }
                     if(io_strings.is_int(rest)) { return io_strings.parse_int(rest); }
                 }
@@ -143,6 +142,5 @@ class process_metrics {
         } catch(unknown: throwable) {
             return 0 - 1;
         }
-        return 0 - 1;
     }
 }

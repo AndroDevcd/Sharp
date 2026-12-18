@@ -226,7 +226,7 @@ class date_time_formatter {
             }
 
             if(!time_text_reader.is_letter(ch)) {
-                literal.put(ch);                            // punctuation, digits, spaces: themselves
+                literal.put(ch as char);                            // punctuation, digits, spaces: themselves
                 i++;
                 continue;
             }
@@ -275,12 +275,12 @@ class date_time_formatter {
 
         if(kind == 0) {
             w := new time_text_writer();
-            w.put_text("unknown pattern letter '").put(ch).put_text("' (put literal text in single quotes)");
+            w.put_text("unknown pattern letter '").put(ch as char).put_text("' (put literal text in single quotes)");
             throw pattern_error(w.text(), at);
         }
         if(run > longest) {
             w := new time_text_writer();
-            w.put_text("too many '").put(ch).put_text("' (at most ").put_number(longest).put(41);
+            w.put_text("too many '").put(ch as char).put_text("' (at most ").put_number(longest).put(41);
             throw pattern_error(w.text(), at);
         }
         return kind;

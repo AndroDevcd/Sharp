@@ -181,7 +181,7 @@ class trace_state {
     static def is_valid_key(key: string) : bool {
         n : long = sizeof(key.data);
         if(n == 0 || n > 256) { return false; }
-        at : long = io_strings.index_of(key, '@') as long;
+        at : long = io_strings.index_of(key, '@');
         if(at < 0) {
             if(!(key.data!![0] >= 'a' && key.data!![0] <= 'z')) { return false; }
             for(i : long = 0; i < n; i++) { if(!key_char(key.data!![i] & 0xff)) { return false; } }
@@ -218,7 +218,7 @@ class trace_state {
         for(i : long = 0; i < members.size(); i++) {
             member : string = trim_blank(members.at(i));
             if(sizeof(member.data) == 0) { continue; }
-            equals : long = io_strings.index_of(member, '=') as long;
+            equals : long = io_strings.index_of(member, '=');
             if(equals < 1) { return null; }
             key : string = member.substring(0, equals);
             value : string = member.substring(equals + 1, member.size());

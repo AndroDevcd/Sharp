@@ -114,10 +114,10 @@ class http_cluster {
         reserved = socket_system.open();
         yes := new int[1];
         yes[0] = 1;
-        posix_sockets.setsockopt(reserved, 1, 2, yes, 4);       // SO_REUSEADDR
-        posix_sockets.setsockopt(reserved, 1, 15, yes, 4);      // SO_REUSEPORT
+        posix_sockets.setsockopt(reserved as int, 1, 2, yes, 4);       // SO_REUSEADDR
+        posix_sockets.setsockopt(reserved as int, 1, 15, yes, 4);      // SO_REUSEPORT
         address := socket_system.address(local_only ? socket_system.address_of("127.0.0.1") : 0, application_port);
-        if(posix_sockets.bind(reserved, address, 16) != 0) {
+        if(posix_sockets.bind(reserved as int, address, 16) != 0) {
             throw new socket_exception("could not take port " + application_port + ": " + socket_system.last_error());
         }
     }

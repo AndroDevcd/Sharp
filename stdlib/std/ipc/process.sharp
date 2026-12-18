@@ -166,10 +166,10 @@ class processes {
     static def offer_job(class_name: string, run: (json_reader)(long)) : bool {
         told : string = new environment_hal().value("SHARP_PROCESS_JOB") ?: "";
         if(sizeof(told.data) == 0) { return false; }
-        first : long = io_strings.index_of(told, '|') as long;
+        first : long = io_strings.index_of(told, '|');
         if(first < 0 || io_strings.slice(told, 0, first) != class_name) { return false; }
         rest : string = io_strings.slice_from(told, first + 1);
-        second : long = io_strings.index_of(rest, '|') as long;
+        second : long = io_strings.index_of(rest, '|');
         if(second < 0) { return false; }
         error_file : string = io_strings.slice(rest, 0, second);
         args : string = io_strings.slice_from(rest, second + 1);
@@ -189,7 +189,7 @@ class processes {
             code = 1;
         }
         flush();
-        exit(code);
+        exit(code as int);
     }
 }
 

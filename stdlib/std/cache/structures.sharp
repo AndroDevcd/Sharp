@@ -230,7 +230,7 @@ class bloom_filter {
                 bit : long = 1 << (p % 8);
                 if((bits[byte_at] & bit) == 0) {
                     fresh = true;
-                    bits[byte_at] = bits[byte_at] | bit;
+                    bits[byte_at] = (bits[byte_at] | bit) as char;
                 }
             }
             if(fresh) { added++; }
@@ -294,7 +294,7 @@ class bloom_filter {
         }
         theirs : char[] = other.bits_copy();
         lock(self) {
-            for(i : long = 0; i < sizeof(bits); i++) { bits[i] = bits[i] | theirs[i]; }
+            for(i : long = 0; i < sizeof(bits); i++) { bits[i] = (bits[i] | theirs[i]) as char; }
             added = added + other.added_count();
         }
     }

@@ -89,7 +89,7 @@ def generate_result_dropper(g: generator) {
     wrapped : long = g.b.fixed_slot(SLOT_REF);
     call := g.b.emit(IR_CALL_VALUE);
     call.target = 0 - 1;
-    call.first = wrapped;
+    call.first = wrapped as int;
     call.arguments = arguments;
     call.detail = 1;
     g.b.emit(IR_RETURN);
@@ -98,7 +98,7 @@ def generate_result_dropper(g: generator) {
 /** `return` the value in a slot, as the function's result */
 def give_back(g: generator, value: long) {
     returned := g.b.emit(IR_RETURN_VALUE);
-    returned.first = value;
+    returned.first = value as int;
     returned.number = NARROW_NONE;
     g.b.release(value);
 }
@@ -146,8 +146,8 @@ def subject_field_value(g: generator, field: sharp_field) : long {
     have : long = g.b.new_label();
     missing : long = g.b.temp(SLOT_INT);
     test := g.b.emit(IR_IS_NULL);
-    test.target = missing;
-    test.first = target;
+    test.target = missing as int;
+    test.first = target as int;
     g.b.jump_unless(missing, have);
     g.b.release(missing);
     given : long = component_value(g, field.injected_from!!, field.unit, field.node);

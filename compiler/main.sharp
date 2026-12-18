@@ -525,10 +525,10 @@ def exec_runtime(files: list<string>) : int {
     written := output_path();
     if(!generate_executable(analysed!!, files, written)) { return 1; }
     executable_was_written = true;
-    if(options.package_build) { return finish_package_build(written); }
+    if(options.package_build) { return finish_package_build(written) as int; }
 
     // ---- -run: the program that was just written, on the runtime
     // ---- -coverage: the same, on the debugger, which counts the lines that run
-    if(options.run_source || options.coverage) { return run_program(written); }
+    if(options.run_source || options.coverage) { return run_program(written) as int; }
     return 0;
 }

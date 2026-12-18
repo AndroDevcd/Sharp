@@ -175,7 +175,7 @@ class mysql_protocol {
         joined.put_bytes(second);
         third : char[] = sha1.bytes_of(joined.to_array());
         token := new char[20];
-        for(i : long = 0; i < 20; i++) { token[i] = first[i] ^ third[i]; }
+        for(i : long = 0; i < 20; i++) { token[i] = (first[i] ^ third[i]) as char; }
         return token;
     }
 
@@ -189,7 +189,7 @@ class mysql_protocol {
         joined.put_bytes(scramble);
         third : char[] = sha256.bytes_of(joined.to_array());
         token := new char[32];
-        for(i : long = 0; i < 32; i++) { token[i] = first[i] ^ third[i]; }
+        for(i : long = 0; i < 32; i++) { token[i] = (first[i] ^ third[i]) as char; }
         return token;
     }
 

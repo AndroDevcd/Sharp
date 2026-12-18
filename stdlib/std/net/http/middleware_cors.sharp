@@ -64,7 +64,7 @@ class cors {
         lowered : string = io_strings.to_lower(io_strings.trim(pattern));
         if(lowered == "*") { throw new illegal_argument_exception("cors: write allow_any_origin() for *"); }
         if(lowered != "null") {
-            marker : long = io_strings.index_of_text(lowered, "://", 0) as long;
+            marker : long = io_strings.index_of_text(lowered, "://", 0);
             if(marker < 1) { throw new illegal_argument_exception("cors: `" + pattern + "` is not an origin like https://example.com"); }
             rest : string = io_strings.slice_from(lowered, marker + 3);
             if(io_strings.contains(rest, "/") || io_strings.contains(rest, "?") || io_strings.contains(rest, "#") || io_strings.contains(rest, " ") || sizeof(rest.data) == 0) {
@@ -141,7 +141,7 @@ class cors {
             for(i : long = 0; i < origin_patterns.size(); i++) { if(origin_patterns.at(i) == "null") { return true; } }
             return false;
         }
-        marker : long = io_strings.index_of_text(lowered, "://", 0) as long;
+        marker : long = io_strings.index_of_text(lowered, "://", 0);
         if(marker < 1) { return false; }
         scheme : string = io_strings.slice(lowered, 0, marker);
         rest : string = io_strings.slice_from(lowered, marker + 3);
@@ -151,13 +151,13 @@ class cors {
         for(i : long = 0; i < origin_patterns.size(); i++) {
             pattern : string = origin_patterns.at(i);
             if(pattern == lowered) { return true; }
-            at : long = io_strings.index_of_text(pattern, "://*.", 0) as long;
+            at : long = io_strings.index_of_text(pattern, "://*.", 0);
             if(at > 0 && io_strings.slice(pattern, 0, at) == scheme) {
                 suffix : string = io_strings.slice_from(pattern, at + 4);                // ".example.com" or ".example.com:8443"
-                host_end : long = io_strings.index_of(suffix, ':') as long;
+                host_end : long = io_strings.index_of(suffix, ':');
                 wanted_host : string = host_end < 0 ? suffix : io_strings.slice(suffix, 0, host_end);
                 wanted_port : string = host_end < 0 ? "" : io_strings.slice_from(suffix, host_end);
-                colon : long = io_strings.index_of(rest, ':') as long;
+                colon : long = io_strings.index_of(rest, ':');
                 host : string = colon < 0 ? rest : io_strings.slice(rest, 0, colon);
                 port : string = colon < 0 ? "" : io_strings.slice_from(rest, colon);
                 if(port == wanted_port && sizeof(host.data) > sizeof(wanted_host.data) && io_strings.ends_with(host, wanted_host)) { return true; }

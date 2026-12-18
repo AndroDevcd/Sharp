@@ -21,6 +21,9 @@
 #include <map>
 #include <mutex>
 #include <vector>
+#include <unordered_map>
+#include <string>
+#include <cstdio>
 #ifdef POSIX_
 #include <sys/mman.h>
 #endif
@@ -921,6 +924,48 @@ static void unmap_later(heap_page *page) {
     std::lock_guard<std::mutex> guard(heap.laterMut);
     heap.unmapLater.emplace_back((char*) page, page->mapped_bytes);
     heap.laterWork.store(true);
+}
+
+/** what a live object is, for the census: its class, or what an array holds */
+static std::string census_name(sharp_object *o) {
+    switch(o->kind()) {
+        case object_kind::instance: return vm.classes[o->class_id()].fullName;
+        case object_kind::statics: return "(the static fields of " + vm.classes[o->class_id()].fullName + ")";
+        case object_kind::string: return "(string)";
+        case object_kind::object_array:
+            return o->has_class() ? vm.classes[o->class_id()].fullName + "[]" : std::string("object[]");
+        case object_kind::number_array: return "(number array of " + std::to_string(o->element_bytes()) + "-byte elements)";
+    }
+    return "(?)";
+}
+
+void heap_census(int shown) {
+    struct tally { uint64_t count = 0, bytes = 0; };
+    std::unordered_map<std::string, tally> by;
+    uint64_t totalCount = 0, totalBytes = 0;
+    auto add = [&](sharp_object *o, uint64_t bytes) {
+        tally &t = by[census_name(o)];
+        t.count++; t.bytes += bytes;
+        totalCount++; totalBytes += bytes;
+    };
+    each_page([&](heap_page *page) {
+        if(page->place == page_empty || page->size_class == NOT_A_SIZE_CLASS) return;
+        for(uint32_t i = 0; i < page->block_count; i++)
+            if(page->is_live(i)) add((sharp_object*) page->block(i), page->block_size);
+    });
+    for(heap_page *page : heap.large) add((sharp_object*) page->block(0), page->mapped_bytes);
+
+    std::vector<std::pair<std::string, tally>> rows(by.begin(), by.end());
+    std::sort(rows.begin(), rows.end(), [](const std::pair<std::string, tally> &a, const std::pair<std::string, tally> &b) {
+        return a.second.bytes > b.second.bytes;
+    });
+    fprintf(stderr, "[census] %llu live objects, %llu kb in their blocks; the largest:\n",
+            (unsigned long long) totalCount, (unsigned long long) (totalBytes / 1024));
+    for(size_t i = 0; i < rows.size() && (int) i < shown; i++) {
+        fprintf(stderr, "[census] %10llu kb %5.1f%% %10llu  %s\n", (unsigned long long) (rows[i].second.bytes / 1024),
+                totalBytes ? 100.0 * rows[i].second.bytes / totalBytes : 0.0,
+                (unsigned long long) rows[i].second.count, rows[i].first.c_str());
+    }
 }
 
 void heap_sweep(bool full, heap_sweep_result &result) {

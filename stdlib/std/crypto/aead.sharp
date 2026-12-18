@@ -253,7 +253,7 @@ class aes_cbc {
         pad : long = 16 - (count % 16);
         padded := new char[count + pad];
         for(i : long = 0; i < count; i++) { padded[i] = data!![i]; }
-        for(i : long = 0; i < pad; i++) { padded[count + i] = pad; }
+        for(i : long = 0; i < pad; i++) { padded[count + i] = pad as char; }
         return native_crypto.bytes_of(native_crypto.call(115, key, iv, padded, null, 0, 0));
     }
 

@@ -33,8 +33,8 @@ def dictionary_value(g: generator, e: bound_dictionary) : long {
     g.b.int_constant(count, e.keys.size());
     array : long = g.b.temp(SLOT_REF);
     made := g.b.emit(IR_NEW_ARRAY);
-    made.target = array;
-    made.first = count;
+    made.target = array as int;
+    made.first = count as int;
     made.number = ELEMENT_REFERENCE;
     made.detail = e.pair_class.address;
     g.b.release(count);
@@ -54,8 +54,8 @@ def dictionary_value(g: generator, e: bound_dictionary) : long {
         index : long = g.b.temp(SLOT_INT);
         g.b.int_constant(index, i);
         stored := g.b.emit(IR_SET_ELEMENT);            // %array[i] = %p: an element that is a reference
-        stored.first = array;
-        stored.second = index;
+        stored.first = array as int;
+        stored.second = index as int;
         stored.detail = pair;
         stored.number = ELEMENT_REFERENCE;
         g.b.release(index);

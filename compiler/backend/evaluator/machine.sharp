@@ -167,7 +167,7 @@ class evaluation_machine {
         which : long = text_function[called.address];
         if(which == 0) {
             which = text_function_named(called.full_name) + 1;
-            text_function[called.address] = which;
+            text_function[called.address] = which as char;
         }
         if(which > 1) { return run_text_function(self, which - 1, in_wholes, in_holds, count); }
         code : ir_function = called.ir!!;
@@ -261,7 +261,7 @@ class evaluation_machine {
                 if(from == HOLDS_WHOLE) { wholes[made.target] = narrowed(wholes[made.first], made.number); }
                 else if(from == HOLDS_DECIMAL) { reals[made.target] = reals[made.first]; }
                 else { wholes[made.target] = wholes[made.first]; }
-                holds[made.target] = from;
+                holds[made.target] = from as char;
                 continue;
             }
 
@@ -315,7 +315,7 @@ class evaluation_machine {
                     if(ended != ENDED_WITH_A_VALUE || code.slot_kinds.at(made.target) != result_holds) { return GIVEN_UP; }
                     wholes[made.target] = result_whole;
                     reals[made.target] = result_real;
-                    holds[made.target] = result_holds;
+                    holds[made.target] = result_holds as char;
                 }
                 continue;
             }
@@ -349,7 +349,7 @@ class evaluation_machine {
                 if(heap.read(wholes[made.first], field.address, wanted, 0) == 0) { return GIVEN_UP; }
                 wholes[made.target] = heap.read_whole;
                 reals[made.target] = heap.read_real;
-                holds[made.target] = wanted;
+                holds[made.target] = wanted as char;
                 continue;
             }
             if(kind == IR_SET_FIELD) {
@@ -378,7 +378,7 @@ class evaluation_machine {
                 if(heap.read(wholes[made.first], wholes[made.second], wanted, 1) == 0) { return GIVEN_UP; }
                 wholes[made.target] = heap.read_whole;
                 reals[made.target] = heap.read_real;
-                holds[made.target] = wanted;
+                holds[made.target] = wanted as char;
                 continue;
             }
             if(kind == IR_SET_ELEMENT) {

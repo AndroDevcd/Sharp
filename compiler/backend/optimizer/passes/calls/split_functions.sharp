@@ -375,7 +375,7 @@ def hot_part_code(function: function_layout, graph: flow_graph, hot: long[], rar
         part.instructions.add(label);
         call := new ir_instruction(IR_CALL);
         call.number = CALL_HOW_DIRECT;
-        call.target = result_slot;
+        call.target = result_slot as int;
         arguments := new number_list();
         for(s : long = 0; s < parameters; s++) { arguments.add(s); }
         call.arguments = arguments;
@@ -383,7 +383,7 @@ def hot_part_code(function: function_layout, graph: flow_graph, hot: long[], rar
         calls.add(call);
         if(result_slot >= 0) {
             back := new ir_instruction(IR_RETURN_VALUE);
-            back.first = result_slot;
+            back.first = result_slot as int;
             back.number = NARROW_NONE;          // the rare part narrowed the value as it returned it
             part.instructions.add(back);
         } else {
@@ -403,7 +403,7 @@ def give_slots_of_part(made: ir_instruction, code: ir_function, part: ir_functio
         read = slot_read(made, k);
     }
     written : long = slot_written(made);
-    if(written >= 0) { made.target = slot_of_part(written, code, part, renumbered); }
+    if(written >= 0) { made.target = (slot_of_part(written, code, part, renumbered)) as int; }
 }
 
 /** the hot part's slot for the function's slot `slot` (a new one of the same kind the first time) */

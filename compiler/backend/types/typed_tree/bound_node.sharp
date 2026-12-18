@@ -92,14 +92,14 @@ const STORE_ELEMENT : long = 3;   // an item of an array
 
 /** what expressions and statements share */
 class bound_node {
-    kind : long;              // BX_... (expressions) or BS_... (statements: typed_tree/statements)
+    kind : int;              // BX_... (expressions) or BS_... (statements: typed_tree/statements)
     unit : source_unit;
-    node : long;              // the syntax node it was built from
+    node : int;              // the syntax node it was built from
 
     bound_node(kind: long, unit: source_unit, node: long) {
-        self->kind = kind;
+        self->kind = kind as int;
         self->unit = unit;
-        self->node = node;
+        self->node = node as int;
     }
 }
 
@@ -107,8 +107,8 @@ class bound_node {
 class bound_expression base bound_node {
     type : resolved_type;
     constant : constant_value?;
-    literal : long = 0;       // LIT_...
-    storage : long = 0;       // STORE_...
+    literal : int = 0;       // LIT_...
+    storage : int = 0;       // STORE_...
 
     bound_expression(kind: long, unit: source_unit, node: long, type: resolved_type) -> base(kind, unit, node) {
         self->type = type;

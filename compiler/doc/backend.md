@@ -3717,7 +3717,7 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0991` | internal: an expression the analysis left with the error type although nothing was reported about it; the first of each file is reported, so such a program never ends "analysis complete: no errors" (10.8) [CP] |
 | `W1001` | one name for two different kinds of thing in one place; also a STATIC member with the name of a class of its module (a member of an object with such a name gets nothing since 0.5.16: it is reached through the object) [GM] |
 | `W1002` | unreachable statement (not for the `return` the C++ compiler demands after an endless loop, 7.13) [SF] |
-| `W1003` | redundant cast: to the type the value has, or from `t` to `t?` [EF] |
+| `W1003` | redundant cast: to the type the value has, or from `t` to `t?`; not in generic code, where a cast may be needed by another instance [EF] |
 | `W1004` | redundant `!!` [EF] |
 | `W1005` | unnecessary `?.` / `!!.` [EF] |
 | `W1006` | `?:` on a value that is never null (not after `p?.x` with a number `x`: `W1027` says it, D100) [EF] |
@@ -3767,6 +3767,7 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `W1049` | a function with an annotation is not in the executable (nothing calls it), so its annotation is not either. Found after the layout: printed with code generation, not with the analysis, and not in the editor's files (`backend/finalizer/annotations_left_out.sharp`) [annotations] |
 | `W1050` | a use of a class, a field or a function marked `@deprecated` (`std#deprecated`); quiet inside what is deprecated itself (`backend/annotations/deprecation.sharp`) [annotations] |
 | `W1047` | test declarations in a file of the project outside its tests folder: they run, but belong there - once per file; files named on the command line have no tests folder and get none [tests] |
+| `W1054` | a whole number the compiler does not know, given without a cast to a narrower whole-number type (`n : int = total;` with `total` a `long`): what does not fit is cut. Quiet for a cast, for what always fits (`x & 0xff`, `x % 100`, `x >> 56`), and in generic code, where one line serves every instance; kind `cast` (`conversions/convert.sharp`) [LR] |
 
 ### 9.3 How diagnostics are written
 

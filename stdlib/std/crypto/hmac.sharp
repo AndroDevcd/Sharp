@@ -31,8 +31,11 @@ import ( std.io, std.data )
  *      Python: hmac.new(key, msg, "sha256"), hashlib.pbkdf2_hmac.
  */
 class hmac {
+    @suppress("W1001")
     static def sha256(key: char[]?, message: char[]?) : char[] { return of(hash_work.SHA256, key, message); }
+    @suppress("W1001")
     static def sha1(key: char[]?, message: char[]?) : char[] { return of(hash_work.SHA1, key, message); }
+    @suppress("W1001")
     static def md5(key: char[]?, message: char[]?) : char[] { return of(hash_work.MD5, key, message); }
 
     static def sha256_hex(key: string, message: string) : string { return hex.encode_bytes(of(hash_work.SHA256, key.data, message.data)); }
@@ -56,8 +59,8 @@ class hmac {
         for(i : long = 0; i < 64; i++) {
             part : long = 0;
             if(i < sizeof(short_key)) { part = short_key!![i] & 0xFF; }
-            inner_pad[i] = part ^ 0x36;
-            outer_pad[i] = part ^ 0x5c;
+            inner_pad[i] = (part ^ 0x36) as char;
+            outer_pad[i] = (part ^ 0x5c) as char;
         }
         inner := new hash_work(kind);
         inner.add(inner_pad);
@@ -75,6 +78,7 @@ class pbkdf2 {
      * hmac-sha256. More rounds: slower for you once, slower for an attacker
      * every guess (100000 or more).
      */
+    @suppress("W1001")
     static def sha256(password: string, salt: char[]?, rounds: long, length: long) : char[] {
         if(rounds < 1) { throw new illegal_argument_exception("pbkdf2: at least one round"); }
         if(length < 1) { throw new illegal_argument_exception("pbkdf2: the length has to be at least 1"); }
@@ -93,7 +97,7 @@ class pbkdf2 {
             piece : char[] = copy(round, 0, sizeof(round))!!;
             for(r : long = 1; r < rounds; r++) {
                 round = hmac.of(hash_work.SHA256, password.data, round);
-                for(i : long = 0; i < sizeof(piece); i++) { piece[i] = piece[i] ^ round[i]; }
+                for(i : long = 0; i < sizeof(piece); i++) { piece[i] = (piece[i] ^ round[i]) as char; }
             }
             for(i : long = 0; i < sizeof(piece) && have < length; i++) {
                 made[have] = piece[i];

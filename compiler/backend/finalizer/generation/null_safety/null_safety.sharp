@@ -42,7 +42,7 @@ def not_null_value(g: generator, e: bound_not_null) : long {
     // "no array" and "an empty array" cannot be told apart here - `items!!` stays untested
     if(e.type.is_array == 1) { return value; }
     g.line_of_node(e.unit, e.node);
-    g.b.emit(IR_NOT_NULL).first = value;
+    g.b.emit(IR_NOT_NULL).first = value as int;
     return value;
 }
 
@@ -68,8 +68,8 @@ def elvis_value(g: generator, e: bound_elvis) : long {
     finish : long = g.b.new_label();
     missing : long = g.b.temp(SLOT_INT);
     test := g.b.emit(IR_IS_NULL);
-    test.target = missing;
-    test.first = target;
+    test.target = missing as int;
+    test.first = target as int;
     g.b.jump_unless(missing, finish);
     g.b.release(missing);
     fallback : long = value_of(g, e.fallback);

@@ -137,7 +137,7 @@ def final_jump(g: generator, kind: long, loop: bound_statement?, unit: source_un
     if(kind == WAY_RETURN) {
         if(g.made.returns_value()) {
             returned := g.b.emit(IR_RETURN_VALUE);
-            returned.first = g.return_slot_for(unit, node);
+            returned.first = (g.return_slot_for(unit, node)) as int;
             returned.number = narrowing_of(g.made.of.result_type);
         } else {
             g.b.emit(IR_RETURN);

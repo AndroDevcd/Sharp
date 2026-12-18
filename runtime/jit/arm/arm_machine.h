@@ -144,7 +144,6 @@ public:
     virtual void p_subtract(PReg to, PReg left, PReg right) = 0;
     virtual void p_shift_right(PReg r, int bits) = 0;                   // arithmetic
     virtual void p_low_bits(PReg r, int bits) = 0;                      // r = its lowest `bits` bits, the rest 0
-    virtual void p_multiply(PReg r, uint32_t by) = 0;                   // r = r * by
     virtual void p_jump_if_zero(PReg r, int label) = 0;
     virtual void p_jump_if_not_zero(PReg r, int label) = 0;
     virtual void p_jump_if(PReg left, PReg right, PCond how, int label) = 0;

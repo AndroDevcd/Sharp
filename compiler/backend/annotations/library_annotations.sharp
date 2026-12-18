@@ -68,7 +68,7 @@ def library_marks_of(prog: sharp_program, declared: sharp_declaration) : long {
     tree : syntax_tree = written.unit.parsed!!.tree;
     for(use : long = tree.first_child!![list]; use >= 0; use = tree.next_sibling!![use]) {
         mark : long = library_mark_at(prog, file!!, use);
-        written.library_marks = written.library_marks | mark;
+        written.library_marks = (written.library_marks | mark) as int;
     }
     return written.library_marks;
 }

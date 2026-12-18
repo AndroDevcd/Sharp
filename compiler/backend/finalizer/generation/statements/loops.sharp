@@ -108,8 +108,8 @@ def generate_foreach(g: generator, loop: bound_foreach) {
     g.b.place(top);
     length : long = g.b.temp(SLOT_INT);
     measured := g.b.emit(IR_LENGTH);
-    measured.target = length;
-    measured.first = array_slot;
+    measured.target = length as int;
+    measured.first = array_slot as int;
     more : long = g.b.temp(SLOT_INT);
     g.b.binary(IR_INT_COMPARE, CMP_LT, more, index_slot, length);
     g.b.release(length);
@@ -118,9 +118,9 @@ def generate_foreach(g: generator, loop: bound_foreach) {
 
     item : long = g.temp_for(loop.item_type);
     element := g.b.emit(IR_GET_ELEMENT);
-    element.target = item;
-    element.first = array_slot;
-    element.second = index_slot;
+    element.target = item as int;
+    element.first = array_slot as int;
+    element.second = index_slot as int;
     element.number = element_code_of(loop.item_type);
     value : long = converted(g, item, loop.item_conversion, loop.collection);
     record : closure_record? = pass_record_of(loop);

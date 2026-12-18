@@ -174,7 +174,7 @@ class zip_archive {
             entry := entries.at(i);
             place : string = safe_place(entry.name);
             if(entry.is_folder) { make_folders(folder + "/" + place); continue; }
-            slash : long = io_strings.last_index_of(place, '/') as long;
+            slash : long = io_strings.last_index_of(place, '/');
             if(slash > 0) { make_folders(folder + "/" + io_strings.slice(place, 0, slash)); }
             new file(folder + "/" + place).write_bytes(read_entry(entry));
             written++;

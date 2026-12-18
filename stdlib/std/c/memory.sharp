@@ -194,9 +194,9 @@ class c_memory {
 
     // ---- writing
 
-    def put_int8(offset: long, value: long) : c_memory { room(offset, 1); one8[0] = value; memcpy(start + offset, one8, 1); return self; }
-    def put_int16(offset: long, value: long) : c_memory { room(offset, 2); one16[0] = value; memcpy(start + offset, one16, 2); return self; }
-    def put_int32(offset: long, value: long) : c_memory { room(offset, 4); one32[0] = value; memcpy(start + offset, one32, 4); return self; }
+    def put_int8(offset: long, value: long) : c_memory { room(offset, 1); one8[0] = value as char; memcpy(start + offset, one8, 1); return self; }
+    def put_int16(offset: long, value: long) : c_memory { room(offset, 2); one16[0] = value as short; memcpy(start + offset, one16, 2); return self; }
+    def put_int32(offset: long, value: long) : c_memory { room(offset, 4); one32[0] = value as int; memcpy(start + offset, one32, 4); return self; }
     def put_int64(offset: long, value: long) : c_memory { room(offset, 8); one64[0] = value; memcpy(start + offset, one64, 8); return self; }
     /** as a C `float` */
     def put_float(offset: long, value: double) : c_memory { room(offset, 4); one_float.value = value; memcpy(start + offset, one_float, 4); return self; }
@@ -227,7 +227,7 @@ class c_memory {
     /** every byte of the block set to `value` */
     def fill(value: long) : c_memory {
         usable();
-        memset(start, value, bytes);
+        memset(start, value as int, bytes);
         return self;
     }
 

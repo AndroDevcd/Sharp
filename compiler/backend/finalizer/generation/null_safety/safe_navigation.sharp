@@ -58,8 +58,8 @@ def safe_navigation_value(g: generator, e: bound_safe_navigation, used: long) : 
     finish : long = g.b.new_label();
     missing : long = g.b.temp(SLOT_INT);
     test := g.b.emit(IR_IS_NULL);
-    test.target = missing;
-    test.first = receiver;
+    test.target = missing as int;
+    test.first = receiver as int;
     g.b.jump_if(missing, when_null);
     g.b.release(missing);
 

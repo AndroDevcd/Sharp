@@ -138,9 +138,9 @@ class event_stream {
             if(open && milliseconds > 0) { thread.sleep_real(milliseconds); }
             return open;
         }
-        until : long = nano_time() as long + milliseconds * 1000000;
+        until : long = nano_time() + milliseconds * 1000000;
         while(open) {
-            left : long = (until - nano_time() as long) / 1000000;
+            left : long = (until - nano_time()) / 1000000;
             if(left <= 0) { break; }
             if(left > 100) { left = 100; }          // (close() from another thread is seen within a tenth of a second)
             if(!is_open_after(left)) { return false; }
@@ -189,7 +189,6 @@ class event_stream {
     /** what was sent, when there is no connection (an exchange made by hand): the body of the answer */
     def written() : char[] {
         lock(writing) { return kept.to_array() ?: new char[0]; }
-        return new char[0];
     }
 
     // ================================================================ inside

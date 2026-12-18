@@ -190,7 +190,7 @@ class io_strings {
         if(ch > 127) {
             ch = (ch & 0xff) - 256; // keep the element in -128..127 (see char_buffer.append_char)
         }
-        one[0] = ch;
+        one[0] = ch as char;
         return new string(one);
     }
 
@@ -238,9 +238,9 @@ class io_strings {
         for(i : long = 0; i < n; i++) {
             ch : long = text[i];
             if(ch == old) {
-                chars[i] = other;
+                chars[i] = other as char;
             } else {
-                chars[i] = ch;
+                chars[i] = ch as char;
             }
         }
         return new string(chars, 0, n);
@@ -426,7 +426,7 @@ class io_strings {
             digits[--pos] = '0';
         }
         while(whole > 0) {
-            digits[--pos] = '0' + whole % 10;
+            digits[--pos] = ('0' + whole % 10) as char;
             whole = whole / 10;
         }
         if(negative) {
@@ -454,9 +454,9 @@ class io_strings {
             while(whole > 0 || (32 - pos) < min_digits || pos == 32) {
                 digit : long = whole & 15;
                 if(digit < 10) {
-                    digits[--pos] = '0' + digit;
+                    digits[--pos] = ('0' + digit) as char;
                 } else {
-                    digits[--pos] = 'a' + (digit - 10);
+                    digits[--pos] = ('a' + (digit - 10)) as char;
                 }
                 whole = whole >> 4;
                 if(pos == 0) {

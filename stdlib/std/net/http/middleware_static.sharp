@@ -116,7 +116,7 @@ class static_files {
 
     /** the media type of a file name, by its ending (a longer list than http_types.of_name's) */
     static def type_of(name: string) : string {
-        dot : long = io_strings.last_index_of(name, '.') as long;
+        dot : long = io_strings.last_index_of(name, '.');
         if(dot < 0) { return "application/octet-stream"; }
         ending : string = io_strings.to_lower(io_strings.slice_from(name, dot + 1));
         if(ending == "avif") { return "image/avif"; }
@@ -192,7 +192,7 @@ class static_files {
         for(i : long = 0; i < n; i++) { if(segment.data!![i] != '.') { dotted = false; } }
         if(dotted) { return false; }
         if(!show_hidden && segment.data!![0] == '.') { return false; }
-        dot : long = io_strings.index_of(segment, '.') as long;
+        dot : long = io_strings.index_of(segment, '.');
         stem : string = io_strings.to_upper(dot < 0 ? segment : io_strings.slice(segment, 0, dot));
         if(io_strings.contains(devices, "|" + stem + "|")) { return false; }
         return true;
@@ -319,7 +319,7 @@ class static_files {
                     }
                     first : long = 0 - 2;           // -2: the range is no range; -1: the suffix form
                     last : long = 0 - 2;
-                    dash : long = io_strings.index_of(wanted, '-') as long;
+                    dash : long = io_strings.index_of(wanted, '-');
                     if(dash >= 0) {
                         left : string = io_strings.trim(io_strings.slice(wanted, 0, dash));
                         right : string = io_strings.trim(io_strings.slice_from(wanted, dash + 1));

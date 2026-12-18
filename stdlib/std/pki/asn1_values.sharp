@@ -49,7 +49,7 @@ class asn1 {
     static def bit_string_bits(content: char[]?, unused: long) : char[] {
         if(unused < 0 || unused > 7 || (sizeof(content) == 0 && unused != 0)) { throw new crypto_exception("asn1: bad number of unused bits"); }
         body := new char[sizeof(content) + 1];
-        body[0] = unused;
+        body[0] = unused as char;
         for(i : long = 0; i < sizeof(content); i++) { body[i + 1] = content!![i]; }
         if(unused > 0 && (body[sizeof(content)] & ((1 << unused) - 1)) != 0) { throw new crypto_exception("asn1: the unused bits of a bit string must be zero"); }
         return der.element(der.BIT_STRING, body);
