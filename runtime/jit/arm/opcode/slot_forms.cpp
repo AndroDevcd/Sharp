@@ -122,8 +122,7 @@ emit_result ArmGenerator::emit_slot_forms() {
             m.v_constant(V0, 0);
             m.p_load(PA, FP, slot_object(triple2));
             m.p_jump_if_zero(PA, done);
-            m.p_load_32(PB, PA, OBJECT_COUNT_OFFSET);
-            m.v_from_pointer(V0, PB);
+            sizeof_into_v0();               // elements, characters or fields
             m.bind(done);
             m.v_store(V0, FP, slot_number(triple1));
             return emitted;

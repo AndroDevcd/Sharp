@@ -212,11 +212,13 @@ void X64Generator::after_instruction() {
         slot_number_changed(0);
         return;
     }
-    if(op == Opcode::SIZEOF_S) {                                    // uses rax and rcx, writes triple1
+    if(op == Opcode::SIZEOF_S) {                                    // uses rax, rcx and rdx, writes triple1
         known.objectInRax = -1;
         known.raxObjectNotNull = false;
         known.fieldsInRcx = -1;
         known.indexInRcx = -1;
+        known.objectInRdx = -1;
+        known.elementsInRdx = -1;
         known.checkedArray = -1;
         slot_number_changed(triple1);
         return;

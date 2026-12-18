@@ -86,6 +86,23 @@ struct virtual_machine {
 
 extern virtual_machine vm;
 
+/*
+ * WHAT `sizeof` GIVES: how many things are IN a value - the elements of an array, the characters of
+ * a string, the FIELDS of an object (its class's, those of the classes above included; for a class's
+ * static object, its static fields). Never bytes: that is what the VM's memory call is for.
+ *
+ * An array's and a string's count is the header's length. An object's length is the words its packed
+ * fields fill (memory/sharp_object.h), so its field count is its class's, as the program file gives
+ * it: instanceFields / staticFields of the class record. The JITs read the same two numbers.
+ */
+inline Int sizeof_count(const sharp_object *o) {
+    if(o == nullptr) return 0;
+    object_kind kind = o->kind();
+    if(kind == object_kind::instance) return vm.classes[o->class_id()].instanceFields;
+    if(kind == object_kind::statics) return vm.classes[o->class_id()].staticFields;
+    return o->length();
+}
+
 void main_vm_loop(sharp_function *frame);
 void exec_interrupt(Int interrupt);         // interrupts/interrupt_table.cpp: dispatch an interrupt to its handler
 void prepare_method(Int address);

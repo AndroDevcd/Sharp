@@ -506,6 +506,11 @@ void Arm64Machine::p_add_scaled(PReg to, PReg base, PReg index, int shift) {
 
 void Arm64Machine::p_subtract(PReg to, PReg left, PReg right) { a.sub(p(to), p(left), p(right)); }
 void Arm64Machine::p_shift_right(PReg r, int bits) { a.asr(p(r), p(r), Imm(bits)); }
+void Arm64Machine::p_low_bits(PReg r, int bits) { a.ubfx(p(r), p(r), Imm(0), Imm(bits)); }
+void Arm64Machine::p_multiply(PReg r, uint32_t by) {
+    constant(TEMP, by);
+    a.mul(p(r), p(r), TEMP);
+}
 void Arm64Machine::p_jump_if_zero(PReg r, int which) { a.cbz(p(r), labels[(size_t) which]); }
 void Arm64Machine::p_jump_if_not_zero(PReg r, int which) { a.cbnz(p(r), labels[(size_t) which]); }
 

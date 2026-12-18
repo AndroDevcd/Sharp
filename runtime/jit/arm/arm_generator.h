@@ -45,6 +45,7 @@
 #include "../../memory/garbage_collector.h"
 #include "../../opcode/opcode.h"
 #include "../../opcode/opcode_macros.h"
+#include "../../types/sharp_class.h"
 #include "../../multitasking/thread_state.h"
 #include "../../types/vm_register.h"
 #include <vector>
@@ -161,6 +162,30 @@ private:
 
     // ---- building blocks (arm_generator.cpp)
     void load_register(VReg to, Int n) { m.v_load(to, REGS, vm_register(n)); }
+    // V0 = what `sizeof` gives for the object in PA (not null; sizeof_count in virtual_machine.h): the header's
+    // length for an array or a string; for an instance or a static object, its class record's instanceFields or
+    // staticFields (kinds: instance 0, statics 4, arrays and strings 1 - 3, so bits 28 and 29 of the class word say
+    // "an array or a string", bit 30 "a static object"). Uses PB, PC.
+    void sizeof_into_v0() {
+        int counted = m.label(), statics = m.label(), done = m.label();
+        m.p_load_32(PB, PA, OBJECT_CLASS_OFFSET);
+        m.p_jump_if_bits(PB, 3u << 28, true, counted);
+        m.p_load_32(PC, PA, OBJECT_CLASS_OFFSET);
+        m.p_low_bits(PB, 24);                       // the class
+        m.p_multiply(PB, (uint32_t) sizeof(sharp_class));
+        m.p_constant(PA, (uintptr_t) vm.classes);
+        m.p_add_scaled(PA, PA, PB, 0);              // its class record
+        m.p_jump_if_bits(PC, 1u << 30, true, statics);
+        m.p_load_32(PB, PA, (int32_t) offsetof(sharp_class, instanceFields));
+        m.jump(done);
+        m.bind(statics);
+        m.p_load_32(PB, PA, (int32_t) offsetof(sharp_class, staticFields));
+        m.jump(done);
+        m.bind(counted);
+        m.p_load_32(PB, PA, OBJECT_COUNT_OFFSET);
+        m.bind(done);
+        m.v_from_pointer(V0, PB);
+    }
     // the number field at base+offset of the kind the instruction says (fieldKind): widened coming in, cut going out
     void load_field(VReg to, PReg base, int32_t offset) {
         if(fieldKind == FK_CELL) m.v_load(to, base, offset);

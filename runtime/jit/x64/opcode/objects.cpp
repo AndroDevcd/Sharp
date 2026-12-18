@@ -133,7 +133,7 @@ emit_result X64Generator::emit_objects() {
             a.mov(rcx, x86::qword_ptr(PTR));
             a.test(rcx, rcx);
             a.jz(done);
-            a.mov(x86::eax, x86::dword_ptr(rcx, OBJECT_COUNT_OFFSET));
+            sizeof_into_eax(rcx);           // elements, characters or fields
             a.bind(done);
             store_vm_register(single, rax);
             return emitted;

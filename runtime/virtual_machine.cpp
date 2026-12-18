@@ -352,7 +352,7 @@ void main_vm_loop(sharp_function *frame)
                 branch
             SIZEOF:
                 TC(TC_RT(single_arg) = tk_int;)
-                regs[single_arg].i= ( task->ptr!=NULL && task->ptr->o != NULL) ? task->ptr->o->length() : 0;
+                regs[single_arg].i = task->ptr != NULL ? sizeof_count(task->ptr->o) : 0;     // (types/sharp_class.h)
                 branch
             PUT:
                 cout << regs[single_arg].i;
@@ -1151,9 +1151,9 @@ void main_vm_loop(sharp_function *frame)
                     task->ptr->o->put_field(field_arg2 * field_size(field_kind_arg), field_kind_arg, SLOT(field_arg3));
                 )
                 branch
-            SIZEOF_S:   // fp[a] = the length of the object in fp[b], 0 for null
+            SIZEOF_S:   // fp[a] = sizeof the value in fp[b]: elements, characters or fields; 0 for null
                 TC(TC_ST(task->fp + triple_arg1) = tk_int;)
-                SLOT(triple_arg1).i = (task->fp + triple_arg2)->obj.o != NULL ? (task->fp + triple_arg2)->obj.o->length() : 0;
+                SLOT(triple_arg1).i = sizeof_count((task->fp + triple_arg2)->obj.o);
                 branch
             AGETOBJ_S:  // fp[a].obj = (the array of references in fp[b])[fp[c]]
                 slot_element(triple_arg2, triple_arg3, require_object_with_value,

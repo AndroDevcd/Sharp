@@ -313,6 +313,7 @@ private:
     asmjit::Operand vm_register(Int vmRegister);                                // home or memory, for a.emit()
     asmjit::x86::Gp vm_register_value(Int vmRegister, const asmjit::x86::Gp &scratch);     // the value in A register: its home, or loaded into scratch
     void load_field(const asmjit::x86::Gp &to, const asmjit::x86::Gp &base, int32_t at, int kind);   // to = the field at base + at, widened
+    void sizeof_into_eax(const asmjit::x86::Gp &o);     // rax = sizeof the object in o (not null); uses rdx
     void store_field(const asmjit::x86::Gp &base, int32_t at, const asmjit::x86::Gp &from, int kind); // the field at base + at = from, cut to its size
     void load_vm_register(const asmjit::x86::Gp &to, Int vmRegister);               // to = regs[n]
     void store_vm_register(Int vmRegister, const asmjit::x86::Gp &from);            // regs[n] = from

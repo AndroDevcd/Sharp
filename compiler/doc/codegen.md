@@ -1439,8 +1439,9 @@ plus what the generator itself adds or needs:
 
 A kept class keeps only its kept fields: only they take room in an object
 (3.12), as in the C++ output, where a class with two fields of which the
-program names one had `sizeof` 1 (probed, Q10). `sizeof` of an object is the
-number of 8-byte words its fields are packed into. A required
+program names one had `sizeof` 1 (probed, Q10). `sizeof` of an object is its
+number of fields (kept ones, those of the classes above included), whatever
+room they take; the VM reads it from the class record. A required
 class keeps all its fields (analysis already counts them reached).
 
 **A field that is not kept is not given its value either - and that can be

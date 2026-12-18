@@ -312,7 +312,7 @@ emit_result X64Generator::emit_slot_forms() {
             a.xor_(x86::eax, x86::eax);
             a.test(rcx, rcx);
             a.jz(done);
-            a.mov(x86::eax, x86::dword_ptr(rcx, OBJECT_COUNT_OFFSET));
+            sizeof_into_eax(rcx);           // elements, characters or fields
             a.bind(done);
             store_slot(triple1, rax);
             return emitted;

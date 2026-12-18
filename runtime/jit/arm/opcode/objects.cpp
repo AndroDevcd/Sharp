@@ -116,8 +116,7 @@ emit_result ArmGenerator::emit_objects() {
             m.p_jump_if_zero(PTR, done);
             m.p_load(PA, PTR, 0);
             m.p_jump_if_zero(PA, done);
-            m.p_load_32(PB, PA, OBJECT_COUNT_OFFSET);
-            m.v_from_pointer(V0, PB);
+            sizeof_into_v0();               // elements, characters or fields
             m.bind(done);
             store_register(single, V0);
             return emitted;

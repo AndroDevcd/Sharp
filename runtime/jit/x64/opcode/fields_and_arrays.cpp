@@ -41,6 +41,38 @@ void X64Generator::store_field(const x86::Gp &base, int32_t at, const x86::Gp &f
     }
 }
 
+/**
+ * rax = what `sizeof` gives for the object in `o` (not null; sizeof_count in virtual_machine.h): the
+ * header's length for an array or a string; for an instance or a static object, its class record's
+ * instanceFields or staticFields. Kinds: instance 0, statics 4, the arrays and strings 1 - 3, so bits
+ * 28 and 29 of the class word say "an array or a string", bit 30 "a static object". Uses rdx.
+ */
+void X64Generator::sizeof_into_eax(const x86::Gp &o) {
+    static_assert((int) object_kind::instance == 0 && (int) object_kind::statics == 4
+                  && (int) object_kind::object_array == 1 && (int) object_kind::number_array == 2
+                  && (int) object_kind::string == 3 && OBJECT_KIND_SHIFT == 28,
+                  "sizeof_into_eax tells the kinds apart by bits 28 - 30 of the class word");
+    Label counted = a.newLabel(), statics = a.newLabel(), done = a.newLabel();
+    a.mov(x86::edx, x86::dword_ptr(o, OBJECT_CLASS_OFFSET));
+    a.test(x86::edx, 3u << 28);
+    a.jnz(counted);                                 // an array or a string: its length
+    a.mov(x86::eax, x86::edx);
+    a.and_(x86::edx, OBJECT_CLASS_ID_MASK);
+    a.imul(x86::rdx, x86::rdx, (int32_t) sizeof(sharp_class));
+    a.test(x86::eax, 1u << 30);
+    a.mov(x86::rax, (uint64_t) vm.classes);         // (mov and lea leave the flags alone)
+    a.lea(x86::rax, x86::ptr(x86::rax, x86::rdx));  // the class record
+    a.jnz(statics);
+    a.mov(x86::rax, x86::qword_ptr(x86::rax, (int32_t) offsetof(sharp_class, instanceFields)));
+    a.jmp(done);
+    a.bind(statics);
+    a.mov(x86::rax, x86::qword_ptr(x86::rax, (int32_t) offsetof(sharp_class, staticFields)));
+    a.jmp(done);
+    a.bind(counted);
+    a.mov(x86::eax, x86::dword_ptr(o, OBJECT_COUNT_OFFSET));
+    a.bind(done);
+}
+
 emit_result X64Generator::emit_fields_and_arrays() {
     switch(op) {
         // number fields of the object in ptr (a whole number widened coming in, cut going out)

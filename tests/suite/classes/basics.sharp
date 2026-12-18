@@ -21,6 +21,14 @@ class defaults {
     numbers : double[]?;               // no initial value: starts as null
 }
 
+/* small fields packed together: sizeof still counts the fields, not the bytes or words they take */
+class packed_flags {
+    a : bool; b : bool; c : bool;
+    n : int;
+    m : long;
+}
+class more_packed_flags base packed_flags { d : bool; }
+
 /* several constructors, chosen by the arguments */
 class point {
     x : double = 0;
@@ -501,5 +509,17 @@ tests "suite.classes.basics" {
         expect(empty == null, "while null");
         empty = original;
         expect(empty!!.x).named("then the object").should_be(50);
+    }
+    test "sizeof counts the fields of an object, the elements of an array, the characters of a string" {
+        f := new packed_flags();
+        f.a = true; f.b = f.a; f.c = f.b; f.n = 3; f.m = 4;      // (every field used: a field nothing uses is left out)
+        g := new more_packed_flags();
+        g.d = g.a && g.n == 0 && g.m == 0 && !g.b && !g.c;
+        numbers : int[] = { 1, 2, 3 };
+        text : string = "hel" + "lo";
+        expect(sizeof(f)).named("an object of five fields, packed into two words").should_be(5);
+        expect(sizeof(g)).named("its own field and the five above it").should_be(6);
+        expect(sizeof(numbers)).named("an array").should_be(3);
+        expect(sizeof(text)).named("a string").should_be(5);
     }
 }

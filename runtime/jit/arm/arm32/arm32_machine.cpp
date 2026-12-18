@@ -611,6 +611,16 @@ void Arm32Machine::p_add_scaled(PReg to, PReg base, PReg index, int shift) {
 void Arm32Machine::p_subtract(PReg to, PReg left, PReg right) { data(ALWAYS, O_SUB, false, p(to), p(left), p(right)); }
 void Arm32Machine::p_shift_right(PReg r, int bits) { data(ALWAYS, O_MOV, false, p(r), 0, p(r), ASR, bits); }
 
+void Arm32Machine::p_multiply(PReg r, uint32_t by) {     // mul r, r, T1
+    constant(T1, by);
+    word(ALWAYS, 0x00000090u | ((uint32_t) p(r) << 16) | ((uint32_t) T1 << 8) | (uint32_t) p(r));
+}
+
+void Arm32Machine::p_low_bits(PReg r, int bits) {      // up and down again: the bits above fall off
+    data(ALWAYS, O_MOV, false, p(r), 0, p(r), LSL, 32 - bits);
+    data(ALWAYS, O_MOV, false, p(r), 0, p(r), LSR, 32 - bits);
+}
+
 void Arm32Machine::p_jump_if_zero(PReg r, int which) {
     data_constant(ALWAYS, O_CMP, true, 0, p(r), 0);
     branch_to(C_EQ, which);
