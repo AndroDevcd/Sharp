@@ -21,20 +21,56 @@ of that feature is changed to say how it is now. Each line is plain English for 
 not know the language: what can be done now, or what behaves differently.
 
 ##### Current development (not released)
-- Objects are smaller: a field takes only the bytes its type needs (a `bool` 1, an `int` 4, a `long`, a `double` or a reference 8), and the compiler packs each class's fields together, the biggest first, filling the gaps the classes above it left; static fields are packed the same way. An object of eight `int` fields went from 80 to 48 bytes, one of eight `bool` fields from 80 to 24. Programs must be built again (the program file changed), and data saved with `std.export` before this change cannot be read back.
-- `flat_hash_map<k, v>` in std: a hash map kept in three plain arrays (open addressing), with the everyday API of `hash_map`; it makes no object per entry, so it takes about half the memory per entry and its puts and lookups are faster.
-- **Breaking:** `int`, `long`, `double`, `bool` and the other number names are now plain values (what `_int32`, `_int64`, `decimal` were; those names are gone, and `byte` is another name for `uchar`). The old classes are now `int_ref`, `long_ref`, `double_ref`, `bool_ref` and so on: use them only when a change must be seen through another reference. `i := 5` now makes a plain `int`, or a plain `long` when the number needs more than 32 bits, and `1.5` a plain `double`. Rebuild every program.
-- A new warning says when a local `long_ref` (or another number object) is never shared, so a plain `long` would do the same; the IDE offers the change.
-- `def main() : int` and `def main(args: string[]) : int` return a plain `int`, and a thread's function returns a plain `int`.
-- The standard library gives and takes plain numbers where nothing shared them: `utc_mills()`, `nano_time()`, `rand()`, `rand_int`, `rand_double`, `set_seed`, `string.at(i)`, `read_char()`, a thread's `get_id()` and `get_exit_code()`, `platform_info.bits()`; `to_int_or_null()` and the other `_or_null` parsers give `int?`, `long?`, `double?`, `bool?`; and every function that took a number object (`list.at(i)`, `exit(code)`, the positions of text functions) takes the plain number. With both std.io.fiber and std.io.coroutines imported, `delay(n)` must say which one it means.
-- `expect_null` and `expect_not_null` take a number that may be null.
-- The debugger (sdb) shows the number types by their new names.
-- The CLion plugin (0.5.22) knows the new number names, shows what `x := 5` makes, renames across files without counting the code the compiler writes for itself, completes an annotation's values when the library has one of the same name, and knows the package settings `description`, `tags` and `license`.
-- An `@api` function with `@address` no longer needs a `base_url`: the request goes to the address exactly as given. A route function without a `base_url`, and an `@address` that is not a whole `http://` or `https://` address, now throw errors that name the function.
-- `retry(...).per_try(ms)` limits each try to that many milliseconds in all; on an `@api` client or `http_service`, a try that runs out is a timeout and is tried again like one. An `http_exception` (and so `http_timeout`) now says how many tries were made in `attempts`.
-- `retry(times, wait)` on `http_service` and `@api` clients is deprecated: `retry(policy)` is the one way to retry.
-- `timeout(ms)` on `http_request`, `http_service` and `@api` clients is now `silence_timeout(ms)`, which says what it limits: how long the server may be silent, not how long a request may take.
-- `test_dispatchers()` in std.testing holds the work of `dispatchers.io()`, `dispatchers.default_pool()` and a plain `launch { }` until the test runs it, or makes each of them a dispatcher the test chooses; `test_dispatcher()` moved from std.guikit.testing to std.testing, provides itself, and has `run_work()`.
+
+##### Version 0.7.14 (December 17, 2026)
+    # Language
+        * **Breaking:** `int`, `long`, `double`, `bool` and the other number names are now plain values (what `_int32`,
+          `_int64`, `decimal` were; those names are gone, and `byte` is another name for `uchar`). The old classes are
+          now `int_ref`, `long_ref`, `double_ref`, `bool_ref` and so on: use them only when a change must be seen
+          through another reference. `i := 5` now makes a plain `int`, or a plain `long` when the number needs more than
+          32 bits, and `1.5` a plain `double`. Rebuild every program.
+        * A new warning says when a local `long_ref` (or another number object) is never shared, so a plain `long` would
+          do the same; the IDE offers the change.
+        * `def main() : int` and `def main(args: string[]) : int` return a plain `int`, and a thread's function returns
+          a plain `int`.
+        * Objects are smaller: a field takes only the bytes its type needs (a `bool` 1, an `int` 4, a `long`, a `double`
+          or a reference 8), and the compiler packs each class's fields together, the biggest first, filling the gaps
+          the classes above it left; static fields are packed the same way. An object of eight `int` fields went from 80
+          to 48 bytes, one of eight `bool` fields from 80 to 24. Programs must be built again (the program file
+          changed), and data saved with `std.export` before this change cannot be read back.
+    # Library
+        * `flat_hash_map<k, v>` in std: a hash map kept in three plain arrays (open addressing), with the everyday API
+          of `hash_map`; it makes no object per entry, so it takes about half the memory per entry and its puts and
+          lookups are faster.
+        * The standard library gives and takes plain numbers where nothing shared them: `utc_mills()`, `nano_time()`,
+          `rand()`, `rand_int`, `rand_double`, `set_seed`, `string.at(i)`, `read_char()`, a thread's `get_id()` and
+          `get_exit_code()`, `platform_info.bits()`; `to_int_or_null()` and the other `_or_null` parsers give `int?`,
+          `long?`, `double?`, `bool?`; and every function that took a number object (`list.at(i)`, `exit(code)`, the
+          positions of text functions) takes the plain number. With both std.io.fiber and std.io.coroutines imported,
+          `delay(n)` must say which one it means.
+        * `expect_null` and `expect_not_null` take a number that may be null.
+        * An `@api` function with `@address` no longer needs a `base_url`: the request goes to the address exactly as
+          given. A route function without a `base_url`, and an `@address` that is not a whole `http://` or `https://`
+          address, now throw errors that name the function.
+        * `retry(...).per_try(ms)` limits each try to that many milliseconds in all; on an `@api` client or
+          `http_service`, a try that runs out is a timeout and is tried again like one. An `http_exception` (and so
+          `http_timeout`) now says how many tries were made in `attempts`.
+        * `retry(times, wait)` on `http_service` and `@api` clients is deprecated: `retry(policy)` is the one way to
+          retry.
+        * `timeout(ms)` on `http_request`, `http_service` and `@api` clients is now `silence_timeout(ms)`, which says
+          what it limits: how long the server may be silent, not how long a request may take.
+        * `test_dispatchers()` in std.testing holds the work of `dispatchers.io()`, `dispatchers.default_pool()` and a
+          plain `launch { }` until the test runs it, or makes each of them a dispatcher the test chooses;
+          `test_dispatcher()` moved from std.guikit.testing to std.testing, provides itself, and has `run_work()`.
+    # Tools
+        * The debugger (sdb) shows the number types by their new names.
+        * The CLion plugin (0.5.22) knows the new number names, shows what `x := 5` makes, renames across files without
+          counting the code the compiler writes for itself, completes an annotation's values when the library has one of
+          the same name, and knows the package settings `description`, `tags` and `license`.
+
+    runtime version: 4.1.7r21
+    compiler version: 0.7.14
+    debugger (sdb) version: 0.3.4
 
 ##### Version 0.7.9 (December 17, 2026)
     # Language
