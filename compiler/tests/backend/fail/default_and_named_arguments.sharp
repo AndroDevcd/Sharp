@@ -1,4 +1,4 @@
-// expect: E0410 E0703 E0400 E0522 E0524 E0524 E0524 E0501 E0501 E0501 E0501 E0521 E0506 E0501 E0523 E0501 E0501
+// expect: E0410 E0703 E0400 E0522 E0524 E0524 E0524 E0501 E0501 E0501 E0501 E0521 E0506 E0501 E0523 E0501 E0501 E0525 E0501
 mod default_and_named_arguments;
 
 import ( std.io )
@@ -6,7 +6,7 @@ import ( std.io )
 /*
  * Parameters with a default value and arguments given by name (overloads/applicability.sharp: lay_out,
  * expressions/calls/default_values.sharp). First the defaults that are wrong where they are written,
- * then the calls that cannot be laid over the parameters; a parameter that takes any number of values (`...`) with them. What works is in pass/default_and_named_arguments.sharp.
+ * then the calls that cannot be laid over the parameters; a parameter that takes any number of values (`...`) and `in` with them. What works is in pass/default_and_named_arguments.sharp.
  */
 
 def pad(text: string, width: long = 8, with: char = '.') : string { return text; }
@@ -44,4 +44,8 @@ def main() {
     padder("a", width: 3, with: 1);                              // E0523 a function value has no parameter names
     total();                                                     // E0501 `first` is needed: "takes at least 1 argument"
     total(1, 2, "three");                                        // E0501 an item of the wrong type
+    numbers := new long[] { 1, 2 };
+    if(1 in numbers) { }                                         // E0525 an array has no `contains`
+    names := new list<string>();
+    if(5 in names) { }                                           // E0501 no `contains` of a list<string> takes a number
 }

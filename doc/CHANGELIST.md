@@ -43,6 +43,9 @@ not know the language: what can be done now, or what behaves differently.
           is the first and `key_of(p) { it.name }` the second. Before, the first was always taken and the second
           call was an error. A block of several statements, and functions of which one wants nothing back, still
           mean the first.
+        * `in` is an operator: `if("ana" in names)`, `if("@" !in email)`. `item in holder` asks the holder's
+          `contains(item)` - a list, a set, a string (a piece of its text), a range, a class of your own with a
+          `contains` - and a map for its keys. `!in` is the opposite answer.
         * A function that implements another (an override, a function of an interface) has the defaults of the
           function it implements and writes none of its own (E0522).
         * `f(name = value)` is still an assignment and an error; its message now shows the call written with colons.

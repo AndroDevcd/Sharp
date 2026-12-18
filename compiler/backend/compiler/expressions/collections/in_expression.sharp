@@ -1,0 +1,94 @@
+mod backend.compiler.expressions.collections;
+
+import (
+    std.io,
+    frontend.lexer,
+    frontend.syntax.tree,
+    frontend.diagnostics,
+    backend.types.declarations,
+    backend.types.program,
+    backend.types.type_system,
+    backend.types.typed_tree,
+    backend.compiler.context,
+    backend.compiler.conversions,
+    backend.compiler.overloads,
+    backend.compiler.expressions,
+    backend.compiler.expressions.calls,
+    backend.compiler.expressions.arithmetic
+)
+
+/**
+ * IS IT IN THERE:  item in holder     item !in holder
+ *
+ *      if("ana" in names) { ... }          names.contains("ana")
+ *      if("@" !in email) { ... }           !email.contains("@")
+ *
+ * `in` is another way to write a call of the holder's `contains`: whatever
+ * has a function of that name that takes the item can stand on the right - a
+ * list, a set, a string (a piece of text), a range, a class of the program's
+ * own. A holder without `contains` is asked through `contains_key`: a map is
+ * asked for its keys (`"ana" in ages`), and keeps its one name for that.
+ * Which `contains` is meant is chosen from the item like any call (overload
+ * resolution), and the answer is what it gives, a `bool`. `!in` is the same
+ * call, turned round.
+ *
+ * It binds like `<` and `>`: `a + 1 in found && ready` is `((a + 1) in found) && ready`.
+ * (`in` between the name and the items of a `foreach` is that statement's own word.)
+ *
+ * The holder is worked out first, then the item: it is a call on the holder.
+ *
+ *      E0525   what stands on the right has no `contains`
+ *      E0501   it has, but none takes this item
+ */
+def analyse_in(context: analysis_context, node: long) : bound_expression {
+    tree : syntax_tree = context.tree;
+    error_type : resolved_type = context.session.types.error_type;
+    item_node : long = tree.first_child!![node];
+    holder_node : long = tree.next_sibling!![item_node];
+    if(holder_node < 0) { return new bound_error(context.unit, node, error_type); }     // (the parser reported it)
+
+    holder := analyse_value(context, holder_node, null);
+    if(holder.literal == LIT_TEXT) {
+        // "@" in "a@b": text in quotes is asked as the string it spells
+        holder = convert(context, holder, context.session.string_type(), "the text asked by `in`");
+    }
+    arguments := new list<call_argument>();
+    arguments.add(argument_at(context, item_node));
+    if(holder.type.kind == RT_ERROR) { return new bound_error(context.unit, node, error_type); }
+
+    functions : list<sharp_function>? = null;
+    owner : sharp_class? = null;
+    asked : string = "contains";
+    if(holder.type.kind == RT_CLASS && holder.type.is_array == 0 && holder.type.class_of != null) {
+        owner = holder.type.class_of;
+        functions = operator_functions(context, owner!!, asked);
+        if(functions!!.size() == 0) {
+            asked = "contains_key";        // a map: is it one of the keys?
+            functions = operator_functions(context, owner!!, asked);
+        }
+    }
+    if(functions == null || functions!!.size() == 0) {
+        d := problem_over(context, "E0525", "`in` cannot ask `" + source_text_of(context, holder_node) + "`: a `" + holder.type.to_text()
+                          + "` has no `contains`", holder_node);
+        d.with_label("no function `contains` to call");
+        d.with_note("`item in holder` is `holder.contains(item)` (for a map, `holder.contains_key(item)`): the right side is a list, a set, a map, a string, a range - anything with a `contains`");
+        if(holder.type.is_array == 1) { d.with_help("an array has no functions: make a list of it, `new list<...>(" + source_text_of(context, holder_node) + ")`, or loop over it"); }
+        report(context, d);
+        return new bound_error(context.unit, node, error_type);
+    }
+
+    result := resolve_overload(context, functions!!, arguments, null, owner);
+    if(result.best == null) {
+        if(has_error_argument(arguments) == 0) {
+            if(result.tied.size() > 0) { report_ambiguous(context, asked, node, result.tied, arguments); }
+            else {
+                report_no_fit(context, "E0501", "no `" + asked + "` of `" + owner!!.qualified_name() + "` takes "
+                              + argument_types_text(arguments), node, result.rejected, arguments);
+            }
+        }
+        return new bound_error(context.unit, node, error_type);
+    }
+    call := bind_call(context, result.best!!, holder, arguments, node, node);
+    if(token_kind_at(context, node) != P_NOT) { return call; }
+    return new bound_unary(context.unit, node, P_NOT, call, OPERANDS_INTEGER, context.session.types.bool_type);
+}

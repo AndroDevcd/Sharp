@@ -2217,6 +2217,18 @@ parameter is as they would for `x := item`: `gathered(1, 2)` is a
 lists types, not names. An annotation's values keep their own rules
 (annotations.md).
 
+#### 7.7.7 `item in holder`, `item !in holder` (`expressions/collections/in_expression.sharp`)
+
+`N_IN` (token: the `in`, or the `!` of `!in`; children: item, holder), parsed
+at the strength of `<` and `>`. It is a call of the holder's `contains` with
+the item, chosen by overload resolution like any call, and `!in` is that call
+under a `!`. A holder without `contains` is asked through `contains_key`, so a
+map answers for its keys under the one name it has for that. A text literal
+on the right is asked as the string it spells. No `contains`: `E0525`; none
+that takes the item: `E0501`. The holder is worked out before the item. The
+`in` of `foreach(x in items)` is that statement's own word and is not this
+operator.
+
 #### 7.7.2 `value.name(args)` and `type.name(args)`
 
 On a value of class `C` (after the null rules, 7.11): a function-typed field
@@ -3726,6 +3738,7 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0522` | a default written on a function that implements another: it has the defaults of the one it implements (7.7.6) [CO] |
 | `E0523` | a function value called with a named argument (7.7.6) [CO] |
 | `E0524` | a `name: type...` parameter that is not the last, has a default, or is written with an array type (7.7.6) [CO] |
+| `E0525` | `item in holder` where the holder has no `contains` (nor, a map, `contains_key`) (7.7.7) [CO] |
 | `E0600` | a local declared twice; also two parameters with one name in one list - of a function, a constructor, a function without a body, a lambda (D90) [SF, CP] |
 | `E0602` | `break` outside a loop [SF] |
 | `E0603` | `continue` outside a loop [SF] |
