@@ -67,15 +67,36 @@ def default_value_of(context: analysis_context, function: sharp_function, at: lo
 
 /** every default written on `function`, analysed once where it is written: its mistakes are reported there */
 def check_parameter_defaults(context: analysis_context, function: sharp_function) {
+    if(function.rest_at >= 0) { check_rest_parameter(context, function); }
     if(function.defaults == 0) { return; }
     for(i : long = 0; i < function.parameters.size(); i++) {
         parameter := function.parameters.at(i);
-        if(parameter.default_node < 0 || parameter.default_from != null) { continue; }
+        if(parameter.default_node < 0 || parameter.default_from != null || parameter.is_rest == 1) { continue; }
         if(function.overrides != null) {
             report_default_on_override(context, function, parameter);
             continue;
         }
         default_value_of(context, function, i, parameter.node);
+    }
+}
+
+/**
+ * E0524: `items: long...` is the LAST parameter, the only one of its kind, and
+ * has no default (left out it is an array of no items).
+ */
+def check_rest_parameter(context: analysis_context, function: sharp_function) {
+    for(i : long = 0; i < function.parameters.size(); i++) {
+        parameter := function.parameters.at(i);
+        if(parameter.is_rest == 0) { continue; }
+        why : string = "";
+        if(i != function.parameters.size() - 1) { why = "it must be the last parameter"; }
+        else if(parameter.default_node >= 0 && parameter.default_from == null) { why = "it has no default: left out, it is an array of no items"; }
+        else if(parameter.rest_of_array == 1) { why = "write the type of ONE value: `" + parameter.name + "` is already an array of them"; }
+        if(sizeof(why.data) == 0) { continue; }
+        d := problem_at(context, "E0524", "`" + parameter.name + "...` cannot be written like this", parameter.node);
+        d.with_label(why);
+        d.with_note("`name: type...` is a parameter that takes any number of values; the function sees them as one array, `type[]`");
+        report(context, d);
     }
 }
 

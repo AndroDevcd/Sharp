@@ -31,6 +31,11 @@ not know the language: what can be done now, or what behaves differently.
           first, named ones after them, in any order. The block behind a call is the value of the last parameter:
           `repeat(times: 3) { ... }`. Constructors and `-> base(...)` take them too. The values of a call are worked out
           in the order they are written, also when the names put them in another order than the parameters.
+        * The last parameter of a function can take any number of values: `def total(values: long...)`, called as
+          `total()`, `total(5)`, `total(1, 2, 3)`. Inside the function the values are one array (`long[]`). One array
+          given there is handed over as it is. A generic function takes its type from the items: with
+          `def gathered<T>(items: T...) : list<T>`, `gathered(1, 2, 3)` is a `list<int>` and `gathered("a", "b")` a
+          `list<string>`.
         * A function that implements another (an override, a function of an interface) has the defaults of the
           function it implements and writes none of its own (E0522).
         * `f(name = value)` is still an assignment and an error; its message now shows the call written with colons.

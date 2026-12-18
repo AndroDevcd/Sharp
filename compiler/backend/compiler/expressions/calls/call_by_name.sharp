@@ -338,9 +338,9 @@ def report_rejected(context: analysis_context, search: call_search, name: string
  */
 def report_lambda_against_parameter(context: analysis_context, candidate: call_candidate, arguments: list<call_argument>, name: string) : long {
     position : long = candidate.failed_argument;
-    if(position < 0 || position >= arguments.size() || position >= candidate.function.parameters.size()) { return 0; }
+    if(position < 0 || position >= arguments.size()) { return 0; }
     argument := arguments.at(position);
-    wanted : resolved_type? = candidate.function.parameters.at(position).value_type;
+    wanted : resolved_type? = candidate.parameter_type(position);
     if(wanted == null || wanted!!.kind != RT_FUNCTION || wanted!!.is_array == 1 || wanted!!.is_open_type == 1) { return 0; }
     if(argument.is_lambda == 0 && argument.value.kind == BX_LAMBDA) {
         // fully typed where it is written: already analysed, so compared as it is

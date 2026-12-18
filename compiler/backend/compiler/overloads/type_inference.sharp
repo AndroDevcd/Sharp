@@ -9,6 +9,7 @@ import (
     backend.types.typed_tree,
     backend.postprocessor.generics,
     backend.compiler.context,
+    backend.compiler.conversions,
     backend.compiler.lambdas
 )
 
@@ -227,9 +228,14 @@ def generic_count_for(functions: list<sharp_function>, arguments: list<call_argu
  */
 def parameters_of_arguments(function: sharp_function, arguments: list<call_argument>) : call_candidate? {
     laid := new call_candidate(function);
-    if(function.parameters.size() == arguments.size() && has_named_argument(arguments) == 0) { return laid; }
+    if(function.parameters.size() == arguments.size() && function.rest_at < 0 && has_named_argument(arguments) == 0) { return laid; }
     if(lay_out(function, arguments, laid) == 0) { return null; }
     return laid;
+}
+
+/** is argument `position` one ITEM of the function's `...` parameter? (Its type is then laid over the type of one item.) */
+def is_rest_item(function: sharp_function, laid: call_candidate, position: long) : long {
+    return laid.rest_expanded == 1 && laid.parameter_index(position) == function.rest_at;
 }
 
 /**
@@ -264,7 +270,11 @@ def unify_all(context: analysis_context, function: sharp_function, arguments: li
         written := function.parameters.at(laid!!.parameter_index(i)).type;
         if(argument.is_lambda == 1 || written == null) { continue; }
         if(argument.value.type.kind == RT_ERROR || argument.value.type.kind == RT_NULL) { continue; }
-        unify(context, function, written!!, argument.value.type, found);
+        given : resolved_type = argument.value.type;
+        // an item of a `...` parameter says what `T` is as it would for `x := item` (5 an int, "a" a string);
+        // the parameter is written as the array of them
+        if(is_rest_item(function, laid!!, i) == 1) { given = inferred_type_of(context.session, argument.value).array_of(); }
+        unify(context, function, written!!, given, found);
     }
     return found;
 }
@@ -290,6 +300,7 @@ def unify_lambda_results(context: analysis_context, function: sharp_function, ar
         argument := arguments.at(i);
         written := function.parameters.at(laid!!.parameter_index(i)).type;
         if(argument.is_lambda == 0 || argument.named != null || argument.request_node >= 0 || written == null) { continue; }
+        if(is_rest_item(function, laid!!, i) == 1) { continue; }
         if(written!!.form != TYPE_FUNCTION || written!!.result == null) { continue; }
         if(!mentions_unknown(function, written!!.result!!, found)) { continue; }
 

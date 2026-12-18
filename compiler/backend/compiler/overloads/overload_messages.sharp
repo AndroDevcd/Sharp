@@ -186,7 +186,7 @@ def explain_failed_argument(context: analysis_context, d: diagnostic, candidate:
     position : long = candidate.failed_argument;
     if(position < 0 || position >= arguments.size()) { return; }
     argument := arguments.at(position);
-    wanted := candidate.function.parameters.at(position).value_type;
+    wanted := candidate.parameter_type(position);
     if(wanted == null || argument.is_lambda == 1) { return; }
     how := find_conversion(context.session, argument.value.type, wanted!!, 1);
     if(how.only_nullable_in_the_way == 1) { add_null_fixes(context, d, argument.node); }
@@ -210,7 +210,7 @@ def add_count_fix(context: analysis_context, d: diagnostic, candidate: call_cand
     if(given < wanted) {
         missing : long = 0;
         for(i : long = given; i < wanted; i++) {
-            if(parameters.at(i).default_node >= 0) { continue; }      // (left out, it has its default)
+            if(parameters.at(i).default_node >= 0 || parameters.at(i).is_rest == 1) { continue; }      // (left out, it has its default, or no items)
             if(missing > 0) { text.append(", "); }
             text.append("`" + parameters.at(i).name + "`");
             missing++;
@@ -267,8 +267,8 @@ def report_ambiguous(context: analysis_context, name: string, node: long, tied: 
 
     // the first argument where the tied functions want different types: a cast there decides
     for(position : long = 0; position < arguments.size(); position++) {
-        first := tied.at(0).function.parameters.at(tied.at(0).parameter_index(position)).value_type;
-        second := tied.at(1).function.parameters.at(tied.at(1).parameter_index(position)).value_type;
+        first := tied.at(0).parameter_type(position);
+        second := tied.at(1).parameter_type(position);
         if(first == null || second == null || first == second) { continue; }
         argument := arguments.at(position);
         one := written_as_type(context, argument, first!!);
@@ -342,7 +342,8 @@ def signature_of(function: sharp_function) : string {
         if(i > 0) { text.append(", "); }
         parameter := function.parameters.at(i);
         text.append(parameter.name + ": ");
-        if(parameter.value_type != null) { text.append(parameter.value_type!!.to_text()); }
+        if(parameter.is_rest == 1 && parameter.value_type != null) { text.append(parameter.value_type!!.element_type().to_text() + "..."); }
+        else if(parameter.value_type != null) { text.append(parameter.value_type!!.to_text()); }
         else if(parameter.type != null) { text.append(parameter.type!!.to_text()); }
         else { text.append("?"); }
         if(parameter.default_node >= 0) { text.append(" = ..."); }

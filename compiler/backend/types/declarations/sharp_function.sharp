@@ -55,6 +55,7 @@ class sharp_function base sharp_declaration {
     type_parameters := new list<sharp_type_parameter>();    // def first<T>(...)
     parameters := new list<sharp_parameter>();
     defaults : int = 0;              // how many of the parameters have a default value (`pad: char = ' '`)
+    rest_at : int = 0 - 1;           // `items: long...`: which parameter takes any number of values; -1: none
     return_type : sharp_type?;
     returns_nil : int = 0;
     returns_self : int = 0;
@@ -172,7 +173,10 @@ class sharp_function base sharp_declaration {
     }
 
     /** how many arguments a call must give at least: the parameters without a default */
-    def required_count() : long { return parameters.size() - defaults; }
+    def required_count() : long {
+        if(rest_at >= 0 && parameters.at(rest_at).default_node < 0) { return parameters.size() - defaults - 1; }
+        return parameters.size() - defaults;
+    }
 
     /**
      * An override takes the defaults of the function it implements: where `declared` has
@@ -216,6 +220,8 @@ class sharp_parameter {
     value_type : resolved_type?;    // what a value of it is (set by stage 5)
     default_node : int = 0 - 1;  // `= value`: the expression a call that leaves the parameter out gets; -1: none
     default_from : sharp_function?; // the function the default is written on, when it is not this one (an override takes them)
+    is_rest : int = 0;           // 1: `items: long...` - any number of values (`type` is then the array of them, `long[]`)
+    rest_of_array : int = 0;     // ... written with an array type, `items: long[]...` (E0524)
 
     sharp_parameter(name: string, type: sharp_type?, node: long) {
         self->name = name;

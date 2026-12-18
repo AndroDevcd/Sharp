@@ -2167,6 +2167,31 @@ the parameters. `pad("a", with: f(), width: g())` runs `f()` first, though
 order of the parameters and says the order to work them out in beside them
 (`bound_call.evaluation_order`, read by the generator: `add_arguments_in_order`).
 
+**Any number of values: `items: long...`.** The last parameter of a
+function may take any number of values (`N_VARIADIC` under its
+`N_PARAMETER`; `sharp_function.rest_at`). Inside the function it is one
+array, `long[]`; the type written is the type of ONE value, it has no
+default, and there is one such parameter (`E0524`).
+
+```
+def total(first: long, more: long...) : long
+
+total(1)            more is an array of no items
+total(1, 2, 3)      more is { 2, 3 }: the call builds the array
+total(1, some)      some : long[] - ONE array there is handed over as it is
+```
+
+The values from that position on are its items, each converted to the type
+of one (`call_candidate.rest_expanded`, `parameter_type`); the call node gets
+a `bound_array_literal` of them. One array given there is handed over as it
+is when it converts to the parameter's array type - a text literal is text,
+so one item, not an array of characters. A function that takes the values
+as they are comes before one that gathers them (`which(1, 2)` with
+`which(a, b)` and `which(all...)` is the first): gathering counts as one
+parameter filled in. For a generic function the items say what the type
+parameter is as they would for `x := item`: `gathered(1, 2)` is a
+`list<int>`, `gathered("a")` a `list<string>`.
+
 **Not there.** A function value is called by position (`E0523`): its type
 lists types, not names. An annotation's values keep their own rules
 (annotations.md).
@@ -3679,6 +3704,7 @@ Existing: section 3. New (the stage that reports it in brackets):
 | `E0521` | a value without a name after a named one: `pad(width: 3, "a")` (7.7.6) [CO] |
 | `E0522` | a default written on a function that implements another: it has the defaults of the one it implements (7.7.6) [CO] |
 | `E0523` | a function value called with a named argument (7.7.6) [CO] |
+| `E0524` | a `name: type...` parameter that is not the last, has a default, or is written with an array type (7.7.6) [CO] |
 | `E0600` | a local declared twice; also two parameters with one name in one list - of a function, a constructor, a function without a body, a lambda (D90) [SF, CP] |
 | `E0602` | `break` outside a loop [SF] |
 | `E0603` | `continue` outside a loop [SF] |

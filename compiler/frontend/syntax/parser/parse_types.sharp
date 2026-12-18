@@ -277,7 +277,8 @@ def parse_parameters(p: parse_state, parent: long) : long {
  * They hang LAST under the parameter, after its type, which keeps its place.
  *
  * `pad: char = ' '`: the value the parameter has in a call that leaves it out
- * (an N_INITIALIZER after the type).
+ * (an N_INITIALIZER after the type). `items: long...`: the parameter takes any
+ * number of values (an N_VARIADIC after the type).
  */
 def parse_parameter(p: parse_state, parent: long) {
     annotations : long = 0 - 1;
@@ -292,6 +293,10 @@ def parse_parameter(p: parse_state, parent: long) {
     if(p.expect(T_IDENTIFIER, "the name of a parameter") == 0) { return; }
     if(p.expect(P_COLON, "`:` and the type of the parameter") == 1) {
         parse_type(p, parameter);
+    }
+    if(p.at(P_DOT) && p.peek(1) == P_DOT && p.peek(2) == P_DOT) {
+        rest : long = p.child(parameter, N_VARIADIC);
+        p.advance(); p.advance(); p.advance();
     }
     if(p.at(P_ASSIGN)) { parse_initializer(p, parameter); }
     if(annotations >= 0) { p.tree.append(parameter, annotations); }

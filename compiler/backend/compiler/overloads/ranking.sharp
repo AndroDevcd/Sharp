@@ -165,7 +165,7 @@ def takes_numbers_as_numbers(arguments: list<call_argument>, applicable: list<ca
         keeps_numbers : long = 1;
         for(j : long = 0; j < arguments.size(); j++) {
             if(!arguments.at(j).value.type.is_number()) { continue; }
-            wanted := candidate.function.parameters.at(candidate.parameter_index(j)).value_type;
+            wanted := candidate.parameter_type(j);
             if(wanted == null || !wanted!!.is_number()) { keeps_numbers = 0; }
         }
         if(keeps_numbers == 0) { continue; }
@@ -248,7 +248,8 @@ def sure_of_their_requests(applicable: list<call_candidate>) : list<call_candida
  * A function that takes the arguments as they are given comes before one
  * that fills parameters in with defaults: `pad(8)` with pad(width) and
  * pad(width, with: char = ' ') means the first. Among those that need
- * defaults, the ones that need the fewest stay.
+ * defaults, the ones that need the fewest stay. (A `...` parameter whose
+ * items are given counts as one filled in: sum(a, b) comes before sum(all...).)
  */
 def with_fewest_defaults(applicable: list<call_candidate>) : list<call_candidate> {
     if(applicable.size() < 2) { return applicable; }

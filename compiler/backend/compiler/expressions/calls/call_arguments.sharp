@@ -92,6 +92,8 @@ def report_value_after_named(context: analysis_context, node: long) {
  * are written, in the order they are written, then the defaults. When that
  * is not the order of the parameters (names in another order, a default
  * between two values), `chosen.evaluation_order` says so for the call node.
+ *
+ * The items given to a `...` parameter become ONE value: the array of them.
  */
 def ordered_arguments(context: analysis_context, chosen: call_candidate, arguments: list<call_argument>, node: long) : list<bound_expression> {
     function : sharp_function = chosen.function;
@@ -108,6 +110,14 @@ def ordered_arguments(context: analysis_context, chosen: call_candidate, argumen
     as_they_stand : long = 1;
     for(at : long = 0; at < count; at++) {
         i : long = chosen.argument_index(at, arguments.size());
+        if(chosen.rest_expanded == 1 && at == function.rest_at) {
+            values.add(rest_array(context, chosen, arguments, node));
+            where : long = next;            // no items: it is made after the written values, like a default
+            if(i >= 0) { where = i; } else { next++; }
+            order[where] = at;
+            if(where != at) { as_they_stand = 0; }
+            continue;
+        }
         if(i < 0) {
             values.add(default_value_of(context, function, at, node));
             order[next] = at;
@@ -121,6 +131,21 @@ def ordered_arguments(context: analysis_context, chosen: call_candidate, argumen
     }
     if(as_they_stand == 0) { chosen.evaluation_order = order; }
     return values;
+}
+
+/** the items given to the `...` parameter of the chosen function, each converted to the type of one, as an array */
+def rest_array(context: analysis_context, chosen: call_candidate, arguments: list<call_argument>, node: long) : bound_expression {
+    function : sharp_function = chosen.function;
+    at : long = function.rest_at;
+    array_type := function.parameters.at(at).value_type;
+    if(array_type == null) { return new bound_error(context.unit, node, context.session.types.error_type); }
+    element : resolved_type = array_type!!.element_type();
+    items := new list<bound_expression>();
+    for(i : long = 0; i < arguments.size(); i++) {
+        if(chosen.parameter_index(i) != at) { continue; }
+        items.add(argument_for(context, arguments.at(i), chosen.conversions.at(i), element, at, function.name));
+    }
+    return new bound_array_literal(context.unit, node, element, items, array_type!!);
 }
 
 /**

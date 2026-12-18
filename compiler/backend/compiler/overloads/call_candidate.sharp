@@ -86,6 +86,8 @@ class call_candidate {
     laid_out : long = 0;
     slots : long[]?;
     defaults_used : long = 0;         // how many parameters the call leaves to their default
+    rest_expanded : long = 0;         // 1: the values given to the `...` parameter are its ITEMS (0: one array is handed over as it is)
+    rest_single : long = 0 - 1;       // the one argument given to the `...` parameter, when it is an array; -1: no such argument
     evaluation_order : long[]?;       // set when the call is bound: bound_call.evaluation_order (null: the parameters' order)
     required_count : long = 0;        // when the count is wrong: how many arguments are needed at least
 
@@ -95,7 +97,16 @@ class call_candidate {
         return slots[position];
     }
 
-    /** the argument given for parameter `parameter`; -1: none, its default is used */
+    /** the type argument `position` must convert to: its parameter's, or the type of one item of a `...` parameter; null: not known */
+    def parameter_type(position: long) : resolved_type? {
+        at : long = parameter_index(position);
+        if(at < 0 || at >= function.parameters.size()) { return null; }
+        type := function.parameters.at(at).value_type;
+        if(type != null && rest_expanded == 1 && at == function.rest_at) { return type!!.element_type(); }
+        return type;
+    }
+
+    /** the first argument given for parameter `parameter`; -1: none, its default is used */
     def argument_index(parameter: long, argument_count: long) : long {
         if(laid_out == 0) { return parameter; }
         for(i : long = 0; i < argument_count; i++) {
@@ -117,6 +128,9 @@ class call_candidate {
     /** why this candidate does not fit, in words (for the E0501 / E0506 notes) */
     def reason_text() : string {
         if(sizeof(reason.data) > 0) { return reason; }
+        if(wrong_count == 1 && function.rest_at >= 0) {
+            return "takes at least " + count_of(required_count, "argument") + ", " + count_was(argument_count, "given");
+        }
         if(wrong_count == 1 && required_count < parameter_count) {
             return "takes " + required_count + " to " + count_of(parameter_count, "argument") + ", " + count_was(argument_count, "given");
         }

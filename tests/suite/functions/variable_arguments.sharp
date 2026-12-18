@@ -1,0 +1,103 @@
+mod suite.functions.variable_arguments;
+
+import ( std.testing )
+
+/**
+ * A last parameter that takes any number of values:
+ *
+ *      def total(values: long...) : long
+ *      total()   total(5)   total(1, 2, 3)
+ *
+ * Inside the function the values are one array, `long[]`.
+ */
+
+def total(values: long...) : long {
+    sum : long = 0;
+    for(i : long = 0; i < sizeof(values); i++) { sum = sum + values[i]; }
+    return sum;
+}
+
+def joined(between: string, parts: string...) : string {
+    out := "";
+    for(i : long = 0; i < sizeof(parts); i++) {
+        if(i > 0) { out = out + between; }
+        out = out + parts[i];
+    }
+    return out;
+}
+
+def gathered<T>(items: T...) : list<T> {
+    made := new list<T>();
+    for(i : long = 0; i < sizeof(items); i++) { made.add(items[i]); }
+    return made;
+}
+
+def which(a: long, b: long) : string { return "two"; }
+def which(all: long...) : string { return "any number"; }
+
+def framed(text: string, around: char = '*', more: string...) : string {
+    out := "" + around + text + around;
+    for(i : long = 0; i < sizeof(more); i++) { out = out + more[i]; }
+    return out;
+}
+
+seen : string = "";
+
+def mark(what: string, value: long) : long { seen = seen + what; return value; }
+
+class bag {
+    count : long = 0;
+    bag(values: long...) { count = sizeof(values); }
+    def add_all(values: long...) : long { count = count + sizeof(values); return count; }
+}
+
+tests "suite.functions.variable_arguments" {
+
+    test "any number of values, seen as one array" {
+        expect(total()).named("none: an array of no items").should_be(0);
+        expect(total(5)).named("one").should_be(5);
+        expect(total(1, 2, 3)).named("three").should_be(6);
+        expect(joined("-", "a", "b", "c")).named("after an ordinary parameter").should_be("a-b-c");
+        expect(joined("-")).named("after an ordinary parameter, none").should_be("");
+    }
+
+    test "one array is handed over as it is" {
+        given := new long[] { 10, 20 };
+        expect(total(given)).named("an array of the items' type").should_be(30);
+        expect(joined("-", "ab")).named("a text literal is one item, not an array of characters").should_be("ab");
+    }
+
+    test "the items say what a type parameter is" {
+        numbers := gathered(1, 2, 3);
+        names := gathered("x", "y");
+        expect(numbers.size()).named("three numbers").should_be(3);
+        expect(numbers.at(2)).named("the third").should_be(3);
+        expect(names.at(1)).named("text items are strings").should_be("y");
+        expect(gathered<string>().size()).named("none, the type written").should_be(0);
+    }
+
+    test "a function that takes the values as they are comes first" {
+        expect(which(1, 2)).named("two parameters for two values").should_be("two");
+        expect(which(1)).named("one value: only `...` takes it").should_be("any number");
+        expect(which(1, 2, 3)).named("three values").should_be("any number");
+    }
+
+    test "with defaults and names" {
+        expect(framed("a")).named("the default, no items").should_be("*a*");
+        expect(framed("a", '#', "!", "?")).named("the default given, two items").should_be("#a#!?");
+        expect(framed("a", more: "z")).named("one item by name").should_be("*a*z");
+    }
+
+    test "the items are worked out left to right" {
+        seen = "";
+        expect(total(mark("a", 1), mark("b", 2), mark("c", 3))).should_be(6);
+        expect(seen).should_be("abc");
+    }
+
+    test "constructors and member functions" {
+        made := new bag(1, 2, 3);
+        expect(made.count).named("a constructor").should_be(3);
+        expect(made.add_all(7, 8)).named("a member function").should_be(5);
+        expect(new bag().count).named("a constructor, none").should_be(0);
+    }
+}
